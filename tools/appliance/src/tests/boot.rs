@@ -2,7 +2,9 @@ use super::*;
 
 const GUARD: &str = r###"
 cmp -s original "$start" || exit 3
-cat local-air >>"$result"
+cat air-display >>"$result" || exit 3
+echo >>"$result"
+if test "$scenario" = early_failure; then exit 7; fi
 ln launcher arm && mv -f arm "$start" || exit 4
 echo rearmed >>"$result"
 exit 7
@@ -10,7 +12,7 @@ exit 7
 const S12: &str = r###"
 exec 3>&1
 export result="$PWD/result" start="$PWD/start"
-scenario=$1
+export scenario=$1
 sync() {
     if cmp -s "$start" "$PWD/oem"; then : >"$PWD/disarmed"; fi
 }
@@ -44,12 +46,12 @@ fn localize(script: &str, base: &Path) -> Result<String> {
         .any(|w| text.contains(*w)));
     Ok(text)
 }
-fn bundle(base: &Path, folder: &Path, version: &str) -> Result<(String, String)> {
+fn bundle(base: &Path, folder: &Path, version: &str, station: &str) -> Result<(String, String)> {
     fs::create_dir(folder)?;
     let mut manifest = String::new();
     for (name, data) in [
         ("original", OEM),
-        ("local-air", &format!("{version}\n")),
+        ("local-air", &format!("{station}\n")),
         ("air-display", version),
         ("appliance-guard.sh", GUARD),
     ] {
@@ -73,7 +75,14 @@ fn bundle(base: &Path, folder: &Path, version: &str) -> Result<(String, String)>
     fs::write(folder.join("keep"), "")?;
     Ok((hash, sha(launcher)?))
 }
-fn exercise(sh: &str, scenario: &str, expected: &str, promote: bool) -> Result<()> {
+#[derive(Clone, Copy, PartialEq)]
+enum Layout {
+    Pair,
+    LegacyPanel,
+    StagedPanel,
+}
+
+fn exercise(sh: &str, scenario: &str, expected: &str, layout: Layout) -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let base = tmp.path().canonicalize()?;
     let root = base.join("bundle");
@@ -88,19 +97,30 @@ fn exercise(sh: &str, scenario: &str, expected: &str, promote: bool) -> Result<(
         .replace("@STAGE@", path(&stage)?)
         .replace("@ORIGINAL@", &digest(OEM.as_bytes()));
     for (folder, name) in [(&root, "old"), (&next, "new")] {
-        let (manifest, launcher) = bundle(&base, folder, name)?;
+        let station = if layout == Layout::StagedPanel {
+            "old"
+        } else {
+            name
+        };
+        let (manifest, launcher) = bundle(&base, folder, name, station)?;
         let key = name.to_ascii_uppercase();
         script = script
             .replace(&format!("@{key}_MANIFEST@"), &manifest)
             .replace(&format!("@{key}_LAUNCHER@"), &launcher);
     }
-    let hash = if promote {
+    if layout == Layout::StagedPanel {
+        // The RAM slot disappears at boot. Only the station is shared.
+        fs::remove_file(next.join("local-air"))?;
+        fs::hard_link(root.join("local-air"), next.join("local-air"))?;
+    }
+    let legacy = layout == Layout::LegacyPanel;
+    let hash = if legacy {
         sha(next.join("air-display"))?
     } else {
         String::new()
     };
     let slot = root.join("panels").join(&hash);
-    if promote {
+    if legacy {
         fs::create_dir_all(&slot)?;
         fs::rename(next.join("air-display"), slot.join("air-display"))?;
         match scenario {
@@ -134,6 +154,10 @@ fn exercise(sh: &str, scenario: &str, expected: &str, promote: bool) -> Result<(
     for (name, data) in [
         ("history.sqlite3", "SQLite format 3\0fixture"),
         ("display.json", r#"{"version":1,"pm25_enabled":false}"#),
+        ("weather.json", r#"{"version":1}"#),
+        ("forecast.addr", "fixture"),
+        ("web-cert.v1", "fixture certificate"),
+        ("web-key.v1", "fixture key"),
         (
             "mqtt.json",
             r#"{"revision":7,"enabled":true,"password":"fixture"}"#,
@@ -145,16 +169,10 @@ fn exercise(sh: &str, scenario: &str, expected: &str, promote: bool) -> Result<(
         preserved.push((file.metadata()?.ino(), sha(&file)?, file));
     }
     ok(cmd(sh, &base).args(["-ec", S12, "S12", scenario]), scenario)?;
-    for (inode, digest, file) in preserved {
-        assert!(!file.is_symlink());
-        assert_eq!(
-            (file.metadata()?.ino(), sha(file)?),
-            (inode, digest),
-            "{scenario}"
-        );
-    }
     let launched = matches!(expected, "new" | "old");
-    let want = if launched {
+    let want = if scenario == "early_failure" {
+        format!("{expected}\noem")
+    } else if launched {
         format!("{expected}\nrearmed\noem")
     } else {
         expected.into()
@@ -178,11 +196,17 @@ fn exercise(sh: &str, scenario: &str, expected: &str, promote: bool) -> Result<(
     if launched {
         assert!(!root.join("keep").exists());
         assert_eq!(read(root.join("air-display")), expected);
+        let station = if layout == Layout::StagedPanel {
+            "old"
+        } else {
+            expected
+        };
+        assert_eq!(read(root.join("local-air")), format!("{station}\n"));
     }
-    if promote && scenario == "occupied_target" {
+    if legacy && scenario == "occupied_target" {
         assert_eq!(read(next.join("air-display")), "occupied");
     }
-    if promote && expected == "old" && !matches!(scenario, "missing_panel" | "damaged_panel") {
+    if legacy && expected == "old" && !matches!(scenario, "missing_panel" | "damaged_panel") {
         assert_eq!(sha(slot.join("air-display"))?, hash);
     }
     if expected == "new" || matches!(scenario, "interrupt" | "failed_rollback") {
@@ -193,9 +217,57 @@ fn exercise(sh: &str, scenario: &str, expected: &str, promote: bool) -> Result<(
     } else {
         assert!(next.exists() && root.exists());
         match scenario {
-            "collision" => assert_eq!(fs::read_dir(previous)?.count(), 0),
+            "collision" => assert_eq!(fs::read_dir(&previous)?.count(), 0),
             "dangling" => assert!(previous.is_symlink()),
             _ => assert!(!previous.exists()),
+        }
+    }
+    if layout == Layout::StagedPanel {
+        if expected == "new" {
+            assert_eq!(
+                root.join("local-air").metadata()?.ino(),
+                previous.join("local-air").metadata()?.ino()
+            );
+            assert_eq!(read(previous.join("air-display")), "old");
+        }
+        // Simulate fresh tmpfs and source the actual start file left by the
+        // failed session. A stale control directory must not hide a boot loop.
+        if launched {
+            fs::remove_dir_all(base.join("control"))?;
+        }
+        ok(
+            cmd(sh, &base).args(["-ec", S12, "S12", "second_boot"]),
+            scenario,
+        )?;
+        assert_eq!(read(base.join("result")), format!("{events}oem\n"));
+        assert!(!base.join("control").exists());
+        assert_eq!(read(&start), OEM);
+    }
+    for (inode, digest, file) in preserved {
+        assert!(!file.is_symlink());
+        assert_eq!(
+            (file.metadata()?.ino(), sha(&file)?),
+            (inode, digest),
+            "{scenario}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn staged_panel_failure_leaves_an_independent_next_boot() -> Result<()> {
+    for shell in shells() {
+        for (case, expected) in [
+            ("early_failure", "new"),
+            ("failure_after_rearm", "new"),
+            ("tamper stage/next/air-display", "old"),
+            ("remove stage/next/air-display", "old"),
+            ("failed_move", "old"),
+            ("interrupt", ""),
+            // Both manifests refer to the same collector inode.
+            ("tamper stage/next/local-air", "oem"),
+        ] {
+            exercise(shell, case, expected, Layout::StagedPanel)?;
         }
     }
     Ok(())
@@ -203,8 +275,8 @@ fn exercise(sh: &str, scenario: &str, expected: &str, promote: bool) -> Result<(
 #[test]
 fn upgrade_and_rollback() -> Result<()> {
     for shell in shells() {
-        exercise(shell, "upgrade", "new", false)?;
-        exercise(shell, "interrupt", "", false)?;
+        exercise(shell, "upgrade", "new", Layout::Pair)?;
+        exercise(shell, "interrupt", "", Layout::Pair)?;
         for case in [
             "failed_move",
             "collision",
@@ -219,7 +291,7 @@ fn upgrade_and_rollback() -> Result<()> {
             "link stage/next/keep",
             "link stage/next/air-display",
         ] {
-            exercise(shell, case, "old", false)?;
+            exercise(shell, case, "old", Layout::Pair)?;
         }
         for case in [
             "bad_copy",
@@ -232,7 +304,7 @@ fn upgrade_and_rollback() -> Result<()> {
             "link bundle",
             "link bundle/manifest",
         ] {
-            exercise(shell, case, "oem", false)?;
+            exercise(shell, case, "oem", Layout::Pair)?;
         }
     }
     Ok(())
@@ -261,7 +333,7 @@ fn promote_and_rollback() -> Result<()> {
                     "interrupt" => "",
                     _ => "old",
                 },
-                true,
+                Layout::LegacyPanel,
             )?;
         }
     }
