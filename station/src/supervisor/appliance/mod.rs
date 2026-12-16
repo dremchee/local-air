@@ -493,7 +493,7 @@ mod tests {
                     Ok(command(
                         dir,
                         if ids.len() == 1 {
-                            "echo 'panel_heartbeat 1'; echo 'panel_heartbeat 1'; exec sleep 5"
+                            "echo 'panel_heartbeat 1'; echo 'panel_heartbeat 1'; kill -STOP $$"
                         } else {
                             &recovered
                         },
@@ -534,6 +534,48 @@ mod tests {
             assert_eq!(err.to_string(), "repeated display failure");
             assert!(dir.join("saved").exists());
             assert!(!dir.join("pair.health").exists());
+        });
+    }
+
+    #[test]
+    fn killed_worker_releases_confirmed_display_without_authorizing_shutdown() {
+        fixture("pair-killed", |session, dir| {
+            session.arm().unwrap();
+            let worker = command(
+                dir,
+                r#"
+                echo 'heartbeat 1'
+                echo 'heartbeat 2'
+                while test ! -f panel.version; do sleep 0.01; done
+                cat pair.health >observed
+                mv shutdown.token shutdown.done
+                kill -KILL "$$"
+            "#,
+            );
+            let mut attempts = 0;
+            let err = supervise(
+                dir,
+                session,
+                worker,
+                |_, _| {
+                    attempts += 1;
+                    Ok(command(dir, DISPLAY))
+                },
+                BOARD,
+                battery::Monitor::new(dir),
+            )
+            .unwrap_err();
+            assert_eq!(err.to_string(), "station failed");
+            assert_eq!(attempts, 1);
+            assert_eq!(
+                fs::read_to_string(dir.join("observed")).unwrap(),
+                "cycle=2 displayed=2\n"
+            );
+            assert!(dir.join("shutdown.done").is_file());
+            assert!(dir.join("released").is_file());
+            for name in ["pair.health", "panel.version", "shutdown.ready"] {
+                assert!(!dir.join(name).exists(), "{name}");
+            }
         });
     }
 

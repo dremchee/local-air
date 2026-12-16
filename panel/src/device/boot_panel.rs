@@ -149,6 +149,9 @@ impl Session {
             worker,
             launch: Launch::Station { directory },
         };
+        // A stopped panel cannot poll its supervisor or release the DRM device.
+        // Arm first so check_guard also catches a parent lost before this call.
+        rustix::process::set_parent_process_death_signal(Some(rustix::process::Signal::KILL))?;
         session.check_guard()?;
         if let Some(text) = if_present(fs::read_to_string(session.worker.proc.join("stat")))? {
             if Stat::parse(&text)?.start != session.worker.start {

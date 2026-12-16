@@ -18,7 +18,7 @@ rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 ring = "0.17"
 httparse = "1.10"
 air-offsets = { path = "../crates/air-offsets" }
-rustix = { version = "1.1.6", features = ["event", "fs"] }
+rustix = { version = "1.1.6", features = ["event", "fs", "process"] }
 mqtt-profile = { path = "../crates/mqtt-profile" }
 serde_json = "1"
 ureq = { version = "3.5.0", default-features = false, features = ["rustls", "gzip"] }
