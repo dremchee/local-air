@@ -12,6 +12,9 @@ use crate::{
 };
 use serde::Serialize;
 use std::{
+    fs,
+    os::unix::fs::MetadataExt,
+    path::Path,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -203,43 +206,65 @@ impl Feed {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        self.snapshot_with(particles::settings)
+        self.snapshot_with(|_| particles::settings())
     }
 
-    /// MQTT checks for work every 100 ms, but a new sample arrives every 2 s.
-    /// Re-read the PM profile only for a new cycle or once per poll period,
-    /// which also lets a stalled channel age out as in /v1/state.
+    /// MQTT checks every 100 ms. Cache only the PM setting so every report
+    /// uses the current age of each reading, including during a stalled poll.
     pub fn publisher(self: Arc<Self>) -> impl Fn() -> Snapshot + Send + Sync {
-        self.publisher_with(particles::settings, Duration::from_secs(2))
+        self.publisher_with(
+            super::profile::DISPLAY,
+            particles::settings,
+            Duration::from_secs(2),
+        )
     }
 
     fn publisher_with(
         self: Arc<Self>,
+        path: impl AsRef<Path> + Send + Sync,
         current: impl Fn() -> Option<u64> + Send + Sync,
         refresh: Duration,
     ) -> impl Fn() -> Snapshot + Send + Sync {
-        let cache = Mutex::new(None::<(u64, Instant, Snapshot)>);
+        let cache = Mutex::new(None::<(_, Instant, Option<u64>)>);
         move || {
-            let generation = self.0.lock().unwrap().generation;
-            let mut cache = cache.lock().unwrap();
-            match *cache {
-                Some((g, at, snapshot)) if g == generation && at.elapsed() < refresh => snapshot,
-                _ => {
-                    let snapshot = self.snapshot_with(&current);
-                    *cache = Some((generation, Instant::now(), snapshot));
-                    snapshot
+            self.snapshot_with(|generation| {
+                let mut cache = cache.lock().unwrap();
+                // The panel commits by rename. Also invalidate on changes to
+                // the file or the permissions checked by profile::read.
+                let Ok(m) = fs::symlink_metadata(&path) else {
+                    *cache = None;
+                    return None;
+                };
+                let key = (
+                    generation,
+                    m.dev(),
+                    m.ino(),
+                    m.ctime(),
+                    m.ctime_nsec(),
+                    m.len(),
+                    m.mode(),
+                    m.uid(),
+                    m.nlink(),
+                );
+                if let Some((saved, at, run)) = *cache {
+                    if saved == key && at.elapsed() < refresh {
+                        return run;
+                    }
                 }
-            }
+                let run = current();
+                *cache = Some((key, Instant::now(), run));
+                run
+            })
         }
     }
 
-    fn snapshot_with(&self, current: impl FnOnce() -> Option<u64>) -> Snapshot {
+    fn snapshot_with(&self, current: impl FnOnce(u64) -> Option<u64>) -> Snapshot {
         // Release the station lock before checking the committed panel profile.
         // A report, reconnect or HTTP request can arrive between two polls.
         let state = *self.0.lock().unwrap();
         let mut pm25 = state.pm25;
         if pm25.pm25_run.is_some() {
-            pm25 = particles::for_request(pm25, current());
+            pm25 = particles::for_request(pm25, current(state.generation));
         }
         let at = Instant::now();
         let elapsed = at.duration_since(state.updated).as_millis() as u64;
@@ -430,14 +455,14 @@ mod tests {
     fn pm_changes_before_the_next_station_poll() {
         let feed = Feed::default();
         assert_eq!(
-            feed.snapshot_with(|| panic!()).sensors.pm25.status,
+            feed.snapshot_with(|_| panic!()).sensors.pm25.status,
             Status::Disabled
         );
         publish_pm(&feed, 1, 200, Instant::now());
-        let same = feed.snapshot_with(|| Some(1));
+        let same = feed.snapshot_with(|_| Some(1));
         assert_eq!(same.sensors.pm25.value, Some(8.5));
         for (request, status) in [(None, Status::Disabled), (Some(2), Status::Preparing)] {
-            let frame = Frame::from(feed.snapshot_with(|| request));
+            let frame = Frame::from(feed.snapshot_with(|_| request));
             assert_eq!(frame.sensors.co2.value, Some(800.));
             let pm = frame.sensors.pm25;
             assert_eq!(pm.status, status);
@@ -449,7 +474,50 @@ mod tests {
             );
         }
         publish_pm(&feed, 2, 100, Instant::now());
-        assert_eq!(feed.snapshot_with(|| Some(2)).sensors.pm25.value, Some(8.5));
+        assert_eq!(
+            feed.snapshot_with(|_| Some(2)).sensors.pm25.value,
+            Some(8.5)
+        );
+    }
+
+    #[test]
+    fn publisher_rechecks_age_and_profile_between_station_polls() {
+        use std::os::unix::fs::PermissionsExt;
+        crate::supervisor::shutdown::fixture("mqtt-pm", |_, dir| {
+            let path = dir.join("display.json");
+            let uid = fs::metadata(dir).unwrap().uid();
+            let save = |enabled, run| {
+                let next = dir.join("display.next");
+                let data = serde_json::json!({"version":1,"pm25_enabled":enabled,"pm25_run":run});
+                fs::write(&next, data.to_string()).unwrap();
+                fs::set_permissions(&next, fs::Permissions::from_mode(0o600)).unwrap();
+                fs::rename(next, &path).unwrap();
+            };
+            let feed = Arc::new(Feed::default());
+            let latest = Arc::clone(&feed).publisher_with(
+                &path,
+                || particles::requested(crate::live::profile::read(&path, uid).as_deref()),
+                Duration::from_secs(60),
+            );
+            save(true, 1);
+            publish_pm(&feed, 1, 200, Instant::now());
+            assert_eq!(latest().sensors.pm25.value, Some(8.5));
+            feed.0.lock().unwrap().pm25_at -= Duration::from_secs(6);
+            let s = latest().sensors;
+            assert_eq!((s.pm25.status, s.pm25.value), (Status::Stale, None));
+            assert_eq!(s.co2.status, Status::Collecting);
+
+            publish_pm(&feed, 1, 200, Instant::now());
+            assert_eq!(latest().sensors.pm25.value, Some(8.5));
+            save(true, 2);
+            let pm = latest().sensors.pm25;
+            assert_eq!(
+                (pm.status, pm.pm25_run, pm.value),
+                (Status::Preparing, Some(2), None)
+            );
+            save(false, 2);
+            assert_eq!(latest().sensors.pm25.status, Status::Disabled);
+        });
     }
 
     #[test]
@@ -459,6 +527,7 @@ mod tests {
         let reads = Arc::new(AtomicU32::new(0));
         let counter = Arc::clone(&reads);
         let latest = Arc::clone(&feed).publisher_with(
+            std::env::current_exe().unwrap(),
             move || {
                 counter.fetch_add(1, Ordering::Relaxed);
                 Some(1)
@@ -504,7 +573,7 @@ mod tests {
     fn pm_expires_while_other_sensors_are_still_being_read() {
         let feed = Feed::default();
         publish_pm(&feed, 0, 5500, Instant::now() - Duration::from_millis(1200));
-        let frame = Frame::from(feed.snapshot_with(|| Some(0)));
+        let frame = Frame::from(feed.snapshot_with(|_| Some(0)));
         assert_eq!(frame.sensors.co2.status, Status::Collecting);
         let pm = frame.sensors.pm25;
         assert!(pm.age_ms.unwrap() >= 6700, "{:?}", pm.age_ms);
