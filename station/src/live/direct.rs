@@ -317,6 +317,9 @@ pub fn record(
             }
             db.accept(at, values)?;
         }
+        if archive.as_ref().is_none_or(|db| !db.quarter_pending()) {
+            feed.history_processed(at);
+        }
         count += 1;
         writeln!(
             io::stdout().lock(),
@@ -596,8 +599,11 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             let boundary = soft_busy(
                 recorder.store_station(&mut archive, stamp, values, pm_value),
                 "history write",
-            )?
-            .unwrap_or(false);
+            )?;
+            if stamp.trusted && boundary.is_some() && !archive.quarter_pending() {
+                feed.history_processed(stamp.ms);
+            }
+            let boundary = boundary.unwrap_or(false);
             let battery_save = match &mut trial {
                 Some(test) => test.cycle(values, recorder.failures)?,
                 None => false,

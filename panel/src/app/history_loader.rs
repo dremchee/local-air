@@ -80,6 +80,12 @@ impl Loader {
                     }) else {
                         return self.failed(ui, query, now);
                     };
+                    // A boundary can be visible before the station commits
+                    // the latest slot. Keep the previous graph while it writes.
+                    if data["history_pending"] == true {
+                        self.retry = Some((query, now + Duration::from_secs(2)));
+                        return changed;
+                    }
                     if ui.set_history(&data).is_err() {
                         return self.failed(ui, query, now);
                     }
@@ -96,8 +102,10 @@ impl Loader {
             .retry
             .is_some_and(|(key, until)| key == query && now < until)
         {
-            ui.history_loading = false;
-            return loading;
+            // Preserve the spinner for a pending write and the error for a
+            // failed request. Neither needs a repaint until the next attempt.
+            ui.history_loading = loading;
+            return false;
         }
         self.retry = None;
         let path = ui.history_path(query.window);
@@ -154,6 +162,57 @@ mod tests {
             assert!(Instant::now() < until);
             std::thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    #[test]
+    fn pending_quarter_is_retried_without_caching_a_temporary_gap() {
+        let mut ui = frame();
+        let mut loader = Loader::default();
+        let now = Instant::now();
+        let next = T + 900_000;
+        ui.set_history(&day(T, 95)).unwrap();
+        ui.update(&state(next)).unwrap();
+        loader.poll(&mut ui, now, move |_| {
+            let mut response = day(next, 94);
+            response["history_pending"] = json!(true);
+            Ok(response)
+        });
+        done(&loader);
+        loader.poll(&mut ui, now, unexpected);
+        assert_eq!(ui.history_request(), Some(Window::Day));
+        loader.poll(&mut ui, now + Duration::from_millis(100), unexpected);
+        assert!(loader.job.is_none());
+        assert!(ui.history_loading);
+        loader.poll(&mut ui, now + Duration::from_secs(2), move |_| {
+            Ok(day(next, 95))
+        });
+        done(&loader);
+        loader.poll(&mut ui, now + Duration::from_secs(2), unexpected);
+        assert_eq!(ui.history_request(), None);
+        assert_eq!(ui.nav.cursor, 95);
+        assert!(!ui.history_loading);
+    }
+
+    #[test]
+    fn pending_month_retries_but_a_confirmed_gap_is_cached() {
+        let mut ui = frame();
+        ui.nav.open_history(Window::Month);
+        let mut loader = Loader::default();
+        let now = Instant::now();
+        let mut response = json!({"window":"30d","now_ms":T,"end_ms":75_600_000,
+            "step_ms":86_400_000,"simulated":false,"sensors":{"co2":vec![Value::Null;30]}});
+        let confirmed = response.clone();
+        response["history_pending"] = json!(true);
+        loader.poll(&mut ui, now, move |_| Ok(response));
+        done(&loader);
+        loader.poll(&mut ui, now, unexpected);
+        assert_eq!(ui.history_request(), Some(Window::Month));
+        let later = now + Duration::from_secs(2);
+        loader.poll(&mut ui, later, move |_| Ok(confirmed));
+        done(&loader);
+        loader.poll(&mut ui, later, unexpected);
+        assert_eq!(ui.history_request(), None);
+        assert!(!ui.history_loading);
     }
 
     #[test]

@@ -48,6 +48,8 @@ pub struct Snapshot {
     pub history_day_offset: bool,
     pub history_day_starts: bool,
     pub history_display: bool,
+    #[serde(skip)]
+    pub history_pending: bool,
     pub sensors: Sensors,
     pub indices: Indices,
 }
@@ -67,6 +69,7 @@ struct State {
     updated: Instant,
     pm25_at: Instant,
     at: u64,
+    history_quarter: Option<u64>,
     clock_trusted: bool,
     channels: [Reading; 4],
     pm25: Reading,
@@ -114,6 +117,7 @@ impl Default for Feed {
             updated,
             pm25_at: updated,
             at: 0,
+            history_quarter: None,
             clock_trusted: false,
             channels: ["ppm", "°C", "%", "ppb"].map(|u| empty(u, Status::Initializing)),
             pm25: empty("μg/m³", Status::Disabled),
@@ -126,6 +130,12 @@ impl Default for Feed {
 }
 
 impl Feed {
+    // The snapshot clock extrapolates between polls, so it can already be
+    // in the next quarter while the collector is still sampling or writing.
+    pub(super) fn history_processed(&self, ms: u64) {
+        self.0.lock().unwrap().history_quarter = Some(ms / crate::archive::STEP);
+    }
+
     /// Stage the independent UART reading. Publish it atomically with the
     /// next cycle so HTTP and MQTT see the same clock for all five channels.
     pub(super) fn stage(
@@ -333,6 +343,8 @@ impl Feed {
             history_day_offset: true,
             history_day_starts: true,
             history_display: true,
+            history_pending: state.clock_trusted
+                && state.history_quarter != Some(now / crate::archive::STEP),
             sensors,
             indices: sensors.indices(),
         }
@@ -343,6 +355,36 @@ impl Feed {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn history_waits_for_processing_even_if_live_time_crosses_a_quarter_first() {
+        let feed = Feed::default();
+        let midnight = 1_797_454_800_000;
+        let push = |t| {
+            feed.push(
+                Stamp::confirmed(t),
+                [Some(1.); 4],
+                [Some(1.); 4],
+                [0; 3],
+                20,
+                Progress::Ready,
+            )
+        };
+        push(midnight - 2000);
+        feed.history_processed(midnight - 2000);
+        assert!(!feed.snapshot().history_pending);
+        // The API keeps time between readings while SQLite still has yesterday.
+        feed.0.lock().unwrap().updated = Instant::now() - Duration::from_secs(3);
+        assert!(feed.snapshot().history_pending);
+        push(midnight + 1000);
+        assert!(feed.snapshot().history_pending);
+        push(midnight + 3000);
+        assert!(feed.snapshot().history_pending);
+        feed.history_processed(midnight + 3000);
+        let snapshot = feed.snapshot();
+        assert!(!snapshot.history_pending);
+        assert!(serde_json::json!(snapshot).get("history_pending").is_none());
+    }
 
     #[test]
     fn compensation_reports_only_the_published_poll_and_expires_with_it() {

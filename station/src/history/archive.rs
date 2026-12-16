@@ -11,7 +11,7 @@ use std::{error::Error, path::Path, time::Duration};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const ID: u32 = u32::from_be_bytes(*b"LAH1");
-const STEP: u64 = 900_000;
+pub(crate) const STEP: u64 = 900_000;
 const TOLERANCE: u64 = 6000;
 
 /// Only these samples can ever become chart points. Checkpoints remain raw.
@@ -513,6 +513,10 @@ impl Archive {
         Ok(written)
     }
 
+    pub(crate) fn quarter_pending(&self) -> bool {
+        self.deferred.is_some()
+    }
+
     /// Keep a busy quarter in memory for a few cycles. Persistent contention
     /// becomes an ordinary error, which is no longer classified as busy.
     fn store_or_defer(&mut self, slot: u64, quarter: Sample) -> Result<bool> {
@@ -689,9 +693,11 @@ mod tests {
             let mut next = V;
             next[0] = Some(930.);
             assert!(!a.accept(T + 1000, next).unwrap());
+            assert!(a.quarter_pending());
             let err = a.checkpoint().unwrap_err();
             assert!(is_busy(&*err));
             assert!(!a.accept(T + 3000, next).unwrap());
+            assert!(a.quarter_pending());
             reader.execute_batch("COMMIT").unwrap();
             assert!(a.accept(T + 5000, next).unwrap());
             assert_eq!(
@@ -699,7 +705,7 @@ mod tests {
                 (T - 2000) as i64
             );
             assert_eq!(number(&a, "SELECT CAST(co2 AS INTEGER) FROM quarters"), 860);
-            assert!(a.deferred.is_none());
+            assert!(!a.quarter_pending());
         });
     }
 

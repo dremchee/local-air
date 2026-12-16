@@ -231,6 +231,10 @@ impl Backend for Physical {
                         },
                     );
                 match data {
+                    Ok(mut v) if display && s.history_pending => {
+                        v["history_pending"] = json!(true);
+                        serde_json::to_vec(&v)?
+                    }
                     Ok(v) => serde_json::to_vec(&v)?,
                     Err(_) => {
                         return api::respond(
