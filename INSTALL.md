@@ -88,3 +88,5 @@ cd tools/target/release
 ## Сторонние компоненты
 
 В оба архива входят `RUST-DEPENDENCIES.tsv` с версиями и лицензиями обычных зависимостей Cargo и `THIRD-PARTY-NOTICES.txt` с текстами и источниками, включая Alpine.js и Vue. В готовом ZIP также есть уведомления стандартной библиотеки Rust в `COPYRIGHT-library.html`. Для `drm-fourcc 2.2.0` в метаданных указана MIT. Отдельного файла лицензии у этой версии не найдено, в уведомлениях это отмечено для проверки перед публикацией.
+
+В `THIRD-PARTY-NOTICES.txt` также указаны источники координат, результатов поиска городов и погоды. Условия зависят от выбранного сервиса. [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api) использует для поиска [GeoNames](https://www.geonames.org/export/). Для данных о качестве воздуха [Open-Meteo указывает CAMS ENSEMBLE](https://open-meteo.com/en/docs/air-quality-api). У [OpenWeather](https://openweathermap.org/guide) условия зависят от подписки. Перед распространением проверьте отдельно право включать логотип в сборку.
