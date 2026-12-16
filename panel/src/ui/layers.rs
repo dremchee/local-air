@@ -70,7 +70,13 @@ impl Egui {
             .as_ref()
             .is_some_and(|l| matches!(l.kind, Kind::Cards(..)))
         {
-            self.layer = None;
+            self.discard_layer();
+        }
+    }
+
+    fn discard_layer(&mut self) {
+        if let Some(layer) = self.layer.take() {
+            self.spare = layer.pixels;
         }
     }
 
@@ -221,12 +227,19 @@ impl Egui {
             l.kind != kind || l.card_prefs.as_ref() != card_prefs || l.flip_face != flip_face
         }) {
             // An indoor sample only invalidates the strip below the flaps.
-            let reuse = self.layer.take().filter(|l| {
+            let reuse = if self.layer.as_ref().is_some_and(|l| {
                 l.flip_face
                     .as_ref()
                     .zip(flip_face.as_ref())
                     .is_some_and(|(old, new)| old.same_header(new))
-            });
+            }) {
+                self.layer.take()
+            } else {
+                if let Some(old) = self.layer.take() {
+                    self.spare = old.pixels;
+                }
+                None
+            };
             let width = if matches!(kind, Kind::Cards(..)) {
                 SIDE * 2
             } else {
@@ -274,7 +287,13 @@ impl Egui {
                 old.pixels[520 * SIDE..].fill(color);
                 old.pixels
             } else {
-                vec![color; width * height]
+                let mut pixels = std::mem::take(&mut self.spare);
+                if pixels.len() == width * height {
+                    pixels.fill(color);
+                    pixels
+                } else {
+                    vec![color; width * height]
+                }
             };
             let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
             self.engine.render(

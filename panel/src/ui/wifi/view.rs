@@ -11,22 +11,29 @@ fn bounds(x: f32, y: f32, w: f32, h: f32) -> Rect {
 }
 
 fn elide(p: &Painter, s: &str, width: f32) -> String {
-    let mut t = s.to_owned();
-    let mut end = String::new();
-    while p
-        .layout_no_wrap(format!("{t}{end}"), FontId::proportional(30.), WHITE)
-        .size()
-        .x
-        > width
-    {
-        if t.pop().is_none() {
-            break;
-        }
-        if end.is_empty() {
-            end = "…".into()
+    let fits = |t: String| {
+        (p.layout_no_wrap(t.clone(), FontId::proportional(30.), WHITE)
+            .size()
+            .x
+            <= width)
+            .then_some(t)
+    };
+    if let Some(t) = fits(s.to_owned()) {
+        return t;
+    }
+    // Rows repaint every frame while the list scrolls, so search the cut with
+    // O(log n) layouts instead of shortening one character at a time.
+    let ends: Vec<usize> = s.char_indices().map(|(i, _)| i).collect();
+    let (mut keep, mut over) = (0, ends.len());
+    while over - keep > 1 {
+        let mid = (keep + over) / 2;
+        if fits(format!("{}…", &s[..ends[mid]])).is_some() {
+            keep = mid;
+        } else {
+            over = mid;
         }
     }
-    t + &end
+    format!("{}…", &s[..ends[keep]])
 }
 
 fn key_label(p: &Painter, center: Pos2, w: f32, text: &str, color: Color32) {

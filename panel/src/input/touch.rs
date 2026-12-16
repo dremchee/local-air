@@ -57,9 +57,14 @@ impl Touch {
         match (kind, code) {
             (0, 3) => {
                 // SYN_DROPPED. Cancel outside the window, ignore partial frames.
+                // The kernel resends only values that change and ABS_MT_SLOT
+                // only on a slot switch, so keep the last slot and position.
                 let pressed = self.pressed;
                 *self = Self {
                     dropped: true,
+                    slot: self.slot,
+                    x: self.x,
+                    y: self.y,
                     ..Self::default()
                 };
                 return pressed.then_some(Pointer::Cancel);
@@ -117,5 +122,30 @@ mod tests {
         t.event(3, 57, 2);
         assert!(t.event(0, 0, 0).is_none());
         assert!(t.event(0, 0, 0).is_none());
+    }
+
+    #[test]
+    fn keeps_slot_and_unchanged_axis_across_a_dropped_buffer() {
+        let mut t = Touch::default();
+        for (code, v) in [(57, 4), (53, 300), (54, 500)] {
+            t.event(3, code, v);
+        }
+        assert!(matches!(t.event(0, 0, 0), Some(Pointer::Down(_))));
+        t.event(3, 57, -1);
+        assert!(matches!(t.event(0, 0, 0), Some(Pointer::Up(_))));
+        // The second finger is current in the kernel when events are lost.
+        t.event(3, 47, 1);
+        assert!(t.event(0, 3, 0).is_none());
+        t.event(0, 0, 0);
+        t.event(3, 57, 9);
+        t.event(3, 53, 20);
+        assert!(t.event(0, 0, 0).is_none());
+        // Back on slot 0 the kernel omits Y, which did not change.
+        t.event(3, 47, 0);
+        t.event(3, 57, 10);
+        t.event(3, 53, 310);
+        assert!(
+            matches!(t.event(0, 0, 0), Some(Pointer::Down(position)) if position == pos2(310., 500.))
+        );
     }
 }

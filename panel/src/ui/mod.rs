@@ -38,6 +38,10 @@ pub struct Egui {
     ctx: Context,
     engine: EguiSoftwareRender,
     layer: Option<layers::Layer>,
+    /// Pixels of the last discarded layer. A card rebuild follows every shown
+    /// sample, and reusing this keeps a 4 MB mmap, page faults and memset off
+    /// each one.
+    spare: Vec<[u8; 4]>,
     scroll_cache: Option<scroll::Cache>,
     digits: Vec<layers::Bitmap>,
     hands: [savers::Hand; 3],
@@ -250,6 +254,7 @@ impl Egui {
         );
         Ok(Self {
             layer: None,
+            spare: Vec::new(),
             scroll_cache: None,
             digits: [
                 png_bytes!("0"),
