@@ -5,6 +5,54 @@ use crate::ui::widgets::fit_label;
 use crate::ui::*;
 
 impl Egui {
+    pub(in crate::ui) fn city_row(&self, row: usize) -> Option<(&str, bool)> {
+        let prefs = &self.nav.screen.prefs;
+        let editor = &self.nav.location;
+        if editor.show_saved_city && row == 0 {
+            return Some((prefs.location.label(prefs.locale), true));
+        }
+        let (key, label) = editor.place_at(row)?;
+        Some((
+            prefs.locale.text(label),
+            prefs.location.place_id().is_none() && prefs.location.key() == Some(key),
+        ))
+    }
+
+    pub(in crate::ui) fn location_header(
+        &self,
+        header: &Painter,
+        view: View,
+        status: bool,
+        searching: bool,
+    ) {
+        let locale = self.nav.screen.prefs.locale;
+        let title = match view {
+            View::Main => locale.text(Key::Location),
+            View::Search => locale.text(Key::LocationFind),
+            View::List => locale.text(Key::LocationChoose),
+            View::Results => self.nav.location.search.keyboard.text().trim(),
+        };
+        self.image(header, "back", 30., 30.);
+        fit_label(
+            header,
+            130.,
+            if status { 38. } else { 60. },
+            Align2::LEFT_CENTER,
+            title,
+            Color32::WHITE,
+            if searching { 480. } else { 560. },
+        );
+        if view == View::List {
+            self.option(
+                header,
+                settings::top(0),
+                locale.text(Key::LocationFind),
+                "",
+                None,
+            );
+        }
+    }
+
     pub(in crate::ui) fn location_page(&self, p: &Painter) -> bool {
         let Page::Location(view) = self.nav.page else {
             return false;
@@ -12,12 +60,6 @@ impl Egui {
         let prefs = self.nav.screen.prefs;
         let locale = prefs.locale;
         let selected = prefs.location.key();
-        let title = match view {
-            View::Main => locale.text(Key::Location),
-            View::Search => locale.text(Key::LocationFind),
-            View::List => locale.text(Key::LocationChoose),
-            View::Results => self.nav.location.search.keyboard.text().trim(),
-        };
         let status = self
             .nav
             .location
@@ -29,20 +71,14 @@ impl Egui {
         let searching = view == View::Results && editor.searching();
         let has_local = !editor.order.is_empty();
         let header = &self.fixed_header();
-        self.image(header, "back", 30., 30.);
-        fit_label(
-            header,
-            130.,
-            if has_local && status.is_some() {
-                38.
-            } else {
-                60.
-            },
-            Align2::LEFT_CENTER,
-            title,
-            Color32::WHITE,
-            if searching && has_local { 480. } else { 560. },
-        );
+        if view != View::List {
+            self.location_header(
+                header,
+                view,
+                has_local && status.is_some(),
+                searching && has_local,
+            );
+        }
         match view {
             View::Main => {
                 self.option(
@@ -107,22 +143,15 @@ impl Egui {
                     620.,
                 );
             }
-            View::List | View::Results => {
+            // The catalogue and its header are already in the background.
+            View::List => self.location_scrollbar(p, view),
+            View::Results => {
                 if searching {
                     if !has_local {
                         self.loading_indicator(p);
                         return true;
                     }
                     self.connecting_indicator(header, pos2(650., 60.));
-                }
-                if view == View::List {
-                    self.option(
-                        header,
-                        settings::top(0),
-                        locale.text(Key::LocationFind),
-                        "",
-                        None,
-                    );
                 }
                 let bounds = view.list();
                 let list = self.scrolling_body(p, bounds);
@@ -154,10 +183,6 @@ impl Egui {
                     if y >= bounds.bottom() {
                         break;
                     }
-                    if editor.show_saved_city && row == 0 {
-                        self.option(&list, y, prefs.location.label(locale), "", Some(true));
-                        continue;
-                    }
                     if let Some(place) = editor.online_at(row) {
                         list.rect_filled(settings::at(y), settings::RADIUS, settings::TILE);
                         fit_label(
@@ -186,34 +211,36 @@ impl Egui {
                         }
                         continue;
                     }
-                    let Some((key, label)) = editor.place_at(row) else {
+                    let Some((name, checked)) = self.city_row(row) else {
                         break;
                     };
                     if y + HEIGHT > bounds.top() - nav::MENU_TOP {
-                        self.option(
-                            &list,
-                            y,
-                            locale.text(label),
-                            "",
-                            Some(prefs.location.place_id().is_none() && selected == Some(key)),
-                        );
+                        self.option(&list, y, name, "", Some(checked));
                     }
                 }
-                let max_scroll = editor.max_scroll(view);
-                if max_scroll == 0. {
-                    return true;
+                if editor.max_scroll(view) > 0. {
+                    self.fade_under_header(&list, bounds.top(), editor.scroll);
+                    self.location_scrollbar(p, view);
                 }
-                self.fade_under_header(&list, bounds.top(), editor.scroll);
-                let list_height = bounds.height();
-                let height = (list_height * list_height / (list_height + max_scroll)).max(32.);
-                let top = bounds.top() + (list_height - height) * editor.scroll / max_scroll;
-                p.rect_filled(
-                    Rect::from_min_size(pos2(701., top), vec2(5., height)),
-                    2.5,
-                    Color32::from_rgb(94, 95, 114),
-                );
             }
         }
         true
+    }
+
+    fn location_scrollbar(&self, p: &Painter, view: View) {
+        let editor = &self.nav.location;
+        let bounds = view.list();
+        let max_scroll = editor.max_scroll(view);
+        if max_scroll == 0. {
+            return;
+        }
+        let list_height = bounds.height();
+        let height = (list_height * list_height / (list_height + max_scroll)).max(32.);
+        let top = bounds.top() + (list_height - height) * editor.scroll / max_scroll;
+        p.rect_filled(
+            Rect::from_min_size(pos2(701., top), vec2(5., height)),
+            2.5,
+            Color32::from_rgb(94, 95, 114),
+        );
     }
 }

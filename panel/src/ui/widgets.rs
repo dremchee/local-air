@@ -8,17 +8,49 @@ use crate::{
 const WHITE: Color32 = Color32::WHITE;
 const FADE_HEIGHT: usize = 156;
 
-pub(super) fn header_fade_texture(ctx: &Context) -> TextureHandle {
-    let mut rgba = Vec::with_capacity(FADE_HEIGHT * 4);
-    for y in 0..FADE_HEIGHT {
-        let t = y as f32 / (FADE_HEIGHT - 1) as f32;
-        // Keep the content faint behind the title, then reveal it gradually.
-        let t = t * t;
-        let opacity = 1. - t * t * (3. - 2. * t);
-        rgba.extend_from_slice(&[15, 17, 37, (255. * opacity).round() as u8]);
+fn fade_color(y: usize, height: usize) -> Color32 {
+    let t = y as f32 / (height - 1) as f32;
+    let t = t * t;
+    let opacity = 1. - t * t * (3. - 2. * t);
+    Color32::from_rgba_unmultiplied(15, 17, 37, (255. * opacity).round() as u8)
+}
+
+// The cached lists contain mostly solid tiles. Blend their two common
+// colors once per scanline, leaving only glyphs and corners to interpolate.
+pub(super) fn fade_rows(frame: &mut [Pixel], top: usize, scroll: usize) {
+    if scroll == 0 {
+        return;
     }
-    let image = egui::ColorImage::from_rgba_unmultiplied([1, FADE_HEIGHT], &rgba);
-    ctx.load_texture("header fade", image, egui::TextureOptions::LINEAR)
+    let start = top - nav::MENU_TOP as usize;
+    let height = (nav::MENU_TOP as usize + scroll).min(FADE_HEIGHT);
+    let bg = [37, 17, 15, 255];
+    let tile = [TILE.b(), TILE.g(), TILE.r(), 255];
+    let lines = frame.as_chunks_mut::<SIDE>().0;
+    for (y, line) in lines[start..start + height].iter_mut().enumerate() {
+        let c = fade_color(y, height);
+        let blend = |p: Pixel| {
+            let channel = |s: u8, d: u8| {
+                s.saturating_add(((u32::from(d) * u32::from(255 - c.a()) + 127) / 255) as u8)
+            };
+            [
+                channel(c.b(), p[0]),
+                channel(c.g(), p[1]),
+                channel(c.r(), p[2]),
+                255,
+            ]
+        };
+        let shaded = blend(tile);
+        let background = blend(bg);
+        for pixel in line {
+            *pixel = if *pixel == tile {
+                shaded
+            } else if *pixel == bg {
+                background
+            } else {
+                blend(*pixel)
+            };
+        }
+    }
 }
 
 pub(super) const BLUE: Color32 = Color32::from_rgb(49, 78, 253);
@@ -122,15 +154,25 @@ impl Egui {
     /// The first row is fully visible at rest. Extend the gradient into the
     /// scrolling area as content moves under the title.
     pub(super) fn fade_under_header(&self, p: &Painter, top: f32, scroll: f32) {
-        if scroll > 0. {
-            let height = (nav::MENU_TOP + scroll.round()).min(FADE_HEIGHT as f32);
-            p.image(
-                self.header_fade.id(),
-                Rect::from_min_size(pos2(0., top - nav::MENU_TOP), vec2(SIDE as f32, height)),
-                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                WHITE,
+        if scroll <= 0. {
+            return;
+        }
+        // A stretched 1 px texture forces a bilinear sample for every pixel
+        // on the CGS1. Each horizontal scanline has a single opacity.
+        let height = (nav::MENU_TOP + scroll.round()).min(FADE_HEIGHT as f32) as usize;
+        let mut mesh = egui::Mesh::default();
+        mesh.reserve_vertices(4 * height);
+        mesh.reserve_triangles(2 * height);
+        for y in 0..height {
+            mesh.add_colored_rect(
+                Rect::from_min_size(
+                    pos2(0., top - nav::MENU_TOP + y as f32),
+                    vec2(SIDE as f32, 1.),
+                ),
+                fade_color(y, height),
             );
         }
+        p.add(mesh);
     }
 
     pub(super) fn loading_indicator(&self, p: &Painter) {

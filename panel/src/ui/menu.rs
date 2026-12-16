@@ -24,8 +24,7 @@ pub(super) const MENU: [(Key, &str); 18] = [
 const _: () = assert!(MENU.len().div_ceil(2) == ROWS);
 
 impl Egui {
-    pub(super) fn menu(&self, p: &Painter) {
-        self.fade_under_header(p, MENU_TOP, self.nav.scroll);
+    pub(super) fn menu_header(&self, p: &Painter) {
         self.image(p, "back", 30., 30.);
         p.text(
             pos2(130., 60.),
@@ -34,6 +33,9 @@ impl Egui {
             FontId::proportional(30.),
             Color32::WHITE,
         );
+    }
+
+    pub(super) fn menu(&self, p: &Painter) {
         let alpha = self.nav.motion.bar_opacity();
         if alpha > 0. {
             let ratio = MENU_HEIGHT / (MENU_HEIGHT + crate::nav::MAX_SCROLL);

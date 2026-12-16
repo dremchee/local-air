@@ -111,7 +111,17 @@ impl Egui {
     }
 
     pub(super) fn background(&mut self, frame: &mut [Pixel]) {
+        let scrolling = self.nav.screen.mode == Mode::Active && self.nav.power == Power::Closed;
+        if scrolling && self.nav.page == Page::Location(crate::location::View::List) {
+            self.draw_scroll(frame);
+            return;
+        }
         self.draw_layer(frame);
+        if scrolling && self.nav.page == Page::Menu {
+            self.draw_scroll(frame);
+        } else {
+            self.scroll_cache = None;
+        }
         if self.nav.page == Page::History
             && self.nav.screen.mode == Mode::Active
             && self.nav.power == Power::Closed
