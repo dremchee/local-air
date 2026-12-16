@@ -3,6 +3,10 @@
 pub mod vendor;
 include!(concat!(env!("OUT_DIR"), "/paths.rs"));
 
+/// Update directories whose switch can own the next boot of a running appliance.
+pub const PANEL_STAGE: &str = "panel-b";
+pub const PAIR_STAGE: &str = "pair-b";
+
 /// Render only the named substitutions. Unknown variables must never reach the device.
 pub fn render(text: &str) -> String {
     let mut result = text.to_owned();

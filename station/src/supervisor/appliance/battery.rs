@@ -33,17 +33,40 @@ impl<'a> Monitor<'a> {
         let bundle = self.root.join(device_paths::BIN.trim_start_matches('/'));
         let control = self.root.join("tmp/air-appliance");
         let regular = |p| fs::symlink_metadata(p).ok().filter(|m| m.is_file());
-        // keep may be installed after a successful trial, before the final
-        // rename. The launcher must already own the next boot.
+        let Some(start) = regular(self.root.join("data/etc/init.d/start.sh")) else {
+            return false;
+        };
+        if regular(bundle.join("keep")).is_none()
+            || regular(control.join("ready")).is_none_or(|m| m.len() == 0)
+            || !fs::read_to_string(control.join("session"))
+                .is_ok_and(|s| Path::new(s.trim_end()) == dir)
+        {
+            return false;
+        }
+        let linked = |m: &fs::Metadata| (m.dev(), m.ino()) == (start.dev(), start.ino());
         let Some(launcher) = regular(bundle.join("launcher")) else {
             return false;
         };
-        regular(bundle.join("keep")).is_some()
-            && regular(self.root.join("data/etc/init.d/start.sh"))
-                .is_some_and(|s| (s.dev(), s.ino()) == (launcher.dev(), launcher.ino()))
-            && regular(control.join("ready")).is_some_and(|m| m.len() > 0)
-            && fs::read_to_string(control.join("session"))
-                .is_ok_and(|s| Path::new(s.trim_end()) == dir)
+        if linked(&launcher) {
+            return true;
+        }
+        // Arming an update replaces the boot link while this supervisor
+        // continues running. A staged directory alone must not enable shutdown.
+        let updates = self
+            .root
+            .join(device_paths::UPDATES.trim_start_matches('/'));
+        let directory = |p: &Path| fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
+        directory(&updates)
+            && [device_paths::PANEL_STAGE, device_paths::PAIR_STAGE]
+                .into_iter()
+                .any(|name| {
+                    let stage = updates.join(name);
+                    directory(&stage)
+                        && regular(stage.join("switch")).as_ref().is_some_and(linked)
+                        && directory(&stage.join("next"))
+                        && regular(stage.join("next/launcher")).is_some()
+                        && regular(stage.join("next/keep")).is_some()
+                })
     }
 
     pub(super) fn reset_sample(&mut self) {
@@ -222,6 +245,7 @@ mod tests {
         };
         fixture("charge-pair", |session, dir| {
             setup(session, dir);
+            link_start(dir, &stage(dir, device_paths::PANEL_STAGE).join("switch"));
             let worker = command(
                 dir,
                 r#"
@@ -266,6 +290,83 @@ mod tests {
             .unwrap();
             assert!(dir.join("released").is_file());
             assert!(dir.join("shutdown.ready").is_file());
+        });
+    }
+
+    const STAGES: [&str; 2] = [device_paths::PANEL_STAGE, device_paths::PAIR_STAGE];
+
+    fn stage(dir: &Path, name: &str) -> std::path::PathBuf {
+        let stage = dir
+            .join(device_paths::UPDATES.trim_start_matches('/'))
+            .join(name);
+        fs::create_dir_all(stage.join("next")).unwrap();
+        fs::write(stage.join("switch"), "switch").unwrap();
+        fs::write(stage.join("next/keep"), []).unwrap();
+        fs::write(stage.join("next/launcher"), "next").unwrap();
+        stage
+    }
+
+    /// Atomically replaces start.sh, the way the installer does.
+    fn replace_start(dir: &Path, place: impl FnOnce(&Path)) {
+        let tmp = dir.join("data/etc/init.d/.start.sh.new");
+        place(&tmp);
+        fs::rename(&tmp, dir.join(START)).unwrap();
+    }
+
+    fn link_start(dir: &Path, target: &Path) {
+        replace_start(dir, |tmp| fs::hard_link(target, tmp).unwrap());
+    }
+
+    #[test]
+    fn deferred_update_hook_keeps_low_charge_shutdown() {
+        for (name, id) in STAGES
+            .into_iter()
+            .zip(["charge-update-panel", "charge-update-pair"])
+        {
+            fixture(id, |s, dir| {
+                setup(s, dir);
+                let switch = stage(dir, name).join("switch");
+                link_start(dir, &switch);
+                let mut m = Monitor::new(dir);
+                assert!(m.persistent(dir), "{name}");
+                let start = Instant::now();
+                m.observe(dir, s, start);
+                assert!(!dir.join("shutdown.request").exists(), "{name}");
+                m.observe(dir, s, start + Duration::from_secs(2));
+                assert!(dir.join("shutdown.request").is_file(), "{name}");
+                assert!(s.requested().unwrap(), "{name}");
+            });
+        }
+    }
+
+    #[test]
+    fn deferred_update_hook_must_be_a_real_listed_stage() {
+        fixture("charge-update-reject", |s, dir| {
+            setup(s, dir);
+            let m = Monitor::new(dir);
+            for name in STAGES {
+                let stage = stage(dir, name);
+                let switch = stage.join("switch");
+                replace_start(dir, |tmp| {
+                    fs::copy(&switch, tmp).unwrap();
+                });
+                assert!(!m.persistent(dir), "{name} copy");
+                replace_start(dir, |tmp| symlink(&switch, tmp).unwrap());
+                assert!(!m.persistent(dir), "{name} symlink");
+                link_start(dir, &switch);
+                fs::remove_file(stage.join("next/keep")).unwrap();
+                assert!(!m.persistent(dir), "{name} without next/keep");
+                fs::write(stage.join("next/keep"), []).unwrap();
+                assert!(m.persistent(dir), "{name}");
+                fs::rename(stage.join("next"), stage.join("moved")).unwrap();
+                symlink("moved", stage.join("next")).unwrap();
+                assert!(!m.persistent(dir), "{name} symlinked next");
+            }
+            for name in ["panel-a", "pair-a", "other"] {
+                let switch = stage(dir, name).join("switch");
+                link_start(dir, &switch);
+                assert!(!m.persistent(dir), "{name} is not a listed stage");
+            }
         });
     }
 }

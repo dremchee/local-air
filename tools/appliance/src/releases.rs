@@ -23,8 +23,8 @@ impl Base {
 pub(super) const CURRENT: Base = Base {
     manifest: "c8c229e891de0281fb6a7c2f19717c5a3910ffc93c4b138de0ee579498f96ac6",
     launcher: "86908ed4f80d8d5dd096680f7d6d371e0f98bf29454a70a4b7989bcdeaa2ee2a",
-    panel: "panel-b",
-    pair: "pair-b",
+    panel: device_paths::PANEL_STAGE,
+    pair: device_paths::PAIR_STAGE,
 };
 
 pub(super) const PREVIOUS: Base = Base {
