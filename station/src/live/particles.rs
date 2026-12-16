@@ -774,6 +774,35 @@ mod tests {
         assert_eq!(current.sampled_ms, Some(stamp(14_000).ms));
         assert_eq!(fresh, Some(sample.corrected_ug_m3));
         assert_eq!(serde_json::to_value(current).unwrap()["pm25_run"], 4);
+
+        // A read from run 4 completes after another quick off/on. Keep the
+        // quarter's CO2 but only store PM2.5 from the new run.
+        crate::supervisor::shutdown::fixture("pm-restart-quarter", |_, dir| {
+            use crate::history::{
+                archive::{Archive, STEP as QUARTER},
+                Window,
+            };
+            let mut db = Archive::open(&dir.join("history.sqlite3")).unwrap();
+            for (tick, run, request, co2) in [
+                (QUARTER - 2_000, 4, None, 770.),
+                (QUARTER, 4, Some(5), 780.),
+                (2 * QUARTER, 5, Some(5), 790.),
+            ] {
+                *worker.latest.lock().unwrap() = frame(run, tick - 500);
+                let (current, fresh) = worker.for_cycle(tick, stamp(tick), request).unwrap();
+                assert_eq!(current.pm25_run, request);
+                db.accept_with_pm(stamp(tick).ms, [Some(co2), None, None, None], fresh)
+                    .unwrap();
+            }
+            let day = db.history(stamp(2 * QUARTER).ms, Window::Day).unwrap();
+            assert!(day["sensors"]["pm25"][94].is_null());
+            assert_eq!(day["sensors"]["co2"][94], 780.);
+            assert_eq!(
+                day["sensors"]["pm25"][95].as_f64(),
+                Some(f64::from(sample.corrected_ug_m3))
+            );
+            assert_eq!(day["sensors"]["co2"][95], 790.);
+        });
     }
 
     #[test]

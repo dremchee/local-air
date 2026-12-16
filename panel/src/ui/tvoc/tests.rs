@@ -252,6 +252,49 @@ fn compact_warmup_ticks_in_place_without_starting_a_spinner() {
 }
 
 #[test]
+fn reset_countdown_survives_switching_from_tvoc_to_co2() {
+    let mut ui = Egui::new().unwrap();
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    let reset = |ms: u64| {
+        let phase = if ms == 0 { "finished" } else { "initializing" };
+        let status = if ms == 0 {
+            "collecting"
+        } else {
+            "initializing"
+        };
+        json!({"version":1,"now_ms":0,"simulated":true,"scenario":"reset",
+            "sensors":{"co2":{"status":"collecting","value":750},
+                "tvoc":{"status":status,"remaining_ms":ms,"value":300}},
+            "reset":{"tvoc":{"phase":phase,"remaining_ms":ms}}})
+    };
+    ui.nav.selected = 1;
+    ui.update(&reset(250_000)).unwrap();
+    ui.render(&mut frame).unwrap();
+    assert!(ui.values[1].value.is_none());
+    tap(&mut ui, 150., 470.);
+    assert_eq!(ui.nav.selected, 2);
+    ui.nav.tick_ui(Duration::from_secs(1));
+    ui.render(&mut frame).unwrap();
+    let before = frame.clone();
+    let next = reset(249_000);
+    assert!(ui.countdown_changed(&next));
+    ui.update(&next).unwrap();
+    ui.render(&mut frame).unwrap();
+    assert!(!ui.countdown_changed(&next));
+    assert!(frame[..420 * SIDE] == before[..420 * SIDE]);
+    assert!((430..466).any(|y| {
+        let timer = y * SIDE + 460..y * SIDE + 690;
+        frame[timer.clone()] != before[timer]
+    }));
+    assert_eq!(ui.values[2].value, Some(750.));
+    assert_eq!(ui.values[1].remaining_ms, Some(249_000));
+    assert!(ui.values[1].value.is_none());
+    ui.update(&reset(0)).unwrap();
+    assert_eq!(ui.values[1].value, Some(300.));
+    assert_eq!(ui.values[2].value, Some(750.));
+}
+
+#[test]
 fn preparing_icon_tracks_the_card_and_only_wakes_visible_sensors() {
     let mut ui = Egui::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
