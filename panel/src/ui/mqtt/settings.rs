@@ -738,6 +738,45 @@ mod tests {
     }
 
     #[test]
+    fn language_switch_then_sleep_and_cancel_keeps_stored_profile() {
+        use crate::{keyboard::Layout, locale::Locale, screen::Mode};
+        use std::time::Duration;
+        fixture(|n, d| {
+            n.screen.prefs.locale = Locale::Ru;
+            let stored = Profile {
+                username: "lab".into(),
+                password: "only_a_test".into(),
+                ..Default::default()
+            };
+            stored.save(d).unwrap();
+            tap(n, 60., 60.);
+            tap(n, 550., 470.);
+            assert!(n.broker_io(d));
+            tap(n, 200., 560.);
+            tap(n, 200., 160.);
+            assert_eq!(n.broker.keyboard.text(), "lab");
+            key(n, KeyboardKey::Language);
+            key(n, KeyboardKey::Char('x'));
+            assert_eq!(n.broker.keyboard.text(), "labx");
+
+            n.power_key(true, Duration::from_secs(1));
+            n.power_key(false, Duration::from_millis(1100));
+            assert_eq!(n.screen.mode, Mode::Off);
+            tap(n, 60., 60.);
+            assert_eq!(n.screen.mode, Mode::Active);
+            assert_eq!(n.page, Page::Broker(View::Input(Field::Username)));
+            tap(n, 60., 60.);
+            assert_eq!(n.page, Page::Broker(View::Auth));
+            tap(n, 200., 160.);
+            assert_eq!(n.broker.keyboard.language, Layout::En);
+            assert_eq!(n.broker.keyboard.text(), "lab");
+            assert_eq!(n.screen.prefs.locale, Locale::Ru);
+            assert!(!n.broker_io(d));
+            assert!(Profile::load(d).unwrap() == stored);
+        });
+    }
+
+    #[test]
     fn changing_broker_drops_credentials_and_back_discards_draft() {
         fixture(|n, d| {
             let stored = Profile {

@@ -312,6 +312,21 @@ mod tests {
             worker,
             obsolete: false,
         });
+        // A provider change with the same city and hour must still retire
+        // the in-flight response before another feed can use it.
+        nav.weather.load(Config {
+            kind: Kind::Local,
+            url: "http://127.0.0.1:1/weather".into(),
+            ..Config::default()
+        });
+        nav.page = Page::Summary;
+        let now = Instant::now();
+        service.update(&mut nav, now);
+        assert_eq!(service.active.kind, Kind::Local);
+        let feed = &service.outdoor.as_ref().unwrap().feed;
+        assert!(feed.request.as_ref().is_some_and(|r| r.obsolete));
+        assert!(!nav.outdoor_ready());
+
         // Switch to a provider without a feed, then back.
         nav.weather.load(Config::default());
         service.apply(&mut nav);
@@ -322,8 +337,6 @@ mod tests {
         assert!(service.orphan.is_none());
         let request = service.outdoor.as_ref().unwrap().feed.request.as_ref();
         assert!(request.is_some_and(|r| r.obsolete));
-        nav.page = Page::Summary;
-        let now = Instant::now();
         service.update(&mut nav, now);
         let feed = &service.outdoor.as_ref().unwrap().feed;
         assert!(feed.request.as_ref().is_some_and(|r| r.obsolete));

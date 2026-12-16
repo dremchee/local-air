@@ -797,6 +797,37 @@ city=Europe/Paris
     }
 
     #[test]
+    fn changing_zone_at_midnight_rechecks_night_without_resetting_battery_idle() {
+        use crate::datetime::Clock;
+        use time::{Date, Month};
+        let mut s = Screen::new(Preferences::default(), 308);
+        let midnight = Date::from_calendar_date(2026, Month::December, 16)
+            .unwrap()
+            .with_hms(23, 0, 0)
+            .unwrap()
+            .assume_utc()
+            .unix_timestamp();
+        let amsterdam = Clock::from_vendor("[datetime]\ntimezone=Europe/Amsterdam");
+        let tokyo = Clock::from_vendor("[datetime]\ntimezone=Asia/Tokyo");
+        let mut tick = |t, clock: Clock| {
+            s.prefs.clock = clock;
+            let wall = clock.seconds_since_midnight(midnight + t as i64 - 60);
+            s.tick(sec(t), wall, false);
+            (s.mode, s.seconds)
+        };
+        assert_eq!(tick(0, amsterdam), (Mode::Active, 23 * 3600 + 59 * 60));
+        assert_eq!(tick(60, amsterdam), (Mode::Off, 0));
+        assert_eq!(tick(61, tokyo), (Mode::Active, 8 * 3600 + 1));
+        // A zone update is not a touch. Returning to night restores sleep.
+        assert_eq!(tick(62, amsterdam), (Mode::Off, 2));
+        s.wake(sec(63));
+        s.tick(sec(122), 62, false);
+        assert_eq!(s.mode, Mode::Active);
+        s.tick(sec(123), 63, false);
+        assert_eq!(s.mode, Mode::Off);
+    }
+
+    #[test]
     fn only_a_recent_touch_or_startup_grants_grace_at_night_entry() {
         for touch in [false, true] {
             let mut s = Screen::new(Preferences::default(), 308);
