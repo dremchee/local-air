@@ -140,6 +140,24 @@ fn sessions_expire_when_idle_and_after_a_week() {
 }
 
 #[test]
+fn damaged_certificate_is_replaced_without_rotating_the_key() {
+    let tmp = Temp::new();
+    let ip = Ipv4Addr::new(192, 168, 1, 20);
+    let first = tls::identity(&tmp.0, ip).unwrap();
+    let path = tmp.0.join("web-cert.v1");
+    let mut record = fs::read(&path).unwrap();
+    *record.last_mut().unwrap() ^= 1;
+    fs::write(&path, &record).unwrap();
+    let repaired = tls::identity(&tmp.0, ip).unwrap();
+    assert_ne!(fs::read(&path).unwrap(), record);
+    assert_eq!(
+        first.key.secret_pkcs8_der(),
+        repaired.key.secret_pkcs8_der()
+    );
+    assert_eq!(repaired.cert, tls::identity(&tmp.0, ip).unwrap().cert);
+}
+
+#[test]
 fn https_identity_survives_restarts_and_follows_the_address() {
     let tmp = Temp::new();
     let ip = Ipv4Addr::new(192, 168, 1, 20);
