@@ -334,7 +334,8 @@ fn boot_guard(expected: &str) -> Result<String> {
     // pending. Never disarm an unidentified startup or a different updater.
     let promotion = promote::destination();
     let legacy = releases::PREVIOUS.panel();
-    if expected == ORIGINAL {
+    // profile() yields only STOCK or ORIGINAL: a stock install has no updater.
+    if expected != STOCK {
         // A pair switch, or a panel switch with no session to check it
         // against (for example after the switch failed at boot), is identified
         // by its link alone.
@@ -356,7 +357,7 @@ fn boot_guard(expected: &str) -> Result<String> {
             ));
         }
     }
-    if expected == ORIGINAL
+    if expected != STOCK
         && checked(format!(
             "if test {START} -ef {promotion}/switch || test {START} -ef {legacy}/switch; then echo pending; fi"
         ))? == "pending"

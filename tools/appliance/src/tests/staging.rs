@@ -1111,3 +1111,47 @@ fn profile_schema_markers() -> Result<()> {
 fn mqtt_profile_schema_number() -> u32 {
     profile_schema(b"LOCAL_AIR_MQTT_PROFILE_SCHEMA_1").unwrap()
 }
+#[test]
+fn usb_rollback_disarms_a_switch_without_a_session() -> Result<()> {
+    let (tmp, package) = usb_fixture()?;
+    let expected = digest(OEM.as_bytes());
+    let host = tmp.path().join("USB backups").join("this-device");
+    usb::backup(&host, &package.files[0], &expected)?;
+    usb::stage(&package.files, &expected, true)?;
+    for stage in [
+        upgrade::destination(),
+        releases::PREVIOUS.pair(),
+        promote::destination(),
+        releases::PREVIOUS.panel(),
+    ] {
+        let dir = local(&stage);
+        fs::create_dir_all(dir.join("next"))?;
+        fs::write(dir.join("switch"), "switch")?;
+        fs::remove_file(local(START))?;
+        fs::hard_link(dir.join("switch"), local(START))?;
+        // The switch exited at boot: no session, start.sh still linked to it.
+        usb::rollback(&host, &expected)?;
+        assert_eq!(read(local(START)), OEM, "{stage}");
+        assert!(dir.join("next").is_dir() && dir.join("switch").is_file());
+        fs::remove_dir_all(&dir)?;
+    }
+    // An unknown link is never replaced.
+    let stray = local(&format!("{UPDATES}/stray"));
+    fs::create_dir_all(&stray)?;
+    fs::write(stray.join("switch"), "switch")?;
+    fs::remove_file(local(START))?;
+    fs::hard_link(stray.join("switch"), local(START))?;
+    assert!(usb::rollback(&host, &expected).is_err());
+    assert_eq!(read(local(START)), "switch");
+    // With a live session, a pending panel needs the full promotion checks.
+    fs::create_dir_all(local(CONTROL))?;
+    fs::write(local(CONTROL).join("session"), WORK)?;
+    let panel = local(&promote::destination());
+    fs::create_dir_all(&panel)?;
+    fs::write(panel.join("switch"), "switch")?;
+    fs::remove_file(local(START))?;
+    fs::hard_link(panel.join("switch"), local(START))?;
+    assert!(usb::rollback(&host, &expected).is_err());
+    assert_eq!(read(local(START)), "switch");
+    Ok(())
+}
