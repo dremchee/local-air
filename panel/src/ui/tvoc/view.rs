@@ -48,18 +48,8 @@ impl Egui {
         }
         let locale = self.nav.screen.prefs.locale;
         let t = |key| locale.text(key);
-        self.image(p, "back", 30., 30.);
-        fit_label(
-            p,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
-            t(Key::TvocHelp),
-            WHITE,
-            560.,
-        );
-        let clip = Rect::from_min_size(pos2(0., MENU_TOP), vec2(720., HEIGHT));
-        let body = &p.with_clip_rect(clip);
+        let clip = Rect::from_min_size(pos2(0., MENU_TOP), vec2(720., SIDE as f32 - MENU_TOP));
+        let body = &self.scrolling_body(p, clip);
         let top = MENU_TOP - self.nav.scroll.round();
         let mut y = paragraph(body, top, t(Key::TvocIntro));
         let full = format!("240 {}", t(Key::MinuteShort));
@@ -94,6 +84,17 @@ impl Egui {
         );
         let height = y - top;
         self.nav.tvoc.max_scroll.set((height - HEIGHT).max(0.));
+        self.fade_under_header(body, clip.top(), self.nav.scroll);
+        self.image(p, "back", 30., 30.);
+        fit_label(
+            p,
+            130.,
+            60.,
+            Align2::LEFT_CENTER,
+            t(Key::TvocHelp),
+            WHITE,
+            560.,
+        );
         let alpha = self.nav.motion.bar_opacity();
         if height > HEIGHT && alpha > 0. {
             let ratio = HEIGHT / height;

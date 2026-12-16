@@ -223,7 +223,7 @@ pub enum View {
 }
 
 const WHEEL_STEP: f32 = 84.;
-const MAX_SCROLL: f32 = settings::top(ZONES.len() - 1) + settings::HEIGHT - settings::LIST.max.y;
+const MAX_SCROLL: f32 = settings::top(ZONES.len()) - settings::LIST.max.y;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Field {
     Day,

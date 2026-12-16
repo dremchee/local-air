@@ -165,7 +165,14 @@ fn help_button_and_scroll_work_in_each_language_without_leaking_into_history() {
             gesture(&mut ui, (350., 684.), (350., 20.));
             assert_eq!(ui.nav.scroll, ui.nav.vertical_limit());
             ui.render(&mut frame).unwrap();
-            assert!(frame[..120 * SIDE] == header);
+            // The body scrolls behind the title. Only the opaque foreground
+            // of the arrow and title must stay identical.
+            let white = [255; 4];
+            assert!(header.contains(&white));
+            assert!(header
+                .iter()
+                .zip(&frame)
+                .all(|(a, b)| (*a == white) == (*b == white)));
             if status == "initializing" {
                 tap(&mut ui, 60., 60.);
             } else {

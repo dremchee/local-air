@@ -383,7 +383,7 @@ impl Editor {
     }
 
     fn limit(&self) -> f32 {
-        (self.rows() as f32 * settings::PITCH - settings::GAP - settings::LIST.height()).max(0.)
+        (self.rows() as f32 * settings::PITCH - settings::LIST.height()).max(0.)
     }
 
     pub(crate) fn rows(&self) -> usize {

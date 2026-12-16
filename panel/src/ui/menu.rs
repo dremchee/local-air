@@ -25,6 +25,7 @@ const _: () = assert!(MENU.len().div_ceil(2) == ROWS);
 
 impl Egui {
     pub(super) fn menu(&self, p: &Painter) {
+        self.fade_under_header(p, MENU_TOP, self.nav.scroll);
         self.image(p, "back", 30., 30.);
         p.text(
             pos2(130., 60.),
@@ -89,6 +90,55 @@ impl Egui {
 mod tests {
     use super::*;
     use crate::{datetime, location, offset, reset, touch::Pointer, units};
+
+    #[test]
+    fn grid_slides_under_the_title_and_reaches_the_last_pixel() {
+        let mut ui = Egui::new().unwrap();
+        ui.nav.page = Page::Menu;
+        let mut pixels = vec![[0; 4]; SIDE * SIDE];
+        ui.render(&mut pixels).unwrap();
+        let initial = pixels.clone();
+        let bg = initial[0];
+        let tile = initial[170 * SIDE + 335];
+        assert_ne!(tile, bg);
+
+        // At this offset the first row starts above the old clip at 120,
+        // and the sixth row is visible through the bottom of the screen.
+        ui.nav.scroll = 38.;
+        ui.render(&mut pixels).unwrap();
+        let red = |y: usize| pixels[y * SIDE + 300][2];
+        assert!(bg[2] < red(100) && red(100) < red(120));
+        assert!(red(120) < red(140) && red(140) < tile[2]);
+        assert_eq!(pixels[(SIDE - 1) * SIDE + 35], tile);
+        let still = pixels.clone();
+        ui.render(&mut pixels).unwrap();
+        assert!(pixels == still);
+
+        ui.nav.scroll = nav::MAX_SCROLL;
+        ui.render(&mut pixels).unwrap();
+        let end = SIDE - settings::GAP as usize;
+        assert_eq!(pixels[(end - 1) * SIDE + 300], tile);
+        assert!(pixels[end * SIDE..].iter().all(|&pixel| pixel == bg));
+        ui.nav.scroll = 0.;
+        ui.render(&mut pixels).unwrap();
+        assert!(pixels == initial);
+    }
+
+    #[test]
+    fn only_a_visible_tile_accepts_taps_in_the_last_twenty_pixels() {
+        let mut n = Navigation::co2();
+        n.page = Page::Menu;
+        let tap = |n: &mut Navigation| {
+            n.input(Pointer::button(150., 710., true));
+            n.input(Pointer::button(150., 710., false));
+        };
+        n.scroll = nav::MAX_SCROLL;
+        tap(&mut n);
+        assert_eq!(n.page, Page::Menu);
+        n.scroll = 38.;
+        tap(&mut n);
+        assert_eq!(n.page, Page::DateTime(datetime::View::Main));
+    }
 
     #[test]
     fn all_visible_tiles_open_the_named_page_and_return_to_the_same_position() {

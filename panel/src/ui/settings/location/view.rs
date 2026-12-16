@@ -28,9 +28,10 @@ impl Egui {
         let editor = &self.nav.location;
         let searching = view == View::Results && editor.searching();
         let has_local = !editor.order.is_empty();
-        self.image(p, "back", 30., 30.);
+        let header = &self.fixed_header();
+        self.image(header, "back", 30., 30.);
         fit_label(
-            p,
+            header,
             130.,
             if has_local && status.is_some() {
                 38.
@@ -112,11 +113,11 @@ impl Egui {
                         self.loading_indicator(p);
                         return true;
                     }
-                    self.connecting_indicator(p, pos2(650., 60.));
+                    self.connecting_indicator(header, pos2(650., 60.));
                 }
                 if view == View::List {
                     self.option(
-                        p,
+                        header,
                         settings::top(0),
                         locale.text(Key::LocationFind),
                         "",
@@ -124,7 +125,7 @@ impl Egui {
                     );
                 }
                 let bounds = view.list();
-                let list = p.with_clip_rect(bounds);
+                let list = self.scrolling_body(p, bounds);
                 if let Some(status) = status {
                     let text = locale.text(status);
                     if !has_local {
@@ -139,7 +140,7 @@ impl Egui {
                         );
                         return true;
                     }
-                    p.text(
+                    header.text(
                         pos2(130., 86.),
                         Align2::LEFT_CENTER,
                         text,
@@ -147,7 +148,7 @@ impl Egui {
                         settings::MUTED,
                     );
                 }
-                let first = (editor.scroll / PITCH) as usize;
+                let first = ((editor.scroll - nav::MENU_TOP).max(0.) / PITCH) as usize;
                 for row in first.. {
                     let y = bounds.top() + row as f32 * PITCH - editor.scroll;
                     if y >= bounds.bottom() {
@@ -188,7 +189,7 @@ impl Egui {
                     let Some((key, label)) = editor.place_at(row) else {
                         break;
                     };
-                    if y + HEIGHT > bounds.top() {
+                    if y + HEIGHT > bounds.top() - nav::MENU_TOP {
                         self.option(
                             &list,
                             y,
@@ -202,6 +203,7 @@ impl Egui {
                 if max_scroll == 0. {
                     return true;
                 }
+                self.fade_under_header(&list, bounds.top(), editor.scroll);
                 let list_height = bounds.height();
                 let height = (list_height * list_height / (list_height + max_scroll)).max(32.);
                 let top = bounds.top() + (list_height - height) * editor.scroll / max_scroll;

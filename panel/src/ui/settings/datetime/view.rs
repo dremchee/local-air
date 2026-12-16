@@ -27,11 +27,12 @@ impl Egui {
             View::Time if self.nav.page == Page::NightTime(false) => Key::NightUntil,
             View::Time => Key::Time,
         };
+        let header = &self.fixed_header();
         if !editor.recovery.busy() {
-            self.image(p, "back", 30., 30.);
+            self.image(header, "back", 30., 30.);
         }
         fit_label(
-            p,
+            header,
             130.,
             60.,
             Align2::LEFT_CENTER,
@@ -109,10 +110,10 @@ impl Egui {
                 }
             }
             View::Zone => {
-                let p = p.with_clip_rect(LIST);
+                let p = self.scrolling_body(p, LIST);
                 for (i, &(_, city, _)) in ZONES.iter().enumerate() {
                     let row = settings::at(settings::top(i) - editor.scroll);
-                    if row.bottom() <= LIST.top() || row.top() >= LIST.bottom() {
+                    if row.bottom() <= 0. || row.top() >= LIST.bottom() {
                         continue;
                     }
                     p.rect_filled(row, RADIUS, TILE);
@@ -144,6 +145,7 @@ impl Egui {
                         color,
                     );
                 }
+                self.fade_under_header(&p, LIST.top(), editor.scroll);
             }
             View::Review => {
                 let r = &editor.recovery;

@@ -343,7 +343,7 @@ mod tests {
                 ui.render(&mut pix).unwrap();
                 let bg = pix[0];
                 assert!(pix[120 * SIDE..600 * SIDE].iter().any(|&v| v != bg));
-                assert!(pix[crate::settings::LIST.bottom() as usize * SIDE..]
+                assert!(pix[crate::settings::row(5).bottom() as usize * SIDE..]
                     .iter()
                     .all(|&v| v == bg));
                 assert!(pix

@@ -137,7 +137,7 @@ impl Editor {
                 .online
                 .as_ref()
                 .map_or(0, |online| online.extra_rows);
-        (rows as f32 * PITCH - settings::GAP - view.list().height()).max(0.)
+        (rows as f32 * PITCH - view.list().height()).max(0.)
     }
 
     pub(crate) fn place_at(&self, row: usize) -> Option<(&'static str, Key)> {
@@ -333,6 +333,28 @@ mod tests {
         assert!(tap(&mut nav, settings::row(0).center()));
         assert_eq!(nav.page, Page::Location(View::List));
         nav
+    }
+
+    #[test]
+    fn city_scroll_keeps_the_search_control_above_the_fade() {
+        use crate::{Egui, SIDE};
+        let mut ui = Egui::new().unwrap();
+        ui.nav = list();
+        let mut pixels = vec![[0; 4]; SIDE * SIDE];
+        ui.nav.location.scroll = 0.;
+        ui.render(&mut pixels).unwrap();
+        let initial = pixels.clone();
+        ui.nav.location.scroll = 38.;
+        ui.render(&mut pixels).unwrap();
+        for y in 125..195 {
+            let span = y * SIDE + 60..y * SIDE + 660;
+            assert!(pixels[span.clone()] == initial[span]);
+        }
+        let x = 420;
+        assert!(pixels[211 * SIDE + x][2] > initial[0][2]);
+        assert!(pixels[211 * SIDE + x][2] < pixels[258 * SIDE + x][2]);
+        assert!(tap(&mut ui.nav, settings::row(0).center()));
+        assert_eq!(ui.nav.page, Page::Location(View::Search));
     }
 
     #[test]

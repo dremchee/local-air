@@ -123,13 +123,14 @@ impl Egui {
                 return true;
             }
         };
-        self.image(p, "back", 30., 30.);
-        label(p, 130., 60., Align2::LEFT_CENTER, &title, WHITE);
+        let header = &self.fixed_header();
+        self.image(header, "back", 30., 30.);
+        label(header, 130., 60., Align2::LEFT_CENTER, &title, WHITE);
         match view {
             View::List => {
                 if self.nav.screen.prefs.setup_pending && (!e.busy() || e.scanning()) {
                     Button::Secondary.paint(
-                        p,
+                        header,
                         settings::guide_skip(locale),
                         locale.text(Key::Skip),
                         true,
@@ -214,16 +215,22 @@ impl Egui {
             } else {
                 650.
             };
-            self.connecting_indicator(p, pos2(x, 60.))
+            self.connecting_indicator(&self.fixed_header(), pos2(x, 60.))
         }
-        let p = &p.with_clip_rect(LIST);
+        let p = &self.scrolling_body(p, LIST);
         if e.scanning() && e.pull.is_some() {
             let y = LIST.top() - super::REFRESH_ROW / 2. - e.scroll.round();
-            self.spinner(p, pos2(360., y), "loading_small", 44., 2000);
+            self.spinner(
+                &p.with_clip_rect(LIST),
+                pos2(360., y),
+                "loading_small",
+                44.,
+                2000,
+            );
         }
         for i in 0..e.rows() {
             let row = settings::at(settings::top(i) - e.scroll.round());
-            if row.bottom() <= LIST.top() || row.top() >= LIST.bottom() {
+            if row.bottom() <= 0. || row.top() >= LIST.bottom() {
                 continue;
             }
             p.rect_filled(row, RADIUS, TILE);
@@ -270,6 +277,7 @@ impl Egui {
                 self.image(p, "state_connected", status_x - 32., y - 12.);
             }
         }
+        self.fade_under_header(p, LIST.top(), e.scroll);
     }
 
     fn wifi_dialog(&self, p: &Painter, view: View) {

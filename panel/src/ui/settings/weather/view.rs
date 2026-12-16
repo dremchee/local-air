@@ -54,9 +54,10 @@ impl Egui {
             View::Main => source(kind, locale),
             View::Input(field) => label(field, locale),
         };
-        self.image(p, "back", 30., 30.);
+        let header = &self.fixed_header();
+        self.image(header, "back", 30., 30.);
         fit_label(
-            p,
+            header,
             130.,
             60.,
             Align2::LEFT_CENTER,
@@ -144,10 +145,10 @@ impl Egui {
                 Button::Primary.paint(p, settings::row(5), text(Key::MqttApply), can_save);
             }
             View::Kind => {
-                let list = p.with_clip_rect(LIST);
+                let list = self.scrolling_body(p, LIST);
                 for (i, k) in KINDS.into_iter().enumerate() {
                     let y = settings::top(i) - e.scroll;
-                    if y < LIST.bottom() && y + settings::HEIGHT > LIST.top() {
+                    if y < LIST.bottom() && y + settings::HEIGHT > 0. {
                         let pending =
                             k == kind && matches!(e.state, State::Checking(_) | State::Saving);
                         let selected = k == list_kind(e.current().kind);
@@ -174,6 +175,7 @@ impl Egui {
                         }
                     }
                 }
+                self.fade_under_header(&list, LIST.top(), e.scroll);
                 let height = LIST.height() * LIST.height() / (LIST.height() + MAX_SCROLL);
                 let top = LIST.top() + (LIST.height() - height) * e.scroll / MAX_SCROLL;
                 p.rect_filled(

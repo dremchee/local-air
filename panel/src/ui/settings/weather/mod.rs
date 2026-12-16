@@ -65,7 +65,7 @@ fn fields(kind: Kind) -> &'static [Field] {
     }
 }
 
-const MAX_SCROLL: f32 = settings::top(KINDS.len() - 1) + settings::HEIGHT - LIST.max.y;
+const MAX_SCROLL: f32 = settings::top(KINDS.len()) - LIST.max.y;
 const BACK: Rect = Rect::from_min_max(pos2(0., 0.), pos2(120., 120.));
 
 impl Field {

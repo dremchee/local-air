@@ -31,8 +31,7 @@ pub const INSET: f32 = 30.;
 pub const RADIUS: f32 = 24.;
 pub const TILE: Color32 = Color32::from_rgb(39, 41, 59);
 pub const MUTED: Color32 = Color32::from_rgb(135, 136, 146);
-pub const LIST: Rect =
-    Rect::from_min_max(pos2(LEFT, TOP), pos2(LEFT + WIDTH, TOP + 6. * PITCH - GAP));
+pub const LIST: Rect = Rect::from_min_max(pos2(LEFT, TOP), pos2(LEFT + WIDTH, crate::SIDE as f32));
 pub const fn top(index: usize) -> f32 {
     TOP + PITCH * index as f32
 }

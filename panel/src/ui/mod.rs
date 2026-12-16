@@ -37,6 +37,7 @@ pub struct Egui {
     ctx: Context,
     engine: EguiSoftwareRender,
     layer: Option<layers::Layer>,
+    header_fade: TextureHandle,
     digits: Vec<layers::Bitmap>,
     hands: [savers::Hand; 3],
     axis: layers::Bitmap,
@@ -248,6 +249,7 @@ impl Egui {
         );
         Ok(Self {
             layer: None,
+            header_fade: widgets::header_fade_texture(&ctx),
             digits: [
                 png_bytes!("0"),
                 png_bytes!("1"),

@@ -16,11 +16,12 @@ pub const CARDS: [(usize, f32, f32); 4] = [
     (2, 30., 583.),
     (3, 375., 583.),
 ];
-pub const MENU_HEIGHT: f32 = 580.;
+pub const MENU_HEIGHT: f32 = crate::SIDE as f32 - MENU_TOP;
 pub const ROW_HEIGHT: f32 = 118.;
 pub const MENU_TOP: f32 = 120.;
 pub const ROWS: usize = 9;
-pub const MAX_SCROLL: f32 = (ROWS - 1) as f32 * ROW_HEIGHT + 100. - MENU_HEIGHT;
+pub(crate) const GRID_HEIGHT: f32 = (ROWS - 1) as f32 * ROW_HEIGHT + 100.;
+pub const MAX_SCROLL: f32 = GRID_HEIGHT + settings::GAP - MENU_HEIGHT;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {

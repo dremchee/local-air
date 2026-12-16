@@ -6,6 +6,21 @@ use crate::{
     settings::{self, MUTED, TILE},
 };
 const WHITE: Color32 = Color32::WHITE;
+const FADE_HEIGHT: usize = 156;
+
+pub(super) fn header_fade_texture(ctx: &Context) -> TextureHandle {
+    let mut rgba = Vec::with_capacity(FADE_HEIGHT * 4);
+    for y in 0..FADE_HEIGHT {
+        let t = y as f32 / (FADE_HEIGHT - 1) as f32;
+        // Keep the content faint behind the title, then reveal it gradually.
+        let t = t * t;
+        let opacity = 1. - t * t * (3. - 2. * t);
+        rgba.extend_from_slice(&[15, 17, 37, (255. * opacity).round() as u8]);
+    }
+    let image = egui::ColorImage::from_rgba_unmultiplied([1, FADE_HEIGHT], &rgba);
+    ctx.load_texture("header fade", image, egui::TextureOptions::LINEAR)
+}
+
 pub(super) const BLUE: Color32 = Color32::from_rgb(49, 78, 253);
 
 /// Text actions share their hit rectangle with the painter. Lists and
@@ -91,6 +106,33 @@ pub(super) fn interval(locale: Locale, m: u32) -> String {
     }
 }
 impl Egui {
+    pub(super) fn fixed_header(&self) -> Painter {
+        self.ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Middle,
+            egui::Id::new("fixed header"),
+        ))
+    }
+
+    /// Keep hit testing below the header, but let the list paint underneath.
+    pub(super) fn scrolling_body(&self, p: &Painter, mut bounds: Rect) -> Painter {
+        bounds.min.y -= nav::MENU_TOP;
+        p.with_clip_rect(bounds)
+    }
+
+    /// The first row is fully visible at rest. Extend the gradient into the
+    /// scrolling area as content moves under the title.
+    pub(super) fn fade_under_header(&self, p: &Painter, top: f32, scroll: f32) {
+        if scroll > 0. {
+            let height = (nav::MENU_TOP + scroll.round()).min(FADE_HEIGHT as f32);
+            p.image(
+                self.header_fade.id(),
+                Rect::from_min_size(pos2(0., top - nav::MENU_TOP), vec2(SIDE as f32, height)),
+                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                WHITE,
+            );
+        }
+    }
+
     pub(super) fn loading_indicator(&self, p: &Painter) {
         self.spinner(p, pos2(360., 360.), "loading", 80., 2000);
     }

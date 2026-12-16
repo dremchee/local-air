@@ -2,7 +2,7 @@
 //! of the laid-out grid. Clock hands and flip digits are composed over a fixed face.
 use super::*;
 use crate::{
-    nav::{MAX_SCROLL, MENU_HEIGHT, MENU_TOP},
+    nav::{GRID_HEIGHT, MAX_SCROLL, MENU_TOP},
     screen::Mode,
     system::Power,
 };
@@ -195,15 +195,13 @@ impl Egui {
                     frame.fill([37, 17, 15, 255]);
                     return;
                 }
-                frame[..MENU_TOP as usize * SIDE].fill([37, 17, 15, 255]);
-                frame[(MENU_TOP + MENU_HEIGHT) as usize * SIDE..].fill([37, 17, 15, 255]);
                 Kind::Menu(self.nav.screen.prefs.locale)
             }
             Mode::Saver if self.nav.screen.prefs.saver == 0 => Kind::Dial,
             Mode::Saver => Kind::Flip,
         };
         let height = if matches!(kind, Kind::Menu(_)) {
-            (MENU_HEIGHT + MAX_SCROLL) as usize
+            GRID_HEIGHT as usize
         } else {
             SIDE
         };
@@ -323,10 +321,17 @@ impl Egui {
             frame[header..footer].fill([37, 17, 15, 255]);
             frame[footer..].copy_from_slice(&cached[footer..]);
         } else if matches!(kind, Kind::Menu(_)) {
-            let from = self.nav.scroll.round().clamp(0., MAX_SCROLL) as usize * SIDE;
-            let target = MENU_TOP as usize * SIDE;
-            let n = MENU_HEIGHT as usize * SIDE;
+            // The grid slides behind the fixed header. Fade only the copied
+            // frame, so repeated renders never darken the cached pixels.
+            let offset = self.nav.scroll.round().clamp(0., MAX_SCROLL) as usize;
+            let from = offset.saturating_sub(MENU_TOP as usize) * SIDE;
+            let target = (MENU_TOP as usize).saturating_sub(offset) * SIDE;
+            frame[..target].fill([37, 17, 15, 255]);
+            // Only the end of the grid has a bottom inset. During a drag
+            // the next row continues all the way to the edge of the LCD.
+            let n = (frame.len() - target).min(cached.len() - from);
             frame[target..target + n].copy_from_slice(&cached[from..from + n]);
+            frame[target + n..].fill([37, 17, 15, 255]);
         } else {
             frame.copy_from_slice(cached);
             if kind == Kind::Flip {
