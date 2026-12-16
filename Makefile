@@ -77,5 +77,5 @@ source:
 	@sh tools/source.sh
 
 .PHONY: package
-package: installer source
+package: installer
 	@sh tools/package.sh
