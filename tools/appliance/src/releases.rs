@@ -21,10 +21,17 @@ impl Base {
 // Both releases have the dashboard OEM pair. A stock USB installation has a
 // different original and must never pass the development update preflight.
 pub(super) const CURRENT: Base = Base {
-    manifest: "c8c229e891de0281fb6a7c2f19717c5a3910ffc93c4b138de0ee579498f96ac6",
-    launcher: "86908ed4f80d8d5dd096680f7d6d371e0f98bf29454a70a4b7989bcdeaa2ee2a",
+    manifest: "0e14b42aba713ca7f327aa6950f0aa090c491a8aa17282b7faec558728f8be52",
+    launcher: "0e84a22c4c6fab9ea6d3fd4cb76a29d34956d87f3046afdccefa19b23c8c009d",
     panel: device_paths::PANEL_STAGE,
     pair: device_paths::PAIR_STAGE,
+};
+
+// Inspect old pair bundles offline without authorizing the old base for staging.
+pub(super) const BEFORE_PROMOTION: Base = Base {
+    manifest: "c8c229e891de0281fb6a7c2f19717c5a3910ffc93c4b138de0ee579498f96ac6",
+    launcher: "86908ed4f80d8d5dd096680f7d6d371e0f98bf29454a70a4b7989bcdeaa2ee2a",
+    ..CURRENT
 };
 
 pub(super) const PREVIOUS: Base = Base {

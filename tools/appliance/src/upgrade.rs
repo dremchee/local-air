@@ -194,27 +194,38 @@ fn release(out: &Path, inspect: bool) -> Result<Bundle> {
         );
         syntax(&archived)?;
     }
-    let switch = make_switch(dest, &destination(), CURRENT.manifest, CURRENT.launcher)?;
-    if inspect && sha(&switch)? != sha(&hook)? {
-        make_switch(dest, &PREVIOUS.pair(), PREVIOUS.manifest, PREVIOUS.launcher)?;
-    }
-    if inspect && sha(&switch)? != sha(&hook)? {
-        make_switch(
-            dest,
-            &format!("{UPDATES}/upgrade-03"),
-            OLD_MANIFEST,
-            OLD_LAUNCHER,
-        )?;
-    }
-    for expected in [manifest, launcher, &hook] {
+    for expected in [manifest, launcher] {
         ensure!(
             sha(expected)? == sha(dest.join(expected.file_name().unwrap()))?,
             "inconsistent release: {}",
             expected.display()
         );
     }
+    validate_switch(dest, &hook, inspect)?;
     Ok(Bundle { files, hook })
 }
+
+pub(super) fn validate_switch(dest: &Path, hook: &Path, inspect: bool) -> Result<()> {
+    let expected = sha(hook)?;
+    let matches = |stage: &str, manifest: &str, launcher: &str| -> Result<bool> {
+        Ok(sha(make_switch(dest, stage, manifest, launcher)?)? == expected)
+    };
+    if matches(&destination(), CURRENT.manifest, CURRENT.launcher)? {
+        return Ok(());
+    }
+    if inspect {
+        for base in [releases::BEFORE_PROMOTION, PREVIOUS] {
+            if matches(&base.pair(), base.manifest, base.launcher)? {
+                return Ok(());
+            }
+        }
+        if matches(&format!("{UPDATES}/upgrade-03"), OLD_MANIFEST, OLD_LAUNCHER)? {
+            return Ok(());
+        }
+    }
+    bail!("inconsistent release: {}", hook.display())
+}
+
 impl Bundle {
     pub(super) fn staged(&self, stage: &str) -> Result<String> {
         let hook = &self.hook;

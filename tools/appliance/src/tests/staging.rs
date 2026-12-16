@@ -516,6 +516,55 @@ fn promotion_preserves_base_across_failed_and_successful_refresh() -> Result<()>
     Ok(())
 }
 
+#[test]
+fn archived_switches_are_only_valid_for_offline_inspect() -> Result<()> {
+    use releases::{BEFORE_PROMOTION, CURRENT, PREVIOUS};
+
+    let bundle = tempfile::tempdir()?;
+    let dest = tempfile::tempdir()?;
+    for dir in [bundle.path(), dest.path()] {
+        fs::write(dir.join("manifest"), "new manifest")?;
+        fs::write(dir.join("launcher"), "#!/bin/sh\n:\n")?;
+    }
+    let hook = bundle.path().join("switch");
+    let write =
+        |stage: &str, manifest, launcher| make_switch(bundle.path(), stage, manifest, launcher);
+    let validate = |inspect| upgrade::validate_switch(dest.path(), &hook, inspect);
+    let rejected = |inspect| {
+        assert_eq!(
+            validate(inspect).unwrap_err().to_string(),
+            format!("inconsistent release: {}", hook.display())
+        );
+    };
+
+    let stage = CURRENT.pair();
+    write(&stage, CURRENT.manifest, CURRENT.launcher)?;
+    validate(false)?;
+    validate(true)?;
+    for base in [BEFORE_PROMOTION, PREVIOUS] {
+        write(&base.pair(), base.manifest, base.launcher)?;
+        validate(true)?;
+        rejected(false);
+    }
+
+    // Known pins cannot be mixed or moved to another stage.
+    for (manifest, launcher) in [
+        (BEFORE_PROMOTION.manifest, CURRENT.launcher),
+        (CURRENT.manifest, BEFORE_PROMOTION.launcher),
+        (PREVIOUS.manifest, PREVIOUS.launcher),
+    ] {
+        write(&stage, manifest, launcher)?;
+        rejected(true);
+        rejected(false);
+    }
+
+    write(&stage, CURRENT.manifest, CURRENT.launcher)?;
+    fs::write(dest.path().join("manifest"), "different release")?;
+    rejected(true);
+    rejected(false);
+    Ok(())
+}
+
 /// The OEM file is a private backup and is intentionally absent in fresh checkouts.
 /// When it exists, verify the exact archived pins and rebuild from two independent
 /// dummy ARM images. Only the 'inspect' and 'build' paths are exercised here.
