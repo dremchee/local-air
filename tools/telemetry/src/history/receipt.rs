@@ -2,8 +2,10 @@ use super::*;
 use device_paths::CONFIG;
 use std::collections::BTreeMap;
 
-const VERSION: u64 = 2;
+const LEGACY_UPGRADE_VERSION: u64 = 2;
 const RESTART_VERSION: u64 = 3;
+// Dropping the profiles field must not silently turn a new receipt into a legacy one.
+const UPGRADE_VERSION: u64 = 4;
 
 pub(super) enum Mode {
     Upgrade(String),
@@ -79,18 +81,22 @@ done
     parse_profiles(&hashes)
 }
 
+fn valid_profile(name: &str, hash: &str) -> bool {
+    matches!(
+        name,
+        "display.json" | "weather.json" | "forecast.addr" | "mqtt.json"
+    ) && pattern!(r"^[a-f0-9]{64}$").is_match(hash)
+}
+
 pub(super) fn parse_profiles(hashes: &str) -> Result<Value> {
     let mut profiles = json!({});
     for line in hashes.lines() {
-        let hash =
-            pattern!(r"^([a-f0-9]{64})  (display\.json|weather\.json|forecast\.addr|mqtt\.json)$")
-                .captures(line)
-                .context("invalid profile checksum")?;
-        ensure!(
-            profiles.get(&hash[2]).is_none(),
-            "duplicate profile checksum"
-        );
-        profiles[&hash[2]] = json!(&hash[1]);
+        let (hash, name) = line
+            .split_once("  ")
+            .filter(|(hash, name)| valid_profile(name, hash))
+            .context("invalid profile checksum")?;
+        ensure!(profiles.get(name).is_none(), "duplicate profile checksum");
+        profiles[name] = json!(hash);
     }
     ensure!(
         profiles.get("display.json").is_some(),
@@ -133,10 +139,34 @@ pub(super) fn destination(prior: &Value) -> Result<String> {
         prior["version"] != 1,
         "history receipt version 1 belongs to upgrade-03"
     );
-    ensure!(
-        prior["version"] == VERSION,
-        "unexpected history receipt version"
-    );
+    if prior["version"] == LEGACY_UPGRADE_VERSION {
+        ensure!(
+            prior.get("profiles").is_none(),
+            "invalid legacy upgrade receipt"
+        );
+    } else {
+        ensure!(
+            prior["version"] == UPGRADE_VERSION,
+            "unexpected history receipt version"
+        );
+        ensure!(
+            prior["boot"].as_str().is_some_and(valid_boot)
+                && valid_release(&prior["source"])
+                && valid_release(&prior["target"])
+                && prior["source"] != prior["target"],
+            "invalid upgrade receipt"
+        );
+        let saved = prior["profiles"]
+            .as_object()
+            .context("missing upgrade profiles")?;
+        ensure!(
+            saved.contains_key("display.json")
+                && saved
+                    .iter()
+                    .all(|(name, hash)| hash.as_str().is_some_and(|s| valid_profile(name, s))),
+            "invalid upgrade profile checksums"
+        );
+    }
     // Only return a compiled-in path. Receipts never provide shell arguments.
     [upgrade::destination(), upgrade::previous_destination()]
         .into_iter()
@@ -180,6 +210,27 @@ pub(super) fn verify_transition(
     );
     Ok(())
 }
+pub(super) fn upgrade_snapshot(
+    stage: &str,
+    target: &Value,
+    boot: &str,
+    active: &Value,
+    prior: Option<&Value>,
+    read: impl FnOnce() -> Result<Value>,
+) -> Result<Value> {
+    let mut receipt = json!({"destination":stage,"target":target,"boot":boot,"source":active});
+    if prior.is_some_and(|p| p["version"] == LEGACY_UPGRADE_VERSION && p.get("profiles").is_none())
+    {
+        receipt["version"] = json!(LEGACY_UPGRADE_VERSION);
+    } else {
+        let current = read()?;
+        verify_restart(prior, boot, &current)?;
+        receipt["version"] = json!(UPGRADE_VERSION);
+        receipt["profiles"] = current;
+    }
+    Ok(receipt)
+}
+
 fn upgrade_receipt(
     work: &str,
     stage: &str,
@@ -207,7 +258,7 @@ fn upgrade_receipt(
         );
         target
     };
-    Ok(json!({"version":VERSION,"destination":stage,"target":target,"boot":boot,"source":active}))
+    upgrade_snapshot(stage, &target, boot, active, prior, profiles)
 }
 
 pub fn transition(

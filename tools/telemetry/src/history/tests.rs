@@ -462,6 +462,92 @@ fn upgrade_uses_new_boot_and_retained_release() -> Result<()> {
     Ok(())
 }
 #[test]
+fn upgrade_profiles_are_saved_and_required_equal_in_v4_only() -> Result<()> {
+    use receipt::{parse_profiles, upgrade_snapshot, Mode};
+    let first = "00000000-0000-4000-8000-000000000001";
+    let next = "00000000-0000-4000-8000-000000000002";
+    let hash = "a".repeat(64);
+    let profiles = parse_profiles(&format!("{hash}  display.json\n{hash}  mqtt.json"))?;
+    let stage = upgrade::destination();
+    let (old, new) = (
+        json!(["b".repeat(64), "c".repeat(64)]),
+        json!(["d".repeat(64), "e".repeat(64)]),
+    );
+
+    // New receipt saves profiles under v4, and the saved receipt is a valid upgrade prior.
+    let v4 = upgrade_snapshot(&stage, &new, first, &old, None, || Ok(profiles.clone()))?;
+    assert_eq!(v4["version"], 4);
+    assert_eq!(v4["profiles"], profiles);
+    assert!(matches!(Mode::from_prior(&v4)?, Mode::Upgrade(dir) if dir == stage));
+
+    // Startup/after: equal profiles carry forward; any difference, same boot or read failure fails.
+    let check =
+        |boot, settings| upgrade_snapshot(&stage, &new, boot, &new, Some(&v4), || Ok(settings));
+    assert_eq!(check(next, profiles.clone())?["profiles"], profiles);
+    let mut changed = profiles.clone();
+    changed["mqtt.json"] = json!("b".repeat(64));
+    let mut added = profiles.clone();
+    added["weather.json"] = json!(hash);
+    let dropped = parse_profiles(&format!("{hash}  display.json"))?;
+    for other in [changed, added, dropped] {
+        assert!(check(next, other).is_err());
+    }
+    assert!(check(first, profiles.clone()).is_err());
+    assert!(upgrade_snapshot(&stage, &new, next, &new, Some(&v4), || bail!("device")).is_err());
+
+    // Legacy v2 without profiles still works and never reads the device.
+    let v2 = json!({"version":2,"destination":stage,"boot":first});
+    let after = upgrade_snapshot(&stage, &new, next, &new, Some(&v2), || {
+        panic!("profile read")
+    })?;
+    assert_eq!(after["version"], 2);
+    assert!(after.get("profiles").is_none());
+    assert!(matches!(Mode::from_prior(&v2)?, Mode::Upgrade(_)));
+
+    // v2 carrying profiles is invalid, never skipped.
+    let mut bad = v2.clone();
+    bad["profiles"] = profiles.clone();
+    assert!(Mode::from_prior(&bad).is_err());
+
+    Ok(())
+}
+
+#[test]
+fn upgrade_rejects_malformed_profiles_without_disclosing_values() -> Result<()> {
+    use receipt::Mode;
+    let hash = "a".repeat(64);
+    let v4 = json!({"version":4,"boot":"00000000-0000-4000-8000-000000000001",
+        "source":[hash, hash],"target":[hash, "b".repeat(64)],
+        "destination":upgrade::destination()});
+    let secret = "A".repeat(64);
+    assert!(Mode::from_prior(&v4).is_err());
+    let mut valid = v4.clone();
+    valid["profiles"] = json!({"display.json":hash});
+    assert!(matches!(Mode::from_prior(&valid)?, Mode::Upgrade(_)));
+    for field in [
+        json!(null),
+        json!([]),
+        json!("x"),
+        json!({}),
+        json!({"mqtt.json": hash}),
+        json!({"display.json": null}),
+        json!({"display.json": 1}),
+        json!({"display.json": "short"}),
+        json!({"display.json": secret}),
+        json!({"display.json": hash, "other.json": hash}),
+        json!({"display.json": format!("{hash}\n{hash}  mqtt.json")}),
+    ] {
+        let mut prior = v4.clone();
+        prior["profiles"] = field;
+        let err = Mode::from_prior(&prior)
+            .err()
+            .context("accepted")?
+            .to_string();
+        assert!(!err.contains(&secret) && !err.contains(&hash));
+    }
+    Ok(())
+}
+#[test]
 fn promotion_requires_known_panel_stage_and_both_releases() -> Result<()> {
     let active = json!(["a".repeat(64), "b".repeat(64)]);
     let target = json!(["c".repeat(64), "d".repeat(64)]);
