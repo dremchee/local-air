@@ -577,6 +577,19 @@ fn rolling_retention() -> Result<()> {
     Ok(())
 }
 #[test]
+fn after_needs_a_measurement_and_accepts_zero_during_warmup() -> Result<()> {
+    let last = MID + STEP;
+    let old = json!({"pm25":false, "now_ms":MID, "rows":[row(MID)]});
+    let mut new = json!({"pm25":false,"now_ms":last+500,"boot_ms":MID+1000,"last_slot":last,
+        "history_day_starts":true,"rows":[row(MID),[last,null,null,null,null,null,last]]});
+    assert_eq!(receipt::continuity(&old, &new, false)?, 1);
+    assert!(receipt::continuity(&old, &new, true).is_err());
+    // Missing CO2, warming TVOC and disabled PM2.5 don't invalidate a real temperature.
+    new["rows"][1][2] = json!(0.0);
+    assert_eq!(receipt::continuity(&old, &new, true)?, 1);
+    Ok(())
+}
+#[test]
 fn receipt_and_new_observation() -> Result<()> {
     let last = MID + 29 * DAY;
     let empty = json!([MID + STEP, null, null, null, null, null, MID + STEP]);

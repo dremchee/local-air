@@ -402,9 +402,11 @@ pub fn continuity(old: &Value, new: &Value, require_new: bool) -> Result<usize> 
         )
     }
     if require_new {
-        let (slot, (_, observed)) = retained.last_key_value().context("empty archive")?;
+        let (slot, (values, observed)) = retained.last_key_value().context("empty archive")?;
         ensure!(
-            *observed > (boot + 1000).max(now) && slot > previous.last_key_value().unwrap().0,
+            *observed > (boot + 1000).max(now)
+                && slot > previous.last_key_value().unwrap().0
+                && values.iter().any(Option::is_some),
             "waiting for a new quarter observed after boot"
         );
     }
