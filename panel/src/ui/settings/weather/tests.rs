@@ -69,18 +69,66 @@ fn source_list_coasts_and_preserves_both_scroll_positions() {
     assert_eq!(nav.weather.scroll, MAX_SCROLL);
     assert!(nav.input_at(Pointer::Cancel, ms(270)));
     assert_eq!(nav.weather.scroll, before);
-    assert!(choose(&mut nav, 7));
+    assert!(choose(&mut nav, 6));
+    assert_eq!(nav.page, Page::Weather(View::Custom));
+    assert!(row(&mut nav, 2));
     assert_eq!(nav.page, Page::Weather(View::Main));
     assert_eq!(nav.weather.current().kind, Kind::Off);
     nav.input(Pointer::Down(pos2(120., 250.)));
     assert!(nav.input(Pointer::Up(pos2(360., 255.))));
+    assert_eq!(nav.page, Page::Weather(View::Custom));
+    assert!(tap(&mut nav, BACK.center()));
     assert_eq!(nav.page, Page::Weather(View::Kind));
-    assert_eq!(nav.weather.scroll, MAX_SCROLL);
+    assert_eq!(nav.weather.scroll, before);
     assert!(tap(&mut nav, BACK.center()));
     assert_eq!(nav.page, Page::Location(crate::location::View::Main));
     assert!(tap(&mut nav, BACK.center()));
     assert_eq!(nav.page, Page::Menu);
     assert_eq!(nav.scroll, 80.);
+}
+
+#[test]
+fn active_custom_format_is_checked_in_both_lists_and_named_in_location() {
+    use crate::{
+        locale::{Key, Locale},
+        ui::Egui,
+        SIDE,
+    };
+    let mut ui = Egui::new().unwrap();
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    let mut icon = |ui: &mut Egui, row| {
+        ui.render(&mut frame).unwrap();
+        let top = settings::top(row) as usize;
+        frame
+            .as_chunks::<SIDE>()
+            .0
+            .iter()
+            .skip(top + 20)
+            .take(40)
+            .flat_map(|line| line[620..670].iter().copied())
+            .collect::<Vec<_>>()
+    };
+    ui.nav.open_weather();
+    let check = icon(&mut ui, 0);
+    for (kind, key, selected) in [
+        (Kind::Local, Key::WeatherLocal, 0),
+        (Kind::Json, Key::WeatherJson, 2),
+    ] {
+        ui.nav.weather.load(Config {
+            kind,
+            url: "http://192.168.1.1/data".into(),
+            ..Default::default()
+        });
+        ui.nav.open_weather();
+        ui.nav.weather.scroll = MAX_SCROLL;
+        assert!(icon(&mut ui, 5) == check);
+        assert!(choose(&mut ui.nav, 6));
+        assert!(icon(&mut ui, selected) == check);
+        assert!(icon(&mut ui, 2 - selected) != check);
+        for locale in Locale::ALL {
+            assert_eq!(ui.nav.weather.source_label(locale), locale.text(key));
+        }
+    }
 }
 
 #[test]
@@ -163,7 +211,9 @@ fn json_profile_check_and_retry() {
     let mut nav = Navigation::default();
     let n = &mut nav;
     n.open_weather();
-    assert!(choose(n, 7));
+    assert!(choose(n, 6));
+    assert_eq!(n.page, Page::Weather(View::Custom));
+    assert!(row(n, 2));
     assert!(n.weather.can_apply_web());
     assert!(!row(n, 5));
     assert!(!row(n, 4));
@@ -199,13 +249,46 @@ fn json_profile_check_and_retry() {
 }
 
 #[test]
-fn open_meteo_has_no_server_controls_and_requires_a_city() {
+fn missing_city_opens_picker_then_resumes_the_chosen_provider() {
+    use crate::location::View as City;
+    for (index, kind) in BUILTIN.into_iter().enumerate().skip(1) {
+        let mut nav = Navigation::default();
+        nav.open_weather();
+        assert!(choose(&mut nav, index));
+        assert_eq!(nav.page, Page::Location(City::List));
+        assert_eq!(nav.screen.prefs.location.key(), None);
+        assert!(nav.weather.take_check().is_none());
+        assert!(nav.weather.take_save().is_none());
+        assert!(row(&mut nav, 0));
+        assert_eq!(nav.page, Page::Location(City::Search));
+        assert!(tap(&mut nav, BACK.center()));
+        assert!(tap(&mut nav, BACK.center()));
+        assert_eq!(nav.page, Page::Weather(View::Kind));
+        assert_eq!(nav.weather.current().kind, Kind::Off);
+        assert_eq!(nav.screen.prefs.location.key(), None);
+        assert!(choose(&mut nav, index));
+        assert!(row(&mut nav, 1));
+        assert!(nav.screen.prefs.location.coordinates().is_some());
+        assert_eq!(nav.weather.draft.kind, kind);
+        if one_tap(kind) {
+            assert_eq!(nav.page, Page::Weather(View::Kind));
+            assert_eq!(nav.weather.take_check().unwrap().1.kind, kind);
+        } else {
+            assert_eq!(nav.page, Page::Weather(View::Main));
+            assert!(nav.weather.take_check().is_none());
+        }
+    }
+}
+
+#[test]
+fn active_default_uses_city_change_without_duplicate_check() {
     let mut nav = Navigation::default();
+    nav.weather.load(Config::initial());
     nav.open_weather();
     assert!(choose(&mut nav, 1));
-    assert_eq!(nav.weather.draft.kind, Kind::OpenMeteoDirect);
+    assert!(row(&mut nav, 1));
     assert_eq!(nav.page, Page::Weather(View::Kind));
-    assert!(nav.weather.state == State::NoCity);
+    assert!(nav.screen.prefs.location.coordinates().is_some());
     assert!(nav.weather.take_check().is_none());
     assert!(nav.weather.take_save().is_none());
 }
@@ -256,6 +339,8 @@ fn editing_a_local_url_invalidates_the_last_check() {
     });
     nav.open_weather();
     assert!(choose(&mut nav, 6));
+    assert_eq!(nav.page, Page::Weather(View::Custom));
+    assert!(row(&mut nav, 0));
     assert!(row(&mut nav, 4));
     let (ticket, _) = nav.weather.take_check().unwrap();
     assert!(row(&mut nav, 0));
@@ -263,7 +348,8 @@ fn editing_a_local_url_invalidates_the_last_check() {
     assert!(!nav.weather.checked(ticket, true));
     assert!(!row(&mut nav, 5));
     assert!(tap(&mut nav, BACK.center()));
-    assert!(choose(&mut nav, 6));
+    assert_eq!(nav.page, Page::Weather(View::Custom));
+    assert!(row(&mut nav, 0));
     assert_eq!(nav.weather.draft.url, "http://192.168.1.1:18088");
 }
 
@@ -324,7 +410,9 @@ fn checking_a_custom_url_then_saving_activates_the_same_feed() {
         ..Default::default()
     }));
     nav.open_weather();
-    assert!(choose(&mut nav, 7));
+    assert!(choose(&mut nav, 6));
+    assert_eq!(nav.page, Page::Weather(View::Custom));
+    assert!(row(&mut nav, 2));
     assert!(row(&mut nav, 4));
     let start = Instant::now();
     for i in 0..300 {

@@ -60,6 +60,7 @@ pub struct Editor {
     online_enabled: bool,
     order: Vec<usize>,
     show_saved_city: bool,
+    from_weather: bool,
     search: Search,
     contact: Option<Contact>,
     motion: Motion,
@@ -97,11 +98,23 @@ impl Editor {
         self.motion.cancel();
     }
 
-    fn open(&mut self, locale: Locale, selection: Selection) {
+    fn open(&mut self, prefs: &crate::screen::Preferences) {
+        let locale = prefs.locale;
+        let selection = prefs.location;
         self.cancel();
         self.order.clear();
         self.order.extend(catalogue());
         self.sort(locale);
+        // Suggest one known city for the clock zone. Never commit a guess.
+        if selection.key().is_none() {
+            if let Some(i) = self
+                .order
+                .iter()
+                .position(|&n| n == prefs.clock.zone as usize)
+            {
+                self.order[..=i].rotate_right(1);
+            }
+        }
         // A named city is not the capital of its time zone. Show it first.
         self.show_saved_city = selection.place_id().is_some();
         if self.show_saved_city {
@@ -169,6 +182,12 @@ impl Editor {
 }
 
 impl Navigation {
+    pub(crate) fn pick_weather_city(&mut self) {
+        self.location.from_weather = true;
+        self.location.open(&self.screen.prefs);
+        self.page = Page::Location(View::List);
+    }
+
     pub fn location_tick(&mut self, now: Duration) -> bool {
         let Page::Location(view @ (View::List | View::Results)) = self.page else {
             return false;
@@ -240,6 +259,10 @@ impl Navigation {
             e.cancel();
             self.page = match view {
                 View::Main => Page::Menu,
+                View::List if std::mem::take(&mut e.from_weather) => {
+                    self.finish_weather_city(false);
+                    return true;
+                }
                 View::List => Page::Location(View::Main),
                 View::Results => {
                     e.search.online = None;
@@ -247,7 +270,7 @@ impl Navigation {
                 }
                 View::Search => {
                     e.search = Search::default();
-                    e.open(self.screen.prefs.locale, self.screen.prefs.location);
+                    e.open(&self.screen.prefs);
                     Page::Location(View::List)
                 }
             };
@@ -259,7 +282,8 @@ impl Navigation {
         let prefs = &mut self.screen.prefs;
         match view {
             View::Main if settings::hit(0, start, point) => {
-                e.open(prefs.locale, prefs.location);
+                e.from_weather = false;
+                e.open(prefs);
                 self.page = Page::Location(View::List);
             }
             View::List if settings::hit(0, start, point) => {
@@ -308,7 +332,11 @@ impl Navigation {
                     Selection::from_key(key)
                 };
                 e.search = Search::default();
-                self.page = Page::Location(View::Main);
+                if std::mem::take(&mut e.from_weather) {
+                    self.finish_weather_city(true);
+                } else {
+                    self.page = Page::Location(View::Main);
+                }
             }
             _ => return false,
         }
@@ -355,6 +383,25 @@ mod tests {
         assert!(pixels[211 * SIDE + x][2] < pixels[258 * SIDE + x][2]);
         assert!(tap(&mut ui.nav, settings::row(0).center()));
         assert_eq!(ui.nav.page, Page::Location(View::Search));
+    }
+
+    #[test]
+    fn clock_city_is_only_a_suggestion_and_never_duplicated() {
+        for (index, &(key, _, _)) in ZONES.iter().enumerate() {
+            let mut n = Navigation::default();
+            n.screen.prefs.clock.select(index);
+            n.page = Page::Location(View::Main);
+            assert!(tap(&mut n, settings::row(0).center()));
+            let cities = &n.location.order;
+            assert_eq!(cities.len(), catalogue().count());
+            if catalogue().any(|i| i == index) {
+                assert_eq!(n.location.place_at(0).unwrap().0, key);
+                assert_eq!(cities.iter().filter(|&&i| i == index).count(), 1);
+            }
+            assert_eq!(n.screen.prefs.location.key(), None);
+            assert!(tap(&mut n, BACK.center()));
+            assert_eq!(n.screen.prefs.location.key(), None);
+        }
     }
 
     #[test]
@@ -406,9 +453,12 @@ mod tests {
             .iter()
             .any(|&i| ZONES[i].0 == "Pacific/Majuro"));
         let place = Selection::from_key("Europe/Moscow");
-        let row = (0..nav.location.order.len())
-            .find(|&row| nav.location.place_at(row).unwrap().0 == place.key().unwrap())
-            .unwrap();
+        let place_row = |editor: &Editor| {
+            (0..editor.order.len())
+                .find(|&row| editor.place_at(row).unwrap().0 == place.key().unwrap())
+                .unwrap()
+        };
+        let row = place_row(&nav.location);
         nav.location.scroll = (row as f32 * PITCH).min(nav.location.max_scroll(View::List));
         let y = settings::top(row + 1) - nav.location.scroll;
         assert!(tap(&mut nav, settings::at(y).center()));
@@ -419,6 +469,8 @@ mod tests {
             assert_eq!(place.label(locale), locale.text(Key::CityMoscow));
         }
         assert!(tap(&mut nav, settings::row(0).center()));
+        // A selected city returns to its normal alphabetical position.
+        let row = place_row(&nav.location);
         let y = settings::top(row + 1) - nav.location.scroll;
         assert!((LIST.top()..=LIST.bottom() - HEIGHT).contains(&y));
         assert!(tap(&mut nav, BACK.center()));

@@ -1,4 +1,4 @@
-use super::{fields, list_kind, Field, Kind, State, View, KINDS, LIST, MAX_SCROLL};
+use super::{fields, list_kind, Field, Kind, State, View, BUILTIN, CUSTOM, LIST, MAX_SCROLL};
 use crate::locale::{Key, Locale};
 use crate::settings;
 use crate::ui::{
@@ -51,6 +51,7 @@ impl Egui {
         let text = |key| locale.text(key);
         let title = match view {
             View::Kind => text(Key::WeatherProvider),
+            View::Custom => text(Key::WeatherCustom),
             View::Main => source(kind, locale),
             View::Input(field) => label(field, locale),
         };
@@ -75,6 +76,20 @@ impl Egui {
             );
         };
         match view {
+            View::Custom => {
+                let hints = [Key::WeatherLocalHint, Key::WeatherJsonHint];
+                for (i, format) in CUSTOM.into_iter().enumerate() {
+                    let active = format == e.current().kind;
+                    self.option(
+                        p,
+                        settings::top(i * 2),
+                        source(format, locale),
+                        "",
+                        active.then_some(true),
+                    );
+                    hint(settings::row(i * 2 + 1).center().y, text(hints[i]));
+                }
+            }
             View::Main => {
                 let api = matches!(kind, Kind::WeatherApi | Kind::OpenWeather);
                 if kind == Kind::Json {
@@ -118,7 +133,6 @@ impl Egui {
                         Some(Key::WeatherCurrentOnly)
                     }
                     State::Idle => None,
-                    State::NoCity => Some(Key::ForecastChooseCity),
                     State::Invalid if api => Some(Key::WeatherInvalidApi),
                     State::Invalid => Some(Key::WeatherInvalid),
                     State::Checking(_) => Some(Key::MqttChecking),
@@ -146,7 +160,7 @@ impl Egui {
             }
             View::Kind => {
                 let list = self.scrolling_body(p, LIST);
-                for (i, k) in KINDS.into_iter().enumerate() {
+                for (i, k) in BUILTIN.into_iter().enumerate() {
                     let y = settings::top(i) - e.scroll;
                     if y < LIST.bottom() && y + settings::HEIGHT > 0. {
                         let pending =
@@ -157,7 +171,6 @@ impl Egui {
                             self.connecting_indicator(&list, pos2(640., y + 40.));
                         } else if k == kind {
                             let message = match e.state {
-                                State::NoCity => Some(Key::ForecastChooseCity),
                                 State::SaveError => Some(Key::SaveError),
                                 State::Failed | State::Invalid => Some(Key::ForecastError),
                                 _ => None,
@@ -175,6 +188,14 @@ impl Egui {
                         }
                     }
                 }
+                let active = CUSTOM.contains(&e.current().kind);
+                self.option(
+                    &list,
+                    settings::top(BUILTIN.len()) - e.scroll,
+                    text(Key::WeatherCustom),
+                    "",
+                    active.then_some(true),
+                );
                 self.fade_under_header(&list, LIST.top(), e.scroll);
                 let height = LIST.height() * LIST.height() / (LIST.height() + MAX_SCROLL);
                 let top = LIST.top() + (LIST.height() - height) * e.scroll / MAX_SCROLL;

@@ -18,6 +18,7 @@ use std::time::Duration;
 pub enum View {
     Main,
     Kind,
+    Custom,
     Input(Field),
 }
 
@@ -27,16 +28,16 @@ pub enum Field {
     ApiKey,
 }
 
-const KINDS: [Kind; 8] = [
+const BUILTIN: [Kind; 6] = [
     Kind::Off,
     Kind::OpenMeteoDirect,
     Kind::MetNorway,
     Kind::Wttr,
     Kind::WeatherApi,
     Kind::OpenWeather,
-    Kind::Local,
-    Kind::Json,
 ];
+
+const CUSTOM: [Kind; 2] = [Kind::Local, Kind::Json];
 
 // Legacy relay profiles keep running until the user saves a tested replacement.
 // Open-Meteo always opens the direct editor, including for an old profile.
@@ -65,7 +66,7 @@ fn fields(kind: Kind) -> &'static [Field] {
     }
 }
 
-const MAX_SCROLL: f32 = settings::top(KINDS.len()) - LIST.max.y;
+const MAX_SCROLL: f32 = settings::top(BUILTIN.len() + 1) - LIST.max.y;
 const BACK: Rect = Rect::from_min_max(pos2(0., 0.), pos2(120., 120.));
 
 impl Field {
@@ -92,7 +93,6 @@ enum State {
     Passed,
     Failed,
     Invalid,
-    NoCity,
     Saving,
     SaveError,
 }
@@ -277,7 +277,11 @@ impl Editor {
                 if settings::list_index(point, self.scroll)? != index {
                     return None;
                 }
-                let choice = *KINDS.get(index)?;
+                if index == BUILTIN.len() {
+                    self.reset();
+                    return Some(View::Custom);
+                }
+                let choice = *BUILTIN.get(index)?;
                 if choice == kind && matches!(self.state, State::Checking(_)) {
                     return None;
                 }
@@ -287,15 +291,18 @@ impl Editor {
                         self.save_draft();
                     }
                 } else if one_tap(choice) {
-                    if city.coordinates().is_none() {
-                        self.state = State::NoCity;
-                    } else if self.draft != self.saved {
+                    if city.coordinates().is_some() && self.draft != self.saved {
                         self.start_check();
                     }
                 } else {
                     return Some(View::Main);
                 }
                 Some(View::Kind)
+            }
+            View::Custom => {
+                let index = (0..CUSTOM.len()).find(|i| row(i * 2))?;
+                self.select(CUSTOM[index]);
+                Some(View::Main)
             }
             View::Input(field) => {
                 let eye = Keyboard::eye_rect();
@@ -330,6 +337,28 @@ impl Navigation {
         self.weather.reset();
         self.weather.scroll = 0.;
         self.page = Page::Weather(View::Kind);
+    }
+
+    pub(crate) fn finish_weather_city(&mut self, selected: bool) {
+        let e = &mut self.weather;
+        let kind = e.draft.kind;
+        let next = if !selected {
+            e.reset();
+            if CUSTOM.contains(&kind) {
+                View::Custom
+            } else {
+                View::Kind
+            }
+        } else if one_tap(kind) {
+            // The service refreshes the active source when the city changes.
+            if e.draft != e.saved {
+                e.start_check();
+            }
+            View::Kind
+        } else {
+            View::Main
+        };
+        self.page = Page::Weather(next);
     }
 
     pub fn weather_saved(&mut self, ok: bool) {
@@ -409,7 +438,11 @@ impl Navigation {
             || (delta.x > 100. && delta.x > delta.y.abs() && (!editing || start.y < 274.))
         {
             self.page = match view {
-                View::Main => {
+                View::Main if CUSTOM.contains(&e.draft.kind) => {
+                    e.reset();
+                    Page::Weather(View::Custom)
+                }
+                View::Main | View::Custom => {
                     e.reset();
                     Page::Weather(View::Kind)
                 }
@@ -426,7 +459,15 @@ impl Navigation {
         }
         if !contact.dragged && !contact.stopped {
             if let Some(next) = e.tap(view, self.screen.prefs.location, start, point) {
-                self.page = Page::Weather(next);
+                if matches!(view, View::Kind | View::Custom)
+                    && next != View::Custom
+                    && e.draft.follows_city()
+                    && self.screen.prefs.location.coordinates().is_none()
+                {
+                    self.pick_weather_city();
+                } else {
+                    self.page = Page::Weather(next);
+                }
                 return true;
             }
         }
