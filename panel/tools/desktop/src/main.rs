@@ -36,6 +36,9 @@ impl Demo {
     fn usb() -> Result<Self> {
         let mut ui = Egui::new()?;
         ui.nav.sync_display_time(None);
+        ui.nav
+            .weather
+            .load(air_display::weather_provider::Config::initial());
         Ok(Self {
             ui,
             weather: Default::default(),

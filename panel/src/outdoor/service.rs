@@ -46,7 +46,11 @@ impl Service {
     pub fn load(dir: &Path, nav: &mut Navigation) -> Self {
         let (config, custom) = match fs::symlink_metadata(dir.join("weather.json")) {
             Err(e) if e.kind() == ErrorKind::NotFound => {
-                Self::legacy_config(&dir.join("forecast.addr")).map(|c| (c, None))
+                let path = dir.join("forecast.addr");
+                match fs::symlink_metadata(&path) {
+                    Err(e) if e.kind() == ErrorKind::NotFound => Some((Config::initial(), None)),
+                    _ => Self::legacy_config(&path).map(|c| (c, None)),
+                }
             }
             _ => Config::load(dir).ok(),
         }
@@ -342,6 +346,27 @@ mod tests {
         feed.request
             .as_ref()
             .is_some_and(|r| r.worker.is_finished())
+    }
+
+    #[test]
+    fn first_launch_waits_for_city_and_respects_saved_off() {
+        let dir = std::env::temp_dir().join(format!("weather-initial-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let mut nav = Navigation::co2();
+        let mut service = Service::load(&dir, &mut nav);
+        assert_eq!(nav.weather.current().kind, Kind::OpenMeteoDirect);
+        service.update(&mut nav, Instant::now());
+        assert!(service.outdoor.is_none());
+        assert!(!dir.join("weather.json").exists());
+        nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
+        service.apply(&mut nav);
+        assert!(service.outdoor.is_some());
+        Config::default().save(&dir, None).unwrap();
+        assert!(Service::load(&dir, &mut nav).outdoor.is_none());
+        assert_eq!(nav.weather.current().kind, Kind::Off);
+        fs::write(dir.join("weather.json"), "corrupt").unwrap();
+        assert!(Service::load(&dir, &mut nav).outdoor.is_none());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

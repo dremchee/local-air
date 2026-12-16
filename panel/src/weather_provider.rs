@@ -71,6 +71,14 @@ struct Stored {
 }
 
 impl Config {
+    /// Used only when no profile exists. Explicit Off and invalid profiles stay off.
+    pub fn initial() -> Self {
+        Self {
+            kind: Kind::OpenMeteoDirect,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn follows_city(&self) -> bool {
         match self.kind {
             Kind::OpenMeteoDirect
