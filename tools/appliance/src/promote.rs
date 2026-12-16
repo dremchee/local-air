@@ -9,6 +9,14 @@ pub fn previous_destination() -> String {
     PREVIOUS.panel()
 }
 
+/// Recheck the staged release without requiring the same temporary RAM panel.
+/// The caller must compare both release identities with a prior verified trial.
+pub fn verify_armed(work: &str) -> Result<()> {
+    let stage = destination();
+    checked(pending_guard(work)? + &format!("\ntest {START} -ef {stage}/switch\n"))?;
+    Ok(())
+}
+
 /// Read-only check for a history snapshot taken after arming a panel switch.
 pub fn verify_pending(work: &str, display: &Path) -> Result<()> {
     let version = sha(display)?;

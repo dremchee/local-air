@@ -105,6 +105,7 @@ pub fn run(mut args: Args) -> Result<()> {
     let before = args.path("--before")?;
     let before_restart = args.path("--before-restart")?;
     let display_file = args.path("--display")?;
+    let refresh = args.path("--refresh-promotion")?;
     let after = args.path("--after")?;
     let startup = args.path("--startup")?;
     let bundle = args.path("--bundle")?;
@@ -132,6 +133,11 @@ pub fn run(mut args: Args) -> Result<()> {
         display_file.is_none() || before_restart.is_some(),
         "--display requires --before-restart"
     );
+    ensure!(
+        refresh.is_none() || (before_restart.is_some() && display_file.is_none()),
+        "--refresh-promotion requires --before-restart without --display"
+    );
+    let refresh = refresh.map(read_json).transpose()?;
     let prior = after
         .as_ref()
         .or(startup.as_ref())
@@ -139,6 +145,13 @@ pub fn run(mut args: Args) -> Result<()> {
         .transpose()?;
     let mode = if let Some(prior) = &prior {
         Some(receipt::Mode::from_prior(prior)?)
+    } else if let Some(old) = &refresh {
+        ensure!(
+            matches!(receipt::Mode::from_prior(old)?, receipt::Mode::Promotion(stage)
+                if stage == promote::destination()),
+            "expected the current promotion snapshot"
+        );
+        Some(receipt::Mode::RefreshPromotion(promote::destination()))
     } else if display_file.is_some() {
         Some(receipt::Mode::Promotion(promote::destination()))
     } else if before_restart.is_some() {
@@ -168,7 +181,10 @@ pub fn run(mut args: Args) -> Result<()> {
             "export and receipt need separate paths"
         )
     }
-    let promotion = matches!(mode, Some(receipt::Mode::Promotion(_)));
+    let promotion = matches!(
+        mode,
+        Some(receipt::Mode::Promotion(_) | receipt::Mode::RefreshPromotion(_))
+    );
     let restart = promotion || matches!(mode, Some(receipt::Mode::Restart));
     let work = session()?;
     let ids = live_sample(&work)?.pids;
@@ -349,6 +365,10 @@ pub fn run(mut args: Args) -> Result<()> {
         }
         if let Some(output) = before {
             ensure!(!rows.is_empty(), "no quarters to compare");
+            if let Some(old) = &refresh {
+                let count = receipt::verify_refresh(old, &receipt)?;
+                println!("PASS same boot, armed promotion and profiles, retained quarters {count}");
+            }
             writeln!(create(&output)?, "{receipt}")?;
             let event = if promotion {
                 "promotion"

@@ -649,3 +649,41 @@ fn receipt_and_new_observation() -> Result<()> {
     assert_eq!(receipt::continuity(&old, &new, true)?, 2);
     Ok(())
 }
+#[test]
+fn refresh_keeps_pending_promotion_and_old_quarters() -> Result<()> {
+    let (active, target) = (
+        json!(["a".repeat(64), "b".repeat(64)]),
+        json!(["c".repeat(64), "d".repeat(64)]),
+    );
+    let next = MID + STEP;
+    let old = json!({"version":3,"kind":"promotion","boot":"00000000-0000-4000-8000-000000000001",
+        "source":active,"target":target,"profiles":{"display.json":"e".repeat(64)},
+        "destination":promote::destination(),"pm25":false,"now_ms":MID+500,
+        "rows":[row(MID-STEP),row(MID)]});
+    let mut new = old.clone();
+    new["now_ms"] = json!(next + 500);
+    new["last_slot"] = json!(next);
+    assert_eq!(receipt::verify_refresh(&old, &new)?, 2);
+    new["rows"] = json!([row(MID - STEP), row(MID), row(next)]);
+    assert_eq!(receipt::verify_refresh(&old, &new)?, 2);
+    let mut edited = row(MID);
+    edited[1] = json!(501);
+    for (k, bad) in [
+        ("boot", json!("00000000-0000-4000-8000-000000000002")),
+        ("source", target.clone()),
+        ("target", active.clone()),
+        ("profiles", json!({"display.json":"f".repeat(64)})),
+        ("version", json!(2)),
+        ("kind", json!("restart")),
+        ("destination", json!(promote::previous_destination())),
+        ("pm25", json!(true)),
+        ("now_ms", json!(MID)),
+        ("rows", json!([row(MID), row(next)])),
+        ("rows", json!([row(MID - STEP), edited, row(next)])),
+    ] {
+        let mut changed = new.clone();
+        changed[k] = bad;
+        assert!(receipt::verify_refresh(&old, &changed).is_err(), "{k}");
+    }
+    Ok(())
+}

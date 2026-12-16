@@ -78,6 +78,23 @@ fn invalid_arguments_stop_before_adb() -> Result<()> {
             "tmp",
         ],
         &["appliance-history", "--before-restart", "file", "--current"],
+        &["appliance-history", "--refresh-promotion", "bad"],
+        &[
+            "appliance-history",
+            "--before-restart",
+            "new",
+            "--refresh-promotion",
+            "bad",
+        ],
+        &[
+            "appliance-history",
+            "--before-restart",
+            "new",
+            "--refresh-promotion",
+            "bad",
+            "--display",
+            "panel",
+        ],
         &[
             "appliance-history",
             "--before-restart",

@@ -9,6 +9,7 @@ pub(super) enum Mode {
     Upgrade(String),
     Restart,
     Promotion(String),
+    RefreshPromotion(String),
 }
 
 impl Mode {
@@ -226,7 +227,10 @@ pub fn transition(
     }
     let uptime = Duration::try_from_secs_f64(uptime.parse()?)?;
     let boot_ms = seconds.parse::<i64>()? * 1000 - i64::try_from(uptime.as_millis())?;
-    if matches!(mode, Mode::Promotion(_)) && prior.is_none() {
+    if matches!(mode, Mode::RefreshPromotion(_)) {
+        ensure!(prior.is_none(), "refresh cannot verify a restart");
+        promote::verify_armed(work)?;
+    } else if matches!(mode, Mode::Promotion(_)) && prior.is_none() {
         promote::verify_pending(work, artifact.context("missing local panel")?)?;
     } else {
         checked(format!(
@@ -237,7 +241,7 @@ pub fn transition(
     let mut receipt = match mode {
         Mode::Restart => restart(prior, boot, &active, &panel_version(work)?, &profiles()?)?,
         Mode::Upgrade(stage) => upgrade_receipt(work, stage, artifact, prior, boot, &active)?,
-        Mode::Promotion(stage) => {
+        Mode::Promotion(stage) | Mode::RefreshPromotion(stage) => {
             let profiles = profiles()?;
             verify_restart(prior, boot, &profiles)?;
             let target = if let Some(prior) = prior {
@@ -346,14 +350,41 @@ fn row(v: &Value) -> Result<(i64, [Option<f64>; 5], i64)> {
         v[6].as_i64().context("missing observation")?,
     ))
 }
+pub(super) fn verify_refresh(old: &Value, new: &Value) -> Result<usize> {
+    ensure!(
+        matches!(Mode::from_prior(old)?, Mode::Promotion(_)),
+        "expected a verified promotion snapshot"
+    );
+    for key in [
+        "version",
+        "kind",
+        "boot",
+        "destination",
+        "source",
+        "target",
+        "profiles",
+    ] {
+        ensure!(old[key] == new[key], "promotion changed: {key}");
+    }
+    ensure!(
+        mark("now_ms", new)? > mark("now_ms", old)?,
+        "snapshot is not newer"
+    );
+    retained_history(old, new, None)
+}
+
 pub fn continuity(old: &Value, new: &Value, require_new: bool) -> Result<usize> {
-    ensure!(old["pm25"] == new["pm25"], "PM2.5 profile changed");
     let now = mark("now_ms", old)?;
     let boot = mark("boot_ms", new)?;
     ensure!(
         mark("now_ms", new)? > now && boot >= now.saturating_sub(2000),
         "inconsistent boot time"
     );
+    retained_history(old, new, require_new.then_some((boot + 1000).max(now)))
+}
+
+fn retained_history(old: &Value, new: &Value, observed_after: Option<i64>) -> Result<usize> {
+    ensure!(old["pm25"] == new["pm25"], "PM2.5 profile changed");
     let last = mark("last_slot", new)?;
     let cutoff = if new["history_day_starts"] == true {
         last - 31 * DAY + STEP
@@ -401,10 +432,10 @@ pub fn continuity(old: &Value, new: &Value, require_new: bool) -> Result<usize> 
             "TVOC baseline missing or changed without a newer save"
         )
     }
-    if require_new {
+    if let Some(after) = observed_after {
         let (slot, (values, observed)) = retained.last_key_value().context("empty archive")?;
         ensure!(
-            *observed > (boot + 1000).max(now)
+            *observed > after
                 && slot > previous.last_key_value().unwrap().0
                 && values.iter().any(Option::is_some),
             "waiting for a new quarter observed after boot"
