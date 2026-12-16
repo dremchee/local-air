@@ -8,17 +8,33 @@ const RESTART_VERSION: u64 = 3;
 pub(super) enum Mode {
     Upgrade(String),
     Restart,
+    Promotion(String),
 }
 
 impl Mode {
     pub(super) fn from_prior(prior: &Value) -> Result<Self> {
         if prior["version"] == RESTART_VERSION {
             ensure!(
+                prior["profiles"].is_object() && prior["boot"].as_str().is_some_and(valid_boot),
+                "invalid restart receipt"
+            );
+            if prior["kind"] == "promotion" {
+                let stage = [promote::destination(), promote::previous_destination()]
+                    .into_iter()
+                    .find(|path| prior["destination"] == *path)
+                    .context("unknown panel promotion destination")?;
+                ensure!(
+                    valid_release(&prior["source"])
+                        && valid_release(&prior["target"])
+                        && prior["target"] != prior["source"],
+                    "invalid promotion target"
+                );
+                return Ok(Self::Promotion(stage));
+            }
+            ensure!(
                 prior["kind"] == "restart"
                     && prior.get("destination").is_none()
-                    && prior.get("target").is_none()
-                    && prior["profiles"].is_object()
-                    && prior["boot"].as_str().is_some_and(valid_boot),
+                    && prior.get("target").is_none(),
                 "invalid restart receipt"
             );
             Ok(Self::Restart)
@@ -30,6 +46,16 @@ impl Mode {
 
 fn valid_boot(boot: &str) -> bool {
     pattern!(r"^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$").is_match(boot)
+}
+fn valid_release(value: &Value) -> bool {
+    let Some(pair) = value.as_array() else {
+        return false;
+    };
+    pair.len() == 2
+        && pair.iter().all(|v| {
+            v.as_str()
+                .is_some_and(|s| pattern!(r"^[a-f0-9]{64}$").is_match(s))
+        })
 }
 
 fn profiles() -> Result<Value> {
@@ -79,19 +105,26 @@ pub(super) fn restart(
     panel: &str,
     profiles: &Value,
 ) -> Result<Value> {
-    ensure!(valid_boot(boot), "invalid boot id");
+    verify_restart(prior, boot, profiles)?;
     ensure!(panel == "base", "restart requires the base panel");
     if let Some(prior) = prior {
-        ensure!(prior["boot"] != boot, "same boot, cannot confirm a restart");
         ensure!(prior["source"] == *active, "base release changed");
+    }
+    Ok(
+        json!({"version":RESTART_VERSION,"kind":"restart","profiles":profiles,"boot":boot,"source":active}),
+    )
+}
+
+pub(super) fn verify_restart(prior: Option<&Value>, boot: &str, profiles: &Value) -> Result<()> {
+    ensure!(valid_boot(boot), "invalid boot id");
+    if let Some(prior) = prior {
+        ensure!(prior["boot"] != boot, "same boot, cannot confirm a restart");
         ensure!(
             prior["profiles"] == *profiles,
             "display, weather or MQTT profile changed"
         );
     }
-    Ok(
-        json!({"version":RESTART_VERSION,"kind":"restart","profiles":profiles,"boot":boot,"source":active}),
-    )
+    Ok(())
 }
 
 pub(super) fn destination(prior: &Value) -> Result<String> {
@@ -179,7 +212,7 @@ fn upgrade_receipt(
 pub fn transition(
     work: &str,
     mode: &Mode,
-    bundle: Option<&Path>,
+    artifact: Option<&Path>,
     prior: Option<&Value>,
 ) -> Result<Value> {
     let raw = checked("cat /proc/sys/kernel/random/boot_id; date +%s; cut -d' ' -f1 /proc/uptime")?;
@@ -187,15 +220,41 @@ pub fn transition(
     let [boot, seconds, uptime] = vals[..] else {
         bail!("invalid boot metadata")
     };
+    // Fail before looking for a retained release that only exists after the switch.
+    if let Some(prior) = prior {
+        ensure!(prior["boot"] != boot, "same boot, cannot confirm a restart");
+    }
     let uptime = Duration::try_from_secs_f64(uptime.parse()?)?;
     let boot_ms = seconds.parse::<i64>()? * 1000 - i64::try_from(uptime.as_millis())?;
-    checked(format!(
-        "test ! -L {START}\ntest -x {START}\ntest {START} -ef {ROOT}/launcher"
-    ))?;
+    if matches!(mode, Mode::Promotion(_)) && prior.is_none() {
+        promote::verify_pending(work, artifact.context("missing local panel")?)?;
+    } else {
+        checked(format!(
+            "test ! -L {START}\ntest -x {START}\ntest {START} -ef {ROOT}/launcher"
+        ))?;
+    }
     let active = identity(ROOT)?;
     let mut receipt = match mode {
         Mode::Restart => restart(prior, boot, &active, &panel_version(work)?, &profiles()?)?,
-        Mode::Upgrade(stage) => upgrade_receipt(work, stage, bundle, prior, boot, &active)?,
+        Mode::Upgrade(stage) => upgrade_receipt(work, stage, artifact, prior, boot, &active)?,
+        Mode::Promotion(stage) => {
+            let profiles = profiles()?;
+            verify_restart(prior, boot, &profiles)?;
+            let target = if let Some(prior) = prior {
+                verify_transition(
+                    prior,
+                    boot,
+                    &active,
+                    &identity(&format!("{stage}/previous"))?,
+                    &panel_version(work)?,
+                )?;
+                active.clone()
+            } else {
+                identity(&format!("{stage}/next"))?
+            };
+            json!({"version":RESTART_VERSION,"kind":"promotion","profiles":profiles,
+                "destination":stage,"boot":boot,"source":active,"target":target})
+        }
     };
     let display = checked(format!(
         "test -f {DISPLAY}\ntest ! -L {DISPLAY}\ncat {DISPLAY}"

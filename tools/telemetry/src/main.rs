@@ -27,7 +27,7 @@ const USAGE: &str = "\
 telemetry appliance-logs|appliance-metrics [--once]
 telemetry measure-appliance [--seconds N]
 telemetry measure-scanout (--trace FILE | --probe FILE) [--seconds N] [--save FILE]
-telemetry appliance-history [--current | --before FILE --bundle DIR | --before-restart FILE | --after FILE | --startup FILE] [--export-iso FILE]
+telemetry appliance-history [--current | --before FILE --bundle DIR | --before-restart FILE [--display ARM_FILE] | --after FILE | --startup FILE] [--export-iso FILE]
 telemetry boot-check DIR [--saved]
 telemetry boot-trial [--panel] [--reboot] | --cleanup DIR
 boot-trial rehearses via USB. Only --reboot arms a guarded boot and restarts the device.";

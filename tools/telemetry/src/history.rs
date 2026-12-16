@@ -1,6 +1,6 @@
 //! Compare history feeds against a hash-checked SQLite copy, never a live database.
 use super::*;
-use cgs1_appliance::upgrade;
+use cgs1_appliance::{promote, upgrade};
 use device_paths::{DATA, DISPLAY, HISTORY};
 use sha2::{Digest, Sha256};
 pub(super) mod archive;
@@ -104,6 +104,7 @@ pub fn run(mut args: Args) -> Result<()> {
     let current = args.flag("--current");
     let before = args.path("--before")?;
     let before_restart = args.path("--before-restart")?;
+    let display_file = args.path("--display")?;
     let after = args.path("--after")?;
     let startup = args.path("--startup")?;
     let bundle = args.path("--bundle")?;
@@ -127,6 +128,10 @@ pub fn run(mut args: Args) -> Result<()> {
         before.is_some() == bundle.is_some(),
         "--before and --bundle must be used together"
     );
+    ensure!(
+        display_file.is_none() || before_restart.is_some(),
+        "--display requires --before-restart"
+    );
     let prior = after
         .as_ref()
         .or(startup.as_ref())
@@ -134,6 +139,8 @@ pub fn run(mut args: Args) -> Result<()> {
         .transpose()?;
     let mode = if let Some(prior) = &prior {
         Some(receipt::Mode::from_prior(prior)?)
+    } else if display_file.is_some() {
+        Some(receipt::Mode::Promotion(promote::destination()))
     } else if before_restart.is_some() {
         Some(receipt::Mode::Restart)
     } else {
@@ -161,12 +168,20 @@ pub fn run(mut args: Args) -> Result<()> {
             "export and receipt need separate paths"
         )
     }
-    let restart = matches!(mode, Some(receipt::Mode::Restart));
+    let promotion = matches!(mode, Some(receipt::Mode::Promotion(_)));
+    let restart = promotion || matches!(mode, Some(receipt::Mode::Restart));
     let work = session()?;
     let ids = live_sample(&work)?.pids;
     let transition = mode
         .as_ref()
-        .map(|mode| receipt::transition(&work, mode, bundle.as_deref(), prior.as_ref()))
+        .map(|mode| {
+            receipt::transition(
+                &work,
+                mode,
+                bundle.as_deref().or(display_file.as_deref()),
+                prior.as_ref(),
+            )
+        })
         .transpose()?;
     let first = onboard_clock()?;
     let state = get("state")?;
@@ -334,7 +349,13 @@ pub fn run(mut args: Args) -> Result<()> {
         if let Some(output) = before {
             ensure!(!rows.is_empty(), "no quarters to compare");
             writeln!(create(&output)?, "{receipt}")?;
-            let event = if restart { "restart" } else { "upgrade" };
+            let event = if promotion {
+                "promotion"
+            } else if restart {
+                "restart"
+            } else {
+                "upgrade"
+            };
             println!("Saved pre-{event} receipt {}", output.display());
         } else {
             let count = receipt::continuity(
@@ -342,7 +363,9 @@ pub fn run(mut args: Args) -> Result<()> {
                 &receipt,
                 after.is_some(),
             )?;
-            if restart {
+            if promotion {
+                println!("PASS promoted base panel, previous release and profiles, new boot does not prove a full power-off");
+            } else if restart {
                 println!(
                     "PASS same base release and profiles, new boot does not prove a full power-off"
                 );

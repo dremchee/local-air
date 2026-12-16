@@ -2,8 +2,29 @@
 use super::*;
 use releases::{Base, CURRENT, PREVIOUS};
 type Files = [PathBuf; 3];
-pub(super) fn destination() -> String {
+pub fn destination() -> String {
     CURRENT.panel()
+}
+pub fn previous_destination() -> String {
+    PREVIOUS.panel()
+}
+
+/// Read-only check for a history snapshot taken after arming a panel switch.
+pub fn verify_pending(work: &str, display: &Path) -> Result<()> {
+    let version = sha(display)?;
+    ensure!(
+        panel_version(work)? == version,
+        "running panel differs from local build"
+    );
+    let stage = destination();
+    let guard = pending_guard(work)?;
+    checked(
+        guard
+            + &format!("\ntest {START} -ef {stage}/switch\n")
+            + &pin(&panel_path(&version)?, &version)
+            + &pin(&format!("{stage}/next/air-display"), &version),
+    )?;
+    Ok(())
 }
 pub(super) fn replace_panel(body: &str, version: &str) -> Result<String> {
     ensure!(valid_digest(version), "select a confirmed trial first");

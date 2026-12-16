@@ -434,6 +434,44 @@ fn upgrade_uses_new_boot_and_retained_release() -> Result<()> {
     Ok(())
 }
 #[test]
+fn promotion_requires_known_panel_stage_and_both_releases() -> Result<()> {
+    let active = json!(["a".repeat(64), "b".repeat(64)]);
+    let target = json!(["c".repeat(64), "d".repeat(64)]);
+    let first = "00000000-0000-4000-8000-000000000001";
+    let second = "00000000-0000-4000-8000-000000000002";
+    let profiles = json!({"display.json":"e".repeat(64)});
+    let mut prior = json!({"version":3,"kind":"promotion","boot":first,
+        "profiles":profiles,"source":active,"target":target});
+    for path in [promote::destination(), promote::previous_destination()] {
+        prior["destination"] = json!(path);
+        assert!(
+            matches!(receipt::Mode::from_prior(&prior)?, receipt::Mode::Promotion(dir) if dir == path)
+        );
+    }
+    receipt::verify_restart(Some(&prior), second, &profiles)?;
+    receipt::verify_transition(&prior, second, &target, &active, "base")?;
+    assert!(receipt::verify_restart(Some(&prior), first, &profiles).is_err());
+    assert!(receipt::verify_restart(Some(&prior), second, &json!({})).is_err());
+    assert!(receipt::verify_transition(&prior, second, &active, &target, "base").is_err());
+    for (field, value) in [
+        ("destination", json!(upgrade::destination())),
+        (
+            "destination",
+            json!(format!("{}/next", promote::destination())),
+        ),
+        ("kind", json!("restart")),
+        ("source", Value::Null),
+        ("target", active),
+        ("target", json!(["bad", "bad"])),
+        ("profiles", Value::Null),
+    ] {
+        let mut bad = prior.clone();
+        bad[field] = value;
+        assert!(receipt::Mode::from_prior(&bad).is_err(), "{field}");
+    }
+    Ok(())
+}
+#[test]
 fn restart_requires_new_boot_same_base_and_profiles() -> Result<()> {
     use receipt::{parse_profiles, restart, Mode};
     let first = "00000000-0000-4000-8000-000000000001";
