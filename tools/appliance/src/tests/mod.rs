@@ -128,3 +128,17 @@ fn gate_cold_clock_support() -> Result<()> {
     Ok(())
 }
 pub(super) mod staging;
+
+#[test]
+fn settle_keeps_the_step_error_over_a_failed_cleanup() {
+    let step = || -> Result<()> { bail!("push failed") };
+    let lost = || -> Result<String> { bail!("adb: no devices") };
+    let err = settle(step(), lost(), "lock left").unwrap_err();
+    assert_eq!(err.to_string(), "push failed");
+    let err = settle(Ok(()), lost(), "lock left").unwrap_err();
+    assert_eq!(err.to_string(), "lock left");
+    assert_eq!(format!("{err:#}"), "lock left: adb: no devices");
+    let err = settle(step(), Ok(String::new()), "lock left").unwrap_err();
+    assert_eq!(err.to_string(), "push failed");
+    assert_eq!(settle(Ok(7), Ok(String::new()), "lock left").unwrap(), 7);
+}

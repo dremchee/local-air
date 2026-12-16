@@ -2,8 +2,8 @@
 #![forbid(unsafe_code)]
 use anyhow::{bail, ensure, Context, Result};
 use cgs1_appliance::{
-    adb, adb_timeout, checked, checked_timeout, live_sample, panel_version, session, sha, BASE,
-    ORIGINAL, ROOT, START,
+    adb, adb_timeout, checked, checked_timeout, live_sample, panel_version, session, settle, sha,
+    BASE, ORIGINAL, ROOT, START,
 };
 use serde_json::{json, Value};
 use std::{

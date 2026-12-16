@@ -159,22 +159,38 @@ fn install(out: &Path, mut files: Vec<PathBuf>, panel: bool) -> Result<()> {
     pull_history(out, "before", 25)?;
     checked_timeout(format!("{checks}umask 077; mkdir {BOOT}"), 25)?;
     files.extend([out.join("once"), out.join("manifest")]);
-    let dest = format!("{BOOT}/");
-    let mut push = vec!["push"];
-    for path in &files {
-        push.push(text(path)?)
-    }
-    push.push(&dest);
-    adb_timeout(&push, 25)?;
     let once = sha(out.join("once"))?;
-    let stage = commands::install(
-        BOOT,
-        if panel { "air-display" } else { "" },
-        &sha(out.join("manifest"))?,
-        &once,
-        START,
-    );
-    let result = checked_timeout(format!("{checks}{stage}"), 25)?;
+    let staged = (|| -> Result<String> {
+        let dest = format!("{BOOT}/");
+        let mut push = vec!["push"];
+        for path in &files {
+            push.push(text(path)?)
+        }
+        push.push(&dest);
+        adb_timeout(&push, 25)?;
+        let stage = commands::install(
+            BOOT,
+            if panel { "air-display" } else { "" },
+            &sha(out.join("manifest"))?,
+            &once,
+            START,
+        );
+        checked_timeout(format!("{checks}{stage}"), 25)
+    })();
+    // Every preflight refuses while BOOT exists, so a failed install must not
+    // leave it behind. start.sh is untouched until arm, and `armed` is only a
+    // second link to it.
+    let result = match staged {
+        Ok(result) => result,
+        Err(e) => {
+            let cleanup = remove_staged(&files);
+            return settle(
+                Err(e),
+                cleanup,
+                &format!("remove {BOOT} over USB before the next install"),
+            );
+        }
+    };
     println!("{result}");
     write(out, "preflight.log", &format!("{result}\n"))?;
     let script = format!("set -e\n{checks}{}", commands::arm(BOOT, &once, START));
@@ -186,6 +202,27 @@ fn install(out: &Path, mut files: Vec<PathBuf>, panel: bool) -> Result<()> {
         "reboot was not confirmed"
     );
     Ok(())
+}
+fn remove_staged(files: &[PathBuf]) -> Result<String> {
+    let mut names = vec!["armed"];
+    for path in files {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .context("non-UTF-8 file name")?;
+        ensure!(
+            pattern!(r"^[A-Za-z0-9._-]+$").is_match(name),
+            "unexpected staged file name"
+        );
+        names.push(name);
+    }
+    checked_timeout(
+        format!(
+            "if test -d {BOOT} && test ! -L {BOOT}; then cd {BOOT}; rm -f {}; cd /; rmdir {BOOT}; fi",
+            names.join(" ")
+        ),
+        25,
+    )
 }
 fn cleanup(out: &Path) -> Result<()> {
     ensure!(

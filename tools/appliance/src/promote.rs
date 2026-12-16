@@ -362,8 +362,8 @@ sync
         )?;
         Ok(())
     })();
-    cleanup(&tmp)?;
-    result
+    let leftover = format!("staging files left in {tmp} until reboot");
+    settle(result, cleanup(&tmp).map(|()| String::new()), &leftover)
 }
 pub fn run(action: &str, file: Option<PathBuf>, previous: Option<PathBuf>) -> Result<()> {
     ensure!(
@@ -479,6 +479,7 @@ test {START} -ef {stage}/switch
         println!("{action} verified {version} no reboot requested");
         Ok(())
     })();
-    checked(format!("rmdir {work}/panel.lock"))?;
-    result
+    let cleanup = checked(format!("rmdir {work}/panel.lock"));
+    let leftover = format!("remove {work}/panel.lock over USB before the next panel command");
+    settle(result, cleanup, &leftover)
 }

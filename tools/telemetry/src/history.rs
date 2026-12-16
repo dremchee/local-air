@@ -91,8 +91,12 @@ fn preview(stage: &str, bundle: &Path) -> Result<Vec<Feed>> {
             })
             .collect()
     })();
-    checked(format!("rm -f {binary} && rmdir {tmp}"))?;
-    outcome
+    let cleanup = checked(format!("rm -f {binary} && rmdir {tmp}"));
+    settle(
+        outcome,
+        cleanup,
+        &format!("archive reader left in {tmp} until reboot"),
+    )
 }
 fn get(url: &str) -> Result<Value> {
     Ok(serde_json::from_str(&checked(format!(

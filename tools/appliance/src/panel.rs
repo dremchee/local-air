@@ -142,10 +142,14 @@ mv {tmp} panels/{version}
         )?;
         Ok(())
     })();
-    checked(format!(
+    let cleanup = checked(format!(
         "if test -d {tmp}; then rm -f {tmp}/air-display; rmdir {tmp}; fi"
-    ))?;
-    result
+    ));
+    settle(
+        result,
+        cleanup,
+        &format!("panel upload left in {tmp} until reboot"),
+    )
 }
 pub(super) fn advancing(before: &Sample, after: &Sample) -> bool {
     after.pids[..2] == before.pids[..2]
@@ -291,6 +295,7 @@ rmdir panels/{previous}
         }
         Ok(())
     })();
-    checked(format!("rmdir {work}/panel.lock"))?;
-    result
+    let cleanup = checked(format!("rmdir {work}/panel.lock"));
+    let leftover = format!("remove {work}/panel.lock over USB before the next panel command");
+    settle(result, cleanup, &leftover)
 }

@@ -171,6 +171,21 @@ test "$(sha256sum {path} | awk '{{print $1}}')" = {digest}
 "###
     )
 }
+/// Combine a step with the cleanup that always runs after it. The step's own
+/// error wins, so a USB drop reports the operation that failed rather than the
+/// cleanup that could not reach the device. A cleanup failure after a successful
+/// step is still an error, because whatever it left behind blocks later runs.
+pub fn settle<T>(result: Result<T>, cleanup: Result<String>, leftover: &str) -> Result<T> {
+    match (result, cleanup) {
+        (result, Ok(_)) => result,
+        (Ok(_), Err(e)) => Err(e.context(leftover.to_owned())),
+        (Err(e), Err(_)) => {
+            eprintln!("{leftover}");
+            Err(e)
+        }
+    }
+}
+
 fn space_check() -> Result<()> {
     let probe = station().with_file_name("examples").join("appliance-space");
     let hash = sha(&probe)?;
@@ -200,11 +215,15 @@ fn space_check() -> Result<()> {
         println!("{report}");
         Ok(())
     })();
-    checked(format!(
+    let cleanup = checked(format!(
         r###"rm -f {tmp}/appliance-space
 rmdir {tmp}"###
-    ))?;
-    result
+    ));
+    settle(
+        result,
+        cleanup,
+        &format!("space probe left in {tmp} until reboot"),
+    )
 }
 
 fn contains(data: &[u8], value: &str) -> bool {
