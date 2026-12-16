@@ -148,7 +148,7 @@ fn pins(files: &[PathBuf]) -> Result<String> {
 
 // A disconnected ADB client cannot clean up a partial push. Receive into
 // tmpfs so even a lost connection and a subsequent reboot cannot leak NAND.
-fn ram_check(kib: u64) -> String {
+pub(super) fn ram_check(kib: u64) -> String {
     format!(
         r#"
 awk '$2=="/tmp" && $3=="tmpfs" {{ok=1}} END{{exit !ok}}' /proc/mounts
@@ -257,6 +257,7 @@ test ! -L keep
 ./local-air --setup-station >/dev/null
 test -s {HISTORY}
 cmp -s original {START}
+rm -f pending.$$
 ln launcher pending.$$
 trap 'rm -f pending.$$' 0
 mv -f pending.$$ {START}
@@ -293,6 +294,7 @@ cmp -s original {START}
 test ! -e {CONTROL}/returned
 test ! -e {CONTROL}/result
 cmp -s original {START}
+rm -f next.$$
 ln launcher next.$$
 trap 'rm -f next.$$; if ! test launcher -ef {START}; then rm -f keep; fi' 0
 trap 'exit 1' 1 2 15
@@ -313,6 +315,19 @@ fn boot_guard(expected: &str) -> Result<String> {
     // pending. Never disarm an unidentified startup or a different updater.
     let promotion = promote::destination();
     let legacy = releases::PREVIOUS.panel();
+    if expected == ORIGINAL {
+        let pairs = [releases::CURRENT.pair(), releases::PREVIOUS.pair()];
+        let armed = checked(format!(
+            "for s in {}; do if test {START} -ef \"$s/switch\"; then echo \"$s\"; fi; done",
+            pairs.join(" ")
+        ))?;
+        if let Some(stage) = pairs.iter().find(|s| **s == armed) {
+            // The switch never runs once OEM startup replaces the link.
+            return Ok(format!(
+                "test ! -L {START}\ntest ! -L {stage}\ntest ! -L {stage}/switch\ntest {START} -ef {stage}/switch\n"
+            ));
+        }
+    }
     if expected == ORIGINAL
         && checked(format!(
             "if test {START} -ef {promotion}/switch || test {START} -ef {legacy}/switch; then echo pending; fi"

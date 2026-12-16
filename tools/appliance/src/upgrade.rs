@@ -274,45 +274,72 @@ done
 "###
         )
 }
-fn refresh(
+/// Shell lines removing a pair directory by its known file names.
+fn remove_pair(dir: &str) -> String {
+    let filenames = FILES.map(|name| format!("next/{name}")).join(" ");
+    format!(
+        r###"if test -d {dir} && test ! -L {dir}; then
+    (cd {dir} && rm -f switch original next/keep {filenames} && if test -d next && test ! -L next; then rmdir next; fi) && rmdir {dir}
+fi"###
+    )
+}
+/// Copy a pair verified in RAM to flash and publish it as the stage. A failed
+/// copy removes itself on the CGS1, even if USB is gone by then; any other
+/// interruption leaves `{stage}.incoming`, reported by status and `cleanup`.
+fn publish(
     work: &str,
     bundle: &Bundle,
     needed: u64,
-    token: &str,
     incoming: &str,
-    previous: &promote::Replacement,
+    replace: Option<(&promote::Replacement, &str)>,
 ) -> Result<()> {
     let stage = destination();
     let dest = format!("{stage}.incoming");
-    // The full pair has passed validation in RAM. Disarm the pending panel
-    // before removing it. Its collector is a hard link to the running base.
-    previous.retire(&dest, needed)?;
+    if let Some((previous, _)) = replace {
+        // The full pair has passed validation in RAM. Disarm the pending panel
+        // before removing it. Its collector is a hard link to the running base.
+        previous.retire(&dest, needed)?;
+    }
     checked(
         preflight(work, needed)
             + &format!(
                 r###"
+test ! -e {stage}
+test ! -L {stage}
 test ! -e {dest}
 test ! -L {dest}
 mkdir -m 700 {dest}
+trap '{remove}' 0
+trap 'exit 1' 1 2 15
 cp -Rp {incoming}/. {dest}/
 sync
-"###
+trap - 0
+"###,
+                remove = remove_pair(&dest)
             ),
     )?;
-    checked(bundle.staged(&dest)?)?;
-    checked(
-        stage_lock()
-            + &preflight(work, 12288)
-            + &profile_guard(token)
-            + &format!(
-                r###"
+    let result = (|| -> Result<()> {
+        checked(bundle.staged(&dest)?)?;
+        let guard = replace.map_or(String::new(), |(_, token)| profile_guard(token));
+        checked(
+            stage_lock()
+                + &preflight(work, 12288)
+                + &guard
+                + &format!(
+                    r###"
 test ! -e {stage}
 test ! -L {stage}
 mv {dest} {stage}
 sync
 "###
-            ),
-    )?;
+                ),
+        )?;
+        Ok(())
+    })();
+    if result.is_err() && checked(remove_pair(&dest)).is_err() {
+        eprintln!("{dest} remains on /data, run appliance-upgrade cleanup once USB is back.");
+    }
+    result?;
     checked(bundle.staged(&stage)?)?;
     Ok(())
 }
@@ -322,19 +349,21 @@ pub(super) fn upload(
     needed: u64,
     replace: Option<(&promote::Replacement, &str)>,
 ) -> Result<()> {
-    let stage = destination();
-    let empty = format!(
-        r###"test ! -e {stage}
+    if replace.is_none() {
+        let stage = destination();
+        checked(
+            preflight(work, needed)
+                + &format!(
+                    r###"test ! -e {stage}
 test ! -L {stage}
 "###
-    );
-    let (prefix, setup) = if replace.is_some() {
-        (SCRATCH, String::new())
-    } else {
-        (stage.as_str(), preflight(work, needed) + &empty)
-    };
-    let tmp = checked(format!("{setup}mktemp -d {prefix}.XXXXXX"))?;
-    check_tmp(&tmp, &format!("{prefix}."))?;
+                ),
+        )?;
+    }
+    // Receive into tmpfs: an unplugged cable or a reboot cannot leak flash space.
+    let ram = usb::ram_check(size(&bundle.files)?.div_ceil(1024));
+    let tmp = checked(format!("{ram}mktemp -d {SCRATCH}.XXXXXX"))?;
+    check_tmp(&tmp, &format!("{SCRATCH}."))?;
     let result = (|| -> Result<()> {
         checked(format!("mkdir {tmp}/next"))?;
         push(&bundle.files, &format!("{tmp}/next/"))?;
@@ -348,38 +377,14 @@ cp next/original original
 chmod 700 original switch next/original next/launcher next/local-air next/air-display
 chmod 600 next/manifest next/appliance-guard.sh
 : >next/keep
-sync
 "###
         ))?;
         checked(bundle.staged(&tmp)?)?;
-        if let Some((previous, token)) = replace {
-            refresh(work, bundle, needed, token, &tmp, previous)?;
-        } else {
-            checked(
-                preflight(work, 12288)
-                    + &empty
-                    + &format!(
-                        r###"mv {tmp} {stage}
-sync"###
-                    ),
-            )?;
-        }
-        Ok(())
+        publish(work, bundle, needed, &tmp, replace)
     })();
-    let filenames = FILES.map(|name| format!("next/{name}")).join(" ");
-    checked(format!(
-        r###"
-if test -d {tmp} && test ! -L {tmp}; then
-    cd {tmp}
-    rm -f switch original
-    if test -d next && test ! -L next; then
-        rm -f next/keep {filenames}
-        rmdir next
-    fi
-    rmdir {tmp}
-fi
-"###
-    ))?;
+    if checked(remove_pair(&tmp)).is_err() {
+        eprintln!("USB staging files in RAM will expire at reboot.");
+    }
     result
 }
 pub fn run(
@@ -403,13 +408,17 @@ pub fn run(
                 | "arm"
                 | "cancel"
                 | "status"
+                | "cleanup"
+                | "prune"
+                | "recover"
         ),
         "unknown upgrade action"
     );
-    ensure!(
-        out.is_some() || matches!(action, "status" | "cancel"),
-        "--bundle is required"
+    let local = matches!(
+        action,
+        "status" | "cancel" | "cleanup" | "prune" | "recover"
     );
+    ensure!(out.is_some() || local, "--bundle is required");
     ensure!(
         (station.is_none() && display.is_none())
             || (action == "build" && station.is_some() && display.is_some()),
@@ -429,8 +438,13 @@ pub fn run(
         );
     }
     let stage = destination();
-    if action == "status" {
-        return releases::stage_status(&stage);
+    match action {
+        "status" => return releases::stage_status(&stage),
+        "cancel" => return releases::disarm("pair"),
+        "cleanup" => return releases::cleanup(),
+        "prune" => return releases::prune(),
+        "recover" => return releases::recover(),
+        _ => {}
     }
     let out = out.unwrap_or_default();
     if action == "build" {
@@ -453,37 +467,13 @@ pub fn run(
         println!("PASS local bundle {} no device access", sha(bundle.hook)?);
         return Ok(());
     }
-    let token = if action == "cancel" {
-        String::new()
-    } else {
-        profile_identity()?
-    };
+    let token = profile_identity()?;
     let work = verify()?;
     let identity = live_sample(&work)?.pids;
     ensure!(
         !panel_version(&work)?.is_empty(),
         "expected panel slot support"
     );
-    if action == "cancel" {
-        println!(
-            "{}",
-            checked(
-                promote::active(&work)
-                    + &format!(
-                        r###"
-test ! -L {stage}
-test ! -L {stage}/switch
-test {START} -ef {stage}/switch
-ln launcher cancel.$$
-mv -f cancel.$$ {START}
-sync
-echo CANCELLED
-"###
-                    )
-            )?
-        );
-        return Ok(());
-    }
     ensure!(
         profile_applied(&get("health")?, &token) && profile_identity()? == token,
         "MQTT profile changed, not applied or invalid"

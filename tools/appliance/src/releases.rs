@@ -81,11 +81,191 @@ elif test -d {stage}/next; then echo staged=yes
 else echo staged=no; fi
 if test -d {old_pair}/previous; then echo retained=upgrade-05/previous; fi
 if test -d {old_panel}/next; then echo legacy=upgrade-04/next; fi
+{leftovers}
 sha256sum {START} {ROOT}/air-display {ROOT}/manifest
 "#,
         old_pair = PREVIOUS.pair(),
         old_panel = PREVIOUS.panel(),
+        leftovers = for_leftovers("echo leftover=$d"),
     )
+}
+
+/// Every stage directory a current or earlier tool may have created.
+pub(super) fn stages() -> String {
+    [
+        CURRENT.pair(),
+        CURRENT.panel(),
+        PREVIOUS.pair(),
+        PREVIOUS.panel(),
+    ]
+    .join(" ")
+}
+
+/// Run `body` for each temporary copy an interrupted transfer can leave on
+/// /data: `mktemp` directories, `.incoming` and their `.old` retirements.
+fn for_leftovers(body: &str) -> String {
+    format!(
+        r#"for s in {stages}; do
+    for d in "$s".incoming "$s".incoming.old "$s".?????? "$s".??????.old; do
+        if test -e "$d" || test -L "$d"; then {body}; fi
+    done
+done"#,
+        stages = stages()
+    )
+}
+
+/// Refuse while another updater holds the base or a panel transfer runs.
+fn exclusive() -> String {
+    format!(
+        r#"exec 8<{ROOT}/launcher
+flock -n 8
+if test -f {CONTROL}/session; then
+    w=$(cat {CONTROL}/session)
+    test ! -e "$w/panel.lock"
+fi
+"#
+    )
+}
+
+/// Shell function deleting one release directory by known names only.
+/// Anything unexpected makes `rmdir` fail and is left for inspection.
+fn remover() -> String {
+    format!(
+        r#"remove() (
+    test -d "$1" && test ! -L "$1" || exit 1
+    for f in switch launcher next/switch next/launcher; do
+        test ! {START} -ef "$1/$f" || exit 1
+    done
+    cd "$1" || exit 1
+    for sub in next previous; do
+        if test -d $sub && test ! -L $sub; then
+            (cd $sub && rm -f original local-air air-display appliance-guard.sh manifest launcher keep restore.* next.* cancel.* pending.* promotion.*)
+            for p in $sub/panels/*; do if test -d "$p" && test ! -L "$p"; then rmdir "$p"; fi; done
+            if test -d $sub/panels && test ! -L $sub/panels; then rmdir $sub/panels; fi
+            rmdir $sub
+        fi
+    done
+    rm -f switch original launcher manifest air-display pending restore.*
+    cd / && rmdir "$1"
+)
+"#
+    )
+}
+
+pub(super) fn cleanup() -> Result<()> {
+    let report = checked(
+        exclusive()
+            + &remover()
+            + &for_leftovers(
+                r#"remove "$d" || { echo "kept=$d"; ls -la "$d"; exit 1; }; echo "removed=$d""#,
+            )
+            + "\ndf -k /data | awk 'NR==2 {print \"free_kib=\" $4}'",
+    )
+    .context("a leftover directory has unexpected contents, inspect it before removing")?;
+    println!("{report}");
+    Ok(())
+}
+
+/// Remove stages kept only for an earlier successful switch. Requires the
+/// verified base to be the boot target, so no switch can still need them.
+pub(super) fn prune() -> Result<()> {
+    let report = checked(
+        exclusive()
+            + &format!(
+                r#"
+cd {ROOT}
+test ! -L {START}
+test launcher -ef {START}
+test -f launcher && test ! -L launcher
+{pin_original}
+sha256sum -c manifest >/dev/null
+{remove}
+for s in {stages}; do
+    if test -d "$s/previous" && test ! -d "$s/next"; then
+        remove "$s"
+        echo "removed=$s"
+    fi
+done
+df -k /data | awk 'NR==2 {{print "free_kib=" $4}}'
+"#,
+                pin_original = pin("original", ORIGINAL),
+                remove = remover(),
+                stages = stages()
+            ),
+    )?;
+    println!("{report}");
+    Ok(())
+}
+
+/// Return the boot link from an armed switch to the installed base. Works on
+/// a stopped or degraded station: the base launcher re-checks everything.
+pub(super) fn disarm(kind: &str) -> Result<()> {
+    let candidates = match kind {
+        "pair" => [CURRENT.pair(), PREVIOUS.pair()],
+        _ => [CURRENT.panel(), PREVIOUS.panel()],
+    }
+    .join(" ");
+    let report = checked(
+        exclusive()
+            + &format!(
+                r#"
+cd {ROOT}
+test ! -L {START}
+test -f launcher && test ! -L launcher
+{pin_original}
+sha256sum -c manifest >/dev/null
+armed=
+for s in {candidates}; do
+    if test ! -L "$s" && test -f "$s/switch" && test ! -L "$s/switch" && test {START} -ef "$s/switch"; then
+        armed=$s
+    fi
+done
+test -n "$armed"
+rm -f cancel.$$
+ln launcher cancel.$$
+mv -f cancel.$$ {START}
+sync
+test launcher -ef {START}
+echo "CANCELLED $armed"
+"#,
+                pin_original = pin("original", ORIGINAL),
+            ),
+    )
+    .with_context(|| format!("no {kind} switch is armed over a verified base"))?;
+    println!("{report}");
+    Ok(())
+}
+
+/// Power loss between the two renames of a switch leaves OEM startup and no
+/// base. Put the retained base back; re-enable autostart separately.
+pub(super) fn recover() -> Result<()> {
+    let report = checked(format!(
+        r#"
+if test -f {CONTROL}/session; then exit 1; fi
+test ! -e {ROOT}
+test ! -L {ROOT}
+test ! -L {START}
+test "$(sha256sum {START} | awk '{{print $1}}')" = {ORIGINAL}
+found=
+for s in {stages}; do
+    p=$s/previous
+    if test -d "$p" && test ! -L "$p" && test -d "$s/next" && test -z "$(find "$p" -type l)" &&
+        (cd "$p" && test -x launcher && test -x local-air && sha256sum -c manifest >/dev/null); then
+        test -z "$found"
+        found=$p
+    fi
+done
+test -n "$found"
+mv "$found" {ROOT}
+sync
+echo "RECOVERED $found"
+"#,
+        stages = stages()
+    ))
+    .context("recovery needs OEM startup, no base and exactly one verified previous base")?;
+    println!("{report}");
+    println!("Base restored. Check it with appliance verify, then re-enable autostart.");
+    Ok(())
 }
 
 /// Check the same strict free-space floor as the staging script, before
@@ -99,7 +279,7 @@ else df -k /data | awk 'NR==2 {{print $4}}'; fi
     ))?;
     ensure!(
         report != "occupied",
-        "{stage} already exists, check status before staging"
+        "{stage} already exists, check status; appliance-upgrade prune removes a retained previous base"
     );
     let free: u64 = report.parse().context("unexpected /data free space")?;
     ensure!(

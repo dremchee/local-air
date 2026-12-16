@@ -243,6 +243,7 @@ test ! -L {stage}
 {pin_switch}
 test ! -e {retired}
 test ! -L {retired}
+rm -f cancel.$$
 ln launcher cancel.$$
 mv -f cancel.$$ {START}
 sync
@@ -363,28 +364,10 @@ pub fn run(action: &str, file: Option<PathBuf>, previous: Option<PathBuf>) -> Re
     if action == "status" {
         return releases::stage_status(&stage);
     }
-    let work = session()?;
     if action == "cancel" {
-        println!(
-            "{}",
-            checked(
-                active(&work)
-                    + &format!(
-                        r###"
-test ! -L {stage}
-test ! -L {stage}/switch
-test {START} -ef {stage}/switch
-test ! -e {work}/panel.lock
-ln launcher cancel.$$
-mv -f cancel.$$ {START}
-sync
-echo CANCELLED
-"###
-                    )
-            )?
-        );
-        return Ok(());
+        return releases::disarm("panel");
     }
+    let work = session()?;
     let version = panel_version(&work)?;
     ensure!(
         version == sha(&display)?,

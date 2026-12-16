@@ -52,7 +52,7 @@ fn fixture() -> Result<tempfile::TempDir> {
     fs::write(local(CONTROL).join("session"), path(&local(WORK))?)?;
     fs::write(local(WORK).join("shutdown.token"), "")?;
     fs::write(local(WORK).join("panel.version"), "base")?;
-    fs::write(tmp.path().join("mounts"), "")?;
+    fs::write(tmp.path().join("mounts"), "tmpfs /tmp tmpfs rw 0 0\n")?;
     fs::write(tmp.path().join("memory"), "MemFree: 60000 kB\n")?;
     Ok(tmp)
 }
@@ -255,7 +255,7 @@ fn ram_requires_exclusive_slot_memory_and_own_mount() -> Result<()> {
         format!("other {} tmpfs rw 0 0\n", slots.display()),
     )?;
     assert!(prepare().is_err());
-    fs::write(tmp.path().join("mounts"), "")?;
+    fs::write(tmp.path().join("mounts"), "tmpfs /tmp tmpfs rw 0 0\n")?;
     fs::write(tmp.path().join("memory"), "MemFree: 24000 kB\n")?;
     assert!(prepare().is_err());
     fs::write(tmp.path().join("memory"), "MemFree: 50000 kB\n")?;
@@ -923,4 +923,131 @@ fn status_follows_the_boot_link_even_if_other_slots_exist() -> Result<()> {
     fs::write(local(START), "unidentified")?;
     assert!(checked(releases::boot_status()).is_err());
     Ok(())
+}
+
+fn leftovers() -> Vec<String> {
+    fs::read_dir(local(UPDATES))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains('.'))
+        .collect()
+}
+#[test]
+fn pair_upload_leaves_no_flash_copy_or_cleans_it() -> Result<()> {
+    let tmp = fixture()?;
+    let bundle = assemble(&tmp.path().join("bundle"), "new")?;
+    let stage = upgrade::destination();
+    // A failed flash copy removes its partial directory on the CGS1 itself.
+    FAULT_AFTER.with(|v| v.set(Some(("trap 'exit 1' 1 2 15", "false"))));
+    assert!(upgrade::upload(WORK, &bundle, SPACE, None).is_err());
+    assert!(leftovers().is_empty(), "{:?}", leftovers());
+    assert!(!local(&stage).exists());
+    assert!(fs::read_dir(local("/tmp"))?.all(|e| !e
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .starts_with("pair-refresh.")));
+    // USB lost after the copy: the incoming copy stays, status reports it,
+    // and cleanup removes it once the cable is back.
+    LOSE_REPLY.with(|v| v.set(Some("mkdir -m 700")));
+    assert!(upgrade::upload(WORK, &bundle, SPACE, None).is_err());
+    OFFLINE.with(|v| v.set(false));
+    assert_eq!(leftovers(), ["pending-pair.incoming"]);
+    assert!(checked(releases::stage_report(&stage))?.contains("leftover="));
+    assert!(releases::check_capacity(&stage, SPACE).is_ok());
+    releases::cleanup()?;
+    assert!(leftovers().is_empty());
+    // The RAM copy of the disconnected attempt expires at reboot.
+    upgrade::upload(WORK, &bundle, SPACE, None)?;
+    checked(bundle.staged(&stage)?)?;
+    assert!(leftovers().is_empty());
+    Ok(())
+}
+#[test]
+fn cleanup_keeps_unknown_files_and_armed_switches() -> Result<()> {
+    let _tmp = fixture()?;
+    let odd = local(&format!("{}.Ab12Cd", promote::destination()));
+    fs::create_dir(&odd)?;
+    fs::write(odd.join("notes"), "")?;
+    assert!(releases::cleanup().is_err());
+    assert!(odd.join("notes").exists());
+    fs::remove_file(odd.join("notes"))?;
+    fs::write(odd.join("switch"), "")?;
+    fs::remove_file(local(START))?;
+    fs::hard_link(odd.join("switch"), local(START))?;
+    assert!(releases::cleanup().is_err());
+    assert!(odd.join("switch").exists());
+    Ok(())
+}
+#[test]
+fn cancel_without_a_running_station() -> Result<()> {
+    let _tmp = fixture()?;
+    let stage = local(&promote::destination());
+    fs::create_dir(&stage)?;
+    fs::write(stage.join("switch"), "switch")?;
+    assert!(releases::disarm("panel").is_err());
+    fs::remove_file(local(START))?;
+    fs::hard_link(stage.join("switch"), local(START))?;
+    // A degraded station: no ready marker, no session.
+    fs::remove_dir_all(local(CONTROL))?;
+    assert!(releases::disarm("pair").is_err());
+    fs::write(local(ROOT).join("air-display"), "corrupt")?;
+    assert!(releases::disarm("panel").is_err());
+    fs::write(local(ROOT).join("air-display"), "old")?;
+    releases::disarm("panel")?;
+    assert_eq!(read(local(START)), "launcher");
+    assert!(stage.join("switch").exists());
+    Ok(())
+}
+fn retained(stage: &Path) -> Result<()> {
+    let previous = stage.join("previous");
+    fs::create_dir_all(previous.join("panels/abc"))?;
+    for name in FILES.iter().chain(&["keep"]) {
+        fs::copy(local(ROOT).join(name), previous.join(name))?;
+    }
+    fs::write(stage.join("switch"), "switch")?;
+    fs::write(stage.join("original"), OEM)?;
+    Ok(())
+}
+#[test]
+fn prune_retained_base_only_when_nothing_is_armed() -> Result<()> {
+    let _tmp = fixture()?;
+    let old = local(&releases::PREVIOUS.pair());
+    let armed = local(&releases::PREVIOUS.panel());
+    retained(&old)?;
+    retained(&armed)?;
+    fs::create_dir(armed.join("next"))?;
+    fs::remove_file(local(START))?;
+    fs::hard_link(old.join("switch"), local(START))?;
+    assert!(releases::prune().is_err());
+    assert!(old.exists());
+    fs::remove_file(local(START))?;
+    fs::hard_link(local(ROOT).join("launcher"), local(START))?;
+    releases::prune()?;
+    assert!(!old.exists());
+    assert!(armed.join("previous").exists() && armed.join("next").exists());
+    Ok(())
+}
+#[test]
+fn recover_base_after_interrupted_switch() -> Result<()> {
+    let _tmp = fixture()?;
+    let stage = local(&upgrade::destination());
+    retained(&stage)?;
+    fs::remove_dir(stage.join("previous/panels/abc"))?;
+    fs::remove_dir(stage.join("previous/panels"))?;
+    fs::create_dir(stage.join("next"))?;
+    fs::remove_dir_all(local(CONTROL))?;
+    // Still running from the base: nothing to recover.
+    assert!(releases::recover().is_err());
+    fs::remove_file(local(START))?;
+    fs::write(local(START), OEM)?;
+    fs::rename(local(ROOT), tmp_aside())?;
+    releases::recover()?;
+    assert_eq!(read(local(ROOT).join("air-display")), "old");
+    assert!(!stage.join("previous").exists());
+    assert!(releases::recover().is_err());
+    Ok(())
+}
+fn tmp_aside() -> PathBuf {
+    local("/aside")
 }

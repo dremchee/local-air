@@ -728,6 +728,7 @@ test ! -e {CONTROL}/returned
 cmp -s original {START}
 test ! -e {CONTROL}/result
 mv {staged} launcher
+rm -f next.$$
 ln launcher next.$$
 : >keep
 mv next.$$ {START}
@@ -754,14 +755,19 @@ fn restore() -> Result<()> {
             r###"
 cd {ROOT}
 test "$(sha256sum original | awk '{{print $1}}')" = {ORIGINAL}
-if ! cmp -s original {START}; then cmp -s launcher {START}; fi
+if ! cmp -s original {START} && ! cmp -s launcher {START}; then
+    armed=
+    for s in {stages}; do if test {START} -ef "$s/switch"; then armed=yes; fi; done
+    test -n "$armed"
+fi
 rm -f keep
 cp -p original restore.$$
 mv -f restore.$$ {START}
 sync
 {signal}
 echo OEM_BOOT_RESTORED
-"###
+"###,
+            stages = releases::stages()
         ))?
     );
     Ok(())
