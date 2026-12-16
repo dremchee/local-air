@@ -1,0 +1,77 @@
+//! Local station HTTP state, display check and supervisor process guard.
+use super::*;
+
+pub(super) fn get(path: &str) -> Result<Value> {
+    let timeout = Duration::from_millis(150);
+    let mut s = TcpStream::connect_timeout(&([127, 0, 0, 1], 18787).into(), timeout)?;
+    s.set_read_timeout(Some(timeout))?;
+    s.set_write_timeout(Some(timeout))?;
+    write!(s, "GET /{path} HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")?;
+    let mut reply = String::new();
+    s.take(65536).read_to_string(&mut reply)?;
+    let (header, body) = reply.split_once("\r\n\r\n").ok_or("no HTTP header")?;
+    if !header.starts_with("HTTP/1.1 200 ") {
+        return Err("no live state".into());
+    }
+    Ok(serde_json::from_str(body)?)
+}
+
+// The local service reports its own broker status. Never use Wi-Fi
+// association as proof of publication, or touch the Wi-Fi profile here.
+pub(super) fn mqtt_status() -> Value {
+    get("health")
+        .ok()
+        .filter(|v| v["simulated"] == false)
+        .unwrap_or_default()
+}
+
+pub(super) fn state() -> Result<Value> {
+    let v = get("v1/state")?;
+    if v["simulated"] != false || v["source"] != "direct" || station_cycle(&v).is_none() {
+        return Err("expected live CGS1".into());
+    }
+    Ok(v)
+}
+
+pub(super) fn configured_ui() -> Result<Egui> {
+    let mut ui = Egui::new()?;
+    ui.nav.about = air_display::about::About::device();
+    ui.nav.screen.prefs = air_display::screen::Preferences::from_vendor(&fs::read_to_string(
+        "/data/etc/setting.ini",
+    )?);
+    Ok(ui)
+}
+
+// Exercise the real loopback API and software renderer without opening DRM/input.
+pub fn check_display(dir: &Path) -> Result<()> {
+    let mut ui = configured_ui()?;
+    ui.update(&state()?)?;
+    let day = get(&ui.history_path(air_display::history::Window::Day))?;
+    let month = get(&ui.history_path(air_display::history::Window::Month))?;
+    crate::preview_history(ui, dir, &day, &month)
+}
+
+pub(super) fn process(pid: &str, start: &str, name: &str, parent: Option<&str>) -> Result<String> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat"))?;
+    let fields: Vec<_> = stat.split_whitespace().collect();
+    if fields.get(21) != Some(&start) || fields[1] != name || parent.is_some_and(|p| fields[3] != p)
+    {
+        return Err("process identity changed".into());
+    }
+    Ok(fields[2].into())
+}
+
+pub(super) fn guard(ids: &[String]) -> Result<()> {
+    let [wd, wt, app, at, worker, start] = ids else {
+        return Err("expected trial process identities".into());
+    };
+    if process(wd, wt, "(watchdog.sh)", Some("1"))? != "T"
+        || process(app, at, "(SnowApp)", Some(wd))? != "Z"
+        || process(worker, start, "(local-air)", None)? == "Z"
+        || fs::read_link(format!("/proc/{worker}/exe"))?
+            != std::env::current_dir()?.join("local-air")
+    {
+        return Err("no exclusive handoff".into());
+    }
+    Ok(())
+}
