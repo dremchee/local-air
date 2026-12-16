@@ -597,28 +597,22 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                 }
             });
             let (particle, pm_value) = pm.for_cycle(tick, stamp, pm_request)?;
-            feed.tick(
-                stamp,
-                particle,
-                observed,
-                recovery.as_ref().map(Recovery::sync_report),
-            );
-            // AirDataController::onFifteenMinutesUpdated: take what each
-            // runner last measured, never a sample from after this instant.
-            let values = feed.values_at(observed);
+            let (values, boundary) = publish_cycle(
+                feed,
+                &mut air.recorder,
+                &mut archive,
+                Cycled {
+                    stamp,
+                    observed,
+                    particle,
+                    pm_value,
+                    time_sync: recovery.as_ref().map(Recovery::sync_report),
+                },
+            )?;
             count += 1;
             for (n, v) in valid.iter_mut().zip(values) {
                 *n += u64::from(v.is_some());
             }
-            let boundary = soft_busy(
-                air.recorder
-                    .store_station(&mut archive, stamp, values, pm_value),
-                "history write",
-            )?;
-            if stamp.trusted && boundary.is_some() && !archive.quarter_pending() {
-                feed.history_processed(stamp.ms);
-            }
-            let boundary = boundary.unwrap_or(false);
             let battery_save = match &mut trial {
                 Some(test) => test.cycle(values, air.failures)?,
                 None => false,
@@ -711,6 +705,37 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         return Err("incomplete station coverage".into());
     }
     Ok(())
+}
+
+/// What AirRunner knows at the start of one cycle.
+struct Cycled {
+    stamp: Stamp,
+    observed: Instant,
+    particle: crate::simulation::Reading,
+    pm_value: Option<f32>,
+    time_sync: Option<super::clock::SyncReport>,
+}
+
+/// Publish one AirRunner cycle and write history from the values the sensor
+/// runners have already delivered: AirDataController::onFifteenMinutesUpdated
+/// takes what each one last measured, never a sample from after `observed`.
+/// Returns those values and whether a quarter boundary was written.
+fn publish_cycle(
+    feed: &super::Feed,
+    recorder: &mut Recorder,
+    archive: &mut Archive,
+    c: Cycled,
+) -> Result<(Values, bool)> {
+    feed.tick(c.stamp, c.particle, c.observed, c.time_sync);
+    let values = feed.values_at(c.observed);
+    let boundary = soft_busy(
+        recorder.store_station(archive, c.stamp, values, c.pm_value),
+        "history write",
+    )?;
+    if c.stamp.trusted && boundary.is_some() && !archive.quarter_pending() {
+        feed.history_processed(c.stamp.ms);
+    }
+    Ok((values, boundary.unwrap_or(false)))
 }
 
 /// A reader briefly holding the lock is not worth losing sensor warm-up.
@@ -1345,6 +1370,205 @@ mod tests {
                 s.humidity.status,
                 Status::Preparing | Status::Stale
             ));
+        });
+    }
+
+    /// Stand scenario for independent polling: real runner threads, scripted
+    /// sensors, the station's own publish_cycle and a real SQLite archive.
+    /// Runners start 0.5 s after the cycle timer, so no attempt races a tick.
+    #[test]
+    #[ignore = "stand: about 35 s of real time, run with --ignored --nocapture"]
+    fn stand_independent_runners_delays_hangs_and_quarter_boundary() {
+        use crate::{
+            lifecycle::TvocStart,
+            live::{station::HeatSeed, voc::Sensor, Feed},
+            simulation::Status,
+        };
+        use runner::{Probe, Runners, Station, RUNNERS_SILENCE};
+        use std::sync::mpsc;
+        const Q: u64 = 1_797_336_000_000;
+        crate::supervisor::shutdown::fixture("stand-runners", |_, dir| {
+            let path = dir.join("history.sqlite3");
+            let mut archive = Archive::open(&path).unwrap();
+            let start = Instant::now();
+            let first = start + Duration::from_millis(500);
+            let at = move || start.elapsed().as_secs_f64();
+            // Hold an attempt that starts inside [from, to) until `to`.
+            let hold = move |t: f64, from: f64, to: f64| {
+                if (from..to).contains(&t) {
+                    thread::sleep(Duration::from_secs_f64(to - t));
+                }
+            };
+            let feed = Feed::default();
+            let mut air = Station::new(
+                Recorder::new(trh::Heat::default()),
+                Sensor::new(dir, TvocStart::Prepare(Duration::ZERO)),
+                HeatSeed::default(),
+                start,
+            );
+            // Skip the 40 s heat warm-up: the next climate sample is usable.
+            air.recorder.climate_run = 19;
+            let (tx, rx) = mpsc::channel();
+            let mut runners = Runners::idle();
+            runners
+                .spawn("co2", first, &tx, move || {
+                    let t = at();
+                    let k = (t / 2.).floor() as u64;
+                    hold(t, 0., 5.); // S8 is late at start
+                    hold(t, 21., 33.); // all runners stop
+                    let r = match k {
+                        3 => Err(uart::Error::Protocol(s8::Error::Checksum)),
+                        5 => {
+                            // Answer arrives after the boundary cycle at 12 s.
+                            thread::sleep(Duration::from_millis(2000));
+                            Ok(s8::Reading {
+                                raw_ppm: 410,
+                                ppm: 410.,
+                            })
+                        }
+                        _ => {
+                            let ppm = 400 + 2 * k as u16;
+                            Ok(s8::Reading {
+                                raw_ppm: ppm,
+                                ppm: ppm.into(),
+                            })
+                        }
+                    };
+                    Probe::Co2(Instant::now(), r)
+                })
+                .unwrap();
+            runners
+                .spawn("trh", first, &tx, move || {
+                    hold(at(), 21., 33.);
+                    Probe::Climate(Instant::now(), cycle(0).climate)
+                })
+                .unwrap();
+            runners
+                .spawn("tvoc", first, &tx, move || {
+                    hold(at(), 13., 33.);
+                    let r = tvoc::Correction::default().decode("tvoc 518\n");
+                    Probe::Tvoc(Instant::now(), None, r)
+                })
+                .unwrap();
+            drop(tx);
+            let pm = Feed::default().snapshot().sensors.pm25;
+            let mut co2_sampled = None;
+            for k in 0..=17u64 {
+                let t = k * 2;
+                air.pump(
+                    &feed,
+                    &archive,
+                    &rx,
+                    &runners,
+                    start + Duration::from_secs(t),
+                );
+                let observed = Instant::now();
+                let elapsed = observed.duration_since(start).as_millis() as u64;
+                let stamp = Stamp::confirmed(Q - 13_000 + elapsed);
+                let (values, boundary) = publish_cycle(
+                    &feed,
+                    &mut air.recorder,
+                    &mut archive,
+                    Cycled {
+                        stamp,
+                        observed,
+                        particle: pm,
+                        pm_value: None,
+                        time_sync: None,
+                    },
+                )
+                .unwrap();
+                let s = feed.snapshot();
+                let n = s.sensors;
+                let stalled = observed.saturating_duration_since(air.last_probe) >= RUNNERS_SILENCE;
+                println!(
+                    "t={t:>2}s cycle={} co2={:?}/{:?}/{:?}ms temp={:?} tvoc={:?}/{:?}ms history={values:?} boundary={boundary} stalled={stalled}",
+                    s.cycle, n.co2.status, n.co2.value, n.co2.age_ms, n.temperature.status,
+                    n.tvoc.status, n.tvoc.age_ms
+                );
+                assert_eq!(s.cycle, k + 1);
+                assert_eq!(stalled, t == 32, "t={t}");
+                let collecting = |r: &crate::simulation::Reading| r.status == Status::Collecting;
+                match t {
+                    2 | 4 => {
+                        // S8 is late at start, the other channels do not wait.
+                        assert_eq!((n.co2.polls, n.co2.value), (0, None));
+                        assert!(collecting(&n.temperature) && collecting(&n.tvoc));
+                        assert!(values[1].is_some() && values[3].is_some());
+                    }
+                    6 => {
+                        assert_eq!(n.co2.value, Some(400.));
+                        let age = n.co2.age_ms.unwrap();
+                        assert!((900..2000).contains(&age), "{age}");
+                        co2_sampled = n.co2.sampled_ms;
+                    }
+                    8 => {
+                        // One failed read keeps the sample and its own time.
+                        assert_eq!(
+                            (n.co2.status, n.co2.value),
+                            (Status::Collecting, Some(400.))
+                        );
+                        assert_eq!((n.co2.failures, n.co2.error), (1, Some("sensor_read")));
+                        assert_eq!(n.co2.sampled_ms, co2_sampled);
+                    }
+                    10 => assert_eq!(n.co2.value, Some(408.)),
+                    12 => {
+                        assert_eq!(values[0], Some(408.));
+                        assert!(values.iter().all(Option::is_some));
+                    }
+                    14 => assert_eq!(n.co2.value, Some(410.)),
+                    18 => {
+                        let age = n.tvoc.age_ms.unwrap();
+                        assert!(collecting(&n.tvoc) && age < 6000, "{age}");
+                    }
+                    20 => {
+                        // Only the stalled TVOC runner is hidden.
+                        assert_eq!((n.tvoc.status, n.tvoc.value), (Status::Stale, None));
+                        assert_eq!(n.tvoc.error, Some("poll_stalled"));
+                        assert!(collecting(&n.co2) && collecting(&n.temperature));
+                        assert!(values[0].is_some() && values[3].is_none());
+                    }
+                    28 | 30 | 32 => {
+                        for r in [n.co2, n.temperature, n.humidity, n.tvoc] {
+                            assert_eq!((r.status, r.value), (Status::Stale, None));
+                        }
+                        assert_eq!(values, [None; 4]);
+                    }
+                    34 => {
+                        // Released runners resume without a restart. The
+                        // 12 s climate pause restarts only the heat warm-up.
+                        assert!([n.co2, n.tvoc].iter().all(collecting));
+                        assert_eq!(n.co2.value, Some(422.));
+                        assert_eq!(n.temperature.status, Status::Preparing);
+                        assert!((36_000..38_000).contains(&n.temperature.remaining_ms));
+                        assert_eq!(values, [Some(422.), None, None, Some(287.88885)]);
+                    }
+                    _ => {}
+                }
+            }
+            runners.stop();
+            finish_station(archive, None, true).unwrap();
+            let db = Archive::read_only(&path).unwrap();
+            assert_eq!(number(db.connection(), "SELECT count(*) FROM quarters"), 1);
+            assert_eq!(
+                number(db.connection(), "SELECT slot_ms FROM quarters"),
+                Q as i64
+            );
+            // The 12 s cycle, about 1 s before the boundary, fills slot Q.
+            let observed = number(db.connection(), "SELECT observed_ms FROM quarters");
+            assert!(
+                (Q as i64 - 6000..Q as i64).contains(&observed),
+                "{observed}"
+            );
+            // The boundary cycle wrote the last S8 sample, not the late answer.
+            assert_eq!(
+                number(db.connection(), "SELECT CAST(co2 AS INTEGER) FROM quarters"),
+                408
+            );
+            assert_eq!(
+                number(db.connection(), "SELECT count(tvoc) FROM quarters"),
+                1
+            );
         });
     }
 

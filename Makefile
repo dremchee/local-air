@@ -11,6 +11,7 @@ help:
 	@echo "make preview-check  Test navigation and history without a window (USB=1 for real data)"
 	@echo "make stand          Run the ARM LCD and simulated sensors in Docker (SCENARIO=warm SPEED=1)"
 	@echo "make stand-check    Check the virtual CGS1 without a window or USB"
+	@echo "make stand-runners  Replay sensor delays, hangs and a quarter boundary on ARM in Docker"
 	@echo "make stand-perf     Measure ARM settings scrolling and flip clock in Docker"
 	@echo "make stand-calibrate  Compare Docker CPU quotas against the CGS1"
 	@echo "make web-preview    Serve the demo web UI locally on https://127.0.0.1:18443"
@@ -40,12 +41,15 @@ preview-usb:
 preview-check:
 	@cd panel && sh scripts/preview-mac.sh --check $(if $(filter 1,$(USB)),--usb)
 
-.PHONY: stand stand-check stand-perf stand-calibrate
+.PHONY: stand stand-check stand-runners stand-perf stand-calibrate
 stand:
 	@sh panel/scripts/stand.sh run
 
 stand-check:
 	@sh panel/scripts/stand.sh check
+
+stand-runners:
+	@sh station/scripts/stand-runners.sh
 
 stand-perf:
 	@sh panel/scripts/stand.sh perf
