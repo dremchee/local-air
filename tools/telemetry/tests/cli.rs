@@ -44,6 +44,7 @@ fn metrics_once() -> Result<()> {
 #[test]
 fn invalid_arguments_stop_before_adb() -> Result<()> {
     let tmp = tempfile::tempdir()?;
+    fs::write(tmp.path().join("bad"), r#"{"version":3,"kind":"restart"}"#)?;
     for args in [
         &["boot-trial", "--reboot", "--cleanup", "dir"][..],
         &["boot-trial", "--panel", "--cleanup", "dir"],
@@ -69,6 +70,24 @@ fn invalid_arguments_stop_before_adb() -> Result<()> {
             "same",
         ],
         &["appliance-history", "--bundle", "tmp"],
+        &[
+            "appliance-history",
+            "--before-restart",
+            "file",
+            "--bundle",
+            "tmp",
+        ],
+        &["appliance-history", "--before-restart", "file", "--current"],
+        &[
+            "appliance-history",
+            "--before-restart",
+            "file",
+            "--export-iso",
+            "./file",
+        ],
+        &["appliance-history", "--before-restart", "bad"],
+        &["appliance-history", "--startup", "bad"],
+        &["appliance-history", "--after", "bad"],
     ] {
         assert!(!run(tmp.path(), args, "exit 1")?.status.success());
         assert!(!tmp.path().join("calls").exists());

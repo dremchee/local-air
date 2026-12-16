@@ -103,6 +103,7 @@ fn get(url: &str) -> Result<Value> {
 pub fn run(mut args: Args) -> Result<()> {
     let current = args.flag("--current");
     let before = args.path("--before")?;
+    let before_restart = args.path("--before-restart")?;
     let after = args.path("--after")?;
     let startup = args.path("--startup")?;
     let bundle = args.path("--bundle")?;
@@ -112,6 +113,7 @@ pub fn run(mut args: Args) -> Result<()> {
         [
             current,
             before.is_some(),
+            before_restart.is_some(),
             after.is_some(),
             startup.is_some()
         ]
@@ -125,6 +127,21 @@ pub fn run(mut args: Args) -> Result<()> {
         before.is_some() == bundle.is_some(),
         "--before and --bundle must be used together"
     );
+    let prior = after
+        .as_ref()
+        .or(startup.as_ref())
+        .map(read_json)
+        .transpose()?;
+    let mode = if let Some(prior) = &prior {
+        Some(receipt::Mode::from_prior(prior)?)
+    } else if before_restart.is_some() {
+        Some(receipt::Mode::Restart)
+    } else {
+        bundle
+            .as_ref()
+            .map(|_| receipt::Mode::Upgrade(upgrade::destination()))
+    };
+    let before = before.or(before_restart);
     for path in before.iter().chain(&export) {
         ensure!(
             !path.try_exists()? && !path.is_symlink(),
@@ -144,27 +161,13 @@ pub fn run(mut args: Args) -> Result<()> {
             "export and receipt need separate paths"
         )
     }
-    let prior = after
-        .as_ref()
-        .or(startup.as_ref())
-        .map(read_json)
-        .transpose()?;
-    let stage = match &prior {
-        Some(prior) => receipt::destination(prior)?,
-        None => upgrade::destination(),
-    };
+    let restart = matches!(mode, Some(receipt::Mode::Restart));
     let work = session()?;
     let ids = live_sample(&work)?.pids;
-    let transition = if bundle.is_some() || prior.is_some() {
-        Some(receipt::transition(
-            &work,
-            &stage,
-            bundle.as_deref(),
-            prior.as_ref(),
-        )?)
-    } else {
-        None
-    };
+    let transition = mode
+        .as_ref()
+        .map(|mode| receipt::transition(&work, mode, bundle.as_deref(), prior.as_ref()))
+        .transpose()?;
     let first = onboard_clock()?;
     let state = get("state")?;
     ensure!(state["clock_available"] != false, "history requires a date");
@@ -217,8 +220,8 @@ pub fn run(mut args: Args) -> Result<()> {
         fetch(daily, true)?;
     }
     let live = feeds.len();
-    if let Some(dir) = &bundle {
-        feeds.extend(preview(&stage, dir)?);
+    if let (Some(dir), Some(receipt::Mode::Upgrade(stage))) = (&bundle, &mode) {
+        feeds.extend(preview(stage, dir)?);
     }
     ensure!(
         digest == sha(&path)? && digest == remote_digest()? && live_sample(&work)?.pids == ids,
@@ -235,26 +238,32 @@ pub fn run(mut args: Args) -> Result<()> {
         "PASS /data ext4, device clock, maximum quarter sample age (ms) {}",
         age.map_or_else(|| "None".into(), |n| n.to_string())
     );
-    if current {
+    if prior.is_some() || restart {
+        ensure!(
+            indexed && state["clock_available"] == true,
+            "missing indices or unavailable clock"
+        );
+    }
+    if current || prior.is_some() || restart {
         ensure!(
             state["clock_trusted"] == true,
             "station has not confirmed the clock yet"
         );
+    }
+    if current || restart {
         let readback = rtc(&checked(
             "date +%s\ncat /sys/class/rtc/rtc0/name /sys/class/rtc/rtc0/since_epoch\ndate +%s",
         )?)?;
-        let quarter = archive::current_quarter(&rows, last)?;
-        println!(
-            "PASS RK816 agrees with Linux at {} latest quarter {}",
-            archive::iso(readback * 1000)?,
-            archive::iso(quarter)?
-        );
-    }
-    if prior.is_some() {
-        ensure!(
-            indexed && state["clock_trusted"] == true && state["clock_available"] == true,
-            "missing indices or untrusted clock after upgrade"
-        )
+        let time = archive::iso(readback * 1000)?;
+        if current {
+            let quarter = archive::current_quarter(&rows, last)?;
+            println!(
+                "PASS RK816 agrees with Linux at {time} latest quarter {}",
+                archive::iso(quarter)?
+            );
+        } else {
+            println!("PASS RK816 agrees with Linux at {time}");
+        }
     }
     if indexed {
         let [poa, pmv] = feeds::derive(&feeds::current(&state));
@@ -325,14 +334,22 @@ pub fn run(mut args: Args) -> Result<()> {
         if let Some(output) = before {
             ensure!(!rows.is_empty(), "no quarters to compare");
             writeln!(create(&output)?, "{receipt}")?;
-            println!("Saved pre-upgrade receipt {}", output.display());
+            let event = if restart { "restart" } else { "upgrade" };
+            println!("Saved pre-{event} receipt {}", output.display());
         } else {
             let count = receipt::continuity(
                 prior.as_ref().context("missing prior receipt")?,
                 &receipt,
                 after.is_some(),
             )?;
-            if after.is_some() {
+            if restart {
+                println!(
+                    "PASS same base release and profiles, new boot does not prove a full power-off"
+                );
+            }
+            if after.is_some() && restart {
+                println!("PASS retained quarters {count} and new observation after boot")
+            } else if after.is_some() {
                 println!("PASS new boot, retained release and quarters {count}")
             } else {
                 println!("PASS boot and retained quarters {count} new writes still require --after")

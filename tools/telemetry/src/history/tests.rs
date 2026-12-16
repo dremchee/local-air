@@ -400,9 +400,9 @@ fn live_sensors_pm_warmup_and_freshness() -> Result<()> {
 fn receipt_must_match_configured_upgrade_destination() -> Result<()> {
     let stage = upgrade::destination();
     for path in [&stage, &upgrade::previous_destination()] {
-        assert_eq!(
-            &receipt::destination(&json!({"version":2,"destination":path}))?,
-            path
+        let prior = json!({"version":2,"destination":path});
+        assert!(
+            matches!(receipt::Mode::from_prior(&prior)?, receipt::Mode::Upgrade(dir) if &dir == path)
         );
     }
     assert!(receipt::destination(&json!({"version":1}))
@@ -433,6 +433,56 @@ fn upgrade_uses_new_boot_and_retained_release() -> Result<()> {
     }
     Ok(())
 }
+#[test]
+fn restart_requires_new_boot_same_base_and_profiles() -> Result<()> {
+    use receipt::{parse_profiles, restart, Mode};
+    let first = "00000000-0000-4000-8000-000000000001";
+    let next = "00000000-0000-4000-8000-000000000002";
+    let hash = "a".repeat(64);
+    let active = json!([hash, "b".repeat(64)]);
+    let display = format!("{hash}  display.json");
+    let profiles = parse_profiles(&format!(
+        "{display}\n{hash}  weather.json\n{hash}  forecast.addr\n{hash}  mqtt.json"
+    ))?;
+    let prior = restart(None, first, &active, "base", &profiles)?;
+    assert!(matches!(Mode::from_prior(&prior)?, Mode::Restart));
+    assert!(prior.get("target").is_none() && prior.get("destination").is_none());
+    assert!(restart(None, first, &active, "trial", &profiles).is_err());
+    let check = |boot, pair: &Value, panel, settings: &Value| {
+        restart(Some(&prior), boot, pair, panel, settings)
+    };
+    check(next, &active, "base", &profiles)?;
+    assert!(check(first, &active, "base", &profiles).is_err());
+    assert!(check("invalid", &active, "base", &profiles).is_err());
+    assert!(check(next, &active, "trial", &profiles).is_err());
+    for i in [0, 1] {
+        let mut changed = active.clone();
+        changed[i] = json!("c".repeat(64));
+        assert!(check(next, &changed, "base", &profiles).is_err());
+    }
+    for file in ["display.json", "weather.json", "forecast.addr", "mqtt.json"] {
+        let mut changed = profiles.clone();
+        changed[file] = json!("b".repeat(64));
+        assert!(check(next, &active, "base", &changed).is_err());
+    }
+    let defaults = parse_profiles(&display)?;
+    assert!(check(next, &active, "base", &defaults).is_err());
+    let prior = restart(None, first, &active, "base", &defaults)?;
+    restart(Some(&prior), next, &active, "base", &defaults)?;
+    assert!(restart(Some(&prior), next, &active, "base", &profiles).is_err());
+    for invalid in [
+        String::new(),
+        format!("{display}\n{display}"),
+        format!("{display}\nPRIVATE"),
+    ] {
+        assert!(!parse_profiles(&invalid)
+            .unwrap_err()
+            .to_string()
+            .contains("PRIVATE"));
+    }
+    Ok(())
+}
+
 fn row(slot: i64) -> Value {
     json!([slot, 500, 20, 45, 10, null, slot - 200])
 }

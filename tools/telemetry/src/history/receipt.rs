@@ -1,7 +1,98 @@
 use super::*;
+use device_paths::CONFIG;
 use std::collections::BTreeMap;
 
 const VERSION: u64 = 2;
+const RESTART_VERSION: u64 = 3;
+
+pub(super) enum Mode {
+    Upgrade(String),
+    Restart,
+}
+
+impl Mode {
+    pub(super) fn from_prior(prior: &Value) -> Result<Self> {
+        if prior["version"] == RESTART_VERSION {
+            ensure!(
+                prior["kind"] == "restart"
+                    && prior.get("destination").is_none()
+                    && prior.get("target").is_none()
+                    && prior["profiles"].is_object()
+                    && prior["boot"].as_str().is_some_and(valid_boot),
+                "invalid restart receipt"
+            );
+            Ok(Self::Restart)
+        } else {
+            Ok(Self::Upgrade(destination(prior)?))
+        }
+    }
+}
+
+fn valid_boot(boot: &str) -> bool {
+    pattern!(r"^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$").is_match(boot)
+}
+
+fn profiles() -> Result<Value> {
+    // The panel falls back to forecast.addr when weather.json is absent.
+    let hashes = checked(format!(
+        r#"
+test ! -L {CONFIG}
+cd {CONFIG}
+test -f display.json
+for file in display.json weather.json forecast.addr mqtt.json; do
+    test ! -L "$file"
+    if test -e "$file"; then
+        test -f "$file"
+        sha256sum "$file"
+    fi
+done
+"#
+    ))
+    .map_err(|_| anyhow::anyhow!("could not verify profile checksums"))?;
+    parse_profiles(&hashes)
+}
+
+pub(super) fn parse_profiles(hashes: &str) -> Result<Value> {
+    let mut profiles = json!({});
+    for line in hashes.lines() {
+        let hash =
+            pattern!(r"^([a-f0-9]{64})  (display\.json|weather\.json|forecast\.addr|mqtt\.json)$")
+                .captures(line)
+                .context("invalid profile checksum")?;
+        ensure!(
+            profiles.get(&hash[2]).is_none(),
+            "duplicate profile checksum"
+        );
+        profiles[&hash[2]] = json!(&hash[1]);
+    }
+    ensure!(
+        profiles.get("display.json").is_some(),
+        "missing display checksum"
+    );
+    Ok(profiles)
+}
+
+pub(super) fn restart(
+    prior: Option<&Value>,
+    boot: &str,
+    active: &Value,
+    panel: &str,
+    profiles: &Value,
+) -> Result<Value> {
+    ensure!(valid_boot(boot), "invalid boot id");
+    ensure!(panel == "base", "restart requires the base panel");
+    if let Some(prior) = prior {
+        ensure!(prior["boot"] != boot, "same boot, cannot confirm a restart");
+        ensure!(prior["source"] == *active, "base release changed");
+        ensure!(
+            prior["profiles"] == *profiles,
+            "display, weather or MQTT profile changed"
+        );
+    }
+    Ok(
+        json!({"version":RESTART_VERSION,"kind":"restart","profiles":profiles,"boot":boot,"source":active}),
+    )
+}
 
 pub(super) fn destination(prior: &Value) -> Result<String> {
     ensure!(
@@ -55,9 +146,39 @@ pub(super) fn verify_transition(
     );
     Ok(())
 }
-pub fn transition(
+fn upgrade_receipt(
     work: &str,
     stage: &str,
+    bundle: Option<&Path>,
+    prior: Option<&Value>,
+    boot: &str,
+    active: &Value,
+) -> Result<Value> {
+    let target = if let Some(prior) = prior {
+        verify_transition(
+            prior,
+            boot,
+            active,
+            &identity(&format!("{stage}/previous"))?,
+            &panel_version(work)?,
+        )?;
+        prior["target"].clone()
+    } else {
+        let bundle = bundle.context("missing bundle")?;
+        let target = identity(&format!("{stage}/next"))?;
+        ensure!(
+            target != *active
+                && target == json!([sha(bundle.join("manifest"))?, sha(bundle.join("launcher"))?]),
+            "unexpected staged release"
+        );
+        target
+    };
+    Ok(json!({"version":VERSION,"destination":stage,"target":target,"boot":boot,"source":active}))
+}
+
+pub fn transition(
+    work: &str,
+    mode: &Mode,
     bundle: Option<&Path>,
     prior: Option<&Value>,
 ) -> Result<Value> {
@@ -68,36 +189,26 @@ pub fn transition(
     };
     let uptime = Duration::try_from_secs_f64(uptime.parse()?)?;
     let boot_ms = seconds.parse::<i64>()? * 1000 - i64::try_from(uptime.as_millis())?;
-    checked(format!("test {START} -ef {ROOT}/launcher"))?;
+    checked(format!(
+        "test ! -L {START}\ntest -x {START}\ntest {START} -ef {ROOT}/launcher"
+    ))?;
     let active = identity(ROOT)?;
-    let target = if let Some(prior) = prior {
-        verify_transition(
-            prior,
-            boot,
-            &active,
-            &identity(&format!("{stage}/previous"))?,
-            &panel_version(work)?,
-        )?;
-        prior["target"].clone()
-    } else {
-        let bundle = bundle.context("missing bundle")?;
-        let target = identity(&format!("{stage}/next"))?;
-        ensure!(
-            target != active
-                && target == json!([sha(bundle.join("manifest"))?, sha(bundle.join("launcher"))?]),
-            "unexpected staged release"
-        );
-        target
+    let mut receipt = match mode {
+        Mode::Restart => restart(prior, boot, &active, &panel_version(work)?, &profiles()?)?,
+        Mode::Upgrade(stage) => upgrade_receipt(work, stage, bundle, prior, boot, &active)?,
     };
-    let profile: Value = serde_json::from_str(&checked(format!("cat {DISPLAY}"))?)?;
+    let display = checked(format!(
+        "test -f {DISPLAY}\ntest ! -L {DISPLAY}\ncat {DISPLAY}"
+    ))
+    .map_err(|_| anyhow::anyhow!("could not read display profile"))?;
+    let profile: Value = serde_json::from_str(&display)?;
     ensure!(
         profile["version"] == 1 && profile["pm25_enabled"].is_boolean(),
         "invalid PM2.5 profile"
     );
-    Ok(
-        json!({"version":VERSION,"destination":stage,"boot":boot,"boot_ms":boot_ms,
-            "pm25":profile["pm25_enabled"],"source":active,"target":target}),
-    )
+    receipt["boot_ms"] = json!(boot_ms);
+    receipt["pm25"] = profile["pm25_enabled"].clone();
+    Ok(receipt)
 }
 pub fn sensors(state: &Value, enabled: bool) -> Result<()> {
     let pm = &state["sensors"]["pm25"];
