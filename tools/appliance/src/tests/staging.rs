@@ -137,6 +137,11 @@ pub(crate) fn transport(args: &[&str]) -> Result<String> {
                 .replace("$2==\"-rw-------\"", "substr($2,1,10)==\"-rw-------\"")
                 .replace("$3==0", &format!("$3=={uid}"))
                 .replace("$4==0", &format!("$4=={uid}"))
+                .replace(releases::CURRENT.launcher, &digest(b"launcher"))
+                .replace(
+                    releases::CURRENT.manifest,
+                    &digest(format!("{}  air-display\n", digest(b"old")).as_bytes()),
+                )
                 .replace(ORIGINAL, &digest(OEM.as_bytes()))
                 .replace("\nsync\n", "\n:\n");
             for forbidden in [
@@ -165,7 +170,8 @@ pub(crate) fn transport(args: &[&str]) -> Result<String> {
                 .output()?;
             ensure!(
                 output.status.success(),
-                "{}: {script}",
+                "{}{}: {script}",
+                String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)
             );
             if LOSE_REPLY
@@ -257,7 +263,8 @@ fn ram_requires_exclusive_slot_memory_and_own_mount() -> Result<()> {
     assert!(prepare().is_err());
     fs::write(tmp.path().join("mounts"), "tmpfs /tmp tmpfs rw 0 0\n")?;
     fs::write(tmp.path().join("memory"), "MemFree: 24000 kB\n")?;
-    assert!(prepare().is_err());
+    let reason = prepare().unwrap_err().to_string();
+    assert!(reason.contains("24000 KiB free, need more than 25088 KiB"));
     fs::write(tmp.path().join("memory"), "MemFree: 50000 kB\n")?;
     prepare()?;
     prepare()?;
@@ -337,7 +344,7 @@ fn pair_transfer_validation_and_rollback_reservation() -> Result<()> {
         .unwrap()
         .file_name()
         .to_string_lossy()
-        .contains("pending-pair")));
+        .contains(stage.rsplit('/').next().unwrap())));
     upload()?;
     let validation = bundle.staged(&stage)?;
     checked(&validation)?;
@@ -864,16 +871,19 @@ fn usb_disconnect_during_install_and_restore() -> Result<()> {
 #[test]
 fn old_panel_and_retained_pair_are_not_new_candidates() -> Result<()> {
     let _fixture = fixture()?;
-    let old = format!("{UPDATES}/upgrade-04");
-    let pair = format!("{UPDATES}/upgrade-05");
+    let old = releases::PREVIOUS.panel();
+    let pair = releases::PREVIOUS.pair();
     fs::create_dir_all(local(&old).join("next"))?;
     fs::create_dir_all(local(&pair).join("previous"))?;
     assert!(!local(&promote::destination()).exists());
     assert!(!local(&upgrade::destination()).exists());
     for stage in [promote::destination(), upgrade::destination()] {
         let report = checked(releases::stage_report(&stage))?;
-        assert!(report.contains("legacy=upgrade-04/next"));
-        assert!(report.contains("retained=upgrade-05/previous"));
+        assert!(report.contains(&format!("legacy={}/next", old.rsplit('/').next().unwrap())));
+        assert!(report.contains(&format!(
+            "retained={}/previous",
+            pair.rsplit('/').next().unwrap()
+        )));
         assert!(report.contains("staged=no"));
         releases::check_capacity(&stage, 49_999)?;
         let message = releases::check_capacity(&stage, 50_000)
@@ -952,7 +962,10 @@ fn pair_upload_leaves_no_flash_copy_or_cleans_it() -> Result<()> {
     LOSE_REPLY.with(|v| v.set(Some("mkdir -m 700")));
     assert!(upgrade::upload(WORK, &bundle, SPACE, None).is_err());
     OFFLINE.with(|v| v.set(false));
-    assert_eq!(leftovers(), ["pending-pair.incoming"]);
+    assert_eq!(
+        leftovers(),
+        [format!("{}.incoming", stage.rsplit('/').next().unwrap())]
+    );
     assert!(checked(releases::stage_report(&stage))?.contains("leftover="));
     assert!(releases::check_capacity(&stage, SPACE).is_ok());
     releases::cleanup()?;
@@ -994,6 +1007,14 @@ fn cancel_without_a_running_station() -> Result<()> {
     fs::write(local(ROOT).join("air-display"), "corrupt")?;
     assert!(releases::disarm("panel").is_err());
     fs::write(local(ROOT).join("air-display"), "old")?;
+    let launcher = local(ROOT).join("launcher");
+    fs::write(&launcher, "corrupt")?;
+    assert!(releases::disarm("panel").is_err());
+    fs::write(&launcher, "launcher")?;
+    fs::set_permissions(&launcher, fs::Permissions::from_mode(0o600))?;
+    assert!(releases::disarm("panel").is_err());
+    assert_eq!(read(local(START)), "switch");
+    executable(&launcher)?;
     releases::disarm("panel")?;
     assert_eq!(read(local(START)), "launcher");
     assert!(stage.join("switch").exists());
@@ -1028,6 +1049,70 @@ fn prune_retained_base_only_when_nothing_is_armed() -> Result<()> {
     assert!(armed.join("previous").exists() && armed.join("next").exists());
     Ok(())
 }
+fn flash_trial(base: &Path) -> Result<PathBuf> {
+    let dir = base.join("panels").join(digest(b"trial"));
+    fs::create_dir_all(&dir)?;
+    let file = dir.join("air-display");
+    fs::write(&file, "trial")?;
+    Ok(file)
+}
+
+#[test]
+fn prune_checks_whole_stage_before_removing_flash_trials() -> Result<()> {
+    let _tmp = fixture()?;
+    let stage = local(&promote::destination());
+    retained(&stage)?;
+    let previous = stage.join("previous");
+    let panel = flash_trial(&previous)?;
+    let launcher = local(ROOT).join("launcher");
+    fs::write(&launcher, "broken")?;
+    assert!(releases::prune().is_err());
+    assert_eq!(read(previous.join("launcher")), "launcher");
+    fs::write(&launcher, "launcher")?;
+    for extra in [
+        stage.join("notes"),
+        previous.join("restore.notes"),
+        panel.with_file_name(".notes"),
+    ] {
+        fs::write(&extra, "keep me")?;
+        assert!(releases::prune().is_err());
+        assert_eq!(read(&extra), "keep me");
+        assert_eq!(read(&panel), "trial");
+        assert_eq!(read(previous.join("launcher")), "launcher");
+        fs::remove_file(extra)?;
+    }
+    fs::write(&panel, "unrelated")?;
+    assert!(releases::prune().is_err());
+    assert_eq!(read(&panel), "unrelated");
+    fs::write(&panel, "trial")?;
+    releases::prune()?;
+    assert!(!stage.exists());
+    Ok(())
+}
+
+#[test]
+fn prune_after_switch_before_updating_host_pins() -> Result<()> {
+    let _tmp = fixture()?;
+    let stage = local(&releases::PREVIOUS.panel());
+    retained(&stage)?;
+    let base = local(ROOT);
+    fs::write(base.join("launcher"), "new launcher")?;
+    let hook = make_switch(
+        &base,
+        &releases::PREVIOUS.panel(),
+        releases::PREVIOUS.manifest,
+        releases::PREVIOUS.launcher,
+    )?;
+    fs::rename(hook, stage.join("switch"))?;
+    fs::write(base.join("launcher"), "changed after switch")?;
+    assert!(releases::prune().is_err());
+    assert!(stage.join("previous/launcher").is_file());
+    fs::write(base.join("launcher"), "new launcher")?;
+    releases::prune()?;
+    assert!(!stage.exists());
+    Ok(())
+}
+
 #[test]
 fn recover_base_after_interrupted_switch() -> Result<()> {
     let _tmp = fixture()?;
@@ -1088,7 +1173,8 @@ fn usb_install_updates_a_base_and_keeps_history() -> Result<()> {
     assert_eq!(read(local(ROOT).join("air-display")), "newer panel");
     assert_eq!(read(local(HISTORY)), "user history");
     assert_eq!(read(local(START)), read(&files[5]));
-    // A regular update of a stopped base.
+    // A regular update of a stopped base with a trial panel on flash.
+    flash_trial(&local(ROOT))?;
     fs::remove_file(local(START))?;
     fs::write(local(START), OEM)?;
     usb::stage(&package.files, &expected, true)?;
@@ -1097,6 +1183,26 @@ fn usb_install_updates_a_base_and_keeps_history() -> Result<()> {
     assert_eq!(read(local(HISTORY)), "user history");
     Ok(())
 }
+#[test]
+fn usb_leaves_unexpected_aside_intact() -> Result<()> {
+    let (_tmp, package) = usb_fixture()?;
+    let expected = digest(OEM.as_bytes());
+    let aside = local(BASE).join(".usb-previous");
+    let panel = flash_trial(&aside)?;
+    fs::set_permissions(local(BASE), fs::Permissions::from_mode(0o700))?;
+    fs::write(aside.join("launcher"), "old launcher")?;
+    fs::write(aside.join("notes"), "keep me")?;
+    assert!(usb::stage(&package.files, &expected, true).is_err());
+    assert_eq!(read(aside.join("notes")), "keep me");
+    assert_eq!(read(aside.join("launcher")), "old launcher");
+    assert_eq!(read(&panel), "trial");
+    assert_eq!(read(local(START)), OEM);
+    fs::remove_file(aside.join("notes"))?;
+    usb::stage(&package.files, &expected, true)?;
+    assert!(!aside.exists());
+    Ok(())
+}
+
 #[test]
 fn profile_schema_markers() -> Result<()> {
     assert_eq!(profile_schema(b"old build")?, 1);

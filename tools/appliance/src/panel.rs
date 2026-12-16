@@ -63,7 +63,12 @@ pub(super) fn prepare_ram(prefix: &str, previous: &str, size_kib: u64) -> Result
             + &format!(
                 r###"
 sha256sum -c manifest >/dev/null
-awk '$1=="MemFree:" {{ok=($2 > {size_kib})}} END {{exit !ok}}' /proc/meminfo
+awk '$1=="MemFree:" {{free=$2}} END {{
+    if (free <= {size_kib}) {{
+        print "insufficient panel RAM: " free+0 " KiB free, need more than {size_kib} KiB including reserve"
+        exit 1
+    }}
+}}' /proc/meminfo
 test ! -L panels
 mkdir -p panels
 ls -ldn panels | awk '$1=="drwx------" && $3==0 {{ok=1}} END{{exit !ok}}'

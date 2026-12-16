@@ -21,17 +21,17 @@ impl Base {
 // Both releases have the dashboard OEM pair. A stock USB installation has a
 // different original and must never pass the development update preflight.
 pub(super) const CURRENT: Base = Base {
+    manifest: "c8c229e891de0281fb6a7c2f19717c5a3910ffc93c4b138de0ee579498f96ac6",
+    launcher: "86908ed4f80d8d5dd096680f7d6d371e0f98bf29454a70a4b7989bcdeaa2ee2a",
+    panel: "panel-b",
+    pair: "pair-b",
+};
+
+pub(super) const PREVIOUS: Base = Base {
     manifest: "abcc367ca3eea4ce064d5e74f97a19d79278abe933fe96fe7f197377d7124eef",
     launcher: "04166fb828c5cf601cc403873ad36302a708482dfe3720583940d0503e2d4ce8",
     panel: "pending-panel",
     pair: "pending-pair",
-};
-
-pub(super) const PREVIOUS: Base = Base {
-    manifest: "995fe156a30af2bd7e43601a29305b5f5e29eb1d682674270dfa3719d4ff1578",
-    launcher: "928a05a62390b3f7d4d7604718555ba125c08989ef04f8a4a6745acfd848666a",
-    panel: "upgrade-04",
-    pair: "upgrade-05",
 };
 
 // Identify a boot by the linked switch, never by an abandoned next directory.
@@ -79,11 +79,13 @@ if test -L {stage}; then exit 1
 elif test -d {stage}/previous; then echo previous=retained
 elif test -d {stage}/next; then echo staged=yes
 else echo staged=no; fi
-if test -d {old_pair}/previous; then echo retained=upgrade-05/previous; fi
-if test -d {old_panel}/next; then echo legacy=upgrade-04/next; fi
+if test -d {old_pair}/previous; then echo retained={old_pair_name}/previous; fi
+if test -d {old_panel}/next; then echo legacy={old_panel_name}/next; fi
 {leftovers}
 sha256sum {START} {ROOT}/air-display {ROOT}/manifest
 "#,
+        old_pair_name = PREVIOUS.pair,
+        old_panel_name = PREVIOUS.panel,
         old_pair = PREVIOUS.pair(),
         old_panel = PREVIOUS.panel(),
         leftovers = for_leftovers("echo leftover=$d"),
@@ -127,28 +129,77 @@ fi
     )
 }
 
-/// Shell function deleting one release directory by known names only.
-/// Anything unexpected makes `rmdir` fail and is left for inspection.
-fn remover() -> String {
-    format!(
-        r#"remove() (
-    test -d "$1" && test ! -L "$1" || exit 1
-    for f in switch launcher next/switch next/launcher; do
-        test ! {START} -ef "$1/$f" || exit 1
+/// Check the entire base before unlinking anything. A flash trial can leave
+/// a copy of the panel in its hash-named slot even after a successful switch.
+/// Explicitly check errors because cleanup also runs in shell `||` lists.
+pub(super) fn base_remover() -> &'static str {
+    r#"check_base() (
+    test -d "$1" && test ! -L "$1" && cd "$1" || exit 1
+    for f in * .[!.]* ..?*; do
+        test ! -L "$f" || exit 1
+        test -e "$f" || continue
+        case "$f" in
+            panels) test -d panels || exit 1; continue ;;
+            original|local-air|air-display|appliance-guard.sh|manifest|launcher|keep) ;;
+            restore.*|next.*|cancel.*|pending.*) case ${f#*.} in ''|*[!0-9]*) exit 1;; esac ;;
+            promotion.??????) case ${f#*.} in *[!a-zA-Z0-9]*) exit 1;; esac ;;
+            *) exit 1 ;;
+        esac
+        test -f "$f" || exit 1
     done
+    for p in panels/* panels/.[!.]* panels/..?*; do
+        test ! -L "$p" || exit 1
+        test -e "$p" || continue
+        test -d "$p" || exit 1
+        for f in "$p"/* "$p"/.[!.]* "$p"/..?*; do
+            test ! -L "$f" || exit 1
+            test -e "$f" || continue
+            test "$f" = "$p/air-display" && test -f "$f" &&
+                test "$(sha256sum "$f" | awk '{print $1}')" = "${p#panels/}" || exit 1
+        done
+    done
+)
+drop_base() (
     cd "$1" || exit 1
-    for sub in next previous; do
-        if test -d $sub && test ! -L $sub; then
-            (cd $sub && rm -f original local-air air-display appliance-guard.sh manifest launcher keep restore.* next.* cancel.* pending.* promotion.*)
-            for p in $sub/panels/*; do if test -d "$p" && test ! -L "$p"; then rmdir "$p"; fi; done
-            if test -d $sub/panels && test ! -L $sub/panels; then rmdir $sub/panels; fi
-            rmdir $sub
-        fi
-    done
-    rm -f switch original launcher manifest air-display pending restore.*
-    cd / && rmdir "$1"
+    if test -d panels; then
+        for p in panels/* panels/.[!.]* panels/..?*; do
+            test -d "$p" || continue
+            rm -f "$p/air-display" && rmdir "$p" || exit 1
+        done
+        rmdir panels || exit 1
+    fi
+    rm -f original local-air air-display appliance-guard.sh manifest launcher keep restore.* next.* cancel.* pending.* promotion.* &&
+        cd / && rmdir "$1"
 )
 "#
+}
+
+/// Validate the stage and both bases before starting removal.
+fn remover() -> String {
+    format!(
+        r#"{base}remove() (
+    test -d "$1" && test ! -L "$1" && cd "$1" || exit 1
+    for f in * .[!.]* ..?*; do
+        test ! -L "$f" || exit 1
+        test -e "$f" || continue
+        case "$f" in
+            next|previous) check_base "$f" && test ! {START} -ef "$f/launcher" || exit 1; continue ;;
+            switch|original|launcher|manifest|air-display|pending) ;;
+            restore.??????) case ${{f#*.}} in *[!a-zA-Z0-9]*) exit 1;; esac ;;
+            *) exit 1 ;;
+        esac
+        test -f "$f" && test ! {START} -ef "$f" || exit 1
+    done
+    for sub in next previous; do
+        if test -d $sub; then
+            drop_base "$1/$sub" || exit 1
+        fi
+    done
+    rm -f switch original launcher manifest air-display pending restore.* &&
+        cd / && rmdir "$1"
+)
+"#,
+        base = base_remover()
     )
 }
 
@@ -166,6 +217,44 @@ pub(super) fn cleanup() -> Result<()> {
     Ok(())
 }
 
+/// The manifest covers the programs, but not the launcher. Cancellation
+/// requires a host-pinned pair. After a successful switch, prune can also
+/// check both hashes against the retained switch before pins are updated.
+fn verified_base(after_switch: bool) -> String {
+    let fallback = if after_switch {
+        r#"matched=
+        for s in $stages; do
+            if test -d "$s/previous" && test ! -e "$s/next" &&
+                test ! -L "$s" && test -f "$s/switch" && test ! -L "$s/switch" &&
+                grep -Fq 'valid "$next" '"$m $l;" "$s/switch"; then matched=yes; fi
+        done
+        test -n "$matched""#
+    } else {
+        "exit 1"
+    };
+    format!(
+        r#"
+cd {ROOT}
+test ! -L {START}
+test -f launcher && test -x launcher && test ! -L launcher || exit 1
+test -f manifest && test ! -L manifest || exit 1
+{original}
+m=$(sha256sum manifest | awk '{{print $1}}')
+l=$(sha256sum launcher | awk '{{print $1}}')
+case "$m $l" in
+    "{m} {l}"|"{old_m} {old_l}") ;;
+    *) {fallback} ;;
+esac
+sha256sum -c manifest >/dev/null
+"#,
+        original = pin("original", ORIGINAL),
+        m = CURRENT.manifest,
+        l = CURRENT.launcher,
+        old_m = PREVIOUS.manifest,
+        old_l = PREVIOUS.launcher,
+    )
+}
+
 /// Remove stages kept only for an earlier successful switch. Requires the
 /// verified base to be the boot target, so no switch can still need them.
 pub(super) fn prune() -> Result<()> {
@@ -173,14 +262,11 @@ pub(super) fn prune() -> Result<()> {
         exclusive()
             + &format!(
                 r#"
-cd {ROOT}
-test ! -L {START}
+stages="{stages}"
+{verified}
 test launcher -ef {START}
-test -f launcher && test ! -L launcher
-{pin_original}
-sha256sum -c manifest >/dev/null
 {remove}
-for s in {stages}; do
+for s in $stages; do
     if test -d "$s/previous" && test ! -d "$s/next"; then
         remove "$s"
         echo "removed=$s"
@@ -188,7 +274,7 @@ for s in {stages}; do
 done
 df -k /data | awk 'NR==2 {{print "free_kib=" $4}}'
 "#,
-                pin_original = pin("original", ORIGINAL),
+                verified = verified_base(true),
                 remove = remover(),
                 stages = stages()
             ),
@@ -209,11 +295,7 @@ pub(super) fn disarm(kind: &str) -> Result<()> {
         exclusive()
             + &format!(
                 r#"
-cd {ROOT}
-test ! -L {START}
-test -f launcher && test ! -L launcher
-{pin_original}
-sha256sum -c manifest >/dev/null
+{verified}
 armed=
 for s in {candidates}; do
     if test ! -L "$s" && test -f "$s/switch" && test ! -L "$s/switch" && test {START} -ef "$s/switch"; then
@@ -228,7 +310,7 @@ sync
 test launcher -ef {START}
 echo "CANCELLED $armed"
 "#,
-                pin_original = pin("original", ORIGINAL),
+                verified = verified_base(false),
             ),
     )
     .with_context(|| format!("no {kind} switch is armed over a verified base"))?;

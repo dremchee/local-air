@@ -222,9 +222,9 @@ fi
     if !same {
         let aside = format!("{BASE}/.usb-previous");
         let names = FILES.join(" ");
-        // Delete a base by its known names. Anything else stays for inspection.
         let drop_aside = format!(
-            "if test -d {aside} && test ! -L {aside}; then (cd {aside} && rm -f {names} keep restore.* next.* promotion.* && if test -d panels; then rmdir panels/* panels 2>/dev/null || :; fi) && rmdir {aside} || echo kept={aside}; fi"
+            "{}if test -e {aside}; then check_base {aside} && drop_base {aside} || echo kept={aside}; fi",
+            releases::base_remover()
         );
         // A previous update interrupted by power loss may have left it.
         checked(format!(
