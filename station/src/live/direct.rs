@@ -1028,6 +1028,40 @@ mod tests {
     }
 
     #[test]
+    fn supervised_shutdown_flushes_deferred_quarter_and_latest_sample_before_done() {
+        crate::supervisor::shutdown::fixture("stop-deferred", |session, dir| {
+            const T: u64 = 1_797_336_000_000;
+            let path = dir.join("history.sqlite3");
+            let mut db = Archive::open(&path).unwrap();
+            db.connection().busy_timeout(Duration::ZERO).unwrap();
+            db.accept(T - 110, [Some(932.), None, None, None]).unwrap();
+            let reader = Connection::open(&path).unwrap();
+            reader
+                .execute_batch("BEGIN; SELECT count(*) FROM readings;")
+                .unwrap();
+            db.accept(T + 1000, [Some(945.), None, None, None]).unwrap();
+            assert!(db.quarter_pending());
+            session.arm().unwrap();
+            fs::copy(dir.join("shutdown.token"), dir.join("shutdown.request")).unwrap();
+            assert!(session.requested().unwrap());
+            assert!(!dir.join("shutdown.done").exists());
+            drop(reader);
+            finish_station(db, Some(session), true).unwrap();
+            assert!(dir.join("shutdown.done").is_file());
+            assert!(!dir.join("shutdown.ready").exists());
+            let db = Archive::read_only(&path).unwrap();
+            for (quarter, co2, observed) in [(1, 932, T - 110), (0, 945, T + 1000)] {
+                assert_eq!(
+                    number(db.connection(), &format!(
+                        "SELECT observed_ms FROM readings WHERE slot_ms={T} AND is_quarter={quarter} AND co2={co2}"
+                    )),
+                    observed as i64
+                );
+            }
+        });
+    }
+
+    #[test]
     fn shutdown_saves_last_cycle_and_heat_before_acknowledgement() {
         crate::supervisor::shutdown::fixture("archive", |session, dir| {
             let path = dir.join("history.sqlite3");
