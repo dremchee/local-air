@@ -9,7 +9,7 @@ const HELP: &str = "CGS1 USB administration (never reboots)
   appliance-promote [status|check|stage|arm|cancel|check-refresh|refresh]
                     [--display PATH] [--previous PATH]              default: status
   appliance-upgrade [build|inspect|check|stage|check-refresh|refresh|verify|arm|cancel|status
-                     |cleanup|prune|recover]
+                     |cleanup|prune|recover|pins]
                     [--bundle PATH] [--previous PATH] [--original PATH] [--station PATH --display PATH]
                                                                     default: status";
 fn main() -> Result<()> {

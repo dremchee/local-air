@@ -411,12 +411,13 @@ pub fn run(
                 | "cleanup"
                 | "prune"
                 | "recover"
+                | "pins"
         ),
         "unknown upgrade action"
     );
     let local = matches!(
         action,
-        "status" | "cancel" | "cleanup" | "prune" | "recover"
+        "status" | "cancel" | "cleanup" | "prune" | "recover" | "pins"
     );
     ensure!(out.is_some() || local, "--bundle is required");
     ensure!(
@@ -444,6 +445,7 @@ pub fn run(
         "cleanup" => return releases::cleanup(),
         "prune" => return releases::prune(),
         "recover" => return releases::recover(),
+        "pins" => return releases::pins(),
         _ => {}
     }
     let out = out.unwrap_or_default();

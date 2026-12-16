@@ -268,6 +268,44 @@ echo "RECOVERED $found"
     Ok(())
 }
 
+/// Print the hashes of the installed base for a manual update of the pins
+/// above. Nothing is trusted or written: the owner reviews and commits them.
+pub(super) fn pins() -> Result<()> {
+    let report = checked(format!(
+        r#"
+cd {ROOT}
+test ! -L {START}
+test launcher -ef {START}
+test -f launcher && test ! -L launcher
+{pin_original}
+sha256sum -c manifest >/dev/null
+sha256sum manifest launcher | awk '{{print $2 "=" $1}}'
+"#,
+        pin_original = pin("original", ORIGINAL)
+    ))
+    .context("pins need autostart from a verified base (start.sh linked to launcher)")?;
+    let value = |name: &str| {
+        report
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{name}=")))
+            .filter(|v| valid_digest(v))
+            .map(str::to_owned)
+            .with_context(|| format!("unexpected {name} digest"))
+    };
+    let (manifest, launcher) = (value("manifest")?, value("launcher")?);
+    let known = [("CURRENT", CURRENT), ("PREVIOUS", PREVIOUS)]
+        .into_iter()
+        .find(|(_, b)| b.manifest == manifest && b.launcher == launcher);
+    match known {
+        Some((name, _)) => println!("Installed base matches {name} in releases.rs."),
+        None => println!(
+            "Installed base is not pinned. After checking the device, review and set in \
+             tools/appliance/src/releases.rs:\n    manifest: \"{manifest}\",\n    launcher: \"{launcher}\","
+        ),
+    }
+    Ok(())
+}
+
 /// Check the same strict free-space floor as the staging script, before
 /// uploading the inode probe. Only the device can report its current capacity.
 pub(super) fn check_capacity(stage: &str, floor: u64) -> Result<()> {

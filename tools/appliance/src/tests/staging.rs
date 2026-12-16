@@ -1155,3 +1155,15 @@ fn usb_rollback_disarms_a_switch_without_a_session() -> Result<()> {
     assert_eq!(read(local(START)), "switch");
     Ok(())
 }
+#[test]
+fn pins_report_needs_a_verified_booted_base() -> Result<()> {
+    let _tmp = fixture()?;
+    releases::pins()?;
+    fs::write(local(ROOT).join("air-display"), "corrupt")?;
+    assert!(releases::pins().is_err());
+    fs::write(local(ROOT).join("air-display"), "old")?;
+    fs::remove_file(local(START))?;
+    fs::write(local(START), OEM)?;
+    assert!(releases::pins().is_err());
+    Ok(())
+}
