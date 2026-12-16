@@ -309,6 +309,26 @@ pub fn sensors(state: &Value, enabled: bool) -> Result<()> {
     );
     Ok(())
 }
+// Store only the corrected slots. An empty array confirms that the display
+// matched the raw readings, while older snapshots lack this field entirely.
+pub(super) fn display_changes(raw: &[Point], displayed: &[Point]) -> Result<Value> {
+    ensure!(
+        raw.len() == displayed.len(),
+        "different display history length"
+    );
+    let mut changes = Vec::new();
+    for (sample, shown) in raw.iter().zip(displayed) {
+        ensure!(
+            (sample.slot, sample.observed) == (shown.slot, shown.observed),
+            "display observation mismatch"
+        );
+        if sample.values != shown.values {
+            changes.push(shown.row());
+        }
+    }
+    Ok(Value::Array(changes))
+}
+
 fn row(v: &Value) -> Result<(i64, [Option<f64>; 5], i64)> {
     ensure!(
         v.as_array().is_some_and(|a| a.len() == 7),
@@ -342,10 +362,10 @@ pub fn continuity(old: &Value, new: &Value, require_new: bool) -> Result<usize> 
     } else {
         (last + OFFSET).div_euclid(DAY) * DAY - OFFSET - 29 * DAY
     };
-    let rows = |v: &Value| -> Result<BTreeMap<_, _>> {
-        v["rows"]
+    let rows = |v: &Value, key: &str| -> Result<BTreeMap<_, _>> {
+        v[key]
             .as_array()
-            .context("missing receipt rows")?
+            .with_context(|| format!("missing receipt {key}"))?
             .iter()
             .map(|v| {
                 let (s, values, at) = row(v)?;
@@ -353,11 +373,22 @@ pub fn continuity(old: &Value, new: &Value, require_new: bool) -> Result<usize> 
             })
             .collect()
     };
-    let retained = rows(new)?;
-    let previous = rows(old)?;
+    let retained = rows(new, "rows")?;
+    let previous = rows(old, "rows")?;
+    let corrections = if old.get("display_changes").is_some() {
+        Some((rows(old, "display_changes")?, rows(new, "display_changes")?))
+    } else {
+        None
+    };
     let mut count = 0;
     for (s, r) in previous.range(cutoff..) {
         ensure!(retained.get(s) == Some(r), "lost or changed quarter {s}");
+        if let Some((before, after)) = &corrections {
+            ensure!(
+                before.get(s) == after.get(s),
+                "display correction changed at quarter {s}"
+            );
+        }
         count += 1;
     }
     ensure!(count > 0, "no overlapping quarters to verify");

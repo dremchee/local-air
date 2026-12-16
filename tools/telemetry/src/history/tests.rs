@@ -127,6 +127,15 @@ fn immutable_copy_matches_pm_and_corrections_by_observation() -> Result<()> {
         corrected[2].values,
         [Some(810.), Some(25.), Some(37.), Some(0.), Some(7.)]
     );
+    assert_eq!(
+        receipt::display_changes(&r, &corrected)?,
+        json!([corrected[1].row(), corrected[2].row()])
+    );
+    assert_eq!(receipt::display_changes(&r, &r)?, json!([]));
+    assert!(receipt::display_changes(&r, &corrected[1..]).is_err());
+    let mut wrong_cycle = corrected.clone();
+    wrong_cycle[0].observed -= 1;
+    assert!(receipt::display_changes(&r, &wrong_cycle).is_err());
     let mut f = daily();
     f.display = true;
     f.data["offsets_applied"] = json!(true);
@@ -523,6 +532,30 @@ fn restart_requires_new_boot_same_base_and_profiles() -> Result<()> {
 
 fn row(slot: i64) -> Value {
     json!([slot, 500, 20, 45, 10, null, slot - 200])
+}
+
+#[test]
+fn restart_preserves_display_corrections_only_for_retained_quarters() -> Result<()> {
+    let last = MID + STEP;
+    let expired = last - 31 * DAY;
+    let corrected = |slot| json!([slot, 525, 21, 45, 10, null, slot - 200]);
+    let mut old = json!({"pm25":false, "now_ms":MID, "rows":[row(expired),row(MID)],
+        "display_changes":[corrected(expired),corrected(MID)]});
+    let mut new = json!({"pm25":false,"now_ms":last+500,"boot_ms":MID+1000,"last_slot":last,
+        "history_day_starts":true,"rows":[row(MID),row(last)],
+        "display_changes":[corrected(MID),corrected(last)]});
+    assert_eq!(receipt::continuity(&old, &new, true)?, 1);
+    for changed in [Value::Null, json!([]), json!([row(MID)])] {
+        new["display_changes"] = changed;
+        assert!(receipt::continuity(&old, &new, false).is_err());
+    }
+    new["display_changes"] = json!([corrected(MID)]);
+    old["display_changes"] = json!([]);
+    assert!(receipt::continuity(&old, &new, true).is_err());
+    // Older receipts only captured raw samples.
+    old.as_object_mut().unwrap().remove("display_changes");
+    assert_eq!(receipt::continuity(&old, &new, true)?, 1);
+    Ok(())
 }
 #[test]
 fn rolling_retention() -> Result<()> {

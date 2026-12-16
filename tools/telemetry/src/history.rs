@@ -346,6 +346,9 @@ pub fn run(mut args: Args) -> Result<()> {
             .as_object_mut()
             .context("receipt")?
             .extend(details.as_object().unwrap().clone());
+        if display {
+            receipt["display_changes"] = receipt::display_changes(&rows, &displayed)?;
+        }
         if let Some(output) = before {
             ensure!(!rows.is_empty(), "no quarters to compare");
             writeln!(create(&output)?, "{receipt}")?;
