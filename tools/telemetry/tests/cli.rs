@@ -12,7 +12,7 @@ fn run(dir: &Path, args: &[&str], answer: &str) -> Result<Output> {
     fs::write(
         &adb,
         format!(
-            "#!/bin/sh\ntest \"$1 $2\" = '-d shell' || exit 1\necho called >>calls\n{answer}\n"
+            "#!/bin/sh\necho called >>calls\ntest \"$1 $2\" = '-d shell' || exit 1\n{answer}\n"
         ),
     )?;
     fs::set_permissions(adb, fs::Permissions::from_mode(0o700))?;
@@ -108,6 +108,34 @@ fn invalid_arguments_stop_before_adb() -> Result<()> {
     ] {
         assert!(!run(tmp.path(), args, "exit 1")?.status.success());
         assert!(!tmp.path().join("calls").exists());
+    }
+
+    // Both checks must reject broken v4 profiles before adb, without echoing them.
+    const MARKER: &str = "DUMMY-PRIVATE-MARKER";
+    let missing = serde_json::json!({
+        "version": 4,
+        "boot": "00000000-0000-4000-8000-000000000001",
+        "source": ["a".repeat(64), "b".repeat(64)],
+        "target": ["c".repeat(64), "d".repeat(64)],
+        "destination": cgs1_appliance::upgrade::destination(),
+    });
+    let mut damaged = missing.clone();
+    damaged["profiles"] = serde_json::json!({"display.json":"e".repeat(64), "mqtt.json":MARKER});
+    for (value, reason) in [
+        (missing, "missing upgrade profiles"),
+        (damaged, "invalid upgrade profile checksums"),
+    ] {
+        fs::write(tmp.path().join("receipt.json"), serde_json::to_vec(&value)?)?;
+        for flag in ["--startup", "--after"] {
+            let args = ["appliance-history", flag, "receipt.json"];
+            let out = run(tmp.path(), &args, "exit 1")?;
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.code(), Some(1));
+            assert!(stderr.contains(reason), "{flag} expected {reason}");
+            assert!(!stdout.contains(MARKER) && !stderr.contains(MARKER));
+            assert!(!tmp.path().join("calls").exists(), "{flag} called adb");
+        }
     }
     Ok(())
 }
