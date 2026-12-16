@@ -72,9 +72,14 @@ impl Session {
             .write(true)
             .mode(0o600)
             .open(&tmp)?;
-        f.write_all(self.ticket.as_bytes())?;
-        drop(f);
-        fs::rename(tmp, self.dir.join(name))
+        let result = f
+            .write_all(self.ticket.as_bytes())
+            .and_then(|()| fs::rename(&tmp, self.dir.join(name)));
+        if result.is_err() {
+            // A leftover would make every later publish fail with AlreadyExists.
+            let _ = fs::remove_file(tmp);
+        }
+        result
     }
 
     pub(crate) fn arm(&self) -> io::Result<()> {

@@ -56,7 +56,12 @@ pub(super) fn save(expected_ms: u64) -> bool {
                     Ok(None) if Instant::now() < end => thread::sleep(Duration::from_millis(10)),
                     _ => {
                         let _ = child.kill();
-                        let _ = child.try_wait();
+                        // SIGKILL lands asynchronously and a dropped Child is
+                        // never reaped, so wait for it off this thread rather
+                        // than leave a zombie for the life of the station.
+                        thread::spawn(move || {
+                            let _ = child.wait();
+                        });
                         return false;
                     }
                 }
