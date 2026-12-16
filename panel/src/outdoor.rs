@@ -102,13 +102,12 @@ impl Outdoor {
         if changed || key.is_none() {
             return retained || nav.outdoor_update(None);
         }
-        let was_ready = nav.outdoor_ready();
-        let redraw = nav.outdoor_tick();
-        if was_ready && !nav.outdoor_ready() {
-            // Source clock moved back behind the issue time within this hour.
+        // A clock rollback needs a new request. Normal observation expiry
+        // leaves the scheduled refresh and any outstanding retry intact.
+        if self.feed.request.is_none() && nav.outdoor_issue_in_future() {
             self.feed.schedule_retry(now);
         }
-        redraw
+        nav.outdoor_tick()
     }
 }
 

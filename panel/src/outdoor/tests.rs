@@ -133,6 +133,57 @@ fn partial_reports_keep_weather_until_relay_can_refresh_missing_values() {
 }
 
 #[test]
+fn reopening_weather_hides_expired_observations_while_refreshing() {
+    let (mut nav, mut panel) = station();
+    nav.weather.load(Config {
+        kind: Kind::Json,
+        url: "http://127.0.0.1:1/weather".into(),
+        ..Config::default()
+    });
+    let now = Instant::now();
+    nav.sync_display_time(Some(NOON + 3599));
+    assert!(deliver(
+        &mut panel,
+        &mut nav,
+        now,
+        Ok(json!({"temperature":6}))
+    ));
+    nav.sync_display_time(Some(NOON + 3600));
+    panel.update(&mut nav, now + Duration::from_secs(1));
+    assert!(nav.outdoor_ready());
+    assert!(panel.feed.request.is_none());
+    nav.page = Page::Sensors;
+    panel.update(&mut nav, now + Duration::from_secs(2));
+    nav.page = Page::Summary;
+    nav.sync_display_time(Some(NOON + 3600 + 50 * 60));
+    let reopened = now + Duration::from_secs(1 + 50 * 60);
+    assert!(panel.update(&mut nav, reopened));
+    assert!(!nav.outdoor_ready());
+    assert!(panel.feed.request.is_some());
+    assert_eq!(panel.feed.retry, RETRY_MIN);
+}
+
+#[test]
+fn observation_expiry_does_not_count_as_a_failed_refresh() {
+    let (mut nav, mut panel) = station();
+    nav.weather.load(Config {
+        kind: Kind::Json,
+        url: "http://127.0.0.1:1/weather".into(),
+        ..Config::default()
+    });
+    let now = Instant::now();
+    deliver(&mut panel, &mut nav, now, Ok(json!({"temperature":6})));
+    // The source clock counts whole seconds and may cross the boundary
+    // before the monotonic deadline for the next request.
+    nav.sync_display_time(Some(NOON + REFRESH.as_secs() as i64));
+    panel.update(&mut nav, now + REFRESH - Duration::from_millis(100));
+    assert!(!nav.outdoor_ready());
+    assert_eq!(panel.feed.retry, RETRY_MIN);
+    panel.update(&mut nav, now + REFRESH + Duration::from_secs(1));
+    assert!(panel.feed.request.is_some());
+}
+
+#[test]
 fn same_hour_clock_rollback_invalidates_the_latest_issue() {
     let (mut nav, mut panel) = station();
     let now = Instant::now();

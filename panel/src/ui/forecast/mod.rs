@@ -47,6 +47,16 @@ pub(crate) struct Panel {
     other_scroll: f32,
 }
 
+impl data::Report {
+    fn fresh_at(&self, now: i64) -> bool {
+        // Only current observations lack a daily forecast. Their issue time
+        // stays fixed even when the display clock moves into the next hour.
+        self.issued_s <= now
+            && (!self.daily.is_empty()
+                || now - self.issued_s < crate::outdoor::REFRESH.as_secs() as i64)
+    }
+}
+
 impl Panel {
     pub(crate) fn live(&self) -> bool {
         matches!(self.source, Source::Lan)
@@ -73,7 +83,7 @@ impl Panel {
             ForecastClock::for_city(city).unwrap_or(ForecastClock::Device(screen.prefs.clock));
         // This screen may be revealed during a drag, before the next feed poll.
         (r.city == city
-            && r.issued_s <= now
+            && r.fresh_at(now)
             && now / 3600 == r.clock_s / 3600
             && clock.local(now).date() == clock.local(r.clock_s).date())
         .then_some(r)
@@ -158,6 +168,11 @@ impl Navigation {
         self.forecast.live() && matches!(self.forecast.state, Some(State::Ready(_)))
     }
 
+    pub(crate) fn outdoor_issue_in_future(&self) -> bool {
+        matches!((&self.forecast.state, self.outdoor_utc()),
+            (Some(State::Ready(report)), Some(now)) if report.issued_s > now)
+    }
+
     /// Bridge a pending refresh with the next slot of an already accepted forecast.
     /// A current-only observation is kept as is, only within the refresh interval.
     /// Never extend the issue time.
@@ -211,12 +226,18 @@ impl Navigation {
 
     fn retain_current(&mut self) -> bool {
         let city = self.screen.prefs.location;
-        let refresh = crate::outdoor::REFRESH.as_secs() as i64;
         let now = self.outdoor_utc();
         let (Some(State::Ready(r)), Some(now)) = (&mut self.forecast.state, now) else {
             return false;
         };
-        if r.city != city || now < r.issued_s || now - r.issued_s >= refresh {
+        if r.city != city || !r.fresh_at(now) {
+            return false;
+        }
+        // MET's compact response is cached. Read the next UTC slot from it
+        // instead of carrying the previous hour's temperature forward.
+        if self.weather.current().kind == crate::weather_provider::Kind::MetNorway
+            && now / forecast_model::HOUR != r.issued_s / forecast_model::HOUR
+        {
             return false;
         }
         if r.clock_s / 60 != now / 60 {

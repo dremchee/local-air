@@ -419,8 +419,43 @@ fn current_only_report_bridges_the_hour_within_the_refresh_interval() {
     assert_eq!((r.issued_s, r.hourly[0].temp), (UTC + 3599, 6));
     // Never past the refresh interval, never for another city.
     n.sync_display_time(Some(UTC + 3599 + 30 * 60));
+    assert!(n.forecast.home_report(&n.screen).is_none());
     assert!(!n.retain_forecast());
     n.sync_display_time(Some(UTC + 3600));
     n.screen.prefs.location = Selection::from_key("Europe/Paris");
     assert!(!n.retain_forecast());
+}
+
+#[test]
+fn met_selects_the_new_utc_hour_from_the_same_response() {
+    use crate::weather_provider::{Config, Kind};
+    use serde_json::json;
+    let mut n = Navigation::co2();
+    n.page = Page::Summary;
+    n.screen.prefs.location = Selection::from_key("Europe/Moscow");
+    n.weather.load(Config {
+        kind: Kind::MetNorway,
+        ..Config::default()
+    });
+    let slot = |time: &str, temp: i32| {
+        json!({"time": time, "data": {
+            "instant": {"details": {"air_temperature": temp}},
+            "next_1_hours": {"summary": {"symbol_code": "cloudy"}}
+        }})
+    };
+    let response = json!({"properties":{"timeseries":[
+        slot("2026-12-16T09:00:00Z", 6),
+        slot("2026-12-16T10:00:00Z", 12)
+    ]}});
+    n.sync_display_time(Some(UTC + 3599));
+    assert!(n.outdoor_update(Some(Ok(&response))));
+    assert_eq!(n.forecast.home_report(&n.screen).unwrap().hourly[0].temp, 6);
+    n.sync_display_time(Some(UTC + 3600));
+    assert!(!n.retain_forecast());
+    assert!(n.forecast.home_report(&n.screen).is_none());
+    assert!(n.outdoor_update(Some(Ok(&response))));
+    assert_eq!(
+        n.forecast.home_report(&n.screen).unwrap().hourly[0].temp,
+        12
+    );
 }
