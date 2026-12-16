@@ -249,6 +249,7 @@ pub fn run(mut args: Args) -> Result<()> {
     let db = archive::open(&path)?;
     let rows = archive::points(&db, false)?;
     let age = archive::check_times(&db, &rows, first, last, &snapshots)?;
+    let last_slot = archive::last_slot(&db, last)?;
     println!(
         "PASS /data ext4, device clock, maximum quarter sample age (ms) {}",
         age.map_or_else(|| "None".into(), |n| n.to_string())
@@ -336,9 +337,6 @@ pub fn run(mut args: Args) -> Result<()> {
     }
     if let Some(mut receipt) = transition {
         receipt::sensors(&state, receipt["pm25"] == true)?;
-        let last_slot = db.query_row("SELECT MAX(slot_ms) FROM readings", [], |r| {
-            r.get::<_, Option<i64>>(0)
-        })?;
         let hash = key.map(|v| format!("{:x}", Sha256::digest(v.as_bytes())));
         let details = json!({"rows":rows.iter().map(Point::row).collect::<Vec<_>>(),"now_ms":now,"last_slot":last_slot,
     "baseline":baseline,"history_day_offset":shifted,"history_day_starts":calendar,"baseline_hash":hash});

@@ -88,6 +88,19 @@ pub fn check_times(
     }
     Ok(max)
 }
+/// Latest slot including the collector's is_quarter=0 checkpoint. Returns None for an empty table.
+pub fn last_slot(db: &Connection, last: i64) -> Result<Option<i64>> {
+    let slot = db.query_row("SELECT MAX(slot_ms) FROM readings", [], |r| {
+        r.get::<_, Option<i64>>(0)
+    })?;
+    if let Some(s) = slot {
+        ensure!(
+            s >= 0 && s % STEP == 0 && s < last + 1000,
+            "invalid latest archive slot {s}"
+        );
+    }
+    Ok(slot)
+}
 pub fn current_quarter(rows: &[Point], now: i64) -> Result<i64> {
     let slot = now.div_euclid(STEP) * STEP;
     let earliest = if now - slot <= 6000 {

@@ -82,6 +82,25 @@ fn freshness_and_identifier() -> Result<()> {
     Ok(())
 }
 #[test]
+fn last_slot_accepts_checkpoint_and_rejects_invalid_maximum() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch("CREATE TABLE readings(slot_ms,is_quarter,observed_ms)")?;
+    assert_eq!(archive::last_slot(&db, MID)?, None);
+    // Collector checkpoint (is_quarter=0) after the latest quarter is the maximum.
+    db.execute_batch(&format!(
+        "INSERT INTO readings VALUES({MID}-{STEP},1,{MID}-{STEP}-3),({MID},0,{MID}+200)"
+    ))?;
+    assert_eq!(archive::last_slot(&db, MID + 200)?, Some(MID));
+    assert_eq!(archive::last_slot(&db, MID - 999)?, Some(MID));
+    assert!(archive::last_slot(&db, MID - 1000).is_err());
+    for bad in [MID + STEP, MID + 1, -STEP] {
+        db.execute("DELETE FROM readings", [])?;
+        db.execute("INSERT INTO readings VALUES(?1,0,?1)", [bad])?;
+        assert!(archive::last_slot(&db, MID + 5000).is_err(), "{bad}");
+    }
+    Ok(())
+}
+#[test]
 fn immutable_copy_matches_pm_and_corrections_by_observation() -> Result<()> {
     let d = tempfile::tempdir()?;
     let path = d.path().join("with #?%.sqlite3");
