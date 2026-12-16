@@ -365,7 +365,7 @@ fn station_serializes_network_actions_and_acknowledges_completed_leases() {
     let mut monitor = Monitor {
         previous: Some(5),
         released: Some(9),
-        pending: Some((Action::Renew(9), Some(6))),
+        pending: Some(Candidate::Command(Action::Renew(9), Some(6))),
         ..Default::default()
     };
     let mut net = Network {
@@ -859,4 +859,85 @@ fn vendor_process_pauses_maintenance_until_a_minute_of_quiet() {
     }
     assert!(!vendor_hold(&mut quiet, false));
     assert!(!vendor_hold(&mut quiet, false));
+}
+
+#[test]
+fn stale_panel_renew_clears_after_two_quiet_static_observations() {
+    fixture("dhcp-static-renew", |_, dir| {
+        let request = dir.join("wifi.dhcp");
+        let pending = dir.join("wifi.pending");
+        let fixed = |id| Network {
+            dhcp: false,
+            client: None,
+            ..connected(id)
+        };
+        let (one, two, dynamic) = (fixed(1), fixed(2), connected(1));
+        let unknown = Network {
+            profile: None,
+            ..fixed(1)
+        };
+        let vendor = Network {
+            vendor: true,
+            ..fixed(1)
+        };
+        let lost = Network {
+            associated: false,
+            profile: None,
+            ..fixed(1)
+        };
+        let ambiguous = Network {
+            client: None,
+            ..connected(1)
+        };
+        let bare = Network {
+            ipv4: false,
+            ..fixed(1)
+        };
+        // (observation, wifi.pending present). None of these may confirm.
+        let cases: &[&[(&Network, bool)]] = &[
+            &[(&one, false)],
+            &[(&one, false), (&two, false)],
+            &[(&unknown, false), (&unknown, false)],
+            &[(&one, false), (&vendor, false), (&one, false)],
+            &[(&one, true), (&one, true)],
+            &[(&one, false), (&one, true), (&one, false)],
+            &[(&ambiguous, false), (&ambiguous, false)],
+            &[(&bare, false), (&bare, false)],
+            &[(&lost, false), (&lost, false)],
+            &[(&one, false), (&lost, false), (&one, false)],
+            // Dynamic addresses keep waiting for an applied DHCP action.
+            &[(&dynamic, false), (&dynamic, false)],
+            &[(&dynamic, false), (&one, false), (&one, false)],
+        ];
+        for (case, steps) in cases.iter().enumerate() {
+            let mut m = Monitor::default();
+            fs::write(&request, "renew").unwrap();
+            for &(net, held) in *steps {
+                if held {
+                    fs::write(&pending, []).unwrap();
+                }
+                m.observe(net, Some(dir));
+                let _ = fs::remove_file(&pending);
+            }
+            assert_eq!(
+                fs::read_to_string(&request).unwrap(),
+                "renew",
+                "case {case}"
+            );
+        }
+        let mut m = Monitor::default();
+        fs::write(dir.join("clock.lease"), "old").unwrap();
+        for _ in 0..3 {
+            assert_eq!(m.observe(&one, Some(dir)), None);
+            assert!(request.exists(), "orphaned DHCP address");
+        }
+        m.applied(&one, Some(dir), Action::Supplicant);
+        assert!(request.exists());
+        assert_eq!(m.observe(&bare, Some(dir)), None);
+        assert_eq!(m.observe(&one, Some(dir)), None);
+        assert!(request.exists());
+        assert_eq!(m.observe(&one, Some(dir)), None);
+        assert!(!request.exists());
+        assert!(!dir.join("clock.lease").exists());
+    });
 }

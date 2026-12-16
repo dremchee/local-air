@@ -253,17 +253,19 @@ impl<'a> Recovery<'a> {
     }
 
     fn current_network(&self) -> Option<policy::Network> {
-        if !fs::read_to_string("/sys/class/net/wlan0/operstate").is_ok_and(|s| s.trim() == "up")
-            || ["wifi.pending", "wifi.dhcp"]
-                .iter()
-                .any(|name| self.dir.join(name).try_exists().unwrap_or(true))
-        {
+        if !fs::read_to_string("/sys/class/net/wlan0/operstate").is_ok_and(|s| s.trim() == "up") {
             return None;
         }
         self.network_from(Path::new("/etc/resolv.conf"))
     }
 
     fn network_from(&self, resolv: &Path) -> Option<policy::Network> {
+        if ["wifi.pending", "wifi.dhcp"]
+            .iter()
+            .any(|name| self.dir.join(name).try_exists().unwrap_or(true))
+        {
+            return None;
+        }
         // Only a hooked DHCP client creates this marker. An empty marker
         // means renewal is still pending, even after delivery of SIGUSR1.
         let lease = || match fs::symlink_metadata(self.dir.join("clock.lease")) {
@@ -809,6 +811,21 @@ mod tests {
                 assert_eq!(p.sync_status(), "off");
                 assert_ne!(p.client.revision(), revision);
                 fs::remove_file(&stop).unwrap();
+            }
+        });
+    }
+
+    #[test]
+    fn static_network_resumes_clock_only_after_wifi_reconciliation() {
+        run("static-wifi", 0, |p, _, _| {
+            let resolver = p.dir.join("resolv.test");
+            fs::write(&resolver, "nameserver 192.168.1.1\n").unwrap();
+            for name in ["wifi.pending", "wifi.dhcp"] {
+                let path = p.dir.join(name);
+                fs::write(&path, "renew").unwrap();
+                assert!(p.network_from(&resolver).is_none());
+                fs::remove_file(path).unwrap();
+                assert!(p.network_from(&resolver).is_some());
             }
         });
     }

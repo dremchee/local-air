@@ -437,13 +437,20 @@ fn restore_oem(dir: &Path) -> bool {
         .is_ok_and(|status| status.success())
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Candidate {
+    Command(Action, Option<u32>),
+    Static(u32),
+}
+
 #[derive(Default)]
 struct Monitor {
     oem_attempts: u8,
     previous: Option<u32>,
     reconnect: bool,
     released: Option<u32>,
-    pending: Option<(Action, Option<u32>)>,
+    pending: Option<Candidate>,
+    dhcp_address: bool,
 }
 
 impl Monitor {
@@ -484,17 +491,27 @@ impl Monitor {
         // On rollback, wait for association before asking udhcpc to renew.
         let mut rollback = false;
         if let Some(dir) = dir {
-            if !net.hooked {
-                let marker = dir.join("clock.lease");
-                if marker.exists() {
-                    let _ = fs::remove_file(dir.join("clock.dhcp"));
-                    if net.dhcp && net.client.is_none() {
-                        // Multiple clients cannot establish which lease owns
-                        // this address. Keep the clock paused until resolved.
-                        pending_lease(dir);
-                    } else {
-                        let _ = fs::remove_file(marker);
-                    }
+            // A DHCP client can exit without removing its address. Do not
+            // infer a static configuration from the missing process alone.
+            let marker = dir.join("clock.lease");
+            let lease = if net.hooked {
+                Ok(true)
+            } else {
+                marker.try_exists()
+            };
+            if net.up && !net.ipv4 {
+                self.dhcp_address = false;
+            } else if net.ipv4 && (net.dhcp || matches!(lease, Ok(true))) {
+                self.dhcp_address = true;
+            }
+            if !net.hooked && matches!(lease, Ok(true)) {
+                let _ = fs::remove_file(dir.join("clock.dhcp"));
+                if net.dhcp && net.client.is_none() {
+                    // Multiple clients cannot establish which lease owns
+                    // this address. Keep the clock paused until resolved.
+                    pending_lease(dir);
+                } else {
+                    let _ = fs::remove_file(marker);
                 }
             }
             // An interrupted panel transaction needs reconciliation first.
@@ -509,9 +526,10 @@ impl Monitor {
                 if let Ok(id) = receipt.parse::<u32>() {
                     *self = Self {
                         previous: Some(id),
+                        dhcp_address: self.dhcp_address,
                         ..Self::default()
                     };
-                    let _ = fs::remove_file(path);
+                    let _ = fs::remove_file(&path);
                 } else if receipt == "renew" {
                     rollback = true;
                 }
@@ -535,6 +553,30 @@ impl Monitor {
             {
                 let _ = fs::remove_file(dir.join("clock.dhcp"));
             }
+            // Restoring a saved network requests renewal even for static
+            // IPv4. No udhcpc will acknowledge it, so unblock network time
+            // after two observations under wifi.lock, without changing wlan0.
+            if rollback
+                && net.up
+                && net.supplicant
+                && net.associated
+                && !net.disconnected
+                && !net.vendor
+                && net.ipv4
+                && !net.dhcp
+                && !self.dhcp_address
+                && matches!(lease, Ok(false))
+            {
+                if let Some(profile) = net.profile {
+                    let candidate = Candidate::Static(profile);
+                    if self.pending.replace(candidate) == Some(candidate) {
+                        let _ = fs::remove_file(path);
+                        self.pending = None;
+                        self.previous = Some(profile);
+                    }
+                    return None;
+                }
+            }
         }
         // The disconnected state can be shorter than our polling interval.
         // The station may already be scanning or associating at the next tick.
@@ -557,7 +599,7 @@ impl Monitor {
             self.previous = net.profile;
         }
         // The same client may span several associations.
-        let candidate = action.map(|a| (a, net.profile));
+        let candidate = action.map(|a| Candidate::Command(a, net.profile));
         let ready = action.filter(|_| candidate == self.pending);
         self.pending = if ready.is_some() { None } else { candidate };
         ready
@@ -587,7 +629,7 @@ impl Monitor {
             self.previous = None;
             self.reconnect = true;
             let _ = fs::remove_file(dir.join("clock.dhcp"));
-            if net.dhcp {
+            if net.dhcp || self.dhcp_address {
                 let _ = fs::write(dir.join("wifi.dhcp"), "renew");
             } else {
                 // In particular, never leave automatic time waiting for a
