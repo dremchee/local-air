@@ -50,6 +50,7 @@ struct Recorder {
     offsets: air_offsets::Offsets,
     filter: trh::Filter,
     heat_restored_after_s: Option<u64>,
+    checkpoint_due: bool,
     climate_run: u32,
     previous: Option<u64>,
     failures: [u8; 3],
@@ -62,6 +63,7 @@ impl Recorder {
             offsets: air_offsets::Offsets::default(),
             filter: trh::Filter::new(seed),
             heat_restored_after_s: None,
+            checkpoint_due: false,
             climate_run: 0,
             previous: None,
             failures: [0; 3],
@@ -111,6 +113,21 @@ impl Recorder {
         // pending slot also prevents bridging a gap on clock recovery.
         archive.interrupt()?;
         Ok(false)
+    }
+
+    // Both triggers are one-shot. Keep the request until a trusted sample
+    // can be saved, using the freshest measurement available on retry.
+    fn checkpoint_cycle(
+        &mut self,
+        archive: &mut Archive,
+        trusted: bool,
+        requested: bool,
+    ) -> Result<()> {
+        self.checkpoint_due |= requested;
+        if trusted && self.checkpoint_due {
+            self.checkpoint_due = soft_busy(archive.checkpoint(), "checkpoint")?.is_none();
+        }
+        Ok(())
     }
 
     fn commit(&mut self, db: &mut Connection, c: Cycle) -> Result<Values> {
@@ -458,6 +475,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     {
         return archive.checkpoint();
     }
+    archive.set_sampling(true)?;
     let mut recorder = Recorder::new(trh::Heat::default());
     let mut sensor = probe::acquire(owner)?;
     let mut pm = particles::Worker::start(owner, dev, appliance_child, clock.origin)?;
@@ -470,7 +488,6 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     let mut valid = [0u64; 4];
     let mut shutdown = None;
     let mut appliance_stopped = false;
-    let mut initial_save = true;
     let mut recovery = None::<Recovery>;
     let display = appliance_child.then_some((Path::new(super::profile::DISPLAY), 0));
     // Keep ownership of the ports and archive here even if a dev check fails.
@@ -585,12 +602,11 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                 Some(test) => test.cycle(values, recorder.failures)?,
                 None => false,
             };
-            if stamp.trusted && (boundary || (initial_save && count >= 20) || battery_save) {
-                initial_save = count < 20;
-                if !boundary || battery_save {
-                    soft_busy(archive.checkpoint(), "checkpoint")?;
-                }
-            }
+            recorder.checkpoint_cycle(
+                &mut archive,
+                stamp.trusted,
+                (count == 20 && !boundary) || battery_save,
+            )?;
             gas.compensate_next(values);
             if count == 1 {
                 if let Some(s) = &session {
@@ -684,6 +700,7 @@ fn soft_busy<T>(outcome: Result<T>, what: &str) -> Result<Option<T>> {
 }
 
 fn finish_station(mut archive: Archive, session: Option<&Session>, supervised: bool) -> Result<()> {
+    archive.set_sampling(false)?;
     archive.checkpoint()?;
     if let Some(s) = session {
         let integrity: String =
@@ -1460,6 +1477,48 @@ mod tests {
                 number(db.connection(), "SELECT min(slot_ms) FROM quarters"),
                 old as i64
             );
+        });
+    }
+
+    #[test]
+    fn busy_checkpoint_retries_on_a_trusted_cycle_without_a_second_request() {
+        crate::supervisor::shutdown::fixture("checkpoint-busy", |_, dir| {
+            const T: u64 = 1_797_336_000_000;
+            let path = dir.join("history.sqlite3");
+            let mut db = Archive::open(&path).unwrap();
+            let mut recorder = Recorder::new(trh::Heat::default());
+            let timeout = number(db.connection(), "PRAGMA busy_timeout");
+            db.set_sampling(true).unwrap();
+            assert!(number(db.connection(), "PRAGMA busy_timeout") < 200);
+            let reader = Connection::open(&path).unwrap();
+            reader
+                .execute_batch("BEGIN; SELECT count(*) FROM readings")
+                .unwrap();
+            db.accept(T + 2000, [Some(730.), None, None, None]).unwrap();
+            recorder.checkpoint_cycle(&mut db, true, true).unwrap();
+            assert!(recorder.checkpoint_due);
+            assert_eq!(number(&reader, "SELECT count(*) FROM readings"), 0);
+            drop(reader);
+            recorder.checkpoint_cycle(&mut db, false, false).unwrap();
+            assert!(recorder.checkpoint_due);
+            db.accept(T + 6000, [Some(750.), None, None, None]).unwrap();
+            recorder.checkpoint_cycle(&mut db, true, false).unwrap();
+            assert!(!recorder.checkpoint_due);
+            assert_eq!(
+                number(
+                    db.connection(),
+                    "SELECT observed_ms FROM readings WHERE is_quarter=0"
+                ),
+                T as i64 + 6000
+            );
+            db.accept(T + 8000, [Some(760.), None, None, None]).unwrap();
+            recorder.checkpoint_cycle(&mut db, true, false).unwrap();
+            assert_eq!(
+                number(db.connection(), "SELECT observed_ms FROM readings"),
+                T as i64 + 6000
+            );
+            db.set_sampling(false).unwrap();
+            assert_eq!(number(db.connection(), "PRAGMA busy_timeout"), timeout);
         });
     }
 

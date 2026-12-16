@@ -50,9 +50,11 @@ pub struct Archive {
     high: u64,
 }
 
-/// The writer waits this long for readers. It stays well inside the 10 s heartbeat.
+/// Opening the database and finishing a shutdown can wait for readers.
 const WRITE_BUSY: Duration = Duration::from_millis(2500);
-/// Later cycles retry a busy quarter. With 2 s cycles this spans about 15 s.
+/// During acquisition even a single 2 s stall would reset the climate filter.
+const POLL_BUSY: Duration = Duration::from_millis(100);
+/// Five later 2 s cycles give a busy quarter about ten seconds to commit.
 const BUSY_RETRIES: u32 = 5;
 
 /// A concurrent reader or another writer held the lock beyond the busy timeout.
@@ -118,6 +120,12 @@ fn has_table(db: &Connection, name: &str) -> rusqlite::Result<bool> {
 }
 
 impl Archive {
+    pub(crate) fn set_sampling(&self, active: bool) -> Result<()> {
+        self.db
+            .busy_timeout(if active { POLL_BUSY } else { WRITE_BUSY })?;
+        Ok(())
+    }
+
     pub fn open(path: &Path) -> Result<Self> {
         let mut db = open_file(path, ID)?;
         db.busy_timeout(WRITE_BUSY)?;
