@@ -518,7 +518,7 @@ fn promotion_preserves_base_across_failed_and_successful_refresh() -> Result<()>
 
 #[test]
 fn archived_switches_are_only_valid_for_offline_inspect() -> Result<()> {
-    use releases::{BEFORE_PROMOTION, CURRENT, PREVIOUS};
+    use releases::{ARCHIVED_BASES, CURRENT, PREVIOUS};
 
     let bundle = tempfile::tempdir()?;
     let dest = tempfile::tempdir()?;
@@ -541,22 +541,24 @@ fn archived_switches_are_only_valid_for_offline_inspect() -> Result<()> {
     write(&stage, CURRENT.manifest, CURRENT.launcher)?;
     validate(false)?;
     validate(true)?;
-    for base in [BEFORE_PROMOTION, PREVIOUS] {
+    for base in ARCHIVED_BASES {
         write(&base.pair(), base.manifest, base.launcher)?;
         validate(true)?;
         rejected(false);
+        for (manifest, launcher) in [
+            (base.manifest, CURRENT.launcher),
+            (CURRENT.manifest, base.launcher),
+        ] {
+            write(&base.pair(), manifest, launcher)?;
+            rejected(true);
+            rejected(false);
+        }
     }
 
-    // Known pins cannot be mixed or moved to another stage.
-    for (manifest, launcher) in [
-        (BEFORE_PROMOTION.manifest, CURRENT.launcher),
-        (CURRENT.manifest, BEFORE_PROMOTION.launcher),
-        (PREVIOUS.manifest, PREVIOUS.launcher),
-    ] {
-        write(&stage, manifest, launcher)?;
-        rejected(true);
-        rejected(false);
-    }
+    // A valid historical pair cannot be moved to another stage.
+    write(&stage, PREVIOUS.manifest, PREVIOUS.launcher)?;
+    rejected(true);
+    rejected(false);
 
     write(&stage, CURRENT.manifest, CURRENT.launcher)?;
     fs::write(dest.path().join("manifest"), "different release")?;

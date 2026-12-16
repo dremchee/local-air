@@ -214,7 +214,7 @@ pub(super) fn validate_switch(dest: &Path, hook: &Path, inspect: bool) -> Result
         return Ok(());
     }
     if inspect {
-        for base in [releases::BEFORE_PROMOTION, PREVIOUS] {
+        for base in releases::ARCHIVED_BASES {
             if matches(&base.pair(), base.manifest, base.launcher)? {
                 return Ok(());
             }
