@@ -210,7 +210,36 @@ rmdir {tmp}"###
 fn contains(data: &[u8], value: &str) -> bool {
     data.windows(value.len()).any(|b| b == value.as_bytes())
 }
+/// MQTT profile schema compiled into a binary. Builds from before the marker
+/// share schema 1.
+fn profile_schema(data: &[u8]) -> Result<u32> {
+    const MARK: &[u8] = b"LOCAL_AIR_MQTT_PROFILE_SCHEMA_";
+    let mut found = None;
+    for (i, _) in data
+        .windows(MARK.len())
+        .enumerate()
+        .filter(|(_, w)| *w == MARK)
+    {
+        let digits: Vec<u8> = data[i + MARK.len()..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .copied()
+            .collect();
+        let n: u32 = std::str::from_utf8(&digits)?
+            .parse()
+            .context("malformed MQTT profile schema marker")?;
+        ensure!(
+            found.replace(n).is_none_or(|old| old == n),
+            "conflicting MQTT profile schema markers"
+        );
+    }
+    Ok(found.unwrap_or(1))
+}
 fn check_release(station: &Path, display: &Path, guard: &Path) -> Result<()> {
+    ensure!(
+        profile_schema(&fs::read(station)?)? == profile_schema(&fs::read(display)?)?,
+        "collector and display use different MQTT profile schemas"
+    );
     let cold = contains(&fs::read(guard)?, "LOCAL_AIR_RTC_FAILED");
     let lock = template("appliance-wifi.sh")?.contains("wifi.lock");
     for (file, flag) in [(station, "--appliance"), (display, "--station-panel")] {

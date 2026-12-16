@@ -32,6 +32,11 @@ impl Service {
         changed || redraw
     }
 
+    /// Readable while a web request waits for the LCD loop.
+    pub fn wake(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        self.listener.as_ref().map(|(_, server)| server.wake())
+    }
+
     fn close(&mut self, nav: &mut Navigation) {
         self.listener = None;
         nav.web.approve(false);

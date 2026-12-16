@@ -105,9 +105,10 @@ mod tests {
         assert_eq!(done.page, Page::Sensors);
         assert_eq!(done.screen.prefs.locale, Locale::En);
         assert_eq!(fs::read(&old).unwrap(), b"old partial");
-        assert_eq!(fs::read(&partial).unwrap(), b"partial");
+        // The abandoned partial file is removed. A symlink is never followed.
+        assert!(!partial.exists());
         assert!(link.is_symlink());
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), 4);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 3);
         fs::remove_dir_all(dir).unwrap();
     }
 

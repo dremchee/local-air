@@ -11,5 +11,8 @@ mod preferences;
 #[cfg(any(target_os = "linux", test))]
 mod recovery;
 #[cfg(all(test, not(target_os = "linux")))]
+#[path = "panel/station_poll.rs"]
+mod station_poll;
+#[cfg(all(test, not(target_os = "linux")))]
 #[path = "panel/trace.rs"]
 mod trace;

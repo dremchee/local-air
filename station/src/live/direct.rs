@@ -576,7 +576,11 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                 recorder.climate_run,
                 progress,
             );
-            let boundary = recorder.store_station(&mut archive, stamp, values, pm_value)?;
+            let boundary = soft_busy(
+                recorder.store_station(&mut archive, stamp, values, pm_value),
+                "history write",
+            )?
+            .unwrap_or(false);
             let battery_save = match &mut trial {
                 Some(test) => test.cycle(values, recorder.failures)?,
                 None => false,
@@ -584,7 +588,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             if stamp.trusted && (boundary || (initial_save && count >= 20) || battery_save) {
                 initial_save = count < 20;
                 if !boundary || battery_save {
-                    archive.checkpoint()?;
+                    soft_busy(archive.checkpoint(), "checkpoint")?;
                 }
             }
             gas.compensate_next(values);
@@ -664,6 +668,19 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         return Err("incomplete station coverage".into());
     }
     Ok(())
+}
+
+/// A reader briefly holding the lock is not worth losing sensor warm-up.
+/// The archive keeps unsaved samples in memory and bounds its own retries.
+fn soft_busy<T>(outcome: Result<T>, what: &str) -> Result<Option<T>> {
+    match outcome {
+        Ok(v) => Ok(Some(v)),
+        Err(e) if crate::history::archive::is_busy(&*e) => {
+            eprintln!("{what} postponed: {e}");
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 fn finish_station(mut archive: Archive, session: Option<&Session>, supervised: bool) -> Result<()> {
@@ -1444,6 +1461,19 @@ mod tests {
                 old as i64
             );
         });
+    }
+
+    #[test]
+    fn only_busy_history_is_postponed() {
+        let failure = |code| -> Result<()> {
+            Err(rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None).into())
+        };
+        for code in [rusqlite::ffi::SQLITE_BUSY, rusqlite::ffi::SQLITE_LOCKED] {
+            assert!(soft_busy(failure(code), "test").unwrap().is_none());
+        }
+        assert!(soft_busy(failure(rusqlite::ffi::SQLITE_FULL), "test").is_err());
+        assert!(soft_busy(Err::<(), _>("history stayed busy".into()), "test").is_err());
+        assert_eq!(soft_busy(Ok(true), "test").unwrap(), Some(true));
     }
 
     #[test]

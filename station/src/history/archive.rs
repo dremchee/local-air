@@ -1,5 +1,8 @@
 //! Wall-clock device history. Deliberately separate from simulations (LAIR) and traces (LOBS).
-use super::{database::open_file, series_by_date, valid, Window};
+use super::{
+    database::{open_file, resolve_parent},
+    series_by_date, valid, Window,
+};
 use crate::sensors::trh::Heat;
 use air_offsets::{Offsets, CO2, HUMIDITY, PM25, TEMPERATURE, TVOC};
 use rusqlite::{params, Connection, OpenFlags};
@@ -19,7 +22,10 @@ pub(crate) fn quarter_candidate(at: u64) -> bool {
 
 const DAY: u64 = 96 * STEP;
 const RETENTION: u64 = 31 * DAY;
-const OFFSET: u64 = 3 * 3_600_000; // Europe/Moscow on this CGS1
+/// Calendar days for requests without a zone: Europe/Moscow on this CGS1.
+/// The SQL view `daily` uses the same '+3 hours'. Stored slots are always UTC.
+pub const DEFAULT_DAY_OFFSET_S: u32 = 3 * 3600;
+const OFFSET: u64 = DEFAULT_DAY_OFFSET_S as u64 * 1000;
 pub const CHANNELS: [&str; 4] = ["co2", "temperature", "humidity", "tvoc"];
 pub type Values = [Option<f32>; 4];
 
@@ -37,7 +43,25 @@ pub fn valid_day_starts(starts: &[u64; 31], now_ms: Option<u64>) -> bool {
 pub struct Archive {
     pub(crate) db: Connection,
     pending: Option<Sample>,
+    // A quarter that hit SQLITE_BUSY, its slot and the attempts made so far.
+    deferred: Option<(u64, Sample, u32)>,
+    // The last sample before a clock fault. It may only become a checkpoint.
+    stranded: Option<Sample>,
     high: u64,
+}
+
+/// The writer waits this long for readers. It stays well inside the 10 s heartbeat.
+const WRITE_BUSY: Duration = Duration::from_millis(2500);
+/// Later cycles retry a busy quarter. With 2 s cycles this spans about 15 s.
+const BUSY_RETRIES: u32 = 5;
+
+/// A concurrent reader or another writer held the lock beyond the busy timeout.
+pub fn is_busy(e: &(dyn Error + 'static)) -> bool {
+    matches!(
+        e.downcast_ref::<rusqlite::Error>()
+            .and_then(rusqlite::Error::sqlite_error_code),
+        Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -96,7 +120,7 @@ fn has_table(db: &Connection, name: &str) -> rusqlite::Result<bool> {
 impl Archive {
     pub fn open(path: &Path) -> Result<Self> {
         let mut db = open_file(path, ID)?;
-        db.busy_timeout(Duration::from_millis(500))?;
+        db.busy_timeout(WRITE_BUSY)?;
         db.execute_batch(
             "PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; PRAGMA max_page_count=512;",
         )?;
@@ -162,18 +186,15 @@ impl Archive {
         Ok(Self {
             db,
             pending: None,
+            deferred: None,
+            stranded: None,
             high,
         })
     }
 
     pub fn read_only(path: &Path) -> Result<Self> {
-        let dir = path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        let filename = path.file_name().ok_or("expected a history file")?;
         let db = Connection::open_with_flags(
-            dir.canonicalize()?.join(filename),
+            resolve_parent(path)?,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?;
         db.busy_timeout(Duration::from_millis(500))?;
@@ -195,6 +216,8 @@ impl Archive {
         Ok(Self {
             db,
             pending: None,
+            deferred: None,
+            stranded: None,
             high,
         })
     }
@@ -251,8 +274,12 @@ impl Archive {
         let (sensors, indices) = self.quarters(first, now, window, &date, display)?;
         let mut data = json!({"simulated":false,"window":name,"now_ms":now,"start_ms":first,
                 "end_ms":end,"step_ms":step,"sensors":sensors,"indices":indices});
-        if let Some(seconds) = day_offset_s {
-            data["day_offset_s"] = json!(seconds);
+        match (window, day_offset_s) {
+            (_, Some(seconds)) => data["day_offset_s"] = json!(seconds),
+            // The panel treats day_offset_s as an explicit request and rejects
+            // it in a legacy response. Name the implicit calendar separately.
+            (Window::Month, None) => data["default_day_offset_s"] = json!(DEFAULT_DAY_OFFSET_S),
+            (Window::Day, None) => {}
         }
         if display {
             data["offsets_applied"] = json!(true);
@@ -463,29 +490,61 @@ impl Archive {
             // selected from the previous cycle retains that cycle's heat.
             heat: heat.map(|h| (at / 1000, h)).or_else(|| self.pending?.heat),
         };
-        let mut written = false;
+        let mut written = match self.deferred {
+            Some((slot, quarter, _)) => self.store_or_defer(slot, quarter)?,
+            None => false,
+        };
         if slot == at {
-            self.store(slot, true, sample)?;
-            written = true;
+            written |= self.store_or_defer(slot, sample)?;
         } else if let Some(prev) = self.pending {
             if prev.at < slot && slot - prev.at <= TOLERANCE && at - slot <= TOLERANCE {
-                self.store(slot, true, prev)?;
-                written = true;
+                written |= self.store_or_defer(slot, prev)?;
             }
         }
         self.pending = Some(sample);
         Ok(written)
     }
 
+    /// Keep a busy quarter in memory for a few cycles. Persistent contention
+    /// becomes an ordinary error, which is no longer classified as busy.
+    fn store_or_defer(&mut self, slot: u64, quarter: Sample) -> Result<bool> {
+        match self.store(slot, true, quarter) {
+            Ok(()) => {
+                if self.deferred.is_some_and(|d| d.0 == slot) {
+                    self.deferred = None;
+                }
+                Ok(true)
+            }
+            Err(e) if is_busy(&*e) => {
+                let attempts = 1 + self.deferred.filter(|d| d.0 == slot).map_or(0, |d| d.2);
+                if attempts > BUSY_RETRIES {
+                    return Err(format!("history stayed busy for quarter {slot}: {e}").into());
+                }
+                eprintln!("history busy, quarter {slot} deferred ({attempts}/{BUSY_RETRIES})");
+                self.deferred = Some((slot, quarter, attempts));
+                Ok(false)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     /// End a continuous run of valid samples. A later correction must not
     /// turn the last reading before a clock fault into a new quarter.
     pub(crate) fn interrupt(&mut self) -> Result<()> {
-        self.checkpoint()?;
-        self.pending = None;
-        Ok(())
+        self.stranded = self.pending.take().or(self.stranded);
+        self.checkpoint()
     }
 
+    /// A deferred quarter is flushed first. On error unsaved samples stay in memory.
     pub fn checkpoint(&mut self) -> Result<()> {
+        if let Some((slot, quarter, _)) = self.deferred {
+            self.store(slot, true, quarter)?;
+            self.deferred = None;
+        }
+        if let Some(sample) = self.stranded {
+            self.store(sample.at / STEP * STEP, false, sample)?;
+            self.stranded = None;
+        }
         if let Some(sample) = self.pending {
             self.store(sample.at / STEP * STEP, false, sample)?;
         }
@@ -600,6 +659,86 @@ mod tests {
             );
             assert!(a.accept(T - 1, V).is_err());
             assert_eq!(number(&a, "SELECT count(*) FROM readings"), 2);
+        });
+    }
+
+    /// An open read transaction keeps a SHARED lock in rollback-journal mode.
+    fn hold_reader(path: &Path) -> Connection {
+        let reader = Connection::open(path).unwrap();
+        reader
+            .execute_batch("BEGIN; SELECT count(*) FROM readings;")
+            .unwrap();
+        reader
+    }
+
+    #[test]
+    fn busy_quarter_is_retried_and_flushed_once_the_reader_finishes() {
+        with_path("busy-retry", |path| {
+            let mut a = Archive::open(path).unwrap();
+            a.db.busy_timeout(Duration::ZERO).unwrap();
+            assert!(!a.accept(T - 2000, V).unwrap());
+            let reader = hold_reader(path);
+            let mut next = V;
+            next[0] = Some(930.);
+            assert!(!a.accept(T + 1000, next).unwrap());
+            let err = a.checkpoint().unwrap_err();
+            assert!(is_busy(&*err));
+            assert!(!a.accept(T + 3000, next).unwrap());
+            reader.execute_batch("COMMIT").unwrap();
+            assert!(a.accept(T + 5000, next).unwrap());
+            assert_eq!(
+                number(&a, "SELECT observed_ms FROM quarters"),
+                (T - 2000) as i64
+            );
+            assert_eq!(number(&a, "SELECT CAST(co2 AS INTEGER) FROM quarters"), 860);
+            assert!(a.deferred.is_none());
+        });
+    }
+
+    #[test]
+    fn exact_busy_quarter_survives_until_the_final_checkpoint() {
+        with_path("busy-exact", |path| {
+            let mut a = Archive::open(path).unwrap();
+            a.db.busy_timeout(Duration::ZERO).unwrap();
+            let reader = hold_reader(path);
+            assert!(!a.accept(T, V).unwrap());
+            drop(reader);
+            a.checkpoint().unwrap();
+            assert_eq!(number(&a, "SELECT observed_ms FROM quarters"), T as i64);
+        });
+    }
+
+    #[test]
+    fn persistent_contention_becomes_an_ordinary_error() {
+        with_path("busy-bound", |path| {
+            let mut a = Archive::open(path).unwrap();
+            a.db.busy_timeout(Duration::ZERO).unwrap();
+            let _reader = hold_reader(path);
+            for n in 0..u64::from(BUSY_RETRIES) {
+                assert!(!a.accept(T + n * 2000, V).unwrap());
+            }
+            let err = a.accept(T + 10_000, V).unwrap_err();
+            assert!(!is_busy(&*err), "{err}");
+        });
+    }
+
+    #[test]
+    fn implicit_moscow_calendar_is_named_without_the_explicit_offset_field() {
+        with_path("default-offset", |path| {
+            let mut a = Archive::open(path).unwrap();
+            a.accept(T, V).unwrap();
+            let month = a.history(T, Window::Month).unwrap();
+            assert_eq!(month["default_day_offset_s"], 10800);
+            assert!(month.get("day_offset_s").is_none());
+            let moscow = a
+                .history_with_offset(T, Window::Month, Some(10800))
+                .unwrap();
+            assert_eq!(moscow["day_offset_s"], 10800);
+            assert!(moscow.get("default_day_offset_s").is_none());
+            assert_eq!(month["sensors"], moscow["sensors"]);
+            assert_eq!(month["end_ms"], moscow["end_ms"]);
+            let day = a.history(T, Window::Day).unwrap();
+            assert!(day.get("default_day_offset_s").is_none());
         });
     }
 
@@ -848,6 +987,7 @@ mod tests {
                 assert_eq!(data["day_starts_s"], json!(starts));
                 assert_eq!(data.get("step_ms"), Some(&Value::Null));
                 assert!(data.get("day_offset_s").is_none());
+                assert!(data.get("default_day_offset_s").is_none());
                 assert_eq!(data["sensors"]["pm25"][0], json!({"min":5., "max":5.}));
                 assert_eq!(
                     data["sensors"]["temperature"][29],

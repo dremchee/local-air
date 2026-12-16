@@ -40,14 +40,18 @@ impl Store {
 }
 
 const TIMEOUT: Duration = Duration::from_millis(750);
+/// Clients send the request with the connection. Idle sockets, for example
+/// from a LAN scanner or a browser preconnect, must not starve /v1/state.
+const FIRST_BYTE: Duration = Duration::from_millis(200);
+const WORKERS: usize = 3;
 
 pub trait Backend: Send + Sync + 'static {
     fn get(&self, stream: TcpStream, path: Option<&[u8]>) -> io::Result<()>;
 }
 
 pub fn serve<T: Backend>(listener: TcpListener, store: Arc<T>) -> io::Result<()> {
-    // Two fixed readers allow a delayed request without creating a thread per connection.
-    for n in 0..2 {
+    // Fixed readers allow a delayed request without creating a thread per connection.
+    for n in 0..WORKERS {
         let listener = listener.try_clone()?;
         let store = Arc::clone(&store);
         thread::Builder::new()
@@ -72,7 +76,10 @@ fn request(mut stream: TcpStream, store: &impl Backend) -> io::Result<()> {
     let mut used = 0;
     stream.set_write_timeout(Some(TIMEOUT))?;
     loop {
-        let budget = TIMEOUT.saturating_sub(start.elapsed());
+        let mut budget = TIMEOUT.saturating_sub(start.elapsed());
+        if used == 0 {
+            budget = budget.min(FIRST_BYTE.saturating_sub(start.elapsed()));
+        }
         if budget.is_zero() {
             return Ok(());
         }

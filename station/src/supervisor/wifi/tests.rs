@@ -843,3 +843,20 @@ fn address_loss_alone_invalidates_dns_but_a_fresh_lease_does_not_need_another_re
         }
     });
 }
+
+#[test]
+fn vendor_process_pauses_maintenance_until_a_minute_of_quiet() {
+    let mut quiet = 0;
+    assert!(!vendor_hold(&mut quiet, false));
+    assert!(vendor_hold(&mut quiet, true));
+    for _ in 1..VENDOR_QUIET {
+        assert!(vendor_hold(&mut quiet, false));
+    }
+    // Any reappearance restarts the quiet period.
+    assert!(vendor_hold(&mut quiet, true));
+    for _ in 1..VENDOR_QUIET {
+        assert!(vendor_hold(&mut quiet, false));
+    }
+    assert!(!vendor_hold(&mut quiet, false));
+    assert!(!vendor_hold(&mut quiet, false));
+}

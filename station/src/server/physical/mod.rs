@@ -215,19 +215,21 @@ impl Backend for Physical {
                         br#"{"error":"clock_unavailable"}"#,
                     );
                 }
-                let data = Archive::read_only(Path::new(device_paths::HISTORY))
-                    .and_then(|db| match window {
-                        HistoryWindow::Fixed(window, offset) if display => {
-                            db.display_history_with_offset(s.now_ms, window, offset)
-                        }
-                        HistoryWindow::ByDays(starts) if display => {
-                            db.display_history_by_days(s.now_ms, &starts)
-                        }
-                        HistoryWindow::Fixed(window, offset) => {
-                            db.history_with_offset(s.now_ms, window, offset)
-                        }
-                        HistoryWindow::ByDays(starts) => db.history_by_days(s.now_ms, &starts),
-                    });
+                let data =
+                    Archive::read_only(Path::new(device_paths::HISTORY)).and_then(
+                        |db| match window {
+                            HistoryWindow::Fixed(window, offset) if display => {
+                                db.display_history_with_offset(s.now_ms, window, offset)
+                            }
+                            HistoryWindow::ByDays(starts) if display => {
+                                db.display_history_by_days(s.now_ms, &starts)
+                            }
+                            HistoryWindow::Fixed(window, offset) => {
+                                db.history_with_offset(s.now_ms, window, offset)
+                            }
+                            HistoryWindow::ByDays(starts) => db.history_by_days(s.now_ms, &starts),
+                        },
+                    );
                 match data {
                     Ok(v) => serde_json::to_vec(&v)?,
                     Err(_) => {
@@ -333,15 +335,14 @@ pub fn run(
     let mut _publisher = None;
     let mut _monitor = None;
     if let Some(cli) = cli {
-        let source = feed.clone();
-        _publisher = Some(cli.link.start(move || source.snapshot())?);
+        _publisher = Some(cli.link.start(feed.clone().publisher())?);
     } else if enable_mqtt {
-        let source = feed.clone();
+        let source = feed.clone().publisher();
         match mqtt_settings::Monitor::start(
             mqtt_profile::DIR.into(),
             opts.bind,
             http_port,
-            Arc::new(move || source.snapshot().into()),
+            Arc::new(move || source().into()),
             mqtt.clone(),
             std::env::current_dir().ok().filter(|dir| {
                 appliance

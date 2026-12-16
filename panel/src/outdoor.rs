@@ -16,7 +16,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 const DEADLINE: Duration = Duration::from_secs(20);
-const REFRESH: Duration = Duration::from_secs(30 * 60);
+pub(crate) const REFRESH: Duration = Duration::from_secs(30 * 60);
 const PARTIAL_REFRESH: Duration = Duration::from_secs(5 * 60);
 const RETRY_MIN: Duration = Duration::from_secs(60);
 const RETRY_MAX: Duration = Duration::from_secs(300);
@@ -34,7 +34,7 @@ struct Outdoor {
 
 impl Outdoor {
     fn accept(&mut self, nav: &mut crate::nav::Navigation, now: Instant, result: Outcome) -> bool {
-        if result.is_err() && nav.retain_direct_forecast() {
+        if result.is_err() && nav.retain_forecast() {
             self.feed.schedule_retry(now);
             return true;
         }
@@ -89,9 +89,10 @@ impl Outdoor {
             return false;
         }
         self.next_poll = Some(now + Duration::from_secs(1));
-        // A validated next slot covers the hour boundary. Keep the original
-        // deadline, but let poll discard a request started in the old hour.
-        let retained = changed && nav.retain_direct_forecast();
+        // A validated next slot or a recent current-only observation covers
+        // the hour boundary. Keep the original deadline, but let poll discard
+        // a request started in the old hour.
+        let retained = changed && nav.retain_forecast();
         if retained && self.feed.request.is_none() {
             self.feed.hour = key;
         }

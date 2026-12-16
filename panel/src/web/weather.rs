@@ -127,13 +127,15 @@ pub(super) fn result(nav: &mut Navigation, dir: &Path, body: &[u8]) -> Reply {
     if !check.worker.is_finished() {
         return Ok(json!({"pending":true}));
     }
-    let job = nav.web.weather.take().unwrap();
+    // Keep the verified result while the LCD is busy. The browser can retry
+    // until the ticket expires.
     available(nav)?;
-    if job.revision != revision(nav)
-        || (job.profile.follows_city() && job.city != nav.screen.prefs.location)
+    if check.revision != revision(nav)
+        || (check.profile.follows_city() && check.city != nav.screen.prefs.location)
     {
         return Err(409);
     }
+    let job = nav.web.weather.take().ok_or(409u16)?;
     let data = job.worker.join().ok().and_then(Result::ok).ok_or(422u16)?;
     if !nav.check_weather(&job.profile, &data) {
         return Err(422);
@@ -205,6 +207,11 @@ mod tests {
         assert!(!dir.join("weather.json").exists());
 
         checked(&mut nav, json!({"temperature": -3}));
+        let page = nav.page;
+        nav.page = Page::Location(crate::location::View::Search);
+        assert_eq!(result(&mut nav, &dir, POLL), Err(409));
+        assert!(nav.web.weather.is_some());
+        nav.page = page;
         let reply = result(&mut nav, &dir, POLL).unwrap();
         assert_eq!(reply["weather"]["active"], true);
         assert!(!reply.to_string().contains("secret"));

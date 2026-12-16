@@ -10,6 +10,7 @@ use air_display::{
     wifi_driver::{Link, Observation, WifiDriver},
 };
 mod backlight;
+mod station_poll;
 mod trace;
 use drm::{
     buffer::{Buffer, DrmFourcc},
@@ -673,7 +674,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
     let mut last_input = Duration::ZERO;
     let start = Instant::now();
     let mut next = start + Duration::from_millis(400);
-    let mut last_ok = start;
+    // The input/render thread only schedules requests and applies replies.
+    let mut station_poll =
+        station_poll::StationPoll::new(|| state().map_err(|e| e.to_string()), start)?;
     let mut boot_reason = "deadline";
     let mut display_polls = 0;
     let mut heartbeat = 0;
@@ -746,15 +749,22 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
                 }
             }
             next = now + Duration::from_millis(400);
-            let poll = Instant::now();
-            match state() {
+            station_poll.start();
+        }
+        if let Some(reply) = station_poll.take() {
+            max_state_us = max_state_us.max(reply.elapsed.as_micros());
+            match reply.state {
                 Ok(s) => {
-                    last_ok = now;
-                    station_time = StationTime::from_state(&s, Instant::now());
+                    let received = reply.started + reply.elapsed;
+                    station_time = StationTime::from_state(&s, received);
                     let countdown = station.is_some() && ui.countdown_changed(&s);
-                    dirty |= live.receive(s, poll, countdown);
+                    dirty |= live.receive(s, reply.started, countdown);
                 }
-                Err(_) if now.duration_since(last_ok) < Duration::from_secs(3) => (),
+                // The installed panel keeps its last sample, which expires on
+                // screen, and keeps asking. Its heartbeat cycle stops advancing,
+                // so the supervisor still replaces a panel that never recovers.
+                Err(_) if station.is_some() || !station_poll.outage(Instant::now()) => (),
+                // Boot and USB trials fail closed for their guards.
                 Err(e) => {
                     if let Some(session) = session {
                         if let Some(reason) = session.stop_reason()? {
@@ -762,10 +772,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
                             break;
                         }
                     }
-                    return Err(e);
+                    return Err(e.into());
                 }
             }
-            max_state_us = max_state_us.max(poll.elapsed().as_micros());
         }
         let mut redraw = false;
         let mut new_touch = false;
@@ -1195,6 +1204,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
                 deadline = deadline.min(Instant::now() + Duration::from_millis(16));
             }
             if mqtt_query.is_some()
+                || station_poll.busy()
                 || ui.nav.mqtt_report.busy()
                 || (matches!(ui.nav.page, Page::Wifi(_)) && wifi.busy())
                 || (ui.nav.page == Page::Update
@@ -1202,7 +1212,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
             {
                 deadline = deadline.min(Instant::now() + Duration::from_millis(30));
             }
-            c.wait_input(&raw, start, deadline)?;
+            c.wait_input(&raw, web.wake(), start, deadline)?;
         } else {
             sleep(Duration::from_millis(if ui.nav.touching() { 2 } else { 8 }));
         }
@@ -1210,6 +1220,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
     if let Some(job) = link_job {
         let _ = job.join();
     }
+    drop(station_poll);
     wifi.stop()?;
     if session.is_some() {
         drop(output);

@@ -188,44 +188,60 @@ fi
 "#
     );
     let existing = checked(format!("if test -d {ROOT}; then echo yes; fi"))? == "yes";
-    let needed = RESERVE
-        + if existing {
-            0
-        } else {
-            size(files)?.div_ceil(1024)
-        };
+    // The same release is re-armed in place. A different one replaces the
+    // installed files only while OEM startup is active and no session runs;
+    // history and settings stay where they are.
+    let same = existing
+        && checked(format!(
+            "cd {ROOT}\n{pins}test ! -e keep\ntest ! -L keep\n{history_guard}"
+        ))
+        .is_ok();
+    let needed = RESERVE + if same { 0 } else { size(files)?.div_ceil(1024) };
     let check = ready(expected, needed);
     checked(&check)
         .context("check power (USB, at least 50%), free space, S8, PM2.5 off and OEM startup")?;
-    if existing {
+    let data =
+        format!("{history_guard}test ! -L {MQTT}\nif test -e {MQTT}; then test -f {MQTT}; fi\n");
+    if existing && !same {
         checked(format!(
-            "cd {ROOT}\n{pins}test ! -e keep\ntest ! -L keep\n{history_guard}"
+            "test -d {ROOT}\ntest ! -e {ROOT}/keep\ntest ! -L {ROOT}/keep\n{data}"
         ))
-        .context("installed files differ from this installer, refusing to overwrite them")?;
-    } else {
-        if !install {
-            checked(ram_check(needed - RESERVE)).context("check free space in /tmp and RAM")?;
-        }
-        checked(format!("test ! -e {ROOT}\ntest ! -L {HISTORY}\ntest ! -e {HISTORY}\ntest ! -e {MQTT}\ntest ! -L {MQTT}"))
-            .context("unexpected existing data, refusing a fresh install")?;
+        .context(
+            "automatic startup is enabled or data is unexpected: run qingping rollback first",
+        )?;
+    } else if !existing {
+        checked(format!("test ! -e {ROOT}\n{data}"))
+            .context("unexpected existing data, refusing to install")?;
+    }
+    if !same && !install {
+        checked(ram_check(needed - RESERVE)).context("check free space in /tmp and RAM")?;
     }
     if !install {
         return Ok(());
     }
-    if !existing {
+    if !same {
+        let aside = format!("{BASE}/.usb-previous");
+        let names = FILES.join(" ");
+        // Delete a base by its known names. Anything else stays for inspection.
+        let drop_aside = format!(
+            "if test -d {aside} && test ! -L {aside}; then (cd {aside} && rm -f {names} keep restore.* next.* promotion.* && if test -d panels; then rmdir panels/* panels 2>/dev/null || :; fi) && rmdir {aside} || echo kept={aside}; fi"
+        );
+        // A previous update interrupted by power loss may have left it.
+        checked(format!(
+            "test ! -L {aside}\n{drop_aside}\ntest ! -e {aside}"
+        ))?;
         receive(files, |tmp| {
             checked(format!("cd {tmp}\n{pins}"))?;
-            // Publish only a fully verified copy, on the same filesystem.
+            // Publish only a fully verified copy, on the same filesystem. A power
+            // loss between the two renames leaves OEM startup and no base, which
+            // the next install completes as a fresh one.
             checked(format!(
                 r#"{check}
-test ! -e {ROOT}
-test ! -e {HISTORY}
-test ! -L {HISTORY}
-test ! -e {MQTT}
-test ! -L {MQTT}
+{data}
+test ! -e {aside}
 if test ! -d {BASE}; then mkdir -m 700 {BASE}; fi
 incoming=$(mktemp -d {BASE}/.usb.XXXXXX)
-trap 'if test -d "$incoming"; then (cd "$incoming" && rm -f {names}); rmdir "$incoming"; fi' 0
+trap 'if test -d "$incoming"; then (cd "$incoming" && rm -f {names}); rmdir "$incoming"; fi; if test ! -e {ROOT} && test -d {aside}; then mv {aside} {ROOT}; fi' 0
 trap 'exit 1' 1 2 15
 cd {tmp}
 cp {names} "$incoming/"
@@ -234,16 +250,19 @@ cd "$incoming"
 chmod 700 original launcher local-air air-display
 chmod 600 manifest appliance-guard.sh
 sync
+if test -e {ROOT}; then test ! -e {ROOT}/keep; mv {ROOT} {aside}; fi
 test ! -e {ROOT}
 test ! -L {ROOT}
 mv "$incoming" {ROOT}
 trap - 0
 sync
-"#,
-                names = FILES.join(" ")
+"#
             ))?;
             Ok(())
         })?;
+        if checked(&drop_aside)?.contains("kept=") {
+            eprintln!("{aside} has unexpected files and was kept for inspection.");
+        }
     }
     checked(format!(
         r#"{}
@@ -316,12 +335,21 @@ fn boot_guard(expected: &str) -> Result<String> {
     let promotion = promote::destination();
     let legacy = releases::PREVIOUS.panel();
     if expected == ORIGINAL {
-        let pairs = [releases::CURRENT.pair(), releases::PREVIOUS.pair()];
+        // A pair switch, or a panel switch with no session to check it
+        // against (for example after the switch failed at boot), is identified
+        // by its link alone.
+        let mut stages = vec![releases::CURRENT.pair(), releases::PREVIOUS.pair()];
+        if checked(format!(
+            "if test -f {CONTROL}/session && test ! -e {CONTROL}/returned; then echo RUN; fi"
+        ))? != "RUN"
+        {
+            stages.extend([promotion.clone(), legacy.clone()]);
+        }
         let armed = checked(format!(
             "for s in {}; do if test {START} -ef \"$s/switch\"; then echo \"$s\"; fi; done",
-            pairs.join(" ")
+            stages.join(" ")
         ))?;
-        if let Some(stage) = pairs.iter().find(|s| **s == armed) {
+        if let Some(stage) = stages.iter().find(|s| **s == armed) {
             // The switch never runs once OEM startup replaces the link.
             return Ok(format!(
                 "test ! -L {START}\ntest ! -L {stage}\ntest ! -L {stage}/switch\ntest {START} -ef {stage}/switch\n"

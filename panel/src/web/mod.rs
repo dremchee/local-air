@@ -7,18 +7,20 @@ mod panel;
 mod service;
 pub use service::Service;
 mod settings;
+mod tls;
 mod weather;
-use crate::{nav::Navigation, Result};
+use crate::{input::idle::Wake, nav::Navigation, Result};
 use ring::{
     digest,
     rand::{SecureRandom, SystemRandom},
 };
-use rustls::{pki_types::PrivatePkcs8KeyDer, ServerConfig};
+use rustls::ServerConfig;
 use serde_json::Value;
 use settings::Request;
 use std::{
     io,
     net::{Ipv4Addr, SocketAddrV4, TcpListener},
+    os::fd::{AsFd, BorrowedFd},
     path::Path,
     sync::{
         atomic::{AtomicBool, AtomicU8, Ordering},
@@ -59,6 +61,7 @@ pub struct Server {
     initial_login: Arc<AtomicBool>,
     approvals: mpsc::Receiver<Approval>,
     incoming: mpsc::Receiver<Request>,
+    wake: Arc<Wake>,
     active: Arc<AtomicBool>,
     worker: thread::JoinHandle<()>,
 }
@@ -95,8 +98,8 @@ impl Server {
         let listener = TcpListener::bind(bind)?;
         listener.set_nonblocking(true)?;
         let host = listener.local_addr()?.to_string();
-        let key = rcgen::generate_simple_self_signed(vec![ip.to_string()])?;
-        let der = key.cert.der().clone();
+        let identity = tls::identity(dir, ip)?;
+        let der = identity.cert;
         let fingerprint = hex(digest::digest(&digest::SHA256, &der).as_ref());
         #[cfg(test)]
         let cert = der.clone();
@@ -106,12 +109,11 @@ impl Server {
             ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
                 .with_safe_default_protocol_versions()?
                 .with_no_client_auth()
-                .with_single_cert(
-                    vec![der],
-                    PrivatePkcs8KeyDer::from(key.signing_key.serialize_der()).into(),
-                )?;
+                .with_single_cert(vec![der], identity.key.into())?;
         let (approve, approvals) = mpsc::sync_channel(1);
-        let (send, incoming) = mpsc::sync_channel(4);
+        let (send, queued) = mpsc::sync_channel(4);
+        let wake = Arc::new(Wake::new()?);
+        let incoming = forward(queued, wake.clone())?;
         let active = Arc::new(AtomicBool::new(true));
         let auth = auth::Auth::load(dir)?;
         let initial = auth.initial();
@@ -128,6 +130,8 @@ impl Server {
             streams: Default::default(),
             initial_login: initial_login.clone(),
             approve,
+            approving: AtomicBool::new(false),
+            verifying: Mutex::new(()),
             dir: dir.to_owned(),
         });
         let worker=thread::Builder::new().name("web-settings".into()).spawn(move || {
@@ -168,6 +172,7 @@ impl Server {
             locale,
             initial_login,
             incoming,
+            wake,
             approvals,
             active,
             worker,
@@ -184,6 +189,8 @@ impl Server {
         dir: &Path,
         mut save: impl FnMut(&mut Navigation) -> bool,
     ) -> bool {
+        // Clear before reading the queue, so a later request leaves a wake-up.
+        self.wake.clear();
         if self.finished() || !nav.screen.prefs.web_enabled {
             return false;
         }
@@ -212,24 +219,199 @@ impl Server {
         if let Ok(p) = self.approvals.try_recv() {
             redraw |= nav.open_web_approval(p);
         }
-        if let Ok(request) = self.incoming.try_recv() {
+        // Bounded, so a flood of requests cannot starve rendering and input.
+        for handled in 1..=MAX_REQUESTS {
+            let Ok(request) = self.incoming.try_recv() else {
+                break;
+            };
             redraw |= request.apply(nav, dir, &mut save);
             self.locale
                 .store(nav.screen.prefs.locale as u8, Ordering::Relaxed);
+            if handled == MAX_REQUESTS {
+                self.wake.notify();
+            }
         }
         redraw
     }
+
+    pub fn wake(&self) -> BorrowedFd<'_> {
+        self.wake.as_fd()
+    }
 }
 
+const MAX_REQUESTS: usize = 8;
+
+// The station loop sleeps on touch and buttons. Forward each request and wake
+// it, so a second tab or a stream does not wait 400 ms for every turn.
+fn forward<T: Send + 'static>(
+    queued: mpsc::Receiver<T>,
+    wake: Arc<Wake>,
+) -> io::Result<mpsc::Receiver<T>> {
+    let (send, incoming) = mpsc::sync_channel(4);
+    thread::Builder::new()
+        .name("web-wake".into())
+        .spawn(move || {
+            for item in queued {
+                if send.send(item).is_err() {
+                    break;
+                }
+                wake.notify();
+            }
+        })?;
+    Ok(incoming)
+}
+
+// Ask the kernel which source address it would use toward the wlan0 gateway
+// or subnet. A UDP connect sends nothing and, unlike busybox, forks nothing.
 pub fn wlan_address() -> io::Result<Ipv4Addr> {
-    let output = std::process::Command::new("/bin/busybox")
-        .args(["ifconfig", "wlan0"])
-        .output()?;
-    String::from_utf8_lossy(&output.stdout)
-        .split_whitespace()
-        .find_map(|s| s.strip_prefix("addr:")?.parse::<Ipv4Addr>().ok())
-        .filter(Ipv4Addr::is_private)
-        .ok_or_else(|| io::Error::other("Wi-Fi offline"))
+    let offline = || io::Error::other("Wi-Fi offline");
+    let table = std::fs::read_to_string("/proc/net/route")?;
+    let peer = wlan_peer(&table).ok_or_else(offline)?;
+    let socket = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+    socket.connect((peer, 9))?;
+    match socket.local_addr()?.ip() {
+        std::net::IpAddr::V4(ip) if ip.is_private() => Ok(ip),
+        _ => Err(offline()),
+    }
+}
+
+// /proc/net/route prints each network-order address as a native integer.
+fn wlan_peer(table: &str) -> Option<Ipv4Addr> {
+    let address = |hex: &str| {
+        u32::from_str_radix(hex, 16)
+            .ok()
+            .map(|n| Ipv4Addr::from(n.to_ne_bytes()))
+    };
+    let mut subnet = None;
+    for line in table.lines().skip(1) {
+        let f: Vec<_> = line.split_whitespace().collect();
+        let [iface, dest, gateway, flags, _, _, _, mask, ..] = f[..] else {
+            continue;
+        };
+        let up = u16::from_str_radix(flags, 16).is_ok_and(|f| f & 1 != 0);
+        if iface != "wlan0" || !up {
+            continue;
+        }
+        let (dest, gateway, mask) = (address(dest)?, address(gateway)?, address(mask)?);
+        if !gateway.is_unspecified() {
+            return Some(gateway);
+        }
+        if subnet.is_none() && !mask.is_unspecified() {
+            // Any on-link address selects the interface's own source address.
+            let host = if mask.is_broadcast() { 0 } else { 1 };
+            subnet = Some(Ipv4Addr::from(u32::from(dest) & u32::from(mask) | host));
+        }
+    }
+    subnet
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+    use crate::input::idle::wait_with;
+    use std::os::unix::net::UnixStream;
+
+    fn woken(wake: BorrowedFd<'_>) -> bool {
+        let (touch, _a) = UnixStream::pair().unwrap();
+        let (power, _b) = UnixStream::pair().unwrap();
+        let start = Instant::now();
+        wait_with(&touch, &power, Some(wake), Duration::from_millis(300)).unwrap();
+        start.elapsed() < Duration::from_millis(200)
+    }
+
+    #[test]
+    fn a_queued_request_wakes_the_loop_and_a_burst_is_drained_in_bounded_turns() {
+        let dir = std::env::temp_dir().join(format!(
+            "web-queue-{}",
+            super::hex(&random::<10>().unwrap())
+        ));
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        }
+        let mut nav = Navigation::co2();
+        nav.screen.prefs.web_enabled = true;
+        let bind = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0);
+        let mut server = Server::start(&mut nav, bind, &dir, || Value::Null).unwrap();
+        let (send, queued) = mpsc::sync_channel(16);
+        server.incoming = forward(queued, server.wake.clone()).unwrap();
+        assert!(!woken(server.wake()));
+        let (reply, replies) = mpsc::channel();
+        let request = || Request {
+            route: "/api/info".into(),
+            body: Vec::new(),
+            deadline: Instant::now() + Duration::from_secs(5),
+            reply: reply.clone(),
+        };
+        send.send(request()).unwrap();
+        assert!(woken(server.wake()));
+        server.poll(&mut nav, &dir, |_| true);
+        assert!(replies.try_recv().unwrap().is_ok());
+        assert!(!woken(server.wake()));
+        for _ in 0..MAX_REQUESTS + 2 {
+            send.send(request()).unwrap();
+        }
+        let end = Instant::now() + Duration::from_secs(5);
+        let mut turns = 0;
+        let mut answered = 0;
+        while answered < MAX_REQUESTS + 2 {
+            assert!(Instant::now() < end);
+            if woken(server.wake()) {
+                server.poll(&mut nav, &dir, |_| true);
+                turns += 1;
+                let n = replies.try_iter().count();
+                assert!(n <= MAX_REQUESTS);
+                answered += n;
+            }
+        }
+        assert!(turns >= 2);
+        drop(server);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn hex(ip: [u8; 4]) -> String {
+        format!("{:08X}", u32::from_ne_bytes(ip))
+    }
+
+    // Interface, destination, gateway, flags and mask.
+    type Row<'a> = (&'a str, [u8; 4], [u8; 4], &'a str, [u8; 4]);
+
+    fn table(rows: &[Row<'_>]) -> String {
+        let mut out =
+            "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"
+                .to_owned();
+        for (iface, dest, gw, flags, mask) in rows {
+            out += &format!(
+                "{iface}\t{}\t{}\t{flags}\t0\t0\t0\t{}\t0\t0\t0\n",
+                hex(*dest),
+                hex(*gw),
+                hex(*mask)
+            );
+        }
+        out
+    }
+
+    #[test]
+    fn the_wlan_gateway_or_subnet_selects_the_source_address() {
+        let lan = [192, 168, 1, 0];
+        let gw = [192, 168, 1, 1];
+        let mask = [255, 255, 255, 0];
+        let any = [0; 4];
+        let routes = table(&[
+            ("usb0", any, [10, 0, 0, 1], "0003", any),
+            ("wlan0", lan, any, "0001", mask),
+            ("wlan0", any, gw, "0003", any),
+        ]);
+        assert_eq!(wlan_peer(&routes), Some(Ipv4Addr::from(gw)));
+        let routes = table(&[("wlan0", lan, any, "0001", mask)]);
+        assert_eq!(wlan_peer(&routes), Some(Ipv4Addr::new(192, 168, 1, 1)));
+        let routes = table(&[
+            ("wlan0", lan, any, "0000", mask),
+            ("usb0", lan, any, "0001", mask),
+        ]);
+        assert_eq!(wlan_peer(&routes), None);
+        assert_eq!(wlan_peer(""), None);
+    }
 }
 
 #[cfg(test)]

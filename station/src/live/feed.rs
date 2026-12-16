@@ -11,7 +11,10 @@ use crate::{
     simulation::{Reading, Sensors, Status},
 };
 use serde::Serialize;
-use std::{sync::Mutex, time::Instant};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 #[derive(Clone, Copy, Serialize)]
 pub struct Compensation {
@@ -67,6 +70,8 @@ struct State {
     time_sync: Option<SyncReport>,
     compensation: Option<Compensation>,
     staged: Option<Staged>,
+    // Advances with every published cycle.
+    generation: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -112,6 +117,7 @@ impl Default for Feed {
             time_sync: None,
             compensation: None,
             staged: None,
+            generation: 0,
         }))
     }
 }
@@ -145,6 +151,7 @@ impl Feed {
     ) {
         let mut state = self.0.lock().unwrap();
         state.updated = Instant::now();
+        state.generation += 1;
         let at = stamp.ms;
         state.at = at;
         state.clock_trusted = stamp.trusted;
@@ -197,6 +204,33 @@ impl Feed {
 
     pub fn snapshot(&self) -> Snapshot {
         self.snapshot_with(particles::settings)
+    }
+
+    /// MQTT checks for work every 100 ms, but a new sample arrives every 2 s.
+    /// Re-read the PM profile only for a new cycle or once per poll period,
+    /// which also lets a stalled channel age out as in /v1/state.
+    pub fn publisher(self: Arc<Self>) -> impl Fn() -> Snapshot + Send + Sync {
+        self.publisher_with(particles::settings, Duration::from_secs(2))
+    }
+
+    fn publisher_with(
+        self: Arc<Self>,
+        current: impl Fn() -> Option<u64> + Send + Sync,
+        refresh: Duration,
+    ) -> impl Fn() -> Snapshot + Send + Sync {
+        let cache = Mutex::new(None::<(u64, Instant, Snapshot)>);
+        move || {
+            let generation = self.0.lock().unwrap().generation;
+            let mut cache = cache.lock().unwrap();
+            match *cache {
+                Some((g, at, snapshot)) if g == generation && at.elapsed() < refresh => snapshot,
+                _ => {
+                    let snapshot = self.snapshot_with(&current);
+                    *cache = Some((generation, Instant::now(), snapshot));
+                    snapshot
+                }
+            }
+        }
     }
 
     fn snapshot_with(&self, current: impl FnOnce() -> Option<u64>) -> Snapshot {
@@ -416,6 +450,34 @@ mod tests {
         }
         publish_pm(&feed, 2, 100, Instant::now());
         assert_eq!(feed.snapshot_with(|| Some(2)).sensors.pm25.value, Some(8.5));
+    }
+
+    #[test]
+    fn publisher_reads_the_profile_once_per_cycle_or_refresh() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let feed = Arc::new(Feed::default());
+        let reads = Arc::new(AtomicU32::new(0));
+        let counter = Arc::clone(&reads);
+        let latest = Arc::clone(&feed).publisher_with(
+            move || {
+                counter.fetch_add(1, Ordering::Relaxed);
+                Some(1)
+            },
+            Duration::from_millis(50),
+        );
+        publish_pm(&feed, 1, 200, Instant::now());
+        for _ in 0..10 {
+            assert_eq!(latest().sensors.pm25.value, Some(8.5));
+        }
+        assert_eq!(reads.load(Ordering::Relaxed), 1);
+        publish_pm(&feed, 1, 100, Instant::now());
+        let age = latest().sensors.pm25.age_ms.unwrap();
+        assert!((100..1000).contains(&age), "{age}");
+        latest();
+        assert_eq!(reads.load(Ordering::Relaxed), 2);
+        std::thread::sleep(Duration::from_millis(60));
+        latest();
+        assert_eq!(reads.load(Ordering::Relaxed), 3);
     }
 
     fn publish_pm(feed: &Feed, run: u64, age: u64, observed: Instant) {

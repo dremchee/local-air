@@ -214,6 +214,24 @@ fn service_polls_independently_of_slow_clients_and_returns_whole_snapshots() {
 }
 
 #[test]
+fn idle_connections_cannot_starve_the_state_route() {
+    let server = Server::start();
+    server.request(STATE, 200);
+    let idle: Vec<_> = (0..4)
+        .map(|_| TcpStream::connect(server.1).unwrap())
+        .collect();
+    thread::sleep(Duration::from_millis(20));
+    let start = std::time::Instant::now();
+    assert_eq!(server.request(STATE, 200)["version"], 1);
+    assert!(
+        start.elapsed() < Duration::from_millis(700),
+        "{:?}",
+        start.elapsed()
+    );
+    drop(idle);
+}
+
+#[test]
 fn read_only_routes_reject_invalid_requests_and_stay_available() {
     let s = Server::start();
     s.request("POST /v1/state HTTP/1.1\r\n\r\n", 405);

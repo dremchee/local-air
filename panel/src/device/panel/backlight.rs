@@ -101,13 +101,15 @@ impl Controls {
     pub fn wait_input(
         &self,
         touch: &RawDevice,
+        wake: Option<std::os::fd::BorrowedFd<'_>>,
         start: Instant,
         deadline: Instant,
     ) -> io::Result<()> {
         let until = deadline.min(start + self.next_update);
-        air_display::input::idle::wait(
+        air_display::input::idle::wait_with(
             touch,
             &self.key,
+            wake,
             until.saturating_duration_since(Instant::now()),
         )
     }

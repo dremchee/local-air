@@ -1,5 +1,5 @@
 use super::{
-    auth::Auth,
+    auth::{self, Auth},
     i18n,
     settings::{Reply, Request},
     Approval,
@@ -43,6 +43,11 @@ pub(super) struct Site {
     pub streams: [Mutex<()>; 2],
     pub send: mpsc::SyncSender<Request>,
     pub approve: mpsc::SyncSender<Approval>,
+    // Set while one login waits for the operator on the LCD.
+    pub approving: AtomicBool,
+    // PBKDF2 takes about half a second on the RK3128. Run one at a time so
+    // parallel guesses can't starve the UI, without blocking the auth lock.
+    pub verifying: Mutex<()>,
     pub dir: PathBuf,
     pub health: fn() -> Value,
 }
@@ -145,7 +150,24 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
         });
     }
 }
+struct Waiting<'a>(&'a AtomicBool);
+impl<'a> Waiting<'a> {
+    fn claim(flag: &'a AtomicBool) -> Option<Self> {
+        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| Self(flag))
+    }
+}
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
 impl Site {
+    fn lock_verify(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.verifying.lock().unwrap_or_else(|e| e.into_inner())
+    }
     fn locale(&self) -> Locale {
         Locale::ALL[self.locale.load(Ordering::Relaxed) as usize]
     }
@@ -259,7 +281,7 @@ impl Site {
                 || !self
                     .auth
                     .lock()
-                    .is_ok_and(|a| a.session(&req.token).is_some())
+                    .is_ok_and(|mut a| a.session(&req.token).is_some())
             {
                 break;
             }
@@ -295,10 +317,21 @@ impl Site {
         let mut auth = self.auth.lock().map_err(|_| 503u16)?;
         if req.post && req.route == "/api/login" {
             let form: Login = serde_json::from_slice(&req.body).map_err(|_| 400u16)?;
-            auth.check(&form.username, &form.password)?;
+            let record = auth.admit(&peer, Instant::now())?;
+            drop(auth);
+            let ok = {
+                let _cpu = self.lock_verify();
+                Auth::verify(&record, &form.username, &form.password)
+            };
+            let mut auth = self.auth.lock().map_err(|_| 503u16)?;
+            auth.settle(&peer, &record, ok, Instant::now())
+                .map_err(|e| if e == 409 { 401 } else { e })?;
             if auth.initial() {
                 // Don't block existing sessions while the operator checks the LCD.
                 drop(auth);
+                // One request at a time may wait for the LCD. Others fail at
+                // once instead of holding one of the four TLS workers.
+                let _waiting = Waiting::claim(&self.approving).ok_or(429u16)?;
                 let (reply, rx) = mpsc::channel();
                 let until = Instant::now() + Duration::from_secs(45);
                 self.approve
@@ -338,11 +371,25 @@ impl Site {
                 {
                     return Err(422);
                 }
-                auth.check("root", &form.current)
+                let record = auth.admit(&peer, Instant::now())?;
+                drop(auth);
+                // PBKDF2 and fsync run outside the shared lock. Changes are
+                // serialised by the verification lock, logins can't race them.
+                let _cpu = self.lock_verify();
+                let ok = Auth::verify(&record, "root", &form.current);
+                let staged = ok.then(|| Auth::stage(&self.dir, &form.password));
+                let mut auth = self.auth.lock().map_err(|_| 503u16)?;
+                auth.settle(&peer, &record, ok, Instant::now())
                     .map_err(|e| if e == 401 { 403 } else { e })?;
-                let changed = auth.change(&self.dir, &form.password);
+                auth.session(&req.token).ok_or(401u16)?;
+                let changed = match staged {
+                    Some(Ok(staged)) => auth.commit(&self.dir, &record, staged),
+                    _ => Err(500),
+                };
                 self.initial_login.store(auth.initial(), Ordering::Release);
-                changed.map_err(|_| 500u16)?;
+                drop(auth);
+                changed?;
+                auth::sync(&self.dir).map_err(|_| 500u16)?;
                 Ok(json!({}))
             }
             (false, "/api/status") => {
@@ -425,4 +472,19 @@ fn respond(
     let label = if status == 200 { "OK" } else { "Error" };
     write!(out,"HTTP/1.1 {status} {label}\r\nConnection: close\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Length: {}\r\n{cookie}Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'\r\n\r\n{text}",text.len())?;
     out.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_one_login_waits_for_the_lcd() {
+        let flag = AtomicBool::new(false);
+        let first = Waiting::claim(&flag).unwrap();
+        assert!(Waiting::claim(&flag).is_none());
+        drop(first);
+        assert!(Waiting::claim(&flag).is_some());
+        assert!(!flag.load(Ordering::Acquire));
+    }
 }

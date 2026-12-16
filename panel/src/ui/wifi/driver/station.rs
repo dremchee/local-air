@@ -333,6 +333,22 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// Temporary siblings of `path` written by `crate::app::profile::temporary`.
+    fn staged(path: &Path) -> Vec<PathBuf> {
+        let prefix = format!("{}.tmp-", path.file_stem().unwrap().to_str().unwrap());
+        fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| {
+                p.file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .starts_with(&prefix)
+            })
+            .collect()
+    }
+
     fn profile() -> Profile {
         Profile::new("test".into(), String::new(), Security::Open, false)
             .ok()
@@ -765,9 +781,9 @@ mod tests {
                         |c| {
                             if reason == "cancel_at_commit" {
                                 return save_if_active(&path, &[], || {
-                                    let temp = path
-                                        .with_extension(format!("tmp-{}-0", std::process::id()));
-                                    assert_eq!(fs::read(&temp).unwrap(), b"[]");
+                                    let temp = staged(&path);
+                                    assert_eq!(temp.len(), 1);
+                                    assert_eq!(fs::read(&temp[0]).unwrap(), b"[]");
                                     assert_eq!(fs::read(&path).unwrap(), original);
                                     c.cancelled.store(true, Ordering::Release);
                                     c.running()
@@ -781,9 +797,7 @@ mod tests {
                 });
                 assert!(trace.ends_with(&["REMOVE_NETWORK 3".into(), "REASSOCIATE".into()]));
                 assert!(!trace.iter().any(|c| c == "REMOVE_NETWORK 2"));
-                assert!(!path
-                    .with_extension(format!("tmp-{}-0", std::process::id()))
-                    .exists());
+                assert!(staged(&path).is_empty());
                 assert_eq!(fs::read(path).unwrap(), original);
                 assert!(active.is_file());
                 assert_eq!(
@@ -911,13 +925,15 @@ mod tests {
     fn forget_keeps_foreign_namesake_and_never_joins_another_on_panel_reload() {
         fixture("forget", |s| {
             let path = s.dir.join("wifi.json");
+            // A leftover with the old fixed name neither blocks nor survives a save.
             let temp = path.with_extension(format!("tmp-{}-0", std::process::id()));
             fs::write(&temp, "orphan").unwrap();
             let kept = Profile::new("lab".into(), String::new(), Security::Open, false)
                 .ok()
                 .unwrap();
             assert!(save(&path, &[kept, profile()]).is_ok());
-            assert_eq!(fs::read_to_string(temp).unwrap(), "orphan");
+            assert!(!temp.exists());
+            assert!(staged(&path).is_empty());
             let trace = radio(s, Some("test"), |ctrl| {
                 let entries = profiles(&path, s.uid).ok().unwrap();
                 assert!(s.forget(ctrl, &path, &entries[..1], "test").is_ok());

@@ -71,7 +71,13 @@ pub(super) struct Clock {
     pub origin: Instant,
     reference: Reference,
     trusted: bool,
+    // First and latest reading of an unconfirmed but steady new time line.
+    step: Option<(Anchor, Anchor)>,
 }
+
+/// A lasting step, such as ntpd correcting RTC drift, must agree with the
+/// monotonic clock for this long before it can date history again.
+const RESYNC_MS: u64 = 300_000;
 
 impl Clock {
     pub fn new(ms: u64) -> Self {
@@ -79,6 +85,7 @@ impl Clock {
             origin: Instant::now(),
             reference: Reference::Known(Anchor { ms, tick: 0 }),
             trusted: true,
+            step: None,
         }
     }
 
@@ -98,6 +105,7 @@ impl Clock {
                     unstable: false,
                 },
                 trusted: false,
+                step: None,
             }),
         }
     }
@@ -147,13 +155,48 @@ impl Clock {
             Reference::Known(anchor) => {
                 // Same six-second tolerance as archive boundary selection.
                 let expected = anchor.expected(tick);
-                (
-                    expected,
-                    reading.filter(|&ms| ms > anchor.ms && ms.abs_diff(expected) <= 6000),
-                )
+                let anchor = *anchor;
+                let near = reading.filter(|&ms| ms > anchor.ms && ms.abs_diff(expected) <= 6000);
+                let accepted = match near {
+                    Some(ms) => {
+                        self.step = None;
+                        Some(ms)
+                    }
+                    None => self.settled(archive, anchor, tick, reading),
+                };
+                (expected, accepted)
             }
         };
         self.finish(tick, expected, accepted)
+    }
+
+    /// Any gap, invalid date or disagreement restarts the run, so a transient
+    /// jump is never dated. The new line must also pass the startup check.
+    fn settled(
+        &mut self,
+        archive: &Archive,
+        anchor: Anchor,
+        tick: u64,
+        reading: Option<u64>,
+    ) -> Option<u64> {
+        let Some(ms) = reading.filter(|&ms| ms > anchor.ms && archive.boot_clock_valid(ms)) else {
+            self.step = None;
+            return None;
+        };
+        let first = match self.step {
+            Some((first, last)) if last.advances(tick, ms) => first,
+            _ => Anchor { ms, tick },
+        };
+        self.step = Some((first, Anchor { ms, tick }));
+        if tick - first.tick < RESYNC_MS {
+            return None;
+        }
+        self.step = None;
+        eprintln!(
+            "station clock step accepted offset_ms={}",
+            ms as i128 - anchor.expected(tick) as i128
+        );
+        Some(ms)
     }
 
     fn finish(&mut self, tick: u64, expected: u64, accepted: Option<u64>) -> Stamp {
@@ -219,6 +262,56 @@ mod tests {
                 clock.sample(&db, 124000, Some(T + 124000)).persisted(),
                 Some(T + 124000)
             );
+        });
+    }
+    #[test]
+    fn lasting_step_is_dated_only_after_five_steady_minutes() {
+        crate::supervisor::shutdown::fixture("clock-step", |_, dir| {
+            const T: u64 = 1_797_336_000_000;
+            let mut db = Archive::open(&dir.join("history.sqlite3")).unwrap();
+            db.accept(T, [Some(630.), None, None, None]).unwrap();
+            let mut clock = Clock::new(T);
+            let at = |clock: &mut Clock, tick, wall| clock.sample(&db, tick, wall).persisted();
+            assert_eq!(at(&mut clock, 2000, Some(T + 2000)), Some(T + 2000));
+            // A two-minute jump that returns to the old line is never dated.
+            let jump = 90_000;
+            for tick in (4000..=120_000).step_by(2000) {
+                assert_eq!(at(&mut clock, tick, Some(T + jump + tick)), None);
+            }
+            assert_eq!(
+                at(&mut clock, 122_000, Some(T + 122_000)),
+                Some(T + 122_000)
+            );
+            // A gap or a disagreeing reading restarts the five-minute run.
+            let mut tick = 122_000;
+            for wall in [None, Some(T + 2 * jump)] {
+                for _ in 0..100 {
+                    tick += 2000;
+                    assert_eq!(at(&mut clock, tick, Some(T + jump + tick)), None);
+                }
+                tick += 2000;
+                assert_eq!(at(&mut clock, tick, wall), None);
+            }
+            let first = tick + 2000;
+            while tick + 2000 < first + RESYNC_MS {
+                tick += 2000;
+                assert_eq!(at(&mut clock, tick, Some(T + jump + tick)), None);
+            }
+            tick += 2000;
+            assert_eq!(
+                at(&mut clock, tick, Some(T + jump + tick)),
+                Some(T + jump + tick)
+            );
+            assert_eq!(
+                at(&mut clock, tick + 2000, Some(T + jump + tick + 2000)),
+                Some(T + jump + tick + 2000)
+            );
+            // A steady date beyond the retention window still needs a restart or panel.
+            let far = 40 * 86_400_000;
+            let base = tick + 2000;
+            for tick in (base + 2000..base + 2 * RESYNC_MS).step_by(2000) {
+                assert_eq!(at(&mut clock, tick, Some(T + far + tick)), None);
+            }
         });
     }
 }

@@ -2,6 +2,7 @@
 //! The launcher alone can start OEM services or power down the board.
 mod battery;
 mod panel;
+mod sha256;
 use super::{claim, shutdown::Session, wifi};
 use std::{
     collections::VecDeque,

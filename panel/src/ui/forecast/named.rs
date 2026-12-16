@@ -147,14 +147,19 @@ pub(super) fn current(
                 }
             };
             (
-                Some(selected_name.or_else(|| data["location"]["name"].as_str())?),
+                // An unusual provider name hides the label, not the report.
+                selected_name.or_else(|| {
+                    data["location"]["name"]
+                        .as_str()
+                        .filter(|s| valid_place_name(s))
+                }),
                 c["temp_c"].as_f64()?,
                 weather_api_sky(c)?,
                 uv,
             )
         }
         Kind::OpenWeather if data["cod"] == 200 || data["cod"] == "200" => (
-            Some(selected_name.or_else(|| data["name"].as_str())?),
+            selected_name.or_else(|| data["name"].as_str().filter(|s| valid_place_name(s))),
             data["main"]["temp"].as_f64()?,
             open_weather_sky(data["weather"][0]["icon"].as_str()?),
             None,
@@ -219,6 +224,11 @@ mod tests {
             parse(Kind::WeatherApi, &data).unwrap().hourly[0].sky,
             Sky::PartlyCloudy
         );
+        data["location"]["name"] = json!("Halle (Saale)");
+        let report = parse(Kind::WeatherApi, &data).unwrap();
+        assert_eq!(report.place_name, None);
+        data["location"] = Value::Null;
+        assert!(parse(Kind::WeatherApi, &data).unwrap().place_name.is_none());
         data["current"]["uv"] = json!(-1);
         assert!(parse(Kind::WeatherApi, &data).is_none());
     }
@@ -238,6 +248,8 @@ mod tests {
             parse(Kind::OpenWeather, &data).unwrap().hourly[0].sky,
             Sky::Sun
         );
+        data["name"] = json!("Halle (Saale)");
+        assert_eq!(parse(Kind::OpenWeather, &data).unwrap().place_name, None);
         data["cod"] = json!(401);
         assert!(parse(Kind::OpenWeather, &data).is_none());
         data["cod"] = json!(200);

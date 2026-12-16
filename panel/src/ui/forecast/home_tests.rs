@@ -347,11 +347,11 @@ fn direct_rollover_shows_the_matching_hour_without_extending_the_issue_time() {
     let previous = render(&mut ui);
     ui.nav.sync_display_time(Some(UTC + 3600));
     let blank = render(&mut ui);
-    assert!(ui.nav.retain_direct_forecast());
+    assert!(ui.nav.retain_forecast());
     let next = render(&mut ui);
     assert!(next[350 * SIDE..] != blank[350 * SIDE..]);
     assert!(next[350 * SIDE..] != previous[350 * SIDE..]);
-    assert!(ui.nav.retain_direct_forecast());
+    assert!(ui.nav.retain_forecast());
     let r = ui.nav.forecast.home_report(&ui.nav.screen).unwrap();
     assert_eq!(r.issued_s, UTC);
     assert_eq!(r.hourly.len(), 23);
@@ -361,7 +361,7 @@ fn direct_rollover_shows_the_matching_hour_without_extending_the_issue_time() {
         (5, Some(82), data::Sky::Rain, Some(0))
     );
     ui.nav.sync_display_time(Some(UTC + 7200));
-    assert!(!ui.nav.retain_direct_forecast());
+    assert!(!ui.nav.retain_forecast());
     assert!(ui.nav.forecast.home_report(&ui.nav.screen).is_none());
 }
 
@@ -385,15 +385,42 @@ fn direct_rollover_respects_local_midnight_city_and_clock() {
     }
     assert!(n.outdoor_update(Some(Ok(&f))));
     n.sync_display_time(Some(last + 3600));
-    assert!(n.retain_direct_forecast());
+    assert!(n.retain_forecast());
     let r = n.forecast.home_report(&n.screen).unwrap();
     assert_eq!(r.daily[0].at_s, UTC + 86400);
     assert_eq!(r.uv, None);
     n.sync_display_time(Some(last));
-    assert!(!n.retain_direct_forecast());
+    assert!(!n.retain_forecast());
     n.sync_display_time(None);
-    assert!(!n.retain_direct_forecast());
+    assert!(!n.retain_forecast());
     n.sync_display_time(Some(last + 3600));
     n.screen.prefs.location = Selection::named("Europe/Moscow", 500096, "Рязань").unwrap();
-    assert!(!n.retain_direct_forecast());
+    assert!(!n.retain_forecast());
+}
+
+#[test]
+fn current_only_report_bridges_the_hour_within_the_refresh_interval() {
+    use crate::weather_provider::{Config, Kind};
+    use serde_json::json;
+    let mut n = Navigation::co2();
+    n.page = Page::Summary;
+    n.screen.prefs.location = Selection::from_key("Europe/Moscow");
+    n.weather.load(Config {
+        kind: Kind::Json,
+        url: "https://example.org/weather".into(),
+        ..Config::default()
+    });
+    n.sync_display_time(Some(UTC + 3599));
+    assert!(n.outdoor_update(Some(Ok(&json!({"temperature": 6})))));
+    n.sync_display_time(Some(UTC + 3600));
+    assert!(n.forecast.home_report(&n.screen).is_none());
+    assert!(n.retain_forecast());
+    let r = n.forecast.home_report(&n.screen).unwrap();
+    assert_eq!((r.issued_s, r.hourly[0].temp), (UTC + 3599, 6));
+    // Never past the refresh interval, never for another city.
+    n.sync_display_time(Some(UTC + 3599 + 30 * 60));
+    assert!(!n.retain_forecast());
+    n.sync_display_time(Some(UTC + 3600));
+    n.screen.prefs.location = Selection::from_key("Europe/Paris");
+    assert!(!n.retain_forecast());
 }

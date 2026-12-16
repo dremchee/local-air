@@ -3,7 +3,12 @@ fn main() {
     for key in ["CGS1_STATION", "CGS1_DISPLAY"] {
         println!("cargo:rerun-if-env-changed={key}");
     }
-    if std::env::var_os("CGS1_STATION").is_some() || std::env::var_os("CGS1_DISPLAY").is_some() {
-        println!("cargo:rustc-cfg=usb_images");
+    match (
+        std::env::var_os("CGS1_STATION"),
+        std::env::var_os("CGS1_DISPLAY"),
+    ) {
+        (Some(_), Some(_)) => println!("cargo:rustc-cfg=usb_images"),
+        (None, None) => {}
+        _ => panic!("set both CGS1_STATION and CGS1_DISPLAY, or neither"),
     }
 }

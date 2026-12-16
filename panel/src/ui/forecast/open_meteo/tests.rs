@@ -54,9 +54,10 @@ fn direct_uses_only_coordinates_and_joins_aqi_by_time() {
     assert_eq!(report.hourly.len(), 24);
     assert_eq!(report.daily.len(), 15);
     assert_eq!(report.hourly[0].aqi, Some(150));
-    assert_eq!(report.uv, Some(2));
+    // Halves round away from zero, as in the OEM Qt formatting.
+    assert_eq!(report.uv, Some(3));
     assert_eq!(report.next_uv, Some(0));
-    assert_eq!((report.daily[0].low, report.daily[0].high), (-2, 5));
+    assert_eq!((report.daily[0].low, report.daily[0].high), (-3, 5));
     assert_eq!(data["daily"][0]["day"], "snow");
     assert!(data["daily"][0]["night"].is_null());
     assert_eq!(report.daily[0].aqi_max, Some(150));

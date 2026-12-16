@@ -6,7 +6,7 @@ use std::{
     fs,
     io::{Read, Write},
     net::TcpStream,
-    os::unix::fs::DirBuilderExt,
+    os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::PathBuf,
 };
 
@@ -23,27 +23,140 @@ impl Drop for Temp {
         fs::remove_dir_all(&self.0).unwrap();
     }
 }
+fn check(
+    a: &mut auth::Auth,
+    peer: &str,
+    login: &str,
+    password: &str,
+) -> std::result::Result<(), u16> {
+    let now = Instant::now();
+    let record = a.admit(peer, now)?;
+    let ok = auth::Auth::verify(&record, login, password);
+    a.settle(peer, &record, ok, now)
+}
+
 #[test]
 fn password_is_private_and_revokes_sessions() {
     let tmp = Temp::new();
     let mut a = auth::Auth::load(&tmp.0).unwrap();
     assert!(a.initial());
-    a.check("root", "root").unwrap();
+    check(&mut a, "10.0.0.2", "root", "root").unwrap();
     let old = a.issue().unwrap();
     assert!(a.session(&old).is_some());
-    a.change(&tmp.0, "test-only-secret").unwrap();
+    let record = a.admit("10.0.0.2", Instant::now()).unwrap();
+    let staged = auth::Auth::stage(&tmp.0, "test-only-secret").unwrap();
+    a.settle("10.0.0.2", &record, true, Instant::now()).unwrap();
+    a.commit(&tmp.0, &record, staged).unwrap();
     assert!(a.session(&old).is_none());
+    // A verification that started before the change is stale.
+    let stale = auth::Auth::stage(&tmp.0, "another-secret").unwrap();
+    assert_eq!(a.commit(&tmp.0, &record, stale), Err(409));
+    let names = fs::read_dir(&tmp.0).unwrap().count();
+    assert_eq!(names, 1, "staged files are removed");
     let mut a = auth::Auth::load(&tmp.0).unwrap();
     assert!(!a.initial());
-    assert_eq!(a.check("root", "root"), Err(401));
-    a.check("root", "test-only-secret").unwrap();
+    assert_eq!(check(&mut a, "10.0.0.2", "root", "root"), Err(401));
+    check(&mut a, "10.0.0.2", "root", "test-only-secret").unwrap();
     for _ in 0..4 {
-        assert_eq!(a.check("other", "bad"), Err(401));
+        assert_eq!(check(&mut a, "10.0.0.9", "other", "bad"), Err(401));
     }
-    assert_eq!(a.check("other", "bad"), Err(429));
-    assert_eq!(a.check("root", "test-only-secret"), Err(429));
+    assert_eq!(check(&mut a, "10.0.0.9", "other", "bad"), Err(429));
+    assert_eq!(
+        check(&mut a, "10.0.0.9", "root", "test-only-secret"),
+        Err(429)
+    );
+    // Another host on the LAN can't lock the owner out.
+    check(&mut a, "10.0.0.2", "root", "test-only-secret").unwrap();
     fs::write(tmp.0.join("web-login.v1"), "broken").unwrap();
     assert!(auth::Auth::load(&tmp.0).is_err());
+}
+
+#[test]
+fn login_throttle_is_per_client_with_backoff_and_a_global_ceiling() {
+    let tmp = Temp::new();
+    let mut a = auth::Auth::load(&tmp.0).unwrap();
+    let t = Instant::now();
+    let fail = |a: &mut auth::Auth, peer: &str, at: Instant| {
+        let record = a.admit(peer, at)?;
+        a.settle(peer, &record, false, at)
+    };
+    // Parallel guesses from one client are not allowed.
+    let record = a.admit("10.0.0.5", t).unwrap();
+    assert_eq!(a.admit("10.0.0.5", t), Err(429));
+    a.settle("10.0.0.5", &record, true, t).unwrap();
+    for _ in 0..4 {
+        assert_eq!(fail(&mut a, "10.0.0.5", t), Err(401));
+    }
+    assert_eq!(fail(&mut a, "10.0.0.5", t), Err(429));
+    assert_eq!(a.admit("10.0.0.5", t + Duration::from_secs(59)), Err(429));
+    let later = t + Duration::from_secs(61);
+    for _ in 0..4 {
+        assert_eq!(fail(&mut a, "10.0.0.5", later), Err(401));
+    }
+    assert_eq!(fail(&mut a, "10.0.0.5", later), Err(429));
+    // The second pause is twice as long.
+    assert_eq!(
+        a.admit("10.0.0.5", later + Duration::from_secs(119)),
+        Err(429)
+    );
+    let record = a
+        .admit("10.0.0.5", later + Duration::from_secs(121))
+        .unwrap();
+    a.settle("10.0.0.5", &record, true, later + Duration::from_secs(121))
+        .unwrap();
+    // Rotating addresses hits the global ceiling.
+    let mut blocked = false;
+    for i in 0..80 {
+        let peer = format!("10.0.1.{}", i % 40);
+        if fail(&mut a, &peer, later) == Err(429) && a.admit("10.0.0.2", later) == Err(429) {
+            blocked = true;
+            break;
+        }
+    }
+    assert!(blocked);
+    let record = a
+        .admit("10.0.0.2", later + Duration::from_secs(61))
+        .unwrap();
+    a.settle("10.0.0.2", &record, true, later + Duration::from_secs(61))
+        .unwrap();
+}
+
+#[test]
+fn sessions_expire_when_idle_and_after_a_week() {
+    let tmp = Temp::new();
+    let mut a = auth::Auth::load(&tmp.0).unwrap();
+    let t = Instant::now();
+    let hour = Duration::from_secs(3600);
+    let idle = a.issue_at(t).unwrap();
+    let busy = a.issue_at(t).unwrap();
+    for h in 1..=24 * 7 - 1 {
+        assert!(a.session_at(&busy, t + hour * h).is_some(), "{h}");
+        if h == 11 {
+            assert!(a.session_at(&idle, t + hour * h).is_some());
+        }
+    }
+    assert!(a.session_at(&idle, t + hour * 24).is_none());
+    assert!(a.session_at(&busy, t + auth::LIFETIME).is_none());
+}
+
+#[test]
+fn https_identity_survives_restarts_and_follows_the_address() {
+    let tmp = Temp::new();
+    let ip = Ipv4Addr::new(192, 168, 1, 20);
+    let first = tls::identity(&tmp.0, ip).unwrap();
+    let again = tls::identity(&tmp.0, ip).unwrap();
+    assert_eq!(first.cert, again.cert);
+    assert_eq!(first.key.secret_pkcs8_der(), again.key.secret_pkcs8_der());
+    let key = fs::symlink_metadata(tmp.0.join("web-key.v1")).unwrap();
+    assert_eq!(key.permissions().mode() & 0o777, 0o600);
+    let moved = tls::identity(&tmp.0, Ipv4Addr::new(192, 168, 1, 21)).unwrap();
+    assert_ne!(first.cert, moved.cert);
+    assert_eq!(first.key.secret_pkcs8_der(), moved.key.secret_pkcs8_der());
+    // A damaged key is replaced together with its certificate.
+    fs::write(tmp.0.join("web-key.v1"), "broken").unwrap();
+    let fresh = tls::identity(&tmp.0, Ipv4Addr::new(192, 168, 1, 21)).unwrap();
+    assert_ne!(fresh.key.secret_pkcs8_der(), moved.key.secret_pkcs8_der());
+    assert_ne!(fresh.cert, moved.cert);
 }
 
 fn apply(nav: &mut Navigation, dir: &Path, path: &str, data: Value) -> settings::Reply {
@@ -596,7 +709,8 @@ fn web_switch_survives_reload_waits_for_dhcp_and_stops_retrying_when_off() {
     assert!(service.reconcile(&mut restored, &tmp.0, health, after(40), || None));
     assert!(restored.web.address.is_empty() && restored.screen.prefs.web_enabled);
     assert!(service.reconcile(&mut restored, &tmp.0, health, after(44), || Some(loopback)));
-    assert_ne!(restored.web.fingerprint, first);
+    // The same address keeps the stored certificate.
+    assert_eq!(restored.web.fingerprint, first);
     switch(&mut restored);
     assert!(service.reconcile(&mut restored, &tmp.0, health, after(45), || panic!("off")));
     assert!(!Preferences::load(&tmp.0, "").unwrap().web_enabled);

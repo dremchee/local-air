@@ -616,6 +616,19 @@ impl Monitor {
 
 const POLL: Duration = Duration::from_secs(5);
 const BACKOFF: Duration = Duration::from_secs(20);
+/// Polls without any vendor process before network commands resume.
+const VENDOR_QUIET: u32 = 12;
+
+/// Never fight the vendor stack, but outlive a short-lived vendor script.
+/// Returns true while the maintenance loop must only observe.
+fn vendor_hold(quiet: &mut u32, vendor: bool) -> bool {
+    if vendor {
+        *quiet = VENDOR_QUIET;
+    } else {
+        *quiet = quiet.saturating_sub(1);
+    }
+    vendor || *quiet > 0
+}
 
 #[derive(Default)]
 struct Schedule {
@@ -663,6 +676,7 @@ impl Schedule {
 pub(super) fn maintain(dir: Option<&Path>) {
     let mut schedule = Schedule::default();
     let mut allow_hook = true;
+    let mut quiet = 0;
     loop {
         thread::sleep(POLL);
         let Ok(_guard) = dir.map(exclusive).transpose() else {
@@ -673,8 +687,12 @@ pub(super) fn maintain(dir: Option<&Path>) {
             schedule.monitor.pending = None;
             continue;
         };
-        if net.vendor {
-            return;
+        if vendor_hold(&mut quiet, net.vendor) {
+            if quiet == VENDOR_QUIET {
+                eprintln!("wlan0 maintenance paused: vendor process running");
+            }
+            schedule.monitor.pending = None;
+            continue;
         }
         if let Some(next) = schedule.poll(&net, dir, Instant::now(), restore_oem) {
             match apply(next, dir, allow_hook) {

@@ -1,6 +1,11 @@
 //! Shared file validation for the device and simulation history databases.
 use rusqlite::{Connection, OpenFlags};
-use std::{error::Error, fs, io::Read, path::Path};
+use std::{
+    error::Error,
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+};
 
 pub(crate) fn open_file(path: &Path, expected_id: u32) -> Result<Connection, Box<dyn Error>> {
     if path
@@ -26,17 +31,21 @@ pub(crate) fn open_file(path: &Path, expected_id: u32) -> Result<Connection, Box
             }
         }
     }
-    // macOS exposes /tmp and /var through parent symlinks. Keep NOFOLLOW
-    // for the actual database file while resolving its parent once.
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let path = parent.canonicalize()?.join(path.file_name().unwrap());
     Ok(Connection::open_with_flags(
-        path,
+        resolve_parent(path)?,
         OpenFlags::SQLITE_OPEN_READ_WRITE
             | OpenFlags::SQLITE_OPEN_CREATE
             | OpenFlags::SQLITE_OPEN_NOFOLLOW,
     )?)
+}
+
+/// macOS exposes /tmp and /var through parent symlinks. Resolve the parent
+/// once; callers keep SQLITE_OPEN_NOFOLLOW for the database file itself.
+pub(crate) fn resolve_parent(path: &Path) -> Result<PathBuf, Box<dyn Error>> {
+    let name = path.file_name().ok_or("expected a database file")?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    Ok(parent.canonicalize()?.join(name))
 }

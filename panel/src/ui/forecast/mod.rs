@@ -159,12 +159,18 @@ impl Navigation {
     }
 
     /// Bridge a pending refresh with the next slot of an already accepted forecast.
-    /// Never extend the issue time or reuse observations from a current-only source.
-    pub(crate) fn retain_direct_forecast(&mut self) -> bool {
+    /// A current-only observation is kept as is, only within the refresh interval.
+    /// Never extend the issue time.
+    pub(crate) fn retain_forecast(&mut self) -> bool {
         use forecast_model::HOUR;
-        if !self.forecast.live()
-            || self.weather.current().kind != crate::weather_provider::Kind::OpenMeteoDirect
-        {
+        let kind = self.weather.current().kind;
+        if !self.forecast.live() {
+            return false;
+        }
+        if kind.current_only() {
+            return self.retain_current();
+        }
+        if kind != crate::weather_provider::Kind::OpenMeteoDirect {
             return false;
         }
         let city = self.screen.prefs.location;
@@ -199,6 +205,23 @@ impl Navigation {
             }
             next.daily.drain(..day);
             self.set_forecast(Some(State::Ready(next)));
+        }
+        true
+    }
+
+    fn retain_current(&mut self) -> bool {
+        let city = self.screen.prefs.location;
+        let refresh = crate::outdoor::REFRESH.as_secs() as i64;
+        let now = self.outdoor_utc();
+        let (Some(State::Ready(r)), Some(now)) = (&mut self.forecast.state, now) else {
+            return false;
+        };
+        if r.city != city || now < r.issued_s || now - r.issued_s >= refresh {
+            return false;
+        }
+        if r.clock_s / 60 != now / 60 {
+            r.clock_s = now;
+            self.forecast.revision = self.forecast.revision.wrapping_add(1);
         }
         true
     }

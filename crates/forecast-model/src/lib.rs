@@ -53,9 +53,10 @@ impl Grid {
     }
 }
 
+// Halves round away from zero, like the panel and the OEM Qt formatting.
 fn number(v: &Value, min: f64, max: f64) -> Option<i16> {
     let n = v.as_f64()?;
-    (min..=max).contains(&n).then(|| n.round_ties_even() as i16)
+    (min..=max).contains(&n).then(|| n.round() as i16)
 }
 
 // Higher indices take precedence in the daily icon, even for a single hour of snow.
@@ -163,4 +164,17 @@ pub fn summarize(
         return None;
     }
     Some(json!({"issued_s":issued,"status":"ready","hourly":hourly,"daily":daily,"uv":uv}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn halves_round_away_from_zero() {
+        for (v, expected) in [(2.5, 3), (-0.5, -1), (-3.5, -4), (98.5, 99), (1.4, 1)] {
+            assert_eq!(number(&json!(v), -100., 100.), Some(expected));
+        }
+        assert_eq!(number(&json!(100.5), -100., 100.), None);
+    }
 }

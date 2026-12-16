@@ -2,7 +2,7 @@
 //! display is always the boot default and the recovery target.
 use std::{
     fs, io,
-    os::unix::fs::MetadataExt,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     process::Command,
 };
@@ -47,10 +47,11 @@ fn executable(root: &Path, id: &str, uid: u32) -> io::Result<PathBuf> {
     if meta.mode() & 0o700 != 0o700 || !(1..=16 * 1024 * 1024).contains(&meta.len()) {
         return Err(io::Error::other("invalid panel release"));
     }
-    let checksum = Command::new("sha256sum").arg(&path).output()?;
-    if !checksum.status.success()
-        || checksum.stdout.split(|&b| b == b' ').next() != Some(id.as_bytes())
-    {
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(&path)?;
+    if super::sha256::hex(file)? != id {
         return Err(io::Error::other("panel checksum mismatch"));
     }
     Ok(path)

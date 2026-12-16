@@ -13,6 +13,10 @@ use std::{
 pub const DIR: &str = device_paths::CONFIG;
 const FILE: &str = "mqtt.json";
 const MAX: u64 = 4096;
+/// Compiled into every reader and writer of `mqtt.json`. Bump the number when
+/// a change would make an older binary reject or misread the saved profile;
+/// the USB tools refuse to pair a panel and a collector with different values.
+pub const SCHEMA: &str = "LOCAL_AIR_MQTT_PROFILE_SCHEMA_1";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -62,7 +66,10 @@ impl Default for Profile {
 }
 
 fn invalid() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, "invalid MQTT profile")
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        format!("invalid MQTT profile ({SCHEMA})"),
+    )
 }
 
 fn directory(dir: &Path) -> io::Result<u32> {

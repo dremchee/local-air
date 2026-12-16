@@ -14,6 +14,22 @@ pub(super) fn release(file: &Path) -> Result<String> {
     );
     Ok(digest(&data))
 }
+/// A panel-only change keeps the installed collector, which must read the
+/// MQTT profile this panel writes.
+fn same_profile_schema(file: &Path) -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let station = tmp.path().join("local-air");
+    adb(&["pull", &format!("{ROOT}/local-air"), path(&station)?])?;
+    let (installed, panel) = (
+        profile_schema(&fs::read(station)?)?,
+        profile_schema(&fs::read(file)?)?,
+    );
+    ensure!(
+        installed == panel,
+        "panel uses MQTT profile schema {panel}, installed collector {installed}: upgrade the pair instead"
+    );
+    Ok(())
+}
 pub(super) fn guard(work: &str, previous: &str, boot: &str) -> String {
     format!(
         r###"
@@ -196,6 +212,7 @@ pub fn run(action: &str, file: Option<PathBuf>) -> Result<()> {
             }
         );
         println!("ARM release {}", release(&display)?);
+        same_profile_schema(&display)?;
         return Ok(());
     }
     ensure!(
@@ -205,6 +222,7 @@ pub fn run(action: &str, file: Option<PathBuf>) -> Result<()> {
     let mut target = if action == "base" {
         "base".to_owned()
     } else {
+        same_profile_schema(&display)?;
         release(&display)?
     };
     let dev = action == "dev"

@@ -215,12 +215,13 @@ mod tests {
                 query: "New York".into(),
                 ..Default::default()
             };
+            // Without a city an unusual provider name only hides the label.
             nav.screen.prefs.location = Selection::default();
             assert!(!nav.check_weather(&config, &data));
-            assert!(matches!(
-                nav.provider_state(&config, Some(Ok(&data))),
-                State::Error
-            ));
+            let State::Ready(report) = nav.provider_state(&config, Some(Ok(&data))) else {
+                panic!("an invalid place name must not reject the report");
+            };
+            assert_eq!(report.place_name, None);
 
             nav.screen.prefs.location = city;
             assert!(nav.check_weather(&config, &data));

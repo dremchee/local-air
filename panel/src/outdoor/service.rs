@@ -1,5 +1,5 @@
 //! Only a saved profile drives polling. Testing a draft never publishes its report.
-use super::{Endpoint, Feed, Outcome, Outdoor};
+use super::{Endpoint, Feed, Outcome, Outdoor, Request};
 use crate::{
     location::Selection,
     nav::Navigation,
@@ -28,6 +28,8 @@ pub struct Service {
     lookup: Option<(u64, JoinHandle<Outcome>)>,
     directory: Option<PathBuf>,
     outdoor: Option<Outdoor>,
+    // A request from a replaced profile while no feed is configured.
+    orphan: Option<Request>,
     check: Option<Check>,
 }
 
@@ -80,10 +82,25 @@ impl Service {
         self.active = config.clone();
         self.city = nav.screen.prefs.location;
         nav.location.enable_online(true);
+        // A detached thread could keep running and holding shared caches.
+        // Let the next feed wait for it and discard its result.
+        let previous = self
+            .outdoor
+            .take()
+            .and_then(|o| o.feed.request)
+            .or_else(|| self.orphan.take())
+            .map(|request| Request {
+                obsolete: true,
+                ..request
+            });
         self.outdoor = Endpoint::from_config(config, self.city).map(|endpoint| Outdoor {
             feed: Feed::with_endpoint(endpoint),
             next_poll: None,
         });
+        match &mut self.outdoor {
+            Some(outdoor) => outdoor.feed.request = previous,
+            None => self.orphan = previous,
+        }
         nav.clear_weather();
         if self.outdoor.is_none() && self.active.follows_city() {
             nav.outdoor_update(None);
@@ -136,6 +153,13 @@ impl Service {
             redraw = true;
         }
         nav.location.enable_online(true);
+        if self
+            .orphan
+            .as_ref()
+            .is_some_and(|request| request.worker.is_finished())
+        {
+            let _ = self.orphan.take().map(|request| request.worker.join());
+        }
         let relay = self.outdoor.as_ref().and_then(|o| o.feed.endpoint.relay());
         redraw |= self.update_location(nav, relay);
         let mut verified = None;
@@ -261,6 +285,63 @@ mod tests {
         let feed = &service.outdoor.as_ref().unwrap().feed;
         assert!(feed.request.is_none());
         assert_eq!(feed.next, Some(now + super::super::REFRESH));
+    }
+
+    #[test]
+    fn profile_change_waits_for_the_previous_request() {
+        let (mut nav, _) = super::super::tests::station();
+        // The relay refuses connections, so the fresh request never leaves the host.
+        let relay = Config {
+            kind: Kind::OpenMeteo,
+            url: "127.0.0.1:1".into(),
+            ..Config::default()
+        };
+        nav.weather.load(relay.clone());
+        let mut service = Service::default();
+        service.apply(&mut nav);
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        let worker = thread::spawn(move || {
+            let _ = wait.recv();
+            Ok(super::super::tests::report())
+        });
+        service.outdoor.as_mut().unwrap().feed.request = Some(Request {
+            worker,
+            obsolete: false,
+        });
+        // Switch to a provider without a feed, then back.
+        nav.weather.load(Config::default());
+        service.apply(&mut nav);
+        assert!(service.outdoor.is_none());
+        assert!(service.orphan.is_some());
+        nav.weather.load(relay);
+        service.apply(&mut nav);
+        assert!(service.orphan.is_none());
+        let request = service.outdoor.as_ref().unwrap().feed.request.as_ref();
+        assert!(request.is_some_and(|r| r.obsolete));
+        nav.page = Page::Summary;
+        let now = Instant::now();
+        service.update(&mut nav, now);
+        let feed = &service.outdoor.as_ref().unwrap().feed;
+        assert!(feed.request.as_ref().is_some_and(|r| r.obsolete));
+        release.send(()).unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        while !feed_idle(&service) {
+            assert!(Instant::now() < until);
+            thread::yield_now();
+        }
+        // The obsolete report is discarded and a fresh request starts.
+        service.outdoor.as_mut().unwrap().next_poll = None;
+        service.update(&mut nav, now + Duration::from_secs(2));
+        let feed = &service.outdoor.as_ref().unwrap().feed;
+        assert!(feed.request.as_ref().is_some_and(|r| !r.obsolete));
+        assert!(!nav.outdoor_ready());
+    }
+
+    fn feed_idle(service: &Service) -> bool {
+        let feed = &service.outdoor.as_ref().unwrap().feed;
+        feed.request
+            .as_ref()
+            .is_some_and(|r| r.worker.is_finished())
     }
 
     #[test]

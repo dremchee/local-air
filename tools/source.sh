@@ -46,7 +46,14 @@ while IFS= read -r f; do
         case "$p" in */*) p=${p%/*};; *) break;; esac
     done
 done <"$tmp/files"
-tar -cf "$tmp/files.tar" -T "$tmp/files"
+# Strip local account names, file ownership and macOS metadata (quarantine,
+# provenance, ACLs) from archive headers.
+case "$(tar --version)" in
+    *bsdtar*) set -- --uid 0 --gid 0 --uname root --gname root --no-xattrs --no-acls --no-mac-metadata;;
+    *GNU*) set -- --owner=0 --group=0 --numeric-owner --no-xattrs --no-acls;;
+    *) echo "Expected bsdtar or GNU tar" >&2; exit 1;;
+esac
+tar "$@" -cf "$tmp/files.tar" -T "$tmp/files"
 tar -xf "$tmp/files.tar" -C "$out"
 test -f tools/installer.mk && test ! -L tools/installer.mk || exit 1
 cp tools/installer.mk "$out/Makefile"
@@ -82,12 +89,8 @@ metadata --manifest-path tools/appliance/Cargo.toml --filter-platform "$(rustc -
 cargo run --quiet --locked --manifest-path tools/appliance/Cargo.toml --example notices -- \
     "$out/RUST-DEPENDENCIES.tsv" "$tmp/panel.json" "$tmp/station.json" "$tmp/host.json" \
     >"$out/THIRD-PARTY-NOTICES.txt"
-# Strip local account names and file ownership from archive headers.
-case "$(tar --version)" in
-    *bsdtar*) set -- --uid 0 --gid 0 --uname root --gname root;;
-    *GNU*) set -- --owner=0 --group=0 --numeric-owner;;
-    *) echo "Expected bsdtar or GNU tar" >&2; exit 1;;
-esac
+# Readable modes independent of the local umask.
+chmod -R u=rwX,go=rX "$out"
 tar "$@" -czf "$tmp/source.tar.gz" -C "$tmp" qingping
 mv "$tmp/source.tar.gz" tools/target/qingping-source.tar.gz
 echo "tools/target/qingping-source.tar.gz"

@@ -165,15 +165,10 @@ fn create(path: &Path) -> Result<Connection> {
     {
         return Err("choose a new observation file outside /data".into());
     }
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."))
-        .canonicalize()?;
-    if parent.starts_with("/data") {
+    let file = crate::history::database::resolve_parent(path)?;
+    if file.starts_with("/data") {
         return Err("observation file must be outside /data".into());
     }
-    let file = parent.join(path.file_name().unwrap());
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)

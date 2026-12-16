@@ -8,6 +8,10 @@ test "$(uname -sm)" = "Darwin arm64" || { echo "Expected macOS arm64" >&2; exit 
 binary=${1:-tools/target/release/qingping}
 test -x "$binary" && test ! -L "$binary" || { echo "Expected an installer executable" >&2; exit 1; }
 file -b "$binary" | grep -q 'Mach-O 64-bit executable arm64'
+# Only an installer built with both device images can install.
+"$binary" info >/dev/null || { echo "Build the installer with make installer" >&2; exit 1; }
+# Notices and documents must come from the current checkout, not an older export.
+sh tools/source.sh >/dev/null
 tmp=$(mktemp -d tools/target/package.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 out=$tmp/files

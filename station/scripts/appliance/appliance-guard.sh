@@ -89,10 +89,11 @@ alive() {
 
 # On subsequent boots, re-arm only after a stable station and confirmed LCD.
 # Persistent activation is opt-in. A trial never creates the keep marker.
+# Boot PIDs repeat: ln -f replaces a link left by a power loss.
 rearm() {
     test ! -f keep && return 0
     cmp -s original "$start" && test ! -f "$work/return.request" &&
-        ln launcher "next.$$" && mv -f "next.$$" "$start" && sync
+        ln -f launcher "next.$$" && mv -f "next.$$" "$start" && sync
 }
 
 while alive; do

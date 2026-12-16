@@ -1051,3 +1051,63 @@ fn recover_base_after_interrupted_switch() -> Result<()> {
 fn tmp_aside() -> PathBuf {
     local("/aside")
 }
+#[test]
+fn usb_install_updates_a_base_and_keeps_history() -> Result<()> {
+    let (tmp, package) = usb_fixture()?;
+    let expected = digest(OEM.as_bytes());
+    usb::stage(&package.files, &expected, true)?;
+    fs::write(local(HISTORY), "user history")?;
+    // Back to OEM startup, as after qingping rollback.
+    fs::remove_file(local(START))?;
+    fs::write(local(START), OEM)?;
+    let newer = tmp.path().join("newer");
+    fs::create_dir(&newer)?;
+    let files: Vec<PathBuf> = package
+        .files
+        .iter()
+        .map(|f| newer.join(f.file_name().unwrap()))
+        .collect();
+    for (from, to) in package.files.iter().zip(&files) {
+        fs::copy(from, to)?;
+    }
+    fs::write(&files[2], "newer panel")?;
+    let mut manifest = String::new();
+    for (file, name) in files[..4].iter().zip(FILES) {
+        manifest += &format!("{}  {name}\n", sha(file)?);
+    }
+    fs::write(&files[4], manifest)?;
+    // Autostart enabled: refuse, the running base must not change.
+    fs::write(local(ROOT).join("keep"), "")?;
+    assert!(usb::stage(&files, &expected, true).is_err());
+    fs::remove_file(local(ROOT).join("keep"))?;
+    // Power loss between the two renames: no base, the old one set aside.
+    let aside = local(&format!("{BASE}/.usb-previous"));
+    fs::rename(local(ROOT), &aside)?;
+    usb::stage(&files, &expected, true)?;
+    assert!(!aside.exists());
+    assert_eq!(read(local(ROOT).join("air-display")), "newer panel");
+    assert_eq!(read(local(HISTORY)), "user history");
+    assert_eq!(read(local(START)), read(&files[5]));
+    // A regular update of a stopped base.
+    fs::remove_file(local(START))?;
+    fs::write(local(START), OEM)?;
+    usb::stage(&package.files, &expected, true)?;
+    assert!(!aside.exists());
+    assert_eq!(read(local(ROOT).join("air-display")), "new panel");
+    assert_eq!(read(local(HISTORY)), "user history");
+    Ok(())
+}
+#[test]
+fn profile_schema_markers() -> Result<()> {
+    assert_eq!(profile_schema(b"old build")?, 1);
+    assert_eq!(profile_schema(b"x LOCAL_AIR_MQTT_PROFILE_SCHEMA_2 y")?, 2);
+    assert!(
+        profile_schema(b"LOCAL_AIR_MQTT_PROFILE_SCHEMA_2 LOCAL_AIR_MQTT_PROFILE_SCHEMA_3").is_err()
+    );
+    assert!(profile_schema(b"LOCAL_AIR_MQTT_PROFILE_SCHEMA_").is_err());
+    assert_eq!(mqtt_profile_schema_number(), 1);
+    Ok(())
+}
+fn mqtt_profile_schema_number() -> u32 {
+    profile_schema(b"LOCAL_AIR_MQTT_PROFILE_SCHEMA_1").unwrap()
+}

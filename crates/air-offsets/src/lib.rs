@@ -113,7 +113,9 @@ impl Offsets {
         match i {
             PM25 => adjusted.clamp(0., 999.),
             TVOC => adjusted.clamp(0., 2187.),
-            CO2 => adjusted.clamp(400., 9999.),
+            // S8 reports 400-9999 ppm. Keep that floor, but never let it raise
+            // a raw reading below 400 when the offset lowers it.
+            CO2 => adjusted.clamp(value.min(400.), 9999.),
             HUMIDITY => adjusted.clamp(0., 100.),
             TEMPERATURE => adjusted.clamp(-20., 60.),
             _ => value,
@@ -136,6 +138,8 @@ mod tests {
             (CO2, -70_000, true, 550., 400.),
             (CO2, 50_000, true, 600., 900.),
             (CO2, 500_000, false, 9900., 9999.),
+            (CO2, -1_000, false, 380., 380.),
+            (CO2, 10_000, false, 380., 390.),
             (HUMIDITY, 10_000, false, 50., 60.),
             (HUMIDITY, 10_000, true, 50., 55.),
             (HUMIDITY, 100_000, true, 76., 100.),
