@@ -106,6 +106,34 @@ fn dhcp_failure_requires_two_google_samples_then_retries_dhcp_next_hour() {
 }
 
 #[test]
+fn valid_dhcp_server_on_reconnect_replaces_the_hour_wait_after_public_sync() {
+    let t0 = Instant::now();
+    // DHCP supplied no usable NTP server, so only the public fallback exists.
+    let mut client = client_on(ROUTER, None);
+    client.source = client.select(t0).unwrap();
+    assert_eq!(client.source, Source::Google);
+    let second = t0 + Duration::from_secs(INTERVAL);
+    assert!(client.receive(t0, t0, Ok((t0, 1000))).is_none());
+    assert!(client.receive(t0, second, Ok((second, 17_000))).is_some());
+    client.schedule(Status::Synced, second);
+    assert_eq!(client.status(), Status::Synced);
+    assert_eq!(client.due, Some(second + Duration::from_secs(HOUR)));
+
+    // Reconnect shortly after: same resolver, but DHCP now names a server.
+    let back = second + Duration::from_secs(5);
+    let renewed = || Some(network(ROUTER, Some(ROUTER)));
+    let unexpected = |_| panic!("unexpected worker");
+    client.poll_with(t0, None, || second + Duration::from_secs(1), unexpected);
+    assert_eq!(client.status(), Status::Off);
+    client.poll_with(t0, renewed(), || back, unexpected);
+    assert_eq!(client.status(), Status::Checking);
+    assert!(client.worker.is_none());
+    let due = back + Duration::from_secs(INTERVAL);
+    assert_eq!(client.select(due - Duration::from_secs(1)), None);
+    assert_eq!(client.select(due), Some(Source::Dhcp(ROUTER)));
+}
+
+#[test]
 fn a_single_conflicting_dhcp_server_cannot_starve_the_public_fallback() {
     let start = Instant::now();
     let interval = Duration::from_secs(INTERVAL);

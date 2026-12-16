@@ -19,6 +19,7 @@ use std::{
 struct Broker {
     stream: TcpStream,
     input: BytesMut,
+    login: Option<(String, String)>,
 }
 
 impl Broker {
@@ -44,11 +45,13 @@ impl Broker {
         let mut broker = Self {
             stream,
             input: BytesMut::new(),
+            login: None,
         };
         let Some(Packet::Connect(connect)) = broker.receive() else {
             panic!("expected CONNECT for {id}");
         };
         assert_eq!(connect.client_id, id);
+        broker.login = connect.login.map(|l| (l.username, l.password));
         if id == "local_air_compat" {
             assert!(connect.last_will.is_none());
         }
@@ -588,6 +591,67 @@ fn report_waits_for_each_receipt_skips_stale_channels_and_dies_with_the_session(
     broker.expect_disconnect(ID, true);
     stop.join().unwrap();
     assert!(fs::read_dir(&dir.0).unwrap().next().is_none());
+}
+
+#[test]
+fn corrected_credentials_after_rejection_recover_before_first_session() {
+    use super::{Publisher, Source};
+    const ID: &str = "local_air_cgs1";
+    let (user, bad, good) = ("dummy-user", "dummy-wrong", "dummy-right");
+
+    let dir = tests::TestDir::new();
+    let listener = listener();
+    let mut profile = Profile {
+        revision: 1,
+        enabled: true,
+        port: listener.local_addr().unwrap().port(),
+        username: user.into(),
+        password: bad.into(),
+        ..Profile::default()
+    };
+    profile.save(&dir.0).unwrap();
+
+    let status = tests::status();
+    let mut publisher = Publisher::default();
+    let mut sample = Feed::default().snapshot();
+    sample.clock_available = true;
+    sample.clock_trusted = true;
+    sample.now_ms = 1_797_336_000_000;
+    sample.sensors.co2.polls = 1;
+    sample.sensors.co2.status = Status::Collecting;
+    sample.sensors.co2.sampled_ms = Some(sample.now_ms);
+    sample.sensors.co2.value = Some(611.);
+    let source: Source = Arc::new(move || sample.into());
+    let refresh = |p: &mut Publisher| p.refresh(&dir.0, Ipv4Addr::LOCALHOST, 1, &source, &status);
+    let link = || status.lock().unwrap().link.clone().unwrap();
+
+    // Rejected with the saved (wrong) credentials before the first publication.
+    refresh(&mut publisher);
+    let mut rejected = Broker::accept(&listener, ID);
+    assert!(rejected.login == Some((user.into(), bad.into())));
+    rejected.send(Packet::ConnAck(ConnAck::new(
+        ConnectReturnCode::BadUserNamePassword,
+        false,
+    )));
+    assert!(rejected.receive().is_none());
+    wait_error(&link(), "auth_rejected");
+    drop(rejected);
+
+    // The user corrects the saved profile while the station keeps running.
+    profile.revision = 2;
+    profile.password = good.into();
+    profile.save(&dir.0).unwrap();
+    refresh(&mut publisher);
+
+    let mut broker = Broker::accept(&listener, ID);
+    assert!(broker.login == Some((user.into(), good.into())));
+    broker.acknowledge_connect();
+    broker.expect_reading(ID, sample.now_ms, 611.);
+
+    let recovered = link();
+    wait_online(&recovered);
+    assert!(recovered.health().get("error").is_none());
+    assert_eq!(status.lock().unwrap().revision, profile.revision);
 }
 
 #[test]
