@@ -1,0 +1,193 @@
+use super::*;
+use settings::HEIGHT;
+
+fn tap(nav: &mut Navigation, point: Pos2) -> bool {
+    nav.input(Pointer::Down(point));
+    nav.input(Pointer::Up(point))
+}
+
+fn list() -> Navigation {
+    let mut nav = Navigation::default();
+    nav.page = Page::Location(View::Main);
+    nav.screen.prefs.locale = Locale::En;
+    assert!(tap(&mut nav, settings::row(0).center()));
+    assert_eq!(nav.page, Page::Location(View::List));
+    nav
+}
+
+#[test]
+fn city_scroll_keeps_the_search_control_above_the_fade() {
+    use crate::{Egui, SIDE};
+    let mut ui = Egui::new().unwrap();
+    ui.nav = list();
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    ui.nav.location.scroll = 0.;
+    ui.render(&mut pixels).unwrap();
+    let initial = pixels.clone();
+    ui.nav.location.scroll = 38.;
+    ui.render(&mut pixels).unwrap();
+    for y in 125..195 {
+        let span = y * SIDE + 60..y * SIDE + 660;
+        assert!(pixels[span.clone()] == initial[span]);
+    }
+    let x = 420;
+    assert!(pixels[211 * SIDE + x][2] > initial[0][2]);
+    assert!(pixels[211 * SIDE + x][2] < pixels[258 * SIDE + x][2]);
+    assert!(tap(&mut ui.nav, settings::row(0).center()));
+    assert_eq!(ui.nav.page, Page::Location(View::Search));
+}
+
+#[test]
+fn clock_city_is_only_a_suggestion_and_never_duplicated() {
+    for (index, &(key, _, _)) in ZONES.iter().enumerate() {
+        let mut n = Navigation::default();
+        n.screen.prefs.clock.select(index);
+        n.page = Page::Location(View::Main);
+        assert!(tap(&mut n, settings::row(0).center()));
+        let cities = &n.location.order;
+        assert_eq!(cities.len(), catalogue().count());
+        if catalogue().any(|i| i == index) {
+            assert_eq!(n.location.place_at(0).unwrap().0, key);
+            assert_eq!(cities.iter().filter(|&&i| i == index).count(), 1);
+        }
+        assert_eq!(n.screen.prefs.location.key(), None);
+        assert!(tap(&mut n, BACK.center()));
+        assert_eq!(n.screen.prefs.location.key(), None);
+    }
+}
+
+#[test]
+fn weather_source_returns_to_location_and_clearing_city_keeps_source() {
+    use crate::weather_provider::{Config, Kind};
+    for online in [false, true] {
+        let mut nav = Navigation::co2();
+        nav.page = Page::Location(View::Main);
+        nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
+        nav.location.enable_online(online);
+        let kind = if online { Kind::OpenMeteo } else { Kind::Local };
+        nav.weather.load(Config {
+            kind,
+            url: if online {
+                "127.0.0.1:18088"
+            } else {
+                "http://127.0.0.1/data"
+            }
+            .into(),
+            ..Default::default()
+        });
+        let prefs = nav.screen.prefs;
+        let row = 1;
+        assert!(tap(&mut nav, settings::row(row).center()));
+        assert_eq!(nav.page, Page::Weather(settings::weather::View::Kind));
+        assert!(tap(&mut nav, BACK.center()));
+        assert_eq!(nav.page, Page::Location(View::Main));
+        assert_eq!(nav.screen.prefs, prefs);
+        assert!(tap(&mut nav, settings::row(row + 1).center()));
+        assert_eq!(nav.screen.prefs.location, Selection::default());
+        assert_eq!(nav.weather.current().kind, kind);
+        assert!(tap(&mut nav, settings::row(row).center()));
+        assert_eq!(nav.page, Page::Weather(settings::weather::View::Kind));
+    }
+}
+
+#[test]
+fn localized_catalog_selects_cities_and_keeps_clock_unchanged() {
+    let mut nav = list();
+    let clock = nav.screen.prefs.clock;
+    assert!(nav
+        .location
+        .order
+        .iter()
+        .all(|&i| Selection::from_key(ZONES[i].0).coordinates().is_some()));
+    assert!(!nav
+        .location
+        .order
+        .iter()
+        .any(|&i| ZONES[i].0 == "Pacific/Majuro"));
+    let place = Selection::from_key("Europe/Moscow");
+    let place_row = |editor: &Editor| {
+        (0..editor.order.len())
+            .find(|&row| editor.place_at(row).unwrap().0 == place.key().unwrap())
+            .unwrap()
+    };
+    let row = place_row(&nav.location);
+    nav.location.scroll = (row as f32 * PITCH).min(nav.location.max_scroll(View::List));
+    let y = settings::top(row + 1) - nav.location.scroll;
+    assert!(tap(&mut nav, settings::at(y).center()));
+    assert_eq!(nav.page, Page::Location(View::Main));
+    assert_eq!(nav.screen.prefs.location, place);
+    assert_eq!(place.label(Locale::En), "Moscow");
+    for locale in Locale::ALL {
+        assert_eq!(place.label(locale), locale.text(Key::CityMoscow));
+    }
+    assert!(tap(&mut nav, settings::row(0).center()));
+    // A selected city returns to its normal alphabetical position.
+    let row = place_row(&nav.location);
+    let y = settings::top(row + 1) - nav.location.scroll;
+    assert!((LIST.top()..=LIST.bottom() - HEIGHT).contains(&y));
+    assert!(tap(&mut nav, BACK.center()));
+    assert_eq!(nav.page, Page::Location(View::Main));
+    assert_eq!(nav.screen.prefs.location, place);
+    assert!(tap(&mut nav, settings::row(2).center()));
+    assert_eq!(nav.screen.prefs.location.key(), None);
+    assert_eq!(nav.screen.prefs.clock, clock);
+    assert_eq!(nav.datetime.pending, None);
+    assert!(tap(&mut nav, BACK.center()));
+    assert_eq!(nav.page, Page::Menu);
+}
+
+#[test]
+fn drag_flick_and_cancel_keep_scroll_bounded_and_do_not_select() {
+    let mut nav = list();
+    let ms = Duration::from_millis;
+    nav.input_at(Pointer::Down(pos2(200., 620.)), ms(10));
+    assert!(nav.touching());
+    assert!(nav.input_at(Pointer::Move(pos2(200., 420.)), ms(60)));
+    assert!(nav.input_at(Pointer::Up(pos2(200., 320.)), ms(90)));
+    assert!(!nav.touching());
+    let released = nav.location.scroll;
+    assert_eq!(released, 300.);
+    assert!(nav.location_tick(ms(140)));
+    assert!(nav.location.scroll > released);
+    nav.input_at(Pointer::Down(pos2(250., 260.)), ms(150));
+    assert!(!nav.input_at(Pointer::Up(pos2(250., 260.)), ms(180)));
+    assert!(!nav.location_tick(ms(200)));
+    assert_eq!(nav.screen.prefs.location.key(), None);
+
+    let before = nav.location.scroll;
+    nav.input_at(Pointer::Down(pos2(300., 620.)), ms(220));
+    assert!(nav.input_at(Pointer::Move(pos2(300., 360.)), ms(270)));
+    assert!(nav.location.scroll > before);
+    assert!(nav.input_at(Pointer::Cancel, ms(280)));
+    assert_eq!(nav.location.scroll, before);
+    assert!(!nav.touching());
+    assert_eq!(nav.page, Page::Location(View::List));
+
+    nav.location.scroll = nav.location.max_scroll(View::List) - 5.;
+    nav.input_at(Pointer::Down(pos2(300., 420.)), ms(300));
+    nav.input_at(Pointer::Move(pos2(300., 220.)), ms(340));
+    nav.input_at(Pointer::Up(pos2(300., 180.)), ms(350));
+    nav.location_tick(ms(950));
+    assert_eq!(nav.location.scroll, nav.location.max_scroll(View::List));
+    assert!(nav
+        .location
+        .row_at(View::List, pos2(300., LIST.bottom()))
+        .is_none());
+    assert_eq!(nav.screen.prefs.location.key(), None);
+}
+
+#[test]
+fn list_rejects_gaps_and_non_tap_gestures() {
+    let mut nav = list();
+    assert!(!tap(
+        &mut nav,
+        pos2(250., LIST.top() + HEIGHT + settings::GAP / 2.)
+    ));
+    nav.input(Pointer::Down(pos2(28., 160.)));
+    assert!(!nav.input(Pointer::Up(pos2(35., 160.))));
+    nav.input(Pointer::Down(pos2(200., 160.)));
+    nav.input(Pointer::Move(pos2(250., 260.)));
+    assert!(!nav.input(Pointer::Up(pos2(210., 160.))));
+    assert_eq!(nav.screen.prefs.location.key(), None);
+    assert_eq!(nav.page, Page::Location(View::List));
+}

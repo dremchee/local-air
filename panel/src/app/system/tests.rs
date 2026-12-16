@@ -1,0 +1,203 @@
+use super::*;
+use crate::{nav::MAX_SCROLL, screen::Preferences};
+fn event(n: &mut Navigation, t: u64, x: f32, y: f32, down: bool) {
+    n.input_at(Pointer::button(x, y, down), Duration::from_millis(t));
+}
+#[test]
+fn reset_replaces_only_the_private_display_profile() {
+    use crate::{locale::Locale, reset::View};
+    let root = std::env::temp_dir().join(format!("air-reset-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let other = ["wifi.json", "history.sqlite3", "setting.ini"];
+    for file in other {
+        fs::write(root.join(file), b"keep").unwrap();
+    }
+    let mut nav = Navigation::co2();
+    nav.screen.prefs.locale = Locale::It;
+    nav.screen.prefs.pm25_enabled = true;
+    nav.screen.prefs.percent = true;
+    nav.screen.prefs.save(&root).unwrap();
+    let tap = |nav: &mut Navigation, x, y| {
+        nav.input(Pointer::button(x, y, true));
+        nav.input(Pointer::button(x, y, false));
+    };
+    nav.page = Page::Menu;
+    nav.scroll = 420.;
+    tap(&mut nav, 490., 570.);
+    assert_eq!(nav.page, Page::About);
+    tap(&mut nav, 55., 55.);
+    assert_eq!(nav.page, Page::Menu);
+    tap(&mut nav, 190., 570.);
+    assert_eq!(nav.page, Page::Reset(View::Main));
+    tap(&mut nav, 525., 570.);
+    assert_eq!(nav.page, Page::Reset(View::Confirm));
+    assert!(!nav.commit_reset(&root).unwrap());
+    assert_eq!(Preferences::load(&root, "").unwrap(), nav.screen.prefs);
+    tap(&mut nav, 195., 570.);
+    assert!(nav.commit_reset(&root).unwrap());
+    assert_eq!(nav.page, Page::Menu);
+    assert_eq!(nav.screen.prefs, Preferences::default());
+    assert_eq!(
+        Preferences::load(&root, "").unwrap(),
+        Preferences::default()
+    );
+    assert!(!nav.commit_reset(&root).unwrap());
+    for file in other {
+        assert_eq!(fs::read(root.join(file)).unwrap(), b"keep");
+    }
+    fs::remove_dir_all(&root).unwrap();
+}
+#[test]
+fn failed_or_stale_reset_never_replaces_live_settings() {
+    let mut nav = Navigation::co2();
+    nav.screen.prefs.percent = true;
+    let old = nav.screen.prefs;
+    nav.reset_pending = true;
+    let root = std::env::temp_dir().join(format!("air-reset-missing-{}", std::process::id()));
+    assert!(!nav.commit_reset(&root).unwrap());
+    nav.page = Page::Reset(crate::reset::View::Confirm);
+    assert!(!nav.commit_reset(&root).unwrap());
+    nav.reset_pending = true;
+    assert!(nav.commit_reset(&root).is_err());
+    assert!(nav.screen.save_error);
+    assert_eq!(nav.screen.prefs, old);
+    assert!(!nav.reset_pending);
+}
+#[test]
+fn held_once_cancel_and_confirm_do_not_activate_underlying_page() {
+    let mut n = Navigation::co2();
+    n.page = Page::Menu;
+    n.scroll = 96.;
+    n.power_key(true, Duration::ZERO);
+    assert!(!n.tick_ui(Duration::from_millis(1499)));
+    assert!(n.tick_ui(Duration::from_millis(1500)));
+    assert_eq!(n.power, Power::Menu);
+    assert!(!n.power_key(false, Duration::from_secs(2)));
+    event(&mut n, 2200, 130., 310., true);
+    event(&mut n, 2300, 130., 310., false);
+    assert_eq!(
+        (n.power, n.page, n.scroll),
+        (Power::Closed, Page::Menu, 96.)
+    );
+    for (can, expected) in [(false, Power::Unavailable), (true, Power::Requested)] {
+        n.can_shutdown = can;
+        n.power = Power::Menu;
+        event(&mut n, 2500, 360., 360., true);
+        event(&mut n, 2600, 360., 360., false);
+        assert_eq!(n.power, expected);
+    }
+}
+#[test]
+fn no_stale_or_overwritten_shutdown_request() {
+    let dir = std::env::temp_dir().join(format!("test-power-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let token = dir.join("shutdown.token");
+    let id = "21c61aa0-77d4-4d7e-a57d-9097ba22bcfa\n";
+    assert!(request_shutdown(&dir).is_err());
+    fs::write(&token, "bad").unwrap();
+    assert!(!supported(&dir));
+    use std::os::unix::fs::PermissionsExt;
+    fs::write(&token, id).unwrap();
+    fs::set_permissions(&token, fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(supported(&dir));
+    assert!(!shutdown_pending(&dir));
+    for marker in ["station.stop", "return.request", "dev.stop", "panel.stop"] {
+        fs::write(dir.join(marker), []).unwrap();
+        assert!(request_shutdown(&dir).is_err());
+        fs::remove_file(dir.join(marker)).unwrap();
+    }
+    request_shutdown(&dir).unwrap();
+    assert!(shutdown_pending(&dir));
+    let req = dir.join("shutdown.request");
+    fs::hard_link(&req, dir.join("shutdown.tmp")).unwrap();
+    assert!(!shutdown_pending(&dir));
+    fs::remove_file(dir.join("shutdown.tmp")).unwrap();
+    fs::set_permissions(&req, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(!shutdown_pending(&dir));
+    fs::set_permissions(&req, fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(shutdown_pending(&dir));
+    assert_eq!(
+        fs::read_to_string(dir.join("shutdown.request")).unwrap(),
+        id
+    );
+    assert!(request_shutdown(&dir).is_err());
+    fs::write(dir.join("shutdown.request"), id.replace('a', "c")).unwrap();
+    assert!(!shutdown_pending(&dir));
+    fs::remove_dir_all(dir).unwrap();
+}
+#[test]
+fn flick_coasts_and_interrupting_touch_does_not_open_row() {
+    let mut n = Navigation::co2();
+    n.page = Page::Menu;
+    event(&mut n, 100, 150., 560., true);
+    n.input_at(
+        Pointer::Move(egui::pos2(150., 470.)),
+        Duration::from_millis(155),
+    );
+    event(&mut n, 160, 150., 470., false);
+    assert_eq!(n.scroll, 90.);
+    assert!(n.tick_ui(Duration::from_millis(240)));
+    assert!((90.0..MAX_SCROLL).contains(&n.scroll));
+    let frozen = n.scroll;
+    let y = 396. - frozen;
+    event(&mut n, 245, 140., y, true);
+    event(&mut n, 270, 140., y, false);
+    n.tick_ui(Duration::from_millis(800));
+    assert_eq!((n.page, n.scroll), (Page::Menu, frozen));
+    assert!(!n.tick_ui(Duration::from_millis(900)));
+    event(&mut n, 945, 140., y, true);
+    event(&mut n, 970, 140., y, false);
+    assert_eq!(n.page, Page::Screen);
+}
+#[test]
+fn drag_follows_finger_and_uses_original_animation_times() {
+    let mut n = Navigation::co2();
+    event(&mut n, 20, 600., 400., true);
+    n.input_at(
+        Pointer::Move(egui::pos2(240., 400.)),
+        Duration::from_millis(60),
+    );
+    assert_eq!(n.motion.position(false), 0.5);
+    event(&mut n, 70, 240., 400., false);
+    assert_eq!(n.page, Page::Quick);
+    n.tick_ui(Duration::from_millis(370));
+    assert_eq!(n.motion.position(true), 1.);
+    event(&mut n, 400, 355., 350., true);
+    event(&mut n, 420, 355., 350., false);
+    n.tick_ui(Duration::from_millis(670));
+    assert!(n.motion.light(true).0 > 1.);
+    assert_eq!(n.motion.light(true).1, 0.5);
+    n.tick_ui(Duration::from_millis(920));
+    assert_eq!(n.motion.light(true), (1., 1.));
+    event(&mut n, 950, 550., 380., true);
+    event(&mut n, 960, 550., 380., false);
+    n.tick_ui(Duration::from_millis(1060));
+    assert_eq!(n.motion.switch(379., false), 0.5);
+    n.tick_ui(Duration::from_millis(1160));
+    assert_eq!(n.motion.switch(379., false), 0.);
+}
+#[test]
+fn manual_clock_and_legacy_display_profile_survive_reload() {
+    let dir = std::env::temp_dir().join(format!("test-profile-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("display.json"),r#"{"version":1,"automatic":true,"manual":640,"saver":1,"saver_min":5,"adapter_min":99999,"battery_min":5,"night":true,"from":1380,"to":420}"#).unwrap();
+    let mut n = Navigation::co2();
+    n.screen.prefs = Preferences::load(
+        &dir,
+        "is_show_battery_precentage=true\n[datetime]\ntimezone=Europe/Minsk\nis_automatically=0",
+    )
+    .unwrap();
+    assert!(n.screen.prefs.percent);
+    assert_eq!(n.screen.prefs.manual, 640);
+    let raw = 1797349260;
+    n.datetime.pending = Some(raw - 3850);
+    n.sync_display_time(Some(raw));
+    n.screen.prefs.save(&dir).unwrap();
+    n.screen.prefs = Preferences::load(&dir, "").unwrap();
+    n.sync_display_time(Some(raw + 1));
+    assert_eq!(n.screen.unix, raw - 3849);
+    n.screen.prefs.clock.automatic = true;
+    n.sync_display_time(Some(raw + 2));
+    assert_eq!(n.screen.unix, raw + 2);
+    fs::remove_dir_all(dir).unwrap();
+}
