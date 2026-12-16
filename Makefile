@@ -9,6 +9,10 @@ help:
 	@echo "make preview     Open the LCD on Mac with simulated data"
 	@echo "make preview-usb Follow live LCD readings on Mac over read-only USB"
 	@echo "make preview-check  Test navigation and history without a window (USB=1 for real data)"
+	@echo "make stand          Run the ARM LCD and simulated sensors in Docker (SCENARIO=warm SPEED=1)"
+	@echo "make stand-check    Check the virtual CGS1 without a window or USB"
+	@echo "make stand-perf     Measure ARM settings scrolling and flip clock in Docker"
+	@echo "make stand-calibrate  Compare Docker CPU quotas against the CGS1"
 	@echo "make web-preview    Serve the demo web UI locally on https://127.0.0.1:18443"
 	@echo "make web-format     Format web sources with Biome"
 	@echo "make web-lint       Lint web sources without changes"
@@ -35,6 +39,19 @@ preview-usb:
 
 preview-check:
 	@cd panel && sh scripts/preview-mac.sh --check $(if $(filter 1,$(USB)),--usb)
+
+.PHONY: stand stand-check stand-perf stand-calibrate
+stand:
+	@sh panel/scripts/stand.sh run
+
+stand-check:
+	@sh panel/scripts/stand.sh check
+
+stand-perf:
+	@sh panel/scripts/stand.sh perf
+
+stand-calibrate:
+	@sh panel/scripts/stand.sh calibrate
 
 web-preview:
 	@cd panel && cargo run --release --offline --locked --example web_preview

@@ -18,6 +18,7 @@ use winit::{
     window::{Window, WindowId},
 };
 
+mod stand;
 mod usb;
 
 enum Source {
@@ -134,8 +135,13 @@ impl Demo {
     }
 }
 
+enum Backend {
+    Local(Box<Demo>),
+    Stand(stand::Stand),
+}
+
 struct App {
-    demo: Demo,
+    backend: Backend,
     start: Instant,
     window: Option<Rc<Window>>,
     surface: Option<Surface<Rc<Window>, Rc<Window>>>,
@@ -149,7 +155,13 @@ impl App {
         let (Ok(w), Ok(h)) = (size.width.try_into(), size.height.try_into()) else {
             return Ok(());
         };
-        self.demo.render()?;
+        let pixels = match &mut self.backend {
+            Backend::Local(demo) => {
+                demo.render()?;
+                &demo.pixels
+            }
+            Backend::Stand(lcd) => &lcd.pixels,
+        };
         let surface = self.surface.as_mut().unwrap();
         surface.resize(w, h)?;
         let mut buffer = surface.buffer_mut()?;
@@ -157,13 +169,16 @@ impl App {
         for (y, row) in buffer.chunks_exact_mut(width).enumerate() {
             let start = y * SIDE / size.height as usize * SIDE;
             for (x, pixel) in row.iter_mut().enumerate() {
-                let [b, g, r, _] = self.demo.pixels[start + x * SIDE / width];
+                let [b, g, r, _] = pixels[start + x * SIDE / width];
                 *pixel = u32::from_le_bytes([b, g, r, 0]);
             }
         }
         buffer.present()?;
-        let page = self.demo.ui.nav.page;
-        let key = (page, self.demo.label());
+        let Backend::Local(demo) = &self.backend else {
+            return Ok(());
+        };
+        let page = demo.ui.nav.page;
+        let key = (page, demo.label());
         if self.last_title != Some(key) {
             self.last_title = Some(key);
             let title = match page {
@@ -174,7 +189,7 @@ impl App {
             };
             window.set_title(&format!(
                 "Qingping   /   {}     —     {title}",
-                self.demo.label()
+                demo.label()
             ));
         }
         Ok(())
@@ -186,7 +201,12 @@ impl ApplicationHandler for App {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title(format!("Qingping  ·  {}", self.demo.label()))
+            .with_title(match &self.backend {
+                Backend::Local(demo) => format!("Qingping  ·  {}", demo.label()),
+                Backend::Stand(_) => {
+                    "CGS1  ·  Docker ARMv7     —     Пробел  ·  часы      Esc  ·  показания".into()
+                }
+            })
             .with_inner_size(LogicalSize::new(720., 720.))
             .with_resizable(false);
         let window = Rc::new(el.create_window(attrs).expect("preview window"));
@@ -244,9 +264,24 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. }
                 if event.state.is_pressed() && !event.repeat && !self.down =>
             {
+                let demo = match &mut self.backend {
+                    Backend::Local(demo) => demo,
+                    Backend::Stand(lcd) => {
+                        let command = match event.logical_key {
+                            Key::Named(NamedKey::Escape) => "home",
+                            Key::Named(NamedKey::Space) => "flip",
+                            _ => return,
+                        };
+                        if let Err(e) = lcd.key(command) {
+                            eprintln!("stand: {e}");
+                            el.exit();
+                        }
+                        return;
+                    }
+                };
                 match event.logical_key {
                     Key::Named(NamedKey::Escape) => {
-                        let nav = &mut self.demo.ui.nav;
+                        let nav = &mut demo.ui.nav;
                         nav.screen.wake(now);
                         nav.input_at(Pointer::Cancel, now);
                         nav.motion.cancel();
@@ -254,9 +289,9 @@ impl ApplicationHandler for App {
                         nav.scroll = 0.;
                     }
                     Key::Named(dir @ (NamedKey::ArrowRight | NamedKey::ArrowLeft))
-                        if self.demo.ui.nav.page.is_home() =>
+                        if demo.ui.nav.page.is_home() =>
                     {
-                        self.demo.swipe(dir == NamedKey::ArrowRight, now);
+                        demo.swipe(dir == NamedKey::ArrowRight, now);
                     }
                     _ => return,
                 }
@@ -265,18 +300,42 @@ impl ApplicationHandler for App {
             }
             _ => return,
         };
-        self.demo.ui.nav.input_at(input, now);
-        window.request_redraw();
+        match &mut self.backend {
+            Backend::Local(demo) => {
+                demo.ui.nav.input_at(input, now);
+                window.request_redraw();
+            }
+            Backend::Stand(lcd) => {
+                if let Err(e) = lcd.pointer(input) {
+                    eprintln!("stand: {e}");
+                    el.exit();
+                }
+            }
+        }
     }
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
-        let nav = &mut self.demo.ui.nav;
-        let active = nav.tick_ui(self.start.elapsed()) || self.down;
-        if self.demo.poll(Instant::now()) || active {
+        let (redraw, interval) = match &mut self.backend {
+            Backend::Local(demo) => {
+                let active = demo.ui.nav.tick_ui(self.start.elapsed()) || self.down;
+                (
+                    demo.poll(Instant::now()) || active,
+                    if active { 16 } else { 100 },
+                )
+            }
+            Backend::Stand(lcd) => match lcd.poll() {
+                Ok(changed) => (changed, 8),
+                Err(e) => {
+                    eprintln!("stand: {e}");
+                    el.exit();
+                    return;
+                }
+            },
+        };
+        if redraw {
             if let Some(w) = &self.window {
                 w.request_redraw();
             }
         }
-        let interval = if active { 16 } else { 100 };
         el.set_control_flow(ControlFlow::WaitUntil(
             Instant::now() + Duration::from_millis(interval),
         ));
@@ -288,13 +347,16 @@ fn main() -> Result<()> {
         .parent()
         .ok_or("missing executable")?
         .join("../Resources");
-    let demo = if std::env::args().nth(1).as_deref() == Some("--usb") {
-        Demo::usb()?
-    } else {
-        Demo::new(&dir)?
+    let mut args = std::env::args().skip(1);
+    let backend = match args.next().as_deref() {
+        Some("--usb") => Backend::Local(Box::new(Demo::usb()?)),
+        Some("--stand") => Backend::Stand(stand::Stand::connect(
+            &args.next().ok_or("missing container ID")?,
+        )?),
+        _ => Backend::Local(Box::new(Demo::new(&dir)?)),
     };
     let mut app = App {
-        demo,
+        backend,
         start: Instant::now(),
         window: None,
         surface: None,
