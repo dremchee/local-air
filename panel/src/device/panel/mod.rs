@@ -3,7 +3,10 @@ use super::boot_panel;
 use super::clock::StationTime;
 use crate::*;
 use air_display::{
-    app::{history_loader::Loader, live::Live},
+    app::{
+        history_loader::Loader,
+        live::{station_cycle, Live},
+    },
     nav::Navigation,
     screen::Mode,
     wifi::{Event as WifiEvent, Failure as WifiFailure},
@@ -323,8 +326,7 @@ fn mqtt_status() -> Value {
 
 fn state() -> Result<Value> {
     let v = get("v1/state")?;
-    if v["simulated"] != false || v["source"] != "direct" || !v["sensors"]["co2"]["polls"].is_u64()
-    {
+    if v["simulated"] != false || v["source"] != "direct" || station_cycle(&v).is_none() {
         return Err("expected live CGS1".into());
     }
     Ok(v)
@@ -597,7 +599,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
         if valid {
             let observed = Instant::now();
             if let Ok(s) = state() {
-                if s["sensors"]["co2"]["polls"] != 0 {
+                if station_cycle(&s).is_some_and(|n| n != 0) {
                     break Live::new(s, observed);
                 }
             }
@@ -829,7 +831,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
             let clock_unavailable = ui.nav.screen.clock_unavailable;
             ui.update(snapshot)?;
             redraw |= clock_unavailable != ui.nav.screen.clock_unavailable;
-            display_polls = snapshot["sensors"]["co2"]["polls"].as_u64().unwrap_or(0);
+            display_polls = station_cycle(snapshot).unwrap_or(0);
             ui.battery = fs::read_to_string("/sys/class/power_supply/battery/capacity")
                 .ok()
                 .and_then(|raw| crate::device::battery::capacity(&raw));
@@ -1039,9 +1041,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
                     station_heartbeat(
                         &output,
                         &ui.nav,
-                        snapshot["sensors"]["co2"]["polls"]
-                            .as_u64()
-                            .ok_or("missing station poll")?,
+                        station_cycle(snapshot).ok_or("missing station poll")?,
                         frames,
                         display_polls,
                     )?;
@@ -1080,9 +1080,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
                 station_heartbeat(
                     &output,
                     &ui.nav,
-                    snapshot["sensors"]["co2"]["polls"]
-                        .as_u64()
-                        .ok_or("missing station poll")?,
+                    station_cycle(snapshot).ok_or("missing station poll")?,
                     frames,
                     display_polls,
                 )?;
@@ -1123,7 +1121,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
             let s = &snapshot["sensors"];
             let sample = format!(
                 "sample={} at={} co2={} temperature={} humidity={} tvoc={} elapsed_ms={} {}",
-                s["co2"]["polls"],
+                snapshot["cycle"],
                 s["co2"]["sampled_ms"],
                 s["co2"]["value"],
                 s["temperature"]["value"],

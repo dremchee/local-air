@@ -43,6 +43,24 @@ pub(super) enum Humidity {
     WriteFailed(u32),
 }
 
+/// A humidity value sent to the driver and the outcome of the write.
+pub(super) type Written = (u32, std::result::Result<(), String>);
+
+/// TVOCRunner's I/O: optional humidity write, then iaq_measure. It touches no
+/// shared state, so a stalled driver blocks only its own runner thread.
+pub(super) fn measure(
+    bus: &Path,
+    humidity: Option<u32>,
+) -> (Option<Written>, io::Result<tvoc::Reading>) {
+    let written = humidity.map(|value| {
+        let node = bus.join(station::VOC).join("absolute_humidity");
+        let result = station::command(&node, &value.to_string()).map_err(|e| e.to_string());
+        (value, result)
+    });
+    // SnowApp still calls iaq_measure after a failed optional write.
+    (written, tvoc::Correction::default().read(bus))
+}
+
 pub(super) struct Sensor<'a> {
     bus: &'a Path,
     pub(super) humidity: Humidity,
@@ -73,22 +91,33 @@ impl<'a> Sensor<'a> {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn read(&mut self) -> io::Result<tvoc::Reading> {
-        if let Some(value) = self.last_humidity {
-            let node = self.bus.join(station::VOC).join("absolute_humidity");
-            // SnowApp still calls iaq_measure after a failed optional write.
-            self.humidity = match station::command(&node, &value.to_string()) {
-                Ok(()) => Humidity::Written(value),
-                Err(e) => {
-                    if !matches!(self.humidity, Humidity::WriteFailed(_)) {
-                        eprintln!("TVOC humidity compensation unavailable: {e}");
-                    }
-                    self.humidity_failures = self.humidity_failures.saturating_add(1);
-                    Humidity::WriteFailed(value)
+        let (written, reading) = measure(self.bus, self.last_humidity);
+        self.written(written);
+        reading
+    }
+
+    /// The compensation the TVOC runner should write before its next read.
+    pub(super) fn target(&self) -> Option<u32> {
+        self.last_humidity
+    }
+
+    /// Record the outcome of the runner's optional humidity write.
+    pub(super) fn written(&mut self, outcome: Option<Written>) {
+        let Some((value, result)) = outcome else {
+            return;
+        };
+        self.humidity = match result {
+            Ok(()) => Humidity::Written(value),
+            Err(e) => {
+                if !matches!(self.humidity, Humidity::WriteFailed(_)) {
+                    eprintln!("TVOC humidity compensation unavailable: {e}");
                 }
-            };
-        }
-        tvoc::Correction::default().read(self.bus)
+                self.humidity_failures = self.humidity_failures.saturating_add(1);
+                Humidity::WriteFailed(value)
+            }
+        };
     }
 
     pub(super) fn compensate_next(&mut self, values: Values) {

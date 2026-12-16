@@ -31,6 +31,8 @@ pub struct Compensation {
 #[derive(Clone, Copy, Serialize)]
 pub struct Snapshot {
     pub version: u8,
+    /// Station cycle number. The panel confirms it to the supervisor.
+    pub cycle: u64,
     pub simulated: bool,
     pub source: &'static str,
     pub now_ms: u64,
@@ -64,20 +66,126 @@ impl From<Snapshot> for Frame {
     }
 }
 
+/// Channel order of [`Values`] and of the station's sensors.
+pub(super) const CO2: usize = 0;
+pub(super) const TEMPERATURE: usize = 1;
+pub(super) const HUMIDITY: usize = 2;
+pub(super) const TVOC: usize = 3;
+
+/// One processed attempt of a single sensor channel.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Sample {
+    /// Usable value after warm-up and filters. `None` while preparing or on error.
+    pub(super) value: Option<f32>,
+    pub(super) raw: Option<f32>,
+    /// Consecutive failed attempts, zero for this one if it succeeded.
+    pub(super) failures: u8,
+    pub(super) remaining_ms: u64,
+    pub(super) progress: Progress,
+}
+
 #[derive(Clone, Copy)]
 struct State {
+    // Clock anchor of the last station cycle.
     updated: Instant,
     pm25_at: Instant,
     at: u64,
     history_quarter: Option<u64>,
     clock_trusted: bool,
     channels: [Reading; 4],
+    // Monotonic time of the last attempt, successful or not.
+    polled: [Instant; 4],
+    // Monotonic time of the value currently held in the channel.
+    seen: [Option<Instant>; 4],
+    // The value it replaced. A history boundary must not take a later sample.
+    previous: [Option<(Instant, f32)>; 4],
     pm25: Reading,
     time_sync: Option<SyncReport>,
     compensation: Option<Compensation>,
     staged: Option<Staged>,
-    // Advances with every published cycle.
+    // Advances with every station cycle. The panel confirms this number.
     generation: u64,
+}
+
+fn millis(d: Duration) -> u64 {
+    d.as_millis().try_into().unwrap_or(u64::MAX)
+}
+
+impl State {
+    /// Move every station time into the past, as if the runners had stalled.
+    #[cfg(test)]
+    fn rewind(&mut self, by: Duration) {
+        self.updated -= by;
+        for i in 0..4 {
+            self.polled[i] -= by;
+            self.seen[i] = self.seen[i].map(|t| t - by);
+            self.previous[i] = self.previous[i].map(|(t, v)| (t - by, v));
+        }
+    }
+
+    /// Wall time of a monotonic instant, only while the clock is trusted.
+    fn wall(&self, observed: Instant) -> Option<u64> {
+        if !self.clock_trusted || self.at == 0 {
+            return None;
+        }
+        Some(match observed.checked_duration_since(self.updated) {
+            Some(later) => self.at.saturating_add(millis(later)),
+            None => self
+                .at
+                .saturating_sub(millis(self.updated.duration_since(observed))),
+        })
+    }
+
+    fn anchor(&mut self, stamp: Stamp, observed: Instant) {
+        self.updated = observed;
+        self.generation += 1;
+        self.at = stamp.ms;
+        self.clock_trusted = stamp.trusted;
+    }
+
+    /// Like AirDataController::updateValue/updateState for one channel.
+    fn set(&mut self, i: usize, observed: Instant, s: Sample) {
+        let wall = self.wall(observed);
+        self.polled[i] = observed;
+        let c = &mut self.channels[i];
+        c.polls += 1;
+        c.failures = s.failures.into();
+        c.error = (s.failures > 0).then_some("sensor_read");
+        c.remaining_ms = s.remaining_ms;
+        if let Some(v) = s.value {
+            self.previous[i] = self.seen[i].zip(c.value);
+            self.seen[i] = Some(observed);
+            c.value = Some(v);
+            c.raw = s.raw;
+            c.sampled_ms = wall;
+            c.status = Status::Collecting;
+        } else if s.failures > 0 && c.value.is_some() {
+            // A transient read error keeps the previous sample with its own
+            // time. The age limit hides it, a later failure never renews it.
+            c.status = Status::Collecting;
+        } else {
+            self.seen[i] = None;
+            self.previous[i] = None;
+            c.value = None;
+            c.raw = None;
+            c.status = if s.failures > 0 {
+                Status::Abnormal
+            } else if i == TVOC && matches!(s.progress, Progress::Initializing(_)) {
+                Status::Initializing
+            } else {
+                Status::Preparing
+            };
+        }
+        c.startup_ms = match (i, c.status, s.progress) {
+            (TVOC, Status::Initializing, Progress::Initializing(_)) => {
+                Some(crate::lifecycle::TvocStart::Initialize.delay().as_millis() as u64)
+            }
+            (TVOC, Status::Preparing, Progress::Preparing { total, .. }) => {
+                Some(total.as_millis() as u64)
+            }
+            _ => None,
+        };
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -89,6 +197,13 @@ struct Staged {
 }
 
 pub struct Feed(Mutex<State>);
+
+pub(super) fn remaining(progress: Progress) -> u64 {
+    match progress {
+        Progress::Initializing(left) | Progress::Preparing { left, .. } => left.as_millis() as u64,
+        Progress::Ready => 0,
+    }
+}
 
 fn empty(unit: &'static str, status: Status) -> Reading {
     Reading {
@@ -120,6 +235,9 @@ impl Default for Feed {
             history_quarter: None,
             clock_trusted: false,
             channels: ["ppm", "°C", "%", "ppb"].map(|u| empty(u, Status::Initializing)),
+            polled: [updated; 4],
+            seen: [None; 4],
+            previous: [None; 4],
             pm25: empty("μg/m³", Status::Disabled),
             time_sync: None,
             compensation: None,
@@ -138,6 +256,7 @@ impl Feed {
 
     /// Stage the independent UART reading. Publish it atomically with the
     /// next cycle so HTTP and MQTT see the same clock for all five channels.
+    #[cfg(test)]
     pub(super) fn stage(
         &self,
         pm25: Reading,
@@ -153,6 +272,8 @@ impl Feed {
         });
     }
 
+    /// Publish one station cycle with every channel sampled at its start.
+    /// Diagnostic captures read all sensors in one sequence.
     pub(super) fn push(
         &self,
         stamp: Stamp,
@@ -163,11 +284,8 @@ impl Feed {
         progress: Progress,
     ) {
         let mut state = self.0.lock().unwrap();
-        state.updated = Instant::now();
-        state.generation += 1;
-        let at = stamp.ms;
-        state.at = at;
-        state.clock_trusted = stamp.trusted;
+        let observed = Instant::now();
+        state.anchor(stamp, observed);
         state.compensation = None;
         if let Some(staged) = state.staged.take() {
             state.time_sync = staged.time_sync;
@@ -176,43 +294,71 @@ impl Feed {
             state.pm25_at = staged.observed;
         }
         let [climate, voc, co2] = failures;
-        for (i, c) in state.channels.iter_mut().enumerate() {
-            let failed = [co2, climate, climate, voc][i];
-            c.polls += 1;
-            c.failures = failed.into();
-            c.error = (failed > 0).then_some("sensor_read");
-            c.remaining_ms = match i {
-                1 | 2 => 20u32.saturating_sub(climate_run) as u64 * 2000,
-                3 => match progress {
-                    Progress::Initializing(left) | Progress::Preparing { left, .. } => {
-                        left.as_millis() as u64
-                    }
-                    Progress::Ready => 0,
-                },
+        for i in 0..4 {
+            let remaining_ms = match i {
+                TEMPERATURE | HUMIDITY => 20u32.saturating_sub(climate_run) as u64 * 2000,
+                TVOC => remaining(progress),
                 _ => 0,
             };
-            c.value = values[i];
-            c.raw = raw[i].filter(|_| values[i].is_some());
-            c.status = if c.value.is_some() {
-                c.sampled_ms = stamp.persisted();
-                Status::Collecting
-            } else if failed > 0 {
-                Status::Abnormal
-            } else if i == 3 && matches!(progress, Progress::Initializing(_)) {
-                Status::Initializing
-            } else {
-                Status::Preparing
+            let sample = Sample {
+                value: values[i],
+                raw: raw[i].filter(|_| values[i].is_some()),
+                failures: [co2, climate, climate, voc][i],
+                remaining_ms,
+                progress: if i == TVOC { progress } else { Progress::Ready },
             };
-            c.startup_ms = match (i, c.status, progress) {
-                (3, Status::Initializing, Progress::Initializing(_)) => {
-                    Some(crate::lifecycle::TvocStart::Initialize.delay().as_millis() as u64)
-                }
-                (3, Status::Preparing, Progress::Preparing { total, .. }) => {
-                    Some(total.as_millis() as u64)
-                }
-                _ => None,
-            };
+            state.set(i, observed, sample);
         }
+    }
+
+    /// AirRunner: advance the clock, the cycle number and the PM2.5 reading.
+    /// The other channels keep the time of their own samples.
+    pub(super) fn tick(
+        &self,
+        stamp: Stamp,
+        pm25: Reading,
+        observed: Instant,
+        time_sync: Option<SyncReport>,
+    ) {
+        let mut state = self.0.lock().unwrap();
+        state.anchor(stamp, observed);
+        state.time_sync = time_sync;
+        state.pm25 = pm25;
+        state.pm25_at = observed;
+    }
+
+    /// A sensor runner's processed attempt, published as soon as it arrives.
+    pub(super) fn sample(&self, channel: usize, observed: Instant, sample: Sample) {
+        self.0.lock().unwrap().set(channel, observed, sample);
+    }
+
+    pub(super) fn set_compensation(&self, compensation: Option<Compensation>) {
+        self.0.lock().unwrap().compensation = compensation;
+    }
+
+    /// Wall time of a sample, if the station clock is trusted.
+    pub(super) fn wall_ms(&self, observed: Instant) -> Option<u64> {
+        self.0.lock().unwrap().wall(observed)
+    }
+
+    /// AirDataController::onFifteenMinutesUpdated: the latest usable value of
+    /// every channel measured at or before `at`, no older than its age limit.
+    pub(super) fn values_at(&self, at: Instant) -> Values {
+        let state = self.0.lock().unwrap();
+        std::array::from_fn(|i| {
+            let limit = state.channels[i].stale_after_ms;
+            [
+                state.seen[i].zip(state.channels[i].value),
+                state.previous[i],
+            ]
+            .into_iter()
+            .flatten()
+            .find(|&(seen, _)| {
+                at.checked_duration_since(seen)
+                    .is_some_and(|age| millis(age) < limit)
+            })
+            .map(|(_, v)| v)
+        })
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -303,22 +449,35 @@ impl Feed {
         if !state.clock_trusted {
             pm25.sampled_ms = None;
         }
-        let [co2, temperature, humidity, tvoc] = state.channels.map(|mut c| {
-            c.age_ms = if c.value.is_some() {
-                Some(elapsed)
-            } else {
-                c.sampled_ms.and_then(|t| now.checked_sub(t))
-            };
+        // Each channel ages on its own. A stalled runner or an expired sample
+        // hides only that number, even while the other sensors keep updating.
+        let attempt = |i: usize| millis(at.saturating_duration_since(state.polled[i]));
+        let [co2, temperature, humidity, tvoc] = std::array::from_fn(|i| {
+            let mut c = state.channels[i];
+            let since = attempt(i);
+            let age = state.seen[i]
+                .filter(|_| c.value.is_some())
+                .map(|seen| millis(at.saturating_duration_since(seen)));
+            c.age_ms = age.or_else(|| c.sampled_ms.and_then(|t| now.checked_sub(t)));
             if !state.clock_trusted {
                 c.sampled_ms = None;
             }
-            c.remaining_ms = c.remaining_ms.saturating_sub(elapsed);
-            if elapsed >= c.stale_after_ms {
+            c.remaining_ms = c.remaining_ms.saturating_sub(since);
+            if since >= c.stale_after_ms {
                 c.status = Status::Stale;
                 c.startup_ms = None;
                 c.raw = None;
                 c.value = None;
                 c.error = Some("poll_stalled");
+            } else if age.is_some_and(|age| age >= c.stale_after_ms) {
+                c.raw = None;
+                c.value = None;
+                c.status = if c.failures > 0 {
+                    Status::Abnormal
+                } else {
+                    c.error = Some("poll_stalled");
+                    Status::Stale
+                };
             }
             c
         });
@@ -331,6 +490,7 @@ impl Feed {
         };
         Snapshot {
             version: 1,
+            cycle: state.generation,
             simulated: false,
             source: "direct",
             now_ms: now,
@@ -339,7 +499,9 @@ impl Feed {
             time_sync: state.time_sync.map(|s| s.status),
             time_sync_source: state.time_sync.and_then(|s| s.source),
             time_sync_error: state.time_sync.and_then(|s| s.error),
-            compensation: state.compensation.filter(|_| elapsed < tvoc.stale_after_ms),
+            compensation: state
+                .compensation
+                .filter(|_| attempt(TVOC) < tvoc.stale_after_ms),
             history_day_offset: true,
             history_day_starts: true,
             history_display: true,
@@ -438,7 +600,7 @@ mod tests {
             }
             prior = report;
         }
-        feed.0.lock().unwrap().updated -= Duration::from_secs(6);
+        feed.0.lock().unwrap().rewind(Duration::from_secs(6));
         assert!(feed.snapshot().compensation.is_none());
         push();
         assert!(feed.snapshot().compensation.is_none());
@@ -488,7 +650,7 @@ mod tests {
         for status in [Status::Abnormal, Status::Preparing, Status::Disabled] {
             feed.stage(empty("μg/m³", status), Instant::now(), None, None);
             cycle(17000);
-            feed.0.lock().unwrap().updated -= Duration::from_secs(8);
+            feed.0.lock().unwrap().rewind(Duration::from_secs(8));
             assert_eq!(feed.snapshot().sensors.pm25.status, status);
         }
     }
@@ -657,11 +819,15 @@ mod tests {
             0,
             Progress::Ready,
         );
+        // A single SHT3x error keeps the previous pair with one shared age.
         let s = feed.snapshot();
-        assert_eq!(s.indices.pmv, None);
+        assert_eq!(s.sensors.temperature.error, Some("sensor_read"));
+        assert_eq!(s.sensors.temperature.age_ms, s.sensors.humidity.age_ms);
+        assert_eq!(s.indices.pmv, Some(-1));
         assert_eq!(s.indices.poa, Some(81));
-        feed.0.lock().unwrap().updated -= Duration::from_secs(6);
-        assert_eq!(feed.snapshot().indices.poa, None);
+        feed.0.lock().unwrap().rewind(Duration::from_secs(6));
+        let s = feed.snapshot();
+        assert_eq!((s.indices.pmv, s.indices.poa), (None, None));
     }
 
     #[test]
@@ -698,18 +864,149 @@ mod tests {
             Progress::Ready,
         );
         let frame = feed.snapshot();
-        assert_eq!(frame.indices.poa, None);
+        assert_eq!(frame.indices.poa, Some(84));
         assert_eq!(frame.indices.pmv, Some(0));
         let s = frame.sensors;
-        assert_eq!(s.co2.status, Status::Abnormal);
+        // One failed S8 read: the previous sample keeps its own time.
+        assert_eq!(s.co2.status, Status::Collecting);
+        assert_eq!(s.co2.error, Some("sensor_read"));
         assert_eq!(s.co2.sampled_ms, Some(10000));
-        assert_eq!(s.co2.value, None);
+        assert_eq!(s.co2.value, Some(810.));
         assert_eq!(s.tvoc.status, Status::Collecting);
         assert_eq!(s.tvoc.startup_ms, None);
-        feed.0.lock().unwrap().updated -= Duration::from_secs(7);
+        feed.0.lock().unwrap().rewind(Duration::from_secs(7));
         let s = feed.snapshot().sensors;
         assert_eq!(s.tvoc.status, Status::Stale);
         assert_eq!(s.tvoc.value, None);
         assert_eq!(s.pm25.status, Status::Disabled);
+    }
+
+    fn value(v: f32) -> Sample {
+        Sample {
+            value: Some(v),
+            raw: Some(v),
+            failures: 0,
+            remaining_ms: 0,
+            progress: Progress::Ready,
+        }
+    }
+
+    fn failure(n: u8) -> Sample {
+        Sample {
+            value: None,
+            raw: None,
+            failures: n,
+            remaining_ms: 0,
+            progress: Progress::Ready,
+        }
+    }
+
+    #[test]
+    fn each_channel_keeps_the_time_of_its_own_sample() {
+        // SnowApp on 15 December: CO2 1422 ms and climate 365 ms old at 14:30.
+        const T: u64 = 1_797_336_000_000;
+        let feed = Feed::default();
+        let o = Instant::now();
+        feed.tick(
+            Stamp::confirmed(T),
+            empty("μg/m³", Status::Disabled),
+            o,
+            None,
+        );
+        feed.sample(CO2, o - Duration::from_millis(1422), value(828.));
+        feed.sample(TEMPERATURE, o - Duration::from_millis(365), value(22.8));
+        let s = feed.snapshot();
+        assert_eq!(s.cycle, 1);
+        assert_eq!(s.sensors.co2.sampled_ms, Some(T - 1422));
+        assert_eq!(s.sensors.temperature.sampled_ms, Some(T - 365));
+        assert!(s.sensors.co2.age_ms.unwrap() >= 1422);
+        let gap = s.sensors.co2.age_ms.unwrap() - s.sensors.temperature.age_ms.unwrap();
+        assert_eq!(gap, 1057);
+        assert_eq!(feed.values_at(o), [Some(828.), Some(22.8), None, None]);
+        feed.tick(
+            Stamp::confirmed(T + 2000),
+            empty("μg/m³", Status::Disabled),
+            o,
+            None,
+        );
+        assert_eq!(feed.snapshot().cycle, 2);
+    }
+
+    #[test]
+    fn a_stalled_runner_hides_only_its_own_channel() {
+        let feed = Feed::default();
+        let o = Instant::now();
+        for i in 0..4 {
+            feed.sample(i, o, value(10. + i as f32));
+        }
+        {
+            let mut state = feed.0.lock().unwrap();
+            state.polled[CO2] -= Duration::from_secs(6);
+            state.seen[CO2] = state.seen[CO2].map(|t| t - Duration::from_secs(6));
+        }
+        let s = feed.snapshot().sensors;
+        assert_eq!((s.co2.status, s.co2.value), (Status::Stale, None));
+        assert_eq!(s.co2.error, Some("poll_stalled"));
+        for c in [s.temperature, s.humidity, s.tvoc] {
+            assert_eq!(c.status, Status::Collecting);
+            assert!(c.value.is_some());
+        }
+        assert_eq!(feed.values_at(Instant::now())[CO2], None);
+        // A new valid sample restores the number automatically.
+        feed.sample(CO2, Instant::now(), value(900.));
+        assert_eq!(feed.snapshot().sensors.co2.value, Some(900.));
+    }
+
+    #[test]
+    fn failures_never_renew_a_sample_and_expire_it_as_abnormal() {
+        let feed = Feed::default();
+        let o = Instant::now();
+        feed.sample(CO2, o - Duration::from_millis(5000), value(800.));
+        feed.sample(CO2, o - Duration::from_millis(3000), failure(1));
+        feed.sample(CO2, o - Duration::from_millis(1000), failure(2));
+        let s = feed.snapshot().sensors.co2;
+        assert_eq!(
+            (s.status, s.value, s.failures),
+            (Status::Collecting, Some(800.), 2)
+        );
+        assert!(s.age_ms.unwrap() >= 5000);
+        feed.sample(CO2, o + Duration::from_millis(1000), failure(3));
+        thread_sleep_until(o + Duration::from_millis(1001));
+        let s = feed.snapshot().sensors.co2;
+        assert_eq!((s.status, s.value, s.raw), (Status::Abnormal, None, None));
+        assert_eq!(s.error, Some("sensor_read"));
+        // Without an earlier value a failure is shown at once.
+        feed.sample(TVOC, o, failure(1));
+        assert_eq!(feed.snapshot().sensors.tvoc.status, Status::Abnormal);
+    }
+
+    fn thread_sleep_until(t: Instant) {
+        std::thread::sleep(t.saturating_duration_since(Instant::now()));
+    }
+
+    #[test]
+    fn history_takes_the_last_sample_at_or_before_the_boundary() {
+        let feed = Feed::default();
+        let o = Instant::now();
+        feed.sample(CO2, o, value(800.));
+        feed.sample(CO2, o + Duration::from_millis(2000), value(810.));
+        feed.sample(HUMIDITY, o + Duration::from_millis(500), value(40.));
+        // A late write excludes the newer sample and keeps the one before it.
+        assert_eq!(
+            feed.values_at(o + Duration::from_millis(1000))[CO2],
+            Some(800.)
+        );
+        assert_eq!(
+            feed.values_at(o + Duration::from_millis(2000))[CO2],
+            Some(810.)
+        );
+        assert_eq!(feed.values_at(o - Duration::from_millis(1)), [None; 4]);
+        // Each channel ages out on its own, and only that channel is missing.
+        let late = feed.values_at(o + Duration::from_millis(6600));
+        assert_eq!(late, [Some(810.), None, None, None]);
+        assert_eq!(feed.values_at(o + Duration::from_millis(8000)), [None; 4]);
+        // Warm-up or a reset clears the channel, including the previous sample.
+        feed.sample(CO2, o + Duration::from_millis(2500), failure(0));
+        assert_eq!(feed.values_at(o + Duration::from_millis(2500))[CO2], None);
     }
 }

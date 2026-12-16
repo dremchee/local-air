@@ -133,7 +133,7 @@ fn health_status(s: &Sensors, clock_trusted: bool) -> &'static str {
         .any(|r| matches!(r.status, Status::Abnormal | Status::Stale))
     {
         "degraded"
-    } else if s.co2.polls == 0 {
+    } else if !s.polled() {
         "starting"
     } else if !clock_trusted {
         "degraded"

@@ -8,6 +8,8 @@ use crate::{
     supervisor::shutdown::Session,
 };
 use rusqlite::{params, Connection};
+
+mod runner;
 use std::{
     env, fmt, fs,
     io::{self, Write},
@@ -95,8 +97,7 @@ impl Recorder {
         values: Values,
         pm: Option<f32>,
     ) -> Result<bool> {
-        let heat = (self.climate_run > 0).then(|| self.filter.heat());
-        archive.accept_station(at, values, pm, self.offsets, heat)
+        archive.accept_station(at, values, pm, self.offsets, self.heat())
     }
 
     fn store_station(
@@ -134,6 +135,7 @@ impl Recorder {
         self.process(Some(db), c, true)
     }
 
+    #[cfg(test)]
     fn station_cycle(
         &mut self,
         seed: &mut super::station::HeatSeed,
@@ -141,13 +143,61 @@ impl Recorder {
         cycle: Cycle,
         progress: Progress,
     ) -> Result<Values> {
-        if let Ok((sample, state)) = &cycle.climate {
-            if let Some((filter, age)) = seed.take_filter(stamp.persisted(), *sample, *state) {
+        self.restore_heat(seed, stamp.persisted(), &cycle.climate);
+        self.process(None, cycle, progress == Progress::Ready)
+    }
+
+    /// The saved heat estimate is primed once, on the first climate sample.
+    fn restore_heat(
+        &mut self,
+        seed: &mut super::station::HeatSeed,
+        now_ms: Option<u64>,
+        climate: &io::Result<(trh::Sample, trh::DeviceState)>,
+    ) {
+        if let Ok((sample, state)) = climate {
+            if let Some((filter, age)) = seed.take_filter(now_ms, *sample, *state) {
                 self.filter = filter;
                 self.heat_restored_after_s = Some(age);
             }
         }
-        self.process(None, cycle, progress == Progress::Ready)
+    }
+
+    /// TRHRunner processing: heat filter and the 20-sample warm-up.
+    fn climate(
+        &mut self,
+        r: io::Result<(trh::Sample, trh::DeviceState)>,
+    ) -> std::result::Result<[Point; 2], String> {
+        match r {
+            Ok((sample, state)) => {
+                let r = self.filter.update(sample, state);
+                self.climate_run += 1;
+                let ready = self.climate_run >= 20;
+                Ok([
+                    Point {
+                        sensor: "temperature",
+                        raw: sample.milli_celsius as f32 / 1000.0,
+                        value: r.celsius,
+                        unit: "°C",
+                        ready,
+                    },
+                    Point {
+                        sensor: "humidity",
+                        raw: sample.milli_percent as f32 / 1000.0,
+                        value: r.relative_percent,
+                        unit: "%",
+                        ready,
+                    },
+                ])
+            }
+            Err(e) => {
+                self.climate_run = 0;
+                Err(e.to_string())
+            }
+        }
+    }
+
+    fn heat(&self) -> Option<trh::Heat> {
+        (self.climate_run > 0).then(|| self.filter.heat())
     }
 
     fn process(
@@ -169,50 +219,17 @@ impl Recorder {
         let tx = db.map(Connection::transaction).transpose()?;
         let mut points = Vec::with_capacity(4);
         let mut errors = [None, None, None];
-        match c.climate {
-            Ok((sample, state)) => {
-                let r = self.filter.update(sample, state);
-                self.climate_run += 1;
-                let ready = self.climate_run >= 20;
-                points.push(Point {
-                    sensor: "temperature",
-                    raw: sample.milli_celsius as f32 / 1000.0,
-                    value: r.celsius,
-                    unit: "°C",
-                    ready,
-                });
-                points.push(Point {
-                    sensor: "humidity",
-                    raw: sample.milli_percent as f32 / 1000.0,
-                    value: r.relative_percent,
-                    unit: "%",
-                    ready,
-                });
-            }
-            Err(e) => {
-                self.climate_run = 0;
-                errors[0] = Some(e.to_string());
-            }
+        match self.climate(c.climate) {
+            Ok(pair) => points.extend(pair),
+            Err(e) => errors[0] = Some(e),
         }
-        match c.voc {
-            Ok(r) => points.push(Point {
-                sensor: "tvoc",
-                raw: r.raw_ppb,
-                value: r.ppb,
-                unit: "ppb",
-                ready: voc_ready,
-            }),
-            Err(e) => errors[1] = Some(e.to_string()),
+        match voc_point(c.voc, voc_ready) {
+            Ok(p) => points.push(p),
+            Err(e) => errors[1] = Some(e),
         }
-        match c.co2 {
-            Ok(r) => points.push(Point {
-                sensor: "co2",
-                raw: r.raw_ppm.into(),
-                value: r.ppm,
-                unit: "ppm",
-                ready: true,
-            }),
-            Err(e) => errors[2] = Some(format!("{e:?}")),
+        match co2_point(c.co2) {
+            Ok(p) => points.push(p),
+            Err(e) => errors[2] = Some(e),
         }
         for (i, error) in errors.into_iter().enumerate() {
             if let Some(message) = error {
@@ -246,6 +263,32 @@ impl Recorder {
                 .map(|p| p.value)
         }))
     }
+}
+
+/// TVOCRunner processing. The value is usable only after warm-up.
+fn voc_point(r: io::Result<tvoc::Reading>, ready: bool) -> std::result::Result<Point, String> {
+    r.map(|r| Point {
+        sensor: "tvoc",
+        raw: r.raw_ppb,
+        value: r.ppb,
+        unit: "ppb",
+        ready,
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// CO2Runner processing.
+fn co2_point(
+    r: std::result::Result<s8::Reading, uart::Error>,
+) -> std::result::Result<Point, String> {
+    r.map(|r| Point {
+        sensor: "co2",
+        raw: r.raw_ppm.into(),
+        value: r.ppm,
+        unit: "ppm",
+        ready: true,
+    })
+    .map_err(|e| format!("{e:?}"))
 }
 
 pub fn record(
@@ -463,7 +506,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     } else {
         Boot::Strict
     };
-    let Some((mut seed, warm, mut clock)) = board::startup(&archive, owner, mode, stop_requested)?
+    let Some((seed, warm, mut clock)) = board::startup(&archive, owner, mode, stop_requested)?
     else {
         return archive.checkpoint();
     };
@@ -479,14 +522,21 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         return archive.checkpoint();
     }
     archive.set_sampling(true)?;
-    let mut recorder = Recorder::new(trh::Heat::default());
-    let mut sensor = probe::acquire(owner)?;
+    let sensor = probe::acquire(owner)?;
     let mut pm = particles::Worker::start(owner, dev, appliance_child, clock.origin)?;
     let start = Instant::now();
     let until = duration.map(|s| start + Duration::from_secs(s));
     let mut next = start;
     let bus = Path::new(BUS);
-    let mut gas = super::voc::Sensor::new(bus, warm);
+    let mut air = runner::Station::new(
+        Recorder::new(trh::Heat::default()),
+        super::voc::Sensor::new(bus, warm),
+        seed,
+        start,
+    );
+    feed.set_compensation(Some(air.compensation()));
+    let (runners, probes) = runner::Runners::start(sensor, bus, start)?;
+    let mut runners_stalled = false;
     let mut count = 0;
     let mut valid = [0u64; 4];
     let mut shutdown = None;
@@ -501,7 +551,9 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                 .as_ref()
                 .and_then(battery::Trial::deadline)
                 .map_or(next, |deadline| next.min(start + deadline));
-            thread::sleep(wake.saturating_duration_since(Instant::now()));
+            // Sensor results arrive on their own schedules and are published
+            // at once. This cycle only reads the current values.
+            air.pump(feed, &archive, &probes, &runners, wake);
             if until.is_some_and(|end| Instant::now() >= end)
                 || (dev && Path::new("dev.stop").exists())
                 || (boot_trial && Path::new("station.stop").exists())
@@ -533,7 +585,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             let observed = Instant::now();
             let tick = observed.duration_since(clock.origin).as_millis() as u64;
             let mut pm_request = None;
-            let stamp = recorder.begin_observation(display, |snapshot| {
+            let stamp = air.recorder.begin_observation(display, |snapshot| {
                 pm_request = if dev {
                     particles::settings()
                 } else {
@@ -544,60 +596,23 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                     None => clock.sample(&archive, tick, now_ms().ok()),
                 }
             });
-            // Freeze the PM sample before the slower I²C/S8 reads. In particular,
-            // never attribute a new frame to the previous quarter-hour.
             let (particle, pm_value) = pm.for_cycle(tick, stamp, pm_request)?;
-            let climate = trh::read(bus).and_then(|s| {
-                device()
-                    .map(|d| (s, d))
-                    .map_err(|e| io::Error::other(e.to_string()))
-            });
-            let voc = gas.read();
-            let voc_raw = voc.as_ref().ok().map(|r| r.raw_ppb);
-            let co2 = sensor.sample_with_timeout(Duration::from_millis(1200));
-            let elapsed = start.elapsed();
-            if let Err(e) = gas.check_baseline(&archive, stamp.persisted(), elapsed, voc.is_ok()) {
-                eprintln!("baseline not saved: {e}");
-            }
-            let progress = gas.progress(elapsed);
-            let values = recorder.station_cycle(
-                &mut seed,
+            feed.tick(
                 stamp,
-                Cycle {
-                    // The station filter depends on physical sample spacing.
-                    // Diagnostic captures still require strict UTC ordering.
-                    at: tick,
-                    climate,
-                    voc,
-                    co2,
-                },
-                progress,
-            )?;
+                particle,
+                observed,
+                recovery.as_ref().map(Recovery::sync_report),
+            );
+            // AirDataController::onFifteenMinutesUpdated: take what each
+            // runner last measured, never a sample from after this instant.
+            let values = feed.values_at(observed);
             count += 1;
             for (n, v) in valid.iter_mut().zip(values) {
                 *n += u64::from(v.is_some());
             }
-            feed.stage(
-                particle,
-                observed,
-                recovery.as_ref().map(Recovery::sync_report),
-                Some(super::feed::Compensation {
-                    humidity: gas.humidity,
-                    humidity_failures: gas.humidity_failures,
-                    heat_restored_after_s: recorder.heat_restored_after_s,
-                    heat: (recorder.climate_run > 0).then(|| recorder.filter.heat()),
-                }),
-            );
-            feed.push(
-                stamp,
-                values,
-                recorder.raw,
-                recorder.failures,
-                recorder.climate_run,
-                progress,
-            );
             let boundary = soft_busy(
-                recorder.store_station(&mut archive, stamp, values, pm_value),
+                air.recorder
+                    .store_station(&mut archive, stamp, values, pm_value),
                 "history write",
             )?;
             if stamp.trusted && boundary.is_some() && !archive.quarter_pending() {
@@ -605,15 +620,14 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             }
             let boundary = boundary.unwrap_or(false);
             let battery_save = match &mut trial {
-                Some(test) => test.cycle(values, recorder.failures)?,
+                Some(test) => test.cycle(values, air.failures)?,
                 None => false,
             };
-            recorder.checkpoint_cycle(
+            air.recorder.checkpoint_cycle(
                 &mut archive,
                 stamp.trusted,
                 (count == 20 && !boundary) || battery_save,
             )?;
-            gas.compensate_next(values);
             if count == 1 {
                 if let Some(s) = &session {
                     s.arm()?;
@@ -622,7 +636,14 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                     }
                 }
             }
+            let stalled =
+                observed.saturating_duration_since(air.last_probe) >= runner::RUNNERS_SILENCE;
+            if stalled != runners_stalled {
+                runners_stalled = stalled;
+                eprintln!("sensor runners stalled={stalled}");
+            }
             if supervised
+                && !stalled
                 && pipe_closed(
                     writeln!(io::stdout().lock(), "heartbeat {count}"),
                     appliance_child,
@@ -632,7 +653,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                 break;
             }
             if dev {
-                let mut health = format!("cycle={count} errors={:?}", recorder.failures);
+                let mut health = format!("cycle={count} errors={:?}", air.failures);
                 if let Some(test) = &trial {
                     health.push_str(" battery=");
                     health.push_str(test.name());
@@ -643,8 +664,8 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             } else if (duration.is_some() || boundary)
                 && station_log(
                     format_args!(
-                        "cycle={count} at={} values={values:?} tvoc_raw={voc_raw:?} errors={:?} clock_trusted={}",
-                        stamp.ms, recorder.failures, stamp.trusted
+                        "cycle={count} at={} values={values:?} errors={:?} clock_trusted={}",
+                        stamp.ms, air.failures, stamp.trusted
                     ),
                     appliance_child,
                 )?
@@ -663,7 +684,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         Ok(())
     })();
     drop(recovery);
-    drop(sensor);
+    runners.stop();
     let outcome = outcome.and(pm.stop());
     if outcome.is_err() {
         // Only previously accepted cycles may be checkpointed here. An error
@@ -1246,6 +1267,122 @@ mod tests {
             assert!(!dir.join("shutdown.done").exists());
             assert!(!dir.join("shutdown.ready").exists());
         });
+    }
+
+    #[test]
+    fn runners_publish_each_sensor_on_arrival_and_one_failure_blocks_no_other() {
+        use crate::{
+            lifecycle::TvocStart,
+            live::{
+                feed,
+                station::HeatSeed,
+                station::VOC,
+                voc::{Humidity, Sensor},
+                Feed,
+            },
+            simulation::Status,
+        };
+        use runner::{Probe, Station};
+        crate::supervisor::shutdown::fixture("runners", |_, dir| {
+            let node = dir.join(VOC);
+            fs::create_dir(&node).unwrap();
+            fs::write(node.join("featureset_version"), "32").unwrap();
+            let db = Archive::open(&dir.join("history.sqlite3")).unwrap();
+            let start = Instant::now() - Duration::from_secs(120);
+            let gas = Sensor::new(dir, TvocStart::Prepare(Duration::ZERO));
+            let mut air = Station::new(
+                Recorder::new(trh::Heat::default()),
+                gas,
+                HeatSeed::default(),
+                start,
+            );
+            let feed = Feed::default();
+            let checksum = || Err(uart::Error::Protocol(s8::Error::Checksum));
+            for i in 0..20u64 {
+                let at = start + Duration::from_millis(2000 * i + 300);
+                air.handle(&feed, &db, Probe::Climate(at, cycle(0).climate));
+                let co2 = if i % 2 == 0 { cycle(0).co2 } else { checksum() };
+                air.handle(&feed, &db, Probe::Co2(at + Duration::from_millis(900), co2));
+                let warm = i == 19;
+                assert_eq!(air.recorder.climate_run, i as u32 + 1);
+                assert_eq!(air.gas.target().is_some(), warm);
+                let values = feed.values_at(at);
+                assert_eq!(values[feed::TEMPERATURE].is_some(), warm);
+                assert_eq!(values[feed::HUMIDITY].is_some(), warm);
+                assert_eq!(air.failures, [0, 0, (i % 2) as u8]);
+                // The failed S8 read keeps the sample it measured 2 s earlier.
+                let co2 = feed.values_at(at + Duration::from_millis(900))[feed::CO2];
+                assert_eq!(co2, Some(849.));
+            }
+            // TVOC arrives on its own schedule with the runner's humidity write.
+            let at = start + Duration::from_millis(40_100);
+            let voc = tvoc::Correction::default().decode("tvoc 518\n");
+            air.handle(&feed, &db, Probe::Tvoc(at, Some((9010, Ok(()))), voc));
+            assert_eq!(air.gas.humidity, Humidity::Written(9010));
+            assert!(feed.values_at(at)[feed::TVOC].is_some());
+            air.handle(
+                &feed,
+                &db,
+                Probe::Tvoc(
+                    at + Duration::from_secs(2),
+                    Some((9010, Err("busy".into()))),
+                    Err(io::Error::other("gone")),
+                ),
+            );
+            assert_eq!(air.gas.humidity, Humidity::WriteFailed(9010));
+            assert_eq!(air.failures, [0, 1, 1]);
+            // A pause of the climate runner restarts the heat warm-up only.
+            let late = start + Duration::from_millis(50_000);
+            air.handle(&feed, &db, Probe::Climate(late, cycle(0).climate));
+            assert_eq!(air.recorder.climate_run, 1);
+            let s = feed.snapshot().sensors;
+            assert_eq!(s.temperature.value, None);
+            assert_eq!(s.co2.polls, 20);
+            assert_eq!(s.tvoc.polls, 2);
+            assert_eq!(s.temperature.polls, 21);
+            assert_eq!(air.last_probe, late);
+            assert!(matches!(
+                s.humidity.status,
+                Status::Preparing | Status::Stale
+            ));
+        });
+    }
+
+    #[test]
+    fn a_hung_runner_does_not_delay_the_others() {
+        use runner::{Probe, Runners};
+        use std::sync::mpsc;
+        let (tx, rx) = mpsc::channel();
+        let (release, held) = mpsc::channel::<()>();
+        let mut runners = Runners::idle();
+        let start = Instant::now();
+        runners
+            .spawn("hung", start, &tx, move || {
+                let _ = held.recv();
+                Probe::Co2(
+                    Instant::now(),
+                    Err(uart::Error::Protocol(s8::Error::Checksum)),
+                )
+            })
+            .unwrap();
+        runners
+            .spawn("trh", start, &tx, || {
+                Probe::Climate(Instant::now(), cycle(0).climate)
+            })
+            .unwrap();
+        drop(tx);
+        let mut climate = 0;
+        while climate < 2 {
+            match rx.recv_timeout(Duration::from_secs(3)).unwrap() {
+                Probe::Climate(..) => climate += 1,
+                _ => panic!("the hung runner reported"),
+            }
+        }
+        assert!(start.elapsed() < Duration::from_millis(2500));
+        drop(release);
+        let stopping = Instant::now();
+        runners.stop();
+        assert!(stopping.elapsed() < Duration::from_secs(1));
     }
 
     #[test]

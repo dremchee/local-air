@@ -3,6 +3,18 @@ use crate::KEYS;
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
+/// The station cycle that the panel confirms to the supervisor. Sensors are
+/// polled on their own timers, so no single channel's poll count can stand
+/// in for it. Older stations published only the CO2 poll count.
+pub fn station_cycle(v: &Value) -> Option<u64> {
+    v["cycle"]
+        .as_u64()
+        .or_else(|| v["sensors"]["co2"]["polls"].as_u64())
+}
+
+/// Channels updated by the station's own sensor runners.
+const RUNNERS: [&str; 4] = ["co2", "temperature", "humidity", "tvoc"];
+
 pub struct Live {
     pub snapshot: Value,
     pub pending: bool,
@@ -29,7 +41,12 @@ impl Live {
     /// HTTP response or held UART frame must never renew a sample's lifetime.
     pub fn receive(&mut self, mut next: Value, observed: Instant, countdown: bool) -> bool {
         let old = &self.snapshot["sensors"];
-        let mut changed = next["sensors"]["co2"]["polls"] != old["co2"]["polls"]
+        // A new sample of any runner counts, so a delayed CO2 reading does
+        // not hold back fresh climate or TVOC values.
+        let mut changed = station_cycle(&next) != station_cycle(&self.snapshot)
+            || RUNNERS
+                .iter()
+                .any(|key| next["sensors"][key]["polls"] != old[key]["polls"])
             || next["clock_available"] != self.snapshot["clock_available"]
             || next["time_sync"] != self.snapshot["time_sync"]
             || next["time_sync_error"] != self.snapshot["time_sync_error"]

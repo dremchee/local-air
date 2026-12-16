@@ -81,6 +81,14 @@ pub struct Sensors {
 }
 
 impl Sensors {
+    /// Any station sensor runner has reported. Each sensor has its own
+    /// timer, so a delayed CO2 reading must not hold back the others.
+    pub fn polled(&self) -> bool {
+        [&self.co2, &self.temperature, &self.humidity, &self.tvoc]
+            .iter()
+            .any(|r| r.polls > 0)
+    }
+
     fn climate_paired(&self) -> bool {
         // Live samples still have a monotonic age when the RTC is unavailable.
         self.temperature.sampled_ms == self.humidity.sampled_ms

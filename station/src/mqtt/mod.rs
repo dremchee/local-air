@@ -318,7 +318,7 @@ impl Link {
                     if first.scenario.is_some() == self.physical {
                         return;
                     }
-                    if !self.physical || first.sensors.co2.polls > 0 {
+                    if !self.physical || first.sensors.polled() {
                         break;
                     }
                     if rx.recv_timeout(Duration::from_millis(100))
