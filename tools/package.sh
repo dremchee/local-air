@@ -1,0 +1,34 @@
+#!/bin/sh
+# Bundle the installer with notices from its corresponding source export.
+set -eu
+cd "$(dirname "$0")/.."
+export COPYFILE_DISABLE=1
+export LC_ALL=C
+test "$(uname -sm)" = "Darwin arm64" || { echo "Expected macOS arm64" >&2; exit 1; }
+binary=${1:-tools/target/release/qingping}
+test -x "$binary" && test ! -L "$binary" || { echo "Expected an installer executable" >&2; exit 1; }
+file -b "$binary" | grep -q 'Mach-O 64-bit executable arm64'
+tmp=$(mktemp -d tools/target/package.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+out=$tmp/files
+mkdir "$out"
+cp "$binary" "$out/qingping"
+for f in INSTALL.md HARDWARE.md RUST-DEPENDENCIES.tsv THIRD-PARTY-NOTICES.txt panel/src/web/vendor/LICENSE.alpine.md; do
+    tar -xOf tools/target/qingping-source.tar.gz "qingping/$f" >"$out/${f##*/}"
+    test -s "$out/${f##*/}"
+done
+docs=$(rustc --print sysroot)/share/doc/rust
+test -s "$docs/COPYRIGHT-library.html" || { echo 'Install rust-docs for this toolchain' >&2; exit 1; }
+cp "$docs/COPYRIGHT-library.html" "$out/"
+(
+    cd "$out"
+    shasum -a 256 ./* >SHA256SUMS
+    zip -Xq ../package.zip ./*
+    unzip -tq ../package.zip
+    mkdir ../check
+    unzip -q ../package.zip -d ../check
+    cd ../check
+    shasum -a 256 -c SHA256SUMS
+)
+mv "$tmp/package.zip" tools/target/qingping-macos-arm64.zip
+echo "tools/target/qingping-macos-arm64.zip"

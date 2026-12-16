@@ -1,0 +1,92 @@
+<template>
+  <section id="system" x-show="tab === 'system'">
+    <h2 x-text="words.About"></h2>
+    <fieldset>
+      <template x-for="item in info.about">
+        <div class="datum">
+          <span x-text="item[0]"></span>
+          <strong x-text="item[1]"></strong>
+        </div>
+      </template>
+    </fieldset>
+    <details @toggle="toggleDiagnostics">
+      <summary x-text="words.Diagnostics"></summary>
+      <template x-for="(sample,index) in info.samples">
+        <div class="sample">
+          <strong x-text="metric(index)"></strong>
+          <p x-text="sampleLine(sample,index)"></p>
+        </div>
+      </template>
+    </details>
+    <details>
+      <summary x-text="words.SystemUpdate"></summary>
+      <p x-text="words.LocalUpdate"></p>
+      <p x-text="versionText"></p>
+      <button
+        type="button"
+        :aria-busy="operation === 'verify' || info.checking"
+        @click="verify"
+        :disabled="busy || !info.canCheck"
+        x-text="words.CheckFiles"
+      ></button>
+      <p role="status" x-text="info.check"></p>
+    </details>
+    <details>
+      <summary x-text="words.QingpingPlus"></summary>
+      <p x-text="words.CloudOff"></p>
+      <p x-text="words.LocalHistory"></p>
+    </details>
+    <details>
+      <summary x-text="words.QingpingIot"></summary>
+      <p x-text="words.LocalReports"></p>
+    </details>
+    <details>
+      <summary x-text="words.Automation"></summary>
+      <p x-text="words.LocalRules"></p>
+      <p x-text="formatHint"></p>
+    </details>
+    <details>
+      <summary x-text="words.ResetSettings"></summary>
+      <p x-text="words.ResetScope"></p>
+      <p x-text="words.ResetPreserved"></p>
+      <button
+        type="button"
+        class="danger"
+        @click="confirmReset"
+        :aria-busy="operation === 'reset'"
+        :disabled="busy"
+        x-text="words.ResetSettings"
+      ></button>
+    </details>
+  </section>
+</template>
+
+<style>
+  .datum {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .datum span {
+    color: var(--soft);
+  }
+  .datum strong {
+    font-weight: 500;
+    text-align: right;
+  }
+  .sample {
+    font-size: 0.94rem;
+    color: var(--soft);
+    margin-top: 12px;
+    overflow-wrap: anywhere;
+  }
+  .sample strong {
+    color: var(--ink);
+  }
+  .sample p {
+    margin-top: 4px;
+  }
+</style>

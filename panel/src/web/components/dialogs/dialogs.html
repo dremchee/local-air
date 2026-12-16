@@ -1,0 +1,10 @@
+<template>
+  <dialog x-ref="action" @cancel="cancelAction">
+    <h3 x-text="actionTitle"></h3>
+    <p x-text="actionHint"></p>
+    <div class="actions">
+      <button type="button" @click="cancelAction" x-text="words.Cancel"></button>
+      <button type="button" class="primary" @click="perform" :disabled="busy" x-text="actionLabel"></button>
+    </div>
+  </dialog>
+</template>

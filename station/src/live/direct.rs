@@ -1,0 +1,1570 @@
+//! One transaction per physical sampling cycle. No polling of SnowApp or its database.
+use super::clock::{Boot, Recovery, Stamp};
+use super::voc::Progress;
+use super::{battery, create, device, heat, insert, particles, probe, text, Point, Result};
+use crate::{
+    history::archive::{Archive, Values, CHANNELS},
+    sensors::{s8, trh, tvoc, uart},
+    supervisor::shutdown::Session,
+};
+use rusqlite::{params, Connection};
+use std::{
+    env, fmt, fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+pub(super) const BUS: &str = "/sys/devices/2005e000.i2c/i2c-3";
+const PERIOD: Duration = Duration::from_secs(2);
+
+pub(super) fn now_ms() -> Result<u64> {
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)?
+        .as_millis()
+        .try_into()?)
+}
+
+fn prepare(db: &Connection, start: u64, seconds: u64) -> Result<()> {
+    db.execute_batch("CREATE TABLE capture (
+        source TEXT NOT NULL CHECK(source='direct'), started_ms INTEGER NOT NULL,
+        duration_s INTEGER NOT NULL, period_ms INTEGER NOT NULL, finished_ms INTEGER
+    ) STRICT;
+    CREATE TABLE faults (at_ms INTEGER NOT NULL, sensor TEXT NOT NULL, reason TEXT NOT NULL) STRICT;")?;
+    db.execute(
+        "INSERT INTO capture VALUES ('direct',?,?,?,NULL)",
+        params![start, seconds, PERIOD.as_millis() as u64],
+    )?;
+    Ok(())
+}
+
+struct Cycle {
+    at: u64,
+    climate: io::Result<(trh::Sample, trh::DeviceState)>,
+    voc: io::Result<tvoc::Reading>,
+    co2: std::result::Result<s8::Reading, uart::Error>,
+}
+
+struct Recorder {
+    offsets: air_offsets::Offsets,
+    filter: trh::Filter,
+    heat_restored_after_s: Option<u64>,
+    climate_run: u32,
+    previous: Option<u64>,
+    failures: [u8; 3],
+    raw: Values,
+}
+
+impl Recorder {
+    fn new(seed: trh::Heat) -> Self {
+        Self {
+            offsets: air_offsets::Offsets::default(),
+            filter: trh::Filter::new(seed),
+            heat_restored_after_s: None,
+            climate_run: 0,
+            previous: None,
+            failures: [0; 3],
+            raw: [None; 4],
+        }
+    }
+
+    // Pin one committed profile before the clock and the slower I/O. A
+    // settings edit during this cycle belongs to the next observation.
+    fn begin_observation(
+        &mut self,
+        profile: Option<(&Path, u32)>,
+        time: impl FnOnce(Option<&[u8]>) -> Stamp,
+    ) -> Stamp {
+        let bytes = profile.and_then(|(path, uid)| super::profile::read(path, uid));
+        let stamp = time(bytes.as_deref());
+        self.offsets = if stamp.trusted && crate::archive::quarter_candidate(stamp.ms) {
+            super::profile::offsets(bytes.as_deref())
+        } else {
+            air_offsets::Offsets::default()
+        };
+        stamp
+    }
+
+    fn archive_cycle(
+        &mut self,
+        archive: &mut Archive,
+        at: u64,
+        values: Values,
+        pm: Option<f32>,
+    ) -> Result<bool> {
+        let heat = (self.climate_run > 0).then(|| self.filter.heat());
+        archive.accept_station(at, values, pm, self.offsets, heat)
+    }
+
+    fn store_station(
+        &mut self,
+        archive: &mut Archive,
+        stamp: Stamp,
+        values: Values,
+        pm: Option<f32>,
+    ) -> Result<bool> {
+        if stamp.trusted {
+            return self.archive_cycle(archive, stamp.ms, values, pm);
+        }
+        // Only the last confirmed sample can be saved here. Clearing the
+        // pending slot also prevents bridging a gap on clock recovery.
+        archive.interrupt()?;
+        Ok(false)
+    }
+
+    fn commit(&mut self, db: &mut Connection, c: Cycle) -> Result<Values> {
+        self.process(Some(db), c, true)
+    }
+
+    fn station_cycle(
+        &mut self,
+        seed: &mut super::station::HeatSeed,
+        stamp: Stamp,
+        cycle: Cycle,
+        progress: Progress,
+    ) -> Result<Values> {
+        if let Ok((sample, state)) = &cycle.climate {
+            if let Some((filter, age)) = seed.take_filter(stamp.persisted(), *sample, *state) {
+                self.filter = filter;
+                self.heat_restored_after_s = Some(age);
+            }
+        }
+        self.process(None, cycle, progress == Progress::Ready)
+    }
+
+    fn process(
+        &mut self,
+        db: Option<&mut Connection>,
+        c: Cycle,
+        voc_ready: bool,
+    ) -> Result<Values> {
+        let at = c.at;
+        if let Some(last) = self.previous {
+            if at <= last {
+                return Err("device clock moved backwards".into());
+            }
+            if at - last > 3000 {
+                self.climate_run = 0;
+            }
+        }
+        let diagnostic = db.is_some();
+        let tx = db.map(Connection::transaction).transpose()?;
+        let mut points = Vec::with_capacity(4);
+        let mut errors = [None, None, None];
+        match c.climate {
+            Ok((sample, state)) => {
+                let r = self.filter.update(sample, state);
+                self.climate_run += 1;
+                let ready = self.climate_run >= 20;
+                points.push(Point {
+                    sensor: "temperature",
+                    raw: sample.milli_celsius as f32 / 1000.0,
+                    value: r.celsius,
+                    unit: "°C",
+                    ready,
+                });
+                points.push(Point {
+                    sensor: "humidity",
+                    raw: sample.milli_percent as f32 / 1000.0,
+                    value: r.relative_percent,
+                    unit: "%",
+                    ready,
+                });
+            }
+            Err(e) => {
+                self.climate_run = 0;
+                errors[0] = Some(e.to_string());
+            }
+        }
+        match c.voc {
+            Ok(r) => points.push(Point {
+                sensor: "tvoc",
+                raw: r.raw_ppb,
+                value: r.ppb,
+                unit: "ppb",
+                ready: voc_ready,
+            }),
+            Err(e) => errors[1] = Some(e.to_string()),
+        }
+        match c.co2 {
+            Ok(r) => points.push(Point {
+                sensor: "co2",
+                raw: r.raw_ppm.into(),
+                value: r.ppm,
+                unit: "ppm",
+                ready: true,
+            }),
+            Err(e) => errors[2] = Some(format!("{e:?}")),
+        }
+        for (i, error) in errors.into_iter().enumerate() {
+            if let Some(message) = error {
+                let name = ["climate", "tvoc", "co2"][i];
+                if let Some(tx) = &tx {
+                    tx.execute(
+                        "INSERT INTO faults VALUES (?,?,?)",
+                        params![at, name, message],
+                    )?;
+                } else {
+                    eprintln!("{name} error: {message}");
+                }
+                self.failures[i] = self.failures[i].saturating_add(1);
+            } else {
+                self.failures[i] = 0;
+            }
+        }
+        if let Some(tx) = tx {
+            insert(&tx, at, &points)?;
+            tx.commit()?;
+        }
+        self.previous = Some(at);
+        if diagnostic && self.failures.iter().any(|&n| n >= 6) {
+            return Err("six consecutive sensor errors, returning control".into());
+        }
+        self.raw = CHANNELS.map(|sensor| points.iter().find(|p| p.sensor == sensor).map(|p| p.raw));
+        Ok(CHANNELS.map(|sensor| {
+            points
+                .iter()
+                .find(|p| p.sensor == sensor && p.ready)
+                .map(|p| p.value)
+        }))
+    }
+}
+
+pub fn record(
+    wd: &str,
+    wd_start: &str,
+    app: &str,
+    app_start: &str,
+    seconds: u64,
+    feed: &super::Feed,
+) -> Result<()> {
+    if !(60..=3600).contains(&seconds) {
+        return Err("expected 60..3600 seconds".into());
+    }
+    let handoff = probe::handoff(wd, wd_start, app, app_start)?;
+    let root = Path::new("/proc");
+    handoff.check(root)?;
+    let start = now_ms()?;
+    let mut recorder = Recorder::new(heat(&text("/data/etc/temp_fix.ini")?, start / 1000)?.1);
+    let mut db = create(Path::new("samples.sqlite3"))?;
+    prepare(&db, start, seconds)?;
+    let bus = Path::new(BUS);
+    let mut archive = super::station::if_installed()?;
+    let mut sensor = probe::acquire(Some(handoff))?;
+    let begin = Instant::now();
+    let end = begin + Duration::from_secs(seconds);
+    let mut next = begin;
+    let mut count = 0;
+    while next < end {
+        thread::sleep(next.saturating_duration_since(Instant::now()));
+        if Instant::now() >= end {
+            break;
+        }
+        handoff.check(root)?;
+        if !matches!(
+            text("/sys/class/power_supply/battery/status")?.as_str(),
+            "Full" | "Charging"
+        ) {
+            return Err("external power lost".into());
+        }
+        let at = now_ms()?;
+        let climate = trh::read(bus).and_then(|s| {
+            device()
+                .map(|d| (s, d))
+                .map_err(|e| io::Error::other(e.to_string()))
+        });
+        let voc = tvoc::Correction::default().read(bus);
+        handoff.check(root)?;
+        let co2 = sensor.sample_with_timeout(Duration::from_millis(1200));
+        let values = recorder.commit(
+            &mut db,
+            Cycle {
+                at,
+                climate,
+                voc,
+                co2,
+            },
+        )?;
+        feed.push(
+            Stamp::confirmed(at),
+            values,
+            recorder.raw,
+            recorder.failures,
+            recorder.climate_run,
+            Progress::Ready,
+        );
+        if let Some(db) = &mut archive {
+            if !db.boot_clock_valid(at) {
+                return Err("diagnostic clock outside history window".into());
+            }
+            db.accept(at, values)?;
+        }
+        count += 1;
+        writeln!(
+            io::stdout().lock(),
+            "committed={count} at_ms={at} consecutive_errors={:?}",
+            recorder.failures
+        )?;
+        next += PERIOD;
+        while next < Instant::now() {
+            next += PERIOD;
+        }
+    }
+    thread::sleep(end.saturating_duration_since(Instant::now()));
+    drop(sensor);
+    if let Some(a) = &mut archive {
+        a.checkpoint()?;
+    }
+    db.execute("UPDATE capture SET finished_ms=?", [now_ms()?])?;
+    Ok(())
+}
+
+const APPLIANCE_EXE: &str = device_paths::STATION;
+
+fn parent_pid(proc_root: &Path) -> io::Result<u32> {
+    fs::read_to_string(proc_root.join("self/status"))?
+        .lines()
+        .find_map(|line| line.strip_prefix("PPid:"))
+        .and_then(|pid| pid.trim().parse().ok())
+        .ok_or_else(|| io::Error::other("missing parent PID"))
+}
+
+struct Appliance {
+    cwd: PathBuf,
+    parent: Option<u32>,
+}
+
+impl Appliance {
+    fn new(cwd: PathBuf, proc_root: &Path) -> io::Result<Self> {
+        let pid = parent_pid(proc_root)?;
+        let parent = proc_root.join(pid.to_string());
+        let identity = fs::read_link(parent.join("exe"))
+            .and_then(|exe| fs::read(parent.join("cmdline")).map(|cmdline| (exe, cmdline)));
+        let parent = match identity {
+            // The original parent can vanish between reading PPid and opening its files.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e),
+            Ok((exe, cmdline)) => {
+                if cmdline.is_empty() || parent_pid(proc_root)? != pid {
+                    None
+                } else if exe == Path::new(APPLIANCE_EXE)
+                    && cmdline.split(|&b| b == 0).nth(1) == Some(b"--appliance")
+                {
+                    Some(pid)
+                } else if pid == 1 {
+                    None
+                } else {
+                    return Err(io::Error::other("unexpected appliance parent"));
+                }
+            }
+        };
+        Ok(Self { cwd, parent })
+    }
+
+    fn stopped(&self, proc_root: &Path) -> io::Result<bool> {
+        if self.cwd.join("station.stop").try_exists()? {
+            return Ok(true);
+        }
+        let Some(pid) = self.parent else {
+            return Ok(true);
+        };
+        // A reused PID cannot restore the kernel's original parent relationship.
+        Ok(parent_pid(proc_root)? != pid)
+    }
+}
+
+fn pipe_closed(written: io::Result<()>, appliance: bool) -> io::Result<bool> {
+    match written {
+        Ok(()) => Ok(false),
+        Err(e) if appliance && e.kind() == io::ErrorKind::BrokenPipe => Ok(true),
+        Err(e) => Err(e),
+    }
+}
+
+fn station_log(message: fmt::Arguments<'_>, appliance: bool) -> io::Result<bool> {
+    if appliance {
+        pipe_closed(writeln!(io::stdout().lock(), "{message}"), true)
+    } else {
+        println!("{message}");
+        Ok(false)
+    }
+}
+
+pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::Feed) -> Result<()> {
+    use super::station as board;
+    use rustix::fs::{flock, FlockOperation};
+    let owner = parent
+        .map(|[wd, t, a, s]| probe::handoff(wd, t, a, s))
+        .transpose()?;
+    let dev = owner.is_some() && duration.is_none();
+    if dev && !Path::new("armed").is_file() {
+        return Err("development supervisor is not armed".into());
+    }
+    if owner.is_some() && duration.is_some_and(|s| !(60..=3600).contains(&s)) {
+        return Err("invalid station trial duration".into());
+    }
+    let mut trial = battery::Trial::configure(dev)?;
+    let mut archive = board::if_installed()?.ok_or("run --setup-station first")?;
+    let lock = std::fs::File::open(device_paths::ROOT)?;
+    flock(&lock, FlockOperation::NonBlockingLockExclusive)?;
+    let supervised = env::var_os("LOCAL_AIR_SUPERVISED");
+    let appliance_child = owner.is_none()
+        && duration.is_none()
+        && supervised.as_deref().is_some_and(|v| v == "1")
+        && env::var_os("LOCAL_AIR_APPLIANCE").is_some_and(|v| v == "1");
+    let supervised = supervised.is_some();
+    let boot_trial = supervised && owner.is_none() && duration.is_some();
+    let session = if owner.is_none() && duration.is_none() {
+        Session::configured(supervised)?
+    } else {
+        None
+    };
+    let proc_root = Path::new("/proc");
+    let appliance = if appliance_child {
+        let cwd = env::current_dir()?;
+        if session.is_none()
+            || env::var_os("LOCAL_AIR_SHUTDOWN_DIR").as_deref() != Some(cwd.as_os_str())
+        {
+            return Err("appliance child requires its private shutdown working directory".into());
+        }
+        Some(Appliance::new(cwd, proc_root)?)
+    } else {
+        None
+    };
+    let stop_requested = || match &appliance {
+        Some(a) => a.stopped(proc_root),
+        None => Ok(false),
+    };
+    let mode = if appliance_child {
+        Boot::Appliance {
+            rtc_failed: env::var_os("LOCAL_AIR_RTC_FAILED").is_some(),
+        }
+    } else {
+        Boot::Strict
+    };
+    let Some((mut seed, warm, mut clock)) = board::startup(&archive, owner, mode, stop_requested)?
+    else {
+        return archive.checkpoint();
+    };
+    if station_log(
+        format_args!(
+            "sensor_power=enabled tvoc_prepare_s={} baseline_verified={}",
+            warm.delay().as_secs(),
+            matches!(warm, crate::lifecycle::TvocStart::Prepare(_))
+        ),
+        appliance_child,
+    )? || stop_requested()?
+    {
+        return archive.checkpoint();
+    }
+    let mut recorder = Recorder::new(trh::Heat::default());
+    let mut sensor = probe::acquire(owner)?;
+    let mut pm = particles::Worker::start(owner, dev, appliance_child, clock.origin)?;
+    let start = Instant::now();
+    let until = duration.map(|s| start + Duration::from_secs(s));
+    let mut next = start;
+    let bus = Path::new(BUS);
+    let mut gas = super::voc::Sensor::new(bus, warm);
+    let mut count = 0;
+    let mut valid = [0u64; 4];
+    let mut shutdown = None;
+    let mut appliance_stopped = false;
+    let mut initial_save = true;
+    let mut recovery = None::<Recovery>;
+    let display = appliance_child.then_some((Path::new(super::profile::DISPLAY), 0));
+    // Keep ownership of the ports and archive here even if a dev check fails.
+    // Errors inside the loop must not bypass the last checkpoint or PM stop.
+    let outcome = (|| -> Result<()> {
+        while until.is_none_or(|end| next < end) {
+            let wake = trial
+                .as_ref()
+                .and_then(battery::Trial::deadline)
+                .map_or(next, |deadline| next.min(start + deadline));
+            thread::sleep(wake.saturating_duration_since(Instant::now()));
+            if until.is_some_and(|end| Instant::now() >= end)
+                || (dev && Path::new("dev.stop").exists())
+                || (boot_trial && Path::new("station.stop").exists())
+            {
+                break;
+            }
+            if stop_requested()? {
+                appliance_stopped = true;
+                break;
+            }
+            if let Some(s) = &session {
+                if count > 0 && s.requested()? {
+                    shutdown = Some(s);
+                    break;
+                }
+            }
+            if let Some(h) = owner {
+                h.check(Path::new("/proc"))?;
+                if let Some(test) = &mut trial {
+                    if test.poll(start.elapsed())? {
+                        break;
+                    }
+                } else {
+                    battery::external_only()?;
+                }
+            } else if count % 15 == 0 {
+                probe::available(None)?;
+            }
+            let observed = Instant::now();
+            let tick = observed.duration_since(clock.origin).as_millis() as u64;
+            let mut pm_request = None;
+            let stamp = recorder.begin_observation(display, |snapshot| {
+                pm_request = if dev {
+                    particles::settings()
+                } else {
+                    particles::requested(snapshot)
+                };
+                match &mut recovery {
+                    Some(panel) => panel.sample(&mut clock, &archive, snapshot, stop_requested),
+                    None => clock.sample(&archive, tick, now_ms().ok()),
+                }
+            });
+            // Freeze the PM sample before the slower I²C/S8 reads. In particular,
+            // never attribute a new frame to the previous quarter-hour.
+            let (particle, pm_value) = pm.for_cycle(tick, stamp, pm_request)?;
+            let climate = trh::read(bus).and_then(|s| {
+                device()
+                    .map(|d| (s, d))
+                    .map_err(|e| io::Error::other(e.to_string()))
+            });
+            let voc = gas.read();
+            let voc_raw = voc.as_ref().ok().map(|r| r.raw_ppb);
+            let co2 = sensor.sample_with_timeout(Duration::from_millis(1200));
+            let elapsed = start.elapsed();
+            if let Err(e) = gas.check_baseline(&archive, stamp.persisted(), elapsed, voc.is_ok()) {
+                eprintln!("baseline not saved: {e}");
+            }
+            let progress = gas.progress(elapsed);
+            let values = recorder.station_cycle(
+                &mut seed,
+                stamp,
+                Cycle {
+                    // The station filter depends on physical sample spacing.
+                    // Diagnostic captures still require strict UTC ordering.
+                    at: tick,
+                    climate,
+                    voc,
+                    co2,
+                },
+                progress,
+            )?;
+            count += 1;
+            for (n, v) in valid.iter_mut().zip(values) {
+                *n += u64::from(v.is_some());
+            }
+            feed.stage(
+                particle,
+                observed,
+                recovery.as_ref().map(Recovery::sync_report),
+                Some(super::feed::Compensation {
+                    humidity: gas.humidity,
+                    humidity_failures: gas.humidity_failures,
+                    heat_restored_after_s: recorder.heat_restored_after_s,
+                    heat: (recorder.climate_run > 0).then(|| recorder.filter.heat()),
+                }),
+            );
+            feed.push(
+                stamp,
+                values,
+                recorder.raw,
+                recorder.failures,
+                recorder.climate_run,
+                progress,
+            );
+            let boundary = recorder.store_station(&mut archive, stamp, values, pm_value)?;
+            let battery_save = match &mut trial {
+                Some(test) => test.cycle(values, recorder.failures)?,
+                None => false,
+            };
+            if stamp.trusted && (boundary || (initial_save && count >= 20) || battery_save) {
+                initial_save = count < 20;
+                if !boundary || battery_save {
+                    archive.checkpoint()?;
+                }
+            }
+            gas.compensate_next(values);
+            if count == 1 {
+                if let Some(s) = &session {
+                    s.arm()?;
+                    if appliance_child {
+                        recovery = Recovery::start(&clock, &archive);
+                    }
+                }
+            }
+            if supervised
+                && pipe_closed(
+                    writeln!(io::stdout().lock(), "heartbeat {count}"),
+                    appliance_child,
+                )?
+            {
+                appliance_stopped = true;
+                break;
+            }
+            if dev {
+                let mut health = format!("cycle={count} errors={:?}", recorder.failures);
+                if let Some(test) = &trial {
+                    health.push_str(" battery=");
+                    health.push_str(test.name());
+                }
+                health.push('\n');
+                std::fs::write("worker.next", health)?;
+                std::fs::rename("worker.next", "worker.health")?;
+            } else if (duration.is_some() || boundary)
+                && station_log(
+                    format_args!(
+                        "cycle={count} at={} values={values:?} tvoc_raw={voc_raw:?} errors={:?} clock_trusted={}",
+                        stamp.ms, recorder.failures, stamp.trusted
+                    ),
+                    appliance_child,
+                )?
+            {
+                appliance_stopped = true;
+                break;
+            }
+            next += PERIOD;
+            while next < Instant::now() {
+                next += PERIOD;
+            }
+        }
+        if let Some(end) = until {
+            thread::sleep(end.saturating_duration_since(Instant::now()));
+        }
+        Ok(())
+    })();
+    drop(recovery);
+    drop(sensor);
+    let outcome = outcome.and(pm.stop());
+    if outcome.is_err() {
+        // Only previously accepted cycles may be checkpointed here. An error
+        // must never acknowledge shutdown, even if a request is pending.
+        if let Err(e) = finish_station(archive, None, supervised) {
+            eprintln!("last checkpoint failed: {e}");
+        }
+        return outcome;
+    }
+    finish_station(archive, shutdown, supervised)?;
+    if let Some(test) = &trial {
+        println!(
+            "battery end={} checkpoint=ok station_s={} result={outcome:?}",
+            test.name(),
+            start.elapsed().as_secs()
+        );
+    }
+
+    let _ = station_log(
+        format_args!("cycles={count} valid={valid:?}"),
+        appliance_child,
+    );
+    if !dev && !appliance_stopped && shutdown.is_none() && valid[..3].contains(&0) {
+        return Err("incomplete station coverage".into());
+    }
+    Ok(())
+}
+
+fn finish_station(mut archive: Archive, session: Option<&Session>, supervised: bool) -> Result<()> {
+    archive.checkpoint()?;
+    if let Some(s) = session {
+        let integrity: String =
+            archive
+                .connection()
+                .query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
+        if integrity != "ok" {
+            return Err("invalid history during shutdown".into());
+        }
+        drop(archive);
+        s.saved(supervised)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    fn appliance_proc(dir: &Path) -> PathBuf {
+        let root = dir.join("proc");
+        fs::create_dir_all(root.join("self")).unwrap();
+        fs::create_dir(root.join("42")).unwrap();
+        fs::write(root.join("self/status"), "Name:\tlocal-air\nPPid:\t42\n").unwrap();
+        fs::write(root.join("42/cmdline"), b"local-air\0--appliance\0").unwrap();
+        symlink(APPLIANCE_EXE, root.join("42/exe")).unwrap();
+        root
+    }
+
+    #[test]
+    fn appliance_tracks_the_original_parent() {
+        crate::supervisor::shutdown::fixture("appliance-parent", |_, dir| {
+            let root = appliance_proc(dir);
+            let appliance = Appliance::new(dir.into(), &root).unwrap();
+            assert!(!appliance.stopped(&root).unwrap());
+
+            fs::write(root.join("42/cmdline"), b"local-air\0--supervise\0").unwrap();
+            assert!(Appliance::new(dir.into(), &root).is_err());
+            fs::write(root.join("42/cmdline"), b"local-air\0--appliance\0").unwrap();
+            fs::remove_file(root.join("42/exe")).unwrap();
+            symlink("/tmp/local-air", root.join("42/exe")).unwrap();
+            assert!(Appliance::new(dir.into(), &root).is_err());
+
+            fs::write(root.join("self/status"), "PPid:\t1\n").unwrap();
+            assert!(appliance.stopped(&root).unwrap());
+            assert!(Appliance::new(dir.into(), &root)
+                .unwrap()
+                .stopped(&root)
+                .unwrap());
+        });
+    }
+
+    #[test]
+    fn appliance_stop_checkpoints_without_acknowledging_shutdown() {
+        for (name, marker) in [("appliance-stop", true), ("appliance-orphan", false)] {
+            crate::supervisor::shutdown::fixture(name, |session, dir| {
+                let root = appliance_proc(dir);
+                let appliance = Appliance::new(dir.into(), &root).unwrap();
+                let path = dir.join("history.sqlite3");
+                let mut archive = Archive::open(&path).unwrap();
+                archive
+                    .accept(1_797_336_001_234, [Some(630.), None, None, None])
+                    .unwrap();
+                session.arm().unwrap();
+                if marker {
+                    fs::write(dir.join("station.stop"), "").unwrap();
+                } else {
+                    fs::write(root.join("self/status"), "PPid:\t1\n").unwrap();
+                }
+                assert!(appliance.stopped(&root).unwrap());
+                finish_station(archive, None, true).unwrap();
+                assert!(!dir.join("shutdown.done").exists());
+                assert!(!dir.join("shutdown.ready").exists());
+                let saved = Archive::read_only(&path).unwrap();
+                assert_eq!(
+                    number(
+                        saved.connection(),
+                        "SELECT count(*) FROM readings WHERE co2=630"
+                    ),
+                    1
+                );
+                assert!(saved.get("heat").unwrap().is_none());
+            });
+        }
+    }
+
+    #[test]
+    fn closed_heartbeat_requests_a_checkpoint_only_in_appliance_mode() {
+        assert!(pipe_closed(Err(io::ErrorKind::BrokenPipe.into()), true).unwrap());
+        assert!(pipe_closed(Err(io::ErrorKind::BrokenPipe.into()), false).is_err());
+        assert!(pipe_closed(Err(io::ErrorKind::PermissionDenied.into()), true).is_err());
+        assert!(!pipe_closed(Ok(()), true).unwrap());
+    }
+
+    fn cycle(at: u64) -> Cycle {
+        Cycle {
+            at,
+            climate: Ok((
+                trh::decode("25111,29458").unwrap(),
+                trh::DeviceState {
+                    wifi: true,
+                    screen_on: true,
+                    brightness: 100,
+                    cpu_load: 0,
+                    charging: true,
+                    current_ma: 4100,
+                },
+            )),
+            voc: tvoc::Correction::default().decode("tvoc 518\n"),
+            co2: Ok(s8::Reading {
+                raw_ppm: 849,
+                ppm: 849.0,
+            }),
+        }
+    }
+
+    fn fixture(name: &str, test: impl FnOnce(&mut Connection, &mut Recorder)) {
+        let path =
+            std::env::temp_dir().join(format!("direct-{}-{name}.sqlite3", std::process::id()));
+        let mut db = create(&path).unwrap();
+        prepare(&db, 1000, 180).unwrap();
+        let mut recorder = Recorder::new(trh::Heat::default());
+        test(&mut db, &mut recorder);
+        drop(db);
+        let db =
+            Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        assert_eq!(
+            number(
+                &db,
+                "SELECT count(*) FROM capture WHERE period_ms=2000 AND source='direct' AND finished_ms IS NULL"
+            ),
+            1
+        );
+        assert_eq!(
+            number(&db, "SELECT count(*) FROM observations WHERE sensor='pm25'"),
+            0
+        );
+        drop(db);
+        fs::remove_file(path).unwrap();
+    }
+
+    fn number(db: &Connection, sql: &str) -> i64 {
+        db.query_row(sql, [], |row| row.get(0)).unwrap()
+    }
+
+    #[test]
+    fn edit_during_sensor_read_cannot_relabel_the_previous_quarter() {
+        use crate::history::Window;
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        crate::supervisor::shutdown::fixture("quarter-edit", |_, dir| {
+            const T: u64 = 1_797_336_000_000;
+            let file = dir.join("history.sqlite3");
+            let mut db = Archive::open(&file).unwrap();
+            let mut recorder = Recorder::new(trh::Heat::default());
+            let path = dir.join("display.json");
+            let profile = Some((path.as_path(), fs::metadata(dir).unwrap().uid()));
+            let publish = |milli| {
+                let mut offsets = air_offsets::Offsets::default();
+                offsets.0[air_offsets::CO2].milli = milli;
+                let data = crate::live::profile::fixture(offsets);
+                let tmp = dir.join("next");
+                fs::write(&tmp, data.to_string()).unwrap();
+                fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600)).unwrap();
+                fs::rename(tmp, &path).unwrap();
+            };
+            let values = [Some(800.), None, None, None];
+            publish(10_000);
+            let start = recorder.begin_observation(profile, |_| Stamp::confirmed(T - 500));
+            // The slower sensor finishes after the user saves at T + 100 ms.
+            publish(-20_000);
+            assert!(!recorder
+                .store_station(&mut db, start, values, None)
+                .unwrap());
+            let after = recorder.begin_observation(profile, |_| Stamp::confirmed(T + 1500));
+            assert_eq!(recorder.offsets, air_offsets::Offsets::default());
+            assert!(recorder
+                .store_station(&mut db, after, values, None)
+                .unwrap());
+            let end = T + 900_000;
+            let exact = recorder.begin_observation(profile, |bytes| {
+                assert!(bytes.is_some());
+                publish(0);
+                Stamp::confirmed(end)
+            });
+            assert!(recorder
+                .store_station(&mut db, exact, values, None)
+                .unwrap());
+            drop(db);
+            let reader = Archive::read_only(&file).unwrap();
+            let display = reader
+                .display_history_with_offset(end, Window::Day, None)
+                .unwrap();
+            let original = reader.history(end, Window::Day).unwrap();
+            assert_eq!(display["sensors"]["co2"][94], 810.);
+            assert_eq!(display["sensors"]["co2"][95], 780.);
+            for i in [94, 95] {
+                assert_eq!(original["sensors"]["co2"][i], 800.);
+            }
+            assert_eq!(display["indices"], original["indices"]);
+            let month = reader
+                .display_history_with_offset(end, Window::Month, None)
+                .unwrap();
+            assert_eq!(month["sensors"]["co2"][29]["min"], 780.);
+            assert_eq!(month["sensors"]["co2"][29]["max"], 810.);
+        });
+    }
+
+    #[test]
+    fn warm_restart_does_not_invent_probes_or_fill_the_history_gap() {
+        crate::supervisor::shutdown::fixture("heat-gap", |_, dir| {
+            let path = dir.join("history.sqlite3");
+            let quarter = 1_797_336_000_000;
+            let at = quarter - 1_200_000;
+            let mut db = Archive::open(&path).unwrap();
+            let heat = trh::Heat {
+                basic: 0.5,
+                ..Default::default()
+            };
+            db.accept_station(
+                at,
+                [Some(620.), Some(21.), Some(40.), None],
+                None,
+                Default::default(),
+                Some(heat),
+            )
+            .unwrap();
+            finish_station(db, None, true).unwrap();
+
+            let mut db = Archive::open(&path).unwrap();
+            let saved = db.get("heat").unwrap().unwrap();
+            let mut seed = crate::live::station::restored_heat(Some(&saved), quarter / 1000 - 40);
+            let mut recorder = Recorder::new(trh::Heat::default());
+            for i in 0..=20 {
+                let stamp = Stamp::confirmed(quarter - 40_000 + i * 2000);
+                let mut c = cycle(i * 2000);
+                if i == 0 {
+                    c.climate = Err(io::Error::other("not ready"));
+                }
+                let values = recorder
+                    .station_cycle(&mut seed, stamp, c, Progress::Ready)
+                    .unwrap();
+                assert_eq!(recorder.climate_run, u32::try_from(i).unwrap());
+                assert_eq!(recorder.heat_restored_after_s, (i > 0).then_some(1162));
+                assert_eq!(values[1].is_some(), i == 20);
+                assert_eq!(values[2].is_some(), i == 20);
+                if i == 1 {
+                    // The initial error did not consume the seed. Compare to
+                    // the OEM loop at first success, 1162 seconds after save.
+                    let (sample, state) = cycle(0).climate.unwrap();
+                    let mut reference = trh::Filter::new(heat);
+                    for _ in 0..=1162 {
+                        reference.update(sample, state);
+                    }
+                    assert_eq!(recorder.filter.heat().basic, reference.heat().basic);
+                }
+                recorder
+                    .store_station(&mut db, stamp, values, None)
+                    .unwrap();
+            }
+            finish_station(db, None, true).unwrap();
+            let db = Archive::read_only(&path).unwrap();
+            assert_eq!(number(db.connection(), "SELECT count(*) FROM quarters"), 1);
+            assert_eq!(
+                number(db.connection(), "SELECT observed_ms FROM quarters"),
+                quarter as i64
+            );
+            assert_eq!(
+                number(db.connection(), "SELECT count(temperature) FROM quarters"),
+                1
+            );
+        });
+    }
+
+    #[test]
+    fn battery_checkpoints_keep_real_quarters_and_previous_pm_readings() {
+        crate::supervisor::shutdown::fixture("battery", |_, dir| {
+            let path = dir.join("history.sqlite3");
+            let mut archive = Archive::open(&path).unwrap();
+            let quarter = 1_797_336_000_000;
+            let values = |n| [Some(n), None, None, None];
+            archive
+                .accept_with_pm(quarter, values(602.), Some(8.))
+                .unwrap();
+            for (offset, ppm) in [(839_000, 610.), (899_000, 620.)] {
+                assert!(!archive.accept(quarter + offset, values(ppm)).unwrap());
+                archive.checkpoint().unwrap();
+                archive.checkpoint().unwrap();
+            }
+            // The samples straddling a boundary still qualify after a save.
+            assert!(archive.accept(quarter + 901_000, values(630.)).unwrap());
+            archive.checkpoint().unwrap();
+            archive
+                .accept_station(
+                    quarter + 909_000,
+                    values(640.),
+                    None,
+                    Default::default(),
+                    Some(trh::Heat::default()),
+                )
+                .unwrap();
+            finish_station(archive, None, false).unwrap();
+            let db = Archive::read_only(&path).unwrap();
+            let sql = |query| number(db.connection(), query);
+            assert_eq!(sql("SELECT count(*) FROM quarters"), 2);
+            assert_eq!(sql("SELECT max(co2)=620 FROM quarters"), 1);
+            assert_eq!(sql("SELECT count(*) FROM readings WHERE is_quarter=0"), 2);
+            assert_eq!(
+                sql("SELECT max(co2)=640 FROM readings WHERE is_quarter=0"),
+                1
+            );
+            assert_eq!(
+                sql("SELECT count(*) FROM particles WHERE is_quarter=1 AND value=8"),
+                1
+            );
+            assert!(db.get("heat").unwrap().is_some());
+        });
+    }
+
+    #[test]
+    fn shutdown_saves_last_cycle_and_heat_before_acknowledgement() {
+        crate::supervisor::shutdown::fixture("archive", |session, dir| {
+            let path = dir.join("history.sqlite3");
+            let mut archive = Archive::open(&path).unwrap();
+            let at = 1_797_336_001_234;
+            let heat = trh::Heat {
+                brightness: 0.21,
+                ..Default::default()
+            };
+            archive
+                .accept_station(
+                    at,
+                    [Some(630.), None, None, None],
+                    None,
+                    Default::default(),
+                    Some(heat),
+                )
+                .unwrap();
+            session.arm().unwrap();
+            let token = fs::read(dir.join("shutdown.token")).unwrap();
+            fs::copy(dir.join("shutdown.token"), dir.join("shutdown.request")).unwrap();
+            assert!(session.requested().unwrap());
+            assert!(!dir.join("shutdown.ready").exists());
+            finish_station(archive, Some(session), false).unwrap();
+            assert_eq!(fs::read(dir.join("shutdown.ready")).unwrap(), token);
+            let db = Archive::read_only(&path).unwrap();
+            assert_eq!(
+                number(
+                    db.connection(),
+                    "SELECT observed_ms FROM readings WHERE is_quarter=0 AND co2=630"
+                ),
+                at as i64
+            );
+            let (saved, restored): (u64, trh::Heat) =
+                serde_json::from_str(&db.get("heat").unwrap().unwrap()).unwrap();
+            assert_eq!(saved, at / 1000);
+            assert_eq!(restored.brightness, heat.brightness);
+        });
+    }
+
+    #[test]
+    fn heat_and_measurement_survive_only_as_a_pair_across_a_boundary() {
+        crate::supervisor::shutdown::fixture("heat-pair", |_, dir| {
+            const T: u64 = 1_797_336_000_000;
+            let path = dir.join("history.sqlite3");
+            let mut db = Archive::open(&path).unwrap();
+            let mut recorder = Recorder::new(trh::Heat::default());
+            let before = recorder.process(None, cycle(2000), true).unwrap();
+            recorder
+                .archive_cycle(&mut db, T - 1000, before, Some(21.))
+                .unwrap();
+            let first =
+                serde_json::to_string(&((T - 1000) / 1000, recorder.filter.heat())).unwrap();
+            assert!(db.get("heat").unwrap().is_none());
+            let after = recorder.process(None, cycle(4000), true).unwrap();
+            let second =
+                serde_json::to_string(&((T + 1000) / 1000, recorder.filter.heat())).unwrap();
+            assert!(recorder
+                .archive_cycle(&mut db, T + 1000, after, Some(34.))
+                .unwrap());
+            let snapshot = Archive::read_only(&path).unwrap();
+            assert_eq!(snapshot.clock_floor_ms(), T - 1000);
+            assert_eq!(snapshot.get("heat").unwrap(), Some(first));
+            assert_eq!(
+                number(snapshot.connection(), "SELECT value=21 FROM particles"),
+                1
+            );
+            drop(snapshot);
+            db.checkpoint().unwrap();
+            drop(db);
+            let reopened = Archive::open(&path).unwrap();
+            assert_eq!(reopened.clock_floor_ms(), T + 1000);
+            assert_eq!(reopened.get("heat").unwrap(), Some(second));
+            assert_eq!(
+                number(
+                    reopened.connection(),
+                    "SELECT value=34 FROM particles WHERE is_quarter=0"
+                ),
+                1
+            );
+        });
+    }
+
+    #[test]
+    fn rejected_heat_write_rolls_back_the_sample_and_allows_retry() {
+        crate::supervisor::shutdown::fixture("heat-rollback", |_, dir| {
+            const T: u64 = 1_797_336_000_000;
+            let path = dir.join("history.sqlite3");
+            let mut db = Archive::open(&path).unwrap();
+            let mut recorder = Recorder::new(trh::Heat::default());
+            let before = recorder.process(None, cycle(2000), true).unwrap();
+            recorder
+                .archive_cycle(&mut db, T - 2000, before, Some(17.))
+                .unwrap();
+            db.connection()
+                .execute_batch(
+                    "CREATE TEMP TRIGGER fail_heat BEFORE INSERT ON state
+                WHEN NEW.key='heat' BEGIN SELECT RAISE(ABORT,'heat save failed'); END;",
+                )
+                .unwrap();
+            let floor = db.clock_floor_ms();
+            assert!(db.checkpoint().is_err());
+            let after = recorder.process(None, cycle(4000), true).unwrap();
+            assert!(recorder
+                .archive_cycle(&mut db, T, after, Some(19.))
+                .is_err());
+            assert_eq!(db.clock_floor_ms(), floor);
+            assert_eq!(number(db.connection(), "SELECT count(*) FROM readings"), 0);
+            assert_eq!(number(db.connection(), "SELECT count(*) FROM particles"), 0);
+            assert!(db.get("heat").unwrap().is_none());
+            db.connection()
+                .execute_batch("DROP TRIGGER fail_heat")
+                .unwrap();
+            db.checkpoint().unwrap();
+            assert_eq!(db.clock_floor_ms(), T - 2000);
+            assert_eq!(number(db.connection(), "SELECT value=17 FROM particles"), 1);
+            assert!(recorder
+                .archive_cycle(&mut db, T, after, Some(19.))
+                .unwrap());
+            drop(db);
+            let reopened = Archive::open(&path).unwrap();
+            assert_eq!(reopened.clock_floor_ms(), T);
+            assert_eq!(
+                number(
+                    reopened.connection(),
+                    "SELECT value=19 FROM particles WHERE is_quarter=1"
+                ),
+                1
+            );
+            let saved = serde_json::to_string(&(T / 1000, recorder.filter.heat())).unwrap();
+            assert_eq!(reopened.get("heat").unwrap(), Some(saved));
+        });
+    }
+
+    #[test]
+    fn failed_climate_reads_never_refresh_a_stored_heat_estimate() {
+        crate::supervisor::shutdown::fixture("heat-age", |_, dir| {
+            let path = dir.join("history.sqlite3");
+            let mut db = Archive::open(&path).unwrap();
+            let at = 1_797_336_001_234;
+            let mut recorder = Recorder::new(trh::Heat::default());
+            for offset in [0, 2000, 1800000] {
+                let mut sample = cycle(at + offset);
+                if offset > 0 {
+                    sample.climate = Err(io::Error::other("SHT3x unavailable"));
+                }
+                let values = recorder.process(None, sample, true).unwrap();
+                recorder
+                    .archive_cycle(&mut db, at + offset, values, None)
+                    .unwrap();
+            }
+            finish_station(db, None, true).unwrap();
+            let mut db = Archive::open(&path).unwrap();
+            let original = db.get("heat").unwrap().unwrap();
+            let (time, seed): (u64, trh::Heat) = serde_json::from_str(&original).unwrap();
+            assert_eq!(time, at / 1000);
+            let mut restarted = Recorder::new(seed);
+            let mut sample = cycle(at + 1802000);
+            sample.climate = Err(io::Error::other("still not ready"));
+            let values = restarted.process(None, sample, true).unwrap();
+            restarted
+                .archive_cycle(&mut db, at + 1802000, values, None)
+                .unwrap();
+            finish_station(db, None, true).unwrap();
+            let reopened = Archive::read_only(&path).unwrap();
+            assert_eq!(reopened.get("heat").unwrap(), Some(original));
+        });
+    }
+
+    #[test]
+    fn failed_checkpoint_never_acknowledges_shutdown() {
+        crate::supervisor::shutdown::fixture("failure", |session, dir| {
+            let mut archive = Archive::open(&dir.join("history.sqlite3")).unwrap();
+            archive
+                .accept(1_797_336_001_234, [Some(630.), None, None, None])
+                .unwrap();
+            archive
+                .connection()
+                .execute_batch("PRAGMA query_only=ON")
+                .unwrap();
+            assert!(finish_station(archive, Some(session), true).is_err());
+            assert!(!dir.join("shutdown.done").exists());
+            assert!(!dir.join("shutdown.ready").exists());
+        });
+    }
+
+    #[test]
+    fn cold_tvoc_waits_for_driver_retry_while_co2_keeps_its_quarters() {
+        use crate::{
+            lifecycle::TvocStart,
+            live::{station::VOC, voc::Sensor, Feed},
+            simulation::Status,
+        };
+        crate::supervisor::shutdown::fixture("voc-retry", |_, dir| {
+            const T: u64 = 1_797_336_000_000;
+            let file = dir.join("history.sqlite3");
+            let mut db = Archive::open(&file).unwrap();
+            let node = dir.join(VOC);
+            fs::create_dir(&node).unwrap();
+            let mut seed = crate::live::station::HeatSeed::default();
+            let mut gas = Sensor::new(dir, TvocStart::Initialize);
+            let feed = Feed::default();
+            let mut recorder = Recorder::new(trh::Heat::default());
+            for seconds in [
+                13_680, 14_400, 15_300, 16_200, 17_100, 17_998, 18_000, 21_600,
+            ] {
+                let elapsed = Duration::from_secs(seconds);
+                let tick = seconds * 1000;
+                let stamp = Stamp::confirmed(T + tick);
+                let sample = cycle(tick);
+                let valid = (15_300..=18_000).contains(&seconds);
+                fs::write(
+                    node.join("iaq_baseline"),
+                    if valid { "1234abcd" } else { "ffffffff" },
+                )
+                .unwrap();
+                let result =
+                    gas.check_baseline(&db, stamp.persisted(), elapsed, sample.voc.is_ok());
+                assert_eq!(result.is_err(), matches!(seconds, 14_400 | 21_600));
+                let progress = gas.progress(elapsed);
+                let values = recorder
+                    .station_cycle(&mut seed, stamp, sample, progress)
+                    .unwrap();
+                feed.push(
+                    stamp,
+                    values,
+                    recorder.raw,
+                    recorder.failures,
+                    recorder.climate_run,
+                    progress,
+                );
+                recorder
+                    .store_station(&mut db, stamp, values, None)
+                    .unwrap();
+                let snapshot = feed.snapshot();
+                let frame = crate::mqtt::Frame::from(snapshot);
+                let voc = frame.sensors.tvoc;
+                let state = serde_json::to_value(snapshot).unwrap();
+                assert_eq!(
+                    state["sensors"]["tvoc"]
+                        .get("startup_ms")
+                        .and_then(|v| v.as_u64()),
+                    (seconds < 18_000).then_some(14_400_000),
+                );
+                assert_eq!(frame.sensors.co2.value, Some(849.));
+                if seconds < 18_000 {
+                    assert_eq!(voc.status, Status::Initializing);
+                    assert!(voc.raw.is_none() && voc.value.is_none() && voc.sampled_ms.is_none());
+                    if seconds >= 14_400 {
+                        assert_eq!(voc.remaining_ms, 0);
+                    }
+                    assert!(db.get("baseline").unwrap().is_none());
+                } else {
+                    assert_eq!(voc.status, Status::Collecting);
+                    assert!(voc.value.is_some());
+                    assert_eq!(voc.sampled_ms, Some(T + tick));
+                    assert!(db.get("baseline").unwrap().unwrap().contains("1234abcd"));
+                }
+            }
+            drop(db);
+            let db = Archive::open(&file).unwrap();
+            assert_eq!(
+                number(
+                    db.connection(),
+                    "SELECT count(*) FROM quarters WHERE co2=849 AND tvoc IS NULL"
+                ),
+                4
+            );
+            assert_eq!(
+                number(db.connection(), "SELECT count(tvoc) FROM quarters"),
+                2
+            );
+            assert_eq!(
+                number(
+                    db.connection(),
+                    "SELECT min(observed_ms) FROM readings WHERE tvoc IS NOT NULL"
+                ),
+                (T + 18_000_000) as i64
+            );
+        });
+    }
+
+    #[test]
+    fn cold_clock_recovery_keeps_live_readings_and_resumes_only_with_new_samples() {
+        use crate::live::{clock::Clock, Feed};
+        crate::supervisor::shutdown::fixture("rtc-gap", |_, dir| {
+            const T: u64 = 1_797_336_000_000;
+            let file = dir.join("history.sqlite3");
+            let mut db = Archive::open(&file).unwrap();
+            db.accept_with_pm(T - 900_000, [Some(630.), None, None, None], Some(7.))
+                .unwrap();
+            // A cold boot reopens the file without the previous process's pending cycle.
+            drop(db);
+            let mut db = Archive::open(&file).unwrap();
+            let mut clock =
+                Clock::start(&db, Some(0), &Boot::Appliance { rtc_failed: false }).unwrap();
+            let mut recorder = Recorder::new(trh::Heat::default());
+            let feed = Feed::default();
+            let spike = T + 40 * 86_400_000;
+            let mut tick = 0;
+            for wall in (1..=20).map(|i| Some(i * 2000)).chain([
+                Some(spike),
+                None,
+                Some(T - 5000),
+                Some(T - 5000),
+                Some(T - 2000),
+                Some(spike),
+                Some(T - 2000),
+            ]) {
+                tick += 2000;
+                let stamp = clock.sample(&db, tick, wall);
+                let values = recorder.process(None, cycle(tick), false).unwrap();
+                feed.push(
+                    stamp,
+                    values,
+                    recorder.raw,
+                    recorder.failures,
+                    recorder.climate_run,
+                    Progress::Initializing(Duration::from_secs(14400)),
+                );
+                assert!(!recorder
+                    .store_station(&mut db, stamp, values, Some(9.))
+                    .unwrap());
+                let state = feed.snapshot();
+                assert!(!state.clock_available && !state.clock_trusted);
+                assert_eq!(state.now_ms, 0);
+                assert_eq!(state.sensors.co2.polls, tick / 2000);
+                assert!(state.sensors.co2.value.is_some() && state.sensors.co2.age_ms.is_some());
+                assert_eq!(state.sensors.co2.sampled_ms, None);
+                assert!(state.sensors.tvoc.value.is_none());
+                assert_eq!(number(db.connection(), "SELECT count(*) FROM readings"), 1);
+                assert_eq!(db.get("heat").unwrap(), None);
+            }
+            tick += 2000;
+            let stamp = clock.sample(&db, tick, Some(T));
+            let values = recorder.process(None, cycle(tick), false).unwrap();
+            feed.push(
+                stamp,
+                values,
+                recorder.raw,
+                recorder.failures,
+                recorder.climate_run,
+                Progress::Initializing(Duration::from_secs(14340)),
+            );
+            assert!(recorder
+                .store_station(&mut db, stamp, values, None)
+                .unwrap());
+            let state = feed.snapshot();
+            assert!(state.clock_available && state.clock_trusted);
+            assert_eq!(state.sensors.temperature.sampled_ms, Some(T));
+            assert_eq!(number(db.connection(), "SELECT count(*) FROM quarters"), 2);
+            assert_eq!(number(db.connection(), "SELECT count(*) FROM particles"), 1);
+            assert_eq!(
+                number(db.connection(), "SELECT min(observed_ms) FROM readings"),
+                (T - 900_000) as i64
+            );
+        });
+    }
+
+    #[test]
+    fn clock_loss_keeps_live_readings_but_never_dates_a_gap_or_expires_history() {
+        use crate::live::{clock::Clock, Feed};
+        use crate::simulation::Status;
+        crate::supervisor::shutdown::fixture("station-clock", |_, dir| {
+            const T: u64 = 1_797_336_000_000;
+            let file = dir.join("history.sqlite3");
+            let mut db = Archive::open(&file).unwrap();
+            let old = T - 900_000;
+            db.accept_with_pm(old, [Some(630.), None, None, None], Some(7.))
+                .unwrap();
+            let mut recorder = Recorder::new(trh::Heat::default());
+            let mut clock = Clock::new(T - 42_000);
+            let feed = Feed::default();
+            let run = |recorder: &mut Recorder, db: &mut Archive, stamp: Stamp, tick| {
+                let v = recorder.process(None, cycle(tick), true).unwrap();
+                feed.push(
+                    stamp,
+                    v,
+                    recorder.raw,
+                    recorder.failures,
+                    recorder.climate_run,
+                    Progress::Ready,
+                );
+                let boundary = recorder.store_station(db, stamp, v, Some(8.)).unwrap();
+                (feed.snapshot(), boundary)
+            };
+            for i in 1..=20 {
+                let tick = i * 2_000;
+                let stamp = clock.sample(&db, tick, Some(T - 42_000 + tick));
+                let (s, _) = run(&mut recorder, &mut db, stamp, tick);
+                assert!(s.clock_trusted);
+            }
+            // The missed quarter must stay empty even when both good
+            // neighbours are inside its usual six-second acceptance window.
+            let stamp = clock.sample(&db, 42_000, Some(T - 2_000));
+            assert!(!stamp.trusted);
+            run(&mut recorder, &mut db, stamp, 42_000);
+            let heat = db.get("heat").unwrap().unwrap();
+            let (time, _): (u64, trh::Heat) = serde_json::from_str(&heat).unwrap();
+            assert_eq!(time, (T - 2_000) / 1000);
+            let stamp = clock.sample(&db, 44_000, Some(T + 2_000));
+            let (s, boundary) = run(&mut recorder, &mut db, stamp, 44_000);
+            assert!(s.clock_trusted && !boundary);
+            assert_eq!(s.sensors.co2.sampled_ms, Some(T + 2_000));
+
+            let bad = [
+                Some(T + 1_999),
+                None,
+                Some(0),
+                Some(T + 40 * 86_400_000),
+                Some(u64::MAX),
+            ];
+            for (i, wall) in bad.into_iter().enumerate() {
+                let tick = 46_000 + 2_000 * i as u64;
+                let stamp = clock.sample(&db, tick, wall);
+                let (s, boundary) = run(&mut recorder, &mut db, stamp, tick);
+                assert!(!boundary && !s.clock_trusted);
+                assert_eq!(stamp.ms, T - 42_000 + tick);
+                assert_eq!(s.sensors.co2.polls, 23 + i as u64);
+                for r in [
+                    s.sensors.temperature,
+                    s.sensors.humidity,
+                    s.sensors.tvoc,
+                    s.sensors.co2,
+                ] {
+                    assert_eq!(r.status, Status::Collecting);
+                    assert!(r.value.is_some() && r.age_ms.is_some());
+                    assert!(r.sampled_ms.is_none());
+                }
+                assert_eq!(number(db.connection(), "SELECT count(*) FROM quarters"), 1);
+                assert_eq!(
+                    number(db.connection(), "SELECT max(observed_ms) FROM readings"),
+                    (T + 2000) as i64
+                );
+            }
+            let stamp = clock.sample(&db, 56_000, Some(T + 14_000));
+            let (s, _) = run(&mut recorder, &mut db, stamp, 56_000);
+            assert!(s.clock_trusted && s.sensors.humidity.value.is_some());
+            assert_eq!(s.sensors.co2.sampled_ms, Some(T + 14_000));
+            let stamp = clock.sample(&db, 942_000, Some(T + 900_000));
+            assert!(run(&mut recorder, &mut db, stamp, 942_000).1);
+            drop(db);
+            let db = Archive::read_only(&file).unwrap();
+            assert_eq!(number(db.connection(), "SELECT count(*) FROM quarters"), 2);
+            assert_eq!(
+                number(
+                    db.connection(),
+                    "SELECT count(*) FROM particles WHERE is_quarter=1"
+                ),
+                2
+            );
+            assert_eq!(
+                number(db.connection(), "SELECT min(slot_ms) FROM quarters"),
+                old as i64
+            );
+        });
+    }
+
+    #[test]
+    fn clock_loss_does_not_mask_storage_errors() {
+        crate::supervisor::shutdown::fixture("clock-io", |_, dir| {
+            let mut db = Archive::open(&dir.join("history.sqlite3")).unwrap();
+            let mut recorder = Recorder::new(trh::Heat::default());
+            let at = 1_797_336_001_000;
+            let values = [Some(610.), None, None, None];
+            recorder
+                .store_station(&mut db, Stamp::confirmed(at), values, None)
+                .unwrap();
+            db.connection()
+                .execute_batch("PRAGMA query_only=ON")
+                .unwrap();
+            let gap = Stamp {
+                ms: at + 2000,
+                trusted: false,
+            };
+            assert!(recorder.store_station(&mut db, gap, values, None).is_err());
+            db.connection()
+                .execute_batch("PRAGMA query_only=OFF")
+                .unwrap();
+            finish_station(db, None, true).unwrap();
+            let db = Archive::read_only(&dir.join("history.sqlite3")).unwrap();
+            assert_eq!(
+                number(db.connection(), "SELECT observed_ms FROM readings"),
+                at as i64
+            );
+        });
+    }
+
+    #[test]
+    fn independent_station_masks_warmup_and_recovers_per_channel() {
+        let mut recorder = Recorder::new(trh::Heat::default());
+        for i in 0..21 {
+            let mut c = cycle(1000 + i * 2000);
+            if i < 7 {
+                c.co2 = Err(uart::Error::Protocol(s8::Error::Checksum));
+            }
+            let row = recorder.process(None, c, i >= 20).unwrap();
+            assert_eq!(row[0].is_some(), i >= 7);
+            assert_eq!(row[1].is_some(), i >= 19);
+            assert_eq!(row[2].is_some(), i >= 19);
+            assert_eq!(row[3].is_some(), i >= 20);
+        }
+    }
+
+    #[test]
+    fn all_channels_survive_reopen_and_gaps_restart_climate_window() {
+        fixture("window", |db, rec| {
+            for n in 0..20 {
+                rec.commit(db, cycle(1000 + n * 2000)).unwrap();
+            }
+            assert_eq!(number(db, "SELECT count(*) FROM observations"), 80);
+            assert_eq!(
+                number(
+                    db,
+                    "SELECT sum(ready) FROM observations WHERE sensor IN ('temperature','humidity')"
+                ),
+                2
+            );
+            assert_eq!(
+                number(
+                    db,
+                    "SELECT count(*) FROM observations WHERE sensor='co2' AND value=849 AND unit='ppm'"
+                ),
+                20
+            );
+            rec.commit(db, cycle(44000)).unwrap();
+            assert_eq!(
+                number(db, "SELECT sum(ready) FROM observations WHERE at_ms=44000"),
+                2
+            );
+            assert!(rec.commit(db, cycle(43999)).is_err());
+            assert_eq!(number(db, "SELECT count(*) FROM observations"), 84);
+        });
+    }
+
+    #[test]
+    fn intermittent_errors_never_repeat_old_values_or_drop_other_channels() {
+        fixture("faults", |db, rec| {
+            for n in 0..9 {
+                let mut c = cycle(1000 + n * 2000);
+                if n != 2 {
+                    c.co2 = Err(uart::Error::Protocol(s8::Error::Checksum));
+                }
+                if n == 1 {
+                    c.climate = Err(io::Error::other("missing"));
+                }
+                assert_eq!(rec.commit(db, c).is_err(), n == 8);
+            }
+            assert_eq!(
+                number(db, "SELECT count(*) FROM faults WHERE sensor='co2'"),
+                8
+            );
+            assert_eq!(
+                number(db, "SELECT count(*) FROM observations WHERE sensor='tvoc'"),
+                9
+            );
+            assert_eq!(
+                number(db, "SELECT count(*) FROM observations WHERE sensor='co2'"),
+                1
+            );
+            assert_eq!(
+                number(db, "SELECT count(*) FROM observations WHERE at_ms=3000"),
+                1
+            );
+        });
+    }
+
+    #[test]
+    fn failed_insert_rolls_back_the_whole_cycle_including_faults() {
+        fixture("rollback", |db, rec| {
+            rec.commit(db, cycle(1000)).unwrap();
+            db.execute_batch("CREATE TRIGGER reject_tvoc BEFORE INSERT ON observations WHEN NEW.sensor='tvoc' BEGIN SELECT RAISE(ABORT,'write failed'); END;").unwrap();
+            let mut c = cycle(3000);
+            c.co2 = Err(uart::Error::Protocol(s8::Error::Checksum));
+            assert!(rec.commit(db, c).is_err());
+            assert_eq!(number(db, "SELECT count(*) FROM observations"), 4);
+            assert_eq!(number(db, "SELECT count(*) FROM faults"), 0);
+        });
+    }
+}

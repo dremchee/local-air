@@ -1,0 +1,88 @@
+//! The saved switch and the lifetime of a particular Wi-Fi address are independent.
+use super::{wlan_address, Access, Server};
+use crate::nav::Navigation;
+use serde_json::Value;
+use std::{
+    net::SocketAddrV4,
+    path::Path,
+    time::{Duration, Instant},
+};
+
+#[derive(Default)]
+pub struct Service {
+    listener: Option<(SocketAddrV4, Server)>,
+    next_check: Option<Instant>,
+}
+
+impl Service {
+    pub fn poll(
+        &mut self,
+        nav: &mut Navigation,
+        dir: &Path,
+        health: fn() -> Value,
+        save: impl FnMut(&mut Navigation) -> bool,
+    ) -> bool {
+        let changed = self.reconcile(nav, dir, health, Instant::now(), || {
+            wlan_address().ok().map(|ip| SocketAddrV4::new(ip, 8443))
+        });
+        let redraw = self
+            .listener
+            .as_ref()
+            .is_some_and(|(_, s)| s.poll(nav, dir, save));
+        changed || redraw
+    }
+
+    fn close(&mut self, nav: &mut Navigation) {
+        self.listener = None;
+        nav.web.approve(false);
+        nav.web = Access::default();
+    }
+
+    pub(super) fn reconcile(
+        &mut self,
+        nav: &mut Navigation,
+        dir: &Path,
+        health: fn() -> Value,
+        now: Instant,
+        probe: impl FnOnce() -> Option<SocketAddrV4>,
+    ) -> bool {
+        if !nav.screen.prefs.web_enabled || nav.screen.prefs.setup_pending {
+            if self.next_check.take().is_none() {
+                return false;
+            }
+            self.close(nav);
+            return true;
+        }
+        if self.next_check.is_some_and(|when| now < when)
+            && !self.listener.as_ref().is_some_and(|(_, s)| s.finished())
+        {
+            return false;
+        }
+        let address = probe();
+        self.next_check = Some(now + Duration::from_secs(3));
+        if let Some(bind) = address {
+            if self
+                .listener
+                .as_ref()
+                .is_some_and(|(active, server)| *active == bind && !server.finished())
+            {
+                self.next_check = Some(now + Duration::from_secs(15));
+                return false;
+            }
+        }
+        let had_server = self.listener.is_some();
+        let failed = nav.web.failed;
+        self.close(nav);
+        if let Some(bind) = address {
+            match Server::start(nav, bind, dir, health) {
+                Ok(server) => {
+                    self.listener = Some((bind, server));
+                    self.next_check = Some(now + Duration::from_secs(15));
+                    return true;
+                }
+                Err(_) => nav.web.failed = true,
+            }
+        }
+        had_server || failed != nav.web.failed
+    }
+}

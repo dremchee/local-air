@@ -1,0 +1,74 @@
+<template>
+  <section id="welcome" hidden :hidden="!showLogin">
+    <h1>Qingping CGS1</h1>
+    <p x-text="words.Settings"></p>
+    <p x-show="stopped" role="status" x-text="words.WebStopped"></p>
+    <form id="login" x-show="!stopped" @submit.prevent="login">
+      <label>
+        <span x-text="words.MqttUsername"></span>
+        <input
+          name="username"
+          required
+          autocomplete="username"
+          spellcheck="false"
+          autocapitalize="none"
+          value="root"
+        />
+      </label>
+      <label>
+        <span x-text="words.Password"></span>
+        <cgs-password>
+          <input name="password" type="password" required autocomplete="current-password" maxlength="128" />
+        </cgs-password>
+      </label>
+      <button
+        type="submit"
+        class="primary"
+        :disabled="busy"
+        :aria-busy="operation === 'login'"
+        x-text="words.WebSignIn"
+      ></button>
+      <p id="loginNote" :class="noteClass" x-text="noteText" role="status"></p>
+    </form>
+  </section>
+</template>
+
+<style>
+  #welcome {
+    max-width: 378px;
+    margin: 0 auto;
+    text-align: center;
+    padding-top: max(36px, calc(46svh - 208px));
+  }
+  h1 {
+    font-size: 2rem;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    margin: 14px 0 2px;
+  }
+  #welcome > p {
+    font-size: 1.09rem;
+    color: var(--soft);
+  }
+  #login {
+    --input-bg: var(--row);
+    --input-border: #35384e;
+    --input-height: 54px;
+    margin-top: 32px;
+    text-align: left;
+    display: grid;
+    gap: 20px;
+  }
+  #login .primary {
+    min-height: 54px;
+    margin-top: 5px;
+    font-size: 1.08rem;
+  }
+
+  #loginNote {
+    text-align: center;
+    color: var(--soft);
+    font-size: 0.94rem;
+    min-height: 46px;
+  }
+</style>

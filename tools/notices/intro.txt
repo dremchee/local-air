@@ -1,0 +1,31 @@
+Qingping CGS1 USB installer and device programs — third-party notices
+
+RUST-DEPENDENCIES.tsv lists the normal Cargo dependencies selected for the two
+ARM programs and the host installer. Identical texts are printed once with
+all corresponding package names. Original files may list alternative terms.
+These notices concern third-party components only.
+
+Additional sources
+- Alpine.js CSP 3.17.6, https://github.com/alpinejs/alpine
+  The bundle includes @vue/shared and @vue/reactivity 3.5.41.
+  https://github.com/vuejs/core/blob/v3.5.41/LICENSE
+- OpenWeather logo in the forecast view
+  https://openweathermap.org/payload/api/media/file/logo_white.png
+  https://openweathermap.org/faq
+- Time zone rules via jiff-tzdb and city coordinates from IANA tzdb zone.tab
+  https://www.iana.org/time-zones
+  Moscow, New York and Kathmandu use the weather relay coordinates.
+  Beijing coordinates are from GeoNames, https://www.geonames.org/1816670/
+  https://www.geonames.org/export/ and https://creativecommons.org/licenses/by/4.0/
+- SQLite amalgamation bundled by libsqlite3-sys, https://sqlite.org/copyright.html
+- musl COPYRIGHT from the Zig 0.14.1 distribution, lib/libc/musl/COPYRIGHT
+- Rust standard library notices are included in the binary archive.
+- The device-assets build reads the device fonts and Qt icons at runtime.
+  These assets and SnowApp are not included in the archives.
+
+Review before publication
+drm-fourcc 2.2.0 declares MIT in Cargo.toml. Its README credits Daniel Franklin
+and Victor Brekenfeld. No separate license file was found for this revision.
+https://github.com/dzfranklin/drm-fourcc-rs/tree/7b9f80060ffd4b35cd236437e65a17fb517d163c
+The unmodified MIT template below is provided for reference only.
+https://github.com/spdx/license-list-data/blob/v3.26.0/text/MIT.txt

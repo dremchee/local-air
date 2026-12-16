@@ -1,0 +1,185 @@
+use crate::{
+    nav::{Navigation, Page},
+    screen::Preferences,
+    units::Units,
+};
+use mqtt_profile::{Format, Profile};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{net::Ipv4Addr, path::Path, sync::mpsc, time::Instant};
+
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Display {
+    saver: u8,
+    night: bool,
+    from: u16,
+    to: u16,
+    automatic: bool,
+    manual: u16,
+    percent: bool,
+    saver_min: u32,
+    adapter_min: u32,
+    battery_min: u32,
+    units: Units,
+}
+impl From<Preferences> for Display {
+    fn from(p: Preferences) -> Self {
+        Self {
+            saver: p.saver,
+            night: p.night,
+            from: p.from,
+            to: p.to,
+            automatic: p.automatic,
+            manual: p.manual,
+            percent: p.percent,
+            saver_min: p.saver_min,
+            adapter_min: p.adapter_min,
+            battery_min: p.battery_min,
+            units: p.units,
+        }
+    }
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Edit {
+    before: Display,
+    after: Display,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Broker {
+    revision: String,
+    enabled: bool,
+    host: Ipv4Addr,
+    port: u16,
+    suffix: String,
+    format: Format,
+    discovery: bool,
+    username: String,
+    password: Option<String>,
+}
+fn public(p: &Profile) -> Value {
+    json!({"revision":p.revision.to_string(),"enabled":p.enabled,"host":p.host,"port":p.port,
+        "suffix":p.suffix,"format":p.format,"discovery":p.discovery,
+        "username":p.username,"has_password":!p.password.is_empty()})
+}
+
+pub(super) type Reply = Result<Value, u16>;
+pub(super) struct Request {
+    pub route: String,
+    pub body: Vec<u8>,
+    pub deadline: Instant,
+    pub reply: mpsc::Sender<Reply>,
+}
+impl Request {
+    pub(super) fn apply(
+        self,
+        nav: &mut Navigation,
+        dir: &Path,
+        save: &mut impl FnMut(&mut Navigation) -> bool,
+    ) -> bool {
+        if Instant::now() >= self.deadline {
+            return false;
+        }
+        let changed = !matches!(
+            self.route.as_str(),
+            "/api/settings" | "/api/info" | "/api/samples"
+        );
+        let result = handle(&self.route, &self.body, nav, dir, save);
+        let _ = self.reply.send(result);
+        changed
+    }
+}
+fn handle(
+    route: &str,
+    body: &[u8],
+    nav: &mut Navigation,
+    dir: &Path,
+    save: &mut impl FnMut(&mut Navigation) -> bool,
+) -> Reply {
+    match route {
+        "/api/weather" => super::weather::start(nav, body),
+        "/api/weather/result" => super::weather::result(nav, dir, body),
+        "/api/samples" => Ok(json!({
+            "locale": nav.screen.prefs.locale, "samples": nav.about.web_samples()
+        })),
+        "/api/settings" => {
+            let profile = Profile::load(dir).ok();
+            Ok(
+                json!({"weather":super::weather::public(nav),"mqtt":profile.as_ref().map(public),"display":Display::from(nav.screen.prefs),
+                "regional":super::panel::Regional::from(nav.screen.prefs),
+                "sensors":super::panel::Sensors::from(nav.screen.prefs),
+                "info":super::panel::info(nav)}),
+            )
+        }
+        "/api/mqtt" => {
+            if matches!(nav.page, Page::Broker(_)) || nav.mqtt_cli {
+                return Err(409);
+            }
+            let b: Broker = serde_json::from_slice(body).map_err(|_| 422u16)?;
+            let old = Profile::load(dir).map_err(|_| 500u16)?;
+            if b.revision != old.revision.to_string() {
+                return Err(409);
+            }
+            // Never forward an existing secret to a different endpoint or identity.
+            let password = match b.password {
+                Some(password) => password,
+                None if b.host == old.host && b.port == old.port && b.username == old.username => {
+                    old.password.clone()
+                }
+                None => return Err(422),
+            };
+            let next = Profile {
+                revision: old.revision.checked_add(1).ok_or(409u16)?,
+                enabled: b.enabled,
+                host: b.host,
+                port: b.port,
+                suffix: b.suffix,
+                format: b.format,
+                discovery: b.discovery,
+                username: b.username,
+                password,
+            };
+            if !next.valid() || (next.host.is_loopback() && matches!(next.port, 8787 | 18787)) {
+                return Err(422);
+            }
+            let committed = next.save_if_unchanged(dir, &old).map_err(|_| 500u16)?;
+            nav.mqtt_pending_revision = Some(next.revision);
+            nav.mqtt_refresh = true;
+            nav.mqtt = Default::default();
+            let synced = committed.directory_sync.is_ok() || next.confirm_saved(dir).is_ok();
+            nav.mqtt_unsynced_revision = (!synced).then_some(next.revision);
+            Ok(json!({"mqtt":public(&next),"synced":synced}))
+        }
+        "/api/display" => {
+            let edit: Edit = serde_json::from_slice(body).map_err(|_| 422u16)?;
+            super::panel::ready(nav)?;
+            if matches!(
+                nav.page,
+                Page::NightTime(_) | Page::Offset(_) | Page::Units(_)
+            ) || edit.before != Display::from(nav.screen.prefs)
+            {
+                return Err(409);
+            }
+            let prev = nav.screen.prefs;
+            let mut p = prev;
+            let d = edit.after;
+            p.saver = d.saver;
+            p.night = d.night;
+            p.from = d.from;
+            p.to = d.to;
+            p.automatic = d.automatic;
+            p.manual = d.manual;
+            p.percent = d.percent;
+            p.saver_min = d.saver_min;
+            p.adapter_min = d.adapter_min;
+            p.battery_min = d.battery_min;
+            p.units = d.units;
+            super::panel::commit(nav, p, save)?;
+            Ok(json!({"display":Display::from(p)}))
+        }
+        _ => super::panel::handle(route, body, nav, save),
+    }
+}

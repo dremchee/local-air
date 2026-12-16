@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qingping CGS1 · Сравнение экранов</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:32px 3.5vw 24px;background:#080912;color:#f3f4ff;font:16px/1.45 system-ui,sans-serif;max-width:1580px}
+h1{margin:0 0 5px;font-size:clamp(23px,3vw,34px);letter-spacing:-.03em;font-weight:600}
+p{max-width:88ch;color:#b6b9ca;margin:5px 0 20px}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:24px 0 20px}
+button,select{font:inherit;border:1px solid #373a50;border-radius:10px;background:#191b2b;color:inherit;padding:9px 14px;cursor:pointer;max-width:100%}
+select{margin-right:auto}
+button:hover{border-color:#aeb9ff}
+[aria-pressed=true]{background:#314efd;border-color:#314efd}
+section{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+figure{margin:0;min-width:0}
+figcaption{color:#cbcede;margin:0 0 8px;font-weight:500}
+img{width:100%;display:block;border-radius:14px}
+#stack{display:none}
+.overlay #stack{display:block;max-width:min(720px,78vh);margin:auto}
+.overlay section{display:none}
+#plane{position:relative;--cut:50%}
+#second{position:absolute;inset:0;clip-path:inset(0 0 0 var(--cut))}
+#plane:after{content:"";position:absolute;top:0;bottom:0;left:var(--cut);width:2px;pointer-events:none;background:#74c6ff}
+#stack figcaption{display:flex;justify-content:space-between}
+input{width:100%;accent-color:#72c4ff;margin:14px 0 8px}
+footer{font-size:14px;line-height:1.6;margin-top:16px;color:#9fa5bc}
+@media(max-width:640px){section{grid-template-columns:1fr}body{padding:20px 14px}select{width:100%}}
+</style>
+<h1>Qingping CGS1 · Экран</h1>
+<p>Слева — родная разметка SnowApp, отрисованная в Qt 5. Справа — кадр egui, собранный на приборе. Размер каждого кадра 720 × 720.</p>
+<nav><select aria-label="Раздел"></select>
+<button id="pair" aria-pressed="true">Рядом</button>
+<button id="wipe" aria-pressed="false">Наложение</button></nav>
+<section>
+<figure><figcaption>SnowApp · Qt 5</figcaption><img alt="Эталон SnowApp"></figure>
+<figure><figcaption>Наш интерфейс · egui</figcaption><img alt="Кадр egui"></figure>
+</section>
+<figure id="stack"><figcaption><span>SnowApp</span><span>egui</span></figcaption>
+<div id="plane"><img alt="Qt 5"><img id="second" alt="egui"></div>
+<input type="range" min="0" max="100" value="50" aria-label="Положение границы">
+</figure>
+<footer>Для эталона использованы QML и ресурсы из копии прошивки 4.1.8_0287, русские подписи и тестовые значения. Время и заряд могут отличаться. На вкладках питания Qt 5 оставляет чёрные углы в программном режиме. Сравнение статическое, без анимации.</footer>
+<script>
+const pages=__PAGES__, select=document.querySelector('select'), imgs=document.querySelectorAll('img');
+const pair=document.querySelector('#pair'), wipe=document.querySelector('#wipe'), range=document.querySelector('input');
+pages.forEach(([name],i)=>select.add(new Option(name,i)));
+function show(){imgs.forEach((img,i)=>img.src=pages[select.selectedIndex][1+i%2])}
+select.onchange=show;
+function mode(active){
+ document.body.classList.toggle('overlay',active);
+ pair.setAttribute('aria-pressed',String(!active));
+ wipe.setAttribute('aria-pressed',String(active));
+}
+pair.onclick=()=>mode(false);
+wipe.onclick=()=>mode(true);
+range.oninput=()=>document.querySelector('#plane').style.setProperty('--cut',range.value+'%');
+show();
+</script>
+</html>

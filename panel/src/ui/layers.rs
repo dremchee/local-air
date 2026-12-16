@@ -1,0 +1,337 @@
+//! Only one large static surface is kept at a time. Menu gestures copy a viewport
+//! of the laid-out grid. Clock hands and flip digits are composed over a fixed face.
+use super::*;
+use crate::{
+    nav::{MAX_SCROLL, MENU_HEIGHT, MENU_TOP},
+    screen::Mode,
+    system::Power,
+};
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum Kind {
+    Menu(crate::locale::Locale),
+    Cards(usize),
+    History(history::Metric, history::Window, crate::locale::Locale),
+    Dial,
+    Flip,
+}
+// Keep the sensor page on the left of the raster buffer. Only one
+// neighbour is visible at a time, so share the other half between them.
+#[derive(Clone, Copy, PartialEq)]
+enum Neighbor {
+    Quick,
+    Light(u16, f32),
+    Summary(i64, u64, bool),
+}
+pub(super) struct Layer {
+    kind: Kind,
+    card_prefs: Option<crate::screen::Preferences>,
+    flip_face: Option<savers::FlipFace>,
+    pixels: Vec<Pixel>,
+    neighbor: Neighbor,
+    // Rotate only the small overlays without rebuilding the swipe surface.
+    preparing: Vec<Pos2>,
+}
+
+pub(super) struct Bitmap {
+    w: usize,
+    data: Vec<u8>,
+}
+impl Bitmap {
+    pub(super) fn load(bytes: &[u8]) -> Result<Self> {
+        let (size, data) = rgba(bytes)?;
+        Ok(Self { w: size[0], data })
+    }
+    pub(super) fn draw(&self, dst: &mut [Pixel], x: usize, y: usize) {
+        for (row, src) in self.data.chunks_exact(4 * self.w).enumerate() {
+            let at = (y + row) * SIDE + x;
+            for (p, s) in dst[at..at + self.w].iter_mut().zip(src.as_chunks::<4>().0) {
+                let [r, g, b, a] = *s;
+                if a == 0 {
+                    continue;
+                }
+                if a == 255 {
+                    *p = [b, g, r, 255];
+                    continue;
+                }
+                for (d, v) in p.iter_mut().zip([b, g, r]) {
+                    *d = ((u32::from(*d) * u32::from(255 - a) + u32::from(v) * u32::from(a) + 127)
+                        / 255) as u8;
+                }
+            }
+        }
+    }
+}
+
+impl Egui {
+    pub(super) fn invalidate_cards(&mut self) {
+        if self
+            .layer
+            .as_ref()
+            .is_some_and(|l| matches!(l.kind, Kind::Cards(..)))
+        {
+            self.layer = None;
+        }
+    }
+
+    pub(super) fn cached_preparing_icons(&self, p: &Painter, dx: f32) {
+        if let Some(layer) = &self.layer {
+            self.preparing_icons(p, &layer.preparing, dx);
+        }
+    }
+
+    /// Call after render. The long TVOC timers use the collector cadence.
+    pub fn preparation_interval(&self) -> Option<std::time::Duration> {
+        (self.nav.screen.mode == Mode::Active
+            && self.nav.page == Page::Sensors
+            && !self.nav.tvoc_modal()
+            && self.use_cards()
+            && self.layer.as_ref().is_some_and(|l| !l.preparing.is_empty()))
+        .then_some(std::time::Duration::from_millis(50))
+    }
+
+    pub(super) fn use_cards(&self) -> bool {
+        (matches!(self.nav.page, Page::Sensors | Page::Quick | Page::Summary)
+            || self.nav.motion.sliding_light())
+            && self.nav.power == Power::Closed
+            && self.nav.motion.card() >= 1.
+            && self.nav.motion.light(false).1 == 0.
+    }
+
+    pub(super) fn use_history_controls(&self) -> bool {
+        let right = self.nav.window == history::Window::Month;
+        self.nav.page == Page::History
+            && self.nav.screen.mode == Mode::Active
+            && self.nav.power == Power::Closed
+            && self
+                .nav
+                .motion
+                .segment_position(segments::Segments::History, right)
+                == f32::from(right)
+    }
+
+    pub(super) fn background(&mut self, frame: &mut [Pixel]) {
+        self.draw_layer(frame);
+        if self.nav.page == Page::History
+            && self.nav.screen.mode == Mode::Active
+            && self.nav.power == Power::Closed
+        {
+            if let Some(s) = self.visible_series() {
+                s.draw_columns(
+                    frame,
+                    self.nav.scroll,
+                    self.nav.cursor,
+                    self.nav.screen.prefs.units,
+                );
+            }
+        }
+    }
+
+    // Rasterize the moving controls at their native coordinates. Translating
+    // individual shapes can change text and antialiasing by a pixel. Reuse
+    // the output frame as scratch space, keeping a single two-page cache.
+    fn swap_neighbor(&mut self, frame: &mut [Pixel], summary: bool) {
+        let neighbor = if summary {
+            let (minute, revision, valid) = self.nav.forecast.home_key(&self.nav.screen);
+            Neighbor::Summary(minute, revision, valid)
+        } else if self.nav.motion.sliding_light() {
+            Neighbor::Light(
+                self.nav.screen.brightness(),
+                self.nav
+                    .motion
+                    .switch(379., self.nav.screen.prefs.automatic),
+            )
+        } else {
+            Neighbor::Quick
+        };
+        if self.layer.as_ref().unwrap().neighbor == neighbor {
+            return;
+        }
+        let out = self.ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(720., 720.))),
+                ..Default::default()
+            },
+            |ui| match neighbor {
+                Neighbor::Summary(..) => self.home_summary(ui.painter()),
+                Neighbor::Light(..) => self.quick_light(ui.painter(), 0., true),
+                Neighbor::Quick => self.quick_buttons(ui.painter(), 0.),
+            },
+        );
+        let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
+        frame.fill([37, 17, 15, 255]);
+        self.engine.render(
+            &mut BufferMutRef::new(frame, SIDE, SIDE),
+            &prims,
+            &out.textures_delta,
+            out.pixels_per_point,
+        );
+        let layer = self.layer.as_mut().unwrap();
+        for (src, dst) in frame
+            .as_chunks::<SIDE>()
+            .0
+            .iter()
+            .zip(layer.pixels.as_chunks_mut::<{ 2 * SIDE }>().0)
+        {
+            dst[SIDE..].copy_from_slice(src);
+        }
+        layer.neighbor = neighbor;
+    }
+
+    fn draw_layer(&mut self, frame: &mut [Pixel]) {
+        let kind = match self.nav.screen.mode {
+            Mode::Off => {
+                frame.fill([0, 0, 0, 255]);
+                return;
+            }
+            Mode::Active if self.use_cards() => Kind::Cards(self.nav.selected),
+            Mode::Active if self.use_history_controls() => Kind::History(
+                self.nav.history_metric(),
+                self.nav.window,
+                self.nav.screen.prefs.locale,
+            ),
+            Mode::Active => {
+                if self.nav.page != Page::Menu || self.nav.power != Power::Closed {
+                    frame.fill([37, 17, 15, 255]);
+                    return;
+                }
+                frame[..MENU_TOP as usize * SIDE].fill([37, 17, 15, 255]);
+                frame[(MENU_TOP + MENU_HEIGHT) as usize * SIDE..].fill([37, 17, 15, 255]);
+                Kind::Menu(self.nav.screen.prefs.locale)
+            }
+            Mode::Saver if self.nav.screen.prefs.saver == 0 => Kind::Dial,
+            Mode::Saver => Kind::Flip,
+        };
+        let height = if matches!(kind, Kind::Menu(_)) {
+            (MENU_HEIGHT + MAX_SCROLL) as usize
+        } else {
+            SIDE
+        };
+        let flip_face = (kind == Kind::Flip).then(|| self.flip_face());
+        let card_prefs = matches!(kind, Kind::Cards(..)).then_some(&self.nav.screen.prefs);
+        if self.layer.as_ref().is_none_or(|l| {
+            l.kind != kind || l.card_prefs.as_ref() != card_prefs || l.flip_face != flip_face
+        }) {
+            // An indoor sample only invalidates the strip below the flaps.
+            let reuse = self.layer.take().filter(|l| {
+                l.flip_face
+                    .as_ref()
+                    .zip(flip_face.as_ref())
+                    .is_some_and(|(old, new)| old.same_header(new))
+            });
+            let width = if matches!(kind, Kind::Cards(..)) {
+                SIDE * 2
+            } else {
+                SIDE
+            };
+            let mut preparing = Vec::new();
+            let rect = Rect::from_min_size(Pos2::ZERO, vec2(width as f32, height as f32));
+            let out = self.ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(rect),
+                    ..Default::default()
+                },
+                |ui| {
+                    let p = ui.painter();
+                    match kind {
+                        Kind::Cards(..) => {
+                            preparing = self.sensors(
+                                &p.with_clip_rect(Rect::from_min_size(
+                                    Pos2::ZERO,
+                                    vec2(720., 720.),
+                                )),
+                                0.,
+                            );
+                            self.quick_buttons(p, 720.);
+                        }
+                        Kind::Menu(_) => self.menu_grid(p),
+                        Kind::History(..) => self.history_controls(p),
+                        Kind::Dial => self.image(p, "clock_dial", 0., 0.),
+                        Kind::Flip => {
+                            let face = flip_face.as_ref().unwrap();
+                            if reuse.is_none() {
+                                self.flip_background(p, face);
+                            }
+                            self.flip_sensors(p, face);
+                        }
+                    }
+                },
+            );
+            let color = match kind {
+                Kind::Menu(_) | Kind::Cards(..) | Kind::History(..) => [37, 17, 15, 255],
+                Kind::Dial => [14, 14, 14, 255],
+                Kind::Flip => [26, 26, 26, 255],
+            };
+            let mut pixels = if let Some(mut old) = reuse {
+                old.pixels[520 * SIDE..].fill(color);
+                old.pixels
+            } else {
+                vec![color; width * height]
+            };
+            let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
+            self.engine.render(
+                &mut BufferMutRef::new(&mut pixels, width, height),
+                &prims,
+                &out.textures_delta,
+                out.pixels_per_point,
+            );
+            self.layer = Some(Layer {
+                kind,
+                card_prefs: card_prefs.copied(),
+                flip_face,
+                pixels,
+                neighbor: Neighbor::Quick,
+                preparing,
+            });
+        }
+        let shift =
+            (self.nav.motion.position(self.nav.page.home_index()) * SIDE as f32).round() as i32;
+        let summary = shift < 0 && self.nav.has_summary();
+        if matches!(kind, Kind::Cards(..)) && shift != 0 {
+            self.swap_neighbor(frame, summary);
+        }
+        let cached = &self.layer.as_ref().unwrap().pixels;
+        if matches!(kind, Kind::Cards(..)) {
+            // Keep the header fixed. Overshoot only exposes the background.
+            let offset = shift.unsigned_abs() as usize;
+            let shown = offset.min(SIDE);
+            let extra = offset.saturating_sub(SIDE).min(SIDE);
+            for (dst, src) in frame
+                .as_chunks_mut::<SIDE>()
+                .0
+                .iter_mut()
+                .zip(cached.as_chunks::<{ SIDE * 2 }>().0)
+            {
+                if shift < 0 {
+                    if summary {
+                        dst[..extra].fill([37, 17, 15, 255]);
+                        dst[extra..shown].copy_from_slice(&src[2 * SIDE - shown..2 * SIDE - extra]);
+                    } else {
+                        dst[..shown].fill([37, 17, 15, 255]);
+                    }
+                    dst[shown..].copy_from_slice(&src[..SIDE - shown]);
+                } else {
+                    dst[..SIDE - extra].copy_from_slice(&src[offset..offset + SIDE - extra]);
+                    dst[SIDE - extra..].fill([37, 17, 15, 255]);
+                }
+            }
+        } else if matches!(kind, Kind::History(..)) {
+            // Only the header and the settled period switch are static.
+            let footer = segments::Segments::History.bounds().top() as usize * SIDE;
+            let header = 110 * SIDE;
+            frame[..header].copy_from_slice(&cached[..header]);
+            frame[header..footer].fill([37, 17, 15, 255]);
+            frame[footer..].copy_from_slice(&cached[footer..]);
+        } else if matches!(kind, Kind::Menu(_)) {
+            let from = self.nav.scroll.round().clamp(0., MAX_SCROLL) as usize * SIDE;
+            let target = MENU_TOP as usize * SIDE;
+            let n = MENU_HEIGHT as usize * SIDE;
+            frame[target..target + n].copy_from_slice(&cached[from..from + n]);
+        } else {
+            frame.copy_from_slice(cached);
+            if kind == Kind::Flip {
+                self.flip_digits(frame);
+            }
+        }
+    }
+}

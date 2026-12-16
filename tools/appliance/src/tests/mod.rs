@@ -1,0 +1,130 @@
+//! Isolated tests of the actual boot scripts, with private directories and no ADB.
+use super::*;
+use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+mod boot;
+mod guard;
+mod start;
+mod wifi;
+const OEM: &str = "#!/bin/sh\necho oem >>\"$result\"\n";
+fn shells() -> impl Iterator<Item = &'static str> {
+    ["/bin/sh", "/bin/dash", "/usr/bin/dash"]
+        .into_iter()
+        .filter(|s| {
+            Path::new(s).exists() && (*s != "/usr/bin/dash" || !Path::new("/bin/dash").exists())
+        })
+}
+fn checksum(text: &str) -> String {
+    if Path::new("/usr/bin/sha256sum").exists() {
+        text.to_owned()
+    } else {
+        text.replace("sha256sum ", "shasum -a 256 ")
+    }
+}
+fn read(p: impl AsRef<Path>) -> String {
+    fs::read_to_string(p).unwrap()
+}
+fn executable(path: &Path) -> Result<()> {
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    Ok(())
+}
+fn cmd(shell: &str, dir: &Path) -> Command {
+    let mut cmd = Command::new(shell);
+    cmd.current_dir(dir)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
+    cmd
+}
+fn ok(cmd: &mut Command, name: &str) -> Result<()> {
+    let out = cmd.output()?;
+    ensure!(
+        out.status.success(),
+        "{name}: {} {}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    Ok(())
+}
+
+#[test]
+fn mqtt_health() {
+    use serde_json::json;
+    for (data, state) in [
+        (
+            json!({"mqtt_profile_error":true,"mqtt_profile_pending":true}),
+            "profile error",
+        ),
+        (json!({"mqtt_profile_pending":true}), "applying"),
+        (
+            json!({"mqtt_source":"unavailable","mqtt":null}),
+            "unavailable",
+        ),
+        (json!({"mqtt":null}), "off"),
+        (json!({"mqtt":{"connected":false}}), "disconnected"),
+        (json!({"mqtt":{"connected":true}}), "connected"),
+        (json!({"mqtt":{"connected":"true"}}), "unknown"),
+        (json!({}), "unknown"),
+    ] {
+        assert_eq!(mqtt_status(&data), state);
+    }
+}
+#[test]
+fn reject_untrusted_session_data() {
+    for bad in [
+        "/tmp/air-station.12345",
+        "/tmp/air-station.123456/",
+        "/tmp/air-station.XXXX;1",
+        "../x",
+    ] {
+        assert!(check_tmp(bad, "/tmp/air-station.").is_err());
+    }
+    for bad in ["foo", "../", "base\n", &"F".repeat(64)] {
+        assert!(panel_path(bad).is_err());
+    }
+    assert_eq!(
+        parse_sample("1 2 3\ncycle=31 displayed=29").unwrap().pids,
+        [1, 2, 3]
+    );
+    for bad in [
+        "1 2 3\ncycle=1 displayed=0",
+        "0 2 3\ncycle=1 displayed=1",
+        "1 2 3\ncycle=2 displayed=1\nx",
+        "1 2 3",
+    ] {
+        assert!(parse_sample(bad).is_err());
+    }
+}
+#[test]
+fn gate_cold_clock_support() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let station = dir.path().join("local-air");
+    let display = dir.path().join("air-display");
+    let guard = dir.path().join("appliance-guard.sh");
+    fs::write(&guard, template("appliance-guard.sh")?)?;
+    for (a, b) in [(true, false), (false, true), (true, true)] {
+        for (f, flag, extra) in [
+            (
+                &station,
+                "--appliance",
+                if a {
+                    "LOCAL_AIR_RTC_FAILED clock_available"
+                } else {
+                    ""
+                },
+            ),
+            (
+                &display,
+                "--station-panel",
+                if b { "clock_available" } else { "" },
+            ),
+        ] {
+            let mut data = b"\x7fELF\x01".to_vec();
+            data.resize(18, 0);
+            data.extend(b"\x28\x00");
+            data.extend(format!("{flag} wifi.lock {extra}").as_bytes());
+            fs::write(f, data)?;
+        }
+        assert_eq!(check_release(&station, &display, &guard).is_ok(), a && b);
+    }
+    Ok(())
+}
+pub(super) mod staging;

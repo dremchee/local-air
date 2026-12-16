@@ -1,0 +1,14 @@
+{
+  "name": "air-display-web",
+  "private": true,
+  "scripts": {
+    "format": "biome format --write src/web",
+    "format:check": "biome format src/web",
+    "lint": "biome lint --error-on-warnings src/web",
+    "fix": "biome check --write --error-on-warnings src/web",
+    "check": "biome check --error-on-warnings src/web"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11"
+  }
+}

@@ -1,0 +1,81 @@
+.PHONY: help source tools-check paths preview preview-usb preview-check web-preview web-format web-lint web-check panel panel-base status verify logs metrics weather
+
+help:
+	@echo "make source      Package USB installer source without backups or private assets"
+	@echo "make installer   Build tools/target/release/qingping for USB installation and rollback"
+	@echo "make package     Build source and macOS arm64 ZIP with checksums and notices"
+	@echo "make tools-check Test host utilities without a connected CGS1"
+	@echo "make paths       Show the CGS1 directories configured in device.toml"
+	@echo "make preview     Open the LCD on Mac with simulated data"
+	@echo "make preview-usb Follow live LCD readings on Mac over read-only USB"
+	@echo "make preview-check  Test navigation and history without a window (USB=1 for real data)"
+	@echo "make web-preview    Serve the demo web UI locally on https://127.0.0.1:18443"
+	@echo "make web-format     Format web sources with Biome"
+	@echo "make web-lint       Lint web sources without changes"
+	@echo "make web-check      Check web formatting, lint and imports"
+	@echo "make panel       Build and try the LCD + web UI over USB until reboot"
+	@echo "make panel-base  Return to the installed LCD without rebooting"
+	@echo "make status      Show the current device session"
+	@echo "make weather     Serve Moscow weather to the CGS1 (USB detection or QINGPING_IP)"
+	@echo "make verify      Check the live panel, sensors, RTC and SQLite history over USB"
+	@echo "make logs        Follow LCD and station events over USB (ONCE=1 for one snapshot)"
+	@echo "make metrics     Follow RAM and /data writes every minute (ONCE=1 for one snapshot)"
+
+tools-check:
+	@sh tools/run.sh test
+
+paths:
+	@sh tools/run.sh paths show
+
+preview:
+	@cd panel && sh scripts/preview-mac.sh
+
+preview-usb:
+	@cd panel && sh scripts/preview-mac.sh --usb
+
+preview-check:
+	@cd panel && sh scripts/preview-mac.sh --check $(if $(filter 1,$(USB)),--usb)
+
+web-preview:
+	@cd panel && cargo run --release --offline --locked --example web_preview
+
+web-format:
+	@cd panel && npm run format
+
+web-lint:
+	@cd panel && npm run lint
+
+web-check:
+	@cd panel && npm run check
+
+panel:
+	cd panel && sh scripts/arm-cargo.sh build --release --locked --offline --bin air-display --target-dir target
+	sh tools/run.sh appliance-panel dev
+
+panel-base:
+	sh tools/run.sh appliance-panel base
+
+weather:
+	@sh tools/run.sh serve-device
+
+status:
+	sh tools/run.sh appliance status
+
+verify:
+	@sh tools/run.sh appliance verify
+	@sh tools/run.sh appliance-history --current
+
+logs:
+	@sh tools/run.sh appliance-logs $(if $(filter 1,$(ONCE)),--once)
+
+metrics:
+	@sh tools/run.sh appliance-metrics $(if $(filter 1,$(ONCE)),--once)
+
+include tools/installer.mk
+
+source:
+	@sh tools/source.sh
+
+.PHONY: package
+package: installer source
+	@sh tools/package.sh

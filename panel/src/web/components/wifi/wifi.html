@@ -1,0 +1,142 @@
+<template>
+  <section id="wifi" x-show="tab === 'wifi'">
+    <div class="heading">
+      <h2>Wi-Fi</h2>
+      <button
+        type="button"
+        x-ref="networkBack"
+        x-show="wifiEditor"
+        @click="backToNetworks"
+        x-text="words.Back"
+      ></button>
+      <button
+        type="button"
+        x-show="!wifiEditor"
+        @click="scan"
+        :disabled="wifiLocked"
+        :aria-busy="operation === 'wifi' || info.wifiBusy"
+        x-text="words.WifiScan"
+      ></button>
+    </div>
+    <p class="error" role="status" x-show="info.wifiError" x-text="info.wifiError"></p>
+    <fieldset x-show="!wifiEditor" :disabled="wifiLocked">
+      <div class="pager" x-show="wifiPages > 1">
+        <button
+          type="button"
+          @click="previousNetworks"
+          :disabled="currentWifiPage === 1"
+          x-text="words.Back"
+        ></button>
+        <span aria-live="polite" x-text="wifiPageLabel"></span>
+        <button
+          type="button"
+          @click="nextNetworks"
+          :disabled="currentWifiPage === wifiPages"
+          x-text="words.Next"
+        ></button>
+      </div>
+      <template x-for="network in wifiNetworks">
+        <button
+          type="button"
+          class="network"
+          @click="chooseWifi(network)"
+          :disabled="info.readOnly || !network.supported"
+        >
+          <span x-text="network.ssid"></span>
+          <small x-text="networkLabel(network)"></small>
+        </button>
+      </template>
+      <button
+        type="button"
+        class="subtle"
+        @click="otherWifi"
+        :disabled="info.readOnly"
+        x-text="words.OtherNetwork"
+      ></button>
+    </fieldset>
+    <form x-show="wifiEditor" @submit.prevent="joinWifi">
+      <h3 x-text="words.NetworkName"></h3>
+      <fieldset :disabled="wifiLocked">
+        <input
+          :aria-label="words.NetworkName"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          required
+          maxlength="32"
+          x-model="wifi.ssid"
+          :readonly="!wifi.hidden"
+        />
+        <label>
+          <span x-text="words.Security"></span>
+          <select x-model="wifi.security" :disabled="!wifi.hidden">
+            <option value="Wpa2">WPA2/WPA3</option>
+            <option value="Wpa">WPA</option>
+            <option value="Open" x-text="words.NoSecurity"></option>
+          </select>
+        </label>
+        <label x-show="secured">
+          <span x-text="words.Password"></span>
+          <cgs-password x-ref="wifiPassword">
+            <input
+              type="password"
+              autocomplete="new-password"
+              maxlength="64"
+              :required="needsPassword"
+              x-model="wifi.password"
+              :placeholder="wifiPlaceholder"
+            />
+          </cgs-password>
+        </label>
+        <p class="hint" x-text="words.WifiSwitchHint"></p>
+      </fieldset>
+      <div class="actions">
+        <button
+          type="button"
+          x-show="wifi.saved"
+          :disabled="wifiLocked"
+          @click="forgetWifi"
+          x-text="words.Forget"
+        ></button>
+        <button type="submit" class="primary" :disabled="wifiLocked" x-text="words.Join"></button>
+      </div>
+    </form>
+  </section>
+</template>
+
+<style>
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .pager button {
+    background: var(--field);
+    padding: 0 12px;
+  }
+  .network {
+    background: var(--field);
+    color: var(--ink);
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    padding: 12px 16px;
+  }
+  .network small {
+    color: var(--soft);
+  }
+  @media (max-width: 820px) {
+    #wifi .heading h2 {
+      display: none;
+    }
+    #wifi .heading {
+      justify-content: end;
+    }
+  }
+</style>

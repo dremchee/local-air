@@ -1,0 +1,11 @@
+[package]
+name = "air-offsets"
+description = "Display corrections shared by the CGS1 panel and history writer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rustix = { version = "1.1.5", features = ["fs"] }

@@ -1,0 +1,409 @@
+#![forbid(unsafe_code)]
+use air_display::{history, nav::Page, system::Supply, touch::Pointer, Egui, Pixel, Result, SIDE};
+use egui::{pos2, Pos2};
+use serde_json::Value;
+use softbuffer::{Context, Surface};
+use std::{
+    fs,
+    path::Path,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+use winit::{
+    application::ApplicationHandler,
+    dpi::LogicalSize,
+    event::{ElementState, MouseButton, WindowEvent},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    keyboard::{Key, NamedKey},
+    window::{Window, WindowId},
+};
+
+mod usb;
+
+enum Source {
+    Offline { day: Value, month: Value },
+    Usb(Box<usb::Connection>),
+}
+
+struct Demo {
+    ui: Egui,
+    weather: air_display::outdoor::Service,
+    source: Source,
+    pixels: Vec<Pixel>,
+}
+
+impl Demo {
+    fn usb() -> Result<Self> {
+        let mut ui = Egui::new()?;
+        ui.nav.sync_display_time(None);
+        Ok(Self {
+            ui,
+            weather: Default::default(),
+            source: Source::Usb(Box::new(usb::Connection::new())),
+            pixels: vec![[0; 4]; SIDE * SIDE],
+        })
+    }
+
+    fn label(&self) -> &'static str {
+        match &self.source {
+            Source::Offline { .. } => "Демо",
+            Source::Usb(connection) => connection.label,
+        }
+    }
+
+    fn poll(&mut self, now: Instant) -> bool {
+        match &mut self.source {
+            Source::Offline { .. } => {
+                // Fixtures stay offline even when the editor is exercised.
+                let nav = &mut self.ui.nav;
+                if let Some((ticket, _)) = nav.weather.take_check() {
+                    return nav.weather.checked(ticket, false);
+                }
+                if nav.weather.take_save().is_some() {
+                    nav.weather_saved(true);
+                    return true;
+                }
+                false
+            }
+            Source::Usb(connection) => {
+                let updated = connection.poll(&mut self.ui, now);
+                self.weather.update(&mut self.ui.nav, now) || updated
+            }
+        }
+    }
+
+    fn new(dir: &Path) -> Result<Self> {
+        let read = |name: &str| -> Result<Value> {
+            Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
+        };
+        let mut state = read("state.json")?;
+        if state["simulated"] != true || state["now_ms"] != 86_400_000 {
+            return Err("expected one simulated day".into());
+        }
+        // Move the weather example forward by the day of indoor history.
+        let mut forecast = read("forecast/ready.json")?["forecast"].take();
+        let advance = |v: &mut Value| -> Result<()> {
+            *v = (v.as_i64().ok_or("missing forecast timestamp")? + 86_400).into();
+            Ok(())
+        };
+        for key in ["clock_s", "issued_s"] {
+            advance(&mut forecast[key])?;
+        }
+        for key in ["hourly", "daily"] {
+            for item in forecast[key].as_array_mut().ok_or("missing forecast")? {
+                advance(&mut item["at_s"])?;
+            }
+        }
+        state["forecast"] = forecast;
+        let mut ui = Egui::new()?;
+        ui.battery = Some(83);
+        ui.supply = Some(Supply::Charging);
+        ui.nav.screen.prefs.pm25_enabled = true;
+        ui.nav.load_broker_profile(Default::default());
+        ui.update(&state)?;
+        Ok(Self {
+            ui,
+            weather: Default::default(),
+            source: Source::Offline {
+                day: read("24h.json")?,
+                month: read("30d.json")?,
+            },
+            pixels: vec![[0; 4]; SIDE * SIDE],
+        })
+    }
+    fn render(&mut self) -> Result<()> {
+        if let (Source::Offline { day, month }, Some(window)) =
+            (&self.source, self.ui.history_request())
+        {
+            self.ui.set_history(match window {
+                history::Window::Day => day,
+                history::Window::Month => month,
+            })?;
+        }
+        self.ui.render(&mut self.pixels)
+    }
+    fn swipe(&mut self, right: bool, now: Duration) {
+        let (from, to) = if right { (100., 620.) } else { (620., 100.) };
+        let nav = &mut self.ui.nav;
+        nav.input_at(Pointer::button(from, 350., true), now);
+        nav.input_at(Pointer::Move(pos2(to, 350.)), now);
+        nav.input_at(Pointer::button(to, 350., false), now);
+    }
+}
+
+struct App {
+    demo: Demo,
+    start: Instant,
+    window: Option<Rc<Window>>,
+    surface: Option<Surface<Rc<Window>, Rc<Window>>>,
+    cursor: Option<Pos2>,
+    down: bool,
+    last_title: Option<(Page, &'static str)>,
+}
+impl App {
+    fn draw(&mut self, window: &Window) -> Result<()> {
+        let size = window.inner_size();
+        let (Ok(w), Ok(h)) = (size.width.try_into(), size.height.try_into()) else {
+            return Ok(());
+        };
+        self.demo.render()?;
+        let surface = self.surface.as_mut().unwrap();
+        surface.resize(w, h)?;
+        let mut buffer = surface.buffer_mut()?;
+        let width = size.width as usize;
+        for (y, row) in buffer.chunks_exact_mut(width).enumerate() {
+            let start = y * SIDE / size.height as usize * SIDE;
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let [b, g, r, _] = self.demo.pixels[start + x * SIDE / width];
+                *pixel = u32::from_le_bytes([b, g, r, 0]);
+            }
+        }
+        buffer.present()?;
+        let page = self.demo.ui.nav.page;
+        let key = (page, self.demo.label());
+        if self.last_title != Some(key) {
+            self.last_title = Some(key);
+            let title = match page {
+                Page::Sensors => "Показания   ·   ← меню    → сводка",
+                Page::Quick => "Быстрое меню   ·   → показания",
+                Page::Summary => "Сводка   ·   ← показания",
+                _ => "Esc  ·  на главный экран",
+            };
+            window.set_title(&format!(
+                "Qingping   /   {}     —     {title}",
+                self.demo.label()
+            ));
+        }
+        Ok(())
+    }
+}
+impl ApplicationHandler for App {
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+        let attrs = Window::default_attributes()
+            .with_title(format!("Qingping  ·  {}", self.demo.label()))
+            .with_inner_size(LogicalSize::new(720., 720.))
+            .with_resizable(false);
+        let window = Rc::new(el.create_window(attrs).expect("preview window"));
+        let context = Context::new(window.clone()).expect("window context");
+        self.surface = Some(Surface::new(&context, window.clone()).expect("display surface"));
+        window.request_redraw();
+        self.window = Some(window);
+    }
+    fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let Some(window) = self.window.clone() else {
+            return;
+        };
+        let now = self.start.elapsed();
+        let input = match event {
+            WindowEvent::CloseRequested => {
+                el.exit();
+                return;
+            }
+            WindowEvent::RedrawRequested => {
+                if let Err(e) = self.draw(&window) {
+                    eprintln!("preview: {e}");
+                    el.exit();
+                }
+                return;
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let size = window.inner_size();
+                let point = pos2(
+                    (position.x * SIDE as f64 / size.width.max(1) as f64) as f32,
+                    (position.y * SIDE as f64 / size.height.max(1) as f64) as f32,
+                );
+                self.cursor = Some(point);
+                if !self.down {
+                    return;
+                }
+                Pointer::Move(point)
+            }
+            WindowEvent::MouseInput {
+                button: MouseButton::Left,
+                state,
+                ..
+            } => {
+                let Some(point) = self.cursor else { return };
+                let pressed = state == ElementState::Pressed;
+                if self.down == pressed {
+                    return;
+                }
+                self.down = pressed;
+                Pointer::button(point.x, point.y, pressed)
+            }
+            WindowEvent::Focused(false) if self.down => {
+                self.down = false;
+                Pointer::Cancel
+            }
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state.is_pressed() && !event.repeat && !self.down =>
+            {
+                match event.logical_key {
+                    Key::Named(NamedKey::Escape) => {
+                        let nav = &mut self.demo.ui.nav;
+                        nav.screen.wake(now);
+                        nav.input_at(Pointer::Cancel, now);
+                        nav.motion.cancel();
+                        nav.page = Page::Sensors;
+                        nav.scroll = 0.;
+                    }
+                    Key::Named(dir @ (NamedKey::ArrowRight | NamedKey::ArrowLeft))
+                        if self.demo.ui.nav.page.is_home() =>
+                    {
+                        self.demo.swipe(dir == NamedKey::ArrowRight, now);
+                    }
+                    _ => return,
+                }
+                window.request_redraw();
+                return;
+            }
+            _ => return,
+        };
+        self.demo.ui.nav.input_at(input, now);
+        window.request_redraw();
+    }
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        let nav = &mut self.demo.ui.nav;
+        let active = nav.tick_ui(self.start.elapsed()) || self.down;
+        if self.demo.poll(Instant::now()) || active {
+            if let Some(w) = &self.window {
+                w.request_redraw();
+            }
+        }
+        let interval = if active { 16 } else { 100 };
+        el.set_control_flow(ControlFlow::WaitUntil(
+            Instant::now() + Duration::from_millis(interval),
+        ));
+    }
+}
+
+fn main() -> Result<()> {
+    let dir = std::env::current_exe()?
+        .parent()
+        .ok_or("missing executable")?
+        .join("../Resources");
+    let demo = if std::env::args().nth(1).as_deref() == Some("--usb") {
+        Demo::usb()?
+    } else {
+        Demo::new(&dir)?
+    };
+    let mut app = App {
+        demo,
+        start: Instant::now(),
+        window: None,
+        surface: None,
+        cursor: None,
+        down: false,
+        last_title: None,
+    };
+    EventLoop::new()?.run_app(&mut app)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replay_navigation() -> Result<()> {
+        let Some(dir) = std::env::var_os("DEMO_DATA") else {
+            eprintln!("Run scripts/preview-mac.sh --check with the simulated day");
+            return Ok(());
+        };
+        replay(Demo::new(Path::new(&dir))?)
+    }
+
+    #[test]
+    #[ignore = "requires a CGS1 on USB"]
+    fn replay_usb() -> Result<()> {
+        let mut demo = Demo::usb()?;
+        wait_until(&mut demo, |d| cycle(d).is_some())?;
+        replay(demo)
+    }
+
+    fn cycle(demo: &Demo) -> Option<u64> {
+        match &demo.source {
+            Source::Usb(connection) => connection.sequence("temperature"),
+            Source::Offline { .. } => None,
+        }
+    }
+
+    fn wait_until(demo: &mut Demo, mut ready: impl FnMut(&Demo) -> bool) -> Result<()> {
+        let end = Instant::now() + Duration::from_secs(10);
+        loop {
+            demo.poll(Instant::now());
+            if ready(demo) {
+                return Ok(());
+            }
+            if Instant::now() >= end {
+                return Err(format!("preview timed out ({})", demo.label()).into());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn tap(demo: &mut Demo, now: &mut Duration, x: f32, y: f32) -> Result<()> {
+        for down in [true, false] {
+            *now += Duration::from_millis(32);
+            demo.ui.nav.input_at(Pointer::button(x, y, down), *now);
+        }
+        demo.render()
+    }
+
+    fn replay(mut demo: Demo) -> Result<()> {
+        let mut now = Duration::from_secs(1);
+        demo.render()?;
+        assert_eq!(demo.ui.nav.page, Page::Sensors);
+        tap(&mut demo, &mut now, 180., 635.)?;
+        now += Duration::from_secs(1);
+        demo.ui.nav.tick_ui(now);
+        demo.render()?;
+        assert_eq!(air_display::KEYS[demo.ui.nav.selected], "temperature");
+        for (right, expected) in [
+            (true, Page::Summary),
+            (false, Page::Sensors),
+            (false, Page::Quick),
+            (true, Page::Sensors),
+        ] {
+            demo.swipe(right, now);
+            now += Duration::from_secs(1);
+            demo.ui.nav.tick_ui(now);
+            demo.render()?;
+            assert_eq!(demo.ui.nav.page, expected);
+            if expected == Page::Summary {
+                tap(&mut demo, &mut now, 360., 430.)?;
+                assert_eq!(demo.ui.nav.page, Page::Forecast);
+                // A fresh device sample must not dismiss the weather screen,
+                // even if there is no configured forecast server.
+                if matches!(demo.source, Source::Usb(_)) {
+                    let before = cycle(&demo).expect("first device sample");
+                    wait_until(&mut demo, |d| cycle(d).is_some_and(|seq| seq > before))?;
+                    demo.render()?;
+                    assert_eq!(demo.ui.nav.page, Page::Forecast);
+                }
+                tap(&mut demo, &mut now, 60., 60.)?;
+                assert_eq!(demo.ui.nav.page, Page::Summary);
+            }
+            assert_eq!(air_display::KEYS[demo.ui.nav.selected], "temperature");
+        }
+        let y = demo.ui.nav.history_button_y() + 40.;
+        for (x, y, period) in [
+            (655., y, history::Window::Day),
+            (530., 655., history::Window::Month),
+            (170., 655., history::Window::Day),
+        ] {
+            tap(&mut demo, &mut now, x, y)?;
+            assert_eq!(demo.ui.nav.page, Page::History);
+            assert_eq!(demo.ui.nav.window, period);
+            if matches!(demo.source, Source::Usb(_)) {
+                wait_until(&mut demo, |d| d.ui.history_request().is_none())?;
+                demo.render()?;
+            }
+            assert_eq!(demo.ui.history_request(), None);
+        }
+        Ok(())
+    }
+}

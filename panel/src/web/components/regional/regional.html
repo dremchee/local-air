@@ -1,0 +1,110 @@
+<template>
+  <form id="regional" x-show="tab === 'regional'" @submit.prevent="submitRegional">
+    <h2 x-text="words.Region"></h2>
+    <fieldset :disabled="busy">
+      <label>
+        <span x-text="words.Language"></span>
+        <select name="language" x-model="regional.locale"></select>
+      </label>
+      <label>
+        <span x-text="words.LocationPlace"></span>
+        <select name="location" x-model="regional.location"></select>
+      </label>
+    </fieldset>
+    <h3 x-text="words.DateTime"></h3>
+    <fieldset :disabled="busy">
+      <label class="toggle">
+        <span x-text="words.TimeFormat24"></span>
+        <input type="checkbox" role="switch" x-model="regional.h24" />
+      </label>
+      <label class="toggle">
+        <span x-text="words.SetAutomatically"></span>
+        <input type="checkbox" role="switch" x-model="regional.automatic" />
+      </label>
+      <label>
+        <span x-text="words.TimeZone"></span>
+        <select name="zone" x-model="regional.zone" :disabled="zoneLocked"></select>
+      </label>
+      <div class="choice">
+        <span x-text="words.DateTime"></span>
+        <output x-text="info.local || words.ClockWait"></output>
+      </div>
+      <label x-show="canSetTime">
+        <span x-text="words.RestoreClock"></span>
+        <input type="datetime-local" x-model="manualTime" :disabled="!canSetTime" />
+      </label>
+      <label class="toggle" x-show="manualTime">
+        <span x-text="words.WebRepeatedTime"></span>
+        <input type="checkbox" role="switch" x-model="second" />
+      </label>
+      <p class="hint" x-show="info.recover" x-text="words.ClockWarning"></p>
+    </fieldset>
+    <cgs-actions></cgs-actions>
+  </form>
+  <form id="weather" x-show="tab === 'regional' && saved.weather" @submit.prevent="submitWeather">
+    <h3 x-text="words.WebWeatherTitle"></h3>
+    <fieldset :disabled="busy" autocapitalize="none" spellcheck="false">
+      <label>
+        <span>URL</span>
+        <cgs-password x-ref="weatherUrl">
+          <input
+            type="password"
+            inputmode="url"
+            autocomplete="new-password"
+            maxlength="512"
+            :required="!weatherConfigured"
+            :placeholder="weatherPlaceholder"
+          />
+        </cgs-password>
+      </label>
+      <p class="hint" x-show="weatherActive" x-text="words.WebWeatherActive"></p>
+      <p x-text="words.WebWeatherHint"></p>
+      <div class="pair equal">
+        <label>
+          <span><span x-text="words.Temperature"></span> (°C)</span>
+          <input x-model="weather.temperature" required maxlength="96" placeholder="current.temperature" />
+        </label>
+        <label>
+          <span x-text="words.WebWeatherSky"></span>
+          <input x-model="weather.sky" maxlength="96" placeholder="current.code" />
+        </label>
+      </div>
+      <div class="pair equal">
+        <label>
+          <span>US AQI</span>
+          <input x-model="weather.aqi" maxlength="96" placeholder="current.aqi" />
+        </label>
+        <label>
+          <span>UV</span>
+          <input x-model="weather.uv" maxlength="96" placeholder="current.uv" />
+        </label>
+      </div>
+      <label>
+        <span x-text="words.LocationQuery"></span>
+        <input x-model="weather.name" maxlength="96" placeholder="city" />
+      </label>
+      <p class="hint" x-text="words.WebWeatherName"></p>
+    </fieldset>
+    <div class="actions">
+      <button type="button" @click="resetWeather" :disabled="busy" x-text="words.Cancel"></button>
+      <button
+        type="submit"
+        class="primary"
+        :disabled="busy"
+        :aria-busy="operation === 'weather'"
+        x-text="words.WebWeatherApply"
+      ></button>
+    </div>
+  </form>
+</template>
+
+<style>
+  output {
+    text-align: right;
+  }
+  @media (max-width: 820px) {
+    form > h2 {
+      display: none;
+    }
+  }
+</style>

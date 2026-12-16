@@ -1,0 +1,39 @@
+#![forbid(unsafe_code)]
+use anyhow::{bail, Result};
+
+fn main() -> Result<()> {
+    rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let action = match args.as_slice() {
+        [] => "--help",
+        [a] => a.as_str(),
+        _ => bail!("expected a single command, see qingping --help"),
+    };
+    if matches!(action, "--help" | "-h") {
+        println!(
+            "Qingping CGS1 · USB (ADB) · 4.1.8_0287
+  info      Show packaged versions offline
+  check     Check USB, compatibility and free space without writing
+  backup    Save or verify the original startup on this computer
+  install   Save the original startup on this computer and arm one trial boot
+  keep      Verify the running trial and enable automatic startup
+  rollback  Restore startup from this computer. History and settings are kept
+  status    Show running and next versions
+
+No command reboots the device. Keep the backup under ~/Qingping Backups."
+        );
+        return Ok(());
+    }
+    #[cfg(usb_images)]
+    let images = Some((
+        include_bytes!(env!("CGS1_STATION")).as_slice(),
+        include_bytes!(env!("CGS1_DISPLAY")).as_slice(),
+    ));
+    #[cfg(not(usb_images))]
+    let images = None;
+    let result = cgs1_appliance::usb::run(action, images);
+    if result.is_err() && matches!(action, "install" | "keep" | "rollback") {
+        eprintln!("If USB was interrupted, reconnect and run qingping status before restarting. See INSTALL.md.");
+    }
+    result
+}

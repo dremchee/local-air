@@ -1,0 +1,68 @@
+#!/bin/sh
+# Sourced by S12. Run in a subshell so rcS can continue to USB and networking.
+(
+    PATH=/sbin:/bin:/usr/sbin:/usr/bin
+    export PATH
+    umask 077
+    ulimit -c 0
+    root=@CGS_BIN@
+    start=/data/etc/init.d/start.sh
+    control=/tmp/air-appliance
+    mkdir "$control" || exit 1
+    stock() {
+@STOCK@
+    }
+@WIFI@
+    checksum() { sha256sum "$1" | awk '{print $1}'; }
+    restore() {
+        test "$(checksum "$root/original")" = @ORIGINAL@ || return 1
+        if cmp -s "$root/original" "$start"; then return 0; fi
+        cmp -s "$root/launcher" "$start" || return 1
+        cp -p "$root/original" "$root/restore.$$" &&
+            mv -f "$root/restore.$$" "$start" && sync
+    }
+    # Power loss, a failed boot or a crash before both processes are healthy
+    # must leave an ordinary OEM boot, even when persistence was enabled.
+    bundle_ok() {
+        test "$(checksum "$root/manifest")" = @MANIFEST@ &&
+            (cd "$root" && sha256sum -c manifest >/dev/null)
+    }
+    if restore && bundle_ok; then
+        restore_saved_wifi &
+        (cd "$root" && /bin/sh appliance-guard.sh) </dev/null >/dev/null 2>&1
+    fi
+    # Never run the original branch concurrently with a process from this bundle.
+    # This path also covers a guard crash during an already running session.
+    rm -f "$root/keep"
+    restore || :
+    work=
+    if test -e "$control/session" || test -L "$control/session"; then
+        test -f "$control/session" && test ! -L "$control/session" || exit 1
+        work=$(cat "$control/session") || exit 1
+        case "$work" in /tmp/air-station.??????) ;; *) exit 1;; esac
+        case "${work#/tmp/air-station.}" in *[!a-zA-Z0-9]*) exit 1;; esac
+        test -d "$work" && test ! -L "$work" || exit 1
+        : >"$work/return.request"
+        : >"$work/station.stop"
+        : >"$work/panel.stop"
+    fi
+    # Re-scan after each exit. A dying supervisor may have spawned a final
+    # worker or switched panel slots since the previous pidof snapshot.
+    bundle_running() {
+        for pid in $(pidof local-air) $(pidof air-display); do
+            exe=$(readlink "/proc/$pid/exe") || return 0
+            case "$exe" in
+                "$root/local-air"|"$root/air-display"|"$root"/panels/*/air-display) return 0;;
+            esac
+        done
+        return 1
+    }
+    while bundle_running; do sleep 1; done
+    if test -n "$work" && { test -e "$work/pm25.dirty" || test -L "$work/pm25.dirty"; }; then
+        bundle_ok && (cd "$root" && /bin/sh appliance-guard.sh --recover-pm25) &&
+            test ! -e "$work/pm25.dirty" && test ! -L "$work/pm25.dirty" || exit 1
+    fi
+    : >"$control/returned"
+    umask 022
+    stock
+) </dev/null >/dev/null 2>&1 &

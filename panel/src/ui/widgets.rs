@@ -1,0 +1,435 @@
+//! Shared labels, rows and switches for the touch interface.
+use super::*;
+use crate::{
+    locale::{Key, Locale},
+    screen::NEVER,
+    settings::{self, MUTED, TILE},
+};
+const WHITE: Color32 = Color32::WHITE;
+pub(super) const BLUE: Color32 = Color32::from_rgb(49, 78, 253);
+
+/// Text actions share their hit rectangle with the painter. Lists and
+/// keyboard keys keep their own selection and press feedback.
+#[derive(Clone, Copy)]
+pub(super) enum Button {
+    Primary,
+    Secondary,
+}
+
+impl Button {
+    pub(super) fn paint(self, p: &Painter, rect: Rect, text: &str, enabled: bool) {
+        let fill = match (self, enabled) {
+            (Self::Primary, true) => BLUE,
+            _ => TILE,
+        };
+        p.rect_filled(rect, settings::RADIUS, fill);
+        let inset = (rect.width() * 0.06).min(settings::INSET);
+        fit_label(
+            p,
+            rect.center().x,
+            rect.center().y,
+            Align2::CENTER_CENTER,
+            text,
+            if enabled { WHITE } else { MUTED },
+            rect.width() - inset * 2.,
+        );
+    }
+}
+
+/// Text and numeric keyboards share one surface, including Backspace.
+pub(super) fn keycap(p: &Painter, rect: Rect, pressed: bool, selected: bool) {
+    let fill = if pressed {
+        Color32::from_white_alpha(8)
+    } else if selected {
+        Color32::from_white_alpha(77)
+    } else {
+        TILE
+    };
+    p.rect_filled(rect, 6., fill);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn rect(p: &Painter, x: f32, y: f32, w: f32, h: f32, r: f32, c: Color32) {
+    p.rect_filled(Rect::from_min_size(pos2(x, y), vec2(w, h)), r, c);
+}
+pub(super) fn label(p: &Painter, x: f32, y: f32, align: Align2, text: &str, c: Color32) {
+    p.text(pos2(x, y - 1.), align, text, FontId::proportional(30.), c);
+}
+pub(super) fn fit_font(p: &Painter, text: &str, size: f32, max_width: f32) -> FontId {
+    let width = p
+        .layout_no_wrap(text.to_owned(), FontId::proportional(size), WHITE)
+        .size()
+        .x;
+    FontId::proportional(if width > max_width {
+        (size * max_width / width).floor()
+    } else {
+        size
+    })
+}
+pub(super) fn fit_label(
+    p: &Painter,
+    x: f32,
+    y: f32,
+    align: Align2,
+    text: &str,
+    c: Color32,
+    width: f32,
+) {
+    p.text(
+        pos2(x, y - 1.),
+        align,
+        text,
+        fit_font(p, text, 30., width),
+        c,
+    );
+}
+pub(super) fn interval(locale: Locale, m: u32) -> String {
+    match m {
+        NEVER => locale.text(Key::Never).into(),
+        1 => locale.text(Key::OneMinute).into(),
+        _ => locale.text(Key::Minutes).replace("{n}", &m.to_string()),
+    }
+}
+impl Egui {
+    pub(super) fn loading_indicator(&self, p: &Painter) {
+        self.spinner(p, pos2(360., 360.), "loading", 80., 2000);
+    }
+
+    pub(super) fn connecting_indicator(&self, p: &Painter, center: Pos2) {
+        self.spinner(p, center, "state_connecting", 44., 1000);
+    }
+
+    pub(super) fn spinner(&self, p: &Painter, center: Pos2, name: &str, size: f32, period: u128) {
+        let mut mesh = egui::Mesh::with_texture(self.icons[name].id());
+        mesh.add_rect_with_uv(
+            Rect::from_center_size(center, vec2(size, size)),
+            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+            WHITE,
+        );
+        let angle = (self.nav.motion.now.as_millis() % period) as f32 * std::f32::consts::TAU
+            / period as f32;
+        mesh.rotate(egui::emath::Rot2::from_angle(angle), center);
+        p.add(mesh);
+    }
+
+    pub(super) fn backspace_icon(&self, p: &Painter, rect: Rect) {
+        let top = rect.center() - vec2(16., 12.);
+        self.image(p, "key_delete", top.x.round(), top.y.round());
+    }
+
+    pub(super) fn toggle(&self, p: &Painter, x: f32, y: f32, enabled: bool) {
+        rect(
+            p,
+            x,
+            y - 30.,
+            108.,
+            60.,
+            30.,
+            if enabled {
+                BLUE
+            } else {
+                Color32::from_rgb(52, 45, 95)
+            },
+        );
+        p.circle_filled(
+            pos2(x + 30. + 48. * self.nav.motion.switch(y, enabled), y),
+            24.,
+            WHITE,
+        );
+    }
+
+    pub(super) fn switch_row(
+        &self,
+        p: &Painter,
+        index: usize,
+        name: &str,
+        on: bool,
+        available: bool,
+    ) {
+        // QBlankItem has the same metrics as QOptionItem, with no background.
+        let row = settings::row(index);
+        let y = row.center().y;
+        let x = row.right() - settings::INSET - 108.;
+        let left = row.left() + settings::INSET;
+        fit_label(
+            p,
+            left,
+            y,
+            Align2::LEFT_CENTER,
+            name,
+            WHITE,
+            x - left - settings::GAP,
+        );
+        let mut layer = p.clone();
+        if !available {
+            layer.multiply_opacity(0.35);
+        }
+        self.toggle(&layer, x, y, on);
+    }
+
+    pub(super) fn plain_row(&self, p: &Painter, index: usize, name: &str, detail: &str) {
+        let row = settings::row(index);
+        let y = row.center().y;
+        let width = p
+            .layout_no_wrap(detail.into(), FontId::proportional(30.), MUTED)
+            .size()
+            .x
+            .min(300.);
+        fit_label(
+            p,
+            row.left() + settings::INSET,
+            y,
+            Align2::LEFT_CENTER,
+            name,
+            WHITE,
+            row.width() - 2. * settings::INSET - width - settings::GAP,
+        );
+        fit_label(
+            p,
+            row.right() - settings::INSET,
+            y,
+            Align2::RIGHT_CENTER,
+            detail,
+            MUTED,
+            300.,
+        );
+    }
+
+    pub(super) fn option(
+        &self,
+        p: &Painter,
+        y: f32,
+        name: &str,
+        detail: &str,
+        checked: Option<bool>,
+    ) {
+        p.rect_filled(settings::at(y), settings::RADIUS, TILE);
+        let detail_width = if detail.is_empty() || checked.is_some() {
+            0.
+        } else {
+            p.layout_no_wrap(detail.to_owned(), FontId::proportional(30.), MUTED)
+                .size()
+                .x
+                .min(340.)
+        };
+        fit_label(
+            p,
+            60.,
+            y + 40.,
+            Align2::LEFT_CENTER,
+            name,
+            WHITE,
+            535. - detail_width,
+        );
+        if let Some(selected) = checked {
+            if selected {
+                self.image(p, "checked", 628., y + 29.);
+            }
+        } else {
+            fit_label(p, 615., y + 40., Align2::RIGHT_CENTER, detail, MUTED, 340.);
+            self.image(p, "enter", 645., y + 27.);
+        }
+    }
+}
+
+#[test]
+fn text_actions_are_centered_and_keep_their_enabled_style() {
+    use crate::{location, reset, SIDE};
+    let mut ui = Egui::new().unwrap();
+    ui.nav.screen.prefs.locale = Locale::Ru;
+    ui.nav.screen.prefs.location = location::Selection::from_key("Europe/Moscow");
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    let mut check = |ui: &mut Egui, rect: Rect, fill: Color32, enabled: bool| {
+        ui.render(&mut pixels).unwrap();
+        let at = |x, y| {
+            let [b, g, r, _] = pixels[y * SIDE + x];
+            Color32::from_rgb(r, g, b)
+        };
+        let left = rect.left() as usize + 12;
+        let right = rect.right() as usize - 12;
+        let center = rect.center().y as usize;
+        assert_eq!(at(left, center), fill);
+        assert_eq!(at(right, center), fill);
+        // Measure the rendered label independently of the rounded corners.
+        let mut ink = (left..right).filter(|&x| {
+            (center - 21..center + 21).any(|y| at(x, y).r() > if enabled { 220 } else { 110 })
+        });
+        let first = ink.next().unwrap();
+        let last = ink.next_back().unwrap();
+        assert!(((first + last) as f32 / 2. - rect.center().x).abs() <= 4.);
+        if !enabled {
+            assert!((left..right).all(|x| at(x, center).r() <= MUTED.r()));
+        }
+    };
+    ui.nav.page = Page::Location(location::View::Main);
+    check(&mut ui, settings::row(2), TILE, true);
+    ui.nav.page = Page::Reset(reset::View::Main);
+    let (cancel, proceed) = reset::View::Main.buttons();
+    check(&mut ui, cancel, TILE, true);
+    check(&mut ui, proceed, BLUE, true);
+    ui.nav.page = Page::Update;
+    check(&mut ui, settings::row(5), TILE, false);
+    #[cfg(not(target_arch = "arm"))]
+    {
+        ui.nav.update = crate::update::Checker::preview(std::path::Path::new("missing-bundle"));
+        check(&mut ui, settings::row(5), BLUE, true);
+    }
+}
+
+#[test]
+fn keyboard_faces_share_the_settings_tile_color() {
+    use crate::{
+        mqtt_settings::{Field, View},
+        offset, wifi, SIDE,
+    };
+    let mut ui = Egui::new().unwrap();
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    let mut check = |ui: &mut Egui, keys: &[Rect]| {
+        ui.render(&mut pixels).unwrap();
+        for r in keys {
+            let x = r.left() as usize + 9;
+            let y = r.top() as usize + 9;
+            let [b, g, r, _] = pixels[y * SIDE + x];
+            assert_eq!(
+                Color32::from_rgb(r, g, b),
+                TILE,
+                "{:?} at {x},{y}",
+                ui.nav.page
+            );
+        }
+    };
+    for view in [wifi::View::Name, wifi::View::Password] {
+        ui.nav.page = Page::Wifi(view);
+        let mut keys = Vec::new();
+        ui.nav.wifi.keyboard.layout(|_, rect| keys.push(rect));
+        check(&mut ui, &keys);
+    }
+    for (field, pad) in [
+        (Field::Host, Some(true)),
+        (Field::Port, Some(false)),
+        (Field::Password, None),
+    ] {
+        ui.nav.page = Page::Broker(View::Input(field));
+        ui.nav.broker.keyboard.number_pad = pad;
+        let mut keys = Vec::new();
+        ui.nav.broker.keyboard.layout(|_, rect| keys.push(rect));
+        check(&mut ui, &keys);
+    }
+    ui.nav.page = Page::Offset(offset::View::Keyboard);
+    let keys = (0..offset::KEYS.len())
+        .map(offset::key_rect)
+        .collect::<Vec<_>>();
+    check(&mut ui, &keys);
+}
+
+#[test]
+fn keyboard_feedback_follows_the_original_key_and_clears_on_cancel() {
+    use crate::{
+        location,
+        mqtt_settings::{Field, View},
+        offset,
+        touch::Pointer,
+        wifi, SIDE,
+    };
+    let mut ui = Egui::new().unwrap();
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    // Hold near the right edge, enter the gap, then return without dragging.
+    for (page, pad, edge, y) in [
+        (
+            Page::Broker(View::Input(Field::Port)),
+            Some(false),
+            244.,
+            314.,
+        ),
+        (
+            Page::Broker(View::Input(Field::Host)),
+            Some(true),
+            244.,
+            314.,
+        ),
+        (Page::Broker(View::Input(Field::Username)), None, 76., 314.),
+        (Page::Broker(View::Input(Field::Password)), None, 76., 314.),
+        (Page::Offset(offset::View::Keyboard), None, 245., 385.),
+        (Page::Wifi(wifi::View::Name), None, 76., 314.),
+        (Page::Location(location::View::Search), None, 76., 314.),
+    ] {
+        ui.nav.page = page;
+        ui.nav.broker.keyboard.number_pad = pad;
+        let inside = pos2(edge - 2., y);
+        let gap = pos2(edge + 3., y);
+        ui.render(&mut frame).unwrap();
+        let idle = frame.clone();
+        assert!(ui.nav.input(Pointer::Down(inside)), "{page:?}");
+        ui.render(&mut frame).unwrap();
+        let pressed = frame.clone();
+        let sample = (y as usize - 30) * SIDE + edge as usize - 10;
+        assert_ne!(pressed[sample], idle[sample], "{page:?}");
+        if pad.is_some() || page == Page::Broker(View::Input(Field::Password)) {
+            // No magnified character over the input field for a PIN pad or masked password.
+            assert!(pressed[..274 * SIDE] == idle[..274 * SIDE], "{page:?}");
+        }
+        for (event, expected) in [
+            (Pointer::Move(gap), &idle),
+            (Pointer::Move(inside), &pressed),
+            (Pointer::Cancel, &idle),
+        ] {
+            assert!(ui.nav.input(event), "{page:?}");
+            ui.render(&mut frame).unwrap();
+            assert!(frame == *expected, "{page:?} {event:?}");
+        }
+        ui.nav.input(Pointer::Up(inside));
+        ui.render(&mut frame).unwrap();
+        assert!(frame == idle, "{page:?}");
+        // Lifting in the gap or returning after a drag must not type.
+        for (movement, up) in [(gap, gap), (inside + vec2(25., 0.), inside)] {
+            ui.nav.input(Pointer::Down(inside));
+            ui.nav.input(Pointer::Move(movement));
+            ui.nav.input(Pointer::Up(up));
+            ui.render(&mut frame).unwrap();
+            assert!(frame == idle, "{page:?}");
+        }
+        ui.nav.input(Pointer::Down(inside));
+        ui.nav.input(Pointer::Move(gap));
+        ui.nav.input(Pointer::Move(inside));
+        assert!(ui.nav.input(Pointer::Up(inside)));
+        ui.render(&mut frame).unwrap();
+        assert_eq!(frame[sample], idle[sample], "{page:?}");
+        assert!(frame[..274 * SIDE] != idle[..274 * SIDE], "{page:?}");
+        // Restore the shared broker editor before testing the next field.
+        ui.nav.broker.keyboard = Default::default();
+    }
+}
+
+#[test]
+fn power_off_drops_a_held_key_and_hides_passwords_before_wake() {
+    use crate::{
+        mqtt_settings::{Field, View},
+        screen::Mode,
+        touch::Pointer,
+        wifi,
+    };
+    use std::time::Duration;
+    for page in [
+        Page::Wifi(wifi::View::Password),
+        Page::Broker(View::Input(Field::Password)),
+    ] {
+        let mut n = Navigation::co2();
+        n.page = page;
+        let point = pos2(45., 314.);
+        let eye = pos2(615., 170.);
+        n.input(Pointer::Down(eye));
+        n.input(Pointer::Up(eye));
+        assert!(n.wifi.keyboard.reveal || n.broker.keyboard.reveal);
+        n.input(Pointer::Down(point));
+        n.power_key(true, Duration::from_secs(1));
+        n.power_key(false, Duration::from_millis(1100));
+        assert_eq!(n.screen.mode, Mode::Off);
+        assert!(!n.touching(), "{page:?}");
+        assert!(!n.wifi.keyboard.reveal && !n.broker.keyboard.reveal);
+        n.input(Pointer::Down(point));
+        n.input(Pointer::Up(point));
+        assert_eq!(n.screen.mode, Mode::Active);
+        assert!(n.wifi.keyboard.text().is_empty() && n.broker.keyboard.text().is_empty());
+        assert!(n.wifi.take_request().is_none());
+    }
+}

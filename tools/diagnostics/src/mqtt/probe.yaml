@@ -1,0 +1,19 @@
+# Minimal, isolated HA instance. Export real sensor states over its own
+# loopback broker. Rust joins these with HA's persisted entity registry.
+homeassistant:
+  time_zone: UTC
+automation:
+  - alias: Diagnostic snapshot
+    triggers:
+      - trigger: time_pattern
+        seconds: "/1"
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: cgs1-test/entities
+          payload: >-
+            {% set ns = namespace(pairs=[]) %}
+            {% for e in states.sensor %}
+              {% set ns.pairs = ns.pairs + [(e.entity_id,e.state)] %}
+            {% endfor %}
+            {{ dict(ns.pairs) | to_json }}

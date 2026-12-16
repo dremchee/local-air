@@ -1,0 +1,473 @@
+use crate::locale::{Key, Locale};
+use crate::settings::{self, INSET, LIST, MUTED, RADIUS, TILE};
+use crate::ui::widgets::{fit_label, keycap, label, Button, BLUE};
+use crate::ui::*;
+use crate::wifi::{Keyboard, KeyboardKey, Security, View, OPTIONS};
+
+const WHITE: Color32 = Color32::WHITE;
+
+fn bounds(x: f32, y: f32, w: f32, h: f32) -> Rect {
+    Rect::from_min_size(pos2(x, y), vec2(w, h))
+}
+
+fn elide(p: &Painter, s: &str, width: f32) -> String {
+    let mut t = s.to_owned();
+    let mut end = String::new();
+    while p
+        .layout_no_wrap(format!("{t}{end}"), FontId::proportional(30.), WHITE)
+        .size()
+        .x
+        > width
+    {
+        if t.pop().is_none() {
+            break;
+        }
+        if end.is_empty() {
+            end = "…".into()
+        }
+    }
+    t + &end
+}
+
+fn key_label(p: &Painter, center: Pos2, w: f32, text: &str, color: Color32) {
+    let width = p
+        .layout_no_wrap(text.to_owned(), FontId::proportional(30.), color)
+        .size()
+        .x;
+    let size = (30. * (w - 18.) / width.max(1.)).clamp(20., 30.);
+    p.text(
+        center,
+        Align2::CENTER_CENTER,
+        text,
+        FontId::proportional(size),
+        color,
+    );
+}
+
+fn password_title(locale: Locale, ssid: &str) -> String {
+    locale.text(Key::PasswordForNetwork).replace("{}", ssid)
+}
+
+#[test]
+fn wifi_title_localizes_around_literal_ssids() {
+    let ssid = "Отмена {}";
+    for locale in Locale::ALL {
+        assert!(password_title(locale, ssid).contains(ssid));
+    }
+    assert_eq!(password_title(Locale::En, ssid), "Password for “Отмена {}”");
+    assert_eq!(password_title(Locale::Ru, ssid), "Пароль «Отмена {}»");
+}
+
+fn input_field(p: &Painter, k: &Keyboard, secret: bool, placeholder: &str) {
+    let field = p.with_clip_rect(bounds(160., 140., 400., 55.));
+    if k.text().is_empty() {
+        label(
+            &field,
+            360.,
+            166.,
+            Align2::CENTER_CENTER,
+            placeholder,
+            MUTED,
+        );
+        return;
+    }
+    // Never hand the complete password to the egui text layout cache. Even
+    // when the eye is on, only single printable glyphs enter the cache.
+    let masked = secret && !k.reveal;
+    let glyph = |c: char| if masked { '*' } else { c };
+    let size = if masked { 50. } else { 30. };
+    let layout = |c: char| field.layout_no_wrap(c.to_string(), FontId::proportional(size), WHITE);
+    let mut x = 557.;
+    let mut first = k.text().len();
+    for (i, c) in k.text().char_indices().rev() {
+        let w = layout(glyph(c)).size().x + 1.;
+        if x - w < 160. {
+            break;
+        }
+        x -= w;
+        first = i;
+    }
+    if first == 0 {
+        x = (160. + x) / 2.
+    }
+    for c in k.text()[first..].chars() {
+        let g = layout(glyph(c));
+        let y = if masked { 176. } else { 166. };
+        let w = g.size().x + 1.;
+        field.galley(pos2(x, y - g.size().y / 2.), g, WHITE);
+        x += w;
+    }
+    field.rect_filled(bounds(x, 147., 2., 38.), 1., BLUE);
+}
+
+impl Egui {
+    pub(in crate::ui) fn wifi_page(&self, p: &Painter) -> bool {
+        let Page::Wifi(view) = self.nav.page else {
+            return false;
+        };
+        let e = &self.nav.wifi;
+        let locale = self.nav.screen.prefs.locale;
+        let title = match view {
+            View::List => "Wi-Fi".into(),
+            View::Security => locale.text(Key::Security).into(),
+            View::Name => locale.text(Key::EnterNetworkName).into(),
+            View::Password => {
+                let base = p
+                    .layout_no_wrap(password_title(locale, ""), FontId::proportional(30.), WHITE)
+                    .size()
+                    .x;
+                password_title(locale, &elide(p, &e.selected.ssid, 540. - base))
+            }
+            View::Details | View::Confirm | View::Error => {
+                self.wifi_dialog(p, view);
+                return true;
+            }
+        };
+        self.image(p, "back", 30., 30.);
+        label(p, 130., 60., Align2::LEFT_CENTER, &title, WHITE);
+        match view {
+            View::List => {
+                if self.nav.screen.prefs.setup_pending && (!e.busy() || e.scanning()) {
+                    Button::Secondary.paint(
+                        p,
+                        settings::guide_skip(locale),
+                        locale.text(Key::Skip),
+                        true,
+                    );
+                }
+                self.wifi_list(p);
+            }
+            View::Security => {
+                Button::Primary.paint(
+                    p,
+                    settings::GUIDE_BUTTON,
+                    locale.text(if e.selected.security == Security::Open {
+                        Key::Join
+                    } else {
+                        Key::Next
+                    }),
+                    true,
+                );
+                for (i, mode) in OPTIONS.iter().enumerate() {
+                    let name = mode.label(locale);
+                    let row = settings::row(i);
+                    if mode.supported() {
+                        self.option(p, row.top(), name, "", Some(*mode == e.selected.security));
+                    } else {
+                        p.rect_filled(row, RADIUS, TILE);
+                        let detail = locale.text(Key::Unavailable);
+                        let detail_width = p
+                            .layout_no_wrap(detail.to_owned(), FontId::proportional(30.), MUTED)
+                            .size()
+                            .x;
+                        let y = row.center().y;
+                        fit_label(
+                            p,
+                            row.left() + INSET,
+                            y,
+                            Align2::LEFT_CENTER,
+                            name,
+                            MUTED,
+                            row.width() - 3. * INSET - detail_width,
+                        );
+                        label(
+                            p,
+                            row.right() - INSET,
+                            y,
+                            Align2::RIGHT_CENTER,
+                            detail,
+                            MUTED,
+                        );
+                    }
+                }
+            }
+            View::Name | View::Password => self.wifi_keyboard(p, view == View::Password),
+            _ => unreachable!(),
+        }
+        true
+    }
+
+    fn wifi_list(&self, p: &Painter) {
+        let e = &self.nav.wifi;
+        let locale = self.nav.screen.prefs.locale;
+        if e.scanning() && e.networks.is_empty() && e.pull.is_none() {
+            self.loading_indicator(p);
+            return;
+        }
+        if self.nav.screen.prefs.setup_pending && e.failed_scan() {
+            fit_label(
+                p,
+                360.,
+                360.,
+                Align2::CENTER_CENTER,
+                locale.text(Key::WifiUnavailable),
+                MUTED,
+                620.,
+            );
+            Button::Primary.paint(p, settings::row(3), locale.text(Key::Retry), true);
+            return;
+        }
+        let hidden = e.joining() && e.hidden;
+        if hidden || (e.scanning() && e.pull.is_none()) {
+            let x = if self.nav.screen.prefs.setup_pending {
+                settings::guide_skip(locale).left() - 50.
+            } else {
+                650.
+            };
+            self.connecting_indicator(p, pos2(x, 60.))
+        }
+        let p = &p.with_clip_rect(LIST);
+        if e.scanning() && e.pull.is_some() {
+            let y = LIST.top() - super::REFRESH_ROW / 2. - e.scroll.round();
+            self.spinner(p, pos2(360., y), "loading_small", 44., 2000);
+        }
+        for i in 0..e.rows() {
+            let row = settings::at(settings::top(i) - e.scroll.round());
+            if row.bottom() <= LIST.top() || row.top() >= LIST.bottom() {
+                continue;
+            }
+            p.rect_filled(row, RADIUS, TILE);
+            let y = row.center().y;
+            let icon_x = row.left() + INSET;
+            let name_x = icon_x + 64.;
+            let status_x = row.right() - INSET;
+            let Some(net) = e.networks.get(i) else {
+                fit_label(
+                    p,
+                    name_x,
+                    y,
+                    Align2::LEFT_CENTER,
+                    locale.text(Key::OtherNetwork),
+                    WHITE,
+                    status_x - name_x,
+                );
+                break;
+            };
+            let state = if net.security == Security::Open {
+                "unlock"
+            } else {
+                "lock"
+            };
+            self.image(
+                p,
+                &format!("signal_{state}_{}", net.signal.clamp(1, 4)),
+                icon_x,
+                y - 12.,
+            );
+            label(
+                p,
+                name_x,
+                y,
+                Align2::LEFT_CENTER,
+                &elide(p, &net.ssid, status_x - name_x - 86.),
+                WHITE,
+            );
+            if e.joining() && net.ssid == e.selected.ssid {
+                self.connecting_indicator(p, pos2(status_x - 22., y));
+            } else if net.connected && net.no_address {
+                self.image(p, "state_unusable", status_x - 4., y - 14.);
+            } else if net.connected {
+                self.image(p, "state_connected", status_x - 32., y - 12.);
+            }
+        }
+    }
+
+    fn wifi_dialog(&self, p: &Painter, view: View) {
+        let e = &self.nav.wifi;
+        let locale = self.nav.screen.prefs.locale;
+        let title = if e.selected.ssid.is_empty() {
+            "Wi-Fi"
+        } else {
+            &e.selected.ssid
+        };
+        let message = e.message(view, locale);
+        p.rect_filled(bounds(60., 110., 600., 360.), 24., WHITE);
+        if view == View::Error {
+            self.image(p, "cancel_normal", 602., 140.)
+        }
+        label(
+            p,
+            360.,
+            264.,
+            Align2::CENTER_CENTER,
+            &elide(p, title, 400.),
+            Color32::BLACK,
+        );
+        let body = p.layout(
+            message.to_owned(),
+            FontId::proportional(26.),
+            Color32::from_gray(102),
+            500.,
+        );
+        p.galley(
+            pos2(360. - body.size().x / 2., 298.),
+            body,
+            Color32::from_gray(102),
+        );
+        let (left, right) = e.button_keys(view);
+        let width = if right.is_some() { 270. } else { 600. };
+        for (x, key) in [(60., Some(left)), (390., right)] {
+            if let Some(key) = key {
+                let style = match key {
+                    Key::Cancel | Key::Forget | Key::ForgetNetwork => Button::Secondary,
+                    Key::Retry if right == Some(Key::NewPassword) => Button::Secondary,
+                    _ => Button::Primary,
+                };
+                style.paint(p, bounds(x, 530., width, 80.), locale.text(key), !e.busy());
+            }
+        }
+    }
+
+    fn wifi_keyboard(&self, p: &Painter, secret: bool) {
+        let e = &self.nav.wifi;
+        let locale = self.nav.screen.prefs.locale;
+        let k = &e.keyboard;
+        let valid = k.valid(secret);
+        self.input_keyboard(
+            p,
+            k,
+            secret,
+            locale.text(if secret {
+                Key::Password
+            } else {
+                Key::NetworkName
+            }),
+            locale.text(if secret { Key::Join } else { Key::Next }),
+            valid,
+        );
+        if secret && !valid && !k.text().is_empty() {
+            p.text(
+                pos2(360., 231.),
+                Align2::CENTER_CENTER,
+                locale.text(Key::PasswordHint),
+                FontId::proportional(22.),
+                MUTED,
+            );
+        }
+    }
+
+    pub(in crate::ui) fn input_keyboard(
+        &self,
+        p: &Painter,
+        k: &Keyboard,
+        secret: bool,
+        placeholder: &str,
+        submit: &str,
+        valid: bool,
+    ) {
+        let locale = self.nav.screen.prefs.locale;
+        input_field(p, k, secret, placeholder);
+        p.rect_filled(
+            bounds(160., 197., 400., 2.),
+            1.,
+            Color32::from_white_alpha(153),
+        );
+        if secret {
+            self.image(
+                p,
+                if k.reveal {
+                    "echomode_normal"
+                } else {
+                    "echomode_passwd"
+                },
+                598.,
+                153.,
+            );
+        }
+        let mut preview = None;
+        k.layout(|key, r| {
+            let active = k.pressed == Some(key);
+            let bright =
+                key == KeyboardKey::Shift && k.upper || key == KeyboardKey::Accent && k.accents;
+            keycap(p, r, active, bright);
+            let c = r.center();
+            match key {
+                KeyboardKey::Char(ch) => {
+                    let lower = matches!(ch, 'y' | 'g' | 'q' | 'p');
+                    if active && k.number_pad.is_none() && (!secret || k.reveal) {
+                        preview = Some((ch, c, lower));
+                    } else {
+                        p.text(
+                            pos2(c.x, c.y - if lower { 4. } else { 0. }),
+                            Align2::CENTER_CENTER,
+                            ch.to_string(),
+                            FontId::proportional(if ch.is_ascii_digit() { 34. } else { 36. }),
+                            WHITE,
+                        );
+                    }
+                }
+                KeyboardKey::Delete => self.backspace_icon(p, r),
+                KeyboardKey::Shift => self.image(
+                    p,
+                    if k.upper { "key_upper" } else { "key_lower" },
+                    c.x - 13.5,
+                    c.y - 12.,
+                ),
+                KeyboardKey::Language => key_label(p, c, r.width(), k.language.code(), WHITE),
+                KeyboardKey::Accent => {
+                    key_label(p, c, r.width(), if k.accents { "abc" } else { "áé" }, WHITE)
+                }
+                KeyboardKey::Symbols => key_label(
+                    p,
+                    c,
+                    r.width(),
+                    if !k.symbols {
+                        "#+="
+                    } else if k.language == crate::keyboard::Layout::Ru {
+                        "абв"
+                    } else {
+                        "abc"
+                    },
+                    WHITE,
+                ),
+                KeyboardKey::Space => key_label(p, c, r.width(), locale.text(Key::Space), WHITE),
+                KeyboardKey::Submit => {
+                    key_label(p, c, 134., submit, if valid { WHITE } else { MUTED })
+                }
+            }
+        });
+        if let Some((ch, c, lower)) = preview {
+            let (image, dx) = match c.x {
+                x if x < 60. => ("enlarge_left", 15.),
+                x if x > 660. => ("enlarge_right", -15.),
+                _ => ("enlarge_mid", 0.),
+            };
+            self.image(p, image, c.x + dx - 46., c.y - 162.);
+            p.text(
+                pos2(c.x + dx, c.y - 106. - if lower { 15. } else { 0. }),
+                Align2::CENTER_CENTER,
+                ch.to_string(),
+                FontId::proportional(72.),
+                WHITE,
+            );
+        }
+    }
+}
+
+#[test]
+fn keyboard_font_covers_uppercase_and_diacritics() {
+    use crate::keyboard::{keys, Layout};
+    let mut ui = crate::Egui::new().unwrap();
+    ui.render(&mut vec![[0; 4]; crate::SIDE * crate::SIDE])
+        .unwrap();
+    let mut missing = std::collections::BTreeSet::new();
+    for layout in Layout::ALL {
+        for upper in [false, true] {
+            for accents in [false, true] {
+                keys(layout, upper, false, accents, true, |key, _| {
+                    if let KeyboardKey::Char(c) = key {
+                        // egui reports false for its own replacement glyph ('?' in Roboto).
+                        if c != '?'
+                            && !ui
+                                .ctx
+                                .fonts_mut(|f| f.has_glyph(&egui::FontId::proportional(36.), c))
+                        {
+                            missing.insert(c);
+                        }
+                    }
+                });
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{missing:?}");
+}

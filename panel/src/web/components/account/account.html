@@ -1,0 +1,98 @@
+<template>
+  <form @input="clearValidation" id="account" x-show="tab === 'account'" @submit.prevent="submitAccount">
+    <h2 x-text="words.WebAccess"></h2>
+    <fieldset>
+      <label>
+        <span x-text="words.MqttUsername"></span>
+        <input name="username" value="root" readonly autocomplete="username" />
+      </label>
+      <label>
+        <span x-text="words.CurrentPassword"></span>
+        <cgs-password>
+          <input
+            name="current"
+            :aria-invalid="fieldError === 'IncorrectPassword'"
+            aria-describedby="currentError"
+            type="password"
+            required
+            maxlength="128"
+            autocomplete="current-password"
+          />
+        </cgs-password>
+        <span
+          id="currentError"
+          class="error"
+          role="alert"
+          x-show="fieldError === 'IncorrectPassword'"
+          x-text="words.IncorrectPassword"
+        ></span>
+      </label>
+      <label>
+        <span x-text="words.NewPassword"></span>
+        <cgs-password>
+          <input
+            name="password"
+            :aria-invalid="fieldError === 'PasswordUnchanged'"
+            aria-describedby="passwordError"
+            type="password"
+            required
+            minlength="10"
+            maxlength="128"
+            :placeholder="passwordLength"
+            autocomplete="new-password"
+          />
+        </cgs-password>
+        <span
+          id="passwordError"
+          class="error"
+          role="alert"
+          x-show="fieldError === 'PasswordUnchanged'"
+          x-text="words.PasswordUnchanged"
+        ></span>
+      </label>
+      <label>
+        <span x-text="words.RepeatPassword"></span>
+        <cgs-password>
+          <input
+            name="again"
+            :aria-invalid="fieldError === 'PasswordMismatch'"
+            aria-describedby="againError"
+            type="password"
+            required
+            maxlength="128"
+            autocomplete="new-password"
+          />
+        </cgs-password>
+        <span
+          id="againError"
+          class="error"
+          role="alert"
+          x-show="fieldError === 'PasswordMismatch'"
+          x-text="words.PasswordMismatch"
+        ></span>
+      </label>
+      <p class="hint" x-text="words.WebPasswordEffect"></p>
+    </fieldset>
+    <div class="actions">
+      <button
+        type="submit"
+        class="primary"
+        :disabled="busy"
+        :aria-busy="operation === 'password'"
+        x-text="words.ChangePassword"
+      ></button>
+    </div>
+    <details>
+      <summary x-text="words.WebStart"></summary>
+      <p x-text="words.WebStopHint"></p>
+      <button
+        type="button"
+        class="danger"
+        @click="ask('stop')"
+        :disabled="busy"
+        :aria-busy="operation === 'stop'"
+        x-text="words.WebStop"
+      ></button>
+    </details>
+  </form>
+</template>

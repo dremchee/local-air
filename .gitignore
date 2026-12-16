@@ -1,0 +1,50 @@
+# Local device data, original firmware and the separate legacy HA dashboard
+/backups/
+/dashboard/
+private/
+recordings/
+*.sqlite3
+*.sqlite3-*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.log
+*.img
+*.bin
+*.tar.gz
+*.zip
+/qingping
+
+# Machine-specific settings and credentials
+.env
+.env.*
+!.env.example
+/device-*.toml
+*.key
+*.p12
+*.pfx
+*.pem
+web-login.v1
+wifi.json
+mqtt.json
+
+# Cargo, npm and generated previews
+target/
+node_modules/
+/panel/output/
+.playwright-cli/
+.impeccable/
+playwright-report/
+test-results/
+
+# Keep the project's formatter and linter settings only
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.zed/*
+!.zed/settings.json
+.idea/
+*.code-workspace
+.DS_Store
+._*

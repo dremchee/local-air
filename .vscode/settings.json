@@ -1,0 +1,19 @@
+{
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer",
+    "editor.formatOnSave": true,
+    "editor.formatOnSaveMode": "file"
+  },
+  "rust-analyzer.checkOnSave": true,
+  "rust-analyzer.check.command": "clippy",
+  "rust-analyzer.linkedProjects": [
+    "panel/Cargo.toml",
+    "panel/tools/desktop/Cargo.toml",
+    "station/Cargo.toml",
+    "crates/air-offsets/Cargo.toml",
+    "crates/device-paths/Cargo.toml",
+    "crates/mqtt-profile/Cargo.toml",
+    "crates/forecast-model/Cargo.toml",
+    "tools/Cargo.toml"
+  ]
+}

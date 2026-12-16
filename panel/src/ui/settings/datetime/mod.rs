@@ -1,0 +1,691 @@
+//! Offline CGS1 clock preferences and touchscreen date/time pickers.
+//! This layer only queues an absolute timestamp. The device layer decides
+//! whether the clock may safely be adjusted while measurements are active.
+mod calendar;
+mod recovery;
+pub use recovery::RecoveryOutcome;
+use recovery::{Phase, Recovery};
+mod view;
+mod wheel;
+use crate::ui::segments::Segments;
+use crate::{
+    locale::{Key, Locale},
+    nav::{Navigation, Page},
+    settings,
+    touch::Pointer,
+};
+pub(crate) use calendar::Choice;
+use egui::Pos2;
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+use time::{Date, OffsetDateTime};
+use wheel::WheelSnap;
+
+pub(crate) const NO_CLOCK: &str = "--:--";
+
+// Keep the OEM menu order, identifiers and saved offset_min for profile compatibility.
+// The actual offset at each instant comes from these embedded IANA rules.
+macro_rules! zones {
+    ($(($id:literal, $city:expr, $legacy:expr)),+ $(,)?) => {
+        pub(crate) const ZONES: &[(&str, Key, i16)] = &[$(($id, $city, $legacy)),+];
+        static RULES: &[jiff::tz::TimeZone] = &[$(jiff::tz::get!($id)),+];
+    };
+}
+zones! {
+    ("Pacific/Majuro", Key::CityMarshallIslands, 720),
+    ("Pacific/Midway", Key::CityMidway, -660),
+    ("Pacific/Honolulu", Key::CityHawaii, -600),
+    ("America/Anchorage", Key::CityAlaska, -540),
+    ("America/Los_Angeles", Key::CityLosAngeles, -480),
+    ("America/Tijuana", Key::CityTijuana, -480),
+    ("America/Phoenix", Key::CityArizona, -420),
+    ("America/Chihuahua", Key::CityChihuahua, -420),
+    ("America/Denver", Key::CityDenver, -420),
+    ("America/Costa_Rica", Key::CityCentralAmerica, -360),
+    ("America/Chicago", Key::CityChicago, -360),
+    ("America/Mexico_City", Key::CityMexicoCity, -360),
+    ("America/Regina", Key::CitySaskatchewan, -360),
+    ("America/Bogota", Key::CityBogota, -300),
+    ("America/New_York", Key::CityNewYork, -300),
+    ("America/Caracas", Key::CityVenezuela, -240),
+    ("America/Barbados", Key::CityBarbados, -240),
+    ("America/Manaus", Key::CityManaus, -240),
+    ("America/Santiago", Key::CitySantiago, -180),
+    ("America/Argentina/Buenos_Aires", Key::CityBuenosAires, -180),
+    ("America/Godthab", Key::CityGreenland, -180),
+    ("America/Montevideo", Key::CityMontevideo, -120),
+    ("Atlantic/South_Georgia", Key::CitySouthGeorgia, -120),
+    ("Atlantic/Azores", Key::CityAzores, -60),
+    ("Atlantic/Cape_Verde", Key::CityCapeVerde, -60),
+    ("Africa/Casablanca", Key::CityCasablanca, 0),
+    ("Europe/London", Key::CityLondonDublin, 0),
+    ("Europe/Amsterdam", Key::CityAmsterdamBerlin, 60),
+    ("Europe/Belgrade", Key::CityBelgrade, 60),
+    ("Europe/Brussels", Key::CityBrussels, 60),
+    ("Europe/Sarajevo", Key::CitySarajevo, 60),
+    ("Africa/Windhoek", Key::CityWindhoek, 120),
+    ("Africa/Brazzaville", Key::CityBrazzaville, 60),
+    ("Asia/Amman", Key::CityAmman, 120),
+    ("Europe/Athens", Key::CityAthens, 120),
+    ("Asia/Beirut", Key::CityBeirut, 120),
+    ("Africa/Cairo", Key::CityCairo, 120),
+    ("Europe/Helsinki", Key::CityHelsinki, 120),
+    ("Asia/Jerusalem", Key::CityJerusalem, 120),
+    ("Europe/Minsk", Key::CityMinsk, 180),
+    ("Africa/Harare", Key::CityHarare, 120),
+    ("Asia/Baghdad", Key::CityBaghdad, 180),
+    ("Europe/Moscow", Key::CityMoscow, 180),
+    ("Asia/Kuwait", Key::CityKuwait, 180),
+    ("Africa/Nairobi", Key::CityNairobi, 180),
+    ("Asia/Tehran", Key::CityTehran, 210),
+    ("Asia/Baku", Key::CityBaku, 240),
+    ("Asia/Tbilisi", Key::CityTbilisi, 240),
+    ("Asia/Yerevan", Key::CityYerevan, 240),
+    ("Asia/Dubai", Key::CityDubai, 240),
+    ("Asia/Kabul", Key::CityKabul, 270),
+    ("Asia/Karachi", Key::CityKarachi, 300),
+    ("Asia/Oral", Key::CityOral, 300),
+    ("Asia/Yekaterinburg", Key::CityYekaterinburg, 300),
+    ("Asia/Calcutta", Key::CityKolkata, 330),
+    ("Asia/Colombo", Key::CitySriLanka, 330),
+    ("Asia/Katmandu", Key::CityKathmandu, 345),
+    ("Asia/Almaty", Key::CityAlmaty, 360),
+    ("Asia/Rangoon", Key::CityYangon, 390),
+    ("Asia/Krasnoyarsk", Key::CityKrasnoyarsk, 420),
+    ("Asia/Bangkok", Key::CityBangkok, 420),
+    ("Asia/Shanghai", Key::CityBeijing, 480),
+    ("Asia/Hong_Kong", Key::CityHongKong, 480),
+    ("Asia/Irkutsk", Key::CityIrkutsk, 480),
+    ("Asia/Kuala_Lumpur", Key::CityKualaLumpur, 480),
+    ("Australia/Perth", Key::CityPerth, 480),
+    ("Asia/Taipei", Key::CityTaipei, 480),
+    ("Asia/Seoul", Key::CitySeoul, 540),
+    ("Asia/Tokyo", Key::CityTokyoOsaka, 540),
+    ("Asia/Yakutsk", Key::CityYakutsk, 540),
+    ("Australia/Adelaide", Key::CityAdelaide, 630),
+    ("Australia/Darwin", Key::CityDarwin, 570),
+    ("Australia/Brisbane", Key::CityBrisbane, 600),
+    ("Australia/Hobart", Key::CityHobart, 660),
+    ("Australia/Sydney", Key::CitySydneyCanberra, 660),
+    ("Asia/Vladivostok", Key::CityVladivostok, 600),
+    ("Pacific/Guam", Key::CityGuam, 600),
+    ("Asia/Magadan", Key::CityMagadan, 600),
+    ("Pacific/Auckland", Key::CityAuckland, 780),
+    ("Pacific/Fiji", Key::CityFiji, 780),
+    ("Pacific/Tongatapu", Key::CityTonga, 780),
+}
+
+pub(crate) fn gmt(minutes: i16) -> String {
+    let m = minutes.unsigned_abs();
+    format!(
+        "GMT{}{:02}:{:02}",
+        if minutes < 0 { '-' } else { '+' },
+        m / 60,
+        m % 60
+    )
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Clock {
+    pub automatic: bool,
+    pub h24: bool,
+    pub zone: u8,
+    pub offset_min: i16,
+}
+impl Default for Clock {
+    fn default() -> Self {
+        Self {
+            automatic: true,
+            h24: true,
+            zone: 42,
+            offset_min: 180,
+        }
+    }
+}
+impl Clock {
+    pub fn from_vendor(ini: &str) -> Self {
+        let mut clock = Self::default();
+        let mut section = "";
+        let mut manual = None;
+        let mut auto = None;
+        for line in ini.lines().map(str::trim) {
+            if line.starts_with('[') {
+                section = line;
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let value = value.trim();
+            let flag = match value {
+                "true" | "1" => Some(true),
+                "false" | "0" => Some(false),
+                _ => None,
+            };
+            match key.trim() {
+                "is_24h" => clock.h24 = flag.unwrap_or(clock.h24),
+                "is_automatically" if section == "[datetime]" => {
+                    clock.automatic = flag.unwrap_or(clock.automatic)
+                }
+                "timezone" if section == "[datetime]" => manual = Some(value),
+                "timezone_auto" if section == "[datetime]" => auto = Some(value),
+                _ => (),
+            }
+        }
+        let zone = if clock.automatic {
+            auto.or(manual)
+        } else {
+            manual.or(auto)
+        };
+        if let Some(i) = ZONES.iter().position(|z| Some(z.0) == zone) {
+            clock.select(i);
+        }
+        clock
+    }
+    pub(crate) fn select(&mut self, index: usize) {
+        self.zone = index as u8;
+        self.offset_min = ZONES[index].2;
+    }
+    pub fn valid(self) -> bool {
+        ZONES
+            .get(self.zone as usize)
+            .is_some_and(|z| z.2 == self.offset_min)
+    }
+    pub fn time_text(self, hour: u8, minute: u8) -> String {
+        self.localized_time(Locale::Ru, hour, minute)
+    }
+    pub fn localized_time(self, locale: Locale, hour: u8, minute: u8) -> String {
+        let period = locale.text(if hour < 12 { Key::Am } else { Key::Pm });
+        if self.h24 {
+            format!("{hour:02}:{minute:02}")
+        } else {
+            let digits = format!("{:02}:{minute:02}", hour12(hour));
+            if locale.chinese() {
+                format!("{period} {digits}")
+            } else {
+                format!("{digits} {period}")
+            }
+        }
+    }
+}
+fn hour12(h: u8) -> u8 {
+    (h + 11) % 12 + 1
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    Main,
+    Zone,
+    Review,
+    Date,
+    Time,
+}
+
+const WHEEL_STEP: f32 = 84.;
+const MAX_SCROLL: f32 = settings::top(ZONES.len() - 1) + settings::HEIGHT - settings::LIST.max.y;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Field {
+    Day,
+    Month,
+    Year,
+    Hour,
+    Hour12,
+    Minute,
+    Period,
+}
+pub(crate) fn columns(view: View, h24: bool, locale: Locale) -> &'static [(Field, f32, f32)] {
+    use Field::*;
+    // Last coordinate is the right edge of each hit area.
+    match (view, h24) {
+        (View::Date, _) if locale.chinese() => {
+            &[(Year, 170., 280.), (Month, 385., 490.), (Day, 580., 660.)]
+        }
+        (View::Date, _) => &[(Day, 150., 240.), (Month, 345., 450.), (Year, 560., 660.)],
+        (View::Time, true) => &[(Hour, 210., 360.), (Minute, 510., 660.)],
+        (View::Time, false) => &[
+            (Period, 135., 210.),
+            (Hour12, 310., 410.),
+            (Minute, 535., 660.),
+        ],
+        _ => &[],
+    }
+}
+#[derive(Clone, Copy)]
+struct Draft {
+    date: Date,
+    hour: u8,
+    minute: u8,
+}
+impl Default for Draft {
+    fn default() -> Self {
+        Self::from_local(OffsetDateTime::UNIX_EPOCH)
+    }
+}
+impl Draft {
+    fn from_local(t: OffsetDateTime) -> Self {
+        Self {
+            date: t.date(),
+            hour: t.hour(),
+            minute: t.minute(),
+        }
+    }
+    fn shifted(mut self, field: Field, delta: i32) -> Self {
+        let wrap = |v: u8, base| (i32::from(v) + delta).rem_euclid(base) as u8;
+        let (year, month, day) = self.date.to_calendar_date();
+        use Field::*;
+        match field {
+            Day | Month | Year => {
+                let year = if field == Year {
+                    2000 + (year - 2000 + delta).rem_euclid(100)
+                } else {
+                    year
+                };
+                let month = if field == Month {
+                    time::Month::try_from(wrap(month as u8 - 1, 12) + 1).unwrap()
+                } else {
+                    month
+                };
+                let max = month.length(year);
+                let day = if field == Day {
+                    wrap(day - 1, i32::from(max)) + 1
+                } else {
+                    day.min(max)
+                };
+                self.date = Date::from_calendar_date(year, month, day)
+                    .expect("bounded calendar components");
+            }
+            Hour => self.hour = wrap(self.hour, 24),
+            Minute => self.minute = wrap(self.minute, 60),
+            Hour12 => self.hour = self.hour / 12 * 12 + wrap(self.hour % 12, 12),
+            Period => {
+                self.hour =
+                    self.hour % 12 + 12 * (i32::from(self.hour / 12) + delta).clamp(0, 1) as u8
+            }
+        }
+        self
+    }
+    fn display(self, field: Field, delta: i32, locale: Locale) -> String {
+        use Field::*;
+        match field {
+            Period => locale
+                .text(match i32::from(self.hour / 12) + delta {
+                    0 => Key::Am,
+                    1 => Key::Pm,
+                    _ => Key::Empty,
+                })
+                .into(),
+            Day => format!("{:02}", self.shifted(field, delta).date.day()),
+            Month => locale
+                .text(
+                    [
+                        Key::MonthJan,
+                        Key::MonthFeb,
+                        Key::MonthMar,
+                        Key::MonthApr,
+                        Key::MonthMay,
+                        Key::MonthJun,
+                        Key::MonthJul,
+                        Key::MonthAug,
+                        Key::MonthSep,
+                        Key::MonthOct,
+                        Key::MonthNov,
+                        Key::MonthDec,
+                    ][self.shifted(field, delta).date.month() as usize - 1],
+                )
+                .into(),
+            Year => self.shifted(field, delta).date.year().to_string(),
+            Hour => format!("{:02}", self.shifted(field, delta).hour),
+            Hour12 => format!("{:02}", hour12(self.shifted(field, delta).hour)),
+            Minute => format!("{:02}", self.shifted(field, delta).minute),
+        }
+    }
+    fn choice(self, view: View, clock: Clock, unix: i64) -> Option<Choice> {
+        let local = clock.local(unix);
+        let t = match view {
+            View::Date => self.date.with_time(local.time()),
+            View::Time => local.date().with_hms(self.hour, self.minute, 0).ok()?,
+            _ => return None,
+        };
+        clock.resolve(t)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Contact {
+    start: Pos2,
+    stopped: bool,
+    shift: f32,
+    scrolling: bool,
+    dragged: bool,
+    draft: Draft,
+    scroll: f32,
+}
+#[derive(Default)]
+pub struct Editor {
+    pub pending: Option<i64>,
+    recovery: Recovery,
+    rtc_unconfirmed: bool,
+    time_sync: Option<Key>,
+    second_occurrence: bool,
+    pub(crate) scroll: f32,
+    draft: Draft,
+    contact: Option<Contact>,
+    snap: Option<WheelSnap>,
+    pub(crate) wheel: Option<Field>,
+    pub(crate) shift: f32,
+}
+impl Editor {
+    pub(crate) fn begin_night(&mut self, minutes: u16) {
+        self.cancel();
+        self.draft.hour = (minutes / 60) as u8;
+        self.draft.minute = (minutes % 60) as u8;
+    }
+    pub(crate) fn night_minutes(&self) -> u16 {
+        u16::from(self.draft.hour) * 60 + u16::from(self.draft.minute)
+    }
+    pub fn touching(&self) -> bool {
+        self.contact.is_some()
+    }
+    pub(crate) fn wheel_text(&self, field: Field, row: i32, locale: Locale) -> String {
+        self.draft.display(field, row, locale)
+    }
+    fn stop(&mut self) {
+        self.wheel = None;
+        self.shift = 0.;
+        self.snap = None;
+    }
+    fn begin(&mut self, point: Pos2, stopped: bool, wheel: Option<Field>) {
+        if stopped && wheel.is_some() && self.wheel == wheel {
+            // Freeze the exact painted position until the finger moves or lifts.
+            self.snap = None;
+        } else {
+            self.stop();
+        }
+        self.contact = Some(Contact {
+            start: point,
+            stopped,
+            shift: self.shift,
+            scrolling: false,
+            dragged: false,
+            draft: self.draft,
+            scroll: self.scroll,
+        });
+    }
+    pub(crate) fn cancel(&mut self) {
+        if let Some(c) = self.contact.take() {
+            self.scroll = c.scroll;
+            self.draft = c.draft;
+        }
+        self.stop();
+    }
+}
+
+impl Navigation {
+    pub(crate) fn update_time_sync(&mut self, status: Option<&str>, error: Option<&str>) {
+        self.datetime.time_sync = match status {
+            Some("checking") => Some(Key::TimeSyncChecking),
+            Some("synced") => Some(Key::TimeSynced),
+            Some("unavailable") => Some(match error {
+                Some("network_pending") => Key::TimeNetworkWait,
+                Some("retry_wait" | "server_backoff") => Key::TimeSyncLater,
+                Some("dns" | "no_public_ipv4") => Key::TimeDnsError,
+                _ => Key::TimeServerUnavailable,
+            }),
+            Some("conflict") => Some(Key::ReviewClock),
+            Some("failed") => Some(Key::TimeSyncFailed),
+            _ => None,
+        };
+    }
+
+    fn clock_notice(&self) -> Option<Key> {
+        if !self.screen.clock_unavailable && self.datetime.rtc_unconfirmed {
+            Some(Key::ClockMayReset)
+        } else if self.screen.prefs.clock.automatic {
+            self.datetime.time_sync
+        } else {
+            None
+        }
+    }
+
+    pub fn datetime_tick(&mut self, now: Duration) -> bool {
+        let editor = &mut self.datetime;
+        if self.page == Page::DateTime(View::Zone) {
+            self.motion.now = now;
+            let Some(scroll) = self.motion.coast(MAX_SCROLL) else {
+                return false;
+            };
+            editor.scroll = scroll;
+            return true;
+        }
+        editor.tick_wheel(now)
+    }
+    pub fn datetime_input(&mut self, view: View, event: Pointer, now: Duration) -> bool {
+        let night = matches!(self.page, Page::NightTime(_));
+        let e = &mut self.datetime;
+        let clock = &mut self.screen.prefs.clock;
+        let unavailable = self.screen.clock_unavailable;
+        let restore = unavailable && e.recovery.min_ms.is_some();
+        let unix = (!unavailable).then_some(self.screen.unix);
+        if e.recovery.busy() && view == View::Review {
+            e.cancel();
+            return false;
+        }
+        let wheel_at = |point: Pos2| {
+            if !(60.0..660.).contains(&point.x) || !(210.0..630.).contains(&point.y) {
+                return None;
+            }
+            columns(view, clock.h24, self.screen.prefs.locale)
+                .iter()
+                .find(|c| point.x < c.2)
+                .map(|c| c.0)
+        };
+        let pos = match event {
+            Pointer::Cancel => {
+                self.motion.cancel();
+                e.cancel();
+                return true;
+            }
+            Pointer::Down(point) => {
+                // Capture the last visible row. A tap to stop a moving
+                // selector should not pick the row under the fingertip.
+                let stopped = if view == View::Zone {
+                    self.motion.down(now, e.scroll) && settings::LIST.contains(point)
+                } else if wheel_at(point).is_some() {
+                    self.motion.down(now, 0.);
+                    e.snap.is_some_and(|s| s.kinetic)
+                } else {
+                    false
+                };
+                let changed = stopped || e.snap.is_some();
+                e.begin(point, stopped, wheel_at(point));
+                return changed;
+            }
+            Pointer::Move(point) | Pointer::Up(point) => point,
+        };
+        let Some(mut contact) = e.contact.take() else {
+            return false;
+        };
+        let start = contact.start;
+        let delta = pos - start;
+        let vertical = delta.y.abs() > delta.x.abs();
+        let wheel = wheel_at(start);
+        if !contact.dragged
+            && vertical
+            && delta.y.abs() >= 8.
+            && ((view == View::Zone && settings::LIST.contains(start)) || wheel.is_some())
+        {
+            contact.scrolling = true;
+        }
+        contact.dragged |= contact.scrolling || delta.x.abs().max(delta.y.abs()) >= 16.;
+        let released = matches!(event, Pointer::Up(_));
+        if !released {
+            e.contact = Some(contact);
+        }
+        if contact.scrolling && view == View::Zone {
+            e.scroll = (contact.scroll - delta.y).clamp(0., MAX_SCROLL);
+            self.motion.flick(now, e.scroll, released, false);
+            return true;
+        }
+        if let Some(field) = wheel {
+            if contact.scrolling {
+                let dy = -delta.y;
+                let distance = dy - contact.shift;
+                let speed = self.motion.velocity(now, dy, released);
+                e.position(contact.draft, field, distance);
+                if released {
+                    e.release_wheel(contact.draft, field, distance, speed, now);
+                }
+                return true;
+            }
+            if released && !contact.dragged {
+                if contact.stopped {
+                    e.release_wheel(contact.draft, field, 0., 0., now);
+                } else {
+                    e.tap_wheel(contact.draft, field, pos.y - 420., now);
+                }
+                return true;
+            }
+        }
+        if !released {
+            return false;
+        }
+        if contact.dragged {
+            if delta.x > 100. && !vertical {
+                e.cancel();
+                self.page = if night { Page::Night } else { e.back(view) };
+                return true;
+            }
+            return false;
+        }
+        let hit = |x: f32, y: f32, w: f32, h: f32| {
+            [start, pos]
+                .iter()
+                .all(|p| (x..x + w).contains(&p.x) && (y..y + h).contains(&p.y))
+        };
+        if hit(0., 0., 120., 120.) {
+            self.page = if night { Page::Night } else { e.back(view) };
+            return true;
+        }
+        // A schedule stores wall-clock minutes, independent of the current
+        // date, DST gaps, clock recovery, and automatic time synchronisation.
+        if let Page::NightTime(from) = self.page {
+            if !hit(600., 0., 120., 120.) {
+                return false;
+            }
+            if from {
+                self.screen.prefs.from = e.night_minutes();
+            } else {
+                self.screen.prefs.to = e.night_minutes();
+            }
+            self.page = Page::Night;
+            return true;
+        }
+        if view == View::Review {
+            if let Phase::Review(utc) | Phase::Failed(utc) = e.recovery.phase {
+                if restore && e.recovery.valid(utc) && settings::hit(5, start, pos) {
+                    e.recovery.phase = Phase::Queued(utc);
+                    return true;
+                }
+            }
+            return false;
+        }
+        let picker = matches!(view, View::Date | View::Time)
+            && (e.recovering() || (!clock.automatic && !unavailable));
+        if picker && hit(600., 0., 120., 120.) {
+            if e.recovering() && view == View::Date {
+                self.page = Page::DateTime(View::Time);
+                return true;
+            }
+            let picked = match e.choice(view, *clock, unix) {
+                Some(Choice::Single(s)) => s,
+                Some(Choice::Fold { first, second }) => {
+                    if e.second_occurrence {
+                        second
+                    } else {
+                        first
+                    }
+                }
+                _ => return false,
+            };
+            if e.recovering() {
+                e.recovery.phase = Phase::Review(picked);
+                self.page = Page::DateTime(View::Review);
+            } else {
+                e.pending = Some(picked);
+                self.page = Page::DateTime(View::Main);
+            }
+            return true;
+        }
+        if picker
+            && !(e.recovering() && view == View::Date)
+            && matches!(e.choice(view, *clock, unix), Some(Choice::Fold { .. }))
+        {
+            if let Some(second) = Segments::Occurrence.pick(start, pos) {
+                if e.second_occurrence != second {
+                    e.second_occurrence = second;
+                    self.motion.select_segment(Segments::Occurrence, second);
+                }
+                return true;
+            }
+        }
+        if view == View::Zone && !contact.stopped && (!clock.automatic || restore) {
+            let Some(index) = settings::list_index(start, e.scroll).filter(|&index| {
+                index < ZONES.len() && settings::list_index(pos, e.scroll) == Some(index)
+            }) else {
+                return false;
+            };
+            clock.select(index);
+            return true;
+        }
+        if view != View::Main {
+            return false;
+        }
+        if settings::switch_hit(0, start, pos) {
+            clock.h24 = !clock.h24;
+        } else if settings::switch_hit(1, start, pos) {
+            clock.automatic = !clock.automatic;
+        } else if restore && settings::hit(3, start, pos) && e.begin_recovery(*clock) {
+            self.page = Page::DateTime(View::Date);
+        } else if clock.automatic && !restore {
+            return false;
+        } else if settings::hit(2, start, pos) {
+            e.scroll = ((f32::from(clock.zone) - 3.) * settings::PITCH).clamp(0., MAX_SCROLL);
+            self.page = Page::DateTime(View::Zone);
+        } else if !self.screen.clock_unavailable {
+            let picker = if settings::hit(3, start, pos) {
+                View::Date
+            } else if settings::hit(4, start, pos) {
+                View::Time
+            } else {
+                return false;
+            };
+            e.draft = Draft::from_local(clock.local(self.screen.unix));
+            if picker == View::Date && !(2000..=2099).contains(&e.draft.date.year()) {
+                e.draft.date = e
+                    .draft
+                    .date
+                    .replace_year(2000)
+                    .expect("2000 is a leap year");
+            }
+            e.second_occurrence = matches!(
+                e.draft.choice(picker, *clock, self.screen.unix),
+                Some(Choice::Fold { second, .. }) if clock.offset_seconds(second) == clock.offset_seconds(self.screen.unix)
+            );
+            self.page = Page::DateTime(picker);
+        } else {
+            return false;
+        }
+        true
+    }
+}
+fn back(view: View) -> Page {
+    if view == View::Main {
+        Page::Menu
+    } else {
+        Page::DateTime(View::Main)
+    }
+}
+
+#[cfg(test)]
+mod tests;

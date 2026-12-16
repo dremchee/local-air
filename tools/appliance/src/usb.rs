@@ -1,0 +1,494 @@
+//! USB installation for a known CGS1. Only start.sh is replaced outside our directory.
+use super::*;
+use std::{
+    io::Write,
+    os::unix::fs::{DirBuilderExt, MetadataExt},
+    sync::OnceLock,
+};
+
+pub(super) static SERIAL: OnceLock<String> = OnceLock::new();
+pub(super) const STOCK: &str = "c38d532b44f02922aa850c247f0ddd227265c7873a35a20e9ac71ac21b9627e6";
+const FACTORY_APP: &str = "a39016531620a874668ee322f0e976f48e47943742c54c8a7291b9e830c91abb";
+const DASHBOARD_APP: &str = "11a35e073b2fb13d459743d0f57c51d21dabcea45d47e2111430dac215fe9598";
+const WATCHDOG: &str = "07b61bb67ff58a97e0f92de5b8bf0a94ca106e27ba3afa50f322817b8896dad7";
+const RESERVE: u64 = 12544;
+
+fn profile(start: &str, app: &str) -> Result<&'static str> {
+    match (start, app) {
+        (STOCK, FACTORY_APP) => Ok(STOCK),
+        (ORIGINAL, DASHBOARD_APP) => Ok(ORIGINAL),
+        _ => bail!(
+            "unsupported startup or SnowApp, or an installation is already armed. Check status"
+        ),
+    }
+}
+
+fn select() -> Result<PathBuf> {
+    let serial = adb(&["get-serialno"]).context("connect one CGS1 by USB and check adb devices")?;
+    ensure!(
+        (4..=128).contains(&serial.len())
+            && serial != "unknown"
+            && serial
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+            && serial.bytes().any(|b| b != b'0'),
+        "invalid USB serial"
+    );
+    let id = digest(serial.as_bytes());
+    SERIAL
+        .set(serial)
+        .map_err(|_| anyhow::anyhow!("USB device already selected"))?;
+    let home = PathBuf::from(std::env::var_os("HOME").context("missing home directory")?);
+    ensure!(home.is_absolute(), "invalid home directory");
+    Ok(home.join("Qingping Backups").join(format!("CGS1-{id}")))
+}
+
+fn private_dir(dir: &Path) -> Result<()> {
+    if !dir.try_exists()? {
+        fs::DirBuilder::new().mode(0o700).create(dir)?;
+    }
+    let m = dir.symlink_metadata()?;
+    ensure!(
+        m.is_dir() && m.mode() & 0o077 == 0,
+        "expected a private backup folder: {}",
+        dir.display()
+    );
+    Ok(())
+}
+
+fn saved(dir: &Path, expected: &str) -> Result<PathBuf> {
+    for folder in [dir, dir.parent().context("backup parent")?] {
+        let m = folder.symlink_metadata()?;
+        ensure!(m.is_dir() && m.mode() & 0o077 == 0, "unsafe backup path");
+    }
+    let file = dir.join("start.sh");
+    let m = file
+        .symlink_metadata()
+        .context("missing original startup backup on this computer")?;
+    ensure!(
+        m.is_file() && m.nlink() == 1 && m.mode() & 0o077 == 0 && sha(&file)? == expected,
+        "invalid backup, refusing to overwrite or restore it"
+    );
+    Ok(file)
+}
+
+pub(super) fn backup(dir: &Path, original: &Path, expected: &str) -> Result<()> {
+    let parent = dir.parent().context("backup path")?;
+    private_dir(parent)?;
+    private_dir(dir)?;
+    if !dir.join("start.sh").try_exists()? {
+        let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+        tmp.write_all(&fs::read(original)?)?;
+        tmp.as_file().sync_all()?;
+        ensure!(sha(tmp.path())? == expected, "backup checksum mismatch");
+        tmp.persist_noclobber(dir.join("start.sh"))?;
+        for d in [dir, parent] {
+            fs::File::open(d)?.sync_all()?;
+        }
+    }
+    println!("Verified USB backup {}", saved(dir, expected)?.display());
+    Ok(())
+}
+
+fn hardware() -> String {
+    format!(
+        r#"
+test "$(id -u)" = 0
+test ! -L {BASE}
+test ! -L {ROOT}
+test ! -L {START}
+test -f /data/etc/arm_passed.txt
+test -f /data/etc/adb_flag
+grep -q '^/dev/rknand_data /data ext4 rw,' /proc/mounts
+{watchdog}
+sha256sum /data/bin/SnowApp | awk '{{print $1}}'
+"#,
+        watchdog = pin("/data/bin/watchdog.sh", WATCHDOG)
+    )
+}
+fn ready(expected: &str, space: u64) -> String {
+    let app = if expected == STOCK {
+        FACTORY_APP
+    } else {
+        DASHBOARD_APP
+    };
+    format!(
+        r#"
+{start}
+{snow}
+test ! -e {CONTROL}
+test ! -e {BOOT}
+test ! -L {BOOT}
+test -f /data/etc/serial_flag
+test -f /usr/lib/fonts/Roboto-Regular.ttf
+test -f /data/lib/DNC57.OTF
+grep -qx co2_type=2 /data/etc/setting.ini
+grep -qx pm25_enabled=false /data/etc/setting.ini
+grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status
+test "$(cat /sys/class/power_supply/battery/capacity)" -ge 50
+df -k /data | awk 'NR==2 {{ok=($4>{space})}} END{{exit !ok}}'
+test ! -L {BASE}
+test ! -L {ROOT}
+if test -e {BASE}; then
+    ls -ldn {BASE} | awk '$1=="drwx------" && $3==0 {{ok=1}} END{{exit !ok}}'
+fi
+"#,
+        start = pin(START, expected),
+        snow = pin("/data/bin/SnowApp", app)
+    )
+}
+
+fn pins(files: &[PathBuf]) -> Result<String> {
+    let mut script = String::new();
+    for (file, name) in files.iter().zip(FILES) {
+        script += &pin(name, &sha(file)?);
+    }
+    Ok(script + "sha256sum -c manifest >/dev/null\nsh -n launcher\nsh -n appliance-guard.sh\n")
+}
+
+// A disconnected ADB client cannot clean up a partial push. Receive into
+// tmpfs so even a lost connection and a subsequent reboot cannot leak NAND.
+fn ram_check(kib: u64) -> String {
+    format!(
+        r#"
+awk '$2=="/tmp" && $3=="tmpfs" {{ok=1}} END{{exit !ok}}' /proc/mounts
+df -k /tmp | awk 'NR==2 {{ok=($4>{kib})}} END{{exit !ok}}'
+awk '$1=="MemFree:" {{ok=($2>{kib})}} END{{exit !ok}}' /proc/meminfo
+"#
+    )
+}
+
+fn receive(files: &[PathBuf], commit: impl FnOnce(&str) -> Result<()>) -> Result<()> {
+    const PREFIX: &str = "/tmp/air-usb.";
+    let ram = ram_check(size(files)?.div_ceil(1024));
+    let tmp = checked(format!("{ram}mktemp -d {PREFIX}XXXXXX"))?;
+    check_tmp(&tmp, PREFIX)?;
+    let result = push(files, &format!("{tmp}/")).and_then(|()| commit(&tmp));
+    // Preserve the original transport error if USB is still disconnected.
+    let cleanup = checked(format!(
+        "if test -d {tmp} && test ! -L {tmp}; then cd {tmp}; rm -f {} start.sh; rmdir {tmp}; fi",
+        FILES.join(" ")
+    ));
+    result?;
+    if cleanup.is_err() {
+        eprintln!("USB staging files in RAM will expire at reboot.");
+    }
+    Ok(())
+}
+
+pub(super) fn stage(files: &[PathBuf], expected: &str, install: bool) -> Result<()> {
+    let pins = pins(files)?;
+    let history_guard = format!(
+        r#"
+test ! -L {HISTORY}
+if test -e {HISTORY}; then
+    test -f {HISTORY}
+    ls -ln {HISTORY} | awk '$2==1 {{ok=1}} END{{exit !ok}}'
+fi
+"#
+    );
+    let existing = checked(format!("if test -d {ROOT}; then echo yes; fi"))? == "yes";
+    let needed = RESERVE
+        + if existing {
+            0
+        } else {
+            size(files)?.div_ceil(1024)
+        };
+    let check = ready(expected, needed);
+    checked(&check)
+        .context("check power (USB, at least 50%), free space, S8, PM2.5 off and OEM startup")?;
+    if existing {
+        checked(format!(
+            "cd {ROOT}\n{pins}test ! -e keep\ntest ! -L keep\n{history_guard}"
+        ))
+        .context("installed files differ from this installer, refusing to overwrite them")?;
+    } else {
+        if !install {
+            checked(ram_check(needed - RESERVE)).context("check free space in /tmp and RAM")?;
+        }
+        checked(format!("test ! -e {ROOT}\ntest ! -L {HISTORY}\ntest ! -e {HISTORY}\ntest ! -e {MQTT}\ntest ! -L {MQTT}"))
+            .context("unexpected existing data, refusing a fresh install")?;
+    }
+    if !install {
+        return Ok(());
+    }
+    if !existing {
+        receive(files, |tmp| {
+            checked(format!("cd {tmp}\n{pins}"))?;
+            // Publish only a fully verified copy, on the same filesystem.
+            checked(format!(
+                r#"{check}
+test ! -e {ROOT}
+test ! -e {HISTORY}
+test ! -L {HISTORY}
+test ! -e {MQTT}
+test ! -L {MQTT}
+if test ! -d {BASE}; then mkdir -m 700 {BASE}; fi
+incoming=$(mktemp -d {BASE}/.usb.XXXXXX)
+trap 'if test -d "$incoming"; then (cd "$incoming" && rm -f {names}); rmdir "$incoming"; fi' 0
+trap 'exit 1' 1 2 15
+cd {tmp}
+cp {names} "$incoming/"
+cd "$incoming"
+{pins}
+chmod 700 original launcher local-air air-display
+chmod 600 manifest appliance-guard.sh
+sync
+test ! -e {ROOT}
+test ! -L {ROOT}
+mv "$incoming" {ROOT}
+trap - 0
+sync
+"#,
+                names = FILES.join(" ")
+            ))?;
+            Ok(())
+        })?;
+    }
+    checked(format!(
+        r#"{}
+cd {ROOT}
+{pins}
+test ! -e keep
+test ! -L keep
+{history_guard}
+# A disconnect can leave an empty file or a schema without a board profile.
+# Setup resumes provisioning and checks integrity before we change startup.
+./local-air --setup-station >/dev/null
+test -s {HISTORY}
+cmp -s original {START}
+ln launcher pending.$$
+trap 'rm -f pending.$$' 0
+mv -f pending.$$ {START}
+trap - 0
+sync
+test launcher -ef {START}
+"#,
+        ready(expected, RESERVE)
+    ))?;
+    println!(
+        "Trial armed. Restart the CGS1 once. If the display and sensors work, run qingping keep."
+    );
+    Ok(())
+}
+
+fn keep(files: &[PathBuf], expected: &str) -> Result<()> {
+    let work = verify_for(expected)?;
+    confirm_trial(files, &work)?;
+    println!("Automatic startup enabled.");
+    Ok(())
+}
+
+pub(super) fn confirm_trial(files: &[PathBuf], work: &str) -> Result<()> {
+    ensure!(panel_version(work)? == "base", "unexpected trial panel");
+    checked(format!(
+        r#"
+cd {ROOT}
+{pins}
+test ! -e keep
+test ! -L keep
+test -s {CONTROL}/ready
+cmp -s original {START}
+{progress}
+test ! -e {CONTROL}/returned
+test ! -e {CONTROL}/result
+cmp -s original {START}
+ln launcher next.$$
+trap 'rm -f next.$$; if ! test launcher -ef {START}; then rm -f keep; fi' 0
+trap 'exit 1' 1 2 15
+: >keep
+mv -f next.$$ {START}
+trap - 0
+sync
+test launcher -ef {START}
+"#,
+        pins = pins(files)?,
+        progress = keep_progress(work)
+    ))?;
+    Ok(())
+}
+
+fn boot_guard(expected: &str) -> Result<String> {
+    // An existing development installation may have a verified panel promotion
+    // pending. Never disarm an unidentified startup or a different updater.
+    let promotion = promote::destination();
+    let legacy = releases::PREVIOUS.panel();
+    if expected == ORIGINAL
+        && checked(format!(
+            "if test {START} -ef {promotion}/switch || test {START} -ef {legacy}/switch; then echo pending; fi"
+        ))? == "pending"
+    {
+        return promote::pending_guard(&session()?);
+    }
+    Ok(format!(
+        r#"
+test ! -L {START}
+test ! -L {ROOT}
+test ! -L {BASE}
+if test "$(sha256sum {START} | awk '{{print $1}}')" != {expected}; then
+    test -f {ROOT}/launcher
+    test ! -L {ROOT}/launcher
+    test {ROOT}/launcher -ef {START}
+fi
+"#
+    ))
+}
+
+pub(super) fn rollback(dir: &Path, expected: &str) -> Result<()> {
+    let file = saved(dir, expected)?;
+    let guard = boot_guard(expected)?;
+    let signal = if checked(format!(
+        "{guard}if test -f {CONTROL}/session && test ! -e {CONTROL}/returned; then echo RUN; fi"
+    ))? == "RUN"
+    {
+        let work = session()?;
+        format!("test ! -L {work}\ntest ! -L {work}/return.request\n: >{work}/return.request")
+    } else {
+        String::new()
+    };
+    receive(&[file], |tmp| {
+        checked(format!(
+            r#"{guard}
+{verified}
+sh -n {tmp}/start.sh
+restore=$(mktemp /data/etc/init.d/.restore.XXXXXX)
+trap 'rm -f "$restore"' 0
+trap 'exit 1' 1 2 15
+cp {tmp}/start.sh "$restore"
+{copied}
+chmod 700 "$restore"
+sync
+rm -f {ROOT}/keep
+mv -f "$restore" {START}
+trap - 0
+sync
+{installed}
+{signal}
+"#,
+            verified = pin(&format!("{tmp}/start.sh"), expected),
+            copied = pin("\"$restore\"", expected),
+            installed = pin(START, expected)
+        ))?;
+        Ok(())
+    })?;
+    println!("Original startup restored and verified. Local history and settings retained.");
+    Ok(())
+}
+
+pub fn run(action: &str, images: Option<(&[u8], &[u8])>) -> Result<()> {
+    ensure!(
+        matches!(
+            action,
+            "check" | "info" | "install" | "status" | "backup" | "keep" | "rollback"
+        ),
+        "unknown command, see qingping --help"
+    );
+    if action == "status" {
+        select()?;
+        return status();
+    }
+    if matches!(action, "backup" | "rollback") {
+        let dir = select()?;
+        let app = checked(hardware())?;
+        if action == "rollback" {
+            let expected = profile(
+                &sha(dir.join("start.sh")).context("no USB backup for this device")?,
+                &app,
+            )?;
+            return rollback(&dir, expected);
+        }
+        let tmp = tempfile::tempdir()?;
+        let original = tmp.path().join("original");
+        let source = checked(format!(
+            "if test -f {ROOT}/original; then echo installed; fi"
+        ))?;
+        let src = if source == "installed" {
+            format!("{ROOT}/original")
+        } else {
+            START.into()
+        };
+        adb(&["pull", &src, path(&original)?])?;
+        let expected = profile(&sha(&original)?, &app)?;
+        checked(boot_guard(expected)? + &pin(&src, expected))?;
+        return backup(&dir, &original, expected);
+    }
+    let (station, display) = images.context("build the USB installer with make installer")?;
+    let out = tempfile::tempdir()?;
+    let here = out.path();
+    let collector = here.join("local-air");
+    let panel = here.join("air-display");
+    let guard = here.join("appliance-guard.sh");
+    fs::write(&collector, station)?;
+    fs::write(&panel, display)?;
+    fs::write(&guard, template("appliance-guard.sh")?)?;
+    check_release(&collector, &panel, &guard)?;
+    println!(
+        "local-air {} air-display {}",
+        &digest(station)[..8],
+        &digest(display)[..8]
+    );
+    if action == "info" {
+        return Ok(());
+    }
+    let dir = select()?;
+    let app = checked(hardware()).context("expected CGS1 4.1.8_0287 with USB ADB access")?;
+    let original = here.join("original");
+    let src = if action == "keep" {
+        format!("{ROOT}/original")
+    } else {
+        START.into()
+    };
+    adb(&["pull", &src, path(&original)?])?;
+    let expected = profile(&sha(&original)?, &app)?;
+    let files = generate_for(here, &original, &collector, &panel, &guard, expected)?;
+    if action == "keep" {
+        saved(&dir, expected)?;
+        return keep(&files, expected);
+    }
+    stage(&files, expected, false)?;
+    if action == "check" {
+        println!("Ready for one trial boot. Backup folder: {}", dir.display());
+        return Ok(());
+    }
+    backup(&dir, &original, expected)?;
+    stage(&files, expected, true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_matching_firmware_pairs() {
+        assert_eq!(profile(STOCK, FACTORY_APP).unwrap(), STOCK);
+        assert_eq!(profile(ORIGINAL, DASHBOARD_APP).unwrap(), ORIGINAL);
+        for (start, app) in [
+            (STOCK, DASHBOARD_APP),
+            (ORIGINAL, FACTORY_APP),
+            ("", FACTORY_APP),
+            (STOCK, ""),
+        ] {
+            assert!(profile(start, app).is_err());
+        }
+    }
+    #[test]
+    fn backup_is_private_immutable_and_device_specific() -> Result<()> {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path().join("backups/one");
+        let source = tmp.path().join("source");
+        fs::write(&source, "startup")?;
+        let hash = sha(&source)?;
+        backup(&dir, &source, &hash)?;
+        let file = saved(&dir, &hash)?;
+        let inode = fs::metadata(&file)?.ino();
+        backup(&dir, &source, &hash)?;
+        assert_eq!(inode, fs::metadata(&file)?.ino());
+        assert!(saved(&tmp.path().join("backups/two"), &hash).is_err());
+        assert!(backup(&dir, &source, &digest(b"other")).is_err());
+        fs::remove_file(&file)?;
+        symlink(&source, &file)?;
+        assert!(backup(&dir, &source, &hash).is_err());
+        assert!(saved(&dir, &hash).is_err());
+        Ok(())
+    }
+}

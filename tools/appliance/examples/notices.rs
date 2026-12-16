@@ -1,0 +1,155 @@
+//! Collect upstream notices on the packaging host. Never embed local Cargo paths.
+use anyhow::{bail, ensure, Context, Result};
+use serde_json::Value;
+use std::{collections::BTreeMap, env, fs, path::Path};
+
+type Notices = BTreeMap<String, Vec<String>>;
+
+fn add(texts: &mut Notices, label: String, file: &Path) -> Result<()> {
+    ensure!(
+        file.symlink_metadata()?.is_file(),
+        "unexpected file {label}"
+    );
+    let text = fs::read_to_string(file).with_context(|| label.clone())?;
+    ensure!(!text.trim().is_empty(), "empty notice {label}");
+    texts.entry(text).or_default().push(label);
+    Ok(())
+}
+
+fn collect(texts: &mut Notices, label: &str, dir: &Path) -> Result<usize> {
+    let mut count = 0;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_str().context("invalid filename")?;
+        if [
+            "LICENSE",
+            "UNLICENSE",
+            "COPYING",
+            "COPYRIGHT",
+            "NOTICE",
+            "AUTHORS",
+        ]
+        .iter()
+        .any(|prefix| name.to_ascii_uppercase().starts_with(prefix))
+            && entry.file_type()?.is_file()
+        {
+            add(texts, format!("{label} / {name}"), &entry.path())?;
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+// Some workspace releases omit the repository-level license files.
+// Match the exact upstream commit from the published crate before using them.
+fn upstream(name: &str, revision: &str) -> Result<&'static str> {
+    match (name, revision) {
+        ("accesskit", "a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969") => Ok("AccessKit/accesskit"),
+        ("constify", "d17cbcdb2bf4e853543c4c7db61c9d4e2f2233a4") => {
+            Ok("DGriffin91/egui_software_backend")
+        }
+        ("ecolor" | "egui" | "emath" | "epaint", "65cb282a198d2dd72b6ca2346cc73eba45b7a830") => {
+            Ok("emilk/egui")
+        }
+        ("profiling", "8271551172eb6fa4cba47369aedd93790c623df9") => Ok("aclysma/profiling"),
+        ("rumqttc", "f1e9e8d558783f942993046679cdf3c8c3a3d36b") => Ok("bytebeamio/rumqtt"),
+        _ => bail!("review missing notices for {name} at {revision}"),
+    }
+}
+
+fn main() -> Result<()> {
+    let mut args = env::args_os().skip(1);
+    let inventory = fs::read_to_string(args.next().context("expected inventory")?)?;
+    let mut roots = BTreeMap::new();
+    for file in args {
+        let metadata: Value = serde_json::from_slice(&fs::read(file)?)?;
+        for p in metadata["packages"]
+            .as_array()
+            .context("expected packages")?
+        {
+            if p["source"].is_null() {
+                continue;
+            }
+            let key = format!(
+                "{}\tv{}",
+                p["name"].as_str().unwrap(),
+                p["version"].as_str().unwrap()
+            );
+            let manifest = Path::new(p["manifest_path"].as_str().unwrap());
+            let dir = manifest.parent().unwrap().to_owned();
+            if let Some(other) = roots.insert(key.clone(), dir.clone()) {
+                ensure!(other == dir, "ambiguous Cargo source for {key}");
+            }
+        }
+    }
+    let mut texts = Notices::new();
+    let extra = Path::new("tools/notices");
+    add(
+        &mut texts,
+        "Alpine.js CSP 3.17.6".into(),
+        Path::new("panel/src/web/vendor/LICENSE.alpine.md"),
+    )?;
+    add(
+        &mut texts,
+        "@vue/shared and @vue/reactivity 3.5.41".into(),
+        &extra.join("vue/LICENSE"),
+    )?;
+    add(&mut texts, "musl".into(), &extra.join("musl-COPYRIGHT"))?;
+    let mut lines = inventory.lines();
+    ensure!(
+        lines.next() == Some("crate\tversion\tdeclared_license"),
+        "unexpected header"
+    );
+    for line in lines {
+        let (key, license) = line.rsplit_once('\t').context("bad inventory")?;
+        let (name, version) = key.split_once('\t').context("missing version")?;
+        let dir = roots
+            .get(key)
+            .with_context(|| format!("missing metadata for {key}"))?;
+        let label = format!("{name} {version}");
+        if collect(&mut texts, &label, dir)? == 0 {
+            let vcs: Value = serde_json::from_slice(&fs::read(dir.join(".cargo_vcs_info.json"))?)?;
+            let rev = vcs["git"]["sha1"].as_str().context("missing revision")?;
+            if key == "drm-fourcc\tv2.2.0"
+                && license == "MIT"
+                && rev == "7b9f80060ffd4b35cd236437e65a17fb517d163c"
+            {
+                add(
+                    &mut texts,
+                    format!("{label} / MIT template only, review required"),
+                    &extra.join("MIT-template.txt"),
+                )?;
+                continue;
+            }
+            let repo = upstream(name, rev)?;
+            let source = format!("{label} / https://github.com/{repo}/tree/{rev}");
+            let files = extra.join(repo.split_once('/').unwrap().1);
+            ensure!(
+                collect(&mut texts, &source, &files)? > 0,
+                "missing files for {label}"
+            );
+        }
+        if name == "ring" {
+            for subdir in ["third_party/fiat", "src/polyfill/once_cell"] {
+                ensure!(
+                    collect(
+                        &mut texts,
+                        &format!("{label} / {subdir}"),
+                        &dir.join(subdir)
+                    )? > 0,
+                    "missing {subdir}"
+                );
+            }
+        }
+    }
+    println!("{}", fs::read_to_string(extra.join("intro.txt"))?);
+    for (text, mut labels) in texts {
+        labels.sort();
+        println!(
+            "---------------------------------------------------------------------\n{}\n\n{text}\n",
+            labels.join("\n")
+        );
+    }
+    Ok(())
+}

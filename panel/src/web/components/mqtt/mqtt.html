@@ -1,0 +1,223 @@
+<template>
+  <form @input="clearValidation" id="mqtt" x-show="tab === 'mqtt'" @submit.prevent="submitMqtt">
+    <div class="heading">
+      <h2 x-text="words.LocalMqtt"></h2>
+      <span id="status" :data-state="status.state" x-text="status.label" role="status"></span>
+    </div>
+    <button
+      type="button"
+      id="report"
+      x-show="canReport"
+      :disabled="mqttDirty || busy || info.sending"
+      :aria-busy="operation === 'report' || info.sending"
+      @click="report"
+      x-text="reportLabel"
+    ></button>
+    <fieldset :disabled="mqttLocked">
+      <label class="toggle">
+        <span x-text="words.MqttPublish"></span>
+        <input name="enabled" x-model="mqtt.enabled" type="checkbox" role="switch" />
+      </label>
+      <div class="pair">
+        <label>
+          <span x-text="words.MqttBroker"></span>
+          <input
+            name="host"
+            :aria-invalid="fieldError === 'MqttPrivateIp'"
+            aria-describedby="hostError"
+            x-model="mqtt.host"
+            inputmode="url"
+            autocapitalize="none"
+            required
+            maxlength="15"
+            spellcheck="false"
+          />
+          <span
+            id="hostError"
+            class="error"
+            role="alert"
+            x-show="fieldError === 'MqttPrivateIp'"
+            x-text="words.MqttPrivateIp"
+          ></span>
+        </label>
+        <label>
+          <span x-text="words.MqttPort"></span>
+          <input
+            name="port"
+            x-model.number="mqtt.port"
+            inputmode="numeric"
+            required
+            type="number"
+            min="1"
+            max="65535"
+          />
+        </label>
+      </div>
+      <label>
+        <span x-text="words.MqttSuffix"></span>
+        <input
+          name="suffix"
+          :aria-invalid="fieldError === 'MqttReservedId'"
+          aria-describedby="client suffixError"
+          x-model="mqtt.suffix"
+          required
+          maxlength="24"
+          pattern="[a-z0-9_]{1,24}"
+          spellcheck="false"
+          autocapitalize="none"
+        />
+        <span
+          id="suffixError"
+          class="error"
+          role="alert"
+          x-show="fieldError === 'MqttReservedId'"
+          x-text="words.MqttReservedId"
+        ></span>
+      </label>
+      <p id="client" x-text="client" class="hint"></p>
+    </fieldset>
+    <h3 x-text="words.MqttAuth"></h3>
+    <fieldset :disabled="mqttLocked">
+      <div class="pair equal">
+        <label>
+          <span x-text="words.MqttUsername"></span>
+          <input
+            name="username"
+            :aria-invalid="fieldError === 'MqttInvalidAuth'"
+            aria-describedby="authHint"
+            x-model="mqtt.username"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            maxlength="64"
+          />
+        </label>
+        <label>
+          <span x-text="words.Password"></span>
+          <cgs-password>
+            <input
+              name="password"
+              :aria-invalid="fieldError === 'MqttInvalidAuth'"
+              aria-describedby="authHint"
+              x-model="mqtt.password"
+              type="password"
+              autocomplete="new-password"
+              maxlength="128"
+              :placeholder="passwordHint"
+            />
+          </cgs-password>
+        </label>
+      </div>
+      <p
+        class="hint"
+        id="authHint"
+        role="status"
+        :class="fieldError === 'MqttInvalidAuth' ? 'error' : ''"
+        x-text="fieldError === 'MqttInvalidAuth' ? words.MqttInvalidAuth : authHint"
+      ></p>
+    </fieldset>
+    <h3 x-text="words.MqttFormat"></h3>
+    <fieldset :disabled="mqttLocked">
+      <div class="segments" role="radiogroup" :aria-label="words.MqttFormat">
+        <label>
+          <input name="format" x-model="mqtt.format" type="radio" value="local_air" />
+          <span x-text="words.MqttLocal"></span>
+        </label>
+        <label>
+          <input name="format" x-model="mqtt.format" type="radio" value="qingping" :disabled="!canQingping" />
+          Qingping
+        </label>
+      </div>
+      <label class="toggle" id="discovery" x-show="native">
+        Home Assistant Discovery
+        <input name="discovery" x-model="mqtt.discovery" type="checkbox" role="switch" />
+      </label>
+      <p class="hint" x-show="!canQingping" x-text="words.MqttNeedsUpdate"></p>
+      <p id="formatHint" x-text="formatHint" class="hint"></p>
+    </fieldset>
+    <cgs-actions></cgs-actions>
+  </form>
+  <dialog id="confirm" x-ref="confirm">
+    <h3 x-text="words.MqttConfirm"></h3>
+    <p id="destination" x-text="destination"></p>
+    <p x-text="words.MqttPlain"></p>
+    <div class="actions">
+      <button id="cancel" @click="cancel" type="button" x-text="words.Cancel"></button>
+      <button type="button" class="primary" id="apply" @click="apply" x-text="words.Ok"></button>
+    </div>
+  </dialog>
+</template>
+
+<style>
+  #status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--soft);
+    font-size: 0.94rem;
+  }
+  #status::before {
+    content: "";
+    height: 9px;
+    width: 9px;
+    background: currentColor;
+    border-radius: 50%;
+  }
+  #status[data-state="online"] {
+    color: var(--green);
+  }
+  #status[data-state="offline"] {
+    color: var(--amber);
+  }
+  .segments {
+    display: flex;
+    padding: 4px;
+    background: var(--field);
+    border-radius: 14px;
+  }
+  .segments label {
+    text-align: center;
+    flex: 1;
+    cursor: pointer;
+    position: relative;
+    padding: 10px;
+    border-radius: 11px;
+    font-size: 1rem;
+  }
+  .segments input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+    margin: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+  .segments label:has(:checked) {
+    background: #3b4161;
+    color: white;
+  }
+  .segments label:has(:focus-visible) {
+    outline: 3px solid var(--focus);
+  }
+  dialog #destination {
+    color: white;
+  }
+  dialog #cancel {
+    background: var(--field);
+  }
+  .segments label:has(:disabled) {
+    opacity: 0.67;
+  }
+  .segments input:disabled {
+    cursor: not-allowed;
+  }
+  #report {
+    margin-bottom: 16px;
+  }
+  @media (max-width: 550px) {
+    #status {
+      font-size: 0.82rem;
+    }
+  }
+</style>

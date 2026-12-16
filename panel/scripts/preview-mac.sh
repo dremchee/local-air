@@ -1,0 +1,48 @@
+#!/bin/sh
+# The default is offline. Only --usb polls the CGS1 over ADB.
+set -eu
+cd "$(dirname "$0")/.."
+test "$(uname -s)" = Darwin || { echo "macOS required" >&2; exit 1; }
+target="$PWD/target/desktop"
+app="$target/Qingping Preview.app"
+mkdir -p "$target"
+case "$*" in
+    "--check --usb")
+        exec cargo test --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline -- --ignored --exact tests::replay_usb ;;
+    "--usb")
+        exec cargo run --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline -- --usb ;;
+    ""|"--check") ;;
+    *) echo "usage: $0 [--check] [--usb]" >&2; exit 2 ;;
+esac
+build=$(mktemp -d "$target/demo.XXXXXX")
+trap 'rm -rf "$build"' EXIT
+(cd ../station && cargo build --offline --locked --release --example forecast --bin local-air)
+cargo build --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline
+bin=../station/target/release
+"$bin/examples/forecast" "$build/forecast"
+"$bin/local-air" --simulate --db "$build/demo.db" --scenario day --at-ms 86400000 >"$build/state.json"
+for window in 24h 30d; do
+    "$bin/local-air" --simulate --db "$build/demo.db" --history "$window" >"$build/$window.json"
+done
+if [ "${1:-}" = --check ]; then
+    DEMO_DATA="$build" cargo test --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline
+    exit 0
+fi
+resources="$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$resources/forecast"
+cp "$build/forecast/ready.json" "$resources/forecast/"
+cp "$build/"*.json "$resources/"
+cp "$target/release/qingping-preview" "$build/preview"
+mv -f "$build/preview" "$app/Contents/MacOS/qingping-preview"
+cat > "$app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Qingping Preview</string>
+<key>CFBundleExecutable</key><string>qingping-preview</string>
+<key>CFBundleIdentifier</key><string>local.air.qingping-preview</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+PLIST
+open -n "$app"

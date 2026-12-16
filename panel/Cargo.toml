@@ -1,0 +1,59 @@
+[package]
+name = "air-display"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+strip = true
+
+[dependencies]
+device-assets = { path = "../crates/device-assets", optional = true }
+forecast-model = { path = "../crates/forecast-model" }
+device-paths = { path = "../crates/device-paths" }
+rustls = { version = "0.23.46", default-features = false, features = ["std", "ring"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+ring = "0.17"
+httparse = "1.10"
+air-offsets = { path = "../crates/air-offsets" }
+rustix = { version = "1.1.6", features = ["event", "fs"] }
+mqtt-profile = { path = "../crates/mqtt-profile" }
+serde_json = "1"
+ureq = { version = "3.5.0", default-features = false, features = ["rustls", "gzip"] }
+serde = { version = "1", features = ["derive"] }
+png = "0.18"
+pbkdf2 = "0.12.2"
+sha1 = "0.10.6"
+
+jiff = { version = "0.2.38", default-features = false, features = ["static", "alloc"] }
+jiff-tzdb = "0.1.9"
+time = { version = "0.3", default-features = false, features = ["std"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+drm = "0.14.1"
+evdev = "0.13.2"
+libc = "0.2"
+
+[dependencies.egui]
+version = "=0.34.3"
+default-features = false
+
+[dependencies.egui_software_backend]
+version = "=0.0.3"
+default-features = false
+features = ["std"]
+
+# Host-only joint replay. No sensor backend in the default panel.
+[features]
+device-assets = ["dep:device-assets"]
+reset-sim = ["dep:local-air"]
+
+[dependencies.local-air]
+path = "../station"
+optional = true
+
+[[example]]
+name = "reset_session"
+required-features = ["reset-sim"]

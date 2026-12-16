@@ -1,0 +1,86 @@
+#!/bin/sh
+# Sourced once by S12. Keep init running and leave session ownership to launcher.
+(
+    PATH=/sbin:/bin:/usr/sbin:/usr/bin
+    export PATH
+    umask 077
+    ulimit -c 0
+    root=@CGS_BIN@
+    start=/data/etc/init.d/start.sh
+    stage=@STAGE@
+    next=$stage/next
+    previous=$stage/previous
+    original=@ORIGINAL@
+    old_manifest=@OLD_MANIFEST@
+    old_launcher=@OLD_LAUNCHER@
+    panel=@PANEL@
+
+    directory() { test -d "$1" && test ! -L "$1"; }
+    regular() { test -f "$1" && test ! -L "$1"; }
+    absent() { test ! -e "$1" && test ! -L "$1"; }
+    pinned() {
+        regular "$1" && digest=$(sha256sum "$1") && test "${digest%% *}" = "$2"
+    }
+    stock() {
+        umask 022
+        exec /bin/sh "$oem"
+    }
+    valid() (
+        directory "$1" && cd "$1" || exit 1
+        links=$(find . -type l) && test -z "$links" || exit 1
+        for file in original local-air air-display appliance-guard.sh keep; do
+            regular "$file" || exit 1
+        done
+        test -x local-air && test -x air-display && test -x launcher &&
+            pinned manifest "$2" && pinned launcher "$3" &&
+            cmp -s original "$start" && sha256sum -c manifest
+    )
+    # An approved trial must remain a single-link file while the LCD is live.
+    # Reuse it only on the next boot, after disarming and checking the old base.
+    moved=no
+    supply_panel() {
+        test -n "$panel" || return 0
+        slot=$root/panels/$panel
+        directory "$next" && absent "$next/air-display" &&
+            directory "$root/panels" && directory "$slot" &&
+            pinned "$slot/air-display" "$panel" && test -x "$slot/air-display" &&
+            pinned "$next/manifest" @NEW_MANIFEST@ && pinned "$next/launcher" @NEW_LAUNCHER@ &&
+            mv "$slot/air-display" "$next/air-display" && moved=yes
+    }
+
+    # Disarm the one-shot first. Even a power loss between the two directory
+    # renames must leave a bootable, independent OEM file at start.sh.
+    directory "${root%/*}" || exit 1
+    oem=$stage/original
+    staged=yes
+    if ! directory "$stage" || ! pinned "$oem" "$original"; then
+        directory "$root" && pinned "$root/original" "$original" || exit 1
+        oem=$root/original
+        staged=no
+    fi
+    directory "$stage" && regular "$stage/switch" && regular "$start" &&
+        test "$start" -ef "$stage/switch" || stock
+    copy=$(mktemp "$stage/restore.XXXXXX") &&
+        cp -p "$oem" "$copy" && pinned "$copy" "$original" &&
+        sync && mv -f "$copy" "$start" && sync || stock
+    oem=$start
+
+    valid "$root" "$old_manifest" "$old_launcher" || stock
+    if test "$staged" = yes && absent "$previous" && supply_panel &&
+        valid "$next" @NEW_MANIFEST@ @NEW_LAUNCHER@; then
+        if mv "$root" "$previous"; then
+            if absent "$root" && mv "$next" "$root"; then
+                sync || stock
+                exec /bin/sh "$root/launcher"
+            fi
+            absent "$root" && mv "$previous" "$root" && sync || stock
+        fi
+        valid "$root" "$old_manifest" "$old_launcher" || stock
+    fi
+    # If a late check failed, leave the original trial available on the old base.
+    if test "$moved" = yes && directory "$slot" && absent "$slot/air-display" &&
+        pinned "$next/air-display" "$panel"; then
+        mv "$next/air-display" "$slot/air-display" || :
+    fi
+    exec /bin/sh "$root/launcher"
+) </dev/null >/dev/null 2>&1 &

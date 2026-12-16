@@ -1,0 +1,7 @@
+# Current installation. Changing these paths requires a new installation.
+[paths]
+root = "/data/.local-air"
+bin = "appliance"
+config = "."
+data = "."
+updates = "."
