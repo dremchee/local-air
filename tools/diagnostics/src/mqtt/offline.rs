@@ -1,6 +1,41 @@
 //! Keep the simulator bound to loopback and switch only its disposable
 //! namespace between two Docker-internal networks.
 use super::*;
+
+const ROOT: &str = "local-air/sim/local_air_sim_offline";
+
+fn check_readings(messages: &str, before: &Value, after: &Value) -> Result<()> {
+    let mut fresh = BTreeSet::new();
+    for line in messages.lines() {
+        let (topic, key, payload) = packet(line)?;
+        ensure!(
+            CHANNELS.contains(&key) && key != "pm25" && topic == format!("{ROOT}/{key}/state"),
+            "unexpected reading on {topic}"
+        );
+        let data = parse(payload)?;
+        let reading = &after["sensors"][key];
+        let previous = num(&before["sensors"][key]["sampled_ms"])?;
+        let stamp = num(&data["sampled_ms"])?;
+        let value = number(&data["value"])?;
+        ensure!(
+            data["simulated"] == true
+                && strval(&data["unit"])? == strval(&reading["unit"])?
+                && stamp >= previous
+                && stamp <= num(&reading["sampled_ms"])?
+                && (key != "co2" || value == 747.),
+            "unexpected {key} reading after reconnect: {data}"
+        );
+        if stamp > previous {
+            fresh.insert(key);
+        }
+    }
+    ensure!(
+        fresh.len() == CHANNELS.len() - 1,
+        "incomplete fresh readings: {fresh:?}"
+    );
+    Ok(())
+}
+
 pub fn run(binary: &Path, image: &str) -> Result<()> {
     let a = Network::create()?;
     let b = Network::create()?;
@@ -93,26 +128,49 @@ pub fn run(binary: &Path, image: &str) -> Result<()> {
         ensure!(!online()? && identity()? == first);
         Ok(())
     };
-    let recover = || -> Result<()> {
-        let previous = num(&sample()?["sensors"]["co2"]["sampled_ms"])?;
-        switch("connect", &a)?;
-        until("MQTT recovery", 20, online)?;
-        let message = parse(&broker.exec(&[
+    let availability = || {
+        broker.exec(&[
             "mosquitto_sub",
             "-W",
-            "5",
+            "3",
             "-C",
             "1",
             "-t",
-            "local-air/sim/local_air_sim_offline/co2/state",
-        ])?)?;
-        ensure!(
-            message["simulated"] == true
-                && num(&message["sampled_ms"])? >= previous
-                && number(&message["value"])? == 747.
-                && identity()? == first,
-            "bad reading {message}, since {previous}, pid {first}"
-        );
+            &format!("{ROOT}/availability"),
+        ])
+    };
+    let recover = || -> Result<()> {
+        let before = sample()?;
+        switch("connect", &a)?;
+        until("MQTT recovery", 20, online)?;
+        until("broker online", 10, || Ok(availability()? == "online"))?;
+        let statuses = broker.exec(&[
+            "mosquitto_sub",
+            "-v",
+            "-W",
+            "5",
+            "-C",
+            "5",
+            "-t",
+            &format!("{ROOT}/+/availability"),
+        ])?;
+        for key in CHANNELS {
+            let expected = if key == "pm25" { "offline" } else { "online" };
+            let line = format!("{ROOT}/{key}/availability {expected}");
+            ensure!(statuses.lines().any(|s| s == line), "missing {line}");
+        }
+        let messages = broker.exec(&[
+            "mosquitto_sub",
+            "-v",
+            "-W",
+            "5",
+            "-C",
+            "16",
+            "-t",
+            &format!("{ROOT}/+/state"),
+        ])?;
+        check_readings(&messages, &before, &sample()?)?;
+        ensure!(identity()? == first, "collector restarted");
         Ok(())
     };
     quarter()?;
@@ -123,9 +181,40 @@ pub fn run(binary: &Path, image: &str) -> Result<()> {
     switch("connect", &b)?;
     until("LAN B disconnect", 25, || Ok(!online()?))?;
     quarter()?;
-    println!("PASS LAN B without broker, continued polling and SQLite");
+    until("broker Last Will", 25, || Ok(availability()? == "offline"))?;
+    println!("PASS LAN B without broker, continued polling and SQLite, broker reports offline");
     switch("disconnect", &b)?;
     recover()?;
-    println!("PASS returned to LAN A, same process and fresh CO2");
+    println!("PASS returned to LAN A, same process, four fresh channels and PM2.5 offline");
+    Ok(())
+}
+
+#[test]
+fn recovery_needs_fresh_samples_from_every_enabled_channel() -> Result<()> {
+    let snapshot = |stamp| {
+        let mut state = json!({"sensors":{}});
+        for key in CHANNELS {
+            state["sensors"][key] = json!({"sampled_ms":stamp, "unit":key});
+        }
+        state
+    };
+    let check = |messages: &str| check_readings(messages, &snapshot(10), &snapshot(20));
+    let message = |key: &str, stamp| {
+        let data = json!({"unit":key,"value":747,"sampled_ms":stamp,"simulated":true});
+        format!("{ROOT}/{key}/state {data}\n")
+    };
+    let first = ["co2", "temperature", "humidity"]
+        .map(|key| message(key, 15))
+        .concat();
+    assert!(check(&first).is_err());
+    for stamp in [9, 10, 21] {
+        assert!(check(&format!("{first}{}", message("tvoc", stamp))).is_err());
+    }
+    let complete = first + &message("tvoc", 20);
+    check(&complete)?;
+    assert!(check(&(complete.clone() + &message("pm25", 15))).is_err());
+    assert!(check(&complete.replace("747", "748")).is_err());
+    assert!(check(&complete.replace("true", "false")).is_err());
+    assert!(check(&complete.replace("\"unit\":\"temperature\"", "\"unit\":\"wrong\"")).is_err());
     Ok(())
 }
