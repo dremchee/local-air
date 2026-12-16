@@ -1,0 +1,300 @@
+//! Taps on each page once a press is released without dragging.
+use super::*;
+
+impl Navigation {
+    pub(super) fn tap(&mut self, start: Pos2, pos: Pos2, scroll: f32) -> bool {
+        let p = &mut self.screen.prefs;
+        let row = |index| settings::hit(index, start, pos);
+        let hit = |x, y, w, h| in_box(pos, x, y, w, h) && in_box(start, x, y, w, h);
+        match self.page {
+            Page::TvocHelp if hit(0., 0., 120., 120.) => self.page = Page::Sensors,
+            Page::Sensors => {
+                if self.selected == 1 && self.tvoc.hit_help(start, pos) {
+                    self.scroll = 0.;
+                    self.page = Page::TvocHelp;
+                    return true;
+                }
+                if hit(585., self.history_button_y() - 24., 135., 128.) {
+                    self.open_history(Window::Day);
+                    return true;
+                }
+                if let Some(index) = self
+                    .indices
+                    .and_then(|_| Index::for_card(self.selected))
+                    .filter(|_| hit(540., 273., 150., 40.))
+                {
+                    self.history_index = Some(index);
+                    self.start_history(Window::Day);
+                    return true;
+                }
+                if self.reading_bounds.get().is_some_and(|(sensor, bounds)| {
+                    sensor == self.selected && bounds.contains(start) && bounds.contains(pos)
+                }) {
+                    self.history_index = None;
+                    self.legend_from_card = true;
+                    self.page = Page::Legend;
+                    return true;
+                }
+                let Some((offset, _, _)) =
+                    CARDS.into_iter().find(|&(_, x, y)| hit(x, y, 315., 104.))
+                else {
+                    return false;
+                };
+                self.motion.select(offset);
+                self.selected = (self.selected + offset) % 5;
+            }
+            Page::Quick if hit(96., 295., 125., 120.) => self.open_wifi(),
+            Page::Quick if hit(500., 295., 125., 120.) => {
+                self.page = Page::Menu;
+                self.scroll = 0.;
+            }
+            Page::Quick if hit(300., 296., 120., 120.) => self.page = Page::Light,
+            Page::Light if hit(300., 149., 120., 120.) || hit(290., 580., 140., 130.) => {
+                self.page = Page::Quick
+            }
+            Page::Light if hit(448., 339., 182., 80.) => p.automatic = !p.automatic,
+            Page::Menu if pos.y >= MENU_TOP && pos.y < MENU_TOP + MENU_HEIGHT => {
+                let col = usize::from(pos.x >= 369.);
+                let row = ((pos.y - MENU_TOP + self.scroll) / ROW_HEIGHT) as usize;
+                if !hit(
+                    18. + col as f32 * 351.,
+                    MENU_TOP + row as f32 * ROW_HEIGHT - self.scroll,
+                    333.,
+                    100.,
+                ) {
+                    return false;
+                }
+                self.page = match row * 2 + col {
+                    0 => Page::Plus,
+                    index @ (1 | 2) => {
+                        self.mqtt = Default::default();
+                        self.mqtt_refresh = true;
+                        if index == 1 {
+                            Page::Iot
+                        } else {
+                            Page::Automation
+                        }
+                    }
+                    3 => Page::Update,
+                    11 => Page::Location(crate::location::View::Main),
+                    4 => Page::Screen,
+                    5 => Page::Offset(crate::offset::View::Reset),
+                    6 => Page::Offset(crate::offset::View::Main),
+                    12 => Page::Pm25,
+                    13 => Page::Language,
+                    14 => Page::Reset(crate::reset::View::Main),
+                    15 => Page::About,
+                    17 => Page::Web,
+                    16 => {
+                        self.mqtt = Default::default();
+                        self.mqtt_refresh = true;
+                        Page::PrivateCloud
+                    }
+                    7 => Page::Units(crate::units::View::Standard),
+                    8 => Page::Units(crate::units::View::Main),
+                    9 => Page::Battery,
+                    10 => Page::DateTime(crate::datetime::View::Main),
+                    _ => return false,
+                };
+            }
+            Page::Plus | Page::Iot | Page::Automation | Page::Update if hit(0., 0., 120., 120.) => {
+                self.page = Page::Menu
+            }
+            Page::Plus if row(5) && self.forecast.available() => {
+                self.shortcut = Some((self.page, self.scroll));
+                self.open_forecast();
+            }
+            Page::Summary => {
+                if !self.open_summary_chart(start, pos) {
+                    return false;
+                }
+                self.shortcut = Some((Page::Summary, scroll));
+            }
+            Page::Forecast => return self.forecast_input(start, pos),
+            Page::Plus if row(3) || row(4) => {
+                self.shortcut = Some((self.page, self.scroll));
+                self.open_history(if pos.y < 510. {
+                    Window::Day
+                } else {
+                    Window::Month
+                });
+            }
+            Page::Iot | Page::Automation if row(5) => {
+                self.shortcut = Some((self.page, self.scroll));
+                self.mqtt_refresh = true;
+                self.page = Page::PrivateCloud;
+            }
+            Page::Update if row(5) => {
+                if matches!(
+                    self.update.state(),
+                    crate::update::State::Unavailable | crate::update::State::Checking
+                ) {
+                    return false;
+                }
+                self.update.start();
+            }
+            Page::Broker(view) => return self.broker_input(view, start, pos),
+            Page::Web if hit(0., 0., 120., 120.) => {
+                self.web.approve(false);
+                self.page = Page::Menu;
+            }
+            Page::Web if crate::settings::switch_hit(0, start, pos) => {
+                self.screen.prefs.web_enabled = !self.screen.prefs.web_enabled;
+                self.web.failed = false;
+                self.motion.switched(
+                    crate::settings::row(0).center().y,
+                    self.screen.prefs.web_enabled,
+                );
+                if !self.screen.prefs.web_enabled {
+                    self.web.approve(false);
+                }
+            }
+            Page::Web if self.web.pending.is_some() && hit(60., 530., 270., 80.) => {
+                self.web.approve(false)
+            }
+            Page::Web if self.web.pending.is_some() && hit(390., 530., 270., 80.) => {
+                self.web.approve(true)
+            }
+            Page::PrivateCloud if hit(0., 0., 120., 120.) => self.close_shortcut(Page::Menu),
+            Page::MqttInfo if hit(0., 0., 120., 120.) => self.page = Page::PrivateCloud,
+            Page::PrivateCloud if row(3) => {
+                self.open_mqtt_settings();
+                self.page = Page::Broker(crate::mqtt_settings::View::Main);
+            }
+            Page::PrivateCloud if row(4) => {
+                self.page = Page::MqttInfo;
+                self.mqtt_refresh = true;
+            }
+            Page::PrivateCloud if row(1) => {
+                self.mqtt_refresh = true;
+                self.wifi_reconnect.submit();
+            }
+            Page::PrivateCloud if row(5) => return self.mqtt_report.submit(),
+            Page::MqttInfo if row(0) => self.mqtt_refresh = true,
+            Page::Reset(view) => return self.reset_input(view, start, pos),
+            Page::Language
+                if p.setup_pending
+                    && settings::GUIDE_BUTTON.contains(start)
+                    && settings::GUIDE_BUTTON.contains(pos) =>
+            {
+                self.open_wifi()
+            }
+            Page::About if hit(60., 120., 600., 60.) => {
+                if self.about.tap_model() {
+                    self.page = Page::Diagnostics(Diagnostic::Overview);
+                }
+            }
+            Page::Diagnostics(view) => return self.diagnostic_input(view, start, pos),
+            Page::Language | Page::About if !p.setup_pending && hit(0., 0., 120., 120.) => {
+                self.page = Page::Menu
+            }
+            Page::Language => {
+                let Some(locale) = crate::locale::Locale::ALL.into_iter().find(|locale| {
+                    let slot = locale.slot();
+                    (self.cjk || !locale.chinese()) && slot.contains(start) && slot.contains(pos)
+                }) else {
+                    return false;
+                };
+                if p.locale != locale {
+                    self.english_input = false;
+                }
+                p.locale = locale;
+            }
+            Page::Offset(view) => return self.offset_input(view, start, pos),
+            Page::Pm25
+                if settings::switch_hit(0, start, pos) && (self.can_pm25 || p.pm25_enabled) =>
+            {
+                p.pm25_enabled = !p.pm25_enabled;
+                if p.pm25_enabled {
+                    p.pm25_run = p.pm25_run.wrapping_add(1);
+                }
+            }
+            Page::Pm25 if hit(0., 0., 120., 120.) => self.page = Page::Menu,
+            Page::Units(view) => return self.units_input(view, start, pos),
+            Page::Battery if settings::switch_hit(0, start, pos) => p.percent = !p.percent,
+            Page::Battery if hit(0., 0., 120., 120.) => self.page = Page::Menu,
+            Page::Screen if settings::switch_hit(0, start, pos) => p.automatic = !p.automatic,
+            Page::Screen if row(2) => self.page = Page::Saver,
+            Page::Screen if row(3) => self.page = Page::AutoOff,
+            Page::AutoOff if row(0) => self.page = Page::Night,
+            Page::AutoOff if row(1) => self.page = Page::OffTimer(true),
+            Page::AutoOff if row(2) => self.page = Page::OffTimer(false),
+            Page::OffTimer(adapter) if row(0) => {
+                let Some(right) = Segments::Power.pick(start, pos) else {
+                    return false;
+                };
+                if adapter != right {
+                    return false;
+                }
+                self.page = Page::OffTimer(!right);
+            }
+            Page::OffTimer(adapter) if pos.y >= settings::top(1) => {
+                let i = ((pos.y - settings::top(1)) / settings::PITCH) as usize;
+                if i >= OFF_DELAYS.len() || !row(i + 1) {
+                    return false;
+                }
+                if adapter {
+                    p.adapter_min = OFF_DELAYS[i]
+                } else {
+                    p.battery_min = OFF_DELAYS[i]
+                }
+            }
+            Page::Night if settings::switch_hit(0, start, pos) => p.night = !p.night,
+            Page::Night if p.night && (row(1) || row(2)) => {
+                let from = pos.y < 310.;
+                self.datetime.begin_night(if from { p.from } else { p.to });
+                self.page = Page::NightTime(from);
+            }
+            Page::Saver if row(0) => self.page = Page::SaverTimer,
+            Page::Saver if row(5) => self.screen.mode = Mode::Saver,
+            Page::Saver if pos.y >= settings::top(2) => {
+                let i = ((pos.y - settings::top(2)) / settings::PITCH) as usize;
+                if i >= SAVERS.len() || !row(i + 2) {
+                    return false;
+                }
+                p.saver = SAVERS[i];
+            }
+            Page::SaverTimer if pos.y >= settings::top(0) => {
+                let i = ((pos.y - settings::top(0)) / settings::PITCH) as usize;
+                if i >= SAVER_DELAYS.len() || !row(i) {
+                    return false;
+                }
+                p.saver_min = SAVER_DELAYS[i];
+            }
+            Page::Screen if hit(0., 0., 120., 120.) => self.page = Page::Menu,
+            Page::Saver | Page::AutoOff if hit(0., 0., 120., 120.) => self.page = Page::Screen,
+            Page::SaverTimer if hit(0., 0., 120., 120.) => self.page = Page::Saver,
+            Page::OffTimer(_) | Page::Night if hit(0., 0., 120., 120.) => self.page = Page::AutoOff,
+            Page::Menu if hit(0., 0., 120., 120.) => self.page = Page::Quick,
+            Page::History if hit(0., 0., 120., 120.) => self.close_shortcut(Page::Sensors),
+            Page::History if hit(600., 0., 120., 120.) => self.page = Page::Legend,
+            Page::Legend if hit(0., 0., 120., 120.) => self.close_legend(),
+            Page::Legend
+                if self.history_metric() == Metric::Sensor(0) && hit(30., 351., 660., 80.) =>
+            {
+                self.page = Page::Units(crate::units::View::HistoryStandard);
+            }
+            Page::History if Segments::History.bounds().contains(pos) => {
+                let Some(right) = Segments::History.pick(start, pos) else {
+                    return false;
+                };
+                let w = if right { Window::Month } else { Window::Day };
+                if self.window == w {
+                    return false;
+                }
+                self.motion.select_segment(Segments::History, right);
+                // Each of the two charts keeps its own selection and fractional scroll.
+                let saved = self
+                    .other_history_position
+                    .replace((self.cursor, self.scroll));
+                self.window = w;
+                (self.cursor, self.scroll) = saved.unwrap_or((w.count() - 1, w.max_scroll()));
+            }
+            Page::History if hit(0., 268., 720., 342.) => {
+                self.focus_slot(self.window.index(pos.x, self.scroll));
+            }
+            _ => return false,
+        }
+        true
+    }
+}
