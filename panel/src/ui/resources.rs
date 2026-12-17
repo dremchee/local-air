@@ -138,6 +138,7 @@ impl Egui {
             layer: None,
             spare: Vec::new(),
             previous_layer: None,
+            segment_strips: None,
             scroll_cache: None,
             forecast_strip: None,
             forecast_chrome: None,

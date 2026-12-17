@@ -381,6 +381,29 @@ fn history_layer_tracks_metric_language_and_switch_animation() {
     ui.render(&mut pixels).unwrap();
     assert!(!ui.use_history_controls());
     assert_eq!(pixels[650 * SIDE + 350], day);
+    // The cached header and the composed switch match a frame drawn from
+    // scratch. Labels change colour where the selection covers them.
+    assert!(ui.history_header().is_some());
+    ui.layer = None;
+    ui.previous_layer = None;
+    let mut fresh = vec![[0; 4]; SIDE * SIDE];
+    ui.render(&mut fresh).unwrap();
+    let switch = 620 * SIDE..700 * SIDE;
+    assert!(fresh[..switch.start] == pixels[..switch.start]);
+    assert!(fresh[switch.end..] == pixels[switch.end..]);
+    for y in [628, 640, 690] {
+        let blue = |px: &[crate::Pixel]| {
+            let row = &px[y * SIDE..(y + 1) * SIDE];
+            let first = row.iter().position(|p| p[0] > 150).unwrap();
+            let last = row.iter().rposition(|p| p[0] > 150).unwrap();
+            (first, last)
+        };
+        let (a, b) = (blue(&fresh), blue(&pixels));
+        assert!(
+            a.0.abs_diff(b.0) <= 1 && a.1.abs_diff(b.1) <= 1,
+            "{y}: {a:?} {b:?}"
+        );
+    }
     ui.nav.tick_ui(Duration::from_millis(250));
     ui.render(&mut pixels).unwrap();
     assert!(ui.use_history_controls());

@@ -23,7 +23,7 @@ struct Row {
 }
 
 impl Egui {
-    fn raster_strip(&mut self, pixels: &mut [Pixel], paint: impl Fn(&Self, &Painter)) {
+    pub(super) fn raster_strip(&mut self, pixels: &mut [Pixel], paint: impl Fn(&Self, &Painter)) {
         let height = pixels.len() / SIDE;
         let out = self.ctx.run_ui(
             RawInput {

@@ -236,7 +236,8 @@ impl Egui {
     }
 
     pub(in crate::ui) fn history_page(&self, p: &Painter) {
-        if !self.use_history_controls() {
+        // A moving period switch is composed from cached pixels.
+        if self.history_header().is_none() && !self.use_history_controls() {
             self.history_controls(p);
         }
         if self.nav.page == Page::Legend {

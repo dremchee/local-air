@@ -8,7 +8,10 @@ use crate::{
     system::Power,
 };
 
-const PANEL_BACKGROUND: Pixel = [37, 17, 15, 255];
+pub(super) const PANEL_BACKGROUND: Pixel = [37, 17, 15, 255];
+
+/// Rows of the history title, back and help buttons.
+const HISTORY_HEADER: usize = 110;
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Kind {
@@ -165,6 +168,23 @@ impl Egui {
                 == f32::from(right)
     }
 
+    /// While the period switch moves, the header comes from the history
+    /// layer of either period and egui draws only the switch.
+    pub(super) fn history_header(&self) -> Option<&[Pixel]> {
+        let animating = self.nav.page == Page::History
+            && self.nav.screen.mode == Mode::Active
+            && self.nav.power == Power::Closed
+            && !self.use_history_controls();
+        let metric = self.nav.history_metric();
+        let locale = self.nav.screen.prefs.locale;
+        [&self.layer, &self.previous_layer]
+            .into_iter()
+            .flatten()
+            .find(|l| matches!(l.kind, Kind::History(m, _, loc) if m == metric && loc == locale))
+            .filter(|_| animating)
+            .map(|l| &l.pixels[..HISTORY_HEADER * SIDE])
+    }
+
     pub(super) fn background(&mut self, frame: &mut [Pixel]) {
         let scrolling = self.nav.screen.mode == Mode::Active && self.nav.power == Power::Closed;
         if scrolling && self.nav.page == Page::Location(crate::location::View::List) {
@@ -279,7 +299,14 @@ impl Egui {
             ),
             Mode::Active => {
                 if self.nav.page != Page::Menu || self.nav.power != Power::Closed {
-                    frame.fill(PANEL_BACKGROUND);
+                    let Some(header) = self.history_header() else {
+                        frame.fill(PANEL_BACKGROUND);
+                        return;
+                    };
+                    frame[..header.len()].copy_from_slice(header);
+                    frame[header.len()..].fill(PANEL_BACKGROUND);
+                    let right = self.nav.window == history::Window::Month;
+                    self.draw_segments(frame, segments::Segments::History, right);
                     return;
                 }
                 Kind::Menu(self.nav.screen.prefs.locale)
@@ -534,7 +561,7 @@ impl Egui {
         } else if matches!(kind, Kind::History(..)) {
             // Only the header and the settled period switch are static.
             let footer = segments::Segments::History.bounds().top() as usize * SIDE;
-            let header = 110 * SIDE;
+            let header = HISTORY_HEADER * SIDE;
             frame[..header].copy_from_slice(&cached[..header]);
             frame[header..footer].fill(PANEL_BACKGROUND);
             frame[footer..].copy_from_slice(&cached[footer..]);

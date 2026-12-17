@@ -52,6 +52,7 @@ pub struct Egui {
     spare: Vec<[u8; 4]>,
     /// The layer shown before the current one, kept for the way back.
     previous_layer: Option<layers::Layer>,
+    segment_strips: Option<segments::Strips>,
     scroll_cache: Option<scroll::Cache>,
     forecast_strip: Option<strip::Strip<forecast::view::ChartKey>>,
     forecast_chrome: Option<(forecast::view::ChromeKey, Vec<Pixel>)>,

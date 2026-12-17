@@ -1,10 +1,15 @@
 //! Two mutually exclusive choices on one settings tile. The editor can
 //! show two of these simultaneously, each with its own moving selection.
-use super::{widgets, Egui};
-use crate::{locale::Key, settings};
+use super::{layers::PANEL_BACKGROUND, widgets, Egui, SIDE};
+use crate::{
+    locale::{Key, Locale},
+    settings, Pixel,
+};
 use egui::{pos2, vec2, Align2, Color32, Painter, Pos2, Rect};
 
-#[derive(Clone, Copy)]
+const PAD: f32 = 6.;
+
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Segments {
     Power,
     History,
@@ -42,9 +47,109 @@ impl Segments {
     }
 }
 
+/// Two prepared looks of a switch tile: the bare track with grey labels,
+/// and the selection colour over the whole track with white labels. A
+/// moving selection is a window from the second one over the first.
+pub(super) struct Strips {
+    pair: Segments,
+    locale: Locale,
+    off: Vec<Pixel>,
+    on: Vec<Pixel>,
+}
+
 impl Egui {
+    /// Draws a switch with a moving selection by copying prepared rows.
+    pub(super) fn draw_segments(&mut self, frame: &mut [Pixel], pair: Segments, right: bool) {
+        let locale = self.nav.screen.prefs.locale;
+        let bounds = pair.bounds();
+        let (top, rows) = (bounds.top() as usize, bounds.height() as usize);
+        if !self
+            .segment_strips
+            .as_ref()
+            .is_some_and(|s| s.pair == pair && s.locale == locale)
+        {
+            let [off, on] = [false, true].map(|on| {
+                let mut pixels = vec![PANEL_BACKGROUND; rows * SIDE];
+                self.raster_strip(&mut pixels, |ui, p| {
+                    ui.segment_look(p, pair, on, -bounds.top())
+                });
+                pixels
+            });
+            self.segment_strips = Some(Strips {
+                pair,
+                locale,
+                off,
+                on,
+            });
+        }
+        let strips = self.segment_strips.as_ref().unwrap();
+        let area = &mut frame[top * SIDE..(top + rows) * SIDE];
+        area.copy_from_slice(&strips.off);
+        let track = bounds.shrink(PAD);
+        let width = track.width() * 0.5;
+        let progress = self.nav.motion.segment_position(pair, right);
+        let left = track.left() + (width * progress).round();
+        let radius = settings::RADIUS - PAD;
+        for y in track.top() as usize..track.bottom() as usize {
+            // Rounded ends narrow the selection near its top and bottom.
+            let cy = y as f32 + 0.5;
+            let d = (track.top() + radius - cy).max(cy - (track.bottom() - radius));
+            let inset = if d > 0. {
+                radius - (radius * radius - d * d).max(0.).sqrt()
+            } else {
+                0.
+            };
+            let (a, b) = (left + inset, left + width - inset);
+            let row = (y - top) * SIDE;
+            let (dst, off, on) = (
+                &mut area[row..row + SIDE],
+                &strips.off[row..row + SIDE],
+                &strips.on[row..row + SIDE],
+            );
+            let (inner_a, inner_b) = (a.ceil() as usize, b.floor() as usize);
+            if inner_a < inner_b {
+                dst[inner_a..inner_b].copy_from_slice(&on[inner_a..inner_b]);
+            }
+            // Antialias the edges by the covered share of each pixel.
+            for x in a.floor() as usize..(b.ceil() as usize).min(SIDE) {
+                if (inner_a..inner_b).contains(&x) {
+                    continue;
+                }
+                let cover = ((x as f32 + 1.).min(b) - (x as f32).max(a)).clamp(0., 1.);
+                for k in 0..4 {
+                    let mix = f32::from(off[x][k]) * (1. - cover) + f32::from(on[x][k]) * cover;
+                    dst[x][k] = mix.round() as u8;
+                }
+            }
+        }
+    }
+
+    fn segment_look(&self, p: &Painter, pair: Segments, on: bool, dy: f32) {
+        let bounds = pair.bounds().translate(vec2(0., dy));
+        let track = bounds.shrink(PAD);
+        let width = track.width() * 0.5;
+        p.rect_filled(bounds, settings::RADIUS, settings::TILE);
+        if on {
+            p.rect_filled(track, settings::RADIUS - PAD, widgets::BLUE);
+        }
+        let locale = self.nav.screen.prefs.locale;
+        let labels = pair.labels().map(|k| locale.text(k));
+        let size = labels.iter().fold(30_f32, |size, label| {
+            size.min(widgets::fit_font(p, label, 30., width - 32.).size)
+        });
+        for (i, label) in labels.into_iter().enumerate() {
+            let x = track.left() + (i as f32 + 0.5) * width;
+            p.text(
+                pos2(x, track.center().y - 1.),
+                Align2::CENTER_CENTER,
+                label,
+                egui::FontId::proportional(size),
+                Color32::from_gray(if on { 255 } else { 190 }),
+            );
+        }
+    }
+
     pub(super) fn segments(&self, p: &Painter, pair: Segments, right: bool, dy: f32) {
-        const PAD: f32 = 6.;
         let bounds = pair.bounds().translate(vec2(0., dy));
         let track = bounds.shrink(PAD);
         let width = track.width() * 0.5;
