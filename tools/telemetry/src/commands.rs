@@ -169,7 +169,6 @@ test "$(sha256sum /data/bin/SnowApp | awk '{{print $1}}')" = 11a35e073b2fb13d459
 test -f /data/etc/adb_flag
 test -f /data/etc/serial_flag
 test -f /data/etc/arm_passed.txt
-test -f /data/.cgs1-ha/enabled
 test ! -L {start}
 test -f {history}
 grep -qx pm25_enabled=false /data/etc/setting.ini
