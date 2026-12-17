@@ -233,7 +233,16 @@ sh ../tools/run.sh appliance-upgrade check-refresh --bundle "$bundle" --previous
 
 Служба `/data/.cgs1-ha` остановлена, файл `enabled` переименован в `disabled`, поэтому штатная ветка `start.sh` её больше не запускает. Каталог перед этим сохранён на Mac без `ha.token`: `station/recordings/cgs1-ha-20261217/cgs1-ha.tar`, 313 записей, SHA-256 `256c5e313cd6724c2edc0af446182ee0601c0b37f6d168916ba52ad1a55bcce5`.
 
-Сам каталог на приборе пока оставлен. В нём единственные копии заводских `SnowApp` (`a3901653`, `original.app`) и `start.sh` (`c38d532b`, `original.start`). Действующий `/data/bin/SnowApp` (`11a35e07`) читает из каталога QML заставки, а пара прошивки закреплена на `start.sh` дашборда (`c5fb9993`). Перед удалением каталога нужно вернуть заводские файлы и перевести установку на заводской профиль.
+В 11:10 каталог `/data/.cgs1-ha` и `/tmp/cgs1-ha` удалены, на `/data` освободилось 34 МиБ. Перед удалением в `station/recordings/cgs1-ha-20261217/` сохранены файлы, которых не было на Mac, хеши в `SHA256SUMS`:
+
+| Файл | SHA-256 | Что это |
+|---|---|---|
+| `original.app` | `a3901653…` | заводской `SnowApp` 4.1.8_0287 |
+| `original.start` | `c38d532b…` | заводской `start.sh` |
+| `SnowApp-dashboard` | `11a35e07…` | действующий `/data/bin/SnowApp` с заставкой дашборда |
+| `start.sh-current` | `50422c82…` | действующий `/data/etc/init.d/start.sh` |
+
+`ha.token` не сохранялся, его можно отозвать в Home Assistant. Действующие `SnowApp` и `start.sh` не менялись. Вызовы каталога в `start.sh` защищены от его отсутствия, заставка SnowApp при отсутствии файла выбора берёт штатную. После удаления сеанс остался `ready`, пара `7218a129`/`609f7b76` работает. Проверка штатного режима в `tools/telemetry/src/commands.rs` по-прежнему требует `/data/.cgs1-ha/enabled` и до правки не пройдёт.
 
 ### Следующее обновление
 
