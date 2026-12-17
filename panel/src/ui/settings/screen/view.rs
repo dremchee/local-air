@@ -249,6 +249,17 @@ impl Egui {
                         MUTED,
                     );
                     row(2, Key::AutoScreenOff, "");
+                    if !prefs.night {
+                        fit_label(
+                            p,
+                            60.,
+                            settings::row(3).center().y,
+                            Align2::LEFT_CENTER,
+                            locale.text(Key::Pm25ScreenNightOff),
+                            MUTED,
+                            600.,
+                        );
+                    }
                 }
             }
             Page::Pm25Interval => {
