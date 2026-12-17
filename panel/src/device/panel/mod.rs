@@ -123,6 +123,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let boot_until = if station.is_some() {
         air_display::ui::render_boot(&mut pixels)?;
         output.present(&pixels)?;
+        // After the kernel logo the first set_crtc leaves the window disabled
+        // until a page flip, so flip the splash once more to show it.
+        output.present(&pixels)?;
         Some(Instant::now() + air_display::ui::BOOT_DURATION)
     } else {
         None
