@@ -3,6 +3,15 @@
 //! every label and icon again.
 use super::*;
 
+/// Width of the band at each screen edge where scrolled labels fade out.
+pub(super) const FADE: f32 = 60.;
+
+/// Opacity of a label spanning `x0..x1` on screen: full inside, fading
+/// to nothing as it reaches an edge, and none once the edge cuts it.
+pub(super) fn edge_alpha(x0: f32, x1: f32) -> f32 {
+    (x0.min(SIDE as f32 - x1) / FADE).clamp(0., 1.)
+}
+
 // Two tiles cover any offset. A third keeps the neighbour of a reversed drag.
 const TILES: usize = 3;
 
@@ -108,20 +117,27 @@ impl Egui {
                 dst[SIDE - skip..].copy_from_slice(&right[row * SIDE..row * SIDE + skip]);
             }
         }
-        // Hide labels that a screen edge cuts, filling with the background
-        // the tile was rendered on.
+        // Fade labels out as they near a screen edge, and hide the ones it
+        // cuts, blending into the background the tile was rendered on.
         let background = frame[top * SIDE];
         for label in &strip.labels {
             let x0 = label.min.x - offset as f32;
             let x1 = label.max.x - offset as f32;
-            if (x0 >= 0. && x1 <= SIDE as f32) || x1 <= 0. || x0 >= SIDE as f32 {
+            let alpha = edge_alpha(x0, x1);
+            if alpha >= 1. || x1 <= 0. || x0 >= SIDE as f32 {
                 continue;
             }
+            let k = (alpha * 256.) as u32;
             let columns = x0.floor().max(0.) as usize..(x1.ceil() as usize).min(SIDE);
             let rows = (label.min.y.floor().max(top as f32) as usize)
                 ..(label.max.y.ceil() as usize).min(top + height);
             for y in rows {
-                frame[y * SIDE + columns.start..y * SIDE + columns.end].fill(background);
+                for p in &mut frame[y * SIDE + columns.start..y * SIDE + columns.end] {
+                    for c in 0..3 {
+                        let (v, b) = (u32::from(p[c]), u32::from(background[c]));
+                        p[c] = ((b * (256 - k) + v * k) >> 8) as u8;
+                    }
+                }
             }
         }
     }

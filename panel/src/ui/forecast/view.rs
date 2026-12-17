@@ -21,10 +21,16 @@ fn text(p: &Painter, x: f32, y: f32, size: f32, width: f32, s: &str, c: Color32)
     let start = pos2(x, y) - galley.size() * 0.5;
     let rect = Rect::from_min_size(start, galley.size());
     let recorded = LABELS.with_borrow_mut(|labels| labels.as_mut().map(|l| l.push(rect)).is_some());
-    // Keep an edge icon visible as a scroll cue, but never let clipping
-    // change a temperature such as -10° into a reading of 0°.
-    if recorded || (start.x >= 0. && start.x + galley.size().x <= SIDE as f32) {
+    // Fade a label out towards an edge, and never let clipping change a
+    // temperature such as -10° into a reading of 0°. The strip fades the
+    // labels it records itself.
+    if recorded {
         p.galley(start, galley, c);
+    } else {
+        let alpha = super::super::strip::edge_alpha(start.x, start.x + galley.size().x);
+        if alpha > 0. {
+            p.galley_with_override_text_color(start, galley, c.gamma_multiply(alpha));
+        }
     }
 }
 

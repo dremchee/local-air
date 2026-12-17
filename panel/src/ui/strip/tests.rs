@@ -37,6 +37,15 @@ fn forecast_ui() -> Egui {
     ui
 }
 
+/// Pixels that differ by more than rounding. Labels fading at an edge are
+/// blended by the strip and by egui with the same weights.
+fn differ(a: &[Pixel], b: &[Pixel]) -> usize {
+    a.iter()
+        .zip(b)
+        .filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 2))
+        .count()
+}
+
 fn frame(ui: &mut Egui, direct: bool) -> Vec<Pixel> {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     DISABLED.set(direct);
@@ -62,7 +71,7 @@ fn cached_chart_tiles_match_the_direct_renderer_at_every_offset() {
                 // Icon edges are antialiased from float geometry, so a few
                 // pixels change with the offset even in the direct renderer.
                 // A missing or extra label differs by hundreds of pixels.
-                let diff = cached.iter().zip(&direct).filter(|(a, b)| a != b).count();
+                let diff = differ(&cached, &direct);
                 assert!(
                     diff < 300,
                     "aqi={aqi} daily={daily} offset={offset} diff={diff}"
@@ -84,12 +93,14 @@ fn a_new_report_or_unit_replaces_the_cached_tiles() {
     let fahrenheit = frame(&mut ui, false);
     assert!(celsius != fahrenheit);
     let direct = frame(&mut ui, true);
-    assert!(
-        fahrenheit
-            .iter()
-            .zip(&direct)
-            .filter(|(a, b)| a != b)
-            .count()
-            < 300
-    );
+    assert!(differ(&fahrenheit, &direct) < 300);
+}
+
+#[test]
+fn labels_fade_towards_either_edge_and_vanish_when_cut() {
+    assert_eq!(edge_alpha(100., 200.), 1.);
+    assert_eq!(edge_alpha(30., 100.), 0.5);
+    assert_eq!(edge_alpha(600., 690.), 0.5);
+    assert_eq!(edge_alpha(-5., 50.), 0.);
+    assert_eq!(edge_alpha(680., 730.), 0.);
 }
