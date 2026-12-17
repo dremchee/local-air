@@ -77,7 +77,7 @@ fn only_a_fresh_consistent_pair_reaches_the_caller() {
 }
 
 #[test]
-fn dhcp_failure_requires_two_google_samples_then_retries_dhcp_next_hour() {
+fn dhcp_failure_requires_two_public_samples_then_retries_dhcp_next_hour() {
     let mut client = client_on(ROUTER, Some(ROUTER));
     let start = Instant::now();
     client.source = client.select(start).unwrap();
@@ -545,7 +545,8 @@ fn resolver_rewrite_cannot_mix_networks_or_require_dns_for_a_lan_server() {
     use std::fs;
     fixture("resolver-roam", |_, dir| {
         let path = dir.join("resolv.conf");
-        let read = |local: Option<Ipv4Addr>| Network::read(local.into_iter().collect(), &path, Vec::new());
+        let read =
+            |local: Option<Ipv4Addr>| Network::read(local.into_iter().collect(), &path, Vec::new());
         let mut client = client_on(ROUTER, None);
         let now = Instant::now();
         client.receive(now, now, Ok((now, 1000)));
@@ -708,7 +709,7 @@ fn dhcp_without_dns_finishes_on_the_second_host_and_returns_to_first_next_hour()
         client.select(client.due.unwrap()),
         Some(Source::Dhcp(ROUTER))
     );
-    assert!(client.google.is_empty());
+    assert!(client.public_retry.is_empty());
 }
 
 #[test]
@@ -738,7 +739,11 @@ fn public_retry_walks_only_current_public_answers_even_if_dns_reorders_them() {
     let b = PUBLIC;
     let c = Ipv4Addr::new(9, 9, 9, 9);
     let pick = |ips: &[Ipv4Addr], previous| {
-        public_server(ips.iter().map(|&ip| SocketAddr::from((ip, 123))), previous, false)
+        public_server(
+            ips.iter().map(|&ip| SocketAddr::from((ip, 123))),
+            previous,
+            false,
+        )
     };
     assert_eq!(pick(&[ROUTER, b, a, c], None), Some(b));
     assert_eq!(pick(&[ROUTER, b, a, b, c], Some(b)), Some(c));
@@ -794,36 +799,36 @@ fn failed_public_endpoint_is_skipped_only_after_backoff_and_for_this_network() {
 #[test]
 fn public_hosts_fall_through_to_the_next_operator() {
     use std::cell::RefCell;
-    let google = Ipv4Addr::new(216, 239, 35, 0);
     let cloudflare = Ipv4Addr::new(162, 159, 200, 1);
+    let pool = Ipv4Addr::new(51, 15, 21, 197);
     let token = Arc::new(());
     let active = Arc::downgrade(&token);
     let answers = |ip: Ipv4Addr| Ok(vec![SocketAddr::from((ip, 123))]);
     let asked = RefCell::new(Vec::new());
 
-    // Google drops UDP, Cloudflare answers: the sample comes from Cloudflare.
+    // Cloudflare drops UDP, the pool answers: the sample comes from the pool.
     let attempt = query_public(
         &super::PUBLIC,
         false,
         None,
         &active,
         |name| match name {
-            "time.google.com" => answers(google),
             "time.cloudflare.com" => answers(cloudflare),
+            "pool.ntp.org" => answers(pool),
             _ => panic!("asked {name} after an answer"),
         },
         |addr| {
             asked.borrow_mut().push(*addr.ip());
-            if *addr.ip() == google {
+            if *addr.ip() == cloudflare {
                 Err(ErrorKind::TimedOut.into())
             } else {
                 Ok((Instant::now(), 1))
             }
         },
     );
-    assert_eq!(attempt.server, Some(cloudflare));
+    assert_eq!(attempt.server, Some(pool));
     assert!(attempt.reply.is_ok());
-    assert_eq!(*asked.borrow(), [google, cloudflare]);
+    assert_eq!(*asked.borrow(), [cloudflare, pool]);
 
     // Without DNS the fixed anycast address is still tried.
     asked.borrow_mut().clear();
@@ -849,14 +854,14 @@ fn public_hosts_fall_through_to_the_next_operator() {
         false,
         None,
         &active,
-        |_| answers(google),
+        |_| answers(cloudflare),
         |addr| {
             asked.borrow_mut().push(*addr.ip());
             Err(io::Error::other(sntp::KissOfDeath))
         },
     );
     assert!(attempt.reply.is_err_and(|e| sntp::refused(&e)));
-    assert_eq!(*asked.borrow(), [google]);
+    assert_eq!(*asked.borrow(), [cloudflare]);
 
     // A cancelled worker sends nothing.
     drop(token);
@@ -865,7 +870,7 @@ fn public_hosts_fall_through_to_the_next_operator() {
         false,
         None,
         &active,
-        |_| answers(google),
+        |_| answers(cloudflare),
         |_| panic!("sent after cancellation"),
     );
     assert_eq!(attempt.server, None);

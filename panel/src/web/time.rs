@@ -59,7 +59,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let send = |v: Value| apply(&dir, v.to_string().as_bytes());
         assert_eq!(public(&dir)["servers"], json!([]));
-        assert_eq!(public(&dir)["defaults"][2], "pool.ntp.org");
+        assert_eq!(public(&dir)["defaults"][1], "pool.ntp.org");
         let saved = send(json!({"before": [], "servers": [" NTP.lan. ", "", "10.0.0.5"]}));
         assert_eq!(
             saved.unwrap()["time"]["servers"],

@@ -7,8 +7,7 @@ pub const FILE: &str = "time.json";
 pub const MAX_SERVERS: usize = 3;
 /// Public servers the station asks, in order, after the DHCP ones when no
 /// list is set. The last one is an address and works without DNS.
-pub const PUBLIC: [&str; 4] = [
-    "time.google.com",
+pub const PUBLIC: [&str; 3] = [
     "time.cloudflare.com",
     "pool.ntp.org",
     "162.159.200.123",

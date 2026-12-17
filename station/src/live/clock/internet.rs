@@ -17,8 +17,7 @@ const HOUR: u64 = 3600;
 // only, so the next name is tried after any failure except a server's
 // refusal. The last entry is Cloudflare's anycast NTP address, reachable
 // when every name fails to resolve.
-const PUBLIC: [Host; 4] = [
-    Host::Name(Cow::Borrowed("time.google.com")),
+const PUBLIC: [Host; 3] = [
     Host::Name(Cow::Borrowed("time.cloudflare.com")),
     Host::Name(Cow::Borrowed("pool.ntp.org")),
     Host::Fixed(Ipv4Addr::new(162, 159, 200, 123)),
@@ -188,7 +187,7 @@ impl Source {
                     &active,
                     |name| Ok((name, 123).to_socket_addrs()?.collect()),
                     sntp::query,
-                )
+                );
             }
         };
         if active.upgrade().is_none() {
@@ -260,7 +259,7 @@ pub(super) struct Client {
     // Give each remaining lease entry a turn before revisiting earlier entries.
     next_dhcp: usize,
     dhcp: BTreeMap<Ipv4Addr, Retry>,
-    google: BTreeMap<Vec<IpAddr>, Retry>,
+    public_retry: BTreeMap<Vec<IpAddr>, Retry>,
     public_limit: Option<Instant>,
     revision: u64,
 }
@@ -311,7 +310,7 @@ impl Client {
                     .as_ref()
                     .map(|n| n.dns.clone())
                     .unwrap_or_default();
-                self.google.entry(dns).or_default()
+                self.public_retry.entry(dns).or_default()
             }
         }
     }
@@ -385,11 +384,17 @@ impl Client {
                 .map(Source::Dhcp)
         };
         let custom = !network.servers.is_empty();
-        let fixed = network.servers.iter().any(|s| s.parse::<Ipv4Addr>().is_ok());
+        let fixed = network
+            .servers
+            .iter()
+            .any(|s| s.parse::<Ipv4Addr>().is_ok());
         let public = ((!network.dns.is_empty() || fixed)
             && self.cancelled_public.is_none()
             && self.public_limit.is_none_or(|t| now >= t)
-            && self.google.get(&network.dns).is_none_or(|r| r.ready(now)))
+            && self
+                .public_retry
+                .get(&network.dns)
+                .is_none_or(|r| r.ready(now)))
         .then_some(Source::Public);
         if custom {
             return public;
@@ -423,7 +428,7 @@ impl Client {
         if changed {
             let now = now();
             self.dhcp.retain(|_, r| !r.ready(now));
-            self.google.retain(|_, r| !r.ready(now));
+            self.public_retry.retain(|_, r| !r.ready(now));
             // The DHCP script writes resolv.conf one nameserver at a time.
             // Wait one interval for it to settle before starting a new pair.
             self.schedule(Status::Checking, now);
