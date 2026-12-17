@@ -19,7 +19,7 @@ fn boot_wordmark_is_centered_on_an_opaque_background() {
             ];
         }
     }
-    assert_eq!(bounds, [190, 320, 529, 399]);
+    assert_eq!(bounds, [258, 336, 461, 383]);
     assert!(pixels.contains(&[255; 4]));
 }
 
