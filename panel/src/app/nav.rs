@@ -64,6 +64,18 @@ pub enum Page {
 }
 
 impl Page {
+    /// Pages that are mostly an on-screen keyboard. They rise from the
+    /// bottom instead of sliding in from the side.
+    pub fn keyboard(self) -> bool {
+        use crate::wifi::View as Wifi;
+        matches!(
+            self,
+            Self::Offset(crate::offset::View::Keyboard)
+                | Self::Wifi(Wifi::Name | Wifi::Password)
+                | Self::Location(crate::location::View::Search)
+                | Self::Broker(crate::mqtt_settings::View::Input(_))
+        )
+    }
     pub fn is_home(self) -> bool {
         matches!(
             self,

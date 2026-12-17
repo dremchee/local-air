@@ -114,6 +114,8 @@ pub struct Motion {
     // A page replaced by another slides out. Back slides the other way.
     transition: Tween,
     transition_back: bool,
+    /// The slide is vertical: a keyboard rises (true) or falls (false).
+    transition_rise: Option<bool>,
 }
 
 /// Length of the slide between two pages.
@@ -365,8 +367,15 @@ impl Motion {
         if !light && !(old.is_home() && new.is_home()) {
             let now = self.now;
             self.cancel();
+            // The offset editor raises its keypad itself.
+            if matches!((old, new), (Page::Offset(_), Page::Offset(_)))
+                && (old.keyboard() || new.keyboard())
+            {
+                return;
+            }
             self.transition = Tween::new(0., 1., now, TRANSITION_MS);
             self.transition_back = back;
+            self.transition_rise = (old.keyboard() != new.keyboard()).then_some(new.keyboard());
             return;
         }
         let opening = new == Page::Light;
@@ -404,6 +413,10 @@ impl Motion {
         self.card.t(self.now)
     }
     /// The eased slide progress, its start and whether it goes back.
+    /// Whether the running slide is a keyboard rising or falling.
+    pub fn transition_rise(&self) -> Option<bool> {
+        self.transition().and(self.transition_rise)
+    }
     pub fn transition(&self) -> Option<(f32, Duration, bool)> {
         let k = self.transition;
         k.moving(self.now).then(|| {

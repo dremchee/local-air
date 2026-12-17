@@ -73,6 +73,7 @@ impl Egui {
             &self.transition.pixels,
             t,
             back,
+            self.nav.motion.transition_rise(),
         );
         true
     }
@@ -110,14 +111,36 @@ impl Egui {
             &self.transition.pixels,
             t,
             back,
+            self.nav.motion.transition_rise(),
         );
     }
 }
 
 /// Writes `new` brought in by `t` of the turn over `old`: from the right, or
 /// from the left when going back.
-fn slide(effect: Effect, out: &mut [Pixel], new: &[Pixel], old: &[Pixel], t: f32, back: bool) {
+fn slide(
+    effect: Effect,
+    out: &mut [Pixel],
+    new: &[Pixel],
+    old: &[Pixel],
+    t: f32,
+    back: bool,
+    rise: Option<bool>,
+) {
     let offset = ((1. - t.clamp(0., 1.)) * SIDE as f32).round() as usize;
+    if let Some(rising) = rise {
+        // A keyboard page pushes the other one up as it rises, and pulls it
+        // back down as it falls, like the offset keypad.
+        let shift = SIDE - offset;
+        let (top, bottom, split) = if rising {
+            (&old[shift * SIDE..], new, SIDE - shift)
+        } else {
+            (&new[(SIDE - shift) * SIDE..], old, shift)
+        };
+        out[..split * SIDE].copy_from_slice(&top[..split * SIDE]);
+        out[split * SIDE..].copy_from_slice(&bottom[..(SIDE - split) * SIDE]);
+        return;
+    }
     let new = |y: usize| &new[y * SIDE..(y + 1) * SIDE];
     let old = |y: usize| &old[y * SIDE..(y + 1) * SIDE];
     if back {
@@ -132,6 +155,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_keyboard_rises_from_below_and_falls_back() {
+        let side = SIDE;
+        let page = |v: u8| vec![[v; 4]; side * side];
+        let (keys, list) = (page(9), page(1));
+        let mut out = page(0);
+        slide(
+            Effect::Cover,
+            &mut out,
+            &keys,
+            &list,
+            0.25,
+            false,
+            Some(true),
+        );
+        let quarter = side / 4;
+        // The list moved up a quarter, the keyboard fills the bottom quarter.
+        assert_eq!(out[(side - quarter - 1) * side], [1; 4]);
+        assert_eq!(out[(side - quarter) * side], [9; 4]);
+        slide(
+            Effect::Cover,
+            &mut out,
+            &list,
+            &keys,
+            0.25,
+            true,
+            Some(false),
+        );
+        // Falling: the list comes down from the top over a quarter.
+        assert_eq!(out[(quarter - 1) * side], [1; 4]);
+        assert_eq!(out[quarter * side], [9; 4]);
+    }
+
+    #[test]
     fn pages_slide_in_from_the_side_they_belong_to() {
         let frame = |v: u8| vec![[v; 4]; SIDE * SIDE];
         let old = frame(1);
@@ -139,18 +195,18 @@ mod tests {
         let mut next = frame(2);
         next[SIDE * 7] = [3; 4];
         let mut forward = frame(0);
-        slide(Effect::Slide, &mut forward, &next, &old, 0.25, false);
+        slide(Effect::Slide, &mut forward, &next, &old, 0.25, false, None);
         assert_eq!(column(&forward, 0), 1);
         assert_eq!(column(&forward, 539), 1);
         assert_eq!(column(&forward, 540), 3);
         assert_eq!(column(&forward, 719), 2);
         let mut back = frame(0);
-        slide(Effect::Slide, &mut back, &next, &old, 0.25, true);
+        slide(Effect::Slide, &mut back, &next, &old, 0.25, true, None);
         assert_eq!(column(&back, 0), 2);
         assert_eq!(column(&back, 179), 2);
         assert_eq!(column(&back, 180), 1);
         let mut done = frame(0);
-        slide(Effect::Slide, &mut done, &next, &old, 1., false);
+        slide(Effect::Slide, &mut done, &next, &old, 1., false, None);
         assert_eq!(done, next);
     }
 
@@ -194,7 +250,7 @@ mod tests {
             ui.render(&mut fresh).unwrap();
             assert!(shown == fresh, "{:?}", pair[1]);
             let mut expected = vec![[0; 4]; SIDE * SIDE];
-            slide(Effect::Slide, &mut expected, &fresh, &old, t, back);
+            slide(Effect::Slide, &mut expected, &fresh, &old, t, back, None);
             assert!(middle == expected, "{:?}", pair[1]);
         }
     }
