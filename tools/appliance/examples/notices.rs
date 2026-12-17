@@ -53,6 +53,7 @@ fn upstream(name: &str, revision: &str) -> Result<&'static str> {
             Ok("emilk/egui")
         }
         ("profiling", "8271551172eb6fa4cba47369aedd93790c623df9") => Ok("aclysma/profiling"),
+        ("qrcodegen", "720f62bddb7226106071d4728c292cb1df519ceb") => Ok("nayuki/QR-Code-generator"),
         ("rumqttc", "f1e9e8d558783f942993046679cdf3c8c3a3d36b") => Ok("bytebeamio/rumqtt"),
         _ => bail!("review missing notices for {name} at {revision}"),
     }

@@ -70,29 +70,34 @@ impl Egui {
             self.image(p, icon, 36., y - 8.);
             text(64., y, Align2::LEFT_CENTER, tr(name), 22., 300., WHITE);
         }
-        // Readings: an icon before a large value with its unit on the baseline.
-        let base = 152.;
-        for (i, x) in [(4, 390.), (3, 540.)] {
+        // Readings: a large value with its unit on the baseline, a caption below.
+        for (i, x, full, short) in [
+            (4, 420., Key::Temperature, Key::TemperatureShort),
+            (3, 568., Key::Humidity, Key::HumidityShort),
+        ] {
             let m = &self.values[i];
             let value = if m.value.is_some() {
                 m.display.as_str()
             } else {
                 "--"
             };
-            let icon = &self.icons[if i == 4 { "temperature" } else { "humidity" }];
-            p.image(
-                icon.id(),
-                Rect::from_min_size(pos2(x, base - 34.), icon.size_vec2()),
-                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                DIM,
-            );
-            let x = x + 34.;
+            // The full name where it fits the column, else the short one.
+            let caption = FontId::proportional(18.);
+            let fits = |key| {
+                p.layout_no_wrap(tr(key).into(), caption.clone(), DIM)
+                    .size()
+                    .x
+                    <= 112.
+            };
+            let key = if fits(full) { full } else { short };
+            text(x, 162., Align2::LEFT_CENTER, tr(key), 18., 112., DIM);
             let unit = prefs.units.label(i);
             let small = FontId::proportional(20.);
             let unit_w = p.layout_no_wrap(unit.into(), small.clone(), BLUE).size().x;
             let font = FontId::new(46., din());
             let w = p.layout_no_wrap(value.into(), font.clone(), BLUE).size().x;
             let font = FontId::new(46. * ((112. - unit_w) / w).min(1.), font.family);
+            let base = 140.;
             let g = p.layout_no_wrap(value.into(), font, BLUE);
             let right = x + g.size().x + 4.;
             p.galley(pos2(x, base - baseline(&g)), g, BLUE);

@@ -32,7 +32,10 @@ network={
 ";
 
 fn scratch(label: &str) -> PathBuf {
-    let dir = PathBuf::from(format!("/tmp/air-wifi-store-{}-{label}", std::process::id()));
+    let dir = PathBuf::from(format!(
+        "/tmp/air-wifi-store-{}-{label}",
+        std::process::id()
+    ));
     let _ = fs::remove_dir_all(&dir);
     fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
     dir
@@ -120,16 +123,29 @@ fn forget_and_new_password_rewrite_only_that_network() {
     assert!(text.contains("Office"));
     assert!(!fs::exists(dir.join("wifi.conf")).unwrap());
 
-    let changed = Profile::new("Dacha".into(), "another-secret".into(), Security::Wpa, false)
-        .ok()
-        .unwrap();
+    let changed = Profile::new(
+        "Dacha".into(),
+        "another-secret".into(),
+        Security::Wpa,
+        false,
+    )
+    .ok()
+    .unwrap();
     let key = changed.psk.clone().unwrap();
-    assert!(save_if_active(&path, &[changed, open("Café \"1\"")], Some("Dacha"), || Ok(()))
-        .is_ok());
+    assert!(save_if_active(
+        &path,
+        &[changed, open("Café \"1\"")],
+        Some("Dacha"),
+        || Ok(())
+    )
+    .is_ok());
     let text = fs::read_to_string(&path).unwrap();
     assert!(!text.contains("letmein123"));
     assert!(text.contains(&format!("\tpsk={key}\n\tkey_mgmt=WPA-PSK\n\tproto=WPA\n}}")));
-    assert!(text.contains(&format!("\tssid={}\n\tkey_mgmt=NONE\n\tdisabled=1\n}}", hex("Café \"1\"".as_bytes()))));
+    assert!(text.contains(&format!(
+        "\tssid={}\n\tkey_mgmt=NONE\n\tdisabled=1\n}}",
+        hex("Café \"1\"".as_bytes())
+    )));
     assert_eq!(names(&path), ["Café \"1\"", "Dacha"]);
 
     // A cancelled write leaves the previous configuration and no temporary file.

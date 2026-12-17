@@ -61,8 +61,15 @@ fn block_ssid(lines: &[String]) -> Option<String> {
 
 fn block_profile(lines: &[String]) -> Option<Profile> {
     const FOREIGN: [&str; 9] = [
-        "wep_key0", "wep_key1", "wep_key2", "wep_key3", "eap", "identity", "password",
-        "sae_password", "ieee80211w",
+        "wep_key0",
+        "wep_key1",
+        "wep_key2",
+        "wep_key3",
+        "eap",
+        "identity",
+        "password",
+        "sae_password",
+        "ieee80211w",
     ];
     if FOREIGN.iter().any(|key| value(lines, key).is_some()) {
         return None;
@@ -72,7 +79,13 @@ fn block_profile(lines: &[String]) -> Option<Profile> {
     let psk = value(lines, "psk");
     let open = match value(lines, "key_mgmt") {
         Some("NONE") => true,
-        Some(mgmt) if mgmt.split(' ').all(|m| matches!(m, "WPA-PSK" | "WPA-PSK-SHA256")) => false,
+        Some(mgmt)
+            if mgmt
+                .split(' ')
+                .all(|m| matches!(m, "WPA-PSK" | "WPA-PSK-SHA256")) =>
+        {
+            false
+        }
         None if psk.is_some() => false,
         _ => return None,
     };
@@ -96,7 +109,11 @@ fn enabled(lines: &[String]) -> bool {
 }
 
 fn set_enabled(lines: &mut Vec<String>, on: bool) {
-    lines.retain(|line| line.trim().split_once('=').is_none_or(|(k, _)| k != "disabled"));
+    lines.retain(|line| {
+        line.trim()
+            .split_once('=')
+            .is_none_or(|(k, _)| k != "disabled")
+    });
     if !on {
         let end = lines.len().saturating_sub(1);
         lines.insert(end, "\tdisabled=1".into());
@@ -104,7 +121,10 @@ fn set_enabled(lines: &mut Vec<String>, on: bool) {
 }
 
 fn render(p: &Profile) -> Vec<String> {
-    let printable = p.ssid.bytes().all(|b| (0x20..0x7f).contains(&b) && b != b'"');
+    let printable = p
+        .ssid
+        .bytes()
+        .all(|b| (0x20..0x7f).contains(&b) && b != b'"');
     let ssid = if printable {
         format!("\"{}\"", p.ssid)
     } else {

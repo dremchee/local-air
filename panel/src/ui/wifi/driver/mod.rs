@@ -113,7 +113,10 @@ impl WifiDriver {
         if let Some(station) = self.station.clone() {
             return self.spawn(move |cancelled| {
                 let legacy = Path::new(ROOT).join("wifi.json");
-                if station.migrate(&legacy, Path::new(CONF), &cancelled).is_err() {
+                if station
+                    .migrate(&legacy, Path::new(CONF), &cancelled)
+                    .is_err()
+                {
                     eprintln!("wireless profiles not migrated");
                 }
                 let _ = station.resume(Path::new(CONF), cancelled);
@@ -121,12 +124,7 @@ impl WifiDriver {
             });
         }
         self.spawn(|cancelled| {
-            let _ = resume(
-                Path::new(CONF),
-                0,
-                Control::open,
-                cancelled,
-            );
+            let _ = resume(Path::new(CONF), 0, Control::open, cancelled);
             None
         })
     }
@@ -191,14 +189,9 @@ fn execute(cmd: Command, cancelled: Arc<AtomicBool>, station: Option<&Station>) 
     running()?;
     let mut ctrl = Control::open()?;
     ctrl.cancelled = cancelled;
-    dispatch(
-        cmd,
-        &mut ctrl,
-        Path::new(CONF),
-        0,
-        station,
-        |ctrl, id| lease(ctrl, id, station),
-    )
+    dispatch(cmd, &mut ctrl, Path::new(CONF), 0, station, |ctrl, id| {
+        lease(ctrl, id, station)
+    })
 }
 
 fn dispatch(
@@ -284,8 +277,7 @@ fn dispatch(
                 restore().map_err(|_| Failure::Forget)?;
             }
             entries.remove(index);
-            save_if_active(path, &entries, None, || ctrl.running())
-                .map_err(|_| Failure::Forget)?;
+            save_if_active(path, &entries, None, || ctrl.running()).map_err(|_| Failure::Forget)?;
             ctrl.forget_loaded(&ssid).map_err(|_| Failure::Forget)?;
             return Ok(Event::Forgotten);
         }
