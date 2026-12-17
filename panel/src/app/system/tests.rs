@@ -36,11 +36,10 @@ fn reset_replaces_only_the_private_display_profile() {
     tap(&mut nav, 195., 570.);
     assert!(nav.commit_reset(&root).unwrap());
     assert_eq!(nav.page, Page::Menu);
-    assert_eq!(nav.screen.prefs, Preferences::default());
-    assert_eq!(
-        Preferences::load(&root, "").unwrap(),
-        Preferences::default()
-    );
+    let mut factory = Preferences::default();
+    factory.pm25_enabled = true;
+    assert_eq!(nav.screen.prefs, factory);
+    assert_eq!(Preferences::load(&root, "").unwrap(), factory);
     assert!(!nav.commit_reset(&root).unwrap());
     for file in other {
         assert_eq!(fs::read(root.join(file)).unwrap(), b"keep");
