@@ -181,6 +181,11 @@ mod tests {
         assert_eq!(window(&p(&nav)), (90, 420));
         tap(&mut nav, 600., crate::settings::row(0).center().y);
         assert_eq!(window(&p(&nav)), (1380, 420));
+        // The screen's window opens from here and Back returns here.
+        tap(&mut nav, 360., crate::settings::row(2).center().y);
+        assert_eq!(nav.page, Page::Night);
+        tap(&mut nav, 60., 60.);
+        assert_eq!(nav.page, Page::Pm25Window);
     }
 
     #[test]

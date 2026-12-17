@@ -189,6 +189,7 @@ impl Navigation {
             Page::Pm25Window if settings::switch_hit(0, start, pos) => {
                 p.pm25_own_night = !p.pm25_own_night
             }
+            Page::Pm25Window if !p.pm25_own_night && row(2) => self.go_to(Page::Night),
             Page::Pm25Window if p.pm25_own_night && (row(1) || row(2)) => {
                 let from = row(1);
                 self.datetime
@@ -268,7 +269,9 @@ impl Navigation {
             Page::Navigation if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
             Page::Saver | Page::AutoOff if hit(0., 0., 120., 120.) => self.page = Page::Screen,
             Page::SaverTimer if hit(0., 0., 120., 120.) => self.page = Page::Saver,
-            Page::OffTimer(_) | Page::Night if hit(0., 0., 120., 120.) => self.page = Page::AutoOff,
+            Page::OffTimer(_) if hit(0., 0., 120., 120.) => self.page = Page::AutoOff,
+            // Back to the PM2.5 night page when it opened the screen's window.
+            Page::Night if hit(0., 0., 120., 120.) => self.go_back(Page::AutoOff),
             Page::Menu if hit(0., 0., 120., 120.) => self.page = Page::Quick,
             Page::History if hit(0., 0., 120., 120.) => self.go_back(Page::Sensors),
             Page::History if hit(600., 0., 120., 120.) => self.page = Page::Legend,

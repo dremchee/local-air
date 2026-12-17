@@ -248,6 +248,7 @@ impl Egui {
                         &window,
                         MUTED,
                     );
+                    row(2, Key::AutoScreenOff, "");
                 }
             }
             Page::Pm25Interval => {
