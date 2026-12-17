@@ -418,12 +418,7 @@ fn web_components_are_embedded_with_external_scoped_css() {
 #[test]
 fn templates_use_only_what_the_csp_build_of_alpine_parses() {
     let html = include_str!(concat!(env!("OUT_DIR"), "/index.html"));
-    for attr in html
-        .split(" x-")
-        .chain(html.split(" :"))
-        .chain(html.split(" @"))
-        .skip(1)
-    {
+    for attr in html.split(" x-").chain(html.split(" :")).chain(html.split(" @")).skip(1) {
         let Some((_, rest)) = attr.split_once("=\"") else {
             continue;
         };

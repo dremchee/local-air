@@ -3,7 +3,6 @@ mod cards;
 mod effect;
 pub(crate) mod forecast;
 pub mod history;
-mod icons;
 mod layers;
 mod menu;
 pub mod mqtt;
@@ -30,7 +29,7 @@ use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 use nav::{Navigation, Page, CARDS};
 use serde_json::Value;
 use settings::offset::sensor_reset::{Sensor, SensorReset};
-use std::io;
+use std::{collections::BTreeMap, io};
 
 pub use layers::render_boot;
 pub const BOOT_DURATION: std::time::Duration = std::time::Duration::from_secs(1);
@@ -81,7 +80,7 @@ pub struct Egui {
     /// The night schedule has the particle sensor off.
     pm25_paused: bool,
     now_ms: i64,
-    icons: icons::Icons,
+    icons: BTreeMap<&'static str, TextureHandle>,
     values: [Measurement; 5],
     originals: [Option<f64>; 5],
     offsets_applied: bool,
@@ -95,6 +94,11 @@ fn rgba(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>)> {
     let info = reader.next_frame(&mut data)?;
     assert_eq!(info.color_type, png::ColorType::Rgba);
     Ok(([info.width as usize, info.height as usize], data))
+}
+fn icon(ctx: &Context, name: &str, bytes: &[u8]) -> Result<TextureHandle> {
+    let (size, data) = rgba(bytes)?;
+    let img = egui::ColorImage::from_rgba_unmultiplied(size, &data);
+    Ok(ctx.load_texture(name, img, egui::TextureOptions::LINEAR))
 }
 
 fn din() -> FontFamily {

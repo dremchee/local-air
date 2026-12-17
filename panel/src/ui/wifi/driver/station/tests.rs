@@ -521,10 +521,7 @@ fn interrupted_forget_obeys_the_durable_commit() {
             assert!(!trace.iter().any(|c| c.starts_with("ENABLE_NETWORK")));
             assert!(!s.needs_resume());
             assert_eq!(fs::read(s.attempted()).unwrap(), b"");
-            assert_eq!(
-                profiles(&path, s.uid).ok().unwrap().len(),
-                2 - usize::from(committed)
-            );
+            assert_eq!(profiles(&path, s.uid).ok().unwrap().len(), 2 - usize::from(committed));
         });
     }
 }
@@ -575,9 +572,7 @@ fn forget_of_an_idle_stock_network_leaves_the_connection() {
             assert!(s.forget(ctrl, &path, &entries[1..], "test").is_ok());
         });
         assert!(trace.contains(&"REMOVE_NETWORK 1".to_owned()));
-        assert!(!trace
-            .iter()
-            .any(|c| c == "REMOVE_NETWORK 2" || c == "REASSOCIATE"));
+        assert!(!trace.iter().any(|c| c == "REMOVE_NETWORK 2" || c == "REASSOCIATE"));
         assert!(!s.interrupted().ok().unwrap());
         assert!(profiles(&path, s.uid).is_ok_and(|v| v.len() == 1 && v[0].ssid == "lab"));
     });

@@ -98,13 +98,11 @@ pub fn render_boot(pixels: &mut [Pixel]) -> Result<()> {
     if pixels.len() != SIDE * SIDE {
         return Err("invalid BGRA buffer".into());
     }
-    // One shot before egui starts. Bitmap::draw expects straight alpha.
-    let pixels_svg = icons::rasterize(include_bytes!("../../assets/local-air.svg"))?;
-    let height = pixels_svg.height() as usize;
-    let logo = Bitmap {
-        w: pixels_svg.width() as usize,
-        data: pixels_svg.take_demultiplied(),
-    };
+    let logo = Bitmap::load(include_bytes!("../../assets/local-air.png"))?;
+    let height = logo.data.len() / (4 * logo.w);
+    if logo.w > SIDE || height > SIDE {
+        return Err("boot logo exceeds the display".into());
+    }
     pixels.fill(PANEL_BACKGROUND);
     logo.draw(pixels, (SIDE - logo.w) / 2, (SIDE - height) / 2);
     Ok(())

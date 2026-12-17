@@ -9,7 +9,11 @@ impl WifiDriver {
         self.spawn(move |cancelled| {
             let result = Control::open().and_then(|mut ctrl| {
                 ctrl.cancelled = cancelled;
-                station.reconnect(&ctrl, Path::new(CONF), Duration::from_secs(16))
+                station.reconnect(
+                    &ctrl,
+                    Path::new(CONF),
+                    Duration::from_secs(16),
+                )
             });
             Some(result.unwrap_or_else(Event::Error))
         })
