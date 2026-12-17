@@ -25,10 +25,11 @@ pub(super) fn frame(
     let o = o.min(side);
     let keep = side - o;
     let rows = dst.len() / side;
-    // Under cover and parallax the page underneath shrinks towards its
-    // centre and darkens to half as it is covered. Under parallax it also
-    // drifts at a third of the speed.
-    let under = (effect != Effect::Slide && o > 0).then(|| Under::new(o, side, rows));
+    // Under cover and parallax the page underneath darkens to half as it is
+    // covered. Under cover it also shrinks towards its centre, under
+    // parallax it drifts at a third of the speed.
+    let shrink = effect == Effect::Cover;
+    let under = (effect != Effect::Slide && o > 0).then(|| Under::new(o, side, rows, shrink));
     let drift = if effect == Effect::Parallax { o / 3 } else { 0 };
     for (y, dst) in dst.chunks_exact_mut(side).enumerate() {
         match &under {
@@ -39,8 +40,8 @@ pub(super) fn frame(
     }
 }
 
-/// A page `covered` pixels under another one: shrunk around its centre and
-/// darkened. Maps each of its pixels to the pixel of the page it shows.
+/// A page `covered` pixels under another one: darkened, and shrunk around
+/// its centre if `shrink`. Maps each of its pixels to the pixel it shows.
 struct Under {
     xs: Vec<Option<usize>>,
     ys: Vec<Option<usize>>,
@@ -48,8 +49,12 @@ struct Under {
 }
 
 impl Under {
-    fn new(covered: usize, side: usize, rows: usize) -> Self {
-        let s = 1. - SHRINK * covered as f32 / side as f32;
+    fn new(covered: usize, side: usize, rows: usize, shrink: bool) -> Self {
+        let s = if shrink {
+            1. - SHRINK * covered as f32 / side as f32
+        } else {
+            1.
+        };
         let map = |n: usize| {
             let c = (n - 1) as f32 / 2.;
             (0..n)
@@ -100,7 +105,7 @@ pub(super) fn bounce(
     let side = top(0).len();
     let rows = dst.len() / side;
     let d = shift.unsigned_abs().min(side);
-    let scale = (effect == Effect::Cover).then(|| Under::new(side, side, rows));
+    let scale = (effect == Effect::Cover).then(|| Under::new(side, side, rows, true));
     for (y, dst) in dst.chunks_exact_mut(side).enumerate() {
         let strip = if shift >= 0 {
             dst[..side - d].copy_from_slice(&top(y)[d..]);
