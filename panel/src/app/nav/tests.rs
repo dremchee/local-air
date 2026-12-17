@@ -333,7 +333,7 @@ fn both_brightness_controls_share_one_persistent_preference() {
     assert_eq!(n.screen.brightness(), 510);
     tap(&mut n, 360., 645.);
     tap(&mut n, 550., 340.);
-    tap(&mut n, 550., 170.);
+    tap(&mut n, 150., 170.);
     assert_eq!(n.page, Page::Screen);
     assert_eq!(n.screen.brightness(), 510);
     tap(&mut n, 465., 260.);

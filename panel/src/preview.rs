@@ -13,7 +13,7 @@ pub fn sensor_reset(mut ui: Egui, dir: &Path) -> Result<()> {
     let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
     gesture(&mut ui, 630, 360, 120, 360)?;
     tap(&mut ui, 550, 350)?;
-    tap(&mut ui, 150, 288)?;
+    tap(&mut ui, 550, 642)?;
     for (name, y, view) in [
         ("ResetTvoc", 160, View::ResetTvoc),
         ("ResetCo2", 260, View::ResetCo2),

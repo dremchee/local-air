@@ -94,7 +94,7 @@ mod tests {
                 serde_json::from_value::<Preferences>(stored).unwrap(),
                 prefs
             );
-            for (key, _) in &menu::MENU[2..] {
+            for (key, _) in &menu::MENU {
                 if l != Locale::Ru {
                     assert_ne!(l.text(*key), Locale::Ru.text(*key));
                 }

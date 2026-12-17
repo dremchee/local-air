@@ -14,13 +14,13 @@ fn seven_model_taps_open_only_the_local_view_and_back_keeps_menu_position() {
     nav.page = Page::Menu;
     nav.scroll = 300.;
     let prefs = nav.screen.prefs;
-    tap(&mut nav, 190., 570.);
+    tap(&mut nav, 190., 686.);
     for _ in 0..6 {
         tap(&mut nav, 360., 150.);
     }
     assert_eq!(nav.page, Page::About);
     tap(&mut nav, 60., 60.);
-    tap(&mut nav, 190., 570.);
+    tap(&mut nav, 190., 686.);
     for _ in 0..7 {
         tap(&mut nav, 360., 210.);
     }

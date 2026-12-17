@@ -65,25 +65,25 @@ impl Navigation {
                     return false;
                 }
                 self.page = match row * 2 + col {
-                    0 => Page::Update,
-                    1 => Page::Screen,
-                    2 => Page::Offset(crate::offset::View::Reset),
-                    3 => Page::Offset(crate::offset::View::Main),
-                    4 => Page::Units(crate::units::View::Standard),
+                    0 => Page::Screen,
+                    1 => Page::Battery,
+                    2 => Page::Language,
+                    3 => Page::DateTime(crate::datetime::View::Main),
+                    4 => Page::Location(crate::location::View::Main),
                     5 => Page::Units(crate::units::View::Main),
-                    6 => Page::Battery,
-                    7 => Page::DateTime(crate::datetime::View::Main),
-                    8 => Page::Location(crate::location::View::Main),
-                    9 => Page::Pm25,
-                    10 => Page::Language,
-                    11 => Page::Reset(crate::reset::View::Main),
-                    12 => Page::About,
-                    13 => {
+                    6 => Page::Units(crate::units::View::Standard),
+                    7 => Page::Pm25,
+                    8 => Page::Offset(crate::offset::View::Main),
+                    9 => Page::Offset(crate::offset::View::Reset),
+                    10 => Page::Web,
+                    11 => {
                         self.mqtt = Default::default();
                         self.mqtt_refresh = true;
                         Page::PrivateCloud
                     }
-                    14 => Page::Web,
+                    12 => Page::Update,
+                    13 => Page::Reset(crate::reset::View::Main),
+                    14 => Page::About,
                     _ => return false,
                 };
             }

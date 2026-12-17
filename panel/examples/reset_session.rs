@@ -21,7 +21,7 @@ fn open(locale: Locale) -> Result<Egui> {
     ui.nav.input(Pointer::Move((120., 360.).into()));
     ui.nav.input(Pointer::Up((120., 360.).into()));
     tap(&mut ui, 550., 350.);
-    tap(&mut ui, 525., 406.);
+    tap(&mut ui, 550., 642.);
     if ui.nav.page != Page::Offset(View::Reset) {
         return Err("sensor menu unreachable".into());
     }

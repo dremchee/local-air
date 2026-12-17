@@ -2,21 +2,21 @@ use super::*;
 use crate::locale::Key;
 use crate::nav::{MENU_HEIGHT, MENU_TOP, ROWS, ROW_HEIGHT};
 pub(super) const MENU: [(Key, &str); 15] = [
-    (Key::SystemUpdate, "upgrade"),
     (Key::Screen, "screen"),
-    (Key::ResetSensors, "calibration"),
-    (Key::Offsets, "offset"),
-    (Key::Standard, "standard"),
-    (Key::Units, "unit"),
     (Key::BatteryPercent, "battery"),
+    (Key::Language, "language"),
     (Key::DateTime, "datetime"),
     (Key::Location, "location"),
+    (Key::Units, "unit"),
+    (Key::Standard, "standard"),
     (Key::Pm25Sensor, "sensor"),
-    (Key::Language, "language"),
+    (Key::Offsets, "offset"),
+    (Key::ResetSensors, "calibration"),
+    (Key::WebAccess, "web"),
+    (Key::PrivateCloud, "private"),
+    (Key::SystemUpdate, "upgrade"),
     (Key::ResetSettings, "reset"),
     (Key::About, "about"),
-    (Key::PrivateCloud, "private"),
-    (Key::WebAccess, "web"),
 ];
 const _: () = assert!(MENU.len().div_ceil(2) == ROWS);
 
@@ -224,27 +224,27 @@ mod tests {
         assert_eq!(n.page, Page::Menu);
         n.scroll = 38.;
         tap(&mut n);
-        assert_eq!(n.page, Page::Language);
+        assert_eq!(n.page, Page::Web);
     }
 
     #[test]
     fn all_visible_tiles_open_the_named_page_and_return_to_the_same_position() {
         let cases = [
-            (Key::SystemUpdate, Page::Update),
             (Key::Screen, Page::Screen),
-            (Key::ResetSensors, Page::Offset(offset::View::Reset)),
-            (Key::Offsets, Page::Offset(offset::View::Main)),
-            (Key::Standard, Page::Units(units::View::Standard)),
-            (Key::Units, Page::Units(units::View::Main)),
             (Key::BatteryPercent, Page::Battery),
+            (Key::Language, Page::Language),
             (Key::DateTime, Page::DateTime(datetime::View::Main)),
             (Key::Location, Page::Location(location::View::Main)),
+            (Key::Units, Page::Units(units::View::Main)),
+            (Key::Standard, Page::Units(units::View::Standard)),
             (Key::Pm25Sensor, Page::Pm25),
-            (Key::Language, Page::Language),
+            (Key::Offsets, Page::Offset(offset::View::Main)),
+            (Key::ResetSensors, Page::Offset(offset::View::Reset)),
+            (Key::WebAccess, Page::Web),
+            (Key::PrivateCloud, Page::PrivateCloud),
+            (Key::SystemUpdate, Page::Update),
             (Key::ResetSettings, Page::Reset(reset::View::Main)),
             (Key::About, Page::About),
-            (Key::PrivateCloud, Page::PrivateCloud),
-            (Key::WebAccess, Page::Web),
         ];
         assert_eq!(MENU.len(), cases.len());
         let mut n = Navigation::co2();

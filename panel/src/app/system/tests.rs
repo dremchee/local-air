@@ -23,11 +23,11 @@ fn reset_replaces_only_the_private_display_profile() {
     };
     nav.page = Page::Menu;
     nav.scroll = 300.;
-    tap(&mut nav, 190., 570.);
+    tap(&mut nav, 190., 686.);
     assert_eq!(nav.page, Page::About);
     tap(&mut nav, 55., 55.);
     assert_eq!(nav.page, Page::Menu);
-    tap(&mut nav, 490., 460.);
+    tap(&mut nav, 490., 578.);
     assert_eq!(nav.page, Page::Reset(View::Main));
     tap(&mut nav, 525., 570.);
     assert_eq!(nav.page, Page::Reset(View::Confirm));
@@ -138,7 +138,7 @@ fn flick_coasts_and_interrupting_touch_does_not_open_row() {
     assert!(n.tick_ui(Duration::from_millis(240)));
     assert!((90.0..MAX_SCROLL).contains(&n.scroll));
     let frozen = n.scroll;
-    let y = 396. - frozen;
+    let y = 514. - frozen;
     event(&mut n, 245, 140., y, true);
     event(&mut n, 270, 140., y, false);
     n.tick_ui(Duration::from_millis(800));
