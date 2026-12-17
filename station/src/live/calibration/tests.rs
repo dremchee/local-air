@@ -89,7 +89,7 @@ fn a_request_present_at_start_is_never_replayed() {
         s.step(&mut bus, calibrate(7), t + SECOND * i * 2);
     }
     assert_eq!(bus.log, [('r', s8::ABC_PERIOD, 0)]);
-    assert_eq!(s.report.phase, Phase::Idle);
+    assert_eq!((s.report.phase, s.report.run), (Phase::Idle, Some(7)));
     assert_eq!(s.report.abc_hours, Some(180));
 }
 

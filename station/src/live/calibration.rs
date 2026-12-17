@@ -190,7 +190,12 @@ impl Service {
     }
 
     fn calibration(&mut self, bus: &mut impl Bus, wanted: Option<u64>, now: Instant) {
-        let handled = *self.handled.get_or_insert(wanted);
+        if self.handled.is_none() {
+            // Report the adopted run as idle, so the panel stops waiting.
+            self.handled = Some(wanted);
+            self.report.run = wanted;
+        }
+        let handled = self.handled.flatten();
         let left = |end: Instant| end.saturating_duration_since(now).as_millis() as u64;
         if let Some((run, at)) = self.verify {
             self.report.remaining_ms = left(at);
