@@ -12,6 +12,22 @@ use std::{
 const INTERVAL: u64 = 16;
 const PUBLIC_TIMEOUT: Duration = Duration::from_secs(16);
 const HOUR: u64 = 3600;
+// Tried in order within one attempt. Some networks drop UDP to one operator
+// only, so the next name is tried after any failure except a server's
+// refusal. The last entry is Cloudflare's anycast NTP address, reachable
+// when every name fails to resolve.
+const PUBLIC: [Host; 4] = [
+    Host::Name("time.google.com"),
+    Host::Name("time.cloudflare.com"),
+    Host::Name("pool.ntp.org"),
+    Host::Fixed(Ipv4Addr::new(162, 159, 200, 123)),
+];
+
+#[derive(Clone, Copy)]
+enum Host {
+    Name(&'static str),
+    Fixed(Ipv4Addr),
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Status {
@@ -58,7 +74,7 @@ type Reply = io::Result<(Instant, u64)>;
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
     #[default]
-    Google,
+    Public,
     Resolved(Ipv4Addr),
     Dhcp(Ipv4Addr),
 }
@@ -80,6 +96,60 @@ fn public_server(
     ips.min_by_key(|&ip| (ip <= last, ip))
 }
 
+/// Walk the public hosts until one answers. `server` is the last address
+/// tried, so a failure is still attributed to an endpoint.
+fn query_public(
+    hosts: &[Host],
+    previous: Option<Ipv4Addr>,
+    active: &Weak<()>,
+    resolve: impl Fn(&str) -> io::Result<Vec<SocketAddr>>,
+    sample: impl Fn(SocketAddrV4) -> Reply,
+) -> Attempt {
+    let mut server = None;
+    let mut last: Reply = Err(io::ErrorKind::AddrNotAvailable.into());
+    for host in hosts {
+        if active.upgrade().is_none() {
+            return Attempt {
+                server,
+                reply: Err(io::ErrorKind::Interrupted.into()),
+            };
+        }
+        let ip = match *host {
+            Host::Fixed(ip) => ip,
+            Host::Name(name) => match resolve(name) {
+                Ok(answers) => match public_server(answers.into_iter(), previous) {
+                    Some(ip) => ip,
+                    None => {
+                        last = Err(io::ErrorKind::AddrNotAvailable.into());
+                        continue;
+                    }
+                },
+                Err(e) => {
+                    last = Err(e);
+                    continue;
+                }
+            },
+        };
+        if active.upgrade().is_none() {
+            return Attempt {
+                server,
+                reply: Err(io::ErrorKind::Interrupted.into()),
+            };
+        }
+        server = Some(ip);
+        last = sample(SocketAddrV4::new(ip, 123));
+        match &last {
+            Ok(_) => break,
+            Err(e) if sntp::refused(e) => break,
+            Err(_) => {}
+        }
+    }
+    Attempt {
+        server,
+        reply: last,
+    }
+}
+
 struct Attempt {
     server: Option<Ipv4Addr>,
     reply: Reply,
@@ -87,25 +157,28 @@ struct Attempt {
 
 impl Source {
     fn query(self, active: Weak<()>, previous: Option<Ipv4Addr>) -> Attempt {
-        let mut server = None;
-        let reply = (|| {
-            if active.upgrade().is_none() {
-                return Err(io::ErrorKind::Interrupted.into());
+        let ip = match self {
+            Self::Dhcp(ip) | Self::Resolved(ip) => ip,
+            Self::Public => {
+                return query_public(
+                    &PUBLIC,
+                    previous,
+                    &active,
+                    |name| Ok((name, 123).to_socket_addrs()?.collect()),
+                    sntp::query,
+                )
             }
-            let ip = match self {
-                Self::Dhcp(ip) | Self::Resolved(ip) => ip,
-                Self::Google => {
-                    public_server(("time.google.com", 123).to_socket_addrs()?, previous)
-                        .ok_or(io::ErrorKind::AddrNotAvailable)?
-                }
+        };
+        if active.upgrade().is_none() {
+            return Attempt {
+                server: None,
+                reply: Err(io::ErrorKind::Interrupted.into()),
             };
-            server = Some(ip);
-            if active.upgrade().is_none() {
-                return Err(io::ErrorKind::Interrupted.into());
-            }
-            sntp::query(SocketAddrV4::new(ip, 123))
-        })();
-        Attempt { server, reply }
+        }
+        Attempt {
+            server: Some(ip),
+            reply: sntp::query(SocketAddrV4::new(ip, 123)),
+        }
     }
 }
 
@@ -191,7 +264,7 @@ impl Client {
             Status::Off | Status::Checking | Status::RetryWait => None,
             _ => Some(match self.source {
                 Source::Dhcp(_) => "dhcp",
-                Source::Google | Source::Resolved(_) => "public",
+                Source::Public | Source::Resolved(_) => "public",
             }),
         }
     }
@@ -209,7 +282,7 @@ impl Client {
     fn retry(&mut self) -> &mut Retry {
         match self.source {
             Source::Dhcp(ip) => self.dhcp.entry(ip).or_default(),
-            Source::Google | Source::Resolved(_) => {
+            Source::Public | Source::Resolved(_) => {
                 let dns = self
                     .network
                     .as_ref()
@@ -229,7 +302,7 @@ impl Client {
                 retry.until = Some(until);
             }
             // A public service's refusal also applies after a DNS change.
-            Source::Google | Source::Resolved(_) => self.public_limit = Some(until),
+            Source::Public | Source::Resolved(_) => self.public_limit = Some(until),
         }
     }
 
@@ -292,7 +365,7 @@ impl Client {
             && self.cancelled_public.is_none()
             && self.public_limit.is_none_or(|t| now >= t)
             && self.google.get(&network.dns).is_none_or(|r| r.ready(now)))
-        .then_some(Source::Google);
+        .then_some(Source::Public);
         eligible(&network.local[next..])
             .or(public)
             .or_else(|| eligible(&network.local[..next]))
@@ -335,7 +408,7 @@ impl Client {
             self.first = None;
             if let Some(worker) = &mut self.worker {
                 worker.active = None;
-                if self.source == Source::Google {
+                if self.source == Source::Public {
                     self.cancelled_public = self.worker.take();
                 }
             }
@@ -361,7 +434,7 @@ impl Client {
             let attempt = match worker.result.try_recv() {
                 Ok(reply) => reply,
                 Err(mpsc::TryRecvError::Empty) => {
-                    if self.source == Source::Google {
+                    if self.source == Source::Public {
                         let at = now();
                         if self.public_deadline.is_some_and(|limit| at >= limit) {
                             // getaddrinfo cannot be interrupted. Revoke permission
@@ -397,7 +470,7 @@ impl Client {
             }
             // DNS may rotate addresses. Corroborate the first sample with
             // the same numeric endpoint, resolving afresh for the next pair.
-            if self.source == Source::Google {
+            if self.source == Source::Public {
                 if let Some(ip) = attempt.server {
                     self.last_public = Some(ip);
                     self.source = Source::Resolved(ip);
@@ -436,7 +509,7 @@ impl Client {
             match launch(self.source) {
                 Ok(worker) => {
                     self.public_deadline =
-                        (source == Source::Google).then_some(at + PUBLIC_TIMEOUT);
+                        (source == Source::Public).then_some(at + PUBLIC_TIMEOUT);
                     self.worker = Some(worker);
                 }
                 Err(_) => {

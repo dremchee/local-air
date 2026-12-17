@@ -88,11 +88,11 @@ fn dhcp_failure_requires_two_google_samples_then_retries_dhcp_next_hour() {
     assert_eq!(client.select(start), None);
     let at = client.due.unwrap();
     client.source = client.select(at).unwrap();
-    assert_eq!(client.source, Source::Google);
+    assert_eq!(client.source, Source::Public);
     assert!(client.receive(start, at, Ok((at, 16001))).is_none());
     let next = at + Duration::from_secs(17);
     assert!(client.dhcp[&ROUTER].ready(next));
-    assert_eq!(client.select(next), Some(Source::Google));
+    assert_eq!(client.select(next), Some(Source::Public));
     assert!(client.receive(start, next, Ok((next, 33001))).is_some());
     client.finish(Status::Synced);
     assert_eq!(client.select(next), None);
@@ -111,7 +111,7 @@ fn valid_dhcp_server_on_reconnect_replaces_the_hour_wait_after_public_sync() {
     // DHCP supplied no usable NTP server, so only the public fallback exists.
     let mut client = client_on(ROUTER, None);
     client.source = client.select(t0).unwrap();
-    assert_eq!(client.source, Source::Google);
+    assert_eq!(client.source, Source::Public);
     let second = t0 + Duration::from_secs(INTERVAL);
     assert!(client.receive(t0, t0, Ok((t0, 1000))).is_none());
     assert!(client.receive(t0, second, Ok((second, 17_000))).is_some());
@@ -153,14 +153,14 @@ fn a_single_conflicting_dhcp_server_cannot_starve_the_public_fallback() {
             client.select(at + interval - Duration::from_millis(1)),
             None
         );
-        assert_eq!(client.select(at + interval), dns.then_some(Source::Google));
+        assert_eq!(client.select(at + interval), dns.then_some(Source::Public));
         // Even a delayed poll after the LAN backoff must give DNS a turn.
         let late = at + Duration::from_secs(31);
         if !dns {
             assert_eq!(client.select(late), Some(Source::Dhcp(ROUTER)));
             continue;
         }
-        assert_eq!(client.select(late), Some(Source::Google));
+        assert_eq!(client.select(late), Some(Source::Public));
         client.source = Source::Resolved(PUBLIC);
         assert!(client.receive(start, late, Ok((late, 48_000))).is_none());
         let next = late + interval;
@@ -211,7 +211,7 @@ fn late_cancelled_dns_does_not_restart_the_new_network_delay() {
         .poll_with(now, moved(), || due - Duration::from_secs(1), no_launch)
         .is_none());
     assert_eq!(client.due, Some(due));
-    assert_eq!(client.select(due), Some(Source::Google));
+    assert_eq!(client.select(due), Some(Source::Public));
 }
 
 #[test]
@@ -305,7 +305,7 @@ fn retries_back_off_and_honor_kiss_of_death_across_toggles() {
     assert!(client.worker.is_none());
     assert_eq!(
         client.select(client.public_limit.unwrap()),
-        Some(Source::Google)
+        Some(Source::Public)
     );
 }
 
@@ -356,7 +356,7 @@ fn dns_roam_drops_a_delayed_second_reply_without_option_42() {
     assert!(client.worker.is_none());
     assert!(observe(&mut client, ROUTER).is_none());
     assert!(client.select(now).is_none());
-    assert_eq!(client.select(client.due.unwrap()), Some(Source::Google));
+    assert_eq!(client.select(client.due.unwrap()), Some(Source::Public));
 }
 
 #[test]
@@ -393,7 +393,7 @@ fn public_pair_keeps_one_endpoint_but_next_pair_resolves_again() {
     let next = now + Duration::from_secs(INTERVAL);
     assert!(client.receive(now, next, Ok((next, 17_000))).is_some());
     client.schedule(Status::Synced, next);
-    assert_eq!(client.select(client.due.unwrap()), Some(Source::Google));
+    assert_eq!(client.select(client.due.unwrap()), Some(Source::Public));
 }
 
 #[test]
@@ -463,7 +463,7 @@ fn stalled_public_lookup_stops_checking_without_spawning_a_second_resolver() {
         network(),
         || start,
         |source| {
-            assert_eq!(source, Source::Google);
+            assert_eq!(source, Source::Public);
             Ok(Worker {
                 active: Some(token),
                 result,
@@ -489,7 +489,7 @@ fn stalled_public_lookup_stops_checking_without_spawning_a_second_resolver() {
         network(),
         || retry,
         |source| {
-            assert_eq!(source, Source::Google);
+            assert_eq!(source, Source::Public);
             Ok(Worker {
                 active: Some(Arc::new(())),
                 result,
@@ -526,14 +526,14 @@ fn late_dns_timeout_does_not_penalize_but_refusal_still_blocks() {
         assert!(client.cancelled_public.is_none());
         assert!(client.worker.is_none());
         let next = client.due.unwrap();
-        assert_eq!(client.select(next), (!refusal).then_some(Source::Google));
+        assert_eq!(client.select(next), (!refusal).then_some(Source::Public));
         // Neither the return to A nor temporarily disabling the setting
         // should let the client bypass a refusal.
         client.poll(start, None);
         client.poll(start, Some(network(ROUTER, None)));
         assert_eq!(
             client.select(client.due.unwrap()),
-            (!refusal).then_some(Source::Google)
+            (!refusal).then_some(Source::Public)
         );
     }
 }
@@ -589,7 +589,7 @@ fn resolver_rewrite_cannot_mix_networks_or_require_dns_for_a_lan_server() {
         );
         client.poll(now, Some(b));
         assert_eq!(client.select(now), None);
-        assert_eq!(client.select(client.due.unwrap()), Some(Source::Google));
+        assert_eq!(client.select(client.due.unwrap()), Some(Source::Public));
         fs::write(&path, "nameserver 192.168.1.1\n").unwrap();
         client.poll(now, read(None));
         assert!(client.network == Some(network(ROUTER, None)));
@@ -625,7 +625,7 @@ fn refusal_from_a_private_server_applies_to_that_server_even_after_return() {
         let due = client.due.unwrap();
         assert_eq!(client.select(due), Some(Source::Dhcp(ROUTER_B)));
         client.poll(start, Some(network(ROUTER, Some(ROUTER))));
-        assert_eq!(client.select(client.due.unwrap()), Some(Source::Google));
+        assert_eq!(client.select(client.due.unwrap()), Some(Source::Public));
         assert_eq!(
             client.select(client.dhcp[&ROUTER].until.unwrap()),
             Some(Source::Dhcp(ROUTER))
@@ -640,12 +640,12 @@ fn returning_to_a_broken_resolver_keeps_its_own_backoff() {
     client.receive(now, now, Err(ErrorKind::TimedOut.into()));
     client.receive(now, now, Err(ErrorKind::TimedOut.into()));
     client.poll(now, Some(network(ROUTER_B, None)));
-    assert_eq!(client.select(client.due.unwrap()), Some(Source::Google));
+    assert_eq!(client.select(client.due.unwrap()), Some(Source::Public));
     client.poll(now, Some(network(ROUTER, None)));
     assert_eq!(client.select(client.due.unwrap()), None);
     assert_eq!(
         client.select(now + Duration::from_secs(60)),
-        Some(Source::Google)
+        Some(Source::Public)
     );
 }
 
@@ -667,8 +667,8 @@ fn dhcp_failover_visits_the_whole_lease_before_retrying_early_servers() {
         at = client.due.unwrap();
     }
     assert!(client.dhcp[&ROUTER].ready(at));
-    assert_eq!(client.select(at), Some(Source::Google));
-    client.source = Source::Google;
+    assert_eq!(client.select(at), Some(Source::Public));
+    client.source = Source::Public;
     client.schedule(Status::Synced, at);
     assert_eq!(
         client.select(client.due.unwrap()),
@@ -781,11 +781,90 @@ fn failed_public_endpoint_is_skipped_only_after_backoff_and_for_this_network() {
         assert_eq!(client.select(start + Duration::from_secs(29)), None);
         assert_eq!(
             client.select(start + Duration::from_secs(30)),
-            Some(Source::Google)
+            Some(Source::Public)
         );
         client.poll(start, Some(network(ROUTER_B, None)));
         assert_eq!(client.last_public, None);
         assert_eq!(client.source_name(), None);
         assert_eq!(client.error(), None);
     }
+}
+
+#[test]
+fn public_hosts_fall_through_to_the_next_operator() {
+    use std::cell::RefCell;
+    let google = Ipv4Addr::new(216, 239, 35, 0);
+    let cloudflare = Ipv4Addr::new(162, 159, 200, 1);
+    let token = Arc::new(());
+    let active = Arc::downgrade(&token);
+    let answers = |ip: Ipv4Addr| Ok(vec![SocketAddr::from((ip, 123))]);
+    let asked = RefCell::new(Vec::new());
+
+    // Google drops UDP, Cloudflare answers: the sample comes from Cloudflare.
+    let attempt = query_public(
+        &super::PUBLIC,
+        None,
+        &active,
+        |name| match name {
+            "time.google.com" => answers(google),
+            "time.cloudflare.com" => answers(cloudflare),
+            _ => panic!("asked {name} after an answer"),
+        },
+        |addr| {
+            asked.borrow_mut().push(*addr.ip());
+            if *addr.ip() == google {
+                Err(ErrorKind::TimedOut.into())
+            } else {
+                Ok((Instant::now(), 1))
+            }
+        },
+    );
+    assert_eq!(attempt.server, Some(cloudflare));
+    assert!(attempt.reply.is_ok());
+    assert_eq!(*asked.borrow(), [google, cloudflare]);
+
+    // Without DNS the fixed anycast address is still tried.
+    asked.borrow_mut().clear();
+    let attempt = query_public(
+        &super::PUBLIC,
+        None,
+        &active,
+        |_| Err(ErrorKind::TimedOut.into()),
+        |addr| {
+            asked.borrow_mut().push(*addr.ip());
+            Ok((Instant::now(), 1))
+        },
+    );
+    assert_eq!(attempt.server, Some(Ipv4Addr::new(162, 159, 200, 123)));
+    assert!(attempt.reply.is_ok());
+    assert_eq!(asked.borrow().len(), 1);
+
+    // A server's refusal stops the walk so its rate limit applies.
+    asked.borrow_mut().clear();
+    let attempt = query_public(
+        &super::PUBLIC,
+        None,
+        &active,
+        |_| answers(google),
+        |addr| {
+            asked.borrow_mut().push(*addr.ip());
+            Err(io::Error::other(sntp::KissOfDeath))
+        },
+    );
+    assert!(attempt.reply.is_err_and(|e| sntp::refused(&e)));
+    assert_eq!(*asked.borrow(), [google]);
+
+    // A cancelled worker sends nothing.
+    drop(token);
+    let attempt = query_public(
+        &super::PUBLIC,
+        None,
+        &active,
+        |_| answers(google),
+        |_| panic!("sent after cancellation"),
+    );
+    assert_eq!(attempt.server, None);
+    assert!(attempt
+        .reply
+        .is_err_and(|e| e.kind() == ErrorKind::Interrupted));
 }
