@@ -293,6 +293,8 @@ mod tests {
         let mut frame = vec![[0; 4]; SIDE * SIDE];
         ui.nav.page = Page::Pm25;
         ui.nav.can_pm25 = true;
+        // Start from a sensor the owner switched off.
+        ui.nav.screen.prefs.pm25_enabled = false;
         let tap = |ui: &mut Egui| {
             for down in [true, false] {
                 ui.nav.input(Pointer::button(600., 160., down));
@@ -334,6 +336,7 @@ mod tests {
         use std::time::Duration;
         let mut ui = Egui::new().unwrap();
         ui.nav.page = Page::Pm25;
+        ui.nav.screen.prefs.pm25_enabled = false;
         let sample = |status| {
             serde_json::json!({
                 "version":1,"now_ms":1500000000,

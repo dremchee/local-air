@@ -162,6 +162,8 @@ fn a_failed_explicit_reset_or_invalid_profile_is_never_replayed() {
     let dir = root.0.join("settings");
     let mut nav = Navigation::co2();
     nav.screen.prefs.locale = Locale::Fr;
+    // The owner had switched PM2.5 off: the reset turns it back on.
+    nav.screen.prefs.pm25_enabled = false;
     let mut writer = Writer::new(nav.screen.prefs, true, true);
     nav.page = Page::Reset(View::Confirm);
     nav.reset_pending = true;
@@ -184,6 +186,7 @@ fn a_failed_explicit_reset_or_invalid_profile_is_never_replayed() {
     let stored = Preferences::load_station(&dir, "").unwrap();
     assert_eq!((stored.pm25_enabled, stored.pm25_run), (true, 1));
     let mut grey = Preferences::default();
+    grey.pm25_enabled = false;
     grey.pm25_run = 1;
     assert_eq!(nav.screen.prefs, grey);
     assert!(writer.is_saved(&nav));
@@ -220,6 +223,7 @@ fn only_a_new_start_changes_the_persisted_pm25_run() {
     let mut nav = Navigation::co2();
     nav.page = Page::Pm25;
     nav.can_pm25 = true;
+    nav.screen.prefs.pm25_enabled = false;
     let mut writer = Writer::new(nav.screen.prefs, true, true);
     for (tick, enabled, run) in [(0, true, 1), (1, false, 1), (2, true, 2)] {
         tap(&mut nav, 600., 160.);

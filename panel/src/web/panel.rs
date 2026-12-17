@@ -340,7 +340,9 @@ pub(super) fn handle(
                 return Err(409);
             }
             let mut defaults = Preferences::default();
-            defaults.pm25_run = p.pm25_run;
+            // As on the LCD: PM2.5 comes back on, and a sensor that was off
+            // starts a new run so no value from before the reset shows.
+            defaults.pm25_run = p.pm25_run + u64::from(!p.pm25_enabled);
             defaults.web_enabled = p.web_enabled;
             let raw = nav.screen.source_utc();
             commit(nav, defaults, save)?;

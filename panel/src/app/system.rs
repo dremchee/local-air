@@ -55,7 +55,6 @@ impl Navigation {
         let mut prefs = crate::screen::Preferences::default();
         // Factory state measures PM2.5. A sensor that was off starts a new run,
         // so a value from the run before the reset is never shown again.
-        prefs.pm25_enabled = true;
         prefs.pm25_run = self.screen.prefs.pm25_run + u64::from(!self.screen.prefs.pm25_enabled);
         prefs.web_enabled = self.screen.prefs.web_enabled;
         if let Err(e) = prefs.save(dir) {

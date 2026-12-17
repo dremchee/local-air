@@ -91,7 +91,8 @@ impl Default for Preferences {
             web_enabled: false,
             tvoc_warning_dismissed: false,
             offsets: Default::default(),
-            pm25_enabled: false,
+            // The factory firmware measures PM2.5 from the first start.
+            pm25_enabled: true,
             pm25_run: 0,
             units: Default::default(),
             clock: Default::default(),

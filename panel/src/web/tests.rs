@@ -496,6 +496,7 @@ fn edit(data: &Value, key: &str) -> Value {
 fn web_display_and_sensors_preserve_other_settings_and_validate_ranges() {
     let dir = Temp::new();
     let mut nav = Navigation::co2();
+    nav.screen.prefs.pm25_enabled = false;
     let load = |nav: &mut Navigation| apply(nav, &dir.0, "/api/settings", Value::Null).unwrap();
     let data = load(&mut nav);
     let mut screen = edit(&data, "display");
@@ -544,7 +545,7 @@ fn web_display_and_sensors_preserve_other_settings_and_validate_ranges() {
     nav.screen.prefs = p;
     apply(&mut nav, &dir.0, "/api/reset", reset).unwrap();
     assert_eq!(nav.screen.prefs.pm25_run, 1);
-    assert!(!nav.screen.prefs.pm25_enabled);
+    assert!(nav.screen.prefs.pm25_enabled);
     assert_eq!(nav.screen.prefs.offsets, Default::default());
 }
 
