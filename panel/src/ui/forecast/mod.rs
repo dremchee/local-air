@@ -338,6 +338,14 @@ impl Navigation {
         }
     }
 
+    /// Open the hourly or daily chart directly. Used by the ARM scroll benchmark.
+    #[doc(hidden)]
+    pub fn open_forecast_chart(&mut self, aqi: bool, daily: bool) {
+        self.open_forecast();
+        self.forecast.view = if aqi { View::Aqi } else { View::Weather };
+        self.forecast.daily = daily;
+    }
+
     pub(crate) fn open_forecast(&mut self) {
         self.page = Page::Forecast;
         self.forecast.view = View::Summary;
