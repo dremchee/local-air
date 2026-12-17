@@ -473,3 +473,43 @@ fn cancellation_and_gaps_do_not_switch_cards() {
     drag(&mut n, (122., 445.), (122., 525.));
     assert_eq!(n.selected, 0);
 }
+
+#[test]
+fn back_returns_to_the_screen_that_opened_a_section() {
+    use crate::location::View as Place;
+    let mut n = Navigation::co2();
+    n.page = Page::Plus;
+    n.scroll = 40.;
+    n.remember(Page::Plus, 40., Page::Forecast);
+    n.open_forecast();
+    n.go_to(Page::Location(Place::Main));
+    // Moving inside the section never uses the return.
+    n.page = Page::Location(Place::List);
+    n.go_back(Page::Location(Place::Main));
+    assert_eq!(n.page, Page::Location(Place::Main));
+    n.go_back(Page::Menu);
+    assert_eq!(n.page, Page::Forecast);
+    n.forecast_back();
+    assert_eq!((n.page, n.scroll), (Page::Plus, 40.));
+    // Without a return the usual parent is used.
+    n.page = Page::Screen;
+    n.go_back(Page::Menu);
+    assert_eq!(n.page, Page::Menu);
+    // A return for another section is kept for it.
+    n.page = Page::Plus;
+    n.go_to(Page::Web);
+    n.page = Page::Screen;
+    n.go_back(Page::Menu);
+    assert_eq!(n.page, Page::Menu);
+    n.page = Page::Web;
+    n.go_back(Page::Menu);
+    assert_eq!(n.page, Page::Plus);
+    // The stack is bounded and empties at home.
+    for _ in 0..20 {
+        n.go_to(Page::Web);
+    }
+    assert_eq!(n.returns.len(), MAX_RETURNS);
+    n.page = Page::Sensors;
+    at(&mut n, 0, Pointer::Cancel);
+    assert!(n.returns.is_empty());
+}

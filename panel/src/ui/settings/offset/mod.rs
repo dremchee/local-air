@@ -357,12 +357,12 @@ impl Navigation {
         let now = self.motion.now;
         let units = prefs.units;
         if back && view != View::Keyboard {
-            self.page = match view {
+            *e = Editor::default();
+            self.go_back(match view {
                 View::Main | View::Reset => Page::Menu,
                 View::ResetCo2 | View::ResetTvoc => Page::Offset(View::Reset),
                 _ => Page::Offset(View::Main),
-            };
-            *e = Editor::default();
+            });
             return true;
         }
         match view {

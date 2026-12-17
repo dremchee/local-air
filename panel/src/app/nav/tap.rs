@@ -98,21 +98,21 @@ impl Navigation {
                 };
             }
             Page::Plus | Page::Iot | Page::Automation | Page::Update if hit(0., 0., 120., 120.) => {
-                self.page = Page::Menu
+                self.go_back(Page::Menu)
             }
             Page::Plus if row(5) && self.forecast.available() => {
-                self.shortcut = Some((self.page, self.scroll));
+                self.remember(self.page, self.scroll, Page::Forecast);
                 self.open_forecast();
             }
             Page::Summary => {
                 if !self.open_summary_chart(start, pos) {
                     return false;
                 }
-                self.shortcut = Some((Page::Summary, scroll));
+                self.remember(Page::Summary, scroll, Page::Forecast);
             }
             Page::Forecast => return self.forecast_input(start, pos),
             Page::Plus if row(3) || row(4) => {
-                self.shortcut = Some((self.page, self.scroll));
+                self.remember(self.page, self.scroll, Page::History);
                 self.open_history(if pos.y < 510. {
                     Window::Day
                 } else {
@@ -120,7 +120,7 @@ impl Navigation {
                 });
             }
             Page::Iot | Page::Automation if row(5) => {
-                self.shortcut = Some((self.page, self.scroll));
+                self.remember(self.page, self.scroll, Page::PrivateCloud);
                 self.mqtt_refresh = true;
                 self.page = Page::PrivateCloud;
             }
@@ -136,7 +136,7 @@ impl Navigation {
             Page::Broker(view) => return self.broker_input(view, start, pos),
             Page::Web if hit(0., 0., 120., 120.) => {
                 self.web.approve(false);
-                self.end_detour(Page::Menu);
+                self.go_back(Page::Menu);
             }
             Page::Web if crate::settings::switch_hit(0, start, pos) => {
                 self.screen.prefs.web_enabled = !self.screen.prefs.web_enabled;
@@ -155,7 +155,7 @@ impl Navigation {
             Page::Web if self.web.pending.is_some() && hit(390., 530., 270., 80.) => {
                 self.web.approve(true)
             }
-            Page::PrivateCloud if hit(0., 0., 120., 120.) => self.close_shortcut(Page::Menu),
+            Page::PrivateCloud if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
             Page::MqttInfo if hit(0., 0., 120., 120.) => self.page = Page::PrivateCloud,
             Page::PrivateCloud if row(3) => {
                 self.open_mqtt_settings();
@@ -186,7 +186,7 @@ impl Navigation {
             }
             Page::Diagnostics(view) => return self.diagnostic_input(view, start, pos),
             Page::Language | Page::About if !p.setup_pending && hit(0., 0., 120., 120.) => {
-                self.page = Page::Menu
+                self.go_back(Page::Menu)
             }
             Page::Language => {
                 let Some(locale) = crate::locale::Locale::ALL.into_iter().find(|locale| {
@@ -209,10 +209,10 @@ impl Navigation {
                     p.pm25_run = p.pm25_run.wrapping_add(1);
                 }
             }
-            Page::Pm25 if hit(0., 0., 120., 120.) => self.page = Page::Menu,
+            Page::Pm25 if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
             Page::Units(view) => return self.units_input(view, start, pos),
             Page::Battery if settings::switch_hit(0, start, pos) => p.percent = !p.percent,
-            Page::Battery if hit(0., 0., 120., 120.) => self.page = Page::Menu,
+            Page::Battery if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
             Page::Screen if settings::switch_hit(0, start, pos) => p.automatic = !p.automatic,
             Page::Screen if row(2) => self.page = Page::Saver,
             Page::Screen if row(3) => self.page = Page::AutoOff,
@@ -261,12 +261,12 @@ impl Navigation {
                 }
                 p.saver_min = SAVER_DELAYS[i];
             }
-            Page::Screen if hit(0., 0., 120., 120.) => self.page = Page::Menu,
+            Page::Screen if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
             Page::Saver | Page::AutoOff if hit(0., 0., 120., 120.) => self.page = Page::Screen,
             Page::SaverTimer if hit(0., 0., 120., 120.) => self.page = Page::Saver,
             Page::OffTimer(_) | Page::Night if hit(0., 0., 120., 120.) => self.page = Page::AutoOff,
             Page::Menu if hit(0., 0., 120., 120.) => self.page = Page::Quick,
-            Page::History if hit(0., 0., 120., 120.) => self.close_shortcut(Page::Sensors),
+            Page::History if hit(0., 0., 120., 120.) => self.go_back(Page::Sensors),
             Page::History if hit(600., 0., 120., 120.) => self.page = Page::Legend,
             Page::Legend if hit(0., 0., 120., 120.) => self.close_legend(),
             Page::Legend

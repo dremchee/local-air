@@ -31,10 +31,10 @@ impl Navigation {
         let hit = |rect: Rect| rect.contains(start) && rect.contains(end);
         let (cancel, action) = view.buttons();
         if hit(cancel) || hit(Rect::from_min_size(Pos2::ZERO, vec2(120., 120.))) {
-            self.page = match view {
+            self.go_back(match view {
                 View::Main => Page::Menu,
                 View::Confirm => Page::Reset(View::Main),
-            };
+            });
         } else if hit(action) && !self.screen.save_error {
             match view {
                 View::Main => self.page = Page::Reset(View::Confirm),

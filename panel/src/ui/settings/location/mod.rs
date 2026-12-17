@@ -259,7 +259,7 @@ impl Navigation {
             e.cancel();
             self.page = match view {
                 View::Main => {
-                    self.end_detour(Page::Menu);
+                    self.go_back(Page::Menu);
                     return true;
                 }
                 View::List if std::mem::take(&mut e.from_weather) => {

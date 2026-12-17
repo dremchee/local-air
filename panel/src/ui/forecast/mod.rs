@@ -336,7 +336,7 @@ impl Navigation {
             self.motion.cancel();
             self.scroll = 0.;
             if !self.forecast.available() && !self.is_summary_chart() {
-                self.close_shortcut(Page::Plus);
+                self.go_back(Page::Plus);
             }
         }
     }
@@ -358,9 +358,9 @@ impl Navigation {
 
     pub(crate) fn forecast_back(&mut self) {
         match self.forecast.view {
-            View::Summary => self.close_shortcut(Page::Plus),
+            View::Summary => self.go_back(Page::Plus),
             View::Weather | View::Aqi if self.is_summary_chart() => {
-                self.close_shortcut(Page::Sensors);
+                self.go_back(Page::Sensors);
             }
             View::Weather | View::Aqi => self.open_forecast(),
             View::About => self.forecast.view = View::Aqi,
@@ -410,7 +410,7 @@ impl Navigation {
         }
         if let Some((_, page)) = self.forecast_fix() {
             if FIX.contains(start) && FIX.contains(end) {
-                self.detour_to(page);
+                self.go_to(page);
                 return true;
             }
         }

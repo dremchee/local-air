@@ -28,7 +28,7 @@ impl Navigation {
             if self.screen.prefs.setup_pending {
                 self.page = Page::Language;
             } else {
-                self.end_detour(Page::Quick);
+                self.go_back(Page::Quick);
             }
         }
     }

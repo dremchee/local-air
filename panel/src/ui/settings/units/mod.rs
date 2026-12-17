@@ -142,11 +142,11 @@ impl Navigation {
     pub(crate) fn units_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
         let hit = |rect: Rect| rect.contains(start) && rect.contains(end);
         if hit(Rect::from_min_max(pos2(0., 0.), pos2(120., 120.))) {
-            self.page = match view {
+            self.go_back(match view {
                 View::Main | View::Standard => Page::Menu,
                 View::HistoryStandard => Page::Legend,
                 View::Temperature | View::Tvoc => Page::Units(View::Main),
-            };
+            });
             return true;
         }
         let rows = if view == View::Tvoc {

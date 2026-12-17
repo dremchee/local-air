@@ -83,6 +83,17 @@ impl Page {
     }
 }
 
+// Nested returns beyond this are dropped from the bottom.
+const MAX_RETURNS: usize = 8;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Return {
+    page: Page,
+    scroll: f32,
+    // The section that was opened. Only Back from that section returns.
+    to: Page,
+}
+
 #[derive(Default)]
 pub struct Navigation {
     pub screen: Screen,
@@ -98,10 +109,9 @@ pub struct Navigation {
     pub location: crate::location::Editor,
     pub weather: crate::settings::weather::Editor,
     pub(crate) forecast: crate::ui::forecast::Panel,
-    // Preserve the menu offset while a shortcut uses the history scroller.
-    shortcut: Option<(Page, f32)>,
-    // Screens that sent the user to fix a setting elsewhere. Back returns there.
-    detour: Vec<(Page, f32)>,
+    // Screens that opened another section directly, with their scroll offset.
+    // Back from the top of that section returns there.
+    returns: Vec<Return>,
     pub web: crate::web::Access,
     pub mqtt: crate::mqtt_panel::Status,
     pub mqtt_refresh: bool,
@@ -167,7 +177,7 @@ impl Navigation {
             return;
         }
         if self.is_summary_chart() {
-            self.close_shortcut(Page::Sensors);
+            self.go_back(Page::Sensors);
         }
         if self.page == Page::Summary
             || (self.page.is_home() && self.motion.position(self.page.home_index()) < 0.)
@@ -179,15 +189,25 @@ impl Navigation {
     }
 
     pub(crate) fn is_summary_chart(&self) -> bool {
-        self.page == Page::Forecast && self.shortcut.is_some_and(|(page, _)| page == Page::Summary)
+        self.page == Page::Forecast
+            && self
+                .returns
+                .last()
+                .is_some_and(|r| r.page == Page::Summary && r.to == Page::Forecast)
     }
 
-    /// Opens the settings a screen asks for (a city, Wi-Fi, the web interface).
-    /// Back from the top of that section returns to the screen.
-    pub(crate) fn detour_to(&mut self, page: Page) {
-        if self.detour.len() < 4 {
-            self.detour.push((self.page, self.scroll));
+    /// Remembers where to return when `to` is opened from `page`.
+    pub(crate) fn remember(&mut self, page: Page, scroll: f32, to: Page) {
+        if self.returns.len() == MAX_RETURNS {
+            self.returns.remove(0);
         }
+        self.returns.push(Return { page, scroll, to });
+    }
+
+    /// Opens another section from the current screen, for example the
+    /// setting a message asks for. Back from its top returns here.
+    pub(crate) fn go_to(&mut self, page: Page) {
+        self.remember(self.page, self.scroll, page);
         match page {
             Page::Wifi(_) => self.open_wifi(),
             Page::Weather(_) => self.open_weather(),
@@ -195,22 +215,21 @@ impl Navigation {
         }
     }
 
-    /// Back from the top of a section: to the screen that opened it, if any.
-    pub(crate) fn end_detour(&mut self, fallback: Page) {
-        if let Some((page, scroll)) = self.detour.pop() {
-            self.page = page;
-            self.scroll = scroll;
-        } else {
-            self.page = fallback;
+    /// Back from the top of a section: to the screen that opened it, or to
+    /// its parent when it was entered the usual way.
+    pub(crate) fn go_back(&mut self, parent: Page) {
+        let section = std::mem::discriminant(&self.page);
+        if std::mem::discriminant(&parent) == section {
+            self.page = parent;
+            return;
         }
-    }
-
-    pub(crate) fn close_shortcut(&mut self, fallback: Page) {
-        if let Some((page, scroll)) = self.shortcut.take() {
-            self.page = page;
-            self.scroll = scroll;
-        } else {
-            self.page = fallback;
+        match self.returns.last() {
+            Some(r) if std::mem::discriminant(&r.to) == section => {
+                let r = self.returns.pop().unwrap();
+                self.page = r.page;
+                self.scroll = r.scroll;
+            }
+            _ => self.page = parent,
         }
     }
     pub fn history_button_y(&self) -> f32 {
@@ -282,7 +301,7 @@ impl Navigation {
         self.motion.cancel();
         self.screen.wake(now);
         if self.page != Page::Web {
-            self.shortcut = None;
+            self.returns.clear();
             self.scroll = MAX_SCROLL;
             self.page = Page::Web;
         }
@@ -325,9 +344,9 @@ impl Navigation {
     }
     pub fn input_at(&mut self, event: Pointer, now: Duration) -> bool {
         self.motion.now = now;
-        // A detour ends once the user is back home by any route.
+        // Nothing is left to return to once the user is home by any route.
         if self.page.is_home() {
-            self.detour.clear();
+            self.returns.clear();
         }
         let page = self.page;
         let before = self.screen.prefs;
@@ -585,7 +604,7 @@ impl Navigation {
         if self.dragged {
             if delta.x.abs() > 100. && delta.x.abs() > delta.y.abs() {
                 match self.page {
-                    Page::History if delta.x > 0. => self.close_shortcut(Page::Sensors),
+                    Page::History if delta.x > 0. => self.go_back(Page::Sensors),
                     Page::Forecast if delta.x > 0. => self.forecast_back(),
                     Page::Legend if delta.x > 0. => self.close_legend(),
                     Page::TvocHelp if delta.x > 0. => self.page = Page::Sensors,

@@ -553,7 +553,8 @@ impl Navigation {
         if contact.dragged {
             if delta.x > 100. && !vertical {
                 e.cancel();
-                self.page = if night { Page::Night } else { e.back(view) };
+                let back = e.back(view);
+                self.go_back(if night { Page::Night } else { back });
                 return true;
             }
             return false;
@@ -564,7 +565,8 @@ impl Navigation {
                 .all(|p| (x..x + w).contains(&p.x) && (y..y + h).contains(&p.y))
         };
         if hit(0., 0., 120., 120.) {
-            self.page = if night { Page::Night } else { e.back(view) };
+            let back = e.back(view);
+            self.go_back(if night { Page::Night } else { back });
             return true;
         }
         // A schedule stores wall-clock minutes, independent of the current
