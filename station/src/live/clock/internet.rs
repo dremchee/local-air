@@ -1,6 +1,7 @@
 //! Automatic UTC. DNS and the single UDP exchange run off the sensor thread.
 use super::{policy::Network, sntp, Anchor};
 use std::{
+    borrow::Cow,
     collections::BTreeMap,
     io,
     net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, ToSocketAddrs},
@@ -17,16 +18,32 @@ const HOUR: u64 = 3600;
 // refusal. The last entry is Cloudflare's anycast NTP address, reachable
 // when every name fails to resolve.
 const PUBLIC: [Host; 4] = [
-    Host::Name("time.google.com"),
-    Host::Name("time.cloudflare.com"),
-    Host::Name("pool.ntp.org"),
+    Host::Name(Cow::Borrowed("time.google.com")),
+    Host::Name(Cow::Borrowed("time.cloudflare.com")),
+    Host::Name(Cow::Borrowed("pool.ntp.org")),
     Host::Fixed(Ipv4Addr::new(162, 159, 200, 123)),
 ];
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Host {
-    Name(&'static str),
+    Name(Cow<'static, str>),
     Fixed(Ipv4Addr),
+}
+
+// Servers from time.json replace both DHCP and the public list. They may be
+// on the local network.
+fn custom_hosts(servers: &[String]) -> Vec<Host> {
+    servers
+        .iter()
+        .map(|s| match s.parse() {
+            Ok(ip) => Host::Fixed(ip),
+            Err(_) => Host::Name(Cow::Owned(s.clone())),
+        })
+        .collect()
+}
+
+fn usable(ip: Ipv4Addr) -> bool {
+    !(ip.is_unspecified() || ip.is_loopback() || ip.is_multicast() || ip.is_broadcast())
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -85,9 +102,11 @@ enum Source {
 fn public_server(
     answers: impl Iterator<Item = SocketAddr>,
     previous: Option<Ipv4Addr>,
+    custom: bool,
 ) -> Option<Ipv4Addr> {
+    let allowed = |ip: Ipv4Addr| if custom { usable(ip) } else { public(ip) };
     let mut ips = answers.filter_map(|addr| match addr {
-        SocketAddr::V4(v4) if public(*v4.ip()) => Some(*v4.ip()),
+        SocketAddr::V4(v4) if allowed(*v4.ip()) => Some(*v4.ip()),
         _ => None,
     });
     let Some(last) = previous else {
@@ -100,6 +119,7 @@ fn public_server(
 /// tried, so a failure is still attributed to an endpoint.
 fn query_public(
     hosts: &[Host],
+    custom: bool,
     previous: Option<Ipv4Addr>,
     active: &Weak<()>,
     resolve: impl Fn(&str) -> io::Result<Vec<SocketAddr>>,
@@ -114,10 +134,10 @@ fn query_public(
                 reply: Err(io::ErrorKind::Interrupted.into()),
             };
         }
-        let ip = match *host {
-            Host::Fixed(ip) => ip,
+        let ip = match host {
+            Host::Fixed(ip) => *ip,
             Host::Name(name) => match resolve(name) {
-                Ok(answers) => match public_server(answers.into_iter(), previous) {
+                Ok(answers) => match public_server(answers.into_iter(), previous, custom) {
                     Some(ip) => ip,
                     None => {
                         last = Err(io::ErrorKind::AddrNotAvailable.into());
@@ -156,12 +176,14 @@ struct Attempt {
 }
 
 impl Source {
-    fn query(self, active: Weak<()>, previous: Option<Ipv4Addr>) -> Attempt {
+    fn query(self, active: Weak<()>, previous: Option<Ipv4Addr>, servers: &[String]) -> Attempt {
         let ip = match self {
             Self::Dhcp(ip) | Self::Resolved(ip) => ip,
             Self::Public => {
+                let custom = custom_hosts(servers);
                 return query_public(
-                    &PUBLIC,
+                    if custom.is_empty() { &PUBLIC } else { &custom },
+                    !custom.is_empty(),
                     previous,
                     &active,
                     |name| Ok((name, 123).to_socket_addrs()?.collect()),
@@ -188,12 +210,12 @@ struct Worker {
 }
 
 impl Worker {
-    fn start(source: Source, previous: Option<Ipv4Addr>) -> io::Result<Self> {
+    fn start(source: Source, previous: Option<Ipv4Addr>, servers: Vec<String>) -> io::Result<Self> {
         let active = Arc::new(());
         let token = Arc::downgrade(&active);
         let (tx, result) = mpsc::channel();
         thread::Builder::new().name("utc".into()).spawn(move || {
-            let _ = tx.send(source.query(token, previous));
+            let _ = tx.send(source.query(token, previous, &servers));
         })?;
         Ok(Self {
             active: Some(active),
@@ -262,6 +284,7 @@ impl Client {
     pub fn source_name(&self) -> Option<&'static str> {
         match self.status {
             Status::Off | Status::Checking | Status::RetryWait => None,
+            _ if self.network.as_ref().is_some_and(|n| !n.servers.is_empty()) => Some("custom"),
             _ => Some(match self.source {
                 Source::Dhcp(_) => "dhcp",
                 Source::Public | Source::Resolved(_) => "public",
@@ -361,11 +384,16 @@ impl Client {
                 .find(|ip| self.dhcp.get(ip).is_none_or(|r| r.ready(now)))
                 .map(Source::Dhcp)
         };
-        let public = (!network.dns.is_empty()
+        let custom = !network.servers.is_empty();
+        let fixed = network.servers.iter().any(|s| s.parse::<Ipv4Addr>().is_ok());
+        let public = ((!network.dns.is_empty() || fixed)
             && self.cancelled_public.is_none()
             && self.public_limit.is_none_or(|t| now >= t)
             && self.google.get(&network.dns).is_none_or(|r| r.ready(now)))
         .then_some(Source::Public);
+        if custom {
+            return public;
+        }
         eligible(&network.local[next..])
             .or(public)
             .or_else(|| eligible(&network.local[..next]))
@@ -373,8 +401,12 @@ impl Client {
 
     pub fn poll(&mut self, origin: Instant, network: Option<Network>) -> Option<Anchor> {
         let previous = self.last_public;
+        let servers = network
+            .as_ref()
+            .map(|n| n.servers.clone())
+            .unwrap_or_default();
         self.poll_with(origin, network, Instant::now, |source| {
-            Worker::start(source, previous)
+            Worker::start(source, previous, servers)
         })
     }
 

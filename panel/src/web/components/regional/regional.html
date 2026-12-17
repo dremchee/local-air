@@ -37,6 +37,39 @@
     </fieldset>
     <cgs-actions></cgs-actions>
   </form>
+  <form id="time" x-show="tab === 'regional' && saved.time" @submit.prevent="submitTime">
+    <h3 x-text="words.WebTimeServers"></h3>
+    <fieldset :disabled="busy">
+      <label>
+        <span x-text="words.WebTimeServers"></span>
+        <input
+          type="text"
+          x-model="timeServers"
+          placeholder="pool.ntp.org"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+      </label>
+      <p class="hint" x-text="words.WebTimeServersHint"></p>
+    </fieldset>
+    <div class="actions">
+      <button
+        type="button"
+        class="undo"
+        @click="resetTime"
+        :disabled="!timeDirty || busy"
+        x-text="words.Cancel"
+      ></button>
+      <button
+        type="submit"
+        class="primary"
+        :disabled="!timeDirty || busy"
+        :aria-busy="operation === 'time'"
+        x-text="words.MqttApply"
+      ></button>
+    </div>
+  </form>
 </template>
 
 <style>

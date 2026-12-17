@@ -2,6 +2,7 @@
 //! Raw acquisition, gas compensation, POA, PMV and MQTT never use these corrections.
 #![forbid(unsafe_code)]
 pub mod profile;
+pub mod time;
 use serde::{Deserialize, Serialize};
 
 pub const PM25: usize = 0;

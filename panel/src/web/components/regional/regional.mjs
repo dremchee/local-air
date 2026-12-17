@@ -1,4 +1,7 @@
-import { changed } from '../../api.mjs';
+import { changed, request } from '../../api.mjs';
+
+// Servers are typed in one field, separated by commas or spaces.
+const timeList = (text) => text.split(/[\s,]+/).filter(Boolean);
 
 export const regionalDraft = (r) => ({ ...r, location: r.place ? 'selected-place' : r.location || '' });
 
@@ -22,6 +25,29 @@ export const regional = {
       (changed({ ...this.regional, location: '' }, { ...regionalDraft(this.saved.regional), location: '' }) ||
         !!(this.canSetTime && this.manualTime))
     );
+  },
+  get timeDirty() {
+    return !!this.saved.time && changed(timeList(this.timeServers), this.saved.time.servers);
+  },
+  resetTime() {
+    this.timeServers = (this.saved.time?.servers || []).join(', ');
+  },
+  async submitTime() {
+    if (this.busy) return;
+    this.operation = 'time';
+    try {
+      const result = await request('time', {
+        before: this.saved.time.servers,
+        servers: timeList(this.timeServers),
+      });
+      this.saved.time = result.time;
+      this.resetTime();
+      this.toast.success('SettingsSaved');
+    } catch (e) {
+      this.failure(e);
+    } finally {
+      this.operation = '';
+    }
   },
   submitRegional() {
     // The city is saved from the Location tab.

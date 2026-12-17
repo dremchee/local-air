@@ -7,6 +7,7 @@ mod panel;
 mod service;
 pub use service::Service;
 mod settings;
+mod time;
 mod tls;
 mod weather;
 use crate::{input::idle::Wake, nav::Navigation, Result};

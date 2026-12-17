@@ -18,6 +18,7 @@ fn network(dns: Ipv4Addr, local: Option<Ipv4Addr>) -> Network {
         lease: None,
         local: local.into_iter().collect(),
         dns: vec![dns.into()],
+        servers: Vec::new(),
     }
 }
 
@@ -544,7 +545,7 @@ fn resolver_rewrite_cannot_mix_networks_or_require_dns_for_a_lan_server() {
     use std::fs;
     fixture("resolver-roam", |_, dir| {
         let path = dir.join("resolv.conf");
-        let read = |local: Option<Ipv4Addr>| Network::read(local.into_iter().collect(), &path);
+        let read = |local: Option<Ipv4Addr>| Network::read(local.into_iter().collect(), &path, Vec::new());
         let mut client = client_on(ROUTER, None);
         let now = Instant::now();
         client.receive(now, now, Ok((now, 1000)));
@@ -737,7 +738,7 @@ fn public_retry_walks_only_current_public_answers_even_if_dns_reorders_them() {
     let b = PUBLIC;
     let c = Ipv4Addr::new(9, 9, 9, 9);
     let pick = |ips: &[Ipv4Addr], previous| {
-        public_server(ips.iter().map(|&ip| SocketAddr::from((ip, 123))), previous)
+        public_server(ips.iter().map(|&ip| SocketAddr::from((ip, 123))), previous, false)
     };
     assert_eq!(pick(&[ROUTER, b, a, c], None), Some(b));
     assert_eq!(pick(&[ROUTER, b, a, b, c], Some(b)), Some(c));
@@ -803,6 +804,7 @@ fn public_hosts_fall_through_to_the_next_operator() {
     // Google drops UDP, Cloudflare answers: the sample comes from Cloudflare.
     let attempt = query_public(
         &super::PUBLIC,
+        false,
         None,
         &active,
         |name| match name {
@@ -827,6 +829,7 @@ fn public_hosts_fall_through_to_the_next_operator() {
     asked.borrow_mut().clear();
     let attempt = query_public(
         &super::PUBLIC,
+        false,
         None,
         &active,
         |_| Err(ErrorKind::TimedOut.into()),
@@ -843,6 +846,7 @@ fn public_hosts_fall_through_to_the_next_operator() {
     asked.borrow_mut().clear();
     let attempt = query_public(
         &super::PUBLIC,
+        false,
         None,
         &active,
         |_| answers(google),
@@ -858,6 +862,7 @@ fn public_hosts_fall_through_to_the_next_operator() {
     drop(token);
     let attempt = query_public(
         &super::PUBLIC,
+        false,
         None,
         &active,
         |_| answers(google),
@@ -867,4 +872,45 @@ fn public_hosts_fall_through_to_the_next_operator() {
     assert!(attempt
         .reply
         .is_err_and(|e| e.kind() == ErrorKind::Interrupted));
+}
+
+#[test]
+fn custom_servers_replace_dhcp_and_public_and_may_be_local() {
+    let lan = Ipv4Addr::new(192, 168, 1, 9);
+    let now = Instant::now();
+    let mut client = client_on(ROUTER, Some(Ipv4Addr::new(192, 168, 1, 1)));
+    client.network.as_mut().unwrap().servers = vec!["ntp.lan".into()];
+    assert_eq!(client.select(now), Some(Source::Public));
+    // A fixed address needs no resolver; a name does.
+    let mut fixed = network(ROUTER, None);
+    fixed.dns.clear();
+    fixed.servers = vec!["10.0.0.5".into()];
+    client.network = Some(fixed.clone());
+    assert_eq!(client.select(now), Some(Source::Public));
+    fixed.servers = vec!["ntp.lan".into()];
+    client.network = Some(fixed);
+    assert_eq!(client.select(now), None);
+
+    let token = Arc::new(());
+    let active = Arc::downgrade(&token);
+    let hosts = custom_hosts(&["ntp.lan".into(), "10.0.0.5".into()]);
+    let attempt = query_public(
+        &hosts,
+        true,
+        None,
+        &active,
+        |name| {
+            assert_eq!(name, "ntp.lan");
+            Ok(vec![SocketAddr::from((lan, 123))])
+        },
+        |addr| {
+            assert_eq!(*addr.ip(), lan);
+            Ok((Instant::now(), 1))
+        },
+    );
+    assert_eq!(attempt.server, Some(lan));
+    // The public list never accepts a local answer.
+    let answer = || std::iter::once(SocketAddr::from((lan, 123)));
+    assert_eq!(public_server(answer(), None, false), None);
+    assert_eq!(public_server(answer(), None, true), Some(lan));
 }

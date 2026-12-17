@@ -408,6 +408,7 @@ impl Site {
                 | "/api/mqtt"
                 | "/api/display"
                 | "/api/regional"
+                | "/api/time"
                 | "/api/sensors"
                 | "/api/wifi"
                 | "/api/verify"

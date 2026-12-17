@@ -277,7 +277,8 @@ impl<'a> Recovery<'a> {
                 .map(Some),
         };
         let before = lease()?;
-        let mut network = policy::Network::read(self.local_servers(), resolv)?;
+        let servers = policy::servers(Path::new(crate::live::profile::DISPLAY), self.uid);
+        let mut network = policy::Network::read(self.local_servers(), resolv, servers)?;
         if lease()? != before {
             return None;
         }

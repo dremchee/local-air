@@ -144,7 +144,7 @@ adb -d shell "curl --noproxy '*' -fsS -m 3 'http://127.0.0.1:18787/v1/history/di
 
 | GET | Что возвращается |
 | --- | --- |
-| `/api/settings` | Объекты `display`, `regional`, `sensors`, `weather`, `mqtt`, `info`. При ошибке чтения профиля `mqtt` может быть `null`. Сохранённые пароли, URL и ключи API погодных источников не возвращаются |
+| `/api/settings` | Объекты `display`, `regional`, `sensors`, `weather`, `time`, `mqtt`, `info`. При ошибке чтения профиля `mqtt` может быть `null`. Сохранённые пароли, URL и ключи API погодных источников не возвращаются |
 | `/api/info` | Сведения о приборе, версиях, диагностике и текущих операциях. Совпадает по структуре с полем `info` настроек |
 | `/api/samples` | `locale` и массив `samples`. У каждой пробы `raw`, `age` в миллисекундах, `polls`, `failures`. Любое из этих полей может быть `null` |
 | `/api/status` | Состояние MQTT и возможности сервиса. Пример ниже |
@@ -181,6 +181,8 @@ adb -d shell "curl --noproxy '*' -fsS -m 3 'http://127.0.0.1:18787/v1/history/di
 | `/api/display` | `display` | Объект с обновлённым `display` |
 | `/api/sensors` | `sensors` | Объект с обновлённым `sensors` |
 | `/api/regional` | `regional` | `regional` и `info`, при восстановлении даты возможны `regional` и `review:true` |
+
+Свои серверы времени меняются отдельно. `POST /api/time` принимает `{"before":[...],"servers":[...]}`. В `before` передайте список `time.servers` из `/api/settings`, в `servers` — до трёх имён или IPv4-адресов без порта. Можно указать серверы локальной сети. Пустой список возвращает серверы из DHCP, затем публичные. Ответ — `{"time":{"servers":[...]}}`. Устаревший `before` даёт 409, неверный адрес или повтор — 422.
 
 Пример тела `POST /api/display`, включающего показ заряда в процентах. Исходные значения взяты из веб-превью.
 

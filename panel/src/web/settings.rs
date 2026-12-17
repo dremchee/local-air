@@ -102,6 +102,7 @@ fn handle(
     match route {
         "/api/weather" => super::weather::start(nav, body),
         "/api/weather/result" => super::weather::result(nav, dir, body),
+        "/api/time" => super::time::apply(dir, body),
         "/api/samples" => Ok(json!({
             "locale": nav.screen.prefs.locale, "samples": nav.about.web_samples()
         })),
@@ -111,6 +112,7 @@ fn handle(
                 json!({"weather":super::weather::public(nav),"mqtt":profile.as_ref().map(public),"display":Display::from(nav.screen.prefs),
                 "regional":super::panel::Regional::from(nav.screen.prefs),
                 "sensors":super::panel::Sensors::from(nav.screen.prefs),
+                "time":super::time::public(dir),
                 "info":super::panel::info(nav)}),
             )
         }

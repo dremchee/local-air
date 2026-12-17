@@ -86,17 +86,27 @@ pub(super) struct Network {
     pub lease: Option<Vec<u8>>,
     pub local: Vec<Ipv4Addr>,
     pub dns: Vec<IpAddr>,
+    /// Servers chosen in the web interface. When set, only these are asked.
+    pub servers: Vec<String>,
 }
 
 impl Network {
-    pub fn read(local: Vec<Ipv4Addr>, path: &Path) -> Option<Self> {
+    pub fn read(local: Vec<Ipv4Addr>, path: &Path, servers: Vec<String>) -> Option<Self> {
         let dns = nameservers(path).unwrap_or_default();
-        (!local.is_empty() || !dns.is_empty()).then_some(Self {
+        let fixed = servers.iter().any(|s| s.parse::<Ipv4Addr>().is_ok());
+        (!local.is_empty() || !dns.is_empty() || fixed).then_some(Self {
             lease: None,
             local,
             dns,
+            servers,
         })
     }
+}
+
+/// time.json sits next to display.json. A bad profile means the defaults.
+pub(super) fn servers(display: &Path, uid: u32) -> Vec<String> {
+    let path = display.with_file_name(air_offsets::time::FILE);
+    air_offsets::time::Servers::parse(crate::live::profile::read(&path, uid).as_deref()).servers
 }
 
 fn nameservers(path: &Path) -> Option<Vec<IpAddr>> {

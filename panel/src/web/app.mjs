@@ -53,6 +53,7 @@ function station() {
     regional: {},
     weather: {},
     manualTime: '',
+    timeServers: '',
     second: false,
     wifi: {},
     wifiEditor: false,
@@ -162,6 +163,7 @@ function station() {
       locationOptions(this.saved.regional);
       this.regional = regionalDraft(this.saved.regional);
       this.resetWeather();
+      this.resetTime();
       this.sensors = sensorDraft(this.saved.sensors);
       this.manualTime = '';
       this.second = false;
