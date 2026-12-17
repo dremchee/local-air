@@ -41,9 +41,8 @@ Location and optional weather services
   https://openweathermap.org/guide (see Licensing and attribution).
   Standard self-service data is provided under the ODbL.
   https://opendatacommons.org/licenses/odbl/1-0/
-  Enterprise terms may differ. The database licence does not grant
-  rights to the OpenWeather logo used in the forecast view.
-  Logo source https://openweathermap.org/payload/api/media/file/logo_white.png
+  Enterprise terms may differ. The forecast view credits OpenWeather
+  in text and does not show the OpenWeather logo.
 - Other optional services
   https://wttr.in/ and https://www.weatherapi.com/terms.aspx
 

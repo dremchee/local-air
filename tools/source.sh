@@ -24,7 +24,7 @@ printf '%s\n' INSTALL.md HARDWARE.md rust-toolchain.toml device.toml \
     station/scripts/appliance/appliance-guard.sh station/scripts/appliance/appliance-wifi.sh \
     station/scripts/appliance/appliance-start.sh.in station/scripts/appliance/appliance-upgrade.sh.in \
     station/tests/qml/tst_simulation.qml \
-    panel/src/ui/forecast/openweather.png panel/src/web/vendor/LICENSE.alpine.md \
+    panel/src/web/vendor/LICENSE.alpine.md \
     panel/src/web/vendor/alpine-csp-3.17.6.min.js \
     crates/device-paths/build.rs crates/device-paths/layout.rs crates/device-assets/src/assets.txt \
     tools/appliance/build.rs tools/appliance/pins.txt tools/display/src/compare.html tools/display/src/resets.html \

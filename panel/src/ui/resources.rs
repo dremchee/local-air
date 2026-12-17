@@ -55,14 +55,6 @@ impl Egui {
         }
         ctx.set_fonts(fonts);
         let mut icons = BTreeMap::new();
-        icons.insert(
-            "openweather",
-            icon(
-                &ctx,
-                "openweather",
-                include_bytes!("forecast/openweather.png"),
-            )?,
-        );
         macro_rules! load_icons {
             ($($name:literal),+) => {$(
                 icons.insert($name,icon(&ctx,$name,png_bytes!($name))?);

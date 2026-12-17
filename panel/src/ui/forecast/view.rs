@@ -116,24 +116,11 @@ impl Egui {
                 text(p, x, y, 23., 178., "MET Norway", LOW);
                 return text(p, x, y + 30., 18., 178., "CC BY 4.0", GREY);
             }
+            // Text credit per the OpenWeather guide: no logo, so no brand licence is needed.
             Kind::OpenWeather => {
-                let logo = &self.icons["openweather"];
-                p.image(
-                    logo.id(),
-                    Rect::from_center_size(pos2(x, y - 6.), vec2(80., 34.)),
-                    Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                    WHITE,
-                );
-                text(
-                    p,
-                    x,
-                    y + 23.,
-                    15.,
-                    210.,
-                    "Weather data provided by OpenWeather",
-                    WHITE,
-                );
-                return text(p, x, y + 44., 15., 210., "https://openweathermap.org", LOW);
+                text(p, x, y, 18., 210., "Weather data © OpenWeather", WHITE);
+                text(p, x, y + 24., 15., 210., "openweathermap.org", LOW);
+                return text(p, x, y + 44., 15., 210., "ODbL", GREY);
             }
             _ => {
                 text(p, x, y, 23., 178., "Open-Meteo", LOW);
@@ -228,6 +215,16 @@ impl Egui {
                     locale.text(Key::WeatherCurrentOnly),
                     GREY,
                 );
+                // WeatherAPI.com terms require this notice wherever its data is shown.
+                if self.nav.weather.current().kind == Kind::WeatherApi {
+                    let g = p.layout(
+                        locale.text(Key::WeatherApiDisclaimer).into(),
+                        FontId::proportional(22.),
+                        GREY,
+                        600.,
+                    );
+                    p.galley(pos2(60., 420.), g, GREY);
+                }
             }
             View::Weather | View::Aqi => {
                 if panel.view == View::Aqi {
