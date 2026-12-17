@@ -5,6 +5,8 @@ use crate::ui::*;
 const DIM: Color32 = Color32::from_rgb(145, 146, 156);
 const BLUE: Color32 = Color32::from_rgb(35, 166, 222);
 const TABLE: Pos2 = pos2(106., 180.);
+const WHITE: Color32 = Color32::WHITE;
+use crate::ui::settings::MUTED;
 
 // TempRHTable uses non-linear axes. Its humidity branches accidentally
 // reference the item's x coordinate. Use RH to follow the printed ticks.
@@ -35,17 +37,22 @@ fn marker(temp: f64, rh: f64) -> Pos2 {
         )
 }
 
+/// Horizontal grid rows inside `background_table`, at the printed RH ticks.
+const GRID: [(&str, f32); 4] = [("85", 39.), ("50", 132.), ("30", 185.), ("20", 211.)];
+/// The table's own dashes: 4 px on, 2 px off, starting 1 px into the image.
+const DASH: Color32 = Color32::from_rgba_premultiplied(51, 51, 51, 51);
+
 impl Egui {
     pub(super) fn comfort_page(&self, p: &Painter) {
         let prefs = &self.nav.screen.prefs;
         let tr = |key| prefs.locale.text(key);
-        let text = |x, y, align, s: &str, width| {
+        let text = |x, y, align, s: &str, size, width, color| {
             p.text(
                 pos2(x, y),
                 align,
                 s,
-                widgets::fit_font(p, s, 22., width),
-                DIM,
+                widgets::fit_font(p, s, size, width),
+                color,
             );
         };
         let title = tr(Key::TempRhTitle);
@@ -57,49 +64,84 @@ impl Egui {
             Color32::WHITE,
         );
         for (icon, y, name) in [
-            ("point", 132., Key::TempRhNow),
-            ("icon_area", 158., Key::ComfortZone),
+            ("point", 118., Key::TempRhNow),
+            ("icon_area", 152., Key::ComfortZone),
         ] {
-            self.image(p, icon, 104., y - 8.);
-            text(130., y, Align2::LEFT_CENTER, tr(name), 183.);
+            self.image(p, icon, 36., y - 8.);
+            text(64., y, Align2::LEFT_CENTER, tr(name), 22., 300., WHITE);
         }
-        for (i, x, key) in [
-            (4, 412., Key::TemperatureShort),
-            (3, 580., Key::HumidityShort),
-        ] {
+        // Readings: an icon before a large value with its unit on the baseline.
+        let base = 152.;
+        for (i, x) in [(4, 390.), (3, 540.)] {
             let m = &self.values[i];
             let value = if m.value.is_some() {
                 m.display.as_str()
             } else {
                 "--"
             };
-            let font = FontId::new(60., din());
-            let w = p.layout_no_wrap(value.into(), font.clone(), BLUE).size().x;
-            p.text(
-                pos2(x, 144.),
-                Align2::RIGHT_CENTER,
-                value,
-                FontId::new(60. * (95. / w).min(1.), font.family),
-                BLUE,
+            let icon = &self.icons[if i == 4 { "temperature" } else { "humidity" }];
+            p.image(
+                icon.id(),
+                Rect::from_min_size(pos2(x, base - 34.), icon.size_vec2()),
+                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                DIM,
             );
-            text(x + 9., 133., Align2::LEFT_CENTER, tr(key), 61.);
-            text(x + 9., 158., Align2::LEFT_CENTER, prefs.units.label(i), 61.);
+            let x = x + 34.;
+            let unit = prefs.units.label(i);
+            let small = FontId::proportional(20.);
+            let unit_w = p.layout_no_wrap(unit.into(), small.clone(), BLUE).size().x;
+            let font = FontId::new(46., din());
+            let w = p.layout_no_wrap(value.into(), font.clone(), BLUE).size().x;
+            let font = FontId::new(46. * ((112. - unit_w) / w).min(1.), font.family);
+            let g = p.layout_no_wrap(value.into(), font, BLUE);
+            let right = x + g.size().x + 4.;
+            p.galley(pos2(x, base - baseline(&g)), g, BLUE);
+            let g = p.layout_no_wrap(unit.into(), small, BLUE);
+            p.galley(pos2(right, base - baseline(&g)), g, BLUE);
         }
-        p.rect_filled(
-            Rect::from_min_size(pos2(488., 122.), vec2(2., 46.)),
-            0.,
+
+        // Chart: the vendor table without its frame; its dashed rows run on
+        // across the page.
+        let table = &self.icons["background_table"];
+        let [w, h] = table.size().map(|v| v as f32);
+        p.image(
+            table.id(),
+            Rect::from_min_max(TABLE + vec2(1., 1.), TABLE + vec2(w - 1., h - 2.)),
+            Rect::from_min_max(pos2(1. / w, 1. / h), pos2(1. - 1. / w, 1. - 2. / h)),
+            Color32::WHITE,
+        );
+        let dashes = |from: f32, to: f32, y: f32| {
+            let mut x = from;
+            while x < to {
+                // Phase of the image's own pattern at this pixel.
+                let phase = (x - TABLE.x).rem_euclid(6.);
+                if !(3. ..5.).contains(&phase) {
+                    let end = if phase >= 5. { x + 1. } else { x + 3. - phase };
+                    p.rect_filled(
+                        Rect::from_min_max(pos2(x, y), pos2(end.min(to), y + 1.)),
+                        0.,
+                        DASH,
+                    );
+                    x = end;
+                } else {
+                    x += 5. - phase;
+                }
+            }
+        };
+        text(
+            36.,
+            189.,
+            Align2::LEFT_CENTER,
+            &format!("{} %", tr(Key::HumidityShort)),
+            22.,
+            200.,
             DIM,
         );
-        self.image(p, "background_table", TABLE.x, TABLE.y);
-        text(
-            96.,
-            192.,
-            Align2::RIGHT_CENTER,
-            &format!("{} %", tr(Key::HumidityShort)),
-            90.,
-        );
-        for (rh, y) in [("85", 39.), ("50", 132.), ("30", 185.), ("20", 211.)] {
-            text(96., TABLE.y + y, Align2::RIGHT_CENTER, rh, 60.);
+        for (rh, y) in GRID {
+            let y = TABLE.y + y;
+            text(36., y, Align2::LEFT_CENTER, rh, 24., 50., DIM);
+            dashes(84., TABLE.x + 1., y);
+            dashes(TABLE.x + w - 1., 684., y);
         }
         let marks = if prefs.units.fahrenheit {
             ["68", "80"]
@@ -107,16 +149,18 @@ impl Egui {
             ["20", "26.5"]
         };
         for (x, label) in [158., 406.].into_iter().zip(marks) {
-            text(TABLE.x + x, 463., Align2::CENTER_CENTER, label, 74.);
+            text(
+                TABLE.x + x,
+                463.,
+                Align2::CENTER_CENTER,
+                label,
+                24.,
+                74.,
+                DIM,
+            );
         }
-        text(
-            650.,
-            463.,
-            Align2::RIGHT_CENTER,
-            tr(Key::TemperatureShort),
-            85.,
-        );
-        text(657., 463., Align2::LEFT_CENTER, prefs.units.label(4), 56.);
+        let axis = format!("{} {}", tr(Key::TemperatureShort), prefs.units.label(4));
+        text(684., 463., Align2::RIGHT_CENTER, &axis, 24., 150., DIM);
         let message = match (self.values[4].value, self.values[3].value) {
             (Some(t), Some(h)) => {
                 let point = marker(t, h);
@@ -125,16 +169,16 @@ impl Egui {
             }
             _ => Key::TempRhMissing,
         };
-        let mut y = 489.;
+        let mut y = 482.;
         for (key, size, color) in [(message, 26., Color32::WHITE), (Key::TempRhInfo, 23., DIM)] {
-            let lines = p.layout(tr(key).into(), FontId::proportional(size), color, 660.);
+            let lines = p.layout(tr(key).into(), FontId::proportional(size), color, 648.);
             let height = lines.size().y;
-            p.galley(pos2(30., y), lines, color);
-            y += height + 9.;
+            p.galley(pos2(36., y), lines, color);
+            y += height + 6.;
         }
         #[cfg(test)]
         assert!(
-            y <= 645.,
+            y <= 610.,
             "Overlapping text: {:?} {message:?} at {y}",
             prefs.locale
         );
@@ -145,19 +189,31 @@ impl Egui {
             ["20–24 °C", "23–26 °C"]
         };
         for (x, season, range, rh) in [
-            (30., Key::Winter, winter, "30–60%"),
-            (368., Key::Summer, summer, "25–60%"),
+            (36., Key::Winter, winter, "30–60%"),
+            (380., Key::Summer, summer, "25–60%"),
         ] {
-            text(
-                x,
-                651.,
-                Align2::LEFT_CENTER,
-                &format!("{}  {range}  ·  {rh}", tr(season)),
-                321.,
-            );
+            text(x, 622., Align2::LEFT_CENTER, tr(season), 22., 300., DIM);
+            let range = format!("{range}  ·  {rh}");
+            text(x, 652., Align2::LEFT_CENTER, &range, 26., 300., WHITE);
         }
-        text(30., 689., Align2::LEFT_CENTER, "* ASHRAE-55", 630.);
+        text(
+            36.,
+            692.,
+            Align2::LEFT_CENTER,
+            "ASHRAE-55",
+            22.,
+            300.,
+            MUTED,
+        );
     }
+}
+
+/// Distance from the top of a galley to the baseline of its first row.
+fn baseline(g: &egui::Galley) -> f32 {
+    g.rows
+        .first()
+        .and_then(|r| r.glyphs.first().map(|glyph| r.pos.y + glyph.pos.y))
+        .unwrap_or(g.size().y)
 }
 
 #[cfg(test)]

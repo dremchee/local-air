@@ -134,15 +134,24 @@ impl Egui {
             "about",
             "private"
         );
-        // Our own tile icon, drawn in the firmware's style.
-        icons.insert(
-            "navigation",
-            icon(
-                &ctx,
+        // Our own icons, drawn in the firmware's style. The white reading icons
+        // are tinted where they are drawn.
+        for (name, bytes) in [
+            (
                 "navigation",
-                include_bytes!("../../assets/navigation.png"),
-            )?,
-        );
+                include_bytes!("../../assets/navigation.png").as_slice(),
+            ),
+            (
+                "temperature",
+                include_bytes!("../../assets/temperature.png").as_slice(),
+            ),
+            (
+                "humidity",
+                include_bytes!("../../assets/humidity.png").as_slice(),
+            ),
+        ] {
+            icons.insert(name, icon(&ctx, name, bytes)?);
+        }
         Ok(Self {
             layer: None,
             spare: Vec::new(),
