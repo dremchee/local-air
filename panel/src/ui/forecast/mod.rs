@@ -16,6 +16,9 @@ use super::{segments::Segments, *};
 use clock::ForecastClock;
 use data::State;
 
+// The button under a forecast message that opens the missing setting.
+const FIX: Rect = Rect::from_min_max(pos2(150., 440.), pos2(570., 520.));
+
 const WIDTH: f32 = 124.;
 const MARGIN: f32 = 29.;
 
@@ -379,6 +382,23 @@ impl Navigation {
         true
     }
 
+    /// The settings that fix an empty forecast, for the button under its message.
+    pub(super) fn forecast_fix(&self) -> Option<(&'static str, Page)> {
+        let locale = self.screen.prefs.locale;
+        Some(match self.forecast.state {
+            None => (
+                locale.text(crate::locale::Key::WeatherProvider),
+                Page::Weather(crate::settings::weather::View::Kind),
+            ),
+            Some(State::NoCity) => (
+                locale.text(crate::locale::Key::Location),
+                Page::Location(crate::location::View::Main),
+            ),
+            Some(State::Offline) => ("Wi-Fi", Page::Wifi(crate::wifi::View::List)),
+            _ => return None,
+        })
+    }
+
     pub(crate) fn forecast_input(&mut self, start: Pos2, end: Pos2) -> bool {
         let hit = |x, y, w, h| {
             let rect = Rect::from_min_size(pos2(x, y), vec2(w, h));
@@ -387,6 +407,12 @@ impl Navigation {
         if hit(0., 0., 120., 120.) {
             self.forecast_back();
             return true;
+        }
+        if let Some((_, page)) = self.forecast_fix() {
+            if FIX.contains(start) && FIX.contains(end) {
+                self.detour_to(page);
+                return true;
+            }
         }
         if !matches!(self.forecast.state, Some(State::Ready(_))) {
             return false;

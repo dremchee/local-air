@@ -75,6 +75,7 @@ impl Egui {
                 let api = matches!(kind, Kind::WeatherApi | Kind::OpenWeather);
                 if kind.web() {
                     let configured = e.profile(kind).is_some();
+                    self.option(p, settings::top(0), text(Key::WebAccess), "", None);
                     hint(
                         settings::row(1).center().y,
                         text(web_hint(kind, configured)),

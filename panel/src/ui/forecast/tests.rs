@@ -463,3 +463,34 @@ fn online_city_zone_uses_local_noons_across_dst_without_changing_the_station() {
     nav.outdoor_update(Some(Ok(&f)));
     assert_eq!(nav.forecast.state, Some(State::Error));
 }
+
+#[test]
+fn an_empty_forecast_opens_the_missing_setting_and_back_returns() {
+    let tap = |nav: &mut Navigation, p: Pos2| {
+        nav.input(Pointer::Down(p));
+        nav.input(Pointer::Up(p))
+    };
+    let mut nav = Navigation::co2();
+    nav.page = Page::Plus;
+    nav.open_forecast();
+    for (state, page) in [
+        (None, Page::Weather(crate::settings::weather::View::Kind)),
+        (
+            Some(State::NoCity),
+            Page::Location(crate::location::View::Main),
+        ),
+        (Some(State::Offline), Page::Wifi(crate::wifi::View::List)),
+    ] {
+        nav.forecast.state = state;
+        assert!(tap(&mut nav, FIX.center()));
+        assert_eq!(nav.page, page);
+        assert!(tap(&mut nav, pos2(60., 60.)));
+        assert_eq!(nav.page, Page::Forecast);
+    }
+    nav.forecast.state = Some(State::Loading);
+    assert!(nav.forecast_fix().is_none());
+    assert!(!tap(&mut nav, FIX.center()));
+    // The forecast still returns to the page that opened it.
+    assert!(tap(&mut nav, pos2(60., 60.)));
+    assert_eq!(nav.page, Page::Plus);
+}

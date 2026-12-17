@@ -293,6 +293,11 @@ impl Egui {
             WHITE,
             if panel.live() { 288. } else { 335. },
         );
+        let fix = |p: &Painter| {
+            if let Some((label, _)) = self.nav.forecast_fix() {
+                widgets::Button::Primary.paint(p, FIX, label, true);
+            }
+        };
         if !panel.available() {
             text(
                 p,
@@ -303,6 +308,7 @@ impl Egui {
                 locale.text(Key::ForecastNotConfigured),
                 GREY,
             );
+            fix(p);
             return true;
         }
         if panel.live() {
@@ -328,6 +334,7 @@ impl Egui {
                     _ => Key::ForecastError,
                 };
                 text(p, 360., 360., 32., 640., locale.text(key), GREY);
+                fix(p);
                 return true;
             }
         };

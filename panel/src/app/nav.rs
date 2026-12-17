@@ -100,6 +100,8 @@ pub struct Navigation {
     pub(crate) forecast: crate::ui::forecast::Panel,
     // Preserve the menu offset while a shortcut uses the history scroller.
     shortcut: Option<(Page, f32)>,
+    // Screens that sent the user to fix a setting elsewhere. Back returns there.
+    detour: Vec<(Page, f32)>,
     pub web: crate::web::Access,
     pub mqtt: crate::mqtt_panel::Status,
     pub mqtt_refresh: bool,
@@ -178,6 +180,29 @@ impl Navigation {
 
     pub(crate) fn is_summary_chart(&self) -> bool {
         self.page == Page::Forecast && self.shortcut.is_some_and(|(page, _)| page == Page::Summary)
+    }
+
+    /// Opens the settings a screen asks for (a city, Wi-Fi, the web interface).
+    /// Back from the top of that section returns to the screen.
+    pub(crate) fn detour_to(&mut self, page: Page) {
+        if self.detour.len() < 4 {
+            self.detour.push((self.page, self.scroll));
+        }
+        match page {
+            Page::Wifi(_) => self.open_wifi(),
+            Page::Weather(_) => self.open_weather(),
+            page => self.page = page,
+        }
+    }
+
+    /// Back from the top of a section: to the screen that opened it, if any.
+    pub(crate) fn end_detour(&mut self, fallback: Page) {
+        if let Some((page, scroll)) = self.detour.pop() {
+            self.page = page;
+            self.scroll = scroll;
+        } else {
+            self.page = fallback;
+        }
     }
 
     pub(crate) fn close_shortcut(&mut self, fallback: Page) {
@@ -300,6 +325,10 @@ impl Navigation {
     }
     pub fn input_at(&mut self, event: Pointer, now: Duration) -> bool {
         self.motion.now = now;
+        // A detour ends once the user is back home by any route.
+        if self.page.is_home() {
+            self.detour.clear();
+        }
         let page = self.page;
         let before = self.screen.prefs;
         // The power button can change the mode before delivering Cancel.

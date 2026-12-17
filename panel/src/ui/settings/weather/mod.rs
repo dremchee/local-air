@@ -437,12 +437,18 @@ impl Navigation {
                 }
                 View::Kind => {
                     e.reset();
-                    Page::Location(crate::location::View::Main)
+                    self.end_detour(Page::Location(crate::location::View::Main));
+                    return true;
                 }
             };
             return true;
         }
         if !contact.dragged && !contact.stopped {
+            // URLs and keys are entered in the browser: open its settings directly.
+            if view == View::Main && e.draft.kind.web() && settings::hit(0, start, point) {
+                self.detour_to(Page::Web);
+                return true;
+            }
             if let Some(next) = e.tap(view, self.screen.prefs.location, start, point) {
                 if view == View::Kind
                     && e.draft.follows_city()

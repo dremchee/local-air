@@ -164,7 +164,7 @@ fn api_keys_come_from_the_web_and_stay_with_their_provider() {
     assert_eq!(n.page, Page::Weather(View::Main));
     assert!(n.weather.can_apply_web());
     // No key row and no keyboard: without a web profile nothing can be checked.
-    assert!(!row(n, 0) && !row(n, 4) && !row(n, 5));
+    assert!(!row(n, 4) && !row(n, 5));
     assert_eq!(n.page, Page::Weather(View::Main));
     let cfg = keyed(Kind::WeatherApi, "private123");
     n.weather.set_profiles(vec![cfg.clone()]);
@@ -212,7 +212,7 @@ fn json_profile_check_and_retry() {
     assert!(!row(n, 5));
     assert!(!row(n, 4));
     assert!(n.weather.take_check().is_none());
-    assert!(!row(n, 0) && !row(n, 1));
+    assert!(!row(n, 1));
     let mut profile = Config {
         kind: Kind::Json,
         url: "https://a.org/data?a=b&c=d".into(),
@@ -331,7 +331,7 @@ fn custom_source_is_set_on_the_web_and_checked_on_the_lcd() {
     assert_eq!(nav.page, Page::Weather(View::Main));
     assert_eq!(nav.weather.draft.kind, Kind::Json);
     assert!(nav.weather.can_apply_web());
-    assert!(!row(&mut nav, 0) && !row(&mut nav, 4));
+    assert!(!row(&mut nav, 4));
     let local = Config {
         kind: Kind::Local,
         url: "http://192.168.1.1:18088".into(),
@@ -435,4 +435,25 @@ fn checking_a_custom_url_then_saving_activates_the_same_feed() {
     }
     assert!(nav.outdoor_ready());
     worker.join().unwrap();
+}
+
+#[test]
+fn web_sources_open_the_web_access_screen_and_return() {
+    let mut nav = Navigation::default();
+    nav.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
+    nav.open_weather();
+    assert!(choose(&mut nav, 1));
+    // Keyless sources have no browser step.
+    nav.page = Page::Weather(View::Kind);
+    for index in [4, 5, 6] {
+        assert!(choose(&mut nav, index));
+        assert_eq!(nav.page, Page::Weather(View::Main));
+        let kind = nav.weather.draft.kind;
+        assert!(row(&mut nav, 0));
+        assert_eq!(nav.page, Page::Web);
+        assert!(tap(&mut nav, BACK.center()));
+        assert_eq!(nav.page, Page::Weather(View::Main));
+        assert_eq!(nav.weather.draft.kind, kind);
+        assert!(tap(&mut nav, BACK.center()));
+    }
 }

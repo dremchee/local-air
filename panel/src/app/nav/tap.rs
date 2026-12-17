@@ -136,7 +136,7 @@ impl Navigation {
             Page::Broker(view) => return self.broker_input(view, start, pos),
             Page::Web if hit(0., 0., 120., 120.) => {
                 self.web.approve(false);
-                self.page = Page::Menu;
+                self.end_detour(Page::Menu);
             }
             Page::Web if crate::settings::switch_hit(0, start, pos) => {
                 self.screen.prefs.web_enabled = !self.screen.prefs.web_enabled;

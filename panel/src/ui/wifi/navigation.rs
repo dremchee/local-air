@@ -25,10 +25,10 @@ impl Navigation {
             self.wifi.pending = Some(Pending::Discard)
         }
         if matches!(self.page, Page::Wifi(_)) {
-            self.page = if self.screen.prefs.setup_pending {
-                Page::Language
+            if self.screen.prefs.setup_pending {
+                self.page = Page::Language;
             } else {
-                Page::Quick
+                self.end_detour(Page::Quick);
             }
         }
     }
