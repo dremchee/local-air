@@ -44,7 +44,7 @@ const IO: &str = "/usr/bin/io";
 pub(super) enum Night {
     /// Off for the whole window.
     Paused,
-    /// Short runs around each quarter boundary of the history.
+    /// Short runs around a history boundary every `pm25_night_minutes`.
     Quarterly,
     /// No schedule. Unknown names from a newer panel also read as this.
     #[default]
@@ -52,7 +52,8 @@ pub(super) enum Night {
     Continuous,
 }
 
-const QUARTER_MS: u64 = 900_000;
+/// Allowed run intervals. Each is a multiple of the history quarter.
+pub(super) const PERIODS_MIN: [u16; 3] = [15, 30, 60];
 /// A quarterly run starts this long before the boundary, so the history
 /// takes a value from a fan that has run for over a minute.
 pub(super) const LEAD_MS: u64 = 75_000;
@@ -68,6 +69,7 @@ pub(super) struct Request {
     from: u16,
     to: u16,
     offset_min: i16,
+    period_ms: u64,
 }
 
 impl Request {
@@ -90,8 +92,12 @@ impl Request {
         if !night {
             return true;
         }
-        let into = ms % QUARTER_MS;
-        self.night == Night::Quarterly && (into >= QUARTER_MS - LEAD_MS || into < TAIL_MS)
+        // Local time, so hourly runs fall on the hour in every zone. Zone
+        // offsets are whole quarters, so a run always covers a boundary.
+        let local_ms = ms as i64 + i64::from(self.offset_min) * 60_000;
+        let into = local_ms.rem_euclid(self.period_ms as i64) as u64;
+        self.night == Night::Quarterly
+            && (into >= self.period_ms - LEAD_MS || into < TAIL_MS)
     }
 }
 
@@ -110,6 +116,8 @@ pub(super) fn request(snapshot: Option<&[u8]>) -> Option<Request> {
         #[serde(default)]
         pm25_night: Night,
         #[serde(default)]
+        pm25_night_minutes: u16,
+        #[serde(default)]
         from: u16,
         #[serde(default)]
         to: u16,
@@ -122,6 +130,12 @@ pub(super) fn request(snapshot: Option<&[u8]>) -> Option<Request> {
         from: p.from,
         to: p.to,
         offset_min: p.clock.map_or(0, |c| c.offset_min),
+        period_ms: u64::from(
+            PERIODS_MIN
+                .into_iter()
+                .find(|&m| m == p.pm25_night_minutes)
+                .unwrap_or(PERIODS_MIN[0]),
+        ) * 60_000,
     })
 }
 

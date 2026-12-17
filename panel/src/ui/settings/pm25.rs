@@ -1,6 +1,6 @@
 //! What the PM2.5 fan does in the screen's night window. The station applies
 //! the schedule with the same guarded power-off as a user stop.
-use crate::locale::Key;
+use crate::locale::{Key, Locale};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -18,11 +18,31 @@ pub enum Night {
 
 pub const NIGHTS: [Night; 3] = [Night::Continuous, Night::Quarterly, Night::Paused];
 
-pub fn name(night: Night) -> Key {
+/// Run intervals in minutes. A tap on the chosen periodic row steps on.
+pub const MINUTES: [u16; 3] = [15, 30, 60];
+
+pub fn minutes(saved: u16) -> u16 {
+    MINUTES
+        .into_iter()
+        .find(|&m| m == saved)
+        .unwrap_or(MINUTES[0])
+}
+
+pub fn next_minutes(saved: u16) -> u16 {
+    let i = MINUTES
+        .iter()
+        .position(|&m| m == minutes(saved))
+        .unwrap_or(0);
+    MINUTES[(i + 1) % MINUTES.len()]
+}
+
+pub fn name(night: Night, saved_minutes: u16, locale: Locale) -> String {
     match night {
-        Night::Continuous => Key::Pm25NightContinuous,
-        Night::Quarterly => Key::Pm25NightQuarterly,
-        Night::Paused => Key::Pm25NightPaused,
+        Night::Continuous => locale.text(Key::Pm25NightContinuous).into(),
+        Night::Quarterly => locale
+            .text(Key::Pm25NightQuarterly)
+            .replace("{n}", &minutes(saved_minutes).to_string()),
+        Night::Paused => locale.text(Key::Pm25NightPaused).into(),
     }
 }
 
@@ -56,5 +76,17 @@ mod tests {
             assert_eq!(nav.screen.prefs.pm25_night, expected);
         }
         assert_eq!(nav.page, Page::Pm25);
+        assert_eq!(nav.screen.prefs.pm25_night_minutes, 15);
+        // Tapping the chosen periodic row steps through the intervals.
+        let y = crate::settings::row(4).center().y;
+        for expected in [15, 30, 60, 15] {
+            for down in [true, false] {
+                nav.input(Pointer::button(360., y, down));
+            }
+            assert_eq!(nav.screen.prefs.pm25_night, Night::Quarterly);
+            assert_eq!(minutes(nav.screen.prefs.pm25_night_minutes), expected);
+        }
+        assert_eq!(name(Night::Quarterly, 30, Locale::Ru), "Раз в 30 минут");
+        assert_eq!(name(Night::Quarterly, 7, Locale::En), "Every 15 minutes");
     }
 }

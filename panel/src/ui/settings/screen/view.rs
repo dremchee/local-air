@@ -37,6 +37,24 @@ impl Egui {
         }
     }
 
+    /// The current reading when there is one, otherwise the status.
+    fn pm25_status_text(&self) -> (String, Color32) {
+        let key = self.pm25_status();
+        let current = &self.values[0];
+        let prefs = &self.nav.screen.prefs;
+        match current.value {
+            Some(value) if key == current.message() => (
+                format!(
+                    "{} {}",
+                    prefs.units.format(0, value),
+                    prefs.units.localized_label(0, prefs.locale)
+                ),
+                Color32::WHITE,
+            ),
+            _ => (prefs.locale.text(key).into(), MUTED),
+        }
+    }
+
     fn light_controls(&self, p: &Painter, quick: bool, dx: f32) {
         let s = &self.nav.screen;
         let auto = s.prefs.automatic;
@@ -181,13 +199,14 @@ impl Egui {
                     prefs.pm25_enabled,
                     self.nav.can_pm25 || prefs.pm25_enabled,
                 );
+                let (status, ink) = self.pm25_status_text();
                 fit_label(
                     p,
                     60.,
                     settings::row(1).center().y,
                     Align2::LEFT_CENTER,
-                    locale.text(self.pm25_status()),
-                    MUTED,
+                    &status,
+                    ink,
                     600.,
                 );
                 let window = format!(
@@ -207,7 +226,7 @@ impl Egui {
                 for (j, night) in crate::settings::pm25::NIGHTS.into_iter().enumerate() {
                     select(
                         settings::top(j + 3),
-                        locale.text(crate::settings::pm25::name(night)),
+                        &crate::settings::pm25::name(night, prefs.pm25_night_minutes, locale),
                         prefs.pm25_night == night,
                     );
                 }
@@ -352,6 +371,19 @@ mod tests {
         ui.render(&mut frame).unwrap();
         assert_eq!(ui.pm25_status(), Key::Measuring);
         assert_eq!(ui.values[0].value, Some(0.));
+        // The page shows the reading itself instead of "Measuring".
+        ui.update(&sample(2, 12)).unwrap();
+        ui.render(&mut frame).unwrap();
+        let (text, ink) = ui.pm25_status_text();
+        assert!(text.starts_with("12 "), "{text}");
+        assert_eq!(ink, Color32::WHITE);
+        let mut paused = sample(2, 0);
+        paused["sensors"]["pm25"] =
+            serde_json::json!({"status":"disabled","pm25_run":2,"pm25_paused":true});
+        ui.update(&paused).unwrap();
+        ui.render(&mut frame).unwrap();
+        assert_eq!(ui.pm25_status(), Key::Pm25NightPause);
+        assert_eq!(ui.values[0].message(), Key::Disabled);
     }
 
     #[test]

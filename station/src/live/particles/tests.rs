@@ -542,6 +542,38 @@ fn quarterly_runs_surround_each_history_boundary() {
 }
 
 #[test]
+fn longer_intervals_run_on_local_half_hours_and_hours() {
+    let at = |minutes: u16, offset: i16| {
+        let json = format!(
+            r#"{{"version":1,"pm25_enabled":true,"pm25_night":"quarterly","pm25_night_minutes":{minutes},
+            "from":0,"to":1439,"clock":{{"offset_min":{offset}}}}}"#
+        );
+        request(Some(json.as_bytes())).unwrap()
+    };
+    let day = 20_000 * 86_400_000;
+    let utc = |h: u64, m: u64, s: u64| day + (h * 3600 + m * 60 + s) * 1000;
+    let hourly = at(60, 330);
+    // 03:00 local in +05:30 is 21:30 UTC the day before.
+    assert!(hourly.active(Some(utc(21, 30, 0) - 86_400_000)));
+    assert!(!hourly.active(Some(utc(21, 45, 0) - 86_400_000)));
+    assert!(!hourly.active(Some(utc(22, 0, 0) - 86_400_000)));
+    let half = at(30, 0);
+    assert!(half.active(Some(utc(2, 30, 0))));
+    assert!(!half.active(Some(utc(2, 45, 0))));
+    for bad in [0, 20, 45, 90] {
+        let q = at(bad, 0);
+        assert!(q.active(Some(utc(2, 45, 0))), "{bad} reads as 15");
+    }
+    let count = |r: Request| {
+        (0..3600)
+            .filter(|&s| r.active(Some(utc(2, 0, 0) + s * 1000)))
+            .count() as u64
+    };
+    assert_eq!(count(at(60, 0)) * 1000, LEAD_MS + TAIL_MS);
+    assert_eq!(count(at(30, 0)) * 1000, 2 * (LEAD_MS + TAIL_MS));
+}
+
+#[test]
 fn a_paused_schedule_never_powers_or_clears_a_failure() {
     let dirty = scratch("paused");
     let latest = Arc::new(Mutex::new(reading(Status::Disabled)));

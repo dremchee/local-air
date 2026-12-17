@@ -36,6 +36,10 @@ impl<'de> Deserialize<'de> for Effect {
     }
 }
 
+fn quarter() -> u16 {
+    15
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Preferences {
     version: u8,
@@ -59,6 +63,9 @@ pub struct Preferences {
     /// What the PM2.5 fan does inside the night window `from`..`to`.
     #[serde(default)]
     pub pm25_night: crate::settings::pm25::Night,
+    /// Interval of the periodic night runs: 15, 30 or 60 minutes.
+    #[serde(default = "quarter")]
+    pub pm25_night_minutes: u16,
     /// A confirmed fresh-air calibration, numbered like `pm25_run`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub co2_calibrate: bool,
@@ -82,6 +89,10 @@ pub struct Preferences {
     pub wrap: bool,
     #[serde(default)]
     pub effect: Effect,
+    /// Reading on the large home card, an index into KEYS. Kept so a
+    /// restart shows the card the owner last picked.
+    #[serde(default = "default_card")]
+    pub card: usize,
     pub automatic: bool,
     pub manual: u16,
     pub saver: u8,
@@ -91,6 +102,11 @@ pub struct Preferences {
     pub night: bool,
     pub from: u16,
     pub to: u16,
+}
+
+/// CO₂, the large card before the choice was kept.
+fn default_card() -> usize {
+    2
 }
 
 impl Default for Preferences {
@@ -106,6 +122,7 @@ impl Default for Preferences {
             pm25_enabled: true,
             pm25_run: 0,
             pm25_night: Default::default(),
+            pm25_night_minutes: 15,
             co2_calibrate: false,
             co2_calibration_run: 0,
             co2_abc: None,
@@ -116,6 +133,7 @@ impl Default for Preferences {
             correction: 0,
             wrap: false,
             effect: Effect::Slide,
+            card: default_card(),
             automatic: true,
             manual: 20,
             saver: 1,
@@ -144,7 +162,10 @@ impl Preferences {
             correction: self.correction,
             offsets: self.offsets,
         };
-        display.valid() && self.clock.valid() && self.units.valid()
+        display.valid()
+            && self.clock.valid()
+            && self.units.valid()
+            && self.card < crate::KEYS.len()
     }
     // Import only display keys when no private profile exists. Never rewrite setting.ini.
     pub fn from_vendor(ini: &str) -> Self {

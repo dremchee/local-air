@@ -42,6 +42,7 @@ impl Navigation {
                 };
                 self.motion.select(offset);
                 self.selected = (self.selected + offset) % 5;
+                p.card = self.selected;
             }
             Page::Quick if hit(96., 295., 125., 120.) => self.open_wifi(),
             Page::Quick if hit(500., 295., 125., 120.) => {
@@ -185,6 +186,11 @@ impl Navigation {
                 let i = ((pos.y - settings::top(3)) / settings::PITCH) as usize;
                 if i >= nights.len() || !row(i + 3) {
                     return false;
+                }
+                if p.pm25_night == nights[i] && nights[i] == crate::settings::pm25::Night::Quarterly
+                {
+                    p.pm25_night_minutes =
+                        crate::settings::pm25::next_minutes(p.pm25_night_minutes);
                 }
                 p.pm25_night = nights[i];
             }
