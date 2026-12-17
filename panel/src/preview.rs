@@ -46,11 +46,6 @@ pub fn system(mut ui: Egui, dir: &Path) -> Result<()> {
     gesture(&mut ui, 630, 360, 120, 360)?;
     tap(&mut ui, 550, 350)?;
     gesture(&mut ui, 280, 610, 280, 330)?;
-    tap(&mut ui, 150, 245)?;
-    shot(&mut ui, "BatteryPage-off", Page::Battery)?;
-    tap(&mut ui, 600, 160)?;
-    shot(&mut ui, "BatteryPage", Page::Battery)?;
-    tap(&mut ui, 55, 55)?;
     tap(&mut ui, 480, 245)?;
     let main = Page::DateTime(View::Main);
     shot(&mut ui, "DateTimePage-auto", main)?;

@@ -3,7 +3,7 @@ use crate::locale::Key;
 use crate::nav::{MENU_HEIGHT, MENU_TOP, ROWS, ROW_HEIGHT};
 pub(super) const MENU: [(Key, &str); 15] = [
     (Key::Screen, "screen"),
-    (Key::BatteryPercent, "battery"),
+    (Key::Navigation, "navigation"),
     (Key::Language, "language"),
     (Key::DateTime, "datetime"),
     (Key::Location, "location"),
@@ -231,7 +231,7 @@ mod tests {
     fn all_visible_tiles_open_the_named_page_and_return_to_the_same_position() {
         let cases = [
             (Key::Screen, Page::Screen),
-            (Key::BatteryPercent, Page::Battery),
+            (Key::Navigation, Page::Navigation),
             (Key::Language, Page::Language),
             (Key::DateTime, Page::DateTime(datetime::View::Main)),
             (Key::Location, Page::Location(location::View::Main)),

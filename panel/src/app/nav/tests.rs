@@ -548,13 +548,13 @@ fn wrap_around_follows_the_finger_past_either_end_only_when_enabled() {
 }
 
 #[test]
-fn page_turn_settings_live_under_screen_and_old_profiles_keep_the_slide() {
+fn page_turn_settings_live_under_navigation_and_old_profiles_keep_the_slide() {
     use crate::screen::{Effect, Preferences, EFFECTS};
     let mut n = Navigation::co2();
     let tap = |n: &mut Navigation, x, y| drag(n, (x, y), (x, y));
-    n.page = Page::Screen;
-    tap(&mut n, 300., 560.);
-    assert_eq!(n.page, Page::PageTurn);
+    n.page = Page::Menu;
+    tap(&mut n, 535., 170.);
+    assert_eq!(n.page, Page::Navigation);
     tap(&mut n, 600., 160.);
     assert!(n.screen.prefs.wrap);
     for (i, effect) in EFFECTS.into_iter().enumerate() {
@@ -562,7 +562,7 @@ fn page_turn_settings_live_under_screen_and_old_profiles_keep_the_slide() {
         assert_eq!(n.screen.prefs.effect, effect);
     }
     tap(&mut n, 60., 60.);
-    assert_eq!(n.page, Page::Screen);
+    assert_eq!(n.page, Page::Menu);
     let stored = serde_json::to_value(n.screen.prefs).unwrap();
     assert_eq!(stored["effect"], "parallax");
     assert_eq!(
@@ -579,4 +579,15 @@ fn page_turn_settings_live_under_screen_and_old_profiles_keep_the_slide() {
     object.remove("effect");
     let old: Preferences = serde_json::from_value(old).unwrap();
     assert_eq!((old.wrap, old.effect), (false, Effect::Slide));
+}
+
+#[test]
+fn battery_percent_switch_lives_under_screen() {
+    let mut n = Navigation::co2();
+    let tap = |n: &mut Navigation, x, y| drag(n, (x, y), (x, y));
+    n.page = Page::Screen;
+    assert!(!n.screen.prefs.percent);
+    tap(&mut n, 600., 560.);
+    assert!(n.screen.prefs.percent);
+    assert_eq!(n.page, Page::Screen);
 }

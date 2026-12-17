@@ -66,7 +66,7 @@ impl Navigation {
                 }
                 self.page = match row * 2 + col {
                     0 => Page::Screen,
-                    1 => Page::Battery,
+                    1 => Page::Navigation,
                     2 => Page::Language,
                     3 => Page::DateTime(crate::datetime::View::Main),
                     4 => Page::Location(crate::location::View::Main),
@@ -182,14 +182,12 @@ impl Navigation {
             }
             Page::Pm25 if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
             Page::Units(view) => return self.units_input(view, start, pos),
-            Page::Battery if settings::switch_hit(0, start, pos) => p.percent = !p.percent,
-            Page::Battery if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
             Page::Screen if settings::switch_hit(0, start, pos) => p.automatic = !p.automatic,
             Page::Screen if row(2) => self.page = Page::Saver,
             Page::Screen if row(3) => self.page = Page::AutoOff,
-            Page::Screen if row(4) => self.page = Page::PageTurn,
-            Page::PageTurn if settings::switch_hit(0, start, pos) => p.wrap = !p.wrap,
-            Page::PageTurn if pos.y >= settings::top(2) => {
+            Page::Screen if settings::switch_hit(4, start, pos) => p.percent = !p.percent,
+            Page::Navigation if settings::switch_hit(0, start, pos) => p.wrap = !p.wrap,
+            Page::Navigation if pos.y >= settings::top(2) => {
                 let i = ((pos.y - settings::top(2)) / settings::PITCH) as usize;
                 if i >= EFFECTS.len() || !row(i + 2) {
                     return false;
@@ -242,9 +240,8 @@ impl Navigation {
                 p.saver_min = SAVER_DELAYS[i];
             }
             Page::Screen if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
-            Page::Saver | Page::AutoOff | Page::PageTurn if hit(0., 0., 120., 120.) => {
-                self.page = Page::Screen
-            }
+            Page::Navigation if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
+            Page::Saver | Page::AutoOff if hit(0., 0., 120., 120.) => self.page = Page::Screen,
             Page::SaverTimer if hit(0., 0., 120., 120.) => self.page = Page::Saver,
             Page::OffTimer(_) | Page::Night if hit(0., 0., 120., 120.) => self.page = Page::AutoOff,
             Page::Menu if hit(0., 0., 120., 120.) => self.page = Page::Quick,

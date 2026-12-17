@@ -134,6 +134,15 @@ impl Egui {
             "about",
             "private"
         );
+        // Our own tile icon, drawn in the firmware's style.
+        icons.insert(
+            "navigation",
+            icon(
+                &ctx,
+                "navigation",
+                include_bytes!("../../assets/navigation.png"),
+            )?,
+        );
         Ok(Self {
             layer: None,
             spare: Vec::new(),

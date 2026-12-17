@@ -141,14 +141,13 @@ impl Egui {
                 self.quick_light(p, 0., true);
                 return true;
             }
-            Page::Battery => Key::BatteryLevel,
             Page::Pm25 => Key::Pm25Sensor,
             Page::Screen => Key::Screen,
             Page::AutoOff | Page::OffTimer(_) => Key::AutoScreenOff,
             Page::Night => Key::AutoScreenOff,
             Page::Saver => Key::ScreenSaver,
             Page::SaverTimer => Key::SaverDelay,
-            Page::PageTurn => Key::PageTurn,
+            Page::Navigation => Key::Navigation,
             _ => return false,
         };
         self.image(p, "back", 30., 30.);
@@ -189,22 +188,19 @@ impl Egui {
                     600.,
                 );
             }
-            Page::Battery => {
+            Page::Screen => {
+                self.light_controls(p, false, 0.);
+                row(2, Key::ScreenSaver, "");
+                row(3, Key::AutoScreenOff, "");
                 self.switch_row(
                     p,
-                    0,
+                    4,
                     locale.text(Key::ShowBatteryPercent),
                     prefs.percent,
                     true,
                 );
             }
-            Page::Screen => {
-                self.light_controls(p, false, 0.);
-                row(2, Key::ScreenSaver, "");
-                row(3, Key::AutoScreenOff, "");
-                row(4, Key::PageTurn, locale.text(effect_name(prefs.effect)));
-            }
-            Page::PageTurn => {
+            Page::Navigation => {
                 self.switch_row(p, 0, locale.text(Key::WrapAround), prefs.wrap, true);
                 label(
                     p,
