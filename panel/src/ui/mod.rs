@@ -295,7 +295,11 @@ impl Egui {
             }
         }
         self.update_saver_motion();
+        let began = std::time::Instant::now();
         self.capture_transition(pixels);
+        if self.reuse_transition(pixels) {
+            return Ok(());
+        }
         self.background(pixels);
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(SIDE as f32, SIDE as f32));
         let out = self.ctx.run_ui(
@@ -388,7 +392,7 @@ impl Egui {
             &out.textures_delta,
             out.pixels_per_point,
         );
-        self.compose_transition(pixels);
+        self.compose_transition(pixels, began);
         self.compose_saver_motion(pixels);
         Ok(())
     }

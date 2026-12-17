@@ -1,13 +1,30 @@
 //! Slides between pages. The last shown frame is kept and moved out while
-//! the new page, rendered as usual, moves in from the side.
+//! the new page moves in from the side. The new page is drawn once and
+//! reused for the rest of the slide while it stays the same.
 use super::{Egui, SIDE};
-use crate::Pixel;
-use std::time::Duration;
+use crate::{nav::Page, Pixel};
+use std::time::{Duration, Instant};
+
+/// Longest first frame the slide waits for before it starts moving.
+const MAX_DELAY: Duration = Duration::from_millis(100);
 
 #[derive(Default)]
 pub(super) struct Frame {
     pixels: Vec<Pixel>,
     start: Option<Duration>,
+    next: Vec<Pixel>,
+    next_key: Option<Key>,
+}
+
+/// What the kept new page depends on.
+#[derive(Clone, Copy, PartialEq)]
+struct Key {
+    start: Duration,
+    page: Page,
+    scroll: f32,
+    mode: crate::screen::Mode,
+    power: crate::system::Power,
+    save_error: bool,
 }
 
 impl Egui {
@@ -15,41 +32,98 @@ impl Egui {
     pub(super) fn capture_transition(&mut self, pixels: &[Pixel]) {
         let Some((_, start, _)) = self.nav.motion.transition() else {
             self.transition.start = None;
+            self.transition.next_key = None;
             return;
         };
         if self.transition.start != Some(start) {
             self.transition.start = Some(start);
+            self.transition.next_key = None;
             self.transition.pixels.clear();
             self.transition.pixels.extend_from_slice(pixels);
         }
     }
 
-    pub(super) fn compose_transition(&self, pixels: &mut [Pixel]) {
-        let Some((t, start, back)) = self.nav.motion.transition() else {
+    fn transition_key(&self) -> Option<Key> {
+        let start = self.transition.start?;
+        Some(Key {
+            start,
+            page: self.nav.page,
+            scroll: self.nav.scroll,
+            mode: self.nav.screen.mode,
+            power: self.nav.power,
+            save_error: self.nav.screen.save_error,
+        })
+    }
+
+    /// Composes the slide from the kept new page, without drawing it again.
+    pub(super) fn reuse_transition(&self, pixels: &mut [Pixel]) -> bool {
+        let Some((t, _, back)) = self.nav.motion.transition() else {
+            return false;
+        };
+        if self.transition.next_key.is_none() || self.transition.next_key != self.transition_key() {
+            return false;
+        }
+        slide(
+            pixels,
+            &self.transition.next,
+            &self.transition.pixels,
+            t,
+            back,
+        );
+        true
+    }
+
+    /// Keeps the freshly drawn new page and moves it in. When it is the
+    /// first one of the slide, the slide starts after the time it took.
+    pub(super) fn compose_transition(&mut self, pixels: &mut [Pixel], began: Instant) {
+        let Some(key) = self.transition_key() else {
             return;
         };
-        if self.transition.start != Some(start) || self.transition.pixels.len() != pixels.len() {
+        if self.transition.pixels.len() != pixels.len() {
             return;
         }
-        slide(pixels, &self.transition.pixels, t, back);
+        let first = self
+            .transition
+            .next_key
+            .is_none_or(|k| k.start != key.start);
+        self.transition.next.clear();
+        self.transition.next.extend_from_slice(pixels);
+        let mut key = key;
+        if first {
+            let delay = began.elapsed().min(MAX_DELAY);
+            self.nav.motion.delay_transition(delay);
+            key.start += delay;
+            self.transition.start = Some(key.start);
+        }
+        self.transition.next_key = Some(key);
+        let Some((t, _, back)) = self.nav.motion.transition() else {
+            return;
+        };
+        slide(
+            pixels,
+            &self.transition.next,
+            &self.transition.pixels,
+            t,
+            back,
+        );
     }
 }
 
-/// Moves `new` in by `t` of the width over `old`: from the right, or from
-/// the left when going back.
-fn slide(new: &mut [Pixel], old: &[Pixel], t: f32, back: bool) {
+/// Writes `new` moved in by `t` of the width over `old`: from the right, or
+/// from the left when going back.
+fn slide(out: &mut [Pixel], new: &[Pixel], old: &[Pixel], t: f32, back: bool) {
     let offset = ((1. - t.clamp(0., 1.)) * SIDE as f32).round() as usize;
-    if offset == 0 {
-        return;
-    }
     let keep = SIDE - offset;
-    for (row, old) in new.chunks_exact_mut(SIDE).zip(old.chunks_exact(SIDE)) {
+    let rows = out
+        .chunks_exact_mut(SIDE)
+        .zip(new.chunks_exact(SIDE).zip(old.chunks_exact(SIDE)));
+    for (row, (new, old)) in rows {
         if back {
-            row.copy_within(offset.., 0);
+            row[..keep].copy_from_slice(&new[offset..]);
             row[keep..].copy_from_slice(&old[..offset]);
         } else {
-            row.copy_within(..keep, offset);
             row[..offset].copy_from_slice(&old[keep..]);
+            row[offset..].copy_from_slice(&new[..keep]);
         }
     }
 }
@@ -65,19 +139,19 @@ mod tests {
         let column = |px: &[Pixel], x: usize| px[SIDE * 7 + x][0];
         let mut next = frame(2);
         next[SIDE * 7] = [3; 4];
-        let mut forward = next.clone();
-        slide(&mut forward, &old, 0.25, false);
+        let mut forward = frame(0);
+        slide(&mut forward, &next, &old, 0.25, false);
         assert_eq!(column(&forward, 0), 1);
         assert_eq!(column(&forward, 539), 1);
         assert_eq!(column(&forward, 540), 3);
         assert_eq!(column(&forward, 719), 2);
-        let mut back = next.clone();
-        slide(&mut back, &old, 0.25, true);
+        let mut back = frame(0);
+        slide(&mut back, &next, &old, 0.25, true);
         assert_eq!(column(&back, 0), 2);
         assert_eq!(column(&back, 179), 2);
         assert_eq!(column(&back, 180), 1);
-        let mut done = next.clone();
-        slide(&mut done, &old, 1., false);
+        let mut done = frame(0);
+        slide(&mut done, &next, &old, 1., false);
         assert_eq!(done, next);
     }
 
@@ -109,12 +183,20 @@ mod tests {
             ui.render(&mut shown).unwrap();
             assert!(ui.nav.motion.transition().is_some(), "{:?}", pair[1]);
             assert!(shown == old, "{:?}", pair[1]);
-            now += Duration::from_millis(400);
+            let (_, start, _) = ui.nav.motion.transition().unwrap();
+            ui.nav.motion.now = start + Duration::from_millis(90);
+            let mut middle = vec![[0; 4]; SIDE * SIDE];
+            ui.render(&mut middle).unwrap();
+            let (t, _, back) = ui.nav.motion.transition().unwrap();
+            now = start + Duration::from_millis(400);
             ui.nav.motion.now = now;
             ui.render(&mut shown).unwrap();
             let mut fresh = vec![[0; 4]; SIDE * SIDE];
             ui.render(&mut fresh).unwrap();
             assert!(shown == fresh, "{:?}", pair[1]);
+            let mut expected = vec![[0; 4]; SIDE * SIDE];
+            slide(&mut expected, &fresh, &old, t, back);
+            assert!(middle == expected, "{:?}", pair[1]);
         }
     }
 }

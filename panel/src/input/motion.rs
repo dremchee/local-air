@@ -371,6 +371,11 @@ impl Motion {
             (1. - t * t * t, k.start, self.transition_back)
         })
     }
+    /// Starts the slide later, so time spent drawing its first frame does
+    /// not skip the first steps.
+    pub(crate) fn delay_transition(&mut self, by: Duration) {
+        self.transition.start += by;
+    }
     pub fn animating(&self) -> bool {
         self.transition.moving(self.now)
             || self.coast.is_some()
