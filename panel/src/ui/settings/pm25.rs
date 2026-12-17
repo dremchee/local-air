@@ -59,6 +59,24 @@ pub fn toggle(prefs: &mut Preferences) {
     }
 }
 
+/// The night window the station applies, in local minutes.
+pub fn window(prefs: &Preferences) -> (u16, u16) {
+    if prefs.pm25_own_night {
+        (prefs.pm25_from, prefs.pm25_to)
+    } else {
+        (prefs.from, prefs.to)
+    }
+}
+
+/// The window row follows the interval row, shown only while measuring.
+pub fn window_row(prefs: &Preferences) -> usize {
+    if measuring(prefs) {
+        4
+    } else {
+        3
+    }
+}
+
 pub fn chosen(prefs: &Preferences, row: usize) -> bool {
     let (night, m) = CHOICES[row];
     interval(prefs) == night
@@ -124,14 +142,45 @@ mod tests {
         assert_eq!(nav.page, Page::Pm25);
         tap(&mut nav, 600., crate::settings::row(2).center().y);
         assert_eq!(p(&nav).pm25_night, Night::Paused);
-        // The hidden interval row does nothing while paused.
+        // While paused the window row moves up into the interval's place.
+        assert_eq!(window_row(&p(&nav)), 3);
         tap(&mut nav, 360., crate::settings::row(3).center().y);
+        assert_eq!(nav.page, Page::Pm25Window);
+        tap(&mut nav, 60., 60.);
         assert_eq!(nav.page, Page::Pm25);
         tap(&mut nav, 600., crate::settings::row(2).center().y);
         assert_eq!(p(&nav).pm25_night, Night::Quarterly);
         assert_eq!(p(&nav).pm25_night_minutes, 30);
         assert_eq!(name(Night::Quarterly, 30, Locale::Ru), "Раз в 30 минут");
         assert_eq!(name(Night::Quarterly, 7, Locale::En), "Every 15 minutes");
+    }
+
+    #[test]
+    fn own_window_uses_the_night_time_picker() {
+        let mut nav = Navigation::default();
+        nav.page = Page::Pm25Window;
+        let p = |nav: &Navigation| nav.screen.prefs;
+        assert_eq!(window(&p(&nav)), (1380, 420));
+        // The time rows are hidden while the screen's window is used.
+        tap(&mut nav, 360., crate::settings::row(1).center().y);
+        assert_eq!(nav.page, Page::Pm25Window);
+        tap(&mut nav, 600., crate::settings::row(0).center().y);
+        assert!(p(&nav).pm25_own_night);
+        tap(&mut nav, 360., crate::settings::row(2).center().y);
+        assert_eq!(nav.page, Page::Pm25Time(false));
+        // Back leaves the value unchanged.
+        tap(&mut nav, 60., 60.);
+        assert_eq!(nav.page, Page::Pm25Window);
+        tap(&mut nav, 360., crate::settings::row(1).center().y);
+        assert_eq!(nav.page, Page::Pm25Time(true));
+        nav.datetime.begin_night(90);
+        tap(&mut nav, 660., 60.);
+        assert_eq!(nav.page, Page::Pm25Window);
+        assert_eq!((p(&nav).pm25_from, p(&nav).pm25_to), (90, 420));
+        assert_eq!((p(&nav).from, p(&nav).to), (1380, 420), "screen untouched");
+        assert_eq!(window(&p(&nav)), (90, 420));
+        tap(&mut nav, 600., crate::settings::row(0).center().y);
+        assert_eq!(window(&p(&nav)), (1380, 420));
     }
 
     #[test]

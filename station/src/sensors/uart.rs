@@ -170,7 +170,9 @@ impl Co2 {
 
         let function = request[1];
         frame[0] = 0xfe;
-        frame[1] = self.serial.header(0xfe, &[function, function | 0x80], end)?;
+        frame[1] = self
+            .serial
+            .header(0xfe, &[function, function | 0x80], end)?;
         frame[2] = self.serial.byte(end)?;
         // Reads announce their byte count. Reject a wrong one before waiting.
         if frame[1] == function && function != 6 && usize::from(frame[2]) + 5 != len {

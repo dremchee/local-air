@@ -185,6 +185,16 @@ impl Navigation {
             Page::Pm25 if crate::settings::pm25::measuring(p) && row(3) => {
                 self.page = Page::Pm25Interval
             }
+            Page::Pm25 if row(crate::settings::pm25::window_row(p)) => self.page = Page::Pm25Window,
+            Page::Pm25Window if settings::switch_hit(0, start, pos) => {
+                p.pm25_own_night = !p.pm25_own_night
+            }
+            Page::Pm25Window if p.pm25_own_night && (row(1) || row(2)) => {
+                let from = row(1);
+                self.datetime
+                    .begin_night(if from { p.pm25_from } else { p.pm25_to });
+                self.page = Page::Pm25Time(from);
+            }
             Page::Pm25Interval if pos.y >= settings::top(0) => {
                 let i = ((pos.y - settings::top(0)) / settings::PITCH) as usize;
                 if i >= crate::settings::pm25::CHOICES.len() || !row(i) {
@@ -193,7 +203,9 @@ impl Navigation {
                 crate::settings::pm25::choose(p, i);
             }
             Page::Pm25 if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
-            Page::Pm25Interval if hit(0., 0., 120., 120.) => self.go_back(Page::Pm25),
+            Page::Pm25Interval | Page::Pm25Window if hit(0., 0., 120., 120.) => {
+                self.go_back(Page::Pm25)
+            }
             Page::Units(view) => return self.units_input(view, start, pos),
             Page::Screen if settings::switch_hit(0, start, pos) => p.automatic = !p.automatic,
             Page::Screen if row(2) => self.page = Page::Saver,

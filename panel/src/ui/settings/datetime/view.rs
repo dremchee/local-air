@@ -11,7 +11,7 @@ impl Egui {
     pub(in crate::ui) fn datetime_page(&self, p: &Painter) -> bool {
         let view = match self.nav.page {
             Page::DateTime(view) => view,
-            Page::NightTime(_) => View::Time,
+            Page::NightTime(_) | Page::Pm25Time(_) => View::Time,
             _ => return false,
         };
         let clock = self.nav.screen.prefs.clock;
@@ -23,8 +23,17 @@ impl Egui {
             View::Review => Key::ReviewClock,
             View::Zone => Key::TimeZone,
             View::Date => Key::Date,
-            View::Time if self.nav.page == Page::NightTime(true) => Key::NightFrom,
-            View::Time if self.nav.page == Page::NightTime(false) => Key::NightUntil,
+            View::Time if matches!(self.nav.page, Page::NightTime(true) | Page::Pm25Time(true)) => {
+                Key::NightFrom
+            }
+            View::Time
+                if matches!(
+                    self.nav.page,
+                    Page::NightTime(false) | Page::Pm25Time(false)
+                ) =>
+            {
+                Key::NightUntil
+            }
             View::Time => Key::Time,
         };
         let header = &self.fixed_header();
@@ -208,7 +217,7 @@ impl Egui {
                 Button::Primary.paint(p, settings::row(5), locale.text(action), enabled);
             }
             View::Date | View::Time => {
-                if matches!(self.nav.page, Page::NightTime(_)) {
+                if matches!(self.nav.page, Page::NightTime(_) | Page::Pm25Time(_)) {
                     self.image(p, "confirm", 630., 30.);
                 } else if editor.recovering() && view == View::Date {
                     Button::Primary.paint(

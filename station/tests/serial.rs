@@ -245,7 +245,9 @@ fn co2_register_write_echo_read_and_exception() {
 
         master.read_exact(&mut query).unwrap();
         assert_eq!(query, s8::read_register(s8::ACK));
-        master.write_all(&[0xfe, 3, 2, 0, 0x20, 0xad, 0x88]).unwrap();
+        master
+            .write_all(&[0xfe, 3, 2, 0, 0x20, 0xad, 0x88])
+            .unwrap();
 
         master.read_exact(&mut query).unwrap();
         assert_eq!(query, s8::write_register(s8::ABC_PERIOD, 0));

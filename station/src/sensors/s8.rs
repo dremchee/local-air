@@ -180,7 +180,10 @@ mod tests {
         assert_eq!(write_register(ACK, 0), clear);
         assert_eq!(write_register(COMMAND, BACKGROUND_CALIBRATION), calibrate);
         assert_eq!(read_register(ACK), read_ack);
-        assert_eq!(read_register(ABC_PERIOD), [0xfe, 3, 0, 0x1f, 0, 1, 0xa1, 0xc3]);
+        assert_eq!(
+            read_register(ABC_PERIOD),
+            [0xfe, 3, 0, 0x1f, 0, 1, 0xa1, 0xc3]
+        );
         assert_eq!(
             write_register(ABC_PERIOD, 0),
             [0xfe, 6, 0, 0x1f, 0, 0, 0xac, 3]

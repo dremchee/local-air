@@ -109,24 +109,31 @@ fn invalid_calibration_blocks_pm_until_disabled_and_reenabled() {
     let mut powered = Vec::new();
     {
         let mut poll = |enabled: bool| {
-            poll_session(enabled.then_some(0), true, &mut failed, &latest, &dirty, |run| {
-                let factor = calibration(&config)?;
-                with_power(
-                    &dirty,
-                    H,
-                    |on| {
-                        powered.push(on);
-                        Ok(())
-                    },
-                    || true,
-                    || {
-                        let sample = factor.decode(&PM).map_err(uart::Error::Particle);
-                        *latest.lock().unwrap() =
-                            Stream::new(run).sample(Duration::from_secs(1), 1000, sample);
-                        Ok(())
-                    },
-                )
-            })
+            poll_session(
+                enabled.then_some(0),
+                true,
+                &mut failed,
+                &latest,
+                &dirty,
+                |run| {
+                    let factor = calibration(&config)?;
+                    with_power(
+                        &dirty,
+                        H,
+                        |on| {
+                            powered.push(on);
+                            Ok(())
+                        },
+                        || true,
+                        || {
+                            let sample = factor.decode(&PM).map_err(uart::Error::Particle);
+                            *latest.lock().unwrap() =
+                                Stream::new(run).sample(Duration::from_secs(1), 1000, sample);
+                            Ok(())
+                        },
+                    )
+                },
+            )
             .unwrap();
             *latest.lock().unwrap()
         };
@@ -525,6 +532,23 @@ fn night_schedule_follows_the_screen_window_in_local_time() {
 }
 
 #[test]
+fn own_night_window_replaces_the_screen_window() {
+    let own = |on: bool| {
+        let json = format!(
+            r#"{{"version":1,"pm25_enabled":true,"pm25_night":"paused","from":1380,"to":420,
+            "pm25_own_night":{on},"pm25_from":60,"pm25_to":300,"clock":{{"offset_min":180}}}}"#
+        );
+        request(Some(json.as_bytes())).unwrap()
+    };
+    let (screen, pm) = (own(false), own(true));
+    assert!(!screen.active(Some(local(23, 30, 0))));
+    assert!(pm.active(Some(local(23, 30, 0))));
+    assert!(!pm.active(Some(local(1, 0, 0))));
+    assert!(!pm.active(Some(local(4, 59, 59))));
+    assert!(pm.active(Some(local(5, 0, 0))));
+}
+
+#[test]
 fn quarterly_runs_surround_each_history_boundary() {
     let q = night("quarterly");
     let s = |m, s| q.active(Some(local(2, m, s)));
@@ -537,7 +561,9 @@ fn quarterly_runs_surround_each_history_boundary() {
     assert!(s(59, 0));
     // Outside the window the sensor runs all the time.
     assert!(q.active(Some(local(12, 5, 0))));
-    let runs = (0..900).filter(|&s| q.active(Some(local(3, 0, 0) + s * 1000))).count();
+    let runs = (0..900)
+        .filter(|&s| q.active(Some(local(3, 0, 0) + s * 1000)))
+        .count();
     assert_eq!(runs as u64 * 1000, LEAD_MS + TAIL_MS);
 }
 
@@ -594,7 +620,10 @@ fn a_paused_schedule_never_powers_or_clears_a_failure() {
     );
     assert_eq!(for_request(r, Some(4)), r);
     let r = poll(true, &mut failed);
-    assert_eq!((r.status, r.error), (Status::Abnormal, Some("pm25_unavailable")));
+    assert_eq!(
+        (r.status, r.error),
+        (Status::Abnormal, Some("pm25_unavailable"))
+    );
     // A night pause and the next morning keep the latched fault.
     let r = poll(false, &mut failed);
     assert_eq!(r.status, Status::Abnormal);

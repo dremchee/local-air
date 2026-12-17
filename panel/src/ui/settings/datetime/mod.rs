@@ -461,7 +461,12 @@ impl Navigation {
         editor.tick_wheel(now)
     }
     pub fn datetime_input(&mut self, view: View, event: Pointer, now: Duration) -> bool {
-        let night = matches!(self.page, Page::NightTime(_));
+        let night = matches!(self.page, Page::NightTime(_) | Page::Pm25Time(_));
+        let parent = if matches!(self.page, Page::Pm25Time(_)) {
+            Page::Pm25Window
+        } else {
+            Page::Night
+        };
         let e = &mut self.datetime;
         let clock = &mut self.screen.prefs.clock;
         let unavailable = self.screen.clock_unavailable;
@@ -554,7 +559,7 @@ impl Navigation {
             if delta.x > 100. && !vertical {
                 e.cancel();
                 let back = e.back(view);
-                self.go_back(if night { Page::Night } else { back });
+                self.go_back(if night { parent } else { back });
                 return true;
             }
             return false;
@@ -566,7 +571,7 @@ impl Navigation {
         };
         if hit(0., 0., 120., 120.) {
             let back = e.back(view);
-            self.go_back(if night { Page::Night } else { back });
+            self.go_back(if night { parent } else { back });
             return true;
         }
         // A schedule stores wall-clock minutes, independent of the current
@@ -581,6 +586,18 @@ impl Navigation {
                 self.screen.prefs.to = e.night_minutes();
             }
             self.page = Page::Night;
+            return true;
+        }
+        if let Page::Pm25Time(from) = self.page {
+            if !hit(600., 0., 120., 120.) {
+                return false;
+            }
+            if from {
+                self.screen.prefs.pm25_from = e.night_minutes();
+            } else {
+                self.screen.prefs.pm25_to = e.night_minutes();
+            }
+            self.page = Page::Pm25Window;
             return true;
         }
         if view == View::Review {

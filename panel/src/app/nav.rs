@@ -46,6 +46,9 @@ pub enum Page {
     Navigation,
     Pm25,
     Pm25Interval,
+    /// The PM2.5 night window: the screen's or its own.
+    Pm25Window,
+    Pm25Time(bool),
     Language,
     About,
     Diagnostics(Diagnostic),
@@ -479,7 +482,7 @@ impl Navigation {
         if self.power == Power::Closed {
             match self.page {
                 Page::DateTime(view) => return self.datetime_input(view, event, now),
-                Page::NightTime(_) => {
+                Page::NightTime(_) | Page::Pm25Time(_) => {
                     return self.datetime_input(crate::datetime::View::Time, event, now)
                 }
                 _ => (),

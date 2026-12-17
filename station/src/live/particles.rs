@@ -96,8 +96,7 @@ impl Request {
         // offsets are whole quarters, so a run always covers a boundary.
         let local_ms = ms as i64 + i64::from(self.offset_min) * 60_000;
         let into = local_ms.rem_euclid(self.period_ms as i64) as u64;
-        self.night == Night::Quarterly
-            && (into >= self.period_ms - LEAD_MS || into < TAIL_MS)
+        self.night == Night::Quarterly && (into >= self.period_ms - LEAD_MS || into < TAIL_MS)
     }
 }
 
@@ -121,14 +120,26 @@ pub(super) fn request(snapshot: Option<&[u8]>) -> Option<Request> {
         from: u16,
         #[serde(default)]
         to: u16,
+        /// The PM2.5 page's own window instead of the screen's night.
+        #[serde(default)]
+        pm25_own_night: bool,
+        #[serde(default)]
+        pm25_from: u16,
+        #[serde(default)]
+        pm25_to: u16,
         clock: Option<Zone>,
     }
     let p: OptIn = serde_json::from_slice(snapshot?).ok()?;
+    let (from, to) = if p.pm25_own_night {
+        (p.pm25_from, p.pm25_to)
+    } else {
+        (p.from, p.to)
+    };
     (p.version == 1 && p.pm25_enabled).then_some(Request {
         run: p.pm25_run,
         night: p.pm25_night,
-        from: p.from,
-        to: p.to,
+        from,
+        to,
         offset_min: p.clock.map_or(0, |c| c.offset_min),
         period_ms: u64::from(
             PERIODS_MIN
@@ -162,9 +173,7 @@ fn utc(trusted: &AtomicBool) -> Option<u64> {
 
 /// The run that should be powered now, after the schedule.
 fn wanted(trusted: &AtomicBool) -> Option<u64> {
-    current()
-        .filter(|r| r.active(utc(trusted)))
-        .map(|r| r.run)
+    current().filter(|r| r.active(utc(trusted))).map(|r| r.run)
 }
 
 // This exact device tree is shared with the backed-up factory 4.1.8_0287.

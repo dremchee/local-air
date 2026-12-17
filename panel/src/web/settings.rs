@@ -160,7 +160,7 @@ fn handle(
             super::panel::ready(nav)?;
             if matches!(
                 nav.page,
-                Page::NightTime(_) | Page::Offset(_) | Page::Units(_)
+                Page::NightTime(_) | Page::Pm25Time(_) | Page::Offset(_) | Page::Units(_)
             ) || edit.before != Display::from(nav.screen.prefs)
             {
                 return Err(409);

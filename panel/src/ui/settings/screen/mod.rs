@@ -36,6 +36,14 @@ impl<'de> Deserialize<'de> for Effect {
     }
 }
 
+fn night_from() -> u16 {
+    1380
+}
+
+fn night_to() -> u16 {
+    420
+}
+
 fn quarter() -> u16 {
     15
 }
@@ -69,6 +77,13 @@ pub struct Preferences {
     /// The night interval kept while night measuring is switched off.
     #[serde(default)]
     pub pm25_night_last: crate::settings::pm25::Night,
+    /// Use `pm25_from`..`pm25_to` instead of the screen's night window.
+    #[serde(default)]
+    pub pm25_own_night: bool,
+    #[serde(default = "night_from")]
+    pub pm25_from: u16,
+    #[serde(default = "night_to")]
+    pub pm25_to: u16,
     /// A confirmed fresh-air calibration, numbered like `pm25_run`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub co2_calibrate: bool,
@@ -130,6 +145,9 @@ impl Default for Preferences {
             pm25_night: Default::default(),
             pm25_night_minutes: 15,
             pm25_night_last: Default::default(),
+            pm25_own_night: false,
+            pm25_from: night_from(),
+            pm25_to: night_to(),
             co2_calibrate: false,
             co2_calibration_run: 0,
             co2_abc: None,

@@ -164,6 +164,7 @@ impl Egui {
             }
             Page::Pm25 => Key::Pm25Sensor,
             Page::Pm25Interval => Key::Pm25NightInterval,
+            Page::Pm25Window => Key::AtNight,
             Page::Screen => Key::Screen,
             Page::AutoOff | Page::OffTimer(_) => Key::AutoScreenOff,
             Page::Night => Key::AutoScreenOff,
@@ -218,21 +219,36 @@ impl Egui {
                         crate::settings::pm25::name(interval, prefs.pm25_night_minutes, locale);
                     row(3, Key::Pm25NightInterval, &value);
                 }
-                let window = format!(
-                    "{} {} - {}",
-                    locale.text(Key::AtNight),
-                    clock(prefs.from),
-                    clock(prefs.to)
-                );
-                let line = if night { 4 } else { 3 };
-                label(
-                    p,
-                    60.,
-                    settings::row(line).center().y,
-                    Align2::LEFT_CENTER,
+                let (from, to) = crate::settings::pm25::window(&prefs);
+                let window = format!("{} - {}", clock(from), clock(to));
+                row(
+                    crate::settings::pm25::window_row(&prefs),
+                    Key::AtNight,
                     &window,
-                    MUTED,
                 );
+            }
+            Page::Pm25Window => {
+                self.switch_row(
+                    p,
+                    0,
+                    locale.text(Key::Pm25ScreenNight),
+                    !prefs.pm25_own_night,
+                    true,
+                );
+                if prefs.pm25_own_night {
+                    row(1, Key::NightFrom, &clock(prefs.pm25_from));
+                    row(2, Key::NightUntil, &clock(prefs.pm25_to));
+                } else {
+                    let window = format!("{} - {}", clock(prefs.from), clock(prefs.to));
+                    label(
+                        p,
+                        60.,
+                        settings::row(1).center().y,
+                        Align2::LEFT_CENTER,
+                        &window,
+                        MUTED,
+                    );
+                }
             }
             Page::Pm25Interval => {
                 for (j, (night, m)) in crate::settings::pm25::CHOICES.into_iter().enumerate() {
