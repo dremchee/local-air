@@ -458,8 +458,12 @@ fn failures_never_renew_a_sample_and_expire_it_as_abnormal() {
     let s = feed.snapshot().sensors.co2;
     assert_eq!((s.status, s.value, s.raw), (Status::Abnormal, None, None));
     assert_eq!(s.error, Some("sensor_read"));
-    // Without an earlier value a failure is shown at once.
-    feed.sample(TVOC, o, failure(1));
+    // Before the first value a few misses are a warm-up, a run is a fault.
+    for n in 1..6 {
+        feed.sample(TVOC, o, failure(n));
+        assert_eq!(feed.snapshot().sensors.tvoc.status, Status::Preparing);
+    }
+    feed.sample(TVOC, o, failure(6));
     assert_eq!(feed.snapshot().sensors.tvoc.status, Status::Abnormal);
 }
 

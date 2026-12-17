@@ -19,6 +19,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Consecutive failed reads before the first value that mark a sensor as
+/// faulty. The direct reader's diagnostics stop at the same count.
+const STARTUP_FAILURES: u8 = 6;
+
 #[derive(Clone, Copy, Serialize)]
 pub struct Compensation {
     #[serde(flatten)]
@@ -99,6 +103,8 @@ struct State {
     seen: [Option<Instant>; 4],
     // The value it replaced. A history boundary must not take a later sample.
     previous: [Option<(Instant, f32)>; 4],
+    // A channel that has not answered since start is still warming up.
+    collected: [bool; 4],
     pm25: Reading,
     time_sync: Option<SyncReport>,
     compensation: Option<Compensation>,
@@ -159,6 +165,7 @@ impl State {
             c.raw = s.raw;
             c.sampled_ms = wall;
             c.status = Status::Collecting;
+            self.collected[i] = true;
         } else if s.failures > 0 && c.value.is_some() {
             // A transient read error keeps the previous sample with its own
             // time. The age limit hides it, a later failure never renews it.
@@ -168,7 +175,10 @@ impl State {
             self.previous[i] = None;
             c.value = None;
             c.raw = None;
-            c.status = if s.failures > 0 {
+            // Sensors often miss their first reads after power-up. Until the
+            // first value, only a run of failures counts as a fault.
+            let warming = !self.collected[i] && s.failures < STARTUP_FAILURES;
+            c.status = if s.failures > 0 && !warming {
                 Status::Abnormal
             } else if i == TVOC && matches!(s.progress, Progress::Initializing(_)) {
                 Status::Initializing
@@ -238,6 +248,7 @@ impl Default for Feed {
             polled: [updated; 4],
             seen: [None; 4],
             previous: [None; 4],
+            collected: [false; 4],
             pm25: empty("μg/m³", Status::Disabled),
             time_sync: None,
             compensation: None,

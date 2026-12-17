@@ -42,7 +42,8 @@ impl Measurement {
     pub fn message(&self) -> Key {
         match self.state.as_str() {
             "collecting" => Key::Measuring,
-            "preparing" => Key::Preparing,
+            // No sample from the station yet, as right after boot.
+            "preparing" | "" => Key::Preparing,
             "initializing" => Key::SensorResetRunning,
             "disabled" => Key::Disabled,
             "stale" => Key::NoData,
@@ -101,6 +102,11 @@ pub fn decode(state: &Value) -> Result<[Measurement; 5]> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn no_sample_yet_is_a_warmup_not_an_error() {
+        assert_eq!(Measurement::default().message(), Key::Preparing);
+        assert_eq!(reading("co2", &json!({"status":"abnormal"})).message(), Key::Error);
+    }
     #[test]
     fn countdown_is_only_for_a_reported_warmup_and_never_a_reading() {
         use crate::locale::Locale;
