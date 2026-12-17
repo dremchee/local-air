@@ -177,19 +177,14 @@ impl Station {
                     Err(Failure::Timeout) => continue,
                     result => result?,
                 };
-                // A replaced display leaves the connection alone. Read the
-                // preferred profile while holding the same lock as its writers.
+                // A replaced display leaves the connection alone.
                 let interrupted = self.interrupted()?;
                 if !interrupted && self.attempted().try_exists().map_err(failure)? {
                     return Ok(());
                 }
-                let entries = profiles(path, self.uid);
-                if !interrupted
-                    && entries
-                        .as_ref()
-                        .map_err(|_| Failure::Unavailable)?
-                        .is_empty()
-                {
+                // The supplicant loads saved networks from its configuration.
+                // Without a session marker no entry of ours can be loaded.
+                if !interrupted && !self.dir.join(ACTIVE).try_exists().map_err(failure)? {
                     return fs::write(self.attempted(), []).map_err(failure);
                 }
                 if let Ok(mut ctrl) = open() {
@@ -200,7 +195,7 @@ impl Station {
                             if interrupted && self.attempted().try_exists().map_err(failure)? {
                                 return Ok(());
                             }
-                            match self.restore_profile(&ctrl, entries?.last()) {
+                            match self.release(&ctrl) {
                                 Ok(()) => return Ok(()),
                                 Err(e) => last_error = e,
                             }
@@ -213,71 +208,25 @@ impl Station {
         Err(last_error)
     }
 
-    fn restore_profile(&self, ctrl: &Control, profile: Option<&Profile>) -> Result<()> {
-        let Some(profile) = profile else {
-            return fs::write(self.attempted(), []).map_err(failure);
-        };
+    // An exec keeps the supplicant and our committed entry. A restarted
+    // supplicant reloaded the configuration, which already holds it.
+    fn release(&self, ctrl: &Control) -> Result<()> {
         let marker = self.dir.join(ACTIVE);
-        let owned = ctrl.owned()?;
-        let mut enabled = None;
+        if !ctrl.owned()?.is_empty() {
+            return self.mark_local();
+        }
         if marker.try_exists().map_err(failure)? {
-            for (id, ssid) in &owned {
-                if ssid == &profile.ssid
-                    && ctrl.request(&format!("GET_NETWORK {id} disabled"))?.trim() == "0"
-                {
-                    enabled = Some(*id);
-                    break;
-                }
-            }
-        } else {
-            if !owned.is_empty() {
-                return Err(Failure::Unavailable);
-            }
-            OpenOptions::new()
-                .create_new(true)
-                .write(true)
-                .mode(0o600)
-                .open(marker)
-                .map_err(failure)?;
+            fs::remove_file(marker).map_err(failure)?;
         }
-
-        // The saved profile already passed a connection test. Enable it even
-        // when its AP is offline and let the supervisor obtain a fresh lease.
-        // There is no uncommitted profile to protect with wifi.pending.
-        let active = match enabled {
-            Some(id) => id,
-            None => self.enable_saved(ctrl, profile)?,
-        };
-        for (old, _) in owned {
-            if old != active {
-                ctrl.remove(old)?;
-            }
-        }
-        self.mark_local()
+        fs::write(self.attempted(), []).map_err(failure)
     }
 
-    fn enable_saved(&self, ctrl: &Control, profile: &Profile) -> Result<u32> {
-        self.check(&ctrl.cancelled)?;
-        let id = ctrl
-            .request("ADD_NETWORK")?
-            .trim()
-            .parse::<u32>()
-            .map_err(|_| Failure::Connection)?;
-        let result = (|| {
-            ctrl.ok(&format!("SET_NETWORK {id} id_str {TAG}"))?;
-            ctrl.configure(id, profile)?;
-            self.check(&ctrl.cancelled)?;
-            self.receipt("renew")?;
-            ctrl.ok(&format!("ENABLE_NETWORK {id}"))?;
-            ctrl.ok("REASSOCIATE")
-        })();
-        if let Err(e) = result {
-            // A lost reply can also mean the supplicant restarted. Verify
-            // ownership before removing an id from a new connection.
-            let _ = ctrl.remove(id);
-            return Err(e);
+    pub(super) fn migrate(&self, legacy: &Path, path: &Path, cancelled: &AtomicBool) -> Result<()> {
+        let _guard = self.lock(cancelled)?;
+        if self.interrupted()? {
+            return Err(Failure::Unavailable);
         }
-        Ok(id)
+        store::migrate(legacy, path, self.uid)
     }
 
     pub(super) fn forget(
@@ -287,23 +236,28 @@ impl Station {
         entries: &[Profile],
         ssid: &str,
     ) -> Result<()> {
-        let owned = ctrl.owned()?;
-        if !owned.iter().any(|(_, name)| name == ssid) {
-            return save_if_active(path, entries, || ctrl.running());
+        let current = connected(&ctrl.request("STATUS")?);
+        let loaded: Vec<_> = ctrl
+            .networks()?
+            .into_iter()
+            .filter(|(_, name, _)| name == ssid)
+            .collect();
+        if !loaded
+            .iter()
+            .any(|(id, _, tagged)| *tagged || Some(*id) == current)
+        {
+            save_if_active(path, entries, None, || ctrl.running())?;
+            return ctrl.forget_loaded(ssid);
         }
         self.begin(&format!("forget {}", entries.len()))?;
-        if let Err(e) = save_if_active(path, entries, || ctrl.running()) {
+        if let Err(e) = save_if_active(path, entries, None, || ctrl.running()) {
             self.finish()?;
             return Err(e);
         }
         // Do not select any of the remaining entries after Forget.
         fs::write(self.attempted(), []).map_err(failure)?;
         self.receipt("renew")?;
-        for (id, name) in owned {
-            if name == ssid {
-                ctrl.remove(id)?;
-            }
-        }
+        ctrl.forget_loaded(ssid)?;
         ctrl.ok("REASSOCIATE")?;
         self.finish()
     }

@@ -1,7 +1,7 @@
-//! Saved profiles, their private file and parsing of supplicant status and scan results.
+//! Network profiles, the legacy private file and parsing of supplicant status and scan results.
 use super::*;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Profile {
     pub(super) ssid: String,
@@ -75,7 +75,8 @@ impl Profile {
     }
 }
 
-pub(super) fn profiles(path: &Path, uid: u32) -> Result<Vec<Profile>> {
+/// Profiles saved by panels before the supplicant configuration was used.
+pub(super) fn legacy_profiles(path: &Path, uid: u32) -> Result<Vec<Profile>> {
     let dir = fs::symlink_metadata(path.parent().ok_or(Failure::Unavailable)?)
         .map_err(|_| Failure::Unavailable)?;
     if !dir.is_dir() || dir.uid() != uid || dir.mode() & 0o077 != 0 {
@@ -110,36 +111,7 @@ pub(super) fn profiles(path: &Path, uid: u32) -> Result<Vec<Profile>> {
 
 #[cfg(test)]
 pub(super) fn save(path: &Path, entries: &[Profile]) -> Result<()> {
-    save_if_active(path, entries, || Ok(()))
-}
-
-pub(super) fn save_if_active(
-    path: &Path,
-    entries: &[Profile],
-    active: impl FnOnce() -> Result<()>,
-) -> Result<()> {
-    let (temp, mut f) = crate::app::profile::temporary(path).map_err(failure)?;
-    let result = (|| -> Result<()> {
-        serde_json::to_writer(&mut f, entries).map_err(|_| Failure::Unavailable)?;
-        f.sync_all().map_err(failure)?;
-        // Writing to flash can outlast the page. Honour cancellation until
-        // the commit point, while the old profile is still authoritative.
-        active()?;
-        fs::rename(&temp, path).map_err(failure)?;
-        // Rename commits the visible profile. Never roll back the connection
-        // after that point, even when directory sync fails.
-        if path
-            .parent()
-            .is_none_or(|dir| File::open(dir).and_then(|dir| dir.sync_all()).is_err())
-        {
-            eprintln!("wireless profile directory sync failed");
-        }
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(temp);
-    }
-    result
+    save_if_active(path, entries, None, || Ok(()))
 }
 
 // Handle the escaping used by wpa_ssid_txt without treating non-UTF8 names

@@ -74,42 +74,50 @@ fn psk_is_bound_to_the_ssid_and_only_valid_credentials_are_accepted() {
 #[test]
 fn startup_without_profiles_never_opens_the_control_socket() {
     let dir = scratch("no-profiles");
-    let path = dir.join("wifi.json");
+    let path = dir.join("wpa_supplicant.conf");
     let uid = fs::metadata(&dir).unwrap().uid();
     let open = || panic!("unexpected supplicant access");
     assert!(resume(&path, uid, open, Arc::default()).is_ok());
     assert!(!path.exists());
     assert!(save(&path, &[]).is_ok());
     assert!(resume(&path, uid, open, Arc::default()).is_ok());
-    fs::write(&path, b"invalid").unwrap();
+    fs::write(&path, b"\xff").unwrap();
     assert!(resume(&path, uid, open, Arc::default()).is_err());
     fs::remove_dir_all(dir).unwrap();
 }
 
+fn write_legacy(path: &Path, entries: &[Profile]) {
+    fs::write(path, serde_json::to_vec(entries).unwrap()).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+}
+
 #[test]
-fn profile_file_is_private_and_rejects_malformed_and_linked_data() {
+fn profile_files_are_private_and_reject_malformed_and_linked_data() {
     let dir = scratch("storage");
     let uid = fs::metadata(&dir).unwrap().uid();
     let file = dir.join("wifi.json");
-    assert!(profiles(&file, uid).is_ok_and(|v| v.is_empty()));
-    assert!(save(&file, &[sample()]).is_ok());
-    assert_eq!(fs::metadata(&file).unwrap().mode() & 0o777, 0o600);
-    assert!(profiles(&file, uid).is_ok_and(|v| v.len() == 1));
-    assert!(profiles(&file, uid + 1).is_err());
+    assert!(legacy_profiles(&file, uid).is_ok_and(|v| v.is_empty()));
+    write_legacy(&file, &[sample()]);
+    assert!(legacy_profiles(&file, uid).is_ok_and(|v| v.len() == 1));
+    assert!(legacy_profiles(&file, uid + 1).is_err());
     let alias = dir.join("alias");
     symlink(&file, &alias).unwrap();
-    assert!(profiles(&alias, uid).is_err());
-    fs::remove_file(&alias).unwrap();
-    fs::hard_link(&file, &alias).unwrap();
-    assert!(profiles(&file, uid).is_err());
+    assert!(legacy_profiles(&alias, uid).is_err());
     fs::remove_file(&alias).unwrap();
     let mut bad = sample();
     bad.psk = Some("00\nbad".into());
-    fs::write(&file, serde_json::to_vec(&[bad]).unwrap()).unwrap();
-    assert!(profiles(&file, uid).is_err());
-    assert!(save(&file, &[]).is_ok());
+    write_legacy(&file, &[bad]);
+    assert!(legacy_profiles(&file, uid).is_err());
+    write_legacy(&file, &[]);
     fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
-    assert!(profiles(&file, uid).is_err());
+    assert!(legacy_profiles(&file, uid).is_err());
+
+    let conf = dir.join("wpa_supplicant.conf");
+    assert!(save(&conf, &[sample()]).is_ok());
+    assert_eq!(fs::metadata(&conf).unwrap().mode() & 0o777, 0o600);
+    assert!(profiles(&conf, uid).is_ok_and(|v| v.len() == 1 && v[0] == sample()));
+    fs::hard_link(&conf, &alias).unwrap();
+    assert!(profiles(&conf, uid).is_err());
     fs::remove_dir_all(dir).unwrap();
 }
 

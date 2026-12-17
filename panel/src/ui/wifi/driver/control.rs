@@ -170,12 +170,13 @@ impl Control {
         Err(Failure::Timeout)
     }
 
-    pub(super) fn owned(&self) -> Result<Vec<(u32, String)>> {
+    /// Every loaded entry with its decoded SSID and whether this app tagged it.
+    pub(super) fn networks(&self) -> Result<Vec<(u32, String, bool)>> {
         let list = self.request("LIST_NETWORKS")?;
         if !list.starts_with("network id") {
             return Err(Failure::Unavailable);
         }
-        let mut profiles = Vec::new();
+        let mut entries = Vec::new();
         for row in list.lines().skip(1) {
             let mut fields = row.split('\t');
             let Some(id) = fields.next().and_then(|s| s.parse::<u32>().ok()) else {
@@ -183,11 +184,30 @@ impl Control {
             };
             // A tagged row may not have an SSID yet if setup was interrupted.
             let ssid = fields.next().and_then(decode_ssid).unwrap_or_default();
-            if self.request(&format!("GET_NETWORK {id} id_str"))?.trim() == TAG {
-                profiles.push((id, ssid));
+            let tagged = self.request(&format!("GET_NETWORK {id} id_str"))?.trim() == TAG;
+            entries.push((id, ssid, tagged));
+        }
+        Ok(entries)
+    }
+
+    pub(super) fn owned(&self) -> Result<Vec<(u32, String)>> {
+        Ok(self
+            .networks()?
+            .into_iter()
+            .filter(|(_, _, tagged)| *tagged)
+            .map(|(id, ssid, _)| (id, ssid))
+            .collect())
+    }
+
+    /// Drop the entries the supplicant loaded for a forgotten network,
+    /// including those from the stock firmware.
+    pub(super) fn forget_loaded(&self, ssid: &str) -> Result<()> {
+        for (id, name, _) in self.networks()? {
+            if name == ssid {
+                self.ok(&format!("REMOVE_NETWORK {id}"))?;
             }
         }
-        Ok(profiles)
+        Ok(())
     }
 
     pub(super) fn remove(&self, id: u32) -> Result<()> {

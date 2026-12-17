@@ -309,7 +309,7 @@ pub(super) fn activate_with(
         }
         return Err(e);
     }
-    // Superseded local profiles stay in wifi.json only. Never remove by SSID.
+    // The configuration keeps superseded networks. Never remove by SSID here.
     if let (Some(s), Some(id)) = (station, created) {
         // Post-commit errors must not report a rejected password or undo a
         // successful connection. Keep the pending marker for reconciliation.

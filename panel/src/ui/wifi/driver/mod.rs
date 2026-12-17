@@ -31,9 +31,13 @@ mod dhcp;
 use dhcp::*;
 mod profiles;
 use profiles::*;
+mod store;
+use store::*;
 
 type Result<T> = std::result::Result<T, Failure>;
 const ROOT: &str = device_paths::CONFIG;
+/// Saved networks, shared with the stock firmware and the boot restore.
+const CONF: &str = "/data/etc/wifi/wpa_supplicant.conf";
 const CONTROL: &str = "/var/run/wpa_supplicant/wlan0";
 const TAG: &str = "\"local-air-display\"";
 const ACTIVE: &str = "wifi.active"; // private trial directory, survives panel exec
@@ -108,13 +112,17 @@ impl WifiDriver {
         }
         if let Some(station) = self.station.clone() {
             return self.spawn(move |cancelled| {
-                let _ = station.resume(&Path::new(ROOT).join("wifi.json"), cancelled);
+                let legacy = Path::new(ROOT).join("wifi.json");
+                if station.migrate(&legacy, Path::new(CONF), &cancelled).is_err() {
+                    eprintln!("wireless profiles not migrated");
+                }
+                let _ = station.resume(Path::new(CONF), cancelled);
                 None
             });
         }
         self.spawn(|cancelled| {
             let _ = resume(
-                &Path::new(ROOT).join("wifi.json"),
+                Path::new(CONF),
                 0,
                 Control::open,
                 cancelled,
@@ -186,7 +194,7 @@ fn execute(cmd: Command, cancelled: Arc<AtomicBool>, station: Option<&Station>) 
     dispatch(
         cmd,
         &mut ctrl,
-        &Path::new(ROOT).join("wifi.json"),
+        Path::new(CONF),
         0,
         station,
         |ctrl, id| lease(ctrl, id, station),
@@ -276,10 +284,13 @@ fn dispatch(
                 restore().map_err(|_| Failure::Forget)?;
             }
             entries.remove(index);
-            save_if_active(path, &entries, || ctrl.running()).map_err(|_| Failure::Forget)?;
+            save_if_active(path, &entries, None, || ctrl.running())
+                .map_err(|_| Failure::Forget)?;
+            ctrl.forget_loaded(&ssid).map_err(|_| Failure::Forget)?;
             return Ok(Event::Forgotten);
         }
     };
+    let selected = next.ssid.clone();
     entries.push(next);
     activate_with(
         ctrl,
@@ -287,7 +298,7 @@ fn dispatch(
         &marker,
         station,
         acquire,
-        |c| save_if_active(path, &entries, || c.running()),
+        |c| save_if_active(path, &entries, Some(&selected), || c.running()),
     )?;
     Ok(Event::Connected)
 }

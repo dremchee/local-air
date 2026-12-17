@@ -120,6 +120,12 @@ fn radio_with(
                     }
                     "OK".into()
                 }
+                "REMOVE_NETWORK 1" => {
+                    if current == 1 {
+                        current = 0;
+                    }
+                    "OK".into()
+                }
                 "REMOVE_NETWORK 3" => {
                     current = if old.is_some() { 2 } else { 1 };
                     "OK".into()
@@ -147,160 +153,9 @@ fn radio_with(
 }
 
 #[test]
-fn saved_startup_network_remains_enabled_until_its_access_point_returns() {
-    fixture("access-point-returns", |s| {
-        let path = s.dir.join("wifi.json");
-        assert!(save(&path, &[profile()]).is_ok());
-        let online = Arc::new(AtomicBool::new(false));
-        let observed = online.clone();
-        let trace = radio_with(
-            s,
-            None,
-            move || observed.load(Ordering::Acquire).then_some(""),
-            None,
-            |ctrl| {
-                assert!(s
-                    .resume_with(&path, Arc::default(), RESUME_WAIT, || Control::at(
-                        &ctrl.server
-                    ))
-                    .is_ok());
-                assert!(!s.interrupted().ok().unwrap());
-                assert_eq!(
-                    fs::read_to_string(s.dir.join("wifi.dhcp")).unwrap(),
-                    "renew"
-                );
-                assert_eq!(connected(&ctrl.request("STATUS").ok().unwrap()), None);
-
-                online.store(true, Ordering::Release);
-                let state = ctrl.request("STATUS").ok().unwrap();
-                assert_eq!(connected(&state), Some(3));
-                assert!(!has_ip(&state));
-            },
-        );
-        assert!(trace.iter().any(|cmd| cmd == "ENABLE_NETWORK 3"));
-        assert!(!trace.iter().any(|cmd| cmd.starts_with("REMOVE_NETWORK")));
-    });
-}
-
-#[test]
-fn startup_retries_radio_errors_without_blocking_the_supervisor() {
-    for returns in [true, false] {
-        fixture(if returns { "retry" } else { "unavailable" }, |s| {
-            let path = s.dir.join("wifi.json");
-            assert!(save(&path, &[profile()]).is_ok());
-            let trace = radio_with(
-                s,
-                None,
-                || Some(""),
-                Some("REASSOCIATE"),
-                |ctrl| {
-                    let mut opens = 0;
-                    let result = s.resume_with(&path, Arc::default(), RESUME_WAIT, || {
-                        opens += 1;
-                        assert!(!s.interrupted()?);
-                        assert!(!s.attempted().exists());
-                        if opens == 1 || (returns && opens >= 3) {
-                            Control::at(&ctrl.server)
-                        } else {
-                            Err(Failure::Unavailable)
-                        }
-                    });
-                    assert_eq!(result.is_ok(), returns);
-                    assert!(opens >= 3);
-                    assert!(!s.interrupted().ok().unwrap());
-                    assert_eq!(s.attempted().exists(), returns);
-                },
-            );
-            assert_eq!(
-                trace
-                    .iter()
-                    .filter(|cmd| *cmd == "REMOVE_NETWORK 3")
-                    .count(),
-                1
-            );
-            assert_eq!(
-                trace
-                    .iter()
-                    .filter(|cmd| *cmd == "ENABLE_NETWORK 3")
-                    .count(),
-                1 + usize::from(returns)
-            );
-            assert!(!trace.iter().any(|cmd| cmd == "REMOVE_NETWORK 1"));
-        });
-    }
-}
-
-#[test]
-fn cold_start_prefers_local_profile_and_reloads_leave_wlan_alone() {
-    fixture("cold", |s| {
-        let path = s.dir.join("wifi.json");
-        assert!(save(&path, &[profile()]).is_ok());
-        let trace = radio(s, None, |ctrl| {
-            assert!(s
-                .resume_with(&path, Arc::default(), RESUME_WAIT, || Control::at(
-                    &ctrl.server
-                ))
-                .is_ok());
-        });
-        assert!(trace.iter().any(|c| c == "ENABLE_NETWORK 3"));
-        assert_eq!(
-            fs::read_to_string(s.dir.join("wifi.dhcp")).unwrap(),
-            "renew"
-        );
-        assert!(!s.interrupted().ok().unwrap());
-        assert!(s
-            .resume_with(&path, Arc::default(), RESUME_WAIT, || panic!(
-                "reload opened radio"
-            ))
-            .is_ok());
-        let driver = WifiDriver {
-            station: Some(s.clone()),
-            ..Default::default()
-        };
-        assert!(driver.stop());
-        assert!(s.dir.join(ACTIVE).is_file());
-    });
-}
-
-#[test]
-fn lost_radio_reloads_only_the_committed_profile_once() {
-    fixture("restart", |s| {
-        let path = s.dir.join("wifi.json");
-        assert!(save(&path, &[profile()]).is_ok());
-        let saved = fs::read(&path).unwrap();
-        for attempt in 0..2 {
-            if attempt == 1 {
-                // Supervisor invalidates this receipt after restarting wpa_supplicant.
-                fs::remove_file(s.attempted()).unwrap();
-                fs::remove_file(s.dir.join("wifi.dhcp")).unwrap();
-            }
-            assert!(s.needs_resume());
-            let trace = radio(s, None, |ctrl| {
-                assert!(s
-                    .resume_with(&path, Arc::default(), RESUME_WAIT, || Control::at(
-                        &ctrl.server
-                    ))
-                    .is_ok());
-            });
-            assert_eq!(trace.iter().filter(|c| *c == "ENABLE_NETWORK 3").count(), 1);
-            assert!(!trace.iter().any(|c| c.starts_with("REMOVE_NETWORK")));
-            assert_eq!(fs::read(s.attempted()).unwrap(), b"local");
-            assert_eq!(fs::read(s.dir.join("wifi.dhcp")).unwrap(), b"renew");
-            assert_eq!(fs::read(&path).unwrap(), saved);
-            assert!(!s.needs_resume());
-            assert!(s
-                .resume_with(&path, Arc::default(), RESUME_WAIT, || panic!(
-                    "duplicate restore"
-                ))
-                .is_ok());
-        }
-    });
-}
-
-#[test]
 fn waiting_for_dhcp_does_not_replace_a_saved_network() {
     fixture("lease-hold", |s| {
-        let path = s.dir.join("wifi.json");
+        let path = s.dir.join("wpa_supplicant.conf");
         fs::write(s.dir.join(ACTIVE), []).unwrap();
         assert!(save(&path, &[profile()]).is_ok());
         let saved = fs::read(&path).unwrap();
@@ -353,7 +208,7 @@ fn waiting_for_dhcp_does_not_replace_a_saved_network() {
 #[test]
 fn switch_and_return_commit_only_after_matching_lease() {
     fixture("switch", |s| {
-        let path = s.dir.join("wifi.json");
+        let path = s.dir.join("wpa_supplicant.conf");
         let active = s.dir.join(ACTIVE);
         fs::write(active, []).unwrap();
         assert!(save(&path, &[profile()]).is_ok());
@@ -444,7 +299,7 @@ fn switch_and_return_commit_only_after_matching_lease() {
 fn failed_lease_cancel_or_failed_save_preserves_previous_profile() {
     for reason in ["lease", "cancel", "save", "cancel_at_commit"] {
         fixture(reason, |s| {
-            let path = s.dir.join("wifi.json");
+            let path = s.dir.join("wpa_supplicant.conf");
             assert!(save(&path, &[profile()]).is_ok());
             let original = fs::read(&path).unwrap();
             let active = s.dir.join(ACTIVE);
@@ -466,10 +321,11 @@ fn failed_lease_cancel_or_failed_save_preserves_previous_profile() {
                     },
                     |c| {
                         if reason == "cancel_at_commit" {
-                            return save_if_active(&path, &[], || {
+                            return save_if_active(&path, &[], None, || {
                                 let temp = staged(&path);
                                 assert_eq!(temp.len(), 1);
-                                assert_eq!(fs::read(&temp[0]).unwrap(), b"[]");
+                                let staged = fs::read_to_string(&temp[0]).unwrap();
+                                assert!(!staged.contains("network={"));
                                 assert_eq!(fs::read(&path).unwrap(), original);
                                 c.cancelled.store(true, Ordering::Release);
                                 c.running()
@@ -498,7 +354,7 @@ fn failed_lease_cancel_or_failed_save_preserves_previous_profile() {
 #[test]
 fn association_lost_during_dhcp_restores_the_previous_profile() {
     fixture("lost-association", |s| {
-        let path = s.dir.join("wifi.json");
+        let path = s.dir.join("wpa_supplicant.conf");
         assert!(save(&path, &[profile()]).is_ok());
         let original = fs::read(&path).unwrap();
         fs::write(s.dir.join(ACTIVE), []).unwrap();
@@ -551,10 +407,71 @@ fn association_lost_during_dhcp_restores_the_previous_profile() {
 }
 
 #[test]
+fn cold_start_leaves_the_loaded_configuration_alone() {
+    fixture("cold", |s| {
+        let path = s.dir.join("wpa_supplicant.conf");
+        assert!(save(&path, &[profile()]).is_ok());
+        for _ in 0..2 {
+            assert!(s
+                .resume_with(&path, Arc::default(), RESUME_WAIT, || panic!(
+                    "startup opened radio"
+                ))
+                .is_ok());
+            assert_eq!(fs::read(s.attempted()).unwrap(), b"");
+            assert!(!s.dir.join("wifi.dhcp").exists());
+            assert!(!s.dir.join(ACTIVE).exists());
+            assert!(!s.needs_resume());
+        }
+        let driver = WifiDriver {
+            station: Some(s.clone()),
+            ..Default::default()
+        };
+        assert!(driver.stop());
+    });
+}
+
+#[test]
+fn restarted_supplicant_releases_the_session_and_exec_keeps_it() {
+    for (restarted, returns) in [(true, true), (true, false), (false, true)] {
+        fixture("restart", |s| {
+            let path = s.dir.join("wpa_supplicant.conf");
+            assert!(save(&path, &[profile()]).is_ok());
+            let saved = fs::read(&path).unwrap();
+            fs::write(s.dir.join(ACTIVE), []).unwrap();
+            let trace = radio(s, (!restarted).then_some("test"), |ctrl| {
+                let mut opens = 0;
+                let result = s.resume_with(&path, Arc::default(), RESUME_WAIT, || {
+                    opens += 1;
+                    if returns && opens >= 3 {
+                        Control::at(&ctrl.server)
+                    } else {
+                        Err(Failure::Unavailable)
+                    }
+                });
+                assert_eq!(result.is_ok(), returns);
+                assert!(opens >= 3);
+            });
+            assert!(!trace
+                .iter()
+                .any(|c| c.starts_with("REMOVE_NETWORK") || c.starts_with("ENABLE_NETWORK")));
+            assert_eq!(fs::read(&path).unwrap(), saved);
+            if !returns {
+                assert!(s.needs_resume());
+                return;
+            }
+            assert!(!s.needs_resume());
+            let receipt: &[u8] = if restarted { b"" } else { b"local" };
+            assert_eq!(fs::read(s.attempted()).unwrap(), receipt);
+            assert_eq!(s.dir.join(ACTIVE).exists(), !restarted);
+        });
+    }
+}
+
+#[test]
 fn interrupted_candidate_is_discarded_even_for_same_ssid_or_empty_store() {
     for saved in [true, false] {
         fixture("recover", |s| {
-            let path = s.dir.join("wifi.json");
+            let path = s.dir.join("wpa_supplicant.conf");
             if saved {
                 assert!(save(&path, &[profile()]).is_ok());
             }
@@ -568,8 +485,9 @@ fn interrupted_candidate_is_discarded_even_for_same_ssid_or_empty_store() {
                     .is_ok());
             });
             assert!(trace.iter().any(|c| c == "REMOVE_NETWORK 2"));
-            assert_eq!(trace.iter().any(|c| c == "ENABLE_NETWORK 3"), saved);
-            assert_eq!(s.dir.join(ACTIVE).exists(), saved);
+            assert!(!trace.iter().any(|c| c.starts_with("ENABLE_NETWORK")));
+            assert!(!s.dir.join(ACTIVE).exists());
+            assert_eq!(fs::read(s.attempted()).unwrap(), b"");
             assert!(!s.interrupted().ok().unwrap());
         });
     }
@@ -579,7 +497,7 @@ fn interrupted_candidate_is_discarded_even_for_same_ssid_or_empty_store() {
 fn interrupted_forget_obeys_the_durable_commit() {
     for committed in [false, true] {
         fixture("forget-interrupted", |s| {
-            let path = s.dir.join("wifi.json");
+            let path = s.dir.join("wpa_supplicant.conf");
             let kept = Profile::new("lab".into(), String::new(), Security::Open, false)
                 .ok()
                 .unwrap();
@@ -600,17 +518,18 @@ fn interrupted_forget_obeys_the_durable_commit() {
             });
             assert!(trace.iter().any(|c| c == "REMOVE_NETWORK 2"));
             assert!(!trace.iter().any(|c| c == "REMOVE_NETWORK 1"));
-            assert_eq!(trace.iter().any(|c| c == "ENABLE_NETWORK 3"), !committed);
+            assert!(!trace.iter().any(|c| c.starts_with("ENABLE_NETWORK")));
             assert!(!s.needs_resume());
-            assert_eq!(fs::read(s.attempted()).unwrap().is_empty(), committed);
+            assert_eq!(fs::read(s.attempted()).unwrap(), b"");
+            assert_eq!(profiles(&path, s.uid).ok().unwrap().len(), 2 - usize::from(committed));
         });
     }
 }
 
 #[test]
-fn forget_keeps_foreign_namesake_and_never_joins_another_on_panel_reload() {
+fn forget_drops_every_loaded_namesake_and_never_joins_another_on_panel_reload() {
     fixture("forget", |s| {
-        let path = s.dir.join("wifi.json");
+        let path = s.dir.join("wpa_supplicant.conf");
         // A leftover with the old fixed name neither blocks nor survives a save.
         let temp = path.with_extension(format!("tmp-{}-0", std::process::id()));
         fs::write(&temp, "orphan").unwrap();
@@ -624,7 +543,11 @@ fn forget_keeps_foreign_namesake_and_never_joins_another_on_panel_reload() {
             let entries = profiles(&path, s.uid).ok().unwrap();
             assert!(s.forget(ctrl, &path, &entries[..1], "test").is_ok());
         });
-        assert!(trace.ends_with(&["REMOVE_NETWORK 2".into(), "REASSOCIATE".into()]));
+        assert!(trace.ends_with(&[
+            "REMOVE_NETWORK 1".into(),
+            "REMOVE_NETWORK 2".into(),
+            "REASSOCIATE".into()
+        ]));
         assert!(profiles(&path, s.uid).is_ok_and(|v| v.len() == 1 && v[0].ssid == "lab"));
         assert_eq!(fs::read(s.attempted()).unwrap(), b"");
         assert!(s
@@ -632,5 +555,25 @@ fn forget_keeps_foreign_namesake_and_never_joins_another_on_panel_reload() {
                 "reload opened radio"
             ))
             .is_ok());
+    });
+}
+
+#[test]
+fn forget_of_an_idle_stock_network_leaves_the_connection() {
+    fixture("forget-stock", |s| {
+        let path = s.dir.join("wpa_supplicant.conf");
+        let current = Profile::new("lab".into(), String::new(), Security::Open, false)
+            .ok()
+            .unwrap();
+        assert!(save(&path, &[profile(), current]).is_ok());
+        // The supplicant is on the tagged "lab" entry; "test" came from the file.
+        let trace = radio(s, Some("lab"), |ctrl| {
+            let entries = profiles(&path, s.uid).ok().unwrap();
+            assert!(s.forget(ctrl, &path, &entries[1..], "test").is_ok());
+        });
+        assert!(trace.contains(&"REMOVE_NETWORK 1".to_owned()));
+        assert!(!trace.iter().any(|c| c == "REMOVE_NETWORK 2" || c == "REASSOCIATE"));
+        assert!(!s.interrupted().ok().unwrap());
+        assert!(profiles(&path, s.uid).is_ok_and(|v| v.len() == 1 && v[0].ssid == "lab"));
     });
 }

@@ -11,7 +11,7 @@ impl WifiDriver {
                 ctrl.cancelled = cancelled;
                 station.reconnect(
                     &ctrl,
-                    &Path::new(ROOT).join("wifi.json"),
+                    Path::new(CONF),
                     Duration::from_secs(16),
                 )
             });
@@ -88,7 +88,7 @@ impl Station {
         let receipt = fs::read(self.attempted()).map_err(failure)?;
         let preferred = match (receipt.as_slice(), active, saved.last()) {
             (b"local", true, Some(p)) => Some(&p.ssid),
-            (b"", false, None) => None, // OEM configuration, no local trials.
+            (b"", false, _) => None, // Loaded configuration, no local trials.
             _ => return Err(Failure::Unavailable), // Includes Forget.
         };
         let list = ctrl.request("LIST_NETWORKS")?;

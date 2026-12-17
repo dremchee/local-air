@@ -20,7 +20,7 @@ fn retry(s: &Station, steps: &[(&str, &str)], timeout: Duration) -> Event {
         ctrl.cancelled = cancelled;
         Some(
             station
-                .reconnect(&ctrl, &station.dir.join("wifi.json"), timeout)
+                .reconnect(&ctrl, &station.dir.join("wpa_supplicant.conf"), timeout)
                 .unwrap_or_else(Event::Error),
         )
     }));
@@ -127,7 +127,7 @@ fn retry_only_once_for_enabled_oem_or_committed_local_network() {
         for tag in ["FAIL", TAG] {
             if tag == TAG {
                 fs::write(s.dir.join(ACTIVE), []).unwrap();
-                save(&s.dir.join("wifi.json"), &[profile()]).ok().unwrap();
+                save(&s.dir.join("wpa_supplicant.conf"), &[profile()]).ok().unwrap();
                 s.mark_local().ok().unwrap();
             }
             assert!(matches!(
