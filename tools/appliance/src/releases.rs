@@ -404,17 +404,19 @@ sha256sum manifest launcher | awk '{{print $2 "=" $1}}'
     Ok(())
 }
 
-/// The pin lines after a new base: it becomes current, current becomes
-/// previous and every older base stays available for offline inspection.
+/// The pin lines after a new base: it becomes current, the replaced current
+/// joins the archived bases and the legacy previous base stays as it is.
 fn rotated_pins(manifest: &str, launcher: &str) -> String {
     let line =
         |role: &str, manifest: &str, launcher: &str| format!("{role:<10} {manifest} {launcher}");
     let mut lines = vec![
         line("current", manifest, launcher),
-        line("previous", CURRENT.manifest, CURRENT.launcher),
+        line("previous", PREVIOUS.manifest, PREVIOUS.launcher),
+        line("archived", CURRENT.manifest, CURRENT.launcher),
     ];
+    // ARCHIVED_BASES ends with PREVIOUS, which is already listed above.
     lines.extend(
-        ARCHIVED_BASES
+        ARCHIVED_BASES[..ARCHIVED_BASES.len() - 1]
             .iter()
             .map(|b| line("archived", b.manifest, b.launcher)),
     );
@@ -483,18 +485,18 @@ mod tests {
     }
 
     #[test]
-    fn rotation_keeps_every_older_base() {
+    fn rotation_archives_the_replaced_base_and_keeps_previous() {
         let new = "a".repeat(64);
         let rotated = rotated_pins(&new, &new);
-        let roles: Vec<_> = rotated
+        let lines: Vec<Vec<&str>> = rotated
             .lines()
-            .map(|l| l.split_whitespace().next().unwrap())
+            .map(|l| l.split_whitespace().collect())
             .collect();
-        assert_eq!(roles[..2], ["current", "previous"]);
-        assert_eq!(roles.len(), 2 + ARCHIVED_BASES.len());
-        assert!(rotated.lines().nth(1).unwrap().contains(CURRENT.manifest));
-        assert!(rotated
-            .lines()
-            .any(|l| l.starts_with("archived") && l.contains(PREVIOUS.launcher)));
+        assert_eq!(lines[0], ["current", new.as_str(), new.as_str()]);
+        assert_eq!(lines[1], ["previous", PREVIOUS.manifest, PREVIOUS.launcher]);
+        assert_eq!(lines[2], ["archived", CURRENT.manifest, CURRENT.launcher]);
+        // Every base stays inspectable and the legacy previous is listed once.
+        assert_eq!(lines.len(), 2 + ARCHIVED_BASES.len());
+        assert_eq!(rotated.matches(PREVIOUS.manifest).count(), 1);
     }
 }
