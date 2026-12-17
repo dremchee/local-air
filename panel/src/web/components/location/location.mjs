@@ -37,6 +37,10 @@ export const place = {
       this.weather.kind,
     );
   },
+  // The CSP build of Alpine has no optional chaining in templates.
+  get weatherCityName() {
+    return this.saved.weather?.city || this.words.WebWeatherNoCity;
+  },
   get weatherCurrentOnly() {
     return ['met_norway', 'wttr', 'weather_api', 'open_weather'].includes(this.weather.kind);
   },

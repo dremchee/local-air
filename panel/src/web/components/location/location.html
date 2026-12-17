@@ -27,7 +27,7 @@
       <p class="hint" x-show="weatherActive" x-text="words.WebWeatherActive"></p>
       <div class="choice" x-show="weatherCity">
         <span x-text="words.LocationPlace"></span>
-        <output x-text="saved.weather?.city || words.WebWeatherNoCity"></output>
+        <output x-text="weatherCityName"></output>
       </div>
       <label x-show="weatherKeyed">
         <span x-text="words.WeatherApiKey"></span>

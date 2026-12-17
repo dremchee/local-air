@@ -36,7 +36,14 @@ fn main() -> air_display::Result<()> {
     let mut last_check = Instant::now();
     let server = Server::start(
         &mut nav,
-        std::net::SocketAddrV4::new(Ipv4Addr::LOCALHOST, 18443),
+        std::net::SocketAddrV4::new(
+            Ipv4Addr::LOCALHOST,
+            // A second preview can run next to one already open.
+            std::env::var("CGS1_PREVIEW_PORT")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(18443),
+        ),
         &dir,
         || serde_json::json!({"demo":true,"mqtt_source":"profile","mqtt":{"connected":false}}),
     )?;

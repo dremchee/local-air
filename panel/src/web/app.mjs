@@ -23,6 +23,12 @@ for (const name of ['saver_min', 'adapter_min', 'battery_min']) {
   }
 }
 updateLanguage(language);
+// Each section has its own address, so Back, reload and links keep it.
+const TABS = ['mqtt', 'display', 'sensors', 'regional', 'location', 'wifi', 'system', 'account'];
+const tabFromUrl = () => {
+  const name = window.location.hash.slice(1);
+  return TABS.includes(name) ? name : null;
+};
 const emptyInfo = () => ({ networks: [], about: [], samples: [] });
 
 // Keep one reactive state for unsaved changes across sections. Copy property
@@ -40,7 +46,7 @@ function station() {
       return this.operation !== '';
     },
     diagnostics: false,
-    tab: 'mqtt',
+    tab: tabFromUrl() || 'mqtt',
     note: 'MqttChecking',
     noteClass: '',
     toast: createToast(),
@@ -77,6 +83,10 @@ function station() {
         this.noteClass = 'error';
         this.signedIn = false;
       }
+      window.addEventListener('popstate', () => {
+        const name = tabFromUrl() || 'mqtt';
+        if (name !== this.tab) this.selectTab(name, false, false);
+      });
       document.addEventListener('visibilitychange', () => updates.start(this));
       window.addEventListener('pagehide', updates.stop);
       window.addEventListener('pageshow', (event) => {
@@ -188,7 +198,13 @@ function station() {
     changeTab(event) {
       this.selectTab(event.target.value);
     },
-    selectTab(name, fresh = false) {
+    selectTab(name, fresh = false, remember = true) {
+      const url = `#${name}`;
+      if (remember && window.location.hash !== url) {
+        // The first selection replaces the entry, so Back leaves the page.
+        if (fresh) history.replaceState(null, '', url);
+        else history.pushState(null, '', url);
+      }
       if (this.wifiEditor && name !== 'wifi') this.backToNetworks();
       if (this.tab === 'location' && name !== 'location') this.clearWeatherSecrets();
       this.tab = name;

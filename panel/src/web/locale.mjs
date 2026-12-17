@@ -1,6 +1,6 @@
 export let language = JSON.parse(document.getElementById('translations').textContent);
 export function options(name, items) {
-  const select = document.querySelector(`#regional [name="${name}"]`);
+  const select = document.querySelector(`select[name="${name}"]`);
   const current = select.value;
   select.replaceChildren(...items.map(([id, text]) => new Option(text, id)));
   select.value = current;
