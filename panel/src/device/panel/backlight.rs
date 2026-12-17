@@ -64,6 +64,7 @@ impl Controls {
         };
         let applied = number(LIGHT)?;
         nav.screen = Screen::new(prefs, applied);
+        nav.selected = prefs.card;
         nav.resume_guide();
         nav.can_pm25 = Path::new("pm25.ready").is_file();
         nav.can_shutdown = air_display::system::supported(Path::new("."));

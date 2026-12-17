@@ -657,3 +657,24 @@ fn every_back_button_slides_backwards() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[test]
+fn the_large_card_is_kept_in_the_profile() {
+    use crate::screen::Preferences;
+    let mut n = Navigation::co2();
+    let (offset, x, y) = CARDS[0];
+    drag(&mut n, (x + 100., y + 50.), (x + 100., y + 50.));
+    assert_eq!(n.selected, (2 + offset) % 5);
+    assert_eq!(n.screen.prefs.card, n.selected);
+    let stored = serde_json::to_value(n.screen.prefs).unwrap();
+    assert_eq!(
+        serde_json::from_value::<Preferences>(stored).unwrap().card,
+        n.selected
+    );
+    let mut old = serde_json::to_value(Preferences::default()).unwrap();
+    old.as_object_mut().unwrap().remove("card");
+    assert_eq!(serde_json::from_value::<Preferences>(old).unwrap().card, 2);
+    let mut broken = n.screen.prefs;
+    broken.card = 5;
+    assert!(!broken.valid());
+}

@@ -64,6 +64,7 @@ impl Navigation {
             return Err(e);
         }
         self.screen.prefs = prefs;
+        self.selected = prefs.card;
         self.datetime = Default::default();
         self.location = Default::default();
         self.offset = Default::default();

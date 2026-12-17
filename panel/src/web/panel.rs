@@ -346,6 +346,7 @@ pub(super) fn handle(
             defaults.web_enabled = p.web_enabled;
             let raw = nav.screen.source_utc();
             commit(nav, defaults, save)?;
+            nav.selected = defaults.card;
             nav.datetime = Default::default();
             nav.location = Default::default();
             nav.offset = Default::default();

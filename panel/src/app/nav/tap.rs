@@ -42,7 +42,7 @@ impl Navigation {
                 };
                 self.motion.select(offset);
                 self.selected = (self.selected + offset) % 5;
-                p.card = self.selected;
+                self.screen.prefs.card = self.selected;
             }
             Page::Quick if hit(96., 295., 125., 120.) => self.open_wifi(),
             Page::Quick if hit(500., 295., 125., 120.) => {
