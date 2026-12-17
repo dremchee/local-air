@@ -10,7 +10,7 @@ fn choose(nav: &mut Navigation, index: usize) {
 }
 
 #[test]
-fn reconnect_queues_one_refresh_when_the_forecast_is_visible() {
+fn reconnect_queues_one_refresh_in_the_background() {
     use super::super::tests::station;
     let (mut nav, mut panel) = station();
     let now = Instant::now();
@@ -23,9 +23,7 @@ fn reconnect_queues_one_refresh_when_the_forecast_is_visible() {
     };
     nav.page = Page::Sensors;
     service.network_restored();
-    service.update(&mut nav, now);
-    assert!(service.outdoor.as_ref().unwrap().feed.request.is_none());
-    nav.page = Page::Summary;
+    // The home page shows no weather, but the report is refreshed anyway.
     service.update(&mut nav, now);
     assert!(service.outdoor.as_ref().unwrap().feed.request.is_some());
 }

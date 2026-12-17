@@ -220,6 +220,11 @@ fn serve_path(
 
 fn reply(listener: &TcpListener, path: &str, response: &[u8]) {
     let (mut client, _) = listener.accept().unwrap();
+    assert_eq!(request_path(&mut client), path);
+    client.write_all(response).unwrap();
+}
+
+fn request_path(client: &mut std::net::TcpStream) -> String {
     client
         .set_read_timeout(Some(Duration::from_secs(2)))
         .unwrap();
@@ -229,9 +234,18 @@ fn reply(listener: &TcpListener, path: &str, response: &[u8]) {
         client.read_exact(&mut byte).unwrap();
         request.push(byte[0]);
     }
-    assert!(request.starts_with(format!("GET {path} HTTP/1.1\r\n").as_bytes()));
     assert!(request.ends_with(b"Accept: application/json\r\nConnection: close\r\n\r\n"));
-    client.write_all(response).unwrap();
+    let line = std::str::from_utf8(&request)
+        .unwrap()
+        .lines()
+        .next()
+        .unwrap();
+    let path = line
+        .strip_prefix("GET ")
+        .unwrap()
+        .strip_suffix(" HTTP/1.1")
+        .unwrap();
+    path.to_owned()
 }
 
 pub(super) fn choose_paris(nav: &mut Navigation, service: &mut Service) {
@@ -302,24 +316,41 @@ fn named_city_round_trip_from_keyboard_through_reload_to_weather() {
     fs::create_dir(&dir).unwrap();
     fs::write(dir.join("forecast.addr"), addr.to_string()).unwrap();
     let server = thread::spawn(move || {
-        let send = |path, data: Value| {
-            let body = data.to_string();
-            let response = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len());
-            reply(&listener, path, response.as_bytes());
-        };
         let places = json!({"places":[{
             "id":2988507, "name":"Paris", "country":"FR", "zone":"Europe/Paris",
             "latitude":48.85, "longitude":2.35
         }]});
-        for _ in 0..2 {
-            send("/v1/places?name=paris&language=en", places.clone());
-        }
         let mut forecast = report();
         forecast["source"] = json!("open_meteo_geo_v1");
         forecast["city"] = json!("Europe/Paris");
         forecast["place_id"] = json!(2988507);
         forecast["daily"][0]["at_s"] = json!(NOON + 2 * 3600);
-        send("/v1/forecast?id=2988507", forecast);
+        let mut searches = 0;
+        // Background polling may ask for the previous city's forecast while
+        // the search is open. Refuse it so only Paris can become ready.
+        loop {
+            let (mut client, _) = listener.accept().unwrap();
+            let path = request_path(&mut client);
+            let body = match path.as_str() {
+                "/v1/places?name=paris&language=en" => {
+                    searches += 1;
+                    places.to_string()
+                }
+                "/v1/forecast?id=2988507" => forecast.to_string(),
+                _ => {
+                    client
+                        .write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n")
+                        .unwrap();
+                    continue;
+                }
+            };
+            let response = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+            client.write_all(response.as_bytes()).unwrap();
+            if path.starts_with("/v1/forecast") {
+                assert_eq!(searches, 2);
+                break;
+            }
+        }
     });
     let (mut nav, _) = station();
     nav.screen.prefs.locale = Locale::En;
@@ -417,7 +448,7 @@ fn relay_recovery_and_disabled_profile_make_no_more_requests_after_reload() {
 }
 
 #[test]
-fn city_change_while_hidden_invalidates_the_worker_without_starting_another() {
+fn city_change_in_settings_discards_the_old_worker_and_asks_for_the_new_city() {
     let (mut nav, mut panel) = station();
     let now = Instant::now();
     panel.feed.request = Some(Request {
@@ -427,12 +458,12 @@ fn city_change_while_hidden_invalidates_the_worker_without_starting_another() {
     finish(&panel.feed);
     nav.page = Page::Menu;
     nav.screen.prefs.location = Selection::from_key("America/New_York");
-    assert!(!panel.update(&mut nav, now));
-    assert!(panel.feed.request.as_ref().unwrap().obsolete);
-    nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    assert!(!panel.update(&mut nav, now));
-    assert!(panel.feed.request.as_ref().unwrap().obsolete);
-    assert!(panel.feed.next.is_none());
+    panel.update(&mut nav, now);
+    // The finished worker answered for the previous city, so its report is
+    // dropped and a fresh request starts for the new one.
+    assert!(!nav.outdoor_ready());
+    assert!(!panel.feed.request.as_ref().unwrap().obsolete);
+    assert_eq!(panel.feed.hour, nav.outdoor_key());
 }
 
 #[test]

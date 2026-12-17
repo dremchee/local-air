@@ -57,9 +57,8 @@ impl Outdoor {
 
     fn update(&mut self, nav: &mut crate::nav::Navigation, now: Instant) -> bool {
         use crate::{nav::Page, screen::Mode};
-        let visible = nav.screen.mode == Mode::Saver
-            || (nav.screen.mode == Mode::Active
-                && matches!(nav.page, Page::Plus | Page::Forecast | Page::Summary));
+        // Poll in the background so the summary, the saver and the forecast
+        // open with a current report instead of waiting for the first request.
         let details = nav.screen.mode == Mode::Active && nav.page == Page::Forecast;
         if details
             && !self.feed.details
@@ -73,16 +72,6 @@ impl Outdoor {
             self.next_poll = None;
         }
         self.feed.details = details;
-        if !visible {
-            self.next_poll = None;
-            // The city can change in Settings while the previous request is pending.
-            if let Some(request) = &mut self.feed.request {
-                if !request.obsolete && self.feed.hour != nav.outdoor_key() {
-                    request.obsolete = true;
-                }
-            }
-            return false;
-        }
         let key = nav.outdoor_key();
         let changed = key != self.feed.hour;
         if !changed && self.next_poll.is_some_and(|next| now < next) {
