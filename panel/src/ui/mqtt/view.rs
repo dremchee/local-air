@@ -386,7 +386,7 @@ fn shared_settings_tiles_and_transparent_switches() {
         ),
         (Page::PrivateCloud, [false, true, false, true, true, false]),
         (Page::Screen, [false, false, true, true, true, false]),
-        (Page::PageTurn, [false, false, true, true, true, true]),
+        (Page::PageTurn, [false, false, true, true, true, false]),
         (Page::AutoOff, [true, true, true, false, false, false]),
     ] {
         ui.nav.page = page;

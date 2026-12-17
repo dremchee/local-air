@@ -10,7 +10,7 @@ pub use air_offsets::profile::{NEVER, OFF_DELAYS, SAVERS, SAVER_DELAYS};
 use std::os::unix::fs::MetadataExt;
 
 /// How one page replaces another during a swipe or a page change.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Effect {
     /// Both pages move together.
@@ -21,11 +21,20 @@ pub enum Effect {
     /// The next page moves over one that drifts at a third of the speed
     /// and darkens while it is covered.
     Parallax,
-    /// The pages cross-fade in place.
-    Fade,
 }
 
-pub const EFFECTS: [Effect; 4] = [Effect::Slide, Effect::Cover, Effect::Parallax, Effect::Fade];
+pub const EFFECTS: [Effect; 3] = [Effect::Slide, Effect::Cover, Effect::Parallax];
+
+/// Unknown names, such as the removed fade, read as the slide.
+impl<'de> Deserialize<'de> for Effect {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        Ok(match String::deserialize(d)?.as_str() {
+            "cover" => Self::Cover,
+            "parallax" => Self::Parallax,
+            _ => Self::Slide,
+        })
+    }
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Preferences {

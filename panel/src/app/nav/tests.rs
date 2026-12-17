@@ -515,36 +515,36 @@ fn back_returns_to_the_screen_that_opened_a_section() {
 }
 
 #[test]
-fn wrap_around_turns_past_either_end_only_when_enabled() {
+fn wrap_around_follows_the_finger_past_either_end_only_when_enabled() {
     let mut n = Navigation::co2();
     let mut ms = 1_000;
-    let mut swipe = |n: &mut Navigation, from: f32, to: f32| {
+    let mut swipe = |n: &mut Navigation, from: f32, to: f32, release: bool| {
         ms += 1_000;
-        let at = |x: f32| Pointer::Down(egui::pos2(x, 400.));
-        n.input_at(at(from), Duration::from_millis(ms));
-        n.input_at(
-            Pointer::Move(egui::pos2(to, 400.)),
-            Duration::from_millis(ms + 100),
-        );
-        n.input_at(
-            Pointer::Up(egui::pos2(to, 400.)),
-            Duration::from_millis(ms + 150),
-        );
+        let at = |x: f32| egui::pos2(x, 400.);
+        n.input_at(Pointer::Down(at(from)), Duration::from_millis(ms));
+        n.input_at(Pointer::Move(at(to)), Duration::from_millis(ms + 100));
+        if release {
+            n.input_at(Pointer::Up(at(to)), Duration::from_millis(ms + 150));
+        }
+        ms
     };
-    swipe(&mut n, 80., 620.);
+    swipe(&mut n, 80., 620., true);
     assert_eq!(n.page, Page::Sensors);
-    assert!(n.motion.transition().is_none());
     n.screen.prefs.wrap = true;
-    swipe(&mut n, 80., 620.);
-    assert_eq!(n.page, Page::Quick);
-    assert!(n.motion.transition().unwrap().2, "comes in from the left");
-    swipe(&mut n, 620., 80.);
-    assert_eq!(n.page, Page::Sensors);
-    assert!(!n.motion.transition().unwrap().2, "comes in from the right");
-    // An ordinary swipe between neighbours still follows the finger.
-    swipe(&mut n, 620., 80.);
+    // Dragging right on the first page brings the last one in from the left.
+    let at = swipe(&mut n, 80., 440., false);
+    assert_eq!(n.motion.drag, Some(-0.5));
+    n.input_at(
+        Pointer::Up(egui::pos2(440., 400.)),
+        Duration::from_millis(at + 150),
+    );
     assert_eq!(n.page, Page::Quick);
     assert!(n.motion.transition().is_none());
+    // And dragging left on the last page brings the first one in from the right.
+    swipe(&mut n, 620., 80., true);
+    assert_eq!(n.page, Page::Sensors);
+    swipe(&mut n, 620., 80., true);
+    assert_eq!(n.page, Page::Quick);
 }
 
 #[test]
@@ -564,11 +564,15 @@ fn page_turn_settings_live_under_screen_and_old_profiles_keep_the_slide() {
     tap(&mut n, 60., 60.);
     assert_eq!(n.page, Page::Screen);
     let stored = serde_json::to_value(n.screen.prefs).unwrap();
-    assert_eq!(stored["effect"], "fade");
+    assert_eq!(stored["effect"], "parallax");
     assert_eq!(
         serde_json::from_value::<Preferences>(stored).unwrap(),
         n.screen.prefs
     );
+    let mut removed = serde_json::to_value(Preferences::default()).unwrap();
+    removed["effect"] = "fade".into();
+    let removed: Preferences = serde_json::from_value(removed).unwrap();
+    assert_eq!(removed.effect, Effect::Slide);
     let mut old = serde_json::to_value(Preferences::default()).unwrap();
     let object = old.as_object_mut().unwrap();
     object.remove("wrap");

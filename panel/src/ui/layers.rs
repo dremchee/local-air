@@ -1,6 +1,7 @@
 //! Only one large static surface is kept at a time. Menu gestures copy a viewport
 //! of the laid-out grid. Clock hands and flip digits are composed over a fixed face.
 use super::*;
+use crate::screen::Effect;
 use crate::{
     nav::{GRID_HEIGHT, MAX_SCROLL, MENU_TOP},
     screen::Mode,
@@ -31,6 +32,10 @@ pub(super) struct Layer {
     flip_face: Option<savers::FlipFace>,
     pixels: Vec<Pixel>,
     neighbor: Neighbor,
+    // The summary beside the last page during a wrap-around swipe, while
+    // the neighbour half holds that last page.
+    far: Vec<Pixel>,
+    far_key: Option<Neighbor>,
     // Rotate only the small overlays without rebuilding the swipe surface.
     preparing: Vec<Pos2>,
 }
@@ -191,6 +196,34 @@ impl Egui {
         if self.layer.as_ref().unwrap().neighbor == neighbor {
             return;
         }
+        self.paint_neighbor(frame, neighbor);
+        let layer = self.layer.as_mut().unwrap();
+        for (src, dst) in frame
+            .as_chunks::<SIDE>()
+            .0
+            .iter()
+            .zip(layer.pixels.as_chunks_mut::<{ 2 * SIDE }>().0)
+        {
+            dst[SIDE..].copy_from_slice(src);
+        }
+        layer.neighbor = neighbor;
+    }
+
+    /// Keeps the summary in the spare buffer for a wrap-around swipe.
+    fn far_summary(&mut self, frame: &mut [Pixel]) {
+        let (minute, revision, valid) = self.nav.forecast.home_key(&self.nav.screen);
+        let key = Some(Neighbor::Summary(minute, revision, valid));
+        if self.layer.as_ref().unwrap().far_key == key {
+            return;
+        }
+        self.paint_neighbor(frame, key.unwrap());
+        let layer = self.layer.as_mut().unwrap();
+        layer.far.clear();
+        layer.far.extend_from_slice(frame);
+        layer.far_key = key;
+    }
+
+    fn paint_neighbor(&mut self, frame: &mut [Pixel], neighbor: Neighbor) {
         let out = self.ctx.run_ui(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(720., 720.))),
@@ -210,16 +243,6 @@ impl Egui {
             &out.textures_delta,
             out.pixels_per_point,
         );
-        let layer = self.layer.as_mut().unwrap();
-        for (src, dst) in frame
-            .as_chunks::<SIDE>()
-            .0
-            .iter()
-            .zip(layer.pixels.as_chunks_mut::<{ 2 * SIDE }>().0)
-        {
-            dst[SIDE..].copy_from_slice(src);
-        }
-        layer.neighbor = neighbor;
     }
 
     fn draw_layer(&mut self, frame: &mut [Pixel]) {
@@ -346,12 +369,102 @@ impl Egui {
                 flip_face,
                 pixels,
                 neighbor: Neighbor::Quick,
+                far: Vec::new(),
+                far_key: None,
                 preparing,
             });
         }
-        let shift =
-            (self.nav.motion.position(self.nav.page.home_index()) * SIDE as f32).round() as i32;
-        let summary = shift < 0 && self.nav.has_summary();
+        let pos = self.nav.motion.position(self.nav.page.home_index());
+        let has_summary = self.nav.has_summary();
+        let first = if has_summary { -1. } else { 0. };
+        let effect = self.nav.screen.prefs.effect;
+        let wrap = self.nav.screen.prefs.wrap;
+        let cards = matches!(kind, Kind::Cards(..));
+        // The page a wrap-around index stands for.
+        let page = |v: f32| -> i8 {
+            let v = v.round();
+            if v > 1. {
+                first as i8
+            } else if v < first {
+                1
+            } else {
+                v as i8
+            }
+        };
+        if cards && matches!(effect, Effect::Cover | Effect::Parallax) {
+            if let Some((from, to)) = self.nav.motion.slide_ends() {
+                if (pos - to) * (to - from) > 0. {
+                    // The bounce moves only the page on the right, which lies
+                    // on top. Going back it has slid off, and the page left
+                    // underneath stays put.
+                    let shift = if to > from {
+                        ((pos - to) * SIDE as f32).round() as isize
+                    } else {
+                        0
+                    };
+                    let back = if to > from { to - 1. } else { to + 1. };
+                    let (top, under) = (page(to), page(back));
+                    for index in [top, under] {
+                        match index {
+                            -1 => self.far_summary(frame),
+                            1 => self.swap_neighbor(frame, false),
+                            _ => (),
+                        }
+                    }
+                    let layer = self.layer.as_ref().unwrap();
+                    let rows = frame
+                        .as_chunks_mut::<SIDE>()
+                        .0
+                        .iter_mut()
+                        .zip(layer.pixels.as_chunks::<{ SIDE * 2 }>().0);
+                    for (i, (dst, src)) in rows.enumerate() {
+                        let row = |index| match index {
+                            -1 => &layer.far[i * SIDE..(i + 1) * SIDE],
+                            0 => &src[..SIDE],
+                            _ => &src[SIDE..],
+                        };
+                        let under = (effect == Effect::Cover).then(|| row(under));
+                        super::effect::bounce(dst, row(top), under, shift, PANEL_BACKGROUND);
+                    }
+                    return;
+                }
+            }
+        }
+        // A bounce past a wrapped turn continues around the ring.
+        let pos = if wrap && pos >= 2. {
+            pos - 2. + first
+        } else if wrap && pos <= first - 1. {
+            pos + 2. - first
+        } else {
+            pos
+        };
+        if cards && wrap && (pos > 1. || pos < first) {
+            // Past either end the last page meets the first one.
+            self.swap_neighbor(frame, false);
+            if has_summary {
+                self.far_summary(frame);
+            }
+            let o = if pos > 1. { pos - 1. } else { pos - first + 1. };
+            let o = (o * SIDE as f32).round().clamp(0., SIDE as f32) as usize;
+            let layer = self.layer.as_ref().unwrap();
+            let rows = frame
+                .as_chunks_mut::<SIDE>()
+                .0
+                .iter_mut()
+                .zip(layer.pixels.as_chunks::<{ SIDE * 2 }>().0);
+            for (i, (dst, src)) in rows.enumerate() {
+                let (sensors, last) = src.split_at(SIDE);
+                let first = if has_summary {
+                    &layer.far[i * SIDE..(i + 1) * SIDE]
+                } else {
+                    sensors
+                };
+                super::effect::row(effect, dst, last, first, o);
+            }
+            return;
+        }
+        let shift = (pos * SIDE as f32).round() as i32;
+        let summary = shift < 0 && has_summary;
         if matches!(kind, Kind::Cards(..)) && shift != 0 {
             self.swap_neighbor(frame, summary);
         }
@@ -361,7 +474,6 @@ impl Egui {
             let offset = shift.unsigned_abs() as usize;
             let shown = offset.min(SIDE);
             let extra = offset.saturating_sub(SIDE).min(SIDE);
-            let effect = self.nav.screen.prefs.effect;
             for (dst, src) in frame
                 .as_chunks_mut::<SIDE>()
                 .0
@@ -377,14 +489,14 @@ impl Egui {
                     } else {
                         super::effect::row(effect, dst, sensors, neighbor, offset);
                     }
-                } else if matches!(
-                    effect,
-                    crate::screen::Effect::Cover | crate::screen::Effect::Parallax
-                ) {
+                } else if matches!(effect, Effect::Cover | Effect::Parallax) {
                     // Only the page on top overshoots. The one below stays put.
-                    // Slide and fade overshoot by moving both pages.
                     if shift < 0 {
-                        dst.copy_from_slice(if summary { neighbor } else { sensors });
+                        // Nothing lies beyond the first page.
+                        let page = if summary { neighbor } else { sensors };
+                        let extra = if summary { extra } else { shown };
+                        dst[..extra].fill(PANEL_BACKGROUND);
+                        dst[extra..].copy_from_slice(&page[..SIDE - extra]);
                     } else {
                         super::effect::past_end(
                             effect,

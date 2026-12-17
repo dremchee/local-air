@@ -14,7 +14,6 @@ fn effect_name(effect: Effect) -> Key {
         Effect::Slide => Key::EffectSlide,
         Effect::Cover => Key::EffectCover,
         Effect::Parallax => Key::EffectParallax,
-        Effect::Fade => Key::EffectFade,
     }
 }
 
