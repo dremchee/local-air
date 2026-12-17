@@ -1,6 +1,81 @@
 use super::*;
+use egui::{ColorImage, Id, TextureOptions};
+use qrcodegen::{QrCode, QrCodeEcc, QrSegment, Version};
 use widgets::{fit_label, Button};
+
+/// Side of the box the QR plaque, quiet zone included, is fitted into. Seven
+/// pixel modules at version 2, six at version 3.
+const QR_BOX: usize = 240;
+const QR_TOP: f32 = 222.;
+
+/// Level L keeps every IPv4 address at version 2, the sparsest grid for a
+/// phone camera. A higher level is used when it fits the same version. None
+/// when the text needs more than version 3.
+fn encode(text: &str) -> Option<QrCode> {
+    let segments = [QrSegment::make_bytes(text.as_bytes())];
+    QrCode::encode_segments_advanced(
+        &segments,
+        QrCodeEcc::Low,
+        Version::new(1),
+        Version::new(3),
+        None,
+        true,
+    )
+    .ok()
+}
+
+/// Black modules on a white plaque with a four-module quiet zone. Every
+/// module is a whole number of pixels, so the texture is drawn 1:1.
+fn qr_image(qr: &QrCode) -> ColorImage {
+    let size = qr.size() as usize;
+    let modules = size + 8;
+    let scale = QR_BOX / modules;
+    let side = modules * scale;
+    let mut image = ColorImage::filled([side, side], Color32::WHITE);
+    for y in 0..size {
+        for x in 0..size {
+            if !qr.get_module(x as i32, y as i32) {
+                continue;
+            }
+            for py in (y + 4) * scale..(y + 5) * scale {
+                let row = py * side;
+                image.pixels[row + (x + 4) * scale..row + (x + 5) * scale].fill(Color32::BLACK);
+            }
+        }
+    }
+    image
+}
+
 impl Egui {
+    /// Draws the QR for the address and returns false when it does not fit.
+    /// The texture is kept in egui memory and rebuilt only for a new address.
+    fn web_qr(&self, p: &Painter, address: &str) -> bool {
+        let id = Id::new("web_qr");
+        let ctx = p.ctx();
+        let cached = ctx.data(|d| d.get_temp::<(String, Option<TextureHandle>)>(id));
+        let texture = match cached {
+            Some((key, texture)) if key == address => texture,
+            _ => {
+                let texture = encode(address)
+                    .map(|qr| ctx.load_texture("web_qr", qr_image(&qr), TextureOptions::NEAREST));
+                ctx.data_mut(|d| d.insert_temp(id, (address.to_owned(), texture.clone())));
+                texture
+            }
+        };
+        let Some(texture) = texture else {
+            return false;
+        };
+        let size = texture.size_vec2();
+        let x = ((crate::SIDE as f32 - size.x) / 2.).floor();
+        p.image(
+            texture.id(),
+            Rect::from_min_size(pos2(x, QR_TOP), size),
+            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+            Color32::WHITE,
+        );
+        true
+    }
+
     pub(super) fn web_page(&self, p: &Painter) -> bool {
         if self.nav.page != Page::Web {
             return false;
@@ -46,24 +121,41 @@ impl Egui {
         } else if web.address.is_empty() {
             label(342., t(Key::WifiNoAddress), muted);
         } else {
-            label(265., t(Key::WebOpen), muted);
-            label(332., &web.address, white);
+            // The QR is centred under the switch and pushes the text down.
+            let [open, address, initial] = if self.web_qr(p, &web.address) {
+                [518., 574., 638.]
+            } else {
+                [265., 332., 420.]
+            };
+            label(open, t(Key::WebOpen), muted);
+            label(address, &web.address, white);
             if web.initial {
                 label(
-                    420.,
+                    initial,
                     &format!("{}   root / root", t(Key::WebDefault)),
                     white,
                 );
             }
-            label(514., "SHA-256", muted);
-            for (i, line) in web.fingerprint.as_bytes().chunks(32).enumerate() {
-                label(
-                    568. + 48. * i as f32,
-                    std::str::from_utf8(line).unwrap_or(""),
-                    muted,
-                );
-            }
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_ipv4_address_fits_version_2_with_7_px_modules() {
+        let qr = encode("https://255.255.255.255:8443").unwrap();
+        assert_eq!(qr.version().value(), 2);
+        let image = qr_image(&qr);
+        assert_eq!(image.size, [231, 231]);
+        // The quiet zone is white and the top left finder starts after it.
+        let at = |x: usize, y: usize| image.pixels[y * 231 + x];
+        assert_eq!(at(27, 27), Color32::WHITE);
+        assert_eq!(at(28, 28), Color32::BLACK);
+        assert_eq!(at(35, 35), Color32::WHITE);
+        assert!(encode(&"a".repeat(54)).is_none());
     }
 }

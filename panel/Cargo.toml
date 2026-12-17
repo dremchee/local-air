@@ -26,6 +26,7 @@ serde = { version = "1", features = ["derive"] }
 png = "0.18"
 pbkdf2 = "0.12.2"
 sha1 = "0.10.6"
+qrcodegen = "1.8"
 
 jiff = { version = "0.2.38", default-features = false, features = ["static", "alloc"] }
 jiff-tzdb = "0.1.9"
