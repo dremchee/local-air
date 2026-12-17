@@ -15,7 +15,8 @@ impl View {
     // QMsgPage footer. Swap actions on the second page so a double tap
     // returns to the explanation instead of accepting a reset.
     pub(crate) fn buttons(self) -> (Rect, Rect) {
-        let button = |x| Rect::from_min_size(pos2(x, 530.), vec2(270., 80.));
+        let button =
+            |x| Rect::from_min_size(pos2(x, crate::ui::widgets::DIALOG_BUTTONS), vec2(270., 80.));
         match self {
             Self::Main => (button(60.), button(390.)),
             Self::Confirm => (button(390.), button(60.)),
@@ -52,8 +53,8 @@ mod tests {
     use super::*;
     use crate::touch::Pointer;
 
-    const NEXT: Pos2 = pos2(525., 570.);
-    const RESET: Pos2 = pos2(195., 570.);
+    const NEXT: Pos2 = pos2(525., 660.);
+    const RESET: Pos2 = pos2(195., 660.);
     const BACK: Pos2 = pos2(60., 60.);
 
     fn open() -> Navigation {
@@ -108,8 +109,8 @@ mod tests {
         nav.input(Pointer::Move(NEXT));
         nav.input(Pointer::Move(RESET));
         assert!(!nav.input(Pointer::Up(RESET)));
-        nav.input(Pointer::Down(pos2(335., 570.)));
-        assert!(!nav.input(Pointer::Up(pos2(326., 570.))));
+        nav.input(Pointer::Down(pos2(335., 660.)));
+        assert!(!nav.input(Pointer::Up(pos2(326., 660.))));
         nav.input(Pointer::Down(RESET));
         nav.input(Pointer::Cancel);
         assert!(!nav.input(Pointer::Up(RESET)));

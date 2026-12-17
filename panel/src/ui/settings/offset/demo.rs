@@ -92,7 +92,7 @@ impl Session {
             return false;
         }
         // QConfirmPage inherits the white QMsgPage panel and its footer.
-        let panel = Rect::from_min_size(pos2(60., 110.), vec2(600., 360.));
+        let panel = widgets::dialog_panel(360.);
         p.rect_filled(panel, 24., Color32::WHITE);
         let mut job = egui::text::LayoutJob::simple(
             locale

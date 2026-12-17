@@ -335,7 +335,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
         gesture(&mut ui, 55, 55, 55, 55)?;
         gesture(&mut ui, 490, 414, 490, 414)?;
         shot(&mut ui, "reset")?;
-        gesture(&mut ui, 525, 570, 525, 570)?;
+        gesture(&mut ui, 525, 660, 525, 660)?;
         if ui.nav.page != Page::Reset(air_display::reset::View::Confirm) {
             return Err("reset confirmation unreachable".into());
         }
@@ -402,7 +402,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
             association: Association::Disconnected,
         });
         shot(&mut ui, "wifi-lost")?;
-        gesture(&mut ui, 520, 570, 520, 570)?;
+        gesture(&mut ui, 520, 660, 520, 660)?;
         if ui.nav.wifi.take_request().is_some() {
             return Err("unexpected command during passive Wi-Fi updates".into());
         }
@@ -470,7 +470,7 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
         reply,
     });
     shot(&mut ui, Page::Web, "web-approve")?;
-    tap(&mut ui, 515, 570)?;
+    tap(&mut ui, 515, 660)?;
     if rx.try_recv() != Ok(true) {
         return Err("web approval not reachable".into());
     }
@@ -533,7 +533,7 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
     shot(&mut ui, Page::Broker(Broker::Main), "edited")?;
     tap(&mut ui, 660, 60)?;
     shot(&mut ui, Page::Broker(Broker::Confirm), "confirm")?;
-    tap(&mut ui, 120, 570)?;
+    tap(&mut ui, 120, 660)?;
     tap(&mut ui, 55, 55)?;
     if ui.nav.page != Page::PrivateCloud {
         return Err("MQTT editor did not return to Private Cloud".into());

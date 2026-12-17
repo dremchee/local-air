@@ -469,14 +469,15 @@ impl Editor {
                 }
             }
             View::Details | View::Confirm | View::Error => {
-                if view == View::Error && at(572., 110., 88., 88.) {
+                use crate::ui::widgets::{dialog_panel, DIALOG_BUTTONS};
+                if view == View::Error && at(572., dialog_panel(360.).top(), 88., 88.) {
                     return View::List;
                 }
                 let split = self.button_keys(view).1.is_some();
-                if at(60., 530., if split { 270. } else { 600. }, 80.) {
+                if at(60., DIALOG_BUTTONS, if split { 270. } else { 600. }, 80.) {
                     return self.dialog(view, false);
                 }
-                if split && at(390., 530., 270., 80.) {
+                if split && at(390., DIALOG_BUTTONS, 270., 80.) {
                     return self.dialog(view, true);
                 }
             }

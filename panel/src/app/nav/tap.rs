@@ -121,10 +121,10 @@ impl Navigation {
                     self.web.approve(false);
                 }
             }
-            Page::Web if self.web.pending.is_some() && hit(60., 530., 270., 80.) => {
+            Page::Web if self.web.pending.is_some() && hit(60., 620., 270., 80.) => {
                 self.web.approve(false)
             }
-            Page::Web if self.web.pending.is_some() && hit(390., 530., 270., 80.) => {
+            Page::Web if self.web.pending.is_some() && hit(390., 620., 270., 80.) => {
                 self.web.approve(true)
             }
             Page::PrivateCloud if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),

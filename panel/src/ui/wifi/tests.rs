@@ -59,7 +59,7 @@ fn scan_only_list_cannot_open_an_editor_or_forget_the_current_network() {
     assert_eq!(nav.page, Page::Wifi(View::List));
     tap(&mut nav, 240., 260.);
     assert_eq!(nav.page, Page::Wifi(View::Details));
-    tap(&mut nav, 195., 570.);
+    tap(&mut nav, 195., 660.);
     assert_eq!(nav.page, Page::Wifi(View::List));
     assert!(nav.wifi.take_request().is_none());
     nav.close_wifi();
@@ -125,7 +125,7 @@ fn passwords_are_masked_and_consumed_only_on_valid_submit() {
     assert!(nav.wifi.keyboard.text().is_empty());
     assert!(nav.wifi_reply(Event::Error(Failure::Password)));
     assert_eq!(nav.page, Page::Wifi(View::Error));
-    tap(&mut nav, 535., 570.);
+    tap(&mut nav, 535., 660.);
     assert_eq!(nav.page, Page::Wifi(View::Password));
     assert!(nav.wifi.keyboard.text().is_empty());
     press(&mut nav, KeyboardKey::Char('z'));
@@ -244,7 +244,7 @@ fn forget_needs_an_owned_profile_and_confirmation() {
         ..network()
     }]);
     tap(&mut nav, 300., 160.);
-    tap(&mut nav, 200., 570.);
+    tap(&mut nav, 200., 660.);
     assert_eq!(nav.page, Page::Wifi(View::List));
     assert!(nav.wifi.take_request().is_none());
 
@@ -254,20 +254,20 @@ fn forget_needs_an_owned_profile_and_confirmation() {
         ..network()
     }]);
     tap(&mut nav, 300., 160.);
-    tap(&mut nav, 200., 570.);
+    tap(&mut nav, 200., 660.);
     assert_eq!(nav.page, Page::Wifi(View::Confirm));
     assert!(nav.wifi.take_request().is_none());
-    tap(&mut nav, 200., 570.);
+    tap(&mut nav, 200., 660.);
     assert_eq!(nav.page, Page::Wifi(View::Details));
-    tap(&mut nav, 200., 570.);
-    tap(&mut nav, 525., 570.);
+    tap(&mut nav, 200., 660.);
+    tap(&mut nav, 525., 660.);
     assert!(matches!(nav.wifi.take_request(),Some(Command::Forget{ssid}) if ssid=="test"));
-    tap(&mut nav, 525., 570.);
+    tap(&mut nav, 525., 660.);
     assert!(nav.wifi.take_request().is_none());
     assert!(nav.wifi_reply(Event::Error(Failure::Forget)));
     assert_eq!(nav.page, Page::Wifi(View::Error));
     assert!(nav.wifi.networks[0].connected);
-    tap(&mut nav, 200., 570.);
+    tap(&mut nav, 200., 660.);
     assert!(nav.wifi.take_request().is_none());
 }
 
@@ -288,7 +288,7 @@ fn external_network_can_be_joined_again_to_save_our_profile() {
         nav.wifi.buttons(View::Details, Locale::Ru),
         ("Отмена", Some("Ввести пароль"))
     );
-    tap(&mut nav, 525., 570.);
+    tap(&mut nav, 525., 660.);
     assert_eq!(nav.page, Page::Wifi(View::Password));
     for _ in 0..8 {
         press(&mut nav, KeyboardKey::Char('x'))
@@ -309,7 +309,7 @@ fn external_network_can_be_joined_again_to_save_our_profile() {
         nav.wifi.message(View::Details, Locale::Ru),
         "Подключено к сети"
     );
-    tap(&mut nav, 200., 570.);
+    tap(&mut nav, 200., 660.);
     assert_eq!(nav.page, Page::Wifi(View::Confirm));
 
     // An open network needs no password.
@@ -318,7 +318,7 @@ fn external_network_can_be_joined_again_to_save_our_profile() {
         ..external.clone()
     }]);
     tap(&mut nav, 300., 160.);
-    tap(&mut nav, 525., 570.);
+    tap(&mut nav, 525., 660.);
     assert!(matches!(
         nav.wifi.take_request(),
         Some(Command::Connect { password, security: Security::Open, .. }) if password.is_empty()
@@ -333,7 +333,7 @@ fn external_network_can_be_joined_again_to_save_our_profile() {
         nav.wifi.read_only = read_only;
         tap(&mut nav, 300., 160.);
         assert_eq!(nav.wifi.buttons(View::Details, Locale::Ru), ("ОК", None));
-        tap(&mut nav, 525., 570.);
+        tap(&mut nav, 525., 660.);
         assert_eq!(nav.page, Page::Wifi(View::List));
         assert!(nav.wifi.take_request().is_none());
     }
@@ -405,7 +405,7 @@ fn passive_address_changes_follow_the_association_without_rerouting_a_tap() {
         "Нет подключения к этой сети"
     );
     assert!(observe(&mut nav, Link::Online(None), home()));
-    tap(&mut nav, 520., 570.);
+    tap(&mut nav, 520., 660.);
     assert_eq!(nav.page, Page::Wifi(View::List));
     point(&mut nav, Pointer::Down(pos2(230., 160.)), 100);
     assert!(observe(

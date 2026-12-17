@@ -107,7 +107,7 @@ impl Egui {
             ] {
                 style.paint(
                     p,
-                    Rect::from_min_size(pos2(x, 530.), vec2(270., 80.)),
+                    Rect::from_min_size(pos2(x, widgets::DIALOG_BUTTONS), vec2(270., 80.)),
                     t(key),
                     true,
                 );

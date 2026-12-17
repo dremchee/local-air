@@ -158,7 +158,7 @@ fn skip_works_during_scan_and_only_join_confirmation_finishes_setup() {
     assert_eq!(nav.page, Page::Wifi(View::List));
     nav.wifi_reply(Event::Error(Failure::Timeout));
     assert_eq!(nav.page, Page::Wifi(View::Error));
-    tap(&mut nav, 550., 565.);
+    tap(&mut nav, 550., 660.);
     assert!(matches!(
         nav.wifi.take_request(),
         Some(Command::Connect { .. })

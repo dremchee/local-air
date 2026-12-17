@@ -235,8 +235,10 @@ impl Navigation {
                 e.clear_auth();
                 View::Auth
             }
-            View::Confirm if back || hit(60., 530., 270., 80.) => View::Main,
-            View::Confirm if hit(390., 530., 270., 80.) => {
+            View::Confirm if back || hit(60., crate::ui::widgets::DIALOG_BUTTONS, 270., 80.) => {
+                View::Main
+            }
+            View::Confirm if hit(390., crate::ui::widgets::DIALOG_BUTTONS, 270., 80.) => {
                 e.commit = true;
                 View::Confirm
             }

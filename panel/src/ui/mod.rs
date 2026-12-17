@@ -220,6 +220,25 @@ impl Egui {
         );
     }
 
+    /// The back chevron. On keyboard pages it points down, where the
+    /// keyboard goes when the page closes.
+    fn back(&self, p: &Painter, y: f32, down: bool) {
+        if !down {
+            return self.image(p, "back", 30., y);
+        }
+        let mut mesh = egui::Mesh::with_texture(self.icons["back"].id());
+        mesh.add_rect_with_uv(
+            Rect::from_min_size(pos2(30., y), vec2(60., 60.)),
+            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+            Color32::WHITE,
+        );
+        mesh.rotate(
+            egui::emath::Rot2::from_angle(-std::f32::consts::FRAC_PI_2),
+            pos2(60., y + 30.),
+        );
+        p.add(mesh);
+    }
+
     /// The icon, TVOC warning and idle timers all use the last confirmed supply.
     pub fn update_supply(&mut self, status: &str) -> bool {
         let Some(supply) = system::Supply::parse(status) else {

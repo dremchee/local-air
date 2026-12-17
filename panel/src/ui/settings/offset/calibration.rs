@@ -214,7 +214,7 @@ impl Egui {
     pub(super) fn co2_confirm_page(&self, p: &Painter) {
         let locale = self.nav.screen.prefs.locale;
         self.image(p, "back", 30., 30.);
-        let panel = Rect::from_min_size(pos2(60., 110.), vec2(600., 400.));
+        let panel = crate::ui::widgets::dialog_panel(400.);
         p.rect_filled(panel, 24., Color32::WHITE);
         let ink = Color32::from_gray(102);
         let mut job = egui::text::LayoutJob::simple(

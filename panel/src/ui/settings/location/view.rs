@@ -32,7 +32,7 @@ impl Egui {
             View::List => locale.text(Key::LocationChoose),
             View::Results => self.nav.location.search.keyboard.text().trim(),
         };
-        self.image(header, "back", 30., 30.);
+        self.back(header, 30., self.nav.page.keyboard());
         fit_label(
             header,
             130.,

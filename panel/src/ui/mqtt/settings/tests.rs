@@ -146,7 +146,7 @@ fn qingping_requires_confirmation_and_preserves_local_air_preferences() {
         tap(n, 660., 60.);
         assert_eq!(n.page, Page::Broker(View::Confirm));
         assert!(!d.join("mqtt.json").exists());
-        tap(n, 555., 570.);
+        tap(n, 555., 660.);
         assert!(n.broker_io(d));
         let saved = Profile::load(d).unwrap();
         assert_eq!(saved.format, Format::Qingping);
@@ -204,10 +204,10 @@ fn touch_route_confirms_saves_reopens_and_stops_publishing() {
         tap(n, 660., 60.);
         assert_eq!(n.page, Page::Broker(View::Confirm));
         assert!(!n.broker_io(d));
-        tap(n, 120., 570.);
+        tap(n, 120., 660.);
         assert!(!d.join("mqtt.json").exists());
         tap(n, 660., 60.);
-        tap(n, 555., 570.);
+        tap(n, 555., 660.);
         assert!(n.broker_io(d));
         let saved = Profile::load(d).unwrap();
         assert!(saved.enabled && saved.discovery);
@@ -235,7 +235,7 @@ fn retry_after_rename_flushes_only_the_directory_even_after_reopening() {
     fixture(|n, d| {
         tap(n, 600., 160.);
         tap(n, 660., 60.);
-        tap(n, 555., 570.);
+        tap(n, 555., 660.);
         assert!(n.broker_io_with(d, |profile, dir, old| {
             profile.save_if_unchanged(dir, old)?.directory_sync?;
             Ok(mqtt_profile::Committed {
@@ -257,7 +257,7 @@ fn retry_after_rename_flushes_only_the_directory_even_after_reopening() {
         toggle_discovery(n);
         tap(n, 660., 60.);
         assert_eq!(n.page, Page::Broker(View::Confirm));
-        tap(n, 120., 570.);
+        tap(n, 120., 660.);
         toggle_discovery(n);
         assert!(n.broker_needs_sync());
         tap(n, 660., 60.);
@@ -276,7 +276,7 @@ fn failed_write_keeps_publisher_and_disable_can_retry_past_orphan() {
     fixture(|n, d| {
         tap(n, 600., 160.);
         tap(n, 660., 60.);
-        tap(n, 555., 570.);
+        tap(n, 555., 660.);
         assert!(n.broker_io(d));
         let (published, file) = Profile::load_watched(d).unwrap();
         let file = file.unwrap();

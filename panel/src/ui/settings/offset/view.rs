@@ -196,13 +196,7 @@ impl Egui {
         let e = &self.nav.offset;
         let locale = self.nav.screen.prefs.locale;
         let now = self.nav.motion.now;
-        let mut mesh = egui::Mesh::with_texture(self.icons["back"].id());
-        mesh.add_rect_with_uv(area(30., y + 30., 60., 60.), area(0., 0., 1., 1.), WHITE);
-        mesh.rotate(
-            egui::emath::Rot2::from_angle(std::f32::consts::FRAC_PI_2),
-            pos2(60., y + 60.),
-        );
-        p.add(mesh);
+        self.back(p, y + 30., true);
         self.offset_title(p, y);
         label(
             p,

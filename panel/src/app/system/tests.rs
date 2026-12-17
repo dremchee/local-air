@@ -29,11 +29,11 @@ fn reset_replaces_only_the_private_display_profile() {
     assert_eq!(nav.page, Page::Menu);
     tap(&mut nav, 490., 578.);
     assert_eq!(nav.page, Page::Reset(View::Main));
-    tap(&mut nav, 525., 570.);
+    tap(&mut nav, 525., 660.);
     assert_eq!(nav.page, Page::Reset(View::Confirm));
     assert!(!nav.commit_reset(&root).unwrap());
     assert_eq!(Preferences::load(&root, "").unwrap(), nav.screen.prefs);
-    tap(&mut nav, 195., 570.);
+    tap(&mut nav, 195., 660.);
     assert!(nav.commit_reset(&root).unwrap());
     assert_eq!(nav.page, Page::Menu);
     let mut factory = Preferences::default();

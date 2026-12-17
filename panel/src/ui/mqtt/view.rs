@@ -167,7 +167,7 @@ impl Egui {
             View::Input(f) => f.label(),
             _ => Key::LocalMqtt,
         };
-        self.image(p, "back", 30., 30.);
+        self.back(p, 30., n.page.keyboard());
         let header = |center| {
             fit_label(
                 p,
@@ -355,13 +355,13 @@ impl Egui {
                 hint(427., text(Key::MqttPlain));
                 Button::Secondary.paint(
                     p,
-                    Rect::from_min_size(pos2(60., 530.), vec2(270., 80.)),
+                    Rect::from_min_size(pos2(60., widgets::DIALOG_BUTTONS), vec2(270., 80.)),
                     text(Key::Cancel),
                     true,
                 );
                 Button::Primary.paint(
                     p,
-                    Rect::from_min_size(pos2(390., 530.), vec2(270., 80.)),
+                    Rect::from_min_size(pos2(390., widgets::DIALOG_BUTTONS), vec2(270., 80.)),
                     text(Key::MqttApply),
                     true,
                 );

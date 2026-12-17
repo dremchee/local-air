@@ -84,6 +84,17 @@ impl Button {
 }
 
 /// Text and numeric keyboards share one surface, including Backspace.
+/// White message panel of a dialog, centred on the screen.
+pub(crate) fn dialog_panel(height: f32) -> Rect {
+    Rect::from_min_size(
+        pos2(60., ((720. - height) / 2.).round()),
+        vec2(600., height),
+    )
+}
+
+/// Top of a dialog's buttons, kept at the bottom of the screen.
+pub(crate) const DIALOG_BUTTONS: f32 = 620.;
+
 pub(super) fn keycap(p: &Painter, rect: Rect, pressed: bool, selected: bool) {
     let fill = if pressed {
         Color32::from_white_alpha(8)

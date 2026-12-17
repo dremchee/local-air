@@ -380,8 +380,8 @@ fn https_requires_origin_login_and_panel_approval() {
             assert_eq!(nav.page, crate::nav::Page::Web);
             assert_eq!(nav.screen.mode, crate::screen::Mode::Active);
             let x = if approvals == 1 { 195. } else { 525. };
-            nav.input(crate::touch::Pointer::button(x, 570., true));
-            nav.input(crate::touch::Pointer::button(x, 570., false));
+            nav.input(crate::touch::Pointer::button(x, 660., true));
+            nav.input(crate::touch::Pointer::button(x, 660., false));
             assert!(nav.web.pending.is_none());
         }
         thread::sleep(Duration::from_millis(10));
@@ -825,14 +825,14 @@ fn approval_requires_a_fresh_tap_and_cannot_be_replaced() {
     assert!(!result.try_recv().unwrap());
     let until = Instant::now() + Duration::from_secs(45);
     let (first, result) = request(until);
-    nav.input(Pointer::button(525., 570., true));
+    nav.input(Pointer::button(525., 660., true));
     assert!(nav.open_web_approval(first));
-    nav.input(Pointer::button(525., 570., false));
+    nav.input(Pointer::button(525., 660., false));
     assert!(matches!(result.try_recv(), Err(mpsc::TryRecvError::Empty)));
     let (second, duplicate) = request(until);
     assert!(!nav.open_web_approval(second));
     assert!(!duplicate.try_recv().unwrap());
-    nav.input(Pointer::button(525., 570., true));
-    nav.input(Pointer::button(525., 570., false));
+    nav.input(Pointer::button(525., 660., true));
+    nav.input(Pointer::button(525., 660., false));
     assert!(result.try_recv().unwrap());
 }

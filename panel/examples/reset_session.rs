@@ -109,7 +109,7 @@ mod tests {
         for (row, view) in [(160., View::ResetTvoc), (260., View::ResetCo2)] {
             tap(&mut ui, 300., row);
             tap(&mut ui, 360., 660.);
-            tap(&mut ui, 525., 570.); // A second release before the dialog frame.
+            tap(&mut ui, 525., 660.); // A second release before the dialog frame.
             let state = ui.reset_demo_at(now)?;
             let report = state.reset.unwrap();
             let phase = if row == 160. {
@@ -120,16 +120,16 @@ mod tests {
             assert_eq!(phase, Phase::Confirm);
             assert_eq!(ui.nav.page, Page::Offset(view));
             // No activation under a drag, a tap in the gap or a covered back arrow.
-            ui.nav.input(Pointer::Down((195., 570.).into()));
-            ui.nav.input(Pointer::Up((525., 570.).into()));
-            tap(&mut ui, 360., 570.);
+            ui.nav.input(Pointer::Down((195., 660.).into()));
+            ui.nav.input(Pointer::Up((525., 660.).into()));
+            tap(&mut ui, 360., 660.);
             tap(&mut ui, 60., 60.);
             now += 350_000;
             let still = ui.reset_demo_at(now)?;
             assert_eq!(still.reset, Some(report));
             assert_eq!(still.sensors, warm.advance_to(now).sensors);
             assert_eq!(ui.nav.page, Page::Offset(view));
-            let s = step(&mut ui, now, "tap 195 570")?;
+            let s = step(&mut ui, now, "tap 195 660")?;
             let result = s.reset.unwrap();
             assert_eq!(
                 if row == 160. {
@@ -154,7 +154,7 @@ mod tests {
         for cmd in [
             "tap 300 160",
             "tap 360 660",
-            "tap 525 570",
+            "tap 525 660",
             "tap 60 60",
             "tap 300 260",
             "tap 360 660",
@@ -164,7 +164,7 @@ mod tests {
         let before = ui.reset_demo_at(20_000)?;
         assert_eq!(before.sensors.tvoc.remaining_ms, 14_380_000);
         assert_eq!(before.sensors.co2.status, Status::Collecting);
-        let started = step(&mut ui, 20_000, "tap 525 570")?;
+        let started = step(&mut ui, 20_000, "tap 525 660")?;
         assert_eq!(started.sensors.co2.value, None);
         assert_eq!(started.sensors.co2.remaining_ms, 300_000);
         step(&mut ui, 20_000, "tap 360 660")?;

@@ -131,7 +131,7 @@ impl Egui {
             }
         };
         let header = &self.fixed_header();
-        self.image(header, "back", 30., 30.);
+        self.back(header, 30., self.nav.page.keyboard());
         label(header, 130., 60., Align2::LEFT_CENTER, &title, WHITE);
         match view {
             View::List => {
@@ -296,14 +296,15 @@ impl Egui {
             &e.selected.ssid
         };
         let message = e.message(view, locale);
-        p.rect_filled(bounds(60., 110., 600., 360.), 24., WHITE);
+        let panel = crate::ui::widgets::dialog_panel(360.);
+        p.rect_filled(panel, 24., WHITE);
         if view == View::Error {
-            self.image(p, "cancel_normal", 602., 140.)
+            self.image(p, "cancel_normal", 602., panel.top() + 30.)
         }
         label(
             p,
             360.,
-            264.,
+            panel.top() + 154.,
             Align2::CENTER_CENTER,
             &elide(p, title, 400.),
             Color32::BLACK,
@@ -315,7 +316,7 @@ impl Egui {
             500.,
         );
         p.galley(
-            pos2(360. - body.size().x / 2., 298.),
+            pos2(360. - body.size().x / 2., panel.top() + 188.),
             body,
             Color32::from_gray(102),
         );
@@ -328,7 +329,12 @@ impl Egui {
                     Key::Retry if right == Some(Key::NewPassword) => Button::Secondary,
                     _ => Button::Primary,
                 };
-                style.paint(p, bounds(x, 530., width, 80.), locale.text(key), !e.busy());
+                style.paint(
+                    p,
+                    bounds(x, crate::ui::widgets::DIALOG_BUTTONS, width, 80.),
+                    locale.text(key),
+                    !e.busy(),
+                );
             }
         }
     }
