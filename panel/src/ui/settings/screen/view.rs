@@ -163,6 +163,7 @@ impl Egui {
                 return true;
             }
             Page::Pm25 => Key::Pm25Sensor,
+            Page::Pm25Interval => Key::Pm25NightInterval,
             Page::Screen => Key::Screen,
             Page::AutoOff | Page::OffTimer(_) => Key::AutoScreenOff,
             Page::Night => Key::AutoScreenOff,
@@ -209,25 +210,36 @@ impl Egui {
                     ink,
                     600.,
                 );
+                let night = crate::settings::pm25::measuring(&prefs);
+                self.switch_row(p, 2, locale.text(Key::Pm25MeasureAtNight), night, true);
+                if night {
+                    let interval = crate::settings::pm25::interval(&prefs);
+                    let value =
+                        crate::settings::pm25::name(interval, prefs.pm25_night_minutes, locale);
+                    row(3, Key::Pm25NightInterval, &value);
+                }
                 let window = format!(
                     "{} {} - {}",
                     locale.text(Key::AtNight),
                     clock(prefs.from),
                     clock(prefs.to)
                 );
+                let line = if night { 4 } else { 3 };
                 label(
                     p,
                     60.,
-                    settings::row(2).center().y,
+                    settings::row(line).center().y,
                     Align2::LEFT_CENTER,
                     &window,
                     MUTED,
                 );
-                for (j, night) in crate::settings::pm25::NIGHTS.into_iter().enumerate() {
+            }
+            Page::Pm25Interval => {
+                for (j, (night, m)) in crate::settings::pm25::CHOICES.into_iter().enumerate() {
                     select(
-                        settings::top(j + 3),
-                        &crate::settings::pm25::name(night, prefs.pm25_night_minutes, locale),
-                        prefs.pm25_night == night,
+                        settings::top(j),
+                        &crate::settings::pm25::name(night, m, locale),
+                        crate::settings::pm25::chosen(&prefs, j),
                     );
                 }
             }

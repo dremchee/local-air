@@ -45,6 +45,7 @@ pub enum Page {
     SaverTimer,
     Navigation,
     Pm25,
+    Pm25Interval,
     Language,
     About,
     Diagnostics(Diagnostic),

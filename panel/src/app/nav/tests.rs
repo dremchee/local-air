@@ -604,6 +604,7 @@ fn every_back_button_slides_backwards() {
         Page::OffTimer(true),
         Page::Night,
         Page::Pm25,
+        Page::Pm25Interval,
         Page::Language,
         Page::About,
         Page::Update,

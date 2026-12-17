@@ -66,6 +66,9 @@ pub struct Preferences {
     /// Interval of the periodic night runs: 15, 30 or 60 minutes.
     #[serde(default = "quarter")]
     pub pm25_night_minutes: u16,
+    /// The night interval kept while night measuring is switched off.
+    #[serde(default)]
+    pub pm25_night_last: crate::settings::pm25::Night,
     /// A confirmed fresh-air calibration, numbered like `pm25_run`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub co2_calibrate: bool,
@@ -126,6 +129,7 @@ impl Default for Preferences {
             pm25_run: 0,
             pm25_night: Default::default(),
             pm25_night_minutes: 15,
+            pm25_night_last: Default::default(),
             co2_calibrate: false,
             co2_calibration_run: 0,
             co2_abc: None,
