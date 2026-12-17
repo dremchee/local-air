@@ -92,10 +92,9 @@ pub fn adb_timeout(args: &[&str], seconds: u64) -> Result<String> {
         .spawn()
         .context("start adb -d")?;
     let deadline = Instant::now() + Duration::from_secs(seconds);
-    loop {
+    let status = loop {
         if let Some(status) = child.try_wait()? {
-            ensure!(status.success(), "adb -d {} failed ({status})", args[0]);
-            break;
+            break status;
         }
         if Instant::now() >= deadline {
             let _ = child.kill();
@@ -103,11 +102,19 @@ pub fn adb_timeout(args: &[&str], seconds: u64) -> Result<String> {
             bail!("ADB command timed out after {seconds}s");
         }
         sleep(Duration::from_millis(20));
-    }
+    };
     out.rewind()?;
     let mut result = String::new();
     out.read_to_string(&mut result)?;
-    Ok(result.trim().replace("\r\n", "\n"))
+    let result = result.trim().replace("\r\n", "\n");
+    // A failed device script prints which check stopped it; keep that text.
+    ensure!(
+        status.success(),
+        "adb -d {} failed ({status}){}{result}",
+        args[0],
+        if result.is_empty() { "" } else { ": " }
+    );
+    Ok(result)
 }
 pub fn checked(script: impl AsRef<str>) -> Result<String> {
     checked_timeout(script, 30)
@@ -405,8 +412,22 @@ fn stage(arm: bool) -> Result<()> {
     }
     let temp = checked(preflight(needed) + &format!("mktemp -d {BASE}/.stage.XXXXXX"))?;
     check_tmp(&temp, &format!("{BASE}/.stage."))?;
+    let armed = arm_staged(&files, &temp);
+    // After a successful arm the directory has become {ROOT}, so this is a no-op.
+    let cleanup = checked(format!(
+        "if test -d {temp} && test ! -L {temp}; then rm -rf {temp}; fi"
+    ));
+    settle(
+        armed,
+        cleanup,
+        &format!("Remove {temp} on the CGS1 by hand."),
+    )?;
+    println!("Only the next boot is armed. No reboot requested.");
+    Ok(())
+}
+fn arm_staged(files: &[PathBuf], temp: &str) -> Result<()> {
     println!("upload {temp}");
-    push(&files, &format!("{temp}/"))?;
+    push(files, &format!("{temp}/"))?;
     let mut verify = String::new();
     for (p, name) in files.iter().zip(FILES) {
         verify.push_str(&format!(
@@ -440,7 +461,6 @@ echo TRIAL_ARMED
                 )
         )?
     );
-    println!("Only the next boot is armed. No reboot requested.");
     Ok(())
 }
 pub fn session() -> Result<String> {
@@ -751,8 +771,27 @@ fn keep() -> Result<()> {
     let hook = out.path().join("launcher");
     let hook_hash = sha(&hook)?;
     let staged = checked(format!("cd {ROOT}\nmktemp ./promotion.XXXXXX"))?;
-    check_tmp(staged.strip_prefix("./").unwrap_or(&staged), "promotion.")?;
-    push(&[hook], &format!("{ROOT}/{staged}"))?;
+    let staged = staged.strip_prefix("./").unwrap_or(&staged).to_owned();
+    check_tmp(&staged, "promotion.")?;
+    let promoted = promote_launcher(&work, &hook, &staged, &manifest_hash, &hook_hash);
+    // After a successful promotion the file has been renamed to launcher.
+    let cleanup = checked(format!(
+        "cd {ROOT}\nif test -f {staged} && test ! -L {staged}; then rm -f {staged}; fi"
+    ));
+    settle(
+        promoted,
+        cleanup,
+        &format!("Remove {ROOT}/{staged} on the CGS1 by hand."),
+    )
+}
+fn promote_launcher(
+    work: &str,
+    hook: &Path,
+    staged: &str,
+    manifest_hash: &str,
+    hook_hash: &str,
+) -> Result<()> {
+    push(&[hook.to_owned()], &format!("{ROOT}/{staged}"))?;
     println!(
         "{}",
         checked(format!(
@@ -783,7 +822,7 @@ mv next.$$ {START}
 sync
 echo PERSISTENT
 "###,
-            keep_progress = keep_progress(&work)
+            keep_progress = keep_progress(work)
         ))?
     );
     Ok(())
@@ -802,20 +841,27 @@ fn restore() -> Result<()> {
         checked(format!(
             r###"
 cd {ROOT}
-test "$(sha256sum original | awk '{{print $1}}')" = {ORIGINAL}
+{pin_original}
 if ! cmp -s original {START} && ! cmp -s launcher {START}; then
     armed=
     for s in {stages}; do if test {START} -ef "$s/switch"; then armed=yes; fi; done
     test -n "$armed"
 fi
 rm -f keep
+rm -f restore.$$
 cp -p original restore.$$
+{pin_copy}
+sync
 mv -f restore.$$ {START}
 sync
+{pin_start}
 {signal}
 echo OEM_BOOT_RESTORED
 "###,
-            stages = releases::stages()
+            stages = releases::stages(),
+            pin_original = pin("original", ORIGINAL),
+            pin_copy = pin("restore.$$", ORIGINAL),
+            pin_start = pin(START, ORIGINAL)
         ))?
     );
     Ok(())

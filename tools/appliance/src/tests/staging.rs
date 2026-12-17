@@ -1324,3 +1324,30 @@ fn pins_report_needs_a_verified_booted_base() -> Result<()> {
     assert!(releases::pins().is_err());
     Ok(())
 }
+
+#[test]
+fn restore_pins_the_oem_file_and_refuses_a_link() -> Result<()> {
+    let _tmp = fixture()?;
+    let original = local(ROOT).join("original");
+    // A symlink with the right bytes behind it is still refused.
+    fs::rename(&original, local(ROOT).join("oem.real"))?;
+    std::os::unix::fs::symlink("oem.real", &original)?;
+    assert!(restore().is_err());
+    assert_eq!(read(local(START)), "launcher");
+    assert!(local(ROOT).join("keep").exists());
+
+    fs::remove_file(&original)?;
+    fs::rename(local(ROOT).join("oem.real"), &original)?;
+    restore()?;
+    assert_eq!(read(local(START)), OEM);
+    assert!(!local(ROOT).join("keep").exists());
+    assert!(local(WORK).join("return.request").exists());
+    let leftovers = fs::read_dir(local(ROOT))?
+        .filter(|e| {
+            e.as_ref()
+                .is_ok_and(|e| e.file_name().to_string_lossy().starts_with("restore."))
+        })
+        .count();
+    assert_eq!(leftovers, 0);
+    Ok(())
+}
