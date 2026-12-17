@@ -43,52 +43,78 @@ pub(super) fn frame(
 /// A page `covered` pixels under another one: darkened, and shrunk around
 /// its centre if `shrink`. Maps each of its pixels to the pixel it shows.
 struct Under {
-    xs: Vec<Option<usize>>,
-    ys: Vec<Option<usize>>,
-    shade: u16,
+    // Source column and row per pixel, `NONE` outside the shrunk page.
+    // Empty when the page keeps its size.
+    xs: Vec<u16>,
+    ys: Vec<u16>,
+    shade: u32,
 }
+
+const NONE: u16 = u16::MAX;
 
 impl Under {
     fn new(covered: usize, side: usize, rows: usize, shrink: bool) -> Self {
-        let s = if shrink {
-            1. - SHRINK * covered as f32 / side as f32
-        } else {
-            1.
-        };
+        let s = 1. - SHRINK * covered as f32 / side as f32;
         let map = |n: usize| {
             let c = (n - 1) as f32 / 2.;
             (0..n)
                 .map(|i| {
                     let v = (c + (i as f32 - c) / s).round();
-                    (v >= 0. && v < n as f32).then_some(v as usize)
+                    if v >= 0. && v < n as f32 {
+                        v as u16
+                    } else {
+                        NONE
+                    }
                 })
                 .collect()
         };
+        let (xs, ys) = if shrink {
+            (map(side), map(rows))
+        } else {
+            (Vec::new(), Vec::new())
+        };
         Self {
-            xs: map(side),
-            ys: map(rows),
-            shade: 256 - (covered * 128 / side) as u16,
+            xs,
+            ys,
+            shade: 256 - (covered * 128 / side) as u32,
         }
     }
 
     /// Writes columns from `x0` of row `y` into `dst`.
     fn row(&self, dst: &mut [Pixel], x0: usize, page: Rows, y: usize, background: Pixel) {
-        let k = u32::from(self.shade);
-        let dim = |p: Pixel| {
-            let c = |v: u8| ((u32::from(v) * k) >> 8) as u8;
-            [c(p[0]), c(p[1]), c(p[2]), p[3]]
-        };
+        let k = self.shade;
+        if self.xs.is_empty() {
+            for (d, s) in dst.iter_mut().zip(&page(y)[x0..]) {
+                *d = dim(*s, k);
+            }
+            return;
+        }
         // The margin darkens with the page, so only its content shrinks.
-        let background = dim(background);
-        let Some(sy) = self.ys[y] else {
+        let background = dim(background, k);
+        let sy = self.ys[y];
+        if sy == NONE {
             dst.fill(background);
             return;
-        };
-        let src = page(sy);
-        for (d, sx) in dst.iter_mut().zip(&self.xs[x0..]) {
-            *d = sx.map_or(background, |sx| dim(src[sx]));
+        }
+        let src = page(usize::from(sy));
+        for (d, &sx) in dst.iter_mut().zip(&self.xs[x0..]) {
+            *d = if sx == NONE {
+                background
+            } else {
+                dim(src[usize::from(sx)], k)
+            };
         }
     }
+}
+
+/// Scales the colour channels by `k / 256`, keeping alpha. Blue and red
+/// share one multiplication in separate 16-bit lanes.
+#[inline]
+fn dim(p: Pixel, k: u32) -> Pixel {
+    let v = u32::from_le_bytes(p);
+    let rb = ((v & 0x00ff_00ff) * k >> 8) & 0x00ff_00ff;
+    let g = (((v >> 8) & 0xff) * k >> 8) << 8;
+    (rb | g | (v & 0xff00_0000)).to_le_bytes()
 }
 
 /// Cover and parallax: `top` moved `shift` pixels past its place, to the
@@ -187,6 +213,17 @@ mod tests {
         assert_eq!(at(50, 2), 6);
         assert_eq!(at(50, 100), 37);
         assert_eq!(at(150, 100), 200);
+    }
+
+    #[test]
+    fn packed_dimming_matches_each_channel() {
+        for k in [0, 1, 128, 192, 255, 256] {
+            for v in [0u8, 1, 37, 128, 254, 255] {
+                let p = [v, v.wrapping_add(17), v / 3, 200];
+                let c = |x: u8| ((u32::from(x) * k) >> 8) as u8;
+                assert_eq!(dim(p, k), [c(p[0]), c(p[1]), c(p[2]), 200]);
+            }
+        }
     }
 
     #[test]
