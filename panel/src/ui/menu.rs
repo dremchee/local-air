@@ -23,6 +23,56 @@ pub(super) const MENU: [(Key, &str); 18] = [
 ];
 const _: () = assert!(MENU.len().div_ceil(2) == ROWS);
 
+const LABEL_WIDTH: f32 = 222.;
+
+const LABEL_FONT: f32 = 30.;
+
+fn label_width(p: &Painter, text: &str) -> f32 {
+    p.layout_no_wrap(
+        text.to_owned(),
+        FontId::proportional(LABEL_FONT),
+        Color32::WHITE,
+    )
+    .size()
+    .x
+}
+
+/// Shorten a line that is too wide and end it with an ellipsis.
+fn ellipsize(p: &Painter, line: &str) -> String {
+    let mut chars: Vec<char> = line.chars().collect();
+    loop {
+        let text: String = chars.iter().collect::<String>().trim_end().to_owned() + "…";
+        if chars.is_empty() || label_width(p, &text) <= LABEL_WIDTH {
+            return text;
+        }
+        chars.pop();
+    }
+}
+
+/// Every tile label uses one size. Words wrap onto at most two lines, and a
+/// line that still does not fit ends with an ellipsis.
+fn tile_label(p: &Painter, title: &str) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for word in title.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if label_width(p, &format!("{line} {word}")) <= LABEL_WIDTH => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_owned()),
+        }
+    }
+    let more = lines.len() > 2;
+    lines.truncate(2);
+    let last = lines.len().saturating_sub(1);
+    for (index, line) in lines.iter_mut().enumerate() {
+        if (more && index == last) || label_width(p, line) > LABEL_WIDTH {
+            *line = ellipsize(p, line);
+        }
+    }
+    lines.join("\n")
+}
+
 impl Egui {
     pub(super) fn menu_header(&self, p: &Painter) {
         self.image(p, "back", 30., 30.);
@@ -68,16 +118,10 @@ impl Egui {
                 self.image(p, key, x + 27., y + 22.);
             }
             let title = self.nav.screen.prefs.locale.text(title);
-            let font = title
-                .split_whitespace()
-                .fold(if key == "location" { 26. } else { 30. }, |size, word| {
-                    widgets::fit_font(p, word, size, 221.).size
-                });
-            let label = p.layout(
-                title.to_owned(),
-                FontId::proportional(font),
+            let label = p.layout_no_wrap(
+                tile_label(p, title),
+                FontId::proportional(LABEL_FONT),
                 Color32::WHITE,
-                222.,
             );
             p.galley(
                 pos2(x + 98., y + 50. - label.size().y / 2.),
@@ -92,6 +136,50 @@ impl Egui {
 mod tests {
     use super::*;
     use crate::{datetime, location, offset, reset, touch::Pointer, units};
+
+    #[test]
+    fn tile_labels_wrap_on_two_lines_and_end_with_an_ellipsis() {
+        let ui = Egui::new().unwrap();
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(SIDE as f32, SIDE as f32));
+        let _ = ui.ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(rect),
+                ..Default::default()
+            },
+            |egui_ui| {
+                let p = egui_ui.painter();
+                let check = |title: &str| {
+                    let label = tile_label(p, title);
+                    let lines: Vec<&str> = label.lines().collect();
+                    assert!((1..=2).contains(&lines.len()), "{label}");
+                    for line in &lines {
+                        assert!(label_width(p, line) <= LABEL_WIDTH, "{line}");
+                    }
+                    if !label.contains('…') {
+                        assert_eq!(
+                            lines.join(" "),
+                            title.split_whitespace().collect::<Vec<_>>().join(" ")
+                        );
+                    }
+                    label
+                };
+                for locale in crate::locale::Locale::ALL {
+                    if locale.chinese() && !ui.nav.cjk {
+                        continue;
+                    }
+                    for (title, _) in MENU {
+                        check(locale.text(title));
+                    }
+                }
+                assert_eq!(check("Поправка показаний"), "Поправка\nпоказаний");
+                assert!(check("Местоположение").ends_with('…'));
+                assert!(check("Местоположение").starts_with("Местоположе"));
+                let long = check("один два три четыре пять шесть семь восемь");
+                assert_eq!(long.lines().count(), 2);
+                assert!(long.ends_with('…'));
+            },
+        );
+    }
 
     #[test]
     fn grid_slides_under_the_title_and_reaches_the_last_pixel() {
