@@ -7,7 +7,7 @@ export LC_ALL=C
 mkdir -p tools/target
 tmp=$(mktemp -d tools/target/source.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
-out=$tmp/qingping
+out=$tmp/local-air
 mkdir "$out"
 # Only project sources from explicitly selected directories. Reject links
 # even for an explicitly named file or a parent of a source directory.
@@ -91,6 +91,6 @@ cargo run --quiet --locked --manifest-path tools/appliance/Cargo.toml --example 
     >"$out/THIRD-PARTY-NOTICES.txt"
 # Readable modes independent of the local umask.
 chmod -R u=rwX,go=rX "$out"
-tar "$@" -czf "$tmp/source.tar.gz" -C "$tmp" qingping
-mv "$tmp/source.tar.gz" tools/target/qingping-source.tar.gz
-echo "tools/target/qingping-source.tar.gz"
+tar "$@" -czf "$tmp/source.tar.gz" -C "$tmp" local-air
+mv "$tmp/source.tar.gz" tools/target/local-air-source.tar.gz
+echo "tools/target/local-air-source.tar.gz"

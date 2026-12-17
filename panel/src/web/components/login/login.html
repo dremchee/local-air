@@ -1,6 +1,6 @@
 <template>
   <section id="welcome" hidden :hidden="!showLogin">
-    <h1>Qingping CGS1</h1>
+    <h1>Local Air</h1>
     <p x-text="words.Settings"></p>
     <p x-show="stopped" role="status" x-text="words.WebStopped"></p>
     <form id="login" x-show="!stopped" @submit.prevent="login">

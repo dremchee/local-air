@@ -95,7 +95,7 @@ fn decode_json(bytes: &[u8]) -> Result<Value, ()> {
 }
 
 const MET_PATH: &str = "/weatherapi/locationforecast/2.0/compact";
-const MET_USER_AGENT: &str = "Qingping-Local-Air/0.1 (CGS1; personal weather display)";
+const MET_USER_AGENT: &str = "Local-Air/0.1 (CGS1; personal weather display)";
 const MET_CACHE_CAPACITY: usize = 2;
 // Locationforecast requires at least three hours outside the Nordic region.
 const MET_MIN_INTERVAL: Duration = Duration::from_secs(3 * 60 * 60);

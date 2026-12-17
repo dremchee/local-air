@@ -3,7 +3,7 @@
 help:
 	@echo "make check       Run all offline tests, ARM builds and web checks (STAND=1 adds Docker)"
 	@echo "make source      Package USB installer source without backups or private assets"
-	@echo "make installer   Build tools/target/release/qingping for USB installation and rollback"
+	@echo "make installer   Build tools/target/release/local-air for USB installation and rollback"
 	@echo "make package     Build source and macOS arm64 ZIP with checksums and notices"
 	@echo "make tools-check Test host utilities without a connected CGS1"
 	@echo "make paths       Show the CGS1 directories configured in device.toml"
@@ -22,7 +22,7 @@ help:
 	@echo "make panel       Build and try the LCD + web UI over USB until reboot"
 	@echo "make panel-base  Return to the installed LCD without rebooting"
 	@echo "make status      Show the current device session"
-	@echo "make weather     Serve Moscow weather to the CGS1 (USB detection or QINGPING_IP)"
+	@echo "make weather     Serve Moscow weather to the CGS1 (USB detection or LOCAL_AIR_IP)"
 	@echo "make verify      Check the live panel, sensors, RTC and SQLite history over USB"
 	@echo "make logs        Follow LCD and station events over USB (ONCE=1 for one snapshot)"
 	@echo "make metrics     Follow RAM and /data writes every minute (ONCE=1 for one snapshot)"

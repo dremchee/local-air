@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 export COPYFILE_DISABLE=1
 export LC_ALL=C
 test "$(uname -sm)" = "Darwin arm64" || { echo "Expected macOS arm64" >&2; exit 1; }
-binary=${1:-tools/target/release/qingping}
+binary=${1:-tools/target/release/local-air}
 test -x "$binary" && test ! -L "$binary" || { echo "Expected an installer executable" >&2; exit 1; }
 file -b "$binary" | grep -q 'Mach-O 64-bit executable arm64'
 # Only an installer built with both device images can install.
@@ -16,9 +16,9 @@ tmp=$(mktemp -d tools/target/package.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 out=$tmp/files
 mkdir "$out"
-cp "$binary" "$out/qingping"
+cp "$binary" "$out/local-air"
 for f in INSTALL.md HARDWARE.md RUST-DEPENDENCIES.tsv THIRD-PARTY-NOTICES.txt panel/src/web/vendor/LICENSE.alpine.md; do
-    tar -xOf tools/target/qingping-source.tar.gz "qingping/$f" >"$out/${f##*/}"
+    tar -xOf tools/target/local-air-source.tar.gz "local-air/$f" >"$out/${f##*/}"
     test -s "$out/${f##*/}"
 done
 docs=$(rustc --print sysroot)/share/doc/rust
@@ -34,5 +34,5 @@ cp "$docs/COPYRIGHT-library.html" "$out/"
     cd ../check
     shasum -a 256 -c SHA256SUMS
 )
-mv "$tmp/package.zip" tools/target/qingping-macos-arm64.zip
-echo "tools/target/qingping-macos-arm64.zip"
+mv "$tmp/package.zip" tools/target/local-air-macos-arm64.zip
+echo "tools/target/local-air-macos-arm64.zip"

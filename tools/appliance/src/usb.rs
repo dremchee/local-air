@@ -207,7 +207,7 @@ fi
             "test -d {ROOT}\ntest ! -e {ROOT}/keep\ntest ! -L {ROOT}/keep\n{data}"
         ))
         .context(
-            "automatic startup is enabled or data is unexpected: run qingping rollback first",
+            "automatic startup is enabled or data is unexpected: run local-air rollback first",
         )?;
     } else if !existing {
         checked(format!("test ! -e {ROOT}\n{data}"))
@@ -287,7 +287,7 @@ test launcher -ef {START}
         ready(expected, RESERVE)
     ))?;
     println!(
-        "Trial armed. Restart the CGS1 once. If the display and sensors work, run qingping keep."
+        "Trial armed. Restart the CGS1 once. If the display and sensors work, run local-air keep."
     );
     Ok(())
 }
@@ -425,7 +425,7 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>) -> Result<()> {
             action,
             "check" | "info" | "install" | "status" | "backup" | "keep" | "rollback"
         ),
-        "unknown command, see qingping --help"
+        "unknown command, see local-air --help"
     );
     if action == "status" {
         select()?;

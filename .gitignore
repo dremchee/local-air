@@ -14,7 +14,7 @@ recordings/
 *.bin
 *.tar.gz
 *.zip
-/qingping
+/local-air
 
 # Machine-specific settings and credentials
 .env

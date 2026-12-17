@@ -7,11 +7,11 @@ fn main() -> Result<()> {
     let action = match args.as_slice() {
         [] => "--help",
         [a] => a.as_str(),
-        _ => bail!("expected a single command, see qingping --help"),
+        _ => bail!("expected a single command, see local-air --help"),
     };
     if matches!(action, "--help" | "-h") {
         println!(
-            "Qingping CGS1 · USB (ADB) · 4.1.8_0287
+            "Local Air for Qingping CGS1 · USB (ADB) · 4.1.8_0287
   info      Show packaged versions offline
   check     Check USB, compatibility and free space without writing
   backup    Save or verify the original startup on this computer
@@ -33,7 +33,7 @@ No command reboots the device. Keep the backup under ~/Qingping Backups."
     let images = None;
     let result = cgs1_appliance::usb::run(action, images);
     if result.is_err() && matches!(action, "install" | "keep" | "rollback") {
-        eprintln!("If USB was interrupted, reconnect and run qingping status before restarting. See INSTALL.md.");
+        eprintln!("If USB was interrupted, reconnect and run local-air status before restarting. See INSTALL.md.");
     }
     result
 }

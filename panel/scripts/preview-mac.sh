@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 test "$(uname -s)" = Darwin || { echo "macOS required" >&2; exit 1; }
 target="$PWD/target/desktop"
-app="$target/Qingping Preview.app"
+app="$target/Local Air Preview.app"
 mkdir -p "$target"
 case "$*" in
     "--check --usb")
@@ -32,14 +32,14 @@ resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources/forecast"
 cp "$build/forecast/ready.json" "$resources/forecast/"
 cp "$build/"*.json "$resources/"
-cp "$target/release/qingping-preview" "$build/preview"
-mv -f "$build/preview" "$app/Contents/MacOS/qingping-preview"
+cp "$target/release/local-air-preview" "$build/preview"
+mv -f "$build/preview" "$app/Contents/MacOS/local-air-preview"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Qingping Preview</string>
-<key>CFBundleExecutable</key><string>qingping-preview</string>
-<key>CFBundleIdentifier</key><string>local.air.qingping-preview</string>
+<key>CFBundleName</key><string>Local Air Preview</string>
+<key>CFBundleExecutable</key><string>local-air-preview</string>
+<key>CFBundleIdentifier</key><string>local.air.local-air-preview</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>NSHighResolutionCapable</key><true/>

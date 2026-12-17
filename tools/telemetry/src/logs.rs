@@ -282,7 +282,7 @@ impl Monitor {
 fn open_log(directory: &Path) -> Result<(File, PathBuf)> {
     mkdir(directory)?;
     let stamp = jiff::Zoned::now()
-        .strftime("qingping-%Y%m%d-%H%M%S-")
+        .strftime("local-air-%Y%m%d-%H%M%S-")
         .to_string();
     Ok(tempfile::Builder::new()
         .prefix(&stamp)

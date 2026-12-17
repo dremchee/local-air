@@ -188,7 +188,7 @@ fn run(cmd: &mut Command, timeout: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 fn device() -> Result<Ipv4Addr> {
-    if let Ok(ip) = env::var("QINGPING_IP") {
+    if let Ok(ip) = env::var("LOCAL_AIR_IP") {
         return lan(&ip);
     }
     wlan(&String::from_utf8(run(

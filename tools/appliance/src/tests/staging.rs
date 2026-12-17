@@ -1193,7 +1193,7 @@ fn usb_install_updates_a_base_and_keeps_history() -> Result<()> {
     let expected = digest(OEM.as_bytes());
     usb::stage(&package.files, &expected, true)?;
     fs::write(local(HISTORY), "user history")?;
-    // Back to OEM startup, as after qingping rollback.
+    // Back to OEM startup, as after local-air rollback.
     fs::remove_file(local(START))?;
     fs::write(local(START), OEM)?;
     let newer = tmp.path().join("newer");

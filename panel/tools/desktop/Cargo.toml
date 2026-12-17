@@ -1,5 +1,5 @@
 [package]
-name = "qingping-preview"
+name = "local-air-preview"
 version = "0.1.0"
 edition = "2021"
 publish = false

@@ -122,7 +122,7 @@ pub fn resets() -> Result<()> {
         let elapsed = (at as f64 / 1000.).to_string().replace('.', ",");
         screens.push_str(&format!(r#"<section id="p{i}"><p><b>{elapsed} с</b> · {note}</p><img alt="CO₂" src="{co2}"><img alt="TVOC" src="{tvoc}"></section>"#));
     }
-    html.push_str(&format!("</style><main><h1>Сброс датчиков</h1><p>Qingping CGS1 · Снимки egui на виртуальной шкале времени</p><nav>{nav}</nav>{screens}</main></html>"));
+    html.push_str(&format!("</style><main><h1>Сброс датчиков</h1><p>Local Air · Снимки egui на виртуальной шкале времени</p><nav>{nav}</nav>{screens}</main></html>"));
     let out = root().join("panel/private/sensor-reset.html");
     fs::write(&out, html)?;
     println!("{}", out.display());

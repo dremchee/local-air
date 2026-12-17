@@ -14,7 +14,7 @@ export function updateLanguage(next, regional) {
   );
   locationOptions(regional);
   document.documentElement.lang = locale;
-  document.title = `Qingping CGS1 · ${words.Settings}`;
+  document.title = `Local Air · ${words.Settings}`;
   for (const field of document.querySelectorAll('cgs-password')) field.syncLabel();
   for (const opt of document.querySelectorAll('select[name$="_min"] option')) {
     opt.textContent = opt.value === '99999' ? words.Never : `${opt.value} ${words.MinuteShort}`;

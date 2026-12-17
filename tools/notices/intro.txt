@@ -1,4 +1,4 @@
-Qingping CGS1 USB installer and device programs — third-party notices
+Local Air USB installer and device programs for the Qingping CGS1 — third-party notices
 
 RUST-DEPENDENCIES.tsv lists the normal Cargo dependencies selected for the two
 ARM programs and the host installer. Identical texts are printed once with

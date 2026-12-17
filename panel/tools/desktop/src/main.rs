@@ -188,7 +188,7 @@ impl App {
                 _ => "Esc  ·  на главный экран",
             };
             window.set_title(&format!(
-                "Qingping   /   {}     —     {title}",
+                "Local Air   /   {}     —     {title}",
                 demo.label()
             ));
         }
@@ -202,7 +202,7 @@ impl ApplicationHandler for App {
         }
         let attrs = Window::default_attributes()
             .with_title(match &self.backend {
-                Backend::Local(demo) => format!("Qingping  ·  {}", demo.label()),
+                Backend::Local(demo) => format!("Local Air  ·  {}", demo.label()),
                 Backend::Stand(_) => {
                     "CGS1  ·  Docker ARMv7     —     Пробел  ·  часы      Esc  ·  показания".into()
                 }

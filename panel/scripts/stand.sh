@@ -79,7 +79,7 @@ measure() {
         -f panel/scripts/stand-perf.awk "$bin/frames"
 }
 case "$mode" in
-    run) panel/target/desktop/release/qingping-preview --stand "$id" ;;
+    run) panel/target/desktop/release/local-air-preview --stand "$id" ;;
     check)
         docker exec "$id" /app/stand --check
         (cd panel && CGS1_STAND_ID="$id" cargo test --manifest-path tools/desktop/Cargo.toml \
