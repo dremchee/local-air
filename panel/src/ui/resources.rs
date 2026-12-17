@@ -54,10 +54,10 @@ impl Egui {
             nav.cjk = true;
         }
         ctx.set_fonts(fonts);
-        let mut icons = BTreeMap::new();
+        let mut icons = icons::Icons::new(&ctx);
         macro_rules! load_icons {
             ($($name:literal),+) => {$(
-                icons.insert($name,icon(&ctx,$name,png_bytes!($name))?);
+                icons.add_png($name, png_bytes!($name))?;
             )+}
         }
         load_icons!(
@@ -134,24 +134,6 @@ impl Egui {
             "about",
             "private"
         );
-        // Our own icons, drawn in the firmware's style. The white reading icons
-        // are tinted where they are drawn.
-        for (name, bytes) in [
-            (
-                "navigation",
-                include_bytes!("../../assets/navigation.png").as_slice(),
-            ),
-            (
-                "temperature",
-                include_bytes!("../../assets/temperature.png").as_slice(),
-            ),
-            (
-                "humidity",
-                include_bytes!("../../assets/humidity.png").as_slice(),
-            ),
-        ] {
-            icons.insert(name, icon(&ctx, name, bytes)?);
-        }
         Ok(Self {
             layer: None,
             spare: Vec::new(),

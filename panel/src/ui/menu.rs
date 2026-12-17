@@ -103,17 +103,7 @@ impl Egui {
             let tile = Rect::from_min_size(pos2(x, y), vec2(333., 100.));
 
             p.rect_filled(tile, 24., Color32::from_rgb(39, 41, 59));
-            if key == "web" {
-                let center = pos2(x + 55., y + 50.);
-                let stroke = egui::Stroke::new(3_f32, Color32::WHITE);
-                p.circle_stroke(center, 23., stroke);
-                p.add(egui::Shape::ellipse_stroke(center, vec2(11., 23.), stroke));
-                for dy in [-8., 8.] {
-                    p.line_segment([center + vec2(-21., dy), center + vec2(21., dy)], stroke);
-                }
-            } else {
-                self.image(p, key, x + 27., y + 22.);
-            }
+            self.image(p, key, x + 27., y + 22.);
             let title = self.nav.screen.prefs.locale.text(title);
             let label = p.layout_no_wrap(
                 tile_label(p, title),
