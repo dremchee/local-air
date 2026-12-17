@@ -227,7 +227,7 @@ fn preview_settings(mut ui: Egui, dir: &Path) -> Result<()> {
     shot(&mut ui, "LightAdjust")?;
     tap(&mut ui, 350, 640)?;
     tap(&mut ui, 550, 356)?;
-    tap(&mut ui, 140, 400)?;
+    tap(&mut ui, 530, 170)?;
     if ui.nav.page != Page::Screen {
         return Err("screen menu".into());
     }

@@ -65,45 +65,29 @@ impl Navigation {
                     return false;
                 }
                 self.page = match row * 2 + col {
-                    0 => Page::Plus,
-                    index @ (1 | 2) => {
-                        self.mqtt = Default::default();
-                        self.mqtt_refresh = true;
-                        if index == 1 {
-                            Page::Iot
-                        } else {
-                            Page::Automation
-                        }
-                    }
-                    3 => Page::Update,
-                    11 => Page::Location(crate::location::View::Main),
-                    4 => Page::Screen,
-                    5 => Page::Offset(crate::offset::View::Reset),
-                    6 => Page::Offset(crate::offset::View::Main),
-                    12 => Page::Pm25,
-                    13 => Page::Language,
-                    14 => Page::Reset(crate::reset::View::Main),
-                    15 => Page::About,
-                    17 => Page::Web,
-                    16 => {
+                    0 => Page::Update,
+                    1 => Page::Screen,
+                    2 => Page::Offset(crate::offset::View::Reset),
+                    3 => Page::Offset(crate::offset::View::Main),
+                    4 => Page::Units(crate::units::View::Standard),
+                    5 => Page::Units(crate::units::View::Main),
+                    6 => Page::Battery,
+                    7 => Page::DateTime(crate::datetime::View::Main),
+                    8 => Page::Location(crate::location::View::Main),
+                    9 => Page::Pm25,
+                    10 => Page::Language,
+                    11 => Page::Reset(crate::reset::View::Main),
+                    12 => Page::About,
+                    13 => {
                         self.mqtt = Default::default();
                         self.mqtt_refresh = true;
                         Page::PrivateCloud
                     }
-                    7 => Page::Units(crate::units::View::Standard),
-                    8 => Page::Units(crate::units::View::Main),
-                    9 => Page::Battery,
-                    10 => Page::DateTime(crate::datetime::View::Main),
+                    14 => Page::Web,
                     _ => return false,
                 };
             }
-            Page::Plus | Page::Iot | Page::Automation | Page::Update if hit(0., 0., 120., 120.) => {
-                self.go_back(Page::Menu)
-            }
-            Page::Plus if row(5) && self.forecast.available() => {
-                self.remember(self.page, self.scroll, Page::Forecast);
-                self.open_forecast();
-            }
+            Page::Update if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
             Page::Summary => {
                 if !self.open_summary_chart(start, pos) {
                     return false;
@@ -111,19 +95,6 @@ impl Navigation {
                 self.remember(Page::Summary, scroll, Page::Forecast);
             }
             Page::Forecast => return self.forecast_input(start, pos),
-            Page::Plus if row(3) || row(4) => {
-                self.remember(self.page, self.scroll, Page::History);
-                self.open_history(if pos.y < 510. {
-                    Window::Day
-                } else {
-                    Window::Month
-                });
-            }
-            Page::Iot | Page::Automation if row(5) => {
-                self.remember(self.page, self.scroll, Page::PrivateCloud);
-                self.mqtt_refresh = true;
-                self.page = Page::PrivateCloud;
-            }
             Page::Update if row(5) => {
                 if matches!(
                     self.update.state(),

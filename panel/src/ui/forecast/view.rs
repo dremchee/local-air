@@ -280,7 +280,6 @@ impl Egui {
         let locale = prefs.locale;
         self.image(p, "back", 30., 30.);
         let title = locale.text(match panel.view {
-            View::Summary => Key::ForecastOutdoor,
             View::Weather => Key::ForecastWeather,
             View::Aqi | View::About => Key::ForecastAqi,
         });
@@ -339,10 +338,6 @@ impl Egui {
             }
         };
         match panel.view {
-            View::Summary => {
-                let at = place_clock(prefs, report).local(report.clock_s);
-                summary(p, prefs, Some(report), Some(at), 146.);
-            }
             View::About => about(p, locale, report.hourly[0].aqi),
             View::Weather | View::Aqi if report.daily.is_empty() => {
                 text(

@@ -23,9 +23,8 @@ const WIDTH: f32 = 124.;
 const MARGIN: f32 = 29.;
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
-enum View {
+pub(crate) enum View {
     #[default]
-    Summary,
     Weather,
     Aqi,
     About,
@@ -98,10 +97,6 @@ impl Panel {
             self.revision,
             self.home_report(screen).is_some(),
         )
-    }
-
-    pub(in crate::ui) fn place_name(&self, screen: &crate::screen::Screen) -> Option<&str> {
-        self.home_report(screen)?.label_override()
     }
 
     pub(crate) fn available(&self) -> bool {
@@ -305,14 +300,14 @@ impl Navigation {
         }
         changed
             && (self.screen.mode == crate::screen::Mode::Saver
-                || matches!(self.page, Page::Forecast | Page::Plus | Page::Summary))
+                || matches!(self.page, Page::Forecast | Page::Summary))
     }
 
     fn set_forecast(&mut self, state: Option<State>) {
         let was_ready = matches!(self.forecast.state, Some(State::Ready(_)));
         self.forecast.state = state;
         self.forecast.revision = self.forecast.revision.wrapping_add(1);
-        if self.page == Page::Forecast && self.forecast.view != View::Summary {
+        if self.page == Page::Forecast {
             // A shorter bulletin can arrive while the daily chart is hidden
             // behind the AQI legend or the hourly segment.
             let daily = self.forecast.daily;
@@ -336,7 +331,7 @@ impl Navigation {
             self.motion.cancel();
             self.scroll = 0.;
             if !self.forecast.available() && !self.is_summary_chart() {
-                self.go_back(Page::Plus);
+                self.go_back(Page::Sensors);
             }
         }
     }
@@ -344,25 +339,20 @@ impl Navigation {
     /// Open the hourly or daily chart directly. Used by the ARM scroll benchmark.
     #[doc(hidden)]
     pub fn open_forecast_chart(&mut self, aqi: bool, daily: bool) {
-        self.open_forecast();
-        self.forecast.view = if aqi { View::Aqi } else { View::Weather };
+        self.open_forecast(if aqi { View::Aqi } else { View::Weather });
         self.forecast.daily = daily;
     }
 
-    pub(crate) fn open_forecast(&mut self) {
+    pub(crate) fn open_forecast(&mut self, view: View) {
         self.page = Page::Forecast;
-        self.forecast.view = View::Summary;
+        self.forecast.view = view;
         self.forecast.reset_periods();
         self.scroll = 0.;
     }
 
     pub(crate) fn forecast_back(&mut self) {
         match self.forecast.view {
-            View::Summary => self.go_back(Page::Plus),
-            View::Weather | View::Aqi if self.is_summary_chart() => {
-                self.go_back(Page::Sensors);
-            }
-            View::Weather | View::Aqi => self.open_forecast(),
+            View::Weather | View::Aqi => self.go_back(Page::Sensors),
             View::About => self.forecast.view = View::Aqi,
         }
         self.motion.cancel();
@@ -377,8 +367,7 @@ impl Navigation {
         let Some(chart) = summary_hit(start, end) else {
             return false;
         };
-        self.open_forecast();
-        self.forecast.view = chart;
+        self.open_forecast(chart);
         true
     }
 
@@ -417,20 +406,10 @@ impl Navigation {
         if !matches!(self.forecast.state, Some(State::Ready(_))) {
             return false;
         }
-        if matches!(&self.forecast.state, Some(State::Ready(r)) if r.daily.is_empty())
-            && self.forecast.view != View::Summary
-        {
+        if matches!(&self.forecast.state, Some(State::Ready(r)) if r.daily.is_empty()) {
             return false;
         }
         match self.forecast.view {
-            View::Summary => {
-                let Some(chart) = summary_hit(start, end) else {
-                    return false;
-                };
-                self.forecast.view = chart;
-                self.forecast.reset_periods();
-                self.scroll = 0.;
-            }
             View::Aqi if hit(610., 0., 110., 120.) => self.forecast.view = View::About,
             View::Weather | View::Aqi => {
                 let Some(daily) = Segments::Forecast.pick(start, end) else {

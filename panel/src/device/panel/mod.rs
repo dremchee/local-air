@@ -361,7 +361,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         }
         let mqtt_visible = matches!(
             ui.nav.page,
-            Page::Iot | Page::Automation | Page::PrivateCloud | Page::MqttInfo | Page::Broker(_)
+            Page::PrivateCloud | Page::MqttInfo | Page::Broker(_)
         ) && ui.nav.screen.mode == Mode::Active;
         if let Some(dir) = &report_dir {
             redraw |= ui.nav.mqtt_report.poll(dir, now);

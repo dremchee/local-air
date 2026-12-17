@@ -72,7 +72,6 @@
 /screensaver/number/large/9.png
 /screensaver/number/lattice/minus.png
 /setting/icon/about.png
-/setting/icon/automation.png
 /setting/icon/battery.png
 /setting/icon/calibration.png
 /setting/icon/datetime.png
@@ -80,8 +79,6 @@
 /setting/icon/location.png
 /setting/icon/offset.png
 /setting/icon/private.png
-/setting/icon/qingpingApp.png
-/setting/icon/qingpingIoTApp.png
 /setting/icon/reset.png
 /setting/icon/screen.png
 /setting/icon/sensor.png

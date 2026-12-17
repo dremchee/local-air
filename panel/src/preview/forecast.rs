@@ -48,14 +48,7 @@ pub fn run(source: &Path, dir: &Path) -> Result<()> {
         save(dir, name, &pixels)
     };
     let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
-    gesture(&mut ui, 630, 360, 120, 360)?;
-    tap(&mut ui, 550, 350)?;
-    tap(&mut ui, 180, 160)?;
-    if ui.nav.page != Page::Plus {
-        return Err("Qingping+ not reached".into());
-    }
-    tap(&mut ui, 360, 660)?;
-    shot(&mut ui, "summary")?;
+    gesture(&mut ui, 100, 450, 640, 450)?;
     for (name, x, y) in [("weather", 360, 430), ("aqi", 155, 580)] {
         tap(&mut ui, x, y)?;
         let mut positions = Vec::new();
@@ -90,12 +83,12 @@ pub fn run(source: &Path, dir: &Path) -> Result<()> {
             }
         }
         tap(&mut ui, 60, 60)?;
+        if ui.nav.page != Page::Summary {
+            return Err(format!("lost summary after closing {name}").into());
+        }
     }
-    shot(&mut ui, "summary-recovered")?;
-    tap(&mut ui, 60, 60)?;
-    if ui.nav.page != Page::Plus {
-        return Err("failed to return from outdoor summary".into());
-    }
+    ui.render(&mut pixels)?;
+    save(dir, "home-recovered", &pixels)?;
     println!("PASS forecast preview, hourly, daily, AQI, errors and recovery");
     Ok(())
 }
@@ -115,7 +108,6 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
     if ui.nav.screen.prefs.location.key().is_none() {
         return Err("unknown city".into());
     }
-    ui.nav.page = Page::Plus;
     let start = Instant::now();
     loop {
         ui.nav.sync_display_time(Some(
@@ -133,8 +125,13 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
     fs::create_dir(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let current_only = ui.nav.weather.current().kind.current_only();
+    gesture(&mut ui, 100, 450, 640, 450)?;
+    if ui.nav.page != Page::Summary {
+        return Err("home summary missing".into());
+    }
+    ui.render(&mut pixels)?;
+    save(dir, "home", &pixels)?;
     for (name, x, y) in [
-        ("summary", 360, 660),
         ("weather", 360, 430),
         ("weather-days", 490, 660),
         ("back", 60, 60),
@@ -146,21 +143,19 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
             continue;
         }
         gesture(&mut ui, x, y, x, y)?;
-        if ui.nav.page != Page::Forecast {
+        let page = if name == "back" {
+            Page::Summary
+        } else {
+            Page::Forecast
+        };
+        if ui.nav.page != page {
             return Err(format!("cannot reach {name}").into());
         }
-        ui.render(&mut pixels)?;
         if name != "back" {
+            ui.render(&mut pixels)?;
             save(dir, name, &pixels)?;
         }
     }
-    ui.nav.page = Page::Sensors;
-    gesture(&mut ui, 100, 450, 640, 450)?;
-    if ui.nav.page != Page::Summary {
-        return Err("home summary missing".into());
-    }
-    ui.render(&mut pixels)?;
-    save(dir, "home", &pixels)?;
     ui.nav.screen.mode = Mode::Saver;
     ui.nav.screen.seconds = ui
         .nav
@@ -179,7 +174,7 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
         ui.nav.scroll = air_display::nav::MAX_SCROLL;
         ui.render(&mut pixels)?;
         save(dir, "menu", &pixels)?;
-        gesture(&mut ui, 530, 296, 530, 296)?;
+        gesture(&mut ui, 190, 296, 190, 296)?;
         if ui.nav.page != Page::Location(air_display::location::View::Main) {
             return Err("location settings not reached".into());
         }

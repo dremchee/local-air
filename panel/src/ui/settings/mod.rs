@@ -7,8 +7,8 @@ pub mod offset;
 mod power;
 pub mod reset;
 pub mod screen;
-mod services;
 pub mod units;
+mod update;
 pub mod weather;
 use egui::{pos2, Color32, Pos2, Rect};
 

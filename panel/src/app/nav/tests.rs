@@ -333,7 +333,7 @@ fn both_brightness_controls_share_one_persistent_preference() {
     assert_eq!(n.screen.brightness(), 510);
     tap(&mut n, 360., 645.);
     tap(&mut n, 550., 340.);
-    tap(&mut n, 170., 410.);
+    tap(&mut n, 550., 170.);
     assert_eq!(n.page, Page::Screen);
     assert_eq!(n.screen.brightness(), 510);
     tap(&mut n, 465., 260.);
@@ -478,10 +478,10 @@ fn cancellation_and_gaps_do_not_switch_cards() {
 fn back_returns_to_the_screen_that_opened_a_section() {
     use crate::location::View as Place;
     let mut n = Navigation::co2();
-    n.page = Page::Plus;
+    n.page = Page::Summary;
     n.scroll = 40.;
-    n.remember(Page::Plus, 40., Page::Forecast);
-    n.open_forecast();
+    n.remember(Page::Summary, 40., Page::Forecast);
+    n.open_forecast_chart(false, false);
     n.go_to(Page::Location(Place::Main));
     // Moving inside the section never uses the return.
     n.page = Page::Location(Place::List);
@@ -490,20 +490,20 @@ fn back_returns_to_the_screen_that_opened_a_section() {
     n.go_back(Page::Menu);
     assert_eq!(n.page, Page::Forecast);
     n.forecast_back();
-    assert_eq!((n.page, n.scroll), (Page::Plus, 40.));
+    assert_eq!((n.page, n.scroll), (Page::Summary, 40.));
     // Without a return the usual parent is used.
     n.page = Page::Screen;
     n.go_back(Page::Menu);
     assert_eq!(n.page, Page::Menu);
     // A return for another section is kept for it.
-    n.page = Page::Plus;
+    n.page = Page::About;
     n.go_to(Page::Web);
     n.page = Page::Screen;
     n.go_back(Page::Menu);
     assert_eq!(n.page, Page::Menu);
     n.page = Page::Web;
     n.go_back(Page::Menu);
-    assert_eq!(n.page, Page::Plus);
+    assert_eq!(n.page, Page::About);
     // The stack is bounded and empties at home.
     for _ in 0..20 {
         n.go_to(Page::Web);

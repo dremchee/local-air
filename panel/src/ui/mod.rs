@@ -339,7 +339,7 @@ impl Egui {
                     || self.wifi_page(p)
                     || self.language_page(p)
                     || self.about_page(p)
-                    || self.services_page(p)
+                    || self.update_page(p)
                     || self.location_page(p)
                     || self.weather_page(p)
                     || self.web_page(p)

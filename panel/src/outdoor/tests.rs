@@ -24,7 +24,7 @@ pub(super) fn report() -> Value {
 
 pub(super) fn station() -> (Navigation, Outdoor) {
     let mut nav = Navigation::co2();
-    nav.page = Page::Plus;
+    nav.page = Page::Summary;
     nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
     nav.sync_display_time(Some(NOON));
     let mut feed = Feed::new("127.0.0.1:1".parse().unwrap()).unwrap();
@@ -435,7 +435,7 @@ fn relay_recovery_and_disabled_profile_make_no_more_requests_after_reload() {
     assert_eq!(nav.weather.current().kind, Kind::Off);
     assert!(!nav.outdoor_ready());
     for _ in 0..2 {
-        for page in [Page::Plus, Page::Summary, Page::Forecast] {
+        for page in [Page::Summary, Page::Forecast] {
             now += REFRESH;
             nav.page = page;
             assert!(!service.update(&mut nav, now));
@@ -533,7 +533,7 @@ fn replay_cannot_start_a_lan_query_or_change_its_clock_via_an_outdoor_refresh() 
     };
     let mut ui = Egui::new().unwrap();
     ui.nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    ui.nav.page = Page::Plus;
+    ui.nav.page = Page::Summary;
     let stamp = 1_797_411_600_i64;
     let mut tick = Instant::now();
     for sample in [
@@ -776,7 +776,7 @@ fn profile_override_and_disable_survive_restarts_including_bad_files() {
             fs::write(&path, text).unwrap();
         }
         let mut service = Service::load(&dir, &mut nav);
-        nav.page = Page::Plus;
+        nav.page = Page::Summary;
         assert!(!service.update(&mut nav, Instant::now()));
         assert_eq!(nav.weather.current().kind, Kind::Off);
     }

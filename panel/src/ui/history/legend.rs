@@ -140,12 +140,10 @@ mod tests {
     }
 
     #[test]
-    fn changing_pm_standard_preserves_nested_shortcut_and_selected_time() {
+    fn changing_pm_standard_preserves_history_and_selected_time() {
         let mut n = Navigation::co2();
         n.selected = 0;
-        n.page = Page::Plus;
-        n.scroll = 33.;
-        tap(&mut n, 190., 560.);
+        n.open_history(Window::Month);
         assert_eq!((n.page, n.window), (Page::History, Window::Month));
         n.focus_slot(8);
         let at = n.scroll;
@@ -163,7 +161,7 @@ mod tests {
             );
         }
         tap(&mut n, 60., 60.);
-        assert_eq!((n.page, n.scroll, n.selected), (Page::Plus, 33., 0));
+        assert_eq!((n.page, n.selected), (Page::Sensors, 0));
         assert!(n.screen.prefs.units.china);
     }
 

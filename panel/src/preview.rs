@@ -13,7 +13,7 @@ pub fn sensor_reset(mut ui: Egui, dir: &Path) -> Result<()> {
     let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
     gesture(&mut ui, 630, 360, 120, 360)?;
     tap(&mut ui, 550, 350)?;
-    tap(&mut ui, 525, 406)?;
+    tap(&mut ui, 150, 288)?;
     for (name, y, view) in [
         ("ResetTvoc", 160, View::ResetTvoc),
         ("ResetCo2", 260, View::ResetCo2),
@@ -46,12 +46,12 @@ pub fn system(mut ui: Egui, dir: &Path) -> Result<()> {
     gesture(&mut ui, 630, 360, 120, 360)?;
     tap(&mut ui, 550, 350)?;
     gesture(&mut ui, 280, 610, 280, 330)?;
-    tap(&mut ui, 480, 355)?;
+    tap(&mut ui, 150, 245)?;
     shot(&mut ui, "BatteryPage-off", Page::Battery)?;
     tap(&mut ui, 600, 160)?;
     shot(&mut ui, "BatteryPage", Page::Battery)?;
     tap(&mut ui, 55, 55)?;
-    tap(&mut ui, 150, 480)?;
+    tap(&mut ui, 480, 245)?;
     let main = Page::DateTime(View::Main);
     shot(&mut ui, "DateTimePage-auto", main)?;
     tap(&mut ui, 600, 260)?;
@@ -282,7 +282,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
         if locale.chinese() && !ui.nav.cjk {
             return Err("Source Han Sans unavailable".into());
         }
-        gesture(&mut ui, 490, 456, 490, 456)?;
+        gesture(&mut ui, 190, 414, 190, 414)?;
         if ui.nav.page != Page::Language {
             return Err("language page unreachable".into());
         }
@@ -303,7 +303,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
         shot(&mut ui, "menu")?;
         ui.nav.scroll = scroll;
         shot(&mut ui, "bottom")?;
-        gesture(&mut ui, 490, 570, 490, 570)?;
+        gesture(&mut ui, 190, 530, 190, 530)?;
         if ui.nav.page != Page::About {
             return Err("about page unreachable".into());
         }
@@ -338,7 +338,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
             return Err("diagnostics changed settings or menu position".into());
         }
         gesture(&mut ui, 55, 55, 55, 55)?;
-        gesture(&mut ui, 190, 570, 190, 570)?;
+        gesture(&mut ui, 490, 414, 490, 414)?;
         shot(&mut ui, "reset")?;
         gesture(&mut ui, 525, 570, 525, 570)?;
         if ui.nav.page != Page::Reset(air_display::reset::View::Confirm) {
@@ -457,7 +457,7 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
     tap(&mut ui, 555, 360)?;
     gesture(&mut ui, 300, 684, 300, 150)?;
     shot(&mut ui, Page::Menu, "menu")?;
-    tap(&mut ui, 540, 650)?;
+    tap(&mut ui, 150, 650)?;
     shot(&mut ui, Page::Web, "web-off")?;
     tap(&mut ui, 600, 160)?;
     if !ui.nav.screen.prefs.web_enabled {
@@ -481,7 +481,7 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
     }
     tap(&mut ui, 600, 160)?;
     tap(&mut ui, 55, 55)?;
-    tap(&mut ui, 130, 650)?;
+    tap(&mut ui, 540, 530)?;
     if health["simulated"] == true {
         ui.nav.mqtt = Status::parse(health, true);
     } else {
@@ -578,10 +578,6 @@ pub fn services(mut ui: Egui, dir: &Path) -> Result<()> {
         }
         ui.nav.screen.prefs.locale = locale;
         ui.nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
-        ui.nav.mqtt = Status::Disabled;
-        shot(&mut ui, "History", Page::Plus)?;
-        shot(&mut ui, "Iot", Page::Iot)?;
-        shot(&mut ui, "Offline", Page::Automation)?;
         ui.nav.mqtt = Status::Configured {
             id: "local_air_kitchen".into(),
             port: 1883,
@@ -589,8 +585,6 @@ pub fn services(mut ui: Egui, dir: &Path) -> Result<()> {
             format: mqtt_profile::Format::LocalAir,
             discovery: false,
         };
-        shot(&mut ui, "Automation", Page::Automation)?;
-        shot(&mut ui, "Broker", Page::Iot)?;
         shot(&mut ui, "Update", Page::Update)?;
         shot(&mut ui, "Location", Page::Location(View::Main))?;
         gesture(&mut ui, 330, 160, 330, 160)?;
@@ -647,8 +641,6 @@ pub fn services(mut ui: Egui, dir: &Path) -> Result<()> {
         ui.nav.update_mqtt(&health);
         shot(&mut ui, "MqttError", Page::PrivateCloud)?;
         shot(&mut ui, "MqttErrorDetails", Page::MqttInfo)?;
-        shot(&mut ui, "MqttErrorIot", Page::Iot)?;
-        shot(&mut ui, "MqttErrorAutomation", Page::Automation)?;
         health["mqtt_profile_error"] = false.into();
         ui.nav.update_mqtt(&health);
         if ui.nav.mqtt != Status::Disabled {

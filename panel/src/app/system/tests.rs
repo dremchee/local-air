@@ -22,12 +22,12 @@ fn reset_replaces_only_the_private_display_profile() {
         nav.input(Pointer::button(x, y, false));
     };
     nav.page = Page::Menu;
-    nav.scroll = 420.;
-    tap(&mut nav, 490., 570.);
+    nav.scroll = 300.;
+    tap(&mut nav, 190., 570.);
     assert_eq!(nav.page, Page::About);
     tap(&mut nav, 55., 55.);
     assert_eq!(nav.page, Page::Menu);
-    tap(&mut nav, 190., 570.);
+    tap(&mut nav, 490., 460.);
     assert_eq!(nav.page, Page::Reset(View::Main));
     tap(&mut nav, 525., 570.);
     assert_eq!(nav.page, Page::Reset(View::Confirm));
@@ -146,7 +146,7 @@ fn flick_coasts_and_interrupting_touch_does_not_open_row() {
     assert!(!n.tick_ui(Duration::from_millis(900)));
     event(&mut n, 945, 140., y, true);
     event(&mut n, 970, 140., y, false);
-    assert_eq!(n.page, Page::Screen);
+    assert_eq!(n.page, Page::Units(crate::units::View::Standard));
 }
 #[test]
 fn drag_follows_finger_and_uses_original_animation_times() {

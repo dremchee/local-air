@@ -1,11 +1,6 @@
 // Stable key => [ru, en, de, fr, es, pt, it, zh-Hans, zh-Hant]
 catalog! {
-// Local alternatives to the manufacturer's apps and OTA service
-CloudOff => ["Связь с облаком Qingping отключена.", "Qingping cloud access is off.", "Die Qingping-Cloud ist deaktiviert.", "Le cloud Qingping est désactivé.", "La nube de Qingping está desactivada.", "A nuvem Qingping está desativada.", "Il cloud Qingping è disattivato.", "已停用青萍云服务。", "已停用青萍雲端服務。"],
-LocalHistory => ["История хранится на этом приборе.", "History is stored on this device.", "Der Verlauf wird auf diesem Gerät gespeichert.", "L’historique est conservé sur cet appareil.", "El historial se guarda en este dispositivo.", "O histórico fica guardado neste dispositivo.", "La cronologia è salvata su questo dispositivo.", "历史记录保存在本机。", "歷史記錄儲存在本機。"],
-LocalReports => ["Передавайте показания на свой MQTT-брокер в локальной сети.", "Send readings to your own MQTT broker on the local network.", "Messwerte an den eigenen MQTT-Broker im lokalen Netz senden.", "Envoyez les mesures à votre courtier MQTT sur le réseau local.", "Envía mediciones a tu broker MQTT en la red local.", "Envie medições ao seu broker MQTT na rede local.", "Invia le misure al tuo broker MQTT sulla rete locale.", "将读数发送到局域网中的 MQTT 代理。", "將讀數傳送至區域網路中的 MQTT 代理。"],
-LocalRules => ["Создавайте правила в своей системе умного дома на основе показаний MQTT.", "Use MQTT readings to create rules in your smart home system.", "Mit MQTT-Messwerten Regeln im Smart-Home-System erstellen.", "Créez des règles dans votre système domotique à partir des mesures MQTT.", "Crea reglas en tu sistema domótico a partir de las mediciones MQTT.", "Crie regras no seu sistema de automação com as medições MQTT.", "Crea regole nel sistema domotico usando le misure MQTT.", "在智能家居系统中使用 MQTT 读数创建自动化规则。", "在智慧家庭系統中使用 MQTT 讀數建立自動化規則。"],
-Topics => ["Подписка на показания", "Subscribe to readings", "Messwerte abonnieren", "S’abonner aux mesures", "Suscripción a mediciones", "Subscrever medições", "Iscriviti alle misure", "订阅读数", "訂閱讀數"],
+// Local system update
 CheckFiles => ["Проверить файлы", "Verify files", "Dateien prüfen", "Vérifier les fichiers", "Verificar archivos", "Verificar ficheiros", "Verifica file", "校验文件", "驗證檔案"],
 CheckUnavailable => ["Проверка доступна на приборе", "Verification is available on the device", "Prüfung am Gerät verfügbar", "Vérification disponible sur l’appareil", "Verificación disponible en el dispositivo", "Verificação disponível no dispositivo", "Verifica disponibile sul dispositivo", "可在设备上校验", "可在裝置上驗證"],
 FilesValid => ["Контрольные суммы совпадают", "Checksums match", "Prüfsummen stimmen überein", "Les sommes de contrôle correspondent", "Las sumas de verificación coinciden", "As somas de verificação coincidem", "Le somme di controllo corrispondono", "校验和一致", "校驗和相符"],
@@ -15,7 +10,6 @@ BaseDisplay => ["Основная версия экрана", "Base display", "S
 LocalUpdate => ["Обновления устанавливаются с компьютера по USB. Здесь можно проверить файлы установленной версии.", "Install updates from a computer over USB. Check the installed files here.", "Updates per USB vom Computer installieren. Hier lassen sich die installierten Dateien prüfen.", "Installez les mises à jour depuis un ordinateur via USB. Vérifiez ici les fichiers installés.", "Instala las actualizaciones desde un ordenador por USB. Aquí puedes verificar los archivos instalados.", "Instale as atualizações a partir de um computador por USB. Verifique aqui os ficheiros instalados.", "Installa gli aggiornamenti da un computer tramite USB. Qui puoi verificare i file installati.", "通过 USB 从电脑安装更新。可在此校验已安装的文件。", "透過 USB 從電腦安裝更新。可在此驗證已安裝的檔案。"],
 // Common terms, menus, sensors and history
 Settings => ["Настройки", "Settings", "Einstellungen", "Réglages", "Ajustes", "Configurações", "Impostazioni", "设置", "設定"],
-Automation => ["Автоматизация", "Automation", "Automatisierung", "Automatisation", "Automatización", "Automação", "Automazione", "自动化", "自動化"],
 SystemUpdate => ["Обновление системы", "System update", "Systemupdate", "Mise à jour", "Actualización", "Atualização", "Aggiornamento", "系统更新", "系統更新"],
 Screen => ["Экран", "Display", "Display", "Écran", "Pantalla", "Tela", "Schermo", "屏幕", "螢幕"],
 ResetSensors => ["Сброс датчиков", "Reset sensors", "Sensoren zurücksetzen", "Réinitialiser capteurs", "Restablecer sensores", "Redefinir sensores", "Reimposta sensori", "重置传感器", "重設感測器"],
@@ -236,7 +230,6 @@ ForecastNotConfigured => ["Сервер прогноза не настроен",
 ForecastLoading => ["Загружаем прогноз…", "Loading forecast…", "Prognose wird geladen…", "Chargement des prévisions…", "Cargando pronóstico…", "Carregando previsão…", "Caricamento previsioni…", "正在加载预报…", "正在載入預報…"],
 ForecastChooseCity => ["Выберите город в настройках", "Select a city in settings", "Stadt in Einstellungen wählen", "Choisissez une ville dans les réglages", "Elige la ciudad en Ajustes", "Escolha a cidade nos ajustes", "Scegli una città nelle impostazioni", "请在设置中选择城市", "請在設定中選擇城市"],
 ForecastDemo => ["Демо", "Demo", "Demo", "Démo", "Demo", "Demo", "Demo", "演示", "示範"],
-ForecastOutdoor => ["На улице", "Outdoors", "Draußen", "À l’extérieur", "En el exterior", "Ao ar livre", "All’aperto", "室外", "室外"],
 ForecastOffline => ["Нет сети", "Offline", "Keine Verbindung", "Hors connexion", "Sin conexión", "Sem conexão", "Nessuna connessione", "无网络", "無網路"],
 ForecastError => ["Прогноз недоступен", "Forecast unavailable", "Vorhersage nicht verfügbar", "Prévisions indisponibles", "Pronóstico no disponible", "Previsão indisponível", "Previsioni non disponibili", "预报不可用", "預報無法使用"],
 ForecastStale => ["Прогноз устарел", "Forecast out of date", "Vorhersage veraltet", "Prévisions périmées", "Pronóstico desactualizado", "Previsão desatualizada", "Previsioni non aggiornate", "预报已过期", "預報已過期"],
@@ -286,8 +279,6 @@ ResetFailed => ["Не удалось сохранить настройки. По
 Pm25 => ["PM2.5"; 9],
 Tvoc => ["tVOC"; 9],
 Co => ["CO"; 9],
-QingpingPlus => ["Qingping+"; 9],
-QingpingIot => ["Qingping IoT"; 9],
 Empty => [""; 9],
 // Display and sensor settings
 Never => ["Никогда", "Never", "Nie", "Jamais", "Nunca", "Nunca", "Mai", "永不", "永不"],

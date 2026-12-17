@@ -1,10 +1,7 @@
 use super::*;
 use crate::locale::Key;
 use crate::nav::{MENU_HEIGHT, MENU_TOP, ROWS, ROW_HEIGHT};
-pub(super) const MENU: [(Key, &str); 18] = [
-    (Key::QingpingPlus, "qingpingApp"),
-    (Key::QingpingIot, "qingpingIoTApp"),
-    (Key::Automation, "automation"),
+pub(super) const MENU: [(Key, &str); 15] = [
     (Key::SystemUpdate, "upgrade"),
     (Key::Screen, "screen"),
     (Key::ResetSensors, "calibration"),
@@ -227,15 +224,12 @@ mod tests {
         assert_eq!(n.page, Page::Menu);
         n.scroll = 38.;
         tap(&mut n);
-        assert_eq!(n.page, Page::DateTime(datetime::View::Main));
+        assert_eq!(n.page, Page::Language);
     }
 
     #[test]
     fn all_visible_tiles_open_the_named_page_and_return_to_the_same_position() {
         let cases = [
-            (Key::QingpingPlus, Page::Plus),
-            (Key::QingpingIot, Page::Iot),
-            (Key::Automation, Page::Automation),
             (Key::SystemUpdate, Page::Update),
             (Key::Screen, Page::Screen),
             (Key::ResetSensors, Page::Offset(offset::View::Reset)),

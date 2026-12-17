@@ -12,15 +12,15 @@ fn tap(nav: &mut Navigation, x: f32, y: f32) {
 fn seven_model_taps_open_only_the_local_view_and_back_keeps_menu_position() {
     let mut nav = Navigation::co2();
     nav.page = Page::Menu;
-    nav.scroll = 420.;
+    nav.scroll = 300.;
     let prefs = nav.screen.prefs;
-    tap(&mut nav, 490., 570.);
+    tap(&mut nav, 190., 570.);
     for _ in 0..6 {
         tap(&mut nav, 360., 150.);
     }
     assert_eq!(nav.page, Page::About);
     tap(&mut nav, 60., 60.);
-    tap(&mut nav, 490., 570.);
+    tap(&mut nav, 190., 570.);
     for _ in 0..7 {
         tap(&mut nav, 360., 210.);
     }
@@ -47,7 +47,7 @@ fn seven_model_taps_open_only_the_local_view_and_back_keeps_menu_position() {
     tap(&mut nav, 60., 60.);
     assert_eq!(nav.page, Page::About);
     tap(&mut nav, 60., 60.);
-    assert_eq!((nav.page, nav.scroll, nav.selected), (Page::Menu, 420., 2));
+    assert_eq!((nav.page, nav.scroll, nav.selected), (Page::Menu, 300., 2));
     assert_eq!(nav.screen.prefs, prefs);
     assert_eq!(nav.power, Power::Closed);
     assert!(!nav.reset_pending && !nav.mqtt_refresh && nav.wifi.take_request().is_none());

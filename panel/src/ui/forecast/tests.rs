@@ -16,17 +16,15 @@ fn touch(n: &mut Navigation, x: f32, y: f32) {
 }
 
 #[test]
-fn forecast_scroll_and_legend_return_preserve_menu_and_indoor_selection() {
+fn forecast_scroll_and_legend_return_preserve_summary_and_indoor_selection() {
     let mut n = Navigation::co2();
-    n.page = Page::Plus;
-    n.scroll = 236.;
     let prefs = n.screen.prefs;
     n.forecast_update(&state());
-    touch(&mut n, 360., 660.);
-    assert_eq!(n.page, Page::Forecast);
-    assert_eq!(n.forecast.view, View::Summary);
-    for (x, y, view) in [(360., 430., View::Weather), (156., 580., View::Aqi)] {
-        touch(&mut n, x, y);
+    for view in [View::Weather, View::Aqi] {
+        n.page = Page::Summary;
+        n.remember(Page::Summary, 0., Page::Forecast);
+        n.open_forecast(view);
+        assert_eq!(n.page, Page::Forecast);
         assert_eq!(n.forecast.view, view);
         assert_eq!(n.scroll, 0.);
         assert!(!n.forecast.daily);
@@ -61,11 +59,8 @@ fn forecast_scroll_and_legend_return_preserve_menu_and_indoor_selection() {
         touch(&mut n, 490., 660.);
         assert_eq!(n.scroll, 1198.);
         touch(&mut n, 60., 60.);
-        assert_eq!(n.forecast.view, View::Summary);
+        assert_eq!(n.page, Page::Summary);
     }
-    touch(&mut n, 60., 60.);
-    assert_eq!(n.page, Page::Plus);
-    assert_eq!(n.scroll, 236.);
     assert_eq!(n.screen.prefs, prefs);
     assert_eq!(n.selected, 2);
 }
@@ -78,8 +73,7 @@ fn short_forecast_clamps_daily_position_even_under_legend_or_other_segment() {
         n.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
         n.sync_display_time(f["issued_s"].as_i64());
         n.outdoor_update(Some(Ok(&f)));
-        n.open_forecast();
-        touch(&mut n, 156., 580.);
+        n.open_forecast(View::Aqi);
         n.scroll = 500.;
         touch(&mut n, 490., 660.);
         n.scroll = 1198.;
@@ -112,10 +106,8 @@ fn short_forecast_clamps_daily_position_even_under_legend_or_other_segment() {
 fn losing_a_bulletin_discards_data_and_cancels_the_active_gesture() {
     let mut ui = Egui::new().unwrap();
     let mut s = state();
-    ui.nav.page = Page::Plus;
     ui.update(&s).unwrap();
-    touch(&mut ui.nav, 360., 660.);
-    touch(&mut ui.nav, 156., 580.);
+    ui.nav.open_forecast(View::Aqi);
     ui.nav.input(Pointer::Down(pos2(490., 660.)));
     s["forecast"]["status"] = json!("offline");
     ui.update(&s).unwrap();
@@ -129,11 +121,9 @@ fn losing_a_bulletin_discards_data_and_cancels_the_active_gesture() {
     assert_eq!(ui.nav.forecast.view, View::Aqi);
     s["simulated"] = json!(false);
     ui.update(&s).unwrap();
-    assert_eq!(ui.nav.page, Page::Plus);
+    assert_eq!(ui.nav.page, Page::Sensors);
     assert!(!ui.nav.forecast.available());
     assert_eq!(ui.values[0].value, Some(255.));
-    ui.nav.input(Pointer::Down(pos2(490., 660.)));
-    assert!(!ui.nav.input(Pointer::Up(pos2(490., 660.))));
 }
 
 #[test]
@@ -141,24 +131,21 @@ fn outdoor_pixels_do_not_depend_on_the_indoor_pm_value_or_clock_zone() {
     let mut ui = Egui::new().unwrap();
     let mut s = state();
     ui.update(&s).unwrap();
-    ui.nav.open_forecast();
+    ui.nav.open_forecast(View::Weather);
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut frame).unwrap();
-    let summary = frame.clone();
+    let before = frame.clone();
     s["sensors"]["pm25"]["value"] = json!(1);
     ui.update(&s).unwrap();
     ui.nav.screen.prefs.clock =
         crate::datetime::Clock::from_vendor("[datetime]\ntimezone=Europe/Amsterdam");
     ui.render(&mut frame).unwrap();
-    assert_eq!(
-        frame.iter().zip(&summary).filter(|(a, b)| a != b).count(),
-        0
-    );
+    assert_eq!(frame.iter().zip(&before).filter(|(a, b)| a != b).count(), 0);
     for locale in Locale::ALL {
         ui.nav.screen.prefs.locale = locale;
         ui.nav.screen.prefs.clock.h24 = false;
         ui.nav.screen.prefs.units.fahrenheit = true;
-        for view in [View::Summary, View::Aqi, View::Weather, View::About] {
+        for view in [View::Aqi, View::Weather, View::About] {
             ui.nav.forecast.view = view;
             ui.render(&mut frame).unwrap();
         }
@@ -216,7 +203,7 @@ fn only_named_place_reports_can_override_the_city_label() {
 fn outdoor_feed_is_opt_in_and_tracks_selected_city_not_station_zone() {
     use crate::location::Selection;
     let mut nav = Navigation::co2();
-    nav.page = Page::Plus;
+    nav.page = Page::Summary;
     let f = live();
     let t = f["issued_s"].as_i64().unwrap();
     nav.forecast_update(&json!({"simulated":false,"forecast":f}));
@@ -241,9 +228,7 @@ fn outdoor_feed_is_opt_in_and_tracks_selected_city_not_station_zone() {
     assert!(nav.outdoor_ready());
     nav.forecast_update(&json!({"simulated":false}));
     assert!(nav.outdoor_ready());
-    touch(&mut nav, 360., 660.);
-    touch(&mut nav, 156., 580.);
-    assert_eq!(nav.forecast.view, View::Aqi);
+    nav.open_forecast(View::Aqi);
     nav.scroll = 500.;
     let prior = nav.outdoor_key();
     nav.screen.prefs.location = Selection::from_key("America/New_York");
@@ -471,8 +456,9 @@ fn an_empty_forecast_opens_the_missing_setting_and_back_returns() {
         nav.input(Pointer::Up(p))
     };
     let mut nav = Navigation::co2();
-    nav.page = Page::Plus;
-    nav.open_forecast();
+    nav.page = Page::Summary;
+    nav.remember(Page::Summary, 0., Page::Forecast);
+    nav.open_forecast(View::Weather);
     for (state, page) in [
         (None, Page::Weather(crate::settings::weather::View::Kind)),
         (
@@ -492,5 +478,5 @@ fn an_empty_forecast_opens_the_missing_setting_and_back_returns() {
     assert!(!tap(&mut nav, FIX.center()));
     // The forecast still returns to the page that opened it.
     assert!(tap(&mut nav, pos2(60., 60.)));
-    assert_eq!(nav.page, Page::Plus);
+    assert_eq!(nav.page, Page::Summary);
 }
