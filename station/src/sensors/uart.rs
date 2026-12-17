@@ -1,5 +1,7 @@
 //! Single-owner serial transport. The caller supplies an idle, powered port.
-//! Only the Modbus read command is sent. No reset, calibration or power control.
+//! The S8 is polled with the Modbus read command. Holding register writes
+//! (calibration, ABC) are separate calls made only on the owner's request.
+//! No reset or power control.
 use super::{
     pm25,
     s8::{self, Correction, Reading, READ_STATUS_AND_CO2},
@@ -120,33 +122,63 @@ impl Co2 {
     }
 
     pub fn sample_with_timeout(&mut self, timeout: Duration) -> Result<Reading, Error> {
+        let mut frame = [0; 13];
+        let len = self.exchange(&READ_STATUS_AND_CO2, 13, &mut frame, timeout)?;
+        self.correction
+            .reading(&frame[..len])
+            .map_err(Error::Protocol)
+    }
+
+    /// Write one holding register and check the echoed reply.
+    pub fn write_register(&mut self, register: u16, value: u16) -> Result<(), Error> {
+        let request = s8::write_register(register, value);
+        let mut frame = [0; 8];
+        let len = self.exchange(&request, 8, &mut frame, TIMEOUT)?;
+        s8::decode_write(&request, &frame[..len]).map_err(Error::Protocol)
+    }
+
+    /// Read one holding register.
+    pub fn read_register(&mut self, register: u16) -> Result<u16, Error> {
+        let mut frame = [0; 7];
+        let len = self.exchange(&s8::read_register(register), 7, &mut frame, TIMEOUT)?;
+        s8::decode_register(&frame[..len]).map_err(Error::Protocol)
+    }
+
+    /// Send one request and receive the reply to its function code, either
+    /// `len` bytes or a five-byte exception. Returns the received length.
+    fn exchange(
+        &mut self,
+        request: &[u8; 8],
+        len: usize,
+        frame: &mut [u8],
+        timeout: Duration,
+    ) -> Result<usize, Error> {
         let end = Instant::now()
             .checked_add(timeout)
             .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
         termios::tcflush(&self.serial.port, QueueSelector::IFlush).map_err(io::Error::from)?;
-        let mut request = &READ_STATUS_AND_CO2[..];
-        while !request.is_empty() {
+        let mut pending = &request[..];
+        while !pending.is_empty() {
             wait(&self.serial.port, PollFlags::OUT, end)?;
-            match self.serial.port.write(request) {
+            match self.serial.port.write(pending) {
                 Ok(0) => return Err(io::Error::from(io::ErrorKind::WriteZero).into()),
-                Ok(n) => request = &request[n..],
+                Ok(n) => pending = &pending[n..],
                 Err(e) if retry_io(&e) => continue,
                 Err(e) => return Err(e.into()),
             }
         }
 
-        let mut frame = [0; 13];
+        let function = request[1];
         frame[0] = 0xfe;
-        frame[1] = self.serial.header(0xfe, &[4, 0x84], end)?;
+        frame[1] = self.serial.header(0xfe, &[function, function | 0x80], end)?;
         frame[2] = self.serial.byte(end)?;
-        if frame[1] == 4 && frame[2] != 8 {
+        // Reads announce their byte count. Reject a wrong one before waiting.
+        if frame[1] == function && function != 6 && usize::from(frame[2]) + 5 != len {
             return Err(Error::Protocol(s8::Error::Frame));
         }
-        let len = if frame[1] == 4 { 13 } else { 5 };
+        let len = if frame[1] == function { len } else { 5 };
         self.serial.fill(&mut frame[3..len], end)?;
-        self.correction
-            .reading(&frame[..len])
-            .map_err(Error::Protocol)
+        Ok(len)
     }
 }
 
