@@ -1,5 +1,6 @@
 //! Arm a one-boot trial, make it persistent or return to the OEM boot.
 use super::*;
+use releases::CURRENT;
 
 pub(super) fn stage(arm: bool) -> Result<()> {
     let out = tempfile::tempdir()?;
@@ -96,15 +97,22 @@ test -f {work}/shutdown.token
 }
 pub(super) fn keep() -> Result<()> {
     let work = verify()?;
-    let out = tempfile::tempdir()?;
-    prepare(out.path(), &format!("{ROOT}/original"))?;
-    let manifest_hash = sha(out.path().join("manifest"))?;
-    let hook = out.path().join("launcher");
-    let hook_hash = sha(&hook)?;
+    // A pinned base is already on the device: promote its own launcher, so
+    // whatever sits in the local ARM target directory does not matter.
+    let installed = checked(format!(
+        "cd {ROOT}\nsha256sum manifest launcher | awk '{{print $1}}'"
+    ))?;
+    let pinned = is_current(&installed);
     let staged = checked(format!("cd {ROOT}\nmktemp ./promotion.XXXXXX"))?;
     let staged = staged.strip_prefix("./").unwrap_or(&staged).to_owned();
     check_tmp(&staged, "promotion.")?;
-    let promoted = promote_launcher(&work, &hook, &staged, &manifest_hash, &hook_hash);
+    let promoted = if pinned {
+        println!("Installed base matches CURRENT in pins.txt, keeping its launcher.");
+        checked(format!("cd {ROOT}\ncat launcher >{staged}"))
+            .and_then(|_| promote(&work, &staged, CURRENT.manifest, CURRENT.launcher))
+    } else {
+        local_launcher(&work, &staged)
+    };
     // After a successful promotion the file has been renamed to launcher.
     let cleanup = checked(format!(
         "cd {ROOT}\nif test -f {staged} && test ! -L {staged}; then rm -f {staged}; fi"
@@ -115,6 +123,22 @@ pub(super) fn keep() -> Result<()> {
         &format!("Remove {ROOT}/{staged} on the CGS1 by hand."),
     )
 }
+/// The `sha256sum manifest launcher` digests of the installed base are the
+/// CURRENT pin.
+pub(super) fn is_current(installed: &str) -> bool {
+    installed
+        .split_whitespace()
+        .eq([CURRENT.manifest, CURRENT.launcher])
+}
+/// A trial of local builds: rebuild its launcher and require the same digests.
+fn local_launcher(work: &str, staged: &str) -> Result<()> {
+    let out = tempfile::tempdir()?;
+    prepare(out.path(), &format!("{ROOT}/original"))?;
+    let manifest_hash = sha(out.path().join("manifest"))?;
+    let hook = out.path().join("launcher");
+    let hook_hash = sha(&hook)?;
+    promote_launcher(work, &hook, staged, &manifest_hash, &hook_hash)
+}
 pub(super) fn promote_launcher(
     work: &str,
     hook: &Path,
@@ -123,6 +147,9 @@ pub(super) fn promote_launcher(
     hook_hash: &str,
 ) -> Result<()> {
     push(&[hook.to_owned()], &format!("{ROOT}/{staged}"))?;
+    promote(work, staged, manifest_hash, hook_hash)
+}
+fn promote(work: &str, staged: &str, manifest_hash: &str, hook_hash: &str) -> Result<()> {
     println!(
         "{}",
         checked(format!(

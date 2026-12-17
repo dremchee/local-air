@@ -527,6 +527,22 @@ sleep() {
     Ok(())
 }
 #[test]
+fn keep_reuses_only_the_current_pinned_launcher() {
+    use releases::{ARCHIVED_BASES, CURRENT};
+    let line = |m: &str, l: &str| format!("{m}\n{l}\n");
+    assert!(is_current(&line(CURRENT.manifest, CURRENT.launcher)));
+    assert!(!is_current(&line(CURRENT.launcher, CURRENT.manifest)));
+    assert!(!is_current(CURRENT.manifest));
+    assert!(!is_current(&format!(
+        "{}{}",
+        line(CURRENT.manifest, CURRENT.launcher),
+        CURRENT.launcher
+    )));
+    for old in ARCHIVED_BASES {
+        assert!(!is_current(&line(old.manifest, old.launcher)));
+    }
+}
+#[test]
 fn require_both_heartbeats_before_keep() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let work = tmp.path().canonicalize()?;
