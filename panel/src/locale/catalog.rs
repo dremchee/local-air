@@ -415,7 +415,6 @@ NoSecurity => ["Без защиты", "None", "Keine", "Aucune", "Ninguna", "Nen
 Cancel => ["Отмена", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Cancelar", "Annulla", "取消", "取消"],
 Forget => ["Забыть", "Forget", "Entfernen", "Oublier", "Olvidar", "Esquecer", "Dimentica", "忘记", "忘記"],
 ForgetNetwork => ["Забыть сеть", "Forget Network", "Netz entfernen", "Oublier ce réseau", "Olvidar red", "Esquecer rede", "Dimentica rete", "忘记网络", "忘記網路"],
-RememberNetwork => ["Запомнить сеть", "Remember Network", "Netz speichern", "Mémoriser", "Recordar red", "Memorizar rede", "Memorizza rete", "记住网络", "記住網路"],
 Ok => ["ОК", "OK", "OK", "OK", "Aceptar", "OK", "OK", "确定", "確定"],
 Retry => ["Повторить", "Retry", "Erneut versuchen", "Réessayer", "Reintentar", "Tentar de novo", "Riprova", "重试", "重試"],
 Reenter => ["Ввести заново", "Re-enter", "Neu eingeben", "Ressaisir", "Volver a escribir", "Inserir de novo", "Reinserisci", "重新输入", "重新輸入"],

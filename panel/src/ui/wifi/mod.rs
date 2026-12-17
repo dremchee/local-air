@@ -360,10 +360,6 @@ impl Editor {
             View::Details if self.selected.saved && !self.read_only => {
                 (Key::ForgetNetwork, Some(Key::Cancel))
             }
-            View::Details if self.adoptable() && self.selected.security == Security::Open => {
-                (Key::Cancel, Some(Key::Join))
-            }
-            View::Details if self.adoptable() => (Key::Cancel, Some(Key::EnterPassword)),
             View::Error => match self.failure {
                 Some(Failure::Unsupported | Failure::Forget) => (Key::Ok, None),
                 _ if self.selected.ssid.is_empty() => (Key::Cancel, Some(Key::Retry)),
@@ -379,25 +375,9 @@ impl Editor {
         }
     }
 
-    // A connection from the vendor configuration has no profile of ours to
-    // forget. Joining it again from here saves one, so it can be forgotten.
-    fn adoptable(&self) -> bool {
-        !self.read_only
-            && !self.selected.saved
-            && self.selected.connected
-            && self.selected.security.supported()
-    }
-
     fn dialog(&mut self, view: View, right: bool) -> View {
         match view {
             View::Details if !right && self.selected.saved && !self.read_only => View::Confirm,
-            View::Details if right && self.adoptable() => {
-                if self.selected.security == Security::Open {
-                    return self.join(false);
-                }
-                self.keyboard = Keyboard::default();
-                View::Password
-            }
             View::Confirm if right && self.selected.saved => {
                 self.send(Command::Forget {
                     ssid: self.selected.ssid.clone(),
