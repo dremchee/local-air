@@ -27,7 +27,7 @@ printf '%s\n' INSTALL.md HARDWARE.md rust-toolchain.toml device.toml \
     panel/src/ui/forecast/openweather.png panel/src/web/vendor/LICENSE.alpine.md \
     panel/src/web/vendor/alpine-csp-3.17.6.min.js \
     crates/device-paths/build.rs crates/device-paths/layout.rs crates/device-assets/src/assets.txt \
-    tools/appliance/build.rs tools/display/src/compare.html tools/display/src/resets.html \
+    tools/appliance/build.rs tools/appliance/pins.txt tools/display/src/compare.html tools/display/src/resets.html \
     tools/forecast/src/zones.txt tools/diagnostics/src/mqtt/probe.yaml >>"$tmp/list"
 for dir in panel station crates/air-offsets crates/device-assets crates/device-paths \
     crates/forecast-model crates/mqtt-profile tools; do

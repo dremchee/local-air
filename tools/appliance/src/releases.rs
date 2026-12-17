@@ -18,36 +18,36 @@ impl Base {
     }
 }
 
-// These releases have the dashboard OEM pair. A stock USB installation has a
-// different original and must never pass the development update preflight.
+// Verified digests live in pins.txt; build.rs turns them into CURRENT_PIN,
+// PREVIOUS_PIN and ARCHIVED_BASES (old bases for offline inspection only).
+struct Pin {
+    manifest: &'static str,
+    launcher: &'static str,
+}
+
+include!(concat!(env!("OUT_DIR"), "/pins.rs"));
+
 pub(super) const CURRENT: Base = Base {
-    manifest: "857bf6938abecf7875250ae7282f295edad7899053523483f5f90511308a95c5",
-    launcher: "080d89fbfee006b411f858b0ab94a1abc346cabcaa04d82bc7e239db5edbf8b3",
+    manifest: CURRENT_PIN.manifest,
+    launcher: CURRENT_PIN.launcher,
     panel: device_paths::PANEL_STAGE,
     pair: device_paths::PAIR_STAGE,
 };
 
 pub(super) const PREVIOUS: Base = Base {
-    manifest: "abcc367ca3eea4ce064d5e74f97a19d79278abe933fe96fe7f197377d7124eef",
-    launcher: "04166fb828c5cf601cc403873ad36302a708482dfe3720583940d0503e2d4ce8",
+    manifest: PREVIOUS_PIN.manifest,
+    launcher: PREVIOUS_PIN.launcher,
     panel: "pending-panel",
     pair: "pending-pair",
 };
 
-// Inspect old pair bundles offline without authorizing their bases for staging.
-pub(super) const ARCHIVED_BASES: &[Base] = &[
+const fn archived(pin: Pin) -> Base {
     Base {
-        manifest: "0e14b42aba713ca7f327aa6950f0aa090c491a8aa17282b7faec558728f8be52",
-        launcher: "0e84a22c4c6fab9ea6d3fd4cb76a29d34956d87f3046afdccefa19b23c8c009d",
+        manifest: pin.manifest,
+        launcher: pin.launcher,
         ..CURRENT
-    },
-    Base {
-        manifest: "c8c229e891de0281fb6a7c2f19717c5a3910ffc93c4b138de0ee579498f96ac6",
-        launcher: "86908ed4f80d8d5dd096680f7d6d371e0f98bf29454a70a4b7989bcdeaa2ee2a",
-        ..CURRENT
-    },
-    PREVIOUS,
-];
+    }
+}
 
 // Identify a boot by the linked switch, never by an abandoned next directory.
 pub(super) fn boot_status() -> String {
@@ -365,8 +365,8 @@ echo "RECOVERED $found"
     Ok(())
 }
 
-/// Print the hashes of the installed base for a manual update of the pins
-/// above. Nothing is trusted or written: the owner reviews and commits them.
+/// Print the hashes of the installed base for a manual update of pins.txt.
+/// Nothing is trusted or written: the owner reviews and commits them.
 pub(super) fn pins() -> Result<()> {
     let report = checked(format!(
         r#"
@@ -394,13 +394,31 @@ sha256sum manifest launcher | awk '{{print $2 "=" $1}}'
         .into_iter()
         .find(|(_, b)| b.manifest == manifest && b.launcher == launcher);
     match known {
-        Some((name, _)) => println!("Installed base matches {name} in releases.rs."),
+        Some((name, _)) => println!("Installed base matches {name} in tools/appliance/pins.txt."),
         None => println!(
-            "Installed base is not pinned. After checking the device, review and set in \
-             tools/appliance/src/releases.rs:\n    manifest: \"{manifest}\",\n    launcher: \"{launcher}\","
+            "Installed base is not pinned. After checking the device, review and replace the \
+             pin lines of tools/appliance/pins.txt with:\n{}",
+            rotated_pins(&manifest, &launcher)
         ),
     }
     Ok(())
+}
+
+/// The pin lines after a new base: it becomes current, current becomes
+/// previous and every older base stays available for offline inspection.
+fn rotated_pins(manifest: &str, launcher: &str) -> String {
+    let line =
+        |role: &str, manifest: &str, launcher: &str| format!("{role:<10} {manifest} {launcher}");
+    let mut lines = vec![
+        line("current", manifest, launcher),
+        line("previous", CURRENT.manifest, CURRENT.launcher),
+    ];
+    lines.extend(
+        ARCHIVED_BASES
+            .iter()
+            .map(|b| line("archived", b.manifest, b.launcher)),
+    );
+    lines.join("\n")
 }
 
 /// Check the same strict free-space floor as the staging script, before
@@ -429,4 +447,54 @@ else df -k /data | awk 'NR==2 {{print $4}}'; fi
 pub(super) fn stage_status(stage: &str) -> Result<()> {
     println!("{}", checked(stage_report(stage))?);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pins_file_drives_the_bases() {
+        let text = include_str!("../pins.txt");
+        let pinned = |role: &str| {
+            text.lines()
+                .filter(|l| l.split_whitespace().next() == Some(role))
+                .map(|l| l.split_whitespace().skip(1).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            pinned("current"),
+            [vec![CURRENT.manifest, CURRENT.launcher]]
+        );
+        assert_eq!(
+            pinned("previous"),
+            [vec![PREVIOUS.manifest, PREVIOUS.launcher]]
+        );
+        let archived: Vec<_> = ARCHIVED_BASES
+            .iter()
+            .map(|b| vec![b.manifest, b.launcher])
+            .collect();
+        let mut expected = pinned("archived");
+        expected.push(vec![PREVIOUS.manifest, PREVIOUS.launcher]);
+        assert_eq!(archived, expected);
+        assert!(ARCHIVED_BASES[..ARCHIVED_BASES.len() - 1]
+            .iter()
+            .all(|b| b.pair() == CURRENT.pair()));
+    }
+
+    #[test]
+    fn rotation_keeps_every_older_base() {
+        let new = "a".repeat(64);
+        let rotated = rotated_pins(&new, &new);
+        let roles: Vec<_> = rotated
+            .lines()
+            .map(|l| l.split_whitespace().next().unwrap())
+            .collect();
+        assert_eq!(roles[..2], ["current", "previous"]);
+        assert_eq!(roles.len(), 2 + ARCHIVED_BASES.len());
+        assert!(rotated.lines().nth(1).unwrap().contains(CURRENT.manifest));
+        assert!(rotated
+            .lines()
+            .any(|l| l.starts_with("archived") && l.contains(PREVIOUS.launcher)));
+    }
 }
