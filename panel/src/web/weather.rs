@@ -1,5 +1,7 @@
-//! Authenticated editor for the custom JSON feed. Only the LCD thread commits
-//! settings. A poll can commit exactly the draft tested by its worker.
+//! Authenticated editor for sources configured only on the web: the local
+//! forecast server, the custom JSON feed and the keyed providers. Only the LCD
+//! thread commits settings. A poll can commit exactly the draft tested by its
+//! worker. Stored URLs and API keys never leave the device.
 use super::{hex, random, settings::Reply};
 use crate::{
     nav::{Navigation, Page},
@@ -32,8 +34,15 @@ impl Check {
 #[serde(deny_unknown_fields)]
 struct Edit {
     revision: String,
+    #[serde(default = "json_kind")]
+    kind: Kind,
     url: Option<String>,
-    fields: Fields,
+    api_key: Option<String>,
+    fields: Option<Fields>,
+}
+
+fn json_kind() -> Kind {
+    Kind::Json
 }
 
 #[derive(Deserialize)]
@@ -44,7 +53,7 @@ struct Poll {
 
 fn revision(nav: &Navigation) -> String {
     // Bind revisions to this server instance without exposing an API-key hash.
-    let bytes = serde_json::to_vec(&(nav.weather.current(), nav.weather.custom())).unwrap();
+    let bytes = serde_json::to_vec(&(nav.weather.current(), nav.weather.profiles())).unwrap();
     let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &nav.web.weather_salt);
     hex(ring::hmac::sign(&key, &bytes).as_ref())
 }
@@ -52,15 +61,64 @@ fn revision(nav: &Navigation) -> String {
 pub(super) fn public(nav: &Navigation) -> Value {
     let custom = nav.weather.custom();
     let fields = custom.map(|p| &p.fields).cloned().unwrap_or_default();
+    // Only whether a profile exists: never its URL or key.
+    let saved: Vec<Kind> = Kind::WEB
+        .into_iter()
+        .filter(|&k| nav.weather.profile(k).is_some())
+        .collect();
+    let city = nav.screen.prefs.location;
+    let city = city
+        .coordinates()
+        .map(|_| city.label(nav.screen.prefs.locale).to_owned());
     json!({"revision":revision(nav),"configured":custom.is_some(),
-           "active":nav.weather.current().kind==Kind::Json,"fields":fields})
+           "active":nav.weather.current().kind==Kind::Json,"fields":fields,
+           "kind":nav.weather.current().kind,"saved":saved,"city":city})
+}
+
+// A missing URL or key reuses the stored one for the same source only.
+fn draft(nav: &Navigation, edit: Edit) -> Result<Config, u16> {
+    let stored = nav.weather.profile(edit.kind);
+    let mut profile = Config {
+        kind: edit.kind,
+        ..Default::default()
+    };
+    match edit.kind {
+        Kind::Local | Kind::Json => {
+            if edit.api_key.is_some() || (edit.kind == Kind::Local) != edit.fields.is_none() {
+                return Err(422);
+            }
+            profile.url = edit
+                .url
+                .or_else(|| stored.map(|c| c.url.clone()))
+                .ok_or(422u16)?;
+            if let Some(fields) = edit.fields {
+                profile.fields = fields;
+            }
+        }
+        Kind::WeatherApi | Kind::OpenWeather => {
+            if edit.url.is_some() || edit.fields.is_some() {
+                return Err(422);
+            }
+            profile.api_key = edit
+                .api_key
+                .or_else(|| stored.map(|c| c.api_key.clone()))
+                .ok_or(422u16)?;
+        }
+        _ => return Err(422),
+    }
+    if !profile.valid() {
+        return Err(422);
+    }
+    Ok(profile)
 }
 
 fn available(nav: &Navigation) -> Result<(), u16> {
     super::panel::ready(nav)?;
     if let Page::Weather(view) = nav.page {
         use crate::settings::weather::View;
-        if view != View::Kind && !(view == View::Main && nav.weather.can_apply_web()) {
+        if !matches!(view, View::Kind | View::Custom)
+            && !(view == View::Main && nav.weather.can_apply_web())
+        {
             return Err(409);
         }
     }
@@ -87,29 +145,21 @@ pub(super) fn start(nav: &mut Navigation, body: &[u8]) -> Reply {
     {
         return Err(503);
     }
-    let url = edit
-        .url
-        .or_else(|| nav.weather.custom().map(|c| c.url.clone()))
-        .ok_or(422u16)?;
-    let profile = Config {
-        kind: Kind::Json,
-        url,
-        fields: edit.fields,
-        ..Default::default()
-    };
-    if !profile.valid() {
-        return Err(422);
-    }
-    let ticket = hex(&random::<16>().map_err(|_| 500u16)?);
+    let revision = edit.revision.clone();
+    let profile = draft(nav, edit)?;
     let city = nav.screen.prefs.location;
-    let target = profile.url_for(city).ok_or(422u16)?;
+    if profile.follows_city() && city.coordinates().is_none() {
+        return Err(424);
+    }
+    let target = profile.target(city).ok_or(422u16)?;
+    let ticket = hex(&random::<16>().map_err(|_| 500u16)?);
     let worker = thread::Builder::new()
         .name("web-weather".into())
         .spawn(move || crate::outdoor::fetch_custom(&target))
         .map_err(|_| 503u16)?;
     nav.web.weather = Some(Check {
         ticket: ticket.clone(),
-        revision: edit.revision,
+        revision,
         profile,
         city,
         until: Instant::now() + Duration::from_secs(30),
@@ -140,7 +190,9 @@ pub(super) fn result(nav: &mut Navigation, dir: &Path, body: &[u8]) -> Reply {
     if !nav.check_weather(&job.profile, &data) {
         return Err(422);
     }
-    job.profile.save(dir, None).map_err(|_| 500u16)?;
+    job.profile
+        .save_all(dir, nav.weather.profiles())
+        .map_err(|_| 500u16)?;
     if nav.weather.current() != &job.profile {
         nav.clear_weather();
     }
@@ -149,75 +201,4 @@ pub(super) fn result(nav: &mut Navigation, dir: &Path, body: &[u8]) -> Reply {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::fs;
-
-    const POLL: &[u8] = br#"{"ticket":"valid"}"#;
-
-    fn checked(nav: &mut Navigation, data: Value) {
-        let worker = thread::spawn(move || Ok(data));
-        let until = Instant::now() + Duration::from_secs(5);
-        while !worker.is_finished() {
-            assert!(Instant::now() < until);
-            thread::sleep(Duration::from_millis(1));
-        }
-        nav.web.weather = Some(Check {
-            ticket: "valid".into(),
-            city: nav.screen.prefs.location,
-            revision: revision(nav),
-            profile: Config {
-                kind: Kind::Json,
-                url: "https://example.org/weather?token=secret".into(),
-                ..Default::default()
-            },
-            until,
-            worker,
-        });
-    }
-
-    #[test]
-    fn only_commit_valid_weather_if_the_panel_has_not_changed() {
-        let mut nav = Navigation::co2();
-        nav.sync_display_time(Some(1_797_411_600));
-        let dir =
-            std::env::temp_dir().join(format!("web-weather-{}", hex(&random::<8>().unwrap())));
-        fs::create_dir(&dir).unwrap();
-        nav.open_weather();
-        let old = revision(&nav);
-        nav.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
-        checked(&mut nav, json!({"temperature": -3}));
-        nav.web.weather.as_mut().unwrap().profile.url = "https://example.org/{lat}/{lon}".into();
-        nav.screen.prefs.location = crate::location::Selection::from_key("America/New_York");
-        assert_eq!(result(&mut nav, &dir, POLL), Err(409));
-        assert!(!dir.join("weather.json").exists());
-        checked(&mut nav, json!({"temperature": -3}));
-        assert_eq!(result(&mut nav, &dir, br#"{"ticket":"other"}"#), Err(409));
-        nav.weather.load(Config {
-            kind: Kind::Wttr,
-            query: "Ryazan".into(),
-            ..Default::default()
-        });
-        assert_eq!(result(&mut nav, &dir, POLL), Err(409));
-        let body = json!({"revision": old, "fields": Fields::default()});
-        assert_eq!(start(&mut nav, body.to_string().as_bytes()), Err(409));
-        checked(&mut nav, json!({"wrong_field":-3}));
-        assert_eq!(result(&mut nav, &dir, POLL), Err(422));
-        assert_eq!(nav.weather.current().kind, Kind::Wttr);
-        assert!(!dir.join("weather.json").exists());
-
-        checked(&mut nav, json!({"temperature": -3}));
-        let page = nav.page;
-        nav.page = Page::Location(crate::location::View::Search);
-        assert_eq!(result(&mut nav, &dir, POLL), Err(409));
-        assert!(nav.web.weather.is_some());
-        nav.page = page;
-        let reply = result(&mut nav, &dir, POLL).unwrap();
-        assert_eq!(reply["weather"]["active"], true);
-        assert!(!reply.to_string().contains("secret"));
-        assert!(Config::load(&dir).unwrap().0 == *nav.weather.current());
-        assert!(nav.weather.current().url.ends_with("token=secret"));
-        assert_eq!(result(&mut nav, &dir, POLL), Err(409));
-        fs::remove_dir_all(dir).unwrap();
-    }
-}
+mod tests;

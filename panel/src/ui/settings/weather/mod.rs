@@ -1,4 +1,5 @@
 //! Draft weather settings. Only an explicit check can authorize this draft for saving.
+//! URLs and API keys are entered in the web interface; the LCD only selects saved profiles.
 #[cfg(test)]
 mod tests;
 mod view;
@@ -9,7 +10,6 @@ use crate::{
     settings::{self, LIST},
     touch::Pointer,
     weather_provider::{Config, Kind},
-    wifi::{Keyboard, KeyboardKey},
 };
 use egui::{pos2, Pos2, Rect};
 use std::time::Duration;
@@ -19,13 +19,6 @@ pub enum View {
     Main,
     Kind,
     Custom,
-    Input(Field),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Field {
-    Url,
-    ApiKey,
 }
 
 const BUILTIN: [Kind; 6] = [
@@ -53,37 +46,8 @@ fn one_tap(kind: Kind) -> bool {
     matches!(kind, Kind::OpenMeteoDirect | Kind::MetNorway | Kind::Wttr)
 }
 
-fn fields(kind: Kind) -> &'static [Field] {
-    match kind {
-        Kind::Off
-        | Kind::Json
-        | Kind::MetNorway
-        | Kind::Wttr
-        | Kind::OpenMeteoDirect
-        | Kind::OpenMeteo => &[],
-        Kind::Local => &[Field::Url],
-        Kind::WeatherApi | Kind::OpenWeather => &[Field::ApiKey],
-    }
-}
-
 const MAX_SCROLL: f32 = settings::top(BUILTIN.len() + 1) - LIST.max.y;
 const BACK: Rect = Rect::from_min_max(pos2(0., 0.), pos2(120., 120.));
-
-impl Field {
-    fn limit(self) -> usize {
-        match self {
-            Self::Url => 512,
-            Self::ApiKey => 128,
-        }
-    }
-
-    fn value(self, config: &mut Config) -> &mut String {
-        match self {
-            Self::Url => &mut config.url,
-            Self::ApiKey => &mut config.api_key,
-        }
-    }
-}
 
 #[derive(Default, PartialEq, Eq)]
 enum State {
@@ -109,9 +73,8 @@ struct Contact {
 #[derive(Default)]
 pub struct Editor {
     saved: Config,
-    custom: Option<Config>,
+    profiles: Vec<Config>,
     draft: Config,
-    keyboard: Keyboard,
     contact: Option<Contact>,
     scroll: f32,
     motion: Motion,
@@ -126,27 +89,56 @@ impl Editor {
         &self.saved
     }
     pub fn load(&mut self, config: Config) {
-        if config.kind == Kind::Json {
-            self.custom = Some(config.clone());
-        }
+        self.remember(&config);
         self.saved = config;
         self.reset();
     }
 
-    pub(crate) fn custom(&self) -> Option<&Config> {
-        self.custom.as_ref()
-    }
-
-    pub(crate) fn set_custom(&mut self, custom: Option<Config>) {
-        self.custom = custom.filter(|c| c.kind == Kind::Json && c.valid());
-        if self.draft.kind == Kind::Json {
-            self.select(Kind::Json);
+    fn remember(&mut self, config: &Config) {
+        if config.kind.web() && config.valid() {
+            self.profiles.retain(|p| p.kind != config.kind);
+            self.profiles.push(config.clone());
         }
     }
 
+    /// The saved web profile for a source, if the web interface has configured one.
+    pub(crate) fn profile(&self, kind: Kind) -> Option<&Config> {
+        self.profiles.iter().find(|p| p.kind == kind)
+    }
+
+    pub(crate) fn custom(&self) -> Option<&Config> {
+        self.profile(Kind::Json)
+    }
+
+    pub(crate) fn profiles(&self) -> &[Config] {
+        &self.profiles
+    }
+
+    pub(crate) fn set_profiles(&mut self, profiles: Vec<Config>) {
+        self.profiles.clear();
+        for p in &profiles {
+            self.remember(p);
+        }
+        if self.draft.kind.web() {
+            self.select(self.draft.kind);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_custom(&mut self, custom: Option<Config>) {
+        let mut profiles: Vec<_> = self
+            .profiles
+            .iter()
+            .filter(|p| p.kind != Kind::Json)
+            .cloned()
+            .collect();
+        profiles.extend(custom.filter(|c| c.kind == Kind::Json));
+        self.set_profiles(profiles);
+    }
+
     fn select(&mut self, kind: Kind) {
-        let profile = if kind == Kind::Json {
-            self.custom()
+        let profile = if kind.web() {
+            self.profile(kind)
         } else {
             (kind == self.saved.kind).then_some(&self.saved)
         };
@@ -164,13 +156,12 @@ impl Editor {
     fn can_check(&self, city: crate::location::Selection) -> bool {
         self.draft.kind != Kind::Off
             && (!self.draft.follows_city() || city.coordinates().is_some())
-            && (self.draft.kind != Kind::Json || self.custom().is_some())
+            && (!self.draft.kind.web() || self.profile(self.draft.kind).is_some())
             && !matches!(self.state, State::Checking(_) | State::Saving)
     }
 
     fn reset(&mut self) {
         self.cancel();
-        self.keyboard = Keyboard::default();
         self.select(list_kind(self.saved.kind));
         self.save = None;
     }
@@ -180,7 +171,7 @@ impl Editor {
     }
 
     pub fn can_apply_web(&self) -> bool {
-        self.draft.kind == Kind::Json && !matches!(self.state, State::Checking(_) | State::Saving)
+        self.draft.kind.web() && !matches!(self.state, State::Checking(_) | State::Saving)
     }
 
     pub fn animating(&self) -> bool {
@@ -201,8 +192,6 @@ impl Editor {
             self.scroll = contact.scroll;
         }
         self.motion.cancel();
-        self.keyboard.pressed = None;
-        self.keyboard.reveal = false;
     }
 
     fn start_check(&mut self) {
@@ -246,13 +235,6 @@ impl Editor {
         self.save.take()
     }
 
-    fn input(&mut self, field: Field) -> View {
-        self.keyboard = Keyboard::default();
-        self.keyboard
-            .preset(field.value(&mut self.draft), field.limit());
-        View::Input(field)
-    }
-
     fn tap(
         &mut self,
         view: View,
@@ -263,7 +245,6 @@ impl Editor {
         let row = |i| settings::hit(i, start, point);
         let kind = self.draft.kind;
         match view {
-            View::Main if row(0) => Some(self.input(*fields(kind).first()?)),
             View::Main if row(4) && self.can_check(city) => {
                 self.start_check();
                 Some(view)
@@ -303,29 +284,6 @@ impl Editor {
                 let index = (0..CUSTOM.len()).find(|i| row(i * 2))?;
                 self.select(CUSTOM[index]);
                 Some(View::Main)
-            }
-            View::Input(field) => {
-                let eye = Keyboard::eye_rect();
-                if eye.contains(start) && eye.contains(point) {
-                    self.keyboard.reveal = !self.keyboard.reveal;
-                    return Some(view);
-                }
-                match self.keyboard.hit(start, point)? {
-                    KeyboardKey::Submit => {
-                        let value = self.keyboard.take();
-                        let target = field.value(&mut self.draft);
-                        if value != *target {
-                            *target = value;
-                            self.check = None;
-                            self.state = State::Idle;
-                        }
-                        Some(View::Main)
-                    }
-                    key => {
-                        self.keyboard.press(key, field.limit());
-                        Some(view)
-                    }
-                }
             }
             _ => None,
         }
@@ -367,8 +325,8 @@ impl Navigation {
             return;
         }
         if ok {
-            e.saved = e.draft.clone();
-            e.reset();
+            let draft = e.draft.clone();
+            e.load(draft);
             self.page = Page::Weather(View::Kind);
         } else {
             e.state = State::SaveError;
@@ -385,7 +343,6 @@ impl Navigation {
         if e.state == State::Saving {
             return false;
         }
-        let editing = matches!(view, View::Input(_));
         let point = match event {
             Pointer::Cancel => {
                 e.cancel();
@@ -401,7 +358,7 @@ impl Navigation {
                     dragged: false,
                     scrolling: false,
                 });
-                return changed || (editing && e.keyboard.preview(Some((p, p))));
+                return changed;
             }
             Pointer::Move(p) | Pointer::Up(p) => p,
         };
@@ -428,14 +385,11 @@ impl Navigation {
             e.motion.flick(now, e.scroll, released, false);
             return true;
         }
-        let changed = editing
-            && e.keyboard
-                .preview((!released && !contact.dragged).then_some((start, point)));
         if !released {
-            return changed;
+            return false;
         }
         if (!contact.dragged && BACK.contains(start) && BACK.contains(point))
-            || (delta.x > 100. && delta.x > delta.y.abs() && (!editing || start.y < 274.))
+            || (delta.x > 100. && delta.x > delta.y.abs())
         {
             self.page = match view {
                 View::Main if CUSTOM.contains(&e.draft.kind) => {
@@ -449,10 +403,6 @@ impl Navigation {
                 View::Kind => {
                     e.reset();
                     Page::Location(crate::location::View::Main)
-                }
-                View::Input(_) => {
-                    e.keyboard = Keyboard::default();
-                    Page::Weather(View::Main)
                 }
             };
             return true;
@@ -471,6 +421,6 @@ impl Navigation {
                 return true;
             }
         }
-        changed
+        false
     }
 }

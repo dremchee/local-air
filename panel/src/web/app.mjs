@@ -187,7 +187,7 @@ function station() {
     },
     selectTab(name, fresh = false) {
       if (this.wifiEditor && name !== 'wifi') this.backToNetworks();
-      if (this.tab === 'regional' && name !== 'regional') this.$refs.weatherUrl.clear();
+      if (this.tab === 'regional' && name !== 'regional') this.clearWeatherSecrets();
       this.tab = name;
       this.clearValidation();
       updates.start(this, fresh);

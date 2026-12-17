@@ -1,4 +1,4 @@
-use super::{fields, list_kind, Field, Kind, State, View, BUILTIN, CUSTOM, LIST, MAX_SCROLL};
+use super::{list_kind, Kind, State, View, BUILTIN, CUSTOM, LIST, MAX_SCROLL};
 use crate::locale::{Key, Locale};
 use crate::settings;
 use crate::ui::{
@@ -19,17 +19,13 @@ fn source(kind: Kind, locale: Locale) -> &'static str {
     }
 }
 
-fn label(field: Field, locale: Locale) -> &'static str {
-    match field {
-        Field::Url => "URL",
-        Field::ApiKey => locale.text(Key::WeatherApiKey),
-    }
-}
-
-fn example(field: Field, kind: Kind, locale: Locale) -> &'static str {
-    match field {
-        Field::Url => "http://192.168.1.10:18088/v1/forecast",
-        Field::ApiKey => source(kind, locale),
+// Where to enter what the LCD cannot: a URL or an API key.
+fn web_hint(kind: Kind, configured: bool) -> Key {
+    match kind {
+        Kind::Json => Key::WeatherJsonWeb,
+        Kind::Local => Key::WeatherLocalWeb,
+        _ if configured => Key::WeatherApiKeySet,
+        _ => Key::WeatherApiKeyWeb,
     }
 }
 
@@ -53,7 +49,6 @@ impl Egui {
             View::Kind => text(Key::WeatherProvider),
             View::Custom => text(Key::WeatherCustom),
             View::Main => source(kind, locale),
-            View::Input(field) => label(field, locale),
         };
         let header = &self.fixed_header();
         self.image(header, "back", 30., 30.);
@@ -92,46 +87,27 @@ impl Egui {
             }
             View::Main => {
                 let api = matches!(kind, Kind::WeatherApi | Kind::OpenWeather);
-                if kind == Kind::Json {
-                    hint(settings::row(1).center().y, text(Key::WeatherJsonWeb));
-                    if e.custom().is_none() {
+                if kind.web() {
+                    let configured = e.profile(kind).is_some();
+                    hint(
+                        settings::row(1).center().y,
+                        text(web_hint(kind, configured)),
+                    );
+                    if !configured {
                         return true;
                     }
                 }
-                for (i, &field) in fields(kind).iter().enumerate() {
-                    let value = match field {
-                        Field::ApiKey => &config.api_key,
-                        Field::Url => &config.url,
-                    };
-                    // Both API keys and custom URLs may contain credentials.
-                    let detail = if value.is_empty() {
-                        text(Key::LocationUnset)
-                    } else {
-                        "••••••"
-                    };
-                    self.option(p, settings::top(i), label(field, locale), detail, None);
-                }
                 let city = self.nav.screen.prefs.location;
                 if config.follows_city() {
-                    let missing = city.coordinates().is_none();
-                    let value = if missing {
+                    let value = if city.coordinates().is_none() {
                         text(Key::WeatherInvalidPlace)
                     } else {
                         city.label(locale)
                     };
-                    let city_row = if kind == Kind::Json {
-                        2
-                    } else {
-                        fields(kind).len()
-                    };
-                    hint(settings::row(city_row).center().y, value);
+                    hint(settings::row(2).center().y, value);
                 }
                 let message = match e.state {
-                    State::Idle
-                        if api || matches!(kind, Kind::Json | Kind::MetNorway | Kind::Wttr) =>
-                    {
-                        Some(Key::WeatherCurrentOnly)
-                    }
+                    State::Idle if kind.current_only() => Some(Key::WeatherCurrentOnly),
                     State::Idle => None,
                     State::Invalid if api => Some(Key::WeatherInvalidApi),
                     State::Invalid => Some(Key::WeatherInvalid),
@@ -204,10 +180,6 @@ impl Egui {
                     2.5,
                     Color32::from_rgb(94, 95, 114),
                 );
-            }
-            View::Input(field) => {
-                self.input_keyboard(p, &e.keyboard, true, title, text(Key::Ok), true);
-                hint(232., example(field, kind, locale));
             }
         }
         true

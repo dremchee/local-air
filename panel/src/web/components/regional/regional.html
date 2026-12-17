@@ -42,9 +42,36 @@
     <cgs-actions></cgs-actions>
   </form>
   <form id="weather" x-show="tab === 'regional' && saved.weather" @submit.prevent="submitWeather">
-    <h3 x-text="words.WebWeatherTitle"></h3>
+    <h3 x-text="words.WeatherProvider"></h3>
     <fieldset :disabled="busy" autocapitalize="none" spellcheck="false">
       <label>
+        <span x-text="words.WeatherProvider"></span>
+        <select name="weather_kind" x-model="weather.kind" @change="clearWeatherSecrets">
+          <option value="weather_api">WeatherAPI.com</option>
+          <option value="open_weather">OpenWeather</option>
+          <option value="local" x-text="words.WeatherLocal"></option>
+          <option value="json" x-text="words.WeatherJson"></option>
+        </select>
+      </label>
+      <p class="hint" x-show="weatherActive" x-text="words.WebWeatherActive"></p>
+      <label x-show="weatherKeyed">
+        <span x-text="words.WeatherApiKey"></span>
+        <cgs-password x-ref="weatherKey">
+          <input
+            type="password"
+            autocomplete="new-password"
+            maxlength="128"
+            :required="weatherKeyed && !weatherSaved"
+            :placeholder="weatherSaved ? words.WebWeatherKeepKey : ''"
+          />
+        </cgs-password>
+      </label>
+      <div class="choice" x-show="weatherKeyed">
+        <span x-text="words.LocationPlace"></span>
+        <output x-text="saved.weather?.city || words.WebWeatherNoCity"></output>
+      </div>
+      <p x-show="weatherKeyed" x-text="words.WebWeatherKeyHint"></p>
+      <label x-show="!weatherKeyed">
         <span>URL</span>
         <cgs-password x-ref="weatherUrl">
           <input
@@ -52,38 +79,46 @@
             inputmode="url"
             autocomplete="new-password"
             maxlength="512"
-            :required="!weatherConfigured"
+            :required="!weatherKeyed && !weatherSaved"
             :placeholder="weatherPlaceholder"
           />
         </cgs-password>
       </label>
-      <p class="hint" x-show="weatherActive" x-text="words.WebWeatherActive"></p>
-      <p x-text="words.WebWeatherHint"></p>
-      <div class="pair equal">
+      <p x-show="weather.kind === 'local'" x-text="words.WebWeatherLocalHint"></p>
+      <div x-show="weather.kind === 'json'">
+        <p x-text="words.WebWeatherHint"></p>
+        <div class="pair equal">
+          <label>
+            <span><span x-text="words.Temperature"></span> (°C)</span>
+            <input
+              x-model="weather.temperature"
+              :required="weather.kind === 'json'"
+              maxlength="96"
+              placeholder="current.temperature"
+            />
+          </label>
+          <label>
+            <span x-text="words.WebWeatherSky"></span>
+            <input x-model="weather.sky" maxlength="96" placeholder="current.code" />
+          </label>
+        </div>
+        <div class="pair equal">
+          <label>
+            <span>US AQI</span>
+            <input x-model="weather.aqi" maxlength="96" placeholder="current.aqi" />
+          </label>
+          <label>
+            <span>UV</span>
+            <input x-model="weather.uv" maxlength="96" placeholder="current.uv" />
+          </label>
+        </div>
         <label>
-          <span><span x-text="words.Temperature"></span> (°C)</span>
-          <input x-model="weather.temperature" required maxlength="96" placeholder="current.temperature" />
+          <span x-text="words.LocationQuery"></span>
+          <input x-model="weather.name" maxlength="96" placeholder="city" />
         </label>
-        <label>
-          <span x-text="words.WebWeatherSky"></span>
-          <input x-model="weather.sky" maxlength="96" placeholder="current.code" />
-        </label>
+        <p class="hint" x-text="words.WebWeatherName"></p>
       </div>
-      <div class="pair equal">
-        <label>
-          <span>US AQI</span>
-          <input x-model="weather.aqi" maxlength="96" placeholder="current.aqi" />
-        </label>
-        <label>
-          <span>UV</span>
-          <input x-model="weather.uv" maxlength="96" placeholder="current.uv" />
-        </label>
-      </div>
-      <label>
-        <span x-text="words.LocationQuery"></span>
-        <input x-model="weather.name" maxlength="96" placeholder="city" />
-      </label>
-      <p class="hint" x-text="words.WebWeatherName"></p>
+      <p class="hint" x-show="weather.kind !== 'local'" x-text="words.WeatherCurrentOnly"></p>
     </fieldset>
     <div class="actions">
       <button type="button" @click="resetWeather" :disabled="busy" x-text="words.Cancel"></button>

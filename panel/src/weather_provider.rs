@@ -55,6 +55,13 @@ pub struct Config {
 }
 
 impl Kind {
+    /// Sources whose URL or API key is entered only in the web interface.
+    pub const WEB: [Self; 4] = [Self::Local, Self::Json, Self::WeatherApi, Self::OpenWeather];
+
+    pub fn web(self) -> bool {
+        Self::WEB.contains(&self)
+    }
+
     pub fn current_only(self) -> bool {
         matches!(
             self,
@@ -68,6 +75,9 @@ impl Kind {
 struct Stored {
     active: Config,
     custom: Option<Config>,
+    // Inactive local and keyed profiles, so the LCD can switch back to them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    saved: Vec<Config>,
 }
 
 impl Config {
@@ -104,6 +114,15 @@ impl Config {
         }
         let sample = self.url.replace("{lat}", "0").replace("{lon}", "0");
         !sample.contains(['{', '}']) && crate::outdoor::valid_url(&sample)
+    }
+
+    /// The URL a single web check requests for a web-configured source.
+    pub(crate) fn target(&self, city: crate::location::Selection) -> Option<String> {
+        match self.kind {
+            Kind::Local | Kind::Json => self.url_for(city),
+            Kind::WeatherApi | Kind::OpenWeather => self.named_for(city),
+            _ => None,
+        }
     }
 
     pub(crate) fn url_for(&self, city: crate::location::Selection) -> Option<String> {
@@ -166,7 +185,15 @@ impl Config {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn load(dir: &Path) -> crate::Result<(Self, Option<Self>)> {
+        let (config, profiles) = Self::load_all(dir)?;
+        let custom = profiles.into_iter().find(|p| p.kind == Kind::Json);
+        Ok((config, custom))
+    }
+
+    /// Returns the active profile and every stored web profile, the active one included.
+    pub(crate) fn load_all(dir: &Path) -> crate::Result<(Self, Vec<Self>)> {
         use std::os::unix::fs::MetadataExt;
         let data = air_offsets::profile::read(
             &dir.join("weather.json"),
@@ -175,35 +202,62 @@ impl Config {
         let Stored {
             active: config,
             custom,
+            saved,
         } = match serde_json::from_slice(&data) {
             Ok(profile) => profile,
             Err(_) => Stored {
                 active: serde_json::from_slice(&data)?,
                 custom: None,
+                saved: Vec::new(),
             },
         };
-        if !config.valid()
-            || custom
-                .as_ref()
-                .is_some_and(|c| c.kind != Kind::Json || !c.valid())
-        {
+        let slots_valid = custom.as_ref().is_none_or(|c| c.kind == Kind::Json)
+            && saved.iter().all(|p| p.kind.web() && p.kind != Kind::Json);
+        let mut profiles: Vec<Self> = custom.into_iter().chain(saved).collect();
+        let duplicate = profiles
+            .iter()
+            .enumerate()
+            .any(|(i, p)| profiles[..i].iter().any(|q| q.kind == p.kind));
+        if !config.valid() || !slots_valid || duplicate || !profiles.iter().all(Self::valid) {
             return Err("invalid weather profile".into());
         }
-        Ok((config, custom))
+        if config.kind.web() {
+            profiles.retain(|p| p.kind != config.kind);
+            profiles.push(config.clone());
+        }
+        Ok((config, profiles))
     }
 
+    #[cfg(test)]
     pub(crate) fn save(&self, dir: &Path, custom: Option<&Self>) -> crate::Result<()> {
+        self.save_all(dir, &custom.into_iter().cloned().collect::<Vec<_>>())
+    }
+
+    /// Stores the active profile and the other web profiles. Each kind is kept once.
+    pub(crate) fn save_all(&self, dir: &Path, profiles: &[Self]) -> crate::Result<()> {
         if !self.valid() {
             return Err("invalid weather profile".into());
+        }
+        let others = || {
+            profiles
+                .iter()
+                .filter(|p| p.kind != self.kind && p.kind.web() && p.valid())
+        };
+        let mut saved: Vec<Self> = Vec::new();
+        for p in others().filter(|p| p.kind != Kind::Json) {
+            if !saved.iter().any(|q| q.kind == p.kind) {
+                saved.push(p.clone());
+            }
         }
         let path = dir.join("weather.json");
         let (tmp, mut file) = crate::app::profile::temporary(&path)?;
         let result = (|| -> crate::Result<()> {
-            let saved = Stored {
+            let stored = Stored {
                 active: self.clone(),
-                custom: custom.filter(|_| self.kind != Kind::Json).cloned(),
+                custom: others().find(|p| p.kind == Kind::Json).cloned(),
+                saved,
             };
-            file.write_all(&serde_json::to_vec(&saved)?)?;
+            file.write_all(&serde_json::to_vec(&stored)?)?;
             file.sync_all()?;
             fs::rename(&tmp, &path)?;
             fs::File::open(dir)?.sync_all()?;
@@ -213,5 +267,71 @@ impl Config {
             let _ = fs::remove_file(tmp);
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn profile(kind: Kind, value: &str) -> Config {
+        let mut c = Config {
+            kind,
+            ..Default::default()
+        };
+        if matches!(kind, Kind::WeatherApi | Kind::OpenWeather) {
+            c.api_key = value.into();
+        } else {
+            c.url = format!("http://192.168.1.2/{value}");
+        }
+        c
+    }
+
+    #[test]
+    fn inactive_web_profiles_survive_a_switch_and_old_files_still_load() {
+        let dir = std::env::temp_dir().join(format!("weather-profiles-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir(&dir).unwrap();
+        let json = profile(Kind::Json, "json");
+        let local = profile(Kind::Local, "local");
+        let key = profile(Kind::WeatherApi, "key-1");
+        let active = Config {
+            kind: Kind::Wttr,
+            ..Default::default()
+        };
+        let all = [
+            json.clone(),
+            local.clone(),
+            key.clone(),
+            profile(Kind::Local, "dup"),
+        ];
+        active.save_all(&dir, &all).unwrap();
+        let (loaded, profiles) = Config::load_all(&dir).unwrap();
+        assert!(loaded == active && profiles == [json.clone(), local.clone(), key.clone()]);
+        assert!(Config::load(&dir).unwrap().1 == Some(json.clone()));
+
+        // The active profile is stored once and listed last.
+        key.save_all(&dir, &profiles).unwrap();
+        let text = fs::read_to_string(dir.join("weather.json")).unwrap();
+        assert_eq!(text.matches("key-1").count(), 1);
+        assert!(Config::load_all(&dir).unwrap().1 == [json.clone(), local, key]);
+
+        // A profile written before stored web profiles existed.
+        fs::write(
+            dir.join("weather.json"),
+            serde_json::to_vec(&json!({"active":active,"custom":json})).unwrap(),
+        )
+        .unwrap();
+        assert!(Config::load_all(&dir).unwrap().1 == [json.clone()]);
+        for bad in [
+            json!({"active":active,"custom":null,"saved":[json]}),
+            json!({"active":active,"custom":null,"saved":[active]}),
+            json!({"active":active,"custom":null,"saved":[profile(Kind::Local, "a"), profile(Kind::Local, "b")]}),
+        ] {
+            fs::write(dir.join("weather.json"), serde_json::to_vec(&bad).unwrap()).unwrap();
+            assert!(Config::load_all(&dir).is_err(), "{bad}");
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 }

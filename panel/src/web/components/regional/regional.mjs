@@ -15,29 +15,49 @@ export const regional = {
       (changed(this.regional, regionalDraft(this.saved.regional)) || !!(this.canSetTime && this.manualTime))
     );
   },
-  get weatherConfigured() {
-    return !!this.saved.weather?.configured;
+  get weatherKeyed() {
+    return this.weather.kind === 'weather_api' || this.weather.kind === 'open_weather';
+  },
+  get weatherSaved() {
+    return !!this.saved.weather?.saved?.includes(this.weather.kind);
   },
   get weatherPlaceholder() {
-    return this.weatherConfigured ? this.words.WebWeatherKeep : 'https://…';
+    if (this.weatherSaved) return this.words.WebWeatherKeep;
+    return this.weather.kind === 'local' ? 'http://192.168.1.25:8080/weather' : 'https://…';
   },
   get weatherActive() {
-    return !!this.saved.weather?.active;
+    return this.saved.weather?.kind === this.weather.kind;
+  },
+  clearWeatherSecrets() {
+    this.$refs.weatherUrl.clear();
+    this.$refs.weatherKey.clear();
   },
   resetWeather() {
-    this.weather = { ...this.saved.weather?.fields };
-    this.$refs.weatherUrl.clear();
+    const w = this.saved.weather;
+    // Open the active web source, else the last configured one.
+    const kind = w?.saved?.includes(w.kind) ? w.kind : w?.saved?.at(-1) || 'weather_api';
+    this.weather = { ...w?.fields, kind };
+    this.clearWeatherSecrets();
+  },
+  weatherEdit() {
+    const { kind, ...fields } = this.weather;
+    const secret = (ref) => this.$refs[ref].input.value.trim() || null;
+    if (kind === 'json') return { kind, url: secret('weatherUrl'), fields };
+    if (kind === 'local') return { kind, url: secret('weatherUrl') };
+    return { kind, api_key: secret('weatherKey') };
   },
   async submitWeather() {
     const current = this.saved.weather;
     if (this.busy || !current) return;
     this.operation = 'weather';
+    const failed = {
+      json: 'WebWeatherFailed',
+      local: 'WebWeatherUrlFailed',
+      weather_api: 'WebWeatherKeyFailed',
+      open_weather: 'WebWeatherKeyFailed',
+    }[this.weather.kind];
     try {
-      const { ticket } = await request('weather', {
-        revision: current.revision,
-        url: this.$refs.weatherUrl.input.value.trim() || null,
-        fields: { ...this.weather },
-      });
+      const { ticket } = await request('weather', { revision: current.revision, ...this.weatherEdit() });
       const deadline = Date.now() + 22000;
       while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 600));
@@ -53,7 +73,8 @@ export const regional = {
       if (this.tab === 'regional') this.toast.error('WebError', this.reloadAction());
     } catch (e) {
       if (this.saved.weather !== current || (this.tab !== 'regional' && e !== 401)) return;
-      if (e === 422) this.toast.error('WebWeatherFailed');
+      if (e === 422) this.toast.error(failed);
+      else if (e === 424) this.toast.error('WebWeatherNoCity');
       else this.failure(e);
     } finally {
       this.operation = '';

@@ -44,22 +44,24 @@ impl Service {
     }
 
     pub fn load(dir: &Path, nav: &mut Navigation) -> Self {
-        let (config, custom) = match fs::symlink_metadata(dir.join("weather.json")) {
+        let (config, profiles) = match fs::symlink_metadata(dir.join("weather.json")) {
             Err(e) if e.kind() == ErrorKind::NotFound => {
                 let path = dir.join("forecast.addr");
                 match fs::symlink_metadata(&path) {
-                    Err(e) if e.kind() == ErrorKind::NotFound => Some((Config::initial(), None)),
-                    _ => Self::legacy_config(&path).map(|c| (c, None)),
+                    Err(e) if e.kind() == ErrorKind::NotFound => {
+                        Some((Config::initial(), Vec::new()))
+                    }
+                    _ => Self::legacy_config(&path).map(|c| (c, Vec::new())),
                 }
             }
-            _ => Config::load(dir).ok(),
+            _ => Config::load_all(dir).ok(),
         }
         .unwrap_or_default();
         let mut service = Self {
             directory: Some(dir.to_owned()),
             ..Self::default()
         };
-        nav.weather.set_custom(custom);
+        nav.weather.set_profiles(profiles);
         nav.weather.load(config);
         service.apply(nav);
         service
@@ -208,7 +210,7 @@ impl Service {
             let ok = self
                 .directory
                 .as_ref()
-                .is_none_or(|dir| config.save(dir, nav.weather.custom()).is_ok());
+                .is_none_or(|dir| config.save_all(dir, nav.weather.profiles()).is_ok());
             nav.weather_saved(ok);
             if ok {
                 self.apply(nav);

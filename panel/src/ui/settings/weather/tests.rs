@@ -20,30 +20,6 @@ fn choose(nav: &mut Navigation, index: usize) -> bool {
     tap(nav, point)
 }
 
-fn key(nav: &mut Navigation, key: KeyboardKey) {
-    let mut point = None;
-    nav.weather.keyboard.layout(|k, r| {
-        if k == key {
-            point = Some(r.center())
-        }
-    });
-    assert!(tap(nav, point.unwrap()));
-}
-
-fn edit(nav: &mut Navigation, value: &str) {
-    while !nav.weather.keyboard.text().is_empty() {
-        key(nav, KeyboardKey::Delete);
-    }
-    for c in value.chars() {
-        if nav.weather.keyboard.symbols == c.is_alphanumeric() {
-            key(nav, KeyboardKey::Symbols);
-        }
-        key(nav, KeyboardKey::Char(c));
-    }
-    assert!(nav.weather.keyboard.text() == value);
-    key(nav, KeyboardKey::Submit);
-}
-
 #[test]
 fn source_list_coasts_and_preserves_both_scroll_positions() {
     let ms = Duration::from_millis;
@@ -169,8 +145,16 @@ fn keyless_sources_apply_in_place_after_a_single_tap() {
     }
 }
 
+fn keyed(kind: Kind, key: &str) -> Config {
+    Config {
+        kind,
+        api_key: key.into(),
+        ..Default::default()
+    }
+}
+
 #[test]
-fn api_credentials_stay_with_their_provider() {
+fn api_keys_come_from_the_web_and_stay_with_their_provider() {
     let mut nav = Navigation::default();
     let n = &mut nav;
     n.screen.prefs.locale = crate::locale::Locale::Ru;
@@ -178,15 +162,17 @@ fn api_credentials_stay_with_their_provider() {
         crate::location::Selection::named("Europe/Moscow", 500096, "Рязань").unwrap();
     n.open_weather();
     assert!(choose(n, 4));
-    assert!(row(n, 0));
-    assert!(!n.weather.keyboard.reveal);
-    assert!(tap(n, Keyboard::eye_rect().center()));
-    edit(n, "private123");
-    assert!(!row(n, 1));
+    assert_eq!(n.page, Page::Weather(View::Main));
+    assert!(n.weather.can_apply_web());
+    // No key row and no keyboard: without a web profile nothing can be checked.
+    assert!(!row(n, 0) && !row(n, 4) && !row(n, 5));
+    assert_eq!(n.page, Page::Weather(View::Main));
+    let cfg = keyed(Kind::WeatherApi, "private123");
+    n.weather.set_profiles(vec![cfg.clone()]);
+    assert!(n.weather.draft == cfg);
     assert!(row(n, 4));
-    let (ticket, cfg) = n.weather.take_check().unwrap();
-    assert_eq!(cfg.kind, Kind::WeatherApi);
-    assert!(cfg.query.is_empty());
+    let (ticket, checked) = n.weather.take_check().unwrap();
+    assert!(checked == cfg);
     assert!(cfg
         .named_for(n.screen.prefs.location)
         .unwrap()
@@ -199,11 +185,21 @@ fn api_credentials_stay_with_their_provider() {
     assert!(choose(n, 5));
     assert_eq!(n.weather.draft.kind, Kind::OpenWeather);
     assert!(n.weather.draft.api_key.is_empty());
-    assert!(n.weather.draft.query.is_empty());
+    assert!(!row(n, 4));
     assert!(tap(n, BACK.center()));
+
+    // Switching to a keyless source keeps the stored key for a later return.
+    assert!(choose(n, 3));
+    let (ticket, _) = n.weather.take_check().unwrap();
+    assert!(n.weather.checked(ticket, true));
+    n.weather.take_save().unwrap();
+    n.weather_saved(true);
+    assert_eq!(n.weather.current().kind, Kind::Wttr);
+    assert!(n.weather.profiles() == [cfg.clone()]);
     assert!(choose(n, 4));
     assert!(n.weather.draft == cfg);
-    assert!(!row(n, 5));
+    assert!(row(n, 4));
+    assert!(n.weather.take_check().unwrap().1 == cfg);
 }
 
 #[test]
@@ -330,47 +326,49 @@ fn old_relay_survives_cancel_failure_and_changes_during_a_check() {
 }
 
 #[test]
-fn editing_a_local_url_invalidates_the_last_check() {
+fn local_url_is_set_on_the_web_and_checked_on_the_lcd() {
     let mut nav = Navigation::default();
-    nav.weather.load(Config {
+    nav.open_weather();
+    assert!(choose(&mut nav, 6));
+    assert!(row(&mut nav, 0));
+    assert_eq!(nav.page, Page::Weather(View::Main));
+    assert_eq!(nav.weather.draft.kind, Kind::Local);
+    assert!(nav.weather.can_apply_web());
+    assert!(!row(&mut nav, 0) && !row(&mut nav, 4));
+    let local = Config {
         kind: Kind::Local,
         url: "http://192.168.1.1:18088".into(),
         ..Default::default()
-    });
-    nav.open_weather();
-    assert!(choose(&mut nav, 6));
-    assert_eq!(nav.page, Page::Weather(View::Custom));
-    assert!(row(&mut nav, 0));
+    };
+    nav.weather.set_profiles(vec![local.clone()]);
     assert!(row(&mut nav, 4));
-    let (ticket, _) = nav.weather.take_check().unwrap();
-    assert!(row(&mut nav, 0));
-    edit(&mut nav, "http://192.168.1.2:18088");
-    assert!(!nav.weather.checked(ticket, true));
-    assert!(!row(&mut nav, 5));
+    assert!(nav.weather.take_check().unwrap().1 == local);
+    assert!(!nav.weather.can_apply_web());
     assert!(tap(&mut nav, BACK.center()));
     assert_eq!(nav.page, Page::Weather(View::Custom));
-    assert!(row(&mut nav, 0));
-    assert_eq!(nav.weather.draft.url, "http://192.168.1.1:18088");
 }
 
 #[test]
-fn summary_pixels_never_include_api_keys() {
+fn web_sources_show_a_hint_and_never_draw_api_keys() {
     let mut ui = crate::ui::Egui::new().unwrap();
     let mut frame = vec![[0; 4]; crate::SIDE * crate::SIDE];
-    let mut summary = |url: &str| {
-        ui.nav.weather.load(Config {
-            kind: Kind::WeatherApi,
-            api_key: url.into(),
-            ..Default::default()
-        });
+    let mut summary = |profiles: Vec<Config>| {
+        ui.nav.weather = Default::default();
+        ui.nav.weather.set_profiles(profiles);
+        ui.nav.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
         ui.nav.open_weather();
         assert!(choose(&mut ui.nav, 4));
+        assert_eq!(ui.nav.page, Page::Weather(View::Main));
         ui.render(&mut frame).unwrap();
-        let row = settings::row(0);
-        assert_ne!(frame[row.center().y as usize * crate::SIDE + 45], frame[0]);
-        frame[row.top() as usize * crate::SIDE..row.bottom() as usize * crate::SIDE].to_vec()
+        let hint = settings::row(1);
+        let y = hint.center().y as usize * crate::SIDE;
+        assert!(frame[y..y + crate::SIDE].iter().any(|p| *p != frame[0]));
+        frame.clone()
     };
-    assert!(summary("short") == summary("different"));
+    let short = summary(vec![keyed(Kind::WeatherApi, "short")]);
+    let other = summary(vec![keyed(Kind::WeatherApi, "different")]);
+    assert!(short == other);
+    assert!(short != summary(Vec::new()));
 }
 
 #[test]
