@@ -1,6 +1,5 @@
 use crate::{locale::Key, Result, KEYS};
 use serde_json::Value;
-use time::OffsetDateTime;
 #[derive(Clone, Debug, Default)]
 pub struct Measurement {
     pub value: Option<f64>,
@@ -90,18 +89,13 @@ pub fn reading(key: &str, input: &Value) -> Measurement {
     }
 }
 
-pub fn decode(state: &Value) -> Result<(String, [Measurement; 5])> {
+pub fn decode(state: &Value) -> Result<[Measurement; 5]> {
     if state["version"] != 1 || !state["sensors"].is_object() {
         return Err("expected /v1/state JSON".into());
     }
-    let now = state["now_ms"].as_i64().ok_or("missing now_ms")?;
-    let offset = if state["simulated"] == true { 0 } else { 10800 };
-    let date = OffsetDateTime::from_unix_timestamp(now / 1000 + offset)?;
-
-    Ok((
-        format!("{:02}:{:02}", date.hour(), date.minute()),
-        KEYS.map(|key| reading(key, &state["sensors"][key])),
-    ))
+    // The clock shown on the LCD comes from the panel's own time source.
+    state["now_ms"].as_i64().ok_or("missing now_ms")?;
+    Ok(KEYS.map(|key| reading(key, &state["sensors"][key])))
 }
 #[cfg(test)]
 mod tests {

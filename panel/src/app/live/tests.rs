@@ -80,7 +80,7 @@ fn no_reply_expires_only_the_old_uart_frame_and_does_not_change_polls() {
     assert_eq!(s["tvoc"]["remaining_ms"], 352000);
     assert_eq!(live.deadline, Some(t + MS(6000)));
     assert!(!live.apply(t + MS(201), true));
-    assert_eq!(decode(&live.snapshot).unwrap().1[0].value, None);
+    assert_eq!(decode(&live.snapshot).unwrap()[0].value, None);
 }
 
 #[test]

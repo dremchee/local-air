@@ -137,7 +137,7 @@ impl Egui {
         {
             self.nav.reset_demo = None;
         }
-        self.values = decode(s)?.1;
+        self.values = decode(s)?;
         self.pm25_run = s["sensors"]["pm25"]["pm25_run"].as_u64();
         self.nav.about.observe(s);
         let had_summary = self.nav.has_summary();
