@@ -141,6 +141,8 @@ impl Egui {
             layer: None,
             spare: Vec::new(),
             scroll_cache: None,
+            forecast_strip: None,
+            forecast_chrome: None,
             digits: [
                 png_bytes!("0"),
                 png_bytes!("1"),

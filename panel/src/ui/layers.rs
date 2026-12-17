@@ -128,6 +128,10 @@ impl Egui {
         } else {
             self.scroll_cache = None;
         }
+        if !scrolling || !self.draw_forecast_strip(frame) {
+            self.forecast_strip = None;
+            self.forecast_chrome = None;
+        }
         if self.nav.page == Page::History
             && self.nav.screen.mode == Mode::Active
             && self.nav.power == Power::Closed

@@ -9,7 +9,7 @@ mod providers;
 mod sky;
 #[cfg(test)]
 mod tests;
-mod view;
+pub(in crate::ui) mod view;
 pub(super) use view::Outside;
 
 use super::{segments::Segments, *};

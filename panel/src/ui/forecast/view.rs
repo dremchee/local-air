@@ -9,14 +9,142 @@ const LINE: Color32 = Color32::from_rgb(60, 62, 79);
 const HIGH: Color32 = Color32::from_rgb(255, 196, 74);
 const LOW: Color32 = Color32::from_rgb(99, 198, 255);
 
+thread_local! {
+    // While the chart is rendered into scroll tiles, every label is drawn
+    // and recorded. The strip hides the ones a screen edge cuts.
+    static LABELS: std::cell::RefCell<Option<Vec<Rect>>> = const { std::cell::RefCell::new(None) };
+}
+
 fn text(p: &Painter, x: f32, y: f32, size: f32, width: f32, s: &str, c: Color32) {
     let font = widgets::fit_font(p, s, size, width);
     let galley = p.layout_no_wrap(s.to_owned(), font, c);
     let start = pos2(x, y) - galley.size() * 0.5;
+    let rect = Rect::from_min_size(start, galley.size());
+    let recorded = LABELS.with_borrow_mut(|labels| labels.as_mut().map(|l| l.push(rect)).is_some());
     // Keep an edge icon visible as a scroll cue, but never let clipping
     // change a temperature such as -10° into a reading of 0°.
-    if start.x >= 0. && start.x + galley.size().x <= SIDE as f32 {
+    if recorded || (start.x >= 0. && start.x + galley.size().x <= SIDE as f32) {
         p.galley(start, galley, c);
+    }
+}
+
+const PLOT_TOP: usize = 120;
+const PLOT_BOTTOM: usize = 610;
+
+/// Everything the rendered chart depends on.
+#[derive(PartialEq)]
+pub(in crate::ui) struct ChartKey {
+    aqi: bool,
+    daily: bool,
+    revision: u64,
+    prefs: Preferences,
+}
+
+/// The header and the period switch around a settled chart.
+#[derive(PartialEq)]
+pub(in crate::ui) struct ChromeKey {
+    chart: ChartKey,
+    live: bool,
+    kind: Kind,
+}
+
+fn chart(p: &Painter, prefs: &Preferences, report: &Report, x0: f32, aqi: bool, daily: bool) {
+    let plot = p.with_clip_rect(Rect::from_min_max(
+        pos2(0., PLOT_TOP as f32),
+        pos2(SIDE as f32, PLOT_BOTTOM as f32),
+    ));
+    if daily {
+        days(&plot, prefs, report, x0, aqi);
+    } else {
+        hours(&plot, prefs, report, x0, aqi);
+    }
+}
+
+impl Egui {
+    fn chart_report(&self) -> Option<&Report> {
+        let panel = &self.nav.forecast;
+        let Some(State::Ready(report)) = &panel.state else {
+            return None;
+        };
+        (self.nav.page == Page::Forecast
+            && panel.available()
+            && matches!(panel.view, View::Weather | View::Aqi)
+            && !report.daily.is_empty())
+        .then_some(report.as_ref())
+    }
+
+    /// Copy the hourly or daily chart from cached tiles. Returns false when
+    /// the page shows no chart, so the direct renderer draws it.
+    pub(in crate::ui) fn draw_forecast_strip(&mut self, frame: &mut [Pixel]) -> bool {
+        let offset = self.nav.scroll.round();
+        if self.chart_report().is_none() || offset < 0. || super::strip::disabled() {
+            self.forecast_strip = None;
+            self.forecast_chrome = None;
+            return false;
+        }
+        let panel = &self.nav.forecast;
+        let key = ChartKey {
+            aqi: panel.view == View::Aqi,
+            daily: panel.daily,
+            revision: panel.revision,
+            prefs: self.nav.screen.prefs,
+        };
+        let (aqi, daily) = (key.aqi, key.daily);
+        let height = PLOT_BOTTOM - PLOT_TOP;
+        let mut strip = self
+            .forecast_strip
+            .take()
+            .and_then(|s| s.reuse(&key, PLOT_TOP, height))
+            .unwrap_or_else(|| super::strip::Strip::new(key, PLOT_TOP, height));
+        self.draw_strip(frame, &mut strip, offset as usize, |ui, p, shift| {
+            let Some(report) = ui.chart_report() else {
+                return Vec::new();
+            };
+            LABELS.set(Some(Vec::new()));
+            let x0 = MARGIN + WIDTH / 2. - shift;
+            chart(p, &ui.nav.screen.prefs, report, x0, aqi, daily);
+            LABELS.take().unwrap_or_default()
+        });
+        self.forecast_strip = Some(strip);
+        self.draw_forecast_chrome(frame, aqi, daily);
+        true
+    }
+
+    /// Copy the header and the switch while the switch is not moving.
+    fn draw_forecast_chrome(&mut self, frame: &mut [Pixel], aqi: bool, daily: bool) {
+        let settled = self.nav.motion.segment_position(Segments::Forecast, daily)
+            == f32::from(u8::from(daily));
+        let panel = &self.nav.forecast;
+        let key = ChromeKey {
+            chart: ChartKey {
+                aqi,
+                daily,
+                revision: panel.revision,
+                prefs: self.nav.screen.prefs,
+            },
+            live: panel.live(),
+            kind: self.nav.weather.current().kind,
+        };
+        let cached = self.forecast_chrome.take().filter(|(k, _)| *k == key);
+        if !settled {
+            return;
+        }
+        let pixels = match cached {
+            Some((_, pixels)) => pixels,
+            None => {
+                // The page draws only its chrome while the strip is set and
+                // no chrome is cached.
+                let mut pixels = frame.to_vec();
+                self.raster_band(&mut pixels, 0, |ui, p| {
+                    ui.forecast_page(p);
+                });
+                pixels
+            }
+        };
+        let band = PLOT_TOP * SIDE..PLOT_BOTTOM * SIDE;
+        frame[..band.start].copy_from_slice(&pixels[..band.start]);
+        frame[band.end..].copy_from_slice(&pixels[band.end..]);
+        self.forecast_chrome = Some((key, pixels));
     }
 }
 
@@ -143,6 +271,10 @@ impl Egui {
         if self.nav.page != Page::Forecast {
             return false;
         }
+        // The background pass already copied the header, chart and switch.
+        if self.forecast_strip.is_some() && self.forecast_chrome.is_some() {
+            return true;
+        }
         let panel = &self.nav.forecast;
         let prefs = &self.nav.screen.prefs;
         let locale = prefs.locale;
@@ -232,12 +364,9 @@ impl Egui {
                     p.circle_filled(pos2(665., 60.), 17., Color32::from_rgb(15, 17, 37));
                     text(p, 665., 60., 28., 26., "i", WHITE);
                 }
-                let x0 = MARGIN + WIDTH / 2. - self.nav.scroll.round();
-                let plot = p.with_clip_rect(Rect::from_min_max(pos2(0., 120.), pos2(720., 610.)));
-                if panel.daily {
-                    days(&plot, prefs, report, x0, panel.view == View::Aqi);
-                } else {
-                    hours(&plot, prefs, report, x0, panel.view == View::Aqi);
+                if self.forecast_strip.is_none() {
+                    let x0 = MARGIN + WIDTH / 2. - self.nav.scroll.round();
+                    chart(p, prefs, report, x0, panel.view == View::Aqi, panel.daily);
                 }
                 self.segments(p, Segments::Forecast, panel.daily, 0.);
             }

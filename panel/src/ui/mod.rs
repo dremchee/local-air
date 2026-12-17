@@ -9,6 +9,7 @@ pub mod quality;
 mod resources;
 mod savers;
 mod scroll;
+mod strip;
 pub(crate) mod segments;
 pub mod settings;
 pub(crate) mod tvoc;
@@ -45,6 +46,8 @@ pub struct Egui {
     /// each one.
     spare: Vec<[u8; 4]>,
     scroll_cache: Option<scroll::Cache>,
+    forecast_strip: Option<strip::Strip<forecast::view::ChartKey>>,
+    forecast_chrome: Option<(forecast::view::ChromeKey, Vec<Pixel>)>,
     digits: Vec<layers::Bitmap>,
     hands: [savers::Hand; 3],
     axis: layers::Bitmap,
