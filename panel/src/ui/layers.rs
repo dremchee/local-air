@@ -40,6 +40,26 @@ pub(super) struct Layer {
     preparing: Vec<Pos2>,
 }
 
+impl Layer {
+    /// Rows of the sensors page, its neighbour and the spare summary.
+    #[allow(clippy::type_complexity)]
+    fn rows<'a>(
+        &'a self,
+    ) -> (
+        impl Fn(usize) -> &'a [Pixel],
+        impl Fn(usize) -> &'a [Pixel],
+        impl Fn(usize) -> &'a [Pixel],
+    ) {
+        let px = &self.pixels;
+        let far = &self.far;
+        (
+            move |y| &px[y * 2 * SIDE..y * 2 * SIDE + SIDE],
+            move |y| &px[y * 2 * SIDE + SIDE..(y + 1) * 2 * SIDE],
+            move |y| &far[y * SIDE..(y + 1) * SIDE],
+        )
+    }
+}
+
 pub(super) struct Bitmap {
     w: usize,
     data: Vec<u8>,
@@ -412,20 +432,18 @@ impl Egui {
                         }
                     }
                     let layer = self.layer.as_ref().unwrap();
-                    let rows = frame
-                        .as_chunks_mut::<SIDE>()
-                        .0
-                        .iter_mut()
-                        .zip(layer.pixels.as_chunks::<{ SIDE * 2 }>().0);
-                    for (i, (dst, src)) in rows.enumerate() {
-                        let row = |index| match index {
-                            -1 => &layer.far[i * SIDE..(i + 1) * SIDE],
-                            0 => &src[..SIDE],
-                            _ => &src[SIDE..],
-                        };
-                        let under = (effect == Effect::Cover).then(|| row(under));
-                        super::effect::bounce(dst, row(top), under, shift, PANEL_BACKGROUND);
-                    }
+                    let (sensors, neighbor, far) = layer.rows();
+                    let pick = |index| -> super::effect::Rows {
+                        match index {
+                            -1 => &far,
+                            0 => &sensors,
+                            _ => &neighbor,
+                        }
+                    };
+                    // Without wrap-around nothing lies beyond the end pages.
+                    let end = !wrap && (to >= 1. || to <= first);
+                    let under = (effect == Effect::Cover && !end).then(|| pick(under));
+                    super::effect::bounce(effect, frame, pick(top), under, shift, PANEL_BACKGROUND);
                     return;
                 }
             }
@@ -447,20 +465,9 @@ impl Egui {
             let o = if pos > 1. { pos - 1. } else { pos - first + 1. };
             let o = (o * SIDE as f32).round().clamp(0., SIDE as f32) as usize;
             let layer = self.layer.as_ref().unwrap();
-            let rows = frame
-                .as_chunks_mut::<SIDE>()
-                .0
-                .iter_mut()
-                .zip(layer.pixels.as_chunks::<{ SIDE * 2 }>().0);
-            for (i, (dst, src)) in rows.enumerate() {
-                let (sensors, last) = src.split_at(SIDE);
-                let first = if has_summary {
-                    &layer.far[i * SIDE..(i + 1) * SIDE]
-                } else {
-                    sensors
-                };
-                super::effect::row(effect, dst, last, first, o);
-            }
+            let (sensors, last, far) = layer.rows();
+            let first: super::effect::Rows = if has_summary { &far } else { &sensors };
+            super::effect::frame(effect, frame, &last, first, o, PANEL_BACKGROUND);
             return;
         }
         let shift = (pos * SIDE as f32).round() as i32;
@@ -474,6 +481,28 @@ impl Egui {
             let offset = shift.unsigned_abs() as usize;
             let shown = offset.min(SIDE);
             let extra = offset.saturating_sub(SIDE).min(SIDE);
+            let (sensors, neighbor, _) = self.layer.as_ref().unwrap().rows();
+            if extra == 0 && (shift >= 0 || summary) {
+                let (left, right, o): (super::effect::Rows, super::effect::Rows, _) = if shift < 0 {
+                    (&neighbor, &sensors, SIDE - shown)
+                } else {
+                    (&sensors, &neighbor, offset)
+                };
+                super::effect::frame(effect, frame, left, right, o, PANEL_BACKGROUND);
+                return;
+            }
+            if matches!(effect, Effect::Cover | Effect::Parallax) && shift > 0 {
+                // Only the page on top overshoots, past the last page.
+                super::effect::bounce(
+                    effect,
+                    frame,
+                    &neighbor,
+                    None,
+                    extra as isize,
+                    PANEL_BACKGROUND,
+                );
+                return;
+            }
             for (dst, src) in frame
                 .as_chunks_mut::<SIDE>()
                 .0
@@ -483,30 +512,12 @@ impl Egui {
                 // The page on the left of the cache row is the sensors page,
                 // the one on the right is its current neighbour.
                 let (sensors, neighbor) = src.split_at(SIDE);
-                if extra == 0 && (shift >= 0 || summary) {
-                    if shift < 0 {
-                        super::effect::row(effect, dst, neighbor, sensors, SIDE - shown);
-                    } else {
-                        super::effect::row(effect, dst, sensors, neighbor, offset);
-                    }
-                } else if matches!(effect, Effect::Cover | Effect::Parallax) {
-                    // Only the page on top overshoots. The one below stays put.
-                    if shift < 0 {
-                        // Nothing lies beyond the first page.
-                        let page = if summary { neighbor } else { sensors };
-                        let extra = if summary { extra } else { shown };
-                        dst[..extra].fill(PANEL_BACKGROUND);
-                        dst[extra..].copy_from_slice(&page[..SIDE - extra]);
-                    } else {
-                        super::effect::past_end(
-                            effect,
-                            dst,
-                            sensors,
-                            neighbor,
-                            extra,
-                            PANEL_BACKGROUND,
-                        );
-                    }
+                if matches!(effect, Effect::Cover | Effect::Parallax) {
+                    // Nothing lies beyond the first page.
+                    let page = if summary { neighbor } else { sensors };
+                    let extra = if summary { extra } else { shown };
+                    dst[..extra].fill(PANEL_BACKGROUND);
+                    dst[extra..].copy_from_slice(&page[..SIDE - extra]);
                 } else if shift < 0 {
                     if summary {
                         dst[..extra].fill(PANEL_BACKGROUND);

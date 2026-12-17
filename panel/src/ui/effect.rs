@@ -1,89 +1,121 @@
-//! Page turn effects. Every effect composes one row from the page on the
+//! Page turn effects. Every effect composes a frame from the page on the
 //! left and the page on the right, `o` pixels into the turn from left to
-//! right, so page changes and home swipes share them.
+//! right, so page changes and home swipes share them. Pages are read one
+//! row at a time, since their rows live in different buffers.
 //!
 //! With cover and parallax the page on the right always lies on top: it
 //! comes over the left one going forward and slides off it going back.
 use crate::{screen::Effect, Pixel};
 
-pub(super) fn row(effect: Effect, dst: &mut [Pixel], left: &[Pixel], right: &[Pixel], o: usize) {
-    let side = dst.len();
+/// Row `y` of a page.
+pub(super) type Rows<'a, 'b> = &'a dyn Fn(usize) -> &'b [Pixel];
+
+/// How much a fully covered page shrinks under cover.
+const SHRINK: f32 = 0.1;
+
+pub(super) fn frame(
+    effect: Effect,
+    dst: &mut [Pixel],
+    left: Rows,
+    right: Rows,
+    o: usize,
+    background: Pixel,
+) {
+    let side = left(0).len();
     let o = o.min(side);
     let keep = side - o;
-    match effect {
-        Effect::Slide => {
-            dst[..keep].copy_from_slice(&left[o..]);
-            dst[keep..].copy_from_slice(&right[..o]);
+    let rows = dst.len() / side;
+    // Under cover and parallax the page underneath shrinks towards its
+    // centre and darkens to half as it is covered. Under parallax it also
+    // drifts at a third of the speed.
+    let under = (effect != Effect::Slide && o > 0).then(|| Under::new(o, side, rows));
+    let drift = if effect == Effect::Parallax { o / 3 } else { 0 };
+    for (y, dst) in dst.chunks_exact_mut(side).enumerate() {
+        match &under {
+            None => dst[..keep].copy_from_slice(&left(y)[o..o + keep]),
+            Some(under) => under.row(&mut dst[..keep], drift, left, y, background),
         }
-        Effect::Cover => {
-            dst[..keep].copy_from_slice(&left[..keep]);
-            dst[keep..].copy_from_slice(&right[..o]);
-        }
-        // The page underneath drifts at a third of the speed and darkens to
-        // half as it is covered, and comes out of the shade as it is uncovered.
-        Effect::Parallax => {
-            let drift = o / 3;
-            shade(&mut dst[..keep], &left[drift..drift + keep], o, side);
-            dst[keep..].copy_from_slice(&right[..o]);
-        }
+        dst[keep..].copy_from_slice(&right(y)[..o]);
     }
 }
 
-/// Copies `src` darkened by half of the `covered` part of the width.
-fn shade(dst: &mut [Pixel], src: &[Pixel], covered: usize, side: usize) {
-    let k = 256 - (covered * 128 / side) as u16;
-    for (d, s) in dst.iter_mut().zip(src) {
-        for c in 0..3 {
-            d[c] = ((u16::from(s[c]) * k) >> 8) as u8;
+/// A page `covered` pixels under another one: shrunk around its centre and
+/// darkened. Maps each of its pixels to the pixel of the page it shows.
+struct Under {
+    xs: Vec<Option<usize>>,
+    ys: Vec<Option<usize>>,
+    shade: u16,
+}
+
+impl Under {
+    fn new(covered: usize, side: usize, rows: usize) -> Self {
+        let s = 1. - SHRINK * covered as f32 / side as f32;
+        let map = |n: usize| {
+            let c = (n - 1) as f32 / 2.;
+            (0..n)
+                .map(|i| {
+                    let v = (c + (i as f32 - c) / s).round();
+                    (v >= 0. && v < n as f32).then_some(v as usize)
+                })
+                .collect()
+        };
+        Self {
+            xs: map(side),
+            ys: map(rows),
+            shade: 256 - (covered * 128 / side) as u16,
         }
-        d[3] = s[3];
+    }
+
+    /// Writes columns from `x0` of row `y` into `dst`.
+    fn row(&self, dst: &mut [Pixel], x0: usize, page: Rows, y: usize, background: Pixel) {
+        let k = u32::from(self.shade);
+        let dim = |p: Pixel| {
+            let c = |v: u8| ((u32::from(v) * k) >> 8) as u8;
+            [c(p[0]), c(p[1]), c(p[2]), p[3]]
+        };
+        // The margin darkens with the page, so only its content shrinks.
+        let background = dim(background);
+        let Some(sy) = self.ys[y] else {
+            dst.fill(background);
+            return;
+        };
+        let src = page(sy);
+        for (d, sx) in dst.iter_mut().zip(&self.xs[x0..]) {
+            *d = sx.map_or(background, |sx| dim(src[sx]));
+        }
     }
 }
 
 /// Cover and parallax: `top` moved `shift` pixels past its place, to the
-/// left when positive, over `under` that stays put. Without `under` the
-/// uncovered strip is `background`.
+/// left when positive, over `under` that stays put, fully covered.
+/// Without `under` the uncovered strip is `background`.
 pub(super) fn bounce(
+    effect: Effect,
     dst: &mut [Pixel],
-    top: &[Pixel],
-    under: Option<&[Pixel]>,
+    top: Rows,
+    under: Option<Rows>,
     shift: isize,
     background: Pixel,
 ) {
-    let side = dst.len();
+    let side = top(0).len();
+    let rows = dst.len() / side;
     let d = shift.unsigned_abs().min(side);
-    let (shown, strip) = if shift >= 0 {
-        dst[..side - d].copy_from_slice(&top[d..]);
-        (side - d..side, side - d..side)
-    } else {
-        dst[d..].copy_from_slice(&top[..side - d]);
-        (0..d, 0..d)
-    };
-    match under {
-        Some(under) => dst[shown].copy_from_slice(&under[strip]),
-        None => dst[shown].fill(background),
-    }
-}
-
-/// Cover and parallax: the right page moved `extra` pixels past covering
-/// the left one, as in the overshoot of a released swipe. The left page
-/// stays where the turn left it.
-pub(super) fn past_end(
-    effect: Effect,
-    dst: &mut [Pixel],
-    left: &[Pixel],
-    right: &[Pixel],
-    extra: usize,
-    background: Pixel,
-) {
-    let extra = extra.min(dst.len());
-    let keep = dst.len() - extra;
-    dst[..keep].copy_from_slice(&right[extra..]);
-    if effect == Effect::Cover {
-        dst[keep..].copy_from_slice(&left[keep..]);
-    } else {
-        // A drifted page no longer reaches the right edge.
-        dst[keep..].fill(background);
+    let scale = (effect == Effect::Cover).then(|| Under::new(side, side, rows));
+    for (y, dst) in dst.chunks_exact_mut(side).enumerate() {
+        let strip = if shift >= 0 {
+            dst[..side - d].copy_from_slice(&top(y)[d..]);
+            side - d..side
+        } else {
+            dst[d..].copy_from_slice(&top(y)[..side - d]);
+            0..d
+        };
+        match (under, &scale) {
+            (Some(under), Some(scale)) => {
+                scale.row(&mut dst[strip.clone()], strip.start, under, y, background)
+            }
+            (Some(under), None) => dst[strip.clone()].copy_from_slice(&under(y)[strip]),
+            (None, _) => dst[strip].fill(background),
+        }
     }
 }
 
@@ -92,68 +124,96 @@ mod tests {
     use super::*;
     use crate::screen::EFFECTS;
 
+    fn page(base: u8, side: usize) -> Vec<Pixel> {
+        (0..side * side)
+            .map(|i| [base + (i % side) as u8; 4])
+            .collect()
+    }
+
+    fn compose(
+        effect: Effect,
+        left: &[Pixel],
+        right: &[Pixel],
+        side: usize,
+        o: usize,
+    ) -> Vec<Pixel> {
+        let mut dst = vec![[0; 4]; side * side];
+        let l = |y: usize| &left[y * side..(y + 1) * side];
+        let r = |y: usize| &right[y * side..(y + 1) * side];
+        frame(effect, &mut dst, &l, &r, o, [9; 4]);
+        dst
+    }
+
     #[test]
     fn every_effect_starts_on_the_left_page_and_ends_on_the_right_one() {
-        let left: Vec<Pixel> = (0..8).map(|i| [i; 4]).collect();
-        let right: Vec<Pixel> = (0..8).map(|i| [100 + i; 4]).collect();
-        let mut dst = vec![[0; 4]; 8];
+        let (left, right) = (page(0, 8), page(100, 8));
         for effect in EFFECTS {
-            row(effect, &mut dst, &left, &right, 0);
-            assert_eq!(dst, left, "{effect:?}");
-            row(effect, &mut dst, &left, &right, 8);
-            assert_eq!(dst, right, "{effect:?}");
+            assert_eq!(compose(effect, &left, &right, 8, 0), left, "{effect:?}");
+            assert_eq!(compose(effect, &left, &right, 8, 8), right, "{effect:?}");
         }
     }
 
     #[test]
+    fn effects_differ_halfway() {
+        let (left, right) = (page(0, 6), page(100, 6));
+        let first = |effect| {
+            compose(effect, &left, &right, 6, 3)[..6]
+                .iter()
+                .map(|p| p[0])
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(first(Effect::Slide), [3, 4, 5, 100, 101, 102]);
+        assert_eq!(first(Effect::Cover)[3..], [100, 101, 102]);
+        assert_eq!(first(Effect::Parallax)[3..], [100, 101, 102]);
+    }
+
+    #[test]
+    fn cover_shrinks_the_page_underneath_towards_its_centre() {
+        let side = 200;
+        let left = vec![[50; 4]; side * side];
+        let right = vec![[200; 4]; side * side];
+        let dst = compose(Effect::Cover, &left, &right, side, side / 2);
+        // At half the turn the page is 95% of its size: a 5 px margin.
+        let at = |x: usize, y: usize| dst[y * side + x][0];
+        assert_eq!(at(0, 100), 6);
+        assert_eq!(at(4, 100), 6);
+        // It is also a quarter darker.
+        assert_eq!(at(6, 100), 37);
+        assert_eq!(at(50, 2), 6);
+        assert_eq!(at(50, 100), 37);
+        assert_eq!(at(150, 100), 200);
+    }
+
+    #[test]
     fn parallax_shades_the_page_underneath() {
-        let left = vec![[200; 4]; 6];
-        let right = vec![[0; 4]; 6];
-        let mut dst = vec![[0; 4]; 6];
-        row(Effect::Parallax, &mut dst, &left, &right, 3);
-        assert_eq!(dst[0], [150, 150, 150, 200]);
-        row(Effect::Parallax, &mut dst, &left, &right, 0);
-        assert_eq!(dst, left);
+        let (left, right) = (vec![[200; 4]; 36], vec![[0; 4]; 36]);
+        assert_eq!(
+            compose(Effect::Parallax, &left, &right, 6, 3)[0],
+            [150, 150, 150, 200]
+        );
     }
 
     #[test]
     fn a_bounce_moves_the_top_page_over_the_still_one() {
-        let top: Vec<Pixel> = (0..6).map(|i| [100 + i; 4]).collect();
-        let under: Vec<Pixel> = (0..6).map(|i| [i; 4]).collect();
-        let first = |under, shift| {
-            let mut dst = vec![[0; 4]; 6];
-            bounce(&mut dst, &top, under, shift, [9; 4]);
-            dst.iter().map(|p| p[0]).collect::<Vec<_>>()
+        let (top, under) = (page(100, 6), page(0, 6));
+        let first = |effect, with_under: bool, shift| {
+            let mut dst = vec![[0; 4]; 36];
+            let t = |y: usize| &top[y * 6..(y + 1) * 6];
+            let u = |y: usize| &under[y * 6..(y + 1) * 6];
+            bounce(
+                effect,
+                &mut dst,
+                &t,
+                with_under.then_some(&u as Rows<'_, '_>),
+                shift,
+                [9; 4],
+            );
+            dst[6 * 3..6 * 4].iter().map(|p| p[0]).collect::<Vec<_>>()
         };
-        assert_eq!(first(Some(&under[..]), 2), [102, 103, 104, 105, 4, 5]);
-        assert_eq!(first(Some(&under[..]), -2), [0, 1, 100, 101, 102, 103]);
-        assert_eq!(first(None, 2), [102, 103, 104, 105, 9, 9]);
-    }
-
-    #[test]
-    fn only_the_covering_page_overshoots() {
-        let left: Vec<Pixel> = (0..6).map(|i| [i; 4]).collect();
-        let right: Vec<Pixel> = (0..6).map(|i| [100 + i; 4]).collect();
-        let first = |effect| {
-            let mut dst = vec![[0; 4]; 6];
-            past_end(effect, &mut dst, &left, &right, 2, [9; 4]);
-            dst.iter().map(|p| p[0]).collect::<Vec<_>>()
-        };
-        assert_eq!(first(Effect::Cover), [102, 103, 104, 105, 4, 5]);
-        assert_eq!(first(Effect::Parallax), [102, 103, 104, 105, 9, 9]);
-    }
-
-    #[test]
-    fn effects_differ_halfway() {
-        let left: Vec<Pixel> = (0..6).map(|i| [i; 4]).collect();
-        let right: Vec<Pixel> = (0..6).map(|i| [100 + i; 4]).collect();
-        let first = |effect| {
-            let mut dst = vec![[0; 4]; 6];
-            row(effect, &mut dst, &left, &right, 3);
-            dst.iter().map(|p| p[0]).collect::<Vec<_>>()
-        };
-        assert_eq!(first(Effect::Slide), [3, 4, 5, 100, 101, 102]);
-        assert_eq!(first(Effect::Cover), [0, 1, 2, 100, 101, 102]);
-        assert_eq!(first(Effect::Parallax), [0, 1, 2, 100, 101, 102]);
+        assert_eq!(
+            first(Effect::Parallax, false, 2),
+            [102, 103, 104, 105, 9, 9]
+        );
+        assert_eq!(first(Effect::Cover, true, -2)[2..], [100, 101, 102, 103]);
     }
 }

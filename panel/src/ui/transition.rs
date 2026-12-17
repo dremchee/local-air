@@ -2,6 +2,9 @@
 //! the new page moves in from the side. The new page is drawn once and
 //! reused for the rest of the slide while it stays the same.
 use super::{Egui, SIDE};
+
+/// What a shrunk page leaves uncovered.
+const BACKGROUND: Pixel = [37, 17, 15, 255];
 use crate::{nav::Page, screen::Effect, Pixel};
 use std::time::{Duration, Instant};
 
@@ -115,15 +118,12 @@ impl Egui {
 /// from the left when going back.
 fn slide(effect: Effect, out: &mut [Pixel], new: &[Pixel], old: &[Pixel], t: f32, back: bool) {
     let offset = ((1. - t.clamp(0., 1.)) * SIDE as f32).round() as usize;
-    let rows = out
-        .chunks_exact_mut(SIDE)
-        .zip(new.chunks_exact(SIDE).zip(old.chunks_exact(SIDE)));
-    for (row, (new, old)) in rows {
-        if back {
-            super::effect::row(effect, row, new, old, offset);
-        } else {
-            super::effect::row(effect, row, old, new, SIDE - offset);
-        }
+    let new = |y: usize| &new[y * SIDE..(y + 1) * SIDE];
+    let old = |y: usize| &old[y * SIDE..(y + 1) * SIDE];
+    if back {
+        super::effect::frame(effect, out, &new, &old, offset, BACKGROUND);
+    } else {
+        super::effect::frame(effect, out, &old, &new, SIDE - offset, BACKGROUND);
     }
 }
 

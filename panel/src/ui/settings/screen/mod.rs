@@ -16,10 +16,9 @@ pub enum Effect {
     /// Both pages move together.
     #[default]
     Slide,
-    /// The next page moves over the still one.
+    /// The next page moves over one that shrinks and darkens in place.
     Cover,
-    /// The next page moves over one that drifts at a third of the speed
-    /// and darkens while it is covered.
+    /// As cover, and the page underneath also drifts at a third of the speed.
     Parallax,
 }
 
