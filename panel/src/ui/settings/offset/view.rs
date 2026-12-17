@@ -48,6 +48,10 @@ impl Egui {
                 self.co2_confirm_page(p);
                 return true;
             }
+            View::TvocConfirm => {
+                self.tvoc_confirm_page(p);
+                return true;
+            }
             View::Edit | View::Keyboard => {
                 let shift =
                     (720. * e.progress(self.nav.motion.now, view == View::Keyboard)).round();
@@ -120,6 +124,9 @@ impl Egui {
                         startup.paint(p, locale);
                         return true;
                     }
+                    if self.tvoc_reset_page(p) {
+                        return true;
+                    }
                 }
                 let duration = if co2 {
                     interval(locale, 5)
@@ -140,7 +147,9 @@ impl Egui {
                     false,
                 );
             }
-            View::Edit | View::Keyboard | View::Co2Confirm => unreachable!(),
+            View::Edit | View::Keyboard | View::Co2Confirm | View::TvocConfirm => {
+                unreachable!()
+            }
         }
         true
     }

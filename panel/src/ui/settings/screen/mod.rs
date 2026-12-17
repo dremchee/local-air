@@ -74,6 +74,9 @@ pub struct Preferences {
     /// The owner's ABC choice. None leaves the sensor's own setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub co2_abc: Option<bool>,
+    /// The owner's latest TVOC reset. The station acts on a higher run.
+    #[serde(default)]
+    pub tvoc_reset_run: u64,
     #[serde(default)]
     pub units: crate::units::Units,
     #[serde(default)]
@@ -126,6 +129,7 @@ impl Default for Preferences {
             co2_calibrate: false,
             co2_calibration_run: 0,
             co2_abc: None,
+            tvoc_reset_run: 0,
             units: Default::default(),
             clock: Default::default(),
             location: Default::default(),

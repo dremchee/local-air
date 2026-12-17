@@ -176,6 +176,8 @@ impl Egui {
             }
         }
         self.tvoc_startup = tvoc::Startup::read(s);
+        self.nav.offset.tvoc = settings::offset::tvoc_reset::parse(s);
+        self.nav.offset.tvoc_warming = self.tvoc_startup.is_some();
         self.nav.tvoc.observe(&self.values[1]);
         self.nav.sync_tvoc_warning();
         self.nav.indices = history::Indices::read(s, &self.values);

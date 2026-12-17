@@ -215,3 +215,74 @@ fn hourly_baseline_only_after_ready_preserves_previous_on_failure() {
             .contains("c001beef"));
     });
 }
+
+#[test]
+fn reset_request_reads_only_version_one_profiles() {
+    let parse = |s: &str| reset_request(Some(s.as_bytes()));
+    assert_eq!(parse(r#"{"version":1,"tvoc_reset_run":3}"#), Some(3));
+    assert_eq!(parse(r#"{"version":1}"#), None);
+    assert_eq!(parse(r#"{"version":2,"tvoc_reset_run":3}"#), None);
+    assert_eq!(parse("not json"), None);
+    assert_eq!(reset_request(None), None);
+}
+
+#[test]
+fn reset_runs_adopt_first_and_lower_runs_and_survive_restart() {
+    fixture("voc-reset-runs", |_, dir| {
+        let db = Archive::open(&dir.join("history.sqlite3")).unwrap();
+        let saved = r#"{"value":"abcdef12","saved_s":1577836800}"#;
+        db.put("baseline", saved).unwrap();
+        let mut runs = ResetRuns::load(&db).unwrap();
+        assert!(!runs.take(&db, None).unwrap());
+        // The first run seen is the panel's current counter, not a request.
+        assert!(!runs.take(&db, Some(4)).unwrap());
+        assert!(!runs.take(&db, Some(4)).unwrap());
+        assert_eq!(db.get("baseline").unwrap().as_deref(), Some(saved));
+        // Lost panel preferences start again from zero.
+        assert!(!runs.take(&db, Some(0)).unwrap());
+        assert_eq!(runs.applied(), Some(0));
+        assert!(runs.take(&db, Some(1)).unwrap());
+        assert!(db.get("baseline").unwrap().is_none());
+        // A restart neither repeats the reset nor loses a later one.
+        let mut runs = ResetRuns::load(&db).unwrap();
+        assert_eq!(runs.applied(), Some(1));
+        assert!(!runs.take(&db, Some(1)).unwrap());
+        assert!(runs.take(&db, Some(2)).unwrap());
+    });
+}
+
+#[test]
+fn reset_repeats_iaq_init_after_900_s_and_reads_after_four_hours() {
+    fixture("voc-reset", |_, dir| {
+        let node = dir.join(station::VOC);
+        fs::create_dir(&node).unwrap();
+        fs::write(node.join("iaq_baseline"), "1234abcd").unwrap();
+        let db = Archive::open(&dir.join("history.sqlite3")).unwrap();
+        let mut sensor = Sensor::new(dir, TvocStart::Prepare(Duration::ZERO));
+        let from = 2 * HOUR;
+        assert_eq!(sensor.progress(from), Progress::Ready);
+        sensor.reset(from);
+        assert_eq!(sensor.progress(from), Progress::Initializing(RESET_TOTAL));
+        assert!(!sensor.clean_due(from + Duration::from_secs(899)));
+        assert!(sensor.clean_due(from + RESET_CLEAN));
+        assert!(!sensor.clean_due(from + RESET_CLEAN + Duration::from_secs(2)));
+        // The hourly save waits for the end of the countdown.
+        sensor
+            .check_baseline(&db, Some(AT), from + 3 * HOUR, true)
+            .unwrap();
+        assert!(db.get("baseline").unwrap().is_none());
+        let end = from + RESET_TOTAL;
+        assert_eq!(
+            sensor.progress(end - Duration::from_secs(1)),
+            Progress::Initializing(Duration::from_secs(1))
+        );
+        sensor.check_baseline(&db, Some(AT), end, true).unwrap();
+        assert_eq!(sensor.progress(end), Progress::Ready);
+        assert!(db.get("baseline").unwrap().unwrap().contains("1234abcd"));
+        // A missing node is only logged, as in SnowApp.
+        clean(dir);
+        fs::write(node.join("iaq_init"), "").unwrap();
+        clean(dir);
+        assert_eq!(fs::read(node.join("iaq_init")).unwrap(), b"1\n");
+    });
+}

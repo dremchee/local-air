@@ -61,6 +61,9 @@ pub struct Snapshot {
     /// Owner-requested S8 calibration and ABC state. Appliance only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub co2_service: Option<super::calibration::Report>,
+    /// The last owner TVOC reset run the station acted on. Appliance only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tvoc_reset_run: Option<u64>,
 }
 
 impl From<Snapshot> for Frame {
@@ -112,6 +115,7 @@ struct State {
     time_sync: Option<SyncReport>,
     compensation: Option<Compensation>,
     co2_service: Option<super::calibration::Report>,
+    tvoc_reset_run: Option<u64>,
     staged: Option<Staged>,
     // Advances with every station cycle. The panel confirms this number.
     generation: u64,
@@ -258,6 +262,7 @@ impl Default for Feed {
             time_sync: None,
             compensation: None,
             co2_service: None,
+            tvoc_reset_run: None,
             staged: None,
             generation: 0,
         }))
@@ -351,6 +356,10 @@ impl Feed {
 
     pub(super) fn set_compensation(&self, compensation: Option<Compensation>) {
         self.0.lock().unwrap().compensation = compensation;
+    }
+
+    pub(super) fn set_tvoc_reset_run(&self, run: Option<u64>) {
+        self.0.lock().unwrap().tvoc_reset_run = run;
     }
 
     pub(super) fn set_co2_service(&self, report: Option<super::calibration::Report>) {
@@ -531,6 +540,7 @@ impl Feed {
             sensors,
             indices: sensors.indices(),
             co2_service: state.co2_service,
+            tvoc_reset_run: state.tvoc_reset_run,
         }
     }
 }

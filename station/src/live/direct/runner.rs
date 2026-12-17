@@ -52,6 +52,7 @@ impl Probe {
 pub(super) struct Runners {
     stop: Arc<AtomicBool>,
     humidity: Arc<AtomicU64>,
+    clean: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
 }
 
@@ -66,9 +67,12 @@ impl Runners {
         let stop = Arc::new(AtomicBool::new(false));
         let humidity = Arc::new(AtomicU64::new(NO_HUMIDITY));
         let target = humidity.clone();
+        let clean = Arc::new(AtomicBool::new(false));
+        let cleaning = clean.clone();
         let mut runners = Self {
             stop,
             humidity,
+            clean,
             threads: Vec::with_capacity(3),
         };
         let mut service = calibration::Service::default();
@@ -91,6 +95,9 @@ impl Runners {
         runners.spawn("tvoc", start, &tx, move || {
             let h = target.load(Ordering::Relaxed);
             let humidity = u32::try_from(h).ok().filter(|_| h != NO_HUMIDITY);
+            if cleaning.swap(false, Ordering::Relaxed) {
+                voc::clean(bus);
+            }
             let (written, r) = voc::measure(bus, humidity);
             Probe::Tvoc(Instant::now(), written, r)
         })?;
@@ -102,6 +109,7 @@ impl Runners {
         Self {
             stop: Arc::new(AtomicBool::new(false)),
             humidity: Arc::new(AtomicU64::new(NO_HUMIDITY)),
+            clean: Arc::new(AtomicBool::new(false)),
             threads: Vec::new(),
         }
     }
@@ -199,6 +207,12 @@ impl<'a> Station<'a> {
         }
     }
 
+    /// The owner's TVOC reset, from now.
+    pub(super) fn reset_tvoc(&mut self) {
+        self.gas
+            .reset(Instant::now().saturating_duration_since(self.start));
+    }
+
     pub(super) fn compensation(&self) -> Compensation {
         Compensation {
             humidity: self.gas.humidity,
@@ -223,6 +237,10 @@ impl<'a> Station<'a> {
                 Ok(probe) => {
                     self.handle(feed, archive, probe);
                     runners.set_humidity(self.gas.target());
+                    let elapsed = Instant::now().saturating_duration_since(self.start);
+                    if self.gas.clean_due(elapsed) {
+                        runners.clean.store(true, Ordering::Relaxed);
+                    }
                 }
                 Err(RecvTimeoutError::Timeout) => return,
                 Err(RecvTimeoutError::Disconnected) => {

@@ -59,6 +59,7 @@ impl Navigation {
         prefs.web_enabled = self.screen.prefs.web_enabled;
         // The station ignores a calibration run it has already handled.
         prefs.co2_calibration_run = self.screen.prefs.co2_calibration_run;
+        prefs.tvoc_reset_run = self.screen.prefs.tvoc_reset_run;
         if let Err(e) = prefs.save(dir) {
             self.screen.save_error = true;
             return Err(e);

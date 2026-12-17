@@ -8,6 +8,11 @@ use crate::{
 use std::{fs, io, path::Path, time::Duration};
 
 const HOUR: Duration = Duration::from_secs(3600);
+/// TVOCRunner::restoreSensor repeats iaq_init after 900 s (cleanBaseline)
+/// and reads the new baseline when the 14400 s countdown ends.
+const RESET_CLEAN: Duration = Duration::from_secs(900);
+const RESET_TOTAL: Duration = Duration::from_secs(14_400);
+const RESET_KEY: &str = "tvoc_reset_run";
 
 // TVOCAPI::setHumidity takes the last corrected °C and % RH before UI offsets.
 // The CGS1 driver accepts a decimal integer in mg/m³.
@@ -61,6 +66,60 @@ pub(super) fn measure(
     (written, tvoc::Correction::default().read(bus))
 }
 
+/// cleanBaseline: restart the driver's algorithm. SnowApp ignores the result.
+pub(super) fn clean(bus: &Path) {
+    if let Err(e) = station::command(&bus.join(station::VOC).join("iaq_init"), "1") {
+        eprintln!("TVOC iaq_init failed: {e}");
+    }
+}
+
+/// The run number of the owner's latest TVOC reset in the display profile.
+pub(super) fn reset_request(snapshot: Option<&[u8]>) -> Option<u64> {
+    #[derive(serde::Deserialize)]
+    struct Fields {
+        version: u8,
+        tvoc_reset_run: Option<u64>,
+    }
+    let f = serde_json::from_slice::<Fields>(snapshot?).ok()?;
+    (f.version == 1).then_some(f.tvoc_reset_run).flatten()
+}
+
+/// The last reset run the station acted on, kept in the archive so a
+/// restart neither repeats nor loses a request.
+pub(super) struct ResetRuns {
+    applied: Option<u64>,
+}
+
+impl ResetRuns {
+    pub(super) fn load(db: &Archive) -> Result<Self> {
+        let applied = db.get(RESET_KEY)?.and_then(|v| v.parse().ok());
+        Ok(Self { applied })
+    }
+
+    pub(super) fn applied(&self) -> Option<u64> {
+        self.applied
+    }
+
+    /// True for a new request. The saved baseline is removed first, so a
+    /// crash after it still ends in a full initialization. The first run
+    /// seen and a lower run (lost panel preferences) are only adopted.
+    pub(super) fn take(&mut self, db: &Archive, run: Option<u64>) -> Result<bool> {
+        let Some(run) = run else {
+            return Ok(false);
+        };
+        if self.applied == Some(run) {
+            return Ok(false);
+        }
+        let new = self.applied.is_some_and(|a| run > a);
+        if new {
+            db.remove("baseline")?;
+        }
+        db.put(RESET_KEY, &run.to_string())?;
+        self.applied = Some(run);
+        Ok(new)
+    }
+}
+
 pub(super) struct Sensor<'a> {
     bus: &'a Path,
     pub(super) humidity: Humidity,
@@ -69,6 +128,7 @@ pub(super) struct Sensor<'a> {
     delay: Duration,
     initializing: bool,
     baseline_due: Duration,
+    clean_due: Option<Duration>,
 }
 
 impl<'a> Sensor<'a> {
@@ -88,6 +148,7 @@ impl<'a> Sensor<'a> {
             delay: start.delay(),
             initializing: matches!(start, TvocStart::Initialize),
             baseline_due: start.delay().max(HOUR),
+            clean_due: None,
         }
     }
 
@@ -131,6 +192,23 @@ impl<'a> Sensor<'a> {
                 }
             }
         }
+    }
+
+    /// Start the owner's reset: four hours of initialization from now.
+    pub(super) fn reset(&mut self, elapsed: Duration) {
+        self.initializing = true;
+        self.delay = elapsed + RESET_TOTAL;
+        self.baseline_due = elapsed + RESET_TOTAL;
+        self.clean_due = Some(elapsed + RESET_CLEAN);
+    }
+
+    /// True once, when the runner should repeat iaq_init.
+    pub(super) fn clean_due(&mut self, elapsed: Duration) -> bool {
+        if self.clean_due.is_some_and(|due| elapsed >= due) {
+            self.clean_due = None;
+            return true;
+        }
+        false
     }
 
     pub(super) fn progress(&self, elapsed: Duration) -> Progress {

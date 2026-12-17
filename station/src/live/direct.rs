@@ -538,6 +538,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     );
     feed.set_compensation(Some(air.compensation()));
     let co2_control = calibration::Control::new();
+    let mut tvoc_resets = super::voc::ResetRuns::load(&archive)?;
     let (runners, probes) = runner::Runners::start(sensor, co2_control.clone(), bus, start)?;
     let mut runners_stalled = false;
     let mut count = 0;
@@ -588,11 +589,13 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             let observed = Instant::now();
             let tick = observed.duration_since(clock.origin).as_millis() as u64;
             let mut pm_request = None;
+            let mut tvoc_reset = None;
             let stamp = air.recorder.begin_observation(display, |snapshot| {
                 // Only the appliance reads the panel's profile. Development
                 // runs never write to the S8.
                 if display.is_some() {
                     co2_control.set_request(calibration::request(snapshot));
+                    tvoc_reset = super::voc::reset_request(snapshot);
                 }
                 pm_request = if dev {
                     particles::settings()
@@ -607,6 +610,11 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             let (particle, pm_value) = pm.for_cycle(tick, stamp, pm_request)?;
             if display.is_some() {
                 feed.set_co2_service(Some(co2_control.report()));
+                if tvoc_resets.take(&archive, tvoc_reset)? {
+                    eprintln!("TVOC reset requested by the owner");
+                    air.reset_tvoc();
+                }
+                feed.set_tvoc_reset_run(tvoc_resets.applied());
             }
             let (values, boundary) = publish_cycle(
                 feed,

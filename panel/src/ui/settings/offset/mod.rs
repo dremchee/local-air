@@ -4,6 +4,7 @@ pub(crate) mod calibration;
 #[cfg(feature = "reset-sim")]
 pub(crate) mod demo;
 pub(in crate::ui) mod sensor_reset;
+pub(crate) mod tvoc_reset;
 mod view;
 use crate::{
     locale::{Key, Locale},
@@ -28,6 +29,8 @@ pub enum View {
     ResetTvoc,
     /// The fresh-air warning before a CO2 calibration.
     Co2Confirm,
+    /// The four-hour warning before a TVOC reset.
+    TvocConfirm,
 }
 
 /// SnowApp stores sensor type IDs, not display positions. Only import these
@@ -181,6 +184,10 @@ pub struct Editor {
     shake: Option<Duration>,
     /// The station's latest CO2 calibration report, kept across edits.
     pub(crate) co2: Option<calibration::Service>,
+    /// The TVOC reset run the station acted on, kept across edits.
+    pub(crate) tvoc: Option<u64>,
+    /// The TVOC startup page covers the reset button.
+    pub(crate) tvoc_warming: bool,
 }
 
 impl Editor {
@@ -361,6 +368,9 @@ impl Navigation {
             if let Some(handled) = self.co2_input(view, start, end) {
                 return handled;
             }
+            if let Some(handled) = self.tvoc_input(view, start, end) {
+                return handled;
+            }
         }
         let e = &mut self.offset;
         let prefs = &mut self.screen.prefs;
@@ -369,12 +379,15 @@ impl Navigation {
         if back && view != View::Keyboard {
             *e = Editor {
                 co2: e.co2,
+                tvoc: e.tvoc,
+                tvoc_warming: e.tvoc_warming,
                 ..Editor::default()
             };
             self.go_back(match view {
                 View::Main | View::Reset => Page::Menu,
                 View::ResetCo2 | View::ResetTvoc => Page::Offset(View::Reset),
                 View::Co2Confirm => Page::Offset(View::ResetCo2),
+                View::TvocConfirm => Page::Offset(View::ResetTvoc),
                 _ => Page::Offset(View::Main),
             });
             return true;

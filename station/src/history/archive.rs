@@ -369,6 +369,11 @@ impl Archive {
         Self::write_state(&self.db, key, value)
     }
 
+    pub(crate) fn remove(&self, key: &str) -> Result<()> {
+        self.db.execute("DELETE FROM state WHERE key=?", [key])?;
+        Ok(())
+    }
+
     fn write_state(db: &Connection, key: &str, value: &str) -> Result<()> {
         db.execute(
             "INSERT INTO state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value
