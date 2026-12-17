@@ -26,6 +26,9 @@ impl Egui {
             // Save failures already have a persistent banner.
             return Key::Empty;
         }
+        if self.pm25_paused && self.pm25_run == Some(self.nav.screen.prefs.pm25_run) {
+            return Key::Pm25NightPause;
+        }
         // The switch changes immediately. The worker reads the saved preference
         // asynchronously, so the latest sample can still predate the tap.
         match self.values[0].state.as_str() {
@@ -187,6 +190,27 @@ impl Egui {
                     MUTED,
                     600.,
                 );
+                let window = format!(
+                    "{} {} - {}",
+                    locale.text(Key::AtNight),
+                    clock(prefs.from),
+                    clock(prefs.to)
+                );
+                label(
+                    p,
+                    60.,
+                    settings::row(2).center().y,
+                    Align2::LEFT_CENTER,
+                    &window,
+                    MUTED,
+                );
+                for (j, night) in crate::settings::pm25::NIGHTS.into_iter().enumerate() {
+                    select(
+                        settings::top(j + 3),
+                        locale.text(crate::settings::pm25::name(night)),
+                        prefs.pm25_night == night,
+                    );
+                }
             }
             Page::Screen => {
                 self.light_controls(p, false, 0.);

@@ -1,5 +1,6 @@
 //! Manual display corrections, separate from the sensor's heat compensation and baseline.
 //! Values are signed thousandths in KEYS order, in native units or relative percent.
+pub(crate) mod calibration;
 #[cfg(feature = "reset-sim")]
 pub(crate) mod demo;
 pub(in crate::ui) mod sensor_reset;
@@ -25,6 +26,8 @@ pub enum View {
     Reset,
     ResetCo2,
     ResetTvoc,
+    /// The fresh-air warning before a CO2 calibration.
+    Co2Confirm,
 }
 
 /// SnowApp stores sensor type IDs, not display positions. Only import these
@@ -176,6 +179,8 @@ pub struct Editor {
     pressed: Option<usize>,
     slide: Option<(Duration, bool)>,
     shake: Option<Duration>,
+    /// The station's latest CO2 calibration report, kept across edits.
+    pub(crate) co2: Option<calibration::Service>,
 }
 
 impl Editor {
@@ -352,15 +357,24 @@ impl Navigation {
                 return handled;
             }
         }
+        if !back {
+            if let Some(handled) = self.co2_input(view, start, end) {
+                return handled;
+            }
+        }
         let e = &mut self.offset;
         let prefs = &mut self.screen.prefs;
         let now = self.motion.now;
         let units = prefs.units;
         if back && view != View::Keyboard {
-            *e = Editor::default();
+            *e = Editor {
+                co2: e.co2,
+                ..Editor::default()
+            };
             self.go_back(match view {
                 View::Main | View::Reset => Page::Menu,
                 View::ResetCo2 | View::ResetTvoc => Page::Offset(View::Reset),
+                View::Co2Confirm => Page::Offset(View::ResetCo2),
                 _ => Page::Offset(View::Main),
             });
             return true;

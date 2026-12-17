@@ -180,6 +180,14 @@ impl Navigation {
                     p.pm25_run = p.pm25_run.wrapping_add(1);
                 }
             }
+            Page::Pm25 if pos.y >= settings::top(3) => {
+                let nights = crate::settings::pm25::NIGHTS;
+                let i = ((pos.y - settings::top(3)) / settings::PITCH) as usize;
+                if i >= nights.len() || !row(i + 3) {
+                    return false;
+                }
+                p.pm25_night = nights[i];
+            }
             Page::Pm25 if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
             Page::Units(view) => return self.units_input(view, start, pos),
             Page::Screen if settings::switch_hit(0, start, pos) => p.automatic = !p.automatic,

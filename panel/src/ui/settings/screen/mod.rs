@@ -56,6 +56,17 @@ pub struct Preferences {
     /// Incremented only on a user start, including a fast off/on between UART polls.
     #[serde(default)]
     pub pm25_run: u64,
+    /// What the PM2.5 fan does inside the night window `from`..`to`.
+    #[serde(default)]
+    pub pm25_night: crate::settings::pm25::Night,
+    /// A confirmed fresh-air calibration, numbered like `pm25_run`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub co2_calibrate: bool,
+    #[serde(default)]
+    pub co2_calibration_run: u64,
+    /// The owner's ABC choice. None leaves the sensor's own setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub co2_abc: Option<bool>,
     #[serde(default)]
     pub units: crate::units::Units,
     #[serde(default)]
@@ -94,6 +105,10 @@ impl Default for Preferences {
             // The factory firmware measures PM2.5 from the first start.
             pm25_enabled: true,
             pm25_run: 0,
+            pm25_night: Default::default(),
+            co2_calibrate: false,
+            co2_calibration_run: 0,
+            co2_abc: None,
             units: Default::default(),
             clock: Default::default(),
             location: Default::default(),

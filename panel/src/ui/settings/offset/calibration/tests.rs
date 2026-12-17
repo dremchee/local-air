@@ -1,0 +1,100 @@
+use super::*;
+use crate::input::touch::Pointer;
+use serde_json::json;
+
+fn state(service: Value) -> Value {
+    json!({"co2_service": service})
+}
+
+fn tap(nav: &mut Navigation, x: f32, y: f32) {
+    for down in [true, false] {
+        nav.input(Pointer::button(x, y, down));
+    }
+}
+
+#[test]
+fn reports_parse_and_map_to_the_latest_request() {
+    assert_eq!(Service::parse(&json!({})), None);
+    assert_eq!(Service::parse(&state(json!({"phase":"other"}))), None);
+    let s = Service::parse(&state(json!({
+        "phase":"waiting","run":3,"remaining_ms":120000,"error":null,"abc_hours":180
+    })))
+    .unwrap();
+    let mut prefs = Preferences::default();
+    assert_eq!(s.abc(&prefs), Some(true));
+    prefs.co2_abc = Some(false);
+    assert_eq!(s.abc(&prefs), Some(false));
+    assert_eq!(shown(&prefs, s), Shown::Idle, "another run");
+    prefs.co2_calibrate = true;
+    assert_eq!(shown(&prefs, s), Shown::Starting);
+    prefs.co2_calibration_run = 3;
+    assert_eq!(shown(&prefs, s), Shown::Waiting(120000));
+    prefs.co2_calibrate = false;
+    assert_eq!(shown(&prefs, s), Shown::Idle, "cancelled locally");
+    let failed = Service::parse(&state(json!({
+        "phase":"failed","run":3,"remaining_ms":0,"error":"not_fresh_air","abc_hours":null
+    })))
+    .unwrap();
+    assert_eq!(shown(&prefs, failed), Shown::Failed(Key::Co2NotFreshAir));
+    assert_eq!(failed.abc(&prefs), None);
+}
+
+#[test]
+fn calibration_requires_confirmation_and_can_be_cancelled() {
+    let mut nav = Navigation::default();
+    nav.page = Page::Offset(View::ResetCo2);
+    // Without a station report the page stays informational.
+    tap(&mut nav, 360., 660.);
+    assert_eq!(nav.page, Page::Offset(View::ResetCo2));
+    nav.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":180})));
+    tap(&mut nav, 360., 660.);
+    assert_eq!(nav.page, Page::Offset(View::Co2Confirm));
+    assert!(
+        !nav.screen.prefs.co2_calibrate,
+        "nothing saved before confirming"
+    );
+    let (cancel, confirm) = crate::reset::View::Main.buttons();
+    tap(&mut nav, cancel.center().x, cancel.center().y);
+    assert_eq!(nav.page, Page::Offset(View::ResetCo2));
+    assert!(!nav.screen.prefs.co2_calibrate);
+    tap(&mut nav, 360., 660.);
+    tap(&mut nav, confirm.center().x, confirm.center().y);
+    let prefs = nav.screen.prefs;
+    assert!(prefs.co2_calibrate);
+    assert_eq!(prefs.co2_calibration_run, 1);
+    assert_eq!(nav.page, Page::Offset(View::ResetCo2));
+    // Starting: the button cancels.
+    tap(&mut nav, 360., 660.);
+    assert!(!nav.screen.prefs.co2_calibrate);
+    assert_eq!(nav.screen.prefs.co2_calibration_run, 1);
+}
+
+#[test]
+fn abc_switch_needs_a_known_sensor_state() {
+    let mut nav = Navigation::default();
+    nav.page = Page::Offset(View::ResetCo2);
+    let row = settings::row(0);
+    let switch = (row.right() - settings::INSET - 54., row.center().y);
+    nav.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":null})));
+    tap(&mut nav, switch.0, switch.1);
+    assert_eq!(nav.screen.prefs.co2_abc, None);
+    nav.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":180})));
+    tap(&mut nav, switch.0, switch.1);
+    assert_eq!(nav.screen.prefs.co2_abc, Some(false));
+    tap(&mut nav, switch.0, switch.1);
+    assert_eq!(nav.screen.prefs.co2_abc, Some(true));
+}
+
+#[test]
+fn applying_cannot_be_cancelled_or_restarted() {
+    let mut nav = Navigation::default();
+    nav.page = Page::Offset(View::ResetCo2);
+    nav.screen.prefs.co2_calibrate = true;
+    nav.screen.prefs.co2_calibration_run = 4;
+    nav.offset.co2 = Service::parse(&state(json!({
+        "phase":"applying","run":4,"remaining_ms":3000,"abc_hours":0
+    })));
+    tap(&mut nav, 360., 660.);
+    assert!(nav.screen.prefs.co2_calibrate);
+    assert_eq!(nav.page, Page::Offset(View::ResetCo2));
+}

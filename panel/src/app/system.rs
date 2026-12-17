@@ -57,6 +57,8 @@ impl Navigation {
         // so a value from the run before the reset is never shown again.
         prefs.pm25_run = self.screen.prefs.pm25_run + u64::from(!self.screen.prefs.pm25_enabled);
         prefs.web_enabled = self.screen.prefs.web_enabled;
+        // The station ignores a calibration run it has already handled.
+        prefs.co2_calibration_run = self.screen.prefs.co2_calibration_run;
         if let Err(e) = prefs.save(dir) {
             self.screen.save_error = true;
             return Err(e);

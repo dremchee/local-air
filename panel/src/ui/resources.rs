@@ -193,6 +193,7 @@ impl Egui {
             sensor_resets: [None; 2],
             tvoc_startup: None,
             pm25_run: None,
+            pm25_paused: false,
             now_ms: 0,
             values: Default::default(),
             originals: [None; 5],

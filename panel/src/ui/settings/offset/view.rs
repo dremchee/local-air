@@ -44,6 +44,10 @@ impl Egui {
             View::Reset => Key::ResetSensors,
             View::ResetCo2 => Key::ResetCo,
             View::ResetTvoc => Key::ResetTvoc,
+            View::Co2Confirm => {
+                self.co2_confirm_page(p);
+                return true;
+            }
             View::Edit | View::Keyboard => {
                 let shift =
                     (720. * e.progress(self.nav.motion.now, view == View::Keyboard)).round();
@@ -108,6 +112,9 @@ impl Egui {
                     self.sensor_reset_simulation(p, sensor, reset);
                     return true;
                 }
+                if co2 && self.co2_calibration_page(p) {
+                    return true;
+                }
                 if !co2 {
                     if let Some(startup) = self.tvoc_startup {
                         startup.paint(p, locale);
@@ -133,7 +140,7 @@ impl Egui {
                     false,
                 );
             }
-            View::Edit | View::Keyboard => unreachable!(),
+            View::Edit | View::Keyboard | View::Co2Confirm => unreachable!(),
         }
         true
     }

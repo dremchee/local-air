@@ -77,6 +77,8 @@ pub struct Egui {
     sensor_resets: [Option<SensorReset>; 2],
     tvoc_startup: Option<tvoc::Startup>,
     pm25_run: Option<u64>,
+    /// The night schedule has the particle sensor off.
+    pm25_paused: bool,
     now_ms: i64,
     icons: BTreeMap<&'static str, TextureHandle>,
     values: [Measurement; 5],
@@ -151,6 +153,8 @@ impl Egui {
         }
         self.values = decode(s)?;
         self.pm25_run = s["sensors"]["pm25"]["pm25_run"].as_u64();
+        self.pm25_paused = s["sensors"]["pm25"]["pm25_paused"] == true;
+        self.nav.offset.co2 = settings::offset::calibration::Service::parse(s);
         self.nav.about.observe(s);
         let had_summary = self.nav.has_summary();
         self.nav.forecast_update(s);
@@ -268,9 +272,10 @@ impl Egui {
             return;
         }
         let prefs = &self.nav.screen.prefs;
+        let paused = self.pm25_paused && self.pm25_run == Some(prefs.pm25_run);
         let state = if !prefs.pm25_enabled {
             "disabled"
-        } else if self.values[0].state == "disabled"
+        } else if self.values[0].state == "disabled" && !paused
             || self.pm25_run.is_some_and(|run| run != prefs.pm25_run)
         {
             "preparing"

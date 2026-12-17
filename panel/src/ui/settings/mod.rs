@@ -4,6 +4,7 @@ pub mod datetime;
 mod language;
 pub mod location;
 pub mod offset;
+pub mod pm25;
 mod power;
 pub mod reset;
 pub mod screen;
