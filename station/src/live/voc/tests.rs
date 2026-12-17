@@ -220,7 +220,7 @@ fn hourly_baseline_only_after_ready_preserves_previous_on_failure() {
 fn reset_request_reads_only_version_one_profiles() {
     let parse = |s: &str| reset_request(Some(s.as_bytes()));
     assert_eq!(parse(r#"{"version":1,"tvoc_reset_run":3}"#), Some(3));
-    assert_eq!(parse(r#"{"version":1}"#), None);
+    assert_eq!(parse(r#"{"version":1}"#), Some(0));
     assert_eq!(parse(r#"{"version":2,"tvoc_reset_run":3}"#), None);
     assert_eq!(parse("not json"), None);
     assert_eq!(reset_request(None), None);

@@ -74,14 +74,17 @@ pub(super) fn clean(bus: &Path) {
 }
 
 /// The run number of the owner's latest TVOC reset in the display profile.
+/// A profile saved before the field existed reads as run 0, so the station
+/// reports a run and the panel offers the reset without a settings change.
 pub(super) fn reset_request(snapshot: Option<&[u8]>) -> Option<u64> {
     #[derive(serde::Deserialize)]
     struct Fields {
         version: u8,
-        tvoc_reset_run: Option<u64>,
+        #[serde(default)]
+        tvoc_reset_run: u64,
     }
     let f = serde_json::from_slice::<Fields>(snapshot?).ok()?;
-    (f.version == 1).then_some(f.tvoc_reset_run).flatten()
+    (f.version == 1).then_some(f.tvoc_reset_run)
 }
 
 /// The last reset run the station acted on, kept in the archive so a
