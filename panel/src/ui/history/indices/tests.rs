@@ -150,8 +150,9 @@ fn index_legends_render_in_all_locales_and_are_live_during_history() {
         next["indices"][index.key()] = Value::Null;
         ui.update(&next).unwrap();
         ui.render(&mut pixels).unwrap();
-        assert!(pixels[125 * SIDE..198 * SIDE] != previous[125 * SIDE..198 * SIDE]);
-        assert!(pixels[220 * SIDE..] == previous[220 * SIDE..]);
+        // The reading, its level and the scale marker follow the live value.
+        assert!(pixels[100 * SIDE..360 * SIDE] != previous[100 * SIDE..360 * SIDE]);
+        assert!(pixels[360 * SIDE..] == previous[360 * SIDE..]);
         tap(&mut ui, 60., 60.);
         tap(&mut ui, 60., 60.);
     }

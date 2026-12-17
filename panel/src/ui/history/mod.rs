@@ -2,7 +2,7 @@ mod advice;
 mod chart;
 mod comfort;
 mod indices;
-mod legend;
+pub(crate) mod legend;
 mod plot;
 use crate::{Result, KEYS};
 pub use indices::Index;

@@ -2,80 +2,188 @@
 use super::{Index, Metric};
 use crate::ui::*;
 
+/// Scale geometry: segments run between these edges with a gap between them.
+const LEFT: f32 = 36.;
+const RIGHT: f32 = 684.;
+const GAP: f32 = 6.;
+const BAR_Y: f32 = 364.;
+/// The standard line closes the page; for PM2.5 it opens the standard choice.
+pub(crate) const STANDARD_Y: f32 = 668.;
+const WHITE: Color32 = Color32::WHITE;
+use crate::ui::settings::MUTED;
+
+/// Distance from the top of a galley to the baseline of its first row.
+fn baseline(g: &egui::Galley) -> f32 {
+    g.rows
+        .first()
+        .and_then(|r| r.glyphs.first().map(|glyph| r.pos.y + glyph.pos.y))
+        .unwrap_or(g.size().y)
+}
+
+/// Lays out wrapped text with the given horizontal alignment.
+fn aligned(
+    p: &Painter,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    width: f32,
+    align: egui::Align,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple(text.into(), font, color, width);
+    job.halign = align;
+    p.layout_job(job)
+}
+
+/// The largest font, up to `size`, at which the text wraps into `height` within
+/// `width` without breaking a word. Chinese text may break between any glyphs.
+fn fitting(p: &Painter, text: &str, size: f32, width: f32, height: f32) -> f32 {
+    let mut size = if text.chars().any(|c| c >= '\u{2e80}') {
+        size
+    } else {
+        text.split_whitespace().fold(size, |size, word| {
+            widgets::fit_font(p, word, size, width).size
+        })
+    };
+    while size > 12.
+        && aligned(
+            p,
+            text,
+            FontId::proportional(size),
+            WHITE,
+            width,
+            egui::Align::LEFT,
+        )
+        .size()
+        .y > height
+    {
+        size -= 1.;
+    }
+    size
+}
+
+/// Where a value sits on the scale, as a fraction of the whole width. Every band
+/// gets an equal share; the open ends are as wide as their neighbours.
+fn marker(bands: &[(f64, u32, Key)], value: f64) -> f32 {
+    let n = bands.len();
+    let Some(i) = bands.iter().position(|b| value <= b.0) else {
+        return 1.;
+    };
+    if n < 2 {
+        return 0.5;
+    }
+    let low = |i: usize| match i {
+        0 if bands[0].0 > 0. => 0.,
+        0 => 2. * bands[0].0 - bands[1].0,
+        _ => bands[i - 1].0,
+    };
+    let high = if i + 1 < n {
+        bands[i].0
+    } else {
+        2. * low(i) - low(i - 1)
+    };
+    let fraction = ((value - low(i)) / (high - low(i))).clamp(0., 1.);
+    (i as f32 + fraction as f32) / n as f32
+}
+
 impl Egui {
     pub(super) fn metric_legend(&self, p: &Painter, metric: Metric, key: &str, unit: &str) {
         let locale = self.nav.screen.prefs.locale;
         let units = self.nav.screen.prefs.units;
-        let (number, color) = match metric {
-            Metric::Index(index) => index.display(self.nav.indices.and_then(|v| v.get(index))),
+        let (number, value) = match metric {
+            Metric::Index(index) => {
+                let value = self.nav.indices.and_then(|v| v.get(index));
+                (index.display(value).0, value)
+            }
             Metric::Sensor(i) => {
                 let m = &self.values[i];
                 match m.value {
-                    Some(v) => (m.display.clone(), quality::grade(key, v, units.china).0),
-                    None => ("--".to_string(), Color32::GRAY),
+                    Some(_) => (m.display.clone(), m.value),
+                    None => ("--".to_string(), None),
                 }
             }
         };
-        p.text(
-            pos2(360., 160.),
-            Align2::CENTER_CENTER,
-            number,
-            FontId::new(60., din()),
-            color,
-        );
+        let china = units.china && matches!(metric, Metric::Sensor(_));
+        let (color, level) = match value {
+            Some(v) => quality::grade(key, v, china),
+            None => (Color32::GRAY, Key::NoData),
+        };
+
+        // Reading: large value with its unit on the same baseline, level on the right.
+        const BASE: f32 = 252.;
+        let digits = p.layout_no_wrap(number, FontId::new(160., din()), color);
+        let mut right = LEFT + digits.size().x;
+        p.galley(pos2(LEFT, BASE - baseline(&digits)), digits, color);
         if !unit.is_empty() {
-            p.text(
-                pos2(360., 206.),
-                Align2::CENTER_CENTER,
-                unit,
-                FontId::proportional(26.),
-                Color32::GRAY,
+            let g = p.layout_no_wrap(unit.into(), FontId::proportional(36.), color);
+            let x = right + 12.;
+            right = x + g.size().x;
+            p.galley(pos2(x, BASE - baseline(&g)), g, color);
+        }
+        if value.is_some() {
+            let width = (RIGHT - right - 24.).max(160.);
+            let text = locale.text(level);
+            let size = fitting(p, text, 46., width, 120.);
+            let font = FontId::proportional(size);
+            let g = aligned(p, text, font, WHITE, width, egui::Align::RIGHT);
+            #[cfg(test)]
+            assert!(g.size().y <= 120., "{locale:?}: {level:?}");
+            p.galley(
+                pos2(RIGHT - g.rect.max.x, 118. - g.rect.min.y),
+                g,
+                Color32::WHITE,
             );
         }
-        let bands = quality::bands(key, units.china);
-        let pitch = 724. / bands.len() as f32;
+
+        // Scale: labels over thin rounded segments, thresholds at their joints.
+        let bands = quality::bands(key, china);
+        let n = bands.len() as f32;
+        let width = (RIGHT - LEFT - GAP * (n - 1.)) / n;
+        // One size for the row, up to three lines between reading and scale; a long
+        // word may still shrink its own label below the row's floor.
+        let label = |b: &(f64, u32, Key)| fitting(p, locale.text(b.2), 24., width + GAP - 4., 66.);
+        let row = bands.iter().map(label).fold(24_f32, f32::min).max(18.);
         for (i, &(upper, rgb, name)) in bands.iter().enumerate() {
-            let x = (i as f32 * pitch).round();
-            let end = ((i + 1) as f32 * pitch).round() - 4.;
+            let x = LEFT + i as f32 * (width + GAP);
             p.rect_filled(
-                Rect::from_min_size(pos2(x, 240.), vec2(end - x, 60.)),
-                0.,
+                Rect::from_min_size(pos2(x, BAR_Y), vec2(width, 10.)),
+                5.,
                 quality::color(rgb),
             );
+            let font = FontId::proportional(row.min(label(&bands[i])));
             let label = locale.text(name);
-            let mut font = label.split_whitespace().fold(20_f32, |size, word| {
-                widgets::fit_font(p, word, size, end - x - 10.).size
-            });
-            let ink = match rgb {
-                0x7e0023 | 0xcc0065 => Color32::WHITE,
-                _ => Color32::from_rgb(15, 17, 37),
-            };
-            let g = loop {
-                let lines = p.layout(label.into(), FontId::proportional(font), ink, end - x - 10.);
-                if lines.size().y <= 56. || font <= 12. {
-                    break lines;
-                }
-                font -= 1.;
-            };
+            let g = aligned(p, label, font, WHITE, width + GAP - 4., egui::Align::Center);
             #[cfg(test)]
-            assert!(g.size().y <= 60., "{locale:?}: {label}");
+            assert!(g.size().y <= 66., "{locale:?}: {label}");
+            let center = x + width * 0.5;
             p.galley(
-                pos2((x + end - g.size().x) * 0.5, 270. - g.size().y * 0.5),
+                pos2(center - g.rect.center().x, 306. - g.rect.center().y),
                 g,
-                ink,
+                Color32::WHITE,
             );
             if upper.is_finite() {
                 p.text(
-                    pos2(end + 2., 322.),
+                    pos2(x + width + GAP * 0.5, 400.),
                     Align2::CENTER_CENTER,
                     match metric {
                         Metric::Sensor(i) => units.limit(i, upper),
                         Metric::Index(_) => upper.to_string(),
                     },
                     FontId::proportional(26.),
-                    Color32::WHITE,
+                    WHITE,
                 );
             }
+        }
+        if let Some(v) = value {
+            let fraction = marker(bands, v);
+            let i = ((fraction * n) as usize).min(bands.len() - 1);
+            let x = LEFT + i as f32 * (width + GAP) + (fraction * n - i as f32) * width;
+            // Whole pixels keep a sub-unit correction from moving the marker.
+            let x = x.clamp(LEFT + 8., RIGHT - 8.).round();
+            p.add(egui::Shape::convex_polygon(
+                vec![pos2(x - 8., 344.), pos2(x + 8., 344.), pos2(x, 357.)],
+                Color32::WHITE,
+                egui::Stroke::NONE,
+            ));
         }
 
         let (reference, info) = match metric {
@@ -88,13 +196,13 @@ impl Egui {
                     Key::UsStandard
                 });
                 let bounds = p.text(
-                    pos2(30., 391.),
+                    pos2(LEFT, STANDARD_Y),
                     Align2::LEFT_CENTER,
                     label,
-                    widgets::fit_font(p, label, 30., 615.),
-                    Color32::WHITE,
+                    widgets::fit_font(p, label, 28., 600.),
+                    MUTED,
                 );
-                self.image(p, "enter", bounds.right() + 10., 378.);
+                self.image(p, "enter", bounds.right() + 10., STANDARD_Y - 13.);
                 ("", Key::Pm25Info)
             }
             Metric::Sensor(1) => (locale.text(Key::TvocSource), Key::TvocInfo),
@@ -102,24 +210,21 @@ impl Egui {
             Metric::Sensor(_) => return, // Separate combined temperature/RH screen.
         };
         if !reference.is_empty() {
-            let text = format!("* {reference}");
             p.text(
-                pos2(30., 391.),
+                pos2(LEFT, STANDARD_Y),
                 Align2::LEFT_CENTER,
-                &text,
-                widgets::fit_font(p, &text, 25., 660.),
-                Color32::GRAY,
+                reference,
+                widgets::fit_font(p, reference, 28., RIGHT - LEFT),
+                MUTED,
             );
         }
-        let description = p.layout(
-            locale.text(info).into(),
-            FontId::proportional(28.),
-            Color32::WHITE,
-            660.,
-        );
+        let text = locale.text(info);
+        let height = STANDARD_Y - 40. - 456.;
+        let size = fitting(p, text, 32., RIGHT - LEFT, height);
+        let description = p.layout(text.into(), FontId::proportional(size), WHITE, RIGHT - LEFT);
         #[cfg(test)]
-        assert!(description.size().y < 265.);
-        p.galley(pos2(30., 436.), description, Color32::WHITE);
+        assert!(description.size().y <= height, "{locale:?}: {info:?}");
+        p.galley(pos2(LEFT, 456.), description, Color32::WHITE);
     }
 }
 
@@ -140,6 +245,18 @@ mod tests {
     }
 
     #[test]
+    fn marker_sits_within_its_band() {
+        let at = |key, v| marker(quality::bands(key, false), v);
+        assert_eq!(at("co2", 500.), 0.125);
+        assert_eq!(at("co2", 1000.), 0.25);
+        assert_eq!(at("co2", 3500.), 0.875);
+        assert_eq!(at("co2", 99999.), 1.);
+        assert_eq!(at("pmv", -1.), 2.5 / 7.);
+        assert_eq!(at("pmv", -9.), 0.);
+        assert_eq!(at("poa", 40.), 0.25);
+    }
+
+    #[test]
     fn changing_pm_standard_preserves_history_and_selected_time() {
         let mut n = Navigation::co2();
         n.selected = 0;
@@ -149,7 +266,7 @@ mod tests {
         let at = n.scroll;
         tap(&mut n, 665., 60.);
         assert_eq!(n.page, Page::Legend);
-        tap(&mut n, 180., 390.);
+        tap(&mut n, 180., STANDARD_Y);
         assert_eq!(n.page, Page::Units(View::HistoryStandard));
         tap(&mut n, 300., 160.);
         assert!(n.screen.prefs.units.china);
@@ -191,7 +308,7 @@ mod tests {
                 ui.nav.screen.prefs.units.tvoc = unit;
                 ui.render(&mut pixels).unwrap();
                 if sensor != 0 {
-                    tap(&mut ui.nav, 160., 391.);
+                    tap(&mut ui.nav, 160., STANDARD_Y);
                     assert_eq!(ui.nav.page, Page::Legend);
                 }
             }

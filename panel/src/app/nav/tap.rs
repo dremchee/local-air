@@ -277,7 +277,8 @@ impl Navigation {
             Page::History if hit(600., 0., 120., 120.) => self.page = Page::Legend,
             Page::Legend if hit(0., 0., 120., 120.) => self.close_legend(),
             Page::Legend
-                if self.history_metric() == Metric::Sensor(0) && hit(30., 351., 660., 80.) =>
+                if self.history_metric() == Metric::Sensor(0)
+                    && hit(30., crate::ui::history::legend::STANDARD_Y - 40., 660., 80.) =>
             {
                 self.page = Page::Units(crate::units::View::HistoryStandard);
             }

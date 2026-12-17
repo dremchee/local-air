@@ -97,7 +97,7 @@ fn preview_history(
             // Operate on this preview's in-memory preferences only.
             let initial = ui.nav.screen.prefs.units.china;
             for china in [!initial, initial] {
-                gesture(&mut ui, 180, 391, 180, 391)?;
+                gesture(&mut ui, 180, 668, 180, 668)?;
                 if ui.nav.page != Page::Units(air_display::units::View::HistoryStandard) {
                     return Err("PM standard unavailable from legend".into());
                 }
