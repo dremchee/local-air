@@ -20,6 +20,7 @@ find "$@" \( -name '.*' -o -name target -o -name backups -o -name recordings -o 
 find panel/src/web -name '.*' -prune -o -type f \( -name '*.mjs' -o -name '*.html' -o -name '*.css' \) -print >>"$tmp/list"
 printf '%s\n' INSTALL.md HARDWARE.md rust-toolchain.toml device.toml \
     station/.cargo/config.toml panel/.cargo/config.toml panel/build.rs \
+    panel/assets/local-air.png panel/assets/local-air.svg \
     station/scripts/arm-cargo.sh panel/scripts/arm-cargo.sh \
     station/scripts/appliance/appliance-guard.sh station/scripts/appliance/appliance-wifi.sh \
     station/scripts/appliance/appliance-start.sh.in station/scripts/appliance/appliance-upgrade.sh.in \

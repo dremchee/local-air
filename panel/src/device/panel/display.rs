@@ -123,7 +123,7 @@ impl<'a> Panel<'a> {
         })
     }
 
-    pub(super) fn present(&mut self, pixels: &[Pixel], first: bool) -> Result<()> {
+    pub(super) fn present(&mut self, pixels: &[Pixel]) -> Result<()> {
         let bytes = pixels.as_flattened();
         if let Some((mapped, handle)) = &mut self.back {
             mapped[..bytes.len()].copy_from_slice(bytes);
@@ -172,7 +172,9 @@ impl<'a> Panel<'a> {
             mapped[..bytes.len()].copy_from_slice(bytes);
             return Ok(());
         }
-        if !first {
+        // bind_scanout takes the storage on the first presentation, even
+        // when a trial has to fall back to fb0.
+        if self.storage.is_none() {
             return Ok(self
                 .fb
                 .as_ref()

@@ -279,6 +279,14 @@ fn main() -> Result<()> {
         println!("{}", device_paths::LAYOUT);
         return Ok(());
     }
+    if let [flag, folder] = args.as_slice() {
+        if flag == "--boot-preview" {
+            let mut pixels = vec![[0; 4]; SIDE * SIDE];
+            air_display::ui::render_boot(&mut pixels)?;
+            fs::create_dir_all(folder)?;
+            return save(Path::new(folder), "boot", &pixels);
+        }
+    }
     if let Some((flag, ids)) = args.split_first() {
         if flag == "--station-panel" {
             #[cfg(target_os = "linux")]

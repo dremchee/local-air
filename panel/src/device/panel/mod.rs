@@ -116,9 +116,17 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     } else {
         guard(ids)?;
     }
-    let mut raw = touch::input()?;
     let mut storage = [None, None];
     let mut output = Panel::open(&mut storage, session.is_some())?;
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    // Keep the splash outside the frame count and supervisor heartbeat.
+    let boot_until = if station.is_some() {
+        air_display::ui::render_boot(&mut pixels)?;
+        output.present(&pixels)?;
+        Some(Instant::now() + air_display::ui::BOOT_DURATION)
+    } else {
+        None
+    };
     let mut ui = configured_ui()?;
     let mut outdoor = station
         .map(|_| air_display::outdoor::Service::load(Path::new(device_paths::CONFIG), &mut ui.nav));
@@ -140,7 +148,17 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     } else {
         None
     };
-    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    if let (Some(until), Some(session)) = (boot_until, station) {
+        while let Some(left) = until.checked_duration_since(Instant::now()) {
+            if let Some(reason) = session.stop_reason()? {
+                boot_end(reason, 0, 0, begin);
+                return Ok(());
+            }
+            sleep(left.min(Duration::from_millis(100)));
+        }
+    }
+    // Touches on the logo must not activate controls on the next screen.
+    let mut raw = touch::input()?;
     let mut touch = touch::Touch::default();
     let mut frames = 0;
     let mut readbacks = 0;
@@ -459,7 +477,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                     }
                 }
             }
-            output.present(&pixels, frames == 0)?;
+            output.present(&pixels)?;
             if let Some(trace) = &mut trace {
                 trace.record(&ui.nav, start);
             }

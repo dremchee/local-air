@@ -143,6 +143,7 @@ enum Backend {
 struct App {
     backend: Backend,
     start: Instant,
+    boot_until: Option<Instant>,
     window: Option<Rc<Window>>,
     surface: Option<Surface<Rc<Window>, Rc<Window>>>,
     cursor: Option<Pos2>,
@@ -157,7 +158,9 @@ impl App {
         };
         let pixels = match &mut self.backend {
             Backend::Local(demo) => {
-                demo.render()?;
+                if self.boot_until.is_none() {
+                    demo.render()?;
+                }
                 &demo.pixels
             }
             Backend::Stand(lcd) => &lcd.pixels,
@@ -174,6 +177,9 @@ impl App {
             }
         }
         buffer.present()?;
+        if self.boot_until.is_some() {
+            return Ok(());
+        }
         let Backend::Local(demo) = &self.backend else {
             return Ok(());
         };
@@ -212,6 +218,10 @@ impl ApplicationHandler for App {
         let window = Rc::new(el.create_window(attrs).expect("preview window"));
         let context = Context::new(window.clone()).expect("window context");
         self.surface = Some(Surface::new(&context, window.clone()).expect("display surface"));
+        if let Backend::Local(demo) = &mut self.backend {
+            air_display::ui::render_boot(&mut demo.pixels).expect("boot logo");
+            self.boot_until = Some(Instant::now() + air_display::ui::BOOT_DURATION);
+        }
         window.request_redraw();
         self.window = Some(window);
     }
@@ -232,6 +242,7 @@ impl ApplicationHandler for App {
                 }
                 return;
             }
+            _ if self.boot_until.is_some() => return,
             WindowEvent::CursorMoved { position, .. } => {
                 let size = window.inner_size();
                 let point = pos2(
@@ -314,6 +325,16 @@ impl ApplicationHandler for App {
         }
     }
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        if let Some(until) = self.boot_until {
+            if Instant::now() < until {
+                el.set_control_flow(ControlFlow::WaitUntil(until));
+                return;
+            }
+            self.boot_until = None;
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+        }
         let (redraw, interval) = match &mut self.backend {
             Backend::Local(demo) => {
                 let active = demo.ui.nav.tick_ui(self.start.elapsed()) || self.down;
@@ -358,6 +379,7 @@ fn main() -> Result<()> {
     let mut app = App {
         backend,
         start: Instant::now(),
+        boot_until: None,
         window: None,
         surface: None,
         cursor: None,

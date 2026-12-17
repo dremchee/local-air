@@ -10,9 +10,9 @@ mod resources;
 mod savers;
 mod scroll;
 mod transition;
-mod strip;
 pub(crate) mod segments;
 pub mod settings;
+mod strip;
 pub(crate) mod tvoc;
 mod web;
 mod widgets;
@@ -29,6 +29,9 @@ use nav::{Navigation, Page, CARDS};
 use serde_json::Value;
 use settings::offset::sensor_reset::{Sensor, SensorReset};
 use std::{collections::BTreeMap, io};
+
+pub use layers::render_boot;
+pub const BOOT_DURATION: std::time::Duration = std::time::Duration::from_secs(1);
 
 const NAMES: [Key; 5] = [
     Key::Pm25,

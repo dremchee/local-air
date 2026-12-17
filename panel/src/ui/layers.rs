@@ -7,6 +7,8 @@ use crate::{
     system::Power,
 };
 
+const PANEL_BACKGROUND: Pixel = [37, 17, 15, 255];
+
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Kind {
     Menu(crate::locale::Locale),
@@ -61,6 +63,21 @@ impl Bitmap {
             }
         }
     }
+}
+
+/// Draw before loading the device fonts or building the egui context.
+pub fn render_boot(pixels: &mut [Pixel]) -> Result<()> {
+    if pixels.len() != SIDE * SIDE {
+        return Err("invalid BGRA buffer".into());
+    }
+    let logo = Bitmap::load(include_bytes!("../../assets/local-air.png"))?;
+    let height = logo.data.len() / (4 * logo.w);
+    if logo.w > SIDE || height > SIDE {
+        return Err("boot logo exceeds the display".into());
+    }
+    pixels.fill(PANEL_BACKGROUND);
+    logo.draw(pixels, (SIDE - logo.w) / 2, (SIDE - height) / 2);
+    Ok(())
 }
 
 impl Egui {
@@ -179,7 +196,7 @@ impl Egui {
             },
         );
         let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
-        frame.fill([37, 17, 15, 255]);
+        frame.fill(PANEL_BACKGROUND);
         self.engine.render(
             &mut BufferMutRef::new(frame, SIDE, SIDE),
             &prims,
@@ -212,7 +229,7 @@ impl Egui {
             ),
             Mode::Active => {
                 if self.nav.page != Page::Menu || self.nav.power != Power::Closed {
-                    frame.fill([37, 17, 15, 255]);
+                    frame.fill(PANEL_BACKGROUND);
                     return;
                 }
                 Kind::Menu(self.nav.screen.prefs.locale)
@@ -283,7 +300,7 @@ impl Egui {
                 },
             );
             let color = match kind {
-                Kind::Menu(_) | Kind::Cards(..) | Kind::History(..) => [37, 17, 15, 255],
+                Kind::Menu(_) | Kind::Cards(..) | Kind::History(..) => PANEL_BACKGROUND,
                 Kind::Dial => [14, 14, 14, 255],
                 Kind::Flip => [26, 26, 26, 255],
             };
@@ -335,15 +352,15 @@ impl Egui {
             {
                 if shift < 0 {
                     if summary {
-                        dst[..extra].fill([37, 17, 15, 255]);
+                        dst[..extra].fill(PANEL_BACKGROUND);
                         dst[extra..shown].copy_from_slice(&src[2 * SIDE - shown..2 * SIDE - extra]);
                     } else {
-                        dst[..shown].fill([37, 17, 15, 255]);
+                        dst[..shown].fill(PANEL_BACKGROUND);
                     }
                     dst[shown..].copy_from_slice(&src[..SIDE - shown]);
                 } else {
                     dst[..SIDE - extra].copy_from_slice(&src[offset..offset + SIDE - extra]);
-                    dst[SIDE - extra..].fill([37, 17, 15, 255]);
+                    dst[SIDE - extra..].fill(PANEL_BACKGROUND);
                 }
             }
         } else if matches!(kind, Kind::History(..)) {
@@ -351,7 +368,7 @@ impl Egui {
             let footer = segments::Segments::History.bounds().top() as usize * SIDE;
             let header = 110 * SIDE;
             frame[..header].copy_from_slice(&cached[..header]);
-            frame[header..footer].fill([37, 17, 15, 255]);
+            frame[header..footer].fill(PANEL_BACKGROUND);
             frame[footer..].copy_from_slice(&cached[footer..]);
         } else if matches!(kind, Kind::Menu(_)) {
             // The grid slides behind the fixed header. Fade only the copied
@@ -359,12 +376,12 @@ impl Egui {
             let offset = self.nav.scroll.round().clamp(0., MAX_SCROLL) as usize;
             let from = offset.saturating_sub(MENU_TOP as usize) * SIDE;
             let target = (MENU_TOP as usize).saturating_sub(offset) * SIDE;
-            frame[..target].fill([37, 17, 15, 255]);
+            frame[..target].fill(PANEL_BACKGROUND);
             // Only the end of the grid has a bottom inset. During a drag
             // the next row continues all the way to the edge of the LCD.
             let n = (frame.len() - target).min(cached.len() - from);
             frame[target..target + n].copy_from_slice(&cached[from..from + n]);
-            frame[target + n..].fill([37, 17, 15, 255]);
+            frame[target + n..].fill(PANEL_BACKGROUND);
         } else {
             frame.copy_from_slice(cached);
             if kind == Kind::Flip {

@@ -2,6 +2,28 @@ use super::*;
 use serde_json::json;
 
 #[test]
+fn boot_wordmark_is_centered_on_an_opaque_background() {
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    assert!(render_boot(&mut pixels[..SIDE]).is_err());
+    render_boot(&mut pixels).unwrap();
+    let mut bounds = [SIDE, SIDE, 0, 0];
+    for (i, &pixel) in pixels.iter().enumerate() {
+        assert_eq!(pixel[3], 255);
+        if pixel != [37, 17, 15, 255] {
+            let (x, y) = (i % SIDE, i / SIDE);
+            bounds = [
+                bounds[0].min(x),
+                bounds[1].min(y),
+                bounds[2].max(x),
+                bounds[3].max(y),
+            ];
+        }
+    }
+    assert_eq!(bounds, [190, 320, 529, 399]);
+    assert!(pixels.contains(&[255; 4]));
+}
+
+#[test]
 fn charge_mode_hint_follows_external_supply_even_at_full_capacity() {
     use system::{Power, Supply};
     let mut ui = Egui::new().unwrap();

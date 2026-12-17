@@ -80,7 +80,7 @@ impl Controls {
                 .unwrap_or(applied)
         }
         .clamp(20, 1000);
-        Ok(Self {
+        let mut controls = Self {
             key,
             profile: Writer::new(prefs, writable, station),
             original,
@@ -92,7 +92,12 @@ impl Controls {
             next_update: Duration::ZERO,
             station,
             clock: PanelClock::default(),
-        })
+        };
+        // The splash is already on scanout, possibly with the LCD still dimmed.
+        if station {
+            controls.apply(nav.screen.brightness())?;
+        }
+        Ok(controls)
     }
     pub fn due(&self, now: Duration) -> bool {
         now >= self.next_update
