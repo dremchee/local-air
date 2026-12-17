@@ -406,6 +406,21 @@ docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-
 
 17 декабря на Mac оба теста с назначенной заменой воспроизвели ошибку до исправления. После исправления в эмуляции ARMv7 прошли 13 проверок питания и завершения работы. При двух отсчётах 9% через две секунды появился запрос выключения для обоих вариантов обновления. В отдельной проверке читатель SQLite задержал запись четверти. После освобождения базы и завершения сборщика повторное открытие подтвердило отложенную точку 932 ppm и последний опрос 945 ppm с разными метками времени. Это синтетические данные. Сборка `dc5d6262` на прибор не устанавливалась.
 
+## Стенд 17 декабря: питание, надзор и часы
+
+В 12:40 МСК на коммите `cab434a` `make stand-runners` прогнал под ARMv7 в Docker (QEMU `cortex-a7`, 4 ядра, 220 МиБ, без сети) сценарий независимого опроса с квотой CPU 0,70 и все 233 теста станции. Падений нет, один тест пропущен намеренно. Стендовые части пунктов плана закрыты этими тестами:
+
+| Пункт | Тесты |
+|---|---|
+| Завершение работы при заряде 9 % | `only_a_present_discharging_battery_below_ten_qualifies`, `low_charge_uses_the_clean_pair_exit_even_with_a_queued_panel_change`, `deferred_update_hook_keeps_low_charge_shutdown`, `battery_request_requires_the_live_ticket_and_never_replaces_the_ui` |
+| Отказ панели и возврат к штатному запуску | `frozen_panel_is_replaced_without_restarting_station`, `two_crashes_hand_back_after_checkpoint`, `killed_worker_releases_confirmed_display_without_authorizing_shutdown` |
+| Цикл выключения | `shutdown_requires_both_clean_exits_and_a_matching_checkpoint_ticket`, `supervised_shutdown_flushes_deferred_quarter_and_latest_sample_before_done`, `failed_checkpoint_never_acknowledges_shutdown` |
+| Сеть без WAN и DHCP-опция 42 | `only_the_verified_appliance_client_requests_option_42`, `cold_start_without_ap_and_dhcp_outage_eventually_recover`, `dhcp_without_dns_finishes_on_the_second_host_and_returns_to_first_next_hour`, `resolver_rewrite_cannot_mix_networks_or_require_dns_for_a_lan_server` |
+| Отказ RTC и сохранность даты | `manual_recovery_wins_and_reports_rtc_failure_separately`, `stuck_initial_date_allows_manual_or_automatic_recovery`, `offline_reboot_and_pending_dhcp_preserve_all_96_quarters`, `prolonged_outage_requires_confirmed_date_before_expiry` |
+| Задержки и зависания датчиков | `stand_independent_runners_delays_hangs_and_quarter_boundary` с квотой CPU прибора |
+
+Стенд не моделирует аппаратное питание, загрузчик, RTC RK816 и сами датчики. Загрузка после подключения зарядки, возврат к SnowApp на приборе, регистр платы PM2.5, физическое восстановление S8, базовый уровень TVOC и коэффициент K проверяются только на CGS1. Сохранность даты после снятия питания подтверждена на приборе холодным стартом 17 декабря: RK816 совпал с Linux.
+
 ## Сеть и настройки
 
 За wpa_supplicant и DHCP отвечает [сетевой поток](../src/supervisor/wifi.rs). Устройство может опрашивать датчики без сети. При первой автономной загрузке видимый профиль из `/data/etc/wifi/wifi.conf` имел флаг DISABLED. Для восстановления соединения достаточно было включить этот профиль в памяти. Пароль и конфигурацию сети на диске не меняли.
