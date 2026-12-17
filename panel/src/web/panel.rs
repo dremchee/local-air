@@ -293,7 +293,9 @@ pub(super) fn handle(
             if let Some(raw) = source {
                 nav.sync_display_time(Some(raw));
             }
-            Ok(json!({"regional":Regional::from(p),"info":info(nav)}))
+            Ok(
+                json!({"regional":Regional::from(p),"info":info(nav),"weather":super::weather::public(nav)}),
+            )
         }
         "/api/verify" => {
             nav.update.start();

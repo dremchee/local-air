@@ -1,0 +1,110 @@
+<template>
+  <form id="location" x-show="tab === 'location'" @submit.prevent="submitLocation">
+    <h2 x-text="words.Location"></h2>
+    <fieldset :disabled="busy">
+      <label>
+        <span x-text="words.LocationPlace"></span>
+        <select name="location" x-model="regional.location"></select>
+      </label>
+    </fieldset>
+    <cgs-actions></cgs-actions>
+  </form>
+  <form id="weather" x-show="tab === 'location' && saved.weather" @submit.prevent="submitWeather">
+    <h3 x-text="words.WeatherProvider"></h3>
+    <fieldset :disabled="busy" autocapitalize="none" spellcheck="false">
+      <label>
+        <span x-text="words.WeatherProvider"></span>
+        <select name="weather_kind" x-model="weather.kind" @change="clearWeatherSecrets">
+          <option value="off" x-text="words.Disabled"></option>
+          <option value="open_meteo_direct">Open-Meteo</option>
+          <option value="met_norway">MET Norway</option>
+          <option value="wttr">wttr.in</option>
+          <option value="weather_api">WeatherAPI.com</option>
+          <option value="open_weather">OpenWeather</option>
+          <option value="custom" x-text="words.WeatherCustom"></option>
+        </select>
+      </label>
+      <p class="hint" x-show="weatherActive" x-text="words.WebWeatherActive"></p>
+      <div class="choice" x-show="weatherCity">
+        <span x-text="words.LocationPlace"></span>
+        <output x-text="saved.weather?.city || words.WebWeatherNoCity"></output>
+      </div>
+      <label x-show="weatherKeyed">
+        <span x-text="words.WeatherApiKey"></span>
+        <cgs-password x-ref="weatherKey">
+          <input
+            type="password"
+            autocomplete="new-password"
+            maxlength="128"
+            :required="weatherKeyed && !weatherSaved"
+            :placeholder="weatherSaved ? words.WebWeatherKeepKey : ''"
+          />
+        </cgs-password>
+      </label>
+      <p x-show="weatherKeyed" x-text="words.WebWeatherKeyHint"></p>
+      <label x-show="weather.kind === 'custom'">
+        <span>URL</span>
+        <cgs-password x-ref="weatherUrl">
+          <input
+            type="password"
+            inputmode="url"
+            autocomplete="new-password"
+            maxlength="512"
+            :required="weather.kind === 'custom' && !weatherSaved"
+            :placeholder="weatherPlaceholder"
+          />
+        </cgs-password>
+      </label>
+      <div x-show="weather.kind === 'custom'">
+        <p x-text="words.WebWeatherHint"></p>
+        <div class="pair equal">
+          <label>
+            <span><span x-text="words.Temperature"></span> (°C)</span>
+            <input x-model="weather.temperature" maxlength="96" placeholder="current.temperature" />
+          </label>
+          <label>
+            <span x-text="words.WebWeatherSky"></span>
+            <input x-model="weather.sky" maxlength="96" placeholder="current.code" />
+          </label>
+        </div>
+        <div class="pair equal">
+          <label>
+            <span>US AQI</span>
+            <input x-model="weather.aqi" maxlength="96" placeholder="current.aqi" />
+          </label>
+          <label>
+            <span>UV</span>
+            <input x-model="weather.uv" maxlength="96" placeholder="current.uv" />
+          </label>
+        </div>
+        <label>
+          <span x-text="words.LocationQuery"></span>
+          <input x-model="weather.name" maxlength="96" placeholder="city" />
+        </label>
+        <p class="hint" x-text="words.WebWeatherName"></p>
+      </div>
+      <p class="hint" x-show="weatherCurrentOnly" x-text="words.WeatherCurrentOnly"></p>
+    </fieldset>
+    <div class="actions">
+      <button type="button" @click="resetWeather" :disabled="busy" x-text="words.Cancel"></button>
+      <button
+        type="submit"
+        class="primary"
+        :disabled="busy"
+        :aria-busy="operation === 'weather'"
+        x-text="words.WebWeatherApply"
+      ></button>
+    </div>
+  </form>
+</template>
+
+<style>
+  output {
+    text-align: right;
+  }
+  @media (max-width: 820px) {
+    form > h2 {
+      display: none;
+    }
+  }
+</style>

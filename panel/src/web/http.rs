@@ -28,7 +28,7 @@ modules! {
     "app.mjs", "api.mjs", "updates.mjs", "components/toast/toast.mjs", "locale.mjs",
     "component.mjs", "components/password/password.mjs", "components/login/login.mjs",
     "components/mqtt/mqtt.mjs", "components/display/display.mjs", "components/sensors/sensors.mjs",
-    "components/regional/regional.mjs", "components/wifi/wifi.mjs", "components/system/system.mjs",
+    "components/regional/regional.mjs", "components/location/location.mjs", "components/wifi/wifi.mjs", "components/system/system.mjs",
     "components/account/account.mjs", "components/dialogs/dialogs.mjs",
 }
 

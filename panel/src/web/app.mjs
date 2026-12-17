@@ -3,6 +3,7 @@ import { registerComponents } from './component.mjs';
 import { account } from './components/account/account.mjs';
 import { dialogs } from './components/dialogs/dialogs.mjs';
 import { display, displayDraft } from './components/display/display.mjs';
+import { place } from './components/location/location.mjs';
 import { login } from './components/login/login.mjs';
 import { mqtt } from './components/mqtt/mqtt.mjs';
 import { PasswordField, resetSecrets } from './components/password/password.mjs';
@@ -187,7 +188,7 @@ function station() {
     },
     selectTab(name, fresh = false) {
       if (this.wifiEditor && name !== 'wifi') this.backToNetworks();
-      if (this.tab === 'regional' && name !== 'regional') this.clearWeatherSecrets();
+      if (this.tab === 'location' && name !== 'location') this.clearWeatherSecrets();
       this.tab = name;
       this.clearValidation();
       updates.start(this, fresh);
@@ -197,6 +198,7 @@ function station() {
       if (this.tab === 'mqtt') this.mqtt = { ...this.saved.mqtt, password: '' };
       else if (this.tab === 'display') this.display = displayDraft(this.saved.display);
       else if (this.tab === 'sensors') this.sensors = sensorDraft(this.saved.sensors);
+      else if (this.tab === 'location') this.regional.location = regionalDraft(this.saved.regional).location;
       else if (this.tab === 'regional') {
         locationOptions(this.saved.regional);
         this.regional = regionalDraft(this.saved.regional);
@@ -252,10 +254,11 @@ function station() {
         display: this.displayDirty,
         sensors: this.sensorsDirty,
         regional: this.regionalDirty,
+        location: this.locationDirty,
       }[this.tab];
     },
   };
-  for (const section of [login, mqtt, display, sensors, regional, wifi, system, account, dialogs]) {
+  for (const section of [login, mqtt, display, sensors, regional, place, wifi, system, account, dialogs]) {
     Object.defineProperties(state, Object.getOwnPropertyDescriptors(section));
   }
   return state;
