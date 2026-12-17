@@ -1,8 +1,7 @@
-//! Authenticated weather source editor. Sources with a URL or an API key are
-//! configured only here: a poll can commit exactly the draft tested by its
-//! worker. Keyless sources go through the LCD editor's own check and save.
-//! Only the LCD thread commits settings. Stored URLs and keys never leave the
-//! device.
+//! Authenticated editor for sources configured only on the web: the local
+//! forecast server, the custom JSON feed and the keyed providers. Only the LCD
+//! thread commits settings. A poll can commit exactly the draft tested by its
+//! worker. Stored URLs and API keys never leave the device.
 use super::{hex, random, settings::Reply};
 use crate::{
     nav::{Navigation, Page},
@@ -22,8 +21,7 @@ pub(super) struct Check {
     profile: Config,
     city: crate::location::Selection,
     until: Instant,
-    // None: a keyless source checked and saved by the LCD editor.
-    worker: Option<JoinHandle<Result<Value, ()>>>,
+    worker: JoinHandle<Result<Value, ()>>,
 }
 
 impl Check {
@@ -117,11 +115,6 @@ fn draft(nav: &Navigation, edit: Edit) -> Result<Config, u16> {
                 .or_else(|| stored.map(|c| c.api_key.clone()))
                 .ok_or(422u16)?;
         }
-        Kind::Off | Kind::OpenMeteoDirect | Kind::MetNorway | Kind::Wttr => {
-            if edit.url.is_some() || edit.api_key.is_some() || edit.fields.is_some() {
-                return Err(422);
-            }
-        }
         _ => return Err(422),
     }
     if !profile.valid() {
@@ -153,12 +146,12 @@ pub(super) fn start(nav: &mut Navigation, body: &[u8]) -> Reply {
     if revision(nav) != edit.revision {
         return Err(409);
     }
-    let running = nav.web.weather.as_ref().is_some_and(|job| {
-        job.worker
-            .as_ref()
-            .map_or(nav.weather.busy(), |w| !w.is_finished())
-    });
-    if running || nav.weather.busy() {
+    if nav
+        .web
+        .weather
+        .as_ref()
+        .is_some_and(|job| !job.worker.is_finished())
+    {
         return Err(503);
     }
     let revision = edit.revision.clone();
@@ -167,22 +160,12 @@ pub(super) fn start(nav: &mut Navigation, body: &[u8]) -> Reply {
     if profile.follows_city() && city.coordinates().is_none() {
         return Err(424);
     }
+    let target = profile.target(city).ok_or(422u16)?;
     let ticket = hex(&random::<16>().map_err(|_| 500u16)?);
-    let worker = if profile.kind.web() {
-        let target = profile.target(city).ok_or(422u16)?;
-        let worker = thread::Builder::new()
-            .name("web-weather".into())
-            .spawn(move || crate::outdoor::fetch_custom(&target))
-            .map_err(|_| 503u16)?;
-        Some(worker)
-    } else {
-        // Do not swap the source under an open LCD editor.
-        if nav.page == Page::Weather(crate::settings::weather::View::Main) {
-            return Err(409);
-        }
-        nav.weather.web_choose(profile.kind);
-        None
-    };
+    let worker = thread::Builder::new()
+        .name("web-weather".into())
+        .spawn(move || crate::outdoor::fetch_custom(&target))
+        .map_err(|_| 503u16)?;
     nav.web.weather = Some(Check {
         ticket: ticket.clone(),
         revision,
@@ -200,19 +183,7 @@ pub(super) fn result(nav: &mut Navigation, dir: &Path, body: &[u8]) -> Reply {
     if check.ticket != poll.ticket || check.expired() {
         return Err(409);
     }
-    let Some(worker) = &check.worker else {
-        let outcome = nav.weather.web_outcome(check.profile.kind);
-        if outcome == Ok(None) {
-            return Ok(json!({"pending":true}));
-        }
-        nav.web.weather = None;
-        return match outcome {
-            Ok(Some(true)) => Ok(json!({"pending":false,"weather":public(nav)})),
-            Ok(_) => Err(422),
-            Err(()) => Err(409),
-        };
-    };
-    if !worker.is_finished() {
+    if !check.worker.is_finished() {
         return Ok(json!({"pending":true}));
     }
     // Keep the verified result while the LCD is busy. The browser can retry
@@ -224,8 +195,7 @@ pub(super) fn result(nav: &mut Navigation, dir: &Path, body: &[u8]) -> Reply {
         return Err(409);
     }
     let job = nav.web.weather.take().ok_or(409u16)?;
-    let worker = job.worker.ok_or(409u16)?;
-    let data = worker.join().ok().and_then(Result::ok).ok_or(422u16)?;
+    let data = job.worker.join().ok().and_then(Result::ok).ok_or(422u16)?;
     if !nav.check_weather(&job.profile, &data) {
         return Err(422);
     }

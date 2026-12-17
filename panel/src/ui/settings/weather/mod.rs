@@ -79,8 +79,6 @@ pub struct Editor {
     state: State,
     check: Option<(u64, Config)>,
     save: Option<Config>,
-    // The browser chose the draft: saving it must not open the LCD page.
-    web: bool,
 }
 
 impl Editor {
@@ -156,7 +154,6 @@ impl Editor {
             kind,
             ..Default::default()
         });
-        self.web = false;
         // Keep legacy queries on disk until a replacement profile has passed its check.
         self.draft.query.clear();
         self.draft.label.clear();
@@ -246,41 +243,6 @@ impl Editor {
         self.save.take()
     }
 
-    /// A keyless source chosen in the browser: the same check and save as a
-    /// tap in the LCD list. Returns false if nothing needs to change.
-    pub(crate) fn web_choose(&mut self, kind: Kind) -> bool {
-        if list_kind(self.saved.kind) == kind && self.saved.kind == kind {
-            return false;
-        }
-        self.select(kind);
-        self.web = true;
-        if kind == Kind::Off {
-            self.save_draft();
-        } else {
-            self.start_check();
-        }
-        true
-    }
-
-    /// The outcome of `web_choose`: None while pending, Err if the LCD moved on.
-    pub(crate) fn web_outcome(&self, kind: Kind) -> Result<Option<bool>, ()> {
-        if self.saved.kind == kind && !matches!(self.state, State::Checking(_) | State::Saving) {
-            return Ok(Some(true));
-        }
-        if self.draft.kind != kind {
-            return Err(());
-        }
-        Ok(match self.state {
-            State::Checking(_) | State::Saving => None,
-            State::Failed | State::Invalid | State::SaveError => Some(false),
-            State::Idle | State::Passed => return Err(()),
-        })
-    }
-
-    pub(crate) fn busy(&self) -> bool {
-        matches!(self.state, State::Checking(_) | State::Saving)
-    }
-
     fn tap(
         &mut self,
         view: View,
@@ -362,11 +324,9 @@ impl Navigation {
             return;
         }
         if ok {
-            let (draft, web) = (e.draft.clone(), e.web);
+            let draft = e.draft.clone();
             e.load(draft);
-            if !web || matches!(self.page, Page::Weather(_)) {
-                self.page = Page::Weather(View::Kind);
-            }
+            self.page = Page::Weather(View::Kind);
         } else {
             e.state = State::SaveError;
         }

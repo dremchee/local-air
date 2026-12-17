@@ -28,7 +28,7 @@ fn check(nav: &mut Navigation, data: Value, profile: Config) {
         revision: revision(nav),
         profile,
         until,
-        worker: Some(worker),
+        worker,
     });
 }
 
@@ -109,8 +109,7 @@ fn stored_secrets_are_reused_only_for_their_own_source() {
         json!({"kind":"local","url":"http://192.168.1.2/f","fields":Fields::default()}),
         json!({"kind":"local","url":"http://192.168.1.2/f","api_key":"x"}),
         json!({"kind":"json","url":"https://example.org/w"}),
-        json!({"kind":"wttr","api_key":"x"}),
-        json!({"kind":"open_meteo"}),
+        json!({"kind":"wttr"}),
     ] {
         assert_eq!(edit(&nav, bad.clone()).err(), Some(422), "{bad}");
     }
@@ -200,51 +199,4 @@ fn a_verified_key_is_saved_with_the_other_profiles_and_never_returned() {
     assert!(active == key);
     assert!(profiles == [local, key]);
     fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
-fn keyless_sources_use_the_lcd_check_without_opening_its_page() {
-    let mut nav = Navigation::co2();
-    nav.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
-    let home = nav.page;
-    let choose = |nav: &mut Navigation, kind: &str| {
-        let body = json!({"revision":revision(nav),"kind":kind}).to_string();
-        start(nav, body.as_bytes()).map(|reply| reply["ticket"].as_str().unwrap().to_owned())
-    };
-    let poll = |nav: &mut Navigation, ticket: &str| {
-        let body = json!({"ticket":ticket}).to_string();
-        result(nav, Path::new("/nonexistent"), body.as_bytes())
-    };
-    let bad = json!({"revision":revision(&nav),"kind":"wttr","url":"https://example.org"});
-    assert_eq!(start(&mut nav, bad.to_string().as_bytes()), Err(422));
-
-    let ticket = choose(&mut nav, "met_norway").unwrap();
-    assert_eq!(poll(&mut nav, &ticket).unwrap()["pending"], true);
-    assert_eq!(choose(&mut nav, "wttr"), Err(503));
-    let (serial, config) = nav.weather.take_check().unwrap();
-    assert_eq!(config.kind, Kind::MetNorway);
-    assert!(nav.weather.checked(serial, true));
-    assert!(nav.weather.take_save().unwrap() == config);
-    nav.weather_saved(true);
-    assert_eq!(nav.page, home);
-    let reply = poll(&mut nav, &ticket).unwrap();
-    assert_eq!(reply["weather"]["kind"], "met_norway");
-    assert_eq!(poll(&mut nav, &ticket), Err(409));
-
-    // A failed check keeps the previous source.
-    let ticket = choose(&mut nav, "wttr").unwrap();
-    let (serial, _) = nav.weather.take_check().unwrap();
-    assert!(nav.weather.checked(serial, false));
-    assert_eq!(poll(&mut nav, &ticket), Err(422));
-    assert_eq!(nav.weather.current().kind, Kind::MetNorway);
-
-    let ticket = choose(&mut nav, "off").unwrap();
-    assert_eq!(nav.weather.take_save().unwrap().kind, Kind::Off);
-    nav.weather_saved(true);
-    assert_eq!(poll(&mut nav, &ticket).unwrap()["weather"]["kind"], "off");
-    assert_eq!(nav.page, home);
-
-    nav.open_weather();
-    nav.page = Page::Weather(crate::settings::weather::View::Main);
-    assert_eq!(choose(&mut nav, "wttr"), Err(409));
 }

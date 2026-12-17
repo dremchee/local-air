@@ -32,10 +32,6 @@
       <symbol id="icon-regional" viewBox="0 0 24 24">
         <path d="M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20M2 12h20M12 2q-9 10 0 20 9-10 0-20" />
       </symbol>
-      <symbol id="icon-location" viewBox="0 0 24 24">
-        <path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12Z" />
-        <circle cx="12" cy="10" r="2.5" />
-      </symbol>
       <symbol id="icon-system" viewBox="0 0 24 24">
         <path d="M3 5h18v13H3zM8 22h8m-4-4v4M7 9h3m-3 5h7" />
       </symbol>
@@ -69,7 +65,6 @@
             <option value="display" x-text="words.Screen"></option>
             <option value="sensors" x-text="words.Sensors"></option>
             <option value="regional" x-text="words.Region"></option>
-            <option value="location" x-text="words.Location"></option>
             <option value="wifi">Wi-Fi</option>
             <option value="system" x-text="words.System"></option>
             <option value="account" x-text="words.WebAccessTab"></option>
@@ -116,16 +111,6 @@
           </button>
           <button
             type="button"
-            data-tab="location"
-            @click="selectTab('location')"
-            :aria-current="tab === 'location' ? 'page' : null"
-            :disabled="busy"
-          >
-            <svg class="icon" aria-hidden="true"><use href="#icon-location" /></svg>
-            <span x-text="words.Location"></span>
-          </button>
-          <button
-            type="button"
             data-tab="wifi"
             @click="selectTab('wifi')"
             :aria-current="tab === 'wifi' ? 'page' : null"
@@ -160,7 +145,6 @@
           <cgs-display></cgs-display>
           <cgs-sensors></cgs-sensors>
           <cgs-regional></cgs-regional>
-          <cgs-location></cgs-location>
           <cgs-wifi></cgs-wifi>
           <cgs-system></cgs-system>
           <cgs-account></cgs-account>

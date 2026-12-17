@@ -42,7 +42,7 @@ web_keys! {
     WebWeatherActive, WebWeatherApply, WebWeatherFailed, WebWeatherHint,
     WebWeatherKeep, WebWeatherKeepKey, WebWeatherKeyFailed, WebWeatherKeyHint,
     WebWeatherName, WebWeatherNoCity, WebWeatherSky, WebWeatherUrlFailed,
-    WeatherApiKey, WeatherCurrentOnly, WeatherCustom, WeatherProvider, Location, ForecastError,
+    WeatherApiKey, WeatherCurrentOnly, WeatherCustom, WeatherProvider,
     WebTooMany, WifiConnected, WifiScan, WifiSwitchHint,
 }
 

@@ -101,7 +101,7 @@ impl Egui {
         };
         let left = tile(first).unwrap();
         let right = tile(first + 1);
-        for (row, dst) in frame[band].chunks_exact_mut(SIDE).enumerate() {
+        for (row, dst) in frame[band].as_chunks_mut::<SIDE>().0.iter_mut().enumerate() {
             let src = &left[row * SIDE..(row + 1) * SIDE];
             dst[..SIDE - skip].copy_from_slice(&src[skip..]);
             if let Some(right) = right.filter(|_| skip > 0) {
