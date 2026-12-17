@@ -2,6 +2,11 @@ use crate::locale::Key;
 use crate::ui::widgets::{fit_font, fit_label, label};
 use crate::ui::*;
 
+// Wider than the stock 60 px rows. The two-line build row still ends above
+// the bottom inset: 120 + 7 * ROW + TALL_ROW <= 690.
+const ROW: f32 = 65.;
+const TALL_ROW: f32 = 110.;
+
 impl Egui {
     pub(in crate::ui) fn about_page(&self, p: &Painter) -> bool {
         if let Page::Diagnostics(view) = self.nav.page {
@@ -40,7 +45,7 @@ impl Egui {
                 None => FontId::proportional(30.),
             };
             let galley = p.layout((*value).to_owned(), font, Color32::WHITE, 365.);
-            let height = if galley.rows.len() > 1 { 120. } else { 60. };
+            let height = if galley.rows.len() > 1 { TALL_ROW } else { ROW };
             let center = top + height / 2.;
             fit_label(
                 p,
@@ -75,6 +80,7 @@ mod tests {
     use crate::locale::Locale;
     #[test]
     fn about_table_fits_the_original_viewport() {
+        assert!(120. + 7. * ROW + TALL_ROW <= 690.);
         let mut ui = Egui::new().unwrap();
         ui.nav.page = Page::About;
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
