@@ -188,10 +188,7 @@ impl Preferences {
             correction: self.correction,
             offsets: self.offsets,
         };
-        display.valid()
-            && self.clock.valid()
-            && self.units.valid()
-            && self.card < crate::KEYS.len()
+        display.valid() && self.clock.valid() && self.units.valid() && self.card < crate::KEYS.len()
     }
     // Import only display keys when no private profile exists. Never rewrite setting.ini.
     pub fn from_vendor(ini: &str) -> Self {
