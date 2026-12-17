@@ -156,3 +156,16 @@ sh ../tools/run.sh measure-scanout --trace target/swipe.log
 | Города | Вверх | 81,57 / 93,26 | 8,22 / 9,56 | 40 → 0 |
 
 При отключении только затенения медиана прокрутки вниз снизилась до 11,19 мс в меню и 27,34 мс в городах. Теперь [градиент](../src/ui/widgets.rs) рассчитывается по строкам. [Кэш](../src/ui/scroll.rs) хранит неподвижную шапку и до восьми строк каталога городов. Для каждой строки проверяются подпись и отметка выбора. Результаты сетевого поиска по-прежнему рисуются с учётом статуса запроса и дополнительных подписей.
+
+## Снимок экрана по USB
+
+`/dev/fb0` на CGS1 не показывается на LCD: панель выводит кадры через собственные буферы DRM, поэтому чтение fb0 даёт нули. [Утилита снимка](../examples/scanout_snapshot.rs) берёт буфер, который контроллер показывает в этот момент, отображает его в память только для чтения и сохраняет PNG 720 × 720. Режим, подсветку и ввод она не трогает. Нужны права root, у `adb shell` они есть. Второй аргумент задаёт время снимка в Unix-миллисекундах, например за полсекунды до границы четверти. Файл назначения не должен существовать.
+
+```sh
+(cd ../panel && sh scripts/arm-cargo.sh build --release --offline --locked --example scanout_snapshot)
+T=$(adb shell 'mktemp -d /tmp/air-snap.XXXXXX' | tr -d '\r')
+adb push ../panel/target/armv7-unknown-linux-musleabihf/release/examples/scanout_snapshot "$T/"
+adb shell "$T/scanout_snapshot $T/screen.png"
+adb pull "$T/screen.png" target/screen.png
+adb shell "rm -rf $T"
+```
