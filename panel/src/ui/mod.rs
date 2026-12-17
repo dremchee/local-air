@@ -9,6 +9,7 @@ pub mod quality;
 mod resources;
 mod savers;
 mod scroll;
+mod transition;
 mod strip;
 pub(crate) mod segments;
 pub mod settings;
@@ -55,6 +56,7 @@ pub struct Egui {
     pub battery: Option<u8>,
     pub supply: Option<system::Supply>,
     saver_motion: savers::SaverMotion,
+    transition: transition::Frame,
     link: Link,
     wifi_icon: &'static str,
 
@@ -290,6 +292,7 @@ impl Egui {
             }
         }
         self.update_saver_motion();
+        self.capture_transition(pixels);
         self.background(pixels);
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(SIDE as f32, SIDE as f32));
         let out = self.ctx.run_ui(
@@ -382,6 +385,7 @@ impl Egui {
             &out.textures_delta,
             out.pixels_per_point,
         );
+        self.compose_transition(pixels);
         self.compose_saver_motion(pixels);
         Ok(())
     }

@@ -335,7 +335,11 @@ fn zone_scroll_regrab_keeps_the_axis_and_back_still_works_during_motion() {
     }
     assert_eq!(n.page, Page::DateTime(View::Main));
     assert_eq!(n.screen.prefs.clock, clock);
-    assert!(!n.tick_ui(Duration::from_millis(355)));
+    assert!(n.tick_ui(Duration::from_millis(355)));
+    assert!(n.motion.transition().is_some_and(|(_, _, back)| back));
+    // tick_ui reports the motion seen before it advances the clock.
+    n.tick_ui(Duration::from_millis(315 + 220));
+    assert!(!n.tick_ui(Duration::from_millis(540)));
 }
 
 #[test]

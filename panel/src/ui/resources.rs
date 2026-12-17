@@ -171,6 +171,7 @@ impl Egui {
             battery: None,
             supply: None,
             saver_motion: Default::default(),
+            transition: Default::default(),
             link: Link::Online(Some(4)),
             wifi_icon: "wifi_signal4",
 

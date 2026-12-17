@@ -112,6 +112,8 @@ pub struct Navigation {
     // Screens that opened another section directly, with their scroll offset.
     // Back from the top of that section returns there.
     returns: Vec<Return>,
+    // Set by go_back so the next page change slides backwards.
+    went_back: bool,
     pub web: crate::web::Access,
     pub mqtt: crate::mqtt_panel::Status,
     pub mqtt_refresh: bool,
@@ -218,6 +220,7 @@ impl Navigation {
     /// Back from the top of a section: to the screen that opened it, or to
     /// its parent when it was entered the usual way.
     pub(crate) fn go_back(&mut self, parent: Page) {
+        self.went_back = true;
         let section = std::mem::discriminant(&self.page);
         if std::mem::discriminant(&parent) == section {
             self.page = parent;
@@ -350,6 +353,8 @@ impl Navigation {
         }
         let page = self.page;
         let before = self.screen.prefs;
+        let origin = self.start.map(|(p, _)| p);
+        self.went_back = false;
         // The power button can change the mode before delivering Cancel.
         // Route cancellation to the editor that still owns the old contact.
         let asleep = self.screen.mode != Mode::Active;
@@ -380,7 +385,18 @@ impl Navigation {
                 && self.page.is_home()
                 && page.home_index() != self.page.home_index())
             {
-                self.motion.page(page, self.page);
+                // The back button and a swipe right also slide backwards
+                // inside a section.
+                let back = self.went_back
+                    || match (origin, event) {
+                        (Some(a), Pointer::Up(b)) => {
+                            let corner = |p: Pos2| p.x < 120. && p.y < 120.;
+                            (corner(a) && corner(b))
+                                || (b.x - a.x > 100. && b.x - a.x > (b.y - a.y).abs())
+                        }
+                        _ => false,
+                    };
+                self.motion.page(page, self.page, back);
             }
         } else {
             let p = self.screen.prefs;

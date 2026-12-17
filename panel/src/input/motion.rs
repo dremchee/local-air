@@ -107,7 +107,14 @@ pub struct Motion {
     pub card_step: i32,
     card: Tween,
     dot: Tween,
+    // A page replaced by another slides out. Back slides the other way.
+    transition: Tween,
+    transition_back: bool,
 }
+
+/// Length of the slide between two pages.
+pub const TRANSITION_MS: u32 = 220;
+
 impl Motion {
     pub fn down(&mut self, now: Duration, value: f32) -> bool {
         self.last = Some((now, value));
@@ -308,9 +315,18 @@ impl Motion {
         let ms = (180. * (to - from).abs().sqrt()).round() as u32;
         self.segments[pair as usize] = Tween::new(from, to, self.now, ms);
     }
-    pub fn page(&mut self, old: Page, new: Page) {
+    pub fn page(&mut self, old: Page, new: Page, back: bool) {
         if let (Page::OffTimer(_), Page::OffTimer(adapter)) = (old, new) {
             self.select_segment(Segments::Power, !adapter);
+            return;
+        }
+        // Swipes between home pages and the light panel have their own motion.
+        let light = matches!(old, Page::Light) || matches!(new, Page::Light);
+        if !light && !(old.is_home() && new.is_home()) {
+            let now = self.now;
+            self.cancel();
+            self.transition = Tween::new(0., 1., now, TRANSITION_MS);
+            self.transition_back = back;
             return;
         }
         let opening = new == Page::Light;
@@ -347,8 +363,17 @@ impl Motion {
     pub fn card(&self) -> f32 {
         self.card.t(self.now)
     }
+    /// The eased slide progress, its start and whether it goes back.
+    pub fn transition(&self) -> Option<(f32, Duration, bool)> {
+        let k = self.transition;
+        k.moving(self.now).then(|| {
+            let t = 1. - k.t(self.now);
+            (1. - t * t * t, k.start, self.transition_back)
+        })
+    }
     pub fn animating(&self) -> bool {
-        self.coast.is_some()
+        self.transition.moving(self.now)
+            || self.coast.is_some()
             || self.segments.iter().any(|k| k.moving(self.now))
             || self.slide.as_ref().is_some_and(|s| s.moving(self.now))
             || [self.knob, self.light, self.bar, self.card, self.dot]

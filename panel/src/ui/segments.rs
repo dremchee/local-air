@@ -136,6 +136,9 @@ mod tests {
                 > ui.nav.motion.segment_position(Segments::Amount, true)
         );
         tap(&mut ui, 60., 60., 125);
+        // Leaving stops the choice motion; only the back slide runs.
+        assert!(ui.nav.motion.transition().is_some_and(|(_, _, back)| back));
+        ui.nav.motion.now = Duration::from_millis(125 + 220);
         assert!(!ui.nav.motion.animating());
         assert_eq!(ui.nav.screen.prefs.offsets, offset::Offsets::default());
         ui.nav.open_history(Window::Day);
