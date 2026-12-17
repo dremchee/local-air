@@ -162,7 +162,7 @@ mod tests {
         let p = |nav: &Navigation| nav.screen.prefs;
         assert_eq!(window(&p(&nav)), (1380, 420));
         // The time rows are hidden while the screen's window is used.
-        tap(&mut nav, 360., crate::settings::row(1).center().y);
+        tap(&mut nav, 360., crate::settings::row(2).center().y);
         assert_eq!(nav.page, Page::Pm25Window);
         tap(&mut nav, 600., crate::settings::row(0).center().y);
         assert!(p(&nav).pm25_own_night);
@@ -182,7 +182,7 @@ mod tests {
         tap(&mut nav, 600., crate::settings::row(0).center().y);
         assert_eq!(window(&p(&nav)), (1380, 420));
         // The screen's window opens from here and Back returns here.
-        tap(&mut nav, 360., crate::settings::row(2).center().y);
+        tap(&mut nav, 360., crate::settings::row(1).center().y);
         assert_eq!(nav.page, Page::Night);
         tap(&mut nav, 60., 60.);
         assert_eq!(nav.page, Page::Pm25Window);

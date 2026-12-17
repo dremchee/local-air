@@ -240,20 +240,12 @@ impl Egui {
                     row(2, Key::NightUntil, &clock(prefs.pm25_to));
                 } else {
                     let window = format!("{} - {}", clock(prefs.from), clock(prefs.to));
-                    label(
-                        p,
-                        60.,
-                        settings::row(1).center().y,
-                        Align2::LEFT_CENTER,
-                        &window,
-                        MUTED,
-                    );
-                    row(2, Key::AutoScreenOff, "");
+                    row(1, Key::AutoScreenOff, &window);
                     if !prefs.night {
                         fit_label(
                             p,
                             60.,
-                            settings::row(3).center().y,
+                            settings::row(2).center().y,
                             Align2::LEFT_CENTER,
                             locale.text(Key::Pm25ScreenNightOff),
                             MUTED,

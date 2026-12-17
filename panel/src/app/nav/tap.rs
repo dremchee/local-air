@@ -189,7 +189,7 @@ impl Navigation {
             Page::Pm25Window if settings::switch_hit(0, start, pos) => {
                 p.pm25_own_night = !p.pm25_own_night
             }
-            Page::Pm25Window if !p.pm25_own_night && row(2) => self.go_to(Page::Night),
+            Page::Pm25Window if !p.pm25_own_night && row(1) => self.go_to(Page::Night),
             Page::Pm25Window if p.pm25_own_night && (row(1) || row(2)) => {
                 let from = row(1);
                 self.datetime
