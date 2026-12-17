@@ -1,5 +1,6 @@
 //! Rendering and touch screens. Shared controls are in widgets.
 mod cards;
+mod effect;
 pub(crate) mod forecast;
 pub mod history;
 mod layers;

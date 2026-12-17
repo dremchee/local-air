@@ -2,7 +2,7 @@
 //! the new page moves in from the side. The new page is drawn once and
 //! reused for the rest of the slide while it stays the same.
 use super::{Egui, SIDE};
-use crate::{nav::Page, Pixel};
+use crate::{nav::Page, screen::Effect, Pixel};
 use std::time::{Duration, Instant};
 
 /// Longest first frame the slide waits for before it starts moving.
@@ -64,6 +64,7 @@ impl Egui {
             return false;
         }
         slide(
+            self.nav.screen.prefs.effect,
             pixels,
             &self.transition.next,
             &self.transition.pixels,
@@ -100,6 +101,7 @@ impl Egui {
             return;
         };
         slide(
+            self.nav.screen.prefs.effect,
             pixels,
             &self.transition.next,
             &self.transition.pixels,
@@ -109,21 +111,18 @@ impl Egui {
     }
 }
 
-/// Writes `new` moved in by `t` of the width over `old`: from the right, or
+/// Writes `new` brought in by `t` of the turn over `old`: from the right, or
 /// from the left when going back.
-fn slide(out: &mut [Pixel], new: &[Pixel], old: &[Pixel], t: f32, back: bool) {
+fn slide(effect: Effect, out: &mut [Pixel], new: &[Pixel], old: &[Pixel], t: f32, back: bool) {
     let offset = ((1. - t.clamp(0., 1.)) * SIDE as f32).round() as usize;
-    let keep = SIDE - offset;
     let rows = out
         .chunks_exact_mut(SIDE)
         .zip(new.chunks_exact(SIDE).zip(old.chunks_exact(SIDE)));
     for (row, (new, old)) in rows {
         if back {
-            row[..keep].copy_from_slice(&new[offset..]);
-            row[keep..].copy_from_slice(&old[..offset]);
+            super::effect::row(effect, row, new, old, offset);
         } else {
-            row[..offset].copy_from_slice(&old[keep..]);
-            row[offset..].copy_from_slice(&new[..keep]);
+            super::effect::row(effect, row, old, new, SIDE - offset);
         }
     }
 }
@@ -140,18 +139,18 @@ mod tests {
         let mut next = frame(2);
         next[SIDE * 7] = [3; 4];
         let mut forward = frame(0);
-        slide(&mut forward, &next, &old, 0.25, false);
+        slide(Effect::Slide, &mut forward, &next, &old, 0.25, false);
         assert_eq!(column(&forward, 0), 1);
         assert_eq!(column(&forward, 539), 1);
         assert_eq!(column(&forward, 540), 3);
         assert_eq!(column(&forward, 719), 2);
         let mut back = frame(0);
-        slide(&mut back, &next, &old, 0.25, true);
+        slide(Effect::Slide, &mut back, &next, &old, 0.25, true);
         assert_eq!(column(&back, 0), 2);
         assert_eq!(column(&back, 179), 2);
         assert_eq!(column(&back, 180), 1);
         let mut done = frame(0);
-        slide(&mut done, &next, &old, 1., false);
+        slide(Effect::Slide, &mut done, &next, &old, 1., false);
         assert_eq!(done, next);
     }
 
@@ -195,7 +194,7 @@ mod tests {
             ui.render(&mut fresh).unwrap();
             assert!(shown == fresh, "{:?}", pair[1]);
             let mut expected = vec![[0; 4]; SIDE * SIDE];
-            slide(&mut expected, &fresh, &old, t, back);
+            slide(Effect::Slide, &mut expected, &fresh, &old, t, back);
             assert!(middle == expected, "{:?}", pair[1]);
         }
     }

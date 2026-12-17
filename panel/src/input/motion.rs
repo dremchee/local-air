@@ -206,7 +206,14 @@ impl Motion {
         self.down(self.now, x * 720.);
         moving
     }
-    pub fn swipe(&mut self, dx: f32, page: Page, summary: bool, released: bool) -> Page {
+    pub fn swipe(
+        &mut self,
+        dx: f32,
+        page: Page,
+        summary: bool,
+        wrap: bool,
+        released: bool,
+    ) -> Page {
         let current = f32::from(page.home_index());
         let first = if summary { -1. } else { 0. };
         let (origin, pressed) = self.origin.unwrap_or((current, self.now));
@@ -231,12 +238,32 @@ impl Motion {
             self.drag = Some(x);
             return page;
         }
+        let quick = self.now.saturating_sub(pressed) <= Duration::from_millis(300);
+        // Past the last page a wrap-around swipe turns to the page at the
+        // other end, the same way one page replaces another.
+        let over = (raw - raw.clamp(first, 1.)) * 720.;
+        if wrap && (over.abs() > 120. || (quick && over.abs() >= 30.)) {
+            let to = if over > 0. { first } else { 1. };
+            self.slide = None;
+            self.origin = None;
+            self.drag = None;
+            self.dot = Tween::new(self.dot(current), to, self.now, 150);
+            self.transition = Tween::new(0., 1., self.now, TRANSITION_MS);
+            self.transition_back = over < 0.;
+            return if to < 0. {
+                Page::Summary
+            } else if to == 0. {
+                Page::Sensors
+            } else {
+                Page::Quick
+            };
+        }
         // Duration selects the page. Release speed only shapes the animation.
         let to = if x <= first || x >= 1. {
             x.clamp(first, 1.)
         } else if dx.abs() < 12. {
             current
-        } else if self.now.saturating_sub(pressed) <= Duration::from_millis(300) {
+        } else if quick {
             // Direction chooses the adjacent page in the interval currently
             // under the finger, including a re-grab during the previous slide.
             if dx < 0. {

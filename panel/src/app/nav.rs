@@ -1,5 +1,5 @@
 use crate::about::Diagnostic;
-use crate::screen::{Mode, Screen, OFF_DELAYS, SAVERS, SAVER_DELAYS};
+use crate::screen::{Mode, Screen, EFFECTS, OFF_DELAYS, SAVERS, SAVER_DELAYS};
 use crate::settings;
 use crate::touch::Pointer;
 use crate::ui::segments::Segments;
@@ -43,6 +43,7 @@ pub enum Page {
     NightTime(bool),
     Saver,
     SaverTimer,
+    PageTurn,
     Battery,
     Pm25,
     Language,
@@ -406,6 +407,7 @@ impl Navigation {
                 (160., before.percent, p.percent),
                 (160., before.pm25_enabled, p.pm25_enabled),
                 (160., before.night, p.night),
+                (160., before.wrap, p.wrap),
                 (160., before.clock.h24, p.clock.h24),
                 (260., before.clock.automatic, p.clock.automatic),
             ] {
@@ -581,7 +583,10 @@ impl Navigation {
         });
         if self.page.is_home() && (self.motion.drag.is_some() || (horizontal && slider.is_none())) {
             let summary = self.has_summary();
-            let target = self.motion.swipe(delta.x, self.page, summary, released);
+            let wrap = self.screen.prefs.wrap;
+            let target = self
+                .motion
+                .swipe(delta.x, self.page, summary, wrap, released);
             if released {
                 self.page = target;
             }

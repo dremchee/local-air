@@ -513,3 +513,66 @@ fn back_returns_to_the_screen_that_opened_a_section() {
     at(&mut n, 0, Pointer::Cancel);
     assert!(n.returns.is_empty());
 }
+
+#[test]
+fn wrap_around_turns_past_either_end_only_when_enabled() {
+    let mut n = Navigation::co2();
+    let mut ms = 1_000;
+    let mut swipe = |n: &mut Navigation, from: f32, to: f32| {
+        ms += 1_000;
+        let at = |x: f32| Pointer::Down(egui::pos2(x, 400.));
+        n.input_at(at(from), Duration::from_millis(ms));
+        n.input_at(
+            Pointer::Move(egui::pos2(to, 400.)),
+            Duration::from_millis(ms + 100),
+        );
+        n.input_at(
+            Pointer::Up(egui::pos2(to, 400.)),
+            Duration::from_millis(ms + 150),
+        );
+    };
+    swipe(&mut n, 80., 620.);
+    assert_eq!(n.page, Page::Sensors);
+    assert!(n.motion.transition().is_none());
+    n.screen.prefs.wrap = true;
+    swipe(&mut n, 80., 620.);
+    assert_eq!(n.page, Page::Quick);
+    assert!(n.motion.transition().unwrap().2, "comes in from the left");
+    swipe(&mut n, 620., 80.);
+    assert_eq!(n.page, Page::Sensors);
+    assert!(!n.motion.transition().unwrap().2, "comes in from the right");
+    // An ordinary swipe between neighbours still follows the finger.
+    swipe(&mut n, 620., 80.);
+    assert_eq!(n.page, Page::Quick);
+    assert!(n.motion.transition().is_none());
+}
+
+#[test]
+fn page_turn_settings_live_under_screen_and_old_profiles_keep_the_slide() {
+    use crate::screen::{Effect, Preferences, EFFECTS};
+    let mut n = Navigation::co2();
+    let tap = |n: &mut Navigation, x, y| drag(n, (x, y), (x, y));
+    n.page = Page::Screen;
+    tap(&mut n, 300., 560.);
+    assert_eq!(n.page, Page::PageTurn);
+    tap(&mut n, 600., 160.);
+    assert!(n.screen.prefs.wrap);
+    for (i, effect) in EFFECTS.into_iter().enumerate() {
+        tap(&mut n, 300., 360. + 100. * i as f32);
+        assert_eq!(n.screen.prefs.effect, effect);
+    }
+    tap(&mut n, 60., 60.);
+    assert_eq!(n.page, Page::Screen);
+    let stored = serde_json::to_value(n.screen.prefs).unwrap();
+    assert_eq!(stored["effect"], "fade");
+    assert_eq!(
+        serde_json::from_value::<Preferences>(stored).unwrap(),
+        n.screen.prefs
+    );
+    let mut old = serde_json::to_value(Preferences::default()).unwrap();
+    let object = old.as_object_mut().unwrap();
+    object.remove("wrap");
+    object.remove("effect");
+    let old: Preferences = serde_json::from_value(old).unwrap();
+    assert_eq!((old.wrap, old.effect), (false, Effect::Slide));
+}

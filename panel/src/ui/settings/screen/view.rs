@@ -1,5 +1,5 @@
 use crate::locale::Key;
-use crate::screen::{OFF_DELAYS, SAVERS, SAVER_DELAYS};
+use crate::screen::{Effect, EFFECTS, OFF_DELAYS, SAVERS, SAVER_DELAYS};
 use crate::settings::{self, MUTED};
 use crate::ui::segments::Segments;
 use crate::ui::widgets::{fit_label, interval, label, rect, Button};
@@ -8,6 +8,15 @@ use crate::ui::*;
 use crate::{locale::Locale, screen::NEVER};
 
 const WHITE: Color32 = Color32::WHITE;
+
+fn effect_name(effect: Effect) -> Key {
+    match effect {
+        Effect::Slide => Key::EffectSlide,
+        Effect::Cover => Key::EffectCover,
+        Effect::Parallax => Key::EffectParallax,
+        Effect::Fade => Key::EffectFade,
+    }
+}
 
 impl Egui {
     fn pm25_status(&self) -> Key {
@@ -140,6 +149,7 @@ impl Egui {
             Page::Night => Key::AutoScreenOff,
             Page::Saver => Key::ScreenSaver,
             Page::SaverTimer => Key::SaverDelay,
+            Page::PageTurn => Key::PageTurn,
             _ => return false,
         };
         self.image(p, "back", 30., 30.);
@@ -193,6 +203,25 @@ impl Egui {
                 self.light_controls(p, false, 0.);
                 row(2, Key::ScreenSaver, "");
                 row(3, Key::AutoScreenOff, "");
+                row(4, Key::PageTurn, locale.text(effect_name(prefs.effect)));
+            }
+            Page::PageTurn => {
+                self.switch_row(p, 0, locale.text(Key::WrapAround), prefs.wrap, true);
+                label(
+                    p,
+                    60.,
+                    260.,
+                    Align2::LEFT_CENTER,
+                    locale.text(Key::TurnEffect),
+                    MUTED,
+                );
+                for (j, effect) in EFFECTS.into_iter().enumerate() {
+                    select(
+                        settings::top(j + 2),
+                        locale.text(effect_name(effect)),
+                        prefs.effect == effect,
+                    );
+                }
             }
             Page::AutoOff => {
                 let period = if prefs.night {

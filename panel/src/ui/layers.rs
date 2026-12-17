@@ -361,13 +361,23 @@ impl Egui {
             let offset = shift.unsigned_abs() as usize;
             let shown = offset.min(SIDE);
             let extra = offset.saturating_sub(SIDE).min(SIDE);
+            let effect = self.nav.screen.prefs.effect;
             for (dst, src) in frame
                 .as_chunks_mut::<SIDE>()
                 .0
                 .iter_mut()
                 .zip(cached.as_chunks::<{ SIDE * 2 }>().0)
             {
-                if shift < 0 {
+                // The page on the left of the cache row is the sensors page,
+                // the one on the right is its current neighbour.
+                let (sensors, neighbor) = src.split_at(SIDE);
+                if extra == 0 && (shift >= 0 || summary) {
+                    if shift < 0 {
+                        super::effect::row(effect, dst, neighbor, sensors, SIDE - shown);
+                    } else {
+                        super::effect::row(effect, dst, sensors, neighbor, offset);
+                    }
+                } else if shift < 0 {
                     if summary {
                         dst[..extra].fill(PANEL_BACKGROUND);
                         dst[extra..shown].copy_from_slice(&src[2 * SIDE - shown..2 * SIDE - extra]);

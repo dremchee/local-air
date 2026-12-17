@@ -9,6 +9,23 @@ use air_offsets::profile;
 pub use air_offsets::profile::{NEVER, OFF_DELAYS, SAVERS, SAVER_DELAYS};
 use std::os::unix::fs::MetadataExt;
 
+/// How one page replaces another during a swipe or a page change.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Effect {
+    /// Both pages move together.
+    #[default]
+    Slide,
+    /// The next page moves over the still one.
+    Cover,
+    /// The next page moves over one that drifts at a third of the speed.
+    Parallax,
+    /// The pages cross-fade in place.
+    Fade,
+}
+
+pub const EFFECTS: [Effect; 4] = [Effect::Slide, Effect::Cover, Effect::Parallax, Effect::Fade];
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Preferences {
     version: u8,
@@ -39,6 +56,11 @@ pub struct Preferences {
     pub locale: crate::locale::Locale,
     #[serde(default)]
     pub correction: i64,
+    /// Swiping past the last home page continues from the first one.
+    #[serde(default)]
+    pub wrap: bool,
+    #[serde(default)]
+    pub effect: Effect,
     pub automatic: bool,
     pub manual: u16,
     pub saver: u8,
@@ -66,6 +88,8 @@ impl Default for Preferences {
             location: Default::default(),
             locale: Default::default(),
             correction: 0,
+            wrap: false,
+            effect: Effect::Slide,
             automatic: true,
             manual: 20,
             saver: 1,
