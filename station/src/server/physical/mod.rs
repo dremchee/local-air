@@ -122,7 +122,7 @@ struct Physical {
 fn settings(sensors: &Sensors) -> serde_json::Value {
     // Power can still be off while the enabled UART is starting or in error.
     json!({"version":1,"simulated":false,"settings":{
-        "pm25_enabled": sensors.pm25.status != Status::Disabled,
+        "pm25_enabled": sensors.pm25.status != Status::Disabled || sensors.pm25.pm25_paused,
         "period_ms": sensors.co2.period_ms
     }})
 }

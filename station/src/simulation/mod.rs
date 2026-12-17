@@ -55,6 +55,9 @@ pub struct Reading {
     /// Omitted for simulations and non-particle channels. Identifies one user start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pm25_run: Option<u64>,
+    /// The owner's night schedule has the particle sensor switched off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pm25_paused: bool,
     pub polls: u64,
     pub failures: u64,
     pub error: Option<&'static str>,
@@ -192,6 +195,7 @@ impl Channel {
             stale_after_ms,
             startup_ms: None,
             pm25_run: None,
+            pm25_paused: false,
             remaining_ms: if status == Status::Preparing {
                 next.saturating_sub(now_ms)
             } else {

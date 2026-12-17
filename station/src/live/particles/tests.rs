@@ -21,7 +21,7 @@ fn a_restart_between_worker_polls_retries_a_failed_setup_exactly_once() {
     let mut failed = None;
     let mut attempts = Vec::new();
     for run in [5, 5, 6, 6] {
-        poll_session(Some(run), &mut failed, &latest, &dirty, |id| {
+        poll_session(Some(run), true, &mut failed, &latest, &dirty, |id| {
             attempts.push(id);
             Err("occupied UART".into())
         })
@@ -109,7 +109,7 @@ fn invalid_calibration_blocks_pm_until_disabled_and_reenabled() {
     let mut powered = Vec::new();
     {
         let mut poll = |enabled: bool| {
-            poll_session(enabled.then_some(0), &mut failed, &latest, &dirty, |run| {
+            poll_session(enabled.then_some(0), true, &mut failed, &latest, &dirty, |run| {
                 let factor = calibration(&config)?;
                 with_power(
                     &dirty,
@@ -486,4 +486,88 @@ fn stop_interrupts_an_idle_reader() {
         rx.recv_timeout(Duration::from_secs(10)) == Err(mpsc::RecvTimeoutError::Disconnected)
     }));
     worker.stop().unwrap();
+}
+
+fn night(mode: &str) -> Request {
+    let json = format!(
+        r#"{{"version":1,"pm25_enabled":true,"pm25_run":2,"pm25_night":"{mode}",
+        "from":1380,"to":420,"clock":{{"automatic":true,"h24":true,"zone":42,"offset_min":180}}}}"#
+    );
+    request(Some(json.as_bytes())).unwrap()
+}
+
+/// UTC milliseconds of a local time in the +03:00 zone of `night`.
+fn local(hour: u64, minute: u64, second: u64) -> u64 {
+    let day = 20_000 * 86_400_000;
+    day + ((hour + 24 - 3) % 24 * 3600 + minute * 60 + second) * 1000
+}
+
+#[test]
+fn night_schedule_follows_the_screen_window_in_local_time() {
+    let paused = night("paused");
+    assert_eq!(paused.run, 2);
+    assert!(paused.active(Some(local(22, 59, 59))));
+    assert!(!paused.active(Some(local(23, 0, 0))));
+    assert!(!paused.active(Some(local(3, 14, 0))));
+    assert!(!paused.active(Some(local(6, 59, 59))));
+    assert!(paused.active(Some(local(7, 0, 0))));
+    // No trusted date: the window cannot be placed.
+    assert!(paused.active(None));
+    for t in [local(1, 0, 0), local(12, 0, 0)] {
+        assert!(night("continuous").active(Some(t)));
+        assert!(night("hourly").active(Some(t)), "unknown names run");
+    }
+    // An empty window, as the panel's at_night.
+    let json = br#"{"version":1,"pm25_enabled":true,"pm25_night":"paused","from":600,"to":600}"#;
+    assert!(request(Some(json)).unwrap().active(Some(local(13, 0, 0))));
+    let json = br#"{"version":1,"pm25_enabled":false,"pm25_night":"paused"}"#;
+    assert_eq!(request(Some(json)), None);
+}
+
+#[test]
+fn quarterly_runs_surround_each_history_boundary() {
+    let q = night("quarterly");
+    let s = |m, s| q.active(Some(local(2, m, s)));
+    assert!(!s(0, 15));
+    assert!(!s(13, 44));
+    assert!(s(13, 45), "{LEAD_MS} ms before the boundary");
+    assert!(s(15, 0));
+    assert!(s(15, 14));
+    assert!(!s(15, 15), "{TAIL_MS} ms after it");
+    assert!(s(59, 0));
+    // Outside the window the sensor runs all the time.
+    assert!(q.active(Some(local(12, 5, 0))));
+    let runs = (0..900).filter(|&s| q.active(Some(local(3, 0, 0) + s * 1000))).count();
+    assert_eq!(runs as u64 * 1000, LEAD_MS + TAIL_MS);
+}
+
+#[test]
+fn a_paused_schedule_never_powers_or_clears_a_failure() {
+    let dirty = scratch("paused");
+    let latest = Arc::new(Mutex::new(reading(Status::Disabled)));
+    let mut failed = None;
+    let mut attempts = Vec::new();
+    let mut poll = |active, failed: &mut Option<u64>| {
+        poll_session(Some(4), active, failed, &latest, &dirty, |run| {
+            attempts.push(run);
+            Err("occupied UART".into())
+        })
+        .unwrap();
+        *latest.lock().unwrap()
+    };
+    let r = poll(false, &mut failed);
+    assert_eq!(
+        (r.status, r.pm25_run, r.pm25_paused, r.powered),
+        (Status::Disabled, Some(4), true, false)
+    );
+    assert_eq!(for_request(r, Some(4)), r);
+    let r = poll(true, &mut failed);
+    assert_eq!((r.status, r.error), (Status::Abnormal, Some("pm25_unavailable")));
+    // A night pause and the next morning keep the latched fault.
+    let r = poll(false, &mut failed);
+    assert_eq!(r.status, Status::Abnormal);
+    let r = poll(true, &mut failed);
+    assert_eq!(r.status, Status::Abnormal);
+    drop(poll);
+    assert_eq!(attempts, [4]);
 }

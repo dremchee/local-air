@@ -1,5 +1,10 @@
 //! Optional CGS1 PM2.5. Both development and autonomous sessions require
 //! an independent recovery path before any power or pin change.
+//!
+//! The owner's night schedule only decides when a session runs. Every
+//! scheduled stop is the same complete power-off with the recovery marker
+//! as a user stop, so a crash or power loss in any phase leaves the rail in
+//! a known state.
 use super::{
     clock::Stamp,
     probe::{self, Handoff},
@@ -18,9 +23,12 @@ use std::{
     os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt},
     path::Path,
     process::{Command, Stdio},
-    sync::{mpsc, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex,
+    },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 const TTY: &str = "/dev/ttyS2";
@@ -30,20 +38,119 @@ const RESET: &str = "/sys/devices/pwm-sensor.27/pm25_rst";
 const DIRTY: &str = "pm25.dirty";
 const IO: &str = "/usr/bin/io";
 
-pub(super) fn requested(snapshot: Option<&[u8]>) -> Option<u64> {
+/// What the fan does inside the screen's night window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Night {
+    /// Off for the whole window.
+    Paused,
+    /// Short runs around each quarter boundary of the history.
+    Quarterly,
+    /// No schedule. Unknown names from a newer panel also read as this.
+    #[default]
+    #[serde(other)]
+    Continuous,
+}
+
+const QUARTER_MS: u64 = 900_000;
+/// A quarterly run starts this long before the boundary, so the history
+/// takes a value from a fan that has run for over a minute.
+pub(super) const LEAD_MS: u64 = 75_000;
+/// And ends this long after it.
+pub(super) const TAIL_MS: u64 = 15_000;
+
+/// One saved opt-in with its schedule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Request {
+    pub run: u64,
+    night: Night,
+    /// The screen's night window in local minutes, as the panel's at_night.
+    from: u16,
+    to: u16,
+    offset_min: i16,
+}
+
+impl Request {
+    /// Whether the sensor runs at this UTC time. Without a trusted clock
+    /// the window cannot be placed, and the sensor runs.
+    pub(super) fn active(self, utc_ms: Option<u64>) -> bool {
+        let Some(ms) = utc_ms else {
+            return true;
+        };
+        if self.night == Night::Continuous {
+            return true;
+        }
+        let local = (ms / 60_000) as i64 + i64::from(self.offset_min);
+        let minute = local.rem_euclid(1440) as u16;
+        let night = if self.from <= self.to {
+            (self.from..self.to).contains(&minute)
+        } else {
+            minute >= self.from || minute < self.to
+        };
+        if !night {
+            return true;
+        }
+        let into = ms % QUARTER_MS;
+        self.night == Night::Quarterly && (into >= QUARTER_MS - LEAD_MS || into < TAIL_MS)
+    }
+}
+
+pub(super) fn request(snapshot: Option<&[u8]>) -> Option<Request> {
+    #[derive(serde::Deserialize)]
+    struct Zone {
+        #[serde(default)]
+        offset_min: i16,
+    }
     #[derive(serde::Deserialize)]
     struct OptIn {
         version: u8,
         pm25_enabled: bool,
         #[serde(default)]
         pm25_run: u64,
+        #[serde(default)]
+        pm25_night: Night,
+        #[serde(default)]
+        from: u16,
+        #[serde(default)]
+        to: u16,
+        clock: Option<Zone>,
     }
     let p: OptIn = serde_json::from_slice(snapshot?).ok()?;
-    (p.version == 1 && p.pm25_enabled).then_some(p.pm25_run)
+    (p.version == 1 && p.pm25_enabled).then_some(Request {
+        run: p.pm25_run,
+        night: p.pm25_night,
+        from: p.from,
+        to: p.to,
+        offset_min: p.clock.map_or(0, |c| c.offset_min),
+    })
+}
+
+pub(super) fn requested(snapshot: Option<&[u8]>) -> Option<u64> {
+    request(snapshot).map(|r| r.run)
+}
+
+fn current() -> Option<Request> {
+    request(super::profile::read(Path::new(super::profile::DISPLAY), 0).as_deref())
 }
 
 pub(super) fn settings() -> Option<u64> {
-    requested(super::profile::read(Path::new(super::profile::DISPLAY), 0).as_deref())
+    current().map(|r| r.run)
+}
+
+/// UTC milliseconds once the station has dated a cycle with a trusted clock.
+fn utc(trusted: &AtomicBool) -> Option<u64> {
+    if !trusted.load(Ordering::Relaxed) {
+        return None;
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    u64::try_from(now.as_millis()).ok()
+}
+
+/// The run that should be powered now, after the schedule.
+fn wanted(trusted: &AtomicBool) -> Option<u64> {
+    current()
+        .filter(|r| r.active(utc(trusted)))
+        .map(|r| r.run)
 }
 
 // This exact device tree is shared with the backed-up factory 4.1.8_0287.
@@ -367,9 +474,18 @@ fn reading(status: Status) -> Reading {
         remaining_ms: 0,
         startup_ms: None,
         pm25_run: None,
+        pm25_paused: false,
         polls: 0,
         failures: 0,
         error: None,
+    }
+}
+
+fn paused(run: u64) -> Reading {
+    Reading {
+        pm25_run: Some(run),
+        pm25_paused: true,
+        ..reading(Status::Disabled)
     }
 }
 
@@ -459,14 +575,23 @@ impl Stream {
 
 type Latest = Arc<Mutex<Reading>>;
 
-fn run(h: Owner, latest: Latest, stop: mpsc::Receiver<()>, origin: Instant) -> Result<()> {
+fn run(
+    h: Owner,
+    latest: Latest,
+    stop: mpsc::Receiver<()>,
+    origin: Instant,
+    clock: Arc<AtomicBool>,
+) -> Result<()> {
     let mut failed = None;
     loop {
         if stop.try_recv() != Err(mpsc::TryRecvError::Empty) {
             return Ok(());
         }
-        poll_session(settings(), &mut failed, &latest, Path::new(DIRTY), |run| {
-            session(h, &latest, &stop, origin, run)
+        let request = current();
+        let active = request.is_some_and(|r| r.active(utc(&clock)));
+        let run = request.map(|r| r.run);
+        poll_session(run, active, &mut failed, &latest, Path::new(DIRTY), |run| {
+            session(h, &latest, &stop, origin, run, &clock)
         })?;
         if stop.recv_timeout(Duration::from_secs(1)) != Err(mpsc::RecvTimeoutError::Timeout) {
             return Ok(());
@@ -476,6 +601,7 @@ fn run(h: Owner, latest: Latest, stop: mpsc::Receiver<()>, origin: Instant) -> R
 
 fn poll_session(
     request: Option<u64>,
+    active: bool,
     failed: &mut Option<u64>,
     latest: &Latest,
     dirty: &Path,
@@ -488,6 +614,14 @@ fn poll_session(
         *latest.lock().unwrap() = reading(Status::Disabled);
         return Ok(());
     };
+    // The schedule never clears a latched failure: only the owner's next
+    // start does. A pause keeps the fault on screen.
+    if !active {
+        if *failed != Some(run) {
+            *latest.lock().unwrap() = paused(run);
+        }
+        return Ok(());
+    }
     if *failed != Some(run) {
         *failed = None;
         *latest.lock().unwrap() = Reading {
@@ -516,9 +650,11 @@ fn session(
     stop: &mpsc::Receiver<()>,
     origin: Instant,
     run: u64,
+    clock: &AtomicBool,
 ) -> Result<()> {
     let mut sensor = acquire(h)?;
-    let requested = || stop.try_recv() == Err(mpsc::TryRecvError::Empty) && settings() == Some(run);
+    let requested =
+        || stop.try_recv() == Err(mpsc::TryRecvError::Empty) && wanted(clock) == Some(run);
     let result = with_power(
         Path::new(DIRTY),
         h,
@@ -556,6 +692,8 @@ pub(super) struct Worker {
     last_frame: Option<(u64, Option<u64>)>,
     last_utc: Option<u64>,
     trusted_since: Option<u64>,
+    /// Set by each cycle: the night schedule needs a trusted date.
+    clock: Arc<AtomicBool>,
 }
 
 impl Worker {
@@ -572,6 +710,7 @@ impl Worker {
             last_frame: None,
             last_utc: None,
             trusted_since: Some(0),
+            clock: Arc::new(AtomicBool::new(false)),
         };
         let source = if appliance && owner.is_none() && !dev && Path::new(ARMED).is_file() {
             // Do not open the UART or touch the rails until the user opts in.
@@ -600,9 +739,10 @@ impl Worker {
             }
             let (tx, rx) = mpsc::channel();
             let latest = Arc::clone(&worker.latest);
+            let clock = Arc::clone(&worker.clock);
             worker.stop = Some(tx);
             worker.handle = Some(thread::Builder::new().name("pm25".into()).spawn(move || {
-                if let Err(e) = run(h, latest, rx, origin) {
+                if let Err(e) = run(h, latest, rx, origin, clock) {
                     eprintln!("PM2.5 requires supervisor cleanup: {e}");
                     return false;
                 }
@@ -642,6 +782,8 @@ impl Worker {
         stamp: Stamp,
         request: Option<u64>,
     ) -> Result<(Reading, Option<f32>)> {
+        self.clock
+            .store(stamp.persisted().is_some(), Ordering::Relaxed);
         let mut r = self.snapshot(tick)?;
         // Freeze the same display profile as the other channels. The UART
         // can still be blocked on a read from the previous run.

@@ -233,6 +233,7 @@ fn empty(unit: &'static str, status: Status) -> Reading {
         remaining_ms: 0,
         startup_ms: None,
         pm25_run: None,
+        pm25_paused: false,
         polls: 0,
         failures: 0,
         error: None,
