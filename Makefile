@@ -1,6 +1,7 @@
-.PHONY: help source tools-check paths preview preview-usb preview-check web-preview web-format web-lint web-check panel panel-base status verify logs metrics weather
+.PHONY: help check source tools-check paths preview preview-usb preview-check web-preview web-format web-lint web-check panel panel-base status verify logs metrics weather
 
 help:
+	@echo "make check       Run all offline tests, ARM builds and web checks (STAND=1 adds Docker)"
 	@echo "make source      Package USB installer source without backups or private assets"
 	@echo "make installer   Build tools/target/release/qingping for USB installation and rollback"
 	@echo "make package     Build source and macOS arm64 ZIP with checksums and notices"
@@ -25,6 +26,9 @@ help:
 	@echo "make verify      Check the live panel, sensors, RTC and SQLite history over USB"
 	@echo "make logs        Follow LCD and station events over USB (ONCE=1 for one snapshot)"
 	@echo "make metrics     Follow RAM and /data writes every minute (ONCE=1 for one snapshot)"
+
+check:
+	@STAND=$(STAND) sh tools/check.sh
 
 tools-check:
 	@sh tools/run.sh test

@@ -6,7 +6,7 @@
 
 ## Проекты и проверки
 
-`station`, `panel`, `tools` и `crates/*` — отдельные проекты Cargo. Тесты запускаются в каждом из них отдельно:
+`station`, `panel`, `tools` и `crates/*` — отдельные проекты Cargo. Перед коммитом запустите из корня `make check`: тесты всех проектов, сборка под ARM и проверка веб-кода. `make check STAND=1` добавляет проверку стенда в Docker. По отдельности тесты запускаются так:
 
 - `station`: `cargo test --offline --locked`
 - `panel`: `cargo test --offline --locked`. Нужен каталог `panel/private`, он не хранится в git.
@@ -19,5 +19,7 @@ sh scripts/arm-cargo.sh check --offline --locked --features device-assets --all-
 ```
 
 Для сборки под ARM нужен Zig, подробнее в [README.md](README.md).
+
+Открытые задачи держите в [PLAN.md](PLAN.md) коротким списком. Подробности проверок записывайте в документы разделов, а не в план. Выполненные пункты до 17 декабря лежат в [docs/HISTORY.md](docs/HISTORY.md).
 
 Документация пишется на русском, комментарии в коде и сообщения коммитов — на английском.

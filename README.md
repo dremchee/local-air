@@ -17,7 +17,7 @@
 
 ## Работа на Mac
 
-Из корня `Qingping CGS1` выполните `make help`. Локальные команды `make preview` и `make web-preview` открывают предпросмотр панели и запускают тестовый веб-сервер соответственно. Для работы с веб-кодом установите зависимости через `npm ci` в папке `panel`. Форматирование и линтинг проверяются из корня командой `make web-check`.
+Из корня `Qingping CGS1` выполните `make help`. Перед коммитом запускайте `make check`: команда прогоняет тесты всех проектов Cargo, сборку обеих программ под ARM и проверку веб-кода и в конце перечисляет упавшие шаги. Прибор и сеть не нужны. `make check STAND=1` дополнительно запускает стенд в Docker. Локальные команды `make preview` и `make web-preview` открывают предпросмотр панели и запускают тестовый веб-сервер соответственно. Для работы с веб-кодом установите зависимости через `npm ci` в папке `panel`. Форматирование и линтинг проверяются из корня командой `make web-check`.
 
 ### Виртуальный CGS1 в Docker
 
@@ -90,4 +90,4 @@ unset CGS1_DEVICE_CONFIG
 
 При сборке для ARM на Mac [panel](panel/scripts/arm-cargo.sh) и [station](station/scripts/arm-cargo.sh) используют `zig cc` и `zig ar` для нативных зависимостей HTTPS и SQLite. Путь к Zig можно задать переменной `ZIG`. Если переменная не задана, обе сборки ищут Zig в PATH и в `station/target/cross-tools/ziglang/zig`. При очистке кэша сохраняйте `station/target/cross-tools`.
 
-[План работ](PLAN.md) · [Ссылки](LINKS.md) · [Автономный режим](station/docs/APPLIANCE.md)
+[План работ](PLAN.md) · [Журнал](docs/HISTORY.md) · [Ссылки](LINKS.md) · [Автономный режим](station/docs/APPLIANCE.md)
