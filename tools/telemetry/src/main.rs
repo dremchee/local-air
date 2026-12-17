@@ -1,9 +1,9 @@
-//! Host-only diagnostics, history verification and one-shot boot trials.
+//! Host-only diagnostics, measurements and history verification.
 #![forbid(unsafe_code)]
 use anyhow::{bail, ensure, Context, Result};
 use cgs1_appliance::{
     adb, adb_timeout, checked, checked_timeout, live_sample, panel_version, session, settle, sha,
-    BASE, ORIGINAL, ROOT, START,
+    BASE, ROOT, START,
 };
 use serde_json::{json, Value};
 use std::{
@@ -15,7 +15,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-mod boot;
 mod commands;
 mod history;
 mod logs;
@@ -27,10 +26,7 @@ const USAGE: &str = "\
 telemetry appliance-logs|appliance-metrics [--once]
 telemetry measure-appliance [--seconds N]
 telemetry measure-scanout (--trace FILE | --probe FILE) [--seconds N] [--save FILE]
-telemetry appliance-history [--current | --before FILE --bundle DIR | --before-restart FILE [--display ARM_FILE | --refresh-promotion PREVIOUS_FILE] | --after FILE | --startup FILE] [--export-iso FILE]
-telemetry boot-check DIR [--saved]
-telemetry boot-trial [--panel] [--reboot] | --cleanup DIR
-boot-trial rehearses via USB. Only --reboot arms a guarded boot and restarts the device.";
+telemetry appliance-history [--current | --before FILE --bundle DIR | --before-restart FILE [--display ARM_FILE | --refresh-promotion PREVIOUS_FILE] | --after FILE | --startup FILE] [--export-iso FILE]";
 
 macro_rules! pattern {
     ($pat:literal) => {{
@@ -152,8 +148,6 @@ fn main() -> Result<()> {
         }
         "measure-appliance" => measure::process(a),
         "measure-scanout" => measure::scanout(a),
-        "boot-check" => boot::check(a),
-        "boot-trial" => boot::trial::run(a),
         "appliance-history" => history::run(a),
         _ => bail!("{USAGE}"),
     }

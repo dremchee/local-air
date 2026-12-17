@@ -1,7 +1,6 @@
 //! Local preview and capture utilities. Never write to the CGS1.
 mod assets;
 mod gallery;
-mod verify;
 use anyhow::{bail, ensure, Result};
 use std::{
     env, fs,
@@ -22,10 +21,9 @@ fn main() -> Result<()> {
     match args.as_slice() {
         [cmd] if cmd=="assets"=>assets::extract(&root().join("panel/private")),
         [cmd] if cmd=="preview-resets"=>gallery::resets(),
-        [cmd,path] if cmd=="check-panel"=>verify::check(Path::new(path)),
         [cmd,a,b,out] if cmd=="compare-screen"=>gallery::compare(Path::new(a),Path::new(b),Path::new(out)),
         [cmd,path,mode] if cmd=="compare-arm"=>compare_arm(Path::new(path),mode),
-        _=>bail!("usage: assets | preview-resets | check-panel DIR | compare-screen QT_DIR ARM_DIR OUTPUT.html | compare-arm DIR MODE")
+        _=>bail!("usage: assets | preview-resets | compare-screen QT_DIR ARM_DIR OUTPUT.html | compare-arm DIR MODE")
     }
 }
 fn rgb(path: &Path) -> Result<Vec<u8>> {

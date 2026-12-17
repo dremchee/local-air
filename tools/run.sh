@@ -32,9 +32,9 @@ case "${1:-}" in
         shift
         exec cargo run --offline --quiet --locked --manifest-path "$tools/../crates/device-paths/Cargo.toml" --bin paths -- "$@";;
     appliance|appliance-panel|appliance-promote|appliance-upgrade) group=appliance;;
-    appliance-history|appliance-logs|appliance-metrics|measure-appliance|measure-scanout|boot-check|boot-trial) group=telemetry;;
+    appliance-history|appliance-logs|appliance-metrics|measure-appliance|measure-scanout) group=telemetry;;
     check-battery|check-compare-live|check-display-return|check-pm25-guard|check-shutdown|compare-live|check-mqtt|check-offline|check-stream|ha-probe) group=diagnostics;;
-    assets|compare-screen|check-panel|preview-resets|compare-arm) group=display;;
+    assets|compare-screen|preview-resets|compare-arm) group=display;;
     weather|serve-device|check-forecast) group=forecast;;
     *) echo 'Usage: sh tools/run.sh COMMAND [arguments] (see tools/README.md)' >&2; exit 2;;
 esac

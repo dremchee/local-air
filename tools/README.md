@@ -29,13 +29,13 @@ cargo clippy --manifest-path tools/Cargo.toml --workspace --all-targets --locked
 | --- | --- | --- |
 | Вывести пути, проверить метку бинарного файла, подставить пути в шаблон | paths show, paths ROOT, paths check, paths render | [device-paths](../crates/device-paths/src/bin/paths.rs) |
 | Состояние, проверка, установка, переключение панели и откат | appliance, appliance-panel, appliance-promote, appliance-upgrade | [appliance](appliance/src/main.rs) |
-| Журнал, память, история, измерения и контроль загрузки | appliance-logs, appliance-metrics, appliance-history, measure-appliance, measure-scanout, boot-check, boot-trial | [telemetry](telemetry/src/main.rs) |
+| Журнал, память, история и измерения | appliance-logs, appliance-metrics, appliance-history, measure-appliance, measure-scanout | [telemetry](telemetry/src/main.rs) |
 | Датчики, сравнение с оригинальной прошивкой, питание, возврат экрана | compare-live, check-compare-live, check-battery, check-pm25-guard, check-shutdown, check-display-return | [diagnostics](diagnostics/src/main.rs) |
 | Проверки MQTT, Home Assistant и потери сети | check-mqtt, check-stream, check-offline, ha-probe | [diagnostics/mqtt](diagnostics/src/mqtt/mod.rs) |
-| Подготовка ресурсов, проверка записи экрана и сравнение кадров | assets, preview-resets, compare-screen, check-panel, compare-arm | [display](display/src/main.rs) |
+| Подготовка ресурсов и сравнение кадров | assets, preview-resets, compare-screen, compare-arm | [display](display/src/main.rs) |
 | Прогноз, поиск города и проверка рендеринга | weather, serve-device, check-forecast | [forecast](forecast/src/main.rs) |
 
-**check-panel** проверяет запись с базой SQLite и журналом экрана. **check-forecast** принимает путь к исполняемому файлу панели и проверяет прогноз на тестовых данных через локальный HTTP-сервер.
+**check-forecast** принимает путь к исполняемому файлу панели и проверяет прогноз на тестовых данных через локальный HTTP-сервер.
 
 Для регулярной работы используйте [команды make](../Makefile). Перед записью на устройство см. [инструкцию по установке и откату](../station/docs/APPLIANCE.md) и [порядок пробной загрузки](../station/docs/BOOT.md). Настройка [путей устройства](../README.md#пути-на-cgs1) общая для инструментов и обеих программ на приборе.
 

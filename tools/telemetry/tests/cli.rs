@@ -46,11 +46,7 @@ fn invalid_arguments_stop_before_adb() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     fs::write(tmp.path().join("bad"), r#"{"version":3,"kind":"restart"}"#)?;
     for args in [
-        &["boot-trial", "--reboot", "--cleanup", "dir"][..],
-        &["boot-trial", "--panel", "--cleanup", "dir"],
-        &["boot-trial", "--reboot", "--reboot"],
-        &["boot-check", "--saved"],
-        &["measure-appliance", "--seconds", "7"],
+        &["measure-appliance", "--seconds", "7"][..],
         &["measure-scanout", "--probe", "probe", "--trace", "trace"],
         &[
             "appliance-history",

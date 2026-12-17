@@ -124,7 +124,6 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "device-assets",
- "rusqlite",
  "serde_json",
  "tempfile",
 ]
