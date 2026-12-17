@@ -1,6 +1,6 @@
 //! NTP servers chosen in the browser. The station reads them from time.json.
 use super::settings::Reply;
-use air_offsets::time::{Servers, FILE};
+use air_offsets::time::{Servers, FILE, PUBLIC};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{fs, io, path::Path};
@@ -17,7 +17,7 @@ fn load(dir: &Path) -> Servers {
 }
 
 pub(super) fn public(dir: &Path) -> Value {
-    json!({"servers": load(dir).servers})
+    json!({"servers": load(dir).servers, "defaults": PUBLIC})
 }
 
 pub(super) fn apply(dir: &Path, body: &[u8]) -> Reply {
@@ -58,7 +58,8 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let send = |v: Value| apply(&dir, v.to_string().as_bytes());
-        assert_eq!(public(&dir), json!({"servers": []}));
+        assert_eq!(public(&dir)["servers"], json!([]));
+        assert_eq!(public(&dir)["defaults"][2], "pool.ntp.org");
         let saved = send(json!({"before": [], "servers": [" NTP.lan. ", "", "10.0.0.5"]}));
         assert_eq!(
             saved.unwrap()["time"]["servers"],

@@ -875,6 +875,15 @@ fn public_hosts_fall_through_to_the_next_operator() {
 }
 
 #[test]
+fn the_panel_shows_the_public_servers_the_station_asks() {
+    let names = super::PUBLIC.map(|h| match h {
+        Host::Name(name) => name.into_owned(),
+        Host::Fixed(ip) => ip.to_string(),
+    });
+    assert_eq!(names, air_offsets::time::PUBLIC);
+}
+
+#[test]
 fn custom_servers_replace_dhcp_and_public_and_may_be_local() {
     let lan = Ipv4Addr::new(192, 168, 1, 9);
     let now = Instant::now();

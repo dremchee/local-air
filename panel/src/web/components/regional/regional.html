@@ -41,11 +41,11 @@
     <h3 x-text="words.WebTimeServers"></h3>
     <fieldset :disabled="busy">
       <label>
-        <span x-text="words.WebTimeServers"></span>
         <input
           type="text"
           x-model="timeServers"
-          placeholder="pool.ntp.org"
+          :aria-label="words.WebTimeServers"
+          :placeholder="timeDefaults"
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"

@@ -29,6 +29,10 @@ export const regional = {
   get timeDirty() {
     return !!this.saved.time && changed(timeList(this.timeServers), this.saved.time.servers);
   },
+  // Shown in the empty field: the public servers used after the DHCP ones.
+  get timeDefaults() {
+    return (this.saved.time?.defaults || []).join(', ');
+  },
   resetTime() {
     this.timeServers = (this.saved.time?.servers || []).join(', ');
   },
