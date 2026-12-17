@@ -186,7 +186,10 @@ impl Service {
             return;
         }
         self.read_abc(bus);
-        eprintln!("S8 ABC period set to {value} h, read back {:?}", self.report.abc_hours);
+        eprintln!(
+            "S8 ABC period set to {value} h, read back {:?}",
+            self.report.abc_hours
+        );
     }
 
     fn calibration(&mut self, bus: &mut impl Bus, wanted: Option<u64>, now: Instant) {
@@ -282,12 +285,7 @@ impl Service {
 }
 
 /// The runner's part: one step with the current request, then publish.
-pub(super) fn step(
-    service: &mut Service,
-    control: &Control,
-    bus: &mut impl Bus,
-    now: Instant,
-) {
+pub(super) fn step(service: &mut Service, control: &Control, bus: &mut impl Bus, now: Instant) {
     // No profile has been read yet: wait, so the first request is adopted.
     let Some(request) = *control.request.lock().unwrap() else {
         return;

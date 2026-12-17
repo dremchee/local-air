@@ -104,7 +104,10 @@ fn calibration_waits_then_clears_commands_and_confirms() {
     let t = Instant::now();
     s.step(&mut bus, Request::default(), t);
     let r = s.step(&mut bus, calibrate(1), t);
-    assert_eq!((r.phase, r.run, r.remaining_ms), (Phase::Waiting, Some(1), 246_000));
+    assert_eq!(
+        (r.phase, r.run, r.remaining_ms),
+        (Phase::Waiting, Some(1), 246_000)
+    );
     let before = t + SETTLE - SECOND;
     s.observe(before, &reading(430));
     let r = s.step(&mut bus, calibrate(1), before);
@@ -169,7 +172,10 @@ fn stale_or_high_readings_refuse_the_write() {
         s.step(&mut bus, Request::default(), t);
         s.step(&mut bus, calibrate(3), t);
         s.observe(t + SETTLE - seen, &reading(ppm));
-        s.observe(t + SETTLE - seen, &Err(uart::Error::Protocol(s8::Error::Frame)));
+        s.observe(
+            t + SETTLE - seen,
+            &Err(uart::Error::Protocol(s8::Error::Frame)),
+        );
         let r = s.step(&mut bus, calibrate(3), t + SETTLE);
         assert_eq!((r.phase, r.error), (Phase::Failed, Some(error)));
         assert!(bus.log.iter().all(|op| op.0 == 'r'), "{:?}", bus.log);
