@@ -377,6 +377,24 @@ impl Egui {
                     } else {
                         super::effect::row(effect, dst, sensors, neighbor, offset);
                     }
+                } else if matches!(
+                    effect,
+                    crate::screen::Effect::Cover | crate::screen::Effect::Parallax
+                ) {
+                    // Only the page on top overshoots. The one below stays put.
+                    // Slide and fade overshoot by moving both pages.
+                    if shift < 0 {
+                        dst.copy_from_slice(if summary { neighbor } else { sensors });
+                    } else {
+                        super::effect::past_end(
+                            effect,
+                            dst,
+                            sensors,
+                            neighbor,
+                            extra,
+                            PANEL_BACKGROUND,
+                        );
+                    }
                 } else if shift < 0 {
                     if summary {
                         dst[..extra].fill(PANEL_BACKGROUND);
