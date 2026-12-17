@@ -326,14 +326,16 @@ pub fn transition(
 }
 pub fn sensors(state: &Value, enabled: bool) -> Result<()> {
     let pm = &state["sensors"]["pm25"];
-    if enabled {
+    // The owner's night schedule powers an enabled sensor off between runs.
+    let paused = pm["pm25_paused"] == true;
+    if enabled && !paused {
         ensure!(
             pm["status"] == "collecting" && pm["powered"] == true && pm["value"].is_number(),
             "waiting for enabled PM2.5"
         )
     } else {
         ensure!(
-            pm["status"] == "disabled"
+            enabled == paused && pm["status"] == "disabled"
                 && pm["powered"] == false
                 && pm.get("value") == Some(&Value::Null)
                 && pm.get("raw") == Some(&Value::Null),

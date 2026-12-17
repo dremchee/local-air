@@ -412,6 +412,10 @@ fn live_sensors_pm_warmup_and_freshness() -> Result<()> {
         json!({"status":"preparing","value":null,"raw":null,"remaining_ms":1000});
     receipt::sensors(&state, false)?;
     assert!(receipt::sensors(&state, true).is_err());
+    // A night pause of an enabled sensor reads like a disabled one.
+    state["sensors"]["pm25"]["pm25_paused"] = json!(true);
+    receipt::sensors(&state, true)?;
+    assert!(receipt::sensors(&state, false).is_err());
     state["sensors"]["pm25"] = json!({"powered":true,"status":"collecting","value":0});
     receipt::sensors(&state, true)?;
     assert!(receipt::sensors(&state, false).is_err());
