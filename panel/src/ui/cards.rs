@@ -109,37 +109,58 @@ impl Egui {
     pub(super) fn sensors(&self, painter: &Painter, dx: f32) -> Vec<Pos2> {
         let mut spinners = Vec::new();
         let progress = self.nav.motion.card();
-        let step = self.nav.motion.card_step as f32;
-        // AirDatasView2 places the spare delegate outside the clipped grid.
-        let path = [
-            (202.5, 220.),
-            (30., 433.),
-            (30., 583.),
-            (375., 583.),
-            (375., 433.),
-        ];
+        // A tap swaps readings in place: the old one lifts and fades out,
+        // then the new one rises into its place. Bars blend their colors.
+        let ease = |t: f32| {
+            let t = t.clamp(0., 1.);
+            1. - (1. - t).powi(3)
+        };
+        let out = ease(progress / 0.45);
+        let into = ease((progress - 0.4) / 0.6);
+        let before = (self.nav.selected as i32 - self.nav.motion.card_step).rem_euclid(5) as usize;
+        let mut cards = Vec::new();
+        for (offset, x, y) in std::iter::once((0, 30., 100.)).chain(CARDS) {
+            let i = (self.nav.selected + offset) % 5;
+            let old = (before + offset) % 5;
+            let lift = if offset == 0 { 12. } else { 6. };
+            if progress < 1. && old != i {
+                cards.push((
+                    offset,
+                    old,
+                    x,
+                    y,
+                    -lift * out,
+                    1. - out,
+                    1. - progress,
+                    false,
+                ));
+                cards.push((offset, i, x, y, lift * (1. - into), into, progress, true));
+            } else {
+                cards.push((offset, i, x, y, 0., 1., 1., true));
+            }
+        }
         let white = Color32::WHITE;
         let grey = Color32::from_rgb(135, 136, 151);
         let normal = FontFamily::Proportional;
-        for (offset, x, y) in std::iter::once((0, 30., 100.)).chain(CARDS) {
-            let i = (self.nav.selected + offset) % 5;
+        // The history button stays still while the readings change.
+        let still = painter;
+        for (offset, i, x, y, shift, opacity, blend, current) in cards {
             let big = offset == 0;
             let mut painter = painter.clone();
-            let (x, y) = if big {
-                if progress < 1. {
-                    painter.multiply_opacity(progress);
-                }
-                (x + dx - 200. * step.signum() * (1. - progress), y)
-            } else {
+            if !big {
                 painter.set_clip_rect(
                     Rect::from_min_max(pos2(dx, 430.), pos2(dx + 720., 720.))
                         .intersect(painter.clip_rect()),
                 );
-                let at = (offset as f32 + step * (1. - progress)).rem_euclid(5.);
-                let (a, b) = path[at as usize % 5];
-                let (c, d) = path[(at as usize + 1) % 5];
-                (a + dx + (c - a) * at.fract(), b + (d - b) * at.fract())
-            };
+            }
+            let mut bar_painter = painter.clone();
+            if blend < 1. {
+                bar_painter.multiply_opacity(blend);
+            }
+            if opacity < 1. {
+                painter.multiply_opacity(opacity);
+            }
+            let (x, bar_y, y) = (x + dx, y, y + shift);
             let p = &painter;
             let text = |x, y, size, font, s: &str, color| {
                 p.text(
@@ -186,7 +207,7 @@ impl Egui {
                         widgets::fit_font(p, &timer, 24., x + 315. - left),
                         grey,
                     );
-                } else if value.state == "preparing" && !tvoc_init {
+                } else if value.state == "preparing" && !tvoc_init && current {
                     spinners.push(pos2(left + 10., y + 15.));
                 }
             }
@@ -217,14 +238,21 @@ impl Egui {
                 grey,
             );
             if big {
-                if progress >= 1. {
+                if progress >= 1. && current {
                     let bounds = Rect::from_min_max(
                         pos2(digits.left() - dx, 172.),
                         pos2((unit_rect.right() - dx).min(585.), 313.),
                     );
                     self.nav.reading_bounds.set(Some((i, bounds)));
                 }
-                self.image(p, "button_history", x + 580., self.nav.history_button_y());
+                if current {
+                    self.image(
+                        still,
+                        "button_history",
+                        x + 580.,
+                        self.nav.history_button_y(),
+                    );
+                }
                 if let (Some(indices), Some(index)) =
                     (self.nav.indices, history::Index::for_card(i))
                 {
@@ -248,16 +276,16 @@ impl Egui {
                 if tvoc_init {
                     let left = bounds.right().round() + 20.;
                     self.image(p, "tvoc_about", left, 341.);
-                    if progress >= 1. {
+                    if progress >= 1. && current {
                         self.nav.tvoc.help.set(Some(
                             Rect::from_min_size(pos2(left - dx, 341.), vec2(36., 36.)).expand(20.),
                         ));
                     }
                 }
             }
-            p.rect_filled(
+            bar_painter.rect_filled(
                 Rect::from_min_size(
-                    pos2(x, y + if big { 294. } else { 98. }),
+                    pos2(x, bar_y + if big { 294. } else { 98. }),
                     vec2(if big { 660. } else { 315. }, 6.),
                 ),
                 3.,

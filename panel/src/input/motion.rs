@@ -398,7 +398,7 @@ impl Motion {
         } else {
             offset as i32
         };
-        self.card = Tween::new(0., 1., self.now, 300);
+        self.card = Tween::new(0., 1., self.now, 240);
     }
     pub fn card(&self) -> f32 {
         self.card.t(self.now)
