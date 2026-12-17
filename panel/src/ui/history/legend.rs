@@ -6,7 +6,9 @@ use crate::ui::*;
 const LEFT: f32 = 36.;
 const RIGHT: f32 = 684.;
 const GAP: f32 = 6.;
-const BAR_Y: f32 = 364.;
+const BAR_Y: f32 = 388.;
+/// Top of the description, below the thresholds.
+const TEXT_Y: f32 = 480.;
 /// The standard line closes the page; for PM2.5 it opens the standard choice.
 pub(crate) const STANDARD_Y: f32 = 668.;
 const WHITE: Color32 = Color32::WHITE;
@@ -122,16 +124,12 @@ impl Egui {
         if value.is_some() {
             let width = (RIGHT - right - 24.).max(160.);
             let text = locale.text(level);
-            let size = fitting(p, text, 46., width, 120.);
+            let size = fitting(p, text, 36., width, 100.);
             let font = FontId::proportional(size);
-            let g = aligned(p, text, font, WHITE, width, egui::Align::RIGHT);
+            let g = aligned(p, text, font, color, width, egui::Align::RIGHT);
             #[cfg(test)]
-            assert!(g.size().y <= 120., "{locale:?}: {level:?}");
-            p.galley(
-                pos2(RIGHT - g.rect.max.x, 118. - g.rect.min.y),
-                g,
-                Color32::WHITE,
-            );
+            assert!(g.size().y <= 100., "{locale:?}: {level:?}");
+            p.galley(pos2(RIGHT - g.rect.max.x, 136. - g.rect.min.y), g, color);
         }
 
         // Scale: labels over thin rounded segments, thresholds at their joints.
@@ -156,13 +154,13 @@ impl Egui {
             assert!(g.size().y <= 66., "{locale:?}: {label}");
             let center = x + width * 0.5;
             p.galley(
-                pos2(center - g.rect.center().x, 306. - g.rect.center().y),
+                pos2(center - g.rect.center().x, BAR_Y - 58. - g.rect.center().y),
                 g,
                 Color32::WHITE,
             );
             if upper.is_finite() {
                 p.text(
-                    pos2(x + width + GAP * 0.5, 400.),
+                    pos2(x + width + GAP * 0.5, BAR_Y + 36.),
                     Align2::CENTER_CENTER,
                     match metric {
                         Metric::Sensor(i) => units.limit(i, upper),
@@ -180,7 +178,11 @@ impl Egui {
             // Whole pixels keep a sub-unit correction from moving the marker.
             let x = x.clamp(LEFT + 8., RIGHT - 8.).round();
             p.add(egui::Shape::convex_polygon(
-                vec![pos2(x - 8., 344.), pos2(x + 8., 344.), pos2(x, 357.)],
+                vec![
+                    pos2(x - 8., BAR_Y - 20.),
+                    pos2(x + 8., BAR_Y - 20.),
+                    pos2(x, BAR_Y - 7.),
+                ],
                 Color32::WHITE,
                 egui::Stroke::NONE,
             ));
@@ -219,12 +221,12 @@ impl Egui {
             );
         }
         let text = locale.text(info);
-        let height = STANDARD_Y - 40. - 456.;
-        let size = fitting(p, text, 32., RIGHT - LEFT, height);
+        let height = STANDARD_Y - 40. - TEXT_Y;
+        let size = fitting(p, text, 28., RIGHT - LEFT, height);
         let description = p.layout(text.into(), FontId::proportional(size), WHITE, RIGHT - LEFT);
         #[cfg(test)]
         assert!(description.size().y <= height, "{locale:?}: {info:?}");
-        p.galley(pos2(LEFT, 456.), description, Color32::WHITE);
+        p.galley(pos2(LEFT, TEXT_Y), description, Color32::WHITE);
     }
 }
 

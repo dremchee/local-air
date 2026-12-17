@@ -151,8 +151,8 @@ fn index_legends_render_in_all_locales_and_are_live_during_history() {
         ui.update(&next).unwrap();
         ui.render(&mut pixels).unwrap();
         // The reading, its level and the scale marker follow the live value.
-        assert!(pixels[100 * SIDE..360 * SIDE] != previous[100 * SIDE..360 * SIDE]);
-        assert!(pixels[360 * SIDE..] == previous[360 * SIDE..]);
+        assert!(pixels[100 * SIDE..384 * SIDE] != previous[100 * SIDE..384 * SIDE]);
+        assert!(pixels[384 * SIDE..] == previous[384 * SIDE..]);
         tap(&mut ui, 60., 60.);
         tap(&mut ui, 60., 60.);
     }
