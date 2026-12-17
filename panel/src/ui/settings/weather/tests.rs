@@ -46,14 +46,11 @@ fn source_list_coasts_and_preserves_both_scroll_positions() {
     assert!(nav.input_at(Pointer::Cancel, ms(270)));
     assert_eq!(nav.weather.scroll, before);
     assert!(choose(&mut nav, 6));
-    assert_eq!(nav.page, Page::Weather(View::Custom));
-    assert!(row(&mut nav, 2));
     assert_eq!(nav.page, Page::Weather(View::Main));
+    assert_eq!(nav.weather.draft.kind, Kind::Json);
     assert_eq!(nav.weather.current().kind, Kind::Off);
     nav.input(Pointer::Down(pos2(120., 250.)));
     assert!(nav.input(Pointer::Up(pos2(360., 255.))));
-    assert_eq!(nav.page, Page::Weather(View::Custom));
-    assert!(tap(&mut nav, BACK.center()));
     assert_eq!(nav.page, Page::Weather(View::Kind));
     assert_eq!(nav.weather.scroll, before);
     assert!(tap(&mut nav, BACK.center()));
@@ -86,9 +83,9 @@ fn active_custom_format_is_checked_in_both_lists_and_named_in_location() {
     };
     ui.nav.open_weather();
     let check = icon(&mut ui, 0);
-    for (kind, key, selected) in [
-        (Kind::Local, Key::WeatherLocal, 0),
-        (Kind::Json, Key::WeatherJson, 2),
+    for (kind, key) in [
+        (Kind::Local, Key::WeatherLocal),
+        (Kind::Json, Key::WeatherJson),
     ] {
         ui.nav.weather.load(Config {
             kind,
@@ -99,8 +96,10 @@ fn active_custom_format_is_checked_in_both_lists_and_named_in_location() {
         ui.nav.weather.scroll = MAX_SCROLL;
         assert!(icon(&mut ui, 5) == check);
         assert!(choose(&mut ui.nav, 6));
-        assert!(icon(&mut ui, selected) == check);
-        assert!(icon(&mut ui, 2 - selected) != check);
+        assert_eq!(ui.nav.page, Page::Weather(View::Main));
+        assert_eq!(ui.nav.weather.draft.kind, kind);
+        // One custom slot: the other format is replaced.
+        assert_eq!(ui.nav.weather.profiles().len(), 1);
         for locale in Locale::ALL {
             assert_eq!(ui.nav.weather.source_label(locale), locale.text(key));
         }
@@ -208,8 +207,7 @@ fn json_profile_check_and_retry() {
     let n = &mut nav;
     n.open_weather();
     assert!(choose(n, 6));
-    assert_eq!(n.page, Page::Weather(View::Custom));
-    assert!(row(n, 2));
+    assert_eq!(n.page, Page::Weather(View::Main));
     assert!(n.weather.can_apply_web());
     assert!(!row(n, 5));
     assert!(!row(n, 4));
@@ -326,13 +324,12 @@ fn old_relay_survives_cancel_failure_and_changes_during_a_check() {
 }
 
 #[test]
-fn local_url_is_set_on_the_web_and_checked_on_the_lcd() {
+fn custom_source_is_set_on_the_web_and_checked_on_the_lcd() {
     let mut nav = Navigation::default();
     nav.open_weather();
     assert!(choose(&mut nav, 6));
-    assert!(row(&mut nav, 0));
     assert_eq!(nav.page, Page::Weather(View::Main));
-    assert_eq!(nav.weather.draft.kind, Kind::Local);
+    assert_eq!(nav.weather.draft.kind, Kind::Json);
     assert!(nav.weather.can_apply_web());
     assert!(!row(&mut nav, 0) && !row(&mut nav, 4));
     let local = Config {
@@ -341,11 +338,14 @@ fn local_url_is_set_on_the_web_and_checked_on_the_lcd() {
         ..Default::default()
     };
     nav.weather.set_profiles(vec![local.clone()]);
+    assert_eq!(nav.weather.draft.kind, Kind::Local);
     assert!(row(&mut nav, 4));
     assert!(nav.weather.take_check().unwrap().1 == local);
     assert!(!nav.weather.can_apply_web());
     assert!(tap(&mut nav, BACK.center()));
-    assert_eq!(nav.page, Page::Weather(View::Custom));
+    assert_eq!(nav.page, Page::Weather(View::Kind));
+    assert!(choose(&mut nav, 6));
+    assert!(nav.weather.draft == local);
 }
 
 #[test]
@@ -409,8 +409,7 @@ fn checking_a_custom_url_then_saving_activates_the_same_feed() {
     }));
     nav.open_weather();
     assert!(choose(&mut nav, 6));
-    assert_eq!(nav.page, Page::Weather(View::Custom));
-    assert!(row(&mut nav, 2));
+    assert_eq!(nav.page, Page::Weather(View::Main));
     assert!(row(&mut nav, 4));
     let start = Instant::now();
     for i in 0..300 {

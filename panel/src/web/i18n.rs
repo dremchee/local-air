@@ -41,8 +41,8 @@ web_keys! {
     WebSignedOut, WebStart, WebStop, WebStopHint, WebStopped,
     WebWeatherActive, WebWeatherApply, WebWeatherFailed, WebWeatherHint,
     WebWeatherKeep, WebWeatherKeepKey, WebWeatherKeyFailed, WebWeatherKeyHint,
-    WebWeatherLocalHint, WebWeatherName, WebWeatherNoCity, WebWeatherSky, WebWeatherUrlFailed,
-    WeatherApiKey, WeatherCurrentOnly, WeatherJson, WeatherLocal, WeatherProvider,
+    WebWeatherName, WebWeatherNoCity, WebWeatherSky, WebWeatherUrlFailed,
+    WeatherApiKey, WeatherCurrentOnly, WeatherCustom, WeatherProvider,
     WebTooMany, WifiConnected, WifiScan, WifiSwitchHint,
 }
 

@@ -1,4 +1,4 @@
-use super::{list_kind, Kind, State, View, BUILTIN, CUSTOM, LIST, MAX_SCROLL};
+use super::{list_kind, Kind, State, View, BUILTIN, LIST, MAX_SCROLL};
 use crate::locale::{Key, Locale};
 use crate::settings;
 use crate::ui::{
@@ -22,8 +22,8 @@ fn source(kind: Kind, locale: Locale) -> &'static str {
 // Where to enter what the LCD cannot: a URL or an API key.
 fn web_hint(kind: Kind, configured: bool) -> Key {
     match kind {
-        Kind::Json => Key::WeatherJsonWeb,
-        Kind::Local => Key::WeatherLocalWeb,
+        Kind::Local | Kind::Json if configured => Key::WeatherCustomSet,
+        Kind::Local | Kind::Json => Key::WeatherCustomWeb,
         _ if configured => Key::WeatherApiKeySet,
         _ => Key::WeatherApiKeyWeb,
     }
@@ -47,7 +47,7 @@ impl Egui {
         let text = |key| locale.text(key);
         let title = match view {
             View::Kind => text(Key::WeatherProvider),
-            View::Custom => text(Key::WeatherCustom),
+            View::Main if kind.custom() => text(Key::WeatherCustom),
             View::Main => source(kind, locale),
         };
         let header = &self.fixed_header();
@@ -71,20 +71,6 @@ impl Egui {
             );
         };
         match view {
-            View::Custom => {
-                let hints = [Key::WeatherLocalHint, Key::WeatherJsonHint];
-                for (i, format) in CUSTOM.into_iter().enumerate() {
-                    let active = format == e.current().kind;
-                    self.option(
-                        p,
-                        settings::top(i * 2),
-                        source(format, locale),
-                        "",
-                        active.then_some(true),
-                    );
-                    hint(settings::row(i * 2 + 1).center().y, text(hints[i]));
-                }
-            }
             View::Main => {
                 let api = matches!(kind, Kind::WeatherApi | Kind::OpenWeather);
                 if kind.web() {
@@ -164,7 +150,7 @@ impl Egui {
                         }
                     }
                 }
-                let active = CUSTOM.contains(&e.current().kind);
+                let active = e.current().kind.custom();
                 self.option(
                     &list,
                     settings::top(BUILTIN.len()) - e.scroll,

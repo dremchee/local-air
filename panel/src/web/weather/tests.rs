@@ -125,6 +125,9 @@ fn stored_secrets_are_reused_only_for_their_own_source() {
     assert_eq!(edit(&nav, json!({"kind":"open_weather"})).err(), Some(422));
     let local = edit(&nav, json!({"kind":"local"})).unwrap();
     assert_eq!(local.url, "http://192.168.1.2/forecast");
+    // Both custom formats share the stored URL.
+    let json = edit(&nav, json!({"kind":"json","fields":Fields::default()})).unwrap();
+    assert_eq!(json.url, local.url);
     // An older page sends no kind and means the JSON feed.
     assert_eq!(
         edit(
@@ -148,7 +151,7 @@ fn keyed_check_needs_a_city_and_the_lcd_must_allow_it() {
     assert_eq!(start(&mut nav, b.as_bytes()), Err(424));
     assert!(nav.web.weather.is_none());
     for (view, allowed) in [
-        (crate::settings::weather::View::Custom, true),
+        (crate::settings::weather::View::Kind, true),
         (crate::settings::weather::View::Main, false),
     ] {
         nav.page = Page::Weather(view);

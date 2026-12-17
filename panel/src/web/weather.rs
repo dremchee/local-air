@@ -60,7 +60,11 @@ fn revision(nav: &Navigation) -> String {
 
 pub(super) fn public(nav: &Navigation) -> Value {
     let custom = nav.weather.custom();
-    let fields = custom.map(|p| &p.fields).cloned().unwrap_or_default();
+    // Blank paths mean the panel's own forecast format.
+    let fields = custom.map_or_else(
+        || json!({"temperature":"","aqi":"","uv":"","sky":"","name":""}),
+        |p| json!(p.fields),
+    );
     // Only whether a profile exists: never its URL or key.
     let saved: Vec<Kind> = Kind::WEB
         .into_iter()
@@ -76,8 +80,15 @@ pub(super) fn public(nav: &Navigation) -> Value {
 }
 
 // A missing URL or key reuses the stored one for the same source only.
+// Both custom formats share one stored URL.
 fn draft(nav: &Navigation, edit: Edit) -> Result<Config, u16> {
-    let stored = nav.weather.profile(edit.kind);
+    let stored = if edit.kind.custom() {
+        nav.weather
+            .profile(Kind::Json)
+            .or(nav.weather.profile(Kind::Local))
+    } else {
+        nav.weather.profile(edit.kind)
+    };
     let mut profile = Config {
         kind: edit.kind,
         ..Default::default()
@@ -116,9 +127,7 @@ fn available(nav: &Navigation) -> Result<(), u16> {
     super::panel::ready(nav)?;
     if let Page::Weather(view) = nav.page {
         use crate::settings::weather::View;
-        if !matches!(view, View::Kind | View::Custom)
-            && !(view == View::Main && nav.weather.can_apply_web())
-        {
+        if view != View::Kind && !(view == View::Main && nav.weather.can_apply_web()) {
             return Err(409);
         }
     }

@@ -18,7 +18,6 @@ use std::time::Duration;
 pub enum View {
     Main,
     Kind,
-    Custom,
 }
 
 const BUILTIN: [Kind; 6] = [
@@ -29,8 +28,6 @@ const BUILTIN: [Kind; 6] = [
     Kind::WeatherApi,
     Kind::OpenWeather,
 ];
-
-const CUSTOM: [Kind; 2] = [Kind::Local, Kind::Json];
 
 // Legacy relay profiles keep running until the user saves a tested replacement.
 // Open-Meteo always opens the direct editor, including for an old profile.
@@ -96,7 +93,7 @@ impl Editor {
 
     fn remember(&mut self, config: &Config) {
         if config.kind.web() && config.valid() {
-            self.profiles.retain(|p| p.kind != config.kind);
+            self.profiles.retain(|p| !p.same_slot(config));
             self.profiles.push(config.clone());
         }
     }
@@ -110,6 +107,15 @@ impl Editor {
         self.profile(Kind::Json)
     }
 
+    /// The configured custom source, or JSON when the web has set up none.
+    fn custom_kind(&self) -> Kind {
+        self.profiles
+            .iter()
+            .map(|p| p.kind)
+            .find(|k| k.custom())
+            .unwrap_or(Kind::Json)
+    }
+
     pub(crate) fn profiles(&self) -> &[Config] {
         &self.profiles
     }
@@ -119,7 +125,9 @@ impl Editor {
         for p in &profiles {
             self.remember(p);
         }
-        if self.draft.kind.web() {
+        if self.draft.kind.custom() {
+            self.select(self.custom_kind());
+        } else if self.draft.kind.web() {
             self.select(self.draft.kind);
         }
     }
@@ -259,8 +267,8 @@ impl Editor {
                     return None;
                 }
                 if index == BUILTIN.len() {
-                    self.reset();
-                    return Some(View::Custom);
+                    self.select(self.custom_kind());
+                    return Some(View::Main);
                 }
                 let choice = *BUILTIN.get(index)?;
                 if choice == kind && matches!(self.state, State::Checking(_)) {
@@ -280,11 +288,6 @@ impl Editor {
                 }
                 Some(View::Kind)
             }
-            View::Custom => {
-                let index = (0..CUSTOM.len()).find(|i| row(i * 2))?;
-                self.select(CUSTOM[index]);
-                Some(View::Main)
-            }
             _ => None,
         }
     }
@@ -302,11 +305,7 @@ impl Navigation {
         let kind = e.draft.kind;
         let next = if !selected {
             e.reset();
-            if CUSTOM.contains(&kind) {
-                View::Custom
-            } else {
-                View::Kind
-            }
+            View::Kind
         } else if one_tap(kind) {
             // The service refreshes the active source when the city changes.
             if e.draft != e.saved {
@@ -392,11 +391,7 @@ impl Navigation {
             || (delta.x > 100. && delta.x > delta.y.abs())
         {
             self.page = match view {
-                View::Main if CUSTOM.contains(&e.draft.kind) => {
-                    e.reset();
-                    Page::Weather(View::Custom)
-                }
-                View::Main | View::Custom => {
+                View::Main => {
                     e.reset();
                     Page::Weather(View::Kind)
                 }
@@ -409,8 +404,7 @@ impl Navigation {
         }
         if !contact.dragged && !contact.stopped {
             if let Some(next) = e.tap(view, self.screen.prefs.location, start, point) {
-                if matches!(view, View::Kind | View::Custom)
-                    && next != View::Custom
+                if view == View::Kind
                     && e.draft.follows_city()
                     && self.screen.prefs.location.coordinates().is_none()
                 {

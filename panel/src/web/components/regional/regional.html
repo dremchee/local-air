@@ -49,8 +49,7 @@
         <select name="weather_kind" x-model="weather.kind" @change="clearWeatherSecrets">
           <option value="weather_api">WeatherAPI.com</option>
           <option value="open_weather">OpenWeather</option>
-          <option value="local" x-text="words.WeatherLocal"></option>
-          <option value="json" x-text="words.WeatherJson"></option>
+          <option value="custom" x-text="words.WeatherCustom"></option>
         </select>
       </label>
       <p class="hint" x-show="weatherActive" x-text="words.WebWeatherActive"></p>
@@ -84,18 +83,12 @@
           />
         </cgs-password>
       </label>
-      <p x-show="weather.kind === 'local'" x-text="words.WebWeatherLocalHint"></p>
-      <div x-show="weather.kind === 'json'">
+      <div x-show="weather.kind === 'custom'">
         <p x-text="words.WebWeatherHint"></p>
         <div class="pair equal">
           <label>
             <span><span x-text="words.Temperature"></span> (°C)</span>
-            <input
-              x-model="weather.temperature"
-              :required="weather.kind === 'json'"
-              maxlength="96"
-              placeholder="current.temperature"
-            />
+            <input x-model="weather.temperature" maxlength="96" placeholder="current.temperature" />
           </label>
           <label>
             <span x-text="words.WebWeatherSky"></span>
@@ -118,7 +111,7 @@
         </label>
         <p class="hint" x-text="words.WebWeatherName"></p>
       </div>
-      <p class="hint" x-show="weather.kind !== 'local'" x-text="words.WeatherCurrentOnly"></p>
+      <p class="hint" x-show="weatherKeyed" x-text="words.WeatherCurrentOnly"></p>
     </fieldset>
     <div class="actions">
       <button type="button" @click="resetWeather" :disabled="busy" x-text="words.Cancel"></button>

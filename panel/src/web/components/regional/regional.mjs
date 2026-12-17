@@ -2,6 +2,9 @@ import { changed, request } from '../../api.mjs';
 
 export const regionalDraft = (r) => ({ ...r, location: r.place ? 'selected-place' : r.location || '' });
 
+// The local forecast server and the JSON feed are one choice in the form.
+const weatherChoice = (kind) => (kind === 'local' || kind === 'json' ? 'custom' : kind);
+
 export const regional = {
   get zoneLocked() {
     return this.regional.automatic && !this.info.recover;
@@ -19,14 +22,16 @@ export const regional = {
     return this.weather.kind === 'weather_api' || this.weather.kind === 'open_weather';
   },
   get weatherSaved() {
-    return !!this.saved.weather?.saved?.includes(this.weather.kind);
+    const saved = this.saved.weather?.saved || [];
+    return this.weather.kind === 'custom'
+      ? saved.includes('local') || saved.includes('json')
+      : saved.includes(this.weather.kind);
   },
   get weatherPlaceholder() {
-    if (this.weatherSaved) return this.words.WebWeatherKeep;
-    return this.weather.kind === 'local' ? 'http://192.168.1.25:8080/weather' : 'https://…';
+    return this.weatherSaved ? this.words.WebWeatherKeep : 'https://…';
   },
   get weatherActive() {
-    return this.saved.weather?.kind === this.weather.kind;
+    return weatherChoice(this.saved.weather?.kind) === this.weather.kind;
   },
   clearWeatherSecrets() {
     this.$refs.weatherUrl.clear();
@@ -35,29 +40,40 @@ export const regional = {
   resetWeather() {
     const w = this.saved.weather;
     // Open the active web source, else the last configured one.
-    const kind = w?.saved?.includes(w.kind) ? w.kind : w?.saved?.at(-1) || 'weather_api';
+    const saved = (w?.saved || []).map(weatherChoice);
+    const active = weatherChoice(w?.kind);
+    const kind = saved.includes(active) ? active : saved.at(-1) || 'weather_api';
     this.weather = { ...w?.fields, kind };
     this.clearWeatherSecrets();
   },
   weatherEdit() {
     const { kind, ...fields } = this.weather;
     const secret = (ref) => this.$refs[ref].input.value.trim() || null;
-    if (kind === 'json') return { kind, url: secret('weatherUrl'), fields };
-    if (kind === 'local') return { kind, url: secret('weatherUrl') };
-    return { kind, api_key: secret('weatherKey') };
+    if (kind !== 'custom') return { kind, api_key: secret('weatherKey') };
+    // Blank paths select the panel's own forecast format.
+    if (!fields.temperature?.trim()) {
+      if (Object.values(fields).some((v) => v?.trim())) return null;
+      return { kind: 'local', url: secret('weatherUrl') };
+    }
+    return { kind: 'json', url: secret('weatherUrl'), fields };
   },
   async submitWeather() {
     const current = this.saved.weather;
     if (this.busy || !current) return;
+    const edit = this.weatherEdit();
+    if (!edit) {
+      this.toast.error('WebCheckFields');
+      return;
+    }
     this.operation = 'weather';
     const failed = {
       json: 'WebWeatherFailed',
       local: 'WebWeatherUrlFailed',
       weather_api: 'WebWeatherKeyFailed',
       open_weather: 'WebWeatherKeyFailed',
-    }[this.weather.kind];
+    }[edit.kind];
     try {
-      const { ticket } = await request('weather', { revision: current.revision, ...this.weatherEdit() });
+      const { ticket } = await request('weather', { revision: current.revision, ...edit });
       const deadline = Date.now() + 22000;
       while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 600));

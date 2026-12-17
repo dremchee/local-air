@@ -62,6 +62,11 @@ impl Kind {
         Self::WEB.contains(&self)
     }
 
+    /// The local forecast server and the JSON feed share one "custom source" slot.
+    pub fn custom(self) -> bool {
+        matches!(self, Self::Local | Self::Json)
+    }
+
     pub fn current_only(self) -> bool {
         matches!(
             self,
@@ -114,6 +119,11 @@ impl Config {
         }
         let sample = self.url.replace("{lat}", "0").replace("{lon}", "0");
         !sample.contains(['{', '}']) && crate::outdoor::valid_url(&sample)
+    }
+
+    /// Profiles that replace each other: the same kind, or both custom sources.
+    pub(crate) fn same_slot(&self, other: &Self) -> bool {
+        self.kind == other.kind || (self.kind.custom() && other.kind.custom())
     }
 
     /// The URL a single web check requests for a web-configured source.
@@ -222,7 +232,7 @@ impl Config {
             return Err("invalid weather profile".into());
         }
         if config.kind.web() {
-            profiles.retain(|p| p.kind != config.kind);
+            profiles.retain(|p| !p.same_slot(&config));
             profiles.push(config.clone());
         }
         Ok((config, profiles))
@@ -241,7 +251,7 @@ impl Config {
         let others = || {
             profiles
                 .iter()
-                .filter(|p| p.kind != self.kind && p.kind.web() && p.valid())
+                .filter(|p| !p.same_slot(self) && p.kind.web() && p.valid())
         };
         let mut saved: Vec<Self> = Vec::new();
         for p in others().filter(|p| p.kind != Kind::Json) {
@@ -315,7 +325,11 @@ mod tests {
         key.save_all(&dir, &profiles).unwrap();
         let text = fs::read_to_string(dir.join("weather.json")).unwrap();
         assert_eq!(text.matches("key-1").count(), 1);
-        assert!(Config::load_all(&dir).unwrap().1 == [json.clone(), local, key]);
+        assert!(Config::load_all(&dir).unwrap().1 == [json.clone(), local.clone(), key.clone()]);
+
+        // Activating one custom format replaces the other.
+        json.save_all(&dir, &[local.clone(), key.clone()]).unwrap();
+        assert!(Config::load_all(&dir).unwrap().1 == [key, json.clone()]);
 
         // A profile written before stored web profiles existed.
         fs::write(
