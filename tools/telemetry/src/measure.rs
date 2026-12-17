@@ -203,6 +203,11 @@ fn capture(probe: &Path, seconds: u64) -> Result<String> {
         "expected scanout_intervals"
     );
     let probe = probe.canonicalize()?;
+    // adb push into the directory keeps this name on the CGS1.
+    ensure!(
+        probe.file_name().is_some_and(|n| n == "scanout_intervals"),
+        "expected scanout_intervals, not a link to another name"
+    );
     let hash = sha(&probe)?;
     let work = session()?;
     let version = panel_version(&work)?;
@@ -214,7 +219,9 @@ fn capture(probe: &Path, seconds: u64) -> Result<String> {
     );
     let remote = format!("{tmp}/scanout_intervals");
     let data = (|| {
-        adb(&["push", text(&probe)?, &remote])?;
+        // The CGS1's adbd cannot stat a path that does not exist yet, so
+        // push into the existing directory rather than to a new file name.
+        adb(&["push", text(&probe)?, &format!("{tmp}/")])?;
         checked(format!("{}chmod 700 {remote}", pin(&remote, &hash)))?;
         println!("Recording {seconds} seconds");
         checked_timeout(
