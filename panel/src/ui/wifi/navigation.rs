@@ -257,7 +257,12 @@ impl Navigation {
             self.close_wifi();
             return true;
         }
-        self.page = Page::Wifi(next);
+        let corner = |p: Pos2| p.x < 120. && p.y < 120.;
+        if corner(start) && corner(pos) && next != view {
+            self.step_back(Page::Wifi(next));
+        } else {
+            self.page = Page::Wifi(next);
+        }
         true
     }
 }

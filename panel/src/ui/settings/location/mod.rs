@@ -257,7 +257,7 @@ impl Navigation {
             || (!contact.dragged && hit(BACK))
         {
             e.cancel();
-            self.page = match view {
+            let page = match view {
                 View::Main => {
                     self.go_back(Page::Menu);
                     return true;
@@ -277,6 +277,7 @@ impl Navigation {
                     Page::Location(View::List)
                 }
             };
+            self.step_back(page);
             return true;
         }
         if contact.dragged || contact.stopped {

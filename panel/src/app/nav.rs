@@ -216,6 +216,11 @@ impl Navigation {
 
     /// Back from the top of a section: to the screen that opened it, or to
     /// its parent when it was entered the usual way.
+    /// Moves to a page inside the same section with a backwards slide.
+    pub(crate) fn step_back(&mut self, page: Page) {
+        self.went_back = true;
+        self.page = page;
+    }
     pub(crate) fn go_back(&mut self, parent: Page) {
         self.went_back = true;
         let section = std::mem::discriminant(&self.page);

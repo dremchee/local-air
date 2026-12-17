@@ -430,7 +430,7 @@ impl Navigation {
         if (!contact.dragged && BACK.contains(start) && BACK.contains(point))
             || (delta.x > 100. && delta.x > delta.y.abs())
         {
-            self.page = match view {
+            let page = match view {
                 View::Main => {
                     e.reset();
                     Page::Weather(View::Kind)
@@ -441,6 +441,7 @@ impl Navigation {
                     return true;
                 }
             };
+            self.step_back(page);
             return true;
         }
         if !contact.dragged && !contact.stopped {

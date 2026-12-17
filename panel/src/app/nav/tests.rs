@@ -591,3 +591,69 @@ fn battery_percent_switch_lives_under_screen() {
     assert!(n.screen.prefs.percent);
     assert_eq!(n.page, Page::Screen);
 }
+
+#[test]
+fn every_back_button_slides_backwards() {
+    use crate::{datetime, location, offset, reset, settings::weather, units};
+    let pages = [
+        Page::Screen,
+        Page::Navigation,
+        Page::Saver,
+        Page::SaverTimer,
+        Page::AutoOff,
+        Page::OffTimer(true),
+        Page::Night,
+        Page::Pm25,
+        Page::Language,
+        Page::About,
+        Page::Update,
+        Page::Web,
+        Page::PrivateCloud,
+        Page::MqttInfo,
+        Page::History,
+        Page::TvocHelp,
+        Page::Forecast,
+        Page::DateTime(datetime::View::Main),
+        Page::DateTime(datetime::View::Zone),
+        Page::Location(location::View::Main),
+        Page::Location(location::View::List),
+        Page::Location(location::View::Search),
+        Page::Weather(weather::View::Main),
+        Page::Units(units::View::Main),
+        Page::Units(units::View::Standard),
+        Page::Offset(offset::View::Main),
+        Page::Offset(offset::View::Reset),
+        Page::Reset(reset::View::Main),
+        Page::Reset(reset::View::Confirm),
+        Page::Location(location::View::Results),
+        Page::Weather(weather::View::Kind),
+        Page::Units(units::View::HistoryStandard),
+        Page::Units(units::View::Temperature),
+        Page::Units(units::View::Tvoc),
+        Page::Offset(offset::View::Edit),
+        Page::DateTime(datetime::View::Review),
+        Page::NightTime(true),
+        Page::Legend,
+        Page::Diagnostics(crate::about::Diagnostic::Overview),
+        Page::Diagnostics(crate::about::Diagnostic::Screen),
+        Page::Wifi(crate::wifi::View::List),
+        Page::Wifi(crate::wifi::View::Security),
+        Page::Broker(crate::mqtt_settings::View::Main),
+        Page::Broker(crate::mqtt_settings::View::Format),
+        Page::Broker(crate::mqtt_settings::View::Auth),
+    ];
+    let mut wrong = Vec::new();
+    for (i, page) in pages.into_iter().enumerate() {
+        let mut n = Navigation::co2();
+        n.page = page;
+        let t = Duration::from_secs(10 + i as u64);
+        let p = egui::pos2(60., 60.);
+        n.input_at(Pointer::Down(p), t);
+        n.input_at(Pointer::Up(p), t + Duration::from_millis(50));
+        let back = n.motion.transition().map(|(_, _, back)| back);
+        if n.page == page || back != Some(true) {
+            wrong.push(format!("{page:?} -> {:?} back={back:?}", n.page));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
