@@ -272,6 +272,74 @@ fn forget_needs_an_owned_profile_and_confirmation() {
 }
 
 #[test]
+fn external_network_can_be_joined_again_to_save_our_profile() {
+    let external = Network {
+        connected: true,
+        ..network()
+    };
+    let mut nav = list(vec![external.clone()]);
+    tap(&mut nav, 300., 160.);
+    assert_eq!(nav.page, Page::Wifi(View::Details));
+    assert_eq!(
+        nav.wifi.message(View::Details, Locale::Ru),
+        "Подключено к сети"
+    );
+    assert_eq!(
+        nav.wifi.buttons(View::Details, Locale::Ru),
+        ("Отмена", Some("Ввести пароль"))
+    );
+    tap(&mut nav, 525., 570.);
+    assert_eq!(nav.page, Page::Wifi(View::Password));
+    for _ in 0..8 {
+        press(&mut nav, KeyboardKey::Char('x'))
+    }
+    press(&mut nav, KeyboardKey::Submit);
+    assert!(matches!(
+        nav.wifi.take_request(),
+        Some(Command::Connect { ssid, hidden: false, security: Security::Wpa2, .. }) if ssid == "test"
+    ));
+    assert!(nav.wifi_reply(Event::Connected));
+    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(nav.wifi_reply(Event::Networks(vec![Network {
+        saved: true,
+        ..external.clone()
+    }])));
+    tap(&mut nav, 300., 160.);
+    assert_eq!(
+        nav.wifi.message(View::Details, Locale::Ru),
+        "Подключено к сети"
+    );
+    tap(&mut nav, 200., 570.);
+    assert_eq!(nav.page, Page::Wifi(View::Confirm));
+
+    // An open network needs no password.
+    let mut nav = list(vec![Network {
+        security: Security::Open,
+        ..external.clone()
+    }]);
+    tap(&mut nav, 300., 160.);
+    tap(&mut nav, 525., 570.);
+    assert!(matches!(
+        nav.wifi.take_request(),
+        Some(Command::Connect { password, security: Security::Open, .. }) if password.is_empty()
+    ));
+
+    // Without a usable security type or in scan-only mode, Details only closes.
+    for (security, read_only) in [(Security::Unsupported, false), (Security::Wpa2, true)] {
+        let mut nav = list(vec![Network {
+            security,
+            ..external.clone()
+        }]);
+        nav.wifi.read_only = read_only;
+        tap(&mut nav, 300., 160.);
+        assert_eq!(nav.wifi.buttons(View::Details, Locale::Ru), ("ОК", None));
+        tap(&mut nav, 525., 570.);
+        assert_eq!(nav.page, Page::Wifi(View::List));
+        assert!(nav.wifi.take_request().is_none());
+    }
+}
+
+#[test]
 fn late_reply_cannot_override_reopened_page() {
     let mut nav = list(vec![Network {
         saved: true,
