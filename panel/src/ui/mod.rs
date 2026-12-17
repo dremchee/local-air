@@ -49,6 +49,8 @@ pub struct Egui {
     /// sample, and reusing this keeps a 4 MB mmap, page faults and memset off
     /// each one.
     spare: Vec<[u8; 4]>,
+    /// The layer shown before the current one, kept for the way back.
+    previous_layer: Option<layers::Layer>,
     scroll_cache: Option<scroll::Cache>,
     forecast_strip: Option<strip::Strip<forecast::view::ChartKey>>,
     forecast_chrome: Option<(forecast::view::ChromeKey, Vec<Pixel>)>,

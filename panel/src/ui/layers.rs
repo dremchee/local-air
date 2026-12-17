@@ -89,6 +89,13 @@ impl Egui {
         {
             self.discard_layer();
         }
+        if self
+            .previous_layer
+            .as_ref()
+            .is_some_and(|l| matches!(l.kind, Kind::Cards(..)))
+        {
+            self.previous_layer = None;
+        }
     }
 
     fn discard_layer(&mut self) {
@@ -244,9 +251,17 @@ impl Egui {
         };
         let flip_face = (kind == Kind::Flip).then(|| self.flip_face());
         let card_prefs = matches!(kind, Kind::Cards(..)).then_some(&self.nav.screen.prefs);
-        if self.layer.as_ref().is_none_or(|l| {
+        let stale = |l: &Layer| {
             l.kind != kind || l.card_prefs.as_ref() != card_prefs || l.flip_face != flip_face
-        }) {
+        };
+        // Going back to the screen shown before, such as home from the menu,
+        // reuses its layer instead of drawing it again.
+        if self.layer.as_ref().is_none_or(stale)
+            && self.previous_layer.as_ref().is_some_and(|l| !stale(l))
+        {
+            std::mem::swap(&mut self.layer, &mut self.previous_layer);
+        }
+        if self.layer.as_ref().is_none_or(stale) {
             // An indoor sample only invalidates the strip below the flaps.
             let reuse = if self.layer.as_ref().is_some_and(|l| {
                 l.flip_face
@@ -257,7 +272,9 @@ impl Egui {
                 self.layer.take()
             } else {
                 if let Some(old) = self.layer.take() {
-                    self.spare = old.pixels;
+                    if let Some(older) = self.previous_layer.replace(old) {
+                        self.spare = older.pixels;
+                    }
                 }
                 None
             };

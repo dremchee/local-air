@@ -137,6 +137,7 @@ impl Egui {
         Ok(Self {
             layer: None,
             spare: Vec::new(),
+            previous_layer: None,
             scroll_cache: None,
             forecast_strip: None,
             forecast_chrome: None,

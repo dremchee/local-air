@@ -492,3 +492,31 @@ fn prewarm_restores_visible_pixels_and_live_selection() {
     assert!(pixels != previous);
     assert_eq!(ui.nav.selected, 4);
 }
+
+#[test]
+fn home_comes_back_from_the_menu_as_it_was_or_as_it_changed() {
+    let mut ui = Egui::new().unwrap();
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    let mut menu = frame.clone();
+    ui.nav.page = Page::Quick;
+    ui.render(&mut frame).unwrap();
+    let home = frame.clone();
+    ui.nav.page = Page::Menu;
+    ui.render(&mut menu).unwrap();
+    ui.nav.page = Page::Quick;
+    ui.render(&mut frame).unwrap();
+    assert!(frame == home);
+    ui.nav.page = Page::Menu;
+    ui.render(&mut frame).unwrap();
+    assert!(frame == menu);
+    ui.set_link(Link::NoAddress, std::time::Duration::ZERO);
+    ui.nav.page = Page::Quick;
+    ui.render(&mut frame).unwrap();
+    let mut fresh = Egui::new().unwrap();
+    fresh.set_link(Link::NoAddress, std::time::Duration::ZERO);
+    fresh.nav.page = Page::Quick;
+    let mut expected = home.clone();
+    fresh.render(&mut expected).unwrap();
+    assert!(expected != home);
+    assert!(frame == expected);
+}
