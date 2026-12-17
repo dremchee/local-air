@@ -33,6 +33,9 @@ export const regional = {
   get timeDefaults() {
     return (this.saved.time?.defaults || []).join(', ');
   },
+  get timeDefaultsNote() {
+    return `${this.words.WebTimeServersDefault} ${this.timeDefaults}`;
+  },
   resetTime() {
     this.timeServers = (this.saved.time?.servers || []).join(', ');
   },

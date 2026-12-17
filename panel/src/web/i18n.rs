@@ -40,7 +40,7 @@ web_keys! {
     WebDismiss, WebReload, WebReloadHint, WebRepeatedTime, WebSignIn, WebSignInAgain, WebSignOut,
     WebSignedOut, WebStart, WebStop, WebStopHint, WebStopped,
     WebWeatherActive, WebWeatherApply, WebWeatherFailed, WebWeatherHint,
-    WebTimeServers, WebTimeServersHint, WebWeatherKeep, WebWeatherKeepKey, WebWeatherKeyFailed, WebWeatherKeyHint,
+    WebTimeServers, WebTimeServersDefault, WebTimeServersHint, WebWeatherKeep, WebWeatherKeepKey, WebWeatherKeyFailed, WebWeatherKeyHint,
     WebWeatherName, WebWeatherNoCity, WebWeatherSky, WebWeatherUrlFailed,
     WeatherApiKey, WeatherCurrentOnly, WeatherCustom, WeatherProvider, Location, ForecastError,
     WebTooMany, WifiConnected, WifiScan, WifiSwitchHint,
