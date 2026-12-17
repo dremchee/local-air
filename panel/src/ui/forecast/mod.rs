@@ -17,7 +17,9 @@ use clock::ForecastClock;
 use data::State;
 
 // The button under a forecast message that opens the missing setting.
-const FIX: Rect = Rect::from_min_max(pos2(150., 440.), pos2(570., 520.));
+/// The button that fixes an empty forecast sits at the bottom, like other
+/// page actions.
+const FIX: Rect = crate::settings::row(5);
 
 const WIDTH: f32 = 124.;
 const MARGIN: f32 = 29.;
