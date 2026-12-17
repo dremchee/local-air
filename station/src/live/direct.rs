@@ -1,7 +1,9 @@
 //! One transaction per physical sampling cycle. No polling of SnowApp or its database.
 use super::clock::{Boot, Recovery, Stamp};
 use super::voc::Progress;
-use super::{battery, create, device, heat, insert, particles, probe, text, Point, Result};
+use super::{
+    battery, calibration, create, device, heat, insert, particles, probe, text, Point, Result,
+};
 use crate::{
     history::archive::{Archive, Values, CHANNELS},
     sensors::{s8, trh, tvoc, uart},
@@ -535,7 +537,8 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         start,
     );
     feed.set_compensation(Some(air.compensation()));
-    let (runners, probes) = runner::Runners::start(sensor, bus, start)?;
+    let co2_control = calibration::Control::new();
+    let (runners, probes) = runner::Runners::start(sensor, co2_control.clone(), bus, start)?;
     let mut runners_stalled = false;
     let mut count = 0;
     let mut valid = [0u64; 4];
@@ -586,6 +589,11 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             let tick = observed.duration_since(clock.origin).as_millis() as u64;
             let mut pm_request = None;
             let stamp = air.recorder.begin_observation(display, |snapshot| {
+                // Only the appliance reads the panel's profile. Development
+                // runs never write to the S8.
+                if display.is_some() {
+                    co2_control.set_request(calibration::request(snapshot));
+                }
                 pm_request = if dev {
                     particles::settings()
                 } else {
@@ -597,6 +605,9 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                 }
             });
             let (particle, pm_value) = pm.for_cycle(tick, stamp, pm_request)?;
+            if display.is_some() {
+                feed.set_co2_service(Some(co2_control.report()));
+            }
             let (values, boundary) = publish_cycle(
                 feed,
                 &mut air.recorder,

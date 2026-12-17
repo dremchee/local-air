@@ -1,5 +1,6 @@
 //! Physical measurements, either observed via SnowApp or acquired during a guarded handoff.
 mod battery;
+mod calibration;
 pub use battery::battery_preflight;
 mod clock;
 mod direct;

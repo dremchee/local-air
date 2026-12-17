@@ -58,6 +58,9 @@ pub struct Snapshot {
     pub history_pending: bool,
     pub sensors: Sensors,
     pub indices: Indices,
+    /// Owner-requested S8 calibration and ABC state. Appliance only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub co2_service: Option<super::calibration::Report>,
 }
 
 impl From<Snapshot> for Frame {
@@ -108,6 +111,7 @@ struct State {
     pm25: Reading,
     time_sync: Option<SyncReport>,
     compensation: Option<Compensation>,
+    co2_service: Option<super::calibration::Report>,
     staged: Option<Staged>,
     // Advances with every station cycle. The panel confirms this number.
     generation: u64,
@@ -252,6 +256,7 @@ impl Default for Feed {
             pm25: empty("μg/m³", Status::Disabled),
             time_sync: None,
             compensation: None,
+            co2_service: None,
             staged: None,
             generation: 0,
         }))
@@ -345,6 +350,10 @@ impl Feed {
 
     pub(super) fn set_compensation(&self, compensation: Option<Compensation>) {
         self.0.lock().unwrap().compensation = compensation;
+    }
+
+    pub(super) fn set_co2_service(&self, report: Option<super::calibration::Report>) {
+        self.0.lock().unwrap().co2_service = report;
     }
 
     /// Wall time of a sample, if the station clock is trusted.
@@ -520,6 +529,7 @@ impl Feed {
                 && state.history_quarter != Some(now / crate::archive::STEP),
             sensors,
             indices: sensors.indices(),
+            co2_service: state.co2_service,
         }
     }
 }

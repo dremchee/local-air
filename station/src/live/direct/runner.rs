@@ -8,7 +8,7 @@ use super::{co2_point, voc_point, Point, Recorder, PERIOD};
 use crate::{
     history::archive::Archive,
     live::{
-        device,
+        calibration, device,
         feed::{self, Compensation, Feed, Sample},
         station::HeatSeed,
         voc::{self, Progress},
@@ -58,6 +58,7 @@ pub(super) struct Runners {
 impl Runners {
     pub(super) fn start(
         mut co2: uart::Co2,
+        control: Arc<calibration::Control>,
         bus: &'static Path,
         start: Instant,
     ) -> io::Result<(Self, Receiver<Probe>)> {
@@ -70,9 +71,14 @@ impl Runners {
             humidity,
             threads: Vec::with_capacity(3),
         };
+        let mut service = calibration::Service::default();
         runners.spawn("co2", start, &tx, move || {
+            // Owner-requested writes run between two polls on the same port.
+            calibration::step(&mut service, &control, &mut co2, Instant::now());
             let r = co2.sample_with_timeout(S8_TIMEOUT);
-            Probe::Co2(Instant::now(), r)
+            let at = Instant::now();
+            service.observe(at, &r);
+            Probe::Co2(at, r)
         })?;
         runners.spawn("trh", start, &tx, move || {
             let r = trh::read(bus).and_then(|s| {
