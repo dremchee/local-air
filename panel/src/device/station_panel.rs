@@ -1,16 +1,17 @@
-//! Process checks for panels launched by the boot guard or station supervisor.
+//! Process checks for the panel launched by the station supervisor.
+// The session itself runs only on the CGS1; host tests cover the pure checks.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 use air_display::Result;
 use device_paths::vendor::{vendor_command, vendor_process};
+#[cfg(target_os = "linux")]
+use std::fs;
 use std::{
-    env, fs, io,
+    io,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 
-const STAGING: &str = device_paths::BOOT;
 const APPLIANCE: &str = device_paths::BIN;
-#[cfg(target_os = "linux")]
-pub const LIMIT: std::time::Duration = std::time::Duration::from_secs(120);
 
 struct Stat<'a> {
     name: &'a str,
@@ -72,53 +73,10 @@ impl Process {
 pub struct Session {
     guard: Process,
     worker: Process,
-    launch: Launch,
-}
-
-enum Launch {
-    Boot {
-        shell: PathBuf,
-    },
-    #[cfg(target_os = "linux")]
-    Station {
-        directory: PathBuf,
-    },
+    directory: PathBuf,
 }
 
 impl Session {
-    pub fn new(ids: &[String]) -> Result<Self> {
-        let [guard, guard_start, worker, worker_start] = ids else {
-            return Err(
-                "usage: air-display --boot-panel GUARD_PID GUARD_START WORKER_PID WORKER_START"
-                    .into(),
-            );
-        };
-        let guard = Process::new(guard, guard_start)?;
-        let worker = Process::new(worker, worker_start)?;
-        if guard.pid == worker.pid
-            || worker.start < guard.start
-            || fs::read_link("/proc/self/exe")? != Path::new(STAGING).join("air-display")
-            || !panel_directory(&env::current_dir()?, b"air-boot.")
-        {
-            return Err("invalid boot panel launch".into());
-        }
-        let session = Self {
-            guard,
-            worker,
-            launch: Launch::Boot {
-                shell: fs::canonicalize("/bin/sh")?,
-            },
-        };
-        session.check_guard()?;
-        // If a valid worker has already exited, the caller prints a normal end.
-        if let Some(text) = if_present(fs::read_to_string(session.worker.proc.join("stat")))? {
-            if Stat::parse(&text)?.start != session.worker.start {
-                return Err("invalid boot worker start time".into());
-            }
-        }
-        Ok(session)
-    }
-
     #[cfg(target_os = "linux")]
     pub fn station(ids: &[String]) -> Result<Self> {
         let [supervisor, supervisor_start, worker, worker_start] = ids else {
@@ -126,8 +84,8 @@ impl Session {
         };
         let guard = Process::new(supervisor, supervisor_start)?;
         let worker = Process::new(worker, worker_start)?;
-        let directory = env::current_dir()?;
-        let exe = station_panel_exe(env::var_os("LOCAL_AIR_PANEL_SHA256").as_deref())?;
+        let directory = std::env::current_dir()?;
+        let exe = station_panel_exe(std::env::var_os("LOCAL_AIR_PANEL_SHA256").as_deref())?;
         let mut args = vec![b"--station-panel".as_slice()];
         args.extend(ids.iter().map(|s| s.as_bytes()));
         if guard.pid == worker.pid
@@ -147,7 +105,7 @@ impl Session {
         let session = Self {
             guard,
             worker,
-            launch: Launch::Station { directory },
+            directory,
         };
         // A stopped panel cannot poll its supervisor or release the DRM device.
         // Arm first so check_guard also catches a parent lost before this call.
@@ -162,10 +120,6 @@ impl Session {
     }
 
     #[cfg(target_os = "linux")]
-    pub fn is_station(&self) -> bool {
-        matches!(self.launch, Launch::Station { .. })
-    }
-
     fn check_guard(&self) -> Result<()> {
         let proc = &self.guard.proc;
         let stat = fs::read_to_string(proc.join("stat"))?;
@@ -179,18 +133,10 @@ impl Session {
         let exe = fs::read_link(proc.join("exe"))?;
         let cwd = fs::read_link(proc.join("cwd"))?;
         let cmdline = fs::read(proc.join("cmdline"))?;
-        let valid = match &self.launch {
-            Launch::Boot { shell } => {
-                exe == *shell && cwd == Path::new(STAGING) && guard_command(&cmdline)
-            }
-            #[cfg(target_os = "linux")]
-            Launch::Station { directory } => {
-                exe == Path::new(APPLIANCE).join("local-air")
-                    && cwd == *directory
-                    && private_station_directory(directory)?
-                    && exact_command(&cmdline, &exe, &[b"--appliance"])
-            }
-        };
+        let valid = exe == Path::new(APPLIANCE).join("local-air")
+            && cwd == self.directory
+            && private_station_directory(&self.directory)?
+            && exact_command(&cmdline, &exe, &[b"--appliance"]);
         if !valid {
             return Err("unexpected panel supervisor command, executable or directory".into());
         }
@@ -201,9 +147,6 @@ impl Session {
     pub fn stop_reason(&self) -> Result<Option<&'static str>> {
         if Path::new("panel.stop").try_exists()? {
             return Ok(Some("panel.stop"));
-        }
-        if !self.is_station() {
-            self.check_guard()?;
         }
         let proc = &self.worker.proc;
         let Some(stat) = if_present(fs::read_to_string(proc.join("stat")))? else {
@@ -222,41 +165,24 @@ impl Session {
         let Some(cwd) = if_present(fs::read_link(proc.join("cwd")))? else {
             return Ok(Some("worker-exit"));
         };
-        let valid = match &self.launch {
-            Launch::Boot { .. } => {
-                exe == Path::new(STAGING).join("local-air") && cwd == Path::new(STAGING)
-            }
-            Launch::Station { directory } => {
-                let Some(cmdline) = if_present(fs::read(proc.join("cmdline")))? else {
-                    return Ok(Some("worker-exit"));
-                };
-                // Linux exposes an empty command line for a worker that exited
-                // between reading stat and reading its arguments.
-                if cmdline.is_empty() {
-                    return Ok(Some("worker-exit"));
-                }
-                exe == Path::new(APPLIANCE).join("local-air")
-                    && cwd == *directory
-                    && exact_command(&cmdline, &exe, &[b"--station", b"--port", b"18787"])
-            }
+        let Some(cmdline) = if_present(fs::read(proc.join("cmdline")))? else {
+            return Ok(Some("worker-exit"));
         };
+        // Linux exposes an empty command line for a worker that exited
+        // between reading stat and reading its arguments.
+        if cmdline.is_empty() {
+            return Ok(Some("worker-exit"));
+        }
+        let valid = exe == Path::new(APPLIANCE).join("local-air")
+            && cwd == self.directory
+            && exact_command(&cmdline, &exe, &[b"--station", b"--port", b"18787"]);
         if !valid {
             return Err("panel worker identity changed".into());
         }
-        if self.is_station() {
-            self.check_guard()?;
-        }
-        check_vendor_absent(self.is_station())?;
+        self.check_guard()?;
+        check_vendor_absent(true)?;
         Ok(None)
     }
-}
-
-fn guard_command(cmdline: &[u8]) -> bool {
-    let mut argv = cmdline.split(|b| *b == 0).skip(1);
-    let script = argv.next();
-    (matches!(script, Some(b"boot-guard.sh" | b"./boot-guard.sh"))
-        || script == Some(device_paths::BOOT_GUARD.as_bytes()))
-        && argv.next() == Some(b"boot-panel")
 }
 
 fn exact_command(cmdline: &[u8], exe: &Path, args: &[&[u8]]) -> bool {
@@ -348,28 +274,21 @@ mod tests {
     }
 
     #[test]
-    fn validates_launch_directory_pid_and_guard_command() {
+    fn validates_launch_directory_and_pid() {
         assert!(panel_directory(
-            Path::new("/tmp/air-boot.A0B1C2"),
-            b"air-boot."
+            Path::new("/tmp/air-station.A0B1C2"),
+            b"air-station."
         ));
         for dir in [
-            "/var/tmp/air-boot.A0B1C2",
-            "/tmp/air-boot.A0B1C",
-            "/tmp/air-boot.A0-1C2",
+            "/var/tmp/air-station.A0B1C2",
+            "/tmp/air-station.A0B1C",
+            "/tmp/air-station.A0-1C2",
         ] {
-            assert!(!panel_directory(Path::new(dir), b"air-boot."));
+            assert!(!panel_directory(Path::new(dir), b"air-station."));
         }
         assert!(Process::new("../self", "999").is_err());
         assert!(Process::new("0", "999").is_err());
         assert!(Process::new("17", "0").is_err());
-        assert!(Session::new(&[]).is_err());
-        assert!(guard_command(b"/bin/sh\0boot-guard.sh\0boot-panel\0"));
-        assert!(guard_command(
-            format!("/bin/sh\0{}\0boot-panel\0", device_paths::BOOT_GUARD).as_bytes()
-        ));
-        assert!(!guard_command(b"/bin/sh\0/tmp/boot-guard.sh\0boot-panel\0"));
-        assert!(!guard_command(b"/bin/sh\0boot-guard.sh\0boot\0"));
     }
 
     #[test]
@@ -474,7 +393,7 @@ mod tests {
         let watchdog_command = |cmd: &[u8]| vendor_command(cmd, false);
         assert!(watchdog_command(b"/bin/sh\0/data/bin/watchdog.sh\0"));
         assert!(watchdog_command(b"busybox\0ash\0/data/bin/watchdog.sh\0"));
-        assert!(!watchdog_command(b"sh\0boot-guard.sh\0boot-panel\0"));
+        assert!(!watchdog_command(b"sh\0appliance-guard.sh\0"));
         assert!(!watchdog_command(b"sh\0cleanup-watchdog.sh\0"));
     }
 }

@@ -180,7 +180,12 @@ fn a_failed_explicit_reset_or_invalid_profile_is_never_replayed() {
     assert!(writer.is_saved(&nav));
     nav.reset_pending = true;
     assert!(writer.commit_reset(&mut nav, &dir));
-    assert_eq!(nav.screen.prefs, Preferences::default());
+    // Without a ready worker the switch stays grey, but the stored opt-in is on.
+    let stored = Preferences::load_station(&dir, "").unwrap();
+    assert_eq!((stored.pm25_enabled, stored.pm25_run), (true, 1));
+    let mut grey = Preferences::default();
+    grey.pm25_run = 1;
+    assert_eq!(nav.screen.prefs, grey);
     assert!(writer.is_saved(&nav));
     fs::write(dir.join("display.json"), b"{").unwrap();
     let mut locked = Writer::new(nav.screen.prefs, false, true);
@@ -232,12 +237,22 @@ fn only_a_new_start_changes_the_persisted_pm25_run() {
     nav.page = Page::Reset(air_display::reset::View::Confirm);
     nav.reset_pending = true;
     assert!(writer.commit_reset(&mut nav, &root.0));
+    // A running sensor keeps its run across a reset to factory state.
     let reset = Preferences::load_station(&root.0, "").unwrap();
-    assert!(!reset.pm25_enabled);
-    assert_eq!(reset.pm25_run, 2);
+    assert_eq!((reset.pm25_enabled, reset.pm25_run), (true, 2));
+    assert!(nav.screen.prefs.pm25_enabled);
     nav.page = Page::Pm25;
     tap(&mut nav, 600., 160.);
+    assert_eq!(nav.screen.prefs.pm25_run, 2);
+    tap(&mut nav, 600., 160.);
     assert_eq!(nav.screen.prefs.pm25_run, 3);
+    // An idle sensor gets a new run when the reset turns it on.
+    nav.screen.prefs.pm25_enabled = false;
+    nav.page = Page::Reset(air_display::reset::View::Confirm);
+    nav.reset_pending = true;
+    assert!(writer.commit_reset(&mut nav, &root.0));
+    let reset = Preferences::load_station(&root.0, "").unwrap();
+    assert_eq!((reset.pm25_enabled, reset.pm25_run), (true, 4));
 }
 
 #[test]

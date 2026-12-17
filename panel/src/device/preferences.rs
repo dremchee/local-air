@@ -34,6 +34,10 @@ impl Writer {
             Ok(true) => {
                 self.saved = nav.screen.prefs;
                 self.failed = None;
+                // Keep the stored opt-in, but grey the switch until the worker is ready.
+                if self.station && !nav.can_pm25 {
+                    nav.screen.prefs.pm25_enabled = false;
+                }
             }
             Ok(false) => return false,
             Err(error) => {

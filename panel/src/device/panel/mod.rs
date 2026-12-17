@@ -1,6 +1,6 @@
 //! Physical display for the supervised CGS1 trials and installed station.
-use super::boot_panel;
 use super::clock::StationTime;
+use super::station_panel;
 use crate::*;
 use air_display::{
     app::{
@@ -64,13 +64,8 @@ pub fn run(ids: &[String], dev: bool) -> Result<()> {
     run_panel(ids, dev, None)
 }
 
-pub fn run_boot(ids: &[String]) -> Result<()> {
-    let session = boot_panel::Session::new(ids)?;
-    run_panel(&[], false, Some(&session))
-}
-
 pub fn run_station(ids: &[String]) -> Result<()> {
-    let session = boot_panel::Session::station(ids)?;
+    let session = station_panel::Session::station(ids)?;
     run_panel(&[], false, Some(&session))
 }
 
@@ -81,9 +76,8 @@ fn boot_end(reason: &str, frames: u64, releases: u64, begin: Instant) {
     );
 }
 
-fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -> Result<()> {
-    let station = session.filter(|s| s.is_station());
-    let boot = session.filter(|s| !s.is_station());
+fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>) -> Result<()> {
+    let station = session;
     let full = dev || station.is_some();
     let begin = Instant::now();
     let wait = Duration::from_secs(if session.is_some() { 45 } else { 9 });
@@ -128,11 +122,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
     let mut ui = configured_ui()?;
     let mut outdoor = station
         .map(|_| air_display::outdoor::Service::load(Path::new(device_paths::CONFIG), &mut ui.nav));
-    let mut link = if boot.is_some() {
-        Link::Offline
-    } else {
-        Link::from_kernel()
-    };
+    let mut link = Link::from_kernel();
     ui.set_link(link, Duration::ZERO);
     let mut link_job: Option<std::thread::JoinHandle<Observation>> = None;
     let mut sampled_for_list = false;
@@ -188,14 +178,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
         station_poll::StationPoll::new(|| state().map_err(|e| e.to_string()), start)?;
     let mut boot_reason = "deadline";
     let mut display_polls = 0;
-    let mut heartbeat = 0;
     let mut next_heartbeat = start;
-    let mut last_confirmed = start;
-    let limit = if boot.is_some() {
-        boot_panel::LIMIT
-    } else {
-        Duration::from_secs(128)
-    };
+    let limit = Duration::from_secs(128);
     let mut wifi = PanelWifi {
         ids,
         station,
@@ -323,15 +307,11 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
             last_interaction = Some(Instant::now());
         }
         let idle = last_interaction.is_none_or(|t| t.elapsed() >= SETTLE);
-        // During the boot trial a new sample also acknowledges the display
-        // to the guard. Batch it across a swipe, but bound the delay even if
-        // the user never releases the touchscreen (guard timeout: 10 s).
-        let refresh_due = boot.is_some() && last_confirmed.elapsed() >= Duration::from_secs(5);
         // Expiration and loss/recovery of a channel bypass gesture settling,
         // without incrementing the worker's poll sequence or extending last_ok.
         let sample_updated = live.apply(
             Instant::now(),
-            refresh_due || frames == 0 || idle || !ui.nav.page.is_home(),
+            frames == 0 || idle || !ui.nav.page.is_home(),
         );
         let snapshot = &live.snapshot;
         if sample_updated {
@@ -358,16 +338,10 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
                 redraw |= ui.nav.update.poll();
             }
         }
-        let mqtt_visible = boot.is_none()
-            && matches!(
-                ui.nav.page,
-                Page::Iot
-                    | Page::Automation
-                    | Page::PrivateCloud
-                    | Page::MqttInfo
-                    | Page::Broker(_)
-            )
-            && ui.nav.screen.mode == Mode::Active;
+        let mqtt_visible = matches!(
+            ui.nav.page,
+            Page::Iot | Page::Automation | Page::PrivateCloud | Page::MqttInfo | Page::Broker(_)
+        ) && ui.nav.screen.mode == Mode::Active;
         if let Some(dir) = &report_dir {
             redraw |= ui.nav.mqtt_report.poll(dir, now);
         }
@@ -396,7 +370,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
         }
         if sample_updated {
             // Compare the rendered clock and sensor colors after controls have
-            // picked display time. Never skip a boot-trial frame.
+            // picked display time. Never skip a trial frame.
             redraw |= station.is_none() || frames == 0 || ui.sample_needs_frame();
         }
         if let Some(feed) = &mut outdoor {
@@ -478,12 +452,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
             preparation_frame = ui.preparation_interval().map(|delay| before + delay);
             let render = before.elapsed();
             if let Some(session) = session {
-                if frames == 0 || (boot.is_some() && display_polls > heartbeat) {
+                if frames == 0 {
                     if let Some(reason) = session.stop_reason()? {
                         boot_reason = reason;
-                        break;
-                    }
-                    if boot.is_some() && begin.elapsed() >= limit {
                         break;
                     }
                 }
@@ -517,21 +488,6 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&boot_panel::Session>) -
                 motion_us += before.elapsed().as_micros();
             }
             frames += 1;
-            if let Some(boot) = boot {
-                if display_polls > heartbeat {
-                    output.verify_scanout()?;
-                    if let Some(reason) = boot.stop_reason()? {
-                        boot_reason = reason;
-                        break;
-                    }
-                    if begin.elapsed() >= limit {
-                        break;
-                    }
-                    heartbeat = display_polls;
-                    last_confirmed = Instant::now();
-                    println!("panel_heartbeat {heartbeat}");
-                }
-            }
             if !full {
                 println!(
                     "frame={frames} render_us={} total_us={}",

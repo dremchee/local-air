@@ -1,8 +1,6 @@
 #[cfg(any(target_os = "linux", test))]
 mod battery;
 #[cfg(any(target_os = "linux", test))]
-mod boot_panel;
-#[cfg(any(target_os = "linux", test))]
 mod clock;
 #[cfg(target_os = "linux")]
 pub(crate) mod panel;
@@ -10,6 +8,8 @@ pub(crate) mod panel;
 mod preferences;
 #[cfg(any(target_os = "linux", test))]
 mod recovery;
+#[cfg(any(target_os = "linux", test))]
+mod station_panel;
 #[cfg(all(test, not(target_os = "linux")))]
 #[path = "panel/station_poll.rs"]
 mod station_poll;

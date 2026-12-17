@@ -5,7 +5,7 @@ use super::*;
 // short panel trial has no driver and cannot change the device's network.
 pub(super) struct PanelWifi<'a> {
     pub(super) ids: &'a [String],
-    pub(super) station: Option<&'a boot_panel::Session>,
+    pub(super) station: Option<&'a station_panel::Session>,
     pub(super) driver: Option<WifiDriver>,
     pub(super) visible: bool,
     pub(super) submitted: Option<Instant>,

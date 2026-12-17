@@ -95,7 +95,7 @@ fn reject_mixed_builds() {
 #[test]
 fn all_boot_templates_render() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../station/scripts");
-    let mut paths = vec![dir.join("boot/boot-guard.sh"), dir.join("dev/co2-trial.sh")];
+    let mut paths = vec![dir.join("dev/co2-trial.sh")];
     paths.extend(
         std::fs::read_dir(dir.join("appliance"))
             .unwrap()

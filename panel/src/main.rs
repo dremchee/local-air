@@ -280,13 +280,9 @@ fn main() -> Result<()> {
         return Ok(());
     }
     if let Some((flag, ids)) = args.split_first() {
-        if matches!(flag.as_str(), "--boot-panel" | "--station-panel") {
+        if flag == "--station-panel" {
             #[cfg(target_os = "linux")]
-            return if flag == "--station-panel" {
-                panel::run_station(ids)
-            } else {
-                panel::run_boot(ids)
-            };
+            return panel::run_station(ids);
             #[cfg(not(target_os = "linux"))]
             {
                 let _ = ids;

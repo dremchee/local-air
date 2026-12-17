@@ -92,6 +92,5 @@ pub fn parse(source: &str) -> Result<Layout, String> {
         ("PANEL", format!("{bin}/air-display")),
         ("LOCK", format!("{root}/supervisor.lock")),
         ("BOOT", format!("{root}/boot-once")),
-        ("BOOT_GUARD", format!("{root}/boot-once/boot-guard.sh")),
     ]))
 }
