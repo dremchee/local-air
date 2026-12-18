@@ -21,16 +21,11 @@ fn text(p: &Painter, x: f32, y: f32, size: f32, width: f32, s: &str, c: Color32)
     let start = pos2(x, y) - galley.size() * 0.5;
     let rect = Rect::from_min_size(start, galley.size());
     let recorded = LABELS.with_borrow_mut(|labels| labels.as_mut().map(|l| l.push(rect)).is_some());
-    // Fade a label out towards an edge, and never let clipping change a
-    // temperature such as -10° into a reading of 0°. The strip fades the
-    // labels it records itself.
-    if recorded {
+    // Never let the right edge change a temperature such as -10° into a
+    // reading of 0°. At the left edge labels sink into the shadow. The strip
+    // hides the labels it records itself.
+    if recorded || start.x + galley.size().x <= SIDE as f32 {
         p.galley(start, galley, c);
-    } else {
-        let alpha = super::super::strip::edge_alpha(start.x, start.x + galley.size().x);
-        if alpha > 0. {
-            p.galley_with_override_text_color(start, galley, c.gamma_multiply(alpha));
-        }
     }
 }
 
@@ -114,6 +109,25 @@ impl Egui {
         self.forecast_strip = Some(strip);
         self.draw_forecast_chrome(frame, aqi, daily);
         true
+    }
+
+    /// Scrolled chart content sinks into a shadow at the left edge.
+    pub(in crate::ui) fn shade_forecast(&self, frame: &mut [Pixel]) {
+        if self.nav.page != Page::Forecast
+            || self.nav.screen.mode != crate::screen::Mode::Active
+            || self.nav.power != crate::system::Power::Closed
+            || self.chart_report().is_none()
+        {
+            return;
+        }
+        let strength = self.nav.scroll / super::strip::SHADE as f32;
+        super::strip::shade_left_edge(
+            frame,
+            PLOT_TOP,
+            PLOT_BOTTOM - PLOT_TOP,
+            strength,
+            super::layers::PANEL_BACKGROUND,
+        );
     }
 
     /// Copy the header and the switch while the switch is not moving.

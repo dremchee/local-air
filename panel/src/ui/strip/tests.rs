@@ -97,10 +97,24 @@ fn a_new_report_or_unit_replaces_the_cached_tiles() {
 }
 
 #[test]
-fn labels_fade_towards_either_edge_and_vanish_when_cut() {
-    assert_eq!(edge_alpha(100., 200.), 1.);
-    assert_eq!(edge_alpha(30., 100.), 0.5);
-    assert_eq!(edge_alpha(600., 690.), 0.5);
-    assert_eq!(edge_alpha(-5., 50.), 0.);
-    assert_eq!(edge_alpha(680., 730.), 0.);
+fn the_left_edge_shades_more_as_the_content_scrolls() {
+    let bg = [10, 20, 30, 255];
+    let shaded = |strength| {
+        let mut frame = vec![[250; 4]; SIDE * 2];
+        shade_left_edge(&mut frame, 1, 1, strength, bg);
+        frame
+    };
+    assert!(shaded(0.) == vec![[250; 4]; SIDE * 2]);
+    let half = shaded(0.5);
+    let full = shaded(1.);
+    // Only the second row and the shadow columns change.
+    assert!(full[..SIDE + 1].iter().take(SIDE).all(|p| *p == [250; 4]));
+    assert!(full[SIDE + SHADE..].iter().all(|p| *p == [250; 4]));
+    // Darker towards the edge, and darker the further the content scrolled.
+    assert!(full[SIDE][0] < 20);
+    assert!(full[SIDE][0] < full[SIDE + 30][0]);
+    assert!(full[SIDE + 30][0] < full[SIDE + SHADE - 1][0]);
+    assert!(full[SIDE + 10][0] < half[SIDE + 10][0]);
+    // Alpha stays as it was.
+    assert_eq!(full[SIDE][3], 250);
 }

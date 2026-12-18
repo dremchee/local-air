@@ -418,6 +418,7 @@ impl Egui {
             &out.textures_delta,
             out.pixels_per_point,
         );
+        self.shade_forecast(pixels);
         self.compose_transition(pixels, began);
         self.compose_saver_motion(pixels);
         Ok(())

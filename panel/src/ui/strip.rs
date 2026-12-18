@@ -3,13 +3,35 @@
 //! every label and icon again.
 use super::*;
 
-/// Width of the band at each screen edge where scrolled labels fade out.
-pub(super) const FADE: f32 = 60.;
+/// Width of the shadow at the left edge that scrolled content sinks into.
+pub(super) const SHADE: usize = 72;
 
-/// Opacity of a label spanning `x0..x1` on screen: full inside, fading
-/// to nothing as it reaches an edge, and none once the edge cuts it.
-pub(super) fn edge_alpha(x0: f32, x1: f32) -> f32 {
-    (x0.min(SIDE as f32 - x1) / FADE).clamp(0., 1.)
+/// Darken the left edge of rows `top..top + height` towards `background`.
+/// `strength` grows from 0 at the start of the content to 1 once it has
+/// scrolled by the shadow width, so the first column is never shaded.
+pub(super) fn shade_left_edge(
+    frame: &mut [Pixel],
+    top: usize,
+    height: usize,
+    strength: f32,
+    background: Pixel,
+) {
+    let strength = strength.clamp(0., 1.);
+    if strength <= 0. {
+        return;
+    }
+    let weights: [u32; SHADE] = std::array::from_fn(|x| {
+        let t = 1. - (x as f32 + 0.5) / SHADE as f32;
+        (strength * t * t * 256.).round() as u32
+    });
+    for row in frame[top * SIDE..(top + height) * SIDE].as_chunks_mut::<SIDE>().0 {
+        for (p, &k) in row.iter_mut().zip(&weights) {
+            for c in 0..3 {
+                let (v, b) = (u32::from(p[c]), u32::from(background[c]));
+                p[c] = ((v * (256 - k) + b * k) >> 8) as u8;
+            }
+        }
+    }
 }
 
 // Two tiles cover any offset. A third keeps the neighbour of a reversed drag.
@@ -35,8 +57,9 @@ pub(super) struct Strip<K> {
     top: usize,
     height: usize,
     tiles: Vec<(usize, Vec<Pixel>)>,
-    /// Labels in content coordinates. Each frame hides those cut by a screen
-    /// edge, as the direct renderer does, so -10° never reads as 0°.
+    /// Labels in content coordinates. Each frame hides those cut by the right
+    /// screen edge, as the direct renderer does, so -10° never reads as 0°.
+    /// At the left edge they sink into the shadow instead.
     labels: Vec<Rect>,
 }
 
@@ -117,27 +140,20 @@ impl Egui {
                 dst[SIDE - skip..].copy_from_slice(&right[row * SIDE..row * SIDE + skip]);
             }
         }
-        // Fade labels out as they near a screen edge, and hide the ones it
-        // cuts, blending into the background the tile was rendered on.
+        // Hide labels that the right screen edge cuts, filling with the
+        // background the tile was rendered on.
         let background = frame[top * SIDE];
         for label in &strip.labels {
             let x0 = label.min.x - offset as f32;
             let x1 = label.max.x - offset as f32;
-            let alpha = edge_alpha(x0, x1);
-            if alpha >= 1. || x1 <= 0. || x0 >= SIDE as f32 {
+            if x1 <= SIDE as f32 || x0 >= SIDE as f32 {
                 continue;
             }
-            let k = (alpha * 256.) as u32;
-            let columns = x0.floor().max(0.) as usize..(x1.ceil() as usize).min(SIDE);
+            let columns = x0.floor().max(0.) as usize..SIDE;
             let rows = (label.min.y.floor().max(top as f32) as usize)
                 ..(label.max.y.ceil() as usize).min(top + height);
             for y in rows {
-                for p in &mut frame[y * SIDE + columns.start..y * SIDE + columns.end] {
-                    for c in 0..3 {
-                        let (v, b) = (u32::from(p[c]), u32::from(background[c]));
-                        p[c] = ((b * (256 - k) + v * k) >> 8) as u8;
-                    }
-                }
+                frame[y * SIDE + columns.start..y * SIDE + columns.end].fill(background);
             }
         }
     }
