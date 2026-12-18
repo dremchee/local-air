@@ -8,11 +8,32 @@ const viewer = shallowRef<HTMLDialogElement>()
 const photo = shallowRef<HTMLImageElement>()
 const slides = shallowRef<HTMLImageElement[]>([])
 const closing = shallowRef(false)
-const switched = shallowRef(false)
+const strip = shallowRef<HTMLDivElement>()
+const neighbor = shallowRef<{ image: HTMLImageElement, side: number }>()
 const index = shallowRef(0)
 const current = computed(() => slides.value[index.value])
 
 let zoom: Animation | undefined
+let slide: Animation | undefined
+let touch: Touch | undefined
+
+function canAnimate() {
+  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function stopSlide() {
+  if (!slide) return
+  slide.onfinish = null
+  slide.cancel()
+  slide = undefined
+}
+
+function clearSlide() {
+  stopSlide()
+  neighbor.value = undefined
+  if (strip.value) strip.value.style.transform = ''
+  touch = undefined
+}
 
 function reset() {
   zoom?.cancel()
@@ -20,8 +41,7 @@ function reset() {
   current.value?.removeAttribute('data-zoom-source')
   slides.value = []
   closing.value = false
-  switched.value = false
-  touch = undefined
+  clearSlide()
 }
 
 // Invert the full-size image's layout so it starts exactly over the thumbnail.
@@ -29,13 +49,13 @@ function reset() {
 function animateZoom(returning: boolean) {
   const image = photo.value
   const thumbnail = current.value
-  if (!image || !thumbnail?.isConnected || !image.animate ||
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!image || !thumbnail?.isConnected || !image.animate || !canAnimate()) return
 
   const small = thumbnail.getBoundingClientRect()
   // Capture a partially opened image before cancelling an interrupted zoom.
   const start = returning ? image.getBoundingClientRect() : small
   zoom?.cancel()
+  if (returning) clearSlide()
   const full = image.getBoundingClientRect()
   if (!full.width || !full.height || !small.width || !small.height) return
 
@@ -85,25 +105,83 @@ async function open(event: MouseEvent) {
   if (viewer.value?.open && !closing.value) animateZoom(false)
 }
 
-function step(delta: number) {
+function adjacent(delta: number) {
   const size = slides.value.length
-  if (size < 2 || closing.value) return
-  zoom?.cancel()
-  current.value.removeAttribute('data-zoom-source')
-  switched.value = true
-  index.value = (index.value + delta + size) % size
+  return (index.value + delta + size) % size
 }
 
-let touch: Touch | undefined
+// Both images occupy the same grid cell, one strip width apart. Move them
+// together so their spacing stays constant even when their aspect ratios differ.
+function settle(from: string, duration: number) {
+  const el = strip.value
+  if (!el?.animate || !canAnimate()) return clearSlide()
+  el.style.transform = ''
+  slide = el.animate(
+    [{ transform: from }, { transform: 'translateX(0)' }],
+    { duration, easing: 'cubic-bezier(.22, .75, .25, 1)' },
+  )
+  slide.onfinish = clearSlide
+}
+
+function step(delta: number, direction = delta) {
+  if (slides.value.length < 2 || closing.value) return
+  // Finish the current movement before advancing again in the same direction.
+  if (slide && neighbor.value?.side === direction) {
+    slide.playbackRate = 2
+    slide.onfinish = () => {
+      clearSlide()
+      step(delta, direction)
+    }
+    return
+  }
+  const previous = current.value
+  const next = adjacent(delta)
+  // A swipe or a quick reversal may have already moved the incoming slide.
+  const incoming = neighbor.value?.side === -direction && neighbor.value.image === slides.value[next]
+  const offset = incoming && strip.value
+    ? strip.value.getBoundingClientRect().left - strip.value.parentElement!.getBoundingClientRect().left
+    : 0
+  clearSlide()
+  zoom?.cancel()
+  previous.removeAttribute('data-zoom-source')
+  index.value = next
+  neighbor.value = { image: previous, side: direction }
+  settle(`translateX(calc(${-direction * 100}% + ${offset}px))`, offset ? 220 : 300)
+}
+
+function cancelSwipe() {
+  touch = undefined
+  if (!slide && strip.value?.style.transform) settle(strip.value.style.transform, 180)
+}
+
+function startSwipe(event: TouchEvent) {
+  if (event.touches.length !== 1) return cancelSwipe()
+  if (!closing.value && slides.value.length > 1 && !(event.target instanceof Element && event.target.closest('button'))) {
+    touch = event.touches[0]
+  }
+}
+
 function swipe(event: TouchEvent) {
   const start = touch
-  touch = undefined
-  if (!start || event.touches.length || window.visualViewport?.scale !== 1) return
-  const end = event.changedTouches[0]
-  const dx = end.clientX - start.clientX
-  if (Math.abs(dx) > 44 && Math.abs(dx) > 1.5 * Math.abs(end.clientY - start.clientY)) {
-    step(dx < 0 ? 1 : -1)
+  if (!start || !strip.value || closing.value) return
+  if (event.touches.length > 1 || (window.visualViewport?.scale ?? 1) !== 1) return cancelSwipe()
+  const point = event.changedTouches[0]
+  const dx = point.clientX - start.clientX
+  const dy = point.clientY - start.clientY
+  const horizontal = Math.abs(dx) > Math.abs(dy) * 1.5
+  const direction = dx < 0 ? -1 : 1
+  if (event.type === 'touchend') {
+    if (horizontal && Math.abs(dx) > 44) step(-direction, direction)
+    else cancelSwipe()
+    return
   }
+  if (!canAnimate() || (!strip.value.style.transform && (!horizontal || Math.abs(dx) < 5))) return
+  zoom?.cancel()
+  stopSlide()
+  const width = strip.value.offsetWidth
+  const distance = Math.max(-width, Math.min(width, dx))
+  neighbor.value = { image: slides.value[adjacent(-direction)], side: -direction }
+  strip.value.style.transform = `translateX(${distance}px)`
 }
 
 onMounted(() => document.addEventListener('click', open))
@@ -119,12 +197,22 @@ watch(() => page.value.relativePath, () => viewer.value?.close())
     :aria-label="ru ? 'Просмотр изображений' : 'Image viewer'"
     @click.self="close" @cancel.prevent="close" @close="reset"
     @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)"
-    @touchstart.passive="touch = $event.touches.length === 1 ? $event.touches[0] : undefined"
-    @touchend.passive="swipe" @touchcancel="touch = undefined">
+    @touchstart.passive="startSwipe" @touchmove.passive="swipe"
+    @touchend.passive="swipe" @touchcancel="cancelSwipe">
     <button type="button" class="close" autofocus :aria-label="ru ? 'Закрыть' : 'Close'" @click="close">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M20 4 4 20" /></svg>
     </button>
-    <img v-if="current" ref="photo" :class="{ switched }" :key="current.src" :src="current.src" :alt="current.alt" draggable="false">
+    <div class="viewport" :class="{ moving: neighbor }">
+      <div ref="strip" class="strip">
+        <div v-if="current" class="slot">
+          <img ref="photo" :key="current.src" :src="current.src" :alt="current.alt" draggable="false">
+        </div>
+        <div v-if="neighbor" class="slot" aria-hidden="true"
+          :style="{ transform: `translateX(${neighbor.side * 100}%)` }">
+          <img :src="neighbor.image.src" alt="" draggable="false">
+        </div>
+      </div>
+    </div>
     <template v-if="slides.length > 1">
       <button type="button" class="prev" :aria-label="ru ? 'Предыдущее изображение' : 'Previous image'" @click="step(-1)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12H2m9-9-9 9 9 9" /></svg>
@@ -159,7 +247,12 @@ watch(() => page.value.relativePath, () => viewer.value?.close())
 :global(.Layout:has(.screen-viewer[open]:not(.closing))) { opacity: 0; }
 :global(.Layout:has(.screen-viewer[open]) [data-zoom-source]) { visibility: hidden; }
 .closing :is(button, span) { opacity: 0; }
+.viewport { pointer-events: none; }
+.viewport.moving { overflow: clip; }
+.strip, .slot { display: grid; }
+.slot { grid-area: 1 / 1; place-items: center; padding-inline: 8px; }
 img {
+  pointer-events: auto;
   max-width: calc(100vw - 160px);
   max-height: calc(100dvh - 104px);
   width: auto;
@@ -204,8 +297,6 @@ span {
   @starting-style {
     .screen-viewer[open] :is(button, span) { opacity: 0; }
   }
-  .switched { animation: reveal .16s ease-out; }
   svg { transition: transform .12s ease-out; }
-  @keyframes reveal { from { opacity: .45; } }
 }
 </style>
