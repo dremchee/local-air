@@ -4,6 +4,7 @@ use std::{env, fs, path::PathBuf};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-env-changed=CGS1_DEVICE_CONFIG");
     println!("cargo:rerun-if-changed=layout.rs");
+    println!("cargo:rerun-if-changed=src/stages.rs");
     let source = match env::var_os("CGS1_DEVICE_CONFIG").map(PathBuf::from) {
         Some(path) if !path.is_absolute() => {
             return Err("CGS1_DEVICE_CONFIG must be absolute".into())

@@ -86,10 +86,47 @@ fn reject_unsafe_layouts_before_rendering() {
 }
 
 #[test]
+fn flat_updates_cannot_overlap_a_configured_directory() {
+    let flat = SEPARATE.replace("updates=\"updates\"", "updates=\".\"");
+    for stage in [
+        device_paths::PAIR_STAGE,
+        device_paths::PANEL_STAGE,
+        "pending-pair",
+        "pending-panel",
+    ] {
+        let change = |config: &str| config.replace("data=\"data\"", &format!("data=\"{stage}\""));
+        assert!(layout::parse(&change(&flat)).is_err(), "{stage}");
+        assert!(layout::parse(&change(SEPARATE)).is_ok(), "{stage}");
+    }
+}
+
+#[test]
 fn reject_mixed_builds() {
     assert!(check_layout(b"legacy").is_ok());
     assert!(check_layout(format!("ELF{LAYOUT}").as_bytes()).is_ok());
     assert!(check_layout(b"ELFCGS1_LAYOUT=/data/another|").is_err());
+    assert!(check_layout(format!("{LAYOUT}\0{LAYOUT}").as_bytes()).is_ok());
+    for mixed in [
+        format!("CGS1_LAYOUT=/data/other|\0{LAYOUT}"),
+        format!("{LAYOUT}\0CGS1_LAYOUT=/data/other|"),
+        format!("{LAYOUT}\0CGS1_LAYOUT="),
+    ] {
+        assert!(check_layout(mixed.as_bytes()).is_err());
+    }
+}
+
+#[test]
+fn render_handles_adjacent_repeated_paths_and_plain_shell_variables() {
+    assert_eq!(
+        render("$HOME @CGS_ROOT@@CGS_BIN@ @CGS_ROOT@"),
+        format!(
+            "$HOME {}{} {}",
+            device_paths::ROOT,
+            device_paths::BIN,
+            device_paths::ROOT
+        ),
+    );
+    assert!(std::panic::catch_unwind(|| render("@CGS_MISSING@")).is_err());
 }
 
 #[test]

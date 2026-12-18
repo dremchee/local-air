@@ -1,5 +1,8 @@
 //! Compile-time layout shared by host tools, boot templates and ARM binaries.
 use serde::Deserialize;
+#[path = "src/stages.rs"]
+mod stages;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
@@ -65,6 +68,18 @@ pub fn parse(source: &str) -> Result<Layout, String> {
     ]
     .map(String::from)
     .into();
+    // With flat updates the switch directories are siblings of bin/config/data.
+    if updates == "." {
+        occupied.extend(
+            [
+                stages::PANEL_STAGE,
+                stages::PAIR_STAGE,
+                "pending-panel",
+                "pending-pair",
+            ]
+            .map(String::from),
+        );
+    }
     let mut directory = |key: &str, value: &str| -> Result<String, String> {
         if value == "." && key != "bin" {
             return Ok(root.clone());
