@@ -228,7 +228,13 @@ fn http_requires_origin_login_and_panel_approval() {
         };
         let public = |route: &str| request(format!("GET {route} HTTP/1.1\r\nHost: {host}\r\n\r\n"));
         let page = public("/");
-        assert!(page.contains(r#"<html lang="de">"#));
+        assert!(page.contains("Content-Type: text/html; charset=utf-8"));
+        assert!(!page.contains(r#"id="translations""#));
+        assert!(!page.contains(r#""weatherProviders""#));
+        let initial = public("/api/locale");
+        assert!(initial.starts_with("HTTP/1.1 200"));
+        assert!(initial.contains("Content-Type: application/json; charset=utf-8"));
+        assert!(initial.contains(r#""locale":"de""#));
         assert!(page.contains(r#"<script type="module" src="/app.mjs">"#));
         for route in ["/app.mjs", "/components/display/display.mjs", "/alpine.js"] {
             assert!(public(route).contains("Content-Type: text/javascript; charset=utf-8"));
@@ -251,6 +257,11 @@ fn http_requires_origin_login_and_panel_approval() {
         assert!(login(&format!("https://{host}")).starts_with("HTTP/1.1 400"));
         let local = format!("http://{host}");
         assert!(login(&local).starts_with("HTTP/1.1 403"));
+        assert_eq!(
+            public("/"),
+            page,
+            "the HTML must be independent of the LCD language"
+        );
         let language = public("/api/locale");
         assert!(language.contains(r#""locale":"zh-Hant""#));
         assert!(
@@ -406,16 +417,24 @@ fn web_copy_uses_the_panel_catalogue() {
         }
     }
     for locale in Locale::ALL {
-        let page = i18n::page(locale);
-        let payload = page
-            .split_once(r#"id="translations">"#)
-            .unwrap()
-            .1
-            .split_once("</script>")
-            .unwrap()
-            .0;
-        let data: Value = serde_json::from_str(payload).unwrap();
+        let data = i18n::dictionary(locale);
         assert_eq!(data["locale"], json!(locale));
+        let choices = data["weatherProviders"].as_array().unwrap();
+        let builtins = crate::weather_provider::BUILTIN;
+        assert_eq!(choices.len(), builtins.len() + 1);
+        for (entry, kind) in choices.iter().zip(builtins) {
+            assert_eq!(entry["kind"], json!(kind));
+            assert_eq!(
+                entry["label"],
+                crate::weather_provider::source(kind, locale)
+            );
+            assert_eq!(entry["keyed"], kind.keyed());
+            assert_eq!(entry["currentOnly"], kind.current_only());
+        }
+        assert_eq!(
+            choices.last().unwrap()["label"],
+            locale.text(crate::locale::Key::WeatherCustom)
+        );
         let words = data["words"].as_object().unwrap();
         for key in &keys {
             assert!(

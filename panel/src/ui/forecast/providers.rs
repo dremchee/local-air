@@ -155,7 +155,12 @@ impl Navigation {
             Some(Err(())) => return State::Offline,
             Some(Ok(data)) => data,
         };
-        if config.kind.current_only() {
+        if config.kind.named_forecast() && city.key().is_some() {
+            return super::timeline::parse(config.kind, city, now, data)
+                .map_or(State::Error, |report| State::Ready(Box::new(report)));
+        }
+        // Old MET profiles can carry coordinates but no time zone.
+        if config.kind.supports_legacy_city() {
             let selected_name = (config.follows_city() && city.coordinates().is_some())
                 .then(|| city.label(self.screen.prefs.locale));
             let report = if config.kind == Kind::Json {

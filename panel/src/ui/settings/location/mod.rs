@@ -339,7 +339,7 @@ impl Navigation {
                 if std::mem::take(&mut e.from_weather) {
                     self.finish_weather_city(true);
                 } else {
-                    self.page = Page::Location(View::Main);
+                    self.step_back(Page::Location(View::Main));
                 }
             }
             _ => return false,

@@ -443,17 +443,27 @@ fn met_selects_the_new_utc_hour_from_the_same_response() {
             "next_1_hours": {"summary": {"symbol_code": "cloudy"}}
         }})
     };
-    let response = json!({"properties":{"timeseries":[
-        slot("2026-12-16T09:00:00Z", 6),
-        slot("2026-12-16T10:00:00Z", 12)
-    ]}});
+    let slots: Vec<_> = (0..25)
+        .map(|i| {
+            let t = time::OffsetDateTime::from_unix_timestamp(UTC + i * 3600).unwrap();
+            slot(
+                &format!("2026-12-{:02}T{:02}:00:00Z", t.day(), t.hour()),
+                if i == 0 { 6 } else { 12 },
+            )
+        })
+        .collect();
+    let response = json!({"properties":{"timeseries":slots}});
     n.sync_display_time(Some(UTC + 3599));
     assert!(n.outdoor_update(Some(Ok(&response))));
     assert_eq!(n.forecast.home_report(&n.screen).unwrap().hourly[0].temp, 6);
     n.sync_display_time(Some(UTC + 3600));
-    assert!(!n.retain_forecast());
-    assert!(n.forecast.home_report(&n.screen).is_none());
+    assert!(n.retain_forecast());
+    assert_eq!(
+        n.forecast.home_report(&n.screen).unwrap().hourly[0].temp,
+        12
+    );
     assert!(n.outdoor_update(Some(Ok(&response))));
+    assert_eq!(n.forecast.home_report(&n.screen).unwrap().hourly.len(), 24);
     assert_eq!(
         n.forecast.home_report(&n.screen).unwrap().hourly[0].temp,
         12

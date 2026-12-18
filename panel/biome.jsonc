@@ -28,11 +28,6 @@
   },
   "overrides": [
     {
-      // The server replaces __LANG__ with the selected LCD locale.
-      "includes": ["src/web/index.html"],
-      "linter": { "rules": { "a11y": { "useValidLang": "off" } } }
-    },
-    {
       // Alpine populates the label and heading text at runtime with x-text.
       "includes": ["src/web/components/**/*.html"],
       "linter": {

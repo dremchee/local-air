@@ -9,6 +9,7 @@ mod providers;
 mod sky;
 #[cfg(test)]
 mod tests;
+mod timeline;
 pub(in crate::ui) mod view;
 pub(super) use view::Outside;
 
@@ -153,7 +154,7 @@ impl Navigation {
             self.weather
                 .current()
                 .kind
-                .current_only()
+                .supports_legacy_city()
                 .then_some(ForecastClock::Device(self.screen.prefs.clock))
         })?;
         Some((
@@ -182,10 +183,13 @@ impl Navigation {
         if !self.forecast.live() {
             return false;
         }
-        if kind.current_only() {
+        if kind.current_only()
+            || (kind == crate::weather_provider::Kind::MetNorway
+                && self.screen.prefs.location.key().is_none())
+        {
             return self.retain_current();
         }
-        if kind != crate::weather_provider::Kind::OpenMeteoDirect {
+        if kind != crate::weather_provider::Kind::OpenMeteoDirect && !kind.named_forecast() {
             return false;
         }
         let city = self.screen.prefs.location;
@@ -200,7 +204,11 @@ impl Navigation {
         if r.city != city || now < r.issued_s || hour > r.issued_s / HOUR + 1 {
             return false;
         }
-        let Some(index) = r.hourly.iter().position(|slot| slot.at_s == hour * HOUR) else {
+        let Some(index) = r
+            .hourly
+            .iter()
+            .position(|slot| slot.at_s <= now && now < slot.at_s + HOUR)
+        else {
             return false;
         };
         let date = clock.local(now).date();
@@ -248,6 +256,10 @@ impl Navigation {
     }
 
     pub fn outdoor_partial(&self) -> bool {
+        // These forecast endpoints do not supply a separate US AQI feed.
+        if self.weather.current().kind.named_forecast() {
+            return false;
+        }
         matches!(&self.forecast.state, Some(State::Ready(r))
             if !r.daily.is_empty() && (r.hourly[0].aqi.is_none() || r.uv.is_none()))
     }

@@ -1,4 +1,20 @@
-export let language = JSON.parse(document.getElementById('translations').textContent);
+import { request } from './api.mjs';
+
+// Password fields need their labels as soon as custom elements are registered.
+// Keep the startup spinner visible through a transient connection failure.
+async function initialLanguage() {
+  let delay = 1000;
+  for (;;) {
+    try {
+      return await request('locale');
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      delay = Math.min(delay * 2, 30000);
+    }
+  }
+}
+
+export let language = await initialLanguage();
 export function options(name, items) {
   const select = document.querySelector(`select[name="${name}"]`);
   const current = select.value;
@@ -11,6 +27,10 @@ export function updateLanguage(next, regional) {
   options(
     'zone',
     zones.map(([id, text]) => [id, `${text} · ${id}`]),
+  );
+  options(
+    'weather_kind',
+    next.weatherProviders.map(({ kind, label }) => [kind, label]),
   );
   locationOptions(regional);
   document.documentElement.lang = locale;

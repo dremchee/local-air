@@ -68,8 +68,13 @@ pub(super) fn public(nav: &Navigation) -> Value {
         |p| json!(p.fields),
     );
     // Only whether a profile exists: never its URL or key.
-    let saved: Vec<Kind> = Kind::WEB
+    let saved: Vec<Kind> = [Kind::Local, Kind::Json]
         .into_iter()
+        .chain(
+            crate::weather_provider::BUILTIN
+                .into_iter()
+                .filter(|k| k.keyed()),
+        )
         .filter(|&k| nav.weather.profile(k).is_some())
         .collect();
     let city = nav.screen.prefs.location;
@@ -108,7 +113,7 @@ fn draft(nav: &Navigation, edit: Edit) -> Result<Config, u16> {
                 profile.fields = fields;
             }
         }
-        Kind::WeatherApi | Kind::OpenWeather => {
+        kind if kind.keyed() => {
             if edit.url.is_some() || edit.fields.is_some() {
                 return Err(422);
             }

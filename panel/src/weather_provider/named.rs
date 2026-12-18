@@ -43,7 +43,7 @@ impl Config {
                                 c.is_alphabetic() || c.is_ascii_digit() || " -.'’‑".contains(c)
                             })))
             }
-            Kind::WeatherApi | Kind::OpenWeather => {
+            kind if kind.keyed() => {
                 (1..=128).contains(&key.len())
                     && key
                         .bytes()
@@ -85,7 +85,7 @@ impl Config {
                 Kind::MetNorway => {
                     format!("lat={}&lon={}", met_coordinate(lat), met_coordinate(lon))
                 }
-                Kind::Wttr => format!("{lat},{lon}"),
+                Kind::Wttr | Kind::VisualCrossing | Kind::PirateWeather => format!("{lat},{lon}"),
                 _ => format!("q={lat},{lon}"),
             }
         } else {
@@ -98,7 +98,7 @@ impl Config {
                 return None;
             }
             match self.kind {
-                Kind::MetNorway => return None,
+                Kind::MetNorway | Kind::VisualCrossing | Kind::PirateWeather => return None,
                 Kind::Wttr => encode(query),
                 _ => format!("q={}", encode(query)),
             }
@@ -106,6 +106,12 @@ impl Config {
         match self.kind {
             Kind::MetNorway => Some(format!(
                 "https://api.met.no/weatherapi/locationforecast/2.0/compact?{location}"
+            )),
+            Kind::VisualCrossing => Some(format!(
+                "https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/{location}?unitGroup=metric&include=days,hours&elements=datetimeEpoch,temp,tempmin,tempmax,icon,uvindex&contentType=json&key={key}"
+            )),
+            Kind::PirateWeather => Some(format!(
+                "https://api.pirateweather.net/forecast/{key}/{location}?units=si&exclude=currently,minutely,alerts,flags"
             )),
             Kind::Wttr => Some(format!("https://wttr.in/{location}?format=j2")),
             Kind::WeatherApi => Some(format!(

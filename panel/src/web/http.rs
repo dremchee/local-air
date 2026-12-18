@@ -193,15 +193,10 @@ impl Site {
                 return self.events(&mut stream, req, peer);
             }
             let asset = match req.route.as_str() {
-                "/" => {
-                    return respond(
-                        &mut stream,
-                        200,
-                        "text/html",
-                        &i18n::page(self.locale()),
-                        "",
-                    )
-                }
+                "/" => Some((
+                    "text/html",
+                    include_str!(concat!(env!("OUT_DIR"), "/index.html")),
+                )),
                 "/style.css" => Some((
                     "text/css",
                     include_str!(concat!(env!("OUT_DIR"), "/style.css")),

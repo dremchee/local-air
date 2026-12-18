@@ -45,19 +45,31 @@ fn source_list_coasts_and_preserves_both_scroll_positions() {
     assert_eq!(nav.weather.scroll, MAX_SCROLL);
     assert!(nav.input_at(Pointer::Cancel, ms(270)));
     assert_eq!(nav.weather.scroll, before);
-    assert!(choose(&mut nav, 6));
+    assert!(choose(&mut nav, BUILTIN.len()));
+    let selected_scroll = nav.weather.scroll;
     assert_eq!(nav.page, Page::Weather(View::Main));
     assert_eq!(nav.weather.draft.kind, Kind::Json);
     assert_eq!(nav.weather.current().kind, Kind::Off);
     nav.input(Pointer::Down(pos2(120., 250.)));
     assert!(nav.input(Pointer::Up(pos2(360., 255.))));
     assert_eq!(nav.page, Page::Weather(View::Kind));
-    assert_eq!(nav.weather.scroll, before);
+    assert_eq!(nav.weather.scroll, selected_scroll);
     assert!(tap(&mut nav, BACK.center()));
     assert_eq!(nav.page, Page::Location(crate::location::View::Main));
     assert!(tap(&mut nav, BACK.center()));
     assert_eq!(nav.page, Page::Menu);
     assert_eq!(nav.scroll, 80.);
+}
+
+fn row_icon(frame: &[crate::Pixel], top: f32) -> Vec<crate::Pixel> {
+    frame
+        .as_chunks::<{ crate::SIDE }>()
+        .0
+        .iter()
+        .skip(top as usize + 20)
+        .take(40)
+        .flat_map(|line| line[620..670].iter().copied())
+        .collect()
 }
 
 #[test]
@@ -69,20 +81,9 @@ fn active_custom_format_is_checked_in_both_lists_and_named_in_location() {
     };
     let mut ui = Egui::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
-    let mut icon = |ui: &mut Egui, row| {
-        ui.render(&mut frame).unwrap();
-        let top = settings::top(row) as usize;
-        frame
-            .as_chunks::<SIDE>()
-            .0
-            .iter()
-            .skip(top + 20)
-            .take(40)
-            .flat_map(|line| line[620..670].iter().copied())
-            .collect::<Vec<_>>()
-    };
     ui.nav.open_weather();
-    let check = icon(&mut ui, 0);
+    ui.render(&mut frame).unwrap();
+    let check = row_icon(&frame, settings::top(0));
     for (kind, key) in [
         (Kind::Local, Key::WeatherLocal),
         (Kind::Json, Key::WeatherJson),
@@ -94,8 +95,9 @@ fn active_custom_format_is_checked_in_both_lists_and_named_in_location() {
         });
         ui.nav.open_weather();
         ui.nav.weather.scroll = MAX_SCROLL;
-        assert!(icon(&mut ui, 5) == check);
-        assert!(choose(&mut ui.nav, 6));
+        ui.render(&mut frame).unwrap();
+        assert!(row_icon(&frame, settings::top(BUILTIN.len()) - MAX_SCROLL) == check);
+        assert!(choose(&mut ui.nav, BUILTIN.len()));
         assert_eq!(ui.nav.page, Page::Weather(View::Main));
         assert_eq!(ui.nav.weather.draft.kind, kind);
         // One custom slot: the other format is replaced.
@@ -206,7 +208,7 @@ fn json_profile_check_and_retry() {
     let mut nav = Navigation::default();
     let n = &mut nav;
     n.open_weather();
-    assert!(choose(n, 6));
+    assert!(choose(n, BUILTIN.len()));
     assert_eq!(n.page, Page::Weather(View::Main));
     assert!(n.weather.can_apply_web());
     assert!(!row(n, 5));
@@ -327,7 +329,7 @@ fn old_relay_survives_cancel_failure_and_changes_during_a_check() {
 fn custom_source_is_set_on_the_web_and_checked_on_the_lcd() {
     let mut nav = Navigation::default();
     nav.open_weather();
-    assert!(choose(&mut nav, 6));
+    assert!(choose(&mut nav, BUILTIN.len()));
     assert_eq!(nav.page, Page::Weather(View::Main));
     assert_eq!(nav.weather.draft.kind, Kind::Json);
     assert!(nav.weather.can_apply_web());
@@ -344,7 +346,7 @@ fn custom_source_is_set_on_the_web_and_checked_on_the_lcd() {
     assert!(!nav.weather.can_apply_web());
     assert!(tap(&mut nav, BACK.center()));
     assert_eq!(nav.page, Page::Weather(View::Kind));
-    assert!(choose(&mut nav, 6));
+    assert!(choose(&mut nav, BUILTIN.len()));
     assert!(nav.weather.draft == local);
 }
 
@@ -408,7 +410,7 @@ fn checking_a_custom_url_then_saving_activates_the_same_feed() {
         ..Default::default()
     }));
     nav.open_weather();
-    assert!(choose(&mut nav, 6));
+    assert!(choose(&mut nav, BUILTIN.len()));
     assert_eq!(nav.page, Page::Weather(View::Main));
     assert!(row(&mut nav, 4));
     let start = Instant::now();
@@ -445,7 +447,7 @@ fn web_sources_open_the_web_access_screen_and_return() {
     assert!(choose(&mut nav, 1));
     // Keyless sources have no browser step.
     nav.page = Page::Weather(View::Kind);
-    for index in [4, 5, 6] {
+    for index in 4..=BUILTIN.len() {
         assert!(choose(&mut nav, index));
         assert_eq!(nav.page, Page::Weather(View::Main));
         let kind = nav.weather.draft.kind;
@@ -455,5 +457,34 @@ fn web_sources_open_the_web_access_screen_and_return() {
         assert_eq!(nav.page, Page::Weather(View::Main));
         assert_eq!(nav.weather.draft.kind, kind);
         assert!(tap(&mut nav, BACK.center()));
+    }
+}
+
+#[test]
+fn keyed_provider_rows_replace_the_arrow_with_a_check_when_selected() {
+    use crate::{locale::Locale, ui::Egui, SIDE};
+    let mut ui = Egui::new().unwrap();
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    ui.nav.open_weather();
+    ui.render(&mut frame).unwrap();
+    let check = row_icon(&frame, settings::top(0));
+    ui.nav.weather.load(keyed(Kind::OpenWeather, "test1234"));
+    ui.nav.open_weather();
+    ui.nav.weather.scroll = MAX_SCROLL;
+    for locale in Locale::ALL {
+        ui.nav.screen.prefs.locale = locale;
+        ui.render(&mut frame).unwrap();
+        let arrow = row_icon(&frame, settings::top(BUILTIN.len()) - MAX_SCROLL);
+        assert!(arrow != check);
+        for (row, kind) in BUILTIN.iter().enumerate().skip(3) {
+            let top = settings::top(row) - MAX_SCROLL;
+            let y = top as usize;
+            let detail =
+                (y + 20..y + 60).any(|line| (460..615).any(|x| frame[line * SIDE + x][2] > 100));
+            assert_eq!(detail, kind.keyed(), "{locale:?} {kind:?}");
+            let icon = row_icon(&frame, top);
+            assert_eq!(icon == check, *kind == Kind::OpenWeather);
+            assert_eq!(icon == arrow, kind.keyed() && *kind != Kind::OpenWeather);
+        }
     }
 }

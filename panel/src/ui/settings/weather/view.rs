@@ -5,19 +5,7 @@ use crate::ui::{
     widgets::{fit_label, Button},
     *,
 };
-
-fn source(kind: Kind, locale: Locale) -> &'static str {
-    match kind {
-        Kind::Off => locale.text(Key::Disabled),
-        Kind::OpenMeteo | Kind::OpenMeteoDirect => "Open-Meteo",
-        Kind::Local => locale.text(Key::WeatherLocal),
-        Kind::Json => locale.text(Key::WeatherJson),
-        Kind::WeatherApi => "WeatherAPI.com",
-        Kind::OpenWeather => "OpenWeather",
-        Kind::MetNorway => "MET Norway",
-        Kind::Wttr => "wttr.in",
-    }
-}
+use crate::weather_provider::source;
 
 // Where to enter what the LCD cannot: a URL or an API key.
 fn web_hint(kind: Kind, configured: bool) -> Key {
@@ -72,7 +60,7 @@ impl Egui {
         };
         match view {
             View::Main => {
-                let api = matches!(kind, Kind::WeatherApi | Kind::OpenWeather);
+                let api = kind.keyed();
                 if kind.web() {
                     let configured = e.profile(kind).is_some();
                     self.option(p, settings::top(0), text(Key::WebAccess), "", None);
@@ -129,25 +117,38 @@ impl Egui {
                         let pending =
                             k == kind && matches!(e.state, State::Checking(_) | State::Saving);
                         let selected = k == list_kind(e.current().kind);
-                        self.option(&list, y, source(k, locale), "", Some(selected && !pending));
+                        let error = match e.state {
+                            State::SaveError if k == kind => Some(Key::SaveError),
+                            State::Failed | State::Invalid if k == kind => Some(Key::ForecastError),
+                            _ => None,
+                        };
+                        let detail = if k.keyed() && !pending && error.is_none() {
+                            text(if e.profile(k).is_some() {
+                                Key::WeatherKeySaved
+                            } else {
+                                Key::WeatherKeyRequired
+                            })
+                        } else {
+                            ""
+                        };
+                        self.option(
+                            &list,
+                            y,
+                            source(k, locale),
+                            detail,
+                            Some(selected && !pending),
+                        );
                         if pending {
                             self.connecting_indicator(&list, pos2(640., y + 40.));
-                        } else if k == kind {
-                            let message = match e.state {
-                                State::SaveError => Some(Key::SaveError),
-                                State::Failed | State::Invalid => Some(Key::ForecastError),
-                                _ => None,
-                            };
-                            if let Some(key) = message {
-                                let value = text(key);
-                                list.text(
-                                    pos2(if selected { 610. } else { 660. }, y + 40.),
-                                    Align2::RIGHT_CENTER,
-                                    value,
-                                    widgets::fit_font(&list, value, 24., 330.),
-                                    settings::MUTED,
-                                );
-                            }
+                        } else if let Some(key) = error {
+                            let value = text(key);
+                            list.text(
+                                pos2(if selected { 610. } else { 660. }, y + 40.),
+                                Align2::RIGHT_CENTER,
+                                value,
+                                widgets::fit_font(&list, value, 24., 330.),
+                                settings::MUTED,
+                            );
                         }
                     }
                 }

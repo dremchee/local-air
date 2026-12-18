@@ -14,15 +14,7 @@
     <fieldset :disabled="busy" autocapitalize="none" spellcheck="false">
       <label>
         <span x-text="words.WeatherProvider"></span>
-        <select name="weather_kind" x-model="weather.kind" @change="clearWeatherSecrets">
-          <option value="off" x-text="words.Disabled"></option>
-          <option value="open_meteo_direct">Open-Meteo</option>
-          <option value="met_norway">MET Norway</option>
-          <option value="wttr">wttr.in</option>
-          <option value="weather_api">WeatherAPI.com</option>
-          <option value="open_weather">OpenWeather</option>
-          <option value="custom" x-text="words.WeatherCustom"></option>
-        </select>
+        <select name="weather_kind" x-model="weather.kind" @change="clearWeatherSecrets"></select>
       </label>
       <p class="hint" x-show="weatherActive" x-text="words.WebWeatherActive"></p>
       <div class="choice" x-show="weatherCity">

@@ -260,6 +260,14 @@ impl Egui {
             Kind::Json => Key::WeatherJson,
             Kind::WeatherApi => return text(p, x, y + 15., 23., 194., "WeatherAPI.com", LOW),
             Kind::Wttr => return text(p, x, y + 15., 23., 178., "wttr.in", LOW),
+            Kind::VisualCrossing => {
+                text(p, x, y, 22., 190., "Visual Crossing", LOW);
+                return text(p, x, y + 28., 17., 190., "visualcrossing.com", GREY);
+            }
+            Kind::PirateWeather => {
+                text(p, x, y, 22., 190., "Pirate Weather", LOW);
+                return text(p, x, y + 28., 17., 190., "pirateweather.net", GREY);
+            }
             Kind::MetNorway => {
                 text(p, x, y, 23., 178., "MET Norway", LOW);
                 return text(p, x, y + 30., 18., 178., "CC BY 4.0", GREY);

@@ -1,4 +1,5 @@
 import { request } from '../../api.mjs';
+import { language } from '../../locale.mjs';
 import { regionalAfter, regionalDraft } from '../regional/regional.mjs';
 
 // The local forecast server and the JSON feed are one choice in the form.
@@ -32,20 +33,21 @@ export const place = {
       this.operation = '';
     }
   },
+  get weatherProvider() {
+    return language.weatherProviders.find(({ kind }) => kind === this.weather.kind);
+  },
   get weatherCity() {
-    return ['open_meteo_direct', 'met_norway', 'wttr', 'weather_api', 'open_weather'].includes(
-      this.weather.kind,
-    );
+    return !!this.weatherProvider?.city;
   },
   // The CSP build of Alpine has no optional chaining in templates.
   get weatherCityName() {
     return this.saved.weather?.city || this.words.WebWeatherNoCity;
   },
   get weatherCurrentOnly() {
-    return ['met_norway', 'wttr', 'weather_api', 'open_weather'].includes(this.weather.kind);
+    return !!this.weatherProvider?.currentOnly;
   },
   get weatherKeyed() {
-    return this.weather.kind === 'weather_api' || this.weather.kind === 'open_weather';
+    return !!this.weatherProvider?.keyed;
   },
   get weatherSaved() {
     const saved = this.saved.weather?.saved || [];
@@ -71,7 +73,7 @@ export const place = {
   weatherEdit() {
     const { kind, ...fields } = this.weather;
     const secret = (ref) => this.$refs[ref].input.value.trim() || null;
-    if (kind === 'weather_api' || kind === 'open_weather') return { kind, api_key: secret('weatherKey') };
+    if (this.weatherKeyed) return { kind, api_key: secret('weatherKey') };
     if (kind !== 'custom') return { kind };
     // Blank paths select the panel's own forecast format.
     if (!fields.temperature?.trim()) {
@@ -93,9 +95,7 @@ export const place = {
       {
         json: 'WebWeatherFailed',
         local: 'WebWeatherUrlFailed',
-        weather_api: 'WebWeatherKeyFailed',
-        open_weather: 'WebWeatherKeyFailed',
-      }[edit.kind] ?? 'ForecastError';
+      }[edit.kind] ?? (this.weatherKeyed ? 'WebWeatherKeyFailed' : 'ForecastError');
     try {
       const { ticket } = await request('weather', { revision: current.revision, ...edit });
       const deadline = Date.now() + 22000;

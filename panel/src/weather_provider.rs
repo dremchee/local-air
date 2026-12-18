@@ -1,5 +1,6 @@
 //! A weather profile is private: a provider URL may contain a token.
 mod named;
+use crate::locale::{Key, Locale};
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, net::SocketAddrV4, path::Path};
 
@@ -16,6 +17,8 @@ pub enum Kind {
     Wttr,
     WeatherApi,
     OpenWeather,
+    VisualCrossing,
+    PirateWeather,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,12 +57,51 @@ pub struct Config {
     pub fields: Fields,
 }
 
+// Display order shared by the LCD and the web form. The two custom formats
+// share one additional row after the built-in choices.
+pub(crate) const BUILTIN: [Kind; 8] = [
+    Kind::Off,
+    Kind::OpenMeteoDirect,
+    Kind::MetNorway,
+    Kind::Wttr,
+    Kind::WeatherApi,
+    Kind::OpenWeather,
+    Kind::VisualCrossing,
+    Kind::PirateWeather,
+];
+
+pub(crate) fn source(kind: Kind, locale: Locale) -> &'static str {
+    match kind {
+        Kind::Off => locale.text(Key::Disabled),
+        Kind::OpenMeteo | Kind::OpenMeteoDirect => "Open-Meteo",
+        Kind::Local => locale.text(Key::WeatherLocal),
+        Kind::Json => locale.text(Key::WeatherJson),
+        Kind::WeatherApi => "WeatherAPI.com",
+        Kind::OpenWeather => "OpenWeather",
+        Kind::VisualCrossing => "Visual Crossing",
+        Kind::PirateWeather => "Pirate Weather",
+        Kind::MetNorway => "MET Norway",
+        Kind::Wttr => "wttr.in",
+    }
+}
+
 impl Kind {
-    /// Sources whose URL or API key is entered only in the web interface.
-    pub const WEB: [Self; 4] = [Self::Local, Self::Json, Self::WeatherApi, Self::OpenWeather];
+    pub fn keyed(self) -> bool {
+        matches!(
+            self,
+            Self::WeatherApi | Self::OpenWeather | Self::VisualCrossing | Self::PirateWeather
+        )
+    }
+
+    pub(crate) fn named_forecast(self) -> bool {
+        matches!(
+            self,
+            Self::MetNorway | Self::VisualCrossing | Self::PirateWeather
+        )
+    }
 
     pub fn web(self) -> bool {
-        Self::WEB.contains(&self)
+        self.keyed() || self.custom()
     }
 
     /// The local forecast server and the JSON feed share one "custom source" slot.
@@ -67,10 +109,14 @@ impl Kind {
         matches!(self, Self::Local | Self::Json)
     }
 
+    pub(crate) fn supports_legacy_city(self) -> bool {
+        self.current_only() || self == Self::MetNorway
+    }
+
     pub fn current_only(self) -> bool {
         matches!(
             self,
-            Self::Json | Self::WeatherApi | Self::OpenWeather | Self::MetNorway | Self::Wttr
+            Self::Json | Self::WeatherApi | Self::OpenWeather | Self::Wttr
         )
     }
 }
@@ -100,7 +146,9 @@ impl Config {
             | Kind::MetNorway
             | Kind::Wttr
             | Kind::WeatherApi
-            | Kind::OpenWeather => true,
+            | Kind::OpenWeather
+            | Kind::VisualCrossing
+            | Kind::PirateWeather => true,
             Kind::Json | Kind::Local => self.url.contains("{lat}") || self.url.contains("{lon}"),
             _ => false,
         }
@@ -130,7 +178,7 @@ impl Config {
     pub(crate) fn target(&self, city: crate::location::Selection) -> Option<String> {
         match self.kind {
             Kind::Local | Kind::Json => self.url_for(city),
-            Kind::WeatherApi | Kind::OpenWeather => self.named_for(city),
+            kind if kind.keyed() => self.named_for(city),
             _ => None,
         }
     }
@@ -172,6 +220,12 @@ impl Config {
                 .url
                 .parse::<SocketAddrV4>()
                 .is_ok_and(|a| a.port() != 0 && (a.ip().is_loopback() || a.ip().is_private())),
+            Kind::VisualCrossing | Kind::PirateWeather => {
+                self.url.is_empty()
+                    && self.query.is_empty()
+                    && self.label.is_empty()
+                    && self.valid_credentials()
+            }
             Kind::MetNorway | Kind::Wttr | Kind::WeatherApi | Kind::OpenWeather => {
                 self.url.is_empty()
                     && if self.query.is_empty() {
@@ -290,7 +344,7 @@ mod tests {
             kind,
             ..Default::default()
         };
-        if matches!(kind, Kind::WeatherApi | Kind::OpenWeather) {
+        if kind.keyed() {
             c.api_key = value.into();
         } else {
             c.url = format!("http://192.168.1.2/{value}");

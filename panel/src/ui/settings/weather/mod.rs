@@ -9,7 +9,7 @@ use crate::{
     nav::{Navigation, Page},
     settings::{self, LIST},
     touch::Pointer,
-    weather_provider::{Config, Kind},
+    weather_provider::{Config, Kind, BUILTIN},
 };
 use egui::{pos2, Pos2, Rect};
 use std::time::Duration;
@@ -19,15 +19,6 @@ pub enum View {
     Main,
     Kind,
 }
-
-const BUILTIN: [Kind; 6] = [
-    Kind::Off,
-    Kind::OpenMeteoDirect,
-    Kind::MetNorway,
-    Kind::Wttr,
-    Kind::WeatherApi,
-    Kind::OpenWeather,
-];
 
 // Legacy relay profiles keep running until the user saves a tested replacement.
 // Open-Meteo always opens the direct editor, including for an old profile.
@@ -353,7 +344,7 @@ impl Navigation {
         } else {
             View::Main
         };
-        self.page = Page::Weather(next);
+        self.step_back(Page::Weather(next));
     }
 
     pub fn weather_saved(&mut self, ok: bool) {
@@ -365,7 +356,7 @@ impl Navigation {
             let (draft, web) = (e.draft.clone(), e.web);
             e.load(draft);
             if !web || matches!(self.page, Page::Weather(_)) {
-                self.page = Page::Weather(View::Kind);
+                self.reply_page(Page::Weather(View::Kind), true);
             }
         } else {
             e.state = State::SaveError;

@@ -133,9 +133,7 @@ impl Endpoint {
                 Some(Self::Relay(profile.url.parse().ok()?, point))
             }
             Kind::MetNorway => Some(Self::Met(profile.named_for(city)?)),
-            Kind::Wttr | Kind::OpenWeather | Kind::WeatherApi => {
-                Some(Self::Url(profile.named_for(city)?))
-            }
+            kind if kind == Kind::Wttr || kind.keyed() => Some(Self::Url(profile.named_for(city)?)),
             Kind::Local | Kind::Json => Some(Self::Url(profile.url_for(city)?)),
             _ => None,
         }

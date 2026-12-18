@@ -97,6 +97,36 @@ fn edit(nav: &Navigation, body: Value) -> Result<Config, u16> {
 }
 
 #[test]
+fn forecast_profiles_keep_their_own_keys_and_fixed_targets() {
+    let mut nav = Navigation::co2();
+    let city = crate::location::Selection::from_key("America/New_York");
+    for (kind, id, key, prefix) in [
+        (Kind::VisualCrossing, "visual_crossing", "visual-secret", "https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/40.71,-74.01?unitGroup=metric"),
+        (Kind::PirateWeather, "pirate_weather", "pirate-secret", "https://api.pirateweather.net/forecast/pirate-secret/40.71,-74.01?units=si"),
+    ] {
+        assert_eq!(edit(&nav, json!({"kind":id})).err(), Some(422));
+        assert_eq!(edit(&nav, json!({"kind":id,"api_key":"x/y"})).err(), Some(422));
+        let profile = edit(&nav, json!({"kind":id,"api_key":key})).unwrap();
+        assert_eq!(profile.kind, kind);
+        let target = profile.target(city).unwrap();
+        assert!(target.starts_with(prefix) && target.contains(key));
+        nav.weather.load(profile);
+    }
+    for (kind, key) in [
+        (Kind::PirateWeather, "pirate-secret"),
+        (Kind::VisualCrossing, "visual-secret"),
+    ] {
+        assert!(edit(&nav, json!({"kind":kind})).unwrap() == keyed(kind, key));
+    }
+    let public = public(&nav);
+    assert_eq!(
+        public["saved"],
+        json!(["visual_crossing", "pirate_weather"])
+    );
+    assert!(!public.to_string().contains("secret"));
+}
+
+#[test]
 fn stored_secrets_are_reused_only_for_their_own_source() {
     let mut nav = Navigation::co2();
     assert_eq!(edit(&nav, json!({"kind":"weather_api"})).err(), Some(422));

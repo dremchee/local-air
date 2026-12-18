@@ -40,7 +40,7 @@ fn open_weather_sky(icon: &str) -> Sky {
     }
 }
 
-fn met_sky(code: &str) -> Sky {
+pub(super) fn met_sky(code: &str) -> Sky {
     let (kind, period) = code.split_once('_').unwrap_or((code, ""));
     let night = matches!(period, "night" | "polartwilight");
     match kind {

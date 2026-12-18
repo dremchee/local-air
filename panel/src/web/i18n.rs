@@ -1,5 +1,6 @@
 //! Only public interface strings from the LCD catalogue belong here.
 use crate::locale::{Key, Locale};
+use crate::weather_provider::{source, Kind, BUILTIN};
 use serde_json::{json, Value};
 
 macro_rules! web_keys {
@@ -42,7 +43,7 @@ web_keys! {
     WebWeatherActive, WebWeatherApply, WebWeatherFailed, WebWeatherHint,
     WebTimeServers, WebTimeServersDefault, WebTimeServersHint, WebWeatherKeep, WebWeatherKeepKey, WebWeatherKeyFailed, WebWeatherKeyHint,
     WebWeatherName, WebWeatherNoCity, WebWeatherSky, WebWeatherUrlFailed,
-    WeatherApiKey, WeatherCurrentOnly, WeatherCustom, WeatherProvider, Location, ForecastError,
+    WeatherApiKey, WeatherCurrentOnly, WeatherProvider, Location, ForecastError,
     WebTooMany, WifiConnected, WifiScan, WifiSwitchHint,
 }
 
@@ -56,18 +57,17 @@ pub(super) fn dictionary(locale: Locale) -> Value {
         .map(|(id, key, _)| json!([id, locale.text(*key)]))
         .collect();
     let cities: Vec<_> = crate::location::catalogue().collect();
-    json!({"locale": locale, "words": words, "zones":zones, "cities":cities,
+    let mut providers: Vec<_> = BUILTIN
+        .into_iter()
+        .map(|kind| {
+            json!({
+                "kind":kind, "label":source(kind, locale), "keyed":kind.keyed(),
+                "city":kind != Kind::Off, "currentOnly":kind.current_only()
+            })
+        })
+        .collect();
+    providers.push(json!({"kind":"custom","label":locale.text(Key::WeatherCustom)}));
+    json!({"locale": locale, "words": words, "zones":zones, "cities":cities,"weatherProviders":providers,
         "saverDelays":crate::screen::SAVER_DELAYS,"offDelays":crate::screen::OFF_DELAYS,
         "limits":air_offsets::MAX})
-}
-
-pub(super) fn page(locale: Locale) -> String {
-    let data = dictionary(locale);
-    // Escape the HTML raw-text terminator even inside a JSON string.
-    include_str!(concat!(env!("OUT_DIR"), "/index.html"))
-        .replace("__LANG__", data["locale"].as_str().unwrap())
-        .replace(
-            r#""__DICTIONARY__""#,
-            &data.to_string().replace('<', r"\u003c"),
-        )
 }
