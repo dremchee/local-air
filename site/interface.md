@@ -11,7 +11,7 @@ import LcdClip from "./.vitepress/theme/LcdClip.vue"
 
 Local Air includes its own interface for the original 720 × 720 touchscreen. It preserves familiar sensor cards, quick controls, clock, charts and settings from the CGS1 first revision while changing how you navigate between them and configure the device. The comparison refers to stock version `4.1.8_0287`.
 
-The English screenshots and silent clips use sample readings from the display preview. Select an image to enlarge it or press play to watch a gesture.
+These English screens use sample readings. Select an image to enlarge it. Each animation has a stop button, a GIF download and an MP4 link.
 
 ## Home and sensor cards {#home}
 
