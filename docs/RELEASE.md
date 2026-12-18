@@ -1,31 +1,31 @@
-# Подготовка открытого выпуска
+# Preparing a public release
 
-## Из чистого клона
+## From a clean clone
 
-[GitHub Actions](../.github/workflows/pre-release.yml) проверяет код и собирает [сайт VitePress](../site/README.md). Для основной ветки, тегов `v*` и ручного запуска после проверок собираются два варианта установщика для macOS arm64. Версия CPU использует musl, версия Mali — системную glibc и программный резерв. В артефакты входят ZIP, исходники, пара ARM-программ в каталоге `unsigned` для локальной подписи и SHA-256. Срок хранения составляет семь дней. У процесса есть доступ на чтение содержимого репозитория. Подпись обновлений, публикация релиза и развёртывание сайта выполняются отдельно.
+[GitHub Actions](../.github/workflows/pre-release.yml) checks the code and builds the [VitePress site](../site/README.md). For the main branch, `v*` tags, and manual runs, two installer variants for macOS arm64 are built after the checks pass. The CPU version uses musl, and the Mali version uses the system glibc and a software fallback. The artifacts include the ZIP, the sources, a pair of ARM programs in the `unsigned` directory for local signing, and SHA-256 checksums. They are retained for seven days. The workflow has read access to the repository contents. Update signing, release publishing, and site deployment are performed separately.
 
-Перед первым публичным выпуском нужно пройти следующие проверки.
+Complete the following checks before the first public release.
 
-- Выбрать лицензию проекта и добавить её в корень и дистрибутив. Проверить происхождение ресурсов, условия зависимостей и уведомления в обоих архивах.
-- Проверить всю публикуемую историю Git, имена и адреса авторов, журналы испытаний, сетевые адреса и снимки. Сканер секретов не обнаруживает все персональные данные. Исключить OEM-архивы, локальные профили, записи и приватные ключи.
-- Собрать с нуля без `panel/private`, открыть ZIP, выполнить `local-air info`, сверить файлы, зависимости и контрольные суммы. Провести USB-установку, OTA и откат на отдельном приборе. Потеря питания на любой стадии должна оставлять путь к работающей системе.
-- Зафиксировать правила нумерации и подписи [пакетов](OTA.md), канал проверки отпечатка открытого ключа и порядок его замены через USB. Закрытый ключ хранить отдельно от Git и среды проверки pull request.
-- Согласовать адрес сайта, проверить маршруты с реальным `SITE_BASE`, HTTPS и отсутствие аналитики на странице установки. Перед сменой видимости ещё раз проверить доступ к старым артефактам и журналам.
+- Choose a project license and add it to the root and the distribution. Verify the provenance of assets, dependency terms, and notices in both archives.
+- Review the entire published Git history, author names and addresses, test logs, network addresses, and snapshots. A secret scanner does not detect all personal data. Exclude OEM archives, local profiles, recordings, and private keys.
+- Build from scratch without `panel/private`, open the ZIP, run `local-air info`, and verify the files, dependencies, and checksums. Perform a USB installation, OTA, and rollback on a separate device. A power loss at any stage must leave a path to a working system.
+- Define the versioning and signing rules for [packages](OTA.md), the channel for verifying the public key fingerprint, and the procedure for replacing it over USB. Store the private key separately from Git and the pull request checking environment.
+- Agree on the site address, and verify routes with the real `SITE_BASE`, HTTPS, and the absence of analytics on the installation page. Before changing visibility, check access to old artifacts and logs once more.
 
-## Первая установка прямо с сайта
+## First installation directly from the site
 
-На проверенном CGS1 USB-устройство Rockchip имеет VID `2207`, PID `0006`, интерфейс ADB `ff/42/01`. Эти признаки подходят для фильтра выбора. Идентифицировать по ним версию CGS1 нельзя. Применимость [WebUSB](https://developer.chrome.com/docs/capabilities/usb) зависит от поддержки браузера, системного драйвера и доступа к интерфейсу. Вызов [requestDevice](https://developer.mozilla.org/en-US/docs/Web/API/USB/requestDevice) требует защищённого контекста и действия пользователя.
+On the tested CGS1, the Rockchip USB device has VID `2207`, PID `0006`, and ADB interface `ff/42/01`. These attributes are suitable for a selection filter. They cannot be used to identify the CGS1 revision. Whether [WebUSB](https://developer.chrome.com/docs/capabilities/usb) works depends on browser support, the system driver, and access to the interface. Calling [requestDevice](https://developer.mozilla.org/en-US/docs/Web/API/USB/requestDevice) requires a secure context and a user action.
 
-На [странице установки](../site/install.md) есть [проверка USB и скачивание резервной копии](../site/.vitepress/theme/UsbProbe.vue). По нажатию кнопки браузер показывает системный выбор устройства, проверяет активный интерфейс и конечные точки bulk, запрашивает и освобождает интерфейс. Проба не передаёт ADB-команд и не читает персональные данные. Занятый интерфейс, например при запущенном локальном ADB, может помешать проверке.
+The [installation page](../site/install.md) has a [USB check and backup download](../site/.vitepress/theme/UsbProbe.vue). When the button is clicked, the browser shows the system device picker, checks the active interface and bulk endpoints, and claims and releases the interface. The probe sends no ADB commands and reads no personal data. A busy interface, for example when a local ADB is running, can interfere with the check.
 
-По отдельному нажатию «Скачать копию запуска» [клиент ADB](../site/.vitepress/theme/adb.ts) получает файл через службу синхронизации. Допустимы только два пути — штатный запуск и сохранённый оригинал из каталога Local Air. Проверка SHA-256 выполняется в браузере по списку поддерживаемых запусков. Серийный номер хешируется локально для сопоставления файла с прибором. Команда `local-air import-backup` проверяет файл заново по подключённому устройству. При поддержке только авторизованного ADB воспользуйтесь утилитой для компьютера.
+A separate click on "Download boot backup" makes the [ADB client](../site/.vitepress/theme/adb.ts) fetch the file through the sync service. Only two paths are allowed: the stock boot and the saved original from the Local Air directory. The SHA-256 check runs in the browser against the list of supported boot images. The serial number is hashed locally to match the file to the device. The `local-air import-backup` command rechecks the file against the connected device. If only authorized ADB is supported, use the desktop utility.
 
-### Следующие этапы мастера
+### Next steps in the setup wizard
 
-1. Проверить доступ на физическом CGS1 с Chrome и Edge, затем чтение состояния через совместимый с заводским adbd транспорт. Ограничить команды фиксированным набором установщика. Сверить ревизию, контрольные суммы OEM, питание, свободное место и текущий режим запуска с результатом `local-air check`.
-2. Использовать единый проверенный набор шагов из [USB-установщика](../tools/appliance/src/usb.rs). Отделить транспорт от проверок и генерации сценариев. Сравнить результат двух транспортов на одинаковых входных данных. Не поддерживать независимую копию процедуры переключения в JavaScript.
-3. Скачать штатный запуск на компьютер и проверить копию до записи. Проверить подпись пакета, передать пару во временную память и сверить хеши на CGS1. Показывать модель, выпуск и изменения до отдельного согласия на пробный запуск.
-4. После перезагрузки повторно получить доступ к USB, проверить показания, рост счётчиков и запись истории. Только после этого предложить закрепление, включение OTA и выбор доверенного ключа.
-5. Прогнать отказ разрешения, занятый интерфейс, потерю кабеля, закрытие вкладки и отключение питания на каждом шаге. Возобновлять по состоянию прибора. Оставить доступными скачивание автономного установщика и инструкцию возврата.
+1. Verify access on a physical CGS1 with Chrome and Edge, then reading the state over a transport compatible with the factory adbd. Limit commands to the installer's fixed set. Compare the revision, OEM checksums, power, free space, and current boot mode with the `local-air check` result.
+2. Use the single verified set of steps from the [USB installer](../tools/appliance/src/usb.rs). Separate the transport from the checks and script generation. Compare the results of the two transports on identical inputs. Do not maintain an independent copy of the switchover procedure in JavaScript.
+3. Download the stock startup script to the computer and verify the copy before writing. Verify the package signature, transfer the pair to temporary memory, and check the hashes on the CGS1. Show the model, release, and changes before separate consent to a trial boot.
+4. After the reboot, regain USB access and check the readings, counter growth, and history recording. Only then offer to make the installation permanent, enable OTA, and choose a trusted key.
+5. Test permission denial, a busy interface, cable loss, tab closure, and power loss at each step. Resume based on the device state. Keep the standalone installer download and the rollback instructions available.
 
-До завершения этих этапов поддерживаемый путь первой установки — [утилита USB](../INSTALL.md).
+Until these stages are complete, the supported path for first installation is the [USB utility](../INSTALL.md).

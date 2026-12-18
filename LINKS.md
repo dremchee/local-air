@@ -1,48 +1,48 @@
-# Qingping CGS1 — полезные ссылки
+# Qingping CGS1 resources
 
-Наш прибор — Air Monitor первого поколения, CGS1 первой ревизии, Linux, штатная прошивка `4.1.8_0287`. [План проекта](PLAN.md).
+We tested a first-generation Qingping Air Monitor (CGS1) running Linux with stock firmware `4.1.8_0287`. [Project plan](PLAN.md).
 
-## Плата и Bluetooth
+## Board and Bluetooth
 
-- [Проверка нашего CGS1 через ADB](station/docs/BLUETOOTH.md) — назначения UART, статус Bluetooth и результат попытки запуска.
-- [Разборка CGS1 и фотографии платы P12](https://wiki.liutyi.info/display/CO2/Qingping%2BCGS1%2Binside) · [Распиновка RTL8723DS-CG](https://datasheet.lcsc.com/datasheet/pdf/c494e1c39d5f0a62747ce0c16bf5d494.pdf?productCode=C2762334#page=13).
+- [Inspecting our CGS1 over ADB](station/docs/BLUETOOTH.md): UART assignments, Bluetooth status, and the result of the startup attempt.
+- [CGS1 teardown and P12 board photos](https://wiki.liutyi.info/display/CO2/Qingping%2BCGS1%2Binside) · [RTL8723DS-CG pinout](https://datasheet.lcsc.com/datasheet/pdf/c494e1c39d5f0a62747ce0c16bf5d494.pdf?productCode=C2762334#page=13).
 
-## MQTT и Home Assistant на CGS1
+## MQTT and Home Assistant on the CGS1
 
-**В автономном режиме** брокер задаётся на приборе через «Настройки → Частное облако → Локальный MQTT». См. [редактор на экране](panel/README.md#локальный-mqtt), [профиль local-air](station/docs/NETWORK.md#профиль-mqtt) и [Home Assistant Discovery](station/docs/MQTT.md). Аккаунт Qingping для этого не нужен.
+**In standalone mode**, the broker is configured on the device via "Settings → Private Cloud → Local MQTT". See the [on-display editor](panel/README.md#local-mqtt), the [local-air profile](station/docs/NETWORK.md#mqtt-profile), and [Home Assistant Discovery](station/docs/MQTT.md). No Qingping account is required for this.
 
-**Для штатной прошивки** полезны три источника.
+**For the stock firmware**, three sources are useful.
 
-- [dentra — локальный MQTT на CGS1, на русском](https://dentra.github.io/qingping-mqtt/). Первичная привязка через Qingping IoT и Private Access Config, пример JSON с версии `4.1.8_0267`, топики `qingping/<MAC>/up` и `qingping/<MAC>/down`, настройка датчиков и интервала обновления в Home Assistant.
-- [GreyEarl — включение MQTT на CGS1](https://github.com/mash2k3/qingping_cgs1/blob/main/enableMQTT.md). Описаны обращение в поддержку и самостоятельная настройка через портал Qingping. Для второго способа автор указывает минимум `4.1.8_0267`. На нашем приборе с `4.1.8_0287` этот сценарий по инструкции не проверяли.
-- [mash2k3/qingping_cgs1](https://github.com/mash2k3/qingping_cgs1). Интеграция для Home Assistant через HACS. Обнаруживает публикации в `qingping/#`. Полезна для сравнения датчиков, единиц TVOC и поправок. В [режиме Qingping](station/docs/MQTT.md#формат-qingping) служба отправляет текущие показания в штатную тему. В режиме `local-air` используются свои темы и собственный Discovery.
+- [dentra: local MQTT on the CGS1, in Russian](https://dentra.github.io/qingping-mqtt/). Initial binding via Qingping IoT and Private Access Config, a sample JSON for version `4.1.8_0267`, the `qingping/<MAC>/up` and `qingping/<MAC>/down` topics, and setting up sensors and the update interval in Home Assistant.
+- [GreyEarl: enabling MQTT on the CGS1](https://github.com/mash2k3/qingping_cgs1/blob/main/enableMQTT.md). Covers contacting support and self-configuration through the Qingping portal. For the second method, the author lists `4.1.8_0267` as the minimum. This procedure has not been tested step by step on our device running `4.1.8_0287`.
+- [mash2k3/qingping_cgs1](https://github.com/mash2k3/qingping_cgs1). A Home Assistant integration installed via HACS. It discovers messages published to `qingping/#`. Useful for comparing sensors, TVOC units, and offsets. In [Qingping mode](station/docs/MQTT.md#qingping-format), the service sends current readings to the stock topic. In `local-air` mode, it uses its own topics and its own Discovery.
 
-## Интерфейс и настройки CGS1
+## CGS1 interface and settings
 
-[Qingping Air Monitor Reading and Menu Walk Through — Amazon Live](https://www.amazon.com/live/video/057e4673119945068cfeb3c9ea95925c). Для сравнения с [экранами air-display](panel/README.md) смотреть на прибор справа. Версия прошивки в просмотренных кадрах не указана.
+[Qingping Air Monitor Reading and Menu Walk Through — Amazon Live](https://www.amazon.com/live/video/057e4673119945068cfeb3c9ea95925c). To compare with the [air-display screens](panel/README.md), watch the device on the right. The firmware version is not shown in the frames reviewed.
 
-| Время | Что видно на приборе |
+| Time | What is visible on the device |
 | --- | --- |
-| 00:19 | Главный экран PM2.5, цветные полосы, обратный отсчёт прогрева TVOC |
-| 02:11 | Раздел Automation со списком платформ |
-| 02:35 | Меню Settings в две колонки, расположение кнопки возврата |
-| 03:11 | Выбор заставки, задержка запуска и кнопка предпросмотра |
-| 03:24 | Перекидные часы с погодой, датой и показаниями в нижней строке |
+| 00:19 | PM2.5 main screen, colored bars, TVOC warm-up countdown |
+| 02:11 | Automation section with the list of platforms |
+| 02:35 | Two-column Settings menu, position of the back button |
+| 03:11 | Screensaver selection, start delay, and preview button |
+| 03:24 | Flip clock with weather, date, and readings in the bottom row |
 
-- [Liudon — собственная страница в SnowApp](https://liudon.com/posts/qingping-cgs1-custom-qml-page/) (на китайском). Автор работал с CGS1 на **4.1.8_0287**. Разобраны ресурсы QML, главный экран и переключение страниц.
-- [Liudon — экран с данными из JSON](https://liudon.com/posts/qingping-cgs1-ai-quota-display/) (на китайском). Пример внешней QML-страницы с данными, которые собирает Mac.
+- [Liudon: a custom page in SnowApp](https://liudon.com/posts/qingping-cgs1-custom-qml-page/) (in Chinese). The author worked with a CGS1 on **4.1.8_0287**. Covers QML resources, the main screen, and page switching.
+- [Liudon: a display driven by JSON data](https://liudon.com/posts/qingping-cgs1-ai-quota-display/) (in Chinese). An example external QML page with data collected by a Mac.
 
-- [Исходники Liudon](https://github.com/liudon/qingping-cgs1-ai-quota-display) и [сравнение с нашим проектом](panel/docs/LIUDON.md). Как устроены загрузка страницы, обновление карточек и обработка устаревших данных.
+- [Liudon's source code](https://github.com/liudon/qingping-cgs1-ai-quota-display) and [comparison with our project](panel/docs/LIUDON.md). How page loading, card updates, and stale data handling work.
 
 ## Nothing UI
 
-[Nothing Playground · Essential Apps](https://playground.nothing.tech/apps) — каталог виджетов сообщества. Ориентиры для будущего интерфейса CGS1 в стиле Nothing UI.
+[Nothing Playground · Essential Apps](https://playground.nothing.tech/apps): a catalog of community widgets. References for a future Nothing UI-style CGS1 interface.
 
-- [Air Quality · Ashutosh](https://playground.nothing.tech/detail/app/ITpaw5PJKZ50JbPy) — уровень на фоне зависит от качества воздуха. Для CGS1 можно связать индикатор с оценкой выбранного датчика.
-- [Japanese Theme Clock · Rakshit](https://playground.nothing.tech/detail/app/rQekEc8aEAruoQVq) — точечные цифры и смена палитры по времени суток. Пример для заставки.
-- [Dot matrix animation · RAJARAJAN](https://playground.nothing.tech/detail/app/HGxn7jNl8LVDXUpu) — пример точечной графики для календаря и коротких переходов.
+- [Air Quality · Ashutosh](https://playground.nothing.tech/detail/app/ITpaw5PJKZ50JbPy): the background level depends on air quality. On the CGS1, the indicator could be tied to the rating of a selected sensor.
+- [Japanese Theme Clock · Rakshit](https://playground.nothing.tech/detail/app/rQekEc8aEAruoQVq): dot digits and a palette that changes with the time of day. An example for the screensaver.
+- [Dot matrix animation · RAJARAJAN](https://playground.nothing.tech/detail/app/HGxn7jNl8LVDXUpu): an example of dot graphics for the calendar and short transitions.
 
-## Другие модели для сравнения
+## Other models for comparison
 
-- **CGS2** · [Hackaday — локальный MQTT на Air Monitor 2](https://hackaday.com/2026/01/04/modifying-a-qingping-air-quality-monitor-for-local-mqtt-access/). Материал про Android и QingSnow2. Применимость правок `settings.ini` к SnowApp на CGS1 не подтверждена.
-- **CGDN1** · [noxend/qingping-cgdn1](https://github.com/noxend/qingping-cgdn1). Прошивка для Air Monitor Lite на ESP32. Для нашего проекта интересны [экраны как плагины WebAssembly](https://github.com/noxend/qingping-cgdn1/blob/main/plugins/README.md), [веб-интерфейс](https://github.com/noxend/qingping-cgdn1/blob/main/web/README.md) и [подписанные обновления с откатом](https://github.com/noxend/qingping-cgdn1/blob/main/firmware/README.md).
+- **CGS2** · [Hackaday: local MQTT on the Air Monitor 2](https://hackaday.com/2026/01/04/modifying-a-qingping-air-quality-monitor-for-local-mqtt-access/). Covers Android and QingSnow2. Whether `settings.ini` edits apply to SnowApp on the CGS1 is unconfirmed.
+- **CGDN1** · [noxend/qingping-cgdn1](https://github.com/noxend/qingping-cgdn1). Firmware for the Air Monitor Lite on ESP32. Of interest for our project: [displays as WebAssembly plugins](https://github.com/noxend/qingping-cgdn1/blob/main/plugins/README.md), the [web interface](https://github.com/noxend/qingping-cgdn1/blob/main/web/README.md), and [signed updates with rollback](https://github.com/noxend/qingping-cgdn1/blob/main/firmware/README.md).

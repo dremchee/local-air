@@ -1,44 +1,44 @@
-# Local Air и штатная прошивка Qingping CGS1
+# Local Air and the Qingping CGS1 stock firmware
 
-Сравнение для CGS1 первой ревизии со штатной версией 4.1.8_0287 и датчиком Senseair S8. Состояние проекта на 18 декабря 2026 года. Возможности других моделей и ревизий могут отличаться.
+Comparison for the first-generation CGS1 with stock version 4.1.8_0287 and a Senseair S8 sensor. Project status as of December 18, 2026. Capabilities of other models and revisions may differ.
 
-**Local Air стоит выбрать для локального управления и интеграции с Home Assistant без привязки к аккаунту производителя.** Если важнее фирменные приложения, удалённый доступ через облако или штатное обновление по воздуху, удобнее сохранить SnowApp.
+**Choose Local Air for local control and Home Assistant integration without tying the device to a manufacturer account.** If you value the vendor apps, remote access through the cloud, or stock over-the-air updates more, it is easier to keep SnowApp.
 
-[English](../site/compare.md) · [Сравнение в русской документации](../site/ru/compare.md)
+[English](../site/compare.md) · [Comparison in the Russian documentation](../site/ru/compare.md)
 
-## Что меняется для владельца
+## What changes for the owner
 
-| Задача | Штатное ПО | Local Air |
+| Task | Stock software | Local Air |
 | --- | --- | --- |
-| Смотреть показания и историю | На самом CGS1 есть карточки и графики за сутки и 30 дней | Те же периоды доступны на дисплее и в браузере по локальному адресу. Для открытия истории не нужен Home Assistant |
-| Хранить показания с шагом 15 минут | **За сутки** (96 точек) в [проверенной копии Snow.db](../station/examples/reference.rs). За 30 дней доступны суточные минимумы и максимумы | **До 31 дня** (2 976 точек) в [отдельной базе SQLite](../station/src/history/archive.rs). Месячный график показывает суточные диапазоны, в JSON доступны отдельные измерения |
-| Изучить график | На приборе есть вкладки истории и справка о показателях | [Каждая вкладка](../site/ru/interface.md) запоминает выбранный интервал и прокрутку. Можно выбрать пропуск или открыть справку и вернуться к той же точке |
-| Разобраться в показаниях | Есть шкалы, стандарты PM2.5 и справка о комфорте | В обновлённой справке видны текущее значение, пороги и указатель. Стандарт PM2.5 можно сменить прямо из справки. Температура и влажность показаны вместе на диаграмме |
-| Настроить навигацию | Свайпы между основными страницами и быстрое меню | Три эффекта смены страниц, сквозной свайп и запоминание главной карточки. В [обзоре](../site/ru/interface.md) есть записи переходов и меню из 15 плиток |
-| Настроить прибор с телефона | Предусмотрены [Qingping Home и Mi Home](https://www.qingping.co/air-monitor/) с региональными ограничениями | [Веб-панель](../panel/docs/WEB.md) работает в домашней сети. Можно менять настройки экрана, датчиков, Wi-Fi, MQTT и времени, проверять диагностику |
-| Подключить свой MQTT-брокер | Есть [Private Access](https://developer.qingping.co/private/access-instructions) и [интеграции для CGS1](https://github.com/mash2k3/qingping_cgs1). На проверенном приборе был профиль локального брокера | Адрес и авторизацию можно задать на экране или через браузер. Портал производителя не требуется |
-| Добавить прибор в Home Assistant | Для фирменного формата нужны подходящий обработчик или настройка MQTT в HA | В режиме Local можно включить Discovery для пяти датчиков. В режиме Qingping сохраняется формат прежних подписок. Discovery в этом режиме выключен |
-| Реагировать на отказ датчика | Поведение зависит от интеграции | В режиме Local есть отдельная доступность устройства и каждого канала. При прогреве, отключении или устаревании пробы числовая публикация прекращается |
-| Выбрать источник погоды и времени | Штатное приложение использует свой набор сервисов | Можно выбрать [провайдера погоды](../panel/README.md#источник-погоды), подключить свой сервер и задать адреса NTP |
-| Проверить состояние | В интерфейсе есть сведения о приборе и сети | В [диагностике](../site/ru/web.md) видны состояние датчиков, питание, свободное место, ОЗУ и версии программ. Можно проверить целостность файлов |
-| Сохранить данные | Штатное приложение ведёт собственную историю | [Копия настроек и истории](../site/ru/backup.md) в JSON позволяет дополнить пропуски, сохранив существующие записи. Штатный файл запуска можно отдельно скачать с сайта через USB |
-| Попробовать и вернуть систему | Прибор запускает SnowApp | [Установщик USB](../INSTALL.md) позволяет опробовать Local Air один раз. Включить автозапуск можно после проверки экрана и показаний |
-| Обновить программы | Обновления выпускает производитель | После однократной подготовки по USB можно [установить подписанный пакет по Wi-Fi](OTA.md) с подтверждением на дисплее и автоматическим возвратом к предыдущей версии при сбое пробного запуска |
+| View readings and history | The CGS1 itself has cards and charts for 24 hours and 30 days | The same periods are available on the display and in a browser at a local address. Opening history does not require Home Assistant |
+| Store readings at 15-minute intervals | **For 24 hours** (96 points) in the [verified copy of Snow.db](../station/examples/reference.rs). Daily minimums and maximums are available for 30 days | **Up to 31 days** (2,976 points) in a [separate SQLite database](../station/src/history/archive.rs). The monthly chart shows daily ranges, and individual measurements are available in JSON |
+| Explore a chart | The device has history tabs and help about the readings | [Each tab](../site/interface.md) remembers the selected interval and scroll position. You can select a gap or open help and return to the same point |
+| Understand the readings | There are scales, PM2.5 standards, and comfort help | The updated help shows the current value, thresholds, and a pointer. You can change the PM2.5 standard directly from help. Temperature and humidity are shown together on one diagram |
+| Customize navigation | Swipes between the main pages and a quick menu | Three page transition effects, wraparound swiping, and remembering the home card. The [overview](../site/interface.md) has recordings of transitions and a menu with 15 tiles |
+| Configure the device from a phone | [Qingping Home and Mi Home](https://www.qingping.co/air-monitor/) are provided, with regional restrictions | The [web panel](../panel/docs/WEB.md) works on the home network. You can change display, sensor, Wi-Fi, MQTT, and time settings and check diagnostics |
+| Connect your own MQTT broker | There are [Private Access](https://developer.qingping.co/private/access-instructions) and [integrations for CGS1](https://github.com/mash2k3/qingping_cgs1). The tested device had a local broker profile | You can set the address and authentication on the display or in a browser. The manufacturer portal is not required |
+| Add the device to Home Assistant | The vendor format requires a suitable handler or MQTT configuration in HA | In Local mode, you can enable Discovery for five sensors. Qingping mode keeps the format of existing subscriptions. Discovery is off in this mode |
+| Respond to a sensor failure | Behavior depends on the integration | Local mode has separate availability for the device and for each channel. During warm-up, disconnection, or when a sample goes stale, numeric publishing stops |
+| Choose a weather and time source | The stock app uses its own set of services | You can choose a [weather provider](../panel/README.md#weather-source), connect your own server, and set NTP addresses |
+| Check status | The interface shows device and network information | [Diagnostics](../site/web.md) shows sensor status, power, free space, RAM, and software versions. You can verify file integrity |
+| Keep data | The stock app maintains its own history | A JSON [backup of settings and history](../site/backup.md) lets you fill gaps while keeping existing records. You can separately download the stock startup file from the website over USB |
+| Try it and restore the system | The device runs SnowApp | The [USB installer](../INSTALL.md) lets you try Local Air once. You can enable autostart after checking the display and readings |
+| Update software | The manufacturer releases updates | After a one-time USB preparation, you can [install a signed package over Wi-Fi](OTA.md) with confirmation on the display and automatic rollback to the previous version if the trial run fails |
 
-Измерения без интернета, поправки датчиков, история и MQTT есть и в штатном ПО. Подробности собраны в [матрице функций CGS1](../station/docs/MATRIX.md). Главное отличие Local Air в том, что настройка и использование этих функций в домашней сети не зависят от облачной учётной записи.
+Offline measurements, sensor corrections, history, and MQTT are also available in the stock software. Details are collected in the [CGS1 feature matrix](../station/docs/MATRIX.md). The main difference with Local Air is that setting up and using these features on the home network does not depend on a cloud account.
 
-Например, после сбоя MQTT-брокера неделю назад можно [выгрузить копию в JSON](../site/ru/backup.md) и посмотреть сохранившиеся показания CO₂ за тот день с шагом 15 минут, чтобы оценить эффект проветривания. В исследованной штатной базе за этот период остались бы только суточные минимум и максимум.
+For example, after an MQTT broker failure a week ago, you can [export a JSON backup](../site/backup.md) and view the saved CO₂ readings for that day at 15-minute intervals to assess the effect of ventilation. In the examined stock database, only the daily minimum and maximum would remain for that period.
 
-## Что проверили на приборе
+## What we tested on the device
 
-- [Сетевой трафик](../station/docs/NETWORK.md#соединения-после-удаления-дашборда-17-декабря). За десять минут наблюдения 954 исходящих пакета TCP ушли локальному MQTT-брокеру, ещё 14 пакетов были ответами ARP. SnowApp и MiIO не работали. Это результат конкретного сеанса. Включённые сервисы погоды, поиска городов и времени могут обращаться в интернет.
-- [Перезапуск брокера](../station/docs/NETWORK.md#перезапуск-брокера-17-декабря). Через восемь секунд после потери соединения сборщик снова подключился. Home Assistant отметил недоступность и затем получил свежие показания.
-- [Восстановление после выключения](../station/docs/APPLIANCE.md). В проверенном сценарии после потери питания сохранились история, настройки и автозапуск.
+- [Network traffic](../station/docs/NETWORK.md#connections-after-removing-the-dashboard-december-17). During ten minutes of observation, 954 outgoing TCP packets went to the local MQTT broker, and another 14 packets were ARP replies. SnowApp and MiIO were not running. This is the result of one specific session. Enabled weather, city search, and time services may access the internet.
+- [Broker restart](../station/docs/NETWORK.md#broker-restart-december-17). Eight seconds after the connection was lost, the collector reconnected. Home Assistant marked the device unavailable and then received fresh readings.
+- [Recovery after power-off](../station/docs/APPLIANCE.md). In the tested scenario, history, settings, and autostart survived a power loss.
 
-## Ограничения
+## Limitations
 
-Local Air меняет запуск пользовательских программ, оставляя ядро, загрузчик и заводской файл SnowApp на месте. Для первой установки нужны совместимое устройство и доступ по USB с правами root. Сборка предварительная. Длительные испытания и проверка первой установки на чистом приборе остаются в [плане](../PLAN.md).
+Local Air changes how user programs start and leaves the kernel, bootloader, and factory SnowApp file in place. The first installation requires a compatible device and USB access with root privileges. The build is a preview. Long-term testing and verification of the first installation on a clean device remain in the [plan](../PLAN.md).
 
-Интеграции производителя в автономном режиме отключены. Локальный веб-интерфейс и MQTT работают без шифрования, поэтому предназначены для доверенной сети. Веб-доступ можно выключить. История открывается через веб-панель, а [MQTT](../station/docs/MQTT.md) передаёт текущие измерения. Управление настройками через MQTT пока не реализовано.
+Manufacturer integrations are disabled in standalone mode. The local web interface and MQTT run without encryption, so they are intended for a trusted network. Web access can be turned off. History opens through the web panel, and [MQTT](../station/docs/MQTT.md) transmits current measurements. Managing settings over MQTT is not implemented yet.
 
-Веб-установка с нуля пока недоступна. Сайт читает и проверяет файл запуска, для записи нужен USB-установщик. Обмен с браузером проверен на имитации USB. Для обновлений по Wi-Fi есть автотесты проверки подписи, прерывания установки и отката. Проверка полного цикла с обрывом питания на CGS1 ещё предстоит.
+Web-based installation from scratch is not available yet. The website reads and verifies the startup file, and writing requires the USB installer. Browser communication was tested on a USB emulation. Wi-Fi updates have automated tests for signature verification, installation interruption, and rollback. A full-cycle test with a power cut on the CGS1 is still pending.

@@ -1,78 +1,78 @@
-# Рендерер Mali-400 на CGS1
+# Mali-400 renderer on CGS1
 
-18 декабря 2026 года. На физическом CGS1 с RK3128 и дисплеем 720 × 720 протестирован [рендерер egui для OpenGL ES 2.0](../src/device/panel/gpu/renderer.rs). Драйвер сообщил `Mali-400 MP` и `OpenGL ES 2.0`. Внеэкранное сравнение работает рядом с основной панелью. Для замера на LCD надзор временно передаёт экран отдельной тестовой сборке.
+December 18, 2026. An [egui renderer for OpenGL ES 2.0](../src/device/panel/gpu/renderer.rs) was tested on a physical CGS1 with an RK3128 and a 720 × 720 display. The driver reported `Mali-400 MP` and `OpenGL ES 2.0`. The offscreen comparison runs alongside the main panel. For LCD measurements, the supervisor temporarily hands the display over to a separate test build.
 
-## Рабочая панель
+## Production panel
 
-Вариант `GPU=1` подключает Mali к циклу ввода и вывода [панели](../src/device/panel/mod.rs) после загрузочного экрана. В состоянии `panel.health` видны `renderer=mali` или `renderer=cpu`, номер активного буфера и счётчик кадров. Для запуска нужна системная glibc CGS1. Сборка по умолчанию использует musl и программный рендерер. Сборщик датчиков, хранилище и веб-интерфейс одинаковы в обоих вариантах.
+The `GPU=1` variant connects Mali to the [panel](../src/device/panel/mod.rs) input and output loop after the boot screen. The `panel.health` state shows `renderer=mali` or `renderer=cpu`, the active buffer number, and the frame counter. Running it requires the CGS1 system glibc. The default build uses musl and the software renderer. The sensor collector, storage, and web interface are identical in both variants.
 
-Из корня проекта после установки зависимостей и цели `rustup target add armv7-unknown-linux-gnueabihf` доступны команды
+From the project root, after installing dependencies and the `rustup target add armv7-unknown-linux-gnueabihf` target, the following commands are available
 
-| Команда | Результат |
+| Command | Result |
 | --- | --- |
-| `make check GPU=1` | Обычные проверки, тесты GPU на компьютере и ARM-сборка панели |
-| `make installer GPU=1` | Установщик `tools/target/release/local-air` с панелью GNU и сборщиком musl |
-| `make panel GPU=1` | Проба в ОЗУ до перезагрузки при доступном слоте разработки |
-| `cd panel && sh scripts/gpu-bench.sh --panel-build` | Рабочий файл `target/armv7-unknown-linux-gnueabihf/release/air-display` |
+| `make check GPU=1` | Standard checks, GPU tests on the computer, and the ARM panel build |
+| `make installer GPU=1` | Installer `tools/target/release/local-air` with the GNU panel and the musl collector |
+| `make panel GPU=1` | In-RAM trial until reboot when a development slot is available |
+| `cd panel && sh scripts/gpu-bench.sh --panel-build` | Production file `target/armv7-unknown-linux-gnueabihf/release/air-display` |
 
-В уже работающей системе можно проверить отдельный файл командой `sh tools/run.sh appliance-panel check --display ПУТЬ` и запустить его через `sh tools/run.sh appliance-panel try --display ПУТЬ`. Команда `try` размещает слот во флеш-памяти и оставляет выбор следующей загрузки без изменений. Для возврата к базовой версии служит `make panel-base`.
+On an already running system, you can verify a standalone file with `sh tools/run.sh appliance-panel check --display PATH` and launch it via `sh tools/run.sh appliance-panel try --display PATH`. The `try` command places the slot in flash memory and leaves the next boot selection unchanged. To return to the baseline version, use `make panel-base`.
 
-### Архитектура и поведение при сбое
+### Architecture and failure behavior
 
-1. CPU обрабатывает ввод, загружает данные, рассчитывает геометрию графиков, раскладку и треугольники egui. [Интерфейс рендерера](../src/ui/gpu.rs) передаёт готовые примитивы и изменения текстур. Программная копия текстур обновляется с пустым списком команд рисования.
-2. [Главный экран](../src/ui/gpu_home.rs) рисует актуальные показания, сводку, быстрые настройки и свайпы. [Меню](../src/ui/menu.rs), города, [прогноз](../src/ui/forecast/view.rs), [история](../src/ui/history/chart.rs) и переключатели используют отсечение и смешивание на GPU. [Часы](../src/ui/savers/gpu.rs) рисуют стрелки, цифры и перелистывание даты из текстур.
-3. [Композиция](../src/device/panel/gpu/live.rs) выводит обычный кадр прямо в GBM. Панель хранит список примитивов последнего кадра до следующего вызова. Когда начинается переход, панель рисует предыдущую страницу в текстуру до замены атласа или удаления текстур. Во время перехода две текстуры нужны для страниц, при прерывании третья фиксирует уже показанную композицию. После перехода все три освобождаются. Каждая занимает около 1,98 МиБ. Логика общая для сдвига, перекрытия, параллакса, диалогов и выезда клавиатуры.
-4. [Вывод DRM](../src/device/panel/gpu/mod.rs) ждёт события смены буфера до 90 мс и сверяет его с CRTC. При ошибке панель удерживает буферы GBM до восстановления программного вывода. Для запоздалого события есть ещё до 90 мс. После возврата на CPU панель завершает анимацию и заново рисует выбранный экран без перезапуска сборщика. Если восстановить вывод невозможно, процесс завершается. В пробном слоте надзор запускает базовую панель.
-5. Тесты со старым кэшем и чтением пикселей вынесены в [benchmark.rs](../examples/gpu_bench/benchmark.rs) под отдельной функцией Cargo `gpu-bench`. Основная сборка с `gpu` обходится без неё. Профиль `lcd` имеет отдельный каталог для тестового бинарника.
+1. The CPU handles input, loads data, and computes chart geometry, layout, and egui triangles. The [renderer interface](../src/ui/gpu.rs) passes finished primitives and texture changes. The software copy of the textures is updated with an empty draw command list.
+2. The [home screen](../src/ui/gpu_home.rs) draws current readings, the summary, quick settings, and swipes. The [menu](../src/ui/menu.rs), cities, [forecast](../src/ui/forecast/view.rs), [history](../src/ui/history/chart.rs), and toggles use GPU clipping and blending. The [clock](../src/ui/savers/gpu.rs) draws hands, digits, and the date flip from textures.
+3. [Composition](../src/device/panel/gpu/live.rs) outputs a regular frame directly to GBM. The panel keeps the primitive list of the last frame until the next call. When a transition starts, the panel renders the previous page into a texture before the atlas is replaced or textures are deleted. During a transition, two textures are needed for the pages, and on interruption a third captures the composition already shown. After the transition, all three are freed. Each takes about 1.98 MiB. The logic is shared for slide, cover, parallax, dialogs, and keyboard slide-in.
+4. [DRM output](../src/device/panel/gpu/mod.rs) waits up to 90 ms for the page flip event and checks it against the CRTC. On error, the panel holds the GBM buffers until software output is restored. A late event gets up to another 90 ms. After falling back to the CPU, the panel finishes the animation and redraws the selected screen without restarting the collector. If output cannot be restored, the process exits. In the trial slot, the supervisor starts the baseline panel.
+5. Tests with the old cache and pixel readback are moved to [benchmark.rs](../examples/gpu_bench/benchmark.rs) under a separate Cargo feature `gpu-bench`. The main build with `gpu` does without it. The `lcd` profile has a separate directory for the test binary.
 
-### Проверка изображения
+### Image verification
 
-Команда `sh scripts/gpu-bench.sh --verify` из каталога `panel` запускает [сравнение](../examples/gpu_bench/verify.rs) на Mali по USB. Проверяются 58 пар кадров, в том числе три эффекта свайпа, прерывание диалога, клавиатура, графики за сутки и месяц, четыре варианта прогноза и три заставки при смене даты. Для снижения пикового расхода памяти страницы и графики запускаются последовательно в двух процессах. Ранний запуск всех сцен в одном процессе рядом с рабочей панелью был остановлен системой при нехватке памяти.
+The `sh scripts/gpu-bench.sh --verify` command from the `panel` directory runs the [comparison](../examples/gpu_bench/verify.rs) on Mali over USB. It checks 58 frame pairs, including three swipe effects, a dialog interruption, the keyboard, 24-hour and monthly charts, four forecast variants, and three screensavers on date change. To reduce peak memory usage, pages and charts run sequentially in two processes. An early run of all scenes in a single process alongside the production panel was killed by the system due to low memory.
 
-В итоговой проверке прошли 58 из 58 сравнений. Порог средней абсолютной ошибки по каналам RGB равен 2 из 255. Допускается до 2% пикселей с отклонением любого канала более чем на 32. Наибольшая средняя ошибка составила 0,97 при уменьшении страницы в середине свайпа Cover. У 3761 из 518400 пикселей отклонение превысило 32. Сглаживание масштабируемого текста отличается от программного варианта.
+In the final check, 58 of 58 comparisons passed. The mean absolute error threshold across RGB channels is 2 out of 255. Up to 2% of pixels may deviate by more than 32 in any channel. The largest mean error was 0.97, on page shrink mid-swipe in Cover. In 3761 of 518400 pixels, the deviation exceeded 32. Anti-aliasing of scaled text differs from the software variant.
 
-## Замеры на LCD
+## LCD measurements
 
-В [тестовом режиме](../examples/gpu_bench/lcd.rs) один и тот же процесс ARMv7 с glibc воспроизводит синтетические жесты сначала на CPU, затем на Mali. Для каждой пары используется одна последовательность из [общих сценариев](../examples/gpu_bench/scene.rs). После трёх разогревочных кадров измеряем 24 интервала между завершениями смены буфера. В таблице приведены частота в кадрах в секунду и медиана интервала в миллисекундах.
+In [test mode](../examples/gpu_bench/lcd.rs), the same ARMv7 glibc process replays synthetic gestures first on the CPU, then on Mali. Each pair uses one sequence from the [shared scenarios](../examples/gpu_bench/scene.rs). After three warm-up frames, we measure 24 intervals between page flip completions. The table shows the rate in frames per second and the median interval in milliseconds.
 
-| Сценарий | CPU, кадр/с | Mali, кадр/с | CPU, мс | Mali, мс |
+| Scenario | CPU, fps | Mali, fps | CPU, ms | Mali, ms |
 | --- | ---: | ---: | ---: | ---: |
-| Ползунок яркости | 29,7 | 59,5 | 33,62 | 16,82 |
-| Свайп от датчиков к быстрым настройкам | 59,5 | 59,5 | 16,81 | 16,81 |
-| Прокрутка графика CO₂ за 24 часа | 59,5 | 59,5 | 16,81 | 16,81 |
+| Brightness slider | 29.7 | 59.5 | 33.62 | 16.82 |
+| Swipe from sensors to quick settings | 59.5 | 59.5 | 16.81 | 16.81 |
+| Scrolling the 24-hour CO₂ chart | 59.5 | 59.5 | 16.81 | 16.81 |
 
-Итоговая серия заняла 5,25 с. Максимальный интервал на Mali во всех трёх сценариях составил 16,98 мс. На прокрутке истории 95-й процентиль составил 16,86 мс. Для сравнения, в предыдущем варианте каждый кадр сначала попадал в промежуточную текстуру. В том прогоне прокрутка истории дала 51,0 кадра/с и 33,70 мс на 95-м процентиле. Это два коротких замера при разной фоновой нагрузке. По ним нельзя гарантировать стабильные 60 кадров/с в длительной работе.
+The final run took 5.25 s. The maximum interval on Mali across all three scenarios was 16.98 ms. For history scrolling, the 95th percentile was 16.86 ms. For comparison, in the previous variant each frame first went to an intermediate texture. In that run, history scrolling yielded 51.0 fps and 33.70 ms at the 95th percentile. These are two short measurements under different background loads. They cannot guarantee a stable 60 fps during long-term operation.
 
-Время включает подготовку кадра, передачу на вывод и ожидание события DRM. Частота рассчитана по общей длительности интервалов. После измерения истории тест возвращает искусственную ошибку сразу после подачи реального запроса на смену буфера. Панель дождалась события, восстановила программный вывод и показала новый кадр на CPU. В журнале появились `fallback=History(Day)`, `GPU_LCD_OK` и после возврата к исходной панели `RESTORED`.
+The time includes frame preparation, submission to output, and waiting for the DRM event. The rate is calculated from the total duration of the intervals. After the history measurement, the test returns an artificial error right after submitting a real page flip request. The panel waited for the event, restored software output, and showed a new frame on the CPU. The log showed `fallback=History(Day)`, `GPU_LCD_OK`, and, after returning to the original panel, `RESTORED`.
 
-На первый отчёт надзор отводит 12 с. Сценариям доступно 8,5 с, остальные 3,5 с зарезервированы для запуска панели. Первый тест с загрузкой ресурсов перед каждой серией не уложился в лимит. Теперь оба рендерера по очереди проходят три сценария на одном экземпляре интерфейса каждый.
+The supervisor allows 12 s for the first report. The scenarios get 8.5 s, and the remaining 3.5 s are reserved for panel startup. The first test, which loaded resources before each run, did not fit within the limit. Now both renderers take turns running three scenarios, each on a single interface instance.
 
-## Проверка на аккумуляторе
+## Battery test
 
-На CGS1 с подключённым USB поле `battery/current_now` показывает ток аккумулятора. Для измерения общей мощности со стороны аккумулятора нужно отключить все внешние источники. Для прямого замера на USB нужен отдельный ваттметр. Поле `current_ma` в модели поправки температуры этого прибора содержит напряжение в мВ и для расчёта мощности не используется.
+On a CGS1 with USB connected, the `battery/current_now` field shows the battery current. To measure total power from the battery side, disconnect all external sources. Direct measurement on USB requires a separate wattmeter. The `current_ma` field in this device's temperature correction model contains voltage in mV and is not used for power calculations.
 
-[Сценарий нагрузки](../examples/gpu_bench/load.rs) запускает дополнительный экземпляр интерфейса вне экрана. Рабочая панель продолжает выводить выбранный экран через Mali. Тест воспроизводит свайп, историю за сутки и месяц и ползунок яркости без изменения физической подсветки. После прогрева каждый запуск рисует 800 кадров за 40 секунд при 20 кадрах/с. Порядок CPU, Mali, Mali, CPU частично компенсирует плавное изменение фоновой нагрузки. Тест сравнивает добавление одинаковой работы к действующей панели. Измерение включает потребление всей платы и экрана. По нему нельзя напрямую вычислять автономность двух прошивок.
+The [load scenario](../examples/gpu_bench/load.rs) launches an additional offscreen interface instance. The production panel continues to render the selected screen via Mali. The test replays a swipe, the 24-hour and monthly history, and the brightness slider without changing the physical backlight. After warm-up, each run draws 800 frames over 40 seconds at 20 fps. The CPU, Mali, Mali, CPU order partially compensates for gradual changes in background load. The test compares adding the same work to the running panel. The measurement includes the consumption of the entire board and display. It cannot be used directly to calculate battery life for the two firmware builds.
 
-### Результаты 18 декабря 2026 года
+### Results for December 18, 2026
 
-На CGS1 после перезагрузки работала постоянная панель `42b8877c` из базового слота. В первом прогоне на странице меню подсветка менялась между 40 и 50, поэтому он исключён из сравнения мощности. Во втором прогоне экран показаний оставался активным, яркость составляла 793 из 1000 на всех 216 отсчётах. Во всех записях оба внешних источника отключены, статус батареи `Discharging`, вывод через Mali. Журнал второго прогона сохранён на Mac в `station/recordings/gpu-42b8877c/fixed`.
+After a reboot, the CGS1 was running the persistent panel `42b8877c` from the baseline slot. In the first run on the menu page, the backlight varied between 40 and 50, so it is excluded from the power comparison. In the second run, the readings screen stayed active, with brightness at 793 out of 1000 across all 216 samples. In all recordings, both external sources are disconnected, the battery status is `Discharging`, and output goes through Mali. The second run's log is saved on the Mac in `station/recordings/gpu-42b8877c/fixed`.
 
-| Нагрузка | Ток разряда, мА | Мощность прибора, Вт | Процессорное время теста, с | Опоздания из 800 кадров |
+| Load | Discharge current, mA | Device power, W | Test CPU time, s | Late frames out of 800 |
 | --- | ---: | ---: | ---: | ---: |
-| До нагрузки | 465,5 | 1,872 | — | — |
-| CPU, серия 1 | 498,2 | 1,987 | 13,688 | 2 |
-| Mali, серия 2 | 492,8 | 1,967 | 5,388 | 0 |
-| Mali, серия 3 | 496,3 | 1,976 | 5,486 | 0 |
-| CPU, серия 4 | 499,8 | 1,986 | 12,335 | 1 |
-| После нагрузки | 474,9 | 1,888 | — | — |
+| Before load | 465.5 | 1.872 | — | — |
+| CPU, run 1 | 498.2 | 1.987 | 13.688 | 2 |
+| Mali, run 2 | 492.8 | 1.967 | 5.388 | 0 |
+| Mali, run 3 | 496.3 | 1.976 | 5.486 | 0 |
+| CPU, run 4 | 499.8 | 1.986 | 12.335 | 1 |
+| After load | 474.9 | 1.888 | — | — |
 
-При одинаковых 1600 кадрах процессорное время дополнительного процесса сократилось с 26,023 до 10,874 с, на 58,2%. Все четыре серии заняли по 40 с. Средняя мощность в расчётных окнах составила 1,986 Вт на CPU и 1,972 Вт на Mali. Разница между соседними сериями составила −19,4 и −9,4 мВт в пользу Mali. При этом мощность без нагрузки выросла на 16 мВт между началом и концом теста. За 216 опросов показание тока менялось только 42 раза. При включении краёв всех серий знак разницы меняется и получается +13 мВт. **Устойчивую экономию энергии этот замер не подтверждает.**
+For the same 1600 frames, the CPU time of the additional process dropped from 26.023 to 10.874 s, by 58.2%. All four runs took 40 s each. Average power in the calculation windows was 1.986 W on the CPU and 1.972 W on Mali. The difference between adjacent runs was −19.4 and −9.4 mW in favor of Mali. Meanwhile, idle power rose by 16 mW between the start and end of the test. Over 216 polls, the current reading changed only 42 times. When the edges of all runs are included, the sign of the difference flips, giving +13 mW. **This measurement does not confirm consistent energy savings.**
 
-За обе серии измерений на батарее не было перезапуска рабочей панели или перехода на CPU. Во втором прогоне на 730-й секунде после запуска Linux объём резидентной памяти панели однократно вырос с 40 028 до 48 284 КиБ, примерно во время окончания прогрева TVOC. На 910-й секунде он оставался равным 48 284 КиБ. Причина роста не установлена. Проверка на 447-м цикле подтвердила работу всех пяти датчиков и 279 четвертей истории. Проверка продолжалась около 15 минут после перезагрузки. Для оценки длительной стабильности нужен более длинный прогон.
+Across both battery measurement runs, there was no production panel restart or fallback to the CPU. In the second run, at 730 seconds after Linux started, the panel's resident memory grew once from 40,028 to 48,284 KiB, around the time TVOC warm-up finished. At 910 seconds, it remained at 48,284 KiB. The cause of the growth has not been determined. A check at cycle 447 confirmed that all five sensors were working and 279 quarter-hour records were present. The check lasted about 15 minutes after reboot. Assessing long-term stability requires a longer run.
 
-### Повторение замера
+### Repeating the measurement
 
-На время теста отключите автояркость, выберите фиксированный уровень и оставьте одну страницу открытой. Проверьте, что таймер сна и заставка не сработают до конца замера. Из каталога `panel` при включённой панели Local Air, подключённом USB и заряде от 50% запустите `sh scripts/gpu-power.sh --arm`. Сохраните путь после `Run` и дождитесь `WAITING`. Затем в течение пяти минут отключите USB и прочие источники питания, оставьте прибор включённым на 4 минуты 30 секунд при неизменном освещении, не касайтесь экрана. [Регистратор](../scripts/gpu-power-device.sh) работает в памяти прибора. После подключения USB можно вернуть прежнюю настройку автояркости. Выполните команды, заменив путь на полученный при запуске.
+For the duration of the test, disable auto-brightness, choose a fixed level, and leave a single page open. Make sure the sleep timer and screensaver will not trigger before the measurement ends. From the `panel` directory, with the Local Air panel running, USB connected, and charge at 50% or higher, run `sh scripts/gpu-power.sh --arm`. Save the path after `Run` and wait for `WAITING`. Then, within five minutes, disconnect USB and any other power sources, leave the device on for 4 minutes 30 seconds under unchanged lighting, and do not touch the display. The [logger](../scripts/gpu-power-device.sh) runs in the device's memory. After reconnecting USB, you can restore the previous auto-brightness setting. Run the commands, replacing the path with the one obtained at launch.
 
 ```sh
 run=target/gpu-cross/power.XXXXXX
@@ -80,73 +80,73 @@ sh scripts/gpu-power.sh --fetch "$run"
 python3 scripts/gpu-power-report.py "$run"
 ```
 
-[Отчёт](../scripts/gpu-power-report.py) проверяет статус разряда и отсутствие внешнего питания в журнале, число кадров, интервалы, текущий экран и яркость. В каждом интервале нагрузки отбрасываются первые пять и последняя секунда. Средняя мощность рассчитывается по времени между отсчётами методом трапеций для произведения тока и напряжения. Ток опрашивается раз в секунду. Контроллер может повторять одно значение несколько раз, поэтому число строк не равно числу независимых измерений. Два окна по 20 секунд без тестовой нагрузки позволяют проверить дрейф.
+The [report](../scripts/gpu-power-report.py) checks the discharge status and absence of external power in the log, the frame count, intervals, current screen, and brightness. In each load interval, the first five seconds and the last second are discarded. Average power is computed over the time between samples using the trapezoidal rule for the product of current and voltage. Current is polled once per second. The controller may repeat the same value several times, so the number of rows does not equal the number of independent measurements. Two 20-second windows without test load allow checking for drift.
 
-## Внеэкранное сравнение раннего прототипа
+## Offscreen comparison of the early prototype
 
-Эти результаты получены с отдельным тестовым рендерером. Его режим Gbm при свайпе использует сохранённый слой, тогда как рабочая панель каждый кадр строит актуальные карточки.
+These results were obtained with a separate test renderer. Its Gbm mode uses a cached layer during swipes, while the production panel builds up-to-date cards every frame.
 
-Время подготовки кадра в миллисекундах, медиана и 95-й процентиль. В каждой ячейке одна серия из 80 кадров после пяти прогревочных. Меньше — лучше. Ориентир для 60 кадров/с составляет 16,67 мс с учётом всех этапов вывода.
+Frame preparation time in milliseconds, median and 95th percentile. Each cell is one run of 80 frames after five warm-up frames. Lower is better. The target for 60 fps is 16.67 ms including all output stages.
 
-| Сценарий | CPU | Mali с возвратом в ОЗУ | Mali с буфером GBM |
+| Scenario | CPU | Mali with readback to RAM | Mali with GBM buffer |
 | --- | ---: | ---: | ---: |
-| Экран, переключение процентов батареи | 23,31 / 23,49 | 42,33 / 43,64 | 6,15 / 7,14 |
-| Яркость, перемещение ползунка | 14,82 / 16,87 | 41,84 / 59,92 | 6,13 / 6,79 |
-| Свайп от датчиков к быстрым настройкам | 7,78 / 8,36 | 56,56 / 60,36 | 5,54 / 7,05 |
-| Прокрутка графика CO₂ за 24 часа | 6,02 / 6,36 | 55,80 / 61,19 | 7,81 / 8,71 |
-| Прокрутка графика CO₂ за 30 дней | 5,88 / 6,38 | 55,78 / 68,86 | 7,28 / 7,73 |
+| Display, toggling battery percentage | 23.31 / 23.49 | 42.33 / 43.64 | 6.15 / 7.14 |
+| Brightness, moving the slider | 14.82 / 16.87 | 41.84 / 59.92 | 6.13 / 6.79 |
+| Swipe from sensors to quick settings | 7.78 / 8.36 | 56.56 / 60.36 | 5.54 / 7.05 |
+| Scrolling the 24-hour CO₂ chart | 6.02 / 6.36 | 55.80 / 61.19 | 7.81 / 8.71 |
+| Scrolling the 30-day CO₂ chart | 5.88 / 6.38 | 55.78 / 68.86 | 7.28 / 7.73 |
 
-Для первых трёх строк среднее процессорное время процесса на кадр уменьшилось с 21,91 до 3,66 мс, с 15,31 до 4,10 мс и с 7,59 до 2,18 мс соответственно. В варианте GBM один из 240 кадров занял больше 16,67 мс. Прототип не измеряет потребление энергии.
+For the first three rows, the average process CPU time per frame dropped from 21.91 to 3.66 ms, from 15.31 to 4.10 ms, and from 7.59 to 2.18 ms, respectively. In the GBM variant, one of 240 frames took longer than 16.67 ms. The prototype does not measure power consumption.
 
-Во втором прогоне медиана на странице «Экран» составила 20,35 мс на CPU и 6,92 мс на Mali с GBM. Для ползунка яркости получили 14,69 и 5,65 мс, для свайпа — 7,72 и 5,52 мс. По двум прогонам подготовка кадра ускорилась в 2,9–3,8 раза на странице «Экран», в 2,4–2,6 раза на ползунке и в 1,4 раза при свайпе. Порядок в обеих сериях одинаковый — CPU, Readback, GBM. Разброс между прогонами особенно заметен на странице «Экран».
+In the second run, the median on the "Display" page was 20.35 ms on CPU and 6.92 ms on Mali with GBM. For the brightness slider, we got 14.69 and 5.65 ms, and for the swipe, 7.72 and 5.52 ms. Across both runs, frame preparation sped up 2.9–3.8x on the "Display" page, 2.4–2.6x on the slider, and 1.4x on the swipe. The order is the same in both series: CPU, Readback, GBM. Run-to-run variation is especially noticeable on the "Display" page.
 
-### Графики истории
+### History charts
 
-Две последние строки измерены отдельным запуском после реализации графиков для GBM. За сутки берём 96 синтетических значений CO₂, за месяц — 30 пар минимумов и максимумов. В обоих случаях прокручиваем график вправо и обратно с шагом 15 пикселей до смещения 600 пикселей. Новых измерений в процессе нет.
+The last two rows were measured in a separate run after charts were implemented for GBM. For the day view, we use 96 synthetic CO₂ values, and for the month view, 30 pairs of minimums and maximums. In both cases, we scroll the chart right and back in 15-pixel steps up to a 600-pixel offset. No new measurements arrive during the process.
 
-Первая версия с заполнением фона на CPU и отрисовкой тени по столбцам занимала 9,71 мс за сутки и 9,21 мс за месяц. После переноса очистки буфера на GPU и перехода на плавный градиент из 30 участков медианы сократились до 7,81 и 7,28 мс. Среднее процессорное время на кадр уменьшилось относительно программного рендерера с 5,96 до 4,43 мс за сутки и с 5,86 до 4,12 мс за месяц. В повторном прогоне за сутки получили 6,01 мс на CPU и 7,83 мс с GBM, за месяц — 5,95 и 7,20 мс. Во всех 320 кадрах GBM для графиков за два прогона подготовка заняла менее 16,67 мс.
+The first version, with background fill on the CPU and per-column shadow drawing, took 9.71 ms for the day view and 9.21 ms for the month view. After moving buffer clearing to the GPU and switching to a smooth 30-segment gradient, the medians dropped to 7.81 and 7.28 ms. Average CPU time per frame decreased relative to the software renderer from 5.96 to 4.43 ms for the day view and from 5.86 to 4.12 ms for the month view. In a repeat run, the day view took 6.01 ms on CPU and 7.83 ms with GBM, and the month view took 5.95 and 7.20 ms. In all 320 GBM chart frames across the two runs, preparation took less than 16.67 ms.
 
-### Что именно измерено
+### What exactly was measured
 
-- [Сценарии](../examples/gpu_bench/replay.rs) используют один ARMv7 release-бинарник, одинаковые данные, исходные ресурсы CGS1 и шаги движения вперёд и назад. Время замерено вокруг вызова `Egui::render`. События касания, запуск, загрузка ресурсов, построение первого кэша, аппаратная смена буфера и ожидание развёртки LCD в него не входят.
-- **Cpu** использует стандартный `egui_software_backend`. Вариант измерен под glibc вместе с GPU. Обычная прошивка собирается под musl.
-- **Readback** рисует треугольники egui на внеэкранной поверхности EGL. На экранах с готовыми программными слоями предварительно передаёт их на GPU. Результат возвращается через `glReadPixels` в обычный буфер BGRA. Один полный кадр занимает 2 073 600 байт. Разница между режимами зависит от формата, синхронизации, загрузки текстур и копирования.
-- **Gbm** создаёт собственную поверхность с флагами рендеринга и вывода. Каждый кадр включает `glFinish`, `eglSwapBuffers`, захват и освобождение готового буфера. При свайпе CPU один раз строит слой 1440 × 720, а Mali выбирает видимую часть текстуры и рисует элементы поверх неё. В этой серии показания не меняются. Пересборка слоя при обновлении данных требует отдельного измерения.
-- **История** использует [общий расчёт геометрии и цвета](../src/ui/history/plot.rs). В режимах CPU и Readback панель рисует столбцы непосредственно в памяти, кэширует заголовок и переключатель периода, затем затеняет левый край готового кадра. В режиме GBM панель каждый раз строит [фигуры egui](../src/ui/history/chart.rs) для столбцов, подписей, заголовка, переключателя и полупрозрачного градиента поверх графика. Mali рисует их за один проход без возврата пикселей на CPU. Сравнение учитывает разницу в кэшировании.
+- [Scenarios](../examples/gpu_bench/replay.rs) use one ARMv7 release binary, the same data, the original CGS1 assets, and forward and backward motion steps. Time is measured around the `Egui::render` call. Touch events, startup, asset loading, building the first cache, the hardware buffer flip, and waiting for LCD scanout are not included.
+- **Cpu** uses the standard `egui_software_backend`. This variant was measured under glibc along with the GPU. The regular firmware is built for musl.
+- **Readback** draws egui triangles on an offscreen EGL surface. On displays with prebuilt software layers, it first uploads them to the GPU. The result is returned via `glReadPixels` into a regular BGRA buffer. One full frame takes 2,073,600 bytes. The difference between modes depends on format, synchronization, texture uploads, and copying.
+- **Gbm** creates its own surface with rendering and scanout flags. Each frame includes `glFinish`, `eglSwapBuffers`, and locking and releasing the finished buffer. During a swipe, the CPU builds a 1440 × 720 layer once, and Mali selects the visible part of the texture and draws elements on top of it. Readings do not change in this series. Rebuilding the layer on data updates requires a separate measurement.
+- **History** uses the [shared geometry and color calculation](../src/ui/history/plot.rs). In CPU and Readback modes, the panel draws columns directly in memory, caches the header and period switcher, and then shades the left edge of the finished frame. In GBM mode, the panel builds [egui shapes](../src/ui/history/chart.rs) every time for the columns, labels, header, switcher, and the semi-transparent gradient over the chart. Mali draws them in a single pass without returning pixels to the CPU. The comparison accounts for the difference in caching.
 
-После каждой серии отдельно сравниваем контрольный кадр на шаге 19 с программным эталоном. Для GBM читаем собственный захваченный буфер через DRM только для проверки. Учитываем реальный шаг строки и заменяем неиспользуемый байт X на 255. Для первых трёх сценариев средняя абсолютная разница по четырём каналам составила от 0,0013 до 0,0054 по шкале 0–255. Отличие более чем на 16 хотя бы в одном канале получили максимум у 14 из 518 400 пикселей на кадр. Для истории дополнительно проверили шаги 0 и 5 с выбранным видимым столбцом. Это даёт три состояния тени — отсутствует, частичная и полная. На шести кадрах GBM графиков средняя абсолютная разница составила 0,0078–0,0207. Расхождений более 16 ни в одном канале не обнаружено. Остальные кадры попиксельно не проверялись.
+After each series, we separately compare the reference frame at step 19 against the software baseline. For GBM, we read its own locked buffer via DRM for verification only. We account for the actual row stride and replace the unused X byte with 255. For the first three scenarios, the mean absolute difference across four channels ranged from 0.0013 to 0.0054 on a 0–255 scale. A difference greater than 16 in at least one channel occurred in at most 14 of 518,400 pixels per frame. For history, we additionally checked steps 0 and 5 with a visible column selected. This covers three shadow states: absent, partial, and full. On six GBM chart frames, the mean absolute difference was 0.0078–0.0207. No discrepancies greater than 16 were found in any channel. The remaining frames were not checked pixel by pixel.
 
-## Ограничения интеграции
+## Integration limitations
 
-[Драйвер](../src/device/panel/gpu/egl.rs) загружается из `/usr/lib/libMali.so` на устройстве. Стандартный дисплей EGL в пробе не открылся. Рабочий вариант использует GBM на `/dev/dri/card0`. Буфер имеет формат XRGB8888 и шаг строки 3072 байта. [Текущий программный вывод](../src/device/panel/display.rs) ожидает плотно упакованные 2880 байт на строку. Контроллер успешно принимал оба варианта в одной сессии.
+The [driver](../src/device/panel/gpu/egl.rs) is loaded from `/usr/lib/libMali.so` on the device. The default EGL display did not open in the probe. The working variant uses GBM on `/dev/dri/card0`. The buffer has the XRGB8888 format and a row stride of 3072 bytes. The [current software output](../src/device/panel/display.rs) expects tightly packed 2880 bytes per row. The controller accepted both variants successfully in the same session.
 
-Поддерживаются текстуры с ограничением по краю, 16-битные индексы и альфа-смешивание. Произвольные графические callbacks, мипмапы и другие режимы адресации не поддерживаются. Длительный прогон, все локали и расход батареи требуют отдельных измерений. Короткие замеры частоты кадров не показывают задержку от касания до изменения яркости пикселя.
+Clamp-to-edge textures, 16-bit indices, and alpha blending are supported. Arbitrary paint callbacks, mipmaps, and other addressing modes are not supported. A long-duration run, all locales, and battery drain require separate measurements. Short frame rate measurements do not show the latency from touch to pixel brightness change.
 
-## Повторение
+## Reproduction
 
-Нужны зависимости [панели](../README.md), Zig 0.14.1, доступный кэш Cargo и дополнительная цель Rust для системной glibc 2.23. Из каталога `panel` выполните
+You need the [panel](../README.md) dependencies, Zig 0.14.1, an accessible Cargo cache, and an additional Rust target for system glibc 2.23. From the `panel` directory, run
 
 ```sh
 rustup target add armv7-unknown-linux-gnueabihf
 sh scripts/gpu-bench.sh
 ```
 
-Первая команда устанавливает цель, вторая только собирает пример. Для замера подключите один CGS1 по USB с доступом ADB и выполните
+The first command installs the target, and the second only builds the example. To benchmark, connect one CGS1 over USB with ADB access and run
 
 ```sh
 sh scripts/gpu-bench.sh --device
 ```
 
-[Скрипт](../scripts/gpu-bench.sh) передаёт пример в отдельный временный каталог, сверяет контрольную сумму и после запуска удаляет свою копию. Журнал остаётся на компьютере в `panel/target/gpu-cross/results.log`. Признак успешного завершения — `GPU_BENCH_OK`. Эксперимент не устанавливает прошивку, не меняет яркость, настройки или автозапуск. Функция Cargo `gpu-bench` выключена по умолчанию.
+The [script](../scripts/gpu-bench.sh) pushes the example to a separate temporary directory, verifies the checksum, and deletes its copy after the run. The log stays on the computer in `panel/target/gpu-cross/results.log`. The success marker is `GPU_BENCH_OK`. The experiment does not install firmware or change brightness, settings, or autostart. The Cargo feature `gpu-bench` is disabled by default.
 
-### Проба на экране прибора
+### Probe on the device display
 
-Только сборка тестовой панели с функцией `gpu-lcd` выполняется командой `sh scripts/gpu-bench.sh --lcd-build`. Для запуска на подключённом по USB CGS1 с работающим надзором Local Air и стандартными путями выполните из каталога `panel`
+To only build the test panel with the `gpu-lcd` feature, run `sh scripts/gpu-bench.sh --lcd-build`. To run it on a USB-connected CGS1 with Local Air supervision running and default paths, run from the `panel` directory
 
 ```sh
 sh scripts/gpu-lcd.sh --device
 ```
 
-[Скрипт](../scripts/gpu-lcd.sh) сохраняет на компьютере копию активной пробной версии и проверяет хеш. Если используется базовая панель, она уже доступна на приборе. Скрипт создаёт одноразовый запрос для точной сборки в каталоге сеанса, через [appliance-panel try](../../tools/appliance/src/panel.rs) размещает отдельный слот на флеш-памяти и временно переключает панель. Экран и веб-интерфейс перезапускаются, на LCD появляются демонстрационные данные. Сборщик продолжает опрос. Тест ползунка не применяет настройки яркости. Сборка для следующей загрузки не меняется.
+The [script](../scripts/gpu-lcd.sh) saves a copy of the active trial build on the computer and verifies the hash. If the base panel is in use, it is already available on the device. The script creates a one-time request for the exact build in the session directory, uses [appliance-panel try](../../tools/appliance/src/panel.rs) to place a separate slot on flash, and temporarily switches the panel. The display and web panel restart, and demo data appears on the LCD. The collector continues polling. The slider test does not apply brightness settings. The build for the next boot does not change.
 
-Дождитесь `GPU_LCD_OK` и `RESTORED`. После сверки исходной версии скрипт удаляет тестовый слот. Журнал и копии остаются в `panel/target/gpu-cross/lcd.XXXXXX/`. При обрыве USB надзор может оставить работающую тестовую панель в программном режиме или запустить базовую версию. Перед повтором проверьте `sh ../tools/run.sh appliance status`. Для возврата к исходному пробному слоту укажите сохранённый файл `previous` в команде `sh ../tools/run.sh appliance-panel try --display ПУТЬ_К_КОПИИ`, для базового — `sh ../tools/run.sh appliance-panel base`.
+Wait for `GPU_LCD_OK` and `RESTORED`. After verifying the original version, the script deletes the test slot. The log and copies remain in `panel/target/gpu-cross/lcd.XXXXXX/`. If USB disconnects, supervision may leave the test panel running in software mode or start the base version. Before retrying, check `sh ../tools/run.sh appliance status`. To return to the original trial slot, pass the saved `previous` file to `sh ../tools/run.sh appliance-panel try --display PATH_TO_COPY`, and for the base slot, use `sh ../tools/run.sh appliance-panel base`.

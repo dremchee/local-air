@@ -1,10 +1,10 @@
-# Инструменты CGS1 для Mac
+# CGS1 tools for Mac
 
-Все команды ниже выполняются из корня проекта. Для запуска нужны Rust с Cargo и оболочка sh. Пять пакетов используют общий [Cargo.lock](Cargo.lock) и каталог сборки в tools/target. Сборки для ARM по-прежнему выполняются отдельно в [panel](../panel/README.md) и [station](../station/README.md).
+Run the commands below from the project root. You need Rust, Cargo and a shell that supports `sh`. Five packages share a [Cargo.lock](Cargo.lock) file and the tools/target build directory. The ARM builds for [panel](../panel/README.md) and [station](../station/README.md) remain separate.
 
-## Первый запуск
+## First run
 
-При первом запуске с пустым кэшем Cargo выполните команду загрузки зависимостей. В дальнейшем сборка утилит работает офлайн.
+If your Cargo cache is empty, fetch the dependencies on the first run. You can then build the tools offline.
 
 ~~~sh
 sh tools/run.sh fetch
@@ -12,7 +12,7 @@ make paths
 make tools-check
 ~~~
 
-Проверки работают без подключения к CGS1. Для проверки отдельного пакета и фильтрации по имени теста можно использовать, например, следующие команды.
+You can run these checks without a connected CGS1. The following examples show how to test individual packages and filter tests by name.
 
 ~~~sh
 sh tools/run.sh test appliance staging
@@ -21,53 +21,53 @@ sh tools/run.sh test forecast
 cargo clippy --manifest-path tools/Cargo.toml --workspace --all-targets --locked --offline -- -D warnings
 ~~~
 
-В [отчёте по безопасности](SECURITY.md) описаны проверка резервных копий, ограничения на ввод и изменения в сборке пакета. Для отката запускайте установщик от того же пользователя, который создал резервную копию.
+The [security report](SECURITY.md) covers backup verification, input restrictions and changes to the package build process. For rollback, run the installer as the user who created the backup.
 
-## Как найти команду
+## Finding a command
 
-Используйте форму **sh tools/run.sh КОМАНДА АРГУМЕНТЫ**. Из каталогов panel и station запускайте **sh ../tools/run.sh**. Относительные пути в аргументах отсчитываются от текущего каталога. Для команд с USB требуется adb. Встроенный adbd прибора не может выполнить запрос STAT для пути, которого ещё нет, и для симлинка, поэтому `adb push` по новому имени и `adb pull` симлинка завершаются ошибкой «failed to read stat response». Передавайте файлы в существующий каталог (`adb push FILE /tmp/dir/`) или в файл, заранее созданный `mktemp`. Так работают все команды tools.
+Use **sh tools/run.sh COMMAND ARGUMENTS**. From the panel or station directory, use **sh ../tools/run.sh**. Relative paths in arguments resolve from your current directory. USB commands require adb. The device’s built-in adbd cannot handle a STAT request for a missing path or a symbolic link. As a result, `adb push` to a new filename and `adb pull` on a symbolic link both fail with “failed to read stat response”. Transfer files to an existing directory (`adb push FILE /tmp/dir/`) or to a file you created in advance with `mktemp`. All commands in tools follow this pattern.
 
-| Задача | Команды | Реализация |
+| Task | Commands | Implementation |
 | --- | --- | --- |
-| Вывести пути, проверить метку бинарного файла, подставить пути в шаблон | paths show, paths ROOT, paths check, paths render | [device-paths](../crates/device-paths/src/bin/paths.rs) |
-| Состояние, проверка, установка, переключение панели и откат | appliance, appliance-panel, appliance-promote, appliance-upgrade | [appliance](appliance/src/main.rs) |
-| Журнал, память, история и измерения | appliance-logs, appliance-metrics, appliance-history, measure-appliance, measure-scanout | [telemetry](telemetry/src/main.rs) |
-| Датчики, сравнение с оригинальной прошивкой, питание, возврат экрана | compare-live, check-compare-live, check-battery, check-pm25-guard, check-shutdown, check-display-return | [diagnostics](diagnostics/src/main.rs) |
-| Проверки MQTT, Home Assistant и потери сети | check-mqtt, check-stream, check-offline, ha-probe | [diagnostics/mqtt](diagnostics/src/mqtt/mod.rs) |
-| Подготовка ресурсов и сравнение кадров | assets, preview-resets, compare-screen, compare-arm | [display](display/src/main.rs) |
-| Прогноз, поиск города и проверка рендеринга | weather, serve-device, check-forecast | [forecast](forecast/src/main.rs) |
+| Show paths, check a binary’s path marker or substitute paths in a template | paths show, paths ROOT, paths check, paths render | [device-paths](../crates/device-paths/src/bin/paths.rs) |
+| Check status, verify, install, switch panels or roll back | appliance, appliance-panel, appliance-promote, appliance-upgrade | [appliance](appliance/src/main.rs) |
+| Inspect logs, memory and history or collect measurements | appliance-logs, appliance-metrics, appliance-history, measure-appliance, measure-scanout | [telemetry](telemetry/src/main.rs) |
+| Check sensors, compare with stock firmware, test power management or verify that the display returns | compare-live, check-compare-live, check-battery, check-pm25-guard, check-shutdown, check-display-return | [diagnostics](diagnostics/src/main.rs) |
+| Test MQTT, Home Assistant and network loss | check-mqtt, check-stream, check-offline, ha-probe | [diagnostics/mqtt](diagnostics/src/mqtt/mod.rs) |
+| Prepare assets and compare frames | assets, preview-resets, compare-screen, compare-arm | [display](display/src/main.rs) |
+| Get a forecast, search for a city or check rendering | weather, serve-device, check-forecast | [forecast](forecast/src/main.rs) |
 
-**check-forecast** принимает путь к исполняемому файлу панели и проверяет прогноз на тестовых данных через локальный HTTP-сервер.
+**check-forecast** takes the path to the panel executable and tests the forecast with sample data from a local HTTP server.
 
-Для регулярной работы используйте [команды make](../Makefile). Перед записью на устройство см. [инструкцию по установке и откату](../station/docs/APPLIANCE.md) и [порядок пробной загрузки](../station/docs/BOOT.md). Настройка [путей устройства](../README.md#пути-на-cgs1) общая для инструментов и обеих программ на приборе.
+Use the [make targets](../Makefile) for routine work. Before writing to the device, read the [installation and rollback instructions](../station/docs/APPLIANCE.md) and the [trial boot procedure](../station/docs/BOOT.md). The tools and both device applications share the same [device path configuration](../README.md#paths-on-the-cgs1).
 
-[Проверки с MQTT и Home Assistant](../station/docs/MQTT.md) в Docker запускаются отдельно. Для проверки сохранённого JSON без запуска контейнеров используйте **sh tools/run.sh ha-probe on < states.json**. Режимы on, off и observe описывают ожидаемые показания симулятора или записи.
+Run the [MQTT and Home Assistant checks](../station/docs/MQTT.md) separately in Docker. To check a saved JSON file without starting containers, use **sh tools/run.sh ha-probe on < states.json**. The on, off and observe modes specify which readings to expect from the simulator or recording.
 
-## Проверка истории после загрузки той же пары
+## Verifying history after restarting with the same pair
 
-Перед штатным выключением сохраните снимок на Mac. Дождитесь хотя бы одной четверти в истории. Оставьте настройки без изменений до конца проверки.
+Wait until the history contains at least one quarter-hour sample, then save a snapshot on your Mac before shutting down normally. Leave the settings unchanged until the check is complete.
 
 ~~~sh
 snapshot="restart-$(date +%Y%m%d-%H%M%S).json"
 sh tools/run.sh appliance-history --before-restart "$snapshot"
 ~~~
 
-После запуска прибора и появления показаний выполните в той же оболочке первую команду. Для второй дождитесь новой четверти после загрузки. В последней точке должно быть хотя бы одно измерение. Нулевое значение учитывается, а строка из одних пропусков сохраняется в истории, но не подтверждает возобновление измерений.
+Once the device starts and readings appear, run the first command in the same shell. Wait for a new quarter-hour sample after startup before running the second command. The latest sample must contain at least one measurement. A zero counts. The device stores rows with all values missing, but those rows cannot confirm that measurements have resumed.
 
 ~~~sh
 sh tools/run.sh appliance-history --startup "$snapshot"
 sh tools/run.sh appliance-history --after "$snapshot"
 ~~~
 
-Команды не управляют питанием. Новый идентификатор загрузки подтверждает перезапуск. Полное выключение нужно наблюдать отдельно.
+These commands do not control power. A new boot ID confirms a restart. To verify a full shutdown, observe it separately.
 
-Проверка сверяет манифест и launcher установленной пары, закреплённый автозапуск, базовую панель, часы RK816 и доверенное время станции, PM2.5, прогрев и базовый уровень TVOC, сохранённые четверти и данные API с SQLite. Для настроек экрана, погоды и MQTT в снимок попадают только контрольные суммы файлов. Учитывается и прежний адрес погоды в `forecast.addr`. Храните снимок локально, в нём есть история измерений.
+The check verifies the installed pair’s manifest and launcher, persistent autostart, the base panel, the RK816 clock, the station’s trusted time, PM2.5, TVOC warm-up and baseline, and the saved quarter-hour samples. It also compares API data with SQLite. For the display, weather and MQTT settings, the snapshot contains only file checksums. The check also covers the legacy weather address in `forecast.addr`. Keep the snapshot local because it contains measurement history.
 
-Обе команды распознают вид снимка автоматически. Для [обновления пары](../station/docs/STATION.md#сохранность-истории-при-обновлении) используйте прежний режим `--before FILE --bundle DIR`.
+Both commands detect the snapshot type automatically. When [updating the pair](../station/docs/STATION.md#history-preservation-during-updates), continue to use `--before FILE --bundle DIR`.
 
-### Проверка перехода с пробной панели на постоянную
+### Verifying that a trial panel becomes permanent
 
-Если `make status` показывает `next=promotion`, а проверенная панель ещё работает из ОЗУ, укажите её локальный ARM-файл при создании снимка. Команда ничего не назначает на загрузку.
+If `make status` shows `next=promotion` and the tested panel is still running from RAM, specify its local ARM binary when taking the snapshot. This command leaves the next boot selection unchanged.
 
 ~~~sh
 snapshot="promotion-$(date +%Y%m%d-%H%M%S).json"
@@ -75,9 +75,9 @@ sh tools/run.sh appliance-history --before-restart "$snapshot" \
   --display panel/target/portable/armv7-unknown-linux-musleabihf/release/air-display
 ~~~
 
-При первом снимке должны совпасть контрольные суммы панели на компьютере, запущенной панели и файла в `next`.
+For the first snapshot, the checksums of the panel binary on your computer, the running panel and the file in `next` must match.
 
-Если после этого в ОЗУ запустили другую панель и в истории появились новые точки, перед выключением обновите снимок на компьютере. Подставьте в `snapshot` путь к первому снимку, если открыли новую оболочку.
+If you then run a different panel from RAM and new samples appear in the history, refresh the snapshot on your computer before shutdown. If you opened a new shell, set `snapshot` to the path of the first snapshot.
 
 ~~~sh
 fresh="promotion-$(date +%Y%m%d-%H%M%S).json"
@@ -85,8 +85,8 @@ sh tools/run.sh appliance-history --before-restart "$fresh" \
   --refresh-promotion "$snapshot" && snapshot="$fresh"
 ~~~
 
-Проверка заново сверяет сценарий запуска, оба комплекта на флеш-памяти, профили, базовый уровень TVOC и сохранённые четверти. Она требует тот же идентификатор загрузки. Исходный снимок остаётся на месте. Работающая в ОЗУ панель может отличаться от назначенной, экран и сборщик продолжают работать.
+The check verifies the startup script, both bundles on flash, the profiles, the TVOC baseline and the saved quarter-hour samples again. It requires the same boot ID. The original snapshot stays in place. The panel running from RAM can differ from the one selected for the next boot. The display and collector keep running throughout the check.
 
-После загрузки выполните те же `--startup` и `--after`, что и выше, с последним успешным снимком. Проверка потребует, чтобы назначенный комплект стал основным, прежний сохранился в `previous`, настройки и история остались целыми. Для обычного перезапуска без смены панели используйте `--before-restart` без дополнительных параметров.
+After boot, run the same `--startup` and `--after` commands as above with the latest successful snapshot. The check requires the selected bundle to be active, the old one to remain in `previous` and the settings and history to be intact. For a regular restart with the same panel, use `--before-restart` without additional options.
 
-17 декабря в 00:16 МСК на CGS1 с панелью `2f3e35d7` в ОЗУ проверена назначенная `2f610062`. Сохранилась 121 четверть из предыдущего снимка, добавились две точки по 00:15 включительно. Все 123 строки совпали с выгрузкой ISO. При подмене контрольной суммы назначения в тестовой копии утилита отказалась создавать новый файл. Обе проверки после запуска отклонили прежний идентификатор загрузки. Полное выключение в этой пробе не проводили.
+On December 17 at 00:16 MSK, we verified the selected panel `2f610062` on a CGS1 running panel `2f3e35d7` from RAM. All 121 quarter-hour samples from the previous snapshot remained, with two new samples through 00:15. All 123 rows matched the ISO export. When we changed the checksum of the selected panel in a test copy, the utility refused to create a new file. Both post-boot checks rejected the old boot ID. This trial did not include a full shutdown.

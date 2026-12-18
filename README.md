@@ -1,73 +1,75 @@
 # Qingping CGS1
 
-**Local Air documentation** · [English](site/docs.md) · [Русский](site/ru/docs.md) · [Why Local Air?](site/compare.md) · [Почему Local Air](site/ru/compare.md)
+**English** · [Русский](README.ru.md)
 
-[Сайт документации](site/README.md) собран на VitePress. Английская версия открывается по умолчанию, русская доступна по пути `/ru/`. Для локального запуска выполните `npm ci --prefix site` и `npm run dev --prefix site`.
+**Local Air documentation** · [English](site/docs.md) · [Russian](site/ru/docs.md) · [Why Local Air?](site/compare.md) · [Why Local Air? (Russian)](site/ru/compare.md)
 
-[Local Air и штатная прошивка](docs/LOCAL_AIR.md) · Отличия для владельца CGS1, результаты проверок на приборе и ограничения.
+The [documentation site](site/README.md) uses VitePress. English is the default language. The Russian version is available at `/ru/`. To run the site locally, run `npm ci --prefix site` followed by `npm run dev --prefix site`.
 
-[Обновления и резервные копии](docs/OTA.md) · Подпись пакета, установка через веб-панель, автоматический откат и сохранение истории.
+[Local Air and the stock firmware](docs/LOCAL_AIR.md) · What changes for CGS1 owners, test results from the device and known limitations.
 
-[Подготовка открытого выпуска](docs/RELEASE.md) · GitHub Actions, документация VitePress и проверка доступа к USB в браузере.
+[Updates and backups](docs/OTA.md) · Package signing, installation through the web panel, automatic rollback and history retention.
 
-[Устройство и характеристики](HARDWARE.md) · Rockchip RK3128, 256 МиБ ОЗУ, 256 МиБ NAND, экран 720 × 720. В документе есть карта разделов, подключение датчиков и команды для проверки памяти по USB.
+[Preparing a public release](docs/RELEASE.md) · GitHub Actions, VitePress documentation and browser USB access checks.
 
-[API устройства](API.md) · Показания и история, MQTT для Home Assistant, HTTP API настроек и примеры запросов без прибора.
+[Hardware and specifications](HARDWARE.md) · Rockchip RK3128, 256 MiB of RAM, 256 MiB of NAND flash and a 720 × 720 display. Includes the partition map, sensor connections and commands for checking memory over USB.
 
-[План системы расширений и SDK](EXTENSIONS.md) · Как пользователь и AI-агент смогут добавлять экраны, виджеты и интеграции без пересборки прошивки.
+[Device API](API.md) · Readings and history, MQTT for Home Assistant, the HTTP settings API and sample requests you can try without a device.
 
-[Установка по USB и откат](INSTALL.md) · Предварительная версия для CGS1 4.1.8_0287. Команда `make installer` собирает один файл для компьютера.
+[Extension system and SDK proposal](EXTENSIONS.md) · How users and AI agents will be able to add screens, widgets and integrations without rebuilding the firmware.
 
-Команда `make source` формирует `tools/target/local-air-source.tar.gz` с исходниками USB-установщика, двух программ прибора и инструкцией. В архив входят только выбранные каталоги кода и ресурсы. На Mac с Apple Silicon команда `make package` также собирает `tools/target/local-air-macos-arm64.zip` с установщиком и контрольными суммами. Для упаковки нужна документация текущего Rust (`rustup component add rust-docs`). Оба архива содержат список зависимостей и уведомления о сторонних компонентах. Перед публикацией остаются [проверки из плана](PLAN.md).
+[USB installation and rollback](INSTALL.md) · Preview for CGS1 firmware 4.1.8_0287. Run `make installer` to build a single executable for your computer.
 
-| Каталог | Назначение |
+Run `make source` to create `tools/target/local-air-source.tar.gz` with the source code for the USB installer and both device applications, plus instructions. The archive includes only selected source directories and assets. On a Mac with Apple silicon, `make package` also builds `tools/target/local-air-macos-arm64.zip` with the installer and checksums. Packaging requires the documentation for your current Rust toolchain (`rustup component add rust-docs`). Both archives include a dependency list and third-party notices. Complete the [remaining checks](PLAN.md) before publishing.
+
+| Directory | Purpose |
 | --- | --- |
-| [panel](panel/README.md) | Экран прибора, [веб-интерфейс](panel/docs/WEB.md) и предпросмотр на Mac. Исполняемый файл `air-display` |
-| [station](station/README.md) | Датчики, история SQLite, локальный API, MQTT и управление прибором. Исполняемый файл `local-air` |
-| [crates](crates/) | Общие библиотеки Rust для [поправок датчиков](crates/air-offsets/), [профиля MQTT](crates/mqtt-profile/), [прогноза](crates/forecast-model/) и [путей на приборе](crates/device-paths/) |
-| [tools](tools/README.md) | Утилиты Rust для обслуживания, диагностики и предпросмотра на Mac |
+| [panel](panel/README.md) | Device display, [web interface](panel/docs/WEB.md) and Mac preview. Builds `air-display` |
+| [station](station/README.md) | Sensors, SQLite history, local API, MQTT and device control. Builds `local-air` |
+| [crates](crates/) | Shared Rust libraries for [sensor offsets](crates/air-offsets/), the [MQTT profile](crates/mqtt-profile/), [forecasts](crates/forecast-model/) and [device paths](crates/device-paths/) |
+| [tools](tools/README.md) | Rust utilities for maintenance, diagnostics and previews on a Mac |
 
-Для сборки из чистого клона используйте [инструкцию по сборке установщика](INSTALL.md#сборка-из-исходников). В этом режиме панель читает шрифты и значки с CGS1. Для предпросмотра на Mac понадобятся локальные ресурсы в `panel/private/`. Резервные копии, записи с прибора и отдельный QML-дашборд Home Assistant (`dashboard/`) в репозиторий не входят.
+To build from a fresh clone, follow the [installer build instructions](INSTALL.md#building-from-source). In this mode, the panel reads fonts and icons from the CGS1. The Mac preview requires local assets in `panel/private/`. The repository excludes backups, device recordings and the separate Home Assistant QML dashboard (`dashboard/`).
 
-## Работа на Mac
+## Working on a Mac
 
-Из корня `Qingping CGS1` выполните `make help`. Перед коммитом запускайте `make check`: команда прогоняет тесты всех проектов Cargo, сборку обеих программ под ARM и проверку веб-кода и в конце перечисляет упавшие шаги. Прибор и сеть не нужны. `make check STAND=1` дополнительно запускает стенд в Docker. Локальные команды `make preview` и `make web-preview` открывают предпросмотр панели и запускают тестовый веб-сервер соответственно. Перед первой сборкой панели установите зависимости через `npm ci` в папке `panel`. Форматирование и линтинг проверяются из корня командой `make web-check`.
+Run `make help` from the root of `Qingping CGS1`. Before committing, run `make check`. It tests all Cargo projects, builds both applications for ARM, checks the web code and lists any failed steps at the end. You can run it offline without a device. Use `make check STAND=1` to include the Docker test environment. Run `make preview` to open the panel preview and `make web-preview` to start the local test web server. Before building the panel for the first time, install its dependencies by running `npm ci` in `panel`. Run `make web-check` from the repository root to check formatting and lint the web code.
 
-### Виртуальный CGS1 в Docker
+### Virtual CGS1 in Docker
 
-`make stand` открывает окно 720 × 720 на Mac. В одном контейнере ARMv7 работают `local-air --simulate`, SQLite и [виртуальная панель](panel/examples/stand.rs) с тем же отрисовщиком egui, что на приборе. Mac показывает готовые кадры и передаёт касания. Нажмите и перетащите мышь для свайпа. Пробел открывает перекидные часы с показаниями, Esc возвращает главный экран. При закрытии окна скрипт удаляет контейнер вместе с историей. USB и внешняя сеть контейнеру недоступны.
+Run `make stand` to open a 720 × 720 window on your Mac. A single ARMv7 container runs `local-air --simulate`, SQLite and a [virtual panel](panel/examples/stand.rs) that uses the same egui renderer as the device. The Mac displays rendered frames and sends touch events. Click and drag to swipe. Press Space to open the flip clock with sensor readings and Esc to return to the home screen. When you close the window, the script removes the container and its history. The container has no access to USB or external networks.
 
-Для запуска нужны [инструменты сборки ARM](INSTALL.md#сборка-из-исходников), ресурсы в `panel/private/`, локальный Docker с поддержкой `linux/arm/v7` и четыре доступных CPU. Проверено в OrbStack. При первом запуске Docker загружает `busybox:1.37`. Cargo работает офлайн. Для заполнения кэша из корня проекта выполните `cargo fetch --locked --manifest-path <путь>` для `station/Cargo.toml`, `panel/Cargo.toml` и `panel/tools/desktop/Cargo.toml`.
+You need the [ARM build tools](INSTALL.md#building-from-source), assets in `panel/private/`, a local Docker installation with `linux/arm/v7` support and four available CPUs. This setup has been tested with OrbStack. Docker downloads `busybox:1.37` on the first run. Cargo runs offline. To populate its cache, run `cargo fetch --locked --manifest-path <path>` from the project root for each of `station/Cargo.toml`, `panel/Cargo.toml` and `panel/tools/desktop/Cargo.toml`.
 
 ```sh
 make stand
-make stand SPEED=60                         # минута на часах за секунду
-make stand SCENARIO=faults                  # сбои датчиков по кругу
-make stand SCENARIO=cold SPEED=120          # ускоренный прогрев
-make stand-check                            # проверка без окна и USB
+make stand SPEED=60                         # advance the clock one minute per second
+make stand SCENARIO=faults                  # cycle through sensor failures
+make stand SCENARIO=cold SPEED=120          # accelerate sensor warm-up
+make stand-check                            # run checks without a window or USB
 make stand-check MEMORY=128m CPUS=2 CPUSET=0-1
-make stand-perf                             # время кадров и отклонения от CGS1
-make stand-calibrate                        # подбор квоты CPU под текущий Mac
-make stand CPUS=4                           # исходный режим с четырьмя CPU
+make stand-perf                             # measure frame times and differences from the CGS1
+make stand-calibrate                        # find a CPU quota for this Mac
+make stand CPUS=4                           # use the original four-CPU mode
 ```
 
-[Сценарии](station/docs/SIMULATION.md) имитируют CO₂, PM2.5, TVOC, температуру и влажность. По умолчанию выбран `warm`. Доступны также `cold`, `restart`, `faults`, `power`, `reset` и `day`. Множитель `SPEED` от 1 до 120 ускоряет время станции и часов. Жесты и анимации идут в реальном времени. История начинается с пустой базы, первый интервал занимает 15 виртуальных минут.
+[Scenarios](station/docs/SIMULATION.md) simulate CO₂, PM2.5, TVOC, temperature and humidity. The default is `warm`. Other options are `cold`, `restart`, `faults`, `power`, `reset` and `day`. Set `SPEED` from 1 to 120 to speed up time for the station and clock. Gestures and animations run in real time. History starts with an empty database. The first interval takes 15 simulated minutes.
 
-[Скрипт запуска](panel/scripts/stand.sh) задаёт ограничения по [замерам CGS1](HARDWARE.md). Из физических 256 МиБ Linux видит примерно 220 МиБ. Это общий лимит контейнера (`MEMORY=220m`), подкачка отключена. Для `/tmp` выделено до 110 МиБ, для `/data` до 21 МиБ по свободному месту на проверенном приборе. Оба каталога используют tmpfs и расходуют общую память по мере записи. При старте видны лимиты cgroup и команда наблюдения за нагрузкой, при выходе — пик памяти в байтах.
+The [startup script](panel/scripts/stand.sh) sets resource limits based on [measurements from the CGS1](HARDWARE.md). Linux sees about 220 MiB of the 256 MiB of physical RAM. This sets the total container limit (`MEMORY=220m`), with swap disabled. Based on the space available on the test device, `/tmp` can use up to 110 MiB and `/data` up to 21 MiB. Both directories use tmpfs and draw from the same memory pool as data is written. At startup, the script prints the cgroup limits and a command for monitoring resource use. On exit, it reports peak memory usage in bytes.
 
-#### Калибровка процессора
+#### CPU calibration
 
-Для QEMU выбрана модель Cortex-A7. Контейнер может выполнять работу на четырёх виртуальных процессорах (`CPUSET=0-3`). По умолчанию суммарная квота для всех потоков панели и станции составляет 2,8 мс каждые 4 мс (`CPUS=0.70`). Это 70% времени одного CPU. Короткий [период квоты Docker](https://docs.docker.com/engine/containers/resource_constraints/#cpu) уменьшает паузы при исчерпании бюджета. Для значений меньше 0,25 используется период 100 мс.
+QEMU emulates a Cortex-A7. The container can run on four virtual CPUs (`CPUSET=0-3`). By default, all panel and station threads share a quota of 2.8 ms every 4 ms (`CPUS=0.70`), equivalent to 70% of one CPU. A short [Docker quota period](https://docs.docker.com/engine/containers/resource_constraints/#cpu) reduces pauses when the container uses up its budget. Quotas below 0.25 use a 100 ms period.
 
-Команда `make stand-calibrate` сравнивает шесть квот с [замерами на CGS1](panel/docs/COMPARE.md). В восьми сценариях проверяются оба направления прокрутки настроек и городов, а также смена минуты и суток на двух вариантах часов. Оценка — среднее абсолютное отклонение от прибора в процентах по всем 16 значениям p50 и p95. Чем меньше, тем ближе. Команда печатает рекомендуемый запуск без изменения настроек. При сравнении разных сборок сохраняйте одну и ту же квоту и похожую нагрузку на Mac.
+Run `make stand-calibrate` to compare six quotas against [measurements from the CGS1](panel/docs/COMPARE.md). Eight scenarios cover scrolling in both directions through settings and cities, plus minute and day changes on two clock designs. The score is the mean absolute percentage deviation from the device across all 16 p50 and p95 values. Lower scores indicate a closer match. The command prints a recommended launch command and leaves your settings unchanged. When comparing builds, use the same quota and keep the load on your Mac similar.
 
-В первом прогоне на M1 Pro с OrbStack лучший результат дала квота 0,70. Для прокрутки совпадение оказалось лучше, чем для часов. `make stand-perf` показывает отклонение по каждому сценарию. Знак минус означает более быстрый кадр на стенде. Частоты RK3128, скорость NAND, фоновые службы прошивки и вывод на физический LCD через DRM здесь не воспроизводятся. Для проверки плавности на приборе используйте [замеры CGS1](panel/docs/COMPARE.md).
+In the first run on an M1 Pro with OrbStack, a quota of 0.70 gave the closest match. Scrolling matched the device more closely than the clocks did. Run `make stand-perf` to see the difference for each scenario. A negative value means the virtual panel rendered the frame faster. The simulation omits RK3128 clock speeds, NAND performance, background firmware services and DRM output to the physical LCD. To evaluate smoothness on the device, use the [CGS1 measurements](panel/docs/COMPARE.md).
 
-## Пути на CGS1
+## Paths on the CGS1
 
-Команда `make paths` выводит каталоги из [device.toml](device.toml). Cargo и скрипты на Mac используют [общий загрузчик](crates/device-paths/layout.rs). Конфигурацию читает Rust при сборке. На CGS1 пути уже встроены в программы и сценарии запуска.
+Run `make paths` to list the directories from [device.toml](device.toml). Cargo and the Mac scripts use a [shared loader](crates/device-paths/layout.rs). Rust reads the configuration at build time. The programs and startup scripts on the CGS1 already contain the paths.
 
-По умолчанию используется текущая установка в `/data/.local-air`. Для **новой установки** можно завести отдельный файл, например `device-cgs1.toml`.
+The current installation defaults to `/data/.local-air`. For a **new installation**, you can create a separate file such as `device-cgs1.toml`.
 
 ```toml
 [paths]
@@ -78,7 +80,7 @@ data = "data"
 updates = "updates"
 ```
 
-`root` задаёт отдельный каталог непосредственно в `/data`. Остальные значения — имена подкаталогов. Для профилей (`config`), истории SQLite (`data`) и обновлений (`updates`) точка обозначает сам корень. В `bin` размещаются обе программы, обработчик запуска и манифест. Имена бинарников, служебные пути штатной прошивки и MQTT-топики сохраняются.
+`root` specifies a dedicated directory directly under `/data`. The remaining values name subdirectories. For profiles (`config`), SQLite history (`data`) and updates (`updates`), a dot means the root directory itself. The `bin` directory holds both executables, the startup handler and the manifest. Binary names, stock firmware service paths and MQTT topics stay the same.
 
 ```sh
 export CGS1_DEVICE_CONFIG="$PWD/device-cgs1.toml"
@@ -88,20 +90,20 @@ make paths
 unset CGS1_DEVICE_CONFIG
 ```
 
-Указывайте абсолютный путь к одному файлу для обеих сборок и скриптов управления. Для сверки путей собранная программа поддерживает `--device-layout`. Перед загрузкой новой пары скрипты проверяют метку путей. Старые сборки без метки доступны для отката.
+Use the same absolute configuration file path for both builds and the management scripts. Run either executable with `--device-layout` to check its paths. Before uploading a new pair, the scripts check the path marker. Older builds without a marker remain available for rollback.
 
-Изменение TOML не переносит историю, пароли, ключи и настройки и не меняет автозапуск установленного CGS1. Для переноса действующей установки потребуется отдельная миграция с проверкой резервной копии. Скрипты обновления ранее выпущенных версий сохраняют привязку к их контрольным суммам.
+Editing the TOML file leaves history, passwords, keys, settings and the installed CGS1’s startup behavior unchanged. Moving an existing installation requires a separate migration and a verified backup. Update scripts for previous releases remain tied to those releases’ checksums.
 
-## Редакторы
+## Editors
 
-Для Rust откройте `Qingping CGS1`, `panel` или `station` как папку проекта. В Zed и VS Code при сохранении файла Rust форматирование выполняет rustfmt, а диагностику Clippy запускает rust-analyzer. [Версия Rust](rust-toolchain.toml) общая для всех пакетов.
+For Rust development, open `Qingping CGS1`, `panel` or `station` as the project folder. On save, Zed and VS Code use rustfmt to format Rust files and rust-analyzer to run Clippy diagnostics. All packages share the same [Rust version](rust-toolchain.toml).
 
-Для веб-панели используются Oxfmt, Oxlint и vue-tsc. [Инструкция для разработки](panel/docs/WEB.md#как-устроен-интерфейс) описывает запуск Vite, сборку и настройки редактора.
+The web panel uses Oxfmt, Oxlint and vue-tsc. The [development guide](panel/docs/WEB.md#how-the-interface-works) covers running Vite, building the panel and configuring your editor.
 
-## Скрипты
+## Scripts
 
-`make` объединяет команды обоих приложений. Скрипты `sh` управляют сборкой и запуском, в том числе на приборе. [Утилиты на Rust](tools/README.md) на Mac проверяют состояние через ADB, сопоставляют JSON с историей SQLite и обслуживают локальный прогноз погоды. Команда `make tools-check` запускает их локальные тесты без прибора.
+`make` brings together commands for both applications. The `sh` scripts manage builds and launches, including on the device. On a Mac, the [Rust utilities](tools/README.md) check device status over ADB, compare JSON with SQLite history and serve local weather forecasts. Run `make tools-check` to test them locally without a device.
 
-При сборке для ARM на Mac [panel](panel/scripts/arm-cargo.sh) и [station](station/scripts/arm-cargo.sh) используют `zig cc` и `zig ar` для нативных зависимостей HTTPS и SQLite. Путь к Zig можно задать переменной `ZIG`. Если переменная не задана, обе сборки ищут Zig в PATH и в `station/target/cross-tools/ziglang/zig`. При очистке кэша сохраняйте `station/target/cross-tools`.
+When cross-compiling for ARM on a Mac, [panel](panel/scripts/arm-cargo.sh) and [station](station/scripts/arm-cargo.sh) use `zig cc` and `zig ar` for native HTTPS and SQLite dependencies. Set `ZIG` to specify the path to Zig. If the variable is unset, both builds look for Zig in PATH and at `station/target/cross-tools/ziglang/zig`. Keep `station/target/cross-tools` when clearing the cache.
 
-[План работ](PLAN.md) · [Журнал](docs/HISTORY.md) · [Ссылки](LINKS.md) · [Автономный режим](station/docs/APPLIANCE.md)
+[Roadmap](PLAN.md) · [Project history](docs/HISTORY.md) · [References](LINKS.md) · [Standalone mode](station/docs/APPLIANCE.md)

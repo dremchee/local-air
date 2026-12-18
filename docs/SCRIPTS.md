@@ -1,32 +1,32 @@
-# Проверка скриптов CGS1
+# CGS1 script checks
 
-## Когда запись можно удалить с прибора
+## When a recording can be deleted from the device
 
-[Наблюдение](../station/scripts/device/observe-device.sh) и [запись](../station/scripts/dev/run-co2-trial.sh) оставляют путь сеанса в `device-path`. При ошибке USB сначала проверьте этот каталог и локальный журнал. Файл с окончанием `.raw` может содержать только начало вывода. Повторный запуск создаёт другой сеанс.
+[Observation](../station/scripts/device/observe-device.sh) and [recording](../station/scripts/dev/run-co2-trial.sh) leave the session path in `device-path`. On a USB error, check this directory and the local log first. A file ending in `.raw` may contain only the beginning of the output. A repeated run creates a different session.
 
-Перед запуском [общий скрипт](../tools/adb.sh) сверяет SHA-256 отправленных файлов. После копирования базы он сравнивает её с оригиналом на приборе. Проверка рассчитана на доверенный CGS1 и выявляет ошибки передачи. Она не устанавливает подлинность прибора.
+Before running, the [shared script](../tools/adb.sh) verifies the SHA-256 of the uploaded files. After copying the database, it compares it with the original on the device. The check is designed for a trusted CGS1 and detects transfer errors. It does not establish the device's authenticity.
 
-| Сценарий | Что ещё нужно для удаления базы |
+| Scenario | What else is required to delete the database |
 | --- | --- |
-| Наблюдение | Успешный выход ADB, последняя строка `AIR_LIVE_OK`, успешные `quick_check` и запрос сводки |
-| Запись, поток, панель | `integrity_check`, одна завершённая запись нужной длительности, готовые показания четырёх каналов, отметка `PASS` нужного режима и итоговый `status=0` |
+| Observation | Successful ADB exit, last line `AIR_LIVE_OK`, successful `quick_check` and summary query |
+| Recording, stream, panel | `integrity_check`, one completed recording of the required duration, ready readings for four channels, a `PASS` mark for the required mode, and a final `status=0` |
 
-## Затраты на запуск
+## Run costs
 
-| Операция | До | После |
+| Operation | Before | After |
 | --- | --- | --- |
-| Отправка и проверка входных файлов [ARM-превью](../panel/scripts/check-arm.sh) | 4–10 вызовов ADB | 2 вызова ADB |
-| Отправка и проверка трёх файлов [сеанса разработки](../station/scripts/dev/dev.sh) | 4 вызова ADB | 2 вызова ADB |
-| Проверки SQLite и сводка в режиме `record` | 4 запуска SQLite | 2 запуска SQLite |
-| Сборка примеров панели для [стенда](../panel/scripts/stand.sh) в режимах `perf` и `calibrate` | 2 запуска Cargo | 1 запуск Cargo |
+| Uploading and verifying input files for the [ARM preview](../panel/scripts/check-arm.sh) | 4–10 ADB calls | 2 ADB calls |
+| Uploading and verifying three files for the [development session](../station/scripts/dev/dev.sh) | 4 ADB calls | 2 ADB calls |
+| SQLite checks and summary in `record` mode | 4 SQLite runs | 2 SQLite runs |
+| Building panel examples for the [test rig](../panel/scripts/stand.sh) in `perf` and `calibrate` modes | 2 Cargo runs | 1 Cargo run |
 
-Здесь учтены только указанные операции. Время передачи зависит от USB и размера входных данных.
+Only the listed operations are counted here. Transfer time depends on USB and the size of the input data.
 
-## Как проверить без прибора
+## How to check without a device
 
-Из корня проекта запустите `make check`. Этап `host scripts` проверяет синтаксис shell-скриптов и выполняет два набора тестов. Для них нужны `shasum` и `sqlite3`.
+From the project root, run `make check`. The `host scripts` stage checks shell script syntax and runs two test suites. They require `shasum` and `sqlite3`.
 
-- [Передача по USB](../tools/tests/adb.sh) проверяет пути сеансов, обрыв после сигнала успеха, неверную контрольную сумму и сохранение исходной базы при ошибках.
-- [Фоновые процессы](../tools/tests/processes.sh) проверяет завершение симулятора и замера при ошибке, очистку временных файлов SQLite и остановку стенда после неудачной сборки.
+- [USB transfer](../tools/tests/adb.sh) checks session paths, a disconnect after the success signal, an incorrect checksum, and preservation of the original database on errors.
+- [Background processes](../tools/tests/processes.sh) checks termination of the simulator and the measurement on error, cleanup of temporary SQLite files, and stopping the test rig after a failed build.
 
-Тесты подменяют ADB, Docker и тестовые программы. Отдельная [проверка QML](../station/docs/SIMULATION.md) использует настоящий симулятор.
+The tests substitute ADB, Docker, and test programs. A separate [QML check](../station/docs/SIMULATION.md) uses the real simulator.

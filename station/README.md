@@ -1,62 +1,62 @@
-# Локальное приложение для Qingping CGS1
+# Local app for the Qingping CGS1
 
-Служба и библиотека на Rust для прошивки 4.1.8_0287. Модули [s8](src/sensors/s8.rs) и [pm25](src/sensors/pm25.rs) разбирают кадры, [uart](src/sensors/uart.rs) управляет обменом. Модули [trh](src/sensors/trh.rs) и [tvoc](src/sensors/tvoc.rs) читают показания из sysfs и воспроизводят расчёты прошивки. В режиме симуляции служба получает данные из записей и отдаёт их через локальный HTTP API. На рабочем приборе установлен [автономный режим](docs/APPLIANCE.md). Linux запускает Rust и egui, оригинальные программы доступны для возврата.
+A Rust service and library for firmware 4.1.8_0287. The [s8](src/sensors/s8.rs) and [pm25](src/sensors/pm25.rs) modules parse frames, and [uart](src/sensors/uart.rs) manages the exchange. The [trh](src/sensors/trh.rs) and [tvoc](src/sensors/tvoc.rs) modules read values from sysfs and reproduce the firmware calculations. In simulation mode, the service takes data from recordings and serves it through a local HTTP API. The production device runs in [standalone mode](docs/APPLIANCE.md). Linux runs Rust and egui, and the original programs remain available for rollback.
 
-## Где искать код
+## Where to find the code
 
-| Задача | Файлы |
+| Task | Files |
 | --- | --- |
-| Разобрать кадры датчика или проверить UART | [Датчики и протоколы](src/sensors/) |
-| Проверить опрос и инициализацию на CGS1 | [Работа с оборудованием](src/live/), [состояния каналов](src/lifecycle.rs) |
-| Изменить запись истории и выборку для графиков | [Архив прибора](src/history/archive.rs), [окна истории](src/history/mod.rs), [поправки](../crates/air-offsets/src/lib.rs) |
-| Воспроизвести показания без прибора | [Сценарии](src/simulation/), [база симулятора](src/simulation/storage.rs) |
-| Изменить HTTP, MQTT или Discovery | [Сервер](src/server/), [публикация](src/mqtt/) |
-| Проверить запуск и восстановление | [Надзор за процессами](src/supervisor/), [управление прибором](scripts/appliance/) |
+| Parse sensor frames or check UART | [Sensors and protocols](src/sensors/) |
+| Check polling and initialization on the CGS1 | [Working with hardware](src/live/), [channel states](src/lifecycle.rs) |
+| Change history recording and chart sampling | [Device archive](src/history/archive.rs), [history windows](src/history/mod.rs), [offsets](../crates/air-offsets/src/lib.rs) |
+| Replay readings without a device | [Scenarios](src/simulation/), [simulator database](src/simulation/storage.rs) |
+| Change HTTP, MQTT, or Discovery | [Server](src/server/), [publishing](src/mqtt/) |
+| Check startup and recovery | [Process supervision](src/supervisor/), [device control](scripts/appliance/) |
 
-Команды из [документации](docs/) выполняются из каталога `station`, если явно не указан другой каталог. В [examples](examples/) находятся примеры для `cargo run --example`. В [scripts](scripts/) собраны утилиты сборки, проверок и обслуживания. Сценарии с доступом к устройству помечены в соответствующих руководствах. Для локальных тестов достаточно `cargo test --release --locked --offline` с уже загруженными зависимостями.
+Commands from the [documentation](docs/) run from the `station` directory unless another directory is specified explicitly. [examples](examples/) contains examples for `cargo run --example`. [scripts](scripts/) contains build, check, and maintenance utilities. Scenarios that access the device are marked in the corresponding guides. For local tests, `cargo test --release --locked --offline` with dependencies already downloaded is enough.
 
-## Проверка работающего прибора
+## Checking a running device
 
-Из этого каталога выполнить `sh ../tools/run.sh appliance status` для просмотра режима и `sh ../tools/run.sh appliance verify` для проверки процессов, обновления данных, дисплея и истории через USB. Подробности и порядок возврата в [APPLIANCE.md](docs/APPLIANCE.md).
+From this directory, run `sh ../tools/run.sh appliance status` to view the mode and `sh ../tools/run.sh appliance verify` to check processes, data updates, the display, and history over USB. See [APPLIANCE.md](docs/APPLIANCE.md) for details and the rollback procedure.
 
-## [Режим разработки с egui](../panel/README.md#режим-разработки-на-lcd)
+## [Development mode with egui](../panel/README.md#development-mode-on-the-lcd)
 
-Только при работающем SnowApp и штатном запуске выполнить `sh scripts/dev/dev.sh start`. Сеанс работает без таймера при внешнем питании. Проверить обновление показаний можно через `sh scripts/dev/dev.sh status`. Для обновления только интерфейса без остановки опроса выполнить `sh scripts/dev/dev.sh reload`. Для возврата к SnowApp выполнить `sh scripts/dev/dev.sh stop`. Штатный автозапуск остаётся на месте.
+Run `sh scripts/dev/dev.sh start` only while SnowApp and the stock startup are running. The session runs without a timer on external power. Check that readings update with `sh scripts/dev/dev.sh status`. To update only the UI without stopping polling, run `sh scripts/dev/dev.sh reload`. To return to SnowApp, run `sh scripts/dev/dev.sh stop`. The stock autostart stays in place.
 
-## [Служба, Wi-Fi и реальные показания по HTTP и MQTT](docs/NETWORK.md)
+## [Service, Wi-Fi, and real readings over HTTP and MQTT](docs/NETWORK.md)
 
-Режим `--supervise` следит за завершением циклов опроса и отдельно обслуживает wlan0. Команда `--wifi-status` доступна при работающем SnowApp. На CGS1 проверены HTTP и передача четырёх реальных каналов в изолированный Mosquitto через USB. Для пары с экраном установлен отдельный режим `--appliance`.
+`--supervise` mode watches for polling loops to exit and handles wlan0 separately. The `--wifi-status` command is available while SnowApp is running. HTTP and delivery of four real channels to an isolated Mosquitto over USB have been verified on the CGS1. A separate `--appliance` mode is installed for pairing with the display.
 
-## [Проверка после перезагрузки](docs/BOOT.md)
+## [Post-reboot check](docs/BOOT.md)
 
-На CGS1 проверен запуск Rust раньше SnowApp при отключённом Wi-Fi. Первое пригодное значение CO₂ получено на пятом цикле. Температура и влажность стали доступны после 20 пар измерений. Для TVOC подтверждены загрузка базового уровня и начало прогрева. Питание оставалось подключённым.
+On the CGS1, Rust was verified to start before SnowApp with Wi-Fi disabled. The first usable CO₂ value arrived on the fifth cycle. Temperature and humidity became available after 20 measurement pairs. For TVOC, baseline loading and the start of warm-up were confirmed. Power stayed connected.
 
-## [Постоянная история и инициализация датчиков](docs/STATION.md)
+## [Persistent history and sensor initialization](docs/STATION.md)
 
-Режим `--station` инициализирует S8, SHT3x и TVOC на свободном приборе и сохраняет историю в `/data/.local-air/history.sqlite3`. Для чтения по USB без остановки приложения работает `adb -d shell '/data/.local-air/appliance/local-air --device-history 24h'`. Также доступно окно `30d`. Режим `--station` сам по себе не меняет автозапуск. Для постоянной работы на [CGS1](../HARDWARE.md) используется [автономный запуск](docs/APPLIANCE.md).
+`--station` mode initializes the S8, SHT3x, and TVOC on an idle device and saves history to `/data/.local-air/history.sqlite3`. To read over USB without stopping the app, use `adb -d shell '/data/.local-air/appliance/local-air --device-history 24h'`. A `30d` window is also available. `--station` mode by itself does not change autostart. For continuous operation on the [CGS1](../HARDWARE.md), use [standalone startup](docs/APPLIANCE.md).
 
-## [Подробная диагностическая запись](docs/RECORDING.md)
+## [Detailed diagnostic recording](docs/RECORDING.md)
 
-Режим `record` временно останавливает SnowApp, читает S8, SHT3x и TVOC каждые две секунды и возвращает управление штатному приложению. Запись длится от минуты до часа. База реальных измерений переносится в `recordings/` на Mac. [Порядок запуска и условия возврата](docs/RECORDING.md).
+`record` mode temporarily stops SnowApp, reads the S8, SHT3x, and TVOC every two seconds, and hands control back to the stock app. A recording lasts from one minute to one hour. The database of real measurements is transferred to `recordings/` on the Mac. [Launch procedure and rollback conditions](docs/RECORDING.md).
 
-## [Наблюдение за SnowApp](docs/LIVE.md)
+## [Observing SnowApp](docs/LIVE.md)
 
-Режим `--observe` обрабатывает данные работающего SnowApp без второго открытия датчиков. В 14:30 МСК 15 декабря CO₂, температура, влажность и TVOC совпали с историей прибора. PM2.5 оставался выключен. Отдельная проверка `--probe-co2` отказалась открывать занятый порт.
+`--observe` mode processes data from a running SnowApp without opening the sensors a second time. At 14:30 MSK on December 15, CO₂, temperature, humidity, and TVOC matched the device history. PM2.5 remained off. A separate `--probe-co2` check refused to open the busy port.
 
-## [Симуляция пяти показателей](docs/SIMULATION.md)
+## [Simulating five metrics](docs/SIMULATION.md)
 
 ```sh
 cargo run --locked --offline -- --simulate --scenario warm --at-ms 0
 cargo run --locked --offline -- --simulate --scenario faults --duration 90
 ```
 
-Первая команда выводит один снимок. Вторая запускает API на http://127.0.0.1:8787/v1/state на 90 секунд. Для проверки отключённого канала добавьте `--pm25-off`. Физическое питание датчиков не меняется.
+The first command prints a single snapshot. The second starts the API on http://127.0.0.1:8787/v1/state for 90 seconds. To test a disabled channel, add `--pm25-off`. Physical power to the sensors does not change.
 
-[Питание, запуск и восстановление](docs/LIFECYCLE.md) описаны отдельно. Команда `sh scripts/device/inspect-device.sh` показывает владельцев портов и состояние устройства через USB без записи на прибор.
+[Power, startup, and recovery](docs/LIFECYCLE.md) are described separately. The `sh scripts/device/inspect-device.sh` command shows port owners and device state over USB without writing to the device.
 
-## [История и настройки SQLite](docs/STORAGE.md)
+## [SQLite history and settings](docs/STORAGE.md)
 
-Для сохранения данных между запусками укажите `--db demo.sqlite3`. Без этого параметра хранилище работает в памяти.
+To keep data between runs, specify `--db demo.sqlite3`. Without this parameter, storage stays in memory.
 
 ```sh
 cargo run --locked --offline -- --simulate --db demo.sqlite3 --scenario day --pm25-off --at-ms 86400000
@@ -64,77 +64,77 @@ cargo run --locked --offline -- --simulate --db demo.sqlite3 --history 24h
 cargo run --locked --offline -- --simulate --db demo.sqlite3 --history 30d
 ```
 
-## [MQTT и Home Assistant Discovery](docs/MQTT.md)
+## [MQTT and Home Assistant Discovery](docs/MQTT.md)
 
-По умолчанию служба работает автономно. Ключ `--mqtt-port 18883` включает отправку в отдельный тестовый брокер на 127.0.0.1. Дополнительный ключ `--ha-discovery` включает объявления для Home Assistant. Оба параметра действуют только до завершения запуска.
+By default, the service runs standalone. The `--mqtt-port 18883` flag enables publishing to a separate test broker at 127.0.0.1. The additional `--ha-discovery` flag enables Home Assistant announcements. Both parameters apply only until the run ends.
 
-## Проверка 15 декабря 2026 года
+## December 15, 2026 check
 
-Через strace наблюдали обмен SnowApp с двумя последовательными портами и драйверами sysfs. В [отдельном испытании](docs/LIVE.md#прямая-проверка-s8-и-автоматический-возврат) Rust напрямую прочитал 849 ppm через ttyS0. Watchdog автоматически запустил SnowApp заново. Тесты на Mac и CGS1 передают реальные примеры кадров через отдельные псевдотерминалы. На [автономном приборе](docs/APPLIANCE.md) проверены включение PM2.5 с экрана и запись в SQLite. Поведение после полного снятия питания ещё предстоит проверить.
+strace was used to observe SnowApp communicating with two serial ports and sysfs drivers. In a [separate test](docs/LIVE.md#direct-s8-check-and-automatic-rollback), Rust read 849 ppm directly over ttyS0. The watchdog automatically restarted SnowApp. Tests on the Mac and the CGS1 feed real sample frames through separate pseudoterminals. On the [standalone device](docs/APPLIANCE.md), enabling PM2.5 from the display and writing to SQLite were verified. Behavior after a complete power removal is still to be tested.
 
-| Канал | Режим 9600 8N1 | Проверенные кадры | История за 13:00 МСК |
+| Channel | 9600 8N1 mode | Verified frames | History at 13:00 MSK |
 |---|---|---|---|
-| CO₂ | ttyS0, один запрос примерно за 2,1 с | 36 из первой записи и 13 из второй | 744 ppm в кадре и в базе |
-| PM2.5 | ttyS2, входящий поток примерно раз в секунду | 17 из первой записи и 30 из второй | 5 мкг/м³ до поправки, 7,0975 после неё, 8 в базе |
+| CO₂ | ttyS0, one request about every 2.1 s | 36 from the first recording and 13 from the second | 744 ppm in the frame and in the database |
+| PM2.5 | ttyS2, incoming stream about once per second | 17 from the first recording and 30 from the second | 5 µg/m³ before correction, 7.0975 after it, 8 in the database |
 
-Числа относятся к полным выделенным кадрам. При одновременной записи строки двух потоков и вывода оболочки иногда смешивались. В первой записи CO₂ последнее чтение /data/co2 до следующего запроса совпало с 34 кадрами из 36. В двух случаях файл отставал на 1 ppm, следующее чтение показало новое значение. Файл не используется в качестве источника данных.
+The counts refer to complete extracted frames. When recording simultaneously, lines from the two streams and shell output were sometimes interleaved. In the first CO₂ recording, the last read of /data/co2 before the next request matched 34 of 36 frames. In two cases, the file lagged by 1 ppm, and the next read showed the new value. The file is not used as a data source.
 
-### CO₂
+### CO2
 
-В setting.ini выбран co2_type=2. В заводском SnowApp ветка CO2Runner::run (0x12f5a4 → 0x130470) ведёт к конструктору CO2S8 (0x130650). Запрос `FE 04 00 00 00 04 E5 C6` совпадает с [Senseair TDE2067, приложение A, стр. 26](https://senseair.jp/wp-content/uploads/2020/06/Modbus-on-S8-TDE2067.pdf#page=26). Проверен протокол S8, маркировка модуля неизвестна. В 13-байтном ответе IR1 содержит статус, IR4 содержит ppm. Драйвер собирает фрагменты с общим тайм-аутом 2 с, проверяет Modbus CRC16 и возвращает ошибку для ненулевого статуса или исключения Modbus.
+setting.ini selects co2_type=2. In the factory SnowApp, the CO2Runner::run branch (0x12f5a4 → 0x130470) leads to the CO2S8 constructor (0x130650). The `FE 04 00 00 00 04 E5 C6` request matches [Senseair TDE2067, Appendix A, p. 26](https://senseair.jp/wp-content/uploads/2020/06/Modbus-on-S8-TDE2067.pdf#page=26). The S8 protocol is verified, but the module marking is unknown. In the 13-byte response, IR1 holds the status and IR4 holds ppm. The driver assembles fragments with a 2 s overall timeout, checks the Modbus CRC16, and returns an error for a nonzero status or a Modbus exception.
 
-CO2S8::processingCacheData (0x1342b4) интерпретирует IR4 как знаковое число. При неположительном значении прошивка подставляет 400 + остаток от деления модуля числа на 20. Rust возвращает ошибку, чтобы не записывать ложные показания. CO2Runner::refreshValue вызывает AirRunner::offsetValue (0x131678). Ненулевая целая процентная поправка имеет приоритет над абсолютной. Затем limitRange ограничивает значение интервалом 400–9999 ppm. Коррекцию передаёт вызывающий код, по умолчанию обе поправки нулевые. Без запроса владельца в датчик ничего не записывается. Калибровка описана в разделе [Калибровка CO₂ и ABC](docs/APPLIANCE.md#калибровка-co₂-и-abc).
+CO2S8::processingCacheData (0x1342b4) interprets IR4 as a signed number. For a non-positive value, the firmware substitutes 400 + the remainder of the value's absolute value divided by 20. Rust returns an error to avoid recording false readings. CO2Runner::refreshValue calls AirRunner::offsetValue (0x131678). A nonzero integer percentage offset takes priority over the absolute offset. limitRange then clamps the value to 400–9999 ppm. The calling code supplies the correction, and both offsets default to zero. Nothing is written to the sensor without the owner's request. Calibration is described in [CO₂ calibration and ABC](docs/APPLIANCE.md#co2-calibration-and-abc).
 
 ### PM2.5
 
-PM25API::dataHandle (0x144c0c) проверяет кадр длиной 60 байт с заголовком `5A A5`. Из каждой четвёрки первых 56 байт складываются первый байт и 16-битное число из второго и третьего в little-endian. Сумма по модулю 65536 сравнивается с байтами 58–59 в big-endian. Эта сумма не покрывает каждый четвёртый байт и байты 56–57.
+PM25API::dataHandle (0x144c0c) checks a 60-byte frame with the `5A A5` header. For each group of four among the first 56 bytes, the first byte and a 16-bit little-endian number from the second and third bytes are summed. The sum modulo 65536 is compared with bytes 58–59 in big-endian. This sum does not cover every fourth byte or bytes 56–57.
 
-Поле со смещением 16 — i32 little-endian. SnowApp умножает его на K и делит на 100. На проверенном приборе /data/etc/pm25_calibrate отсутствует, по умолчанию K = 1. Для известной калибровки доступны Calibration::parse и Particles::with_calibration. В PM25API::processingCacheData (0x145740, 0x145d1c) при x ≤ 287 применяется кривая `1.423x − 0.0007x²` и добавляется `(qrand() % 100) / 100.0`. Выше порога применяется x + 63. Верхняя граница 999. Прошивка округляет до десятых, затем до целого. Rust сохраняет исходное значение и результат кривой без случайного слагаемого и округления. Для 5 мкг/м³ показание 8 в базе согласуется с этой схемой. Физическую модель PM2.5 по одному формату не определяли.
+The field at offset 16 is an i32 little-endian. SnowApp multiplies it by K and divides by 100. On the tested device, /data/etc/pm25_calibrate is absent, so K = 1 by default. For a known calibration, Calibration::parse and Particles::with_calibration are available. In PM25API::processingCacheData (0x145740, 0x145d1c), for x ≤ 287 the curve `1.423x − 0.0007x²` is applied and `(qrand() % 100) / 100.0` is added. Above the threshold, x + 63 is applied. The upper limit is 999. The firmware rounds to tenths, then to an integer. Rust keeps the raw value and the curve result without the random term or rounding. For 5 µg/m³, the reading of 8 in the database is consistent with this scheme. The physical PM2.5 model was not determined from a single format.
 
-### Температура и влажность
+### Temperature and humidity
 
-В прошивке 4.1.8_0287 оба драйвера ядра доступны в `/sys/devices/2005e000.i2c/i2c-3`. Этот каталог явно передаётся функциям чтения. По трассировке SnowApp опрашивает каждый драйвер раз в две секунды с разницей между ними примерно в секунду. При тестировании использованы временные файлы с такими же именами.
+In firmware 4.1.8_0287, both kernel drivers are available under `/sys/devices/2005e000.i2c/i2c-3`. This directory is passed explicitly to the read functions. According to the trace, SnowApp polls each driver every two seconds, offset from each other by about one second. Testing used temporary files with the same names.
 
-[trh](src/sensors/trh.rs) читает SHT3x из `3-0044/temper_humidy`. Например, `24755,28985` означает 24,755 °C и 28,985 % относительной влажности. TRHAPI::updateValue округляет вход до десятых. SnowTempHumFixEngine::fixTemp (0x14de08) и TempFixPart::adjust (0x150024) постепенно меняют поправки на нагрев. Учитываются Wi-Fi, состояние экрана и яркость, загрузка CPU, питание и остаточный нагрев при перезапуске. К результату добавляется 0,1 °C. Затем берётся среднее за последние 20 отсчётов.
+[trh](src/sensors/trh.rs) reads the SHT3x from `3-0044/temper_humidy`. For example, `24755,28985` means 24.755 °C and 28.985 % relative humidity. TRHAPI::updateValue rounds the input to tenths. SnowTempHumFixEngine::fixTemp (0x14de08) and TempFixPart::adjust (0x150024) gradually adjust the self-heating offsets. They account for Wi-Fi, display state and brightness, CPU load, power, and residual heat on restart. 0.1 °C is added to the result. Then the average of the last 20 samples is taken.
 
-Пусть T и H — округлённые показания датчика, F — средняя температура до округления. Влажность пересчитывается по формуле `H × exp(4283,78 × (T − F) / (F + 243,12) / (T + 243,12))`. Результаты ограничиваются диапазонами −20…50 °C и 0…100 % и округляются до десятых. Пример в 13:05:40 МСК дал F ≈ 22,5405 °C, на выходе 22,5 °C и 33,2 %. Это значения до пользовательских поправок.
+Let T and H be the rounded sensor readings, and F the average temperature before rounding. Humidity is recalculated using `H × exp(4283,78 × (T − F) / (F + 243,12) / (T + 243,12))`. The results are clamped to −20…50 °C and 0…100 % and rounded to tenths. A sample at 13:05:40 MSK gave F ≈ 22.5405 °C, with an output of 22.5 °C and 33.2 %. These values are before user offsets.
 
-`Filter::update` принимает состояние прибора вместе с каждым корректным отсчётом. `Filter::new` позволяет передать начальные поправки. Восстановление из файла, сбор параметров питания и экрана, обработка длительных пропусков и прогрев после перезапуска требуют отдельной проверки.
+`Filter::update` takes the device state along with each valid sample. `Filter::new` lets you pass initial offsets. Restoring from a file, collecting power and display parameters, handling long gaps, and warm-up after a restart need separate verification.
 
 ### TVOC
 
-[tvoc](src/sensors/tvoc.rs) читает поле `tvoc` из `3-0058/iaq_measure` драйвера voc_sgpc10. Поле `co2_eq` игнорируется, CO₂ берётся с S8. Для `x = tvoc × 0,8` TVOCAPI::updateValue (0x157bc0) возвращает x при x ≤ 218, иначе `200 × √(x / 200)`. Результат ограничивается диапазоном 1…2187 ppb, после применения пользовательской поправки — 0…2187 ppb. Ненулевая процентная поправка имеет приоритет над абсолютной.
+[tvoc](src/sensors/tvoc.rs) reads the `tvoc` field from `3-0058/iaq_measure` of the voc_sgpc10 driver. The `co2_eq` field is ignored, and CO₂ comes from the S8. For `x = tvoc × 0,8`, TVOCAPI::updateValue (0x157bc0) returns x when x ≤ 218, otherwise `200 × √(x / 200)`. The result is clamped to 1…2187 ppb, and after applying the user offset, to 0…2187 ppb. A nonzero percentage offset takes priority over the absolute offset.
 
-В истории хранятся ppb. Для выбранной на приборе единицы 0x3004 AirHandler::getValueString (0x1a49f4) делит ppb на 218,77, ограничивает результат интервалом 0,005…9,999 мг/м³ и выводит три знака после запятой. Для 2187 ppb выводится 9,999. Это пересчёт конкретной прошивки. При запуске автономная служба восстанавливает проверенный базовый уровень. Новая сборка добавляет [компенсацию абсолютной влажности](src/live/voc.rs) для поддерживаемых версий драйвера. Пустое, повреждённое или отсутствующее показание возвращается как ошибка.
+History stores ppb. For unit 0x3004 selected on the device, AirHandler::getValueString (0x1a49f4) divides ppb by 218.77, clamps the result to 0.005…9.999 mg/m³, and prints three decimal places. For 2187 ppb, it prints 9.999. This conversion is specific to this firmware. On startup, the standalone service restores the verified baseline. The new build adds [absolute humidity compensation](src/live/voc.rs) for supported driver versions. An empty, corrupted, or missing reading is returned as an error.
 
-### Покрытие тестами
+### Test coverage
 
-87 автоматических тестов Rust прошли на Mac и на CGS1 с ARMv7. Остальные сценарии и критерии приёмки перечислены в [матрице](docs/MATRIX.md).
+87 automated Rust tests passed on the Mac and on the CGS1 with ARMv7. The remaining scenarios and acceptance criteria are listed in the [matrix](docs/MATRIX.md).
 
-| Область | Проверка | Осталось проверить |
+| Area | Verification | Still to verify |
 |---|---|---|
-| CO₂ и PM2.5 | 6 тестов S8 и 9 [тестов последовательных портов](tests/serial.rs), включая повреждённые кадры, фрагментацию, тайм-аут и восстановление | Реальное питание, прогрев, передача портов, длительная работа |
-| Температура, влажность, TVOC | 6 [тестов](tests/environment.rs), включая 62 отсчёта температуры, 43 полных окна, 8 пар влажности, кривую TVOC, ошибки файлов и сверку с историей за 13:15 | Перезапуск, пользовательские настройки, управление базовым уровнем и калибровка |
-| Состояния и история | 6 [тестов](tests/history.rs), включая отключённый PM2.5, устаревшие и пропущенные значения, повторные метки и обе шкалы | Источник времени, отображение на устройстве |
-| Питание и подготовка | 9 [тестов модели](tests/lifecycle.rs) для подготовки, отказов, TVOC, экрана и кнопки | Холодный запуск, питание, тактирование и физические переходы |
-| Ядро в симуляции | 8 [сценарных тестов](tests/simulation.rs), 8 [тестов службы и отката](tests/service.rs) и отдельная [проверка QML на Mac](scripts/checks/check-qml.sh) | Передача UART и откат на стенде, сравнение на живых данных |
-| SQLite | 5 [тестов хранения](tests/service/storage.rs) и тест нехватки места в [storage](src/simulation/storage.rs) | Физическое отключение питания, безопасное размещение на постоянном разделе |
-| MQTT | 4 теста публикации и Discovery, 2 [проверки обмена](tests/service/mqtt.rs). На Mac дополнительный [стенд Mosquitto и HA](docs/MQTT.md) | Домашний брокер и возврат между сетями |
-| Приложение целиком | Выборочная сверка штатных данных и записей в копии базы | QML, автономный запуск, сутки истории, Wi-Fi без WAN, отсутствие запросов производителю, восстановление и откат |
+| CO₂ and PM2.5 | 6 S8 tests and 9 [serial port tests](tests/serial.rs), including corrupted frames, fragmentation, timeout, and recovery | Real power, warm-up, port handoff, long-term operation |
+| Temperature, humidity, TVOC | 6 [tests](tests/environment.rs), including 62 temperature samples, 43 full windows, 8 humidity pairs, the TVOC curve, file errors, and a comparison against history at 13:15 | Restart, user settings, baseline management, and calibration |
+| States and history | 6 [tests](tests/history.rs), including disabled PM2.5, stale and missing values, duplicate timestamps, and both scales | Time source, on-device display |
+| Power and preparation | 9 [model tests](tests/lifecycle.rs) for preparation, failures, TVOC, display, and button | Cold start, power, clocking, and physical transitions |
+| Core in simulation | 8 [scenario tests](tests/simulation.rs), 8 [service and rollback tests](tests/service.rs), and a separate [QML check on Mac](scripts/checks/check-qml.sh) | UART transfer and rollback on the test rig, comparison on live data |
+| SQLite | 5 [storage tests](tests/service/storage.rs) and an out-of-space test in [storage](src/simulation/storage.rs) | Physical power cut, safe placement on a persistent partition |
+| MQTT | 4 publishing and Discovery tests, 2 [exchange checks](tests/service/mqtt.rs). On Mac, an additional [Mosquitto and HA test rig](docs/MQTT.md) | Home broker and recovery across networks |
+| Whole application | Spot check of stock data and records in a database copy | QML, standalone launch, a day of history, Wi-Fi without WAN, no requests to the manufacturer, recovery and rollback |
 
-Дополнительно на Mac воспроизвели 5870 отсчётов из tempFix.log за 09:52:48–13:08:26 МСК. Начальные поправки оценили по первой записи. На 5851 полном окне расхождение с журналом не превышало 0,00014 °C. В журнале менялись Wi-Fi, яркость, экран и питание. Загрузка CPU была нулевой. Это сравнение вычислений с журналом. Для 96 исторических точек TVOC из резервной копии восстановили возможный целый вход по обратной формуле и получили те же значения при прямом пересчёте. Такая проверка показывает согласованность формулы с базой, исходные показания для этих 96 точек неизвестны.
+Additionally, on Mac we replayed 5870 samples from tempFix.log for 09:52:48–13:08:26 MSK. Initial corrections were estimated from the first record. Across 5851 full windows, the deviation from the log did not exceed 0.00014 °C. During the log, Wi-Fi, brightness, display, and power changed. CPU load was zero. This compares computations against the log. For 96 historical TVOC points from the backup, a possible integer input was recovered via the inverse formula, and forward recomputation produced the same values. This check shows that the formula is consistent with the database, but the original readings for these 96 points are unknown.
 
-### История
+### History
 
-[Модуль history](src/history/mod.rs) строит представления в памяти отдельно для каждого показателя. Для текущего значения вызывающий код задаёт монотонный возраст и предел давности. В тестах предел 6 секунд выбран для примера. Для графика за сутки используются 96 четвертей часа с последней пройденной границей. При повторе метки берётся последнее корректное значение. Для месяца передаются номера календарных дней в местной зоне и измерения либо готовые экстремумы. Выбраны 30 календарных дней с пропусками. [Собственная SQLite](docs/STORAGE.md) сохраняет показания и настройки симулятора.
+The [history module](src/history/mod.rs) builds in-memory views separately for each metric. For the current value, the calling code sets a monotonic age and a staleness limit. In the tests, the 6-second limit is chosen as an example. The daily chart uses 96 quarter-hours ending at the last elapsed boundary. When a timestamp repeats, the last valid value is used. For the month, the caller passes calendar day numbers in the local time zone along with measurements or precomputed extremes. 30 calendar days with gaps are selected. A [dedicated SQLite database](docs/STORAGE.md) stores the simulator's readings and settings.
 
-[Проверка копии](examples/reference.rs) запускается на Mac из station командой `cargo run --offline --locked --example reference`. Нужны sqlite3 и локальная копия за 14 декабря. В шести каналах найдено по 96 точек и 30 дневных строк. Из-за пропуска 28 ноября в окне 15 ноября — 14 декабря есть 29 дат. Таблицы PM2.5 в этой копии пустые. Проверка сравнивает данные с результатом построения окон и проверяет, что каждый QML-файл относится к разделу матрицы.
+The [copy check](examples/reference.rs) runs on Mac from station with `cargo run --offline --locked --example reference`. It requires sqlite3 and a local copy from December 14. Each of the six channels has 96 points and 30 daily rows. Because of the gap on November 28, the November 15 – December 14 window contains 29 dates. The PM2.5 tables in this copy are empty. The check compares the data against the window-building output and verifies that each QML file belongs to a section of the matrix.
 
-AirData::setValue сохраняет текущее значение в поле +20 и сообщает об изменении. На штатном экране QML используются airdataController.airCO2 и airPM25. AirDataController::onFifteenMinutesUpdated читает это же поле и вызывает saveAirData для типа 7 (0x1275a0) и 10 (0x127570). DatabaseRunner::saveAirData проверяет открытие БД и исключает 99999, затем вызывает TableAirData::saveData. В исходной копии table_co2e_data содержит 96 точек с шагом 900 с. В свежей копии Snow.db с успешным quick_check обе таблицы table_co2e_data и table_pm25_data получили строки с меткой 1797328800. В 13:15 МСК проверили другую копию Snow.db с успешным quick_check. Последние перед сохранением показания SHT3x в 13:14:58 и TVOC в 13:14:59 составили `24910,28807` и `tvoc 531.0000000`. После воспроизведения тепловой модели и пересчёта Rust получил 22,7 °C, 32,9 % и 291,479 ppb. Все три результата совпали с полями value в table_temp_data, table_humi_data и table_tvoc_data для метки 1797329700 с точностью до представления f32. Оригинальную базу не изменяли. Сравнение за сутки ещё не проводилось.
+AirData::setValue stores the current value in field +20 and signals the change. The stock QML display uses airdataController.airCO2 and airPM25. AirDataController::onFifteenMinutesUpdated reads the same field and calls saveAirData for type 7 (0x1275a0) and 10 (0x127570). DatabaseRunner::saveAirData checks that the DB is open and excludes 99999, then calls TableAirData::saveData. In the original copy, table_co2e_data contains 96 points at a 900 s step. In a fresh copy of Snow.db with a successful quick_check, both table_co2e_data and table_pm25_data received rows with timestamp 1797328800. At 13:15 MSK, another copy of Snow.db with a successful quick_check was checked. The last readings before the save, SHT3x at 13:14:58 and TVOC at 13:14:59, were `24910,28807` and `tvoc 531.0000000`. After replaying the thermal model and recomputing, Rust produced 22.7 °C, 32.9 %, and 291.479 ppb. All three results matched the value fields in table_temp_data, table_humi_data, and table_tvoc_data for timestamp 1797329700 to within f32 representation. The original database was not modified. A full-day comparison has not been performed yet.
 
-## Сборка и тестирование
+## Building and testing
 
-Для приложений и обеих библиотек из [crates](../crates/) версия Rust 1.99.1 закреплена в [rust-toolchain.toml](../rust-toolchain.toml). Цель ARM добавляется отдельно, компоновщик rust-lld задан в .cargo/config.toml только для неё. Перед первым автономным запуском тестов загрузить зависимости командой `cargo fetch --locked`.
+For the applications and both libraries in [crates](../crates/), Rust version 1.99.1 is pinned in [rust-toolchain.toml](../rust-toolchain.toml). The ARM target is added separately, and the rust-lld linker is set in .cargo/config.toml for that target only. Before the first offline test run, fetch dependencies with `cargo fetch --locked`.
 
 ```sh
 cargo test --offline
@@ -144,7 +144,7 @@ cargo run --offline --release --example replay < target/frames
 node scripts/recording/replay.cjs < target/frames
 ```
 
-Оба варианта должны вывести `10000 4000000` — число кадров и сумму регистров. Для ARMv7 используется компоновщик rust-lld. Для встроенной SQLite нужен также C-компилятор. Установите Zig 0.14.1 и добавьте каталог с исполняемым файлом в PATH либо задайте абсолютный путь в переменной ZIG.
+Both variants should print `10000 4000000`, the frame count and the register sum. ARMv7 uses the rust-lld linker. The bundled SQLite also requires a C compiler. Install Zig 0.14.1 and add the directory containing the executable to PATH, or set the absolute path in the ZIG variable.
 
 ```sh
 rustup target add armv7-unknown-linux-musleabihf
@@ -154,13 +154,13 @@ sh scripts/arm-cargo.sh test --locked --offline --release --no-run
 sh scripts/arm-cargo.sh build --locked --offline --release --example replay
 ```
 
-## Измерение памяти
+## Memory measurement
 
-В отдельный временный каталог в /tmp на CGS1 скопированы только бинарник replay, replay.cjs, measure.sh и frames. Запущен `sh measure.sh`, затем каталог удалён. Скрипт последовательно запускает два процесса, проверяет результат и суммирует Pss и Rss из /proc/PID/smaps во время двухсекундной паузы после обработки. Все три прогона дали одинаковые значения.
+Only the replay binary, replay.cjs, measure.sh, and frames were copied to a separate temporary directory in /tmp on the CGS1. We ran `sh measure.sh`, then deleted the directory. The script runs two processes sequentially, checks the result, and sums Pss and Rss from /proc/PID/smaps during a two-second pause after processing. All three runs produced identical values.
 
-| Процесс | PSS, КиБ | RSS, КиБ |
+| Process | PSS, KiB | RSS, KiB |
 |---|---:|---:|
-| Rust 1.90.0, статическая сборка musl | 152 | 156 |
-| Node.js 6.2.1 с параметрами службы HA | 10 046 | 14 844 |
+| Rust 1.90.0, static musl build | 152 | 156 |
+| Node.js 6.2.1 with HA service parameters | 10,046 | 14,844 |
 
-PSS делит стоимость общих страниц между использующими их процессами. Во время теста работали штатный SnowApp и существующая служба HA. Это память после обработки, без оценки пика, графики, SQLite, TLS или GPU. Сравнение не предсказывает расход готового приложения. Для ориентира отдельные замеры работающих процессов дали 19,3–19,8 МиБ PSS для службы HA и около 58 МиБ для SnowApp.
+PSS splits the cost of shared pages among the processes that use them. During the test, the stock SnowApp and the existing HA service were running. This is memory after processing, without estimating the peak, charts, SQLite, TLS, or GPU. The comparison does not predict the finished application's usage. For reference, separate measurements of running processes showed 19.3–19.8 MiB PSS for the HA service and about 58 MiB for SnowApp.

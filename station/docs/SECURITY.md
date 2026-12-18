@@ -1,25 +1,25 @@
-# Station — проверка 18 декабря 2026 года
+# Station security review, December 18, 2026
 
-Проверены чтение учётных данных MQTT, смена профиля и обработка истории в локальном HTTP API. Сетевой режим и формат ответов сохранены. В режиме прибора [HTTP доступен только на loopback](../src/server/physical/mod.rs#L276). Для отдельного запуска с доступом из локальной сети действуют [ограничения и рекомендации по настройке](NETWORK.md).
+We reviewed MQTT credential reading, profile switching, and history processing in the local HTTP API. The network mode and response format are unchanged. In device mode, [HTTP is available only on loopback](../src/server/physical/mod.rs#L276). A standalone run with local network access is subject to [restrictions and configuration recommendations](NETWORK.md).
 
-## Защита файла с паролем
+## Protecting the password file
 
-Раньше служба проверяла путь из `--mqtt-auth`, затем повторно открывала его для чтения. При замене файла между этими операциями проверка прав и размера относилась к предыдущему файлу. Риск возникает при наличии локального доступа на запись в каталог.
+Previously, the service checked the path from `--mqtt-auth` and then reopened it for reading. If the file was replaced between these operations, the permission and size checks applied to the previous file. The risk arises when someone has local write access to the directory.
 
-Теперь [credentials](../src/server/physical/mod.rs#L50) открывает файл один раз и проверяет его по дескриптору. Служба отклоняет символьную ссылку в последнем компоненте пути, дополнительные жёсткие ссылки и доступ для группы или остальных пользователей. Чтение ограничено 4096 байтами и одним контрольным байтом. Если прочитанный размер отличается от проверенного, запуск с этим файлом прерывается. Храните файл в каталоге, который контролирует администратор.
+Now [credentials](../src/server/physical/mod.rs#L50) opens the file once and validates it through the descriptor. The service rejects a symbolic link in the last path component, additional hard links, and group or other-user access. Reads are limited to 4096 bytes plus one sentinel byte. If the size read differs from the validated size, startup with this file is aborted. Store the file in a directory controlled by the administrator.
 
-[Тест файла учётных данных](../src/server/physical/mqtt_settings/tests.rs#L32) проверяет права, ссылки, число строк, окончания CRLF и границу между 4096 и 4097 байтами.
+The [credentials file test](../src/server/physical/mqtt_settings/tests.rs#L32) checks permissions, links, line count, CRLF line endings, and the boundary between 4096 and 4097 bytes.
 
-## Замена профиля MQTT
+## Replacing the MQTT profile
 
-При атомарной замене `mqtt.json` с прежним содержимым монитор мог оставить отправитель, привязанный к старому файлу. Сам отправитель завершал работу при обнаружении замены, поэтому публикация могла прерваться до следующего опроса.
+When `mqtt.json` was atomically replaced with identical contents, the monitor could leave the publisher bound to the old file. The publisher itself exited when it detected the replacement, so publishing could stop until the next poll.
 
-Теперь [монитор](../src/server/physical/mqtt_settings/mod.rs#L117) проверяет и значения настроек, и [актуальность открытого файла](../src/mqtt/mod.rs#L99). При замене он дожидается остановки прежнего потока и запускает новый за тот же проход. [Тест](../src/server/physical/mqtt_settings/tests.rs#L67) различает обычный повторный опрос, перезапись с теми же данными, смену пароля и отключение профиля.
+Now the [monitor](../src/server/physical/mqtt_settings/mod.rs#L117) checks both the setting values and [whether the open file is current](../src/mqtt/mod.rs#L99). On replacement, it waits for the previous thread to stop and starts a new one in the same pass. The [test](../src/server/physical/mqtt_settings/tests.rs#L67) distinguishes a routine repeated poll, an overwrite with the same data, a password change, and disabling the profile.
 
-## Память и вычисления при чтении истории
+## Memory and computation when reading history
 
-[Агрегатор](../src/history/mod.rs#L132) за один проход по SQLite заполняет семь рядов по 96 четвертей часа или 30 дневных диапазонов. Раньше он накапливал все строки запроса в памяти и обходил их отдельно для каждого ряда. Индексы PMV и POA по-прежнему вычисляются до применения пользовательских поправок.
+The [aggregator](../src/history/mod.rs#L132) fills seven series of 96 quarter-hours or 30 daily ranges in a single pass over SQLite. Previously, it accumulated all query rows in memory and iterated over them separately for each series. The PMV and POA indices are still computed before user corrections are applied.
 
-В [тесте за полный месяц](../src/history/tests.rs#L5) на 2880 строках с заполненными каналами число вызовов функции определения дня сократилось с 20 167 до 2881. Это один вызов на строку и один для текущего дня. [Тесты архива](../src/history/archive/tests.rs#L339) охватывают локальную полночь, короткие и длинные сутки. Время ответа и расход памяти на физическом CGS1 не измерялись.
+In the [full-month test](../src/history/tests.rs#L5) on 2880 rows with populated channels, the number of calls to the day-resolution function dropped from 20,167 to 2881. That is one call per row plus one for the current day. The [archive tests](../src/history/archive/tests.rs#L339) cover local midnight and short and long days. Response time and memory usage on a physical CGS1 were not measured.
 
-Проверки можно повторить командой `cargo test --offline --locked` из каталога `station` или `make check` из корня проекта.
+You can rerun the checks with `cargo test --offline --locked` from the `station` directory or `make check` from the project root.

@@ -1,22 +1,22 @@
-# API Qingping CGS1
+# Qingping CGS1 API reference
 
-Справочник по автономной прошивке из этого репозитория на 17 декабря 2026 года. Описаны [сборщик local-air](#сборщик-local-air), [веб-панель air-display](#веб-панель-air-display) и [MQTT](#mqtt). Версия API сборщика указана в пути. API веб-панели служит встроенному интерфейсу и может меняться вместе с ним.
+Reference for the standalone firmware from this repository as of December 17, 2026. It covers the [local-air collector](#local-air-collector), the [air-display web panel](#air-display-web-panel), and [MQTT](#mqtt). The collector API version is part of the path. The web panel API serves the built-in interface and may change along with it.
 
-| Задача | Куда обращаться | Доступ |
+| Task | Where to go | Access |
 | --- | --- | --- |
-| Получать обработанные показания на самом CGS1 | `GET http://127.0.0.1:18787/v1/state` | Внутри прибора, только чтение |
-| Построить график как на LCD | `GET /v1/history/display/24h` или `/v1/history/display/30d` | Тот же сборщик |
-| Передавать показания в Home Assistant или на другой компьютер | [MQTT](#mqtt) через настроенный брокер | По правилам брокера |
-| Читать диагностику и менять настройки по Wi-Fi | `http://<IPv4 прибора>/api/…` | Включить на LCD, войти, сохранить cookie |
-| Проверить клиент на Mac без прибора | [Симулятор и веб-превью](#проверка-без-прибора) | Два независимых процесса на Mac |
+| Get processed readings on the CGS1 itself | `GET http://127.0.0.1:18787/v1/state` | Inside the device, read-only |
+| Build a chart like the one on the LCD | `GET /v1/history/display/24h` or `/v1/history/display/30d` | Same collector |
+| Send readings to Home Assistant or another computer | [MQTT](#mqtt) through a configured broker | Per broker rules |
+| Read diagnostics and change settings over Wi-Fi | `http://<device IPv4>/api/…` | Enable on the LCD, sign in, keep the cookie |
+| Test a client on a Mac without the device | [Simulator and web preview](#testing-without-a-device) | Two independent processes on the Mac |
 
-**Для авторов виджетов.** В автономном режиме адрес `127.0.0.1` относится к CGS1. Веб-панель не открывает прямой доступ к `/v1/state` и архиву сборщика. После входа она выдаёт график выбранного датчика через `/api/history/{период}/{датчик}`. Её `/api/samples` содержит сырые пробы и показания для сводки. Для текущих значений в домашней сети используйте MQTT. Загрузка пакетов и SDK пока описаны только в [плане системы расширений](EXTENSIONS.md). Метод `/api/preview` показывает сохранённую заставку.
+**For widget authors.** In standalone mode, the address `127.0.0.1` refers to the CGS1. The web panel does not expose `/v1/state` or the collector archive directly. After sign-in, it serves the chart for the selected sensor through `/api/history/{period}/{sensor}`. Its `/api/samples` contains raw samples and readings for the summary. For current values on the home network, use MQTT. Package uploads and the SDK are so far described only in the [extension system plan](EXTENSIONS.md). The `/api/preview` method shows the saved screensaver.
 
-## Сборщик local-air
+## local-air collector
 
-Адрес в [автономном режиме](station/src/supervisor/appliance/mod.rs) — `http://127.0.0.1:18787`. При отдельном запуске `--station` порт по умолчанию 8787. Сервер не проверяет пароль. При штатном запуске он слушает только loopback. Принимает GET по HTTP/1.0 или HTTP/1.1, отдаёт JSON в UTF-8 и закрывает соединение.
+The address in [standalone mode](station/src/supervisor/appliance/mod.rs) is `http://127.0.0.1:18787`. When run separately with `--station`, the default port is 8787. The server does not check a password. By default, it listens only on the loopback interface. It accepts GET over HTTP/1.0 or HTTP/1.1, returns UTF-8 JSON, and closes the connection.
 
-С компьютера с подключённым по USB CGS1 можно выполнить запрос внутри прибора через ADB. Команды только читают данные.
+From a computer with the CGS1 connected over USB, you can run a request inside the device via ADB. The commands only read data.
 
 ```sh
 adb -d shell "curl --noproxy '*' -fsS -m 2 http://127.0.0.1:18787/health"
@@ -26,7 +26,7 @@ adb -d shell "curl --noproxy '*' -fsS -m 3 'http://127.0.0.1:18787/v1/history/di
 
 ### GET /v1/state
 
-Один снимок пяти каналов. Сокращённый пример с одним датчиком и условными значениями.
+A single snapshot of five channels. Abbreviated example with one sensor and placeholder values.
 
 ```json
 {
@@ -45,23 +45,23 @@ adb -d shell "curl --noproxy '*' -fsS -m 3 'http://127.0.0.1:18787/v1/history/di
 }
 ```
 
-| Ключ в `sensors` | Измерение | Базовая единица |
+| Key in `sensors` | Measurement | Base unit |
 | --- | --- | --- |
-| `co2` | Углекислый газ | ppm |
-| `pm25` | Взвешенные частицы PM2.5 | мкг/м³ |
-| `temperature` | Температура | °C |
-| `humidity` | Относительная влажность | % |
-| `tvoc` | Летучие органические соединения | ppb |
+| `co2` | Carbon dioxide | ppm |
+| `pm25` | PM2.5 particulate matter | µg/m³ |
+| `temperature` | Temperature | °C |
+| `humidity` | Relative humidity | % |
+| `tvoc` | Volatile organic compounds | ppb |
 
-Для отображения берите `value`, когда `powered == true`, `status == "collecting"`, значение и возраст числовые и `age_ms < stale_after_ms`. У каждого канала свой срок. К возрасту кэшированной пробы прибавляйте время с получения снимка. Ноль допустим, `null` означает отсутствие данных.
+For display, use `value` when `powered == true`, `status == "collecting"`, the value and age are numeric, and `age_ms < stale_after_ms`. Each channel has its own expiry. Add the time since the snapshot was received to the age of a cached sample. Zero is valid, and `null` means no data.
 
-- `value` — результат обработки до пользовательских поправок дисплея. `raw` — исходная проба для диагностики. Единицы LCD не изменяют формат API.
-- `status` принимает `disabled` (выключен), `preparing` (подготовка), `initializing` (инициализация), `collecting` (измерения), `stale` (просрочено), `abnormal` (сбой).
-- `sampled_ms` — время пробы в миллисекундах Unix или `null`. `age_ms` — возраст в миллисекундах или `null`. `period_ms` — период опроса. `remaining_ms` — остаток подготовки. Возможны `startup_ms` с полной длительностью запуска и `pm25_run` с номером включения PM2.5.
-- `polls`, `failures`, `error` — диагностика канала. После отдельной ошибки ещё может быть доступна предыдущая свежая проба. `cycle` относится к сборщику в целом.
-- `indices.poa` рассчитывается по CO₂, `indices.pmv` — по паре температуры и влажности. Отсутствующий индекс равен `null`. [Расчёт индексов](station/src/sensors/indices.rs).
-- `now_ms` — время снимка в миллисекундах Unix. При `clock_available:false` оно равно 0. При `clock_trusted:false` сборщик скрывает `sampled_ms`. Для живых показаний остаётся относительный возраст. Не записывайте нулевую дату в историю.
-- `time_sync` при наличии принимает `off`, `checking`, `synced`, `unavailable`, `conflict`, `failed`. `time_sync_source` и `time_sync_error` уточняют источник и причину сбоя. Результат сетевой сверки и достоверность часов проверяйте отдельно.
+- `value` is the processed result before user display offsets. `raw` is the original sample for diagnostics. LCD units do not change the API format.
+- `status` takes `disabled`, `preparing`, `initializing`, `collecting` (measuring), `stale`, or `abnormal` (fault).
+- `sampled_ms` is the sample time in Unix milliseconds or `null`. `age_ms` is the age in milliseconds or `null`. `period_ms` is the polling period. `remaining_ms` is the remaining warm-up time. `startup_ms` with the full startup duration and `pm25_run` with the PM2.5 power-on count may also be present.
+- `polls`, `failures`, `error` are channel diagnostics. After an isolated error, the previous fresh sample may still be available. `cycle` refers to the collector as a whole.
+- `indices.poa` is calculated from CO₂, and `indices.pmv` from the temperature and humidity pair. A missing index is `null`. [Index calculation](station/src/sensors/indices.rs).
+- `now_ms` is the snapshot time in Unix milliseconds. With `clock_available:false`, it equals 0. With `clock_trusted:false`, the collector hides `sampled_ms`. Live readings keep the relative age. Do not write a zero date to history.
+- `time_sync`, when present, takes `off`, `checking`, `synced`, `unavailable`, `conflict`, or `failed`. `time_sync_source` and `time_sync_error` specify the source and failure reason. Check the network sync result and clock trustworthiness separately.
 
 ### GET /v1/settings
 
@@ -69,130 +69,130 @@ adb -d shell "curl --noproxy '*' -fsS -m 3 'http://127.0.0.1:18787/v1/history/di
 {"version":1,"simulated":false,"settings":{"pm25_enabled":true,"period_ms":2000}}
 ```
 
-`pm25_enabled` означает, что канал разрешён. Его готовность проверяйте в `/v1/state`. `period_ms` здесь взят у CO₂. Настройки меняются через панель.
+`pm25_enabled` means the channel is allowed. Check its readiness in `/v1/state`. `period_ms` here is taken from CO₂. Settings are changed through the panel.
 
 ### GET /health
 
-Проверяйте поле `status` даже при HTTP 200. Возможны `starting` до начала опроса, `degraded` при просроченном или неисправном канале либо недостоверных часах и `ok` при нормальной работе. Отключённый PM2.5 сам по себе не даёт `degraded`.
+Check the `status` field even on HTTP 200. Possible values are `starting` before polling begins, `degraded` for a stale or faulty channel or untrusted clock, and `ok` during normal operation. A disabled PM2.5 alone does not cause `degraded`.
 
-| Поля | Значение |
+| Fields | Meaning |
 | --- | --- |
-| `simulated`, `polls`, `wifi_link` | Режим, число опросов CO₂, состояние интерфейса wlan0. Связь с точкой не гарантирует доступ к брокеру |
-| `clock_available`, `clock_trusted`, `time_sync`, `time_sync_source`, `time_sync_error` | Часы и сетевая сверка, как в снимке |
-| `compensation` | Диагностика компенсации влажности и нагрева либо `null` |
-| `mqtt_source`, `mqtt_revision` | `profile`, `cli` или `unavailable`. Ревизия здесь число либо `null` |
-| `mqtt_profile_pending`, `mqtt_profile_error`, `mqtt_qingping` | Ожидание применения, ошибка профиля, поддержка формата Qingping |
-| `mqtt` | `null` либо объект с `id`, `port`, `ha_discovery`, `connected`. Возможны `error`, `format`, служебный `report_token` |
+| `simulated`, `polls`, `wifi_link` | Mode, CO₂ poll count, wlan0 interface state. A link to the access point does not guarantee broker access |
+| `clock_available`, `clock_trusted`, `time_sync`, `time_sync_source`, `time_sync_error` | Clock and network sync, as in the snapshot |
+| `compensation` | Humidity and self-heating compensation diagnostics or `null` |
+| `mqtt_source`, `mqtt_revision` | `profile`, `cli`, or `unavailable`. The revision here is a number or `null` |
+| `mqtt_profile_pending`, `mqtt_profile_error`, `mqtt_qingping` | Pending apply, profile error, Qingping format support |
+| `mqtt` | `null` or an object with `id`, `port`, `ha_discovery`, `connected`. `error`, `format`, and the internal `report_token` may also be present |
 
-Не публикуйте полный ответ `/health` в логах интеграции. Для разовой отправки через браузер используйте `/api/report` с ревизией профиля.
+Do not publish the full `/health` response in integration logs. For a one-off report via the browser, use `/api/report` with the profile revision.
 
-### История
+### History
 
-| GET | Содержимое одного ряда |
+| GET | Contents of one series |
 | --- | --- |
-| `/v1/history/24h` | 96 точек по 15 минут до поправок дисплея |
-| `/v1/history/30d` | 30 календарных дней до поправок дисплея |
-| `/v1/history/display/24h` | 96 точек с поправками, действовавшими во время измерения |
-| `/v1/history/display/30d` | Суточные диапазоны с учётом тех же поправок |
+| `/v1/history/24h` | 96 points at 15 minutes each, before display offsets |
+| `/v1/history/30d` | 30 calendar days before display offsets |
+| `/v1/history/display/24h` | 96 points with the offsets in effect at measurement time |
+| `/v1/history/display/30d` | Daily ranges with the same offsets applied |
 
-Ряды лежат в `sensors.<ключ>` и `indices.poa`, `indices.pmv`, от старых к новым. Индексы вычисляются до поправок в обоих вариантах. В `24h` элемент — число либо `null`, в `30d` — объект вида `{"min":450,"max":980}` либо `null`. Пропуски сохраняют место в массиве.
+Series are in `sensors.<key>` and `indices.poa`, `indices.pmv`, oldest to newest. Indices are computed before offsets in both variants. In `24h`, an element is a number or `null`. In `30d`, it is an object of the form `{"min":450,"max":980}` or `null`. Gaps keep their position in the array.
 
-- `window` — `24h` или `30d`. `start_ms` и `end_ms` — начала первого и последнего интервалов. `now_ms` — время запроса. Для фиксированного шага метка элемента равна `start_ms + i × step_ms`. Последний элемент — последняя граница четверти часа или текущий календарный день.
-- `step_ms` равен 900000 или 86400000. Без параметров месячный запрос группирует по UTC+3 и возвращает `default_day_offset_s:10800`.
-- Для обоих маршрутов `30d` допускается один параметр. `?day_offset_s=-18000` задаёт смещение в секундах от −86399 до 86399. В ответе будет `day_offset_s`.
-- Для смены сезонного времени передайте `?day_starts_s=` и 31 целую неотрицательную метку Unix **в секундах**, через обычные запятые без пробелов. Это местные полуночи в UTC, включая завтрашнюю. Между соседними границами 20–28 часов, весь диапазон до 31 суток, текущий момент в последнем интервале. В ответе `step_ms:null`, границы в `day_starts_s`.
-- Вариант `display` возвращает `offsets_applied:true`. Если запись ещё ожидается, возможен `history_pending:true`. Повторите чтение позже. Для совместимости со старым сборщиком проверяйте флаги `history_display`, `history_day_offset`, `history_day_starts` в снимке.
+- `window` is `24h` or `30d`. `start_ms` and `end_ms` are the starts of the first and last intervals. `now_ms` is the request time. For a fixed step, an element's timestamp equals `start_ms + i × step_ms`. The last element is the latest quarter-hour boundary or the current calendar day.
+- `step_ms` equals 900000 or 86400000. Without parameters, the monthly request groups by UTC+3 and returns `default_day_offset_s:10800`.
+- Both `30d` routes accept one parameter. `?day_offset_s=-18000` sets the offset in seconds from −86399 to 86399. The response will include `day_offset_s`.
+- For daylight saving changes, pass `?day_starts_s=` and 31 non-negative integer Unix timestamps **in seconds**, separated by plain commas without spaces. These are local midnights in UTC, including tomorrow's. Adjacent boundaries are 20–28 hours apart, the whole range is up to 31 days, and the current moment falls in the last interval. The response has `step_ms:null` and the boundaries in `day_starts_s`.
+- The `display` variant returns `offsets_applied:true`. If a write is still pending, `history_pending:true` may appear. Retry the read later. For compatibility with an older collector, check the `history_display`, `history_day_offset`, and `history_day_starts` flags in the snapshot.
 
-### Ошибки сборщика
+### Collector errors
 
-В теле ошибки один ключ, например `{"error":"clock_unavailable"}`.
+The error body has a single key, for example `{"error":"clock_unavailable"}`.
 
-| HTTP | `error` | Причина |
+| HTTP | `error` | Cause |
 | --- | --- | --- |
-| 400 | `bad_request` | Некорректная строка запроса |
-| 404 | `not_found` | Неизвестный путь или неверные параметры истории |
-| 405 | `read_only` | Метод кроме GET |
-| 431 | `headers_too_large` | Заголовки не поместились в 4096 байт |
-| 503 | `clock_unavailable`, `history_unavailable` | Нет даты или не удалось прочитать архив |
+| 400 | `bad_request` | Malformed request line |
+| 404 | `not_found` | Unknown path or invalid history parameters |
+| 405 | `read_only` | Method other than GET |
+| 431 | `headers_too_large` | Headers did not fit in 4096 bytes |
+| 503 | `clock_unavailable`, `history_unavailable` | No date or the archive could not be read |
 
-При задержке отправки запроса соединение может закрыться без ответа. На первый байт отведено 200 мс, на приём заголовков целиком 750 мс. [HTTP-сервер](station/src/server/api.rs) · [Маршруты прибора](station/src/server/physical/mod.rs) · [Снимок](station/src/live/feed.rs) · [Архив](station/src/history/archive.rs).
+If sending the request is delayed, the connection may close without a response. The first byte must arrive within 200 ms, and the full headers within 750 ms. [HTTP server](station/src/server/api.rs) · [Device routes](station/src/server/physical/mod.rs) · [Snapshot](station/src/live/feed.rs) · [Archive](station/src/history/archive.rs).
 
-## Веб-панель air-display
+## air-display web panel
 
-На LCD откройте **Настройки → Веб-интерфейс → Доступ по Wi-Fi**. Используйте адрес `http://<IPv4 прибора>` с экрана или отсканируйте QR-код рядом с ним. Обмен идёт без шифрования, открывайте интерфейс только в доверенной сети. [Порядок входа](panel/docs/WEB.md#вход-и-выход).
+On the LCD, open **Settings → Web interface → Wi-Fi access**. Use the `http://<device IPv4>` address from the display or scan the QR code next to it. Traffic is unencrypted, so open the interface only on a trusted network. [Sign-in procedure](panel/docs/WEB.md#logging-in-and-out).
 
-### Правила запросов
+### Request rules
 
-- HTTP/1.1 без TLS на порту 80. `Host` должен совпадать с адресом сервера, порт 80 не указывается. Для обычных команд POST обязательны `Origin: http://<IPv4>` без завершающего слеша и `Content-Type: application/json` без дополнительных параметров. Даже для пустой команды отправляйте `{}`.
-- Передавайте `Content-Length` в байтах. Максимум 4096 байт тела обычной команды и 8192 байта заголовков. Исключения для файлов приведены в [разделе обслуживания](#обслуживание). GET без тела. Повтор заголовка и `Transfer-Encoding` не принимаются.
-- Вход выдаёт cookie `cgs1` с `HttpOnly`, `SameSite=Strict`, `Path=/`. Отправляйте её во всех защищённых запросах. Сервер хранит до четырёх сеансов в памяти. Срок — 12 часов без активности и до 7 дней с момента входа. Пятый сеанс вытесняет первый. Перезапуск сервера завершает сеансы.
-- Все методы ниже возвращают HTTP 200 и JSON при успехе, кроме потоков SSE с типом `text/event-stream`. Ошибки обычно содержат `{}`. Клиент должен проверять код HTTP.
+- HTTP/1.1 without TLS on port 80. `Host` must match the server address, without port 80. Regular POST commands require `Origin: http://<IPv4>` without a trailing slash and `Content-Type: application/json` without extra parameters. Send `{}` even for an empty command.
+- Send `Content-Length` in bytes. The maximum is 4096 bytes for a regular command body and 8192 bytes for headers. File exceptions are listed in the [maintenance section](#maintenance). GET has no body. Repeated headers and `Transfer-Encoding` are rejected.
+- Sign-in issues the `cgs1` cookie with `HttpOnly`, `SameSite=Strict`, `Path=/`. Send it with every protected request. The server keeps up to four sessions in memory. Sessions expire after 12 hours of inactivity and at most 7 days after sign-in. A fifth session evicts the first. A server restart ends all sessions.
+- All methods below return HTTP 200 and JSON on success, except SSE streams with the `text/event-stream` type. Errors usually contain `{}`. The client must check the HTTP status code.
 
-### Вход и сеанс
+### Sign-in and session
 
-Первые три маршрута доступны без сеанса. Для остальных нужен вход.
+The first three routes are available without a session. The rest require sign-in.
 
-| Метод и путь | Тело POST | Ответ и действие |
+| Method and path | POST body | Response and action |
 | --- | --- | --- |
-| GET `/api/session` | — | `signed_in`, `locale`, `initial`. Проверка входа без ошибки 401 |
-| GET `/api/locale` | — | `locale`, словарь `words`, список зон `zones`, индексы городов `cities`, каталог погоды `weatherProviders`, интервалы `saverDelays`, `offDelays`, пределы поправок `limits` |
-| POST `/api/login` | `{"username":"root","password":"…"}` | `locale`, `initial` и заголовок `Set-Cookie`. Пока пароль начальный, на LCD нужно разрешить вход за 45 секунд |
-| POST `/api/logout` | `{}` | `{}`, текущая cookie удаляется |
-| POST `/api/password` | `{"current":"…","password":"…"}` | `{}`, закрываются все сеансы. Новый пароль отличается от прежнего, минимум 10 символов, максимум 128 байт |
+| GET `/api/session` | — | `signed_in`, `locale`, `initial`. Checks sign-in without a 401 error |
+| GET `/api/locale` | — | `locale`, the `words` dictionary, the `zones` time zone list, the `cities` city indices, the `weatherProviders` weather catalog, the `saverDelays` and `offDelays` intervals, the `limits` offset limits |
+| POST `/api/login` | `{"username":"root","password":"…"}` | `locale`, `initial`, and a `Set-Cookie` header. While the password is still the initial one, sign-in must be allowed on the LCD within 45 seconds |
+| POST `/api/logout` | `{}` | `{}`, the current cookie is removed |
+| POST `/api/password` | `{"current":"…","password":"…"}` | `{}`, all sessions are closed. The new password must differ from the old one, at least 10 characters, at most 128 bytes |
 
-### Чтение и события
+### Reading and events
 
-| GET | Что возвращается |
+| GET | What is returned |
 | --- | --- |
-| `/api/settings` | Объекты `display`, `regional`, `sensors`, `weather`, `time`, `mqtt`, `info`. При ошибке чтения профиля `mqtt` может быть `null`. Сохранённые пароли, URL и ключи API погодных источников не возвращаются |
-| `/api/info` | Сведения о приборе, диагностике и текущих операциях. `panelVersion` — версия air-display, `versions` — пара идентификаторов [local-air, air-display] или `null`. Совпадает по структуре с полем `info` настроек |
-| `/api/samples` | `locale`, массивы `samples` и `readings`. У каждой пробы в `samples` `raw`, `age` в миллисекундах, `polls`, `failures`. Любое из этих полей может быть `null` |
-| `/api/status` | Состояние MQTT и возможности сервиса. Пример ниже |
-| `/api/events/status` | SSE со снимками `/api/status` |
-| `/api/events/samples` | SSE со снимками `/api/samples` |
-| `/api/history/24h/{датчик}` | 96 интервалов по 15 минут с показаниями в единицах дисплея |
-| `/api/history/30d/{датчик}` | 30 календарных дней с максимумом и минимумом |
+| `/api/settings` | Objects `display`, `regional`, `sensors`, `weather`, `time`, `mqtt`, `info`. If the profile cannot be read, `mqtt` may be `null`. Saved passwords, URLs, and weather provider API keys are not returned |
+| `/api/info` | Device information, diagnostics, and current operations. `panelVersion` is the air-display version, `versions` is a pair of identifiers [local-air, air-display] or `null`. Same structure as the `info` field in settings |
+| `/api/samples` | `locale`, the `samples` and `readings` arrays. Each sample in `samples` has `raw`, `age` in milliseconds, `polls`, `failures`. Any of these fields may be `null` |
+| `/api/status` | MQTT state and service capabilities. Example below |
+| `/api/events/status` | SSE with `/api/status` snapshots |
+| `/api/events/samples` | SSE with `/api/samples` snapshots |
+| `/api/history/24h/{sensor}` | 96 intervals of 15 minutes with readings in display units |
+| `/api/history/30d/{sensor}` | 30 calendar days with maximum and minimum |
 
-Для графика выберите один из ключей `pm25`, `tvoc`, `co2`, `humidity` или `temperature`. Например, `GET /api/history/24h/co2`. Параметры запроса не принимаются. Панель сама определяет границы суток и проверяет ответ сборщика по правилам LCD. При незавершённой записи ответ содержит `{"pending":true}`. Повторите запрос через две секунды. При недоступных часах, ошибке чтения или занятом обработчике возвращается 503.
+For the chart, choose one of the keys `pm25`, `tvoc`, `co2`, `humidity`, or `temperature`. For example, `GET /api/history/24h/co2`. Query parameters are not accepted. The panel determines day boundaries itself and validates the collector response using the LCD rules. If a write is incomplete, the response contains `{"pending":true}`. Retry the request after two seconds. If the clock is unavailable, a read fails, or the handler is busy, it returns 503.
 
-Успешный ответ содержит `window`, `sensor`, `unit`, время до следующего интервала `next_ms` и массив `slots` от старых интервалов к новым. Первые два элемента каждой строки — полная и короткая подписи времени или даты. Для пропуска строка заканчивается на них. Далее следует точка за четверть часа или две точки за сутки (максимум, минимум). Формат точки — массив из строки показания, высоты от 0 до 1000 относительно диапазона графика и цвета `#RRGGBB`.
+A successful response contains `window`, `sensor`, `unit`, the time until the next interval `next_ms`, and the `slots` array from oldest to newest intervals. The first two elements of each row are the full and short time or date labels. For a gap, the row ends after them. Next comes one point per quarter hour or two points per day (maximum, minimum). A point is an array of the reading string, a height from 0 to 1000 relative to the chart range, and the color `#RRGGBB`.
 
-Элемент `readings` содержит строку `display` с учётом поправок и единиц экрана, единицу `unit`, локализованную оценку или состояние `label`, индекс оценки `active` с нуля и шкалу `bands`. Каждая строка шкалы содержит верхнюю границу включительно в единицах экрана, цвет в формате `#RRGGBB` и локализованную подпись. У последней строки граница равна `null`. При отсутствии показания `display` и `active` равны `null`. Оценка вычисляется до округления.
+The `readings` element contains the `display` string with offsets and display units applied, the `unit` unit, the localized rating or state `label`, the zero-based rating index `active`, and the `bands` scale. Each scale row contains an inclusive upper bound in display units, a color in `#RRGGBB` format, and a localized caption. The last row has a `null` bound. When a reading is missing, `display` and `active` are `null`. The rating is computed before rounding.
 
-**Порядок массивов** `samples`, `readings`, `sensors.offsets` и `limits` одинаковый. Индексы от 0 до 4 соответствуют `pm25`, `tvoc`, `co2`, `humidity`, `temperature`. У сборщика поля именованные.
+**Array order** of `samples`, `readings`, `sensors.offsets`, and `limits` is the same. Indexes 0 through 4 correspond to `pm25`, `tvoc`, `co2`, `humidity`, `temperature`. The collector uses named fields.
 
-Основные поля `info` сгруппированы по задачам.
+The main `info` fields are grouped by task.
 
-| Задача | Поля |
+| Task | Fields |
 | --- | --- |
-| Устройство и время | `about` и `languages` — массивы пар, `versions`, `trial`, `locale`, `local` в формате `YYYY-MM-DD HH:mm` или `null`, `recover` |
-| Датчики | `samples`, `pm25` — возможность переключать канал. Текущее включение находится в `settings.sensors.pm25` |
-| Файлы и разовая отправка | `canCheck`, `checking`, `check`, `sending`, `report`. Текстовые сообщения зависят от языка |
-| Wi-Fi | `wifiBusy`, `wifiError`, `readOnly`, `networks`. В сети есть `ssid`, `signal`, `security`, `label`, `saved`, `connected`, `supported` |
+| Device and time | `about` and `languages` are arrays of pairs, `versions`, `trial`, `locale`, `local` in `YYYY-MM-DD HH:mm` format or `null`, `recover` |
+| Sensors | `samples`, `pm25` indicates whether the channel can be toggled. The current state is in `settings.sensors.pm25` |
+| Files and one-time send | `canCheck`, `checking`, `check`, `sending`, `report`. Text messages depend on the language |
+| Wi-Fi | `wifiBusy`, `wifiError`, `readOnly`, `networks`. Each network has `ssid`, `signal`, `security`, `label`, `saved`, `connected`, `supported` |
 
-Пример `GET /api/status` в локальном веб-превью.
+Example of `GET /api/status` in the local web preview.
 
 ```json
 {"connected":false,"demo":true,"error":null,"locale":"ru","pending":null,"qingping":true,"report":false,"revision":null,"source":"profile"}
 ```
 
-`connected` показывает связь с брокером, `report` — возможность разовой отправки, `qingping` — поддержку формата. `pending` и `error` относятся к применению профиля. `revision` здесь строка или `null`. Сравнивайте её с `settings.mqtt.revision`. Сохранение файла и подключение к брокеру происходят отдельно.
+`connected` shows the broker connection, `report` shows whether a one-time send is available, and `qingping` shows format support. `pending` and `error` relate to applying the profile. Here `revision` is a string or `null`. Compare it with `settings.mqtt.revision`. Saving the file and connecting to the broker happen separately.
 
-Поток SSE передаёт первый снимок сразу, затем полные снимки при изменениях. Проверка примерно раз в 5 секунд. При отсутствии изменений примерно раз в 15 секунд приходит `event: ping` с `data: {}`. Сервер допускает два одновременных потока. При обрыве проверьте сеанс. Если оба потока заняты, можно опрашивать соответствующий GET раз в 15 секунд.
+The SSE stream sends the first snapshot immediately, then full snapshots on changes. Checks run about every 5 seconds. When nothing changes, `event: ping` with `data: {}` arrives about every 15 seconds. The server allows two concurrent streams. If the connection drops, check the session. If both streams are busy, you can poll the corresponding GET every 15 seconds.
 
-### Изменение экрана, датчиков и региона
+### Changing display, sensor, and region settings
 
-Для каждого изменения прочитайте `GET /api/settings`, скопируйте **весь объект нужного раздела** в `before` и `after`, измените нужные поля только в `after`. Передавайте оба объекта одним POST. Проверка `before` защищает от перезаписи правок на LCD и в других вкладках.
+For each change, read `GET /api/settings`, copy the **entire object of the relevant section** into `before` and `after`, and change the needed fields only in `after`. Send both objects in one POST. The `before` check prevents overwriting edits made on the LCD and in other tabs.
 
-| POST | Раздел | Результат |
+| POST | Section | Result |
 | --- | --- | --- |
-| `/api/display` | `display` | Объект с обновлённым `display` |
-| `/api/sensors` | `sensors` | Объект с обновлённым `sensors` |
-| `/api/regional` | `regional` | `regional` и `info`, при восстановлении даты возможны `regional` и `review:true` |
+| `/api/display` | `display` | Object with the updated `display` |
+| `/api/sensors` | `sensors` | Object with the updated `sensors` |
+| `/api/regional` | `regional` | `regional` and `info`. When restoring the date, `regional` and `review:true` are possible |
 
-Свои серверы времени меняются отдельно. `POST /api/time` принимает `{"before":[...],"servers":[...]}`. `time.defaults` из `/api/settings` перечисляет публичные серверы, которые станция спрашивает после DHCP, пока свой список пуст. В `before` передайте список `time.servers` из `/api/settings`, в `servers` — до трёх имён или IPv4-адресов без порта. Можно указать серверы локальной сети. Пустой список возвращает серверы из DHCP, затем публичные. Ответ — `{"time":{"servers":[...]}}`. Устаревший `before` даёт 409, неверный адрес или повтор — 422.
+Custom time servers are changed separately. `POST /api/time` accepts `{"before":[...],"servers":[...]}`. `time.defaults` from `/api/settings` lists the public servers the station queries after DHCP while the custom list is empty. In `before`, pass the `time.servers` list from `/api/settings`, and in `servers`, up to three hostnames or IPv4 addresses without a port. Local network servers are allowed. An empty list restores servers from DHCP, then public ones. The response is `{"time":{"servers":[...]}}`. A stale `before` returns 409, an invalid address or duplicate returns 422.
 
-Пример тела `POST /api/display`, включающего показ заряда в процентах. Исходные значения взяты из веб-превью.
+Example `POST /api/display` body that enables showing battery charge as a percentage. The initial values come from the web preview.
 
 ```json
 {
@@ -209,134 +209,134 @@ adb -d shell "curl --noproxy '*' -fsS -m 3 'http://127.0.0.1:18787/v1/history/di
 }
 ```
 
-- **Экран.** `automatic` включает автояркость, `manual` от 20 до 1000. `saver` равен 0 для стрелочных часов, 1 для перекидных, 2 для перекидных с показаниями. `saver_min` принимает 1, 5, 10, 15, 30, `adapter_min` и `battery_min` принимают 5, 15, 30. Все три допускают 99999 («Никогда»). Для ночного режима `night` задайте `from` и `to` в минутах от полуночи, 0–1439. В `units` поля `china` и `fahrenheit` логические, `tvoc` принимает `MgM3`, `Ppb`, `Ppm`.
-- **Датчики.** `pm25` включает канал. В `offsets` пять объектов вида `{"milli":-500,"percent":false}`. Это −0,5 в базовых единицах, для влажности в процентных пунктах. Абсолютные пределы в базовых единицах по порядку — 999, 2187, 9999, 100, 60. При `percent:true` поправка относительная, от −100000 до 100000 тысячных процента. Для температуры допустима только абсолютная. [Правила поправок](crates/air-offsets/src/lib.rs).
-- **Регион.** `locale` выбирайте из `info.languages`, `zone` из `/api/locale`. Передавайте `location` (ключ города либо `null`), `h24`, `automatic` и прежнюю `correction`. Поле `place` с парой идентификатора и названия можно сохранить для прежнего места, найденного на LCD. При выборе города из встроенного каталога удалите `place` из `after`.
-- **Ручное время.** При `after.automatic:false` рядом с `before` и `after` можно задать `"local":[2026,12,17,14,30]`. В повторяющийся час `"second":true` выбирает поздний вариант. Несуществующее местное время отклоняется. Если часы потеряли дату и `info.recover:true`, сначала сохраните пояс, затем отправьте время с одинаковыми `before` и `after`. При `review:true` завершите восстановление на LCD.
+- **Display.** `automatic` enables auto-brightness, `manual` ranges from 20 to 1000. `saver` is 0 for analog clock, 1 for flip clock, 2 for flip clock with readings. `saver_min` accepts 1, 5, 10, 15, 30, and `adapter_min` and `battery_min` accept 5, 15, 30. All three allow 99999 ("Never"). For night mode `night`, set `from` and `to` in minutes from midnight, 0–1439. In `units`, the `china` and `fahrenheit` fields are booleans, and `tvoc` accepts `MgM3`, `Ppb`, `Ppm`.
+- **Sensors.** `pm25` enables the channel. `offsets` holds five objects of the form `{"milli":-500,"percent":false}`. This is −0.5 in base units, in percentage points for humidity. Absolute limits in base units, in order, are 999, 2187, 9999, 100, 60. With `percent:true`, the offset is relative, from −100000 to 100000 thousandths of a percent. Temperature allows only absolute offsets. [Offset rules](crates/air-offsets/src/lib.rs).
+- **Region.** Choose `locale` from `info.languages` and `zone` from `/api/locale`. Pass `location` (a city key or `null`), `h24`, `automatic`, and the existing `correction`. The `place` field with an ID and name pair can be kept for a previous location found on the LCD. When choosing a city from the built-in catalog, remove `place` from `after`.
+- **Manual time.** With `after.automatic:false`, you can set `"local":[2026,12,17,14,30]` alongside `before` and `after`. For a repeated hour, `"second":true` selects the later occurrence. Nonexistent local time is rejected. If the clock lost the date and `info.recover:true`, first save the time zone, then send the time with identical `before` and `after`. With `review:true`, finish the recovery on the LCD.
 
-### MQTT и отправка показаний
+### MQTT and sending readings
 
-**POST `/api/mqtt`** принимает плоский профиль. Возьмите `revision` из `settings.mqtt` как строку. Уберите поле ответа `has_password`. Запись доступна при `status.source == "profile"`.
+**POST `/api/mqtt`** accepts a flat profile. Take `revision` from `settings.mqtt` as a string. Remove the response field `has_password`. Writing is available when `status.source == "profile"`.
 
 ```json
 {"revision":"1","enabled":false,"host":"192.168.1.20","port":1883,"suffix":"cgs1","format":"local_air","discovery":true,"username":"","password":""}
 ```
 
-- `host` — частный IPv4 или loopback, `port` от 1 до 65535. Для loopback зарезервированы 8787 и 18787. В `suffix` допустимы 1–24 символа из `a-z`, `0-9`, `_`, кроме префикса `sim_`.
-- `format` принимает `local_air` или `qingping`. Проверьте поддержку второго через `/api/status`. Discovery действует в режиме Local.
-- Логин и пароль задаются парой, до 64 и 128 байт соответственно. Две пустые строки означают анонимное подключение. Если адрес, порт и логин прежние, можно опустить `password` или передать `null` для сохранения прежнего секрета.
-- Ответ содержит обновлённый публичный профиль `mqtt` и `synced` — результат синхронизации записи на диске. Проверяйте применение профиля отдельным запросом `GET /api/status`.
+- `host` is a private IPv4 or loopback address, `port` is 1 to 65535. Ports 8787 and 18787 are reserved for loopback. `suffix` allows 1–24 characters from `a-z`, `0-9`, `_`, except the `sim_` prefix.
+- `format` accepts `local_air` or `qingping`. Check support for the latter via `/api/status`. Discovery works in Local mode.
+- Username and password are set as a pair, up to 64 and 128 bytes respectively. Two empty strings mean an anonymous connection. If the address, port, and username are unchanged, you can omit `password` or pass `null` to keep the existing secret.
+- The response contains the updated public `mqtt` profile and `synced`, the result of syncing the write to disk. Check that the profile was applied with a separate `GET /api/status` request.
 
-**POST `/api/report`** с телом `{"revision":"1"}` ставит в очередь разовую отправку по действующей ревизии. Требуется доступная отправка и совпадение ревизий. Ответ имеет структуру `info`. Следите за `sending` и `report` в `GET /api/info`.
+**POST `/api/report`** with body `{"revision":"1"}` queues a one-time send using the current revision. Sending must be available and the revisions must match. The response has the `info` structure. Watch `sending` and `report` in `GET /api/info`.
 
-### Источники погоды
+### Weather sources
 
-**Каталог.** При открытии страницы и смене языка браузер запрашивает `GET /api/locale` и получает `weatherProviders` из [общего с LCD каталога](panel/src/weather_provider.rs). Используйте порядок массива. Поле `kind` задаёт идентификатор, `label` — подпись на выбранном языке. Признаки `city`, `keyed` и `currentOnly` указывают, нужны ли координаты города и ключ API и ограничен ли источник текущей погодой. Пропущенные признаки считаются ложными. У пункта `custom` возможности зависят от формата ответа. Тарифы и поддержка графиков перечислены в [таблице провайдеров](panel/README.md#провайдеры-и-условия-доступа).
+**Catalog.** When the page opens or the language changes, the browser requests `GET /api/locale` and receives `weatherProviders` from the [catalog shared with the LCD](panel/src/weather_provider.rs). Use the array order. The `kind` field sets the identifier, and `label` is the caption in the selected language. The `city`, `keyed`, and `currentOnly` flags indicate whether city coordinates and an API key are required and whether the source is limited to current weather. Omitted flags are treated as false. For the `custom` item, capabilities depend on the response format. Pricing and chart support are listed in the [provider table](panel/README.md#providers-and-access-terms).
 
-**Выбор.** Кроме `revision`, для `off`, `open_meteo_direct`, `met_norway` и `wttr` передайте только `kind`. Проверку и сохранение выполняет тот же редактор, что и на LCD. При открытом на LCD экране настройки другого источника сервер вернёт 409. Если источник уже активен, проверка завершается сразу. Для пункта `custom` передавайте `local` для прогноза в формате панели или `json` для текущих значений по путям. Они делят один профиль и URL. Старые профили `open_meteo` отображаются как Open-Meteo, повторный выбор включает прямое подключение.
+**Selection.** Besides `revision`, for `off`, `open_meteo_direct`, `met_norway`, and `wttr`, pass only `kind`. Validation and saving are handled by the same editor as on the LCD. If the settings screen for another source is open on the LCD, the server returns 409. If the source is already active, validation completes immediately. For the `custom` item, pass `local` for a forecast in the panel format or `json` for current values by paths. They share one profile and URL. Legacy `open_meteo` profiles are shown as Open-Meteo, and selecting it again enables the direct connection.
 
-1. Получите `weather` из `/api/settings` и скопируйте строку `revision`. `kind` — активный источник, `saved` — список источников с сохранённым профилем. `city` — название выбранного города или `null`, если у города нет координат. Для JSON остаются прежние поля: `configured` показывает наличие профиля, `active` — его использование, `fields` содержит пути. Сохранённые URL и ключи API не возвращаются.
-2. **POST `/api/weather`** запускает проверку. Ответ — `{"ticket":"…"}`. Поле `kind` по умолчанию равно `json`. Чтобы оставить сохранённый URL или ключ того же источника, опустите `url` или `api_key`. Для `json` передайте `url` и `fields`. Для `local` нужен только `url`. Для `weather_api`, `open_weather`, `visual_crossing` и `pirate_weather` нужен только `api_key` длиной до 128 символов из `A-Z`, `a-z`, `0-9`, `-`, `_`, `.`. Погода запрашивается для города панели. Лишние поля дают 422. Если город не выбран, ответ 424.
-3. **POST `/api/weather/result`** с телом `{"ticket":"…"}` возвращает `{"pending":true}`, пока проверка идёт. Повторяйте с паузой в пределах 30 секунд с выдачи билета. Успешный завершающий запрос **сохраняет и активирует** источник. Ответ содержит `pending:false` и `weather`. Билет одноразовый после завершения. При ошибке прежний источник остаётся активным.
+1. Get `weather` from `/api/settings` and copy the `revision` string. `kind` is the active source, and `saved` is the list of sources with a saved profile. `city` is the name of the selected city, or `null` if the city has no coordinates. For JSON, the previous fields remain: `configured` shows whether a profile exists, `active` shows whether it is in use, and `fields` contains the paths. Saved URLs and API keys are not returned.
+2. **POST `/api/weather`** starts validation. The response is `{"ticket":"…"}`. The `kind` field defaults to `json`. To keep the saved URL or key of the same source, omit `url` or `api_key`. For `json`, pass `url` and `fields`. For `local`, only `url` is required. For `weather_api`, `open_weather`, `visual_crossing`, and `pirate_weather`, only `api_key` is required, up to 128 characters from `A-Z`, `a-z`, `0-9`, `-`, `_`, `.`. Weather is requested for the panel's city. Extra fields return 422. If no city is selected, the response is 424.
+3. **POST `/api/weather/result`** with body `{"ticket":"…"}` returns `{"pending":true}` while validation is in progress. Repeat with a pause, within 30 seconds of the ticket being issued. A successful final request **saves and activates** the source. The response contains `pending:false` and `weather`. The ticket is single-use after completion. On error, the previous source remains active.
 
-Ключ хранится отдельно для каждого провайдера. Поле `saved` перечисляет только настроенные профили с ключами или URL. Полный каталог берите из `weatherProviders`. Для Visual Crossing и Pirate Weather проверка требует 24 последовательных часа и дневной прогноз для выбранного города.
+The key is stored separately for each provider. The `saved` field lists only configured profiles with keys or URLs. Get the full catalog from `weatherProviders`. For Visual Crossing and Pirate Weather, validation requires 24 consecutive hours and a daily forecast for the selected city.
 
 ```json
-{"revision":"<из settings.weather.revision>","kind":"visual_crossing","api_key":"<ключ>"}
+{"revision":"<from settings.weather.revision>","kind":"visual_crossing","api_key":"<key>"}
 ```
 
-Пример первого запроса для сервера, который отдаёт `{"current":{"temperature":-3,"aqi":42},"city":"Москва"}`.
+Example of the first request for a server that returns `{"current":{"temperature":-3,"aqi":42},"city":"Moscow"}`.
 
 ```json
 {
-  "revision":"<из settings.weather.revision>",
+  "revision":"<from settings.weather.revision>",
   "url":"https://example.org/weather.json",
   "fields":{"temperature":"current.temperature","aqi":"current.aqi","uv":"","sky":"","name":"city"}
 }
 ```
 
-URL до 512 байт, HTTPS либо HTTP на частный IPv4 или loopback. Допустима пара подстановок `{lat}` и `{lon}` при выбранном городе. Укажите все пять строк `fields` длиной до 96 байт каждая. Поддерживаются пути через точку и JSON Pointer. Температура обязательна (−100…70 °C). Остальные пути можно оставить пустыми. При заполнении ожидаются US AQI 0–500, УФ 0–30, поддерживаемый код погоды WMO и название места. [Разбор ответа](panel/src/ui/forecast/providers.rs).
+URL up to 512 bytes, HTTPS or HTTP to a private IPv4 or loopback address. The `{lat}` and `{lon}` substitution pair is allowed when a city is selected. Specify all five `fields` strings, up to 96 bytes each. Dot paths and JSON Pointer are supported. Temperature is required (−100…70 °C). The other paths can be left empty. When filled in, the expected values are US AQI 0–500, UV 0–30, a supported WMO weather code, and a location name. [Response parsing](panel/src/ui/forecast/providers.rs).
 
-### Wi-Fi и системные действия
+### Wi-Fi and system actions
 
-**POST `/api/wifi`** возвращает `info`. Дождитесь `wifiBusy:false` в `/api/info`, проверьте `wifiError` и `networks`. При `readOnly:true` доступно только сканирование. Смена сети может оборвать текущий сеанс. Новый адрес указан на LCD.
+**POST `/api/wifi`** returns `info`. Wait for `wifiBusy:false` in `/api/info`, then check `wifiError` and `networks`. With `readOnly:true`, only scanning is available. Changing networks may drop the current session. The new address is shown on the LCD.
 
-| Пример тела | Действие |
+| Example body | Action |
 | --- | --- |
-| `{"action":"scan"}` | Обновить список сетей |
-| `{"action":"saved","ssid":"Home"}` | Подключиться к сохранённой сети |
-| `{"action":"connect","ssid":"Home","security":"Wpa2","password":"<пароль>","hidden":false}` | Подключиться по указанным параметрам |
-| `{"action":"forget","ssid":"Home"}` | Удалить сохранённую сеть |
+| `{"action":"scan"}` | Refresh the network list |
+| `{"action":"saved","ssid":"Home"}` | Connect to a saved network |
+| `{"action":"connect","ssid":"Home","security":"Wpa2","password":"<password>","hidden":false}` | Connect with the specified parameters |
+| `{"action":"forget","ssid":"Home"}` | Delete a saved network |
 
-SSID занимает 1–32 байта. При `hidden:false` имя и тип защиты должны совпасть с результатом поиска. Для `Open` пароль пустой. Для `Wpa` и `Wpa2` допустимы 8–63 печатных ASCII-символа или 64 шестнадцатеричные цифры. Ориентируйтесь на `supported` из списка сетей.
+The SSID is 1–32 bytes. With `hidden:false`, the name and security type must match the scan result. For `Open`, the password is empty. For `Wpa` and `Wpa2`, 8–63 printable ASCII characters or 64 hexadecimal digits are allowed. Rely on `supported` from the network list.
 
-| POST | Тело | Результат |
+| POST | Body | Result |
 | --- | --- | --- |
-| `/api/verify` | `{}` | Запуск проверки локальных файлов, ответ `info`. Проверяйте `canCheck`, `checking`, `check` |
-| `/api/preview` | `{}` | Показ сохранённой заставки на LCD, ответ `info` |
-| `/api/reset` | `confirm:true` и полные текущие объекты `display`, `regional`, `sensors` на верхнем уровне | Сбрасывает настройки дисплея, региона и пользовательские поправки. Сохраняет историю, Wi-Fi, MQTT и веб-доступ. Ответ `{}` |
-| `/api/stop` | `{"confirm":true}` | Отключает веб-доступ и завершает все сеансы. Ответ `{}`. Повторное включение на LCD |
+| `/api/verify` | `{}` | Starts a check of local files, response `info`. Check `canCheck`, `checking`, `check` |
+| `/api/preview` | `{}` | Shows the saved screensaver on the LCD, response `info` |
+| `/api/reset` | `confirm:true` and the full current `display`, `regional`, `sensors` objects at the top level | Resets display and region settings and user offsets. Keeps history, Wi-Fi, MQTT, and web access. Response `{}` |
+| `/api/stop` | `{"confirm":true}` | Disables web access and ends all sessions. Response `{}`. Re-enable on the LCD |
 
-### Ошибки веб-панели
+### Web panel errors
 
-| HTTP | Что проверить |
+| HTTP | What to check |
 | --- | --- |
-| 400 | Формат HTTP, Host, Origin, тип и размер тела, JSON формы входа или пароля |
-| 401 | Нет сеанса, сеанс истёк или был закрыт до обработки запроса на панели, либо неверны данные входа |
-| 403 | Отклонён вход, истекло ожидание LCD либо неверен текущий пароль при его смене |
-| 404 | Нет такого маршрута или сочетания пути и метода |
-| 409 | Изменились настройки, занят LCD, операция недоступна или билет устарел. Перечитайте состояние и сравните с черновиком |
-| 422 | Неверные поля, значения вне диапазона, недопустимое действие или не прошла проверка погодного источника |
-| 429 | Ограничение попыток входа либо уже ожидается подтверждение. Сделайте паузу |
-| 500 | Внутренняя ошибка, в том числе ошибка записи профиля |
-| 503 | Уже идёт проверка пароля, занята очередь панели или исчерпан лимит потоков SSE. При входе или смене пароля дождитесь завершения предыдущей операции |
+| 400 | HTTP format, Host, Origin, body type and size, login form or password JSON |
+| 401 | No session, the session expired or was closed before the panel processed the request, or the login credentials are invalid |
+| 403 | Login was rejected, the LCD wait timed out, or the current password is wrong when changing it |
+| 404 | No such route or path and method combination |
+| 409 | Settings changed, the LCD is busy, the operation is unavailable, or the ticket is stale. Reread the state and compare it with your draft |
+| 422 | Invalid fields, out-of-range values, a disallowed action, or the weather source failed validation |
+| 429 | Login attempt limit reached, or a confirmation is already pending. Wait before retrying |
+| 500 | Internal error, including a profile write error |
+| 503 | A password check is already in progress, the panel queue is busy, or the SSE stream limit has been reached. When signing in or changing the password, wait for the previous operation to finish |
 
-Если POST оборвался, сначала прочитайте текущее состояние. Не повторяйте автоматически сброс, отправку MQTT или смену сети.
+If a POST was interrupted, read the current state first. Do not automatically retry a reset, an MQTT publish, or a network change.
 
-[Маршруты и SSE](panel/src/web/http.rs) · [Сеансы](panel/src/web/auth.rs) · [Настройки](panel/src/web/settings.rs) · [Действия LCD](panel/src/web/panel.rs) · [Погода](panel/src/web/weather.rs).
+[Routes and SSE](panel/src/web/http.rs) · [Sessions](panel/src/web/auth.rs) · [Settings](panel/src/web/settings.rs) · [LCD actions](panel/src/web/panel.rs) · [Weather](panel/src/web/weather.rs).
 
 ## MQTT
 
-Для Home Assistant включите публикацию на домашний брокер в разделе MQTT. В режиме **Local** с суффиксом `cgs1` корень тем равен `local-air/device/local_air_cgs1`. При другом суффиксе меняется последняя часть. Используйте ключи пяти каналов из `/v1/state`.
+For Home Assistant, enable publishing to your home broker in the MQTT section. In **Local** mode with the `cgs1` suffix, the topic root is `local-air/device/local_air_cgs1`. A different suffix changes the last segment. Use the five channel keys from `/v1/state`.
 
-| Тема относительно корня | Данные |
+| Topic relative to root | Data |
 | --- | --- |
-| `availability` | `online` или `offline` для процесса, QoS 1, retain |
-| `co2/availability` | Доступность конкретного канала, QoS 1, retain |
-| `co2/state` | Свежая проба без пользовательских поправок. Автоматически QoS 0, вручную QoS 1, без retain |
+| `availability` | `online` or `offline` for the process, QoS 1, retain |
+| `co2/availability` | Availability of the specific channel, QoS 1, retain |
+| `co2/state` | Fresh sample without user corrections. QoS 0 when automatic, QoS 1 when manual, no retain |
 
 ```json
 {"simulated":false,"sampled_ms":1800000000000,"unit":"ppm","value":747.0}
 ```
 
-Проверяйте оба уровня доступности. При прогреве, отключении, просроченной пробе и недостоверной дате числовые сообщения пропускаются. После подписки дождитесь следующей свежей пробы. Ручная отправка может повторить старую метку. Для автоматического добавления сущностей доступен Home Assistant Discovery.
+Check both availability levels. During warm-up, when disconnected, with a stale sample, or with an unreliable date, numeric messages are skipped. After subscribing, wait for the next fresh sample. A manual publish may repeat an old timestamp. Home Assistant Discovery is available for adding entities automatically.
 
-В режиме **Qingping** используется тема `qingping/<MAC>/up`, MAC в верхнем регистре без двоеточий. Пакет с `"type":"12"` содержит `sensorData` и время в **секундах** Unix. QoS 1, без retain. В этом режиме нет Discovery и тем доступности Local. Команды управления и выдача истории через MQTT не реализованы. Соединение с брокером без TLS. [Форматы и примеры MQTT](station/docs/MQTT.md).
+In **Qingping** mode, the topic is `qingping/<MAC>/up`, with the MAC in uppercase without colons. The payload with `"type":"12"` contains `sensorData` and the time in Unix **seconds**. QoS 1, no retain. This mode has no Discovery and no Local availability topics. Control commands and history delivery over MQTT are not implemented. The broker connection does not use TLS. [MQTT formats and examples](station/docs/MQTT.md).
 
-## Проверка без прибора
+## Testing without a device
 
-### Симулятор сборщика
+### Collector simulator
 
-Из корня репозитория запустите в отдельном терминале на Mac.
+From the repository root, run this in a separate terminal on a Mac.
 
 ```sh
 (cd station && cargo run --locked --offline -- --simulate --scenario warm --duration 90)
 ```
 
-В течение 90 секунд можно прочитать снимок и историю из другого терминала.
+For 90 seconds, you can read the snapshot and history from another terminal.
 
 ```sh
 curl -fsS http://127.0.0.1:8787/v1/state
 curl -fsS http://127.0.0.1:8787/v1/history/24h
 ```
 
-[Симулятор](station/docs/SIMULATION.md) поддерживает `/health`, `/v1/state`, `/v1/settings`, `/v1/history/24h`, `/v1/history/30d`. Время виртуальное от начала сценария, `simulated:true`. Набор служебных полей отличается. Варианты `display` и календарные параметры здесь возвращают 404.
+The [simulator](station/docs/SIMULATION.md) supports `/health`, `/v1/state`, `/v1/settings`, `/v1/history/24h`, and `/v1/history/30d`. Time is virtual, counted from the start of the scenario, with `simulated:true`. The set of service fields differs. The `display` variants and calendar parameters return 404 here.
 
-### Веб-превью
+### Web preview
 
-Запустите `make web-preview` из корня. [Локальный пример](panel/examples/web_preview.rs) использует временный профиль, имитирует подтверждение входа и не подключается к брокеру. Он формирует пять демонстрационных показаний и оба периода истории с пропусками и не получает данные от запущенного отдельно симулятора.
+Run `make web-preview` from the root. The [local example](panel/examples/web_preview.rs) uses a temporary profile, simulates sign-in confirmation, and does not connect to the broker. It generates five demo readings and both history periods with gaps, and it does not receive data from a separately running simulator.
 
-Команды ниже рассчитаны **только на локальное демо**. На настоящем CGS1 используйте его адрес и собственные данные входа.
+The commands below are intended **for the local demo only**. On a real CGS1, use its address and your own sign-in credentials.
 
 ```sh
 (
@@ -353,18 +353,18 @@ curl -fsS http://127.0.0.1:8787/v1/history/24h
 )
 ```
 
-## Обслуживание
+## Maintenance
 
-Все методы требуют активного сеанса. Для загрузки файла нужен тот же `Origin`, точный `Content-Length` и `Content-Type: application/octet-stream`. Тело содержит только байты файла. Отправка через multipart и chunked не поддерживается.
+All methods require an active session. File uploads need the same `Origin`, an exact `Content-Length`, and `Content-Type: application/octet-stream`. The body contains only the file bytes. Multipart and chunked uploads are not supported.
 
-| Метод | Тело | Ответ |
+| Method | Body | Response |
 | --- | --- | --- |
-| GET `/api/maintenance` | — | `ota` с полями `enabled, state, sequence, version, notes`, доступность копии `backup`, объект `diagnostics` |
-| POST `/api/ota/upload` | [Подписанный пакет](docs/OTA.md) до 33 558 604 байт | Статус OTA. При успехе `ready` |
-| POST `/api/ota/install` | JSON `{"sequence":17}` | После подтверждения на LCD `{"ok":true}`. Установка назначена |
-| GET `/api/backup` | — | Файл JSON настроек и истории, до 512 КиБ |
-| POST `/api/restore` | Бинарная загрузка файла JSON до 512 КиБ | После подтверждения на LCD `{"ok":true,"inserted":42}`, число добавленных четвертей |
+| GET `/api/maintenance` | — | `ota` with `enabled, state, sequence, version, notes` fields, `backup` availability, and a `diagnostics` object |
+| POST `/api/ota/upload` | [Signed package](docs/OTA.md) up to 33,558,604 bytes | OTA status. `ready` on success |
+| POST `/api/ota/install` | JSON `{"sequence":17}` | After confirmation on the LCD, `{"ok":true}`. Installation is scheduled |
+| GET `/api/backup` | — | JSON file with settings and history, up to 512 KiB |
+| POST `/api/restore` | Binary upload of a JSON file up to 512 KiB | After confirmation on the LCD, `{"ok":true,"inserted":42}` and the number of 15-minute intervals added |
 
-Состояния обновления — `disabled`, `idle`, `ready`, `pending`, `trial`, `installed`, `rollback`. После перезапуска сеанс теряется. Диагностика возвращает `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging` (наличие внешнего питания, включая полный заряд), `renderer` и `cycles`. Недоступные числа передаются как `null`.
+Update states are `disabled`, `idle`, `ready`, `pending`, `trial`, `installed`, and `rollback`. The session is lost after a restart. Diagnostics return `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging` (external power present, including when fully charged), `renderer`, and `cycles`. Unavailable numbers are returned as `null`.
 
-Время подтверждения на приборе — 45 секунд. Отказ даёт 403. Ошибка 409 при восстановлении может означать, что история добавлена, но настройки не применились. Повторный импорт сохраняет уже записанные данные. Занятая операция возвращает 503, неверный пакет — 422, нехватка места для OTA — 507.
+The confirmation window on the device is 45 seconds. A rejection returns 403. A 409 error during restore may mean the history was added but the settings were not applied. A repeated import keeps data that has already been written. A busy operation returns 503, an invalid package returns 422, and insufficient space for OTA returns 507.

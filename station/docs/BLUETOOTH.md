@@ -1,59 +1,59 @@
-# Bluetooth на Qingping CGS1
+# Bluetooth on the Qingping CGS1
 
-16 декабря 2026 года · CGS1 первой ревизии · Linux 3.10.104 · база 4.1.8_0287 · автономный режим
+December 16, 2026 · first-generation CGS1 · Linux 3.10.104 · base 4.1.8_0287 · standalone mode
 
-**Итог проверки через ADB.** Внутренние регистры Bluetooth отвечают через драйвер Wi-Fi. Полноценный Bluetooth запустить не удалось. На работающем приборе нет зарегистрированного контроллера HCI и свободного штатного UART. Электрическое соединение линий HCI с процессором остаётся неподтверждённым.
+**ADB inspection summary.** The internal Bluetooth registers respond through the Wi-Fi driver. We could not bring up full Bluetooth. The running device has no registered HCI controller and no free stock UART. The electrical connection of the HCI lines to the processor remains unconfirmed.
 
-## Что показал прибор
+## What the device showed
 
-| Проверка | Результат |
+| Check | Result |
 | --- | --- |
-| SDIO и Device Tree | `024C:D723`, драйвер `rtl8723ds`, узел `wireless-wlan` указывает `rtl8723ds`. Отдельного узла Bluetooth не найдено. |
-| Поддержка в Linux | Есть `hci_uart`, дисциплина линии `n_hci`, BlueZ, `rtk_hciattach` и файлы `/lib/firmware/rtlbt/rtl8723ds_*`. |
-| Контроллеры | `/sys/class/bluetooth` и список `hcitool dev` пусты. Единственный `rfkill0` относится к `wlan`. На USB видны только корневые концентраторы. |
-| Статус радиочасти | В `/proc/net/rtl8723ds/wlan0/btcoex` повторно получены `IsBtDisabled = 1`, `BT status = disabled`, `B_FW = 0x0`. Этот отчёт не позволяет определить напряжение на контакте отключения BT или наличие дорожек. |
-| Попытка запуска | `hciconfig hci0 up` вернул `Can't get device info: No such device`, код 1. Команда не дошла до обмена с чипом. После проверки Wi-Fi оставался поднят, счётчики обмена с CO₂ росли. |
+| SDIO and Device Tree | `024C:D723`, driver `rtl8723ds`, the `wireless-wlan` node specifies `rtl8723ds`. No separate Bluetooth node was found. |
+| Linux support | `hci_uart`, the `n_hci` line discipline, BlueZ, `rtk_hciattach`, and `/lib/firmware/rtlbt/rtl8723ds_*` files are present. |
+| Controllers | `/sys/class/bluetooth` and the `hcitool dev` list are empty. The only `rfkill0` belongs to `wlan`. Only root hubs are visible on USB. |
+| Radio status | `/proc/net/rtl8723ds/wlan0/btcoex` repeatedly returned `IsBtDisabled = 1`, `BT status = disabled`, `B_FW = 0x0`. This report cannot determine the voltage on the BT disable pin or whether traces exist. |
+| Startup attempt | `hciconfig hci0 up` returned `Can't get device info: No such device`, exit code 1. The command never reached communication with the chip. After the check, Wi-Fi stayed up and the CO₂ exchange counters kept increasing. |
 
-## eFuse и регистры RTL8723DS
+## RTL8723DS eFuse and registers
 
-На приборе установлен драйвер `v5.6.6_33244.20190426_COEX20181130-2e2e`. Ниже использованы файлы из `/proc/net/rtl8723ds/wlan0/`. Адреса и условия проверены по коду ядра прибора. Ссылки на более раннюю открытую версию драйвера поясняют назначение полей.
+The device runs driver `v5.6.6_33244.20190426_COEX20181130-2e2e`. The files below come from `/proc/net/rtl8723ds/wlan0/`. Addresses and conditions were verified against the device's kernel code. Links to an earlier open-source driver version explain the purpose of the fields.
 
-| Наблюдение | Вывод |
+| Observation | Conclusion |
 | --- | --- |
-| `efuse_map` · в копии драйвера и аппаратной карте Wi-Fi байт `0xC3 = 0x11` | В `Hal_EfuseParseBTCoexistInfo_8723D` бит 0 задаёт одну антенну, бит 6 выбирает тракт S1. Согласуется с `1 / Shared / S1` в отчёте. [Разбор настройки антенны](https://github.com/lwfinger/rtl8723ds/blob/master/hal/rtl8723d/rtl8723d_hal_init.c#L3741). По этому байту нельзя установить разводку UART. |
-| `read_reg` · `0x68 = 0xB205C80C` | Бит 18 [BT_FUNC_EN](https://github.com/lwfinger/rtl8723ds/blob/master/include/hal_com_reg.h#L1770) установлен. По нему драйвер включает учёт совместной работы Wi-Fi и BT. |
-| `read_reg` · `0xA0 = 0x05000004` | Уже выбран режим `0xA3 = 5`, младший байт `0xA0 = 4`. Это соответствует проверке активности BT в ветке `btrmap` нашего ядра. |
-| `btreg_read` · `vendor 0xAC = 0x9000`, `vendor 0xAE = 0x0001` | Получены дважды, второй раз в обратном порядке. Через [служебный канал внутри чипа](https://github.com/lwfinger/rtl8723ds/blob/master/hal/hal_btcoex.c#L1821) прошли запросы чтения BT. Драйвер проверяет ответ, номер запроса и код завершения. Обмена по внешнему UART для этого не требуется. |
-| `read_reg` · `0xAA = 0x0000` в трёх последовательных замерах | В `halbtc8723d1ant_monitor_bt_enable_disable` два последовательных чтения со сброшенным битом 1 приводят к `IsBtDisabled = 1`. Это [признак активности для совместной работы радиоблоков](https://github.com/lwfinger/rtl8723ds/blob/master/hal/btc/halbtc8723d1ant.c#L1151). Он совместим с ответами на служебные запросы. |
+| `efuse_map` · byte `0xC3 = 0x11` in the driver copy and in the hardware Wi-Fi map | In `Hal_EfuseParseBTCoexistInfo_8723D`, bit 0 sets single antenna and bit 6 selects the S1 path. Consistent with `1 / Shared / S1` in the report. [Antenna configuration breakdown](https://github.com/lwfinger/rtl8723ds/blob/master/hal/rtl8723d/rtl8723d_hal_init.c#L3741). This byte cannot establish the UART routing. |
+| `read_reg` · `0x68 = 0xB205C80C` | Bit 18 [BT_FUNC_EN](https://github.com/lwfinger/rtl8723ds/blob/master/include/hal_com_reg.h#L1770) is set. The driver uses it to enable Wi-Fi/BT coexistence handling. |
+| `read_reg` · `0xA0 = 0x05000004` | Mode `0xA3 = 5` is already selected, low byte `0xA0 = 4`. This matches the BT activity check in the `btrmap` branch of our kernel. |
+| `btreg_read` · `vendor 0xAC = 0x9000`, `vendor 0xAE = 0x0001` | Obtained twice, the second time in reverse order. BT read requests went through the [internal service channel in the chip](https://github.com/lwfinger/rtl8723ds/blob/master/hal/hal_btcoex.c#L1821). The driver checks the response, request number, and completion code. This does not require any exchange over the external UART. |
+| `read_reg` · `0xAA = 0x0000` in three consecutive samples | In `halbtc8723d1ant_monitor_bt_enable_disable`, two consecutive reads with bit 1 cleared result in `IsBtDisabled = 1`. This is an [activity indicator for radio coexistence](https://github.com/lwfinger/rtl8723ds/blob/master/hal/btc/halbtc8723d1ant.c#L1151). It is consistent with the responses to service requests. |
 
-Значения `0xEAEAEAEA` в части прямых чтений счётчиков `0x770` и `0x774` исключены из интерпретации. Решение драйвера по статусу BT установлено независимо от этих счётчиков.
+The `0xEAEAEAEA` values in some direct reads of counters `0x770` and `0x774` were excluded from interpretation. The driver's BT status decision was established independently of these counters.
 
-**Граница проверки eFuse.** Прочитана логическая карта Wi-Fi с параметрами совместной работы. Отдельный банк BT через `btrmap` не читали. В этом ядре даже запрос чтения вызывает `Hal_BT_EfusePowerSwitch` с изменением битов питания и изоляции в `0x6B`. На этой ветке нет симметричного вызова восстановления. Такой опыт не установит, куда идут дорожки на плате.
+**eFuse check boundary.** We read the logical Wi-Fi map with the coexistence parameters. We did not read the separate BT bank via `btrmap`. In this kernel, even a read request calls `Hal_BT_EfusePowerSwitch`, which changes the power and isolation bits in `0x6B`. This branch has no matching restore call. Such an experiment would not establish where the board traces go.
 
-## Проверка ядра и конфигурации
+## Kernel and configuration check
 
-SHA-256 разделов `rknand_kernel` и `rknand_resource` совпали с образами от 14 декабря. Список символов работающего ядра использован для проверки обработчиков в копии `kernel.img`. Встроенное дерево `rk-kernel.dtb` из `resource.img` сверено с активным деревом.
+The SHA-256 hashes of the `rknand_kernel` and `rknand_resource` partitions matched the December 14 images. The running kernel's symbol list was used to verify the handlers in the `kernel.img` copy. The embedded `rk-kernel.dtb` tree from `resource.img` was compared against the active tree.
 
-- В `hci_uart_init` есть регистрация H4 и Realtek H5. Дисциплина `n_hci` доступна. Драйвер `rfkill_bt` зарегистрирован, но привязанного устройства нет. В дереве обнаружен `wlan-platdata`, узла `bluetooth-platdata` нет.
-- В `rtk_hciattach` есть профиль RTL8723DS. В обоих файлах `rtl8723d_config` и `rtl8723ds_config` параметр UART `0x0C` содержит код `0x04928002`. В таблице утилиты он соответствует 1 500 000 бод. По [формату Realtek](https://github.com/torvalds/linux/blob/master/drivers/bluetooth/btrtl.c#L1444) в первом файле задан аппаратный контроль потока, во втором он выключен. Это настройки для инициализации, они не показывают текущую скорость или назначение порта.
-- В SDIO обнаружена одна функция Wi-Fi. В этой сборке не найден транспорт HCI через SDIO. Работоспособность радио, сканирование BLE и подключение периферии остаются непроверенными.
+- `hci_uart_init` registers H4 and Realtek H5. The `n_hci` discipline is available. The `rfkill_bt` driver is registered, but no device is bound to it. The tree contains `wlan-platdata`, with no `bluetooth-platdata` node.
+- `rtk_hciattach` has an RTL8723DS profile. In both `rtl8723d_config` and `rtl8723ds_config`, UART parameter `0x0C` contains code `0x04928002`. In the utility's table, this corresponds to 1,500,000 baud. Per the [Realtek format](https://github.com/torvalds/linux/blob/master/drivers/bluetooth/btrtl.c#L1444), the first file enables hardware flow control and the second disables it. These are initialization settings and do not show the current baud rate or port assignment.
+- SDIO exposes a single Wi-Fi function. No HCI-over-SDIO transport was found in this build. Radio functionality, BLE scanning, and peripheral connections remain untested.
 
-После измерений селекторы чтения возвращены в исходное состояние (`read_reg` без выбранного адреса, `btreg_read` на `rf 0`). Запись в eFuse и команды `write_reg` и `btreg_write` не использовались. Wi-Fi остался поднят, счётчики обмена с CO₂ продолжили расти.
+After the measurements, the read selectors were restored to their initial state (`read_reg` with no address selected, `btreg_read` on `rf 0`). No eFuse writes were made, and the `write_reg` and `btreg_write` commands were not used. Wi-Fi stayed up and the CO₂ exchange counters kept increasing.
 
-## Куда подключены UART
+## Where the UARTs are connected
 
-| Порт | Что подтверждено |
+| Port | What is confirmed |
 | --- | --- |
-| UART0 · `ttyS0` | [Сенсор CO₂ Senseair S8](RECORDING.md). Дескриптор открыт у `local-air`. |
-| UART1 · `ttyS1` | В Device Tree у `fiq-debugger` заданы `status=okay` и `rockchip,serial-id=1`. Активна консоль `ttyFIQ0`, у процесса оболочки открыты её дескрипторы. Нулевые счётчики `ttyS1` не означают, что UART свободен. Контакт CTS совпадает с GPIO40, занятым прерыванием сенсорного экрана. |
-| UART2 · `ttyS2` | [Датчик PM2.5](../src/live/particles.rs). GPIO50 и GPIO51 назначены его линиям. Даже при отключённом датчике это его штатный порт. |
+| UART0 · `ttyS0` | [Senseair S8 CO₂ sensor](RECORDING.md). The descriptor is held open by `local-air`. |
+| UART1 · `ttyS1` | In the Device Tree, `fiq-debugger` specifies `status=okay` and `rockchip,serial-id=1`. The `ttyFIQ0` console is active, and the shell process has its descriptors open. Zero counters on `ttyS1` do not mean the UART is free. The CTS pin coincides with GPIO40, which is used by the touchscreen interrupt. |
+| UART2 · `ttyS2` | [PM2.5 sensor](../src/live/particles.rs). GPIO50 and GPIO51 are assigned to its lines. Even with the sensor disconnected, this is its stock port. |
 
-В строках штатного `/usr/bin/rkrtkbt` указаны `rfkill0` и `ttyS0`. Эти назначения конфликтуют с Wi-Fi и CO₂. Утилиту не запускали, UART не перенастраивали, GPIO и автозапуск не меняли.
+Strings in the stock `/usr/bin/rkrtkbt` reference `rfkill0` and `ttyS0`. These assignments conflict with Wi-Fi and CO₂. We did not run the utility, reconfigure the UARTs, or change GPIO or autostart settings.
 
-## Как установить физическую разводку
+## How to determine the physical routing
 
-В [разборке CGS1](https://wiki.liutyi.info/display/CO2/Qingping%2BCGS1%2Binside) показана плата `Snow_PB_MB_P12_20210331`. На макрофото читается RTL8723DS. Маркировку нашей платы ещё нужно сверить. Чёрная маска и скрытые слои не позволяют по снимку определить, куда ведут линии.
+The [CGS1 teardown](https://wiki.liutyi.info/display/CO2/Qingping%2BCGS1%2Binside) shows board `Snow_PB_MB_P12_20210331`. RTL8723DS is legible in the macro photo. The marking on our board still needs to be checked. The black solder mask and hidden layers make it impossible to tell from the photo where the lines go.
 
-По [документации RTL8723DS-CG](https://datasheet.lcsc.com/datasheet/pdf/c494e1c39d5f0a62747ce0c16bf5d494.pdf?productCode=C2762334#page=13) Wi-Fi использует SDIO, для Bluetooth HCI предусмотрен отдельный HS-UART. См. рисунок 3, таблицу 4 и описание `BT_DIS#`.
+According to the [RTL8723DS-CG documentation](https://datasheet.lcsc.com/datasheet/pdf/c494e1c39d5f0a62747ce0c16bf5d494.pdf?productCode=C2762334#page=13), Wi-Fi uses SDIO, and a separate HS-UART is provided for Bluetooth HCI. See Figure 3, Table 4, and the description of `BT_DIS#`.
 
-Для окончательного ответа нужна схема конкретной платы либо проверка цепей на обесточенной плате с отключённым аккумулятором. Нужно проследить выводы 25 (`UART_IN`), 27 (`UART_OUT`), 26 (`UART_CTS`) и цепь 43 (`BT_DIS#`, низкий уровень отключает Bluetooth и UART). Важно различать выход на тестовые площадки и соединение с процессором. Если найдётся отдельный путь, следующая проверка — ответ контроллера HCI с сохранением работы датчиков, сенсорного ввода и Wi-Fi.
+A definitive answer requires the schematic for this specific board or a continuity check on an unpowered board with the battery disconnected. Trace pins 25 (`UART_IN`), 27 (`UART_OUT`), 26 (`UART_CTS`), and net 43 (`BT_DIS#`, a low level disables Bluetooth and UART). It is important to distinguish routing to test pads from a connection to the processor. If a separate path turns up, the next check is an HCI controller response while keeping the sensors, touch input, and Wi-Fi working.

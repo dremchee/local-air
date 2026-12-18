@@ -1,39 +1,39 @@
-# Проверка утилит CGS1
+# CGS1 utility review
 
-Проверены USB-установщик, сборка пакета, сверка истории, диагностика Home Assistant и кэш прогноза. Основные изменения касаются выбора файла для отката и соответствия манифеста проверенным образам. Проверка охватывает исходный код и локальные тесты с имитацией USB. Команды установки и отката на физическом приборе не запускались.
+We reviewed the USB installer, package build, history reconciliation, Home Assistant diagnostics, and forecast cache. The main changes concern selecting the file for rollback and making the manifest match the verified images. The review covers the source code and local tests with simulated USB. Install and rollback commands were not run on a physical device.
 
-## Средний приоритет
+## Medium priority
 
-### 1. Чтение резервной копии при откате
+### 1. Reading the Backup During rollback
 
-Установщик читал `start.sh` до проверки каталогов, затем проверял файл и снова передавал его путь ADB. При изменении пути между этими операциями в передачу мог попасть другой файл. Перед установкой прибор и раньше сверял контрольную сумму.
+The installer read `start.sh` before checking the directories, then checked the file and passed its path to ADB again. If the path changed between these operations, a different file could end up in the transfer. The device already verified the checksum before installation.
 
-Теперь установщик выбирает [ожидаемую контрольную сумму по версии SnowApp](appliance/src/usb.rs#L17). [Проверка резервной копии](appliance/src/usb.rs#L94) открывает каталог устройства и файл относительно уже проверенных каталогов. Они должны принадлежать пользователю, запустившему утилиту, без доступа для группы и остальных. Символьные ссылки и дополнительные жёсткие ссылки на файл отклоняются. Лимит чтения стартового скрипта составляет 1 МиБ.
+The installer now selects the [expected checksum based on the SnowApp version](appliance/src/usb.rs#L17). The [backup check](appliance/src/usb.rs#L94) opens the device directory and the file relative to the already verified directories. They must be owned by the user who ran the utility, with no group or other access. Symlinks and extra hard links to the file are rejected. The read limit for the startup script is 1 MiB.
 
-[При откате](appliance/src/usb.rs#L427) установщик записывает проверенные байты в отдельный временный каталог с правами 0700 и передаёт эту копию. Сверка на приборе сохранена. [Тесты](appliance/src/usb.rs#L566) проверяют размер, права, ссылки и повторное сохранение.
+[During rollback](appliance/src/usb.rs#L427), the installer writes the verified bytes to a separate temporary directory with 0700 permissions and passes that copy. Verification on the device is preserved. [Tests](appliance/src/usb.rs#L566) check size, permissions, links, and repeated saving.
 
-### 2. Согласованность пакета
+### 2. Package Consistency
 
-Раньше файлы ARM открывались заново для каждой проверки и для заполнения манифеста. Если между чтениями шла пересборка, контрольная сумма могла относиться к другой версии файла.
+Previously, ARM files were reopened for each check and for populating the manifest. If a rebuild happened between reads, the checksum could belong to a different version of the file.
 
-Теперь [проверка пары](appliance/src/bundle.rs#L82) определяет совместимость и вычисляет SHA-256 по одним и тем же байтам. [Генератор](appliance/src/bundle.rs#L153) записывает эти суммы в манифест. Содержимое исходного скрипта для запуска тоже берётся из проверенного буфера. [Тест](appliance/src/tests/mod.rs#L145) заменяет один образ после проверки и сверяет манифест с исходной версией. При изменении образов пакет надо собрать заново.
+The [pair check](appliance/src/bundle.rs#L82) now determines compatibility and computes SHA-256 over the same bytes. The [generator](appliance/src/bundle.rs#L153) writes these checksums to the manifest. The contents of the original launch script also come from the verified buffer. The [test](appliance/src/tests/mod.rs#L145) replaces one image after the check and compares the manifest against the original version. If the images change, the package must be rebuilt.
 
-## Низкий приоритет
+## Low priority
 
-### 3. Объём и содержимое диагностических данных
+### 3. Size and Contents of Diagnostic data
 
-[Обработчик ADB](appliance/src/lib.rs#L99) в пакете `appliance` ограничивает текстовый ответ 2 МиБ. Сюда входят вызовы из `telemetry`. Временный файл проверяется при опросе процесса и может кратковременно превысить лимит. При чтении в память утилита проверяет ещё один байт сверх лимита. Ограничение не распространяется на сами файлы, передаваемые через `push` и `pull`.
+The [ADB handler](appliance/src/lib.rs#L99) in the `appliance` package limits the text response to 2 MiB. This includes calls from `telemetry`. The temporary file is checked while polling the process and can briefly exceed the limit. When reading into memory, the utility checks one extra byte beyond the limit. The limit does not apply to the files themselves transferred via `push` and `pull`.
 
-Команда [ha-probe](diagnostics/src/mqtt/ha.rs#L40) принимает до 64 КиБ из стандартного ввода. При неожиданном наборе каналов [диагностика](diagnostics/src/mqtt/mod.rs#L40) больше не печатает содержимое входного объекта. Проверены [граница размера и отсутствие входных значений в ошибке](diagnostics/src/mqtt/ha.rs#L155).
+The [ha-probe](diagnostics/src/mqtt/ha.rs#L40) command accepts up to 64 KiB from standard input. With an unexpected set of channels, the [diagnostics](diagnostics/src/mqtt/mod.rs#L40) no longer print the contents of the input object. We tested [the size boundary and the absence of input values in the error](diagnostics/src/mqtt/ha.rs#L155).
 
-### 4. Повторные отметки времени
+### 4. Duplicate Timestamps
 
-При сравнении снимков последняя запись могла скрыть предыдущую с той же отметкой. [Сверка истории](telemetry/src/history/receipt.rs#L440) отклоняет дубли в измерениях и в сравниваемых поправках экрана. [Тест](telemetry/src/history/tests.rs#L647) проверяет оба снимка.
+When comparing snapshots, the last entry could hide a previous one with the same timestamp. [History reconciliation](telemetry/src/history/receipt.rs#L440) rejects duplicates in measurements and in the compared display corrections. The [test](telemetry/src/history/tests.rs#L647) checks both snapshots.
 
-## Использование ресурсов
+## Resource usage
 
-* При подготовке манифеста каждый образ ARM читается один раз. Отдельная [проверка SHA-256 файла](appliance/src/lib.rs#L174) работает потоково.
-* При записи [снимка](telemetry/src/history.rs#L362) и [экспорта ISO](telemetry/src/history/archive.rs#L122) массив точек перемещается в итоговый JSON без полного копирования. Запись буферизована с проверкой завершения.
-* [Прокси прогноза](forecast/src/relay.rs#L118) разделяет готовый ответ между кэшем и обработчиками. [Тест](forecast/src/relay.rs#L262) проверяет, что ответ и кэш используют один буфер.
+* When preparing the manifest, each ARM image is read once. The separate [file SHA-256 check](appliance/src/lib.rs#L174) works in streaming mode.
+* When writing the [snapshot](telemetry/src/history.rs#L362) and [ISO export](telemetry/src/history/archive.rs#L122), the array of points is moved into the final JSON without a full copy. Writes are buffered with a completion check.
+* The [forecast proxy](forecast/src/relay.rs#L118) shares the finished response between the cache and the handlers. The [test](forecast/src/relay.rs#L262) checks that the response and the cache use the same buffer.
 
-Проверки повторяются из корня проекта командами `make tools-check` и `make check`. Замеров времени работы и пикового расхода памяти на Mac не проводилось.
+Rerun the checks from the project root with `make tools-check` and `make check`. Runtime and peak memory usage were not measured on a Mac.

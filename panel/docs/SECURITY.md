@@ -1,33 +1,33 @@
-# Веб-панель CGS1 — проверка 18 декабря 2026 года
+# CGS1 web panel review, December 18, 2026
 
-Проверены вход, отзыв сеансов, очередь команд LCD и обработка одновременных запросов. Исправлены три проблемы. Главная из них позволяла уже принятой команде дождаться выхода пользователя и затем изменить настройки.
+The review covered sign-in, session revocation, the LCD command queue, and handling of concurrent requests. Three issues were fixed. The most important one allowed an already accepted command to wait for the user to sign out and then change settings.
 
-Сохраняется принятая в проекте модель [локального доступа по HTTP](WEB.md). Проверка охватывает исходный код панели и локальные тесты. Номера строк относятся к изменениям поверх `0cb8926` без параллельной разработки веб-интерфейса. Проверка физического прибора, прошивки производителя и сторонних библиотек в неё не входит.
+The project's accepted [local HTTP access](WEB.md) model remains in place. The review covers the panel source code and local tests. Line numbers refer to changes on top of `0cb8926` without parallel web UI development. Testing of the physical device, the manufacturer's firmware, and third-party libraries is out of scope.
 
-## Средний приоритет
+## Medium priority
 
-### 1. Команды закрытого сеанса — исправлено
+### 1. Commands from a closed session (fixed)
 
-Раньше между проверкой сеанса в HTTP-обработчике и вызовом `handle` основной цикл проверял только срок ожидания команды. В тесте команда выключения веб-доступа выполнялась даже после выхода и повторного входа. Для этого требовался действующий сеанс в момент отправки.
+Previously, between the session check in the HTTP handler and the `handle` call, the main loop checked only the command's wait timeout. In testing, a command to disable web access ran even after the user signed out and signed back in. This required a valid session at the time the command was sent.
 
-Теперь [Session::drop и Permit::valid](../src/web/auth.rs#L42) отзывают и проверяют разрешение конкретного сеанса. В [Request::apply, строки 78–98](../src/web/settings.rs#L78) проверка `!self.permit.valid(now)` возвращает 401 до вызова обработчика. Замена пароля, вытеснение сеанса и выход отзывают разрешение. Повторное использование индекса в таблице сеансов его не восстанавливает. Начавшиеся операции завершаются как обычно.
+Now [Session::drop and Permit::valid](../src/web/auth.rs#L42) revoke and check the permit for a specific session. In [Request::apply, lines 78–98](../src/web/settings.rs#L78), the `!self.permit.valid(now)` check returns 401 before the handler is called. A password change, session eviction, and sign-out revoke the permit. Reusing an index in the session table does not restore it. Operations already in progress complete normally.
 
-Проверки охватывают [выход и повторный вход](../src/web/tests.rs#L166), [смену пароля](../src/web/tests.rs#L39) и [срок действия](../src/web/tests.rs#L128). Принцип серверного отзыва описан в [рекомендациях OWASP по управлению сеансами](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
+Tests cover [signing out and back in](../src/web/tests.rs#L166), [password change](../src/web/tests.rs#L39), and [expiration](../src/web/tests.rs#L128). The server-side revocation principle is described in the [OWASP session management guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 
-### 2. Обработка команд после выключения веб-доступа — исправлено
+### 2. Command processing after web access is disabled (fixed)
 
-В начале прохода `Server::poll` проверял переключатель доступа один раз на всю группу команд. За успешным `/api/stop` могла выполниться следующая команда из той же группы. Теперь условие `if !nav.screen.prefs.web_enabled` [завершает цикл сразу после выключения](../src/web/mod.rs#L212). [Тест очереди](../src/web/mod.rs#L365) проверяет, что после подтверждённой остановки второй запрос не получает данных.
+At the start of each pass, `Server::poll` checked the access switch once for the whole batch of commands. After a successful `/api/stop`, the next command in the same batch could still run. Now the `if !nav.screen.prefs.web_enabled` condition [exits the loop immediately after access is disabled](../src/web/mod.rs#L212). The [queue test](../src/web/mod.rs#L365) verifies that after a confirmed stop, a second request receives no data.
 
-## Низкий приоритет
+## Low priority
 
-### 3. Ожидание проверки пароля занимало обработчики HTTP — исправлено
+### 3. Waiting for password verification tied up HTTP handlers (fixed)
 
-Сервер обслуживает до четырёх соединений одновременно. Параллельные проверки пароля ждали общей блокировки, оставляя меньше потоков для чтения данных. В [Site::api при входе](../src/web/http.rs#L293) и [смене пароля](../src/web/http.rs#L346) занятость проверяется до регистрации попытки через `Slot::claim(&self.verifying).ok_or(503u16)?`. Занятый сервер отвечает 503, ограничения числа попыток и ожидание подтверждения на LCD по-прежнему дают 429. Записи автоматически не повторяются.
+The server handles up to four connections at once. Concurrent password checks waited on a shared lock, leaving fewer threads for reading data. In [Site::api on sign-in](../src/web/http.rs#L293) and on [password change](../src/web/http.rs#L346), the server checks whether it is busy before registering the attempt via `Slot::claim(&self.verifying).ok_or(503u16)?`. A busy server responds with 503. Attempt limits and waiting for confirmation on the LCD still return 429. Writes are not retried automatically.
 
-## Использование ресурсов
+## Resource usage
 
-[Queue::try_send, строки 250–254](../src/web/mod.rs#L250) будит цикл панели после успешной отправки. Убраны промежуточная очередь и отдельный поток `web-wake`. Для команд оставлено четыре места, для подтверждения входа одно. [Тест](../src/web/mod.rs#L316) проверяет пробуждение, переполнение и ограничение числа операций за проход. Замеров задержки, CPU и памяти на CGS1 нет.
+[Queue::try_send, lines 250–254](../src/web/mod.rs#L250) wakes the panel loop after a successful send. The intermediate queue and the separate `web-wake` thread were removed. Four slots remain for commands and one for sign-in confirmation. The [test](../src/web/mod.rs#L316) checks wake-up, overflow, and the limit on operations per pass. No latency, CPU, or memory measurements on the CGS1 are available.
 
-## Воспроизведение проверок
+## Reproducing the checks
 
-В каталоге `panel` выполните `cargo test --offline --locked --lib web::`. Из корня проекта запустите `make check` для тестов Rust, проверки ARM и веб-кода.
+In the `panel` directory, run `cargo test --offline --locked --lib web::`. From the project root, run `make check` for the Rust tests, the ARM check, and the web code checks.

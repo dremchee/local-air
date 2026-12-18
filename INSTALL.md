@@ -1,88 +1,88 @@
-# Установка по USB на Qingping CGS1
+# Installing Local Air on the Qingping CGS1 over USB
 
-Это предварительная сборка для CGS1 с заводской версией 4.1.8_0287, датчиком CO₂ Senseair S8 и уже доступным ADB с правами root. Проверены две пары контрольных сумм заводских файлов, исходная и с ранее установленным дашбордом. Установка на чистый физический CGS1 и откат с него ещё требуют проверки.
+This is a preview build for CGS1 with factory version 4.1.8_0287, a Senseair S8 CO₂ sensor, and ADB with root access already available. Two pairs of checksums for the factory files have been verified, one for the original files and one with a previously installed dashboard. Installation on a clean physical CGS1 and rollback from it still need testing.
 
-Установщик заменяет запуск приложения в `/data/etc/init.d/start.sh`. Ядро, загрузчик, таблица разделов и исполняемый файл SnowApp остаются на месте. Для работающей установки `local-air` предназначена отдельная процедура обновления. Команда `install` не заменяет работающую версию.
+The installer changes how the app starts in `/data/etc/init.d/start.sh`. The kernel, bootloader, partition table, and SnowApp executable stay in place. A separate update procedure is intended for a running `local-air` installation. The `install` command does not replace a running version.
 
-**Оставьте SnowApp и штатные шрифты на приборе.** При обычной работе нашей прошивки процесс SnowApp не запускается. При старте [панель](panel/src/ui/mod.rs) с `device-assets` читает значки из `/data/bin/SnowApp` и загружает шрифты из `/usr/lib/fonts/Roboto-Regular.ttf` и `/data/lib/DNC57.OTF`. Удаление этих файлов помешает следующему запуску панели. Для аварийного возврата также нужен сам SnowApp. Команда `rollback` восстанавливает только сценарий запуска той версии, которая стояла перед установкой, включая вариант с дашбордом.
+**Leave SnowApp and the stock fonts on the device.** During normal operation of our firmware, the SnowApp process does not run. On startup, the [panel](panel/src/ui/mod.rs) built with `device-assets` reads icons from `/data/bin/SnowApp` and loads fonts from `/usr/lib/fonts/Roboto-Regular.ttf` and `/data/lib/DNC57.OTF`. Deleting these files will prevent the panel from starting next time. SnowApp itself is also needed for emergency recovery. The `rollback` command restores only the startup script of the version that was in place before installation, including the dashboard variant.
 
-## Что понадобится
+## What you need
 
-- [Qingping Air Monitor CGS1](HARDWARE.md) с совместимым оборудованием. Для первой установки проверьте свободное место в `/data` и `/tmp` командой `./local-air check`.
-- Компьютер с утилитой `adb` в PATH и файлом `local-air` для вашей ОС и архитектуры. Сборка из исходников описана ниже.
-- Один CGS1, подключённый по USB кабелем с передачей данных. Прибор должен заряжаться или быть полностью заряжен. Минимальный заряд 50 %.
+- A [Qingping Air Monitor CGS1](HARDWARE.md) with compatible hardware. For the first installation, check free space in `/data` and `/tmp` with `./local-air check`.
+- A computer with the `adb` utility in PATH and the `local-air` file for your OS and architecture. Building from source is described below.
+- One CGS1 connected over USB with a data-capable cable. The device must be charging or fully charged. The minimum charge is 50%.
 
-## Пробный запуск
+## Trial run
 
-Откройте терминал в каталоге с установщиком. Если вы распаковали готовый ZIP для Mac, выполните `shasum -a 256 -c SHA256SUMS`. Убедитесь, что напротив каждого файла стоит `OK`. Эта проверка выявляет повреждение файлов при передаче. Затем посмотрите версии и проверьте совместимость.
+Open a terminal in the installer directory. If you unpacked the prebuilt ZIP for Mac, run `shasum -a 256 -c SHA256SUMS`. Make sure each file shows `OK`. This check detects file corruption during transfer. Then review the versions and check compatibility.
 
 ```sh
 ./local-air info
 ./local-air check
 ```
 
-Команда `info` работает без прибора. Команда `check` читает сведения по USB. При неизвестной версии, нехватке места или уже назначенном изменённом запуске установка остановится.
+The `info` command works without the device. The `check` command reads information over USB. If the version is unknown, space is insufficient, or a modified launch is already scheduled, installation will stop.
 
 ```sh
 ./local-air install
 ```
 
-Установщик сверяет исходный файл запуска с копией на компьютере. Если копии ещё нет, он создаёт её. При первой установке программы передаются в оперативную память прибора. Установщик проверяет контрольные суммы до и после копирования на флеш-память, подготавливает SQLite и назначает один пробный запуск. Дождитесь сообщения `Trial armed`, затем штатно перезапустите CGS1. Установщик сам не перезагружает прибор.
+The installer compares the original launch file with the copy on the computer. If there is no copy yet, it creates one. On first installation, the programs are transferred to the device's RAM. The installer verifies checksums before and after copying to flash memory, prepares SQLite, and schedules one trial launch. Wait for the `Trial armed` message, then restart the CGS1 normally. The installer does not reboot the device itself.
 
-Проверьте показания, реакцию экрана на касания и открытие графиков. Во время пробы следующая загрузка возвращает исходный интерфейс. Для постоянного запуска при работающей пробной версии выполните команды ниже.
+Check the readings, the display's response to touch, and whether charts open. During the trial, the next boot restores the original interface. To make the launch permanent while the trial version is running, run the commands below.
 
 ```sh
 ./local-air status
 ./local-air keep
 ```
 
-Для `install` и `keep` используйте один и тот же файл `local-air`. При пересборке из другого каталога контрольные суммы программ могут измениться.
+Use the same `local-air` file for `install` and `keep`. If you rebuild from a different directory, the program checksums may change.
 
-Команда `keep` проверяет работу панели и сборщика, состояние истории и совпадение файлов. Если проверка не прошла, сохраните вывод команды. При недоступности часов сначала восстановите дату на приборе.
+The `keep` command checks that the panel and collector are running, verifies the history and compares the files. If the check fails, save the command output. If the clock is unavailable, restore the date on the device first.
 
-## Обновление по Wi-Fi
+## Wi-Fi updates
 
-Для предварительных сборок с поддержкой OTA после `keep` доступна необязательная команда `./local-air ota-enable release.pub`. Используйте только проверенный открытый ключ и сохраните USB-копию штатного запуска. Порядок подготовки, подтверждение на дисплее и ограничения описаны в [руководстве OTA](docs/OTA.md). Обычная установка работает без этой команды.
+For preview builds with OTA support, the optional `./local-air ota-enable release.pub` command is available after `keep`. Use only a verified public key and keep the USB backup of the stock startup script. The preparation steps, on-display confirmation, and limitations are described in the [OTA guide](docs/OTA.md). Regular installation works without this command.
 
-## Копия запуска с сайта
+## Back up the startup script in your browser
 
-При переносе скачанной через WebUSB копии подключите соответствующий CGS1. Выполните `./local-air import-backup ПУТЬ_К_ФАЙЛУ`. Сохраните исходное имя `cgs1-start-<SHA-256 серийного номера>.sh`. Установщик сверяет содержимое с известным исходным запуском для этого варианта SnowApp и сохраняет копию на компьютере. Совпадающая копия остаётся без изменений. Сам импорт не меняет запуск прибора. Для сохранения копии перед установкой без браузера используйте `./local-air backup`.
+When transferring a copy downloaded via WebUSB, connect the corresponding CGS1. Run `./local-air import-backup PATH_TO_FILE`. Keep the original name `cgs1-start-<SHA-256 of serial number>.sh`. The installer compares the contents with the known original launch for this SnowApp variant and saves a copy on the computer. A matching copy stays unchanged. The import itself does not change the device's launch. To save a copy before installation without a browser, use `./local-air backup`.
 
-## Возврат через USB
+## USB rollback
 
-На том же компьютере подключите этот CGS1 и выполните команду
+On the same computer, connect this CGS1 and run the command
 
 ```sh
 ./local-air rollback
 ```
 
-Установщик сверяет копию с известной версией, восстанавливает исходный запуск и запрашивает завершение работающего сеанса. Если экран ещё не сменился, после успешной проверки восстановления можно штатно перезапустить прибор. Возвращается интерфейс, с которым началась установка, включая прежний дашборд, если он был установлен. Новые программы, настройки и история остаются на месте. Повторная установка тем же файлом после возврата и перезапуска не сбрасывает историю. Более новый файл после возврата и перезапуска заменяет программы, а история и настройки остаются на месте. Прежние программы на время замены переносятся в `/data/.local-air/.usb-previous` и затем удаляются. Если питание пропадёт в момент замены, прибор загрузится штатно, а повторный `install` завершит установку.
+The installer compares the copy with the known version, restores the original launch, and requests termination of the running session. If the display has not changed yet, you can restart the device normally after the restore check succeeds. The interface that was present when installation began comes back, including the previous dashboard if it was installed. The new programs, settings, and history stay in place. Reinstalling with the same file after rollback and restart does not reset history. A newer file after rollback and restart replaces the programs, and history and settings stay in place. During replacement, the previous programs are moved to `/data/.local-air/.usb-previous` and then deleted. If power is lost during replacement, the device will boot normally, and running `install` again will complete the installation.
 
-## Если пропала связь по USB
+## If the USB connection drops
 
-Подключите кабель обратно и до перезапуска выполните `./local-air status`. Последняя команда могла завершиться на приборе, даже если компьютер не получил ответ. Сверьте `next-panel` и `next-station`, если они есть, с выводом `./local-air info`.
+Reconnect the cable and run `./local-air status` before restarting. The last command may have completed on the device even if the computer did not receive a response. Compare `next-panel` and `next-station`, if present, with the output of `./local-air info`.
 
-| Когда пропала связь | Что показывает `status` | Что делать |
+| When the connection dropped | What `status` shows | What to do |
 | --- | --- | --- |
-| Во время `install` | `next=stock`, `keep=no`, `session=inactive` | Повторите `check`, затем `install` тем же установщиком. Он перепроверит уже записанный комплект |
-| После `install` | `next=appliance`, `keep=no`, обе версии совпали | Проба уже назначена. Можно штатно перезапустить прибор |
-| Во время `keep` | `next=stock`, `keep=no`, `session=ready` | Повторите `keep` тем же установщиком |
-| После `keep` | `next=appliance`, `keep=yes`, обе версии совпали | Постоянный запуск уже включён |
-| Во время `rollback` | Ответ о возврате потерян | Повторите `rollback` с того же компьютера и убедитесь, что `next=stock` и `keep=no` |
+| During `install` | `next=stock`, `keep=no`, `session=inactive` | Repeat `check`, then `install` with the same installer. It will recheck the already written set |
+| After `install` | `next=appliance`, `keep=no`, both versions match | The trial is already scheduled. You can restart the device normally |
+| During `keep` | `next=stock`, `keep=no`, `session=ready` | Repeat `keep` with the same installer |
+| After `keep` | `next=appliance`, `keep=yes`, both versions match | Automatic startup is already enabled |
+| During `rollback` | The rollback response was lost | Repeat `rollback` from the same computer and make sure that `next=stock` and `keep=no` |
 
-Если первая установка прервалась при создании SQLite и запуск остался штатным, повторите `check` и `install` тем же файлом. Установщик завершит создание пустой базы или запись профиля датчиков. При повторной установке поверх готовой базы показания и сохранённые поправки останутся на месте. Если в базе уже есть измерения без профиля или профиль относится к другой плате, установка остановится до смены запуска.
+If the first installation was interrupted while creating SQLite and the launch remained stock, repeat `check` and `install` with the same file. The installer will finish creating the empty database or writing the sensor profile. When reinstalling over an existing database, readings and saved corrections stay in place. If the database already contains measurements without a profile, or the profile belongs to a different board, installation will stop before the launch is changed.
 
-При другом результате или несовпадении версий сохраните вывод и остановитесь. Не удаляйте файлы вручную. Остатки прерванной передачи в `/tmp` исчезнут при перезагрузке. Если прибор потерял питание во время записи на флеш-память, сначала проверьте состояние и целостность данных.
+If you get a different result or the versions do not match, save the output and stop. Do not delete files manually. Leftovers from an interrupted transfer in `/tmp` will disappear on reboot. If the device lost power while writing to flash memory, check its state and data integrity first.
 
-## Какие данные сохраняются
+## Data retention
 
-- На компьютере в `~/Qingping Backups/CGS1-<SHA-256 серийного номера USB>/start.sh` хранится исходное содержимое единственного заменяемого файла. Это копия для возврата запуска. Полный образ NAND, профили сети и показания датчиков в неё не входят. Существующая копия проверяется и не перезаписывается. Команда `./local-air backup` отдельно создаёт или сверяет копию. При переносе на другой компьютер сохраните каталог и права доступа.
-- На приборе остаётся короткий сценарий `original` для аварийного запуска без компьютера. Установщик не создаёт архивов старых версий на флеш-памяти.
-- Загрузчик приложения перед проверкой файлов восстанавливает штатный сценарий. Если запуск удался и включён постоянный режим, после подтверждения работы сборщика и экрана снова назначается наша версия. При отказе возможен автоматический возврат к SnowApp.
+- On the computer, `~/Qingping Backups/CGS1-<SHA-256 of USB serial number>/start.sh` stores the original contents of the only file that gets replaced. This is the copy used to restore the launch. It does not include a full NAND image, network profiles, or sensor readings. An existing copy is verified and not overwritten. The `./local-air backup` command separately creates or verifies the copy. When moving to another computer, preserve the directory and its permissions.
+- A short `original` script remains on the device for emergency startup without a computer. The installer does not create archives of old versions on flash memory.
+- Before checking files, the app loader restores the stock script. If the launch succeeded and permanent mode is enabled, our version is scheduled again after the collector and display are confirmed to work. On failure, an automatic return to SnowApp is possible.
 
-## Сборка из исходников
+## Building from source
 
-На Mac нужны Rust через rustup, Zig 0.14.1 в PATH или переменной `ZIG` и Make. Распакуйте архив исходников и выполните из корня проекта
+On a Mac, you need Rust via rustup, Zig 0.14.1 in PATH or in the `ZIG` variable, and Make. Unpack the source archive and run from the project root
 
 ```sh
 rustup target add armv7-unknown-linux-musleabihf
@@ -91,13 +91,13 @@ cd tools/target/release
 ./local-air info
 ```
 
-Для панели с ускорением Mali дополнительно выполните `rustup target add armv7-unknown-linux-gnueabihf` и соберите установщик командой `make installer GPU=1`. Эта панель использует системную glibc CGS1 и загружает `/usr/lib/libMali.so` при запуске. Если драйвер недоступен или возвращает ошибку, панель использует программный рендерер. Сборка по умолчанию использует musl и работает без Mali. Сборщик показаний одинаков в обоих вариантах.
+For a panel with Mali acceleration, also run `rustup target add armv7-unknown-linux-gnueabihf` and build the installer with `make installer GPU=1`. This panel uses the CGS1 system glibc and loads `/usr/lib/libMali.so` at startup. If the driver is unavailable or returns an error, the panel uses a software renderer. The default build uses musl and works without Mali. The readings collector is the same in both variants.
 
-Результат — один файл `local-air` для компьютера сборки с двумя ARM-программами. Для запуска нужны системная оболочка и ADB. При сборке с `device-assets` панель загружает значки и шрифты с самого CGS1. Исходный сценарий запуска считывается по USB с конкретного устройства. Папки `backups`, `station/recordings` и `panel/private` для этой сборки не требуются. Не включайте их в публикацию.
+The result is a single `local-air` file for the build computer containing two ARM programs. Running it requires a system shell and ADB. In a build with `device-assets`, the panel loads icons and fonts from the CGS1 itself. The original startup script is read over USB from the specific device. The `backups`, `station/recordings`, and `panel/private` folders are not required for this build. Do not include them in a release.
 
 
-## Сторонние компоненты
+## Third-Party components
 
-В оба архива входят `RUST-DEPENDENCIES.tsv` с версиями и лицензиями обычных зависимостей Cargo и `THIRD-PARTY-NOTICES.txt` с текстами и источниками, включая Vue и Vue Router. В готовом ZIP также есть уведомления стандартной библиотеки Rust в `COPYRIGHT-library.html`. Для `drm-fourcc 2.2.0` в метаданных указана MIT. Отдельного файла лицензии у этой версии не найдено, в уведомлениях это отмечено для проверки перед публикацией.
+Both archives include `RUST-DEPENDENCIES.tsv` with versions and licenses of regular Cargo dependencies, and `THIRD-PARTY-NOTICES.txt` with license texts and sources, including Vue and Vue Router. The prebuilt ZIP also contains the Rust standard library notices in `COPYRIGHT-library.html`. The metadata for `drm-fourcc 2.2.0` lists MIT. No separate license file was found for this version, and the notices flag this for review before publication.
 
-В `THIRD-PARTY-NOTICES.txt` также указаны источники координат, результатов поиска городов и погоды. Условия зависят от выбранного сервиса. [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api) использует для поиска [GeoNames](https://www.geonames.org/export/). Для данных о качестве воздуха [Open-Meteo указывает CAMS ENSEMBLE](https://open-meteo.com/en/docs/air-quality-api). У [OpenWeather](https://openweathermap.org/guide) условия зависят от подписки. Перед распространением проверьте отдельно право включать логотип в сборку.
+`THIRD-PARTY-NOTICES.txt` also lists the sources for coordinates, city search results, and weather. Terms depend on the selected service. [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api) uses [GeoNames](https://www.geonames.org/export/) for search. For air quality data, [Open-Meteo cites CAMS ENSEMBLE](https://open-meteo.com/en/docs/air-quality-api). [OpenWeather](https://openweathermap.org/guide) terms depend on the subscription. Before distribution, separately verify the right to include the logo in the build.

@@ -1,15 +1,15 @@
-# Правила кода
+# Coding guidelines
 
-## Модульные тесты
+## Unit tests
 
-- Если в модуле тестов больше 150 строк, его нужно вынести в отдельный файл `tests.rs`. В исходном файле остаётся только объявление:
+- If a test module exceeds 150 lines, move it into a separate `tests.rs` file. Keep only the module declaration in the original file.
 
   ```rust
   #[cfg(test)]
   mod tests;
   ```
 
-- Для `foo/mod.rs` тесты лежат в `foo/tests.rs`, для `foo.rs` — в `foo/tests.rs`. Вынесенный модуль остаётся дочерним, поэтому по-прежнему видит закрытые элементы через `use super::*;`.
-- Короткие модули тестов можно оставить в том же файле.
-- Тесты переносятся без изменений. Если в тестах есть относительные пути в `include_str!` или `include_bytes!`, после переноса в подкаталог к ним нужно добавить ещё один `../`.
-- Интеграционные тесты, которые проверяют только открытый API крейта, кладутся в каталог `tests/` крейта.
+- For `foo/mod.rs` and `foo.rs` alike, put the tests in `foo/tests.rs`. The test module remains a child of the original module, so `use super::*;` still gives it access to private items.
+- Short test modules can stay in the original file.
+- Move the tests unchanged. If a test uses a relative path in `include_str!` or `include_bytes!`, add one more `../` to the path after moving the test into a subdirectory.
+- Put integration tests that exercise only the crate’s public API in the crate’s `tests/` directory.

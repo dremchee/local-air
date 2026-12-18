@@ -1,14 +1,14 @@
-# Этап 3 · симулятор local-air
+# Stage 3 · local-air simulator
 
-Для проверки [погоды и наружного AQI](../../panel/README.md#прогноз-на-тестовых-данных) используйте отдельный пример `forecast`. Он дополняет снимки сценария `warm` тестовыми данными для панели. Обычная симуляция работает без прогноза.
+To check [weather and outdoor AQI](../../panel/README.md#forecast-on-test-data), use the separate `forecast` example. It adds test data for the panel to the `warm` scenario snapshots. Regular simulation runs without a forecast.
 
-Из каталога `Qingping CGS1/local-air` можно получить один снимок за выбранный момент. Например, на 14,7 секунды шестая ошибка CRC переводит CO₂ в состояние `abnormal`. Команда печатает JSON и завершается без открытия порта.
+From the `Qingping CGS1/local-air` directory, you can get a single snapshot at a chosen moment. For example, at 14.7 seconds the sixth CRC error moves CO₂ to the `abnormal` state. The command prints JSON and exits without opening a port.
 
 ```sh
 cargo run --locked --offline -- --simulate --scenario faults --at-ms 14700
 ```
 
-Для проверки интерфейса запустите службу и откройте напечатанный адрес в браузере на том же компьютере.
+To check the interface, start the service and open the printed address in a browser on the same computer.
 
 ```sh
 cargo run --locked --offline -- --simulate --scenario faults --port 8787
@@ -19,23 +19,23 @@ curl -fsS http://127.0.0.1:8787/v1/state
 curl -fsS http://127.0.0.1:8787/health
 ```
 
-Обязателен `--simulate`. В новой базе без указания сценария работает `warm`. Ключ `--pm25-off` исключает опрос PM2.5 до конца запуска, в том числе после восстановления питания. При обычном запуске воспроизводятся записанные кадры PM2.5 независимо от переключателя на приборе. Параметр `--db demo.sqlite3` включает [сохранение истории и настроек](STORAGE.md). Параметр `--pm25-on` возвращает опрос виртуального канала.
+`--simulate` is required. In a new database with no scenario specified, `warm` runs. The `--pm25-off` flag excludes PM2.5 polling until the end of the run, including after power is restored. A regular run replays recorded PM2.5 frames regardless of the switch on the device. The `--db demo.sqlite3` parameter enables [saving history and settings](STORAGE.md). The `--pm25-on` parameter re-enables polling of the virtual channel.
 
-`--port 0` выбирает свободный порт. `--speed 1..120` ускоряет виртуальное время. `--duration 30` остановит службу через 30 реальных секунд. Без ограничения остановить её можно через Ctrl+C. Режим `--at-ms` принимает 0…2592000000 мс и исключает эти три параметра.
+`--port 0` picks a free port. `--speed 1..120` speeds up virtual time. `--duration 30` stops the service after 30 real seconds. Without a limit, you can stop it with Ctrl+C. The `--at-ms` mode accepts 0…2592000000 ms and excludes these three parameters.
 
-[Обычный MQTT и опциональный Home Assistant Discovery](MQTT.md) включаются независимо от хранения в SQLite.
+[Plain MQTT and optional Home Assistant Discovery](MQTT.md) are enabled independently of SQLite storage.
 
-## Сценарии
+## Scenarios
 
-| Имя | Что происходит в виртуальном времени |
+| Name | What happens in virtual time |
 |---|---|
-| `warm` | Все включённые каналы доступны сразу. Тепловая модель предварительно прогрета. |
-| `restart` | Первая проба PM2.5 через 1 с, SHT3x через 2 с, CO₂ через 2,1 с. Для TVOC при принятом базовом уровне выбран сохранённый минимум ожидания 720 с. |
-| `cold` | Старт с нулевыми тепловыми поправками. TVOC инициализируется 4 часа, остальные каналы работают как при `restart`. |
-| `faults` | Цикл 84 с. Повреждение CRC CO₂ с 4,2 до 16,8 с, PM2.5 выключен с 18 до 24 с, первый новый кадр в 25 с. Ошибки контрольной суммы PM2.5 с 27 до 33 с, обрыв строки SHT3x с 34 до 46 с, TVOC с 46 до 58 с. Правая граница исключена. |
-| `reset` | [Сброс датчиков](#сброс-датчиков). Отмена, отсутствие ответа, отказ и повторная инициализация CO₂ и TVOC. |
-| `power` | Все датчики выключены с 10 до 20 с. Прежние значения удаляются. Первые новые пробы PM2.5, SHT3x, CO₂ и TVOC приходят на 21, 22, 22,1 и 740 секунде. Тепловая модель сохраняется при коротком отключении. |
-| `day` | Холодный старт на батарее. Wi-Fi выключен первый час и с 6 до 8 ч. Через 12 ч подключается адаптер и загорается экран. Яркость снижается с 400 до 40 через 15 с, экран гаснет через 30 с на батарее и 60 с на адаптере. Эти параметры участвуют в температурной поправке. |
+| `warm` | All enabled channels are available immediately. The thermal model is pre-warmed. |
+| `restart` | First PM2.5 sample at 1 s, SHT3x at 2 s, CO₂ at 2.1 s. For TVOC with an accepted baseline, the stored minimum wait of 720 s is used. |
+| `cold` | Starts with zero thermal corrections. TVOC initializes for 4 hours, the other channels behave as in `restart`. |
+| `faults` | 84 s cycle. CO₂ CRC corruption from 4.2 to 16.8 s, PM2.5 off from 18 to 24 s, first new frame at 25 s. PM2.5 checksum errors from 27 to 33 s, SHT3x line break from 34 to 46 s, TVOC from 46 to 58 s. The right boundary is excluded. |
+| `reset` | [Sensor reset](#sensor-reset). Cancellation, no response, rejection, and reinitialization of CO₂ and TVOC. |
+| `power` | All sensors off from 10 to 20 s. Previous values are cleared. The first new PM2.5, SHT3x, CO₂, and TVOC samples arrive at 21, 22, 22.1, and 740 seconds. The thermal model is preserved during a short outage. |
+| `day` | Cold start on battery. Wi-Fi is off for the first hour and from 6 to 8 h. After 12 h, the adapter connects and the display turns on. Brightness drops from 400 to 40 after 15 s, and the display turns off after 30 s on battery and 60 s on the adapter. These parameters feed into the temperature correction. |
 
 ```sh
 cargo run --locked --offline -- --simulate --scenario cold --at-ms 14399999
@@ -43,25 +43,25 @@ cargo run --locked --offline -- --simulate --scenario power --at-ms 20000
 cargo run --locked --offline -- --simulate --scenario day --pm25-off --at-ms 86400000
 ```
 
-Во время прогрева `sensors.tvoc.startup_ms` показывает длительность всего интервала, а `remaining_ms` — остаток. В `cold` и `day` интервал равен 14 400 000 мс, в `restart` и после возврата питания в `power` — 720 000 мс. [Проверка](../tests/simulation.rs) учитывает, что в `power` отсчёт начинается с 20-й секунды. На 380-й секунде остаётся 6 минут. После первой готовой пробы поле `startup_ms` исчезает.
+During warm-up, `sensors.tvoc.startup_ms` shows the length of the whole interval and `remaining_ms` shows the time left. In `cold` and `day` the interval is 14 400 000 ms, in `restart` and after power returns in `power` it is 720 000 ms. [The check](../tests/simulation.rs) accounts for the countdown in `power` starting at the 20th second. At the 380th second, 6 minutes remain. After the first ready sample, the `startup_ms` field disappears.
 
-## Сброс датчиков
+## Sensor reset
 
-[Сценарий](../src/simulation/reset/mod.rs) воспроизводит действия в `Modules/ResetSensors` из штатного QML и [таймеры SnowApp](LIFECYCLE.md). Выбор в диалогах происходит автоматически. Интерфейс HTTP работает только на чтение. Ветви сброса существуют только внутри имитации. Настройки прибора, UART и питание остаются без изменений.
+[The scenario](../src/simulation/reset/mod.rs) replays the actions in `Modules/ResetSensors` from the stock QML and [SnowApp timers](LIFECYCLE.md). Dialog choices are made automatically. The HTTP interface is read-only. The reset branches exist only inside the simulation. Device settings, UART, and power remain unchanged.
 
-| Время с запуска, с | Что можно проверить |
+| Time since start, s | What you can check |
 |---|---|
-| 1–6 и 7–12 | Виртуальный пользователь открывает подтверждение для CO₂ и TVOC по очереди и отменяет оба действия. Показания совпадают со сценарием `warm`. |
-| 30 | Подтверждён сброс CO₂. Предыдущий замер исчезает, начинается отсчёт 300 с. |
-| 282,2 → 330 | Пропущен заключительный ответ S8. После тайм-аута показания возвращаются с новой пробой, результат процедуры остаётся `failed`. |
-| 350 → 596,3 → 650 | При повторе в ответе нет признака успеха. Видна ошибка `rejected`. |
-| 400 | Подтверждён отдельный сброс TVOC. Начинается четырёхчасовой отсчёт. |
-| 660 → 960 | В третьей попытке CO₂ все ответы проходят проверку. На 900-й секунде в истории пусты только CO₂ и TVOC. |
-| 14 800 → 18 400 | Не удалось получить базовый уровень TVOC. Отсчёт закончился, измерение остаётся недоступным. Через час повтор проходит успешно. |
+| 1–6 and 7–12 | The virtual user opens the confirmation for CO₂ and TVOC in turn and cancels both actions. Readings match the `warm` scenario. |
+| 30 | CO₂ reset is confirmed. The previous measurement disappears and a 300 s countdown starts. |
+| 282.2 → 330 | The final S8 response is missing. After the timeout, readings return with a new sample, and the procedure result remains `failed`. |
+| 350 → 596.3 → 650 | On retry, the response lacks a success flag. The `rejected` error is shown. |
+| 400 | A separate TVOC reset is confirmed. A four-hour countdown starts. |
+| 660 → 960 | In the third CO₂ attempt, all responses pass validation. At the 900th second, only CO₂ and TVOC are empty in the history. |
+| 14 800 → 18 400 | The TVOC baseline could not be obtained. The countdown has ended, and the measurement remains unavailable. An hour later, the retry succeeds. |
 
-Время нажатий и задержки синтетических ответов выбраны для теста. Только в `reset` к снимку добавляются `reset.co2` и `reset.tvoc`. Поле `phase` описывает процедуру, `remaining_ms` — время до конца отсчёта, `error` — причину отказа. Доступность чисел определяется отдельно в `sensors`. В этом сценарии `polls` считает попытки получения показаний без внутренних операций сброса. Только свежие показания попадают в SQLite и MQTT.
+The press timings and synthetic response delays are chosen for testing. Only in `reset` are `reset.co2` and `reset.tvoc` added to the snapshot. The `phase` field describes the procedure, `remaining_ms` is the time until the countdown ends, and `error` is the failure reason. Number availability is determined separately in `sensors`. In this scenario, `polls` counts attempts to obtain readings, excluding internal reset operations. Only fresh readings go to SQLite and MQTT.
 
-Из каталога `station` можно сразу получить состояние после возврата CO₂ и после отказа TVOC.
+From the `station` directory, you can immediately get the state after CO₂ returns and after the TVOC failure.
 
 ```sh
 cargo run --release --offline --locked -- --simulate --scenario reset --at-ms 330000
@@ -69,61 +69,61 @@ cargo run --release --offline --locked -- --simulate --scenario reset --at-ms 14
 cargo test --release --offline --locked --test simulation_reset
 ```
 
-[Тесты сценария](../tests/simulation_reset.rs) проверяют обе отмены, границы ожидания и независимый опрос остальных каналов. [Проверка с SQLite и HTTP](../tests/service/storage.rs) перезапускает процесс на сохранённой точке. [Проверка MQTT](../src/mqtt/mod.rs) сверяет сообщения о доступности и время первого значения, без внешнего брокера.
+[Scenario tests](../tests/simulation_reset.rs) check both cancellations, the wait boundaries, and independent polling of the other channels. [The SQLite and HTTP check](../tests/service/storage.rs) restarts the process at a saved point. [The MQTT check](../src/mqtt/mod.rs) verifies availability messages and the time of the first value, without an external broker.
 
-### Ручной выбор в диалоге
+### Manual choice in the dialog
 
-[Interactive](../src/simulation/reset/interactive.rs) использует тот же опрос и разбор ответов, что и сценарий `reset`. [Панель для проверки](../../panel/README.md#ручная-проверка-сброса-в-симуляторе) передаёт решение непосредственно симулятору в памяти. HTTP остаётся доступен только на чтение. Режим не меняет настройки и не обращается к физическим датчикам.
+[Interactive](../src/simulation/reset/interactive.rs) uses the same polling and response parsing as the `reset` scenario. [The test panel](../../panel/README.md#manual-reset-check-in-the-simulator) passes the decision directly to the in-memory simulator. HTTP remains read-only. The mode does not change settings and does not access physical sensors.
 
-Виртуальные датчики начинают с готовыми показаниями. Открытие диалога не останавливает опрос. Подтверждение действует только на выбранный канал и только после открытия диалога. Время считается от решения, которое применяется после проб на текущей отметке. CO₂ получает три успешных ответа S8 и новое показание через 300 секунд. TVOC получает базовый уровень через 4 часа. Оба отсчёта могут идти одновременно. Для проверки отказов и повторных попыток используйте прежний автоматический сценарий.
+Virtual sensors start with ready readings. Opening a dialog does not stop polling. Confirmation applies only to the selected channel and only after the dialog is opened. Time is counted from the decision, which is applied after the samples at the current mark. CO₂ gets three successful S8 responses and a new reading after 300 seconds. TVOC gets a baseline after 4 hours. Both countdowns can run at the same time. To test failures and retries, use the original automatic scenario.
 
-## Команды при потере связи
+## Commands during connection loss
 
-Для проверки N12 нужен отдельный QML-дашборд Home Assistant, который не входит в репозиторий прошивки. На Mac из каталога `station` с установленными зависимостями соседнего `dashboard` выполнить
+Checking N12 requires a separate Home Assistant QML dashboard that is not part of the firmware repository. On a Mac, from the `station` directory with the dependencies of the adjacent `dashboard` installed, run
 
 ```sh
 node --test scripts/checks/check-controls.cjs
 ```
 
-[Тест](../scripts/checks/check-controls.cjs) собирает обработчик команд (`dashboard/services/ha-controls.ts`) в отдельном временном каталоге штатным компилятором проекта. Временные файлы запросов и ответов проходят через тот же обработчик, что и у панелей автомобиля и отопления. Чтение состояния и HTTPS подменены. Попытка открыть настоящий сетевой сокет считается ошибкой. Устройство, токены и домашний сервер для этой проверки не нужны.
+[The test](../scripts/checks/check-controls.cjs) builds the command handler (`dashboard/services/ha-controls.ts`) in a separate temporary directory with the project's stock compiler. Temporary request and response files pass through the same handler used by the car and heating panels. State reads and HTTPS are stubbed. Any attempt to open a real network socket counts as an error. The device, tokens, and home server are not needed for this check.
 
-Проверены четыре действия автомобиля и два действия для каждого из трёх виртуальных термостатов. Для всех десяти вариантов моделируются шесть исходов.
+Four car actions and two actions for each of three virtual thermostats are covered. Six outcomes are simulated for all ten variants.
 
-- В двух случаях до истечения 12 секунд нет ответа. В первом действие уже выполнено, во втором состояние осталось прежним.
-- Ещё два случая — обрыв после применения команды и потеря связи при контрольном чтении после ответа 200.
-- Остановка канала и истечение срока команды во время предварительного чтения должны исключить отправку.
+- In two cases there is no response before 12 seconds elapse. In the first, the action has already been performed, and in the second, the state stayed the same.
+- Two more cases are a disconnect after the command is applied and a connection loss during the verification read after a 200 response.
+- Stopping the channel and the command expiring during the preliminary read must prevent sending.
 
-Тест проверяет отклонение просроченного запроса и времени из будущего. Если отправка состоялась, ответ остаётся `uncertain` до и после восстановления чтения. Возвращается актуальное состояние. Даже при возврате исходных показаний использованный идентификатор не принимается повторно. Перезапуск обработчика исключает исполнение запроса от прежнего сеанса.
+The test checks rejection of an expired request and of a timestamp from the future. If sending occurred, the response stays `uncertain` before and after reads recover. The current state is returned. Even if the original readings come back, a used ID is not accepted again. Restarting the handler prevents executing a request from a previous session.
 
-На Mac с Node 26.5.0 прошли 60 из 60 сценариев. В отдельной тестовой копии намеренно добавили повтор после ошибки отправки. Проверка отклонила все 30 затронутых случаев. В исходниках дашборда изменений нет. Стандартные тесты `controls.cjs` и `floors.cjs` прошли. В первом прогоне `tests/hold.sh` не прошёл свайп страницы «Климат» в `DashboardNavigation::test_localGestures`. Отдельный запуск и два полных прогона, включая один с записью координат, прошли. Причина разового сбоя не установлена. Физические действия не проверялись.
+On a Mac with Node 26.5.0, 60 of 60 scenarios passed. In a separate test copy, a retry after a send error was deliberately added. The check rejected all 30 affected cases. The dashboard sources are unchanged. The standard `controls.cjs` and `floors.cjs` tests passed. In the first run, `tests/hold.sh` failed the swipe of the “Climate” page in `DashboardNavigation::test_localGestures`. A standalone run and two full runs, including one with coordinate logging, passed. The cause of the one-time failure has not been determined. Physical actions were not tested.
 
-## Данные для интерфейса
+## Data for the interface
 
-`GET /v1/state` возвращает единый снимок с `version: 1`, `simulated: true`, сценарием `scenario` и временем `now_ms` с начала запуска. Все времена монотонные в миллисекундах. Настенные часы для симуляции не нужны. В `device` передаются входы тепловой модели, включая яркость и загрузку CPU в тысячных долях. Поле `current_ma` повторяет внутреннее поле прошивки. Это условный вход модели.
+`GET /v1/state` returns a single snapshot with `version: 1`, `simulated: true`, the `scenario` scenario, and the `now_ms` time since the start of the run. All times are monotonic in milliseconds. The simulation does not need a wall clock. `device` carries the thermal model inputs, including brightness and CPU load in thousandths. The `current_ma` field mirrors an internal firmware field. It is a nominal model input.
 
-В `warm` при 0 мс отдельное поле `indices` содержит `{"pmv":0,"poa":85}`. При отсутствии свежей пары температуры и влажности PMV равен `null`, при отсутствии свежего CO₂ пропадает только POA. См. [историю](STORAGE.md#данные-для-qml).
+In `warm` at 0 ms, the separate `indices` field contains `{"pmv":0,"poa":85}`. Without a fresh temperature and humidity pair, PMV is `null`. Without fresh CO₂, only POA disappears. See [history](STORAGE.md#data-for-qml).
 
-| Ключ в `sensors` | Единица | Период | `warm` при 0 мс |
+| Key in `sensors` | Unit | Period | `warm` at 0 ms |
 |---|---|---:|---:|
-| `co2` | ppm | 2100 мс | 747 |
-| `pm25` | µg/m³ | 1000 мс | 8,5128 |
-| `temperature` | °C | 2000 мс | 22,7 |
-| `humidity` | % | 2000 мс | 32,9 |
-| `tvoc` | ppb | 2000 мс | 291,479 |
+| `co2` | ppm | 2100 ms | 747 |
+| `pm25` | µg/m³ | 1000 ms | 8.5128 |
+| `temperature` | °C | 2000 ms | 22.7 |
+| `humidity` | % | 2000 ms | 32.9 |
+| `tvoc` | ppb | 2000 ms | 291.479 |
 
-- `value` содержит скорректированное значение, `raw` — значение до поправки. Показывать число только при `status == "collecting"` и `value !== null`. Ноль допустим.
-- `disabled` означает отключение, `preparing` — ожидание, `initializing` — инициализацию TVOC либо сброс датчика, `stale` — истёкшую давность, `abnormal` — отказ. При этих состояниях оба значения равны `null`. `powered` отражает модель питания. `remaining_ms` задаёт отсчёт до запланированной первой пробы.
-- `sampled_ms` и `age_ms` относятся к последней удачной пробе. Пока её нет, они равны `null`. После единичной ошибки сохраняется предыдущее число до достижения `stale_after_ms`. Выбраны три периода `period_ms`. Новая ошибка возраст не обнуляет. Шесть подряд переводят работающий канал в `abnormal`. Первый корректный ответ восстанавливает показания. До первого ответа после запуска пропущенные чтения считаются прогревом: канал остаётся в `preparing`, пока подряд не наберётся шесть ошибок. Панель до первого снимка станции тоже показывает «Измерение…», а не «Ошибка».
-- `polls` считает попытки за всё время запуска, `failures` — последовательные неудачи, `error` содержит причину последней ошибки либо `null`.
-- `GET /health` подтверждает доступность процесса. Состояние каналов проверяется отдельно. При недоступности службы клиент должен убрать старые значения. Пример QML ограничивает ожидание ответа 750 мс.
+- `value` contains the corrected value and `raw` the value before correction. Show the number only when `status == "collecting"` and `value !== null`. Zero is valid.
+- `disabled` means turned off, `preparing` means waiting, `initializing` means TVOC initialization or a sensor reset, `stale` means the age limit has expired, and `abnormal` means a failure. In these states both values are `null`. `powered` reflects the power model. `remaining_ms` gives the countdown to the scheduled first sample.
+- `sampled_ms` and `age_ms` refer to the last successful sample. Until there is one, they are `null`. After a single error, the previous number is kept until `stale_after_ms` is reached. Three `period_ms` periods are chosen. A new error does not reset the age. Six in a row move a working channel to `abnormal`. The first valid response restores readings. Before the first response after startup, missed reads count as warm-up: the channel stays in `preparing` until six consecutive errors accumulate. Before the first station snapshot, the panel also shows “Measuring…”, not “Error”.
+- `polls` counts attempts over the whole run, `failures` counts consecutive failures, and `error` contains the reason for the last error or `null`.
+- `GET /health` confirms that the process is available. Channel state is checked separately. If the service is unavailable, the client must clear old values. The QML example limits the response wait to 750 ms.
 
-Один цикл [симуляции](../src/simulation/mod.rs) обрабатывает четыре независимых расписания. Температура и влажность получаются из одной пробы. Каждый запрос читает готовую копию. Два обработчика [HTTP](../src/server/api.rs) слушают только `127.0.0.1`, принимают один GET на соединение, ограничивают заголовки 4096 байтами. Обработка сети вынесена за пределы блокировки снимка.
+One [simulation](../src/simulation/mod.rs) cycle handles four independent schedules. Temperature and humidity come from a single sample. Each request reads a ready copy. Two [HTTP](../src/server/api.rs) handlers listen only on `127.0.0.1`, accept one GET per connection, and limit headers to 4096 bytes. Network handling happens outside the snapshot lock.
 
-## Происхождение и ограничения
+## Origin and limitations
 
-В [записи](../src/simulation/recording.rs) циклически повторяются восемь пар SHT3x, восемь значений TVOC и по одному [кадру UART](../src/simulation/frames.rs) для CO₂ и PM2.5. Времена исходных наблюдений различаются. Первые три климатических результата воспроизводят [контрольную точку за 13:15](../README.md#история) после 71 предварительного шага температурного фильтра. Значения UART постоянны, случайная добавка к PM2.5 исключена. Сбои, переключения и расписания заданы для теста. Четыре часа TVOC и выдача первого корректного кадра после включения — допущения симуляции. Физическую стабилизацию нужно проверить отдельно.
+The [recording](../src/simulation/recording.rs) cyclically repeats eight SHT3x pairs, eight TVOC values, and one [UART frame](../src/simulation/frames.rs) each for CO₂ and PM2.5. The source observations were taken at different times. The first three climate results reproduce [the 13:15 checkpoint](../README.md#history) after 71 preliminary temperature filter steps. UART values are constant, and the random component for PM2.5 is excluded. Faults, switches, and schedules are set for testing. The four hours for TVOC and the output of the first valid frame after power-on are simulation assumptions. Physical stabilization must be verified separately.
 
-## Повторная проверка
+## Re-verification
 
 ```sh
 cargo test --locked --offline
@@ -132,9 +132,9 @@ QMLTESTRUNNER=/opt/homebrew/opt/qt@5/bin/qmltestrunner sh scripts/checks/check-q
 sh scripts/arm-cargo.sh build --release --locked --offline
 ```
 
-- [Сценарии](../tests/simulation.rs) проверяют сроки, ошибки, восстановление и сутки с выключенным PM2.5. Из 96 четвертей часа CO₂, температура и влажность заполняют по 96, TVOC — 81. История доступна по `/v1/history/24h` и `/v1/history/30d`, настройки по `/v1/settings`.
-- [Тесты службы](../tests/service.rs) запускают отдельный процесс. [Репетиция отката](../tests/service/rollback.rs) использует две блокировки вместо UART и побайтовую сверку вымышленных CMF, скрипта и настроек в памяти. Проверяются отсутствие USB, активный надзор, повреждение копии, занятый порт, аварийный выход, собственный и внешний таймеры. Принудительно завершается только дочерний симулятор. Настоящие службы, файлы и аппаратный механизм отката в тесте не участвуют.
-- [Клиент QML](../tests/qml/tst_simulation.qml) на Mac читает API через XMLHttpRequest, проверяет устаревание, отказ и восстановление CO₂, затем потерю связи с процессом. Скрипт выбирает свободный порт. Рабочий дашборд не подключается.
-- 15 декабря 2026 года прошли 63 теста Rust на Mac и CGS1. Для ARM запускали копии из временного каталога в `/tmp` с `LOCAL_AIR_TEST_BIN`, указывающим на абсолютный путь к ARM-сборке `local-air`. Снимок памяти службы с SQLite в сценарии `day` на скорости ×120 после чтения настроек и истории за месяц дал PSS 1232 КиБ и RSS 1236 КиБ. Это разовый замер без графики и MQTT. Виртуальные сутки не заменяют длительную проверку на приборе.
+- [Scenarios](../tests/simulation.rs) check timings, errors, recovery, and a day with PM2.5 off. Of 96 quarter-hours, CO₂, temperature, and humidity fill 96 each, and TVOC fills 81. History is available at `/v1/history/24h` and `/v1/history/30d`, settings at `/v1/settings`.
+- The [service tests](../tests/service.rs) run a separate process. The [rollback rehearsal](../tests/service/rollback.rs) uses two locks instead of UART and a byte-by-byte comparison of mock CMF, script, and settings in memory. The tests cover missing USB, active supervision, a corrupted copy, a busy port, an emergency exit, and both internal and external timers. Only the child simulator is force-terminated. Real services, files, and the hardware rollback mechanism are not involved in the test.
+- The [QML client](../tests/qml/tst_simulation.qml) on the Mac reads the API via XMLHttpRequest and checks staleness, CO₂ failure and recovery, and then loss of connection to the process. The script picks a free port. The production dashboard is not connected.
+- On December 15, 2026, 63 Rust tests passed on the Mac and the CGS1. For ARM, copies were run from a temporary directory in `/tmp` with `LOCAL_AIR_TEST_BIN` pointing to the absolute path of the ARM build of `local-air`. A memory snapshot of the service with SQLite in the `day` scenario at ×120 speed, taken after reading the settings and a month of history, showed a PSS of 1232 KiB and an RSS of 1236 KiB. This is a one-off measurement without graphics or MQTT. Virtual days do not replace long-term testing on the device.
 
-Рабочие CMF, SnowApp, HA, автозапуск и настройки не менялись. Служба не открывает физические UART, sysfs и Snow.db. Реальная передача портов, проверка возврата к установленному SnowApp, размещение базы на постоянном разделе, проверка сети и рабочего брокера остаются отдельными задачами [плана](../../PLAN.md).
+The production CMF, SnowApp, HA, autostart, and settings were not changed. The service does not open physical UARTs, sysfs, or Snow.db. Actual port handover, verifying the fallback to the installed SnowApp, placing the database on a persistent partition, network testing, and the production broker remain separate tasks in the [plan](../../PLAN.md).

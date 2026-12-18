@@ -1,25 +1,25 @@
 # Qingping CGS1
 
-Замена штатной прошивки CGS1 на Rust. Устройство и цели описаны в [README.md](README.md), открытые задачи — в [PLAN.md](PLAN.md).
+Local Air is a Rust replacement for the stock CGS1 firmware. See [README.md](README.md) for the device and project goals and [PLAN.md](PLAN.md) for open tasks.
 
-Правила кода собраны в [RULES.md](RULES.md). Перед изменением кода прочитайте его и соблюдайте.
+Read the [coding guidelines](RULES.md) before changing any code and follow them as you work.
 
-## Проекты и проверки
+## Projects and checks
 
-`station`, `panel`, `tools` и `crates/*` — отдельные проекты Cargo. Перед коммитом запустите из корня `make check`: тесты всех проектов, сборка под ARM и проверка веб-кода. `make check STAND=1` добавляет проверку стенда в Docker. По отдельности тесты запускаются так:
+`station`, `panel`, `tools` and `crates/*` are separate Cargo projects. Before committing, run `make check` from the repository root. It tests all projects, builds for ARM and checks the web code. Run `make check STAND=1` to include the Docker test environment. You can also run the tests separately.
 
-- `station`: `cargo test --offline --locked`
-- `panel`: `cargo test --offline --locked`. Нужен каталог `panel/private`, он не хранится в git.
-- `tools`: `sh tools/run.sh test` из корня репозитория.
+- In `station`, run `cargo test --offline --locked`.
+- In `panel`, run `cargo test --offline --locked`. This requires the `panel/private` directory, which Git does not track.
+- For `tools`, run `sh tools/run.sh test` from the repository root.
 
-Код в `panel/src/device/panel` собирается только под Linux, тесты на Mac его не компилируют. После изменений в нём проверьте сборку для ARM из каталога `panel`:
+The code in `panel/src/device/panel` builds only on Linux, so tests on a Mac skip it. After changing it, check the ARM build from the `panel` directory.
 
 ```sh
 sh scripts/arm-cargo.sh check --offline --locked --features device-assets --all-targets
 ```
 
-Для сборки под ARM нужен Zig, подробнее в [README.md](README.md).
+ARM builds require Zig. See [README.md](README.md) for details.
 
-Открытые задачи держите в [PLAN.md](PLAN.md) коротким списком. Подробности проверок записывайте в документы разделов, а не в план. Выполненные пункты до 17 декабря лежат в [docs/HISTORY.md](docs/HISTORY.md).
+Keep a short list of open tasks in [PLAN.md](PLAN.md). Record detailed test results in the relevant component documentation. [docs/HISTORY.md](docs/HISTORY.md) lists tasks completed before December 17.
 
-Документация пишется на русском, комментарии в коде и сообщения коммитов — на английском.
+Write documentation, code comments and commit messages in English. Keep `README.ru.md` in sync with `README.md` and the Russian pages in `site/ru/` in sync with the English site.

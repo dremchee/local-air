@@ -1,33 +1,33 @@
-# Пакет «Комнаты» для CGS1
+# "Rooms" package for CGS1
 
-Сценарий проверки [системы расширений и SDK](../../EXTENSIONS.md). Пример описывает будущие возможности. Текущая прошивка пока не загружает пакеты. [Инструкция действующей панели](../README.md).
+A test scenario for the [extension system and SDK](../../EXTENSIONS.md). The example describes future capabilities. The current firmware does not load packages yet. [Current panel guide](../README.md).
 
-## Первый проект «Комнаты»
+## First "Rooms" project
 
-> Покажи крупно CO₂ здесь, а под ним температуру и влажность в кабинете и спальне. При касании CO₂ открой историю за сутки. Если спальня перестанет отвечать, покажи, когда оттуда приходили данные.
+> Show CO₂ here in large type, with temperature and humidity in the office and bedroom below it. When CO₂ is tapped, open the 24-hour history. If the bedroom stops responding, show when data last came from there.
 
-В кабинете стоит сам CGS1. Из спальни приходит JSON. Один виджет «Комната» используется дважды с разными источниками. Так проверим, можно ли заменить источник, сохранив оформление, и изменить оформление сразу у обеих карточек.
+The CGS1 itself sits in the office. The bedroom sends JSON. A single "Room" widget is used twice with different sources. This tests whether a source can be replaced while keeping the styling, and whether the styling of both cards can be changed at once.
 
 ```text
 ┌─────────────────────────────────────┐
 │ 09:41           ● ○ ○ ○         86% │
 │                                     │
-│ CO₂ в кабинете                      │
+│ CO₂ in office                       │
 │  824 ppm                       ▂▅▃▆ │
 │                                     │
 ├──────────────────┬──────────────────┤
-│ Кабинет          │ Спальня          │
-│ 22,4 °C          │ 20,1 °C          │
+│ Office           │ Bedroom          │
+│ 22.4 °C          │ 20.1 °C          │
 │ 45 %             │ 51 %             │
-│                  │ 12 мин назад     │
+│                  │ 12 min ago       │
 └──────────────────┴──────────────────┘
 ```
 
-В примере показан сбой связи со спальней. Для свежих данных подпись о возрасте можно скрыть. Для устаревших приглушить значения и подписать возраст. Если пробы ещё не было, показать прочерк. Для локальных датчиков сохранить [действующие правила](../README.md#интерфейс) прогрева, отключения и скрытия просроченных значений.
+The example shows a lost connection to the bedroom. For fresh data, the age label can be hidden. For stale data, dim the values and label the age. If there has been no sample yet, show a dash. For local sensors, keep the [current rules](../README.md#interface) for warm-up, disconnection, and hiding expired values.
 
-## Описание экрана
+## Display description
 
-В [манифесте пакета](../../EXTENSIONS.md#из-чего-состоит-расширение) указаны идентификатор `home.rooms`, версия, разрешения и точка входа `ui.json`. Ниже содержимое `ui.json`. Встроенный виджет `reading` открывает историю CO₂. Ключи `desk` и `bed` обозначают два независимых экземпляра пользовательского виджета `room`. Вход `title` задаётся строкой, `t` и `rh` связаны с типизированными полями источника.
+The [package manifest](../../EXTENSIONS.md#extension-contents) specifies the ID `home.rooms`, the version, permissions, and the `ui.json` entry point. Below are the contents of `ui.json`. The built-in `reading` widget opens the CO₂ history. The `desk` and `bed` keys denote two independent instances of the custom `room` widget. The `title` input is set as a string, while `t` and `rh` are bound to typed source fields.
 
 ```json
 {
@@ -59,14 +59,14 @@
   "screens": [
     {
       "id": "climate",
-      "title": "Комнаты",
+      "title": "Rooms",
       "layout": "wide_over_pair",
       "slots": [
         { "id": "air", "widget": "reading", "bind": { "value": "office.co2" },
           "tap": { "action": "history.open", "period": "24h" } },
-        { "id": "desk", "widget": "room", "title": "Кабинет",
+        { "id": "desk", "widget": "room", "title": "Office",
           "bind": { "t": "office.temperature", "rh": "office.humidity" } },
-        { "id": "bed", "widget": "room", "title": "Спальня",
+        { "id": "bed", "widget": "room", "title": "Bedroom",
           "bind": { "t": "bedroom.temperature", "rh": "bedroom.humidity" } }
       ]
     }
@@ -74,60 +74,60 @@
 }
 ```
 
-Пример ответа датчика спальни — `{"measured_at":1800000000,"temp":20.1,"rh":51}`. Время в секундах UTC. Для воспроизводимого предпросмотра установить часы на 60, затем на 720 секунд позже измерения. Один и тот же ответ должен дать свежую и устаревшую карточку. Для третьего снимка запустить проект с пустым кэшем и недоступным источником.
+A sample bedroom sensor response is `{"measured_at":1800000000,"temp":20.1,"rh":51}`. Time is in UTC seconds. For a reproducible preview, set the clock to 60 and then to 720 seconds after the measurement. The same response should produce a fresh card and a stale card. For the third snapshot, run the project with an empty cache and an unavailable source.
 
-Адрес и учётные данные для `bedroom_sensor` владелец задаёт отдельно на своём приборе. Экспорт содержит только имя подключения. Импорт сам по себе не запускает сетевые запросы. Перед пробой показать, какие данные и у каких подключений будет читать проект.
+The owner sets the address and credentials for `bedroom_sensor` separately on their own device. The export contains only the connection name. Importing by itself does not trigger network requests. Before a trial run, show which data the project will read and from which connections.
 
-## Проверка обновления без пересборки
+## Testing updates without rebuilding
 
-| Шаг | Ожидаемый результат |
+| Step | Expected result |
 | --- | --- |
-| Открыть 1.0.0 в предпросмотре на Mac | На экране 720 × 720 видны обе комнаты. Нажатие на CO₂ открывает историю за 24 часа. Возврат ведёт в «Комнаты» |
-| Подготовить 1.1.0 с тем же `id` | В `manifest.json` изменяется версия. В `ui.json` поменять местами строки температуры и влажности в `widgets.room.column`. Открытый предпросмотр обновляет обе карточки с сохранением привязок |
-| Передать заведомо неверный черновик | При замене `bedroom.humidity` на `bedroom.temperature` в `slots[2].bind.rh` SDK указывает на несовместимый тип. Последняя рабочая версия остаётся на экране |
-| Повторить на приборе с поддержкой пакетов | Установить 1.0.0, попробовать 1.1.0, дождаться отмены по таймеру. Повторить и подтвердить. Хеши и PID панели и сборщика не меняются |
-| Переключить спальню с JSON на HA | В отдельном варианте пакета заменить описание источника `bedroom` и требование `http.json` на чтение сущностей HA. Сохранить имена и типы выходов. Виджет и раскладка остаются прежними. Отключение HA затрагивает только спальню |
-| Откатить пакет до 1.0.0 | Возвращается исходный порядок показаний. Отозванные разрешения остаются отозванными. Доступны штатные показания и история |
+| Open 1.0.0 in the preview on Mac | Both rooms are visible on the 720 × 720 display. Tapping CO₂ opens the 24-hour history. Back returns to "Rooms" |
+| Prepare 1.1.0 with the same `id` | The version changes in `manifest.json`. In `ui.json`, swap the temperature and humidity rows in `widgets.room.column`. The open preview updates both cards and keeps the bindings |
+| Submit a deliberately invalid draft | When `bedroom.humidity` is replaced with `bedroom.temperature` in `slots[2].bind.rh`, the SDK reports an incompatible type. The last working version stays on the display |
+| Repeat on a device with package support | Install 1.0.0, try 1.1.0, and wait for the timer to cancel it. Repeat and confirm. The hashes and PIDs of the panel and collector do not change |
+| Switch the bedroom from JSON to HA | In a separate package variant, replace the `bedroom` source description and the `http.json` requirement with reading HA entities. Keep the output names and types. The widget and layout stay the same. Disabling HA affects only the bedroom |
+| Roll the package back to 1.0.0 | The original order of readings returns. Revoked permissions stay revoked. Stock readings and history are available |
 
-Для запуска на Mac подставлять данные из `fixtures/`. Пока базовая сборка на CGS1 поддерживает только локальные источники, для пробы привязать оба малых слота к `office` и подписать второй «Копия кабинета», убрать источник `bedroom`, требование `http.json` и разрешение на подключение. Полный пример запускать после добавления HTTP JSON. На приборе при отсутствии привязки показывать «Не подключено». Имитированные значения не должны попасть в рабочий экран, MQTT или архив.
+For runs on Mac, substitute data from `fixtures/`. While the base build on CGS1 supports only local sources, for a trial run bind both small slots to `office`, label the second one "Office copy", and remove the `bedroom` source, the `http.json` requirement, and the connection permission. Run the full example after HTTP JSON is added. On the device, show "Not connected" when there is no binding. Simulated values must not reach the live display, MQTT, or the archive.
 
-## Навигация и отрисовка
+## Navigation and rendering
 
-- По умолчанию оставить текущий экран показаний. Новые страницы разместить левее сводки. С показаний свайп влево по-прежнему открывает быстрое меню, вправо — сводку и далее свои страницы. Без достоверного времени пропускать только сводку. Не скрывать остальные страницы при отказе источника.
-- Заменить фиксированные индексы единым списком доступных страниц для [навигации](../src/app/nav.rs), [жестов](../src/input/motion.rs) и [точек в шапке](../src/ui/cards.rs). Запоминать страницу по идентификатору. При удалении текущей страницы возвращаться к показаниям. Не превращать окончание свайпа в нажатие.
-- В [кэше](../src/ui/layers.rs) держать только пару видимых страниц. Скрытые виджеты не анимировать. Смена проекта сбрасывает старые слои. Сон, пробуждение и ночная яркость остаются под управлением панели.
+- Keep the current readings screen as the default. Place new pages to the left of the summary. From the readings screen, swiping left still opens the quick menu, and swiping right opens the summary and then custom pages. Without reliable time, skip only the summary. Do not hide the other pages when a source fails.
+- Replace fixed indexes with a single list of available pages for [navigation](../src/app/nav.rs), [gestures](../src/input/motion.rs), and [header dots](../src/ui/cards.rs). Remember the page by its ID. If the current page is removed, return to readings. Do not turn the end of a swipe into a tap.
+- Keep only the pair of visible pages in the [cache](../src/ui/layers.rs). Do not animate hidden widgets. Switching projects discards the old layers. Sleep, wake, and night brightness remain under panel control.
 
-## Визуальный конструктор
+## Visual editor
 
-Отдельный возможный этап после SDK. Для установки готового пакета достаточно выбрать файл и заполнить форму параметров. Конструктор пригодится, когда владелец захочет **сам изменить композицию**. Например, добавить детскую, перетащить спальню на второй экран, увеличить CO₂ или с телефона привязать новую карточку к датчику без ручной правки JSON.
+A separate possible stage after the SDK. To install a ready-made package, it is enough to pick a file and fill in the parameter form. The editor becomes useful when the owner wants to **change the composition themselves**. For example, add a kids' room, drag the bedroom to the second screen, enlarge CO₂, or bind a new card to a sensor from a phone without editing JSON by hand.
 
-Начать с сетки и предпросмотра 720 × 720. Для выбранной карточки показывать подходящие источники и состояние при потере связи. Разделить правку одного экземпляра и общего шаблона. Перед изменением шаблона подсветить все затронутые карточки. Скрипты и неизвестные редактору возможности сохранять без изменений либо открывать проект только для чтения.
+Start with a grid and a 720 × 720 preview. For the selected card, show suitable sources and its state on connection loss. Separate editing a single instance from editing the shared template. Before changing a template, highlight all affected cards. Preserve scripts and capabilities unknown to the editor unchanged, or open the project read-only.
 
-### Совместная работа с агентом
+### Working with an agent
 
-| Шаг | В браузере | С агентом |
+| Step | In the browser | With an agent |
 | --- | --- | --- |
-| Начать | Создать проект из шаблона или открыть экспортированный файл | Получить доступные типы данных, размеры и действия из описания возможностей панели. Взять проект за основу |
-| Собрать | Выбрать раскладку, составить виджет из элементов, привязать поля | Создать или изменить тот же файл, добавить примеры входных данных |
-| Проверить | Посмотреть экран, переключить примеры «норма», «устарело», «нет данных» | Запустить проверку, получить ошибки с путём до поля и снимки всех трёх состояний |
-| Подключить | Выбрать локальное подключение для каждого внешнего источника | Показать список недостающих подключений. Использовать только уже разрешённые привязки |
-| Установить | Просмотреть изменения и попробовать на LCD. Сохранить или вернуть прежний вариант | Вывести разницу с активной версией и запустить такой же пробный показ через API |
+| Start | Create a project from a template or open an exported file | Get the available data types, sizes, and actions from the panel capability description. Use the project as a base |
+| Build | Choose a layout, compose a widget from elements, bind fields | Create or modify the same file, add sample input data |
+| Check | View the display, switch between the "normal", "stale", and "no data" samples | Run validation, get errors with the path to the field and snapshots of all three states |
+| Connect | Choose a local connection for each external source | Show the list of missing connections. Use only bindings that are already permitted |
+| Install | Review the changes and try them on the LCD. Keep them or revert to the previous version | Output the diff against the active version and start the same trial display via the API |
 
-Обмен двусторонний. Например, владелец собирает экран в браузере, просит агента добавить третью комнату и продолжает редактировать результат вручную. Редактор сохраняет идентификаторы и параметры. Если версия проекта ему незнакома, он предлагает скачать исходник и не перезаписывает его.
+The exchange works both ways. For example, the owner builds a screen in the browser, asks the agent to add a third room, and continues editing the result by hand. The editor preserves IDs and parameters. If it does not recognize the project version, it offers to download the source and does not overwrite it.
 
-**Как проверить совместную работу.** Дать агенту задание «Добавь детскую, оставь CO₂ крупным и сохрани спальню». В исходной раскладке нет свободного места. Агент создаёт вторую страницу с сеткой 2 × 2, повторно использует виджет «Комната» и запрашивает привязку нового источника. До подключения показывает детскую на явно помеченных тестовых данных в предпросмотре. Владелец открывает результат в браузере, меняет название и видит в сравнении версий только эту правку. На приборе без привязки карточка показывает «Не подключено».
+**How to test collaboration.** Give the agent the task "Add a kids' room, keep CO₂ large, and keep the bedroom." The original layout has no free space. The agent creates a second page with a 2 × 2 grid, reuses the "Room" widget, and requests a binding for the new source. Until it is connected, the preview shows the kids' room with clearly marked test data. The owner opens the result in the browser, changes the name, and sees only that edit in the version comparison. On the device without a binding, the card shows "Not connected".
 
-## После первой версии
+## After the first version
 
-| Направление | Первый сценарий |
+| Area | First scenario |
 | --- | --- |
-| Свои заставки и Nothing UI | Точечные часы и строка показаний из тех же виджетов. Учесть [ночной режим](../README.md#экран-подсветка-и-сон). [Примеры оформления](../../LINKS.md#nothing-ui) |
-| Графики и календарь | Мини-график CO₂ за сутки с переходом в историю. Дата с переходом в календарь месяца |
-| Обмен проектами | Локальная библиотека шаблонов «Воздух», «Комнаты», «Погода», «Автомобиль» с тестовыми данными и списком зависимостей |
-| Управление через HA | Отдельно разрешаемые действия для света и сцен. Показывать результат по состоянию HA, не повторять команду после восстановления связи |
+| Custom screensavers and Nothing UI | A dot-matrix clock and a readings line built from the same widgets. Account for [night mode](../README.md#display-backlight-and-sleep). [Styling examples](../../LINKS.md#nothing-ui) |
+| Charts and calendar | A 24-hour CO₂ mini chart that opens the history. A date that opens the monthly calendar |
+| Project sharing | A local template library with "Air", "Rooms", "Weather", and "Car", including test data and a dependency list |
+| Control via HA | Separately permitted actions for lights and scenes. Show the result based on HA state, and do not resend the command after the connection is restored |
 
-## Совместимость и проверка на приборе
+## Compatibility and on-device testing
 
-Проекты и выбор новой заставки хранить отдельно от `display.json`. [Общий профиль](../../crates/air-offsets/src/profile.rs) проверяет номер заставки при чтении поправок датчиков. Неизвестный старому сборщику номер может привести к сбросу поправок при чтении. Сверить измерения и поправки до установки, после неё и после отката.
+Store projects and the new screensaver selection separately from `display.json`. The [shared profile](../../crates/air-offsets/src/profile.rs) checks the screensaver number when reading sensor corrections. A number unknown to an older collector may cause the corrections to be reset on read. Compare measurements and corrections before installation, after it, and after a rollback.
 
-Для каждого этапа сначала использовать Mac, затем [стенд и пробный запуск](../../PLAN.md#как-проверять). Сравнить штатный экран и проект с одной и несколькими страницами при одинаковой нагрузке. Записать первый кадр, p50 и p95 времени кадра при свайпе, память после повторных обходов и нагрузку при погашенном экране в [журнал замеров](COMPARE.md). Проверить длинные переводы, смену единиц, работу без сети и непрерывность истории на границе четверти часа.
+For each stage, use the Mac first, then the [test rig and trial run](../../PLAN.md#how-to-test). Compare the stock display with single-page and multi-page projects under the same load. Record the first frame, p50 and p95 frame times during swipes, memory after repeated passes, and load with the display off in the [measurement log](COMPARE.md). Check long translations, unit changes, offline operation, and history continuity at quarter-hour boundaries.

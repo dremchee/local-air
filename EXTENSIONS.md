@@ -1,54 +1,54 @@
-# Расширения CGS1 без пересборки прошивки
+# CGS1 extensions without rebuilding the firmware
 
-Проект плана от 17 декабря 2026 года. [Общие задачи](PLAN.md#расширения-без-пересборки-прошивки) · [Пример «Комнаты»](panel/docs/SCREENS.md) · [Действующий API](API.md)
+Draft plan dated December 17, 2026. [Shared tasks](PLAN.md#5-extensions-without-rebuilding-the-firmware) · ["Rooms" example](panel/docs/SCREENS.md) · [Current API](API.md)
 
-**Цель** — владелец скачивает готовое расширение или создаёт его сам либо с AI-агентом. Он видит результат до установки, привязывает свои источники данных и включает пакет на работающем CGS1. Для обновления достаточно нового пакета. Прибор продолжает измерять воздух и записывать историю.
+**Goal**: the owner downloads a ready-made extension or creates one themselves or with an AI agent. They see the result before installing, bind their own data sources, and enable the package on a running CGS1. An update only requires a new package. The monitor keeps measuring the air and recording history.
 
-Сейчас прошивка не умеет загружать такие пакеты. Формат, команды и операции ниже предлагаются для разработки. Первым результатом станет демонстрация двух версий одного расширения в одной запущенной панели.
+The firmware cannot load such packages yet. The format, commands, and operations below are proposals for development. The first deliverable will be a demo of two versions of the same extension in a single running panel.
 
-## Что меняется в базовой версии
+## What changes in the base version
 
-Один раз потребуется установить версию с загрузчиком, отрисовкой по описанию экрана, управлением разрешениями и API пакетов. Все возможности, обещанные для SDK v1, проверяем на одной базовой сборке. При разработке самой платформы потребуются тестовые сборки.
+A one-time install of a version with the loader, rendering from display descriptions, permission management, and the package API will be required. All capabilities promised for SDK v1 are verified on a single base build. Developing the platform itself will require test builds.
 
-| Владелец хочет | Что понадобится после выпуска базовой версии |
+| The owner wants to | What is needed after the base version ships |
 | --- | --- |
-| Изменить подпись, расположение, тему, заставку или добавить виджет | Изменить проект и загрузить его новую версию |
-| Подключить другую комнату к уже установленной карточке | Поменять привязку на приборе. Сам пакет остаётся прежним |
-| Добавить сервис с поддерживаемым HTTP JSON или новый расчёт | Пакет с описанием источника или обработчиком для поддерживаемой среды исполнения |
-| Подключить сервис с новым протоколом | Внешний адаптер, отдающий поддерживаемые данные, либо обновление платформы для встроенной поддержки протокола |
-| Обратиться к новому аппаратному датчику, добавить системное разрешение или графический примитив | Обновление базового ПО, если требуемой возможности в нём ещё нет |
+| Change a label, layout, theme, or screensaver, or add a widget | Edit the project and upload its new version |
+| Connect a different room to an already installed card | Change the binding on the device. The package itself stays the same |
+| Add a service with supported HTTP JSON or a new calculation | A package with a source description or a handler for a supported runtime |
+| Connect a service with a new protocol | An external adapter that serves supported data, or a platform update for built-in protocol support |
+| Access a new hardware sensor, add a system permission, or a graphics primitive | A base software update, if it does not yet have the required capability |
 
-Упаковка проекта на компьютере собирает файлы и контрольные суммы. Автору расширения не нужны исходники прошивки, Rust, ARM-компилятор, USB или доступ к оболочке CGS1. Установленные локальные виджеты работают после выключения компьютера, без интернета и без Home Assistant.
+Packaging a project on the computer collects the files and checksums. An extension author does not need the firmware sources, Rust, an ARM compiler, USB, or shell access to the CGS1. Installed local widgets keep working after the computer is turned off, without internet, and without Home Assistant.
 
-## Из чего состоит расширение
+## Extension contents
 
-Единица установки — версионированный пакет. В одном пакете может быть одна карточка, одна интеграция без экрана или полный набор для конкретной задачи.
+The unit of installation is a versioned package. A single package can contain one card, one integration without a display, or a complete set for a specific task.
 
-| Что предоставляет пакет | Что делает базовая версия |
+| What the package provides | What the base version does |
 | --- | --- |
-| Экран с раскладкой и переходами | Включает его в карусель, обрабатывает жесты и возврат |
-| Виджет с типизированными входами и настройками | Создаёт несколько экземпляров, связывает данные с элементами и пересчитывает области касания |
-| Интеграция с описанием полей, единиц и срока актуальности | Выполняет разрешённые запросы и передаёт проверенные значения подписчикам |
-| Тема, значки, шрифты, заставка | Проверяет ресурсы, применяет оформление и соблюдает сон, яркость и ночное расписание |
-| Обработчик событий | Принимает снимок данных и событие, возвращает изменения состояния виджета и запросы разрешённых действий |
+| A display with a layout and transitions | Adds it to the carousel, handles gestures and back navigation |
+| A widget with typed inputs and settings | Creates multiple instances, binds data to elements, and recalculates touch areas |
+| An integration with descriptions of fields, units, and freshness period | Performs permitted requests and passes validated values to subscribers |
+| Theme, icons, fonts, screensaver | Validates assets, applies styling, and honors sleep, brightness, and the night schedule |
+| Event handler | Receives a data snapshot and an event, returns widget state changes and requests for permitted actions |
 
-Предлагаемый формат доставки — архив `.cgsx`. Исходный проект остаётся обычным каталогом, который можно редактировать и хранить в Git. В пакет входят перечисленные в манифесте файлы и их контрольные суммы. Тестовые данные и снимки по умолчанию остаются на компьютере.
+The proposed delivery format is a `.cgsx` archive. The source project remains a regular directory that can be edited and stored in Git. The package includes the files listed in the manifest and their checksums. Test data and snapshots stay on the computer by default.
 
 ```text
 rooms/
-  manifest.json          идентификатор, версии, возможности, разрешения
-  ui.json                экраны, виджеты и привязки источников
-  assets/                используемые ресурсы
-  fixtures/              тестовые ответы для предпросмотра
-  tests/                 сценарии касаний и отказов
+  manifest.json          ID, versions, capabilities, permissions
+  ui.json                displays, widgets, and source bindings
+  assets/                assets in use
+  fixtures/              test responses for preview
+  tests/                 touch and failure scenarios
 ```
 
-Пример исходного `manifest.json` для [проекта с двумя комнатами](panel/docs/SCREENS.md#описание-экрана). Этот пакет обходится без скриптов.
+Example source `manifest.json` for the [two-room project](panel/docs/SCREENS.md#display-description). This package needs no scripts.
 
 ```json
 {
   "id": "home.rooms",
-  "name": "Комнаты",
+  "name": "Rooms",
   "version": "1.0.0",
   "api": 1,
   "entry": "ui.json",
@@ -65,25 +65,25 @@ rooms/
 }
 ```
 
-- `id` остаётся прежним при обновлении. `version` обозначает выпуск пакета, `api` — поколение API расширений. Версии панели и сборщика учитываются через опубликованные возможности.
-- `requires` описывает возможности платформы. `permissions` ограничивает доступ конкретного пакета. Наличие возможности на устройстве само по себе не даёт права ею пользоваться.
-- Публичные элементы адресуются по имени пакета и элемента, например `home.rooms/room`. У экземпляров свои идентификаторы и настройки. Перестановка карточек сохраняет их привязки.
-- Начать с самодостаточных пакетов. Для повторного использования экспортировать виджет с описанием входов и копировать его в проект через SDK. Зависимости между установленными пакетами и автоматическое скачивание модулей отложить.
-- Неизвестную обязательную возможность, неподдерживаемую версию или конфликт идентификаторов отклонять до активации. Проверять совместимость повторно при старте после обновления или отката базы. Сохранять несовместимые пакеты выключенными с объяснением причины.
+- `id` stays the same across updates. `version` identifies the package release, and `api` is the extension API generation. Panel and collector versions are accounted for through published capabilities.
+- `requires` describes platform capabilities. `permissions` limits a specific package's access. A capability being present on the device does not by itself grant the right to use it.
+- Public elements are addressed by package and element name, for example `home.rooms/room`. Instances have their own IDs and settings. Reordering cards preserves their bindings.
+- Start with self-contained packages. For reuse, export a widget with an input description and copy it into a project through the SDK. Defer dependencies between installed packages and automatic module downloads.
+- Reject an unknown required capability, an unsupported version, or an ID conflict before activation. Recheck compatibility at startup after a base update or rollback. Keep incompatible packages disabled with an explanation of the reason.
 
-## SDK для пользователей и AI-агентов
+## SDK for users and AI agents
 
-Общий формат и один набор проверок для всех способов работы. Документация, схемы, примеры и инструменты поставляются отдельно от образа устройства.
+One shared format and one set of checks for every way of working. Documentation, schemas, examples, and tools ship separately from the device image.
 
-| Для кого | Что входит в SDK | Что можно сделать самостоятельно |
+| For whom | What the SDK includes | What they can do on their own |
 | --- | --- | --- |
-| Владелец готового пакета | Установка из файла, форма параметров из схемы, список подключений, просмотр прав и изменений | Установить, привязать датчики, настроить и откатить пакет с телефона |
-| Автор | Шаблоны, JSON Schema, каталог элементов, описание событий и единиц, CLI, симулятор и тестовые данные | Проверить проект без прибора, собрать переносимый архив и поделиться им |
-| AI-агент | Инструкция по работе с проектом, описание возможностей прибора, структурированные ошибки, снимки, сравнение версий и режим без записи | Изменить существующий проект, показать результат и подготовить установку с известным составом и правами |
+| Owner of a ready-made package | Install from file, parameter form from the schema, connection list, review of permissions and changes | Install, bind sensors, configure, and roll back a package from a phone |
+| Author | Templates, JSON Schema, element catalog, event and unit descriptions, CLI, simulator, and test data | Check a project without a device, build a portable archive, and share it |
+| AI agent | Instructions for working with a project, description of device capabilities, structured errors, snapshots, version comparison, and a read-only mode | Modify an existing project, show the result, and prepare an installation with a known contents and permissions |
 
-### Предлагаемый рабочий процесс
+### Proposed workflow
 
-Пример будущих команд. На текущей прошивке эти команды ещё недоступны.
+Example of future commands. These commands are not yet available on the current firmware.
 
 ```sh
 cgs ext init rooms --template rooms
@@ -98,9 +98,9 @@ cgs ext list --device home --json
 cgs ext rollback home.rooms --device home
 ```
 
-Без прибора использовать локальный профиль возможностей SDK. При подключении читать фактические версии API, перечень элементов и источников, доступные действия и лимиты. Перед загрузкой повторять проверку для целевого устройства. `check`, `preview`, `test` и `diff` ничего не устанавливают и не отправляют команд бытовым устройствам.
+Without a device, use the SDK's local capability profile. When connected, read the actual API versions, the list of elements and sources, available actions, and limits. Before uploading, repeat the check against the target device. `check`, `preview`, `test`, and `diff` install nothing and send no commands to home appliances.
 
-Результат проверки должен позволять исправить проект без чтения исходников Rust. Пример диагностики для агента и редактора.
+The check result should make it possible to fix the project without reading Rust sources. Example diagnostics for an agent and an editor.
 
 ```json
 {
@@ -115,61 +115,61 @@ cgs ext rollback home.rooms --device home
 }
 ```
 
-**Задача для проверки SDK.** Владелец просит агента добавить детскую в «Комнаты». Агент открывает экспорт установленной версии, проверяет возможности устройства, меняет проект и показывает снимки до и после. В сравнении видны новая страница, необходимое подключение, размер и запрошенные права. Владелец выбирает датчик детской в веб-панели. Если параллельно владелец изменил спальню, устаревший проект не перезаписывает его изменения. После установки возможен обратный экспорт для следующей правки.
+**SDK validation task.** The owner asks an agent to add a nursery to "Rooms". The agent opens an export of the installed version, checks the device capabilities, modifies the project, and shows before and after snapshots. The comparison shows the new page, the required connection, the size, and the requested permissions. The owner selects the nursery sensor in the web panel. If the owner changed the bedroom in the meantime, the outdated project does not overwrite those changes. After installation, a reverse export is possible for the next edit.
 
-## Как работает устройство
+## How the device works
 
-| Компонент | Ответственность |
+| Component | Responsibility |
 | --- | --- |
-| `local-air` | Существующие опрос датчиков, хранение истории и публикация MQTT. Не загружает код пакетов |
-| `air-display` | Отрисовка проверенного описания, ввод, системная навигация, переключение версии между кадрами. Штатные экраны доступны всегда |
-| Менеджер расширений | Проверка архива, реестр версий, разрешения, настройки экземпляров, проба, откат и диагностика |
-| Служба интеграций | Внешние подключения, секреты, обновление данных и доставка снимков. Работает вне цикла датчиков и отрисовки |
-| Изолированный исполнитель | Обработчики событий с лимитами. Сбой одного расширения не должен останавливать панель и сборщик |
+| `local-air` | Existing sensor polling, history storage, and MQTT publishing. Does not load package code |
+| `air-display` | Rendering the validated description, input, system navigation, switching versions between frames. Stock displays are always available |
+| Extension manager | Archive validation, version registry, permissions, instance settings, trial, rollback, and diagnostics |
+| Integration service | External connections, secrets, data refresh, and snapshot delivery. Runs outside the sensor and rendering loop |
+| Sandboxed executor | Event handlers with limits. A failure in one extension must not stop the panel and the collector |
 
-Менеджер и служба в таблице — зоны ответственности. Число процессов и расход памяти проверить на CGS1. Для локальных измерений использовать [снимки сборщика](API.md#сборщик-local-air) с возрастом и состоянием проб. Историю открывать через штатный экран. Не передавать расширениям весь ответ `/health`, профили, файлы SQLite или cookie веб-панели.
+The manager and service in the table are areas of responsibility. Verify the number of processes and memory usage on the CGS1. For local measurements, use [collector snapshots](API.md#local-air-collector) with sample age and status. Open history through the stock display. Do not pass extensions the full `/health` response, profiles, SQLite files, or web panel cookies.
 
-### Интеграции и пользовательская логика
+### Integrations and custom logic
 
-1. Сначала поддержать описание данных в JSON. У каждого поля есть тип, единица, время измерения и состояние доступности. Общий источник опрашивается один раз для всех его карточек. Повторная загрузка старого JSON не продлевает срок. При недоступности одной комнаты остальные продолжают обновляться.
-2. Подключение создаёт владелец на конкретном приборе. Оно связывает имя с разрешённым адресом, методом, набором полей или сущностей HA. Учётные данные хранит служба интеграций. Секреты не входят в экспорт, сообщения об ошибках или данные, доступные скриптам. При импорте на другой CGS1 привязки запрашиваются заново.
-3. Для нестандартных расчётов и реакций на события испытать Lua как опциональную возможность. Первый пример — рассчитать разницу температур двух комнат и скрыть её при устаревании любого входа. Пакет получает только объявленные входы и собственное ограниченное состояние. Отрисовка остаётся в Rust.
-4. Принимать исходный текст обработчиков. Исключить произвольный доступ к ОС, запуск команд, загрузку нативных модулей, прямую сеть и файловую систему. Ограничить время, память, размер результата и частоту событий. Проверить зависание, исчерпание памяти и завершение исполнителя. Пока изоляция не подтверждена на ARM, прибор отклоняет пакеты, которым требуется Lua. Внешний адаптер остаётся вариантом для сложных интеграций.
-5. Начать с чтения Home Assistant. Для управления позже предусмотреть отдельные разрешения на конкретные действия и сущности, подтверждение результата состоянием HA и запрет воспроизведения команд после восстановления связи. Тесты и предпросмотр работают на имитациях.
+1. First support data descriptions in JSON. Each field has a type, unit, measurement time, and availability status. A shared source is polled once for all its cards. Reloading old JSON does not extend the freshness period. If one room is unavailable, the others keep updating.
+2. The owner creates a connection on a specific device. It links a name to a permitted address, method, set of fields, or HA entities. The integration service stores the credentials. Secrets are excluded from exports, error messages, and data available to scripts. When importing to another CGS1, bindings are requested again.
+3. For non-standard calculations and event reactions, trial Lua as an optional capability. The first example is calculating the temperature difference between two rooms and hiding it when either input goes stale. The package receives only its declared inputs and its own limited state. Rendering stays in Rust.
+4. Accept handler source code. Disallow arbitrary OS access, running commands, loading native modules, direct network access, and the file system. Limit time, memory, result size, and event rate. Test hangs, memory exhaustion, and executor termination. Until sandboxing is confirmed on ARM, the device rejects packages that require Lua. An external adapter remains an option for complex integrations.
+5. Start with reading from Home Assistant. For control, later provide separate permissions for specific actions and entities, confirmation of the result via HA state, and a ban on replaying commands after the connection is restored. Tests and preview run on mocks.
 
-### Управление пакетами
+### Package management
 
-Веб-панель и CLI используют одинаковые операции через действующий HTTPS-сервер с авторизацией. Описание будущих операций хранить отдельно от [справочника работающих методов](API.md) до их реализации.
+The web panel and CLI use the same operations through the existing authenticated HTTPS server. Keep the description of future operations separate from the [reference of working methods](API.md) until they are implemented.
 
-| Операция | Правила |
+| Operation | Rules |
 | --- | --- |
-| Получить возможности, список, состояние и экспорт | Версии, активная ревизия, лимиты, привязки по имени, последняя ошибка. В экспорт включить редактируемый проект без приватных данных |
-| Загрузить и проверить | Отдельная ограниченная потоковая загрузка для архивов. Существующий [лимит JSON 4096 байт](panel/src/web/http.rs) сохранить. Прерванная загрузка не меняет активный пакет |
-| Сравнить | Показать разницу файлов, прав, подключений и настроек. Привязать пробу к хешу проверенного пакета и текущей ревизии. При конфликте запросить новое сравнение |
-| Запустить пробу | Получить разрешение владельца на новые права до обращения к источникам. Включить временную версию, запретить реальные команды и сохранять прежнее состояние до подтверждения |
-| Подтвердить или отменить | Подтверждение на LCD закрепляет показанную версию. Отмена, тайм-аут или перезапуск во время пробы возвращают прежнюю версию |
-| Отключить, включить, откатить, удалить | При отключении остановить обработчики и подписки. Откатить пакет вместе с совместимыми настройками без восстановления отозванных прав. Удаление не затрагивает общие подключения и историю |
+| Get capabilities, list, status, and export | Versions, active revision, limits, bindings by name, last error. Include an editable project without private data in the export |
+| Upload and validate | A separate limited streaming upload for archives. Keep the existing [4096-byte JSON limit](panel/src/web/http.rs). An interrupted upload does not change the active package |
+| Compare | Show the difference in files, permissions, connections, and settings. Tie the trial to the hash of the validated package and the current revision. On conflict, request a new comparison |
+| Start a trial | Get the owner's approval for new permissions before accessing sources. Enable the temporary version, block real commands, and keep the previous state until confirmation |
+| Confirm or cancel | Confirming on the LCD locks in the displayed version. Cancellation, a timeout, or a restart during the trial restores the previous version |
+| Disable, enable, roll back, delete | On disable, stop handlers and subscriptions. Roll back a package together with compatible settings without restoring revoked permissions. Deletion does not affect shared connections or history |
 
-### Хранение и восстановление
+### Storage and recovery
 
-- Хранить пакеты в отдельном каталоге данных, например `/data/.local-air/extensions/` при текущем [размещении](device.toml). Не смешивать их с исполняемыми файлами, `display.json` и архивом измерений. Хранить настройки устройств отдельно от переносимого пакета.
-- Проверять состав архива до активации. Ограничить число файлов, объём после распаковки, размеры декодированных изображений и шрифтов. Отклонять выходы за каталог пакета, ссылки, дубликаты имён и повреждённые файлы. Хеш подтверждает состав пакета. Для распространения через каталог отдельно проработать подпись автора.
-- На [проверенном CGS1](HARDWARE.md) раздел `/data` занимает 112 МиБ. Перед установкой учитывать реальное свободное место, черновик, действующую и предыдущую версию, резерв для истории и [обновления базы](tools/appliance/src/releases.rs). При нехватке места отказать до записи. Не вытеснять историю или штатный откат.
-- Подготовить версию в отдельном каталоге и проверить её целиком. После подтверждения синхронизировать файлы и атомарно сменить запись активной версии. При сбое питания должна загрузиться одна целая версия. При повторном падении отключить проблемный пакет. При повреждении реестра открыть штатные показания.
-- На LCD оставить доступный без Wi-Fi способ отключить все дополнения. Панель начинает загрузку со штатного интерфейса и не ждёт сеть, пользовательские сценарии или восстановление внешних источников.
+- Store packages in a separate data directory, for example `/data/.local-air/extensions/` under the current [layout](device.toml). Do not mix them with executables, `display.json`, or the measurement archive. Store device settings separately from the portable package.
+- Validate the archive contents before activation. Limit the number of files, the unpacked size, and the dimensions of decoded images and fonts. Reject paths that escape the package directory, links, duplicate names, and corrupted files. The hash confirms the package contents. For distribution through a catalog, work out author signing separately.
+- On the [verified CGS1](HARDWARE.md), the `/data` partition is 112 MiB. Before installing, account for the actual free space, the draft, the active and previous versions, and headroom for history and [database updates](tools/appliance/src/releases.rs). If space is insufficient, refuse before writing. Do not evict history or the stock rollback.
+- Prepare the version in a separate directory and validate it in full. After confirmation, sync the files and atomically switch the active version record. On power loss, exactly one complete version must boot. If it crashes again, disable the faulty package. If the registry is corrupted, open the stock readings.
+- Keep a way on the LCD to disable all add-ons without Wi-Fi. The panel starts loading with the stock interface and does not wait for the network, user scenarios, or recovery of external sources.
 
-## Этапы и критерии готовности
+## Stages and acceptance criteria
 
-| Этап | Что сделать | Как принять |
+| Stage | What to do | How to accept |
 | --- | --- | --- |
-| 1. Прототип на Mac | Формат v1, загрузчик, проверка, шаблон «Комнаты», снимки и перезагрузка пакета между кадрами | В одном окне заменить 1.0.0 на 1.1.0, увидеть изменения в двух карточках, отклонить ошибочную версию и вернуть 1.0.0 |
-| 2. Проба на CGS1 | Установить тестовую базу. Добавить менеджер, HTTPS, установку из файла, CLI и восстановление | Провести полный цикл на LCD без USB после установки базы. Проверить обрыв передачи, нехватку места, конкурирующую правку и потерю питания |
-| 3. Интеграции | Типы данных, локальные датчики, HTTP JSON и чтение HA | Перевести спальню с JSON на HA без изменения виджета. Отключить HA и проверить локальные показания и восстановление |
-| 4. Программируемые пакеты | Испытать Lua, ограничения и изоляцию на ARM | Зависший скрипт отключается, исправный пакет обновляется. По замерам решить, входит ли Lua в базовый выпуск или остаётся экспериментом |
-| 5. Выпуск SDK v1 | Зафиксировать API, схемы, CLI, документацию агента, примеры виджета, экрана, интеграции, темы и заставки | Пользователь и агент независимо создают и устанавливают пакеты по опубликованному SDK на одну базовую сборку без исходников прошивки |
+| 1. Mac prototype | v1 format, loader, validation, "Room" template, snapshots, and package reload between frames | In a single window, replace 1.0.0 with 1.1.0, see the changes in two cards, reject a faulty version, and revert to 1.0.0 |
+| 2. CGS1 trial | Install the test base. Add the manager, HTTPS, install from file, CLI, and recovery | Run the full cycle on the LCD without USB after installing the base. Test an interrupted transfer, insufficient space, a concurrent edit, and power loss |
+| 3. Integrations | Data types, local sensors, HTTP JSON, and HA reads | Switch the bedroom from JSON to HA without changing the widget. Disconnect HA and check local readings and recovery |
+| 4. Programmable packages | Test Lua, limits, and isolation on ARM | A hung script gets disabled, and a healthy package updates. Based on measurements, decide whether Lua ships in the base release or stays experimental |
+| 5. SDK v1 release | Freeze the API, schemas, CLI, agent documentation, and examples of a widget, display, integration, theme, and screensaver | A user and an agent independently build and install packages from the published SDK onto a single base build without the firmware source code |
 
-**Проверка без пересборки.** До и после установки, обновления, отключения, отката и удаления сверить хеши и PID `air-display` и `local-air`. За весь цикл без намеренной перезагрузки они должны остаться прежними. Проверить рост счётчиков опроса, сохранение поправок и запись очередной четверти в историю. Отдельно после холодного запуска проверить сохранение подтверждённого пакета и отмену незавершённой пробы.
+**Verification without rebuilding.** Before and after install, update, disable, rollback, and removal, compare the hashes and PIDs of `air-display` and `local-air`. They must stay the same across the whole cycle unless a reboot is intentional. Check that polling counters increase, calibration offsets persist, and the next quarter-hour is written to history. Separately, after a cold start, verify that the confirmed package persists and an unfinished trial is canceled.
 
-**Проверка ресурсов.** Сравнить версию без дополнений, один экран и несколько пакетов при одинаковой нагрузке. Снять первый кадр, p50 и p95 времени кадра при свайпах, память, расход места, CPU при погашенном экране и нагрузку после повторных обновлений. По результатам установить лимиты SDK и опубликовать их через список возможностей. Записать результаты в [журнал замеров](panel/docs/COMPARE.md).
+**Resource verification.** Compare the version without add-ons, a single display, and several packages under the same load. Measure the first frame, p50 and p95 frame times during swipes, memory, disk usage, CPU with the display off, and load after repeated updates. Based on the results, set SDK limits and publish them through the capabilities list. Record the results in the [measurement log](panel/docs/COMPARE.md).
 
-После первых пользовательских проектов решить, какие операции стоит вынести в [визуальный конструктор](panel/docs/SCREENS.md#визуальный-конструктор). Библиотека пакетов, внешние зависимости и новые среды исполнения могут развиваться независимо от первого выпуска SDK.
+After the first user projects, decide which operations are worth moving into the [visual builder](panel/docs/SCREENS.md#visual-editor). The package library, external dependencies, and new runtimes can evolve independently of the first SDK release.

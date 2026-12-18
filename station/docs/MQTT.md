@@ -1,20 +1,20 @@
-# MQTT и необязательный Home Assistant Discovery
+# MQTT and optional Home Assistant Discovery
 
-Для физических датчиков см. [настройку станции и результат испытания](NETWORK.md). Пример корня реального устройства — `local-air/device/local_air_lab`. Home Assistant подключается по желанию.
+For physical sensors, see [station setup and test results](NETWORK.md). An example root for a real device is `local-air/device/local_air_lab`. Connecting Home Assistant is optional.
 
-## Формат Qingping
+## Qingping Format
 
-Для совместимости с подписками штатной прошивки обновите службу и панель вместе. Откройте **Настройки → Частное облако → Локальный MQTT → Формат MQTT → Qingping**. Вернитесь в редактор, проверьте адрес и авторизацию, затем сохраните профиль. Оба поля авторизации можно оставить пустыми только при разрешённом анонимном доступе. Для [Mosquitto в Home Assistant](https://github.com/home-assistant/addons/blob/master/mosquitto/DOCS.md) можно создать отдельного пользователя MQTT без прав администратора.
+For compatibility with stock firmware subscriptions, update the service and the panel together. Open **Settings → Private Cloud → Local MQTT → MQTT Format → Qingping**. Return to the editor, check the address and authentication, then save the profile. You can leave both authentication fields empty only if anonymous access is allowed. For [Mosquitto in Home Assistant](https://github.com/home-assistant/addons/blob/master/mosquitto/DOCS.md), you can create a separate MQTT user without administrator rights.
 
-- В [профиле](../../crates/mqtt-profile/src/lib.rs) режиму соответствует `"format":"qingping"`. Старые профили без этого поля по-прежнему используют формат **Local**. При возврате в него восстанавливается прежний выбор Discovery. Старая служба отклонит профиль с новым полем.
-- [Издатель](../src/mqtt/qingping.rs) берёт MAC из `/sys/class/net/wlan0/address`, убирает двоеточия и переводит буквы в верхний регистр. При ошибке чтения адреса публикация не запускается. Суффикс определяет только MQTT Client ID.
-- На `qingping/<MAC>/up` уходит один JSON с `"type":"12"` и одной точкой в `sensorData`, QoS 1 без retain. Время точки — время последней свежей пробы в секундах Unix. При отсутствии проб передаётся время снимка со статусами недоступности. До появления времени отправка приостановлена. Поле `version` содержит версию local-air.
-- Каналы — CO₂, PM2.5, температура, влажность и TVOC (ppb). У готовых показаний `status=0`. Для недоступных PM2.5 и PM10 используется штатная пара `status=3`, `value=99999`, которую [обработчик HACS](https://github.com/mash2k3/qingping_cgs1) распознаёт в сообщениях типа 12. Измерений PM10 у службы пока нет. У остальных недоступных каналов числовое значение опускается. Заряд и состояние батареи берутся из sysfs при наличии корректных данных.
-- В этом режиме нет объявлений Discovery, тем доступности local-air и подписок. Существующие настройки HA сохраняются. Ранее созданные сущности и retained-конфигурации автоматически не удаляются. Для прежних подписок HACS не требуется. Команды `/down`, изменение настроек прибора из HA и передача истории не реализованы.
+- In the [profile](../../crates/mqtt-profile/src/lib.rs), this mode corresponds to `"format":"qingping"`. Older profiles without this field still use the **Local** format. Switching back to it restores the previous Discovery choice. An older service will reject a profile with the new field.
+- The [publisher](../src/mqtt/qingping.rs) reads the MAC from `/sys/class/net/wlan0/address`, strips the colons, and converts letters to uppercase. If reading the address fails, publishing does not start. The suffix determines only the MQTT Client ID.
+- A single JSON with `"type":"12"` and one point in `sensorData` is sent to `qingping/<MAC>/up`, QoS 1 without retain. The point's time is the time of the last fresh sample in Unix seconds. If there are no samples, the snapshot time is sent along with unavailability statuses. Sending is paused until the time becomes available. The `version` field contains the local-air version.
+- The channels are CO₂, PM2.5, temperature, humidity, and TVOC (ppb). Ready readings have `status=0`. For unavailable PM2.5 and PM10, the stock pair `status=3`, `value=99999` is used, which the [HACS handler](https://github.com/mash2k3/qingping_cgs1) recognizes in type 12 messages. The service does not yet have PM10 measurements. For other unavailable channels, the numeric value is omitted. Battery charge and state are taken from sysfs when valid data is present.
+- This mode has no Discovery announcements, local-air availability topics, or subscriptions. Existing HA settings are preserved. Previously created entities and retained configurations are not removed automatically. HACS is not required for existing subscriptions. `/down` commands, changing device settings from HA, and history transfer are not implemented.
 
-## Симуляция
+## Simulation
 
-Из каталога `Qingping CGS1/station` можно запустить три режима. Для двух последних нужен отдельный тестовый брокер на `127.0.0.1`. Порт 18883 приведён для примера. Команды выполняются по отдельности.
+Three modes can be run from the `Qingping CGS1/station` directory. The last two require a separate test broker on `127.0.0.1`. Port 18883 is shown as an example. Run the commands one at a time.
 
 ```sh
 cargo run --locked --offline -- --simulate
@@ -22,70 +22,70 @@ cargo run --locked --offline -- --simulate --mqtt-port 18883
 cargo run --locked --offline -- --simulate --mqtt-port 18883 --ha-discovery
 ```
 
-Первый режим работает без брокера. Во втором [издатель](../src/mqtt/mod.rs) отправляет телеметрию и доступность без подписок. В третьем [адаптер Home Assistant](../src/mqtt/discovery.rs) дополнительно объявляет сущности и слушает запуск HA. Для сбора измерений, SQLite и HTTP Home Assistant не требуется.
+The first mode works without a broker. In the second, the [publisher](../src/mqtt/mod.rs) sends telemetry and availability without subscriptions. In the third, the [Home Assistant adapter](../src/mqtt/discovery.rs) also announces entities and listens for HA startup. Home Assistant is not required for collecting measurements, SQLite, or HTTP.
 
-Параметры MQTT действуют только на время запуска и не записываются в базу. Ключ `--mqtt-id lab` даёт идентификатор `local_air_sim_lab`. По умолчанию суффикс `cgs1`. Разрешены от 1 до 24 строчных латинских букв, цифр и знаков подчёркивания. Для одновременных запусков выберите разные идентификаторы и HTTP-порты. С `--at-ms` и `--history` публикация исключена. В `GET /health` поле `mqtt` равно `null` либо содержит `id`, `port`, `connected` и `ha_discovery`.
+MQTT parameters apply only for the duration of the run and are not written to the database. The `--mqtt-id lab` flag yields the identifier `local_air_sim_lab`. The default suffix is `cgs1`. From 1 to 24 lowercase Latin letters, digits, and underscores are allowed. For concurrent runs, choose different identifiers and HTTP ports. Publishing is disabled with `--at-ms` and `--history`. In `GET /health`, the `mqtt` field is either `null` or contains `id`, `port`, `connected`, and `ha_discovery`.
 
-## Обычный MQTT
+## Plain MQTT
 
-Пример с идентификатором `lab`. Вместо `co2` допустимы также `pm25`, `temperature`, `humidity` и `tvoc`.
+Example with the identifier `lab`. Instead of `co2`, `pm25`, `temperature`, `humidity`, and `tvoc` are also allowed.
 
-| Тема | Содержимое | QoS | Retain |
+| Topic | Content | QoS | Retain |
 |---|---|---|---|
-| `local-air/sim/local_air_sim_lab/availability` | `online` или `offline` для процесса | 1 | Да |
-| `local-air/sim/local_air_sim_lab/co2/availability` | `online` или `offline` для канала | 1 | Да |
-| `local-air/sim/local_air_sim_lab/co2/state` | JSON новой пригодной пробы | 0 | Нет |
+| `local-air/sim/local_air_sim_lab/availability` | `online` or `offline` for the process | 1 | Yes |
+| `local-air/sim/local_air_sim_lab/co2/availability` | `online` or `offline` for the channel | 1 | Yes |
+| `local-air/sim/local_air_sim_lab/co2/state` | JSON of a new valid sample | 0 | No |
 
 ```json
 {"simulated":true,"scenario":"warm","sampled_ms":2100,"unit":"ppm","value":747.0}
 ```
 
-`sampled_ms` — время пробы в виртуальных миллисекундах от начала сценария. Подписчику следует учитывать оба уровня доступности. При прогреве, отключении, устаревании и отказе числовых публикаций нет. Одиночная ошибка не обновляет метку пробы. Пока канал доступен, новый клиент получает значение при следующей пригодной пробе.
+`sampled_ms` is the sample time in virtual milliseconds from the start of the scenario. Subscribers should account for both availability levels. No numeric values are published during warm-up, disconnection, staleness, or failure. A single error does not update the sample timestamp. While a channel is available, a new client receives the value with the next valid sample.
 
-На приборе MQTT и HTTP определяют свежесть по времени с момента измерения (`age_ms`). Например, проба PM2.5 остаётся доступной до истечения 6 секунд, даже если за это время автоматическая синхронизация перевела часы вперёд на полсекунды. Перевод часов назад не продлевает срок. Метка `sampled_ms` остаётся исходной. Если метка отсутствует или указывает в будущее, MQTT пропускает пробу. Для старых снимков без `age_ms` издатель вычисляет возраст по разности меток.
+On the device, MQTT and HTTP determine freshness by the time elapsed since measurement (`age_ms`). For example, a PM2.5 sample stays available until 6 seconds elapse, even if automatic sync moves the clock forward by half a second during that time. Moving the clock back does not extend the window. The `sampled_ms` timestamp keeps its original value. If the timestamp is missing or points to the future, MQTT skips the sample. For older snapshots without `age_ms`, the publisher calculates the age from the difference between timestamps.
 
-В [снимке станции](../src/live/feed.rs) возраст PM2.5 включает ожидание I²C и CO₂. Сборщик сверяет активный кадр с номером запуска в сохранённых настройках. После выключения PM2.5 или смены номера новый снимок исключает старое число даже между опросами. До первой свежей пробы канал остаётся `offline`. Это относится и к ручной отправке, восстановлению соединения и повторному обнаружению. Уже отправленные сообщения останутся у получателей. Архив использует состояние на момент замера.
+In the [station snapshot](../src/live/feed.rs), the PM2.5 age includes the wait for I²C and CO₂. The collector checks the active frame against the run number in the saved settings. After PM2.5 is turned off or the run number changes, a new snapshot excludes the old value even between polls. Until the first fresh sample, the channel stays `offline`. This also applies to manual sending, reconnection, and repeated discovery. Messages already sent will remain with recipients. The archive uses the state at the time of measurement.
 
-Отдельный поток проверяет последний снимок примерно каждые 100 мс. На установку соединения, подтверждение CONNECT и подписку Discovery вместе отводится 3 с. В обоих режимах поле `mqtt.connected` в `GET /health` становится истинным после получения всех PUBACK первой группы сообщений QoS 1. В неё входят доступность устройства и пяти каналов, а при включённом Discovery ещё и пять конфигураций. Статус подтверждает обмен с брокером. Доставку показаний QoS 0 конкретному подписчику он не проверяет.
+A separate thread checks the latest snapshot about every 100 ms. Establishing the connection, CONNECT acknowledgment, and the Discovery subscription together get 3 s. In both modes, the `mqtt.connected` field in `GET /health` becomes true after all PUBACKs for the first group of QoS 1 messages are received. This group includes the availability of the device and the five channels, plus the five configurations when Discovery is enabled. The status confirms exchange with the broker. It does not verify delivery of QoS 0 readings to a specific subscriber.
 
-На подтверждение каждой группы QoS 1 отводится 3 с. Пока есть неподтверждённые сообщения, издатель ждёт и не копит новые пробы. При тайм-ауте или потере связи он закрывает соединение и повторяет попытки через 1, 2, 4, затем 8 с. После подключения отправляется актуальный снимок. Архив SQLite по MQTT не передаётся. При штатном выходе издатель отправляет `offline` и ждёт подтверждений до 500 мс. Если они не пришли, соединение закрывается без DISCONNECT, чтобы брокер мог отправить Last Will.
+Each QoS 1 group gets 3 s for acknowledgment. While there are unacknowledged messages, the publisher waits and does not queue new samples. On timeout or connection loss, it closes the connection and retries after 1, 2, 4, then 8 s. After connecting, the current snapshot is sent. The SQLite archive is not transmitted over MQTT. On normal exit, the publisher sends `offline` and waits up to 500 ms for acknowledgments. If they do not arrive, the connection is closed without DISCONNECT so the broker can send the Last Will.
 
-В новой локальной сборке при `mqtt.connected=false` поле `mqtt.error` в `/health` содержит причину последнего сбоя. До первой ошибки и после успешного подтверждения поле отсутствует. Ошибки чтения профиля по-прежнему передаются отдельно в `mqtt_profile_error`. При передаче в браузер выбирайте нужные поля явно, служебный `report_token` предназначен только для панели.
+In the new local build, with `mqtt.connected=false`, the `mqtt.error` field in `/health` contains the reason for the last failure. The field is absent before the first error and after a successful acknowledgment. Profile read errors are still reported separately in `mqtt_profile_error`. When passing data to a browser, select the needed fields explicitly. The internal `report_token` is intended only for the panel.
 
-| Код | Причина |
+| Code | Reason |
 | --- | --- |
-| `tcp_refused`, `connect_timeout` | TCP-соединение отклонено или истекло время установки соединения |
-| `auth_rejected`, `broker_rejected` | Брокер отклонил авторизацию либо отказал в подключении или подписке по другой причине |
-| `suback_timeout`, `puback_timeout` | Нет подтверждения подписки или публикации |
-| `connection_lost`, `protocol_error`, `request_failed` | Потеря связи, ошибка протокола или ошибка постановки запроса в очередь |
+| `tcp_refused`, `connect_timeout` | TCP connection refused or connection setup timed out |
+| `auth_rejected`, `broker_rejected` | The broker rejected authentication or refused the connection or subscription for another reason |
+| `suback_timeout`, `puback_timeout` | No subscription or publish acknowledgment |
+| `connection_lost`, `protocol_error`, `request_failed` | Connection loss, protocol error, or error queuing the request |
 
-## Ручная отправка с экрана
+## Sending readings manually from the display
 
-В автономной станции открыть **Настройки → Частное облако → Отправить показания**. Кнопка появляется при активном подключении из локального профиля. При выключенной публикации, запуске через CLI, потере связи или работе со старой службой она скрыта. «Обновить статус» только перечитывает состояние. Оба действия сохраняют подключение Wi-Fi и профиль брокера.
+On a standalone station, open **Settings → Private Cloud → Send Readings**. The button appears when there is an active connection from the local profile. It is hidden when publishing is disabled, when running via CLI, after connection loss, or with an older service. "Refresh Status" only rereads the state. Both actions keep the Wi-Fi connection and the broker profile.
 
-После касания [панель](../../panel/src/ui/mqtt/report.rs) передаёт один запрос через [временный сокет](../../crates/mqtt-profile/src/report.rs) внутри закрытого каталога сеанса. Адрес для этого подключения определяется по `mqtt.report_token` в локальном `/health`. Запросы HTTP по-прежнему только читают данные. При переподключении адрес меняется. Старые запросы на новый брокер не переходят.
+After a tap, the [panel](../../panel/src/ui/mqtt/report.rs) sends one request over a [temporary socket](../../crates/mqtt-profile/src/report.rs) inside the private session directory. The address for this connection is determined by `mqtt.report_token` in the local `/health`. HTTP requests are still read-only. The address changes on reconnection. Old requests do not carry over to a new broker.
 
-Если создать сокет не удалось, автоматическая публикация продолжается. Служба повторяет попытку не чаще раза в две секунды при подтверждённом соединении и действующем профиле. До успешного открытия сокета в ответе нет `report_token`. После восстановления кнопка появится при обновлении статуса без переподключения к брокеру.
+If the socket could not be created, automatic publishing continues. The service retries at most once every two seconds while the connection is acknowledged and the profile is valid. Until the socket opens successfully, the response contains no `report_token`. After recovery, the button appears on a status refresh without reconnecting to the broker.
 
-[Издатель](../src/mqtt/mod.rs) берёт текущий снимок. В режиме Qingping кнопка повторяет один пакет типа 12. В режиме **Local** в темы `local-air/device/<id>/<канал>/state` повторно попадают только готовые свежие измерения с исходным `sampled_ms`. Числа передаются без retain. Ручная группа использует QoS 1, автоматическая отправка значений сохраняет QoS 0. Повторный запуск Discovery, опрос приборов и чтение истории для этого не требуются. Показания при прогреве, отключении датчика или недостоверных часах исключаются.
+The [publisher](../src/mqtt/mod.rs) takes the current snapshot. In Qingping mode, the button resends one type 12 packet. In **Local** mode, only ready fresh measurements with the original `sampled_ms` are resent to the `local-air/device/<id>/<channel>/state` topics. Values are sent without retain. The manual group uses QoS 1, and automatic value sending keeps QoS 0. Restarting Discovery, polling the devices, and reading history are not required for this. Readings during warm-up, with a disconnected sensor, or with unreliable clocks are excluded.
 
-- «Брокер принял показания» означает получение всех PUBACK группы. Получение данных в Home Assistant проверяется отдельно.
-- «Нет свежих показаний» означает, что в снимке нет ни одного пригодного канала.
-- «Нет подтверждения от брокера» означает, что результат неизвестен. Часть сообщений уже могла дойти. При смене подключения панель снимает старое уведомление.
+- "Broker accepted readings" means all PUBACKs for the group were received. Receipt of data in Home Assistant is verified separately.
+- "No fresh readings" means the snapshot contains no valid channels.
+- "No acknowledgment from broker" means the result is unknown. Some messages may have already arrived. When the connection changes, the panel clears the old notification.
 
-В [тесте с локальным брокером](../src/server/physical/mqtt_settings/loopback.rs) проверены отдельные подтверждения для CO₂, PM2.5 и температуры, пропуск просроченных показаний, тайм-аут, смена адреса сокета и отсутствие отложенного повтора. В тесте панели проверены двойное касание, отмена и смена соединения между нажатием и отпусканием. Отдельно на Mac свели ввод egui, сокет, издатель и временный Mosquitto на 127.0.0.1. Подписчик подключился после первоначальной рассылки. При двух быстрых касаниях он получил одно сообщение CO₂ с тестовым значением 680 ppm и исходной меткой 1797336000000 мс. На самом CGS1 кнопка ещё не проверена.
+The [local broker test](../src/server/physical/mqtt_settings/loopback.rs) verified separate acknowledgments for CO₂, PM2.5, and temperature, skipping of expired readings, timeout, socket address change, and the absence of a delayed retry. The panel test verified double tap, cancellation, and a connection change between press and release. Separately, on a Mac, egui input, the socket, the publisher, and a temporary Mosquitto were combined on 127.0.0.1. The subscriber connected after the initial broadcast. With two quick taps, it received one CO₂ message with the test value of 680 ppm and the original timestamp of 1797336000000 ms. The button has not yet been tested on an actual CGS1.
 
-При проверке смены профиля на Mac работали два отдельных Mosquitto на временных портах 127.0.0.1. У обоих подключений одинаковый ID клиента. Первый брокер получил исходные 680 ppm. Сразу после сохранения второго адреса тест обновил пробу и имитировал двойное касание в egui с прежним идентификатором сеанса. Первый брокер получил только `offline` после исходной пробы. Второй получил 747 ppm автоматически с QoS 0 и один раз с QoS 1 после нового двойного касания. В обеих публикациях время пробы составило 1797336001000 мс. После отключения MQTT второй брокер также получил `offline`.
+When testing a profile change on a Mac, two separate Mosquitto instances ran on temporary ports 127.0.0.1. Both connections had the same client ID. The first broker received the original 680 ppm. Immediately after the second address was saved, the test updated the sample and simulated a double tap in egui with the previous session ID. The first broker received only `offline` after the original sample. The second received 747 ppm automatically with QoS 0 and once with QoS 1 after a new double tap. In both publications, the sample time was 1797336001000 ms. After MQTT was disabled, the second broker also received `offline`.
 
-Для повторения проверки протокола с двумя тестовыми TCP-сокетами выполнить `cargo test --release --locked --offline --bin local-air saved_profile_stops`. В [тесте](../src/server/physical/mqtt_settings/loopback.rs) применение нового профиля намеренно задерживается до отключения первого брокера.
+To repeat the protocol test with two test TCP sockets, run `cargo test --release --locked --offline --bin local-air saved_profile_stops`. In the [test](../src/server/physical/mqtt_settings/loopback.rs), applying the new profile is intentionally delayed until the first broker disconnects.
 
 ## Home Assistant
 
-Только с `--ha-discovery` добавляются пять сохранённых сообщений `homeassistant/sensor/local_air_sim_lab/<канал>/config`. У сущностей разные `unique_id` и один идентификатор устройства. Отключённый PM2.5 остаётся в реестре как `unavailable`. Значения истекают через 10 реальных секунд без свежего сообщения. При новом `online` в `homeassistant/status` издатель повторяет конфигурацию, доступность и актуальные показания. Сохранённое сообщение с флагом RETAIN при подписке уже учтено начальной отправкой. Разницу проверяет [тест профиля станции](../src/server/physical/mqtt_settings/loopback.rs) по [MQTT 3.1.1, раздел 3.3.1.3](https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html). Команд управления нет. См. [MQTT Discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery) и [классы датчиков](https://www.home-assistant.io/integrations/sensor/#device-class).
+Only with `--ha-discovery` are five retained `homeassistant/sensor/local_air_sim_lab/<channel>/config` messages added. The entities have different `unique_id` values and one device identifier. A disabled PM2.5 stays in the registry as `unavailable`. Values expire after 10 real seconds without a fresh message. On a new `online` in `homeassistant/status`, the publisher resends the configuration, availability, and current readings. A retained message with the RETAIN flag on subscription is already covered by the initial send. The [station profile test](../src/server/physical/mqtt_settings/loopback.rs) verifies the difference according to [MQTT 3.1.1, section 3.3.1.3](https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html). There are no control commands. See [MQTT Discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery) and [sensor classes](https://www.home-assistant.io/integrations/sensor/#device-class).
 
-Запуск без `--ha-discovery` не удаляет сохранённые ранее объявления из брокера. Для независимого опыта используйте чистый тестовый брокер или новый `--mqtt-id`. Соединение симулятора ограничено IPv4 loopback, без TLS и паролей. Рабочая сеть, OEM-профиль MQTT и облака не используются.
+Running without `--ha-discovery` does not remove previously retained announcements from the broker. For an independent experiment, use a clean test broker or a new `--mqtt-id`. The simulator connection is limited to IPv4 loopback, without TLS or passwords. The production network, the OEM MQTT profile, and clouds are not used.
 
-## Изолированная проверка
+## Isolated testing
 
 ```sh
 cargo build --locked --offline
@@ -96,34 +96,34 @@ docker pull ghcr.io/home-assistant/home-assistant:2026.12.2
 sh ../tools/run.sh check-mqtt --ha ghcr.io/home-assistant/home-assistant:2026.12.2
 ```
 
-Для загрузки образов нужен интернет. [Проверочная утилита](../../tools/diagnostics/src/mqtt/mod.rs) создаёт временную внутреннюю Docker-сеть без публикации портов, отдельный Mosquitto и временную SQLite. Клиент попадает на loopback брокера через `docker exec`. Скрипт проверяет запуск и первую запись истории без брокера, восстановление Discovery по сообщению HA, запись истории при остановленном брокере, повторное подключение, Last Will и штатный выход. Параметр `--ha` дополнительно запускает [проверку реестра сущностей](../../tools/diagnostics/src/mqtt/ha.rs) в чистом HA Core с выключенным и включённым виртуальным PM2.5. Контейнеры и сеть удаляются после проверки, скачанные образы остаются в Docker.
+Downloading the images requires internet access. The [test utility](../../tools/diagnostics/src/mqtt/mod.rs) creates a temporary internal Docker network with no published ports, a separate Mosquitto instance, and a temporary SQLite database. The client reaches the broker's loopback through `docker exec`. The script checks startup and the first history write without a broker, Discovery recovery on an HA message, history writes while the broker is stopped, reconnection, Last Will, and a clean exit. The `--ha` option also runs an [entity registry check](../../tools/diagnostics/src/mqtt/ha.rs) in a clean HA Core instance with the virtual PM2.5 disabled and enabled. The containers and network are removed after the check. Downloaded images remain in Docker.
 
-Для проверки без Docker нужны `mosquitto`, `mosquitto_pub` и `mosquitto_sub` в PATH.
+Testing without Docker requires `mosquitto`, `mosquitto_pub`, and `mosquitto_sub` in PATH.
 
 ```sh
 cargo build --release --locked --offline
 sh ../tools/run.sh check-mqtt --native --binary target/release/local-air
 ```
 
-В этом режиме скрипт запускает отдельный Mosquitto на временном порту 127.0.0.1. Конфигурация клиентов, брокер и база создаются во временном каталоге. Скрипт имитирует запуск HA сообщением `online`. Для проверки реестра в самом HA нужен отдельный запуск с `--ha`. На Mac с Mosquitto 2.0.23 прошли восемь проверок. После аварийного завершения симулятор запускается с прежней базой без брокера. Скрипт проверяет сохранённые настройки, целостность SQLite и все 96 интервалов для каждого из пяти каналов в HTTP, включая пропуски. После включения виртуального PM2.5 прежние интервалы остаются пустыми. При обычной скорости скрипт сверяет значения, единицы и метки проб всех пяти каналов между MQTT и HTTP.
+In this mode, the script starts a separate Mosquitto instance on temporary port 127.0.0.1. The client configuration, broker, and database are created in a temporary directory. The script simulates an HA startup with an `online` message. Checking the registry in HA itself requires a separate run with `--ha`. On a Mac with Mosquitto 2.0.23, eight checks passed. After a crash, the simulator starts with the previous database and no broker. The script checks the saved settings, SQLite integrity, and all 96 intervals for each of the five channels over HTTP, including gaps. After the virtual PM2.5 is enabled, the earlier intervals remain empty. At normal speed, the script compares values, units, and sample timestamps for all five channels between MQTT and HTTP.
 
-На Mac проверены Mosquitto 2.1.4 и Home Assistant 2026.12.2. На Mac и CGS1 [тест протокола](../tests/service/mqtt.rs) проверяет оба режима с имитацией брокера на loopback. На рабочем CGS1 брокер не устанавливался.
+Mosquitto 2.1.4 and Home Assistant 2026.12.2 were tested on a Mac. On the Mac and the CGS1, the [protocol test](../tests/service/mqtt.rs) checks both modes with a simulated broker on loopback. No broker was installed on the production CGS1.
 
-При задержке CONNACK на 350 мс старая версия обрывала TCP до получения ответа. В новой версии [проверка протокола](../tests/service/mqtt.rs) на Mac подтверждает сохранение соединения и публикацию актуального снимка. При полном молчании брокера проверяются продолжение опроса, повторная попытка и прерывание ожидания при выходе.
+With a 350 ms CONNACK delay, the old version dropped the TCP connection before receiving a response. In the new version, the [protocol check](../tests/service/mqtt.rs) on a Mac confirms that the connection is kept and the current snapshot is published. When the broker is completely silent, the check covers continued polling, a retry, and interruption of the wait on exit.
 
-## Запуск без сети
+## Running without a network
 
-Для [сетевого теста ARM](../../tools/diagnostics/src/mqtt/offline.rs) нужны два образа из предыдущего раздела, Docker с поддержкой ARMv7 и [настроенная кросс-компиляция](../scripts/arm-cargo.sh). Из образа HA используются `socat`, `wget`, `awk` и `sh`. Сам Home Assistant запускается только в отдельной проверке с `--ha`.
+The [ARM network test](../../tools/diagnostics/src/mqtt/offline.rs) requires the two images from the previous section, Docker with ARMv7 support, and [configured cross-compilation](../scripts/arm-cargo.sh). It uses `socat`, `wget`, `awk`, and `sh` from the HA image. Home Assistant itself runs only in the separate check with `--ha`.
 
 ```sh
 sh scripts/arm-cargo.sh build --release --locked --offline --target-dir target/network-next --bin local-air
 sh ../tools/run.sh check-offline --binary target/network-next/armv7-unknown-linux-musleabihf/release/local-air
 ```
 
-16 декабря на Mac проверен ARM-файл `2bc72504`. Его SHA-256 совпал с файлом работающего сборщика CGS1. В Docker этот файл запустили с `--simulate`, ускорением в 120 раз и выключенным PM2.5. Обе сети изолированы от интернета.
+On December 16, the ARM binary `2bc72504` was tested on a Mac. Its SHA-256 matched the binary of the running collector on the CGS1. In Docker, this binary was run with `--simulate`, a 120x speedup, and PM2.5 disabled. Both networks are isolated from the internet.
 
-1. При старте с одним интерфейсом `lo` продолжали работать HTTP и опрос четырёх виртуальных датчиков. В SQLite появилась новая четверть с пропуском для PM2.5.
-2. В сети A станция передала данные в Mosquitto через TCP-посредник. После перехода в сеть B без брокера запись и опрос продолжились. В сети A брокер опубликовал `offline` по Last Will.
-3. После возвращения в A совпали PID и время запуска процесса. При обоих подключениях проверены статус станции, доступность всех пяти каналов и 16 сообщений с показаниями. Для CO₂, температуры, влажности и TVOC проверены единицы измерения и наличие пробы с меткой новее последней перед подключением. PM2.5 остался `offline`, значений в выборке не было.
+1. When started with only the `lo` interface, HTTP and polling of the four virtual sensors kept working. A new quarter-hour with a gap for PM2.5 appeared in SQLite.
+2. On network A, the station sent data to Mosquitto through a TCP proxy. After switching to network B with no broker, recording and polling continued. On network A, the broker published `offline` via Last Will.
+3. After returning to network A, the process PID and start time matched. On both connections, the check covered station status, availability of all five channels, and 16 readings messages. For CO₂, temperature, humidity, and TVOC, the check covered units of measurement and the presence of a sample with a timestamp newer than the last one before connecting. PM2.5 stayed `offline` and had no values in the sample.
 
-Соединение идёт по числовому IPv4. Смена DNS, Wi-Fi на самом CGS1 и восстановление связи с домашним брокером требуют отдельной проверки.
+The connection uses a numeric IPv4 address. DNS changes, Wi-Fi on the CGS1 itself, and restoring the connection to the home broker require separate testing.

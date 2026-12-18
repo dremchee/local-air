@@ -1,39 +1,39 @@
-# Общие библиотеки CGS1
+# CGS1 shared libraries
 
-Проверены пять библиотек, которыми пользуются панель, служба и утилиты на Mac. Наибольший риск при настройке сборки представляло пересечение рабочих каталогов с каталогами обновления. В MQTT проверка действующего профиля теперь учитывает права каталога. Форматы данных и сетевые протоколы сохранены.
+We reviewed five libraries used by the panel, the service, and the Mac utilities. The biggest risk when configuring the build was overlap between working directories and update directories. In MQTT, the active profile check now accounts for directory permissions. Data formats and network protocols are unchanged.
 
-## Средний приоритет
+## Medium priority
 
-### 1. Пути и совместимость сборок
+### 1. Paths and build compatibility
 
-При `updates = "."` каталог обновлений совпадает с корнем установки. Раньше для `bin`, `config` или `data` можно было выбрать имя одного из каталогов, которыми управляет установщик. [Разбор device.toml](device-paths/layout.rs#L71) теперь резервирует имена `panel-b`, `pair-b`, `pending-panel` и `pending-pair` при таком размещении. При отдельном каталоге обновлений совпадение имён в разных каталогах допустимо.
+With `updates = "."`, the update directory is the same as the install root. Previously, `bin`, `config`, or `data` could be given the name of one of the directories managed by the installer. [Parsing device.toml](device-paths/layout.rs#L71) now reserves the names `panel-b`, `pair-b`, `pending-panel`, and `pending-pair` in this layout. With a separate update directory, matching names in different directories are allowed.
 
-[Проверка образа](device-paths/src/lib.rs#L28) отклоняет несовместимую или неполную метку путей, даже если в образе есть и правильная метка. Старые образы без меток по-прежнему проходят эту проверку для отката. Проверены [конфликты каталогов и смешанные метки](device-paths/tests/layout.rs#L89). [Подстановка путей](device-paths/src/lib.rs#L9) теперь обходит исходный шаблон один раз.
+[Image verification](device-paths/src/lib.rs#L28) rejects an incompatible or incomplete path label even if the image also contains a correct label. Older images without labels still pass this check to allow rollback. [Directory conflicts and mixed labels](device-paths/tests/layout.rs#L89) were tested. [Path substitution](device-paths/src/lib.rs#L9) now traverses the source template once.
 
-### 2. Каталог действующего профиля MQTT
+### 2. MQTT active profile directory
 
-Раньше отправитель проверял только файл, а изменение прав каталога обнаруживалось при очередной загрузке профиля. [ProfileFile::current](mqtt-profile/src/lib.rs#L93) теперь дополнительно сверяет владельца, закрытые права и идентичность каталога. Это добавляет один запрос метаданных при проверке профиля. [Тесты](mqtt-profile/tests/profile.rs#L292) охватывают расширение прав и замену каталога символьной ссылкой на прежний каталог.
+Previously, the sender checked only the file, and a change to directory permissions was detected only on the next profile load. [ProfileFile::current](mqtt-profile/src/lib.rs#L93) now also verifies the directory's owner, restrictive permissions, and identity. This adds one metadata query per profile check. [Tests](mqtt-profile/tests/profile.rs#L292) cover broadened permissions and replacement of the directory with a symlink to the original directory.
 
-## Низкий приоритет
+## Low priority
 
-### 3. Закрытие локального сокета
+### 3. Closing the local socket
 
-При завершении запроса или отключении отправителя [очистка пути](mqtt-profile/src/report.rs#L55) проверяет тип файла, номер устройства и inode. [Тест](mqtt-profile/src/report.rs#L164) подтверждает сохранность нового сокета, уже занявшего прежний путь. Проверка и удаление остаются отдельными операциями, поэтому каталог связи должен оставаться закрытым для посторонних.
+When a request completes or the sender disconnects, [path cleanup](mqtt-profile/src/report.rs#L55) checks the file type, device number, and inode. [A test](mqtt-profile/src/report.rs#L164) confirms that a new socket that has already taken over the old path is left intact. The check and the removal remain separate operations, so the communication directory must stay closed to other users.
 
-### 4. Размер и версия настроек
+### 4. Settings size and version
 
-[Профиль поправок](air-offsets/src/profile.rs#L51) и [список серверов времени](air-offsets/src/time.rs#L65) при разборе снимков используют тот же предел в 16 КиБ, что и при чтении в службе. При отсутствии или ошибке настроек времени возвращается корректный пустой профиль версии 1. Список по умолчанию по-прежнему означает использование DHCP и штатных серверов. Проверены [поправки](air-offsets/src/profile.rs#L104) и [настройки времени](air-offsets/src/time.rs#L79) на границе лимита.
+[The correction profile](air-offsets/src/profile.rs#L51) and [the time server list](air-offsets/src/time.rs#L65) use the same 16 KiB limit when parsing snapshots as the service uses when reading them. If time settings are missing or invalid, a valid empty version 1 profile is returned. The default list still means using DHCP and the stock servers. [Corrections](air-offsets/src/profile.rs#L104) and [time settings](air-offsets/src/time.rs#L79) were tested at the limit boundary.
 
-### 5. Время прогноза
+### 5. Forecast time
 
-[Индекс часа](forecast-model/src/lib.rs#L48) проверяет переполнение при вычитании. [Сводка](forecast-model/src/lib.rs#L106) ограничивает поиск начала суток доступными часами и за один проход собирает экстремумы и значки. Если хотя бы за один час нет данных AQI, оба суточных показателя AQI остаются пустыми. В [тесте за 15 полных суток UTC](forecast-model/src/lib.rs#L218) число преобразований времени из UTC в местное сократилось с 738 до 363. Отдельно проверены крайние отметки времени и остановка поиска при неизменной дате.
+[The hour index](forecast-model/src/lib.rs#L48) checks for overflow on subtraction. [The summary](forecast-model/src/lib.rs#L106) limits the search for the start of the day to the available hours and collects extremes and icons in a single pass. If AQI data is missing for even one hour, both daily AQI values remain empty. In [the test covering 15 full UTC days](forecast-model/src/lib.rs#L218), the number of UTC-to-local time conversions dropped from 738 to 363. Edge timestamps and stopping the search when the date does not change were tested separately.
 
-### 6. Загрузка ресурсов
+### 6. Resource loading
 
-[Загрузка SnowApp](device-assets/src/lib.rs#L168) ограничена размером двух поддерживаемых файлов в 4 925 568 байт. Проверка SHA-256 по прочитанным байтам сохранена. При добавлении другой версии следует сверить и размер, и контрольную сумму.
+[SnowApp loading](device-assets/src/lib.rs#L168) is capped at the size of the two supported files, 4,925,568 bytes. SHA-256 verification over the bytes read is retained. When adding another version, check both the size and the checksum.
 
-[Обход ресурсов Qt](device-assets/src/lib.rs#L76) пропускает ненужные ветви и передаёт распакованный буфер без дополнительной копии. При сравнении с прежним кодом на обеих локальных версиях число посещённых узлов сократилось с 521 до 175. Все 87 ресурсов в каждой паре совпали побайтно.
+[Qt resource traversal](device-assets/src/lib.rs#L76) skips unneeded branches and passes the decompressed buffer without an extra copy. Compared with the previous code on both local versions, the number of visited nodes dropped from 521 to 175. All 87 resources in each pair matched byte for byte.
 
-## Проверки
+## Checks
 
-Из корня проекта `make check` запускает тесты, проверку сборки ARM и веб-кода. Для проверки ресурсов с локальными резервными копиями выполните из `panel` команду `cargo test --locked --offline --features device-assets --lib load_device_resources_from_local_backup`. Если исходной копии нет, этот тест пропускает сравнение. Счётчики операций получены локально. Время запуска и расход памяти на физическом приборе не измерялись.
+From the project root, `make check` runs the tests and the ARM build and web code checks. To check resources against local backups, run `cargo test --locked --offline --features device-assets --lib load_device_resources_from_local_backup` from `panel`. If the original copy is missing, this test skips the comparison. Operation counts were collected locally. Startup time and memory usage on a physical device were not measured.

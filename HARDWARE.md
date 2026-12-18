@@ -1,72 +1,72 @@
 # Qingping Air Monitor CGS1
 
-У проверенного CGS1 **256 МиБ оперативной памяти и 256 МиБ NAND**. Linux видит около 220 МиБ ОЗУ. Для программ, настроек и истории выделен раздел `/data` размером 112 МиБ. В сборке с заводским дашбордом и автономным приложением 16 декабря 2026 года на нём оставалось **21,1 МиБ** для новых файлов.
+The tested CGS1 has **256 MiB of RAM and 256 MiB of NAND**. Linux sees about 220 MiB of RAM. A 112 MiB `/data` partition holds programs, settings, and history. In the build with the stock dashboard and the standalone app, it had **21.1 MiB** left for new files on December 16, 2026.
 
-Здесь описан прибор первого поколения с прошивкой `4.1.8_0287` и датчиком CO₂ Senseair S8. Данные прочитаны по USB с работающего экземпляра. При другой ревизии платы или комплектации датчиков сначала проверьте совместимость по [инструкции установки](INSTALL.md).
+This page describes a first-generation CGS1 with firmware `4.1.8_0287` and a Senseair S8 CO₂ sensor. The data was read over USB from a working unit. If your board revision or sensor configuration differs, check compatibility first using the [installation guide](INSTALL.md).
 
-## Основные характеристики
+## Key specifications
 
-| Узел | Что установлено |
+| Component | What is installed |
 | --- | --- |
-| Процессор | Rockchip RK3128, 4 ядра Arm Cortex-A7, 32-битная архитектура ARMv7. Драйвер разрешает частоты от 216 до 1320 МГц, режим `interactive` |
-| Графика | Mali-400 MP2 в составе RK3128. Панель egui рисует на CPU и выводит кадры через DRM на `/dev/dri/card0` |
-| Экран | Сенсорный LCD 3,1″, 720 × 720 пикселей. В Linux активен выход `card0-LVDS-1`. Кадр XRGB8888 занимает 2 073 600 байт, около 1,98 МиБ без выравнивания строк |
-| Ввод и подсветка | `event0` — тачскрин FTS, `event1` — кнопка питания RK816, `event2` — rk29-keypad. Драйвер подсветки `rk28_bl`, максимум 1000 в единицах драйвера |
-| Wi-Fi | 2,4 ГГц, 802.11 b/g/n. На шине SDIO устройство `024C:D723`, драйвер `rtl8723ds` |
-| Bluetooth | На этом экземпляре Linux не зарегистрировал контроллер HCI. Работоспособность Bluetooth и BLE не подтверждена |
-| Питание и часы | USB-C, встроенный литий-ионный аккумулятор, контроллер питания RK816 с аппаратными часами `rtc0` |
-| Система | Linux 3.10.104, `armv7l`. Целевая платформа Rust — `armv7-unknown-linux-musleabihf`. Сервисное подключение по USB через ADB |
+| Processor | Rockchip RK3128, 4 Arm Cortex-A7 cores, 32-bit ARMv7 architecture. The driver allows frequencies from 216 to 1320 MHz, `interactive` governor |
+| Graphics | Mali-400 MP2 in the RK3128. The egui panel renders on the CPU and outputs frames via DRM to `/dev/dri/card0` |
+| Display | 3.1″ touch LCD, 720 × 720 pixels. The active output in Linux is `card0-LVDS-1`. An XRGB8888 frame takes 2,073,600 bytes, about 1.98 MiB without row alignment |
+| Input and backlight | `event0` is the FTS touchscreen, `event1` is the RK816 power button, `event2` is rk29-keypad. Backlight driver `rk28_bl`, maximum 1000 in driver units |
+| Wi-Fi | 2.4 GHz, 802.11 b/g/n. Device `024C:D723` on the SDIO bus, driver `rtl8723ds` |
+| Bluetooth | On this unit, Linux did not register an HCI controller. Bluetooth and BLE functionality is not confirmed |
+| Power and clock | USB-C, built-in lithium-ion battery, RK816 power controller with hardware clock `rtc0` |
+| System | Linux 3.10.104, `armv7l`. The Rust target is `armv7-unknown-linux-musleabihf`. Service access over USB via ADB |
 
-Состав процессора указан в [описании Rockchip](https://www.rock-chips.com/a/en/News/Press_Releases/2016/1128/804.html) и [дереве устройств RK3128 в Linux](https://github.com/torvalds/linux/blob/master/arch/arm/boot/dts/rockchip/rk3128.dtsi). Параметры корпуса, экрана и связи зависят от модели. Для CGS1 есть расхождение по батарее. В [ранней инструкции](https://fccid.io/m/dcad6e2a2e36370a03a520d693f05b1d396fb2c377c8cc1268e431a68f500d4b.pdf#page=4) указано 2000 мА·ч, в [другой редакции инструкции CGS1](https://manuals.plus/m/aecc1e0201180fc21595082d3dadb3588f89f0fd5b89c2712a3c8d9d233b3430_optim.pdf#page=2) — 1800 мА·ч. В настройках драйвера RK816 на нашей плате `design_capacity = 1941`, `design_qmax = 2000`. Фактическую остаточную ёмкость не измеряли.
+The processor details are listed in the [Rockchip description](https://www.rock-chips.com/a/en/News/Press_Releases/2016/1128/804.html) and the [RK3128 device tree in Linux](https://github.com/torvalds/linux/blob/master/arch/arm/boot/dts/rockchip/rk3128.dtsi). Case, display, and connectivity specs depend on the model. For the CGS1, battery figures disagree. The [early manual](https://fccid.io/m/dcad6e2a2e36370a03a520d693f05b1d396fb2c377c8cc1268e431a68f500d4b.pdf#page=4) lists 2000 mAh, and [another edition of the CGS1 manual](https://manuals.plus/m/aecc1e0201180fc21595082d3dadb3588f89f0fd5b89c2712a3c8d9d233b3430_optim.pdf#page=2) lists 1800 mAh. The RK816 driver settings on our board are `design_capacity = 1941`, `design_qmax = 2000`. Actual remaining capacity was not measured.
 
-## Оперативная память
+## RAM
 
-| Показатель | Значение | Как читать |
+| Metric | Value | How to read it |
 | --- | ---: | --- |
-| Физическая ОЗУ | 256 МиБ | В `/proc/iomem` диапазон System RAM от `0x60000000` до `0x6fffffff` включительно. В дереве устройств размер равен `0x10000000` байт |
-| Память в распоряжении Linux | 220,1 МиБ | `MemTotal` равен 225 416 КиБ. Остальная физическая память занята ядром и системными резервами |
-| Лимит `/tmp` | 110,1 МиБ | Файловая система tmpfs расходует общую ОЗУ по мере записи. Её лимит не прибавляется к `MemTotal` |
-| Подкачка | 0 | `SwapTotal` равен нулю |
+| Physical RAM | 256 MiB | In `/proc/iomem`, the System RAM range runs from `0x60000000` to `0x6fffffff` inclusive. In the device tree, the size is `0x10000000` bytes |
+| Memory available to Linux | 220.1 MiB | `MemTotal` is 225,416 KiB. The rest of physical memory is taken by the kernel and system reserves |
+| `/tmp` limit | 110.1 MiB | The tmpfs file system consumes shared RAM as data is written. Its limit does not add to `MemTotal` |
+| Swap | 0 | `SwapTotal` is zero |
 
-Свободная память меняется при отрисовке, работе веб-интерфейса и загрузке файлов. `MemFree` показывает свободные страницы в момент чтения. Часть памяти, занятой файловым кэшем, ядро может освободить. Журнал событий и файлы пробной панели в tmpfs исчезают после перезагрузки.
+Free memory changes during rendering, web interface activity, and file uploads. `MemFree` shows free pages at the moment of reading. The kernel can reclaim part of the memory used by the file cache. The event log and trial panel files in tmpfs disappear after a reboot.
 
-## Постоянная память
+## Persistent storage
 
-Драйвер Rockchip сообщает в `/proc/rknand` ёмкость `256 MB`, идентификатор `1590da98` и версию FTL `5.0.40`. FTL сопоставляет логические адреса с физическими страницами NAND. Точную маркировку микросхемы и гарантированный ресурс перезаписи по этим данным установить нельзя.
+The Rockchip driver reports capacity `256 MB`, ID `1590da98`, and FTL version `5.0.40` in `/proc/rknand`. The FTL maps logical addresses to physical NAND pages. This data cannot establish the exact chip part number or guaranteed write endurance.
 
-| Разделы из `/proc/partitions` | Размер, МиБ | Назначение |
+| Partitions from `/proc/partitions` | Size, MiB | Purpose |
 | --- | ---: | --- |
-| `rknand_uboot`, `rknand_misc` | 4 + 4 | Загрузчик и служебные данные |
-| `rknand_recovery`, `rknand_baseparamer` | 10 + 1 | Среда восстановления и параметры платы |
-| `rknand_resource`, `rknand_kernel`, `rknand_boot` | 24 + 16 + 56 | Ресурсы, ядро и загрузочная система |
-| `rknand_data` | 112 | Программы, настройки, история и файлы обновлений |
-| **Всего в разделах** | **227** | Оставшееся пространство чипа не представлено этими разделами |
+| `rknand_uboot`, `rknand_misc` | 4 + 4 | Bootloader and service data |
+| `rknand_recovery`, `rknand_baseparamer` | 10 + 1 | Recovery environment and board parameters |
+| `rknand_resource`, `rknand_kernel`, `rknand_boot` | 24 + 16 + 56 | Resources, kernel, and boot system |
+| `rknand_data` | 112 | Programs, settings, history, and update files |
+| **Total in partitions** | **227** | The remaining chip space is not exposed by these partitions |
 
-Корневая система смонтирована как SquashFS только для чтения. В `/data` используется ext4 поверх `/dev/rknand_data`. После форматирования `df -k /data` показывает 108 674 КиБ общей ёмкости. Для установки важна колонка `Available`. На проверенном приборе после переноса старых сборок на компьютер она составляла 21 632 КиБ. Это снимок состояния конкретного устройства.
+The root file system is mounted as read-only SquashFS. `/data` uses ext4 on top of `/dev/rknand_data`. After formatting, `df -k /data` shows a total capacity of 108,674 KiB. The `Available` column matters for installation. On the tested device, after moving old builds to a computer, it was 21,632 KiB. This is a snapshot of one specific device.
 
-## Датчики и подключения
+## Sensors and connections
 
-| Что измеряем | Датчик или драйвер | Интерфейс на плате |
+| What is measured | Sensor or driver | Board interface |
 | --- | --- | --- |
-| CO₂ | Senseair S8, в профиле `co2_type=2` | UART0, `/dev/ttyS0`, 9600 бод |
-| PM2.5 | Датчик частиц с отдельным управлением питанием. Точная модель не установлена | UART2, `/dev/ttyS2`, 9600 бод |
-| Температура и влажность | SHT3x, драйвер `sht3x_sensor` | I²C 3, адрес `0x44` |
-| TVOC | Драйвер `voc_sgpc10` | I²C 3, адрес `0x58` |
-| Освещённость | Драйвер `ls_bh1721`, используется для автояркости | I²C 3, адрес `0x23` |
-| Касания | Контроллер FTS | I²C 2, адрес `0x38` |
-| Питание и часы | RK816 | I²C 0, адрес `0x1a` |
+| CO₂ | Senseair S8, in profile `co2_type=2` | UART0, `/dev/ttyS0`, 9600 baud |
+| PM2.5 | Particle sensor with separate power control. Exact model not determined | UART2, `/dev/ttyS2`, 9600 baud |
+| Temperature and humidity | SHT3x, driver `sht3x_sensor` | I²C 3, address `0x44` |
+| TVOC | Driver `voc_sgpc10` | I²C 3, address `0x58` |
+| Ambient light | Driver `ls_bh1721`, used for auto-brightness | I²C 3, address `0x23` |
+| Touch | FTS controller | I²C 2, address `0x38` |
+| Power and clock | RK816 | I²C 0, address `0x1a` |
 
-В системе также присутствует запись `co2_scd30` по адресу `3-0061`. Сама запись в списке I²C не подтверждает наличие второго датчика CO₂. Для этой конфигурации подтверждены ответы S8 через UART.
+The system also has a `co2_scd30` entry at address `3-0061`. The entry in the I²C list alone does not confirm a second CO₂ sensor. For this configuration, S8 responses over UART are confirmed.
 
-## Что устанавливается по USB
+## What gets installed over USB
 
-Загрузчик, ядро и таблица разделов сохраняются. В типовой установке программы `local-air` и `air-display` находятся в `/data/.local-air/appliance/`. Измерения хранятся отдельно в `/data/.local-air/history.sqlite3`, настройки — в постоянном каталоге приложения. Оригинальная база SnowApp остаётся в `/data/etc/Snow.db`.
+The bootloader, kernel, and partition table stay in place. In a typical installation, the `local-air` and `air-display` programs live in `/data/.local-air/appliance/`. Measurements are stored separately in `/data/.local-air/history.sqlite3`, and settings in the app's persistent directory. The original SnowApp database remains in `/data/etc/Snow.db`.
 
-Установщик принимает комплект в ОЗУ, проверяет файлы и копирует их на постоянный раздел. Для новой установки на `/data` требуется размер комплекта плюс запас 12,25 МиБ. Пробный запуск и [откат с компьютера](INSTALL.md#возврат-через-usb) меняют сценарий запуска приложения. Если до установки работал пользовательский дашборд, откат возвращает его.
+The installer receives the bundle into RAM, verifies the files, and copies them to the persistent partition. A new installation requires the bundle size plus 12.25 MiB of headroom on `/data`. A trial run and a [rollback from a computer](INSTALL.md#usb-rollback) change the app startup script. If a custom dashboard was running before installation, the rollback restores it.
 
-## Как проверить свой экземпляр
+## How to check your unit
 
-Команды только читают данные. Подключите один прибор по USB с доступным ADB.
+These commands only read data. Connect one device over USB with ADB available.
 
 ```sh
 adb -d shell 'uname -srm; grep "^Hardware" /proc/cpuinfo; cat /sys/devices/system/cpu/present'
@@ -75,4 +75,4 @@ adb -d shell 'head -4 /proc/rknand; cat /proc/partitions; df -k /data /tmp'
 adb -d shell 'cat /sys/class/drm/card0-*/modes; cat /sys/class/rtc/rtc0/name'
 ```
 
-Для наблюдения за износом NAND можно сравнивать значения `min_EC`, `avg_EC` и `max_EC` из `/proc/rknand` в разные дни. Одного замера недостаточно для прогноза срока службы памяти.
+To track NAND wear, compare the `min_EC`, `avg_EC`, and `max_EC` values from `/proc/rknand` on different days. A single reading is not enough to predict storage lifespan.

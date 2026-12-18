@@ -8,12 +8,12 @@ web
 
 ## Users
 
-Владелец CGS1 открывает настройки с телефона или компьютера в домашней сети Wi-Fi.
+CGS1 owners open settings on a phone or computer connected to their home Wi-Fi network.
 
 ## Product Purpose
 
-Подключить прибор к домашнему брокеру, выбрать формат MQTT и настроить экран. Вход подтверждается с физического прибора. Секреты брокера не выводятся в браузер.
+Owners can connect the monitor to their home broker, choose an MQTT format and configure the display. They confirm sign-in on the monitor itself. The browser never displays broker secrets.
 
 ## Constraints
 
-Ориентир для этой версии — оригинальный интерфейс Qingping. Работа без внешних ресурсов и облачного аккаунта. Изменения должны учитывать одновременную работу с сенсорным экраном.
+Follow the original Qingping interface for this release. The panel must work without external resources or a cloud account. Account for changes made on the touchscreen while someone is using the web panel.

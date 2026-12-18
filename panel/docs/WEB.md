@@ -1,107 +1,107 @@
-# Настройки CGS1 в браузере
+# CGS1 settings in the browser
 
-В автономной панели откройте **Настройки → Веб-интерфейс**. Плитка находится одна в последнем ряду, под «Частным облаком». Включите «Доступ по Wi-Fi» и используйте адрес, показанный на экране. Компьютер или телефон должен быть в той же сети. Прибор принимает соединения на частном IPv4 интерфейса wlan0, порт 80. Достаточно набрать в браузере IP без порта.
+On the standalone panel, open **Settings → Web interface**. The tile sits alone in the last row, below "Private cloud". Turn on "Wi-Fi access" and use the address shown on the display. Your computer or phone must be on the same network. The device accepts connections on the private IPv4 address of the wlan0 interface, port 80. Typing the IP in the browser without a port is enough.
 
-Переключатель сохраняется в `display.json` в поле `web_enabled`. В старых профилях без этого поля доступ по умолчанию выключен. Когда настройка включена, после запуска панели сервер ждёт подключения к Wi-Fi и получения адреса. При смене IP он автоматически запускается на новом адресе. Это работает в установленной версии с поддержкой веб-интерфейса. Пробная сборка в RAM исчезает при перезагрузке.
+The toggle is saved in `display.json` in the `web_enabled` field. In older profiles without this field, access is off by default. When the setting is on, after the panel starts, the server waits for a Wi-Fi connection and an assigned address. If the IP changes, it automatically restarts on the new address. This works in an installed version with web interface support. A trial build in RAM disappears on reboot.
 
-## Язык
+## Language
 
-Страница входа и настройки используют язык, выбранный на CGS1. При смене языка открытая вкладка обновляет подписи при следующей проверке состояния, обычно в течение пяти секунд. В фоновой вкладке обновление произойдёт при возврате к ней. Введённые значения и выбранный раздел сохраняются.
+The login page and settings use the language selected on the CGS1. When the language changes, an open tab updates its labels at the next status check, usually within five seconds. A background tab updates when you return to it. Entered values and the selected section are preserved.
 
-Все девять языков берутся из [общего словаря экрана](../src/locale/catalog.rs). В [списке ключей для браузера](../src/web/i18n.rs) перечислены только используемые подписи. HTML одинаков для всех языков. Перед запуском форм [браузер](../web/main.ts) получает переводы и справочники отдельным запросом `GET /api/locale`, доступным до входа. Если первый запрос не удался, браузер повторяет его через 1, 2, 4 секунды и далее с увеличением паузы до 30 секунд. При смене языка браузер запрашивает новый набор по тому же адресу.
+All nine languages come from the [shared display dictionary](../src/locale/catalog.rs). The [list of browser keys](../src/web/i18n.rs) includes only the labels in use. The HTML is the same for all languages. Before starting the forms, the [browser](../web/main.ts) fetches translations and reference data with a separate `GET /api/locale` request, available before login. If the first request fails, the browser retries after 1, 2, and 4 seconds, then with increasing delays up to 30 seconds. When the language changes, the browser requests the new set from the same address.
 
-## Вход и выход
+## Logging in and out
 
-1. Откройте показанный URL или отсканируйте QR-код. Сервер работает по обычному HTTP без шифрования, поэтому браузер ни о чём не предупреждает. Обмен с прибором не защищён: устройство в той же Wi-Fi-сети может увидеть пароль входа, пароли Wi-Fi и MQTT и ключи погоды. Открывайте интерфейс только в доверенной домашней сети.
-2. Прежние сборки работали по HTTPS с самоподписанным сертификатом. Его файлы `web-key.v1` и `web-cert.v1` панель удаляет при запуске сервера.
-3. Начальные логин и пароль — `root` и `root`. Пока пароль стандартный, при входе CGS1 сам открывает страницу «Веб-интерфейс» и показывает IP запрашивающего устройства. Сверьте адрес и в течение 45 секунд выберите «Разрешить» или «Отклонить». Ожидать подтверждения может только один запрос. Остальные сразу получают ответ 429. Пять неудачных попыток с одного IP включают для него паузу в одну минуту, каждая следующая пауза вдвое длиннее, до часа. Другие устройства сети при этом могут входить. Если за 15 минут со всех адресов набралось 64 ошибки, вход закрывается для всех на минуту.
-4. В разделе «Доступ» задайте собственный пароль длиной от 10 символов до 128 байт. Смена пароля завершает все сеансы. После неё подтверждение на экране больше не нужно. Данные входа отделены от Linux и брокера. В `/data/.local-air/web-login.v1` хранятся случайная соль и результат PBKDF2-HMAC-SHA256. Сеансы живут только в памяти.
-5. «Выйти» закрывает сеанс этого браузера. Выключение доступа на приборе или в разделе «Доступ» браузера завершает все сеансы и сохраняет выключенное состояние. Сеанс завершается после 12 часов без запросов и в любом случае через 7 дней после входа. Открытая вкладка с живым обновлением считается активной. После перезапуска сервера потребуется войти заново.
+1. Open the URL shown or scan the QR code. The server runs over plain HTTP without encryption, so the browser shows no warnings. Traffic with the device is not protected. A device on the same Wi-Fi network can see the login password, Wi-Fi and MQTT passwords, and weather keys. Open the interface only on a trusted home network.
+2. Earlier builds ran over HTTPS with a self-signed certificate. The panel deletes its files `web-key.v1` and `web-cert.v1` when the server starts.
+3. The initial username and password are `root` and `root`. While the password is the default, the CGS1 opens the "Web interface" page on login and shows the IP of the requesting device. Check the address and choose "Allow" or "Deny" within 45 seconds. Only one request can wait for confirmation. Others immediately get a 429 response. Five failed attempts from one IP trigger a one-minute lockout for that IP, and each subsequent lockout is twice as long, up to an hour. Other devices on the network can still log in during this time. If 64 failures accumulate from all addresses within 15 minutes, login is closed for everyone for a minute.
+4. In the "Access" section, set your own password between 10 characters and 128 bytes long. Changing the password ends all sessions. After that, on-screen confirmation is no longer required. Login credentials are separate from Linux and the broker. `/data/.local-air/web-login.v1` stores a random salt and the PBKDF2-HMAC-SHA256 result. Sessions live only in memory.
+5. "Log out" ends this browser's session. Turning off access on the device or in the browser's "Access" section ends all sessions and saves the disabled state. A session ends after 12 hours without requests and in any case 7 days after login. An open tab with live updates counts as active. After the server restarts, you will need to log in again.
 
-При обновлении страницы форма входа остаётся скрытой до проверки сеанса. При действующем сеансе сразу открываются настройки.
+When the page reloads, the login form stays hidden until the session is checked. With a valid session, the settings open immediately.
 
-## Сводка
+## Overview
 
-После входа открывается «Сводка» (`/overview`). У каждого раздела есть свой адрес, например `/sensors` и `/mqtt`. Закладки прежнего вида `/#mqtt` перенаправляются на `/mqtt`. Ссылка сохраняется и при повторном входе.
+After login, "Overview" (`/overview`) opens. Each section has its own address, such as `/sensors` and `/mqtt`. Old-style `/#mqtt` bookmarks redirect to `/mqtt`. The link is preserved across a new login.
 
-В сводке видны CO₂, PM2.5, tVOC, температура и влажность. Панель применяет сохранённые поправки, единицы измерения и стандарт PM2.5, как на экране CGS1. Нажмите на карточку, чтобы открыть историю. В разделе «О показателе» под графиком остаётся шкала оценок. Все окна закрываются крестиком, нажатием на фон или клавишей Esc. В окне подтверждения это отменяет действие.
+The overview shows CO₂, PM2.5, tVOC, temperature, and humidity. The panel applies saved offsets, units, and the PM2.5 standard, as on the CGS1 display. Click a card to open its history. In the "About this metric" section, the rating scale remains below the chart. All windows close with the X button, a click on the backdrop, or the Esc key. In a confirmation window, this cancels the action.
 
-- **24 часа** — 96 точек с шагом 15 минут. Цвет столбика соответствует оценке показания.
-- **30 дней** — у каждого дня показаны максимум сверху и минимум снизу. Границы суток и поправки определяются так же, как на дисплее.
-- По умолчанию выбран последний интервал с измерениями. Нажмите на график или проведите по нему пальцем. Для управления с клавиатуры используйте Tab и стрелки, Home и End. Точка у основания графика отмечает пропуск. При выборе такого интервала выводится «Нет данных».
+- **24 hours**: 96 points at 15-minute intervals. Bar color matches the reading's rating.
+- **30 days**: each day shows the maximum at the top and the minimum at the bottom. Day boundaries and offsets are determined the same way as on the display.
+- By default, the last interval with measurements is selected. Click the chart or swipe across it. For keyboard control, use Tab and the arrow keys, Home and End. A dot at the base of the chart marks a gap. Selecting such an interval shows "No data".
 
-Окно и график плавно появляются при нажатии мышью или касании. При включённом в системе сокращении движения переходы между страницами и анимации окон отключены. История загружается по запросу и обновляется при переходе к следующей четверти часа. Браузер хранит оба периода в памяти только до закрытия окна.
+The window and chart fade in smoothly on mouse click or tap. When reduced motion is enabled in the system, page transitions and window animations are disabled. History loads on demand and refreshes when the next quarter hour begins. The browser keeps both periods in memory only until the window closes.
 
-«Подключено» означает связь браузера с панелью. Состояние каждого датчика видно отдельно. При потере связи показания скрываются, а кнопка повтора возобновляет запрос без перезагрузки настроек. В локальном предпросмотре показываются демоданные.
+"Connected" means the browser is connected to the panel. Each sensor's status is shown separately. If the connection is lost, readings are hidden, and the retry button resumes requests without reloading the settings. Local preview shows demo data.
 
-## Что можно менять
+## What you can change
 
-- **MQTT** — передача показаний, адрес, порт, суффикс, учётная запись брокера, формат Local или Qingping и Discovery. У Local прежние темы `local-air/…` и идентификатор клиента `local_air_…`. При смене адреса, порта или логина пароль нужно ввести заново. Для анонимного брокера очистите оба поля. Включение передачи требует подтверждения адреса. Состояние берётся из локального `/health`. Сохранение профиля и подтверждение публикации брокером проверяются отдельно.
-  Если служба поддерживает разовый отчёт, при активном соединении можно отправить показания вручную. Кнопка работает для уже сохранённого профиля.
-- **Экран** — яркость, заряд в процентах, выбор и просмотр сохранённой заставки на CGS1, задержки выключения, ночное расписание, стандарт оценки PM2.5, единицы температуры и TVOC.
-- **Датчики** — включение PM2.5 и поправки пяти показателей. Фиксированные поправки температуры и tVOC вводятся в °C и ppb. Для влажности доступны процентные пункты и относительный процент. Поправки относятся к отображению. Реальный сброс CO₂ и tVOC служба пока не поддерживает.
-- **Язык и регион** — язык панели, город, часовой пояс, формат 12/24 ч, автоматические и ручные часы. В обычном режиме поправка времени применяется на дисплее. Если после потери питания служба предлагает восстановить дату, сначала сохраните часовой пояс, затем отправьте дату и время и подтвердите их на самом приборе.
-- **Wi-Fi** — поиск, выбор сохранённой сети, ввод пароля, подключение к скрытой сети и удаление сохранённого профиля. Поиск из браузера выполняется в фоне и сохраняет экран и режим подсветки CGS1. Список разделён на страницы по восемь сетей. Выбор открывает карточку сети, «Назад» возвращает к той же странице списка. При смене сети соединение может прерваться. Если изменился IP, откройте новый адрес с экрана прибора.
-- **Система** — сведения об устройстве и сборке, диагностика датчиков, проверка локальных файлов и сброс настроек дисплея с подтверждением. Номер версии панели Local Air в шапке открывает этот раздел. Доступные идентификаторы сборок показаны отдельно для air-display и local-air. После однократной подготовки по USB доступны [обновление подписанным файлом, диагностика и копия настроек с историей](../../docs/OTA.md). Для установки и восстановления данных подтвердите действие на экране прибора. Кнопка «Проверить файлы» проверяет целостность установленной сборки. Сброс сохраняет Wi-Fi, профиль MQTT, состояние веб-доступа, его пароль, историю и калибровку.
-- **Доступ** — смена пароля и отключение веб-сервера с завершением всех сеансов. Включение доступно на CGS1.
+- **MQTT**: readings publishing, address, port, suffix, broker account, Local or Qingping format, and Discovery. Local keeps the old `local-air/…` topics and the `local_air_…` client ID. When you change the address, port, or username, you must re-enter the password. For an anonymous broker, clear both fields. Turning on publishing requires confirming the address. Status comes from the local `/health`. Profile saving and broker confirmation of publishing are checked separately.
+  If the service supports one-off reports, you can send readings manually while connected. The button works for an already saved profile.
+- **Display**: brightness, battery percentage, selecting and previewing the saved screensaver on the CGS1, sleep delays, night schedule, PM2.5 rating standard, temperature and TVOC units.
+- **Sensors**: enabling PM2.5 and offsets for five metrics. Fixed temperature and tVOC offsets are entered in °C and ppb. Humidity supports percentage points and relative percent. Offsets apply to the displayed values. The service does not yet support an actual CO₂ and tVOC reset.
+- **Language and region**: panel language, city, time zone, 12/24-hour format, automatic and manual clock. In normal mode, the time offset is applied on the display. If the service offers to restore the date after a power loss, first save the time zone, then send the date and time and confirm them on the device itself.
+- **Wi-Fi**: scanning, selecting a saved network, entering a password, connecting to a hidden network, and deleting a saved profile. A scan from the browser runs in the background and keeps the CGS1 screen and backlight mode unchanged. The list is paged at eight networks per page. Selecting a network opens its card, and "Back" returns to the same list page. Changing networks may drop the connection. If the IP changed, open the new address shown on the device display.
+- **System**: device and build info, sensor diagnostics, local file verification, and display settings reset with confirmation. The Local Air panel version number in the header opens this section. Available build IDs are shown separately for air-display and local-air. After a one-time USB setup, [signed-file updates, diagnostics, and backup of settings with history](../../docs/OTA.md) become available. To install or restore data, confirm the action on the device display. The "Verify files" button checks the integrity of the installed build. The reset keeps Wi-Fi, the MQTT profile, web access state, its password, history, and calibration.
+- **Access**: changing the password and turning off the web server, ending all sessions. Turning it on is available on the CGS1.
 
-Если настройки изменились на самом приборе или уже открыты в редакторе, закройте редактор и обновите данные перед повторным сохранением.
+If settings changed on the device itself or are already open in an editor, close the editor and refresh the data before saving again.
 
-[Формат Qingping](../../station/docs/MQTT.md#формат-qingping) требует сборщика с `mqtt_qingping=true` в ответе `/health`. При более старой службе веб-панель блокирует сохранение несовместимого формата. Обмен между браузером и CGS1 идёт без шифрования, CGS1 подключается к MQTT-брокеру тоже без TLS.
+The [Qingping format](../../station/docs/MQTT.md#qingping-format) requires a collector with `mqtt_qingping=true` in the `/health` response. With an older service, the web panel blocks saving the incompatible format. Traffic between the browser and the CGS1 is unencrypted, and the CGS1 also connects to the MQTT broker without TLS.
 
-Сервер [встроен в панель](../src/web/mod.rs). Обработчики передают изменения в очередь основного цикла, которая использует штатный профиль и проверяет предыдущие значения. API не возвращает сохранённые пароли Wi-Fi и MQTT, служебный токен отправки показаний или содержимое файлов. Отдельные сервисы на 18787 и 80 не проксируют друг друга. Веб-интерфейс не предоставляет консоль.
+The server is [built into the panel](../src/web/mod.rs). Handlers pass changes to the main loop queue, which uses the stock profile and checks previous values. The API does not return saved Wi-Fi and MQTT passwords, the internal token for sending readings, or file contents. The separate services on 18787 and 80 do not proxy each other. The web interface does not provide a console.
 
-## Как устроен интерфейс
+## How the interface works
 
-Панель написана на Vue 3 и TypeScript. [App.vue](../web/App.vue) выводит навигацию и активный раздел. Каждый раздел находится в отдельном [компоненте Vue](../web/components) с шаблоном, `<script setup lang="ts">` и при необходимости `<style scoped>`. Общая тема лежит в [style.css](../web/style.css). Черновики форм остаются в памяти при переключении разделов через `KeepAlive`. При выходе из сеанса они удаляются.
+The panel is written in Vue 3 and TypeScript. [App.vue](../web/App.vue) renders navigation and the active section. Each section lives in a separate [Vue component](../web/components) with a template, `<script setup lang="ts">`, and `<style scoped>` if needed. The shared theme is in [style.css](../web/style.css). Form drafts stay in memory when switching sections via `KeepAlive`. They are deleted on logout.
 
-[Vue Router](../web/router.ts) использует историю браузера. Добавляя раздел, зарегистрируйте его в `pages` и в списке страниц [сервера](../src/web/http.rs). Только эти страницы получают HTML при прямом открытии. Запросы к `/api/` обрабатываются отдельно. [Типы ответов](../web/types.ts) соответствуют JSON панели. Вызовы [API](../web/api.ts) выполняются последовательно.
+[Vue Router](../web/router.ts) uses browser history. When adding a section, register it in `pages` and in the [server's](../src/web/http.rs) page list. Only these pages receive HTML when opened directly. Requests to `/api/` are handled separately. [Response types](../web/types.ts) match the panel's JSON. [API](../web/api.ts) calls run sequentially.
 
-### Сборка
+### Building
 
-На компьютере разработчика выполните `npm ci` в папке `panel`. Для разработки запустите `make web-preview`, затем во втором терминале `make web-dev`. Откройте [Vite](http://127.0.0.1:5173/overview). Изменения компонентов применяются без перезапуска Rust. Запросы к API и SSE идут на локальную демоверсию на порту 18080.
+On the developer machine, run `npm ci` in the `panel` folder. For development, run `make web-preview`, then `make web-dev` in a second terminal. Open [Vite](http://127.0.0.1:5173/overview). Component changes apply without restarting Rust. API and SSE requests go to the local demo on port 18080.
 
-Команда `make web-build` создаёт `panel/dist`. В бинарный файл входят только `index.html`, `app.js` и `style.css` из сборки Vite. В обычном режиме [Cargo](../build.rs) запускает Vite при изменении исходников и использует отдельный `dist` для каждой цели. После `make web-build` можно запустить `CGS_WEB_PREBUILT=1 cargo build --locked --offline` из `panel` без Node.js. В таком режиме после правок нужно обновить `panel/dist` самостоятельно. В архиве исходников установщика готовый `dist` используется по умолчанию. На приборе Node.js не нужен.
+The `make web-build` command creates `panel/dist`. Only `index.html`, `app.js`, and `style.css` from the Vite build are included in the binary. In normal mode, [Cargo](../build.rs) runs Vite when sources change and uses a separate `dist` for each target. After `make web-build`, you can run `CGS_WEB_PREBUILT=1 cargo build --locked --offline` from `panel` without Node.js. In this mode, you must update `panel/dist` yourself after edits. The installer source archive uses the prebuilt `dist` by default. Node.js is not needed on the device.
 
-### Индикаторы загрузки
+### Loading indicators
 
-Пока идёт восстановление сеанса, [начальная страница](../web/index.html) скрывает форму входа и настройки. Если проверка сеанса или загрузка настроек длится больше 180 мс, появляется индикатор. При ошибке открывается форма входа с сообщением.
+While the session is being restored, the [start page](../web/index.html) hides the login form and settings. If the session check or settings load takes longer than 180 ms, an indicator appears. On error, the login form opens with a message.
 
-Для действий пользователя [station.ts](../web/station.ts) запоминает имя операции в `operation`. Кнопка связывает `aria-busy` со своей операцией. Для поиска сетей, проверки файлов и отправки MQTT индикатор учитывает также состояние задачи на приборе. Фоновые обновления статуса индикатор не запускают. Задержку задаёт `--loader-delay` в [style.css](../web/style.css). При включённом сокращении движения вместо вращения отображаются три точки.
+For user actions, [station.ts](../web/station.ts) stores the operation name in `operation`. A button ties `aria-busy` to its own operation. For network scans, file verification, and MQTT sending, the indicator also tracks the task state on the device. Background status updates do not trigger the indicator. The delay is set by `--loader-delay` in [style.css](../web/style.css). With reduced motion enabled, three dots are shown instead of a spinner.
 
-### Уведомления
+### Notifications
 
-[Компонент уведомлений](../web/toast.ts) принимает ключи общего словаря. Вызовите `toast.success('SettingsSaved')` после сохранения. Успех виден 3 секунды, подсказка `info` — 4, предупреждение `warning` — 6. При наведении или фокусе отсчёт останавливается. Ошибка `error` остаётся до закрытия. Одновременно видны до трёх сообщений. Повтор одного сообщения обновляет его таймер. Выход очищает очередь.
+The [notification component](../web/toast.ts) accepts shared dictionary keys. Call `toast.success('SettingsSaved')` after saving. Success shows for 3 seconds, an `info` hint for 4, and a `warning` for 6. Hover or focus pauses the countdown. An `error` stays until dismissed. Up to three messages are visible at once. Repeating the same message resets its timer. Logging out clears the queue.
 
-Для повторного чтения можно передать вторым аргументом `{ action: 'Retry', onAction: () => readInfo(app) }`. Запись настроек автоматически не повторяется. При конфликте пользователь может заново загрузить настройки после подтверждения потери черновиков. Ошибки конкретных полей отображаются возле ввода.
+To read again, you can pass `{ action: 'Retry', onAction: () => readInfo(app) }` as the second argument. Settings writes are not retried automatically. On a conflict, the user can reload the settings after confirming that drafts will be lost. Field-specific errors appear next to the input.
 
-### Обновление данных
+### Data updates
 
-[updates.ts](../web/updates.ts) открывает один поток SSE для видимого раздела. MQTT использует `/api/events/status`, сводка и раскрытая диагностика — `/api/events/samples`. Прибор раз в 5 секунд проверяет данные и отправляет только изменившиеся снимки. При отсутствии изменений раз в 15 секунд приходит `ping`. Смена раздела, скрытие страницы и выход закрывают соединение.
+[updates.ts](../web/updates.ts) opens one SSE stream for the visible section. MQTT uses `/api/events/status`, and the summary and expanded diagnostics use `/api/events/samples`. The device checks the data every 5 seconds and sends only changed snapshots. When nothing changes, a `ping` arrives every 15 seconds. Switching sections, hiding the page, or logging out closes the connection.
 
-Сервер проверяет сеанс для каждого снимка и выделяет потокам до двух из четырёх обработчиков HTTP. При обрыве или занятости сервера браузер читает только соответствующий `/api/status` или `/api/samples` раз в 15 секунд. При следующем открытии раздела он снова пробует SSE. Для обычных запросов время ожидания ограничено 15 секундами, для входа с подтверждением на LCD — минутой. Запросы записи автоматически не повторяются.
+The server checks the session for each snapshot and allocates up to two of its four HTTP handlers to streams. If the connection drops or the server is busy, the browser reads only the matching `/api/status` or `/api/samples` every 15 seconds. The next time the section opens, it tries SSE again. Regular requests time out after 15 seconds, and login with LCD confirmation times out after one minute. Write requests are not retried automatically.
 
-Для Wi-Fi, проверки файлов и отправки отчёта MQTT браузер запрашивает `/api/info` раз в секунду до завершения операции и показа результата. Часы раздела «Язык и регион» обновляются раз в минуту. В остальных формах постоянного таймера нет.
+For Wi-Fi, file checks, and sending the MQTT report, the browser requests `/api/info` once per second until the operation finishes and the result is shown. The clock in the "Language and region" section updates once per minute. Other forms have no persistent timer.
 
-## Форматирование и линтинг
+## Formatting and linting
 
-После `npm ci` в папке `panel` доступны следующие команды.
+After `npm ci`, the following commands are available in the `panel` folder.
 
-| Из корня | Из panel | Действие |
+| From the root | From panel | Action |
 | --- | --- | --- |
-| `make web-format` | `npm run format` | Oxfmt форматирует исходники и сортирует импорты |
-| `make web-lint` | `npm run lint` | Oxlint проверяет TypeScript и компоненты Vue |
-| `make web-check` | `npm run check` | Проверяет форматирование, линтинг и типы через vue-tsc |
+| `make web-format` | `npm run format` | Oxfmt formats the sources and sorts imports |
+| `make web-lint` | `npm run lint` | Oxlint checks TypeScript and Vue components |
+| `make web-check` | `npm run check` | Checks formatting, linting, and types via vue-tsc |
 
-Правила находятся в [.oxfmtrc.json](../.oxfmtrc.json) и [.oxlintrc.json](../.oxlintrc.json). Команда `npm run fix` применяет исправления линтера и форматирует код.
+The rules are in [.oxfmtrc.json](../.oxfmtrc.json) and [.oxlintrc.json](../.oxlintrc.json). The `npm run fix` command applies linter fixes and formats the code.
 
-### Форматирование при сохранении в VS Code
+### Format on save in VS Code
 
-Откройте `panel` и установите расширения Oxc и Vue из [рекомендаций проекта](../.vscode/extensions.json). [Настройки](../.vscode/settings.json) включают форматирование при сохранении.
+Open `panel` and install the Oxc and Vue extensions from the [project recommendations](../.vscode/extensions.json). The [settings](../.vscode/settings.json) enable format on save.
 
-## Локальная проверка
+## Local testing
 
-Из каталога panel выполните `cargo run --locked --example web_preview` и откройте [локальную демоверсию](http://127.0.0.1:18080/). Она использует временный профиль, имитирует подтверждение на экране и не публикует данные. Не вводите реальные пароли в демоверсию. Для остановки нажмите Ctrl+C. Вторую демоверсию рядом с уже запущенной можно поднять на другом порту: `CGS1_PREVIEW_PORT=18081`. Чтобы проверить переключение языков, перед запуском укажите в переменной окружения `CGS1_PREVIEW_LOCALE_FILE` путь к текстовому файлу с кодом языка. Во время работы замените в нём, например, `ru` на `en` или `zh-Hant`.
+From the panel directory, run `cargo run --locked --example web_preview` and open the [local demo](http://127.0.0.1:18080/). It uses a temporary profile, simulates confirmation on the display, and does not publish data. Do not enter real passwords in the demo. Press Ctrl+C to stop it. You can start a second demo alongside one that is already running on a different port: `CGS1_PREVIEW_PORT=18081`. To test language switching, set the `CGS1_PREVIEW_LOCALE_FILE` environment variable to the path of a text file containing the language code before starting. While it runs, change the code in that file, for example from `ru` to `en` or `zh-Hant`.
 
 ```sh
 cargo test --locked
@@ -109,6 +109,6 @@ sh scripts/arm-cargo.sh build --release --locked
 sh scripts/arm-cargo.sh test --release --locked --lib --no-run
 ```
 
-Для кросс-компиляции ring используется Zig из `../station/target/cross-tools/ziglang/zig` или путь из переменной ZIG. Тесты `web::tests::` проверяют полноту переводов, смену языка, вход, отказ без подтверждения, ограничение попыток по IP, срок сеансов, смену пароля, конфликт редактирования и защиту данных брокера, загрузку модулей, сохранение веб-доступа, ожидание DHCP и отключение через браузер. Для тестов используется закрытый временный каталог и loopback.
+To cross-compile ring, Zig from `../station/target/cross-tools/ziglang/zig` or the path in the ZIG variable is used. The `web::tests::` tests check translation completeness, language switching, login, rejection without confirmation, per-IP attempt limits, session lifetime, password changes, edit conflicts and broker data protection, module uploads, web access persistence, DHCP waiting, and disabling via the browser. The tests use a private temporary directory and loopback.
 
-Ресурсы отдаются из бинарного файла. Уведомления о лицензиях Vue и Vue Router включены в `app.js`. Внешние CDN не используются.
+Assets are served from the binary. License notices for Vue and Vue Router are included in `app.js`. No external CDNs are used.

@@ -1,25 +1,25 @@
-# Обновление Local Air через веб-панель
+# Updating Local Air through the web panel
 
-## Границы первой версии
+## Scope of the first version
 
-Обновляется пара программ `local-air` и `air-display` на CGS1 первой ревизии с системой 4.1.8_0287. В панель уже встроен `dist`. Загрузчик, ядро, разделы, OEM-программы и диспетчер запуска остаются прежними. Диспетчер и ключ доверия устанавливаются отдельно через USB. Пользователь выбирает локальный файл. Автоматического поиска выпусков в интернете нет.
+The update covers the `local-air` and `air-display` program pair on a first-generation CGS1 running system 4.1.8_0287. `dist` is already built into the panel. The bootloader, kernel, partitions, OEM programs, and launch manager stay unchanged. The manager and the trust key are installed separately over USB. The user selects a local file. There is no automatic search for releases online.
 
-**Статус предварительный.** До первого публичного выпуска нужны проверка на отдельном CGS1, прерывание питания при переключении и возврат через USB. Наличие раздела «Система» в текущей версии ещё не означает, что установлен диспетчер OTA.
+**Status is preliminary.** Before the first public release, the following are required: testing on a separate CGS1, power interruption during the switchover, and recovery over USB. The presence of the "System" section in the current version does not yet mean that the OTA manager is installed.
 
-## Действия владельца
+## Owner steps
 
-1. Сохраните [резервную копию запуска](../INSTALL.md) и файл установщика. Сначала выполните обычную установку, пробный запуск и закрепление через `keep`.
-2. Сверьте открытый ключ с доверенным источником. Тем же установщиком выполните `./local-air ota-enable /путь/к/release.pub` и штатно перезапустите прибор. Команда разработки с заранее проверенными хешами из `tools/appliance/pins.txt` — `sh tools/run.sh appliance-upgrade ota-enable --public-key /путь/к/release.pub`.
-3. Подключите питание и дождитесь заряда не менее 50 %. Включите веб-доступ в доверенной локальной сети. HTTP передаёт данные без шифрования. Избегайте публичных сетей и проброса порта наружу.
-4. Скачайте копию настроек и истории в разделе «Система». Выберите файл `.laota`, загрузите его и сверьте версию и описание. Прибор принимает одну операцию обслуживания одновременно.
-5. Нажмите «Установить обновление» и подтвердите версию и номер выпуска на LCD за 45 секунд. При отказе или истечении времени проверенный файл остаётся доступным для повторного подтверждения. Если пропало питание от адаптера после согласия, ожидающее обновление может продолжиться при его возврате.
-6. Подождите, пока прибор завершит запись истории и перезапустится. После восстановления сети войдите снова и проверьте статус, обе версии и новые показания. При разрыве соединения сначала прочитайте состояние. Не отправляйте установку повторно вслепую.
+1. Save the [launch backup](../INSTALL.md) and the installer file. First perform a regular installation and trial launch, then confirm it with `keep`.
+2. Verify the public key against a trusted source. Use the same installer to run `./local-air ota-enable /path/to/release.pub` and restart the device normally. The development command with pre-verified hashes from `tools/appliance/pins.txt` is `sh tools/run.sh appliance-upgrade ota-enable --public-key /path/to/release.pub`.
+3. Connect power and wait until the charge reaches at least 50%. Enable web access on a trusted local network. HTTP transmits data without encryption. Avoid public networks and external port forwarding.
+4. Download a copy of the settings and history in the "System" section. Select the `.laota` file, upload it, and verify the version and description. The device accepts one maintenance operation at a time.
+5. Click "Install update" and confirm the version and release number on the LCD within 45 seconds. If you decline or the time runs out, the verified file remains available for another confirmation. If adapter power is lost after consent, the pending update may continue when power returns.
+6. Wait for the device to finish writing history and restart. After the network comes back, log in again and check the status, both versions, and new readings. If the connection drops, read the state first. Do not blindly resubmit the installation.
 
-При возврате предыдущей версии запишите номер отклонённого выпуска. Исправленная сборка должна иметь больший номер. При отказе обеих версий предусмотрен запуск заводского приложения. Сохраните USB-установщик для [восстановления запуска](../INSTALL.md#возврат-через-usb).
+If the previous version is restored, write down the number of the rejected release. A fixed build must have a higher number. If both versions fail, the device falls back to launching the factory app. Keep the USB installer for [launch recovery](../INSTALL.md#usb-rollback).
 
-## Подготовка выпуска
+## Preparing a release
 
-Выполняйте из корня проекта. Каталог с закрытым ключом должен находиться вне репозитория. Создайте пару ключей только один раз, храните резервную копию закрытого ключа отдельно. На прибор передаётся только 32-байтовый открытый ключ.
+Run from the project root. The directory with the private key must be outside the repository. Create the key pair only once and store a backup of the private key separately. Only the 32-byte public key is transferred to the device.
 
 ```sh
 mkdir -m 700 "$HOME/local-air-signing"
@@ -27,50 +27,50 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
   keygen "$HOME/local-air-signing/release.pk8" "$HOME/local-air-signing/release.pub"
 ```
 
-Пример локальной подписи пары для Mali после `make installer GPU=1`. В примере номер выпуска равен 17. Каждому новому выпуску присваивается свой возрастающий номер, в том числе при исправлении неудачной версии.
+Example of locally signing a pair for Mali after `make installer GPU=1`. In the example, the release number is 17. Each new release gets its own increasing number, including when fixing a failed version.
 
 ```sh
 cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
-  pack "$HOME/local-air-signing/release.pk8" 17 0.2.0 "Изменения в этом выпуске" \
+  pack "$HOME/local-air-signing/release.pk8" 17 0.2.0 "Changes in this release" \
   station/target/portable/armv7-unknown-linux-musleabihf/release/local-air \
   panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display \
   local-air-17.laota
 ```
 
-Инструмент проверяет ELF ARM, роль программы, разметку путей и маркеры совместимости. Подписывайте только проверенные пары с совместимыми форматами настроек и SQLite. Откат исполняемых файлов не отменяет миграции данных. Изменение форматов с потерей обратной совместимости требует отдельного плана. Изменение диспетчера, ключа или контракта запуска требует обслуживания по USB.
+The tool checks ARM ELF, the program role, path layout, and compatibility markers. Sign only verified pairs with compatible settings and SQLite formats. Rolling back executables does not undo data migrations. Changing formats in a backward-incompatible way requires a separate plan. Changing the manager, key, or launch contract requires USB maintenance.
 
-## Формат и проверка
+## Format and verification
 
-[Формат](../panel/src/web/package.rs) задаёт порядок полей. Все длины измеряются в байтах.
+The [format](../panel/src/web/package.rs) defines the field order. All lengths are in bytes.
 
-| Содержимое | Ограничение |
+| Content | Limit |
 | --- | --- |
-| ASCII `LAOTA001` и длина JSON | 8 байт и u32 big-endian |
-| JSON в UTF-8 | До 4096 байт, цель, layout, sequence, version, notes, размеры и SHA-256 двух файлов |
-| Подпись Ed25519 | 64 байта по префиксу, длине и исходным байтам JSON |
-| Сборщик, затем панель | До 16 МиБ каждый, без сжатия, имён путей и дополнительных данных |
+| ASCII `LAOTA001` and JSON length | 8 bytes and u32 big-endian |
+| JSON in UTF-8 | Up to 4096 bytes, target, layout, sequence, version, notes, sizes, and SHA-256 of both files |
+| Ed25519 signature | 64 bytes over the prefix, length, and raw JSON bytes |
+| Collector, then panel | Up to 16 MiB each, uncompressed, without path names or extra data |
 
-[Приёмник](../panel/src/web/ota.rs) проверяет подпись до записи программ, затем читает блоками до 16 КиБ. Из действующей установки берутся проверенные `original`, `appliance-guard.sh` и шаблон `launcher`. Манифест строится заново. Зарезервировано 12 544 КиБ свободного места, при приёме нужны ещё место под пакет, 256 КиБ запаса и 24 свободных inode. При повторной загрузке учитывайте уже размещённую копию. При подтверждении повторно проверяются подпись, содержимое файлов, сеанс, питание и место. Номер выпуска хранится локально и защищает от повтора через веб-интерфейс. Обладатель root-доступа или физического доступа к носителю вне этой модели угроз.
+The [receiver](../panel/src/web/ota.rs) verifies the signature before writing programs, then reads in blocks of up to 16 KiB. The verified `original`, `appliance-guard.sh`, and `launcher` template are taken from the current installation. The manifest is rebuilt from scratch. 12,544 KiB of free space is reserved, and receiving also requires space for the package, a 256 KiB margin, and 24 free inodes. When re-uploading, account for the copy already stored. On confirmation, the signature, file contents, session, power, and space are checked again. The release number is stored locally and protects against replay through the web interface. Anyone with root access or physical access to the storage is outside this threat model.
 
-## Переключение и восстановление
+## Switchover and recovery
 
-[Диспетчер](../station/scripts/appliance/appliance-ota.sh.in) и [надзор](../station/scripts/appliance/appliance-ota-watch.sh.in) находятся за пределами сменяемой пары. Для штатных путей журнал находится в `/data/.local-air/ota`. В работающей системе переименования каталогов пары запрещены. Метки на диске публикуются через временный файл, синхронизацию и переименование.
+The [manager](../station/scripts/appliance/appliance-ota.sh.in) and [supervisor](../station/scripts/appliance/appliance-ota-watch.sh.in) are outside the replaceable pair. For standard paths, the journal is in `/data/.local-air/ota`. Renaming the pair's directories is not allowed in the running system. Markers on disk are published via a temporary file, sync, and rename.
 
-| Последнее устойчивое состояние | Действие |
+| Last stable state | Action |
 | --- | --- |
-| Только `incoming` или `ready` | Загружается подтверждённая пара. Черновик не исполняется |
-| `install` с номером, `candidate` с хешем манифеста | Проверка питания, номера, действующей и подготовленной пар. Перед переключением `install` становится `trial` |
-| `trial`, старая пара ещё в `appliance` | При следующем запуске сохраняется прежняя пара. Номер попытки списывается |
-| `trial`, каталог `appliance` отсутствует или содержит неподтверждённую версию | Проверенная по `active` пара из `previous` возвращается в `appliance` |
-| `active` уже совпадает с `candidate` | Завершение записи `installed`, удаление метки попытки и уборка старого слота |
-| Подтверждённую пару запустить невозможно | После остановки рабочих процессов управление возвращается OEM |
+| Only `incoming` or `ready` | The confirmed pair is loaded. The draft is not executed |
+| `install` with a number, `candidate` with a manifest hash | Power, number, current pair, and prepared pair are checked. Before switchover, `install` becomes `trial` |
+| `trial`, old pair still in `appliance` | The previous pair is kept on the next launch. The attempt number is consumed |
+| `trial`, `appliance` directory missing or containing an unconfirmed version | The pair from `previous`, verified against `active`, is returned to `appliance` |
+| `active` already matches `candidate` | `installed` is written, the attempt marker is removed, and the old slot is cleaned up |
+| The confirmed pair cannot be launched | After the working processes stop, control returns to the OEM |
 
-Надзор проверяет рост обоих счётчиков в `pair.health`, отставание экрана не более шести циклов, минимум 20 отображённых циклов и готовность корректного выключения. Пробный запуск ограничен 120 секундами. При неудаче предыдущая пара получает управление без участия компьютера. После подтверждения предыдущий слот освобождается. Постоянного ручного выбора старых выпусков нет.
+The supervisor checks that both counters in `pair.health` increase, that the display lags by no more than six cycles, that at least 20 cycles have been displayed, and that a clean shutdown is ready. The trial launch is limited to 120 seconds. On failure, the previous pair takes over without a computer. After confirmation, the previous slot is freed. There is no permanent manual selection of older releases.
 
-Основания для выбора проверок — [манифест и последовательность выпусков в RFC 9124](https://www.rfc-editor.org/rfc/rfc9124.html), [восстановление в RFC 9019](https://www.rfc-editor.org/rfc/rfc9019.html), [Ed25519 в RFC 8032](https://www.rfc-editor.org/rfc/rfc8032.html) и [синхронизация каталога после записи файла](https://man7.org/linux/man-pages/man2/fsync.2.html). Формат Local Air собственный.
+The checks are based on [manifest and release sequence in RFC 9124](https://www.rfc-editor.org/rfc/rfc9124.html), [recovery in RFC 9019](https://www.rfc-editor.org/rfc/rfc9019.html), [Ed25519 in RFC 8032](https://www.rfc-editor.org/rfc/rfc8032.html), and [directory sync after writing a file](https://man7.org/linux/man-pages/man2/fsync.2.html). The Local Air format is custom.
 
-## Резервная копия
+## Backup
 
-JSON `local-air.cgs1.v1` содержит настройки экрана, единиц, языка, отображения времени, переходов, PM2.5, поправок и до 31 суток четвертьчасовых показаний с исправленными значениями. Пароли, Wi-Fi, MQTT, погода, местоположение, учётная запись, калибровки, ключи и служебные таблицы исключены. Файл не зашифрован. Он не заменяет USB-копию запуска или образ NAND.
+The `local-air.cgs1.v1` JSON contains settings for the display, units, language, time display, transitions, PM2.5, and corrections, plus up to 31 days of quarter-hour readings with corrected values. Passwords, Wi-Fi, MQTT, weather, location, account, calibrations, keys, and service tables are excluded. The file is not encrypted. It does not replace the USB launch backup or a NAND image.
 
-При восстановлении проверяются схема и диапазоны. Операцию подтверждает владелец на LCD. В SQLite добавляются пропуски в пределах срока хранения, имеющиеся четверти сохраняются. Затем панель применяет настройки. Если этот шаг не удался, проверьте настройки и повторите импорт. Повтор не дублирует историю.
+On restore, the schema and ranges are validated. The owner confirms the operation on the LCD. Gaps within the retention period are added to SQLite, and existing quarter-hour entries are kept. The panel then applies the settings. If this step fails, check the settings and repeat the import. Repeating does not duplicate history.

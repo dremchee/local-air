@@ -1,125 +1,125 @@
-# Qingping CGS1 — план замены SnowApp
+# Qingping CGS1 — SnowApp replacement plan
 
-18 декабря 2026 года · CGS1 первой ревизии · 4.1.8_0287
+December 18, 2026 · first-generation CGS1 · 4.1.8_0287
 
-**Цель** — заменить SnowApp самостоятельным локальным приложением. Измерения, история, настройки и экран должны работать с холодного старта без интернета, аккаунтов Qingping и Xiaomi, привязки и облачных API. Home Assistant подключается напрямую и остаётся необязательным.
+**Goal** — replace SnowApp with a standalone local app. Measurements, history, settings, and the display must work from a cold start without internet, Qingping and Xiaomi accounts, pairing, or cloud APIs. Home Assistant connects directly and remains optional.
 
-**На приборе** — [постоянная сборка с Mali](station/docs/APPLIANCE.md#постоянная-панель-с-mali-18-декабря-в-1522-мск), панель `42b8877c`, сборщик `dbc7f6c9`, манифест `1162832e`. При недоступности GPU используется CPU. [Замеры на батарее](panel/docs/GPU.md#результаты-18-декабря-2026-года) завершены. Обе проверки независимого опроса пройдены.
+**On the device** — [persistent build with Mali](station/docs/APPLIANCE.md#permanent-panel-with-mali-on-december-18-at-1522-msk), panel `42b8877c`, collector `dbc7f6c9`, manifest `1162832e`. The CPU is used when the GPU is unavailable. [Battery measurements](panel/docs/GPU.md#results-for-december-18-2026) are complete. Both independent polling checks passed.
 
-**В разработке** — [обновления и восстановление](docs/OTA.md), диагностика, копии данных и подготовка открытого выпуска. Код этих функций пока не установлен на рабочий CGS1.
+**In development** — [updates and recovery](docs/OTA.md), diagnostics, data backups, and preparation for a public release. The code for these features is not yet installed on the production CGS1.
 
-**Приоритет — стабильность прошивки**: полное выключение и загрузка с флеш-памяти, длительная работа без Mac, сохранность истории, часы и восстановление связи.
+**Firmware stability comes first.** Test full shutdown and boot from flash, extended operation without a Mac, history retention, timekeeping and reconnection.
 
-Выполненные пункты и подробности прежних проверок перенесены в [журнал](docs/HISTORY.md). Результаты новых проверок записываются в документы разделов ([LIVE](station/docs/LIVE.md), [APPLIANCE](station/docs/APPLIANCE.md), [STATION](station/docs/STATION.md), [NETWORK](station/docs/NETWORK.md)), а здесь отмечается только закрытие пункта.
+Completed items and details of earlier checks have moved to the [log](docs/HISTORY.md). Results of new checks are recorded in the section documents ([LIVE](station/docs/LIVE.md), [APPLIANCE](station/docs/APPLIANCE.md), [STATION](station/docs/STATION.md), [NETWORK](station/docs/NETWORK.md)), and only item closure is noted here.
 
-## Как проверять
+## How to test
 
-1. `make check` — тесты всех проектов, сборка под ARM и веб-проверки. Запускается перед каждым коммитом. `make check STAND=1` добавляет стенд в Docker.
-2. `make stand`, `make stand-runners` — виртуальный CGS1 для сценариев датчиков и плавности.
-3. `make panel` — пробная панель на приборе до перезагрузки, затем `make verify`.
-4. Закрепление пары и проверка истории по [инструкции](tools/README.md#проверка-истории-после-загрузки-той-же-пары).
+1. `make check` — tests for all projects, ARM build, and web checks. Run before every commit. `make check STAND=1` adds the test rig in Docker.
+2. `make stand`, `make stand-runners` — virtual CGS1 for sensor and smoothness scenarios.
+3. `make panel` — trial panel on the device until reboot, then `make verify`.
+4. Enable automatic startup for the pair and check the history using the [instructions](tools/README.md#verifying-history-after-restarting-with-the-same-pair).
 
-## Текущий этап
+## Current stage
 
-В таблице указаны реализованные функции. Приёмка на реальном устройстве ведётся отдельно.
+The table lists implemented features. Acceptance on a real device is tracked separately.
 
-| № | Реализация | До выпуска |
+| # | Implementation | Before release |
 | --- | --- | --- |
-| 1 | [Подписанное обновление пары](docs/OTA.md) через веб-панель, проверка версии и подтверждение на LCD | Проверить на CGS1 обычное обновление и повторный вход после перезапуска |
-| 2 | Диспетчер запуска и автоматический откат, тесты обрывов при смене каталогов | Прервать питание на стендовом CGS1 и сверить обе версии, состояние датчиков и SQLite |
-| 3 | Диагностика в разделе «Система» — время работы, память, накопитель, батарея, рендерер и цикл опроса | Сверить показания с системой при Mali и CPU, в том числе без внешнего питания |
-| 4 | Копия настроек и истории в JSON, импорт с сохранением существующих четвертей | Проверить полный месяц, прерванное восстановление и повторный импорт на стендовом приборе |
+| 1 | [Signed pair update](docs/OTA.md) via the web panel, version check, and confirmation on the LCD | Test a regular update and re-login after restart on the CGS1 |
+| 2 | Launch manager and automatic rollback, tests for interruptions during directory switches | Cut power on the test rig CGS1 and compare both versions, sensor state, and SQLite |
+| 3 | Diagnostics in the "System" section — uptime, memory, storage, battery, renderer, and polling loop | Compare readings with the system under Mali and CPU, including without external power |
+| 4 | Backup of settings and history to JSON, import that preserves existing quarter-hours | Test a full month, interrupted restore, and repeated import on the test rig device |
 
-## Открытые задачи
+## Open tasks
 
-### Открытый выпуск и первая установка
+### Public release and first installation
 
-- [x] Подготовить [сборочный процесс GitHub Actions](.github/workflows/pre-release.yml) и [документацию VitePress](site/README.md) отдельно от веб-панели прибора.
-- [ ] Прогнать Actions из чистого клона, проверить оба архива и отсутствие приватных ресурсов, проверить локальную подпись пакета из артефактов.
-- [ ] Перед открытием репозитория проверить историю Git, персональные сведения, лицензии и уведомления о зависимостях. Решить, где публикуются открытый ключ и его отпечаток.
-- [ ] [Установка с сайта через WebUSB](docs/RELEASE.md). На приборе подтверждён интерфейс ADB. На сайте доступны проверка подключения и скачивание исходного запуска. Проверить на физическом устройстве выбор в браузере, импорт копии и сверку с USB-установщиком.
-- [ ] Проверить резервную копию штатного запуска, перенос по USB с обрывом, пробный запуск, закрепление и возврат к SnowApp через браузер. Сохранить установщик для компьютера.
+- [x] Prepare the [GitHub Actions build process](.github/workflows/pre-release.yml) and [VitePress documentation](site/README.md) separately from the device web panel.
+- [ ] Run Actions from a clean clone, check both archives and the absence of private assets, and verify local package signing from the artifacts.
+- [ ] Before opening the repository, review Git history, personal information, licenses, and dependency notices. Decide where the public key and its fingerprint are published.
+- [ ] [Installation from the website via WebUSB](docs/RELEASE.md). The ADB interface is confirmed on the device. The website offers a connection check and download of the original launcher. On a physical device, test browser selection, backup import, and comparison with the USB installer.
+- [ ] Test the backup of the stock startup script, USB transfer with interruption, trial startup, confirmation, and return to SnowApp via the browser. Keep the desktop installer.
 
-### Питание, загрузка и долгая работа
+### Power, boot, and long-term operation
 
-- [x] Обесточить CGS1 и проверить холодный запуск со снимком `--before-restart`, `--startup` и `--after`. [Проверено 17 декабря](station/docs/APPLIANCE.md#обесточивание-17-декабря-в-1242-мск) с жёстким отключением питания: история, профили и автозапуск сохранились.
-- [x] Штатное выключение через подтверждение на экране и холодный запуск. [Проверено 17 декабря](station/docs/APPLIANCE.md#штатное-выключение-17-декабря-в-1250-мск): ext4 закрыт чисто, история и автозапуск сохранились.
-- [ ] Проверить длительную работу без Mac: ночь на адаптере, затем сверка истории, памяти, журнала и часов.
-- [ ] На приборе проверить завершение работы при заряде 9% и загрузку после подключения питания. [Стенд пройден 17 декабря](station/docs/APPLIANCE.md#стенд-17-декабря-питание-надзор-и-часы).
-- [ ] На приборе проверить возврат к SnowApp при намеренном зависании тестовой сборки и зависание LCD после такого возврата. Отказ панели, возврат к штатному запуску и цикл выключения [пройдены на стенде](station/docs/APPLIANCE.md#стенд-17-декабря-питание-надзор-и-часы).
-- [ ] После очередного обновления проверить на CGS1 новые разделы, батарею после прогрева TVOC, сеть и штатное выключение.
+- [x] Power off the CGS1 and test a cold start with snapshots `--before-restart`, `--startup`, and `--after`. [Verified December 17](station/docs/APPLIANCE.md#power-loss-on-december-17-at-1242-msk) with a hard power cut: history, profiles, and autostart were preserved.
+- [x] Normal shutdown via on-screen confirmation and cold start. [Verified December 17](station/docs/APPLIANCE.md#normal-shutdown-on-december-17-at-1250-msk): ext4 closed cleanly, history and autostart were preserved.
+- [ ] Test long-term operation without the Mac: overnight on the adapter, then compare history, memory, log, and clock.
+- [ ] On the device, test shutdown at 9% charge and boot after connecting power. [Test rig passed December 17](station/docs/APPLIANCE.md#test-rig-december-17-power-supervision-and-clock).
+- [ ] On the device, test the return to SnowApp when a test build is intentionally hung, and LCD freezes after such a return. Panel failure, return to the stock startup script, and the shutdown cycle [passed on the test rig](station/docs/APPLIANCE.md#test-rig-december-17-power-supervision-and-clock).
+- [ ] After the next update, test the new sections on the CGS1, the battery after TVOC warm-up, the network, and normal shutdown.
 
-### Независимый опрос датчиков
+### Independent sensor polling
 
-- [x] Проверить на CGS1 остановку сборщика и панели под надзором, смену сеанса PM2.5 и перевод часов. [Проверено 17 декабря](station/docs/LIVE.md#независимый-опрос-на-cgs1-17-декабря-2026-года). Потеря сборщика снимает закрепление пары, после неё нужна повторная установка.
-- [x] Сверить кадр экрана на границе четверти. [Снимок буфера DRM](station/docs/LIVE.md#независимый-опрос-на-cgs1-17-декабря-2026-года) в 11:46:52 совпал с API по всем пяти каналам, API и SQLite совпали на границах 10:45–11:45.
+- [x] On the CGS1, test stopping the collector and panel under supervision, PM2.5 session change, and clock changes. [Verified December 17](station/docs/LIVE.md#independent-polling-on-the-cgs1-december-17-2026). If the collector fails, automatic startup of the pair is disabled and the pair must be reinstalled.
+- [x] Compare the display frame at a quarter-hour boundary. The [DRM buffer snapshot](station/docs/LIVE.md#independent-polling-on-the-cgs1-december-17-2026) at 11:46:52 matched the API on all five channels, and the API and SQLite matched at the 10:45–11:45 boundaries.
 
-### Часы
+### Clock
 
-- [ ] Проверить источники времени, часовой пояс и работу при сбросе часов. При потере даты оставить ручное восстановление.
-- [ ] На приборе проверить сохранение успешной сверки при замене панели. Сеть без WAN, DHCP-опция 42 и отказ RTC [пройдены на стенде](station/docs/APPLIANCE.md#стенд-17-декабря-питание-надзор-и-часы), дата после снятия питания сохранилась на CGS1.
-- [ ] Проверить на LCD смену зоны, местную полночь и переходы сезонного времени.
+- [ ] Test time sources, the time zone, and behavior on clock reset. Keep manual recovery when the date is lost.
+- [ ] On the device, test that a successful sync is preserved when the panel is replaced. A network without WAN, DHCP option 42, and RTC failure [passed on the test rig](station/docs/APPLIANCE.md#test-rig-december-17-power-supervision-and-clock), and the date was preserved on the CGS1 after power removal.
+- [ ] On the LCD, test zone changes, local midnight, and daylight saving transitions.
 
-### Сеть, MQTT и облака
+### Networking, MQTT and cloud services
 
-- [x] В новом режиме загрузки исключить SnowApp, MiIO и обращения к сервисам производителя, сохранив Wi-Fi и DHCP. [Проверено 17 декабря](station/docs/NETWORK.md#соединения-после-удаления-дашборда-17-декабря): SnowApp, watchdog и MiIO не запущены, за 10 минут весь исходящий трафик ушёл на локальный MQTT.
-- [ ] Проверить три режима: без сети, в локальной сети с HA без WAN и с интернетом. Критерий — показания и история после перезапуска и отсутствие обращений к производителю, включая прямые IP.
-- [x] В исходной сети проверить восстановление MQTT без перезапуска и сверить показания с HA. Проверить публикацию на домашний брокер с отдельным идентификатором. [Проверено 17 декабря](station/docs/NETWORK.md#перезапуск-брокера-17-декабря): после перезапуска брокера сборщик подключился через 8 с, HA получает `local_air_cgs1`. Брокер на самом CGS1 (N10) остаётся необязательным.
-- [ ] В изолированной сети проверить ручную отправку MQTT с LCD и отсутствие отправки на прежний адрес после смены профиля.
-- [ ] На CGS1 проверить хранение сетей в `wpa_supplicant.conf`: «Забыть» для штатной сети, выбор сохранённой без пароля, выбранная сеть после перезагрузки.
-- [ ] На CGS1 проверить жест обновления списка Wi-Fi, смену сети и DNS, потерю сети при запуске и восстановление без перезагрузки. Отдельно — переход от «Обновить статус» к «Восстановить Wi-Fi» при потере точки.
+- [x] In the new boot mode, exclude SnowApp, MiIO, and calls to manufacturer services while keeping Wi-Fi and DHCP. [Verified December 17](station/docs/NETWORK.md#connections-after-removing-the-dashboard-december-17): SnowApp, watchdog, and MiIO were not running, and over 10 minutes all outbound traffic went to the local MQTT.
+- [ ] Test three modes: no network, local network with HA without WAN, and with internet. Criteria: readings and history after restart and no calls to the manufacturer, including direct IPs.
+- [x] On the original network, test MQTT recovery without restart and compare readings with HA. Test publishing to the home broker with a separate identifier. [Verified December 17](station/docs/NETWORK.md#broker-restart-december-17): after a broker restart, the collector reconnected in 8 s, and HA receives `local_air_cgs1`. A broker on the CGS1 itself (N10) remains optional.
+- [ ] On an isolated network, test manual MQTT sending from the LCD and that nothing is sent to the old address after a profile change.
+- [ ] On the CGS1, test network storage in `wpa_supplicant.conf`: "Forget" for the stock network, selecting a saved network without a password, and the selected network after reboot.
+- [ ] On the CGS1, test the Wi-Fi list refresh gesture, network and DNS changes, network loss at startup, and recovery without reboot. Separately, test the transition from "Refresh status" to "Restore Wi-Fi" when the access point is lost.
 
-### Датчики и история
+### Sensors and history
 
-- [ ] Провести [синхронную сверку за сутки](station/docs/LIVE.md#сверка-за-сутки) со штатным интерфейсом: 96 последовательных четвертей.
-- [ ] Проверить на LCD быстрое выключение и включение PM2.5 и сверить новую пробу с API и следующей четвертью в SQLite.
-- [ ] Проверить на CGS1 перенос поправки через границу четверти, отмену и сброс.
-- [ ] На приборе проверить [калибровку CO₂ и ABC](station/docs/APPLIANCE.md#калибровка-co₂-и-abc): чтение HR32, запись по свежему воздуху, отказ выше 1000 ppm. Только с согласия владельца.
-- [ ] На приборе проверить [сброс TVOC](station/docs/APPLIANCE.md#сброс-tvoc): `iaq_init` через 15 минут и новый базовый уровень через 4 часа.
-- [ ] На приборе проверить [ночной режим PM2.5](station/docs/APPLIANCE.md#ночной-режим-pm25): включения раз в четверть, паузу и восстановление после сбоя.
-- [ ] На приборе проверить стабилизацию датчиков, регистр платы для PM2.5, физическое восстановление S8 и базовый уровень после сброса TVOC. Сверить коэффициент K на других приборах. Задержки и зависания опроса [пройдены на стенде](station/docs/APPLIANCE.md#стенд-17-декабря-питание-надзор-и-часы).
+- [ ] Run a [synchronized 24-hour comparison](station/docs/LIVE.md#24-hour-reconciliation) with the stock interface: 96 consecutive quarter-hours.
+- [ ] On the LCD, test quickly turning PM2.5 off and on, and compare the new sample with the API and the next quarter-hour in SQLite.
+- [ ] On the CGS1, test carrying a correction across a quarter-hour boundary, undo, and reset.
+- [ ] On the device, test [CO₂ and ABC calibration](station/docs/APPLIANCE.md#co2-calibration-and-abc): reading HR32, writing on fresh air, refusal above 1000 ppm. Only with the owner's consent.
+- [ ] On the device, test the [TVOC reset](station/docs/APPLIANCE.md#tvoc-reset): `iaq_init` after 15 minutes and a new baseline after 4 hours.
+- [ ] On the device, test the [PM2.5 night mode](station/docs/APPLIANCE.md#pm25-night-mode): activation once per quarter-hour, pause, and recovery after a failure.
+- [ ] On the device, test sensor stabilization, the board register for PM2.5, physical recovery of the S8, and the baseline after a TVOC reset. Verify the K coefficient on other devices. Polling delays and hangs [passed on the test rig](station/docs/APPLIANCE.md#test-rig-december-17-power-supervision-and-clock).
 
-### Интерфейс на LCD
+### LCD interface
 
-Функции на Mac уже проверены, остаётся подтвердить их на приборе. Сверять путь от главного экрана, показания, сохранение и возврат.
+The features have already been tested on the Mac and still need confirmation on the device. Check the path from the home screen, readings, saving, and return.
 
-- [ ] Живые POA и PMV, прокрутка обоих периодов истории, обе шкалы PM2.5.
-- [ ] Остаток времени TVOC при выбранном CO₂ и после возврата в раздел.
-- [ ] Инерция колёс часов, даты и ночного расписания, AM/PM в 12-часовом режиме. Выход из ночного периода, смена питания и пробуждение на батарее.
-- [ ] Погода: смена провайдера, WeatherAPI.com и OpenWeather с ключами, потеря сервера, отсутствие запросов при выключенной функции, возврат к запросу в поиске и смена часа без заставки.
-- [ ] Свайп вне ползунка раскрытой яркости и тот же уровень в разделе «Экран».
-- [ ] Качество значков, оси касаний и координаты сетки диагностики.
-- [ ] Выбор языка и ввод в черновике MQTT со сном и пробуждением, выход без сохранения.
-- [ ] Первое включение без сети на чистой установке, не удаляя рабочий профиль.
-- [ ] Интервалы кадров при свайпе в загрузочном режиме, память после длительной работы и физическая задержка вывода.
-- [ ] Сквозной свайп и три эффекта перелистывания, интервалы кадров при параллаксе.
+- [ ] Live POA and PMV, scrolling of both history periods, both PM2.5 scales.
+- [ ] Remaining TVOC time with CO₂ selected and after returning to the section.
+- [ ] Inertia of the clock, date, and night schedule wheels, AM/PM in 12-hour mode. Exiting the night period, power source changes, and wake-up on battery.
+- [ ] Weather: provider change, WeatherAPI.com and OpenWeather with keys, server loss, no requests when the feature is off, return to the request from search, and hour change without the screensaver.
+- [ ] Swipe outside the slider of expanded brightness and the same level in the "Display" section.
+- [ ] Icon quality, touch axes, and diagnostic grid coordinates.
+- [ ] Language selection and input in the MQTT draft with sleep and wake-up, exit without saving.
+- [ ] First boot without a network on a clean installation without deleting the working profile.
+- [ ] Frame intervals during swipes in boot mode, memory after long-term operation, and physical output latency.
+- [ ] Continuous swipe and three page-turn effects, frame intervals during parallax.
 
-### Установка и выпуск
+### Installation and release
 
-- [ ] На отдельном CGS1 с заводской 4.1.8_0287 проверить установку по USB с пустой историей, `keep`, откат, включение без USB и восстановление после обрыва.
-- [ ] Перед выпуском выбрать лицензию и проверить условия зависимостей и ресурсов, в том числе [drm-fourcc 2.2.0](https://github.com/dzfranklin/drm-fourcc-rs/tree/7b9f80060ffd4b35cd236437e65a17fb517d163c) без файла лицензии, логотип OpenWeather, координаты GeoNames и встроенные SVG.
+- [ ] On a separate CGS1 with factory 4.1.8_0287, test USB installation with empty history, `keep`, rollback, boot without USB, and recovery after interruption.
+- [ ] Before release, choose a license and check the terms of dependencies and assets, including [drm-fourcc 2.2.0](https://github.com/dzfranklin/drm-fourcc-rs/tree/7b9f80060ffd4b35cd236437e65a17fb517d163c) without a license file, the OpenWeather logo, GeoNames coordinates, and embedded SVGs.
 
-## Бэклог
+## Backlog
 
-### 5. Расширения без пересборки прошивки
+### 5. Extensions without rebuilding the firmware
 
-После добавления [поддержки пакетов](EXTENSIONS.md) в базовую версию владелец и AI-агент смогут выпускать совместимые расширения отдельно от прошивки. Стабильность измерений и истории остаётся первым приоритетом.
+After [package support](EXTENSIONS.md) is added to the base version, the owner and an AI agent will be able to release compatible extensions separately from the firmware. Stability of measurements and history remains the top priority.
 
-- [ ] На Mac подготовить [SDK для пользователей и агентов](EXTENSIONS.md#sdk-для-пользователей-и-ai-агентов). Проверить две версии пакета «Комнаты» в одном запущенном предпросмотре.
-- [ ] Добавить загрузчик и управление пакетами через HTTPS, CLI и веб-панель. На CGS1 проверить установку, обновление, отключение, откат и удаление без замены или перезапуска программ.
-- [ ] Подключить внешние JSON и Home Assistant через именованные подключения. Проверить изоляцию пользовательской логики Lua на ARM и отказы без потери измерений.
-- [ ] Выпустить SDK v1 с примерами отдельного виджета, интеграции, экрана, [темы Nothing UI и заставки](panel/docs/LIUDON.md#первый-экран-в-стиле-nothing-ui). Проверить совместимость на одной базовой сборке.
+- [ ] On the Mac, prepare the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents). Test two versions of the "Rooms" package in a single running preview.
+- [ ] Add a loader and package management via HTTPS, CLI, and the web panel. On the CGS1, test installation, update, disabling, rollback, and removal without replacing or restarting programs.
+- [ ] Connect external JSON and Home Assistant through named connections. Test isolation of user Lua logic on ARM and failures without measurement loss.
+- [ ] Release SDK v1 with examples of a standalone widget, an integration, a screen, a [Nothing UI theme, and a screensaver](panel/docs/LIUDON.md#first-display-in-nothing-ui-style). Test compatibility on a single base build.
 
-- [ ] По результатам работы с SDK оценить [визуальный конструктор](panel/docs/SCREENS.md#визуальный-конструктор) и отдельные разрешения для управления устройствами Home Assistant.
+- [ ] Based on experience with the SDK, evaluate a [visual builder](panel/docs/SCREENS.md#visual-editor) and separate permissions for controlling Home Assistant devices.
 
-### 6. Собственный Linux
+### 6. Custom Linux
 
-- [ ] Решить, нужен ли собственный образ Linux после выпуска версии для штатной системы.
+- [ ] Decide whether a custom Linux image is needed after releasing the version for the stock system.
 
-### Другие идеи
+### Other ideas
 
-- [ ] **Сравнить Iced и egui на CGS1** в отдельном прототипе `air-display-iced` (`iced_tiny_skia`, DRM/KMS, evdev). Воспроизвести главный экран, перелистывание, меню, переключатель и суточный график. Сравнить первый кадр, задержку жеста, CPU и RSS, записать рядом с [замерами](panel/docs/COMPARE.md).
+- [ ] **Compare Iced and egui on the CGS1** in a separate `air-display-iced` prototype (`iced_tiny_skia`, DRM/KMS, evdev). Reproduce the home screen, page turning, menu, toggle, and daily chart. Compare first frame, gesture latency, CPU, and RSS, and record them next to the [measurements](panel/docs/COMPARE.md).
 
-## Резервные копии и ограничения
+## Backups and limitations
 
-Заводская копия содержит архив `/data` и образы семи разделов. Полное восстановление NAND не проверено. Перед изменением ядра или загрузчика нужен проверенный способ восстановления. В копиях есть конфиденциальные данные: не публиковать архивы, токены и настройки Wi-Fi.
+The factory backup contains a `/data` archive and images of seven partitions. Full NAND recovery has not been tested. A verified recovery method is required before modifying the kernel or bootloader. The backups contain confidential data: do not publish archives, tokens, or Wi-Fi settings.

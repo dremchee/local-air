@@ -1,7 +1,7 @@
-# Настройки Qingping CGS1
+# Qingping CGS1 settings
 
-Веб-панель продолжает оформление экрана CGS1. Ссылки на основные файлы — [веб-стили](src/web/style.css) и [экран доступа](src/ui/web.rs).
+The web panel follows the design of the CGS1 display. Start with the [web styles](web/style.css) and the [web access screen](src/ui/web.rs).
 
-Тёмно-синий фон #0f1125, группы #27293b, поля #191c30, белые контурные значки. Синий обозначает выбранный пункт, включённый переключатель и основное действие. Состояние соединения всегда подписано текстом. Интерфейс работает с системным шрифтом без сетевой загрузки.
+Use dark navy for the background (#0f1125), #27293b for groups, #191c30 for fields and white outlines for icons. Blue marks the selected item, switches that are on and the primary action. Always show the connection status in text. Use the system font so the browser can render the interface offline.
 
-До входа видна только форма авторизации. На широком экране разделы расположены слева, на узком переходят в ряд над настройками. При ширине до 550 пикселей логин и пароль брокера идут друг под другом. Подтверждение назначения MQTT показывает адрес, порт и формат. Доступ с дисплея включается отдельным переключателем на последней плитке меню.
+Before sign-in, show only the sign-in form. On wide screens, place the section list on the left. On narrow screens, arrange the sections in a row above the settings. At widths of 550 pixels or less, stack the broker username and password fields. The MQTT destination confirmation shows the address, port and format. Users enable web access on the device using a dedicated switch on the last menu tile.
