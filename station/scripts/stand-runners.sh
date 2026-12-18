@@ -4,14 +4,18 @@
 # The whole library suite then runs on ARM without the CPU quota: the
 # supervisor tests use host-sized timeouts and run shell scripts from /tmp.
 set -eu
-cd "$(dirname "$0")/.."
+umask 077
+CDPATH= cd "$(dirname "$0")/.."
 docker version --format 'Docker {{.Server.Version}}'
-bin=$(sh scripts/arm-cargo.sh test --release --locked --offline --lib --no-run \
-    --target-dir target --message-format=json |
-    sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)
-test -x "$bin"
+mkdir -p target
 dir=$(mktemp -d "$PWD/target/stand-runners.XXXXXX")
 trap 'rm -rf "$dir"' EXIT
+sh scripts/arm-cargo.sh test --release --locked --offline --lib --no-run \
+    --target-dir target --message-format=json >"$dir/build.jsonl"
+# --lib must produce a single test binary.
+bin=$(sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' "$dir/build.jsonl")
+test -x "$bin"
+rm "$dir/build.jsonl"
 cp "$bin" "$dir/tests"
 run() {
     quota=$1

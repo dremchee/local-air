@@ -1,7 +1,7 @@
 #!/bin/sh
 # A private CGS1 instance per run. Only the staged ARM executables are mounted.
 set -eu
-cd "$(dirname "$0")/../.."
+CDPATH= cd "$(dirname "$0")/../.."
 mode=${1:-run}
 case "$mode" in
     run|check|perf|calibrate) ;;
@@ -29,13 +29,13 @@ target=target/armv7-unknown-linux-musleabihf/release
 docker version --format 'Docker {{.Server.Version}}'
 (cd station && sh scripts/arm-cargo.sh build --release --locked --offline --bin local-air --target-dir target)
 if [ "$mode" = perf ] || [ "$mode" = calibrate ]; then
-    set -- settings_scroll flip_clock
+    examples="settings_scroll flip_clock"
 else
-    set -- stand
+    examples=stand
 fi
-for example in "$@"; do
-    (cd panel && sh scripts/arm-cargo.sh build --release --locked --offline --example "$example" --target-dir target)
-done
+set --
+for example in $examples; do set -- "$@" --example "$example"; done
+(cd panel && sh scripts/arm-cargo.sh build --release --locked --offline --target-dir target "$@")
 if [ "$mode" = run ]; then
     (cd panel && cargo build --manifest-path tools/desktop/Cargo.toml --target-dir target/desktop --release --locked --offline)
 fi
@@ -48,7 +48,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 cp "station/$target/local-air" "$bin/"
-for example in "$@"; do cp "panel/$target/examples/$example" "$bin/"; done
+for example in $examples; do cp "panel/$target/examples/$example" "$bin/"; done
 id=$(docker run -d --platform linux/arm/v7 --label cgs1.stand \
     --env QEMU_CPU=cortex-a7 --cpuset-cpus "${CPUSET:-0-3}" \
     --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
