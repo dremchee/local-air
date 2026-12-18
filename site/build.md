@@ -15,7 +15,7 @@ Run commands from the directory containing `device.toml` and `rust-toolchain.tom
 
 ### Full checkout {#full-checkout}
 
-Open the `Qingping CGS1` directory and prepare the panel dependencies.
+Clone the [Local Air repository](https://github.com/dremchee/local-qp-cgs1) and run these commands from its root directory.
 
 ```sh
 rustup target add armv7-unknown-linux-musleabihf

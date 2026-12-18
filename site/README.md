@@ -1,6 +1,6 @@
 # Local Air documentation
 
-[English](docs.md) · [Russian](ru/docs.md) · [Compare with stock](compare.md) · [Compare with stock (Russian)](ru/compare.md)
+[Website](https://dremchee.github.io/local-qp-cgs1/) · [English documentation](https://dremchee.github.io/local-qp-cgs1/docs.html) · [Russian documentation](https://dremchee.github.io/local-qp-cgs1/ru/docs.html)
 
 VitePress serves the product pages at `/` and `/ru/`. The documentation starts at `/docs` and `/ru/docs`. Edit each article and its translation together. Use the same filename and explicit section IDs, for example `## History {#history}`, so the language menu keeps the current section. Use relative links inside articles. The website builds separately from the monitor’s web panel.
 
@@ -16,8 +16,8 @@ npm run build --prefix site
 npm run preview --prefix site
 ```
 
-Publish only `site/.vitepress/dist`. For hosting under a subdirectory, set `SITE_BASE` with both leading and trailing slashes.
+The [GitHub Actions workflow](../.github/workflows/pre-release.yml) tests and builds the site on pull requests. Pushes to `main` and manual runs on `main` also deploy `site/.vitepress/dist` to GitHub Pages. To reproduce the project path locally, set `SITE_BASE` with both leading and trailing slashes.
 
 ```sh
-SITE_BASE=/local-air/ npm run build --prefix site
+SITE_BASE=/local-qp-cgs1/ npm run build --prefix site
 ```

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { repository } from '../../repository'
 import Arrow from './Arrow.vue'
 import { usePromo } from './usePromo'
 
@@ -22,6 +23,7 @@ const { t, href } = usePromo()
       <a :href="href()">Local Air</a>
       <a :href="href('docs')">{{ t('Documentation', 'Документация') }}</a>
       <a :href="href('compare')">{{ t('Full comparison', 'Подробное сравнение') }}</a>
+      <a :href="repository" target="_blank" rel="noopener noreferrer">GitHub <Arrow /></a>
     </nav>
   </footer>
 </template>

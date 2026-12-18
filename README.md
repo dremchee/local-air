@@ -2,9 +2,9 @@
 
 **English** · [Русский](README.ru.md)
 
-**Local Air documentation** · [English](site/docs.md) · [Russian](site/ru/docs.md) · [Why Local Air?](site/compare.md) · [Why Local Air? (Russian)](site/ru/compare.md)
+[Local Air](https://dremchee.github.io/local-qp-cgs1/) · [Documentation](https://dremchee.github.io/local-qp-cgs1/docs.html) · [Russian documentation](https://dremchee.github.io/local-qp-cgs1/ru/docs.html) · [Compare with stock](https://dremchee.github.io/local-qp-cgs1/compare.html)
 
-The [documentation site](site/README.md) uses VitePress. English is the default language. The Russian version is available at `/ru/`. To run the site locally, run `npm ci --prefix site` followed by `npm run dev --prefix site`.
+The [documentation site](site/README.md) uses VitePress. English is the default language. The [Russian site](https://dremchee.github.io/local-qp-cgs1/ru/) is also available. To run the site locally, run `npm ci --prefix site` followed by `npm run dev --prefix site`.
 
 [Local Air and the stock firmware](docs/LOCAL_AIR.md) · What changes for CGS1 owners, test results from the device and known limitations.
 

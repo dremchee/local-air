@@ -2,7 +2,11 @@
 
 ## From a clean clone
 
-[GitHub Actions](../.github/workflows/pre-release.yml) checks the code and builds the [VitePress site](../site/README.md). For the main branch, `v*` tags, and manual runs, two installer variants for macOS arm64 are built after the checks pass. The CPU version uses musl, and the Mali version uses the system glibc and a software fallback. The artifacts include the ZIP, the sources, a pair of ARM programs in the `unsigned` directory for local signing, and SHA-256 checksums. They are retained for seven days. The workflow has read access to the repository contents. Update signing, release publishing, and site deployment are performed separately.
+[GitHub Actions](../.github/workflows/pre-release.yml) checks the code and builds the [VitePress site](../site/README.md). After the checks pass on the main branch, on `v*` tags or in manual runs, `make package GPU=1` builds one macOS arm64 installer. The collector uses musl. The display uses the system glibc and falls back to software rendering if the Mali driver fails.
+
+The `local-air-mali-<commit SHA>` artifact contains the installer ZIP, the source archive, both ARM binaries in `unsigned/` for local signing and SHA-256 checksums. GitHub retains it for seven days. Signing updates and publishing releases are separate steps.
+
+After the site checks pass on `main`, the Pages job publishes the [website](https://dremchee.github.io/local-qp-cgs1/) and the [English](https://dremchee.github.io/local-qp-cgs1/docs.html) and [Russian](https://dremchee.github.io/local-qp-cgs1/ru/docs.html) guides. Only that job gets Pages and OIDC write permissions. Pull requests and tags do not deploy the site.
 
 Complete the following checks before the first public release.
 
@@ -10,7 +14,7 @@ Complete the following checks before the first public release.
 - Review the entire published Git history, author names and addresses, test logs, network addresses, and snapshots. A secret scanner does not detect all personal data. Exclude OEM archives, local profiles, recordings, and private keys.
 - Build from scratch without `panel/private`, open the ZIP, run `local-air info`, and verify the files, dependencies, and checksums. Perform a USB installation, OTA, and rollback on a separate device. A power loss at any stage must leave a path to a working system.
 - Define the versioning and signing rules for [packages](OTA.md), the channel for verifying the public key fingerprint, and the procedure for replacing it over USB. Store the private key separately from Git and the pull request checking environment.
-- Agree on the site address, and verify routes with the real `SITE_BASE`, HTTPS, and the absence of analytics on the installation page. Before changing visibility, check access to old artifacts and logs once more.
+- Verify the deployed routes with `SITE_BASE=/local-qp-cgs1/`, HTTPS and no analytics on the installation page. Review access to prior artifacts and logs.
 
 ## First installation directly from the site
 

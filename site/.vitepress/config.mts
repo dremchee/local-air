@@ -1,5 +1,6 @@
 import { defineConfig, type DefaultTheme } from 'vitepress'
 import { chapters } from './chapters'
+import { repository } from './repository'
 
 const base = process.env.SITE_BASE || '/'
 if (!base.startsWith('/') || !base.endsWith('/')) {
@@ -109,6 +110,7 @@ export default defineConfig({
   },
   themeConfig: {
     siteTitle: 'CGS1 <small>Local Air</small>',
+    socialLinks: [{ icon: 'github', link: repository }],
     search: {
       provider: 'local',
       options: {

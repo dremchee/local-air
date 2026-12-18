@@ -15,7 +15,7 @@ description: Как собрать USB-установщик CGS1 на Mac, вы�
 
 ### Полная копия репозитория {#full-checkout}
 
-Перейдите в каталог `Qingping CGS1` и установите зависимости панели.
+Клонируйте [репозиторий Local Air](https://github.com/dremchee/local-qp-cgs1) и выполните команды из его корневого каталога.
 
 ```sh
 rustup target add armv7-unknown-linux-musleabihf

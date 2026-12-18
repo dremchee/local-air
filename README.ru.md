@@ -2,9 +2,9 @@
 
 [English](README.md) · **Русский**
 
-**Документация Local Air** · [English](site/docs.md) · [Русский](site/ru/docs.md) · [Why Local Air? (EN)](site/compare.md) · [Почему Local Air](site/ru/compare.md)
+[Local Air](https://dremchee.github.io/local-qp-cgs1/ru/) · [Документация](https://dremchee.github.io/local-qp-cgs1/ru/docs.html) · [Documentation](https://dremchee.github.io/local-qp-cgs1/docs.html) · [Сравнение со штатной прошивкой](https://dremchee.github.io/local-qp-cgs1/ru/compare.html)
 
-[Сайт документации](site/README.md) собран на VitePress. Английская версия открывается по умолчанию, русская доступна по пути `/ru/`. Для локального запуска выполните `npm ci --prefix site` и `npm run dev --prefix site`.
+[Сайт документации](site/README.md) собран на VitePress. Английская версия открывается по умолчанию, [русская версия](https://dremchee.github.io/local-qp-cgs1/ru/) доступна по отдельной ссылке. Для локального запуска выполните `npm ci --prefix site` и `npm run dev --prefix site`.
 
 [Local Air и штатная прошивка](docs/LOCAL_AIR.md) · Отличия для владельца CGS1, результаты проверок на приборе и ограничения.
 
