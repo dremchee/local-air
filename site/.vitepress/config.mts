@@ -1,5 +1,5 @@
 import { defineConfig, type DefaultTheme } from 'vitepress'
-import { tour } from './tour'
+import { chapters } from './chapters'
 
 const base = process.env.SITE_BASE || '/'
 if (!base.startsWith('/') || !base.endsWith('/')) {
@@ -11,28 +11,30 @@ function navigation(ru: boolean): DefaultTheme.Config {
   const page = (path: string, en: string, translated: string) => ({
     link: prefix + path, text: ru ? translated : en,
   })
-  const touchscreen = {
-    ...page('interface', 'Touchscreen tour', 'Обзор интерфейса'),
+  const docs = page('docs', 'Documentation', 'Документация')
+  const section = (key: keyof typeof chapters, en: string, translated: string) => ({
+    ...page(key, en, translated),
     collapsed: true,
-    items: tour.map(topic => page('interface/' + topic.slug, topic.en, topic.ru)),
-  }
+    items: chapters[key].map(topic => page(key + '/' + topic.slug, topic.en, topic.ru)),
+  })
+  const touchscreen = section('interface', 'Touchscreen tour', 'Обзор интерфейса')
   const compare = page('compare', 'Why Local Air?', 'Почему Local Air')
   const install = page('install', 'USB installation', 'Установка по USB')
   const guide = page('guide', 'First steps', 'Первый запуск')
   const help = page('troubleshooting', 'Troubleshooting', 'Решение проблем')
   return {
-    nav: [compare, install, page('guide', 'Guide', 'Руководство')],
+    nav: [docs, compare, install, page('guide', 'Guide', 'Руководство')],
     sidebar: [
       {
         text: ru ? 'Начало работы' : 'Getting started',
-        items: [compare, touchscreen, install, guide],
+        items: [docs, compare, touchscreen, install, guide],
       },
       {
         text: ru ? 'Использование' : 'Using your monitor',
         items: [
           page('sensors', 'Sensors and history', 'Датчики и история'),
           page('web', 'Web panel', 'Веб-панель'),
-          page('mqtt', 'MQTT and Home Assistant', 'MQTT и Home Assistant'),
+          section('mqtt', 'MQTT and Home Assistant', 'MQTT и Home Assistant'),
         ],
       },
       {
@@ -46,7 +48,7 @@ function navigation(ru: boolean): DefaultTheme.Config {
       {
         text: ru ? 'Разработка' : 'Development',
         items: [
-          page('reference', 'HTTP API', 'HTTP API'),
+          section('reference', 'HTTP API', 'HTTP API'),
           page('build', 'Build from source', 'Сборка из исходников'),
           page('signing', 'Sign an update', 'Подпись обновления'),
         ],
@@ -74,9 +76,25 @@ function navigation(ru: boolean): DefaultTheme.Config {
 export default defineConfig({
   title: 'Local Air',
   lang: 'en',
+  appearance: 'dark',
   base,
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'favicon.svg' }]],
   srcExclude: ['README.md'],
+  markdown: {
+    config(md) {
+      // Reuse the translated column headings when tables stack on phones.
+      md.core.ruler.after('inline', 'mobile-table-labels', ({ tokens }) => {
+        let labels: string[] = []
+        let column = 0
+        tokens.forEach((token, index) => {
+          if (token.type === 'table_open') labels = []
+          if (token.type === 'tr_open') column = 0
+          if (token.type === 'th_open') labels.push(tokens[index + 1].content)
+          if (token.type === 'td_open') token.attrSet('data-label', labels[column++] || '')
+        })
+      })
+    },
+  },
   locales: {
     root: {
       label: 'English', lang: 'en',
@@ -90,8 +108,7 @@ export default defineConfig({
     },
   },
   themeConfig: {
-    logo: '/favicon.svg',
-    siteTitle: 'Local Air',
+    siteTitle: 'CGS1 <small>Local Air</small>',
     search: {
       provider: 'local',
       options: {

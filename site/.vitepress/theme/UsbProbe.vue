@@ -125,11 +125,11 @@ async function connect(action: 'backup' | 'probe') {
 </template>
 
 <style scoped>
-.usb-probe { margin: 20px 0; padding: 20px; border: 1px solid var(--vp-c-divider); border-radius: 14px; }
+.usb-probe { margin: 20px 0; padding: 20px; border: 1px solid var(--vp-c-divider); border-radius: 4px; }
 .usb-probe p { margin: 8px 0 14px; color: var(--vp-c-text-2); }
 .usb-probe p:last-child { margin-bottom: 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
-button { background: var(--vp-button-brand-bg); color: var(--vp-button-brand-text); border-radius: 24px; padding: 10px 18px; font-weight: 600; }
+button { background: var(--vp-button-brand-bg); color: var(--vp-button-brand-text); border-radius: 4px; padding: 10px 18px; font-weight: 600; }
 button:hover { background: var(--vp-button-brand-hover-bg); }
 .secondary { background: var(--vp-c-default-soft); color: var(--vp-c-text-1); }
 .secondary:hover { background: var(--vp-c-default-3); }

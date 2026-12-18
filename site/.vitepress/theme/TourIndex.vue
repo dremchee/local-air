@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useData, withBase } from 'vitepress'
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed } from 'vue'
 import { tour } from '../tour'
 
 const { localeIndex } = useData()
@@ -9,19 +9,6 @@ const ru = computed(() => localeIndex.value === 'ru')
 function link(slug: string) {
   return withBase((ru.value ? '/ru/' : '/') + 'interface/' + slug + '.html')
 }
-
-function followBookmark() {
-  const { hash, search } = window.location
-  if (!hash) return
-  const topic = tour.find(item => item.sections.includes(hash.slice(1)))
-  if (topic) window.location.replace(link(topic.slug) + search + hash)
-}
-
-onMounted(() => {
-  followBookmark()
-  window.addEventListener('hashchange', followBookmark)
-})
-onUnmounted(() => window.removeEventListener('hashchange', followBookmark))
 </script>
 
 <template>
@@ -40,26 +27,29 @@ onUnmounted(() => window.removeEventListener('hashchange', followBookmark))
 .tour {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 294px), 1fr));
-  gap: 12px;
+  gap: 0 24px;
   margin: 24px 0;
 }
 .tour a {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 14px;
+  padding: 16px 0;
+  border-top: 1px solid var(--vp-c-divider);
   text-decoration: none;
   color: var(--vp-c-text-1);
   line-height: 1.35;
-  transition: border-color .15s, color .15s;
+  transition: color .15s;
 }
 .tour a:hover, .tour a:focus-visible {
   color: var(--vp-c-brand-1);
-  border-color: currentColor;
 }
-.tour img { flex: none; border-radius: 8px; }
+.tour a:is(:hover, :focus-visible) strong {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  text-decoration-thickness: 1px;
+}
+.tour img { flex: none; border-radius: 4px; }
 .tour span span {
   display: block;
   margin-top: 4px;

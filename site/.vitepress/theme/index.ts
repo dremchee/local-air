@@ -1,5 +1,7 @@
-import type { Theme } from 'vitepress'
+import { useData, withBase, type Theme } from 'vitepress'
+import { onMounted, watch } from 'vue'
 import DefaultTheme from 'vitepress/theme'
+import { chapters } from '../chapters'
 import UsbProbe from './UsbProbe.vue'
 import './style.css'
 
@@ -7,5 +9,23 @@ export default {
   extends: DefaultTheme,
   enhanceApp({ app }) {
     app.component('UsbProbe', UsbProbe)
+  },
+  setup() {
+    const { page, hash } = useData()
+    onMounted(() => {
+      watch([page, hash], ([current, fragment]) => {
+        if (!fragment) return
+        const path = current.relativePath.replace(/\.md$/, '')
+        const key = path.replace(/^ru\//, '')
+        if (!Object.hasOwn(chapters, key)) return
+        const topic = chapters[key as keyof typeof chapters].find(item =>
+          item.sections.includes(fragment.slice(1)),
+        )
+        if (topic) {
+          const target = withBase('/' + path + '/' + topic.slug + '.html')
+          window.location.replace(target + window.location.search + fragment)
+        }
+      }, { immediate: true, flush: 'post' })
+    })
   },
 } satisfies Theme

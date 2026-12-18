@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
-import { tour } from './tour.ts'
+import { chapters } from './chapters.ts'
 
 const root = new URL('../', import.meta.url)
 const ru = new URL('ru/', root)
@@ -29,19 +29,25 @@ test('English and Russian have matching articles and section links', () => {
   }
 })
 
-test('Tour links and bookmarks resolve to the same chapters in both languages', () => {
-  const chapters = tour.map(topic => topic.slug + '.md').sort()
-  const anchors = tour.flatMap(topic => topic.sections)
-  assert.equal(new Set(anchors).size, anchors.length, 'Ambiguous tour bookmark')
-  for (const dir of [root, ru]) {
-    const folder = new URL('interface/', dir)
-    assert.deepEqual(pages(folder), chapters)
-    for (const topic of tour) {
-      const file = topic.slug + '.md'
-      const source = readFileSync(new URL(file, folder), 'utf8')
-      const titleId = source.match(/^# .+ \{#([\w-]+)\}$/m)?.[1]
-      assert.deepEqual([titleId, ...sections(folder, file)], topic.sections, file)
-      assert.ok(readFileSync(new URL('public/screens/cgs1-' + topic.image + '.png', root)).length)
+for (const [section, topics] of Object.entries(chapters)) {
+  test(section + ' bookmarks resolve to the same chapters in both languages', () => {
+    const files = topics.map(topic => topic.slug + '.md').sort()
+    const anchors = topics.flatMap(topic => topic.sections)
+    assert.equal(new Set(anchors).size, anchors.length, 'Ambiguous bookmark')
+    for (const dir of [root, ru]) {
+      const folder = new URL(section + '/', dir)
+      assert.deepEqual(pages(folder), files)
+      for (const topic of topics) {
+        const file = topic.slug + '.md'
+        const source = readFileSync(new URL(file, folder), 'utf8')
+        const titleId = source.match(/^# .+ \{#([\w-]+)\}$/m)?.[1]
+        const ids = sections(folder, file)
+        if (titleId) ids.unshift(titleId)
+        assert.deepEqual(ids, topic.sections, file)
+        if (section === 'interface') {
+          assert.ok(readFileSync(new URL('public/screens/cgs1-' + topic.image + '.png', root)).length)
+        }
+      }
     }
-  }
-})
+  })
+}

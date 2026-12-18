@@ -89,9 +89,9 @@ img { height: auto; background: #101225; }
 .actions a { padding: 8px 0; }
 .actions button { flex: none; padding: 0; margin-right: auto; }
 .actions span { display: inline-block; width: 14px; font-size: 11px; }
-[role="group"] { display: flex; gap: 4px; padding: 4px; margin-top: 10px; background: var(--vp-c-default-soft); border-radius: 12px; }
-button { flex: 1; padding: 6px; border-radius: 9px; font-size: 14px; font-weight: 600; min-height: 40px; }
+[role="group"] { display: flex; gap: 4px; margin-top: 10px; border-bottom: 1px solid var(--vp-c-divider); }
+button { flex: 1; padding: 6px; color: var(--vp-c-text-2); font-size: 14px; font-weight: 600; min-height: 40px; }
 button:hover { color: var(--vp-c-brand-1); }
-button[aria-pressed="true"] { color: white; background: var(--vp-button-brand-bg); }
+button[aria-pressed="true"] { color: var(--vp-c-brand-1); box-shadow: inset 0 -2px currentColor; }
 button:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: 1px; }
 </style>

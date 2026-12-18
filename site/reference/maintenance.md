@@ -1,0 +1,52 @@
+---
+title: Maintenance and web commands
+description: Maintenance routes for updates, backups, diagnostics, configuration commands and HTTP error codes.
+---
+
+[← HTTP API](../reference.md)
+
+# Maintenance and web commands {#maintenance-and-updates}
+
+The maintenance routes require a normal [web session](./web-api.md#web-api-authentication). The owner confirms install and restore operations on the physical LCD even with a custom web password. For failed requests, see [web API errors](#web-api-errors).
+
+| Method and endpoint | Request | Success response |
+| --- | --- | --- |
+| GET `/api/maintenance` | No body | `ota`, `diagnostics`, `backup` |
+| POST `/api/ota/upload` | Signed `.laota` bytes, up to 33,558,604 bytes | OTA status with `state:"ready"` |
+| POST `/api/ota/install` | JSON such as `{"sequence":17}` | `{"ok":true}` after LCD approval and scheduling |
+| GET `/api/backup` | No body | JSON attachment up to 512 KiB |
+| POST `/api/restore` | Backup JSON as binary file bytes, up to 512 KiB | `{"ok":true,"inserted":42}`, where inserted is the number of added history quarters |
+
+The two upload routes require `Content-Type: application/octet-stream`, exact `Content-Length` and the same Origin as [other POST requests](./web-api.md#web-api-authentication). Uploads are raw files; multipart and chunked uploads are unsupported. Only one maintenance operation runs at any moment. Upload reception has a 120-second deadline. Install and restore confirmation expires after 45 seconds. An approved install also checks power, battery charge, active session, package authenticity and space.
+
+The OTA object contains `enabled`, `state`, `sequence`, `version` and `notes`. Valid states are `disabled`, `idle`, `ready`, `pending`, `trial`, `installed` and `rollback`. When unavailable, the state is disabled and sequence is zero. Candidate version and notes may be empty. Install is only scheduled when its response succeeds. Follow the persistent state after the restart; a lost HTTP response does not prove success or failure. See [updates](../ota.md) and [signing releases](../signing.md).
+
+Diagnostics expose `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging`, `renderer` and `cycles`. Missing numeric or Boolean data is null. On the stock kernel memory is derived from MemFree. The charging flag means external supply is available, including full battery. The renderer is Mali, CPU or a placeholder when unknown.
+
+The [backup](../backup.md) is a private local history and settings file, without stored credentials, network configuration or signing keys. A restore merges missing history quarters and then applies supported settings. If settings fail after merging, the server reports a conflict. Check current settings before retrying. Repeated imports do not duplicate existing quarters.
+
+## Other commands {#other-commands}
+
+Authenticated POST endpoints also support changing screen and sensors (`/api/display`, `/api/sensors`), regional/time settings (`/api/regional`, `/api/time`), MQTT profile and report (`/api/mqtt`, `/api/report`), weather (`/api/weather`, `/api/weather/result`), Wi-Fi (`/api/wifi`), local file verification (`/api/verify`), screen preview (`/api/preview`), reset (`/api/reset`) and stopping web access (`/api/stop`).
+
+Some writes include the previous settings or active profile revision to detect concurrent changes. The detailed fields are documented in `API.md`. Prefer the panel controls for ordinary configuration. Avoid automatically replaying a side-effecting request after loss of connection.
+
+## Web API errors {#web-api-errors}
+
+JSON errors usually have an empty object as body. Interpret the HTTP status code.
+
+| HTTP | Meaning |
+| --- | --- |
+| 400 | Invalid HTTP request or headers, unsupported size/type or invalid login form |
+| 401 | Session missing, expired or revoked, or incorrect login credentials |
+| 403 | LCD confirmation was declined/timed out, or current password was rejected |
+| 404 | Unknown route or unsupported method/path combination |
+| 408 | Maintenance upload timed out |
+| 409 | Conflict, outdated profile/sequence, unavailable operation, insufficient power, or partial restore |
+| 422 | Unsupported values, malformed backup or invalid update package |
+| 429 | Login attempt limit or existing confirmation request |
+| 500 | Internal error, including failed writes |
+| 503 | Request queue, maintenance operation or SSE slots busy, or unavailable data |
+| 507 | Insufficient flash space for the update |
+
+On a failed POST, read the status and actual values before retrying. A write may have completed even when its response was lost. For a recoverable session error, log in again from the web interface. See [troubleshooting](../troubleshooting.md).
