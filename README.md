@@ -1,6 +1,6 @@
 # Qingping CGS1
 
-**Local Air documentation** · [English](site/index.md) · [Русский](site/ru/index.md) · [Why Local Air?](site/compare.md) · [Почему Local Air](site/ru/compare.md)
+**Local Air documentation** · [English](site/docs.md) · [Русский](site/ru/docs.md) · [Why Local Air?](site/compare.md) · [Почему Local Air](site/ru/compare.md)
 
 [Сайт документации](site/README.md) собран на VitePress. Английская версия открывается по умолчанию, русская доступна по пути `/ru/`. Для локального запуска выполните `npm ci --prefix site` и `npm run dev --prefix site`.
 

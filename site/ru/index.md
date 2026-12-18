@@ -1,45 +1,11 @@
 ---
-layout: home
+layout: false
 title: Local Air для Qingping CGS1
-hero:
-  name: Local Air
-  text: Ваш CGS1 в домашней сети
-  tagline: Смотрите показания на экране и с телефона, храните историю на приборе и подключайте пять датчиков к Home Assistant. Аккаунт производителя не нужен.
-  actions:
-    - theme: brand
-      text: Установка по USB
-      link: /ru/install
-    - theme: alt
-      text: Сравнить со штатной
-      link: /ru/compare
-    - theme: alt
-      text: Первый запуск
-      link: /ru/guide
-features:
-  - title: Показания и графики
-    details: Как проходит прогрев, где сменить единицы, задать поправки и открыть графики за сутки и 30 дней.
-    link: /ru/sensors
-  - title: Веб-панель
-    details: Включите доступ на экране прибора, войдите с телефона и проверьте состояние устройства.
-    link: /ru/web
-  - title: Home Assistant
-    details: Настройте локальный MQTT, автоматическое обнаружение датчиков и обработку пропусков в показаниях.
-    link: /ru/mqtt
-  - title: Резервные копии
-    details: Как сохранить штатный запуск и отдельно перенести настройки и историю измерений.
-    link: /ru/backup
-  - title: Обновления по Wi-Fi
-    details: Подготовьте ключ, проверьте подписанный выпуск и узнайте, какая версия запустилась после перезагрузки.
-    link: /ru/ota
-  - title: Решение проблем
-    details: Что делать при обрыве установки, пропаже показаний или потере доступа к веб-панели.
-    link: /ru/troubleshooting
+description: Сравните Local Air и штатную прошивку CGS1 по управлению с телефона, истории и работе с Home Assistant.
 ---
 
-<div class="vp-doc home-note">
+<script setup>
+import Promo from '../.vitepress/theme/promo/Promo.vue'
+</script>
 
-**Перед установкой** · Предварительная версия рассчитана на Qingping CGS1 первой ревизии с прошивкой `4.1.8_0287` и датчиком Senseair S8. На сайте можно скачать копию запуска. Для первой установки нужна [утилита USB](./install).
-
-Для разработки пригодятся [инструкция по сборке](./build), [описание HTTP API](./reference) и [подпись обновлений](./signing).
-
-</div>
+<Promo />

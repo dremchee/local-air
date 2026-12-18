@@ -99,6 +99,11 @@
   margin-right: 9px;
 }
 .Layout .VPSidebarItem.is-active > .item .indicator { display: none; }
+@media (max-width: 959px), (pointer: coarse) {
+  .Layout .VPSidebarItem .link, .Layout .VPSidebarItem .caret { min-height: 44px; }
+  .Layout .VPSidebarItem .link .text { font-size: 15px; }
+  .Layout .VPSidebarItem .caret { width: 44px; margin-right: -12px; }
+}
 .Layout .VPNavBarSearch .DocSearch-Button { border-radius: 4px; }
 .Layout .vp-doc {
   font-weight: 380;
@@ -159,6 +164,10 @@
 }
 .Layout .vp-doc th { font-weight: 550; color: var(--vp-c-text-1); }
 .Layout .vp-doc :is(td, th):first-child { padding-left: 0; }
+.Layout .vp-doc :is(td, th):last-child { padding-right: 0; }
+@media (min-width: 641px) {
+  .Layout .vp-doc td:first-child:not(:has(code)) { min-width: 8.25em; }
+}
 .Layout .vp-doc th { background: none; }
 .Layout .VPDocFooter .pager-link { border: none; border-radius: 0; padding: 6px 0; }
 .Layout .VPDocFooter .pager-link:hover .title { text-decoration: underline; text-underline-offset: .22em; }

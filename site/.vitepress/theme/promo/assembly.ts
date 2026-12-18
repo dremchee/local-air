@@ -1,0 +1,153 @@
+import {
+  EdgesGeometry, LineBasicMaterial, LineSegments, MeshBasicMaterial, CanvasTexture, SRGBColorSpace,
+  Scene, WebGLRenderer, PerspectiveCamera,
+  Mesh, MeshStandardMaterial, Group, Box3, MathUtils, Vector3, Texture, Material, BufferGeometry,
+} from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { drawDisplay } from './display'
+
+// Local displacement along each shell's front-to-back axis in millimetres,
+// then the scroll interval in which the part seats. Reverse for disassembly.
+const layers = [
+  ['Rear', -47, 0, .56],
+  ['Gasket', -23, 0, .40],
+  ['Housing', 26, .06, .57],
+  ['Carrier', 60, .14, .69],
+  ['Seal', 94, .23, .81],
+  ['Glass', 130, .30, .94],
+] as const
+
+export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
+  const context = canvas.getContext('webgl2', { alpha: true, antialias: true })
+  if (!context) throw new Error('WebGL2 unavailable')
+  const { scene: model } = await new GLTFLoader().loadAsync(url)
+  const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true })
+  const scene = new Scene()
+  const camera = new PerspectiveCamera(27, 1, .01, 1.5)
+  const pivot = new Group()
+  pivot.add(model)
+  scene.add(pivot)
+  // The exported groups have different origins, some down at the foot of the
+  // monitor. Centre the scale accent on the part without changing its orientation.
+  model.updateMatrixWorld()
+  const stack = layers.map(([name, distance, start, end], index) => {
+    const part = model.getObjectByName(name)!
+    const layer = new Group()
+    const origin = new Box3().setFromObject(part, true).getCenter(new Vector3())
+    model.worldToLocal(origin)
+    layer.position.copy(origin)
+    model.add(layer)
+    layer.attach(part)
+    return { name, layer, origin, distance, start, end, phase: index * 1.38 }
+  })
+  const resources = new Set<BufferGeometry | Material | Texture>()
+  // A separate texture for each view keeps scroll events free of canvas drawing.
+  const displays = [0, 1].map(view => {
+    const lcd = document.createElement('canvas')
+    lcd.width = lcd.height = 720
+    drawDisplay(lcd, view)
+    const texture = new CanvasTexture(lcd)
+    texture.flipY = false
+    texture.colorSpace = SRGBColorSpace
+    texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
+    resources.add(texture)
+    return texture
+  })
+  const display = new MeshBasicMaterial({ map: displays[0], transparent: true })
+  resources.add(display)
+  const ink = new LineBasicMaterial({ color: 0xcacaca, transparent: true, depthWrite: false })
+  const ground = new MeshBasicMaterial({ color: 0x0d0d0d, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 })
+  resources.add(ink)
+  resources.add(ground)
+  model.traverse(node => {
+    if (!(node instanceof Mesh)) return
+    const material = node.material as MeshStandardMaterial
+    const edges = new EdgesGeometry(node.geometry, node.name.startsWith('Unibody') ? 3 : 12)
+    const lines = new LineSegments(edges, ink)
+    node.add(lines)
+    resources.add(edges)
+    resources.add(node.geometry)
+    resources.add(material)
+    node.material = material.emissiveMap ? display : ground
+    if (material.emissiveMap) resources.add(material.emissiveMap)
+  })
+
+  // The camera moves from the front glass to the USB socket, all in one coordinate system.
+  const poses = [
+    [-.93, .16, .329], [-.40, .12, .252], [0, .21, .235],
+    [.73, .28, .272], [Math.PI - .37, .22, .283],
+  ]
+  return {
+    // Project from the rendered matrices so markers and the model share a frame.
+    anchor(name: string) {
+      const mesh = model.getObjectByName(name)
+      if (!(mesh instanceof Mesh)) return
+      mesh.geometry.computeBoundingBox()
+      const center = mesh.geometry.boundingBox.getCenter(new Vector3())
+      // The right-hand area of the schematic board stays visible past the seal.
+      if (name === 'Backplane') center.x += .018
+      const projected = new Vector3()
+      return {
+        layer: mesh.parent!.name,
+        project: () => projected.copy(center).applyMatrix4(mesh.matrixWorld).project(camera),
+      }
+    },
+    resize() {
+      const { clientWidth: width, clientHeight: height } = canvas
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+      renderer.setSize(width, height, false)
+      camera.aspect = width / Math.max(1, height)
+      camera.updateProjectionMatrix()
+    },
+    render(progress: number, chapter: number, lensOffset: number, orbit: number, focus?: ReadonlyMap<string, number>) {
+      const turn = MathUtils.smootherstep(progress, .23, .94)
+      // A closed curve in scroll space keeps the motion reversible. Begin the
+      // drift only after a layer clears its neighbours, and seat it at scale 1.
+      // Only the common pivot rotates. Each layer keeps its original axes.
+      const angle = orbit * 2 * Math.PI
+      // Fan the layers out in height when looking along the stack.
+      const depth = Math.cos(poses[0][0] - angle) ** 3
+      for (const { name, layer, origin, distance, start, end, phase } of stack) {
+        const separation = 1 - MathUtils.smootherstep(progress, start, end)
+        const drift = MathUtils.smootherstep(separation, .18, .96)
+        const accent = (focus?.get(name) ?? 0) * drift
+        const sway = Math.sin(angle + phase)
+        const lift = .011 * Math.cos(angle + phase) - .000075 * (distance - 40) * depth
+        layer.position.set(
+          origin.x + .005 * sway * drift,
+          origin.y + lift * drift + .003 * accent,
+          origin.z + .001 * distance * separation + .002 * drift * Math.sin(angle - phase),
+        )
+        layer.scale.setScalar(1 + .085 * accent)
+      }
+      const screen = chapter < 1.5 ? 0 : chapter < 2.5 ? 1 : 0
+      display.map = displays[screen]
+      const distance = Math.min(Math.abs(chapter - 1.5), Math.abs(chapter - 2.5))
+      display.opacity = (.6 + .4 * turn) * MathUtils.smoothstep(distance, 0, .16)
+      model.position.set(0, -.042, -.015 + .05 * turn)
+      const step = Math.min(3, Math.floor(chapter))
+      const between = MathUtils.smootherstep(chapter, step, step + 1)
+      const pose = (axis: number) => MathUtils.lerp(poses[step][axis], poses[step + 1][axis], between)
+      const fromStart = (axis: number) => MathUtils.lerp(poses[0][axis], poses[1][axis], turn)
+      const view = (axis: number) => chapter <= 1 ? fromStart(axis) : pose(axis)
+      const azimuth = view(0) - angle
+      // Lift the view along the assembly axis so the plates remain distinct.
+      const axial = Math.cos(azimuth) ** 2 * MathUtils.smoothstep(Math.min(orbit, 1 - orbit), 0, .125)
+      model.position.y += .036 * axial
+      pivot.rotation.set(view(1) + .39 * axial, azimuth, 0, 'XYZ')
+      // Smoothly fit either the height or the spread of the parts as the axis turns.
+      const wide = view(2) + .227 * axial
+      const narrow = view(2) * (2.28 - 1.11 * turn - .85 * axial ** 2) / camera.aspect
+      const fit = (wide + narrow + Math.hypot(wide - narrow, .04 * axial)) / (2 * view(2))
+      camera.position.z = (view(2) - lensOffset + .036 * Math.sin(turn * Math.PI)) * fit
+      renderer.render(scene, camera)
+    },
+    dispose() {
+      for (const resource of resources) {
+        if (resource instanceof Texture && resource.image instanceof ImageBitmap) resource.image.close()
+        resource.dispose()
+      }
+      renderer.dispose()
+    },
+  }
+}

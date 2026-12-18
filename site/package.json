@@ -10,9 +10,13 @@
     "preview": "vitepress preview --host 127.0.0.1"
   },
   "devDependencies": {
+    "@types/three": "0.187.0",
     "vitepress": "1.6.4"
   },
   "overrides": {
     "vite": "6.4.6"
+  },
+  "dependencies": {
+    "three": "0.187.0"
   }
 }

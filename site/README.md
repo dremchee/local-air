@@ -1,10 +1,10 @@
 # Local Air documentation · Документация Local Air
 
-[English](index.md) · [Русский](ru/index.md) · [Compare with stock](compare.md) · [Сравнение со штатной прошивкой](ru/compare.md)
+[English](docs.md) · [Русский](ru/docs.md) · [Compare with stock](compare.md) · [Сравнение со штатной прошивкой](ru/compare.md)
 
-VitePress serves English at `/` and Russian at `/ru/`. Edit each article and its translation together. Use the same filename and explicit section IDs, for example `## History {#history}`, so the language menu keeps the current section. Use relative links inside articles. The website builds separately from the monitor’s web panel.
+VitePress serves the product pages at `/` and `/ru/`. The documentation starts at `/docs` and `/ru/docs`. Edit each article and its translation together. Use the same filename and explicit section IDs, for example `## History {#history}`, so the language menu keeps the current section. Use relative links inside articles. The website builds separately from the monitor’s web panel.
 
-VitePress открывает английскую версию по адресу `/`, русскую по адресу `/ru/`. Обновляйте обе версии статьи вместе. Сохраните одинаковые имена файлов и идентификаторы разделов, например `## История {#history}`. Тогда при смене языка читатель останется в том же разделе. Внутри статей используйте относительные ссылки. Сайт собирается отдельно от веб-панели прибора.
+Страницы продукта открываются по адресам `/` и `/ru/`. Главные страницы документации находятся по адресам `/docs` и `/ru/docs`. Обновляйте обе версии статьи вместе. Сохраните одинаковые имена файлов и идентификаторы разделов, например `## История {#history}`. Тогда при смене языка читатель останется в том же разделе. Внутри статей используйте относительные ссылки. Сайт собирается отдельно от веб-панели прибора.
 
 ## Development · Разработка
 
