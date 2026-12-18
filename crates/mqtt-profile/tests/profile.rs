@@ -289,6 +289,30 @@ fn broker_requires_a_private_or_loopback_ipv4_address_and_nonzero_port() {
 }
 
 #[test]
+fn watched_profile_stops_when_its_directory_is_no_longer_private() {
+    let dir = TempDir::new();
+    active_profile().save(&dir.0).unwrap();
+    let (_, watched) = Profile::load_watched(&dir.0).unwrap();
+    let watched = watched.unwrap();
+    assert!(watched.current());
+    fs::set_permissions(&dir.0, Permissions::from_mode(0o750)).unwrap();
+    assert!(!watched.current());
+}
+
+#[test]
+fn watched_profile_rejects_a_directory_replaced_by_a_link_to_the_same_file() {
+    let dir = TempDir::new();
+    let folder = dir.0.join("config");
+    let moved = dir.0.join("old-config");
+    DirBuilder::new().mode(0o700).create(&folder).unwrap();
+    active_profile().save(&folder).unwrap();
+    let (_, watched) = Profile::load_watched(&folder).unwrap();
+    fs::rename(&folder, &moved).unwrap();
+    symlink(&moved, &folder).unwrap();
+    assert!(!watched.unwrap().current());
+}
+
+#[test]
 fn watched_profile_tracks_the_exact_file_even_with_a_reused_revision() {
     let dir = TempDir::new();
     assert!(Profile::load_watched(&dir.0).unwrap().1.is_none());

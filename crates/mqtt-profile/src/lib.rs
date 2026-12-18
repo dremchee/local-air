@@ -72,24 +72,36 @@ fn invalid() -> io::Error {
     )
 }
 
-fn directory(dir: &Path) -> io::Result<u32> {
+fn directory(dir: &Path) -> io::Result<fs::Metadata> {
     let m = fs::symlink_metadata(dir)?;
     if !m.is_dir() || m.mode() & 0o077 != 0 || (dir == Path::new(DIR) && m.uid() != 0) {
         return Err(invalid());
     }
-    Ok(m.uid())
+    Ok(m)
 }
 
 /// Pins the file that supplied a publisher's credentials. An atomic save
 /// replaces its directory entry, even when the revision number is reused.
 pub struct ProfileFile {
     path: PathBuf,
+    parent: (u64, u64),
     _file: File,
     original: fs::Metadata,
 }
 
 impl ProfileFile {
     pub fn current(&self) -> bool {
+        // A private file alone is insufficient if the directory was replaced
+        // or its permissions no longer meet the profile loading policy.
+        let Some(dir) = self.path.parent() else {
+            return false;
+        };
+        let Ok(parent) = directory(dir) else {
+            return false;
+        };
+        if (parent.dev(), parent.ino()) != self.parent || parent.uid() != self.original.uid() {
+            return false;
+        }
         // Keep the original descriptor open so its inode cannot be reused.
         let old = &self.original;
         fs::symlink_metadata(&self.path).is_ok_and(|m| {
@@ -137,11 +149,11 @@ impl Profile {
     }
 
     pub fn load_watched(dir: &Path) -> io::Result<(Self, Option<ProfileFile>)> {
-        let uid = directory(dir)?;
+        let parent = directory(dir)?;
         let path = dir.join(FILE);
         let file = match OpenOptions::new()
             .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY)
             .open(&path)
         {
             Ok(f) => f,
@@ -150,14 +162,14 @@ impl Profile {
         };
         let m = file.metadata()?;
         if !m.is_file()
-            || m.uid() != uid
+            || m.uid() != parent.uid()
             || m.nlink() != 1
             || m.mode() & 0o077 != 0
             || m.len() > MAX
         {
             return Err(invalid());
         }
-        let mut bytes = vec![];
+        let mut bytes = Vec::with_capacity(m.len() as usize + 1);
         (&file).take(MAX + 1).read_to_end(&mut bytes)?;
         if bytes.len() as u64 != m.len() {
             return Err(invalid());
@@ -170,6 +182,7 @@ impl Profile {
             profile,
             Some(ProfileFile {
                 path,
+                parent: (parent.dev(), parent.ino()),
                 _file: file,
                 original: m,
             }),
