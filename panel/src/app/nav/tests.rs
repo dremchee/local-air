@@ -594,7 +594,7 @@ fn battery_percent_switch_lives_under_screen() {
 
 #[test]
 fn every_back_button_slides_backwards() {
-    use crate::{datetime, location, offset, reset, settings::weather, units};
+    use crate::{datetime, location, offset, settings::weather, units};
     let pages = [
         Page::Screen,
         Page::Navigation,
@@ -626,8 +626,6 @@ fn every_back_button_slides_backwards() {
         Page::Units(units::View::Standard),
         Page::Offset(offset::View::Main),
         Page::Offset(offset::View::Reset),
-        Page::Reset(reset::View::Main),
-        Page::Reset(reset::View::Confirm),
         Page::Location(location::View::Results),
         Page::Weather(weather::View::Kind),
         Page::Units(units::View::HistoryStandard),

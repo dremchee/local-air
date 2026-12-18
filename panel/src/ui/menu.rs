@@ -256,7 +256,12 @@ mod tests {
                 MENU_TOP + top - scroll + 50.,
             );
             assert_eq!(n.page, page);
-            tap(&mut n, 60., 60.);
+            // The reset dialog has no back arrow, only Cancel.
+            if matches!(page, Page::Reset(_)) {
+                tap(&mut n, 195., 660.);
+            } else {
+                tap(&mut n, 60., 60.);
+            }
             assert_eq!((n.page, n.scroll), (Page::Menu, scroll), "{page:?}");
             assert_eq!(n.screen.prefs, prefs);
             assert!(!n.reset_pending);

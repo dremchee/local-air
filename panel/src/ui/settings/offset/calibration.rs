@@ -213,7 +213,6 @@ impl Egui {
     /// The confirmation with the fresh-air warning.
     pub(super) fn co2_confirm_page(&self, p: &Painter) {
         let locale = self.nav.screen.prefs.locale;
-        self.image(p, "back", 30., 30.);
         let panel = crate::ui::widgets::dialog_panel(400.);
         p.rect_filled(panel, 24., Color32::WHITE);
         let ink = Color32::from_gray(102);

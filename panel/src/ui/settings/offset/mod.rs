@@ -357,7 +357,8 @@ impl Navigation {
     pub(crate) fn offset_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
         let hit = |r: Rect| r.contains(start) && r.contains(end);
         let tap = |x, y, w, h| hit(Rect::from_min_size(pos2(x, y), vec2(w, h)));
-        let back = tap(0., 0., 120., 120.);
+        // Confirmation dialogs close with their own Cancel button.
+        let back = tap(0., 0., 120., 120.) && !matches!(view, View::Co2Confirm | View::TvocConfirm);
         #[cfg(feature = "reset-sim")]
         if let Some(session) = &mut self.reset_demo {
             if let Some(handled) = session.input(view, start, end) {

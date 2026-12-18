@@ -53,8 +53,10 @@ fn reset_requires_confirmation_and_continues_above_the_station_run() {
     nav.offset.tvoc_warming = false;
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.page, Page::Offset(View::TvocConfirm));
-    // Back from the confirmation keeps the report.
+    // The corner is not a back button on the dialog; Cancel keeps the report.
     tap(&mut nav, 60., 60.);
+    assert_eq!(nav.page, Page::Offset(View::TvocConfirm));
+    tap(&mut nav, 195., 660.);
     assert_eq!(nav.page, Page::Offset(View::ResetTvoc));
     assert_eq!(nav.offset.tvoc, Some(8));
 }

@@ -31,7 +31,7 @@ impl Navigation {
         }
         let hit = |rect: Rect| rect.contains(start) && rect.contains(end);
         let (cancel, action) = view.buttons();
-        if hit(cancel) || hit(Rect::from_min_size(Pos2::ZERO, vec2(120., 120.))) {
+        if hit(cancel) {
             self.go_back(match view {
                 View::Main => Page::Menu,
                 View::Confirm => Page::Reset(View::Main),
@@ -87,18 +87,18 @@ mod tests {
     }
 
     #[test]
-    fn double_tap_back_and_cancel_leave_settings_untouched() {
-        for cancel in [NEXT, BACK] {
-            let mut nav = open();
-            let before = nav.screen.prefs;
-            assert!(tap(&mut nav, NEXT));
-            assert!(tap(&mut nav, cancel));
-            assert_eq!(nav.page, Page::Reset(View::Main));
-            assert!(tap(&mut nav, if cancel == NEXT { RESET } else { BACK }));
-            assert_eq!(nav.page, Page::Menu);
-            assert!(!nav.reset_pending);
-            assert_eq!(nav.screen.prefs, before);
-        }
+    fn double_tap_and_cancel_leave_settings_untouched() {
+        let mut nav = open();
+        let before = nav.screen.prefs;
+        assert!(tap(&mut nav, NEXT));
+        assert!(tap(&mut nav, NEXT));
+        assert_eq!(nav.page, Page::Reset(View::Main));
+        // No hidden back corner: the dialogs close with Cancel only.
+        assert!(!tap(&mut nav, BACK));
+        assert!(tap(&mut nav, RESET));
+        assert_eq!(nav.page, Page::Menu);
+        assert!(!nav.reset_pending);
+        assert_eq!(nav.screen.prefs, before);
     }
 
     #[test]
@@ -126,9 +126,9 @@ mod tests {
         nav.input(Pointer::Down(RESET));
         nav.screen.save_error = true;
         assert!(!nav.input(Pointer::Up(RESET)));
-        assert!(tap(&mut nav, BACK));
+        assert!(tap(&mut nav, NEXT));
         assert!(!tap(&mut nav, NEXT));
-        assert!(tap(&mut nav, BACK));
+        assert!(tap(&mut nav, RESET));
         assert_eq!(nav.page, Page::Menu);
         assert!(!nav.reset_pending);
         assert_eq!(nav.screen.prefs, before);

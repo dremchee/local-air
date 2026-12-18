@@ -21,7 +21,6 @@ impl Egui {
 
         // QMsgPage panel and QButton footer. Wrap the local reset explanation
         // instead of eliding the scope of the operation on the small screen.
-        self.image(p, "back", 30., 30.);
         let panel = crate::ui::widgets::dialog_panel(360.);
         p.rect_filled(panel, 24., Color32::WHITE);
         let ink = Color32::from_gray(102);

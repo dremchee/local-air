@@ -349,7 +349,8 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
             return Err("reset confirmation unreachable".into());
         }
         shot(&mut ui, "confirm")?;
-        gesture(&mut ui, 55, 55, 55, 55)?;
+        // Cancel stands on the right of the reset confirmation.
+        gesture(&mut ui, 525, 660, 525, 660)?;
         if ui.nav.reset_pending || ui.nav.screen.prefs.locale != locale {
             return Err("reset cancellation failed".into());
         }
