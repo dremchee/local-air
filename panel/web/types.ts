@@ -127,6 +127,28 @@ type Series = {
   unit: string;
   next_ms: number;
 };
+export type OtaState = 'disabled' | 'idle' | 'ready' | 'pending' | 'trial' | 'installed' | 'rollback';
+export interface OtaStatus {
+  enabled: boolean;
+  state: OtaState;
+  version: string;
+  notes: string;
+  sequence: number;
+}
+export interface Diagnostics {
+  uptimeSeconds: number | null;
+  freeKiB: number | null;
+  memoryKiB: number | null;
+  batteryPercent: number | null;
+  charging: boolean | null;
+  renderer: string;
+  cycles: number | null;
+}
+export interface Maintenance {
+  ota: OtaStatus;
+  diagnostics: Diagnostics;
+  backup: boolean;
+}
 export interface Responses {
   locale: Language;
   session: { signed_in: boolean; initial: boolean };
@@ -148,6 +170,8 @@ export interface Responses {
   report: Info;
   wifi: Info;
   verify: Info;
+  maintenance: Maintenance;
+  'ota/install': { ok: true };
   reset: unknown;
   stop: unknown;
   [key: `history/${Period}/${string}`]: Series | { pending: true };

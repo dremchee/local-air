@@ -1,0 +1,114 @@
+#!/bin/sh
+# S12 sources this file. Only this subshell owns the board or starts the OEM.
+(
+    PATH=/sbin:/bin:/usr/sbin:/usr/bin
+    export PATH
+    umask 077
+    ulimit -c 0
+@COMMON@
+@WIFI@
+    stock() {
+        : >"$control/returned"
+        umask 022
+        if pinned "$ota/original" @ORIGINAL@; then exec /bin/sh "$ota/original"; fi
+        if pinned "$root/original" @ORIGINAL@; then exec /bin/sh "$root/original"; fi
+        exit 1
+    }
+    # A trial can run only during the boot which consumed install. Any later
+    # boot with trial still present must finish the commit or roll it back.
+    recover() {
+        sequence "$ota/trial" || return 1
+        if valid "$root" "$ota/active"; then
+            if cmp -s "$ota/active" "$ota/candidate"; then
+                finish_trial installed && reclaim "$ota/previous"
+            else
+                finish_trial rolled_back && reclaim "$ota/ready"
+            fi
+        else
+            valid "$ota/previous" "$ota/active" && retire "$root" &&
+                mv "$ota/previous" "$root" && sync &&
+                finish_trial rolled_back && reclaim "$ota/ready"
+        fi
+    }
+    activate() {
+        valid "$root" "$ota/active" && absent "$ota/previous" &&
+            sequence "$ota/install" && mv "$ota/install" "$ota/trial" && sync || return 1
+        if valid "$ota/ready" "$ota/candidate" &&
+            ! cmp -s "$ota/active" "$ota/candidate" &&
+            mv "$root" "$ota/previous" && sync &&
+            mv "$ota/ready" "$root" && sync &&
+            valid "$root" "$ota/candidate"; then
+            return 0
+        fi
+        recover
+    }
+    # The original application can own UART and DRM only after every local
+    # worker has gone and any interrupted PM2.5 power cycle has been drained.
+    drain() {
+        if regular "$control/session"; then
+            work=$(cat "$control/session") || return 1
+            case "$work" in /tmp/air-station.??????) ;; *) return 1;; esac
+            case "${work#/tmp/air-station.}" in *[!a-zA-Z0-9]*) return 1;; esac
+            directory "$work" || return 1
+            : >"$work/return.request"
+            : >"$work/station.stop"
+            : >"$work/panel.stop"
+        else
+            absent "$control/session" || return 1
+            work=
+        fi
+        while pidof local-air >/dev/null || pidof air-display >/dev/null; do sleep 1; done
+        if test -n "$work" && ! absent "$work/pm25.dirty"; then
+            (cd "$root" && exec /bin/sh "$ota/watch" --recover-pm25) &&
+                absent "$work/pm25.dirty" || return 1
+        fi
+    }
+    launch() {
+        if absent "$ota/trial"; then
+            valid "$root" "$ota/active" || stock
+        fi
+        ota_bound || stock
+        (cd "$root" && exec /bin/sh "$ota/watch" --ota)
+        drain || exit 1
+    }
+    mkdir "$control" || exit 1
+    directory @CGS_ROOT@ && directory "$ota" && absent "$ota/disabled" &&
+        pinned "$ota/watch" @WATCH@ && pinned "$ota/original" @ORIGINAL@ || stock
+    # Neither busy devices nor arbitrary mount points may be renamed.
+    if pidof local-air >/dev/null || pidof air-display >/dev/null || pidof SnowApp >/dev/null; then
+        exit 1
+    fi
+    awk -v root="$root" -v ota="$ota" '
+        $2=="/data" && $3=="ext4" {ok=1}
+        index($2,root)==1 || index($2,ota)==1 {busy=1}
+        END {exit !(ok && !busy)}' /proc/mounts || stock
+    # Only a reported failure of the confirmed pair disables startup.
+    # Loss of power during an ordinary boot must allow another attempt.
+    if directory "$ota/starting"; then rmdir "$ota/starting" || :; fi
+    clean_trash || :
+    if ! absent "$ota/trial"; then
+        recover || stock
+    elif ! absent "$ota/previous"; then
+        # Commit was durable but garbage collection lost power.
+        valid "$root" "$ota/active" || stock
+        reclaim "$ota/previous"
+    fi
+    if regular "$ota/install"; then
+        if ! newer; then
+            mv -f "$ota/install" "$ota/rejected" && sync || stock
+        elif absent "$ota/previous" && clean_trash && ota_power; then
+            activate || stock
+        fi
+    fi
+    restore_saved_wifi &
+    launch
+    if regular "$ota/trial" && regular "$start" && test "$start" -ef "$ota/dispatcher"; then
+        recover || stock
+        rm -f "$control/session" "$control/result" "$control/ready" "$control/ota"
+        launch
+    fi
+    # The confirmed pair itself failed. Stop here until USB service.
+    : >"$ota/disabled"
+    sync
+    stock
+) </dev/null >/dev/null 2>&1 &

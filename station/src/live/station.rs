@@ -101,8 +101,8 @@ impl Baseline {
 pub fn setup() -> Result<()> {
     board()?;
     let ini = fs::read_to_string("/data/etc/setting.ini")?;
-    if !ini.lines().any(|l| l == "co2_type=2") || !ini.lines().any(|l| l == "pm25_enabled=false") {
-        return Err("expected S8 with PM2.5 disabled".into());
+    if !ini.lines().any(|l| l == "co2_type=2") {
+        return Err("expected Senseair S8".into());
     }
     let db = persistent()?;
     provision(&db, &ini, now_ms()? / 1000, || {

@@ -1,0 +1,27 @@
+#!/bin/sh
+# Independent of both application slots. These hooks are called only from
+# the guard embedded at USB provisioning time, never from a downloaded bundle.
+@COMMON@
+ota_restart=no
+ota_reboot() { /sbin/reboot; }
+ota_confirm() {
+    ota_bound && test "$(cat "$work/panel.version")" = base || return 1
+    if regular "$ota/trial"; then
+        valid "$root" "$ota/candidate" && valid "$ota/previous" "$ota/active" &&
+            record active "$(cat "$ota/candidate")" && finish_trial installed || return 1
+        reclaim "$ota/previous"
+    fi
+    : >"$control/ota"
+}
+ota_request() {
+    test "$ota_restart" = no && regular "$control/ota" && regular "$ota/install" &&
+        absent "$ota/previous" && clean_trash &&
+        regular "$work/shutdown.token" && absent "$work/shutdown.request" &&
+        absent "$work/return.request" && ota_power && ota_bound || return 0
+    # Use the supervisor's one-use ticket. An existing manual request wins.
+    # A hard link publishes the entire ticket with no overwrite.
+    cp "$work/shutdown.token" "$work/ota.ticket" &&
+        ln "$work/ota.ticket" "$work/shutdown.request" && ota_restart=yes
+    rm -f "$work/ota.ticket"
+}
+@GUARD@

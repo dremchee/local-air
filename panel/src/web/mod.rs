@@ -2,8 +2,13 @@
 //! while an operator has enabled pairing on the physical panel.
 mod archive;
 mod auth;
+mod backup_data;
+use backup_data as backups;
+mod diagnostics;
 mod http;
 mod i18n;
+mod ota;
+pub mod package;
 mod panel;
 mod readings;
 mod service;
@@ -38,7 +43,14 @@ pub struct Access {
     pub pending: Option<Approval>,
 }
 
+pub enum Purpose {
+    Login,
+    Install(String),
+    Restore,
+}
+
 pub struct Approval {
+    pub purpose: Purpose,
     pub peer: String,
     pub until: Instant,
     pub reply: mpsc::Sender<bool>,
@@ -202,12 +214,9 @@ impl Server {
         let initial = self.initial_login.load(Ordering::Acquire);
         let mut redraw = initial != nav.web.initial;
         nav.web.initial = initial;
-        if nav
-            .web
-            .pending
-            .as_ref()
-            .is_some_and(|p| !initial || Instant::now() >= p.until)
-        {
+        if nav.web.pending.as_ref().is_some_and(|p| {
+            (!initial && matches!(p.purpose, Purpose::Login)) || Instant::now() >= p.until
+        }) {
             nav.web.approve(false);
             redraw = true;
         }

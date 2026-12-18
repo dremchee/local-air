@@ -91,7 +91,7 @@ impl Request {
         }
         let changed = !matches!(
             self.route.as_str(),
-            "/api/settings" | "/api/info" | "/api/samples"
+            "/api/settings" | "/api/info" | "/api/samples" | "backup.snapshot"
         );
         let result = handle(&self.route, &self.body, nav, dir, save);
         let _ = self.reply.send(result);
@@ -106,6 +106,8 @@ fn handle(
     save: &mut impl FnMut(&mut Navigation) -> bool,
 ) -> Reply {
     match route {
+        "backup.snapshot" => super::backups::snapshot(nav),
+        "backup.apply" => super::backups::apply(nav, body, save),
         "/api/weather" => super::weather::start(nav, body),
         "/api/weather/result" => super::weather::result(nav, dir, body),
         "/api/time" => super::time::apply(dir, body),

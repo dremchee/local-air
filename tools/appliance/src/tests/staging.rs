@@ -709,7 +709,7 @@ fn usb_fixture() -> Result<(tempfile::TempDir, upgrade::Bundle)> {
     fs::write(base.join("font"), "font")?;
     fs::write(base.join("mounts"), "tmpfs /tmp tmpfs rw 0 0\n")?;
     for (name, data) in [
-        ("/data/etc/setting.ini", "co2_type=2\npm25_enabled=false\n"),
+        ("/data/etc/setting.ini", "co2_type=2\npm25_enabled=true\n"),
         ("/data/bin/SnowApp", "vendor app"),
         ("/data/lib/DNC57.OTF", "font"),
         ("/data/etc/serial_flag", ""),
@@ -1349,5 +1349,35 @@ fn restore_pins_the_oem_file_and_refuses_a_link() -> Result<()> {
         })
         .count();
     assert_eq!(leftovers, 0);
+    Ok(())
+}
+
+#[test]
+fn ota_usb_bootstrap_retry_and_original_startup_return() -> Result<()> {
+    let dir = fixture()?;
+    let key = [42; 32];
+    let (dispatcher, watch) = crate::ota::scripts(&key, ORIGINAL)?;
+    let files = ["dispatcher", "watch", "public.key"].map(|n| dir.path().join(n));
+    fs::write(&files[0], dispatcher)?;
+    fs::write(&files[1], watch)?;
+    fs::write(&files[2], key)?;
+    let profile = local(ROOT);
+    let backup = dir.path().join("backup").join("device");
+    usb::backup(&backup, &profile.join("original"), &digest(OEM.as_bytes()))?;
+    fs::write(local(HISTORY), "history")?;
+    let check = format!("cd {ROOT}\ntest launcher -ef {START}\n");
+    let enable = || crate::ota::send(&files, WORK, releases::CURRENT.manifest, &check);
+    PARTIAL.with(|v| v.set(true));
+    assert!(enable().is_err());
+    assert_eq!(read(local(START)), "launcher");
+    LOSE_REPLY.with(|v| v.set(Some("mv -f pending /data/etc/init.d/start.sh")));
+    assert!(enable().is_err());
+    assert!(OFFLINE.with(|v| v.replace(false)));
+    assert_eq!(read(local(START)), read(&files[0]));
+    assert_eq!(fs::read(local(BASE).join("ota/public.key"))?, key);
+    assert!(enable().is_err());
+    usb::rollback(&backup, &digest(OEM.as_bytes()))?;
+    assert_eq!(read(local(START)), OEM);
+    assert_eq!(read(local(HISTORY)), "history");
     Ok(())
 }

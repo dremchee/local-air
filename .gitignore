@@ -49,3 +49,8 @@ test-results/
 *.code-workspace
 .DS_Store
 ._*
+
+# Offline OTA signing and local release bundles
+*.pk8
+*.pkcs8
+*.laota

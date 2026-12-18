@@ -84,6 +84,9 @@ pub(super) fn active(work: &str) -> String {
     active_for(work, CURRENT)
 }
 fn active_for(work: &str, base: Base) -> String {
+    active_pins(work, ORIGINAL, base.manifest, base.launcher)
+}
+pub(super) fn active_pins(work: &str, original: &str, manifest: &str, launcher: &str) -> String {
     format!(
         r###"
 cd {ROOT}
@@ -106,9 +109,9 @@ done
 {pin_manifest}
 sha256sum -c manifest >/dev/null
 "###,
-        pin_original = pin("original", ORIGINAL),
-        pin_launcher = pin("launcher", base.launcher),
-        pin_manifest = pin("manifest", base.manifest)
+        pin_original = pin("original", original),
+        pin_launcher = pin("launcher", launcher),
+        pin_manifest = pin("manifest", manifest)
     )
 }
 pub(super) fn current(work: &str, version: &str, pid: u32, boot: &str) -> Result<String> {
@@ -129,7 +132,6 @@ test -f /data/etc/adb_flag
 test -f /data/etc/arm_passed.txt
 test -f {HISTORY}
 test ! -e {BOOT}
-grep -qx pm25_enabled=false /data/etc/setting.ini
 grep -qx co2_type=2 /data/etc/setting.ini
 grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status
 test "$(cat /sys/class/power_supply/battery/capacity)" -ge 50

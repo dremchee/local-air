@@ -399,7 +399,7 @@ impl Navigation {
 
     pub fn open_web_approval(&mut self, request: crate::web::Approval) -> bool {
         if self.web.pending.is_some()
-            || !self.web.initial
+            || (!self.web.initial && matches!(request.purpose, crate::web::Purpose::Login))
             || !self.screen.prefs.web_enabled
             || self.power != Power::Closed
             || self.datetime.recovering()

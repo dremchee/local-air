@@ -18,6 +18,9 @@ printf '%s\n' '#!/bin/sh' 'exec "$ZIG" cc -target arm-linux-gnueabihf.2.23 -mcpu
 printf '%s\n' '#!/bin/sh' 'exec "$ZIG" ar "$@"' > "$tools/ar"
 chmod 700 "$tools/cc" "$tools/ar"
 export CRATE_CC_NO_DEFAULTS=1
+# Zig otherwise builds bundled SQLite without size optimization. Keep these
+# flags on C compilation only, separate from the final glibc linker invocation.
+export CFLAGS_armv7_unknown_linux_gnueabihf="-Os -fPIC -ffunction-sections -fdata-sections"
 export CC_armv7_unknown_linux_gnueabihf="$tools/cc"
 export AR_armv7_unknown_linux_gnueabihf="$tools/ar"
 export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER="$tools/cc"

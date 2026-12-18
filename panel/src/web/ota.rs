@@ -1,0 +1,310 @@
+//! Serialize callers in http::maintenance. The boot dispatcher alone may move
+//! the running bundle. Uploads create only a verified, inactive directory.
+use super::{
+    diagnostics, hex,
+    package::{self, invalid, sha, Image, Release},
+};
+use ring::digest;
+use serde_json::{json, Value};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Write},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+};
+
+const CONTROL: &str = "/tmp/air-appliance/ota";
+const RESERVE_KIB: u64 = 12544;
+
+pub(super) struct Store {
+    dir: PathBuf,
+    base: PathBuf,
+    key: [u8; 32],
+}
+
+fn small(file: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let m = fs::symlink_metadata(file)?;
+    if !m.is_file() || m.len() > limit {
+        return Err(invalid());
+    }
+    fs::read(file)
+}
+fn text(file: &Path) -> io::Result<String> {
+    String::from_utf8(small(file, 65536)?).map_err(|_| invalid())
+}
+fn create(path: &Path, mode: u32) -> io::Result<File> {
+    OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(mode)
+        .open(path)
+}
+fn write(path: &Path, data: &[u8], mode: u32) -> io::Result<()> {
+    let mut f = create(path, mode)?;
+    f.write_all(data)?;
+    f.sync_all()
+}
+fn publish(dir: &Path, name: &str, data: &[u8]) -> io::Result<()> {
+    let tmp = dir.join(format!(".{name}.new"));
+    if tmp.try_exists()? {
+        fs::remove_file(&tmp)?;
+    }
+    write(&tmp, data, 0o600)?;
+    fs::rename(tmp, dir.join(name))?;
+    File::open(dir)?.sync_all()
+}
+fn image(input: &mut impl Read, output: &mut impl Write, spec: &Image) -> io::Result<()> {
+    let mut remaining = spec.bytes;
+    let mut hash = digest::Context::new(&digest::SHA256);
+    let mut buf = [0; 16384];
+    while remaining > 0 {
+        let n = remaining.min(buf.len());
+        input.read_exact(&mut buf[..n])?;
+        if remaining == spec.bytes
+            && (!buf.starts_with(b"\x7fELF\x01\x01") || buf[18..20] != [40, 0])
+        {
+            return Err(invalid());
+        }
+        output.write_all(&buf[..n])?;
+        hash.update(&buf[..n]);
+        remaining -= n;
+    }
+    if hex(hash.finish().as_ref()) != spec.sha256 {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+// Even before the boot supervisor grants OTA access, a trial must
+// exclude restores. Errors reading the journal must also fail closed.
+pub(super) fn updating(config: &Path) -> bool {
+    if config != Path::new(device_paths::CONFIG) {
+        return false;
+    }
+    let dir = Path::new(device_paths::ROOT).join("ota");
+    match dir.try_exists() {
+        Ok(false) => false,
+        Err(_) => true,
+        Ok(true) => Store::open(config)
+            .and_then(|store| store.available())
+            .is_err(),
+    }
+}
+
+pub(super) fn status(dir: &Path) -> Value {
+    Store::open(dir)
+        .and_then(|store| store.status())
+        .unwrap_or_else(
+            |_| json!({"enabled":false,"state":"disabled","version":"","notes":"","sequence":0}),
+        )
+}
+
+impl Store {
+    pub(super) fn open(config: &Path) -> io::Result<Self> {
+        if config != Path::new(device_paths::CONFIG)
+            || (!Path::new(CONTROL).is_file()
+                && !Path::new(device_paths::ROOT).join("ota/trial").is_file())
+            || std::env::var_os("LOCAL_AIR_PANEL_SHA256").is_some()
+        {
+            return Err(invalid());
+        }
+        let dir = Path::new(device_paths::ROOT).join("ota");
+        let meta = fs::symlink_metadata(&dir)?;
+        if !meta.is_dir() || meta.uid() != 0 || meta.mode() & 0o077 != 0 {
+            return Err(invalid());
+        }
+        let key = small(&dir.join("public.key"), 32)?
+            .try_into()
+            .map_err(|_| invalid())?;
+        Ok(Self {
+            dir,
+            base: device_paths::BIN.into(),
+            key,
+        })
+    }
+    fn last(&self) -> io::Result<(&'static str, u32)> {
+        let file = self.dir.join("result");
+        if !file.try_exists()? {
+            return Ok(("idle", 0));
+        }
+        let data = text(&file)?;
+        let (state, number) = data.trim_end().split_once(' ').ok_or_else(invalid)?;
+        let state = match state {
+            "installed" => "installed",
+            "rolled_back" => "rollback",
+            _ => return Err(invalid()),
+        };
+        let sequence: u32 = number.parse().map_err(|_| invalid())?;
+        if sequence == 0 || number != sequence.to_string() {
+            return Err(invalid());
+        }
+        Ok((state, sequence))
+    }
+    fn available(&self) -> io::Result<u32> {
+        for marker in ["install", "trial"] {
+            if self.dir.join(marker).try_exists()? {
+                return Err(io::ErrorKind::WouldBlock.into());
+            }
+        }
+        Ok(self.last()?.1)
+    }
+    fn signed(&self) -> io::Result<Release> {
+        let raw = small(&self.dir.join("signed"), (package::HEADER + 76) as u64)?;
+        let (release, header) = package::read(&mut raw.as_slice(), &self.key)?;
+        if raw != header {
+            return Err(invalid());
+        }
+        Ok(release)
+    }
+    pub(super) fn status(&self) -> io::Result<Value> {
+        let (mut state, mut sequence) = self.last()?;
+        let release = self.signed().ok();
+        if let Some(r) = &release {
+            if r.sequence > sequence && self.dir.join("ready").is_dir() {
+                state = "ready";
+                sequence = r.sequence;
+            }
+        }
+        for (name, phase) in [("install", "pending"), ("trial", "trial")] {
+            let path = self.dir.join(name);
+            if path.try_exists()? {
+                state = phase;
+                sequence = text(&path)?.trim().parse().map_err(|_| invalid())?;
+            }
+        }
+        let current = release.filter(|r| r.sequence == sequence && state != "rollback");
+        Ok(
+            json!({"enabled":true,"state":state,"sequence":sequence,"version":current.as_ref().map_or("", |r|&r.version),"notes":current.as_ref().map_or("", |r|&r.notes)}),
+        )
+    }
+    // Build expected auxiliary files from the pinned installation, never from the upload.
+    fn auxiliary(&self, release: &Release, dir: &Path, verify: bool) -> io::Result<String> {
+        let old = text(&self.base.join("manifest"))?;
+        let active = sha(old.as_bytes());
+        if text(&self.dir.join("active"))?.trim() != active {
+            return Err(invalid());
+        }
+        let original = small(&self.base.join("original"), 65536)?;
+        let guard = small(&self.base.join("appliance-guard.sh"), 65536)?;
+        let start = format!("{}  original\n", sha(&original));
+        let end = format!("{}  appliance-guard.sh\n", sha(&guard));
+        if !old.starts_with(&start) || !old.ends_with(&end) {
+            return Err(invalid());
+        }
+        let manifest = format!(
+            "{start}{}  local-air\n{}  air-display\n{end}",
+            release.station.sha256, release.panel.sha256
+        );
+        let candidate = sha(manifest.as_bytes());
+        let launcher = text(&self.base.join("launcher"))?;
+        if active == candidate || launcher.matches(&active).count() != 1 {
+            return Err(invalid());
+        }
+        let launcher = launcher.replace(&active, &candidate);
+        for (name, bytes, mode) in [
+            ("original", original.as_slice(), 0o700),
+            ("appliance-guard.sh", guard.as_slice(), 0o600),
+            ("launcher", launcher.as_bytes(), 0o700),
+            ("manifest", manifest.as_bytes(), 0o600),
+            ("keep", &[], 0o600),
+        ] {
+            let path = dir.join(name);
+            if verify {
+                if small(&path, 65536)? != bytes {
+                    return Err(invalid());
+                }
+            } else {
+                write(&path, bytes, mode)?;
+            }
+        }
+        Ok(candidate)
+    }
+    pub(super) fn upload(&self, input: &mut impl Read, len: usize) -> io::Result<Value> {
+        let last = self.available()?;
+        let (release, header) = package::read(input, &self.key)?;
+        if release.sequence <= last
+            || header.len() + release.station.bytes + release.panel.bytes != len
+        {
+            return Err(invalid());
+        }
+        let (free, inodes) = diagnostics::space(&self.dir).ok_or_else(invalid)?;
+        if free < RESERVE_KIB + 256 + (len as u64).div_ceil(1024) || inodes < 24 {
+            return Err(io::ErrorKind::StorageFull.into());
+        }
+        let staging = self.dir.join("incoming");
+        let ready = self.dir.join("ready");
+        if staging.try_exists()? {
+            fs::remove_dir_all(&staging)?;
+        }
+        fs::DirBuilder::new().mode(0o700).create(&staging)?;
+        let result = (|| {
+            self.auxiliary(&release, &staging, false)?;
+            for (name, spec) in [
+                ("local-air", &release.station),
+                ("air-display", &release.panel),
+            ] {
+                let mut out = create(&staging.join(name), 0o700)?;
+                image(input, &mut out, spec)?;
+                out.sync_all()?;
+            }
+            File::open(&staging)?.sync_all()?;
+            self.available()?;
+            if ready.try_exists()? {
+                fs::remove_dir_all(&ready)?;
+            }
+            publish(&self.dir, "signed", &header)?;
+            fs::rename(&staging, &ready)?;
+            File::open(&self.dir)?.sync_all()?;
+            self.status()
+        })();
+        if result.is_err() {
+            let _ = fs::remove_dir_all(&staging);
+        }
+        result
+    }
+    pub(super) fn review(&self, sequence: u32) -> io::Result<Release> {
+        let release = self.signed()?;
+        if sequence != release.sequence
+            || sequence <= self.available()?
+            || !self.dir.join("ready").is_dir()
+        {
+            return Err(invalid());
+        }
+        Ok(release)
+    }
+    pub(super) fn install(&self, expected: &Release, allowed: impl Fn() -> bool) -> io::Result<()> {
+        let release = self.review(expected.sequence)?;
+        let ready = self.dir.join("ready");
+        if serde_json::to_vec(&release)? != serde_json::to_vec(expected)?
+            || !fs::symlink_metadata(&ready)?.is_dir()
+        {
+            return Err(invalid());
+        }
+        let candidate = self.auxiliary(&release, &ready, true)?;
+        for (name, spec) in [
+            ("local-air", &release.station),
+            ("air-display", &release.panel),
+        ] {
+            let path = ready.join(name);
+            let meta = fs::symlink_metadata(&path)?;
+            if !meta.is_file() || meta.len() != spec.bytes as u64 {
+                return Err(invalid());
+            }
+            image(&mut File::open(path)?, &mut io::sink(), spec)?;
+        }
+        publish(&self.dir, "candidate", format!("{candidate}\n").as_bytes())?;
+        if !allowed()
+            || !diagnostics::space(&self.dir)
+                .is_some_and(|(free, n)| free >= RESERVE_KIB && n >= 12)
+        {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        publish(
+            &self.dir,
+            "install",
+            format!("{}\n", release.sequence).as_bytes(),
+        )
+    }
+}
+#[cfg(test)]
+mod tests;

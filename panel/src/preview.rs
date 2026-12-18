@@ -489,6 +489,7 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
     let (reply, rx) = std::sync::mpsc::channel();
     tap(&mut ui, 55, 55)?;
     ui.nav.open_web_approval(air_display::web::Approval {
+        purpose: air_display::web::Purpose::Login,
         peer: "192.168.1.42".into(),
         until: Instant::now() + Duration::from_secs(45),
         reply,

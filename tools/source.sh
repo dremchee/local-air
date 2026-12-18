@@ -19,12 +19,14 @@ set -- panel/src panel/examples station/src station/tests station/examples \
 find "$@" \( -name '.*' -o -name target -o -name backups -o -name recordings -o -name private -o -name node_modules \) -prune -o -type f -name '*.rs' -print >"$tmp/list"
 (cd panel && npm run --silent build) >&2
 find panel/web \( -name '.*' -o -name node_modules \) -prune -o -type f \( -name '*.ts' -o -name '*.vue' -o -name '*.html' -o -name '*.css' \) -print >>"$tmp/list"
-printf '%s\n' INSTALL.md HARDWARE.md rust-toolchain.toml device.toml \
+printf '%s\n' INSTALL.md HARDWARE.md docs/OTA.md rust-toolchain.toml device.toml \
     station/.cargo/config.toml panel/.cargo/config.toml panel/build.rs \
     panel/assets/local-air.svg panel/assets/navigation.svg panel/assets/web.svg \
     panel/assets/temperature.svg panel/assets/humidity.svg \
     station/scripts/arm-cargo.sh panel/scripts/arm-cargo.sh panel/scripts/gpu-bench.sh \
     station/scripts/appliance/appliance-guard.sh station/scripts/appliance/appliance-wifi.sh \
+    station/scripts/appliance/appliance-ota-common.sh station/scripts/appliance/appliance-ota.sh.in \
+    station/scripts/appliance/appliance-ota-watch.sh.in \
     station/scripts/appliance/appliance-start.sh.in station/scripts/appliance/appliance-upgrade.sh.in \
     station/tests/qml/tst_simulation.qml \
     panel/package.json panel/package-lock.json panel/vite.config.ts panel/tsconfig.json \

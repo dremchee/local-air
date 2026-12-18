@@ -1,0 +1,145 @@
+use super::*;
+use crate::web::{auth::Permit, backups, diagnostics, ota, Purpose};
+
+// Shared even across a Wi-Fi address change and the replacement of Site.
+static BUSY: AtomicBool = AtomicBool::new(false);
+
+struct Upload<'a, R> {
+    site: &'a Site,
+    permit: &'a Permit,
+    deadline: Instant,
+    input: R,
+}
+impl<R: Read> Read for Upload<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let now = Instant::now();
+        if now >= self.deadline || !self.site.live() || !self.permit.valid(now) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        self.input.read(buf)
+    }
+}
+
+fn status(e: io::Error) -> u16 {
+    match e.kind() {
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => 422,
+        io::ErrorKind::PermissionDenied | io::ErrorKind::WouldBlock => 409,
+        io::ErrorKind::StorageFull => 507,
+        io::ErrorKind::TimedOut => 408,
+        _ => 500,
+    }
+}
+
+impl Site {
+    pub(super) fn confirm(&self, peer: String, purpose: Purpose) -> Result<(), u16> {
+        let _waiting = Slot::claim(&self.approving).ok_or(429u16)?;
+        let (reply, rx) = mpsc::channel();
+        let until = Instant::now() + Duration::from_secs(45);
+        self.approve.try_send(Approval {
+            peer,
+            purpose,
+            until,
+            reply,
+        })?;
+        if rx.recv_timeout(Duration::from_secs(45)) != Ok(true) || !self.live() {
+            return Err(403);
+        }
+        Ok(())
+    }
+    pub(super) fn request(&self, permit: Permit, route: String, body: Vec<u8>) -> Reply {
+        let (reply, rx) = mpsc::channel();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        self.send.try_send(Request {
+            permit,
+            route,
+            body,
+            deadline,
+            reply,
+        })?;
+        rx.recv_timeout(Duration::from_secs(5))
+            .map_err(|_| 503u16)?
+    }
+    fn permit(&self, token: &str) -> Result<Permit, u16> {
+        let mut auth = self.auth.lock().map_err(|_| 503u16)?;
+        let index = auth.session(token).ok_or(401u16)?;
+        Ok(auth.permit(index))
+    }
+    pub(super) fn download(&self, token: &str) -> Result<String, u16> {
+        let permit = self.permit(token)?;
+        let _slot = Slot::claim(&BUSY).ok_or(503u16)?;
+        if ota::updating(&self.dir) {
+            return Err(503);
+        }
+        let settings = self.request(permit, "backup.snapshot".into(), vec![])?;
+        let data = backups::export(&self.dir, &settings)?;
+        self.permit(token)?;
+        if !self.live() {
+            return Err(401);
+        }
+        String::from_utf8(data).map_err(|_| 500)
+    }
+    pub(super) fn binary(&self, req: Input, peer: String, stream: &mut TcpStream) -> Reply {
+        let permit = self.permit(&req.token)?;
+        let _slot = Slot::claim(&BUSY).ok_or(503u16)?;
+        let mut upload = Upload {
+            site: self,
+            permit: &permit,
+            deadline: Instant::now() + Duration::from_secs(120),
+            input: req.body.as_slice().chain(stream).take(req.len as u64),
+        };
+        if req.route == "/api/ota/upload" {
+            return ota::Store::open(&self.dir)
+                .map_err(|_| 409u16)?
+                .upload(&mut upload, req.len)
+                .map_err(status);
+        }
+        let mut body = vec![0; req.len];
+        upload.read_exact(&mut body).map_err(status)?;
+        backups::validate(&body)?;
+        if ota::updating(&self.dir) {
+            return Err(503);
+        }
+        self.confirm(peer, Purpose::Restore)?;
+        if !permit.valid(Instant::now()) || !self.live() {
+            return Err(401);
+        }
+        if ota::updating(&self.dir) {
+            return Err(503);
+        }
+        let (profile, inserted) = backups::restore(&self.dir, &body)?;
+        self.request(permit, "backup.apply".into(), profile)
+            .map_err(|_| 409u16)?;
+        Ok(json!({"ok":true,"inserted":inserted}))
+    }
+    pub(super) fn maintenance(&self, req: Input, peer: String, permit: Permit) -> Reply {
+        if req.route == "/api/maintenance" {
+            let ota = ota::status(&self.dir);
+            return Ok(
+                json!({"ota":ota,"diagnostics":diagnostics::report(&self.dir),
+                "backup":!ota::updating(&self.dir)}),
+            );
+        }
+        let _slot = Slot::claim(&BUSY).ok_or(503u16)?;
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Install {
+            sequence: u32,
+        }
+        let install: Install = serde_json::from_slice(&req.body).map_err(|_| 422u16)?;
+        let store = ota::Store::open(&self.dir).map_err(|_| 409u16)?;
+        let release = store.review(install.sequence).map_err(status)?;
+        if !diagnostics::powered() {
+            return Err(409);
+        }
+        self.confirm(
+            peer,
+            Purpose::Install(format!("{} · #{}", release.version, release.sequence)),
+        )?;
+        store
+            .install(&release, || {
+                self.live() && permit.valid(Instant::now()) && diagnostics::powered()
+            })
+            .map_err(status)?;
+        Ok(json!({"ok":true}))
+    }
+}

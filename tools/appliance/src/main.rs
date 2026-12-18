@@ -8,6 +8,7 @@ const HELP: &str = "CGS1 USB administration (never reboots)
   appliance-panel [check|try|dev|base] [--display PATH]             default: check
   appliance-promote [status|check|stage|arm|cancel|check-refresh|refresh]
                     [--display PATH] [--previous PATH]              default: status
+  appliance-upgrade ota-enable --public-key PATH                  raw 32-byte key
   appliance-upgrade [build|inspect|check|stage|check-refresh|refresh|verify|arm|cancel|status
                      |cleanup|prune|recover|pins]
                     [--bundle PATH] [--previous PATH] [--original PATH] [--station PATH --display PATH]
@@ -17,6 +18,7 @@ fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     let tool = args.next().unwrap_or_else(|| "--help".into());
     let mut action = None;
+    let mut key = None;
     let (mut display, mut previous, mut bundle, mut station, mut original) =
         (None, None, None, None, None);
     if tool == "--help" || tool == "-h" {
@@ -41,6 +43,7 @@ fn main() -> Result<()> {
             }
             ("appliance-promote" | "appliance-upgrade", "--previous") => &mut previous,
             ("appliance-upgrade", "--bundle") => &mut bundle,
+            ("appliance-upgrade", "--public-key") => &mut key,
             ("appliance-upgrade", "--station") => &mut station,
             ("appliance-upgrade", "--original") => &mut original,
             _ => bail!("unknown option {opt}\n{HELP}"),
@@ -55,6 +58,16 @@ fn main() -> Result<()> {
         );
     }
     let a = action.as_deref();
+    if a == Some("ota-enable") && tool == "appliance-upgrade" {
+        ensure!(
+            [display, previous, bundle, station, original]
+                .iter()
+                .all(Option::is_none),
+            "ota-enable takes only --public-key"
+        );
+        return cgs1_appliance::ota::enable(&key.context("missing --public-key")?);
+    }
+    ensure!(key.is_none(), "--public-key requires ota-enable");
     match tool.as_str() {
         "appliance" => cgs1_appliance::run(a.unwrap_or("check")),
         "appliance-panel" => panel::run(a.unwrap_or("check"), display),

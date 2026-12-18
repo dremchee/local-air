@@ -41,8 +41,15 @@ if test "${1:-}" = --recover-pm25; then
     exit 0
 fi
 test -f /data/etc/arm_passed.txt && test -f /data/etc/adb_flag || exit 2
-test -f @CGS_HISTORY@ && cmp -s original "$start" || exit 2
-grep -qx pm25_enabled=false /data/etc/setting.ini || exit 2
+test -f @CGS_HISTORY@ || exit 2
+# Only the separate USB-provisioned watcher defines the OTA hooks.
+ota_mode=no
+if test "${1:-}" = --ota; then
+    ota_mode=yes
+    ota_bound || exit 2
+else
+    cmp -s original "$start" || exit 2
+fi
 grep -qx co2_type=2 /data/etc/setting.ini || exit 2
 
 # Keep the hardware checks independent of RTC availability. Only the
@@ -70,6 +77,7 @@ if pm25_io_ok; then : >"$work/pm25.armed" || exit 5; fi
 read -r up rest </proc/uptime
 last=${up%.*}
 deadline=$((last+100))
+boot_deadline=$((last+120))
 cycle=0
 displayed=0
 ready=no
@@ -91,6 +99,10 @@ alive() {
 # Persistent activation is opt-in. A trial never creates the keep marker.
 # Boot PIDs repeat: ln -f replaces a link left by a power loss.
 rearm() {
+    if test "$ota_mode" = yes; then
+        ota_confirm
+        return $?
+    fi
     test ! -f keep && return 0
     cmp -s original "$start" && test ! -f "$work/return.request" &&
         ln -f launcher "next.$$" && mv -f "next.$$" "$start" && sync
@@ -131,6 +143,13 @@ while alive; do
         fi
     fi
     test "$now" -lt "$deadline" || break
+    if test "$ota_mode" = yes; then
+        if test "$ready" = no; then
+            test "$now" -lt "$boot_deadline" || break
+        else
+            ota_request
+        fi
+    fi
 done
 if alive; then
     : >"$work/return.request"
@@ -152,11 +171,15 @@ test -f "$work/shutdown.ready" && test ! -L "$work/shutdown.ready" &&
 supply=$(cat /sys/class/power_supply/battery/status) || exit 8
 # Verifying and flushing history can take time. A return requested meanwhile wins.
 test ! -e "$work/return.request" && test ! -L "$work/return.request" || exit 7
-case "$supply" in
-    Full|Charging) /sbin/reboot charge || exit 8;;
-    Discharging) /sbin/poweroff || exit 8;;
-    *) exit 8;;
-esac
+if test "$ota_mode" = yes && test "$ota_restart" = yes && ota_bound && ota_power; then
+    ota_reboot || exit 8
+else
+    case "$supply" in
+        Full|Charging) /sbin/reboot charge || exit 8;;
+        Discharging) /sbin/poweroff || exit 8;;
+        *) exit 8;;
+    esac
+fi
 # If init never completes the requested shutdown, fall back to the OEM.
 sleep 30
 exit 9

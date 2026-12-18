@@ -1,0 +1,261 @@
+use super::*;
+use rusqlite::{params, Connection};
+use std::{
+    fs,
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+const STEP: u64 = 900_000;
+fn recent() -> u64 {
+    (SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
+        / STEP
+        - 5)
+        * STEP
+}
+
+struct Temp(PathBuf);
+impl Temp {
+    fn new() -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "air-backup-{}",
+            crate::web::hex(&crate::web::random::<8>().unwrap())
+        ));
+        fs::create_dir(&dir).unwrap();
+        Self(dir)
+    }
+    fn path(&self) -> PathBuf {
+        self.0.join("history.sqlite3")
+    }
+    fn archive(&self) -> Connection {
+        let db = Connection::open(self.path()).unwrap();
+        db.execute_batch("PRAGMA application_id=0x4c414831; PRAGMA user_version=1;
+            CREATE TABLE readings(slot_ms INTEGER,is_quarter INTEGER,observed_ms INTEGER,
+                co2 REAL,temperature REAL,humidity REAL,tvoc REAL,PRIMARY KEY(slot_ms,is_quarter)) STRICT, WITHOUT ROWID;
+            CREATE TABLE particles(slot_ms INTEGER,is_quarter INTEGER,observed_ms INTEGER,
+                value REAL, PRIMARY KEY(slot_ms,is_quarter)) STRICT, WITHOUT ROWID;
+            CREATE TABLE display_changes(slot_ms INTEGER PRIMARY KEY,observed_ms INTEGER,
+                co2 REAL,temperature REAL,humidity REAL,tvoc REAL,pm25 REAL) STRICT, WITHOUT ROWID;
+            CREATE TABLE state(key TEXT,value TEXT);
+            INSERT INTO state VALUES('secret','never-export');").unwrap();
+        db
+    }
+}
+impl Drop for Temp {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+fn settings() -> Value {
+    snapshot(&Navigation::co2()).unwrap()
+}
+
+fn sample(db: &Connection, t: u64, n: u32) {
+    db.execute(
+        "INSERT INTO readings VALUES(?,1,?,?,22,40,127)",
+        params![t, t - 1000, n],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO particles VALUES(?,1,?,7)",
+        params![t, t - 1000],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO display_changes VALUES(?,?,NULL,NULL,42,NULL,8)",
+        params![t, t - 1000],
+    )
+    .unwrap();
+}
+
+#[test]
+fn empty_preview_round_trip_preserves_private_settings_and_counters() {
+    let tmp = Temp::new();
+    let mut source = Navigation::co2();
+    source.screen.prefs.web_enabled = true;
+    source.screen.prefs.tvoc_reset_run = 127;
+    source.screen.prefs.pm25_run = 19;
+    source.screen.prefs.manual = 750;
+    source.screen.prefs.offsets.0[1].milli = 125;
+    let bytes = export(&tmp.0, &snapshot(&source).unwrap()).unwrap();
+    let text = std::str::from_utf8(&bytes).unwrap();
+    for key in [
+        "web_enabled",
+        "co2_calibrate",
+        "tvoc_reset_run",
+        "pm25_run",
+        "location",
+        "correction",
+        "password",
+    ] {
+        assert!(!text.contains(key));
+    }
+    let (profile, count) = restore(&tmp.0, &bytes).unwrap();
+    assert_eq!(count, 0);
+    assert!(!tmp.path().exists());
+    let mut nav = Navigation::co2();
+    let before = nav.screen.prefs;
+    assert_eq!(apply(&mut nav, &profile, &mut |_| false), Err(500));
+    assert_eq!(nav.screen.prefs, before);
+    apply(&mut nav, &profile, &mut |_| true).unwrap();
+    assert_eq!(nav.screen.prefs.manual, 750);
+    assert_eq!(nav.screen.prefs.offsets.0[1].milli, 125);
+    assert_eq!(nav.screen.prefs.tvoc_reset_run, before.tvoc_reset_run);
+    assert_eq!(nav.screen.prefs.pm25_run, before.pm25_run);
+    assert_eq!(nav.screen.prefs.web_enabled, before.web_enabled);
+}
+
+#[test]
+fn quarters_move_as_one_group_and_existing_rows_win() {
+    let t = recent();
+    let src = Temp::new();
+    let db = src.archive();
+    sample(&db, t, 700);
+    sample(&db, t + STEP, 800);
+    db.execute(
+        "INSERT INTO readings VALUES(?,0,?,3333,NULL,NULL,NULL)",
+        params![t, t + 200],
+    )
+    .unwrap();
+    let body = export(&src.0, &settings()).unwrap();
+    assert!(!std::str::from_utf8(&body).unwrap().contains("never-export"));
+    let file: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(file["quarters"].as_array().unwrap().len(), 2);
+    let dst = Temp::new();
+    let target = dst.archive();
+    target
+        .execute(
+            "INSERT INTO readings VALUES(?,1,?,999,NULL,NULL,NULL)",
+            params![t, t],
+        )
+        .unwrap();
+    assert_eq!(restore(&dst.0, &body).unwrap().1, 1);
+    assert_eq!(restore(&dst.0, &body).unwrap().1, 0);
+    let merged: Value = serde_json::from_slice(&export(&dst.0, &settings()).unwrap()).unwrap();
+    assert_eq!(
+        merged["quarters"][0],
+        json!([t, t, [999., null, null, null, null], null])
+    );
+    assert_eq!(merged["quarters"][1], file["quarters"][1]);
+}
+
+#[test]
+fn a_failed_companion_write_rolls_back_every_insert() {
+    let src = Temp::new();
+    let db = src.archive();
+    let t = recent();
+    sample(&db, t, 700);
+    sample(&db, t + STEP, 800);
+    let dst = Temp::new();
+    let target = dst.archive();
+    target
+        .execute_batch(&format!(
+            "CREATE TRIGGER fail BEFORE INSERT ON display_changes WHEN NEW.slot_ms>{t}
+        BEGIN SELECT RAISE(ABORT, 'test'); END;"
+        ))
+        .unwrap();
+    assert_eq!(
+        restore(&dst.0, &export(&src.0, &settings()).unwrap()),
+        Err(500)
+    );
+    for table in ["readings", "particles", "display_changes"] {
+        assert_eq!(
+            target
+                .query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r
+                    .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+}
+
+#[test]
+fn untrusted_files_are_rejected_before_any_write() {
+    let dir = Temp::new();
+    let t = recent();
+    sample(&dir.archive(), t, 700);
+    let body = export(&dir.0, &settings()).unwrap();
+    let valid: Value = serde_json::from_slice(&body).unwrap();
+    for (pointer, value) in [
+        ("/format", json!("unrecognized")),
+        ("/settings/manual", json!(1200)),
+        ("/settings/effect", json!("unknown")),
+        ("/settings/offsets/3/0", json!(9999999)),
+        ("/quarters/0/0", json!(t + 1)),
+        ("/quarters/0/1", json!(t - 6001)),
+        ("/quarters/0/2/4", json!(1000)),
+        ("/quarters/0/2/2", Value::Null),
+        ("/quarters/0/3/4", json!(-1)),
+    ] {
+        let mut bad = valid.clone();
+        *bad.pointer_mut(pointer).unwrap() = value;
+        assert_eq!(
+            validate(&serde_json::to_vec(&bad).unwrap()),
+            Err(422),
+            "{pointer}"
+        );
+    }
+    let mut bad = valid.clone();
+    bad["settings"]["web_enabled"] = json!(false);
+    assert_eq!(validate(&serde_json::to_vec(&bad).unwrap()), Err(422));
+    bad = valid.clone();
+    bad["quarters"]
+        .as_array_mut()
+        .unwrap()
+        .push(valid["quarters"][0].clone());
+    assert_eq!(validate(&serde_json::to_vec(&bad).unwrap()), Err(422));
+    assert_eq!(validate(&vec![b' '; MAX_BYTES + 1]), Err(413));
+}
+
+#[test]
+fn foreign_databases_and_final_symlinks_are_refused() {
+    let tmp = Temp::new();
+    let db = tmp.archive();
+    db.execute_batch("PRAGMA application_id=1").unwrap();
+    assert_eq!(export(&tmp.0, &settings()), Err(500));
+    db.execute_batch("PRAGMA application_id=0x4c414831")
+        .unwrap();
+    let link = Temp::new();
+    std::os::unix::fs::symlink(tmp.path(), link.path()).unwrap();
+    assert_eq!(export(&link.0, &settings()), Err(500));
+}
+
+#[cfg(feature = "reset-sim")]
+#[test]
+fn actual_station_archive_round_trip_includes_display_corrections() {
+    use local_air::{archive::Archive, history::Window};
+    let t = recent();
+    let src = Temp::new();
+    let mut archive = Archive::open(&src.path()).unwrap();
+    let mut offsets = air_offsets::Offsets::default();
+    offsets.0[air_offsets::TEMPERATURE].milli = 1800;
+    offsets.0[air_offsets::PM25].milli = -1000;
+    archive
+        .accept_with_offsets(
+            t,
+            [Some(789.), Some(24.1), Some(42.2), Some(15.)],
+            Some(23.),
+            offsets,
+        )
+        .unwrap();
+    let body = export(&src.0, &settings()).unwrap();
+    let dst = Temp::new();
+    let new = Archive::open(&dst.path()).unwrap();
+    assert_eq!(restore(&dst.0, &body).unwrap().1, 1);
+    for window in [Window::Day, Window::Month] {
+        assert_eq!(
+            archive.history(t, window).unwrap(),
+            new.history(t, window).unwrap()
+        );
+        assert_eq!(
+            archive
+                .display_history_with_offset(t, window, None)
+                .unwrap(),
+            new.display_history_with_offset(t, window, None).unwrap()
+        );
+    }
+}

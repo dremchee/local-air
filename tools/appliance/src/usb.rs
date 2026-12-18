@@ -117,13 +117,33 @@ fn saved(dir: &Path, expected: &str) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+fn import_backup(dir: &Path, download: &Path, expected: &str) -> Result<()> {
+    // select() constructs the destination from the connected USB serial.
+    // Never derive a destination or a trusted checksum from the download.
+    let id = dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("CGS1-"))
+        .filter(|id| valid_digest(id))
+        .context("invalid device backup folder")?;
+    let name = format!("cgs1-start-{id}.sh");
+    ensure!(
+        download.file_name() == Some(std::ffi::OsStr::new(&name)),
+        "expected {name} for the connected CGS1"
+    );
+    backup(dir, download, expected)
+}
+
 pub(super) fn backup(dir: &Path, original: &Path, expected: &str) -> Result<()> {
+    // Verify the supplied bytes even if a matching backup already exists.
+    let bytes = startup(original)?;
+    ensure!(digest(&bytes) == expected, "startup checksum mismatch");
     let parent = dir.parent().context("backup path")?;
     private_dir(parent)?;
     private_dir(dir)?;
     if !dir.join("start.sh").try_exists()? {
         let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-        tmp.write_all(&startup(original)?)?;
+        tmp.write_all(&bytes)?;
         tmp.as_file().sync_all()?;
         ensure!(sha(tmp.path())? == expected, "backup checksum mismatch");
         tmp.persist_noclobber(dir.join("start.sh"))?;
@@ -169,7 +189,6 @@ test -f /data/etc/serial_flag
 test -f /usr/lib/fonts/Roboto-Regular.ttf
 test -f /data/lib/DNC57.OTF
 grep -qx co2_type=2 /data/etc/setting.ini
-grep -qx pm25_enabled=false /data/etc/setting.ini
 grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status
 test "$(cat /sys/class/power_supply/battery/capacity)" -ge 50
 df -k /data | awk 'NR==2 {{ok=($4>{space})}} END{{exit !ok}}'
@@ -204,7 +223,7 @@ awk '$1=="MemFree:" {{ok=($2>{kib})}} END{{exit !ok}}' /proc/meminfo
     )
 }
 
-fn receive(files: &[PathBuf], commit: impl FnOnce(&str) -> Result<()>) -> Result<()> {
+pub(super) fn receive(files: &[PathBuf], commit: impl FnOnce(&str) -> Result<()>) -> Result<()> {
     const PREFIX: &str = "/tmp/air-usb.";
     let ram = ram_check(size(files)?.div_ceil(1024));
     let tmp = checked(format!("{ram}mktemp -d {PREFIX}XXXXXX"))?;
@@ -212,7 +231,7 @@ fn receive(files: &[PathBuf], commit: impl FnOnce(&str) -> Result<()>) -> Result
     let result = push(files, &format!("{tmp}/")).and_then(|()| commit(&tmp));
     // Preserve the original transport error if USB is still disconnected.
     let cleanup = checked(format!(
-        "if test -d {tmp} && test ! -L {tmp}; then cd {tmp}; rm -f {} start.sh; rmdir {tmp}; fi",
+        "if test -d {tmp} && test ! -L {tmp}; then cd {tmp}; rm -f {} start.sh public.key watch dispatcher; rmdir {tmp}; fi",
         FILES.join(" ")
     ));
     result?;
@@ -244,8 +263,7 @@ fi
         .is_ok();
     let needed = RESERVE + if same { 0 } else { size(files)?.div_ceil(1024) };
     let check = ready(expected, needed);
-    checked(&check)
-        .context("check power (USB, at least 50%), free space, S8, PM2.5 off and OEM startup")?;
+    checked(&check).context("check power (USB, at least 50%), free space, S8 and OEM startup")?;
     let data =
         format!("{history_guard}test ! -L {MQTT}\nif test -e {MQTT}; then test -f {MQTT}; fi\n");
     if existing && !same {
@@ -416,11 +434,18 @@ test ! -L {START}
 test ! -L {ROOT}
 test ! -L {BASE}
 if test "$(sha256sum {START} | awk '{{print $1}}')" != {expected}; then
-    test -f {ROOT}/launcher
-    test ! -L {ROOT}/launcher
-    test {ROOT}/launcher -ef {START}
+    if test {BASE}/ota/dispatcher -ef {START}; then
+        test ! -L {BASE}/ota
+        test ! -L {BASE}/ota/dispatcher
+        {ota_original}
+    else
+        test -f {ROOT}/launcher
+        test ! -L {ROOT}/launcher
+        test {ROOT}/launcher -ef {START}
+    fi
 fi
-"#
+"#,
+        ota_original = pin(&format!("{BASE}/ota/original"), expected)
     ))
 }
 
@@ -471,11 +496,19 @@ sync
     Ok(())
 }
 
-pub fn run(action: &str, images: Option<(&[u8], &[u8])>) -> Result<()> {
+pub fn run(action: &str, images: Option<(&[u8], &[u8])>, argument: Option<&Path>) -> Result<()> {
     ensure!(
         matches!(
             action,
-            "check" | "info" | "install" | "status" | "backup" | "keep" | "rollback"
+            "check"
+                | "info"
+                | "install"
+                | "status"
+                | "backup"
+                | "import-backup"
+                | "keep"
+                | "rollback"
+                | "ota-enable"
         ),
         "unknown command, see local-air --help"
     );
@@ -483,9 +516,16 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>) -> Result<()> {
         select()?;
         return status();
     }
-    if matches!(action, "backup" | "rollback") {
+    if matches!(action, "backup" | "rollback" | "import-backup") {
         let dir = select()?;
         let app = checked(hardware())?;
+        if action == "import-backup" {
+            return import_backup(
+                &dir,
+                argument.context("missing startup file")?,
+                startup_for(&app)?,
+            );
+        }
         if action == "rollback" {
             return rollback(&dir, startup_for(&app)?);
         }
@@ -525,7 +565,7 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>) -> Result<()> {
     let dir = select()?;
     let app = checked(hardware()).context("expected CGS1 4.1.8_0287 with USB ADB access")?;
     let original = here.join("original");
-    let src = if action == "keep" {
+    let src = if matches!(action, "keep" | "ota-enable") {
         format!("{ROOT}/original")
     } else {
         START.into()
@@ -533,8 +573,16 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>) -> Result<()> {
     adb(&["pull", &src, path(&original)?])?;
     let expected = profile(&digest(&startup(&original)?), &app)?;
     let files = generate_for(here, &original, release, expected)?;
-    if action == "keep" {
+    if matches!(action, "keep" | "ota-enable") {
         saved(&dir, expected)?;
+        if action == "ota-enable" {
+            return ota::provision(
+                argument.context("missing public key")?,
+                expected,
+                &sha(&files[4])?,
+                &sha(&files[5])?,
+            );
+        }
         return keep(&files, expected);
     }
     stage(&files, expected, false)?;
@@ -562,6 +610,41 @@ mod tests {
             assert!(profile(start, app).is_err());
         }
     }
+    #[test]
+    fn browser_import_checks_serial_and_bytes_and_never_replaces_a_backup() -> Result<()> {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir()?;
+        let id = digest(b"test-usb-1");
+        let dir = tmp.path().join("backups").join(format!("CGS1-{id}"));
+        let file = tmp.path().join(format!("cgs1-start-{id}.sh"));
+        let other = tmp
+            .path()
+            .join(format!("cgs1-start-{}.sh", digest(b"test-usb-2")));
+        let oem = b"original startup";
+        let hash = digest(oem);
+        fs::write(&other, oem)?;
+        assert!(import_backup(&dir, &other, &hash).is_err());
+        symlink(&other, &file)?;
+        assert!(import_backup(&dir, &file, &hash).is_err());
+        fs::remove_file(&file)?;
+        fs::write(&file, oem)?;
+        assert!(import_backup(&dir, &file, STOCK).is_err());
+        assert!(!dir.exists());
+
+        import_backup(&dir, &file, &hash)?;
+        let dest = dir.join("start.sh");
+        let meta = dest.metadata()?;
+        assert_eq!(meta.mode() & 0o077, 0);
+        assert_eq!(saved(&dir, &hash)?, oem);
+        import_backup(&dir, &file, &hash)?;
+        fs::write(&file, "changed")?;
+        assert!(import_backup(&dir, &file, &hash).is_err());
+        assert!(import_backup(&dir, &file, &digest(b"changed")).is_err());
+        assert_eq!(dest.metadata()?.ino(), meta.ino());
+        assert_eq!(saved(&dir, &hash)?, oem);
+        Ok(())
+    }
+
     #[test]
     fn oversized_startup_is_not_a_valid_backup_even_if_its_digest_matches() -> Result<()> {
         let tmp = tempfile::tempdir()?;

@@ -228,7 +228,6 @@ test -f {HISTORY}
 test ! -L {BASE}
 ls -ldn {BASE} | awk '$1=="drwx------" && $3==0 {{ok=1}} END{{exit !ok}}'
 grep -q '^/dev/rknand_data /data ext4 rw,' /proc/mounts
-grep -qx pm25_enabled=false /data/etc/setting.ini
 grep -qx co2_type=2 /data/etc/setting.ini
 test ! -e {MQTT}
 test ! -L {MQTT}

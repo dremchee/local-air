@@ -15,6 +15,7 @@ use std::{
 
 mod bundle;
 mod live;
+pub mod ota;
 pub mod panel;
 pub mod promote;
 mod releases;
@@ -64,6 +65,9 @@ fn template(name: &str) -> Result<String> {
     }
     Ok(device_paths::render(scripts!(
         "appliance-guard.sh",
+        "appliance-ota-common.sh",
+        "appliance-ota-watch.sh.in",
+        "appliance-ota.sh.in",
         "appliance-start.sh.in",
         "appliance-upgrade.sh.in",
         "appliance-wifi.sh"

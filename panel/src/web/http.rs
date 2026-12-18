@@ -1,3 +1,4 @@
+mod maintenance;
 use super::{
     auth::{self, Auth},
     i18n,
@@ -74,6 +75,7 @@ struct Input {
     route: String,
     token: String,
     body: Vec<u8>,
+    len: usize,
     post: bool,
 }
 fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
@@ -117,9 +119,15 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
         if *fields.get("host")? != host {
             return None;
         }
+        let binary = post && matches!(route.as_str(), "/api/ota/upload" | "/api/restore");
+        let mime = if binary {
+            "application/octet-stream"
+        } else {
+            "application/json"
+        };
         if post
             && (*fields.get("origin")? != format!("http://{host}")
-                || *fields.get("content-type")? != "application/json")
+                || *fields.get("content-type")? != mime)
         {
             return None;
         }
@@ -128,7 +136,12 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
             .unwrap_or(&"0")
             .parse::<usize>()
             .ok()?;
-        if len > 4096 || (!post && len != 0) || used > head + len {
+        let max = match route.as_str() {
+            "/api/ota/upload" => super::package::MAX_BYTES,
+            "/api/restore" => super::backups::MAX_BYTES,
+            _ => 4096,
+        };
+        if len > max || (binary && len == 0) || (!post && len != 0) || used > head + len {
             return None;
         }
         let token = fields
@@ -136,7 +149,7 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
             .and_then(|v| v.split(';').find_map(|s| s.trim().strip_prefix(COOKIE)))
             .unwrap_or("")
             .to_owned();
-        while used < head + len {
+        while !binary && used < head + len {
             if Instant::now() >= end {
                 return None;
             }
@@ -150,7 +163,8 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
             route,
             token,
             post,
-            body: buf[head..head + len].to_vec(),
+            body: buf[head..used].to_vec(),
+            len,
         });
     }
 }
@@ -194,13 +208,33 @@ impl Site {
             ) {
                 return self.events(&mut stream, req, peer);
             }
+            if req.route == "/api/backup" {
+                // Preserve the bounded JSON bytes without recreating the entire
+                // archive as an intermediate tree of dynamic values.
+                return match self.download(&req.token) {
+                    Ok(body) => respond(
+                        &mut stream,
+                        200,
+                        "application/json",
+                        &body,
+                        "Content-Disposition: attachment; filename=local-air-backup.json\r\n",
+                    ),
+                    Err(code) => respond(&mut stream, code, "application/json", "{}", ""),
+                };
+            }
             if let Some((kind, content)) = asset(&req.route) {
                 return respond(&mut stream, 200, kind, content, "");
             }
         }
         let stop = req.post && req.route == "/api/stop";
         let mut cookie = String::new();
-        let (status, body) = match self.api(req, peer, &mut cookie) {
+        let reply = if req.post && matches!(req.route.as_str(), "/api/ota/upload" | "/api/restore")
+        {
+            self.binary(req, peer, &mut stream)
+        } else {
+            self.api(req, peer, &mut cookie)
+        };
+        let (status, body) = match reply {
             Ok(v) => (200, v.to_string()),
             Err(code) => (code, "{}".into()),
         };
@@ -283,15 +317,7 @@ impl Site {
             if auth.initial() {
                 // Don't block existing sessions while the operator checks the LCD.
                 drop(auth);
-                // One request at a time may wait for the LCD. Others fail at
-                // once instead of holding one of the four workers.
-                let _waiting = Slot::claim(&self.approving).ok_or(429u16)?;
-                let (reply, rx) = mpsc::channel();
-                let until = Instant::now() + Duration::from_secs(45);
-                self.approve.try_send(Approval { peer, until, reply })?;
-                if rx.recv_timeout(Duration::from_secs(45)) != Ok(true) || !self.live() {
-                    return Err(403);
-                }
+                self.confirm(peer, super::Purpose::Login)?;
                 auth = self.auth.lock().map_err(|_| 503u16)?;
                 if !auth.initial() {
                     return Err(403);
@@ -310,6 +336,11 @@ impl Site {
         }
         let session = auth.session(&req.token).ok_or(401u16)?;
         match (req.post, req.route.as_str()) {
+            (false, "/api/maintenance") | (true, "/api/ota/install") => {
+                let permit = auth.permit(session);
+                drop(auth);
+                self.maintenance(req, peer, permit)
+            }
             (true, "/api/logout") => {
                 auth.logout(session);
                 *cookie = format!(
@@ -408,17 +439,7 @@ impl Site {
                     }
                     body = h.to_string().into_bytes();
                 }
-                let (reply, rx) = mpsc::channel();
-                let deadline = Instant::now() + Duration::from_secs(3);
-                self.send.try_send(Request {
-                    permit,
-                    route: req.route,
-                    body,
-                    deadline,
-                    reply,
-                })?;
-                rx.recv_timeout(Duration::from_secs(5))
-                    .map_err(|_| 503u16)?
+                self.request(permit, req.route, body)
             }
             _ => Err(404),
         }

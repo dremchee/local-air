@@ -17,17 +17,18 @@ trap 'rm -rf "$tmp"' EXIT
 out=$tmp/files
 mkdir "$out"
 cp "$binary" "$out/local-air"
-for f in INSTALL.md HARDWARE.md RUST-DEPENDENCIES.tsv THIRD-PARTY-NOTICES.txt; do
-    tar -xOf tools/target/local-air-source.tar.gz "local-air/$f" >"$out/${f##*/}"
-    test -s "$out/${f##*/}"
+for f in INSTALL.md HARDWARE.md docs/OTA.md RUST-DEPENDENCIES.tsv THIRD-PARTY-NOTICES.txt; do
+    mkdir -p "$(dirname "$out/$f")"
+    tar -xOf tools/target/local-air-source.tar.gz "local-air/$f" >"$out/$f"
+    test -s "$out/$f"
 done
 docs=$(rustc --print sysroot)/share/doc/rust
 test -s "$docs/COPYRIGHT-library.html" || { echo 'Install rust-docs for this toolchain' >&2; exit 1; }
 cp "$docs/COPYRIGHT-library.html" "$out/"
 (
     cd "$out"
-    shasum -a 256 ./* >SHA256SUMS
-    zip -Xq ../package.zip ./*
+    shasum -a 256 ./local-air ./*.md ./docs/*.md ./*.tsv ./*.txt ./*.html >SHA256SUMS
+    zip -Xqr ../package.zip ./*
     unzip -tq ../package.zip
     mkdir ../check
     unzip -q ../package.zip -d ../check

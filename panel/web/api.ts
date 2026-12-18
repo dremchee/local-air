@@ -1,14 +1,17 @@
-import type { Responses } from './types';
+import type { OtaStatus, Responses } from './types';
 
 export const copy = <T>(obj: T): T => JSON.parse(JSON.stringify(obj));
 export const changed = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
 
 // Only one request per tab should compete for the panel's small worker pool.
 let pending: Promise<unknown> = Promise.resolve();
-export function request<K extends keyof Responses>(path: K, data?: unknown): Promise<Responses[K]> {
-  const result = pending.then(() => sendRequest(path, data) as Promise<Responses[K]>);
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  const result = pending.then(task);
   pending = result.catch(() => {});
   return result;
+}
+export function request<K extends keyof Responses>(path: K, data?: unknown): Promise<Responses[K]> {
+  return enqueue(() => sendRequest(path, data) as Promise<Responses[K]>);
 }
 async function sendRequest(path: string, data?: unknown): Promise<unknown> {
   const options =
@@ -22,7 +25,10 @@ async function sendRequest(path: string, data?: unknown): Promise<unknown> {
   // A stalled connection must not block subsequent operations. The initial
   // login can spend 45 seconds waiting for confirmation on the LCD.
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), path === 'login' ? 60000 : 15000);
+  const timeout = setTimeout(
+    () => controller.abort(),
+    path === 'login' || path === 'ota/install' ? 60000 : 15000,
+  );
   try {
     const response = await fetch(`/api/${path}`, { ...options, signal: controller.signal });
     if (!response.ok) throw response.status;
@@ -30,4 +36,56 @@ async function sendRequest(path: string, data?: unknown): Promise<unknown> {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+// Use XHR for binary uploads because Fetch does not expose upload progress.
+function sendFile<T>(
+  path: 'ota/upload' | 'restore',
+  file: File,
+  progress: (sent: number, total: number) => void,
+): Promise<T> {
+  return enqueue(
+    () =>
+      new Promise<T>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `/api/${path}`);
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.responseType = 'json';
+        xhr.timeout = path === 'restore' ? 60000 : 180000;
+        xhr.upload.onprogress = (event) => progress(event.loaded, file.size);
+        xhr.onload = () => {
+          if (xhr.status < 200 || xhr.status >= 300) reject(xhr.status);
+          else if (xhr.response === null) reject(new Error('Invalid response'));
+          else resolve(xhr.response as T);
+        };
+        xhr.onerror = xhr.ontimeout = xhr.onabort = () => reject(new Error('File transfer interrupted'));
+        progress(0, file.size);
+        xhr.send(file);
+      }),
+  );
+}
+
+export const uploadFirmware = (file: File, progress: (sent: number, total: number) => void) =>
+  sendFile<OtaStatus>('ota/upload', file, progress);
+export const restoreBackup = (file: File, progress: (sent: number, total: number) => void) =>
+  sendFile<{ ok: true }>('restore', file, progress);
+
+export function downloadBackup() {
+  return enqueue(async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    try {
+      const response = await fetch('/api/backup', { signal: controller.signal });
+      if (!response.ok) throw response.status;
+      const url = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'local-air-backup.json';
+      anchor.click();
+      // Keep the object URL available while the browser starts saving.
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } finally {
+      clearTimeout(timeout);
+    }
+  });
 }

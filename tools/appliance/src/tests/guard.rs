@@ -9,7 +9,7 @@ const FILES: Files = &[
     ("data/etc/adb_flag", Some("")),
     (
         "data/etc/setting.ini",
-        Some("pm25_enabled=false\nco2_type=2\n"),
+        Some("pm25_enabled=true\nco2_type=2\n"),
     ),
     ("tmp/air-appliance/.keep", Some("")),
     ("proc/uptime", Some("100.00 0.00")),
@@ -70,6 +70,16 @@ const CASES: &[Case] = &[
         "armed\nworker\nhistory\nsync\nreboot charge",
     ),
     ("trial", false, &[], 7, false, "worker"),
+    ("ota", true, &[], 7, false, "worker\nconfirmed"),
+    ("ota_stall", true, &[], 7, false, "worker\nforced"),
+    (
+        "shutdown_ota",
+        true,
+        &[],
+        9,
+        false,
+        "worker\nconfirmed\nhistory\nsync\nreboot",
+    ),
     (
         "trial_ha",
         false,
@@ -152,7 +162,7 @@ const CASES: &[Case] = &[
         true,
         &[(
             "data/etc/setting.ini",
-            Some("pm25_enabled=true\nco2_type=2"),
+            Some("pm25_enabled=true\nco2_type=1"),
         )],
         2,
         false,
@@ -358,6 +368,17 @@ fn guard_scenarios() -> Result<()> {
             .arg(format!(
                 "{}\n{script}",
                 r###"
+case "$scenario" in
+    ota|ota_stall|shutdown_ota) set -- --ota; ota_restart=no;;
+esac
+ota_bound() { return 0; }
+ota_confirm() {
+    test "$displayed" -eq 20 || exit 95
+    echo confirmed >>"$fixture/actions"
+}
+ota_request() { if test "$scenario" = shutdown_ota; then ota_restart=yes; fi; }
+ota_power() { return 0; }
+ota_reboot() { echo reboot >>"$fixture/actions"; }
 sha256sum() {
     test "$1" = "$fixture/usr/bin/io" || exit 92
     if test "$scenario" = bad_io; then echo wrong; else
@@ -399,7 +420,7 @@ sleep() {
     ticks=$((ticks+1))
     echo "$((100+ticks*2)).00 0.00" >"$fixture/proc/uptime"
     case "$scenario" in
-        stall|force_stop) return;;
+        stall|ota_stall|force_stop) return;;
         early_failure)
             if test "$ticks" -eq 3; then running=no; worker_code=42; fi
             return;;

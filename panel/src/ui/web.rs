@@ -99,7 +99,16 @@ impl Egui {
         let label =
             |y, s: &str, color| fit_label(p, 360., y, Align2::CENTER_CENTER, s, color, 620.);
         if let Some(req) = &web.pending {
-            label(290., t(Key::WebApprove), white);
+            use crate::web::Purpose;
+            let action = match &req.purpose {
+                Purpose::Login => Key::WebApprove,
+                Purpose::Restore => Key::WebBackupRestore,
+                Purpose::Install(version) => {
+                    label(445., version, muted);
+                    Key::WebFirmwareInstall
+                }
+            };
+            label(290., t(action), white);
             label(373., &req.peer, white);
             for (x, key, style) in [
                 (60., Key::WebDeny, Button::Secondary),

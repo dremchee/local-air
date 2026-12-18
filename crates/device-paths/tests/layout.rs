@@ -139,8 +139,15 @@ fn all_boot_templates_render() {
             .map(|e| e.unwrap().path())
             .filter(|p| p.to_string_lossy().contains(".sh")),
     );
+    // The dispatcher and the watch script inherit the layout from their
+    // common journal helpers, inserted by the host-side installer.
+    let common = std::fs::read_to_string(dir.join("appliance/appliance-ota-common.sh")).unwrap();
     for p in paths {
-        let script = render(&std::fs::read_to_string(&p).unwrap());
+        let script = render(
+            &std::fs::read_to_string(&p)
+                .unwrap()
+                .replace("@COMMON@", &common),
+        );
         assert!(
             !script.contains("@CGS_") && script.contains(device_paths::ROOT),
             "{}",

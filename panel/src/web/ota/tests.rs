@@ -1,0 +1,122 @@
+use super::*;
+use ring::{
+    rand::SystemRandom,
+    signature::{Ed25519KeyPair, KeyPair},
+};
+
+struct Fixture(Store, Ed25519KeyPair);
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        fs::remove_dir_all(self.0.dir.parent().unwrap()).unwrap();
+    }
+}
+fn fixture() -> Fixture {
+    let pk = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+    let pair = Ed25519KeyPair::from_pkcs8(pk.as_ref()).unwrap();
+    let root = std::env::temp_dir().join(hex(&crate::web::random::<16>().unwrap()));
+    let base = root.join("appliance");
+    let dir = root.join("ota");
+    fs::create_dir(&root).unwrap();
+    fs::create_dir(&dir).unwrap();
+    fs::create_dir(&base).unwrap();
+    let hash = sha(b"OEM");
+    let manifest = format!(
+        "{hash}  original\n{hash}  local-air\n{hash}  air-display\n{hash}  appliance-guard.sh\n"
+    );
+    let active = sha(manifest.as_bytes());
+    for name in ["original", "appliance-guard.sh", "local-air", "air-display"] {
+        fs::write(base.join(name), b"OEM").unwrap();
+    }
+    fs::write(base.join("manifest"), manifest).unwrap();
+    fs::write(base.join("launcher"), format!("check {active}")).unwrap();
+    fs::write(dir.join("active"), format!("{active}\n")).unwrap();
+    Fixture(
+        Store {
+            dir,
+            base,
+            key: pair.public_key().as_ref().try_into().unwrap(),
+        },
+        pair,
+    )
+}
+fn pack(key: &Ed25519KeyPair, sequence: u32) -> Vec<u8> {
+    let mut elf = vec![0; 32768];
+    elf[..6].copy_from_slice(b"\x7fELF\x01\x01");
+    elf[18] = 40;
+    let image = || Image {
+        bytes: elf.len(),
+        sha256: sha(&elf),
+    };
+    let release = Release {
+        target: package::TARGET.into(),
+        layout: device_paths::LAYOUT.into(),
+        sequence,
+        version: "1.2.3".into(),
+        notes: "Изменения".into(),
+        station: image(),
+        panel: image(),
+    };
+    let json = serde_json::to_vec(&release).unwrap();
+    let mut data = package::MAGIC.to_vec();
+    data.extend((json.len() as u32).to_be_bytes());
+    data.extend(json);
+    let sig = key.sign(&data);
+    data.extend(sig.as_ref());
+    data.extend(&elf);
+    data.extend(elf);
+    data
+}
+#[test]
+fn streamed_pair_is_inactive_until_verified_and_approved() {
+    let f = fixture();
+    let s = &f.0;
+    let data = pack(&f.1, 17);
+    let status = s.upload(&mut data.as_slice(), data.len()).unwrap();
+    assert_eq!(status["state"], "ready");
+    assert_eq!(status["version"], "1.2.3");
+    assert!(s.review(16).is_err());
+    let release = s.review(17).unwrap();
+    assert!(s.install(&release, || false).is_err());
+    assert!(!s.dir.join("install").exists());
+    s.install(&release, || true).unwrap();
+    assert_eq!(text(&s.dir.join("install")).unwrap(), "17\n");
+    let candidate = sha(&fs::read(s.dir.join("ready/manifest")).unwrap());
+    assert_eq!(
+        text(&s.dir.join("candidate")).unwrap(),
+        format!("{candidate}\n")
+    );
+    assert!(text(&s.dir.join("ready/launcher"))
+        .unwrap()
+        .contains(&candidate));
+    assert_eq!(text(&s.base.join("local-air")).unwrap(), "OEM");
+    assert_eq!(s.status().unwrap()["state"], "pending");
+    assert!(s.upload(&mut data.as_slice(), data.len()).is_err());
+    fs::rename(s.dir.join("install"), s.dir.join("trial")).unwrap();
+    assert_eq!(s.status().unwrap()["state"], "trial");
+    fs::write(s.dir.join("result"), "rolled_back 17\n").unwrap();
+    fs::remove_file(s.dir.join("trial")).unwrap();
+    assert_eq!(s.status().unwrap()["state"], "rollback");
+    assert!(s.upload(&mut data.as_slice(), data.len()).is_err());
+}
+#[test]
+fn rejects_modified_or_truncated_upload_and_staged_corruption() {
+    let f = fixture();
+    let s = &f.0;
+    let data = pack(&f.1, 1);
+    for i in [0, 11, 12, data.len() - 1] {
+        let mut bad = data.clone();
+        bad[i] ^= 1;
+        assert!(s.upload(&mut bad.as_slice(), bad.len()).is_err());
+    }
+    assert!(s.upload(&mut &data[..data.len() - 1], data.len()).is_err());
+    assert!(s.upload(&mut data.as_slice(), data.len() + 1).is_err());
+    let other = pack(&fixture().1, 1);
+    assert!(s.upload(&mut other.as_slice(), other.len()).is_err());
+    assert!(!s.dir.join("ready").exists());
+    assert!(!s.dir.join("incoming").exists());
+    s.upload(&mut data.as_slice(), data.len()).unwrap();
+    let release = s.review(1).unwrap();
+    fs::write(s.dir.join("ready/local-air"), vec![0; 32768]).unwrap();
+    assert!(s.install(&release, || true).is_err());
+    assert!(!s.dir.join("install").exists());
+}

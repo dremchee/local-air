@@ -202,6 +202,8 @@ cd {ROOT}
 {pin_original}
 if ! cmp -s original {START} && ! cmp -s launcher {START}; then
     armed=
+    if test ! -L {BASE}/ota && test ! -L {BASE}/ota/dispatcher &&
+       test {START} -ef {BASE}/ota/dispatcher; then armed=yes; fi
     for s in {stages}; do if test {START} -ef "$s/switch"; then armed=yes; fi; done
     test -n "$armed"
 fi

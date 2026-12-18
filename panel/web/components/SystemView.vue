@@ -1,9 +1,104 @@
 <script setup lang="ts">
-import { useStation } from '../station';
-import type { Sample } from '../types';
-import FirmwareUpdate from './FirmwareUpdate.vue';
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, shallowRef } from 'vue';
 
-const { words, busy, operation, info, ask, toggleDiagnostics, metric, unit } = useStation();
+import { request } from '../api';
+import { useStation } from '../station';
+import type { Maintenance, OtaStatus, Sample } from '../types';
+import FirmwareUpdate from './FirmwareUpdate.vue';
+import MaintenanceBackup from './MaintenanceBackup.vue';
+
+const { words, busy, operation, info, ask, toggleDiagnostics, metric, unit, failure, language, preview } =
+  useStation();
+const maintenance = shallowRef<Maintenance | null>(null);
+const unavailable = shallowRef(false);
+const loading = shallowRef(false);
+let active = false;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let refreshPending = false;
+
+function schedule() {
+  clearTimeout(timer);
+  if (active && !document.hidden) timer = setTimeout(refresh, 5000);
+}
+async function refresh() {
+  if (!active || document.hidden) return;
+  if (loading.value) {
+    refreshPending = true;
+    return;
+  }
+  if (busy.value) {
+    clearTimeout(timer);
+    timer = setTimeout(refresh, 250);
+    return;
+  }
+  loading.value = true;
+  clearTimeout(timer);
+  try {
+    const next = await request('maintenance');
+    if (active) {
+      maintenance.value = next;
+      unavailable.value = false;
+    }
+  } catch (error) {
+    if (!active) return;
+    if (error === 401) failure(error);
+    else unavailable.value = true;
+  } finally {
+    loading.value = false;
+    if (refreshPending) {
+      refreshPending = false;
+      refresh();
+    } else schedule();
+  }
+}
+function start() {
+  if (active) return;
+  active = true;
+  refresh();
+  document.addEventListener('visibilitychange', refresh);
+}
+function stop() {
+  active = false;
+  clearTimeout(timer);
+  document.removeEventListener('visibilitychange', refresh);
+}
+onMounted(start);
+onActivated(start);
+onDeactivated(stop);
+onUnmounted(stop);
+
+function acceptOta(ota: OtaStatus) {
+  if (maintenance.value) maintenance.value = { ...maintenance.value, ota };
+}
+const number = (value: number | null) =>
+  value == null ? '—' : new Intl.NumberFormat(language.value.locale).format(value);
+const size = (value: number | null) =>
+  value == null
+    ? '—'
+    : new Intl.NumberFormat(language.value.locale, { maximumFractionDigits: 1 }).format(value / 1024) +
+      ' MiB';
+const uptime = (value: number | null) => {
+  if (value == null) return '—';
+  const hours = Math.floor(value / 3600);
+  const minutes = Math.floor((value % 3600) / 60);
+  return `${number(hours)}h ${number(minutes)}m`;
+};
+const diagnosticRows = computed(() => {
+  const diag = maintenance.value?.diagnostics;
+  if (!diag) return [];
+  return [
+    [words.value.WebUptime, uptime(diag.uptimeSeconds)],
+    [words.value.WebFreeStorage, size(diag.freeKiB)],
+    [words.value.WebMemory, size(diag.memoryKiB)],
+    [words.value.WebBattery, diag.batteryPercent == null ? '—' : number(diag.batteryPercent) + '%'],
+    [
+      words.value.WebCharge,
+      diag.charging == null ? '—' : diag.charging ? words.value.WebCharging : words.value.WebNotCharging,
+    ],
+    [words.value.WebRenderer, diag.renderer || '—'],
+    [words.value.WebCycles, number(diag.cycles)],
+  ];
+});
 function sampleLine(s: Sample, i: number) {
   const reading = s.raw == null ? '—' : s.raw + ' ' + (i === 3 ? '%' : unit(i));
   return [
@@ -17,7 +112,18 @@ const confirmReset = () => ask('reset');
 </script>
 <template>
   <section id="system">
-    <FirmwareUpdate />
+    <FirmwareUpdate
+      :ota="maintenance?.ota ?? null"
+      :unavailable="unavailable"
+      @refresh="refresh"
+      @status="acceptOta"
+    />
+    <div v-if="unavailable && !preview" class="maintenance-status">
+      <p role="status">{{ words.WebMaintenanceUnavailable }}</p>
+      <button class="subtle" type="button" :disabled="loading || busy" @click="refresh">
+        {{ words.Retry }}
+      </button>
+    </div>
     <h2>{{ words.About }}</h2>
     <fieldset>
       <template v-for="item in info.about" :key="item[0]">
@@ -29,6 +135,10 @@ const confirmReset = () => ask('reset');
     </fieldset>
     <details @toggle="toggleDiagnostics">
       <summary>{{ words.Diagnostics }}</summary>
+      <div v-for="item in diagnosticRows" :key="item[0]" class="datum diagnostic">
+        <span>{{ item[0] }}</span>
+        <strong>{{ item[1] }}</strong>
+      </div>
       <template v-for="(sample, index) in info.samples" :key="index">
         <div class="sample">
           <strong>{{ metric(index) }}</strong>
@@ -36,6 +146,11 @@ const confirmReset = () => ask('reset');
         </div>
       </template>
     </details>
+    <MaintenanceBackup
+      :available="maintenance?.backup ?? false"
+      :update-pending="['pending', 'trial'].includes(maintenance?.ota.state ?? '')"
+      @refresh="refresh"
+    />
     <details>
       <summary>{{ words.ResetSettings }}</summary>
       <p>{{ words.ResetScope }}</p>
@@ -68,6 +183,17 @@ const confirmReset = () => ask('reset');
 .datum strong {
   font-weight: 500;
   text-align: right;
+}
+.diagnostic {
+  padding-block: 9px;
+  border-bottom: 1px solid var(--border);
+}
+.maintenance-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+  color: var(--soft);
 }
 .sample {
   font-size: 0.94rem;

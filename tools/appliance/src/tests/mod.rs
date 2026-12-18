@@ -3,6 +3,7 @@ use super::*;
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 mod boot;
 mod guard;
+mod ota;
 mod start;
 mod wifi;
 const OEM: &str = "#!/bin/sh\necho oem >>\"$result\"\n";

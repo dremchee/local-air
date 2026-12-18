@@ -78,7 +78,6 @@ test -f /data/etc/adb_flag
 test -f /data/etc/arm_passed.txt
 test -f {HISTORY}
 test ! -e {BOOT}
-grep -qx pm25_enabled=false /data/etc/setting.ini
 grep -qx co2_type=2 /data/etc/setting.ini
 grep -q '^/dev/rknand_data /data ext4 rw,' /proc/mounts
 grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status

@@ -228,6 +228,7 @@ fn never_leak_or_redirect_mqtt_credentials_or_overwrite_a_newer_edit() {
 fn http_requires_origin_login_and_panel_approval() {
     let dir = Temp::new();
     let mut nav = Navigation::co2();
+    nav.cjk = true;
     nav.screen.prefs.web_enabled = true;
     nav.screen.prefs.locale = crate::locale::Locale::De;
     let server = Server::start(
@@ -307,6 +308,8 @@ fn http_requires_origin_login_and_panel_approval() {
             "/api/samples",
             "/api/events/status",
             "/api/events/samples",
+            "/api/maintenance",
+            "/api/backup",
             "/api/history/24h/co2",
             "/api/history/30d/temperature",
         ] {
@@ -343,6 +346,25 @@ fn http_requires_origin_login_and_panel_approval() {
             .next()
             .unwrap();
         assert!(get(token).contains("\"has_password\":false"));
+        let download = |route: &str| {
+            request(format!(
+                "GET /api/{route} HTTP/1.1\r\nHost: {host}\r\nCookie: {token}\r\n\r\n"
+            ))
+        };
+        let info = download("maintenance");
+        assert!(info.contains("\"enabled\":false") && info.contains("\"backup\":true"));
+        let backup = download("backup");
+        assert!(backup.starts_with("HTTP/1.1 200"), "{backup}");
+        let data = backup.split_once("\r\n\r\n").unwrap().1;
+        assert!(!data.contains("password") && data.contains("quarters"));
+        let upload = |route: &str, cookie: &str, data: &str| {
+            request(format!("POST /api/{route} HTTP/1.1\r\nHost: {host}\r\nCookie: {cookie}\r\nOrigin: {local}\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n\r\n{data}",data.len()))
+        };
+        assert!(upload("ota/upload", "", "bad").starts_with("HTTP/1.1 401"));
+        assert!(upload("ota/upload", token, "bad").starts_with("HTTP/1.1 409"));
+        assert!(upload("restore", token, "{}").starts_with("HTTP/1.1 422"));
+        let restored = upload("restore", token, data);
+        assert!(restored.starts_with("HTTP/1.1 200"), "{restored}");
         // Two live views must leave capacity for a settings read and reject
         // another stream without emitting credentials or the list of networks.
         let events = |topic: &str| {
@@ -390,6 +412,12 @@ fn http_requires_origin_login_and_panel_approval() {
         server.poll(&mut nav, &dir.0, |n| n.screen.prefs.save(&dir.0).is_ok());
         if nav.web.pending.is_some() {
             approvals += 1;
+            if approvals == 3 {
+                assert!(matches!(
+                    nav.web.pending.as_ref().unwrap().purpose,
+                    Purpose::Restore
+                ));
+            }
             nav.screen.prefs.locale = crate::locale::Locale::ZhHant;
             server.poll(&mut nav, &dir.0, |n| n.screen.prefs.save(&dir.0).is_ok());
             assert_eq!(nav.page, crate::nav::Page::Web);
@@ -402,7 +430,7 @@ fn http_requires_origin_login_and_panel_approval() {
         thread::sleep(Duration::from_millis(10));
     }
     tester.join().unwrap();
-    assert_eq!(approvals, 2);
+    assert_eq!(approvals, 3);
     assert!(server.finished());
     assert!(
         !crate::screen::Preferences::load(&dir.0, "")
@@ -846,6 +874,7 @@ fn approval_requires_a_fresh_tap_and_cannot_be_replaced() {
         let (reply, rx) = mpsc::channel();
         (
             Approval {
+                purpose: Purpose::Login,
                 peer: "127.0.0.1".into(),
                 until,
                 reply,
