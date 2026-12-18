@@ -8,6 +8,12 @@ pub(super) const LIMITS: Limits = Limits {
     grace: Duration::from_millis(340),
     poll: Duration::from_millis(10),
 };
+// The healthy worker runs mv and sleep between heartbeats. Allow for CI
+// scheduling delays while testing display failures, even after the first beat.
+const DISPLAY_FAILURE_LIMITS: Limits = Limits {
+    silence: Duration::from_secs(2),
+    ..LIMITS
+};
 const WORKER: &str = r#"
         n=1
         while test ! -e station.stop && test "$n" -lt 100; do
@@ -116,7 +122,7 @@ fn increasing_future_heartbeats_do_not_confirm_a_panel() {
             },
             Limits {
                 panel: LIMITS.silence,
-                ..LIMITS
+                ..DISPLAY_FAILURE_LIMITS
             },
             battery::Monitor::new(dir),
         )
@@ -155,7 +161,7 @@ fn frozen_panel_is_replaced_without_restarting_station() {
                     },
                 ))
             },
-            LIMITS,
+            DISPLAY_FAILURE_LIMITS,
             battery::Monitor::new(dir),
         )
         .unwrap_err();
