@@ -1,7 +1,10 @@
 //! Read-only transport for the Mac preview. Each worker owns at most one ADB client.
 use air_display::{
     app::{history_loader::Loader, live::Live},
-    decode, Egui, Result, KEYS,
+    decode,
+    wifi::{Command as Wifi, Event, Failure, Network},
+    wifi_driver::observed,
+    Egui, Result, KEYS,
 };
 use serde_json::Value;
 use std::{
@@ -23,11 +26,31 @@ fn get(path: &str) -> Result<Value> {
     {
         return Err("unsupported preview request".into());
     }
+    let bytes = shell(&format!(
+        "curl --noproxy '*' -fsS -m 2 'http://127.0.0.1:18787/{path}'"
+    ))?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+// The supplicant's own view: cached scan results, the association and the
+// network names it loaded. These commands change nothing and print no keys.
+const WIFI: &str = "wpa_cli -i wlan0 scan_results && echo @@ && \
+    wpa_cli -i wlan0 status && echo @@ && wpa_cli -i wlan0 list_networks";
+
+fn networks() -> Result<Vec<Network>> {
+    // The ADB terminal ends lines with CR LF.
+    let text = String::from_utf8(shell(WIFI)?)?.replace("\r\n", "\n");
+    let parts: Vec<_> = text.split("@@\n").collect();
+    let [scan, status, listed] = parts.as_slice() else {
+        return Err("unexpected wpa_cli reply".into());
+    };
+    Ok(observed(scan, status, listed))
+}
+
+/// Run a fixed command on the CGS1 and collect its output.
+fn shell(command: &str) -> Result<Vec<u8>> {
     let mut child = Command::new("adb")
-        .args(["-d", "shell"])
-        .arg(format!(
-            "curl --noproxy '*' -fsS -m 2 'http://127.0.0.1:18787/{path}'"
-        ))
+        .args(["-d", "shell", command])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -53,7 +76,7 @@ fn get(path: &str) -> Result<Value> {
         reader.join().map_err(|_| "USB reader stopped")??;
         Ok(())
     })?;
-    Ok(serde_json::from_slice(&bytes)?)
+    Ok(bytes)
 }
 
 fn state() -> Result<Value> {
@@ -82,6 +105,7 @@ pub struct Connection {
     request: Option<(Instant, JoinHandle<Option<Value>>)>,
     live: Option<Live>,
     history: Loader,
+    wifi: Option<JoinHandle<Option<Vec<Network>>>>,
     pub label: &'static str,
 }
 
@@ -92,6 +116,7 @@ impl Connection {
             request: None,
             live: None,
             history: Loader::default(),
+            wifi: None,
             label: "Подключение по USB…",
         }
     }
@@ -121,9 +146,35 @@ impl Connection {
                 self.label = "Нет связи по USB";
             }
         }
-        let updated = self.apply(ui, now);
+        let wifi = self.wifi(ui);
+        let updated = self.apply(ui, now) || wifi;
         let history = self.live.is_some() && self.history.poll(ui, now, get);
         updated || history || self.label != previous
+    }
+
+    // The preview only reads: joining or forgetting reports Wi-Fi unavailable.
+    fn wifi(&mut self, ui: &mut Egui) -> bool {
+        match ui.nav.wifi.take_request() {
+            Some(Wifi::Scan) if self.wifi.is_none() => {
+                self.wifi = thread::Builder::new()
+                    .name("usb-wifi".into())
+                    .spawn(|| networks().ok())
+                    .ok();
+                if self.wifi.is_none() {
+                    return ui.nav.wifi_reply(Event::Error(Failure::Unavailable));
+                }
+            }
+            Some(_) => return ui.nav.wifi_reply(Event::Error(Failure::Unavailable)),
+            None => {}
+        }
+        if !self.wifi.as_ref().is_some_and(|job| job.is_finished()) {
+            return false;
+        }
+        let event = match self.wifi.take().unwrap().join() {
+            Ok(Some(networks)) => Event::Networks(networks),
+            _ => Event::Error(Failure::Unavailable),
+        };
+        ui.nav.wifi_reply(event)
     }
 
     fn receive(&mut self, ui: &Egui, packet: Option<Value>, observed: Instant) {
@@ -173,6 +224,20 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "needs a CGS1 on USB"]
+    fn usb_wifi_reads_the_supplicant_lists() -> Result<()> {
+        let list = networks()?;
+        assert!(list.iter().any(|n| n.connected || n.saved || n.signal > 0));
+        for n in &list {
+            println!(
+                "{} connected={} saved={} away={}",
+                n.ssid, n.connected, n.saved, n.away
+            );
+        }
+        Ok(())
+    }
     use air_display::{nav::Page, SIDE};
     use serde_json::json;
 

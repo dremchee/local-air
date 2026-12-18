@@ -67,7 +67,7 @@ impl Demo {
                     nav.weather_saved(true);
                     return true;
                 }
-                false
+                demo_wifi(nav)
             }
             Source::Usb(connection) => {
                 let updated = connection.poll(&mut self.ui, now);
@@ -361,6 +361,32 @@ impl ApplicationHandler for App {
             Instant::now() + Duration::from_millis(interval),
         ));
     }
+}
+
+// Sample networks for the offline demo; joining or forgetting is unavailable.
+fn demo_wifi(nav: &mut air_display::nav::Navigation) -> bool {
+    use air_display::wifi::{Command, Event, Failure, Network, Security};
+    let event = match nav.wifi.take_request() {
+        None => return false,
+        Some(Command::Scan) => {
+            let network = |ssid: &str, signal, connected, away| Network {
+                ssid: ssid.into(),
+                signal,
+                security: Security::Wpa2,
+                saved: connected || away,
+                connected,
+                away,
+                ..Default::default()
+            };
+            Event::Networks(vec![
+                network("Home Wi-Fi", 4, true, false),
+                network("Neighbour", 2, false, false),
+                network("Dacha", 1, false, true),
+            ])
+        }
+        Some(_) => Event::Error(Failure::Unavailable),
+    };
+    nav.wifi_reply(event)
 }
 
 fn main() -> Result<()> {

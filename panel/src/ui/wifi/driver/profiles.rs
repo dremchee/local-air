@@ -170,6 +170,30 @@ pub(super) fn current_ssid(status: &str) -> Option<String> {
     decode_ssid(field(status, "ssid=")?)
 }
 
+/// The list from `wpa_cli` replies alone, for the read-only Mac preview:
+/// `scan_results`, `status` and `list_networks`. No keys are involved.
+pub fn observed(scan: &str, status: &str, listed: &str) -> Vec<Network> {
+    let mut entries = scan_results(scan, status, &[]);
+    for ssid in listed
+        .lines()
+        .skip(1)
+        .filter_map(|row| row.split('\t').nth(1).and_then(decode_ssid))
+    {
+        match entries.iter_mut().find(|n| n.ssid == ssid) {
+            Some(n) => n.saved = true,
+            None => entries.push(Network {
+                ssid,
+                signal: 1,
+                saved: true,
+                away: true,
+                ..Network::default()
+            }),
+        }
+    }
+    entries.sort_by_key(|n| (n.away, !n.connected, !n.saved, std::cmp::Reverse(n.signal)));
+    entries
+}
+
 pub(super) fn scan_results(data: &str, status: &str, saved: &[Profile]) -> Vec<Network> {
     let current = current_ssid(status);
     let mut entries: Vec<Network> = Vec::new();

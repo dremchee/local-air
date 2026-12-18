@@ -426,3 +426,20 @@ fn fake_scan_waits_for_the_monitor_and_keeps_ui_responsive() {
     assert!(!worker.busy() && worker.poll().is_none());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn preview_list_marks_listed_networks_saved_or_away() {
+    let scan = "bssid / frequency / signal level / flags / ssid\n\
+            1\t2447\t-51\t[WPA2-PSK-CCMP][ESS]\tConnect\n\
+            2\t2412\t-70\t[ESS]\tCafe\n";
+    let status = "id=0\nssid=Connect\nwpa_state=COMPLETED\nip_address=192.168.1.2\n";
+    let listed = "network id / ssid / bssid / flags\n\
+            0\tConnect\tany\t[CURRENT]\n\
+            1\tSobaka 2\tany\t\n";
+    let n = observed(scan, status, listed);
+    let row = |i: usize| (n[i].ssid.as_str(), n[i].connected, n[i].saved, n[i].away);
+    assert_eq!(n.len(), 3);
+    assert_eq!(row(0), ("Connect", true, true, false));
+    assert_eq!(row(1), ("Cafe", false, false, false));
+    assert_eq!(row(2), ("Sobaka 2", false, true, true));
+}

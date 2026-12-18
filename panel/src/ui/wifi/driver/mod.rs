@@ -30,6 +30,7 @@ use control::*;
 mod dhcp;
 use dhcp::*;
 mod profiles;
+pub use profiles::observed;
 use profiles::*;
 mod store;
 use store::*;
