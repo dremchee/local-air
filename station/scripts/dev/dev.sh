@@ -2,7 +2,8 @@
 # Host control over USB. No host process is needed after start.
 set -eu
 umask 077
-cd "$(dirname "$0")/../.."
+CDPATH= cd "$(dirname "$0")/../.."
+. ../tools/adb.sh
 trial=dev
 case "$*" in
     "report "*) test "$#" -eq 2 && test "$1" = report || exit 2;;
@@ -10,10 +11,8 @@ case "$*" in
     start|status|stop|reload|check-update|check-screen) ;;
     *) echo 'usage: sh scripts/dev/dev.sh start|start-battery|status|stop|reload|check-screen|report /tmp/air-dev.XXXXXX' >&2; exit 2;;
 esac
-adb -d get-state | grep -qx device
-remote() {
-    adb -d shell "$1" | tr -d '\r'
-}
+state=$(adb -d get-state)
+test "$state" = device
 valid_dir() {
     printf '%s\n' "$1" | grep -Eq '^/tmp/air-dev\.[a-zA-Z0-9]{6}$' && test "${#1}" -eq 19
 }
@@ -31,12 +30,12 @@ report() {
 if test "$1" = report; then
     dir=$2
     valid_dir "$dir" || exit 2
-    remote "cd $dir && test -f trial.log && echo FOUND" | grep -qx FOUND
+    remote_ok "test ! -L $dir && cd $dir && test -f trial.log" FOUND
     report
     exit 0
 fi
 dir=$(remote 'for d in /tmp/air-dev.??????; do
-    if test -f "$d/trial.log" && ! test -s "$d/exit-code"; then echo "$d"; fi
+    if test ! -L "$d" && test -f "$d/trial.log" && ! test -s "$d/exit-code"; then echo "$d"; fi
 done')
 if test -n "$dir"; then
     valid_dir "$dir" || { echo "Unexpected session paths: $dir" >&2; exit 1; }
@@ -58,9 +57,9 @@ preview_update() (
     cd ../panel
     cargo build --release --locked --offline
     out=$(mktemp -d target/reload.XXXXXX)
-    trap 'rm -f "$out"/*.json "$out"/history/*.png "$out"/mqtt/*.png; rmdir "$out/history" "$out/mqtt" "$out" 2>/dev/null || :' EXIT
+    trap 'rm -f "$out"/*.json "$out"/*.json.raw "$out"/history/*.png "$out"/mqtt/*.png; rmdir "$out/history" "$out/mqtt" "$out" 2>/dev/null || :' EXIT
     for route in v1/state v1/history/24h v1/history/30d health; do
-        remote "curl -fsS -m 3 http://127.0.0.1:18787/$route" >"$out/${route##*/}.json"
+        remote_log "$out/${route##*/}.json" "curl --noproxy '*' -fsS -m 3 http://127.0.0.1:18787/$route"
     done
     target/release/air-display --history-preview "$out/state.json" "$out/24h.json" "$out/30d.json" "$out/history"
     target/release/air-display --mqtt-preview "$out/health.json" "$out/mqtt"
@@ -68,11 +67,11 @@ preview_update() (
 generation=
 case "$1" in
     check-screen)
-        remote "cd $dir && test ! -f dev.stop && test ! -f panel.reload && grep -q ' mode=Active ' panel.health &&
-            rm -f screen.result && : >screen.check && echo REQUESTED" | grep REQUESTED
+        remote_ok "cd $dir && test ! -f dev.stop && test ! -f panel.reload && grep -q ' mode=Active ' panel.health &&
+            rm -f screen.result && : >screen.check" REQUESTED
         for n in $(seq 1 6); do
             sleep 1
-            result=$(remote "cd $dir && test -s screen.result && cat screen.result")
+            result=$(remote "cd $dir && if test -s screen.result; then cat screen.result; fi")
             if test -n "$result"; then
                 echo "$result"
                 case "$result" in PASS*) exit 0;; *) exit 1;; esac
@@ -87,20 +86,19 @@ case "$1" in
         build_display
         preview_update
         file="../panel/target/$target/release/air-display"
-        sha=$(shasum -a 256 "$file" | awk '{print $1}')
-        remote "cd $dir && test ! -e dev.stop && test ! -e exit-code && mkdir update && echo STAGING" | grep STAGING
+        remote_ok "cd $dir && test ! -e dev.stop && test ! -e exit-code && mkdir update" STAGING
         cleanup_update() {
-            remote "cd $dir/update && rm -f air-display frames/*.png && { test ! -d frames || rmdir frames; } && rmdir $dir/update" >/dev/null || :
+            remote "test ! -L $dir/update && cd $dir/update && rm -f air-display && rmdir $dir/update" >/dev/null || :
         }
         trap cleanup_update EXIT
-        adb -d push "$file" "$dir/update/"
-        remote "cd $dir/update && sha256sum air-display" | grep -q "^$sha "
-        remote "cd $dir/update && chmod 700 air-display && ./air-display --scanout" |
+        adb_files push "$dir/update" "$file"
+        scanout=$(remote "cd $dir/update && chmod 700 air-display && ./air-display --scanout")
+        printf '%s\n' "$scanout" |
             grep -E '^mode=Some\(\(720, 720\)\) framebuffer=Some\(framebuffer::Handle\([1-9][0-9]*\)\)$'
         echo CHECKED
         if test "$1" = check-update; then exit 0; fi
-        remote "cd $dir && test ! -e dev.stop && test ! -e exit-code && test ! -e panel.reload &&
-            grep -q ' generation=$current$' panel.health && mv update/air-display panel.reload && echo RELOADING" | grep RELOADING
+        remote_ok "cd $dir && test ! -e dev.stop && test ! -e exit-code && test ! -e panel.reload &&
+            grep -q ' generation=$current$' panel.health && mv update/air-display panel.reload" RELOADING
         ;;
     start)
         sh scripts/arm-cargo.sh build --release --locked --offline
@@ -112,25 +110,22 @@ case "$1" in
         dir=$(remote 'test -x /usr/bin/setsid && test -f /data/bin/SnowApp && umask 077 && mktemp -d /tmp/air-dev.XXXXXX')
         valid_dir "$dir"
         echo "$dir"
-        adb -d push "$@" "$dir/"
-        for f in "$@"; do
-            sha=$(shasum -a 256 "$f" | awk '{print $1}')
-            remote "sha256sum $dir/${f##*/}" | grep -q "^$sha "
-        done
-        remote "cd $dir && chmod 700 local-air air-display && umask 077 && {
+        adb_files push "$dir" "$@"
+        remote_ok "cd $dir && chmod 700 local-air air-display && umask 077 && {
             setsid sh -c 'sh co2-trial.sh $trial; status=\$?
                 if test ! -e pm25.dirty && test ! -e pm25.failed; then rm -f local-air; fi
                 rm -f air-display
                 echo \$status >exit-code' </dev/null >trial.log 2>&1 &
-            sleep 0.3; test -f trial.log && echo DETACHED
-        }" | grep DETACHED
+            sleep 0.3; test -f trial.log
+        }" DETACHED
         ;;
     stop)
-        remote "cd $dir && test -f armed && : >dev.stop && echo STOPPING" | grep STOPPING
+        remote_ok "cd $dir && test -f armed && : >dev.stop" STOPPING
         for n in $(seq 1 36); do
-            if remote "test -s $dir/exit-code && echo DONE" | grep -q DONE; then
+            state=$(remote "if test -s $dir/exit-code; then echo DONE; fi")
+            if test "$state" = DONE; then
                 report
-                remote "cd $dir && grep -qx 0 exit-code && test ! -e pm25.failed && test ! -e pm25.dirty && grep -q ' restarted=' trial.log && pidof SnowApp && echo RESTORED" | grep RESTORED
+                remote_ok "cd $dir && grep -qx 0 exit-code && test ! -e pm25.failed && test ! -e pm25.dirty && grep -q ' restarted=' trial.log && pidof SnowApp >/dev/null" RESTORED
                 exit 0
             fi
             sleep 1
