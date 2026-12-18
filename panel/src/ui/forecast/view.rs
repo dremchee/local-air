@@ -250,49 +250,32 @@ impl Egui {
                 LOW,
             );
         } else if report.is_some() && panel.live() {
-            self.weather_credit(p, 360., 573.);
+            self.weather_credit(p, 360., 588., false);
         }
     }
 
-    fn weather_credit(&self, p: &Painter, x: f32, y: f32) {
-        let key = match self.nav.weather.current().kind {
-            Kind::Local => Key::WeatherLocal,
-            Kind::Json => Key::WeatherJson,
-            Kind::WeatherApi => return text(p, x, y + 15., 23., 194., "WeatherAPI.com", LOW),
-            Kind::Wttr => return text(p, x, y + 15., 23., 178., "wttr.in", LOW),
-            Kind::VisualCrossing => {
-                text(p, x, y, 22., 190., "Visual Crossing", LOW);
-                return text(p, x, y + 28., 17., 190., "visualcrossing.com", GREY);
-            }
-            Kind::PirateWeather => {
-                text(p, x, y, 22., 190., "Pirate Weather", LOW);
-                return text(p, x, y + 28., 17., 190., "pirateweather.net", GREY);
-            }
-            Kind::MetNorway => {
-                text(p, x, y, 23., 178., "MET Norway", LOW);
-                return text(p, x, y + 30., 18., 178., "CC BY 4.0", GREY);
-            }
+    /// The forecast source centred on `y`, with a caption under it that
+    /// says what the name is when `caption` is set.
+    fn weather_credit(&self, p: &Painter, x: f32, y: f32, caption: bool) {
+        let locale = self.nav.screen.prefs.locale;
+        let name = match self.nav.weather.current().kind {
+            Kind::Local => locale.text(Key::WeatherLocal),
+            Kind::Json => locale.text(Key::WeatherJson),
+            Kind::WeatherApi => "WeatherAPI.com",
+            Kind::Wttr => "wttr.in",
+            Kind::VisualCrossing => "Visual Crossing",
+            Kind::PirateWeather => "Pirate Weather",
+            Kind::MetNorway => "MET Norway",
             // Text credit per the OpenWeather guide: no logo, so no brand licence is needed.
-            Kind::OpenWeather => {
-                text(p, x, y, 18., 210., "Weather data © OpenWeather", WHITE);
-                text(p, x, y + 24., 15., 210., "openweathermap.org", LOW);
-                return text(p, x, y + 44., 15., 210., "ODbL", GREY);
-            }
-            _ => {
-                text(p, x, y, 23., 178., "Open-Meteo", LOW);
-                text(p, x, y + 31., 18., 180., "CAMS ENSEMBLE", GREY);
-                return;
-            }
+            Kind::OpenWeather => "Weather data © OpenWeather",
+            _ => "Open-Meteo",
         };
-        text(
-            p,
-            x,
-            y + 15.,
-            23.,
-            178.,
-            self.nav.screen.prefs.locale.text(key),
-            LOW,
-        );
+        if caption {
+            text(p, x, y - 13., 23., 194., name, LOW);
+            text(p, x, y + 15., 17., 194., locale.text(Key::WeatherProvider), GREY);
+        } else {
+            text(p, x, y, 23., 194., name, LOW);
+        }
     }
 
     pub(in crate::ui) fn forecast_page(&self, p: &Painter) -> bool {
@@ -339,7 +322,7 @@ impl Egui {
             return true;
         }
         if panel.live() {
-            self.weather_credit(p, 518., 46.);
+            self.weather_credit(p, 518., 60., true);
         } else {
             p.rect_filled(
                 Rect::from_center_size(pos2(534., 60.), vec2(128., 46.)),
