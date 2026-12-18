@@ -2,7 +2,10 @@
 use std::{
     fs::{self, File},
     io::{self, Read},
-    os::unix::{fs::MetadataExt, net::UnixDatagram},
+    os::unix::{
+        fs::{FileTypeExt, MetadataExt},
+        net::UnixDatagram,
+    },
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -17,6 +20,7 @@ pub enum Outcome {
 struct Socket {
     socket: UnixDatagram,
     path: PathBuf,
+    identity: (u64, u64),
     id: u64,
 }
 
@@ -34,13 +38,26 @@ impl Socket {
         let id = u64::from_ne_bytes(bytes);
         let path = dir.join(format!("{prefix}{id:016x}"));
         let socket = UnixDatagram::bind(&path)?;
-        Ok(Self { socket, path, id })
+        let bound = fs::symlink_metadata(&path)?;
+        if !bound.file_type().is_socket() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(Self {
+            socket,
+            path,
+            id,
+            identity: (bound.dev(), bound.ino()),
+        })
     }
 }
 
 impl Drop for Socket {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        if fs::symlink_metadata(&self.path)
+            .is_ok_and(|m| m.file_type().is_socket() && (m.dev(), m.ino()) == self.identity)
+        {
+            let _ = fs::remove_file(&self.path);
+        }
     }
 }
 
@@ -142,6 +159,21 @@ mod tests {
         os::unix::fs::{DirBuilderExt, PermissionsExt},
         thread,
     };
+
+    #[test]
+    fn closing_a_socket_preserves_its_replacement() {
+        let dir = Path::new("/tmp").join(format!("report-rebind-{}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let old = Endpoint::bind(&dir).unwrap();
+        let path = old.0.path.clone();
+        fs::remove_file(&path).unwrap();
+        let replacement = UnixDatagram::bind(&path).unwrap();
+        drop(old);
+        let kept = path.exists();
+        drop(replacement);
+        fs::remove_dir_all(dir).unwrap();
+        assert!(kept);
+    }
 
     #[test]
     fn report_once_per_live_request() {
