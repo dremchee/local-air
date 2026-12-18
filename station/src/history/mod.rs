@@ -1,6 +1,8 @@
 //! Per-channel views and persistence for the 24-hour and 30-day tabs.
 pub mod archive;
 pub(crate) mod database;
+#[cfg(test)]
+mod tests;
 
 use crate::sensors::indices::Indices;
 use serde_json::{json, Value};
@@ -38,22 +40,19 @@ impl State {
 /// Unix seconds. Include the latest quarter boundary, oldest slot first.
 /// Preserve holes and ignore off-grid rows. Last valid duplicate wins.
 pub fn day(now: u64, rows: impl IntoIterator<Item = (u64, f32)>) -> [Option<f32>; 96] {
-    day_slots(now, rows.into_iter().filter(|&(_, x)| valid(x)))
-}
-
-fn day_slots<T: Copy>(now: u64, rows: impl Iterator<Item = (u64, T)>) -> [Option<T>; 96] {
-    const STEP: u64 = 900;
     let mut out = [None; 96];
-    for (time, value) in rows {
-        if !time.is_multiple_of(STEP) || time > now {
-            continue;
-        }
-        let ago = (now - time) / STEP;
-        if ago < 96 {
-            out[95 - ago as usize] = Some(value);
+    for (time, value) in rows.into_iter().filter(|&(_, x)| valid(x)) {
+        if let Some(slot) = day_slot(now, time) {
+            out[slot] = Some(value);
         }
     }
     out
+}
+
+fn day_slot(now: u64, time: u64) -> Option<usize> {
+    const STEP: u64 = 900;
+    let ago = now.checked_sub(time)? / STEP;
+    (time.is_multiple_of(STEP) && ago < 96).then(|| 95 - ago as usize)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
@@ -65,30 +64,52 @@ pub struct Range<T = f32> {
 /// Both keys are local calendar day numbers, not seconds divided by 86400.
 /// Supply all samples for the period, or both extrema per daily record.
 pub fn month(today: i32, rows: impl IntoIterator<Item = (i32, f32)>) -> [Option<Range>; 30] {
-    month_ranges(today, rows.into_iter().filter(|&(_, x)| valid(x)))
-}
-
-fn month_ranges<T: Copy + PartialOrd>(
-    today: i32,
-    rows: impl Iterator<Item = (i32, T)>,
-) -> [Option<Range<T>>; 30] {
     let mut out = [None; 30];
-    for (date, x) in rows {
-        if date > today {
-            continue;
-        }
-        let ago = today.abs_diff(date);
-        if ago < 30 {
-            let range = out[29 - ago as usize].get_or_insert(Range { min: x, max: x });
-            if x < range.min {
-                range.min = x;
-            }
-            if x > range.max {
-                range.max = x;
-            }
+    for (date, x) in rows.into_iter().filter(|&(_, x)| valid(x)) {
+        if let Some(slot) = month_slot(today, date) {
+            include(&mut out[slot], x);
         }
     }
     out
+}
+
+fn month_slot(today: i32, date: i32) -> Option<usize> {
+    let ago = today.abs_diff(date);
+    (date <= today && ago < 30).then(|| 29 - ago as usize)
+}
+
+fn include<T: Copy + PartialOrd>(slot: &mut Option<Range<T>>, x: T) {
+    let range = slot.get_or_insert(Range { min: x, max: x });
+    if x < range.min {
+        range.min = x;
+    }
+    if x > range.max {
+        range.max = x;
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+enum Column<T> {
+    Day(Vec<Option<T>>),
+    Month(Vec<Option<Range<T>>>),
+}
+
+impl<T: Copy + PartialOrd> Column<T> {
+    fn new(window: Window) -> Self {
+        match window {
+            Window::Day => Self::Day(vec![None; 96]),
+            Window::Month => Self::Month(vec![None; 30]),
+        }
+    }
+
+    fn record(&mut self, slot: usize, value: Option<T>) {
+        let Some(x) = value else { return };
+        match self {
+            Self::Day(values) => values[slot] = Some(x),
+            Self::Month(ranges) => include(&mut ranges[slot], x),
+        }
+    }
 }
 
 /// Both databases select the slot time and the same five sensor columns.
@@ -115,9 +136,18 @@ fn series_by_date(
     date: &dyn Fn(u64) -> i32,
     with_changes: bool,
 ) -> rusqlite::Result<(Value, Value)> {
-    let mut quarters = Vec::new();
+    // Keep only the output slots. All seven columns share each row's calendar lookup.
+    let today = matches!(window, Window::Month).then(|| date(now));
+    let mut columns = [(); 5].map(|_| Column::new(window));
+    let mut pmv = Column::new(window);
+    let mut poa = Column::new(window);
     while let Some(row) = rows.next()? {
         let at: u64 = row.get(0)?;
+        let slot = match today {
+            Some(today) => month_slot(today, date(at)),
+            None => day_slot(now / 1000, at / 1000),
+        };
+        let Some(slot) = slot else { continue };
         let mut values = [None; 5];
         for (i, value) in values.iter_mut().enumerate() {
             *value = row.get::<_, Option<f32>>(i + 1)?.filter(|&x| valid(x));
@@ -134,33 +164,16 @@ fn series_by_date(
                 }
             }
         }
-        quarters.push((at, sensors, indices));
-    }
-
-    fn column<T: Copy + PartialOrd + serde::Serialize>(
-        samples: impl Iterator<Item = (u64, T)>,
-        window: Window,
-        now: u64,
-        date: &dyn Fn(u64) -> i32,
-    ) -> Value {
-        match window {
-            Window::Day => json!(&day_slots(now / 1000, samples.map(|(t, v)| (t / 1000, v)))[..]),
-            Window::Month => json!(month_ranges(date(now), samples.map(|(t, v)| (date(t), v)))),
+        for (column, value) in columns.iter_mut().zip(sensors) {
+            column.record(slot, value);
         }
+        pmv.record(slot, indices.pmv);
+        poa.record(slot, indices.poa);
     }
 
     let mut sensors = json!({});
-    for (i, key) in archive::CHANNELS.into_iter().chain(["pm25"]).enumerate() {
-        let samples = quarters
-            .iter()
-            .filter_map(|&(at, values, _)| Some((at, values[i]?)));
-        sensors[key] = column(samples, window, now, date);
+    for (key, column) in archive::CHANNELS.into_iter().chain(["pm25"]).zip(columns) {
+        sensors[key] = json!(column);
     }
-    let pmv = quarters.iter().filter_map(|&(at, _, x)| Some((at, x.pmv?)));
-    let poa = quarters.iter().filter_map(|&(at, _, x)| Some((at, x.poa?)));
-    let indices = json!({
-        "pmv": column(pmv, window, now, date),
-        "poa": column(poa, window, now, date),
-    });
-    Ok((sensors, indices))
+    Ok((sensors, json!({"pmv": pmv, "poa": poa})))
 }

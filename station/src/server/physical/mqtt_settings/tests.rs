@@ -29,6 +29,41 @@ pub(super) fn status() -> Mutex<Status> {
 }
 
 #[test]
+fn cli_credentials_require_a_single_private_regular_file() {
+    use super::super::credentials;
+    use std::os::unix::fs::{symlink, OpenOptionsExt, PermissionsExt};
+
+    let dir = TestDir::new();
+    let path = dir.0.join("auth");
+    let read = || credentials(path.to_str().unwrap());
+    assert!(read().is_err());
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .unwrap();
+    fs::write(&path, "user\r\npass\r\n").unwrap();
+    assert_eq!(read().unwrap(), ("user".into(), "pass".into()));
+    let alias = dir.0.join("alias");
+    symlink(&path, &alias).unwrap();
+    assert!(credentials(alias.to_str().unwrap()).is_err());
+    fs::remove_file(&alias).unwrap();
+    fs::hard_link(&path, &alias).unwrap();
+    assert!(read().is_err());
+    fs::remove_file(&alias).unwrap();
+    fs::write(&path, format!("u\n{}", "p".repeat(4094))).unwrap();
+    assert!(read().is_ok());
+    fs::write(&path, format!("u\n{}", "p".repeat(4095))).unwrap();
+    assert!(read().is_err());
+    fs::write(&path, "user\npass\nextra").unwrap();
+    assert!(read().is_err());
+    fs::write(&path, "user\npass").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(read().is_err());
+}
+
+#[test]
 fn refresh_replaces_only_changed_profiles_and_stops_invalid_or_disabled_publishers() {
     let dir = TestDir::new();
     // A feed with no sensor polls keeps the real worker in its preflight
@@ -73,14 +108,21 @@ fn refresh_replaces_only_changed_profiles_and_stops_invalid_or_disabled_publishe
     refresh(&mut publisher, 8787);
     assert!(Arc::ptr_eq(&read_status().link.unwrap(), &link));
 
+    // An atomic rewrite invalidates the pinned file even with identical JSON.
+    profile.save(&dir.0).unwrap();
+    refresh(&mut publisher, 8787);
+    let renewed = read_status().link.unwrap();
+    assert!(!Arc::ptr_eq(&renewed, &link));
+    assert_eq!(Arc::strong_count(&link), 1);
+
     // Credentials alone are enough to replace the publisher.
     profile.password = "replacement-password".into();
     profile.revision += 1;
     profile.save(&dir.0).unwrap();
     refresh(&mut publisher, 8787);
     let replacement = read_status().link.unwrap();
-    assert!(!Arc::ptr_eq(&replacement, &link));
-    assert_eq!(Arc::strong_count(&link), 1);
+    assert!(!Arc::ptr_eq(&replacement, &renewed));
+    assert_eq!(Arc::strong_count(&renewed), 1);
     assert_eq!(read_status().revision, 124);
 
     fs::write(dir.0.join("mqtt.json"), "{bad-profile").unwrap();

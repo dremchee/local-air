@@ -101,10 +101,16 @@ impl Drop for Monitor {
     }
 }
 
+struct Active {
+    profile: Profile,
+    link: Arc<Link>,
+    worker: Worker,
+}
+
 #[derive(Default)]
 struct Publisher {
     report_dir: Option<PathBuf>,
-    active: Option<(Profile, Worker)>,
+    active: Option<Active>,
 }
 
 impl Publisher {
@@ -136,8 +142,12 @@ impl Publisher {
             }
             Err(_) => (None, 0, ProfileState::Error),
         };
-        if let (Some((next, _)), Some((previous, worker))) = (&profile, &self.active) {
-            if next == previous && !worker.is_finished() {
+        if let (Some((next, _)), Some(active)) = (&profile, &self.active) {
+            // An identical atomic save still retires the worker's pinned file.
+            if next == &active.profile
+                && !active.worker.is_finished()
+                && active.link.profile_current()
+            {
                 return;
             }
         }
@@ -148,7 +158,11 @@ impl Publisher {
         let link = profile.and_then(|(profile, file)| {
             match start(&profile, file, source, self.report_dir.as_deref()) {
                 Ok((link, worker)) => {
-                    self.active = Some((profile, worker));
+                    self.active = Some(Active {
+                        profile,
+                        link: link.clone(),
+                        worker,
+                    });
                     Some(link)
                 }
                 Err(()) => {

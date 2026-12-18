@@ -11,12 +11,13 @@ use local_air::{
     mqtt::Link,
     simulation::{Sensors, Status},
 };
+use rustix::fs::{open, Mode, OFlags};
 use serde_json::json;
 use std::{
     collections::HashSet,
     error::Error,
     fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream},
     os::unix::fs::MetadataExt,
     path::Path,
@@ -47,11 +48,21 @@ fn private(s: &str) -> Result<Ipv4Addr> {
 }
 
 fn credentials(path: &str) -> Result<(String, String)> {
-    let meta = fs::symlink_metadata(path)?;
-    if !meta.is_file() || meta.mode() & 0o077 != 0 || meta.len() > 4096 {
+    const MAX: u64 = 4096;
+    let file = fs::File::from(open(
+        path,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY,
+        Mode::empty(),
+    )?);
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.nlink() != 1 || meta.mode() & 0o077 != 0 || meta.len() > MAX {
         return Err("expected a private, regular MQTT credentials file".into());
     }
-    let text = fs::read_to_string(path)?;
+    let mut text = String::new();
+    file.take(MAX + 1).read_to_string(&mut text)?;
+    if text.len() as u64 != meta.len() {
+        return Err("MQTT credentials file changed while reading".into());
+    }
     let mut lines = text.lines();
     match (lines.next(), lines.next(), lines.next()) {
         (Some(u), Some(p), None) if !u.is_empty() && !p.is_empty() => Ok((u.into(), p.into())),

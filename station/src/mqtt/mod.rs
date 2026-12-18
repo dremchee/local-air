@@ -96,7 +96,7 @@ impl Link {
         self.profile = Some(file);
     }
 
-    fn current(&self) -> bool {
+    pub fn profile_current(&self) -> bool {
         self.profile.as_ref().is_none_or(|file| file.current())
     }
 
@@ -328,7 +328,7 @@ impl Link {
                     }
                 }
                 let mut delay = 1;
-                while self.current() {
+                while self.profile_current() {
                     let result = runtime.block_on(self.session(&latest, &rx));
                     let status = result.map_or_else(SessionStatus::Failed, |_| SessionStatus::Idle);
                     let previous =
@@ -426,7 +426,9 @@ impl Link {
                     };
                     (kind, latest())
                 });
-                if closing.is_none() && (stop.try_recv().is_ok() || (due && !self.current())) {
+                if closing.is_none()
+                    && (stop.try_recv().is_ok() || (due && !self.profile_current()))
+                {
                     *self.session_status.lock().unwrap() = SessionStatus::Idle;
                     self.report_token.store(0, Ordering::Relaxed);
                     drop(endpoint.take());
@@ -498,7 +500,7 @@ impl Link {
                         }
                         let connected =
                             *self.session_status.lock().unwrap() == SessionStatus::Connected;
-                        if !connected && self.current() {
+                        if !connected && self.profile_current() {
                             // Expose an address only after the broker has
                             // acknowledged the first complete announcement.
                             endpoint = bind_report(&mut retry_report);
