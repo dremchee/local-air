@@ -19,7 +19,7 @@ function navigation(ru: boolean): DefaultTheme.Config {
     sidebar: [
       {
         text: ru ? 'Начало работы' : 'Getting started',
-        items: [compare, install, guide],
+        items: [compare, page('interface', 'Touchscreen tour', 'Обзор интерфейса'), install, guide],
       },
       {
         text: ru ? 'Использование' : 'Using your monitor',

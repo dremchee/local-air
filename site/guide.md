@@ -2,6 +2,8 @@
 
 Start here when Local Air appears on the CGS1. For the first USB installation, trial boot and the command that keeps the new firmware, follow [Installation](./install#usb-backup). Completing the language wizard leaves the trial boot decision unchanged.
 
+See the [touchscreen tour](./interface) for examples of gestures, page transitions and screen savers.
+
 ## Get the first readings {#get-the-first-readings}
 
 1. On a fresh installation, choose the display language and tap **Next** in the upper right. If you already see indoor readings, the device has a saved profile.

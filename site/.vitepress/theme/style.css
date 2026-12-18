@@ -56,6 +56,7 @@
 
 .vp-doc .screens img[src*="/screens/web-"] { aspect-ratio: 1280 / 1126; }
 
+.vp-doc .screens figcaption,
 .vp-doc .screens em {
   display: block;
   margin-top: 8px;
