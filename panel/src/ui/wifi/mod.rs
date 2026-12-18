@@ -54,6 +54,8 @@ pub struct Network {
     pub no_address: bool,
     /// A saved network the last scan did not find.
     pub away: bool,
+    /// IPv4 address of the current connection, once the lease arrives.
+    pub address: Option<std::net::Ipv4Addr>,
 }
 
 pub enum Event {
@@ -370,6 +372,11 @@ impl Editor {
         }
     }
 
+    /// A network in range opens a details page; one out of range a dialog.
+    pub(crate) fn details_page(&self) -> bool {
+        !self.selected.away
+    }
+
     pub(crate) fn message(&self, view: View, locale: Locale) -> &'static str {
         let message = match view {
             View::Confirm if self.busy() => Key::Removing,
@@ -453,6 +460,16 @@ impl Editor {
         let hit = |r: Rect| r.contains(start) && r.contains(end);
         let at = |x, y, w, h| hit(Rect::from_min_size(pos2(x, y), vec2(w, h)));
         if self.busy() {
+            return view;
+        }
+        if view == View::Details && self.details_page() {
+            let forget = !self.read_only && self.selected.saved;
+            if at(0., 0., 120., 120.) {
+                return View::List;
+            }
+            if forget && at(60., crate::ui::widgets::DIALOG_BUTTONS, 600., 80.) {
+                return View::Confirm;
+            }
             return view;
         }
         if at(0., 0., 120., 120.) && matches!(view, View::Password | View::Name | View::Security) {

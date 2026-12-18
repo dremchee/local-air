@@ -60,6 +60,8 @@ fn scan_only_list_cannot_open_an_editor_or_forget_the_current_network() {
     tap(&mut nav, 240., 260.);
     assert_eq!(nav.page, Page::Wifi(View::Details));
     tap(&mut nav, 195., 660.);
+    assert_eq!(nav.page, Page::Wifi(View::Details));
+    tap(&mut nav, 60., 60.);
     assert_eq!(nav.page, Page::Wifi(View::List));
     assert!(nav.wifi.take_request().is_none());
     nav.close_wifi();
@@ -245,6 +247,8 @@ fn forget_needs_an_owned_profile_and_confirmation() {
     }]);
     tap(&mut nav, 300., 160.);
     tap(&mut nav, 200., 660.);
+    assert_eq!(nav.page, Page::Wifi(View::Details));
+    tap(&mut nav, 60., 60.);
     assert_eq!(nav.page, Page::Wifi(View::List));
     assert!(nav.wifi.take_request().is_none());
 
@@ -376,7 +380,11 @@ fn passive_address_changes_follow_the_association_without_rerouting_a_tap() {
     };
     let mut nav = list(vec![saved, other]);
     let observe = |nav: &mut Navigation, link, association| {
-        nav.update_wifi_status(&Observation { link, association })
+        nav.update_wifi_status(&Observation {
+            link,
+            association,
+            address: None,
+        })
     };
     let home = || Association::Connected("test".into());
     assert!(observe(&mut nav, Link::NoAddress, home()));
@@ -404,7 +412,7 @@ fn passive_address_changes_follow_the_association_without_rerouting_a_tap() {
         "Нет подключения к этой сети"
     );
     assert!(observe(&mut nav, Link::Online(None), home()));
-    tap(&mut nav, 200., 660.);
+    tap(&mut nav, 60., 60.);
     assert_eq!(nav.page, Page::Wifi(View::List));
     point(&mut nav, Pointer::Down(pos2(230., 160.)), 100);
     assert!(observe(

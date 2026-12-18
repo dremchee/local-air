@@ -164,6 +164,8 @@ fn scan_keeps_current_network_without_ipv4_even_if_missing_from_scan_rows() {
         assert_eq!(networks.len(), 1);
         assert!(networks[0].connected);
         assert_eq!(networks[0].no_address, no_address);
+        let address = networks[0].address.map(|ip| ip.to_string());
+        assert_eq!(address.as_deref(), (!no_address).then_some("192.168.1.2"));
     }
     let status = "wpa_state=DISCONNECTED\nid=1\nssid=test";
     assert!(scan_results("", status, &[]).is_empty());

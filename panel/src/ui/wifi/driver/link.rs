@@ -23,6 +23,8 @@ pub enum Association {
 pub struct Observation {
     pub link: Link,
     pub association: Association,
+    /// The leased IPv4 address, when the supplicant reports a usable one.
+    pub address: Option<std::net::Ipv4Addr>,
 }
 
 fn dbm(level: i16) -> Option<i16> {
@@ -104,8 +106,12 @@ impl Observation {
         let link = Link::status(&state, || {
             Link::strength(ctrl.request("SIGNAL_POLL").ok().as_deref())
         })?;
+        let address = field(&state, "ip_address=")
+            .and_then(|s| s.parse().ok())
+            .filter(|_| has_ip(&state));
         Some(Self {
             link,
+            address,
             association: match field(&state, "wpa_state=") {
                 Some("DISCONNECTED" | "INACTIVE" | "INTERFACE_DISABLED") => {
                     Association::Disconnected
@@ -142,7 +148,7 @@ impl Observation {
             })
             .unwrap_or_else(|| Self {
                 link: Link::from_kernel(),
-                association: Association::Unknown,
+                ..Default::default()
             })
     }
 }

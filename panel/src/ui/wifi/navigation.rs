@@ -71,6 +71,11 @@ impl Navigation {
                 network.no_address = connected && missing;
                 changed = true;
             }
+            let address = sample.address.filter(|_| connected && !missing);
+            if network.address != address && (address.is_some() || !connected || missing) {
+                network.address = address;
+                changed = true;
+            }
         }
         if self.page == Page::Wifi(View::Details) {
             let connected = Some(&e.selected.ssid) == ssid;
@@ -78,6 +83,11 @@ impl Navigation {
                 || e.selected.no_address != (connected && missing);
             e.selected.connected = connected;
             e.selected.no_address = connected && missing;
+            let address = sample.address.filter(|_| connected && !missing);
+            if e.selected.address != address && (address.is_some() || !connected || missing) {
+                e.selected.address = address;
+                changed = true;
+            }
         }
         changed
     }

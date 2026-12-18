@@ -412,6 +412,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
         if !ui.nav.update_wifi_status(&Observation {
             link: Link::Online(Some(4)),
             association: Association::Connected("Home Wi-Fi".into()),
+            address: Some([192, 168, 1, 20].into()),
         }) {
             return Err("lease not reflected in the dialog".into());
         }
@@ -419,9 +420,10 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
         ui.nav.update_wifi_status(&Observation {
             link: Link::Offline,
             association: Association::Disconnected,
+            address: None,
         });
         shot(&mut ui, "wifi-lost")?;
-        gesture(&mut ui, 200, 660, 200, 660)?;
+        gesture(&mut ui, 55, 55, 55, 55)?;
         if ui.nav.wifi.take_request().is_some() {
             return Err("unexpected command during passive Wi-Fi updates".into());
         }

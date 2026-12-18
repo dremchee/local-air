@@ -226,6 +226,7 @@ pub(super) fn scan_results(data: &str, status: &str, saved: &[Profile]) -> Vec<N
             connected: false,
             no_address: false,
             away: false,
+            address: None,
         });
     }
     for p in saved {
@@ -241,15 +242,20 @@ pub(super) fn scan_results(data: &str, status: &str, saved: &[Profile]) -> Vec<N
                 connected: false,
                 no_address: false,
                 away: true,
+                address: None,
             });
         }
     }
     if let Some(ssid) = current {
         let no_address = !has_ip(status);
+        let address = field(status, "ip_address=")
+            .and_then(|s| s.parse().ok())
+            .filter(|_| !no_address);
         if let Some(n) = entries.iter_mut().find(|n| n.ssid == ssid) {
             n.connected = true;
             n.no_address = no_address;
             n.away = false;
+            n.address = address;
         } else {
             entries.push(Network {
                 ssid,
@@ -259,6 +265,7 @@ pub(super) fn scan_results(data: &str, status: &str, saved: &[Profile]) -> Vec<N
                 connected: true,
                 no_address,
                 away: false,
+                address,
             });
         }
     }

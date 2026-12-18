@@ -125,6 +125,7 @@ impl Egui {
                     .x;
                 password_title(locale, &elide(p, &e.selected.ssid, 540. - base))
             }
+            View::Details if e.details_page() => elide(p, &e.selected.ssid, 560.),
             View::Details | View::Confirm | View::Error => {
                 self.wifi_dialog(p, view);
                 return true;
@@ -190,9 +191,66 @@ impl Egui {
                 }
             }
             View::Name | View::Password => self.wifi_keyboard(p, view == View::Password),
+            View::Details => self.wifi_details(p),
             _ => unreachable!(),
         }
         true
+    }
+
+    // The network the panel is on: state, address, signal and security,
+    // with Forget at the bottom when the network is saved.
+    fn wifi_details(&self, p: &Painter) {
+        let e = &self.nav.wifi;
+        let net = &e.selected;
+        let locale = self.nav.screen.prefs.locale;
+        let address = net.address.map(|ip| ip.to_string());
+        let rows = [
+            (
+                Key::DiagnosticStatus,
+                Some(e.message(View::Details, locale).to_owned()),
+            ),
+            (Key::IpAddress, address.filter(|_| net.connected)),
+            (Key::Signal, None),
+            (Key::Security, Some(net.security.label(locale).to_owned())),
+        ];
+        for (i, (key, value)) in rows.into_iter().enumerate() {
+            let row = settings::row(i);
+            let y = row.center().y;
+            p.rect_filled(row, RADIUS, TILE);
+            fit_label(
+                p,
+                row.left() + INSET,
+                y,
+                Align2::LEFT_CENTER,
+                locale.text(key),
+                WHITE,
+                250.,
+            );
+            let right = row.right() - INSET;
+            match (key, value) {
+                (Key::Signal, _) if net.connected => {
+                    let state = if net.security == Security::Open {
+                        "unlock"
+                    } else {
+                        "lock"
+                    };
+                    let icon = format!("signal_{state}_{}", net.signal.clamp(1, 4));
+                    self.image(p, &icon, right - 40., y - 12.);
+                }
+                (_, Some(value)) => {
+                    fit_label(p, right, y, Align2::RIGHT_CENTER, &value, MUTED, 360.)
+                }
+                _ => label(p, right, y, Align2::RIGHT_CENTER, "—", MUTED),
+            }
+        }
+        if net.saved && !e.read_only {
+            Button::Primary.paint(
+                p,
+                bounds(60., crate::ui::widgets::DIALOG_BUTTONS, 600., 80.),
+                locale.text(Key::ForgetNetwork),
+                !e.busy(),
+            );
+        }
     }
 
     fn wifi_list(&self, p: &Painter) {
@@ -275,6 +333,19 @@ impl Egui {
             };
             p.rect_filled(row, RADIUS, TILE);
             if net.away {
+                // Known but not heard: the full icon, dimmed.
+                let lock = if net.security == Security::Open {
+                    "unlock"
+                } else {
+                    "lock"
+                };
+                let icon = &self.icons[&format!("signal_{lock}_4")];
+                p.image(
+                    icon.id(),
+                    Rect::from_min_size(pos2(icon_x, y - 12.), icon.size_vec2()),
+                    Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                    Color32::from_gray(90),
+                );
                 label(
                     p,
                     name_x,

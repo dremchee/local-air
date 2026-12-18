@@ -164,6 +164,7 @@ fn waiting_for_dhcp_does_not_replace_a_saved_network() {
             let mut sample = Observation {
                 link: Link::Online(Some(3)),
                 association: Association::Connected("test".into()),
+                ..Default::default()
             };
             sample.check_lease(s);
             assert_eq!(
