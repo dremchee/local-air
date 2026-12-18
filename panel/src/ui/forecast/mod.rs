@@ -402,6 +402,13 @@ impl Navigation {
         })
     }
 
+    /// The header area of the forecast source, which opens its settings.
+    /// It ends before the AQI help button.
+    pub(super) fn credit_area(&self) -> Rect {
+        let right = if self.forecast.view == View::Aqi { 620. } else { 690. };
+        Rect::from_min_max(pos2(440., 20.), pos2(right, 100.))
+    }
+
     pub(crate) fn forecast_input(&mut self, start: Pos2, end: Pos2) -> bool {
         let hit = |x, y, w, h| {
             let rect = Rect::from_min_size(pos2(x, y), vec2(w, h));
@@ -409,6 +416,11 @@ impl Navigation {
         };
         if hit(0., 0., 120., 120.) {
             self.forecast_back();
+            return true;
+        }
+        let credit = self.credit_area();
+        if self.forecast.live() && credit.contains(start) && credit.contains(end) {
+            self.go_to(Page::Weather(crate::settings::weather::View::Main));
             return true;
         }
         if let Some((_, page)) = self.forecast_fix() {

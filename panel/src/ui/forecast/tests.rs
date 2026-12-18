@@ -480,3 +480,26 @@ fn an_empty_forecast_opens_the_missing_setting_and_back_returns() {
     assert!(tap(&mut nav, pos2(60., 60.)));
     assert_eq!(nav.page, Page::Summary);
 }
+
+#[test]
+fn the_source_in_the_header_opens_its_settings_and_back_returns() {
+    let mut n = Navigation::co2();
+    let f = live();
+    n.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
+    n.sync_display_time(f["issued_s"].as_i64());
+    n.outdoor_update(Some(Ok(&f)));
+    for view in [View::Weather, View::Aqi] {
+        n.page = Page::Summary;
+        n.remember(Page::Summary, 0., Page::Forecast);
+        n.open_forecast(view);
+        assert!(n.forecast.live());
+        touch(&mut n, 600., 50.);
+        assert!(matches!(n.page, Page::Weather(_)), "{view:?}");
+        touch(&mut n, 60., 60.);
+        assert_eq!(n.page, Page::Forecast);
+        assert_eq!(n.forecast.view, view);
+    }
+    // The AQI help button keeps its own corner.
+    touch(&mut n, 665., 60.);
+    assert_eq!((n.page, n.forecast.view), (Page::Forecast, View::About));
+}

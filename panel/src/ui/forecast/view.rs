@@ -29,6 +29,14 @@ fn text(p: &Painter, x: f32, y: f32, size: f32, width: f32, s: &str, c: Color32)
     }
 }
 
+/// A header label that ends at `right`, vertically centred on `y`.
+fn text_right(p: &Painter, right: f32, y: f32, size: f32, width: f32, s: &str, c: Color32) {
+    let font = widgets::fit_font(p, s, size, width);
+    let galley = p.layout_no_wrap(s.to_owned(), font, c);
+    let size = galley.size();
+    p.galley(pos2(right - size.x, y - size.y * 0.5), galley, c);
+}
+
 const PLOT_TOP: usize = 120;
 const PLOT_BOTTOM: usize = 610;
 
@@ -254,8 +262,8 @@ impl Egui {
         }
     }
 
-    /// The forecast source centred on `y`, with a caption under it that
-    /// says what the name is when `caption` is set.
+    /// The forecast source centred on `y`. In a page header, `caption` puts
+    /// a note under it that says what the name is, and both end at `x`.
     fn weather_credit(&self, p: &Painter, x: f32, y: f32, caption: bool) {
         let locale = self.nav.screen.prefs.locale;
         let name = match self.nav.weather.current().kind {
@@ -271,8 +279,10 @@ impl Egui {
             _ => "Open-Meteo",
         };
         if caption {
-            text(p, x, y - 13., 23., 194., name, LOW);
-            text(p, x, y + 15., 17., 194., locale.text(Key::WeatherProvider), GREY);
+            // Leave room for the page title on the left.
+            let width = x - 440.;
+            text_right(p, x, y - 13., 23., width, name, LOW);
+            text_right(p, x, y + 15., 17., width, locale.text(Key::WeatherProvider), GREY);
         } else {
             text(p, x, y, 23., 194., name, LOW);
         }
@@ -322,7 +332,8 @@ impl Egui {
             return true;
         }
         if panel.live() {
-            self.weather_credit(p, 518., 60., true);
+            let area = self.nav.credit_area();
+            self.weather_credit(p, area.right(), 60., true);
         } else {
             p.rect_filled(
                 Rect::from_center_size(pos2(534., 60.), vec2(128., 46.)),
