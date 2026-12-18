@@ -254,12 +254,12 @@ fn forget_needs_an_owned_profile_and_confirmation() {
         ..network()
     }]);
     tap(&mut nav, 300., 160.);
-    tap(&mut nav, 200., 660.);
+    tap(&mut nav, 520., 660.);
     assert_eq!(nav.page, Page::Wifi(View::Confirm));
     assert!(nav.wifi.take_request().is_none());
     tap(&mut nav, 200., 660.);
     assert_eq!(nav.page, Page::Wifi(View::Details));
-    tap(&mut nav, 200., 660.);
+    tap(&mut nav, 520., 660.);
     tap(&mut nav, 525., 660.);
     assert!(matches!(nav.wifi.take_request(),Some(Command::Forget{ssid}) if ssid=="test"));
     tap(&mut nav, 525., 660.);
@@ -323,8 +323,11 @@ fn saved_networks_out_of_range_follow_a_heading_and_can_be_forgotten() {
         locale.text(Key::NetworkOutOfRange)
     );
     assert_eq!(
-        nav.wifi.buttons(View::Details, locale).0,
-        locale.text(Key::ForgetNetwork)
+        nav.wifi.buttons(View::Details, locale),
+        (
+            locale.text(Key::Cancel),
+            Some(locale.text(Key::ForgetNetwork))
+        )
     );
 
     nav.wifi.read_only = true;
@@ -401,7 +404,7 @@ fn passive_address_changes_follow_the_association_without_rerouting_a_tap() {
         "Нет подключения к этой сети"
     );
     assert!(observe(&mut nav, Link::Online(None), home()));
-    tap(&mut nav, 520., 660.);
+    tap(&mut nav, 200., 660.);
     assert_eq!(nav.page, Page::Wifi(View::List));
     point(&mut nav, Pointer::Down(pos2(230., 160.)), 100);
     assert!(observe(

@@ -421,7 +421,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
             association: Association::Disconnected,
         });
         shot(&mut ui, "wifi-lost")?;
-        gesture(&mut ui, 520, 660, 520, 660)?;
+        gesture(&mut ui, 200, 660, 200, 660)?;
         if ui.nav.wifi.take_request().is_some() {
             return Err("unexpected command during passive Wi-Fi updates".into());
         }

@@ -329,9 +329,6 @@ impl Egui {
         let message = e.message(view, locale);
         let panel = crate::ui::widgets::dialog_panel(360.);
         p.rect_filled(panel, 24., WHITE);
-        if view == View::Error {
-            self.image(p, "cancel_normal", 602., panel.top() + 30.)
-        }
         label(
             p,
             360.,
@@ -355,8 +352,10 @@ impl Egui {
         let width = if right.is_some() { 270. } else { 600. };
         for (x, key) in [(60., Some(left)), (390., right)] {
             if let Some(key) = key {
+                // Forgetting is the main action when it stands on the right.
                 let style = match key {
-                    Key::Cancel | Key::Forget | Key::ForgetNetwork => Button::Secondary,
+                    Key::Cancel => Button::Secondary,
+                    Key::Forget | Key::ForgetNetwork if x < 390. => Button::Secondary,
                     Key::Retry if right == Some(Key::NewPassword) => Button::Secondary,
                     _ => Button::Primary,
                 };

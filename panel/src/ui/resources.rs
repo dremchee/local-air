@@ -117,7 +117,6 @@ impl Egui {
             "enlarge_mid",
             "enlarge_left",
             "enlarge_right",
-            "cancel_normal",
             "button_setting",
             "upgrade",
             "screen",

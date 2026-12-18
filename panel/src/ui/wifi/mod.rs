@@ -400,7 +400,7 @@ impl Editor {
         match view {
             View::Confirm => (Key::Cancel, Some(Key::Forget)),
             View::Details if self.selected.saved && !self.read_only => {
-                (Key::ForgetNetwork, Some(Key::Cancel))
+                (Key::Cancel, Some(Key::ForgetNetwork))
             }
             View::Error => match self.failure {
                 Some(Failure::Unsupported | Failure::Forget) => (Key::Ok, None),
@@ -419,7 +419,7 @@ impl Editor {
 
     fn dialog(&mut self, view: View, right: bool) -> View {
         match view {
-            View::Details if !right && self.selected.saved && !self.read_only => View::Confirm,
+            View::Details if right && self.selected.saved && !self.read_only => View::Confirm,
             View::Confirm if right && self.selected.saved => {
                 self.send(Command::Forget {
                     ssid: self.selected.ssid.clone(),
@@ -492,10 +492,7 @@ impl Editor {
                 }
             }
             View::Details | View::Confirm | View::Error => {
-                use crate::ui::widgets::{dialog_panel, DIALOG_BUTTONS};
-                if view == View::Error && at(572., dialog_panel(360.).top(), 88., 88.) {
-                    return View::List;
-                }
+                use crate::ui::widgets::DIALOG_BUTTONS;
                 let split = self.button_keys(view).1.is_some();
                 if at(60., DIALOG_BUTTONS, if split { 270. } else { 600. }, 80.) {
                     return self.dialog(view, false);
