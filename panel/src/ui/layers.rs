@@ -506,6 +506,13 @@ impl Egui {
         }
         let cached = &self.layer.as_ref().unwrap().pixels;
         if matches!(kind, Kind::Cards(..)) {
+            #[cfg(feature = "gpu-bench")]
+            if effect == Effect::Slide
+                && (0..=SIDE as i32).contains(&shift)
+                && self.engine.slide(shift as usize)
+            {
+                return;
+            }
             // Keep the header fixed. Overshoot only exposes the background.
             let offset = shift.unsigned_abs() as usize;
             let shown = offset.min(SIDE);

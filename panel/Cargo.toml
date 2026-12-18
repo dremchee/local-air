@@ -50,6 +50,7 @@ features = ["std"]
 [features]
 device-assets = ["dep:device-assets"]
 reset-sim = ["dep:local-air"]
+gpu-bench = []
 
 [dependencies.local-air]
 path = "../station"
@@ -58,3 +59,7 @@ optional = true
 [[example]]
 name = "reset_session"
 required-features = ["reset-sim"]
+
+[[example]]
+name = "gpu_bench"
+required-features = ["gpu-bench", "device-assets"]

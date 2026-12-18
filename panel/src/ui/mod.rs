@@ -45,9 +45,43 @@ const NAMES: [Key; 5] = [
     Key::Temperature,
 ];
 
+/// Only the offscreen benchmark substitutes the rasterizer. The production
+/// panel retains static dispatch and has no dependency on the Mali driver.
+#[cfg(feature = "gpu-bench")]
+pub trait BenchRenderer {
+    /// Return true when the two-page texture will be composited by the GPU.
+    fn slide(&mut self, _offset: usize) -> bool {
+        false
+    }
+
+    fn render(
+        &mut self,
+        buffer: &mut BufferMutRef<'_>,
+        jobs: &[egui::ClippedPrimitive],
+        delta: &egui::TexturesDelta,
+        scale: f32,
+    );
+}
+
+#[cfg(feature = "gpu-bench")]
+impl BenchRenderer for EguiSoftwareRender {
+    fn render(
+        &mut self,
+        buffer: &mut BufferMutRef<'_>,
+        jobs: &[egui::ClippedPrimitive],
+        delta: &egui::TexturesDelta,
+        scale: f32,
+    ) {
+        EguiSoftwareRender::render(self, buffer, jobs, delta, scale);
+    }
+}
+
 pub struct Egui {
     ctx: Context,
+    #[cfg(not(feature = "gpu-bench"))]
     engine: EguiSoftwareRender,
+    #[cfg(feature = "gpu-bench")]
+    engine: Box<dyn BenchRenderer>,
     layer: Option<layers::Layer>,
     /// Pixels of the last discarded layer. A card rebuild follows every shown
     /// sample, and reusing this keeps a 4 MB mmap, page faults and memset off
@@ -294,6 +328,12 @@ impl Egui {
             self.originals[0] = None;
             self.invalidate_cards();
         }
+    }
+
+    #[cfg(feature = "gpu-bench")]
+    pub fn with_bench_renderer(mut self, engine: impl BenchRenderer + 'static) -> Self {
+        self.engine = Box::new(engine);
+        self
     }
 
     pub fn render(&mut self, pixels: &mut [Pixel]) -> Result<()> {

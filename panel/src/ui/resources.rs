@@ -133,6 +133,7 @@ impl Egui {
             "about",
             "private"
         );
+        let engine = EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false);
         Ok(Self {
             layer: None,
             spare: Vec::new(),
@@ -164,7 +165,10 @@ impl Egui {
             axis: layers::Bitmap::load(png_bytes!("axis"))?,
             ctx,
             icons,
-            engine: EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false),
+            #[cfg(feature = "gpu-bench")]
+            engine: Box::new(engine),
+            #[cfg(not(feature = "gpu-bench"))]
+            engine,
             nav,
             battery: None,
             supply: None,
