@@ -25,7 +25,7 @@ fn seven_model_taps_open_only_the_local_view_and_back_keeps_menu_position() {
         tap(&mut nav, 360., 210.);
     }
     nav.input(Pointer::Down(pos2(80., 150.)));
-    nav.input(Pointer::Up(pos2(330., 150.)));
+    nav.input(Pointer::Up(pos2(170., 150.)));
     for _ in 0..6 {
         tap(&mut nav, 360., 150.);
     }

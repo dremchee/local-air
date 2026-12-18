@@ -259,6 +259,29 @@ fn history_drag_tap_tabs_and_back() {
     assert_eq!(n.selected, 2);
 }
 #[test]
+fn a_long_swipe_right_goes_back_like_the_arrow() {
+    let mut n = Navigation::co2();
+    n.page = Page::Language;
+    // Too steep, then too short: neither leaves the page.
+    drag(&mut n, (200., 300.), (400., 400.));
+    drag(&mut n, (200., 500.), (290., 500.));
+    assert_eq!(n.page, Page::Language);
+    drag(&mut n, (200., 500.), (500., 520.));
+    assert_eq!(n.page, Page::Menu);
+    // The menu returns to the quick panel that opened it.
+    drag(&mut n, (200., 500.), (500., 500.));
+    assert_eq!(n.page, Page::Quick);
+    // The brightness slider and keyboards keep sideways moves to themselves.
+    n.page = Page::Screen;
+    drag(&mut n, (150., 260.), (500., 260.));
+    assert_eq!(n.page, Page::Screen);
+    drag(&mut n, (150., 500.), (500., 500.));
+    assert_eq!(n.page, Page::Menu);
+    n.page = Page::Offset(crate::offset::View::Keyboard);
+    drag(&mut n, (150., 600.), (500., 600.));
+    assert_eq!(n.page, Page::Offset(crate::offset::View::Keyboard));
+}
+#[test]
 fn button_cancel_does_not_count_as_a_touch_before_night() {
     let mut nav = Navigation::co2();
     let sec = Duration::from_secs;

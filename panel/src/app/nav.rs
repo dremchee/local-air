@@ -189,6 +189,8 @@ pub struct Navigation {
     pub cursor: usize,
     start: Option<(Pos2, f32)>,
     dragged: bool,
+    /// Where the current touch went down, for the swipe back on any screen.
+    swipe_from: Option<Pos2>,
 }
 
 fn in_box(pos: Pos2, x: f32, y: f32, w: f32, h: f32) -> bool {
@@ -490,9 +492,55 @@ impl Navigation {
         }
     }
 
+    /// A swipe right of more than 100 px, at least three times as wide as
+    /// it is tall, outside anything that follows the finger sideways and off
+    /// keyboards, where sliding off a key only cancels it.
+    fn swipes_back(&self, from: Pos2, to: Pos2) -> bool {
+        let delta = to - from;
+        if self.power != Power::Closed
+            || self.screen.mode != Mode::Active
+            || self.page.is_home()
+            || self.tvoc_modal()
+            || delta.x <= 100.
+            || delta.x < 3. * delta.y.abs()
+        {
+            return false;
+        }
+        let chart = match self.page {
+            Page::History => (268.0..610.).contains(&from.y),
+            Page::Forecast => self.forecast.max_scroll() > 0. && (120.0..610.).contains(&from.y),
+            // The brightness slider and the touch test follow the finger.
+            Page::Screen => in_box(from, 100., 220., 520., 80.),
+            Page::Diagnostics(Diagnostic::Screen)
+            | Page::Location(crate::location::View::Search)
+            | Page::Wifi(crate::wifi::View::Name | crate::wifi::View::Password)
+            | Page::Broker(crate::mqtt_settings::View::Input(_))
+            | Page::Offset(crate::offset::View::Keyboard) => true,
+            _ => false,
+        };
+        !chart
+    }
+
     fn handle(&mut self, event: Pointer, now: Duration) -> bool {
         if event != Pointer::Cancel {
             self.screen.touch(now);
+        }
+        match event {
+            Pointer::Down(p) => self.swipe_from = Some(p),
+            Pointer::Up(end) => {
+                let from = self.swipe_from.take();
+                if from.is_some_and(|from| self.swipes_back(from, end)) {
+                    // A long swipe right does what the back arrow does on
+                    // this screen. Screens without one ignore the corner.
+                    self.handle(Pointer::Cancel, now);
+                    let corner = pos2(60., 60.);
+                    self.handle(Pointer::Down(corner), now);
+                    self.handle(Pointer::Up(corner), now);
+                    return true;
+                }
+            }
+            Pointer::Cancel => self.swipe_from = None,
+            Pointer::Move(_) => (),
         }
         if let Page::Wifi(view) = self.page {
             if self.power == Power::Closed {
