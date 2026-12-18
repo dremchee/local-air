@@ -4,8 +4,8 @@ set -eu
 umask 077
 cd "$(dirname "$0")/.."
 case "$#:${1:-}" in
-    0:|1:--device|1:--verify|1:--lcd-build|1:--panel-build|1:--installer-build) ;;
-    *) echo 'Usage: sh scripts/gpu-bench.sh [--device|--verify|--lcd-build|--panel-build|--installer-build]' >&2; exit 2 ;;
+    0:|1:--device|1:--load-build|1:--verify|1:--lcd-build|1:--panel-build|1:--installer-build) ;;
+    *) echo 'Usage: sh scripts/gpu-bench.sh [--device|--load-build|--verify|--lcd-build|--panel-build|--installer-build]' >&2; exit 2 ;;
 esac
 if [ -z "${ZIG:-}" ] && command -v zig >/dev/null 2>&1; then
     ZIG=$(command -v zig)
@@ -36,15 +36,20 @@ if test "${1:-}" = --lcd-build; then
 fi
 features=device-assets,gpu-bench
 run_preview=./ui-preview
+case "${1:-}" in
+    --verify|--load-build) features=device-assets,gpu,gpu-bench ;;
+esac
 if test "${1:-}" = --verify; then
-    features=device-assets,gpu,gpu-bench
     # Each process holds a CPU and a Mali UI alongside the installed panel.
     # Release both atlases and the compositor before testing the charts.
     run_preview='./ui-preview --verify-pages && ./ui-preview --verify-charts'
 fi
 cargo build --offline --locked --target "$target" --target-dir target --release \
     --features "$features" --example gpu_bench
-test "$#" -gt 0 || exit 0
+case "${1:-}" in
+    --device|--verify) ;;
+    *) exit 0 ;;
+esac
 
 . ../tools/adb.sh
 dir=$(remote 'test -c /dev/mali && test -c /dev/dri/card0 && test -r /usr/lib/libMali.so && umask 077 && mktemp -d /tmp/air-ui.XXXXXX')
