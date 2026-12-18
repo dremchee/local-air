@@ -13,6 +13,7 @@ pub const NEVER: u32 = 99999;
 pub const OFF_DELAYS: [u32; 4] = [5, 15, 30, NEVER];
 pub const SAVER_DELAYS: [u32; 6] = [NEVER, 1, 5, 10, 15, 30];
 pub const SAVERS: [u8; 3] = [0, 2, 1];
+pub(crate) const MAX_BYTES: u64 = 16_384;
 
 #[derive(serde::Deserialize)]
 pub struct Display {
@@ -49,6 +50,7 @@ impl Display {
 
 pub fn offsets(snapshot: Option<&[u8]>) -> Offsets {
     snapshot
+        .filter(|bytes| bytes.len() as u64 <= MAX_BYTES)
         .and_then(|bytes| serde_json::from_slice::<Display>(bytes).ok())
         .filter(Display::valid)
         .map(|p| p.offsets)
@@ -59,14 +61,13 @@ pub fn read(path: &Path, uid: u32) -> io::Result<Vec<u8>> {
     read_with(uid, || {
         Ok(File::from(open(
             path,
-            OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOFOLLOW,
+            OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NOCTTY,
             Mode::empty(),
         )?))
     })
 }
 
 fn read_with(uid: u32, mut open_file: impl FnMut() -> io::Result<File>) -> io::Result<Vec<u8>> {
-    const LIMIT: u64 = 16_384;
     let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid display profile");
     let mut f = open_file()?;
     let mut m = f.metadata()?;
@@ -80,12 +81,12 @@ fn read_with(uid: u32, mut open_file: impl FnMut() -> io::Result<File>) -> io::R
         || m.uid() != uid
         || m.mode() & 0o7777 != 0o600
         || m.nlink() != 1
-        || m.len() > LIMIT
+        || m.len() > MAX_BYTES
     {
         return Err(invalid());
     }
-    let mut bytes = Vec::with_capacity(m.len() as usize);
-    f.take(LIMIT + 1).read_to_end(&mut bytes)?;
+    let mut bytes = Vec::with_capacity(m.len() as usize + 1);
+    f.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 != m.len()
         || bytes.iter().find(|c| !c.is_ascii_whitespace()) != Some(&b'{')
     {
@@ -98,6 +99,22 @@ fn read_with(uid: u32, mut open_file: impl FnMut() -> io::Result<File>) -> io::R
 mod tests {
     use super::*;
     use std::{fs, os::unix::fs::PermissionsExt};
+
+    #[test]
+    fn oversized_snapshots_cannot_supply_display_offsets() {
+        let mut values = Offsets::default();
+        values.0[crate::CO2].milli = 1000;
+        let mut snapshot = serde_json::to_vec(&serde_json::json!({
+            "version": 1, "automatic": true, "manual": 500, "saver": 0,
+            "saver_min": 1, "adapter_min": 5, "battery_min": 5,
+            "night": false, "from": 0, "to": 0, "offsets": values,
+        }))
+        .unwrap();
+        snapshot.resize(MAX_BYTES as usize, b' ');
+        assert_eq!(offsets(Some(&snapshot)), values);
+        snapshot.push(b' ');
+        assert_eq!(offsets(Some(&snapshot)), Offsets::default());
+    }
 
     #[test]
     fn concurrent_rename_reads_the_replacement_once() {

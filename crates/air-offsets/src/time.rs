@@ -7,14 +7,10 @@ pub const FILE: &str = "time.json";
 pub const MAX_SERVERS: usize = 3;
 /// Public servers the station asks, in order, after the DHCP ones when no
 /// list is set. The last one is an address and works without DNS.
-pub const PUBLIC: [&str; 3] = [
-    "time.cloudflare.com",
-    "pool.ntp.org",
-    "162.159.200.123",
-];
+pub const PUBLIC: [&str; 3] = ["time.cloudflare.com", "pool.ntp.org", "162.159.200.123"];
 
 /// An empty list keeps the default sources: DHCP, then public servers.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Servers {
     pub version: u8,
@@ -40,6 +36,12 @@ pub fn valid_host(host: &str) -> bool {
         })
 }
 
+impl Default for Servers {
+    fn default() -> Self {
+        Self::new(Vec::new())
+    }
+}
+
 impl Servers {
     pub fn new(servers: Vec<String>) -> Self {
         Self {
@@ -62,6 +64,7 @@ impl Servers {
     /// A missing, unreadable or invalid profile means the default sources.
     pub fn parse(snapshot: Option<&[u8]>) -> Self {
         snapshot
+            .filter(|bytes| bytes.len() as u64 <= crate::profile::MAX_BYTES)
             .and_then(|bytes| serde_json::from_slice::<Self>(bytes).ok())
             .filter(Self::valid)
             .unwrap_or_default()
@@ -71,6 +74,24 @@ impl Servers {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fallback_is_a_valid_empty_v1_profile() {
+        let fallback = Servers::new(vec![]);
+        assert_eq!(Servers::parse(None), fallback);
+        assert_eq!(Servers::parse(Some(b"{}")), fallback);
+        assert!(Servers::default().valid());
+    }
+
+    #[test]
+    fn ignores_profiles_larger_than_the_station_reader_accepts() {
+        let list = Servers::new(vec!["ntp.lan".into()]);
+        let mut data = serde_json::to_vec(&list).unwrap();
+        data.resize(16_384, b' ');
+        assert_eq!(Servers::parse(Some(&data)), list);
+        data.push(b' ');
+        assert!(Servers::parse(Some(&data)).servers.is_empty());
+    }
 
     #[test]
     fn hosts_and_lists() {
