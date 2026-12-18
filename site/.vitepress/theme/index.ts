@@ -1,12 +1,16 @@
 import { useData, withBase, type Theme } from 'vitepress'
-import { onMounted, watch } from 'vue'
+import { h, onMounted, watch } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import { chapters } from '../chapters'
+import ImageViewer from './ImageViewer.vue'
 import UsbProbe from './UsbProbe.vue'
 import './style.css'
 
 export default {
   extends: DefaultTheme,
+  Layout: () => h(DefaultTheme.Layout, null, {
+    'doc-after': () => h(ImageViewer),
+  }),
   enhanceApp({ app }) {
     app.component('UsbProbe', UsbProbe)
   },
