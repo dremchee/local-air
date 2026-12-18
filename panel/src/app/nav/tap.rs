@@ -65,28 +65,14 @@ impl Navigation {
                 ) {
                     return false;
                 }
-                self.page = match row * 2 + col {
-                    0 => Page::Screen,
-                    1 => Page::Navigation,
-                    2 => Page::Language,
-                    3 => Page::DateTime(crate::datetime::View::Main),
-                    4 => Page::Location(crate::location::View::Main),
-                    5 => Page::Units(crate::units::View::Main),
-                    6 => Page::Units(crate::units::View::Standard),
-                    7 => Page::Pm25,
-                    8 => Page::Offset(crate::offset::View::Main),
-                    9 => Page::Offset(crate::offset::View::Reset),
-                    10 => Page::Web,
-                    11 => {
-                        self.mqtt = Default::default();
-                        self.mqtt_refresh = true;
-                        Page::PrivateCloud
-                    }
-                    12 => Page::Update,
-                    13 => Page::Reset(crate::reset::View::Main),
-                    14 => Page::About,
-                    _ => return false,
+                let Some(&page) = MENU_PAGES.get(row * 2 + col) else {
+                    return false;
                 };
+                if page == Page::PrivateCloud {
+                    self.mqtt = Default::default();
+                    self.mqtt_refresh = true;
+                }
+                self.page = page;
             }
             Page::Update if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
             Page::Summary => {

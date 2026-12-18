@@ -24,6 +24,33 @@ pub const MENU_TOP: f32 = 120.;
 pub const ROWS: usize = 8;
 pub(crate) const GRID_HEIGHT: f32 = (ROWS - 1) as f32 * ROW_HEIGHT + 100.;
 pub const MAX_SCROLL: f32 = GRID_HEIGHT + settings::GAP - MENU_HEIGHT;
+/// Settings tiles in grid order, two per row.
+pub const MENU_PAGES: [Page; 15] = [
+    Page::Screen,
+    Page::Navigation,
+    Page::Language,
+    Page::DateTime(crate::datetime::View::Main),
+    Page::Location(crate::location::View::Main),
+    Page::Units(crate::units::View::Main),
+    Page::Units(crate::units::View::Standard),
+    Page::Pm25,
+    Page::Offset(crate::offset::View::Main),
+    Page::Offset(crate::offset::View::Reset),
+    Page::Web,
+    Page::PrivateCloud,
+    Page::Update,
+    Page::Reset(crate::reset::View::Main),
+    Page::About,
+];
+
+/// Scroll and centre of the tile that opens `page`, for scripted taps.
+pub fn menu_tap(page: Page) -> Option<(f32, Pos2)> {
+    let i = MENU_PAGES.iter().position(|&p| p == page)?;
+    let top = (i / 2) as f32 * ROW_HEIGHT;
+    let scroll = (top + 100. - MENU_HEIGHT).clamp(0., MAX_SCROLL);
+    let x = 18. + (i % 2) as f32 * 351. + 166.;
+    Some((scroll, pos2(x, MENU_TOP + top - scroll + 50.)))
+}
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {

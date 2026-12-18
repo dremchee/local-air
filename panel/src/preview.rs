@@ -6,6 +6,23 @@ pub mod forecast;
 use air_display::{datetime::View, screen::Mode, system::Power};
 use std::time::Duration;
 
+/// Tap the settings tile of `page`, scrolling the menu to it first.
+pub fn open_tile(ui: &mut Egui, page: Page) -> Result<()> {
+    let Some((scroll, at)) = air_display::nav::menu_tap(page) else {
+        return Err(format!("{page:?} has no settings tile").into());
+    };
+    if ui.nav.page != Page::Menu {
+        return Err(format!("menu expected before {page:?}, got {:?}", ui.nav.page).into());
+    }
+    ui.nav.scroll = scroll;
+    let (x, y) = (at.x as i32, at.y as i32);
+    gesture(ui, x, y, x, y)?;
+    if ui.nav.page != page {
+        return Err(format!("tile {page:?} opened {:?}", ui.nav.page).into());
+    }
+    Ok(())
+}
+
 pub fn sensor_reset(mut ui: Egui, dir: &Path) -> Result<()> {
     use air_display::offset::View;
     fs::create_dir_all(dir)?;
@@ -13,7 +30,7 @@ pub fn sensor_reset(mut ui: Egui, dir: &Path) -> Result<()> {
     let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
     gesture(&mut ui, 630, 360, 120, 360)?;
     tap(&mut ui, 550, 350)?;
-    tap(&mut ui, 550, 642)?;
+    open_tile(&mut ui, Page::Offset(View::Reset))?;
     for (name, y, view) in [
         ("ResetTvoc", 160, View::ResetTvoc),
         ("ResetCo2", 260, View::ResetCo2),
@@ -45,8 +62,7 @@ pub fn system(mut ui: Egui, dir: &Path) -> Result<()> {
     ui.supply = Some(air_display::system::Supply::Charging);
     gesture(&mut ui, 630, 360, 120, 360)?;
     tap(&mut ui, 550, 350)?;
-    gesture(&mut ui, 280, 610, 280, 330)?;
-    tap(&mut ui, 480, 245)?;
+    open_tile(&mut ui, Page::DateTime(View::Main))?;
     let main = Page::DateTime(View::Main);
     shot(&mut ui, "DateTimePage-auto", main)?;
     tap(&mut ui, 600, 260)?;
@@ -272,15 +288,11 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
     ui.nav.screen.unix = 1797349285;
     gesture(&mut ui, 630, 360, 120, 360)?;
     gesture(&mut ui, 550, 350, 550, 350)?;
-    gesture(&mut ui, 280, 610, 280, 190)?;
     for (i, locale) in Locale::ALL.into_iter().enumerate() {
         if locale.chinese() && !ui.nav.cjk {
             return Err("Source Han Sans unavailable".into());
         }
-        gesture(&mut ui, 190, 414, 190, 414)?;
-        if ui.nav.page != Page::Language {
-            return Err("language page unreachable".into());
-        }
+        open_tile(&mut ui, Page::Language)?;
         let x = 190 + (i % 2) as i32 * 340;
         let y = 160 + (i / 2) as i32 * 100;
         gesture(&mut ui, x, y, x, y)?;
@@ -293,15 +305,12 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
         };
         shot(&mut ui, "languages")?;
         gesture(&mut ui, 55, 55, 55, 55)?;
-        let scroll = ui.nav.scroll;
         ui.nav.scroll = 0.;
         shot(&mut ui, "menu")?;
-        ui.nav.scroll = scroll;
+        ui.nav.scroll = air_display::nav::MAX_SCROLL;
         shot(&mut ui, "bottom")?;
-        gesture(&mut ui, 190, 530, 190, 530)?;
-        if ui.nav.page != Page::About {
-            return Err("about page unreachable".into());
-        }
+        open_tile(&mut ui, Page::About)?;
+        let scroll = ui.nav.scroll;
         shot(&mut ui, "about")?;
         let prefs = ui.nav.screen.prefs;
         for _ in 0..7 {
@@ -333,7 +342,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
             return Err("diagnostics changed settings or menu position".into());
         }
         gesture(&mut ui, 55, 55, 55, 55)?;
-        gesture(&mut ui, 490, 414, 490, 414)?;
+        open_tile(&mut ui, Page::Reset(air_display::reset::View::Main))?;
         shot(&mut ui, "reset")?;
         gesture(&mut ui, 525, 660, 525, 660)?;
         if ui.nav.page != Page::Reset(air_display::reset::View::Confirm) {
@@ -462,7 +471,7 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
     tap(&mut ui, 555, 360)?;
     gesture(&mut ui, 300, 684, 300, 150)?;
     shot(&mut ui, Page::Menu, "menu")?;
-    tap(&mut ui, 150, 650)?;
+    open_tile(&mut ui, Page::Web)?;
     shot(&mut ui, Page::Web, "web-off")?;
     tap(&mut ui, 600, 160)?;
     if !ui.nav.screen.prefs.web_enabled {
@@ -486,7 +495,7 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
     }
     tap(&mut ui, 600, 160)?;
     tap(&mut ui, 55, 55)?;
-    tap(&mut ui, 540, 530)?;
+    open_tile(&mut ui, Page::PrivateCloud)?;
     if health["simulated"] == true {
         ui.nav.mqtt = Status::parse(health, true);
     } else {
