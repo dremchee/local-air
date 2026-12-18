@@ -143,8 +143,27 @@ impl Egui {
                     620.,
                 );
             }
-            // The catalogue and its header are already in the background.
-            View::List => self.location_scrollbar(p, view),
+            View::List => {
+                if self.gpu_active() {
+                    let bounds = view.list();
+                    let list = self.scrolling_body(p, bounds);
+                    let scroll = editor.scroll.round().clamp(0., editor.max_scroll(view));
+                    let first = ((scroll - nav::MENU_TOP).max(0.) / PITCH) as usize;
+                    for row in first.. {
+                        let y = bounds.top() + row as f32 * PITCH - scroll;
+                        if y >= bounds.bottom() {
+                            break;
+                        }
+                        let Some((name, checked)) = self.city_row(row) else {
+                            break;
+                        };
+                        self.option(&list, y, name, "", Some(checked));
+                    }
+                    self.fade_under_header(&list, bounds.top(), scroll);
+                    self.location_header(p, view, false, false);
+                }
+                self.location_scrollbar(p, view);
+            }
             View::Results => {
                 if searching {
                     if !has_local {

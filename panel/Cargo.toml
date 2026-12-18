@@ -9,6 +9,10 @@ opt-level = "s"
 panic = "abort"
 strip = true
 
+# Never overwrite the installable air-display binary with an LCD test.
+[profile.lcd]
+inherits = "release"
+
 [dependencies]
 device-assets = { path = "../crates/device-assets", optional = true }
 forecast-model = { path = "../crates/forecast-model" }
@@ -51,7 +55,8 @@ features = ["std"]
 device-assets = ["dep:device-assets"]
 reset-sim = ["dep:local-air"]
 gpu-bench = []
-gpu-lcd = ["gpu-bench", "device-assets"]
+gpu = []
+gpu-lcd = ["gpu", "gpu-bench", "device-assets"]
 
 [dependencies.local-air]
 path = "../station"

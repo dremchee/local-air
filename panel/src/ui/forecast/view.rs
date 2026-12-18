@@ -70,6 +70,51 @@ fn chart(p: &Painter, prefs: &Preferences, report: &Report, x0: f32, aqi: bool, 
 }
 
 impl Egui {
+    /// Seed an entirely local weather bulletin for GPU scene comparisons.
+    #[cfg(all(feature = "gpu", any(test, feature = "gpu-bench")))]
+    #[doc(hidden)]
+    pub fn gpu_sample_forecast(&mut self, daily: bool, aqi: bool) {
+        use super::data::{Day, Hour, Sky};
+        let now = 1_797_411_600;
+        let sky = [
+            Sky::Sun,
+            Sky::PartlyCloudy,
+            Sky::Cloud,
+            Sky::Snow,
+            Sky::Rain,
+        ];
+        let report = Report {
+            city: crate::location::Selection::from_key("Europe/Moscow"),
+            place_name: None,
+            issued_s: now,
+            clock_s: now,
+            hourly: (0..24)
+                .map(|i| Hour {
+                    at_s: now + i as i64 * 3600,
+                    temp: -12 + (i % 7) as i16,
+                    sky: sky[i % sky.len()],
+                    aqi: Some(40 + (17 * i % 120) as u16),
+                })
+                .collect(),
+            daily: (0..15)
+                .map(|i| Day {
+                    at_s: now - 12 * 3600 + i as i64 * 86400,
+                    low: -12 - (i % 5) as i16,
+                    high: -4 + (i % 7) as i16,
+                    day: Some(sky[i % sky.len()]),
+                    night: Some(Sky::Moon),
+                    aqi_min: Some(30 + (9 * i % 60) as u16),
+                    aqi_max: Some(90 + (23 * i % 130) as u16),
+                })
+                .collect(),
+            uv: Some(1),
+            next_uv: Some(2),
+        };
+        self.nav.forecast.source = Source::Replay(Some(now));
+        self.nav.set_forecast(Some(State::Ready(Box::new(report))));
+        self.nav.open_forecast_chart(aqi, daily);
+    }
+
     fn chart_report(&self) -> Option<&Report> {
         let panel = &self.nav.forecast;
         let Some(State::Ready(report)) = &panel.state else {
@@ -282,7 +327,15 @@ impl Egui {
             // Leave room for the page title on the left.
             let width = x - 440.;
             text_right(p, x, y - 13., 23., width, name, LOW);
-            text_right(p, x, y + 15., 17., width, locale.text(Key::WeatherProvider), GREY);
+            text_right(
+                p,
+                x,
+                y + 15.,
+                17.,
+                width,
+                locale.text(Key::WeatherProvider),
+                GREY,
+            );
         } else {
             text(p, x, y, 23., 194., name, LOW);
         }
@@ -293,7 +346,7 @@ impl Egui {
             return false;
         }
         // The background pass already copied the header, chart and switch.
-        if self.forecast_strip.is_some() && self.forecast_chrome.is_some() {
+        if !self.gpu_active() && self.forecast_strip.is_some() && self.forecast_chrome.is_some() {
             return true;
         }
         let panel = &self.nav.forecast;
@@ -388,9 +441,13 @@ impl Egui {
                     p.circle_filled(pos2(665., 60.), 17., Color32::from_rgb(15, 17, 37));
                     text(p, 665., 60., 28., 26., "i", WHITE);
                 }
-                if self.forecast_strip.is_none() {
+                if self.gpu_active() || self.forecast_strip.is_none() {
                     let x0 = MARGIN + WIDTH / 2. - self.nav.scroll.round();
                     chart(p, prefs, report, x0, panel.view == View::Aqi, panel.daily);
+                    #[cfg(feature = "gpu")]
+                    if self.gpu_active() {
+                        strip::paint_left_shade(p, self.nav.scroll, PLOT_TOP, PLOT_BOTTOM);
+                    }
                 }
                 self.segments(p, Segments::Forecast, panel.daily, 0.);
             }
@@ -666,5 +723,71 @@ fn about(p: &Painter, locale: Locale, aqi: Option<u16>) {
         );
         p.circle_filled(pos2(x + 33., y), 11., quality::color(rgb));
         text(p, x + 158., y, 28., 205., range, WHITE);
+    }
+}
+
+#[cfg(all(test, feature = "gpu"))]
+mod gpu_tests {
+    use super::*;
+    use crate::ui::gpu::capture;
+
+    #[test]
+    fn sample_bulletin_exercises_all_four_scrollable_charts() {
+        let (mut ui, pixels) = capture();
+        let mut unused = vec![[0; 4]; SIDE * SIDE];
+        for daily in [false, true] {
+            for aqi in [false, true] {
+                ui.gpu_sample_forecast(daily, aqi);
+                let report = ui.chart_report().expect("synthetic forecast");
+                assert_eq!(report.hourly.len(), 24);
+                assert_eq!(report.daily.len(), 15);
+                assert_eq!(ui.nav.forecast.daily, daily);
+                assert_eq!(
+                    ui.nav.forecast.view,
+                    if aqi { View::Aqi } else { View::Weather }
+                );
+                assert!(ui.nav.forecast.max_scroll() > 0.);
+                ui.render(&mut unused).unwrap();
+                // Moving the chart on either period changes both the plot and
+                // the horizontal scroll shadow while the header stays put.
+                let first = pixels.borrow().clone();
+                ui.nav.scroll = 253.;
+                ui.render(&mut unused).unwrap();
+                let frame = pixels.borrow();
+                assert_eq!(first[..PLOT_TOP * SIDE], frame[..PLOT_TOP * SIDE]);
+                assert_ne!(
+                    first[PLOT_TOP * SIDE..PLOT_BOTTOM * SIDE],
+                    frame[PLOT_TOP * SIDE..PLOT_BOTTOM * SIDE]
+                );
+            }
+        }
+        assert!(ui.forecast_strip.is_none());
+        assert!(ui.forecast_chrome.is_none());
+    }
+
+    #[test]
+    fn menu_and_location_draw_visible_rows_under_the_fixed_header() {
+        let (mut ui, pixels) = capture();
+        let mut unused = vec![[0; 4]; SIDE * SIDE];
+        ui.nav.page = Page::Menu;
+        ui.render(&mut unused).unwrap();
+        let first = pixels.borrow().clone();
+        ui.nav.scroll = 153.;
+        ui.render(&mut unused).unwrap();
+        assert_ne!(first, *pixels.borrow());
+        assert!(ui.scroll_cache.is_none());
+
+        // The real location navigation builds the catalogue and its order.
+        ui.nav.page = Page::Location(crate::location::View::Main);
+        let point = settings::row(0).center();
+        ui.nav.input(touch::Pointer::Down(point));
+        ui.nav.input(touch::Pointer::Up(point));
+        assert_eq!(ui.nav.page, Page::Location(crate::location::View::List));
+        ui.render(&mut unused).unwrap();
+        let first = pixels.borrow().clone();
+        ui.nav.location.scroll = 253.;
+        ui.render(&mut unused).unwrap();
+        assert_ne!(first, *pixels.borrow());
+        assert!(ui.scroll_cache.is_none());
     }
 }

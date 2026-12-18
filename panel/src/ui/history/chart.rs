@@ -293,7 +293,7 @@ impl Egui {
 
     pub(in crate::ui) fn history_page(&self, p: &Painter) {
         // A moving period switch is composed from cached pixels.
-        if self.history_header().is_none() && !self.use_history_controls() {
+        if self.gpu_active() || (self.history_header().is_none() && !self.use_history_controls()) {
             self.history_controls(p);
         }
         if self.nav.page == Page::Legend {
@@ -320,8 +320,8 @@ impl Egui {
             center(p, 360., 329., 32., locale.text(Key::NoMeasurements), GREY);
             return;
         };
-        #[cfg(feature = "gpu-bench")]
-        if self.engine.gpu_history() {
+        #[cfg(any(feature = "gpu-bench", feature = "gpu"))]
+        if self.gpu_history() {
             s.column_parts(
                 self.nav.scroll,
                 self.nav.cursor,
@@ -418,27 +418,9 @@ impl Egui {
                 center(p, x, 567., 25., &tick, if selected { WHITE } else { GREY });
             }
         }
-        #[cfg(feature = "gpu-bench")]
-        if self.engine.gpu_history() && self.nav.scroll > 0. {
-            // Draw after the tick labels, just like the software post-process.
-            let strength = (self.nav.scroll / strip::SHADE as f32).min(1.);
-            let [b, g, r, _] = layers::PANEL_BACKGROUND;
-            let mut mesh = egui::Mesh::default();
-            // Interpolate the fade between stops in the fragment pipeline.
-            const STEPS: u32 = 30;
-            for i in 0..=STEPS {
-                let x = (strip::SHADE as u32 * i) as f32 / STEPS as f32;
-                let alpha = (strip::shade_opacity(x, strength) * 255.).round() as u8;
-                let color = Color32::from_rgba_unmultiplied(r, g, b, alpha);
-                mesh.colored_vertex(pos2(x, SHADE_TOP as f32), color);
-                mesh.colored_vertex(pos2(x, SHADE_BOTTOM as f32), color);
-                if i > 0 {
-                    let j = 2 * i;
-                    mesh.add_triangle(j - 2, j - 1, j);
-                    mesh.add_triangle(j, j - 1, j + 1);
-                }
-            }
-            p.add(mesh);
+        #[cfg(any(feature = "gpu-bench", feature = "gpu"))]
+        if self.gpu_history() {
+            strip::paint_left_shade(p, self.nav.scroll, SHADE_TOP, SHADE_BOTTOM);
         }
     }
 }

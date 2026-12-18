@@ -1,8 +1,8 @@
 //! DRM card, scanout checks and the double-buffered panel surface.
 use super::*;
-#[cfg(all(feature = "gpu-lcd", target_env = "gnu", target_arch = "arm"))]
-#[path = "../../../examples/gpu_bench/lcd.rs"]
-pub(super) mod lcd;
+#[cfg(all(feature = "gpu", target_env = "gnu", target_arch = "arm"))]
+#[path = "gpu/mod.rs"]
+pub(super) mod gpu;
 
 pub(super) struct Card(fs::File);
 impl AsFd for Card {
@@ -87,6 +87,8 @@ pub(super) struct Panel<'a> {
     pub(super) back: Option<Surface<'a>>,
     pub(super) crtc: crtc::Handle,
     pub(super) flips: u64,
+    #[cfg(all(feature = "gpu", target_env = "gnu", target_arch = "arm"))]
+    gpu_fb: std::rc::Rc<std::cell::Cell<Option<framebuffer::Handle>>>,
 }
 impl<'a> Panel<'a> {
     pub(super) fn open(storage: &'a mut [Option<DumbBuffer>; 2], drm_only: bool) -> Result<Self> {
@@ -122,6 +124,8 @@ impl<'a> Panel<'a> {
             crtc: c.handle(),
             back: None,
             flips: 0,
+            #[cfg(all(feature = "gpu", target_env = "gnu", target_arch = "arm"))]
+            gpu_fb: Default::default(),
             dedicated: None,
         })
     }
@@ -212,12 +216,14 @@ impl<'a> Panel<'a> {
     // is still scanning our buffer. Check the binding on each dev heartbeat.
     pub(super) fn verify_scanout(&self) -> Result<u32> {
         let (_, fb) = self.dedicated.as_ref().ok_or("no dedicated framebuffer")?;
+        let fb = *fb;
+        #[cfg(all(feature = "gpu", target_env = "gnu", target_arch = "arm"))]
+        let fb = self.gpu_fb.get().unwrap_or(fb);
         let active = screen(&self.card)?;
-        if active.framebuffer() != Some(*fb) || active.mode().map(|m| m.size()) != Some((720, 720))
-        {
+        if active.framebuffer() != Some(fb) || active.mode().map(|m| m.size()) != Some((720, 720)) {
             return Err("LCD lost the active framebuffer".into());
         }
-        Ok((*fb).into())
+        Ok(fb.into())
     }
 
     // Reading uncached DRM memory is much slower than writing it. Check a

@@ -2,14 +2,12 @@
 //! CPU row. For GBM, use normal GL coordinates and native XRGB colors.
 use super::egl::{Api, Context, Target};
 use air_display::SIDE;
-use air_display::{ui::BenchRenderer, Pixel, Result};
+use air_display::{Pixel, Result};
 use egui::{
     epaint::{Primitive, Vertex},
     ClippedPrimitive, ImageData, TextureFilter, TextureId, TextureOptions, TextureWrapMode,
     TexturesDelta,
 };
-use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
-use std::{cell::Cell, rc::Rc};
 use std::{
     collections::HashMap,
     ffi::CStr,
@@ -50,32 +48,17 @@ const SCISSOR: u32 = 0x0c11;
 
 pub struct Renderer {
     ctx: Context,
-    status: Result<()>,
     scale: i32,
     passthrough: i32,
-    history_bg: Option<Pixel>,
-    verified: bool,
     textures: HashMap<TextureId, u32>,
-    background: u32,
     indices: Vec<u16>,
-    capture: Option<Rc<Cell<bool>>>,
-    solid: bool,
-    offset: Option<usize>,
-    texture_size: [usize; 2],
 }
 
 impl Renderer {
-    pub fn new(
-        capture: Option<Rc<Cell<bool>>>,
-        solid: bool,
-        target: Option<Target>,
-    ) -> Result<Self> {
+    pub fn new(direct: bool, target: Option<Target>) -> Result<Self> {
         let began = Instant::now();
-        let direct = capture.is_some();
-
         let ctx = Context::new(direct, target)?;
         let gl = &ctx.gl;
-        let mut background = 0;
         let scale;
         let passthrough;
         unsafe {
@@ -118,24 +101,15 @@ impl Renderer {
             scale = (gl.glGetUniformLocation)(program, c"scale".as_ptr());
             (gl.glBlendFunc)(1, 0x0303); // premultiplied ONE, ONE_MINUS_SRC_ALPHA
             (gl.glDisable)(0x0bd0); // dither
-            (gl.glGenTextures)(1, &mut background);
-            assert_eq!((gl.glGetError)(), 0);
+            Self::check_gl(gl)?;
         }
         println!("egl_shader_setup_us={}", began.elapsed().as_micros());
         Ok(Self {
             ctx,
-            status: Ok(()),
             scale,
             passthrough,
-            history_bg: None,
-            verified: false,
             textures: HashMap::new(),
-            background,
             indices: Vec::new(),
-            capture,
-            solid,
-            offset: None,
-            texture_size: [0; 2],
         })
     }
 
@@ -212,69 +186,29 @@ impl Renderer {
             );
         }
     }
+}
 
-    fn paint(&mut self, buffer: &mut BufferMutRef<'_>, jobs: &[ClippedPrimitive], scale: f32) {
-        let [w, h] = [buffer.width as i32, buffer.height as i32];
-        let direct = self.capture.is_some();
-        self.ctx.resize([w, h]).expect("offscreen surface");
-        let gl = &self.ctx.gl;
-        unsafe {
-            (gl.glViewport)(0, 0, w, h);
-            (gl.glDisable)(SCISSOR);
-            (gl.glDisable)(BLEND);
-            if self.solid || self.history_bg.is_some() {
-                // Screen and Light have no software layers. Checked during warm-up.
-                if self.solid && !self.verified {
-                    assert!(buffer.data.iter().all(|p| p == &buffer.data[0]));
-                    self.verified = true;
-                }
-                let [b, g, r, a] = self
-                    .history_bg
-                    .unwrap_or(buffer.data[0])
-                    .map(|v| f32::from(v) / 255.);
-                if direct {
-                    (gl.glClearColor)(r, g, b, a);
-                } else {
-                    (gl.glClearColor)(b, g, r, a);
-                }
-                (gl.glClear)(0x4000);
-            } else {
-                // CPU layers have BGRA bytes. Only the native target needs R/B swapped.
-                (gl.glUniform1i)(self.passthrough, (!direct) as i32);
-                let (u, span) = if direct {
-                    let x = self.offset.take().expect("expected slide");
-                    (gl.glBindTexture)(TEXTURE, self.background);
-                    (x as f32 / (2 * SIDE) as f32, 0.5)
-                } else {
-                    let size = [buffer.width, buffer.height];
-                    let pos = (size == self.texture_size).then_some([0, 0]);
-                    Self::upload(
-                        gl,
-                        self.background,
-                        size,
-                        buffer.data,
-                        pos,
-                        TextureOptions::NEAREST,
-                    );
-                    self.texture_size = size;
-                    (0., 1.)
-                };
-                (gl.glUniform2f)(self.scale, 2., 2.);
-                let quad = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]].map(|xy| Vertex {
-                    pos: xy.into(),
-                    uv: [u + xy[0] * span, xy[1]].into(),
-                    color: egui::Color32::WHITE,
-                });
-                Self::draw(gl, &quad, &[0, 1, 2, 0, 2, 3]);
-            }
-            (gl.glUniform1i)(self.passthrough, direct as i32);
-            (gl.glEnable)(BLEND);
-            (gl.glEnable)(SCISSOR);
-            (gl.glUniform2f)(self.scale, 2. * scale / w as f32, 2. * scale / h as f32);
+impl Renderer {
+    fn check_gl(gl: &Api) -> Result<()> {
+        let code = unsafe { (gl.glGetError)() };
+        if code != 0 {
+            return Err(format!("GLES error {code:#x}").into());
         }
+        Ok(())
+    }
+
+    fn meshes(
+        &mut self,
+        jobs: &[ClippedPrimitive],
+        scale: f32,
+        w: i32,
+        h: i32,
+        direct: bool,
+    ) -> Result<()> {
+        let gl = &self.ctx.gl;
         for job in jobs {
             let Primitive::Mesh(mesh) = &job.primitive else {
-                panic!("paint callbacks not supported")
+                return Err("paint callbacks not supported".into());
             };
             if mesh.indices.is_empty() {
                 continue;
@@ -290,61 +224,38 @@ impl Renderer {
             }
             unsafe {
                 (gl.glScissor)(x, if direct { h - y - dy } else { y }, dx, dy);
-                (gl.glBindTexture)(TEXTURE, self.textures[&mesh.texture_id]);
+                (gl.glBindTexture)(
+                    TEXTURE,
+                    *self
+                        .textures
+                        .get(&mesh.texture_id)
+                        .ok_or("missing mesh texture")?,
+                );
             }
             self.indices.clear();
-            self.indices.extend(
-                mesh.indices
-                    .iter()
-                    .map(|&i| u16::try_from(i).expect("mesh exceeds ES2 indices")),
-            );
+            for &i in &mesh.indices {
+                if i as usize >= mesh.vertices.len() {
+                    return Err("invalid mesh index".into());
+                }
+                self.indices.push(u16::try_from(i)?);
+            }
             Self::draw(gl, &mesh.vertices, &self.indices);
         }
-        unsafe {
-            if let Some(capture) = &self.capture {
-                (gl.glFinish)();
-                self.status = self.ctx.swap(capture.get().then_some(buffer.data));
-            } else {
-                assert_eq!(buffer.data.len(), buffer.width * buffer.height);
-                (gl.glReadPixels)(0, 0, w, h, RGBA, BYTE, buffer.data.as_mut_ptr().cast());
-            }
-        }
-    }
-}
-
-impl BenchRenderer for Renderer {
-    fn check(&mut self) -> Result<()> {
-        std::mem::replace(&mut self.status, Ok(()))
+        Ok(())
     }
 
-    fn begin_history(&mut self, background: Pixel) {
-        self.history_bg = self.capture.is_some().then_some(background);
-    }
-
-    fn gpu_history(&self) -> bool {
-        self.history_bg.is_some()
-    }
-
-    fn slide(&mut self, offset: usize) -> bool {
-        if self.capture.is_none() {
-            return false;
-        }
-        assert_eq!(self.texture_size, [2 * SIDE, SIDE]);
-        self.offset = Some(offset);
-        true
-    }
-
-    fn render(
-        &mut self,
-        buffer: &mut BufferMutRef<'_>,
-        jobs: &[ClippedPrimitive],
-        delta: &TexturesDelta,
-        scale: f32,
-    ) {
+    fn update_textures(&mut self, delta: &TexturesDelta) -> Result<()> {
         for (key, update) in &delta.set {
             let gl = &self.ctx.gl;
+            if update.pos.is_some() && !self.textures.contains_key(key) {
+                return Err("missing texture for patch".into());
+            }
+            if update.options.wrap_mode != TextureWrapMode::ClampToEdge
+                || update.options.mipmap_mode.is_some()
+            {
+                return Err("unsupported texture options".into());
+            }
             let id = self.textures.entry(*key).or_insert_with(|| {
-                assert!(update.pos.is_none());
                 let mut id = 0;
                 unsafe {
                     (gl.glGenTextures)(1, &mut id);
@@ -359,37 +270,29 @@ impl BenchRenderer for Renderer {
             };
             Self::upload(gl, *id, image.size, pixels, update.pos, update.options);
         }
-        // The swipe replay has one immutable pair of pages. Use the existing
-        // CPU cache builder once, upload once, and crop it for each drag step.
-        if self.capture.is_some() && buffer.width == SIDE * 2 {
-            assert_eq!(self.texture_size, [0; 2]);
-            EguiSoftwareRender::new(ColorFieldOrder::Bgra)
-                .with_caching(false)
-                .render(buffer, jobs, delta, scale);
-            self.texture_size = [buffer.width, buffer.height];
-            Self::upload(
-                &self.ctx.gl,
-                self.background,
-                self.texture_size,
-                buffer.data,
-                None,
-                TextureOptions::NEAREST,
-            );
-        } else if self.offset.is_some()
-            || jobs
-                .iter()
-                .any(|j| !matches!(&j.primitive,Primitive::Mesh(m) if m.indices.is_empty()))
-        {
-            self.paint(buffer, jobs, scale);
-        }
+        Ok(())
+    }
+
+    fn free_textures(&mut self, ids: &[TextureId]) {
         let gl = &self.ctx.gl;
-        for key in &delta.free {
+        for key in ids {
             if let Some(id) = self.textures.remove(key) {
                 unsafe {
                     (gl.glDeleteTextures)(1, &id);
                 }
             }
         }
-        assert_eq!(unsafe { (gl.glGetError)() }, 0, "GLES error");
     }
 }
+
+#[cfg(feature = "gpu")]
+#[path = "live.rs"]
+mod live;
+#[cfg(feature = "gpu")]
+pub use live::Live;
+
+#[cfg(feature = "gpu-bench")]
+#[path = "../../../../examples/gpu_bench/benchmark.rs"]
+mod benchmark;
+#[cfg(feature = "gpu-bench")]
+pub use benchmark::Benchmark;

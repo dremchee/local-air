@@ -3,6 +3,10 @@ mod cards;
 mod dialog;
 mod effect;
 pub(crate) mod forecast;
+#[cfg(feature = "gpu")]
+pub mod gpu;
+#[cfg(feature = "gpu")]
+mod gpu_home;
 pub mod history;
 mod icons;
 mod layers;
@@ -89,6 +93,8 @@ impl BenchRenderer for EguiSoftwareRender {
 
 pub struct Egui {
     ctx: Context,
+    #[cfg(feature = "gpu")]
+    gpu: Option<Box<dyn gpu::Backend>>,
     #[cfg(not(feature = "gpu-bench"))]
     engine: EguiSoftwareRender,
     #[cfg(feature = "gpu-bench")]
@@ -306,6 +312,10 @@ impl Egui {
     /// Warm the glyph atlas in the same BGRA buffer. Do not present these frames.
     /// Return to the real selection even if rendering fails.
     pub fn prepare_cards(&mut self, pixels: &mut [Pixel]) -> Result<()> {
+        // A live renderer presents immediately, including during warmup.
+        if self.gpu_active() {
+            return Ok(());
+        }
         let selected = self.nav.selected;
         for index in 1..KEYS.len() {
             self.nav.selected = (selected + index) % KEYS.len();
@@ -347,10 +357,45 @@ impl Egui {
         self
     }
 
+    #[cfg(any(feature = "gpu-bench", feature = "gpu"))]
+    fn gpu_history(&self) -> bool {
+        #[cfg(feature = "gpu-bench")]
+        if self.engine.gpu_history() {
+            return true;
+        }
+        self.gpu_active()
+    }
+
+    pub fn gpu_active(&self) -> bool {
+        #[cfg(feature = "gpu")]
+        {
+            self.gpu.is_some()
+        }
+        #[cfg(not(feature = "gpu"))]
+        {
+            false
+        }
+    }
+
     pub fn render(&mut self, pixels: &mut [Pixel]) -> Result<()> {
         if pixels.len() != SIDE * SIDE {
             return Err("invalid BGRA buffer".into());
         }
+        let result = self.render_frame(pixels);
+        #[cfg(feature = "gpu")]
+        if self.gpu_active() {
+            if let Err(e) = result {
+                // Drop the failed frame's meshes and image deltas before
+                // rebuilding CPU caches on a memory-constrained device.
+                eprintln!("GPU frame failed, reverting to software: {e}");
+                self.disable_gpu();
+                return self.render_frame(pixels);
+            }
+        }
+        result
+    }
+
+    fn render_frame(&mut self, pixels: &mut [Pixel]) -> Result<()> {
         self.sync_pm25_card();
         for i in 0..KEYS.len() {
             if let Some(n) = self.adjusted_value(i) {
@@ -360,11 +405,17 @@ impl Egui {
         }
         self.update_saver_motion();
         let began = std::time::Instant::now();
-        self.capture_transition(pixels);
-        if self.reuse_transition(pixels) {
-            return Ok(());
+        if !self.gpu_active() {
+            self.capture_transition(pixels);
+            if self.reuse_transition(pixels) {
+                return Ok(());
+            }
+            self.background(pixels);
         }
-        self.background(pixels);
+        #[cfg(feature = "gpu")]
+        if self.gpu_active() {
+            self.update_gpu_saver();
+        }
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(SIDE as f32, SIDE as f32));
         let out = self.ctx.run_ui(
             RawInput {
@@ -378,6 +429,11 @@ impl Egui {
                 }
 
                 if self.nav.screen.mode == screen::Mode::Saver {
+                    #[cfg(feature = "gpu")]
+                    if self.gpu_active() {
+                        self.gpu_saver(p, self.nav.screen.prefs.saver);
+                        return;
+                    }
                     self.saver(p, self.nav.screen.prefs.saver);
                     return;
                 }
@@ -426,6 +482,11 @@ impl Egui {
                     self.menu(p);
                     return;
                 }
+                #[cfg(feature = "gpu")]
+                if self.gpu_active() {
+                    self.gpu_home(p);
+                    return;
+                }
                 self.header(p);
                 let pos = self.nav.motion.position(self.nav.page.home_index());
                 let x = (-720. * pos).round();
@@ -450,6 +511,10 @@ impl Egui {
             },
         );
         let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
+        #[cfg(feature = "gpu")]
+        if self.gpu_active() {
+            return self.present_gpu(pixels, prims, &out.textures_delta, out.pixels_per_point);
+        }
         self.engine.render(
             &mut BufferMutRef::new(pixels, SIDE, SIDE),
             &prims,

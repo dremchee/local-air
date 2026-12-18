@@ -64,8 +64,8 @@ impl Layer {
 }
 
 pub(super) struct Bitmap {
-    w: usize,
-    data: Vec<u8>,
+    pub(super) w: usize,
+    pub(super) data: Vec<u8>,
 }
 impl Bitmap {
     pub(super) fn load(bytes: &[u8]) -> Result<Self> {
@@ -142,12 +142,19 @@ impl Egui {
 
     /// Call after render. The long TVOC timers use the collector cadence.
     pub fn preparation_interval(&self) -> Option<std::time::Duration> {
+        let preparing = self.layer.as_ref().is_some_and(|l| !l.preparing.is_empty());
+        #[cfg(feature = "gpu")]
+        let preparing = if self.gpu_active() {
+            self.gpu_preparing()
+        } else {
+            preparing
+        };
         (self.nav.screen.mode == Mode::Active
             && self.nav.page == Page::Sensors
             && !self.nav.tvoc_modal()
             && self.use_cards()
-            && self.layer.as_ref().is_some_and(|l| !l.preparing.is_empty()))
-        .then_some(std::time::Duration::from_millis(50))
+            && preparing)
+            .then_some(std::time::Duration::from_millis(50))
     }
 
     pub(super) fn use_cards(&self) -> bool {
@@ -159,8 +166,8 @@ impl Egui {
     }
 
     pub(super) fn use_history_controls(&self) -> bool {
-        #[cfg(feature = "gpu-bench")]
-        if self.engine.gpu_history() {
+        #[cfg(any(feature = "gpu-bench", feature = "gpu"))]
+        if self.gpu_history() {
             return false;
         }
         let right = self.nav.window == history::Window::Month;

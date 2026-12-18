@@ -11,6 +11,31 @@ pub(super) fn shade_opacity(x: f32, strength: f32) -> f32 {
     strength * t.powf(1.5)
 }
 
+/// Blend the horizontal scroll shadow over the plotted primitives.
+#[cfg(any(feature = "gpu-bench", feature = "gpu"))]
+pub(super) fn paint_left_shade(p: &Painter, scroll: f32, top: usize, bottom: usize) {
+    let strength = (scroll / SHADE as f32).clamp(0., 1.);
+    if strength <= 0. {
+        return;
+    }
+    let [b, g, r, _] = layers::PANEL_BACKGROUND;
+    let mut mesh = egui::Mesh::default();
+    const STEPS: u32 = 30;
+    for i in 0..=STEPS {
+        let x = SHADE as f32 * i as f32 / STEPS as f32;
+        let alpha = (shade_opacity(x, strength) * 255.).round() as u8;
+        let color = Color32::from_rgba_unmultiplied(r, g, b, alpha);
+        mesh.colored_vertex(pos2(x, top as f32), color);
+        mesh.colored_vertex(pos2(x, bottom as f32), color);
+        if i > 0 {
+            let j = 2 * i;
+            mesh.add_triangle(j - 2, j - 1, j);
+            mesh.add_triangle(j, j - 1, j + 1);
+        }
+    }
+    p.add(mesh);
+}
+
 /// Darken the left edge of rows `top..top + height` towards `background`.
 /// `strength` grows from 0 at the start of the content to 1 once it has
 /// scrolled by the shadow width, so the first column is never shaded.

@@ -3,6 +3,11 @@
 use super::{Pixel, SIDE};
 use std::time::Duration;
 
+// QFlipable runs a linear -180° rotation, then drops the page 10 ms later.
+pub(super) const TURN_SECONDS: f32 = 0.4;
+pub(super) const PAGE_LIFETIME: Duration = Duration::from_millis(410);
+pub(super) const FOCAL_LENGTH: f32 = 1024.;
+
 #[derive(Default)]
 pub(super) struct Flap {
     previous: Vec<Pixel>,
@@ -12,10 +17,10 @@ pub(super) struct Flap {
 
 #[derive(Clone, Copy)]
 pub(super) struct Card {
-    x: usize,
-    hinge: usize,
-    width: usize,
-    half: usize,
+    pub(super) x: usize,
+    pub(super) hinge: usize,
+    pub(super) width: usize,
+    pub(super) half: usize,
 }
 
 impl Card {
@@ -54,7 +59,7 @@ impl Flap {
             return;
         }
         let elapsed = now.saturating_sub(*self.started.get_or_insert(now));
-        if self.value.is_none() || elapsed >= Duration::from_millis(410) {
+        if self.value.is_none() || elapsed >= PAGE_LIFETIME {
             self.previous.clear();
             self.previous.reserve(2 * card.half * card.width);
             for y in 0..2 * card.half {
@@ -64,9 +69,7 @@ impl Flap {
             self.started = None;
             return;
         }
-        // QFlipable runs a linear -180° rotation in 400ms. Its delay
-        // timer removes the temporary page 10ms later.
-        let phase = elapsed.as_secs_f32() / 0.4;
+        let phase = elapsed.as_secs_f32() / TURN_SECONDS;
         if phase >= 1. {
             return;
         }
@@ -94,7 +97,7 @@ impl Flap {
         }
         // Invert the pinhole projection per scanline. At distance d from
         // the hinge, projected height is d*cos(a)/(1-d*sin(a)/f).
-        let depth = sin / 1024.;
+        let depth = sin / FOCAL_LENGTH;
         for y in 2..card.half {
             let distance = y as f32 + 0.5;
             let d = distance / (cos.abs() + distance * depth);

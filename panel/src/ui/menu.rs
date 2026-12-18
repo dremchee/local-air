@@ -83,6 +83,12 @@ impl Egui {
     }
 
     pub(super) fn menu(&self, p: &Painter) {
+        if self.gpu_active() {
+            let scroll = self.nav.scroll.round().clamp(0., crate::nav::MAX_SCROLL);
+            self.menu_grid_at(p, MENU_TOP - scroll);
+            self.fade_under_header(p, MENU_TOP, scroll);
+            self.menu_header(p);
+        }
         let alpha = self.nav.motion.bar_opacity();
         if alpha > 0. {
             let ratio = MENU_HEIGHT / (MENU_HEIGHT + crate::nav::MAX_SCROLL);
@@ -97,10 +103,17 @@ impl Egui {
         }
     }
     pub(super) fn menu_grid(&self, p: &Painter) {
+        self.menu_grid_at(p, 0.);
+    }
+
+    fn menu_grid_at(&self, p: &Painter, offset: f32) {
         for (index, (title, key)) in MENU.into_iter().enumerate() {
             let x = 18. + (index % 2) as f32 * 351.;
-            let y = (index / 2) as f32 * ROW_HEIGHT;
+            let y = offset + (index / 2) as f32 * ROW_HEIGHT;
             let tile = Rect::from_min_size(pos2(x, y), vec2(333., 100.));
+            if self.gpu_active() && !p.clip_rect().intersects(tile) {
+                continue;
+            }
 
             p.rect_filled(tile, 24., Color32::from_rgb(39, 41, 59));
             self.image(p, key, x + 27., y + 22.);

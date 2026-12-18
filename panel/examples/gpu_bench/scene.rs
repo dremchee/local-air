@@ -1,4 +1,4 @@
-use super::{egl::Target, renderer::Renderer};
+use super::{egl::Target, renderer::Benchmark};
 use air_display::{history::Window, nav::Page, Egui, Result};
 use serde_json::json;
 use std::{cell::Cell, rc::Rc};
@@ -29,12 +29,19 @@ impl Scene {
     ) -> Result<Egui> {
         let mut ui = Egui::new()?;
         if mode != Mode::Cpu {
-            ui = ui.with_bench_renderer(Renderer::new(
+            ui = ui.with_bench_renderer(Benchmark::new(
                 (mode == Mode::Gbm).then_some(capture),
                 self.solid(),
                 target,
             )?);
         }
+        self.prepare(&mut ui)?;
+        Ok(ui)
+    }
+
+    pub(super) fn prepare(self, ui: &mut Egui) -> Result<()> {
+        ui.nav.motion.cancel();
+        ui.nav.scroll = 0.;
         let now = 30_i64 * 86_400_000;
         ui.update(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))?;
         ui.nav.screen.prefs.automatic = false;
@@ -59,7 +66,7 @@ impl Scene {
                 Page::History
             }
         };
-        Ok(ui)
+        Ok(())
     }
     pub(super) fn step(self, ui: &mut Egui, i: usize) {
         let t = i as f32 / 40.;

@@ -67,7 +67,7 @@ pub fn run(ids: &[String], dev: bool) -> Result<()> {
 pub fn run_station(ids: &[String]) -> Result<()> {
     let session = station_panel::Session::station(ids)?;
     #[cfg(all(feature = "gpu-lcd", target_env = "gnu", target_arch = "arm"))]
-    display::lcd::trial(&session);
+    display::gpu::lcd::trial(&session);
     run_panel(&[], false, Some(&session))
 }
 
@@ -133,6 +133,15 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         None
     };
     let mut ui = configured_ui()?;
+    #[cfg(all(
+        feature = "gpu",
+        not(feature = "gpu-lcd"),
+        target_env = "gnu",
+        target_arch = "arm"
+    ))]
+    if station.is_some() {
+        ui = display::gpu::attach(&output, ui);
+    }
     let mut outdoor = station
         .map(|_| air_display::outdoor::Service::load(Path::new(device_paths::CONFIG), &mut ui.nav));
     let mut link = Link::from_kernel();
@@ -482,7 +491,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                     }
                 }
             }
-            output.present(&pixels)?;
+            if !ui.gpu_active() {
+                output.present(&pixels)?;
+            }
             if let Some(trace) = &mut trace {
                 trace.record(&ui.nav, start);
             }
@@ -492,7 +503,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             if dev && output.dedicated.is_none() {
                 return Err("development session requires verified DRM scanout".into());
             }
-            if output.back.is_some() && output.flips > 0 {
+            if ui.gpu_active() || (output.back.is_some() && output.flips > 0) {
                 // A completed flip already paced the frame.
                 next_frame = Instant::now();
             }
@@ -526,7 +537,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                     }
                     station_heartbeat(
                         &output,
-                        &ui.nav,
+                        &ui,
                         station_cycle(snapshot).ok_or("missing station poll")?,
                         frames,
                         display_polls,
@@ -565,7 +576,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 }
                 station_heartbeat(
                     &output,
-                    &ui.nav,
+                    &ui,
                     station_cycle(snapshot).ok_or("missing station poll")?,
                     frames,
                     display_polls,
@@ -707,6 +718,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     drop(station_poll);
     wifi.stop()?;
     if session.is_some() {
+        // Restore the software scanout while its DRM buffers are still alive.
+        drop(ui);
         drop(output);
         drop(raw);
         boot_end(boot_reason, frames, actions, begin);
@@ -728,14 +741,16 @@ const STATION_HEARTBEAT: Duration = Duration::from_secs(5);
 // on-screen sample may briefly lag until the gesture settles.
 fn station_heartbeat(
     output: &Panel<'_>,
-    nav: &Navigation,
+    ui: &Egui,
     cycle: u64,
     frames: u64,
     sample: u64,
 ) -> Result<()> {
+    let nav = &ui.nav;
     let fb = output.verify_scanout()?;
+    let renderer = if ui.gpu_active() { "mali" } else { "cpu" };
     let health = format!(
-        "cycle={cycle} sample={sample} frames={frames} page={:?} mode={:?} fb={fb}\n",
+        "cycle={cycle} sample={sample} frames={frames} page={:?} mode={:?} fb={fb} renderer={renderer}\n",
         nav.page, nav.screen.mode
     );
     fs::write("panel.next", health)?;

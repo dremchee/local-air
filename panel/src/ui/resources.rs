@@ -135,6 +135,8 @@ impl Egui {
         );
         let engine = EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false);
         Ok(Self {
+            #[cfg(feature = "gpu")]
+            gpu: None,
             layer: None,
             spare: Vec::new(),
             previous_layer: None,

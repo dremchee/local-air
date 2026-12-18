@@ -23,7 +23,7 @@ printf '%s\n' INSTALL.md HARDWARE.md rust-toolchain.toml device.toml \
     station/.cargo/config.toml panel/.cargo/config.toml panel/build.rs \
     panel/assets/local-air.svg panel/assets/navigation.svg panel/assets/web.svg \
     panel/assets/temperature.svg panel/assets/humidity.svg \
-    station/scripts/arm-cargo.sh panel/scripts/arm-cargo.sh \
+    station/scripts/arm-cargo.sh panel/scripts/arm-cargo.sh panel/scripts/gpu-bench.sh \
     station/scripts/appliance/appliance-guard.sh station/scripts/appliance/appliance-wifi.sh \
     station/scripts/appliance/appliance-start.sh.in station/scripts/appliance/appliance-upgrade.sh.in \
     station/tests/qml/tst_simulation.qml \
@@ -65,12 +65,18 @@ printf 'export CGS_WEB_PREBUILT ?= 1\n' >"$out/Makefile"
 cat tools/installer.mk >>"$out/Makefile"
 # Cargo records local path suffixes in {p}. Keep only crate name/version and
 # the declared license. This is a dependency inventory, not a license grant.
+panel_target=armv7-unknown-linux-musleabihf
+panel_features=device-assets
+if test "${GPU:-0}" = 1; then
+    panel_target=armv7-unknown-linux-gnueabihf
+    panel_features=gpu,device-assets
+fi
 tree() {
     cargo tree --locked --edges normal --prefix none --format '{p}|{l}' "$@"
 }
 {
     tree --manifest-path station/Cargo.toml --target armv7-unknown-linux-musleabihf
-    tree --manifest-path panel/Cargo.toml --target armv7-unknown-linux-musleabihf --features device-assets
+    tree --manifest-path panel/Cargo.toml --target "$panel_target" --features "$panel_features"
     tree --manifest-path tools/appliance/Cargo.toml
 } >"$tmp/dependencies"
 awk -F'|' '
@@ -89,7 +95,7 @@ metadata() {
     cargo metadata --format-version 1 --locked "$@"
 }
 arm=armv7-unknown-linux-musleabihf
-metadata --manifest-path panel/Cargo.toml --filter-platform "$arm" --features device-assets >"$tmp/panel.json"
+metadata --manifest-path panel/Cargo.toml --filter-platform "$panel_target" --features "$panel_features" >"$tmp/panel.json"
 metadata --manifest-path station/Cargo.toml --filter-platform "$arm" >"$tmp/station.json"
 metadata --manifest-path tools/appliance/Cargo.toml --filter-platform "$(rustc -vV | sed -n 's/^host: //p')" >"$tmp/host.json"
 cargo run --quiet --locked --manifest-path tools/appliance/Cargo.toml --example notices -- \

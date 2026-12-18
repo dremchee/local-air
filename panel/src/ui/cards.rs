@@ -106,6 +106,13 @@ impl Egui {
         self.image(p, "button_setting", 529. + dx, 319.);
         self.quick_light(p, dx, false);
     }
+    pub(super) fn preparing_spinner(&self, i: usize) -> bool {
+        let value = &self.values[i];
+        value.remaining_ms.is_none()
+            && value.state == "preparing"
+            && !(i == 1 && self.nav.tvoc.initializing)
+    }
+
     pub(super) fn sensors(&self, painter: &Painter, dx: f32) -> Vec<Pos2> {
         let mut spinners = Vec::new();
         let progress = self.nav.motion.card();
@@ -207,7 +214,7 @@ impl Egui {
                         widgets::fit_font(p, &timer, 24., x + 315. - left),
                         grey,
                     );
-                } else if value.state == "preparing" && !tvoc_init && current {
+                } else if current && self.preparing_spinner(i) {
                     spinners.push(pos2(left + 10., y + 15.));
                 }
             }

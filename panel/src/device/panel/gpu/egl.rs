@@ -16,9 +16,9 @@ pub union BoHandle {
     _u64: u64,
 }
 macro_rules! api {
-    ($($name:ident($($arg:ty),*) $(-> $ret:ty)?;)*) => {
+    ($($(#[$attr:meta])* $name:ident($($arg:ty),*) $(-> $ret:ty)?;)*) => {
         pub struct Api {
-            $(pub $name: unsafe extern "C" fn($($arg),*) $(-> $ret)?,)*
+            $($(#[$attr])* pub $name: unsafe extern "C" fn($($arg),*) $(-> $ret)?,)*
         }
         impl Api {
             unsafe fn load() -> Result<Self> {
@@ -28,7 +28,7 @@ macro_rules! api {
                     return Err(CStr::from_ptr(libc::dlerror()).to_string_lossy().into_owned().into());
                 }
                 Ok(Self {
-                    $($name: {
+                    $($(#[$attr])* $name: {
                         let p = libc::dlsym(handle, concat!(stringify!($name), "\0").as_ptr().cast());
                         if p.is_null() { return Err(concat!("Missing ", stringify!($name)).into()); }
                         std::mem::transmute::<Handle, unsafe extern "C" fn($($arg),*) $(-> $ret)?>(p)
@@ -89,12 +89,21 @@ api! {
     glEnableVertexAttribArray(u32);
     glVertexAttribPointer(u32,i32,u32,u8,i32,*const c_void);
     glDrawElements(u32,i32,u32,*const c_void);
+    #[cfg(feature="gpu")]
+    glGenFramebuffers(i32,*mut u32);
+    #[cfg(feature="gpu")]
+    glBindFramebuffer(u32,u32);
+    #[cfg(feature="gpu")]
+    glFramebufferTexture2D(u32,u32,u32,u32,i32);
+    #[cfg(feature="gpu")]
+    glCheckFramebufferStatus(u32) -> u32;
     glGenTextures(i32,*mut u32);
     glDeleteTextures(i32,*const u32);
     glBindTexture(u32,u32);
     glTexParameteri(u32,u32,i32);
     glTexImage2D(u32,i32,i32,i32,i32,i32,u32,u32,*const c_void);
     glTexSubImage2D(u32,i32,i32,i32,i32,i32,u32,u32,*const c_void);
+    #[cfg(feature="gpu-bench")]
     glReadPixels(i32,i32,i32,i32,u32,u32,*mut c_void);
     glFinish();
 }
