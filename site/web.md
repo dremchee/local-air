@@ -21,6 +21,18 @@ Only one approval can be pending. After five failed attempts from your address, 
 
 Open **Overview**. Tap a card for its [history and scale](./sensors#history). The connection indicator describes the browser's link to the panel. A single sensor can still be warming up.
 
+<div class="screens">
+
+[![English web panel showing all five indoor readings and the settings menu](/screens/web-overview.png)](/screens/web-overview.png)
+*Web panel · Overview*
+
+[![CO₂ history in the browser with a highlighted sample at 03:00 and a gap in the morning](/screens/web-history.png)](/screens/web-history.png)
+*History · 1,002 ppm at 03:00*
+
+</div>
+
+The screenshots show the English preview with sample data. Select an image to open it at full size.
+
 A visible overview normally checks for updated measurements every five seconds. If the live connection drops, the browser can fall back to polling every 15 seconds. When readings disappear, check the current address on the CGS1 and use **Retry**. Reload after a failed save to see what the device actually committed.
 
 ## Change settings {#regional}

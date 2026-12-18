@@ -9,13 +9,24 @@ description: Compare everyday use, local history, Home Assistant, network traffi
 
 Keep the stock software if you rely on Qingping Home, Mi Home, vendor-hosted remote access or the manufacturer's update process. Local Air leaves the factory application on the device, but it does not run those integrations while Local Air is active.
 
-This comparison covers the first-revision CGS1 with a Senseair S8 and stock firmware `4.1.8_0287`. The current Local Air release is a preview.
+This comparison covers the first-revision CGS1 with a Senseair S8 and stock firmware `4.1.8_0287`. The screenshots show a preview of Local Air with sample data.
+
+<div class="screens mixed">
+
+[![CGS1 showing CO₂ at 761 ppm and four smaller sensor cards](/screens/cgs1-indoor.png)](/screens/cgs1-indoor.png)
+*CGS1 · Indoor air*
+
+[![English web panel showing all five indoor readings and the settings menu](/screens/web-overview.png)](/screens/web-overview.png)
+*Web panel · Overview*
+
+</div>
 
 ## What changes in daily use {#daily-use}
 
 | Task | Stock CGS1 | Local Air |
 | --- | --- | --- |
-| View readings | The display works offline and offers daily and monthly history. | Open the [24-hour and 30-day charts](./sensors) on the monitor or in a local browser. Home Assistant is optional. |
+| View readings | The display works offline and shows 24-hour and 30-day charts. | Open the same [two charts](./sensors#history) on the monitor **or in a browser on your LAN**. No app or Home Assistant required. |
+| Keep 15-minute readings | **24 hours** (96 readings) in the stock database we checked. For 30 days it keeps daily lows and highs. | **Up to 31 days** (2,976 readings). [Download the JSON backup](./backup#download-a-copy) to inspect individual readings from earlier days. |
 | Change settings from a phone | [Qingping Home and Mi Home](https://www.qingping.co/air-monitor/) availability depends on region and setup. | Open the [device web panel](./web) by IP address. Manage the display, sensors, network, time, weather and MQTT. Disable web access from the LCD. |
 | Use a private broker | [Private Access](https://developer.qingping.co/private/access-instructions) and compatible integrations exist. The test device already had a local broker profile. | Configure a broker on the display or in the browser. Qingping mode preserves the existing message format. |
 | Add sensors to Home Assistant | Reading Qingping messages requires a compatible integration or manual MQTT setup. | Enable [Home Assistant Discovery](./mqtt#home-assistant-discovery) in Local mode to add all five sensors. |
@@ -29,7 +40,11 @@ This comparison covers the first-revision CGS1 with a Senseair S8 and stock firm
 
 Suppose the CO₂ sensor is warming up while temperature and humidity are already available. In [Local mode](./mqtt), Home Assistant can keep displaying those two readings and mark CO₂ unavailable. Set your automation to act only on a fresh numeric CO₂ value. An old retained MQTT message or a missing value should never count as a fresh low reading.
 
-The monitor keeps recording its own history while the broker is offline. Reconnecting resumes live publication. Use the charts on the device or in the web panel for the missing interval. MQTT does not replay the entire archive.
+## What happened a week ago? {#archive}
+
+Say you opened a window at 19:00 last Tuesday. The 30-day chart on either firmware shows how high and low CO₂ went that day. It cannot tell you what changed after 19:00.
+
+On the CGS1 we checked, the stock SQLite database `/data/etc/Snow.db` kept individual 15-minute readings for the last day. Local Air leaves that file untouched and records its own history in `/data/.local-air/history.sqlite3`. Open **System → Settings and history** and [download a backup](./backup#download-a-copy) to compare the samples at 19:00, 19:15 and 19:30. This works even if the broker was offline, provided the monitor was recording. MQTT resumes live readings after reconnecting.
 
 ## What stays local {#network}
 

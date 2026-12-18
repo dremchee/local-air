@@ -37,3 +37,38 @@
   }
   html:lang(ru) .VPNavBarTranslations .button::before { content: 'RU'; }
 }
+
+.vp-doc .screens {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin: 24px 0;
+}
+
+.vp-doc .screens p { margin: 0; }
+
+.vp-doc .screens img {
+  width: 100%;
+  border-radius: 12px;
+  aspect-ratio: 1;
+  cursor: zoom-in;
+}
+
+.vp-doc .screens img[src*="/screens/web-"] { aspect-ratio: 1280 / 1126; }
+
+.vp-doc .screens em {
+  display: block;
+  margin-top: 8px;
+  font-style: normal;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+}
+
+@media (min-width: 560px) {
+  .vp-doc .screens.mixed { grid-template-columns: 1fr 1.137fr; }
+}
+
+@media (max-width: 559px) {
+  .vp-doc .screens { grid-template-columns: 1fr; }
+}

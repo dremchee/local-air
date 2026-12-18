@@ -17,6 +17,16 @@ Tap a small card on the [home screen](./guide) to enlarge it. Tap the large valu
 3. Choose **30 days** for daily ranges. The upper and lower values are the highest and lowest available samples for each local day. Today is still in progress.
 4. Drag the chart and tap a column to inspect its time and value. In a browser, use **Tab** to focus the chart, then arrow keys, **Home** or **End**. Close with **Esc**, the cross or a tap outside.
 
+<div class="screens">
+
+[![24-hour CO₂ chart with the 03:00 sample selected](/screens/cgs1-co2-24h.png)](/screens/cgs1-co2-24h.png)
+*24 hours · 1,002 ppm at 03:00*
+
+[![30-day CO₂ chart with today’s minimum and maximum selected](/screens/cgs1-co2-30d.png)](/screens/cgs1-co2-30d.png)
+*30 days · Today’s range is 608–1,144 ppm.*
+
+</div>
+
 A dot at the baseline of the web chart marks a missing sample. **No data** can occur during warm-up, a scheduled pause or an outage. Leave the device running through the next quarter-hour and check the clock if every sensor has gaps.
 
 ## Units and PM2.5 colours {#units-and-pm25-colours}

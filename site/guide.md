@@ -9,6 +9,16 @@ Start here when Local Air appears on the CGS1. For the first USB installation, t
 3. Give each card time to leave its startup state. A countdown belongs to that sensor. You can use the other cards while it runs.
 4. Check the time at the top. If it is missing or incorrect, see [Set the clock](#clock) before checking history.
 
+<div class="screens">
+
+[![CGS1 showing CO₂ at 761 ppm and four smaller sensor cards](/screens/cgs1-indoor.png)](/screens/cgs1-indoor.png)
+*CGS1 · Indoor air*
+
+[![Clock with the current temperature, daily range, AQI and UV index](/screens/cgs1-weather.png)](/screens/cgs1-weather.png)
+*Swipe right for the clock and weather.*
+
+</div>
+
 ## Find your way around {#find-your-way-around}
 
 Start each gesture below on the indoor readings page. The dots at the top show your position.
@@ -24,6 +34,16 @@ Start each gesture below on the indoor readings page. The dots at the top show y
 In **Settings**, swipe vertically to see more tiles. Use the back arrow to leave a page. Most settings pages also accept a rightward swipe. On a keyboard, use its own back or close control.
 
 Under **Settings → Navigation**, try **Slide**, **Cover** or **Parallax**. Enable **Wrap around** to continue from the last home page to the first.
+
+<div class="screens">
+
+[![Quick controls for Wi-Fi, brightness and settings](/screens/cgs1-quick.png)](/screens/cgs1-quick.png)
+*Swipe left for quick controls.*
+
+[![Settings menu with Display, Language, Date and time and Units](/screens/cgs1-menu.png)](/screens/cgs1-menu.png)
+*Tap the rightmost icon to open Settings.*
+
+</div>
 
 ## Set the clock {#clock}
 
