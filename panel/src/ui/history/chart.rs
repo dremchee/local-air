@@ -235,6 +235,27 @@ impl Egui {
         self.segments(p, Segments::History, win == Window::Month, 0.);
     }
 
+    /// Scrolled columns and their times sink into a shadow at the left edge.
+    pub(in crate::ui) fn shade_history(&self, frame: &mut [crate::Pixel]) {
+        const TOP: usize = 285;
+        const BOTTOM: usize = 590;
+        if self.nav.page != Page::History
+            || self.nav.screen.mode != crate::screen::Mode::Active
+            || self.nav.power != crate::system::Power::Closed
+            || self.visible_series().is_none_or(|s| s.bounds.is_none())
+        {
+            return;
+        }
+        let strength = self.nav.scroll / crate::ui::strip::SHADE as f32;
+        crate::ui::strip::shade_left_edge(
+            frame,
+            TOP,
+            BOTTOM - TOP,
+            strength,
+            crate::ui::layers::PANEL_BACKGROUND,
+        );
+    }
+
     pub(in crate::ui) fn history_page(&self, p: &Painter) {
         // A moving period switch is composed from cached pixels.
         if self.history_header().is_none() && !self.use_history_controls() {

@@ -421,6 +421,7 @@ impl Egui {
             out.pixels_per_point,
         );
         self.shade_forecast(pixels);
+        self.shade_history(pixels);
         self.compose_transition(pixels, began);
         self.compose_saver_motion(pixels);
         Ok(())

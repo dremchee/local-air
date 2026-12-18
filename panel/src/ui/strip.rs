@@ -20,19 +20,28 @@ pub(super) fn shade_left_edge(
     if strength <= 0. {
         return;
     }
-    let weights: [u32; SHADE] = std::array::from_fn(|x| {
+    // Per column: the kept share of the pixel and the added background,
+    // for blue with red and for green, two lanes per 32-bit multiply.
+    let bg = u32::from_le_bytes(background);
+    let mut columns = [(0_u32, 0_u32, 0_u32); SHADE];
+    for (x, column) in columns.iter_mut().enumerate() {
         let t = 1. - (x as f32 + 0.5) / SHADE as f32;
-        (strength * t.powf(1.5) * 256.).round() as u32
-    });
+        let k = (strength * t.powf(1.5) * 256.).round() as u32;
+        *column = (256 - k, (bg & 0x00FF_00FF) * k, (bg & 0x0000_FF00) * k);
+    }
     for row in frame[top * SIDE..(top + height) * SIDE]
         .as_chunks_mut::<SIDE>()
         .0
     {
-        for (p, &k) in row.iter_mut().zip(&weights) {
-            for c in 0..3 {
-                let (v, b) = (u32::from(p[c]), u32::from(background[c]));
-                p[c] = ((v * (256 - k) + b * k) >> 8) as u8;
+        for (p, &(keep, rb, g)) in row[..SHADE].iter_mut().zip(&columns) {
+            let v = u32::from_le_bytes(*p);
+            // Most of the band is plain background, which stays as it is.
+            if v == bg {
+                continue;
             }
+            let rb = (((v & 0x00FF_00FF) * keep + rb) >> 8) & 0x00FF_00FF;
+            let g = (((v & 0x0000_FF00) * keep + g) >> 8) & 0x0000_FF00;
+            *p = (rb | g | (v & 0xFF00_0000)).to_le_bytes();
         }
     }
 }
