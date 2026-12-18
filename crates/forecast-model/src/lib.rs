@@ -22,7 +22,7 @@ impl Grid {
         if data["utc_offset_seconds"] != 0 || units["time"] != "unixtime" {
             return None;
         }
-        let rows = data.get_mut("hourly")?.take();
+        let mut rows = data.get_mut("hourly")?.take();
         let times = rows["time"].as_array()?;
         let count = times.len();
         let first = times.first()?.as_i64()?;
@@ -40,11 +40,13 @@ impl Grid {
         {
             return None;
         }
+        // The validated timestamps are fully described by first, count and HOUR.
+        rows.as_object_mut()?.remove("time");
         Some(Self { first, count, rows })
     }
 
     fn index(&self, t: i64) -> Option<usize> {
-        let index = usize::try_from((t - self.first).div_euclid(HOUR)).ok()?;
+        let index = usize::try_from(t.checked_sub(self.first)?.div_euclid(HOUR)).ok()?;
         (index < self.count).then_some(index)
     }
 
@@ -107,7 +109,7 @@ pub fn summarize(
     air: Option<Grid>,
     local_time: impl Fn(i64) -> time::OffsetDateTime,
 ) -> Option<Value> {
-    let start = issued.div_euclid(HOUR) * HOUR;
+    let start = weather.first + weather.index(issued)? as i64 * HOUR;
     let at = |t| sample(&weather, air.as_ref(), t);
     let mut hourly = Vec::with_capacity(24);
     for i in 0..24 {
@@ -118,57 +120,136 @@ pub fn summarize(
     // A fractional-hour zone may already be on the next date at issue time.
     let mut date = local_time(issued).date();
     let mut t = start;
-    while local_time(t).date() < date {
+    let mut local = local_time(t);
+    while local.date() < date {
         t += HOUR;
+        weather.index(t)?;
+        local = local_time(t);
     }
-    while local_time(t - HOUR).date() == date {
+    loop {
+        let previous = local_time(t - HOUR);
+        if previous.date() != date {
+            break;
+        }
         t -= HOUR;
+        weather.index(t)?;
+        local = previous;
     }
     let mut daily = Vec::with_capacity(15);
     'days: for _ in 0..15 {
-        let mut hours = Vec::with_capacity(25);
+        let mut low = i16::MAX;
+        let mut high = i16::MIN;
+        let mut icons = [None; 2];
+        let mut air_range = Some((i16::MAX, i16::MIN));
         let mut noon = None;
-        while local_time(t).date() == date {
+        while local.date() == date {
             let Some(h) = at(t) else {
                 break 'days;
             };
-            let local = local_time(t);
             if local.hour() == 12 {
                 noon = Some(t - i64::from(local.minute()) * 60 - i64::from(local.second()));
             }
-            hours.push(h);
+            low = low.min(h.temp);
+            high = high.max(h.temp);
+            let icon = &mut icons[h.light as usize];
+            *icon = (*icon).max(Some(h.icon));
+            // A single missing hour invalidates both daily AQI extrema.
+            air_range = air_range
+                .zip(h.aqi)
+                .map(|((min, max), value)| (min.min(value), max.max(value)));
             t += HOUR;
+            local = local_time(t);
         }
         let Some(noon) = noon else {
             break;
         };
-        let icon = |light| {
-            hours
-                .iter()
-                .filter(|h| h.light == light)
-                .map(|h| h.icon)
-                .max()
-                .map(|index| SKY[index])
-        };
-        let complete = hours.iter().all(|h| h.aqi.is_some());
-        let indices = hours.iter().filter_map(|h| h.aqi);
+        let [night, day] = icons.map(|i| i.map(|index| SKY[index]));
         daily.push(json!({
-            "at_s": noon, "day": icon(1), "night": icon(0),
-            "low": hours.iter().map(|h| h.temp).min()?, "high": hours.iter().map(|h| h.temp).max()?,
-            "aqi_min": if complete {indices.clone().min()} else {None},
-            "aqi_max": if complete {indices.max()} else {None},
+            "at_s": noon, "day": day, "night": night,
+            "low": low, "high": high,
+            "aqi_min": air_range.map(|(min, _)| min),
+            "aqi_max": air_range.map(|(_, max)| max),
         }));
         date = date.next_day()?;
     }
     if daily.is_empty() {
         return None;
     }
-    Some(json!({"issued_s":issued,"status":"ready","hourly":hourly,"daily":daily,"uv":uv}))
+    let mut report = json!({"issued_s":issued,"status":"ready","uv":uv});
+    report["hourly"] = Value::Array(hourly);
+    report["daily"] = Value::Array(daily);
+    Some(report)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
+    use time::OffsetDateTime;
+
+    const START: i64 = 20_000 * 86_400;
+
+    fn grid() -> Grid {
+        let times = (0..408).map(|i| START + i * HOUR).collect::<Vec<_>>();
+        let mut units = json!({"time": "unixtime"});
+        let mut rows = json!({"time": times});
+        for &(name, unit) in WEATHER {
+            units[name] = json!(unit);
+            rows[name] = json!(vec![0; 408]);
+        }
+        Grid::read(
+            json!({"utc_offset_seconds":0, "hourly_units":units, "hourly":rows}),
+            WEATHER,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn out_of_range_timestamps_are_rejected_before_calendar_conversion() {
+        for t in [i64::MIN, i64::MAX, START - 1] {
+            assert_eq!(grid().uv_at(t), None);
+            assert!(
+                summarize(t, grid(), None, |_| panic!("unexpected local conversion")).is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn complete_forecast_converts_each_hour_once_during_aggregation() {
+        let calls = Cell::new(0);
+        let mut weather = grid();
+        weather.rows["weather_code"][2] = json!(71);
+        weather.rows["temperature_2m"][0] = json!(-10);
+        weather.rows["temperature_2m"][23] = json!(12);
+        let result = summarize(START, weather, None, |t| {
+            calls.set(calls.get() + 1);
+            OffsetDateTime::from_unix_timestamp(t).unwrap()
+        })
+        .unwrap();
+        let first = &result["daily"][0];
+        assert_eq!(first["low"], -10);
+        assert_eq!(first["high"], 12);
+        assert_eq!(first["night"], "snow");
+        assert_eq!(first["day"], Value::Null);
+        assert_eq!(result["daily"].as_array().unwrap().len(), 15);
+        // Include issue time, the previous date and the final day boundary.
+        assert!(
+            calls.get() <= 15 * 24 + 3,
+            "{} local conversions",
+            calls.get()
+        );
+    }
+
+    #[test]
+    fn calendar_search_stops_at_the_grid_boundary() {
+        let calls = Cell::new(0);
+        assert!(summarize(START, grid(), None, |_| {
+            calls.set(calls.get() + 1);
+            assert!(calls.get() <= 410);
+            OffsetDateTime::UNIX_EPOCH
+        })
+        .is_none());
+    }
 
     #[test]
     fn halves_round_away_from_zero() {
