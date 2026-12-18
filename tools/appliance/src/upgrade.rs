@@ -147,44 +147,36 @@ fn release(out: &Path, inspect: bool) -> Result<Bundle> {
             .all(|f| f.is_file() && !f.is_symlink()),
         "incomplete pair"
     );
-    check_release(station, display, guard)?;
-    for (file, markers) in [
-        (
-            station,
-            [
+    let checked = check_pair(
+        station,
+        display,
+        guard,
+        [
+            &[
                 "--appliance-pm25-off",
                 "panel.version",
                 "wifi.pending",
                 "indices",
             ],
-        ),
-        (
-            display,
-            [
+            &[
                 "LOCAL_AIR_PANEL_SHA256",
                 "wifi.pending",
                 "wifi.json",
                 "indices",
             ],
-        ),
-    ] {
-        let data = fs::read(file)?;
-        ensure!(
-            markers.iter().all(|m| contains(&data, m)),
-            "incompatible collector and display"
-        );
-    }
+        ],
+    )?;
     let previous = inspect
         && sha(manifest)? == STAGED_MANIFEST
         && sha(launcher)? == STAGED_LAUNCHER
         && sha(&hook)? == STAGED_SWITCH;
     ensure!(
-        previous || sha(guard)? == digest(template("appliance-guard.sh")?.as_bytes()),
+        previous || checked.hashes[2] == digest(template("appliance-guard.sh")?.as_bytes()),
         "guard has changed since build"
     );
     let tmp = tempfile::tempdir()?;
     let dest = tmp.path();
-    generate(dest, original, station, display, guard)?;
+    generate_for(dest, original, checked, ORIGINAL)?;
     if previous {
         let archived = dest.join("launcher");
         fs::copy(launcher, &archived)?;

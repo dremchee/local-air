@@ -335,7 +335,8 @@ pub fn sensors(state: &Value, enabled: bool) -> Result<()> {
         )
     } else {
         ensure!(
-            enabled == paused && pm["status"] == "disabled"
+            enabled == paused
+                && pm["status"] == "disabled"
                 && pm["powered"] == false
                 && pm.get("value") == Some(&Value::Null)
                 && pm.get("raw") == Some(&Value::Null),
@@ -447,15 +448,18 @@ fn retained_history(old: &Value, new: &Value, observed_after: Option<i64>) -> Re
         (last + OFFSET).div_euclid(DAY) * DAY - OFFSET - 29 * DAY
     };
     let rows = |v: &Value, key: &str| -> Result<BTreeMap<_, _>> {
-        v[key]
+        let mut entries = BTreeMap::new();
+        for sample in v[key]
             .as_array()
             .with_context(|| format!("missing receipt {key}"))?
-            .iter()
-            .map(|v| {
-                let (s, values, at) = row(v)?;
-                Ok((s, (values, at)))
-            })
-            .collect()
+        {
+            let (slot, values, at) = row(sample)?;
+            ensure!(
+                entries.insert(slot, (values, at)).is_none(),
+                "duplicate quarter in {key} at {slot}"
+            );
+        }
+        Ok(entries)
     };
     let retained = rows(new, "rows")?;
     let previous = rows(old, "rows")?;

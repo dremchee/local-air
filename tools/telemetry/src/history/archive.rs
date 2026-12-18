@@ -120,7 +120,7 @@ pub fn iso(ms: i64) -> Result<String> {
     Ok(format!("{:.3}", jiff::Timestamp::from_millisecond(ms)?))
 }
 pub fn export(path: &Path, rows: &[Point]) -> Result<()> {
-    let mut points = vec![];
+    let mut points = Vec::with_capacity(rows.len());
     for point in rows {
         let mut v = json!({"slot_ms":point.slot,"slot_utc":iso(point.slot)?,"observed_ms":point.observed,"observed_utc":iso(point.observed)?});
         for (k, n) in CHANNELS.iter().zip(point.values) {
@@ -128,12 +128,12 @@ pub fn export(path: &Path, rows: &[Point]) -> Result<()> {
         }
         points.push(v);
     }
-    let mut file = create(path).context("cannot export ISO history")?;
-    serde_json::to_writer_pretty(
-        &mut file,
-        &json!({"points":points,"units":{"co2":"ppm","temperature":"°C","humidity":"%","tvoc":"ppb","pm25":"μg/m³"}}),
-    )?;
+    let mut data = json!({"units":{"co2":"ppm","temperature":"°C","humidity":"%","tvoc":"ppb","pm25":"μg/m³"}});
+    data["points"] = Value::Array(points);
+    let mut file = std::io::BufWriter::new(create(path).context("cannot export ISO history")?);
+    serde_json::to_writer_pretty(&mut file, &data)?;
     writeln!(file)?;
+    file.flush()?;
     Ok(())
 }
 pub fn state(db: &Connection, k: &str) -> Result<Option<String>> {

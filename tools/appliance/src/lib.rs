@@ -80,19 +80,29 @@ pub fn adb_timeout(args: &[&str], _: u64) -> Result<String> {
 }
 #[cfg(not(test))]
 pub fn adb_timeout(args: &[&str], seconds: u64) -> Result<String> {
-    use std::{
-        io::{Read, Seek},
-        process::Stdio,
-    };
-    let mut out = tempfile::tempfile()?;
     let mut command = Command::new("adb");
     if let Some(serial) = usb::SERIAL.get() {
         command.args(["-s", serial]);
     } else {
         command.arg("-d");
     }
+    run_adb(
+        command.args(args),
+        args.first().context("missing ADB operation")?,
+        seconds,
+    )
+}
+
+// Only textual command output goes through this file. ADB transfers the
+// images and SQLite archives directly to their destination paths.
+const ADB_OUTPUT_LIMIT: u64 = 2 * 1024 * 1024;
+fn run_adb(command: &mut Command, operation: &str, seconds: u64) -> Result<String> {
+    use std::{
+        io::{Read, Seek},
+        process::Stdio,
+    };
+    let mut out = tempfile::tempfile()?;
     let mut child = command
-        .args(args)
         .stderr(Stdio::null())
         .stdin(Stdio::null())
         .stdout(out.try_clone()?)
@@ -103,22 +113,26 @@ pub fn adb_timeout(args: &[&str], seconds: u64) -> Result<String> {
         if let Some(status) = child.try_wait()? {
             break status;
         }
-        if Instant::now() >= deadline {
+        let timed_out = Instant::now() >= deadline;
+        if timed_out || !out.metadata().is_ok_and(|m| m.len() <= ADB_OUTPUT_LIMIT) {
             let _ = child.kill();
             let _ = child.wait();
-            bail!("ADB command timed out after {seconds}s");
+            if timed_out {
+                bail!("ADB command timed out after {seconds}s");
+            }
+            bail!("invalid ADB output or more than 2 MiB");
         }
         sleep(Duration::from_millis(20));
     };
     out.rewind()?;
     let mut result = String::new();
-    out.read_to_string(&mut result)?;
+    let size = out.take(ADB_OUTPUT_LIMIT + 1).read_to_string(&mut result)?;
+    ensure!(size as u64 <= ADB_OUTPUT_LIMIT, "ADB output exceeds 2 MiB");
     let result = result.trim().replace("\r\n", "\n");
     // A failed device script prints which check stopped it; keep that text.
     ensure!(
         status.success(),
-        "adb -d {} failed ({status}){}{result}",
-        args[0],
+        "adb -d {operation} failed ({status}){}{result}",
         if result.is_empty() { "" } else { ": " }
     );
     Ok(result)
@@ -159,9 +173,15 @@ fn digest(data: &[u8]) -> String {
 }
 pub fn sha(file: impl AsRef<Path>) -> Result<String> {
     let file = file.as_ref();
-    Ok(digest(
-        &fs::read(file).with_context(|| file.display().to_string())?,
-    ))
+    let mut input = fs::File::open(file).with_context(|| file.display().to_string())?;
+    ensure!(
+        input.metadata()?.is_file(),
+        "expected a regular file: {}",
+        file.display()
+    );
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut input, &mut hasher).with_context(|| file.display().to_string())?;
+    Ok(format!("{:x}", hasher.finalize()))
 }
 fn valid_digest(s: &str) -> bool {
     s.len() == 64

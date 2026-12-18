@@ -54,12 +54,9 @@ pub(super) fn profile_schema(data: &[u8]) -> Result<u32> {
         .enumerate()
         .filter(|(_, w)| *w == MARK)
     {
-        let digits: Vec<u8> = data[i + MARK.len()..]
-            .iter()
-            .take_while(|b| b.is_ascii_digit())
-            .copied()
-            .collect();
-        let n: u32 = std::str::from_utf8(&digits)?
+        let rest = &data[i + MARK.len()..];
+        let length = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+        let n: u32 = std::str::from_utf8(&rest[..length])?
             .parse()
             .context("malformed MQTT profile schema marker")?;
         ensure!(
@@ -69,14 +66,30 @@ pub(super) fn profile_schema(data: &[u8]) -> Result<u32> {
     }
     Ok(found.unwrap_or(1))
 }
-pub(super) fn check_release(station: &Path, display: &Path, guard: &Path) -> Result<()> {
-    ensure!(
-        profile_schema(&fs::read(station)?)? == profile_schema(&fs::read(display)?)?,
-        "collector and display use different MQTT profile schemas"
-    );
-    let cold = contains(&fs::read(guard)?, "LOCAL_AIR_RTC_FAILED");
+pub(super) struct CheckedRelease<'a> {
+    paths: [&'a Path; 3],
+    pub hashes: [String; 3],
+}
+
+pub(super) fn check_release<'a>(
+    station: &'a Path,
+    display: &'a Path,
+    guard: &'a Path,
+) -> Result<CheckedRelease<'a>> {
+    check_pair(station, display, guard, [&[], &[]])
+}
+
+pub(super) fn check_pair<'a>(
+    station: &'a Path,
+    display: &'a Path,
+    guard: &'a Path,
+    markers: [&[&str]; 2],
+) -> Result<CheckedRelease<'a>> {
+    let script = fs::read(guard)?;
+    let cold = contains(&script, "LOCAL_AIR_RTC_FAILED");
     let lock = template("appliance-wifi.sh")?.contains("wifi.lock");
-    for (file, flag) in [(station, "--appliance"), (display, "--station-panel")] {
+    // Validate and hash the same bytes, keeping only one ARM image in memory.
+    let inspect = |file: &Path, flag: &str, required: &[&str]| -> Result<(u32, String)> {
         let data = fs::read(file)?;
         device_paths::check_layout(&data).map_err(anyhow::Error::msg)?;
         ensure!(
@@ -98,8 +111,22 @@ pub(super) fn check_release(station: &Path, display: &Path, guard: &Path) -> Res
             "rebuild ARMv7 release with cold clock support: {}",
             file.display()
         );
-    }
-    Ok(())
+        ensure!(
+            required.iter().all(|m| contains(&data, m)),
+            "incompatible collector and display"
+        );
+        Ok((profile_schema(&data)?, digest(&data)))
+    };
+    let (collector_schema, collector_hash) = inspect(station, "--appliance", markers[0])?;
+    let (panel_schema, panel_hash) = inspect(display, "--station-panel", markers[1])?;
+    ensure!(
+        collector_schema == panel_schema,
+        "collector and display use different MQTT profile schemas"
+    );
+    Ok(CheckedRelease {
+        paths: [station, display, guard],
+        hashes: [collector_hash, panel_hash, digest(&script)],
+    })
 }
 pub(super) fn syntax(path: &Path) -> Result<()> {
     ensure!(
@@ -116,18 +143,25 @@ pub(super) fn generate(
     display: &Path,
     guard: &Path,
 ) -> Result<Vec<PathBuf>> {
-    generate_for(out, original, station, display, guard, ORIGINAL)
+    generate_for(
+        out,
+        original,
+        check_release(station, display, guard)?,
+        ORIGINAL,
+    )
 }
 pub(super) fn generate_for(
     out: &Path,
     original: &Path,
-    station: &Path,
-    display: &Path,
-    guard: &Path,
+    release: CheckedRelease<'_>,
     expected: &str,
 ) -> Result<Vec<PathBuf>> {
-    ensure!(sha(original)? == expected, "unsupported OEM launcher");
-    check_release(station, display, guard)?;
+    let stock = String::from_utf8(usb::startup(original)?)?;
+    ensure!(
+        digest(stock.as_bytes()) == expected,
+        "unsupported OEM launcher"
+    );
+    let [station, display, guard] = release.paths;
     let mut files = vec![
         original.to_owned(),
         station.to_owned(),
@@ -136,12 +170,14 @@ pub(super) fn generate_for(
     ];
     let manifest = out.join("manifest");
     let mut hashes = String::new();
-    for (file, name) in files.iter().zip(FILES) {
-        hashes.push_str(&format!("{}  {name}\n", sha(file)?));
+    for (hash, name) in std::iter::once(expected)
+        .chain(release.hashes.iter().map(String::as_str))
+        .zip(FILES)
+    {
+        hashes.push_str(&format!("{hash}  {name}\n"));
     }
-    fs::write(&manifest, hashes)?;
+    fs::write(&manifest, &hashes)?;
     let launcher = out.join("launcher");
-    let stock = fs::read_to_string(original)?;
     let text = template("appliance-start.sh.in")?
         .replace("@WIFI@", &template("appliance-wifi.sh")?)
         .replace(
@@ -149,7 +185,7 @@ pub(super) fn generate_for(
             stock.strip_prefix("#!/bin/sh\n").unwrap_or(&stock),
         )
         .replace("@ORIGINAL@", expected)
-        .replace("@MANIFEST@", &sha(&manifest)?);
+        .replace("@MANIFEST@", &digest(hashes.as_bytes()));
     fs::write(&launcher, text)?;
     syntax(&launcher)?;
     syntax(guard)?;

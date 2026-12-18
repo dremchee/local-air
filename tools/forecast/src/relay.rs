@@ -71,7 +71,7 @@ struct Cached {
     issued: i64,
     deadline: Option<Instant>,
     place: Place,
-    bytes: Vec<u8>,
+    bytes: Arc<[u8]>,
 }
 impl Cached {
     fn fresh(&self, t: i64) -> bool {
@@ -115,10 +115,10 @@ impl Relay {
             catalogue: Cache::default(),
         }
     }
-    pub fn response(&self, route: Route, point: Option<&str>) -> Result<Vec<u8>> {
+    pub fn response(&self, route: Route, point: Option<&str>) -> Result<Arc<[u8]>> {
         let bytes = match route {
             Route::Search(name, language) => {
-                serde_json::to_vec(&self.source.search(&name, &language)?)?
+                Arc::from(serde_json::to_vec(&self.source.search(&name, &language)?)?)
             }
             Route::Forecast(id) => {
                 let mut selected = self.default.clone();
@@ -163,7 +163,7 @@ impl Relay {
                 } else {
                     None
                 };
-                let bytes = serde_json::to_vec(&report)?;
+                let bytes: Arc<[u8]> = serde_json::to_vec(&report)?.into();
                 ensure!(bytes.len() <= 12288);
                 *entry = Some(Cached {
                     issued: report["issued_s"].as_i64().unwrap(),
@@ -206,10 +206,10 @@ impl Relay {
                 .and_then(route)
                 .filter(|_| req.method == Some("GET"))
             {
-                None => ("404 Not Found", b"{}".to_vec()),
+                None => ("404 Not Found", Arc::from(&b"{}"[..])),
                 Some(action) => match self.response(action, point) {
                     Ok(data) => ("200 OK", data),
-                    Err(_) => ("503 Service Unavailable", b"{}".to_vec()),
+                    Err(_) => ("503 Service Unavailable", Arc::from(&b"{}"[..])),
                 },
             };
             write!(socket,"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",body.len())?;
@@ -248,7 +248,7 @@ mod tests {
             issued,
             deadline: None,
             place: Place::catalogue("Asia/Katmandu", None, None).unwrap(),
-            bytes: vec![],
+            bytes: Arc::from([]),
         };
         assert!(record.fresh(issued + 15));
         assert!(!record.fresh(issued - 1));
@@ -256,6 +256,18 @@ mod tests {
         assert!(!record.fresh(issued + 3600));
         record.deadline = Some(Instant::now());
         assert!(!record.fresh(issued));
+    }
+
+    #[test]
+    fn fresh_forecast_reuses_the_serialized_body() -> Result<()> {
+        let relay = Relay::new(
+            Place::catalogue("Europe/Moscow", None, None)?,
+            Source::Fixture,
+        );
+        let first = relay.response(Route::Forecast(None), None)?;
+        let cached = relay.primary.lock().unwrap();
+        assert!(Arc::ptr_eq(&first, &cached.as_ref().unwrap().bytes));
+        Ok(())
     }
 
     #[test]

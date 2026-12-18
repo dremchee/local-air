@@ -644,6 +644,30 @@ fn row(slot: i64) -> Value {
 }
 
 #[test]
+fn snapshots_reject_duplicate_quarters_and_corrections() -> Result<()> {
+    let old = json!({"pm25":false, "now_ms":MID, "rows":[row(MID)],
+        "display_changes":[row(MID)]});
+    let new = json!({"pm25":false,"now_ms":MID+STEP,"boot_ms":MID,"last_slot":MID,
+        "rows":[row(MID)],"display_changes":[row(MID)]});
+    assert_eq!(receipt::continuity(&old, &new, false)?, 1);
+    for key in ["rows", "display_changes"] {
+        let mut duplicate = old.clone();
+        duplicate[key] = json!([row(MID), row(MID)]);
+        assert!(
+            receipt::continuity(&duplicate, &new, false).is_err(),
+            "{key}"
+        );
+        let mut duplicate = new.clone();
+        duplicate[key] = json!([row(MID), row(MID)]);
+        assert!(
+            receipt::continuity(&old, &duplicate, false).is_err(),
+            "{key}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn restart_preserves_display_corrections_only_for_retained_quarters() -> Result<()> {
     let last = MID + STEP;
     let expired = last - 31 * DAY;

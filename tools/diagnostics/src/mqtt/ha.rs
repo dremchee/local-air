@@ -37,10 +37,18 @@ fn validate(states: &Value, mode: &str, physical: Option<&Value>) -> Result<()> 
     }
     Ok(())
 }
+fn read_states(input: impl Read) -> Result<Value> {
+    const LIMIT: u64 = 64 * 1024;
+    let mut bytes = Vec::new();
+    input.take(LIMIT + 1).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 <= LIMIT, "HA states exceed 64 KiB");
+    serde_json::from_slice(&bytes).context("invalid HA states JSON")
+}
+
 pub fn validate_cli(args: Vec<String>) -> Result<()> {
     let mode = args.first().context("expected on, off or observe")?;
     ensure!(matches!(mode.as_str(), "on" | "off" | "observe") && args.len() <= 2);
-    let states = parse(&std::io::read_to_string(std::io::stdin())?)?;
+    let states = read_states(std::io::stdin().lock())?;
     let expected = args.get(1).map(|s| parse(s)).transpose()?;
     validate(&states, mode, expected.as_ref())?;
     println!("PASS {states}");
@@ -141,6 +149,22 @@ exec hass --skip-pip -c /config"#,
     }
     println!("PASS Home Assistant {image}, one device {states}");
     Ok(states)
+}
+
+#[test]
+fn states_input_is_bounded_before_parsing() {
+    let mut data = b"{}".to_vec();
+    data.resize(64 * 1024, b' ');
+    assert_eq!(read_states(&data[..]).unwrap(), json!({}));
+    data.push(b' ');
+    assert!(read_states(&data[..]).is_err());
+}
+
+#[test]
+fn unexpected_channels_do_not_print_the_input() {
+    let data = json!({"private": "do-not-log"});
+    let err = validate(&data, "observe", None).unwrap_err();
+    assert!(!format!("{err:#}").contains("do-not-log"));
 }
 
 #[test]

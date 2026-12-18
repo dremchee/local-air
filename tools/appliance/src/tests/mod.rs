@@ -130,6 +130,48 @@ fn gate_cold_clock_support() -> Result<()> {
 pub(super) mod staging;
 
 #[test]
+fn adb_text_is_bounded_and_normalized_without_a_device() -> Result<()> {
+    let mut small = Command::new("sh");
+    small.args(["-c", "printf 'one\\r\\ntwo\\r\\n'"]);
+    assert_eq!(run_adb(&mut small, "shell", 5)?, "one\ntwo");
+    let mut large = Command::new("head");
+    large.args(["-c", &(ADB_OUTPUT_LIMIT + 1).to_string(), "/dev/zero"]);
+    let err = run_adb(&mut large, "shell", 5).unwrap_err();
+    assert!(err.to_string().contains("2 MiB"));
+    Ok(())
+}
+
+#[test]
+fn release_manifest_uses_the_checked_images() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    let [original, station, display, guard, manifest, _] = FILES.map(|name| root.join(name));
+    fs::write(&original, OEM)?;
+    fs::write(&guard, "true\n")?;
+    for (file, flag) in [(&station, "--appliance"), (&display, "--station-panel")] {
+        let mut data = b"\x7fELF\x01".to_vec();
+        data.resize(18, 0);
+        data.extend(b"\x28\x00");
+        data.extend(format!("{flag} wifi.lock").as_bytes());
+        data.resize(128 * 1024 + 17, 0);
+        fs::write(file, data)?;
+    }
+    let release = check_release(&station, &display, &guard)?;
+    let mut expected = String::new();
+    for (path, name) in [&original, &station, &display, &guard]
+        .into_iter()
+        .zip(FILES)
+    {
+        expected.push_str(&format!("{}  {name}\n", sha(path)?));
+    }
+    // A changed file must not acquire a fresh hash just by being reopened.
+    fs::write(&display, "later build")?;
+    generate_for(root, &original, release, &digest(OEM.as_bytes()))?;
+    assert_eq!(read(manifest), expected);
+    Ok(())
+}
+
+#[test]
 fn settle_keeps_the_step_error_over_a_failed_cleanup() {
     let step = || -> Result<()> { bail!("push failed") };
     let lost = || -> Result<String> { bail!("adb: no devices") };

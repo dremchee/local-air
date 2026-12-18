@@ -358,12 +358,14 @@ pub fn run(mut args: Args) -> Result<()> {
     if let Some(mut receipt) = transition {
         receipt::sensors(&state, receipt["pm25"] == true)?;
         let hash = key.map(|v| format!("{:x}", Sha256::digest(v.as_bytes())));
-        let details = json!({"rows":rows.iter().map(Point::row).collect::<Vec<_>>(),"now_ms":now,"last_slot":last_slot,
-    "baseline":baseline,"history_day_offset":shifted,"history_day_starts":calendar,"baseline_hash":hash});
-        receipt
-            .as_object_mut()
-            .context("receipt")?
-            .extend(details.as_object().unwrap().clone());
+        ensure!(receipt.is_object(), "invalid receipt");
+        receipt["rows"] = Value::Array(rows.iter().map(Point::row).collect());
+        receipt["now_ms"] = now.into();
+        receipt["last_slot"] = last_slot.into();
+        receipt["baseline"] = baseline;
+        receipt["history_day_offset"] = shifted.into();
+        receipt["history_day_starts"] = calendar.into();
+        receipt["baseline_hash"] = hash.into();
         if display {
             receipt["display_changes"] = receipt::display_changes(&rows, &displayed)?;
         }
@@ -373,7 +375,10 @@ pub fn run(mut args: Args) -> Result<()> {
                 let count = receipt::verify_refresh(old, &receipt)?;
                 println!("PASS same boot, armed promotion and profiles, retained quarters {count}");
             }
-            writeln!(create(&output)?, "{receipt}")?;
+            let mut file = std::io::BufWriter::new(create(&output)?);
+            serde_json::to_writer(&mut file, &receipt)?;
+            writeln!(file)?;
+            file.flush()?;
             let event = if promotion {
                 "promotion"
             } else if restart {

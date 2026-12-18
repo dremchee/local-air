@@ -1,8 +1,9 @@
 //! USB installation for a known CGS1. Only start.sh is replaced outside our directory.
 use super::*;
+use rustix::fs::{open, openat, Mode, OFlags};
 use std::{
-    io::Write,
-    os::unix::fs::{DirBuilderExt, MetadataExt},
+    io::{Read, Write},
+    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     sync::OnceLock,
 };
 
@@ -13,14 +14,21 @@ const DASHBOARD_APP: &str = "11a35e073b2fb13d459743d0f57c51d21dabcea45d47e211143
 const WATCHDOG: &str = "07b61bb67ff58a97e0f92de5b8bf0a94ca106e27ba3afa50f322817b8896dad7";
 const RESERVE: u64 = 12544;
 
-fn profile(start: &str, app: &str) -> Result<&'static str> {
-    match (start, app) {
-        (STOCK, FACTORY_APP) => Ok(STOCK),
-        (ORIGINAL, DASHBOARD_APP) => Ok(ORIGINAL),
-        _ => bail!(
-            "unsupported startup or SnowApp, or an installation is already armed. Check status"
-        ),
+fn startup_for(app: &str) -> Result<&'static str> {
+    match app {
+        FACTORY_APP => Ok(STOCK),
+        DASHBOARD_APP => Ok(ORIGINAL),
+        _ => bail!("unsupported SnowApp"),
     }
+}
+
+fn profile(start: &str, app: &str) -> Result<&'static str> {
+    let expected = startup_for(app)?;
+    ensure!(
+        start == expected,
+        "unsupported startup or an installation is already armed. Check status"
+    );
+    Ok(expected)
 }
 
 fn select() -> Result<PathBuf> {
@@ -47,29 +55,66 @@ fn private_dir(dir: &Path) -> Result<()> {
     if !dir.try_exists()? {
         fs::DirBuilder::new().mode(0o700).create(dir)?;
     }
-    let m = dir.symlink_metadata()?;
+    check_directory(&dir.symlink_metadata()?, dir)
+}
+
+fn check_directory(m: &fs::Metadata, dir: &Path) -> Result<()> {
     ensure!(
-        m.is_dir() && m.mode() & 0o077 == 0,
+        m.is_dir() && m.mode() & 0o077 == 0 && m.uid() == rustix::process::geteuid().as_raw(),
         "expected a private backup folder: {}",
         dir.display()
     );
     Ok(())
 }
 
-fn saved(dir: &Path, expected: &str) -> Result<PathBuf> {
-    for folder in [dir, dir.parent().context("backup parent")?] {
-        let m = folder.symlink_metadata()?;
-        ensure!(m.is_dir() && m.mode() & 0o077 == 0, "unsafe backup path");
-    }
-    let file = dir.join("start.sh");
-    let m = file
-        .symlink_metadata()
-        .context("missing original startup backup on this computer")?;
+fn read_startup(file: fs::File) -> Result<Vec<u8>> {
+    const LIMIT: u64 = 1024 * 1024;
+    let m = file.metadata()?;
     ensure!(
-        m.is_file() && m.nlink() == 1 && m.mode() & 0o077 == 0 && sha(&file)? == expected,
+        m.is_file() && m.len() <= LIMIT,
+        "invalid startup file or size"
+    );
+    let mut bytes = Vec::new();
+    file.take(LIMIT + 1).read_to_end(&mut bytes)?;
+    ensure!(
+        bytes.len() as u64 == m.len(),
+        "startup file changed during read"
+    );
+    Ok(bytes)
+}
+
+fn read_flags() -> OFlags {
+    OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC
+}
+
+pub(super) fn startup(path: &Path) -> Result<Vec<u8>> {
+    read_startup(open(path, read_flags(), Mode::empty())?.into())
+}
+
+fn saved(dir: &Path, expected: &str) -> Result<Vec<u8>> {
+    // Resolve each component relative to the directory we actually checked.
+    let parent = dir.parent().context("backup parent")?;
+    let flags = read_flags() | OFlags::DIRECTORY;
+    let root = fs::File::from(open(parent, flags, Mode::empty())?);
+    check_directory(&root.metadata()?, parent)?;
+    let name = dir.file_name().context("backup directory")?;
+    let folder = fs::File::from(openat(&root, name, flags, Mode::empty())?);
+    check_directory(&folder.metadata()?, dir)?;
+    let file = fs::File::from(
+        openat(&folder, "start.sh", read_flags(), Mode::empty())
+            .context("missing or unsafe original startup backup on this computer")?,
+    );
+    let m = file.metadata()?;
+    ensure!(
+        m.nlink() == 1 && m.mode() & 0o077 == 0 && m.uid() == rustix::process::geteuid().as_raw(),
+        "unsafe backup permissions or links"
+    );
+    let bytes = read_startup(file)?;
+    ensure!(
+        digest(&bytes) == expected,
         "invalid backup, refusing to overwrite or restore it"
     );
-    Ok(file)
+    Ok(bytes)
 }
 
 pub(super) fn backup(dir: &Path, original: &Path, expected: &str) -> Result<()> {
@@ -78,7 +123,7 @@ pub(super) fn backup(dir: &Path, original: &Path, expected: &str) -> Result<()> 
     private_dir(dir)?;
     if !dir.join("start.sh").try_exists()? {
         let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-        tmp.write_all(&fs::read(original)?)?;
+        tmp.write_all(&startup(original)?)?;
         tmp.as_file().sync_all()?;
         ensure!(sha(tmp.path())? == expected, "backup checksum mismatch");
         tmp.persist_noclobber(dir.join("start.sh"))?;
@@ -86,7 +131,8 @@ pub(super) fn backup(dir: &Path, original: &Path, expected: &str) -> Result<()> 
             fs::File::open(d)?.sync_all()?;
         }
     }
-    println!("Verified USB backup {}", saved(dir, expected)?.display());
+    saved(dir, expected)?;
+    println!("Verified USB backup {}", dir.join("start.sh").display());
     Ok(())
 }
 
@@ -379,7 +425,13 @@ fi
 }
 
 pub(super) fn rollback(dir: &Path, expected: &str) -> Result<()> {
-    let file = saved(dir, expected)?;
+    // ADB accepts a pathname. Stage the verified bytes in a private directory.
+    let bytes = saved(dir, expected)?;
+    let staging = tempfile::Builder::new()
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir()?;
+    let file = staging.path().join("start.sh");
+    fs::write(&file, bytes)?;
     let guard = boot_guard(expected)?;
     let signal = if checked(format!(
         "{guard}if test -f {CONTROL}/session && test ! -e {CONTROL}/returned; then echo RUN; fi"
@@ -435,11 +487,7 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>) -> Result<()> {
         let dir = select()?;
         let app = checked(hardware())?;
         if action == "rollback" {
-            let expected = profile(
-                &sha(dir.join("start.sh")).context("no USB backup for this device")?,
-                &app,
-            )?;
-            return rollback(&dir, expected);
+            return rollback(&dir, startup_for(&app)?);
         }
         let tmp = tempfile::tempdir()?;
         let original = tmp.path().join("original");
@@ -452,7 +500,7 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>) -> Result<()> {
             START.into()
         };
         adb(&["pull", &src, path(&original)?])?;
-        let expected = profile(&sha(&original)?, &app)?;
+        let expected = profile(&digest(&startup(&original)?), &app)?;
         checked(boot_guard(expected)? + &pin(&src, expected))?;
         return backup(&dir, &original, expected);
     }
@@ -465,11 +513,11 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>) -> Result<()> {
     fs::write(&collector, station)?;
     fs::write(&panel, display)?;
     fs::write(&guard, template("appliance-guard.sh")?)?;
-    check_release(&collector, &panel, &guard)?;
+    let release = check_release(&collector, &panel, &guard)?;
     println!(
         "local-air {} air-display {}",
-        &digest(station)[..8],
-        &digest(display)[..8]
+        &release.hashes[0][..8],
+        &release.hashes[1][..8]
     );
     if action == "info" {
         return Ok(());
@@ -483,8 +531,8 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>) -> Result<()> {
         START.into()
     };
     adb(&["pull", &src, path(&original)?])?;
-    let expected = profile(&sha(&original)?, &app)?;
-    let files = generate_for(here, &original, &collector, &panel, &guard, expected)?;
+    let expected = profile(&digest(&startup(&original)?), &app)?;
+    let files = generate_for(here, &original, release, expected)?;
     if action == "keep" {
         saved(&dir, expected)?;
         return keep(&files, expected);
@@ -515,6 +563,17 @@ mod tests {
         }
     }
     #[test]
+    fn oversized_startup_is_not_a_valid_backup_even_if_its_digest_matches() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path().join("backups/one");
+        let original = tmp.path().join("original");
+        fs::write(&original, vec![b'x'; 1024 * 1024 + 1])?;
+        assert!(backup(&dir, &original, &sha(&original)?).is_err());
+        assert!(!dir.join("start.sh").exists());
+        Ok(())
+    }
+
+    #[test]
     fn backup_is_private_immutable_and_device_specific() -> Result<()> {
         use std::os::unix::fs::symlink;
         let tmp = tempfile::tempdir()?;
@@ -523,12 +582,19 @@ mod tests {
         fs::write(&source, "startup")?;
         let hash = sha(&source)?;
         backup(&dir, &source, &hash)?;
-        let file = saved(&dir, &hash)?;
+        let file = dir.join("start.sh");
+        assert_eq!(saved(&dir, &hash)?, b"startup");
         let inode = fs::metadata(&file)?.ino();
         backup(&dir, &source, &hash)?;
         assert_eq!(inode, fs::metadata(&file)?.ino());
         assert!(saved(&tmp.path().join("backups/two"), &hash).is_err());
         assert!(backup(&dir, &source, &digest(b"other")).is_err());
+        let alias = dir.join("alias");
+        fs::hard_link(&file, &alias)?;
+        assert!(saved(&dir, &hash).is_err());
+        fs::remove_file(alias)?;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o644))?;
+        assert!(saved(&dir, &hash).is_err());
         fs::remove_file(&file)?;
         symlink(&source, &file)?;
         assert!(backup(&dir, &source, &hash).is_err());

@@ -42,7 +42,7 @@ fn channels(map: &Value) -> Result<()> {
         map.as_object().is_some_and(
             |o| o.len() == CHANNELS.len() && CHANNELS.iter().all(|k| o.contains_key(*k))
         ),
-        "unexpected channels: {map}"
+        "expected the five CGS1 sensor channels"
     );
     Ok(())
 }
