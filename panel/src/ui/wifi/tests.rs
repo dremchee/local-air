@@ -289,6 +289,53 @@ fn unsaved_connection_shows_connected_without_forget() {
 }
 
 #[test]
+fn saved_networks_out_of_range_follow_a_heading_and_can_be_forgotten() {
+    let saved = |ssid: &str| Network {
+        ssid: ssid.into(),
+        saved: true,
+        away: true,
+        ..network()
+    };
+    let mut nav = list(vec![saved("Dacha"), network(), saved("Office")]);
+    let e = &nav.wifi;
+    assert_eq!(e.rows(), 5);
+    assert_eq!(
+        (0..6).map(|i| e.row(i)).collect::<Vec<_>>(),
+        [
+            Some(Row::Network(0)),
+            Some(Row::Other),
+            Some(Row::Heading),
+            Some(Row::Network(1)),
+            Some(Row::Network(2)),
+            None,
+        ]
+    );
+    assert!(e.networks[0].ssid == "test" && e.networks[1].ssid == "Dacha");
+    let locale = nav.screen.prefs.locale;
+    // The heading does nothing; an absent network offers only Forget.
+    tap(&mut nav, 240., 360.);
+    assert_eq!(nav.page, Page::Wifi(View::List));
+    tap(&mut nav, 240., 460.);
+    assert_eq!(nav.page, Page::Wifi(View::Details));
+    assert!(nav.wifi.take_request().is_none());
+    assert_eq!(
+        nav.wifi.message(View::Details, locale),
+        locale.text(Key::NetworkOutOfRange)
+    );
+    assert_eq!(
+        nav.wifi.buttons(View::Details, locale).0,
+        locale.text(Key::ForgetNetwork)
+    );
+
+    nav.wifi.read_only = true;
+    assert_eq!(nav.wifi.rows(), 4);
+    assert_eq!(nav.wifi.row(1), Some(Row::Heading));
+    nav.wifi.networks.truncate(1);
+    assert_eq!(nav.wifi.rows(), 1);
+    assert_eq!(nav.wifi.row(1), None);
+}
+
+#[test]
 fn late_reply_cannot_override_reopened_page() {
     let mut nav = list(vec![Network {
         saved: true,

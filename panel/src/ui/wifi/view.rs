@@ -2,7 +2,7 @@ use crate::locale::{Key, Locale};
 use crate::settings::{self, INSET, LIST, MUTED, RADIUS, TILE};
 use crate::ui::widgets::{fit_label, keycap, label, Button, BLUE};
 use crate::ui::*;
-use crate::wifi::{Keyboard, KeyboardKey, Security, View, OPTIONS};
+use crate::wifi::{Keyboard, KeyboardKey, Row, Security, View, OPTIONS};
 
 const WHITE: Color32 = Color32::WHITE;
 
@@ -240,23 +240,54 @@ impl Egui {
             if row.bottom() <= 0. || row.top() >= LIST.bottom() {
                 continue;
             }
-            p.rect_filled(row, RADIUS, TILE);
             let y = row.center().y;
             let icon_x = row.left() + INSET;
             let name_x = icon_x + 64.;
             let status_x = row.right() - INSET;
-            let Some(net) = e.networks.get(i) else {
-                fit_label(
+            let net = match e.row(i) {
+                Some(Row::Network(n)) => &e.networks[n],
+                Some(Row::Other) => {
+                    p.rect_filled(row, RADIUS, TILE);
+                    fit_label(
+                        p,
+                        name_x,
+                        y,
+                        Align2::LEFT_CENTER,
+                        locale.text(Key::OtherNetwork),
+                        WHITE,
+                        status_x - name_x,
+                    );
+                    continue;
+                }
+                Some(Row::Heading) => {
+                    fit_label(
+                        p,
+                        icon_x,
+                        row.bottom() - 16.,
+                        Align2::LEFT_BOTTOM,
+                        locale.text(Key::SavedNetworks),
+                        MUTED,
+                        row.width() - 2. * INSET,
+                    );
+                    continue;
+                }
+                None => break,
+            };
+            p.rect_filled(row, RADIUS, TILE);
+            if net.away {
+                label(
                     p,
                     name_x,
                     y,
                     Align2::LEFT_CENTER,
-                    locale.text(Key::OtherNetwork),
+                    &elide(p, &net.ssid, status_x - name_x - 86.),
                     WHITE,
-                    status_x - name_x,
                 );
-                break;
-            };
+                if e.joining() && net.ssid == e.selected.ssid {
+                    self.connecting_indicator(p, pos2(status_x - 22., y));
+                }
+                continue;
+            }
             let state = if net.security == Security::Open {
                 "unlock"
             } else {

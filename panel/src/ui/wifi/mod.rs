@@ -52,6 +52,8 @@ pub struct Network {
     pub saved: bool,
     pub connected: bool,
     pub no_address: bool,
+    /// A saved network the last scan did not find.
+    pub away: bool,
 }
 
 pub enum Event {
@@ -106,6 +108,15 @@ impl Security {
     pub(crate) fn supported(self) -> bool {
         matches!(self, Self::Open | Self::Wpa | Self::Wpa2)
     }
+}
+
+/// One slot of the network list: networks in range, the hidden network
+/// entry, then saved networks out of range under their own heading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Row {
+    Network(usize),
+    Other,
+    Heading,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -224,8 +235,33 @@ impl Editor {
         (self.rows() as f32 * settings::PITCH - settings::LIST.height()).max(0.)
     }
 
+    // Networks arrive with the ones out of range last.
+    fn nearby(&self) -> usize {
+        self.networks.iter().take_while(|n| !n.away).count()
+    }
+
     pub(crate) fn rows(&self) -> usize {
-        self.networks.len() + usize::from(!self.read_only)
+        let away = self.networks.len() - self.nearby();
+        self.networks.len() + usize::from(!self.read_only) + usize::from(away > 0)
+    }
+
+    pub(crate) fn row(&self, index: usize) -> Option<Row> {
+        let near = self.nearby();
+        if index < near {
+            return Some(Row::Network(index));
+        }
+        let mut i = index - near;
+        if !self.read_only {
+            if i == 0 {
+                return Some(Row::Other);
+            }
+            i -= 1;
+        }
+        match i {
+            _ if near == self.networks.len() => None,
+            0 => Some(Row::Heading),
+            _ => (near + i - 1 < self.networks.len()).then_some(Row::Network(near + i - 1)),
+        }
     }
 
     pub fn tick(&mut self, now: Duration) -> bool {
@@ -274,7 +310,12 @@ impl Editor {
         View::List
     }
 
-    fn select(&mut self, index: usize) -> View {
+    fn select(&mut self, row: Row) -> View {
+        let index = match row {
+            Row::Heading => return View::List,
+            Row::Network(index) => index,
+            Row::Other => self.networks.len(),
+        };
         if self.read_only {
             self.selected = self.networks[index].clone();
             return if self.selected.connected {
@@ -285,13 +326,13 @@ impl Editor {
         }
         self.keyboard = Keyboard::default();
         self.failure = None;
-        self.hidden = index == self.networks.len();
+        self.hidden = row == Row::Other;
         if self.hidden {
             self.selected = Network::default();
             return View::Name;
         }
         self.selected = self.networks[index].clone();
-        if self.selected.connected {
+        if self.selected.connected || self.selected.away {
             View::Details
         } else if !self.selected.security.supported() {
             self.failure = Some(Failure::Unsupported);
@@ -333,6 +374,7 @@ impl Editor {
         let message = match view {
             View::Confirm if self.busy() => Key::Removing,
             View::Confirm => Key::ForgetNetworkQuestion,
+            View::Details if self.selected.away => Key::NetworkOutOfRange,
             View::Details if !self.selected.connected => Key::WifiNotConnected,
             View::Details if self.selected.no_address => Key::WifiNoAddress,
             View::Details => Key::NetworkConnected,
@@ -427,10 +469,11 @@ impl Editor {
         match view {
             View::List => {
                 let scroll = self.scroll.round();
-                if let Some(i) = settings::list_index(start, scroll)
-                    .filter(|&i| i < self.rows() && settings::list_index(end, scroll) == Some(i))
+                if let Some(row) = settings::list_index(start, scroll)
+                    .filter(|&i| settings::list_index(end, scroll) == Some(i))
+                    .and_then(|i| self.row(i))
                 {
-                    return self.select(i);
+                    return self.select(row);
                 }
             }
             View::Name | View::Password => return self.keyboard_tap(view, start, end),

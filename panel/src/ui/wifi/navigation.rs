@@ -112,6 +112,7 @@ impl Navigation {
                 networks.retain(|n| {
                     (1..=32).contains(&n.ssid.len()) && !n.ssid.chars().any(char::is_control)
                 });
+                networks.sort_by_key(|n| n.away);
                 e.networks = networks;
                 if let Some(mut pull) = pull {
                     pull.finish(self.motion.now.max(e.motion.now));

@@ -355,12 +355,21 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
         }
         ui.nav.open_wifi();
         ui.nav.wifi.take_request();
-        ui.nav.wifi_reply(Event::Networks(vec![Network {
-            ssid: "Home Wi-Fi".into(),
-            signal: 4,
-            security: Security::Wpa2,
-            ..Default::default()
-        }]));
+        ui.nav.wifi_reply(Event::Networks(vec![
+            Network {
+                ssid: "Home Wi-Fi".into(),
+                signal: 4,
+                security: Security::Wpa2,
+                ..Default::default()
+            },
+            Network {
+                ssid: "Dacha".into(),
+                signal: 1,
+                saved: true,
+                away: true,
+                ..Default::default()
+            },
+        ]));
         shot(&mut ui, "wifi")?;
         use air_display::wifi_driver::{Association, Link, Observation};
         gesture(&mut ui, 320, 180, 320, 360)?;
@@ -380,6 +389,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
             saved: true,
             connected: true,
             no_address: true,
+            ..Default::default()
         }]));
         ui.nav.tick_ui(ms(390));
         shot(&mut ui, "wifi-return")?;

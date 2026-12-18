@@ -201,6 +201,7 @@ pub(super) fn scan_results(data: &str, status: &str, saved: &[Profile]) -> Vec<N
             saved: false,
             connected: false,
             no_address: false,
+            away: false,
         });
     }
     for p in saved {
@@ -215,6 +216,7 @@ pub(super) fn scan_results(data: &str, status: &str, saved: &[Profile]) -> Vec<N
                 saved: true,
                 connected: false,
                 no_address: false,
+                away: true,
             });
         }
     }
@@ -223,6 +225,7 @@ pub(super) fn scan_results(data: &str, status: &str, saved: &[Profile]) -> Vec<N
         if let Some(n) = entries.iter_mut().find(|n| n.ssid == ssid) {
             n.connected = true;
             n.no_address = no_address;
+            n.away = false;
         } else {
             entries.push(Network {
                 ssid,
@@ -231,9 +234,10 @@ pub(super) fn scan_results(data: &str, status: &str, saved: &[Profile]) -> Vec<N
                 saved: false,
                 connected: true,
                 no_address,
+                away: false,
             });
         }
     }
-    entries.sort_by_key(|n| (!n.connected, !n.saved, std::cmp::Reverse(n.signal)));
+    entries.sort_by_key(|n| (n.away, !n.connected, !n.saved, std::cmp::Reverse(n.signal)));
     entries
 }
