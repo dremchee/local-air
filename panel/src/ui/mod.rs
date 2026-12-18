@@ -49,6 +49,13 @@ const NAMES: [Key; 5] = [
 /// panel retains static dispatch and has no dependency on the Mali driver.
 #[cfg(feature = "gpu-bench")]
 pub trait BenchRenderer {
+    /// Compose the entire history page with egui primitives on the GPU.
+    fn begin_history(&mut self, _background: Pixel) {}
+
+    fn gpu_history(&self) -> bool {
+        false
+    }
+
     /// Return true when the two-page texture will be composited by the GPU.
     fn slide(&mut self, _offset: usize) -> bool {
         false

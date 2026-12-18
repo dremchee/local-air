@@ -3,6 +3,8 @@ use crate::ui::segments::Segments;
 use crate::ui::*;
 use history::{Metric, Series, Window};
 
+const SHADE_TOP: usize = 285;
+const SHADE_BOTTOM: usize = 590;
 const WHITE: Color32 = Color32::WHITE;
 const GREY: Color32 = Color32::from_rgb(155, 156, 170);
 
@@ -268,8 +270,10 @@ impl Egui {
 
     /// Scrolled columns and their times sink into a shadow at the left edge.
     pub(in crate::ui) fn shade_history(&self, frame: &mut [crate::Pixel]) {
-        const TOP: usize = 285;
-        const BOTTOM: usize = 590;
+        #[cfg(feature = "gpu-bench")]
+        if self.engine.gpu_history() {
+            return;
+        }
         if self.nav.page != Page::History
             || self.nav.screen.mode != crate::screen::Mode::Active
             || self.nav.power != crate::system::Power::Closed
@@ -280,8 +284,8 @@ impl Egui {
         let strength = self.nav.scroll / crate::ui::strip::SHADE as f32;
         crate::ui::strip::shade_left_edge(
             frame,
-            TOP,
-            BOTTOM - TOP,
+            SHADE_TOP,
+            SHADE_BOTTOM - SHADE_TOP,
             strength,
             crate::ui::layers::PANEL_BACKGROUND,
         );
@@ -316,6 +320,24 @@ impl Egui {
             center(p, 360., 329., 32., locale.text(Key::NoMeasurements), GREY);
             return;
         };
+        #[cfg(feature = "gpu-bench")]
+        if self.engine.gpu_history() {
+            s.column_parts(
+                self.nav.scroll,
+                self.nav.cursor,
+                prefs.units,
+                |x, top, bottom, radius, [b, g, r, _]| {
+                    pill(
+                        p,
+                        x as f32,
+                        top as f32,
+                        bottom as f32,
+                        (radius * 2) as f32,
+                        Color32::from_rgb(r, g, b),
+                    );
+                },
+            );
+        }
         let current = self.nav.cursor;
         let win = s.window;
         let metric = s.metric;
@@ -395,6 +417,28 @@ impl Egui {
                 };
                 center(p, x, 567., 25., &tick, if selected { WHITE } else { GREY });
             }
+        }
+        #[cfg(feature = "gpu-bench")]
+        if self.engine.gpu_history() && self.nav.scroll > 0. {
+            // Draw after the tick labels, just like the software post-process.
+            let strength = (self.nav.scroll / strip::SHADE as f32).min(1.);
+            let [b, g, r, _] = layers::PANEL_BACKGROUND;
+            let mut mesh = egui::Mesh::default();
+            // Interpolate the fade between stops in the fragment pipeline.
+            const STEPS: u32 = 30;
+            for i in 0..=STEPS {
+                let x = (strip::SHADE as u32 * i) as f32 / STEPS as f32;
+                let alpha = (strip::shade_opacity(x, strength) * 255.).round() as u8;
+                let color = Color32::from_rgba_unmultiplied(r, g, b, alpha);
+                mesh.colored_vertex(pos2(x, SHADE_TOP as f32), color);
+                mesh.colored_vertex(pos2(x, SHADE_BOTTOM as f32), color);
+                if i > 0 {
+                    let j = 2 * i;
+                    mesh.add_triangle(j - 2, j - 1, j);
+                    mesh.add_triangle(j, j - 1, j + 1);
+                }
+            }
+            p.add(mesh);
         }
     }
 }

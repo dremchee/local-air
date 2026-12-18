@@ -159,6 +159,10 @@ impl Egui {
     }
 
     pub(super) fn use_history_controls(&self) -> bool {
+        #[cfg(feature = "gpu-bench")]
+        if self.engine.gpu_history() {
+            return false;
+        }
         let right = self.nav.window == history::Window::Month;
         self.nav.page == Page::History
             && self.nav.screen.mode == Mode::Active
@@ -189,6 +193,13 @@ impl Egui {
 
     pub(super) fn background(&mut self, frame: &mut [Pixel]) {
         let scrolling = self.nav.screen.mode == Mode::Active && self.nav.power == Power::Closed;
+        #[cfg(feature = "gpu-bench")]
+        if scrolling && self.nav.page == Page::History {
+            self.engine.begin_history(PANEL_BACKGROUND);
+            if self.engine.gpu_history() {
+                return;
+            }
+        }
         if scrolling && self.nav.page == Page::Location(crate::location::View::List) {
             self.draw_scroll(frame);
             return;

@@ -51,6 +51,19 @@ impl Series {
         cursor: usize,
         units: crate::units::Units,
     ) {
+        self.column_parts(scroll, cursor, units, |x, top, bottom, radius, color| {
+            capsule(pixels, x, top, bottom, radius, color)
+        });
+    }
+
+    // Both renderers use identical scale, thresholds and selection geometry.
+    pub(super) fn column_parts(
+        &self,
+        scroll: f32,
+        cursor: usize,
+        units: crate::units::Units,
+        mut emit: impl FnMut(i32, usize, usize, usize, Pixel),
+    ) {
         let Some(bounds) = self.bounds else {
             return;
         };
@@ -78,7 +91,7 @@ impl Series {
             let outline = if selected { WHITE } else { DIM };
             let Some(r) = slot else {
                 let radius = if selected { 6 } else { 3 };
-                capsule(pixels, x, 511 - radius, 511 + radius, radius, outline);
+                emit(x, 511 - radius, 511 + radius, radius, outline);
                 continue;
             };
             let tint = |v, base| {
@@ -98,16 +111,16 @@ impl Series {
             if self.window == Window::Month {
                 let top = 302 + ((1. - ratio(r.max)) * 164.).round() as usize;
                 let bottom = 520 - (ratio(r.min) * 164.).round() as usize;
-                capsule(pixels, x, top, bottom, 13, outline);
-                capsule(pixels, x, top + 2, bottom - 2, 11, INNER);
-                capsule(pixels, x, top + 4, top + 22, 9, tint(r.max, INNER));
-                capsule(pixels, x, bottom - 22, bottom - 4, 9, tint(r.min, INNER));
+                emit(x, top, bottom, 13, outline);
+                emit(x, top + 2, bottom - 2, 11, INNER);
+                emit(x, top + 4, top + 22, 9, tint(r.max, INNER));
+                emit(x, bottom - 22, bottom - 4, 9, tint(r.min, INNER));
             } else {
                 let top = 506 - (ratio(r.max) * 204.).round() as usize;
                 if selected {
-                    capsule(pixels, x, top - 2, 522, 9, WHITE);
+                    emit(x, top - 2, 522, 9, WHITE);
                 }
-                capsule(pixels, x, top, 520, 7, tint(r.max, BACKGROUND));
+                emit(x, top, 520, 7, tint(r.max, BACKGROUND));
             }
         }
     }

@@ -6,6 +6,11 @@ use super::*;
 /// Width of the shadow at the left edge that scrolled content sinks into.
 pub(super) const SHADE: usize = 150;
 
+pub(super) fn shade_opacity(x: f32, strength: f32) -> f32 {
+    let t = 1. - x / SHADE as f32;
+    strength * t.powf(1.5)
+}
+
 /// Darken the left edge of rows `top..top + height` towards `background`.
 /// `strength` grows from 0 at the start of the content to 1 once it has
 /// scrolled by the shadow width, so the first column is never shaded.
@@ -25,8 +30,7 @@ pub(super) fn shade_left_edge(
     let bg = u32::from_le_bytes(background);
     let mut columns = [(0_u32, 0_u32, 0_u32); SHADE];
     for (x, column) in columns.iter_mut().enumerate() {
-        let t = 1. - (x as f32 + 0.5) / SHADE as f32;
-        let k = (strength * t.powf(1.5) * 256.).round() as u32;
+        let k = (shade_opacity(x as f32 + 0.5, strength) * 256.).round() as u32;
         *column = (256 - k, (bg & 0x00FF_00FF) * k, (bg & 0x0000_FF00) * k);
     }
     for row in frame[top * SIDE..(top + height) * SIDE]

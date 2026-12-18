@@ -52,6 +52,7 @@ pub struct Renderer {
     ctx: Context,
     scale: i32,
     passthrough: i32,
+    history_bg: Option<Pixel>,
     verified: bool,
     textures: HashMap<TextureId, u32>,
     background: u32,
@@ -120,6 +121,7 @@ impl Renderer {
             ctx,
             scale,
             passthrough,
+            history_bg: None,
             verified: false,
             textures: HashMap::new(),
             background,
@@ -214,13 +216,16 @@ impl Renderer {
             (gl.glViewport)(0, 0, w, h);
             (gl.glDisable)(SCISSOR);
             (gl.glDisable)(BLEND);
-            if self.solid {
+            if self.solid || self.history_bg.is_some() {
                 // Screen and Light have no software layers. Checked during warm-up.
-                if !self.verified {
+                if self.solid && !self.verified {
                     assert!(buffer.data.iter().all(|p| p == &buffer.data[0]));
                     self.verified = true;
                 }
-                let [b, g, r, a] = buffer.data[0].map(|v| f32::from(v) / 255.);
+                let [b, g, r, a] = self
+                    .history_bg
+                    .unwrap_or(buffer.data[0])
+                    .map(|v| f32::from(v) / 255.);
                 if direct {
                     (gl.glClearColor)(r, g, b, a);
                 } else {
@@ -304,6 +309,14 @@ impl Renderer {
 }
 
 impl BenchRenderer for Renderer {
+    fn begin_history(&mut self, background: Pixel) {
+        self.history_bg = self.capture.is_some().then_some(background);
+    }
+
+    fn gpu_history(&self) -> bool {
+        self.history_bg.is_some()
+    }
+
     fn slide(&mut self, offset: usize) -> bool {
         if self.capture.is_none() {
             return false;
