@@ -15,3 +15,25 @@
   --vp-c-brand-3: #368969;
   --vp-home-hero-name-background: linear-gradient(112deg, #78dfb5 5%, #83baff 95%);
 }
+
+.home-note {
+  margin: 36px auto 0;
+  max-width: 1152px;
+  padding: 0 24px;
+  color: var(--vp-c-text-2);
+}
+
+@media (min-width: 960px) {
+  .home-note { width: calc(100% - 128px); padding: 0; }
+}
+
+/* Show the current language beside the language menu on wide screens. */
+@media (min-width: 1280px) {
+  .VPNavBarTranslations .button::before {
+    content: 'EN';
+    margin-right: 5px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  html:lang(ru) .VPNavBarTranslations .button::before { content: 'RU'; }
+}

@@ -1,5 +1,9 @@
 # Qingping CGS1
 
+**Local Air documentation** · [English](site/index.md) · [Русский](site/ru/index.md) · [Why Local Air?](site/compare.md) · [Почему Local Air](site/ru/compare.md)
+
+[Сайт документации](site/README.md) собран на VitePress. Английская версия открывается по умолчанию, русская доступна по пути `/ru/`. Для локального запуска выполните `npm ci --prefix site` и `npm run dev --prefix site`.
+
 [Local Air и штатная прошивка](docs/LOCAL_AIR.md) · Отличия для владельца CGS1, результаты проверок на приборе и ограничения.
 
 [Обновления и резервные копии](docs/OTA.md) · Подпись пакета, установка через веб-панель, автоматический откат и сохранение истории.

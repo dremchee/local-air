@@ -1,0 +1,46 @@
+---
+title: Local Air vs. stock Qingping firmware
+description: Compare everyday use, local history, Home Assistant, network traffic, updates and recovery on a first-revision CGS1.
+---
+
+# Why choose Local Air?
+
+**Choose Local Air if you want the CGS1 to work with your own network and Home Assistant without registering the monitor with a vendor.** You can read the screen offline, change settings from your phone over the LAN and publish readings directly to a broker you control.
+
+Keep the stock software if you rely on Qingping Home, Mi Home, vendor-hosted remote access or the manufacturer's update process. Local Air leaves the factory application on the device, but it does not run those integrations while Local Air is active.
+
+This comparison covers the first-revision CGS1 with a Senseair S8 and stock firmware `4.1.8_0287`. The current Local Air release is a preview.
+
+## What changes in daily use {#daily-use}
+
+| Task | Stock CGS1 | Local Air |
+| --- | --- | --- |
+| View readings | The display works offline and offers daily and monthly history. | Open the [24-hour and 30-day charts](./sensors) on the monitor or in a local browser. Home Assistant is optional. |
+| Change settings from a phone | [Qingping Home and Mi Home](https://www.qingping.co/air-monitor/) availability depends on region and setup. | Open the [device web panel](./web) by IP address. Manage the display, sensors, network, time, weather and MQTT. Disable web access from the LCD. |
+| Use a private broker | [Private Access](https://developer.qingping.co/private/access-instructions) and compatible integrations exist. The test device already had a local broker profile. | Configure a broker on the display or in the browser. Qingping mode preserves the existing message format. |
+| Add sensors to Home Assistant | Reading Qingping messages requires a compatible integration or manual MQTT setup. | Enable [Home Assistant Discovery](./mqtt#home-assistant-discovery) in Local mode to add all five sensors. |
+| Set up weather and time | The manufacturer selects the services. | Choose a [weather provider](./web#weather) and set your own NTP servers. |
+| Handle missing readings | Behaviour depends on the receiving integration. | Local mode reports availability per channel and for the device. A warming, disabled or stale sensor stops publishing numbers. |
+| Check the device | The factory UI provides its own device and network information. | Inspect sensor status, battery, RAM, storage, rendering mode and build IDs. Run a file integrity check. |
+| Keep a copy | The stock application manages its own history. | [Export settings and readings](./backup) as JSON. Restore missing quarter-hour samples without overwriting existing ones. Save the original startup file separately over USB. |
+| Update and recover | The manufacturer provides the update process. | [Try one boot](./install) before making it permanent. Prepared installations can accept [signed files over Wi-Fi](./ota) and return to the previous version if the trial fails. |
+
+## Example — a ventilation automation {#example}
+
+Suppose the CO₂ sensor is warming up while temperature and humidity are already available. In [Local mode](./mqtt), Home Assistant can keep displaying those two readings and mark CO₂ unavailable. Set your automation to act only on a fresh numeric CO₂ value. An old retained MQTT message or a missing value should never count as a fresh low reading.
+
+The monitor keeps recording its own history while the broker is offline. Reconnecting resumes live publication. Use the charts on the device or in the web panel for the missing interval. MQTT does not replay the entire archive.
+
+## What stays local {#network}
+
+Indoor measurements, history and on-device controls work without internet access. The web panel and a local broker need a LAN. Weather, city search and public time servers can still generate internet traffic. Choose local services where available and disable features you do not use.
+
+HTTP and MQTT are unencrypted, so use a trusted network and keep the ports private.
+
+## What still needs field testing {#limits}
+
+The automated tests cover signature rejection, interrupted switching, rollback and history import. The browser backup flow has been tested with simulated USB transfers and a real startup file. A complete first install on an untouched unit, direct browser USB transfers and an interrupted OTA cycle still need hands-on validation. You can download the original startup file from the device through this website. Use the [USB installer](./install) for the first installation.
+
+The project changes the programs that start on the CGS1. It leaves the bootloader, kernel and sensors in place. A new interface cannot establish an improvement in physical sensor accuracy.
+
+The repository includes a stock feature matrix in `station/docs/MATRIX.md` and a network test log in `station/docs/NETWORK.md`.

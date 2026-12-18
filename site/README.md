@@ -1,8 +1,16 @@
-# Сайт документации Local Air
+# Local Air documentation · Документация Local Air
 
-VitePress размещён отдельно от встроенного Vue-интерфейса прибора. Для сборки нужны Node.js 24 и npm.
+[English](index.md) · [Русский](ru/index.md) · [Compare with stock](compare.md) · [Сравнение со штатной прошивкой](ru/compare.md)
 
-Запустите из корня репозитория следующие команды.
+VitePress serves English at `/` and Russian at `/ru/`. Edit each article and its translation together. Use the same filename and explicit section IDs, for example `## History {#history}`, so the language menu keeps the current section. Use relative links inside articles. The website builds separately from the monitor’s web panel.
+
+VitePress открывает английскую версию по адресу `/`, русскую по адресу `/ru/`. Обновляйте обе версии статьи вместе. Сохраните одинаковые имена файлов и идентификаторы разделов, например `## История {#history}`. Тогда при смене языка читатель останется в том же разделе. Внутри статей используйте относительные ссылки. Сайт собирается отдельно от веб-панели прибора.
+
+## Development · Разработка
+
+Use Node.js 24 and npm from the repository root. Run the development server and production preview separately.
+
+Используйте Node.js 24 и npm. Запускайте команды из корня репозитория. Сервер разработки и просмотр готовой сборки запускайте по отдельности.
 
 ```sh
 npm ci --prefix site
@@ -12,10 +20,10 @@ npm run build --prefix site
 npm run preview --prefix site
 ```
 
-Для статического хостинга в подкаталоге укажите `SITE_BASE` с начальным и конечным слешем при сборке.
+Publish only `site/.vitepress/dist`. For hosting under a subdirectory, set `SITE_BASE` with both slashes.
+
+Публикуйте только `site/.vitepress/dist`. Для размещения в подкаталоге задайте `SITE_BASE` с начальным и конечным слешем.
 
 ```sh
 SITE_BASE=/local-air/ npm run build --prefix site
 ```
-
-Публикуется только содержимое `.vitepress/dist`. Сайт не содержит приватных резервных копий, сборок устройства и учётных данных. Ссылки на исходную документацию используют пути относительно корня репозитория.

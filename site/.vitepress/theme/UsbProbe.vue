@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from 'vue'
+import { useData } from 'vitepress'
+import { usbCopy, type Message } from './usb-copy'
+import { computed, onMounted, shallowRef } from 'vue'
 import { readStartup, type AdbTransport } from './adb'
 
 type Alternate = {
@@ -20,7 +22,9 @@ const filter = { vendorId: 0x2207, productId: 0x0006, classCode: 0xff, subclassC
 type USB = { requestDevice(options: { filters: (typeof filter)[] }): Promise<Device> }
 const usb = shallowRef<USB>()
 const busy = shallowRef<'backup' | 'probe'>()
-const result = shallowRef('')
+const { localeIndex } = useData()
+const copy = computed(() => localeIndex.value === 'ru' ? usbCopy.ru : usbCopy.en)
+const result = shallowRef<Message>()
 const saved = shallowRef<{ name: string; hash: string }>()
 // OEM launchers accepted by tools/appliance/src/{usb,lib}.rs.
 const known = new Set([
@@ -30,7 +34,7 @@ const known = new Set([
 
 onMounted(() => {
   if (window.isSecureContext) usb.value = (navigator as Navigator & { usb?: USB }).usb
-  if (!usb.value) result.value = 'Откройте страницу по HTTPS в Chrome или Edge на компьютере с поддержкой WebUSB.'
+  if (!usb.value) result.value = 'unavailable'
 })
 
 function adb(a: Alternate) {
@@ -49,7 +53,7 @@ async function backup(device: Device, alt: Alternate) {
   if (!serial || serial === 'unknown' || !/^[A-Za-z0-9_.-]{4,128}$/.test(serial) || /^0+$/.test(serial))
     throw new Error('SERIAL')
   const ep = (dir: string) => alt.endpoints.find(e => e.type === 'bulk' && e.direction === dir)!.endpointNumber
-  result.value = 'Читаем файл запуска и проверяем контрольную сумму…'
+  result.value = 'reading'
   const data = await readStartup(device, ep('in'), ep('out'), false, async bytes => known.has(await sha(bytes)))
   const hash = await sha(data)
   if (!known.has(hash)) throw new Error('ADB_UNKNOWN')
@@ -64,42 +68,33 @@ async function backup(device: Device, alt: Alternate) {
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 60000)
   saved.value = { name, hash }
-  result.value = 'Копия проверена и передана браузеру. Убедитесь, что файл появился в загрузках. Сохраните его под исходным именем.'
+  result.value = 'saved'
 }
 
-function errorMessage(error: unknown) {
-  if (error instanceof DOMException && error.name === 'NotFoundError')
-    return 'Устройство не выбрано. Если список пуст, проверьте кабель с передачей данных.'
-  const errors: Record<string, string> = {
-    SERIAL: 'Не удалось определить номер устройства. Воспользуйтесь USB-установщиком.',
-    ADB_AUTH: 'Прибор требует авторизацию ADB. Сохраните копию с помощью USB-установщика.',
-    ADB_UNKNOWN: 'Файл запуска отличается от поддерживаемых версий. Копия не сохранена.',
-    ADB_TIMEOUT: 'Прибор не ответил вовремя. Переподключите USB и повторите попытку.',
-    ADB_RECV: 'Не удалось прочитать исходный запуск. Проверьте совместимость устройства.',
-    ADB_PROTOCOL: 'Прибор вернул неожиданные данные. Копия не сохранена.',
-  }
-  return (error instanceof Error && errors[error.message]) ||
-    'Нет доступа к USB. Закройте программы, использующие ADB, и проверьте разрешения системы.'
+function errorMessage(error: unknown): Message {
+  if (error instanceof DOMException && error.name === 'NotFoundError') return 'cancelled'
+  if (error instanceof Error && Object.hasOwn(usbCopy.en, error.message)) return error.message as Message
+  return 'access'
 }
 
 async function connect(action: 'backup' | 'probe') {
   if (!usb.value || busy.value) return
   busy.value = action
   saved.value = undefined
-  result.value = 'Выберите прибор Rockchip в окне браузера.'
+  result.value = 'select'
   let device: Device | undefined
   try {
     device = await usb.value.requestDevice({ filters: [filter] })
     await device.open()
     const channel = device.configuration?.interfaces.find(port => adb(port.alternate))
     if (!channel) {
-      result.value = 'Активный интерфейс ADB не найден. Проверьте кабель и подключение прибора.'
+      result.value = 'missing'
       return
     }
     await device.claimInterface(channel.interfaceNumber)
     try {
       if (action === 'backup') await backup(device, channel.alternate)
-      else result.value = 'Интерфейс ADB доступен. Совместимость прошивки проверит установщик.'
+      else result.value = 'connected'
     } finally {
       await device.releaseInterface(channel.interfaceNumber).catch(() => {})
     }
@@ -114,15 +109,15 @@ async function connect(action: 'backup' | 'probe') {
 
 <template>
   <section class="usb-probe" aria-label="WebUSB">
-    <strong>Копия штатного запуска</strong>
-    <p>Подключите CGS1 по USB и выберите Rockchip. Браузер прочитает исходный файл запуска и проверит его перед скачиванием. Данные останутся на компьютере.</p>
+    <strong>{{ copy.title }}</strong>
+    <p>{{ copy.summary }}</p>
     <div class="actions">
-      <button type="button" :disabled="!usb || !!busy" @click="connect('backup')">{{ busy === 'backup' ? 'Читаем…' : 'Скачать копию запуска' }}</button>
-      <button type="button" class="secondary" :disabled="!usb || !!busy" @click="connect('probe')">{{ busy === 'probe' ? 'Проверяем…' : 'Проверить подключение' }}</button>
+      <button type="button" :disabled="!usb || !!busy" @click="connect('backup')">{{ busy === 'backup' ? copy.downloading : copy.download }}</button>
+      <button type="button" class="secondary" :disabled="!usb || !!busy" @click="connect('probe')">{{ busy === 'probe' ? copy.checking : copy.probe }}</button>
     </div>
-    <p v-if="result" role="status">{{ result }}</p>
+    <p v-if="result" role="status">{{ copy[result] }}</p>
     <details v-if="saved">
-      <summary>Имя файла и SHA-256</summary>
+      <summary>{{ copy.details }}</summary>
       <code>{{ saved.name }}</code>
       <code>{{ saved.hash }}</code>
     </details>

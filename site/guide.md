@@ -1,44 +1,54 @@
-# Руководство пользователя
+# First start and daily use
 
-Local Air опрашивает датчики, хранит измерения и позволяет настраивать прибор в локальной сети. Для работы показаний регистрация в облачных сервисах не требуется.
+Start here when Local Air appears on the CGS1. For the first USB installation, trial boot and the command that keeps the new firmware, follow [Installation](./install#usb-backup). Completing the language wizard leaves the trial boot decision unchanged.
 
-## Показания и история
+## Get the first readings {#get-the-first-readings}
 
-На главной странице CGS1 можно выбирать показатели CO₂, PM2.5, TVOC, температуры и влажности. Графики истории показывают измерения за 24 часа и 30 дней. История хранится на самом приборе и доступна в браузере.
+1. On a fresh installation, choose the display language and tap **Next** in the upper right. If you already see indoor readings, the device has a saved profile.
+2. Select a Wi-Fi network and enter its password. A successful connection takes you to the sensor cards. To start offline, tap **Skip** on the network list. Indoor measurements work without an account or an internet connection.
+3. Give each card time to leave its startup state. A countdown belongs to that sensor. You can use the other cards while it runs.
+4. Check the time at the top. If it is missing or incorrect, see [Set the clock](#clock) before checking history.
 
-Единицы измерения, стандарт оценки PM2.5 и коррекции отображаемых показателей меняются в настройках. Поправки к показаниям не заменяют аппаратную калибровку.
+## Find your way around {#find-your-way-around}
 
-## Веб-интерфейс
+Start each gesture below on the indoor readings page. The dots at the top show your position.
 
-1. Откройте **Настройки → Веб-интерфейс** на экране CGS1.
-2. Включите доступ по Wi-Fi.
-3. Откройте IP-адрес, показанный на дисплее, на компьютере или телефоне в той же сети.
-4. Войдите в панель. При стандартных учётных данных подтвердите запрос на экране CGS1.
-5. Задайте собственный пароль в разделе **Доступ**.
+| Action | Result |
+| --- | --- |
+| Tap a small card | That reading moves to the large card. The choice is saved. |
+| Tap the large number or its unit | **About this reading** explains the colour scale. |
+| Tap the chart icon on the large card | [History](./sensors#history) opens for that sensor. |
+| Swipe left | Quick controls appear. Tap Wi-Fi, the light in the middle, or the settings icon on the right. |
+| Swipe right | The clock and outdoor summary appear when the device has a usable time source. |
 
-В интерфейсе доступны сводка показаний, графики, настройки экрана, датчиков, Wi-Fi, языка, времени, погоды и MQTT. В разделе **Система** можно проверить файлы установленной сборки и посмотреть диагностику.
+In **Settings**, swipe vertically to see more tiles. Use the back arrow to leave a page. Most settings pages also accept a rightward swipe. On a keyboard, use its own back or close control.
 
-::: warning Локальная сеть
-Встроенный сервер использует HTTP без шифрования. Пользуйтесь интерфейсом в доверенной домашней сети, избегайте проброса порта 80 в интернет. Когда удалённое управление не нужно, веб-доступ можно выключить на самом приборе.
-:::
+Under **Settings → Navigation**, try **Slide**, **Cover** or **Parallax**. Enable **Wrap around** to continue from the last home page to the first.
 
-## Home Assistant и MQTT
+## Set the clock {#clock}
 
-Для отправки данных понадобится работающий MQTT-брокер в локальной сети.
+1. Open **Settings → Date and time**. Choose the local time zone and 12- or 24-hour display.
+2. For automatic time, connect Wi-Fi and allow the device to reach a time server. You can configure a local NTP server in [Language & region](./web#regional).
+3. After loss of power the device may ask you to recover the date. Confirm the time zone first, then enter the correct local date and time. Review the proposed time on the CGS1 before accepting.
 
-1. Откройте настройки MQTT в веб-интерфейсе или на дисплее.
-2. Укажите адрес, порт и учётные данные брокера.
-3. Выберите формат Local для собственной интеграции. В режиме Local поддерживается MQTT Discovery.
-4. Проверьте подключение и наличие показаний в Home Assistant.
+Check that the header shows local time. History uses the time zone for day boundaries. A missing clock can hide the summary even while live readings continue.
 
-MQTT работает без TLS. Веб-интерфейс и MQTT можно отключать отдельно. Полный перечень тем и форматов сообщений находится в документе `station/docs/MQTT.md` репозитория.
+## Add outdoor weather {#weather}
 
-## Резервное копирование
+1. Open **Settings → Location** and choose a city. Check the name, especially if several places share it.
+2. Open **Weather source**. For a quick test, choose **Open-Meteo** with Wi-Fi connected. The device checks the source. External providers need internet access and receive the location used for the request.
+3. Return to the indoor readings and swipe right. Tap the outdoor temperature or air quality area to open a chart when the source supplies forecast data.
 
-На сборке с поддержкой резервного копирования откройте **Система → Настройки и история**. Скачайте JSON-копию и храните её на компьютере. Пароли и сетевые настройки в файл не входят.
+For an API key or a local JSON server, use [Location in the web panel](./web#weather). A source marked **Current conditions only** can show a current reading without a forecast. Outdoor air quality and the indoor PM2.5 card come from different sources.
 
-Для восстановления выберите полученный файл, запустите восстановление и подтвердите операцию на дисплее CGS1. Текущие записи истории сохраняются. Если восстановление завершилось частично, проверьте настройки перед повтором.
+## Adjust the screen {#adjust-the-screen}
 
-## Обновление и диагностика
+Swipe left and tap the middle light control. Turn off **Auto-brightness** to move the brightness slider yourself. Tap the light again to close the panel.
 
-[Обновление прошивки](./ota) зависит от версии, установленной на приборе. Диагностика доступна из системного раздела. Проверка файлов установленной сборки помогает определить, совпадает ли их содержимое с её манифестом.
+- **Settings → Display → Screen saver** lets you choose an analogue clock, a flip clock or a flip clock with readings. Set the start delay.
+- **Auto screen off** has separate delays for external power and battery operation. To see the clock before the display goes dark, choose a shorter saver delay than the screen-off delay.
+- A short press of the power button switches the display off or wakes it. The collector continues running while the display is dark. The [PM2.5 night schedule](./sensors#night) controls the fan separately.
+
+## Connect other devices {#connect-other-devices}
+
+Use the [web panel](./web) to review history on a larger screen or [MQTT](./mqtt) to send readings to Home Assistant. Before changing several settings, save a [settings and history backup](./backup). If a screen or reading is missing, start with [Troubleshooting](./troubleshooting).

@@ -1,37 +1,45 @@
 ---
 layout: home
-title: Local Air для Qingping CGS1
-
+title: Local Air for Qingping CGS1
 hero:
   name: Local Air
-  text: Воздух под вашим контролем
-  tagline: Локальный мониторинг CO₂, PM2.5, TVOC, температуры и влажности. История измерений, веб-настройки и Home Assistant в домашней сети.
+  text: Your CGS1, on your network
+  tagline: Read air quality on the display or your phone, keep history on the monitor and connect five sensors to Home Assistant. No vendor account required.
   actions:
     - theme: brand
-      text: Установка прошивки
+      text: Install over USB
       link: /install
     - theme: alt
-      text: Возможности прибора
-      link: /guide
+      text: Compare with stock
+      link: /compare
     - theme: alt
-      text: Сборка из исходников
-      link: /build
-
+      text: First steps
+      link: /guide
 features:
-  - title: Показания и история
-    details: Измерения сохраняются в локальной базе. Графики доступны на экране прибора и в браузере.
-    link: /guide#показания-и-история
-  - title: Home Assistant
-    details: Публикация измерений по MQTT через выбранный вами брокер с возможностью автоматического обнаружения датчиков.
-    link: /guide#home-assistant-и-mqtt
-  - title: Управление из браузера
-    details: Настройки экрана, Wi-Fi, датчиков, времени и диагностика через локальную веб-панель.
-    link: /guide#веб-интерфейс
-  - title: Обслуживание
-    details: Проверка файлов, резервные копии и обновление подписанным пакетом на совместимой сборке.
+  - title: Understand your readings
+    details: Check sensor warm-up, switch units, adjust offsets and read the 24-hour and 30-day charts.
+    link: /sensors
+  - title: Open the web panel
+    details: Enable access on the display, sign in from a phone and check the device’s status.
+    link: /web
+  - title: Connect Home Assistant
+    details: Set up a local MQTT broker, discover sensors and handle missing measurements.
+    link: /mqtt
+  - title: Save a backup
+    details: Choose the right copy for restoring the original startup or transferring settings and history.
+    link: /backup
+  - title: Update over Wi-Fi
+    details: Prepare a trusted key, review a signed release and check which version started after reboot.
     link: /ota
+  - title: Troubleshoot a problem
+    details: Recover an interrupted installation, a missing reading or a disconnected web panel.
+    link: /troubleshooting
 ---
 
-<div style="max-width: 960px; margin: 36px auto 0; padding: 0 24px; color: var(--vp-c-text-2);">
-  <p>Проект рассчитан на Qingping CGS1 первой ревизии. Перед установкой сверьте совместимость устройства и требования к доступу по USB в инструкции. Публикация готовой сборки и работа Wi-Fi-обновления на вашем устройстве зависят от установленной версии.</p>
+<div class="vp-doc home-note">
+
+**Before you install** · This preview targets the first-revision Qingping CGS1 with firmware `4.1.8_0287` and a Senseair S8. The website can download a startup backup. The first installation still requires the [USB installer](./install).
+
+Building your own release? Start with the [build guide](./build), [HTTP API](./reference) or [signing instructions](./signing).
+
 </div>
