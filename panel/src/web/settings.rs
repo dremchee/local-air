@@ -110,7 +110,8 @@ fn handle(
         "/api/weather/result" => super::weather::result(nav, dir, body),
         "/api/time" => super::time::apply(dir, body),
         "/api/samples" => Ok(json!({
-            "locale": nav.screen.prefs.locale, "samples": nav.about.web_samples()
+            "locale": nav.screen.prefs.locale, "samples": nav.about.web_samples(),
+            "readings": nav.about.readings.public(nav)
         })),
         "/api/settings" => {
             let profile = Profile::load(dir).ok();

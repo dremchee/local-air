@@ -33,6 +33,7 @@ mqtt.json
 target/
 node_modules/
 /panel/output/
+/panel/dist/
 .playwright-cli/
 .impeccable/
 playwright-report/

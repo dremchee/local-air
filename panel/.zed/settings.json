@@ -4,19 +4,52 @@
       "formatter": "language_server",
       "format_on_save": "on"
     },
-    "JavaScript": {
-      "language_servers": ["biome", "..."],
-      "formatter": { "language_server": { "name": "biome" } },
+    "TypeScript": {
+      "formatter": {
+        "external": {
+          "command": "./node_modules/.bin/oxfmt",
+          "arguments": [
+            "--stdin-filepath",
+            "{buffer_path}"
+          ]
+        }
+      },
+      "format_on_save": "on"
+    },
+    "Vue.js": {
+      "formatter": {
+        "external": {
+          "command": "./node_modules/.bin/oxfmt",
+          "arguments": [
+            "--stdin-filepath",
+            "{buffer_path}"
+          ]
+        }
+      },
       "format_on_save": "on"
     },
     "HTML": {
-      "language_servers": ["biome", "..."],
-      "formatter": { "language_server": { "name": "biome" } },
+      "formatter": {
+        "external": {
+          "command": "./node_modules/.bin/oxfmt",
+          "arguments": [
+            "--stdin-filepath",
+            "{buffer_path}"
+          ]
+        }
+      },
       "format_on_save": "on"
     },
     "CSS": {
-      "language_servers": ["biome", "..."],
-      "formatter": { "language_server": { "name": "biome" } },
+      "formatter": {
+        "external": {
+          "command": "./node_modules/.bin/oxfmt",
+          "arguments": [
+            "--stdin-filepath",
+            "{buffer_path}"
+          ]
+        }
+      },
       "format_on_save": "on"
     }
   },
@@ -24,7 +57,9 @@
     "rust-analyzer": {
       "initialization_options": {
         "checkOnSave": true,
-        "check": { "command": "clippy" }
+        "check": {
+          "command": "clippy"
+        }
       }
     }
   }

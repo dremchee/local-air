@@ -2,13 +2,27 @@
   "name": "air-display-web",
   "private": true,
   "scripts": {
-    "format": "biome format --write src/web",
-    "format:check": "biome format src/web",
-    "lint": "biome lint --error-on-warnings src/web",
-    "fix": "biome check --write --error-on-warnings src/web",
-    "check": "biome check --error-on-warnings src/web"
+    "format": "oxfmt --write web vite.config.ts",
+    "format:check": "oxfmt --check web vite.config.ts",
+    "lint": "oxlint --deny-warnings web vite.config.ts",
+    "fix": "npm run lint -- --fix && npm run format",
+    "check": "npm run format:check && npm run lint && npm run typecheck",
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11"
-  }
+    "@types/node": "24.19.5",
+    "@vitejs/plugin-vue": "6.1.2",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.4",
+    "vue-tsc": "3.4.3"
+  },
+  "dependencies": {
+    "vue": "3.5.48",
+    "vue-router": "4.6.5"
+  },
+  "type": "module"
 }

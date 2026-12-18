@@ -1,6 +1,7 @@
 {
   "recommendations": [
-    "biomejs.biome",
+    "oxc.oxc-vscode",
+    "Vue.volar",
     "rust-lang.rust-analyzer"
   ]
 }

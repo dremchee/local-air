@@ -88,14 +88,10 @@ fn main() -> Result<()> {
     let extra = Path::new("tools/notices");
     add(
         &mut texts,
-        "Alpine.js CSP 3.17.6".into(),
-        Path::new("panel/src/web/vendor/LICENSE.alpine.md"),
+        "Vue Router 4.6.5".into(),
+        &extra.join("vue-router/LICENSE"),
     )?;
-    add(
-        &mut texts,
-        "@vue/shared and @vue/reactivity 3.5.41".into(),
-        &extra.join("vue/LICENSE"),
-    )?;
+    add(&mut texts, "Vue 3.5.48".into(), &extra.join("vue/LICENSE"))?;
     add(&mut texts, "musl".into(), &extra.join("musl-COPYRIGHT"))?;
     let mut lines = inventory.lines();
     ensure!(

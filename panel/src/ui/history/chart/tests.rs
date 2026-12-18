@@ -227,7 +227,7 @@ fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
         ui.update(&state(next)).unwrap();
         assert_eq!(ui.history_request(), Some(Window::Month));
         assert!(ui.set_history(&data).is_err());
-        let tomorrow = ui.day_starts(Window::Month).unwrap();
+        let tomorrow = ui.archive_query().day_starts(Window::Month).unwrap();
         let mut wrong = tomorrow;
         wrong[16] += 60;
         assert!(ui.set_history(&response(wrong, next)).is_err());

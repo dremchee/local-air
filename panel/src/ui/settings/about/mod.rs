@@ -12,6 +12,7 @@ pub struct About {
     resolution: String,
     taps: u8,
     pub(crate) crosshair: Option<egui::Pos2>,
+    pub(crate) readings: crate::app::measurements::Readings,
     samples: [diagnostics::Sample; crate::KEYS.len()],
 }
 
@@ -22,6 +23,7 @@ impl Default for About {
             resolution: format!("{SIDE} × {SIDE}"),
             taps: 0,
             crosshair: None,
+            readings: Default::default(),
             samples: Default::default(),
         }
     }

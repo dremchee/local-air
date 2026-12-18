@@ -178,7 +178,7 @@ pub(super) fn info(nav: &Navigation) -> Value {
         })
     });
     json!({"locale":locale,"languages":languages,"local":local,"pm25":nav.can_pm25,"samples":nav.about.web_samples(),
-        "about":nav.about.rows(locale,crate::about::APP),"versions":nav.update.ids(),"trial":nav.update.trial(),
+        "about":nav.about.rows(locale,crate::about::APP),"panelVersion":env!("CARGO_PKG_VERSION"),"versions":nav.update.ids(),"trial":nav.update.trial(),
         "recover":nav.screen.clock_unavailable && nav.datetime.recovery_minimum().is_some(),"check":t(check),"canCheck":!matches!(nav.update.state(),State::Unavailable|State::Checking),
         "checking":nav.update.state()==State::Checking,
         "report":nav.mqtt_report.label().filter(|key| *key != Key::MqttReport).map(t),"sending":nav.mqtt_report.busy(),

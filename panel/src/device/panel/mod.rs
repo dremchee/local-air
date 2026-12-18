@@ -351,7 +351,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             let dir = Path::new(mqtt_profile::DIR);
             redraw |= ui.nav.broker_io(dir);
             if let Some(c) = &mut controls {
-                redraw |= web.poll(&mut ui.nav, dir, mqtt_status, |nav| {
+                redraw |= web.poll(&mut ui, dir, mqtt_status, get, |nav| {
                     c.web_save(nav, start.elapsed())
                 });
             }

@@ -1,6 +1,8 @@
 //! Loopback-only UI preview. Never load a real profile or connect to a broker.
-use air_display::{nav::Navigation, web::Server};
+use air_display::{web::Server, Egui};
 use mqtt_profile::Profile;
+use serde_json::{json, Value};
+use std::sync::OnceLock;
 use std::{
     fs,
     net::Ipv4Addr,
@@ -8,10 +10,75 @@ use std::{
     time::{Duration, Instant},
 };
 
+const START: i64 = 1_797_379_200_000;
+static CLOCK: OnceLock<Instant> = OnceLock::new();
+
+fn demo_ms() -> i64 {
+    START + CLOCK.get_or_init(Instant::now).elapsed().as_millis() as i64
+}
+
+// A local fixture with a daily cycle, a gap and a few short peaks. No device I/O.
+fn demo_history(path: &str) -> air_display::Result<Value> {
+    use air_display::history::Window;
+    let now = demo_ms();
+    let (path, params) = path.split_once('?').unwrap_or((path, ""));
+    let window = match path {
+        "v1/history/24h" => Window::Day,
+        "v1/history/30d" => Window::Month,
+        _ => return Err("unknown preview period".into()),
+    };
+    let step = window.step();
+    let end = (now + 10_800_000).div_euclid(step) * step - 10_800_000;
+    let mut data = json!({"simulated":false,"now_ms":now,"window":window.name(),
+        "end_ms":end,"step_ms":step,"sensors":{}});
+    if let Some(raw) = params.strip_prefix("day_starts_s=") {
+        let starts = raw
+            .split(',')
+            .map(str::parse::<i64>)
+            .collect::<Result<Vec<_>, _>>()?;
+        data["step_ms"] = Value::Null;
+        data["start_ms"] = json!(starts[0] * 1000);
+        data["end_ms"] = json!(starts[29] * 1000);
+        data["day_starts_s"] = json!(starts);
+    }
+    for (key, (base, span)) in air_display::KEYS.into_iter().zip([
+        (4., 13.),
+        (60., 205.),
+        (530., 610.),
+        (38., 16.),
+        (20.8, 4.6),
+    ]) {
+        let column: Vec<_> = (0..window.count())
+            .map(|i| {
+                let x = i as f64;
+                if i == 12 {
+                    return Value::Null;
+                }
+                if window == Window::Month {
+                    let low = base + span * (0.1 + 0.12 * (x * 0.75).sin());
+                    let high =
+                        base + span * (0.9 + 0.3 * (x * 0.47).sin() + 0.16 * (x * 2.7).cos());
+                    json!({"min":low,"max":high})
+                } else {
+                    let wave = 0.43
+                        + 0.31 * (x * 0.15).sin()
+                        + 0.14 * (x * 0.34).cos()
+                        + 0.06 * (x * 1.83).sin();
+                    let peak = 0.6 * (-((x - 46.) / 4.).powi(2)).exp();
+                    json!(base + span * (wave + peak))
+                }
+            })
+            .collect();
+        data["sensors"][key] = json!(column);
+    }
+    Ok(data)
+}
+
 fn main() -> air_display::Result<()> {
     let dir = std::env::temp_dir().join(format!("cgs1-preview-{}", std::process::id()));
     fs::DirBuilder::new().mode(0o700).create(&dir)?;
-    let mut nav = Navigation::co2();
+    let mut ui = Egui::new()?;
+    let nav = &mut ui.nav;
     nav.screen.prefs.web_enabled = true;
     nav.cjk = true;
     nav.can_pm25 = true;
@@ -35,7 +102,7 @@ fn main() -> air_display::Result<()> {
     }
     let mut last_check = Instant::now();
     let server = Server::start(
-        &mut nav,
+        nav,
         std::net::SocketAddrV4::new(
             Ipv4Addr::LOCALHOST,
             // A second preview can run next to one already open.
@@ -52,14 +119,36 @@ fn main() -> air_display::Result<()> {
         nav.web.address
     );
     let mut approved = None;
+    let start = *CLOCK.get_or_init(Instant::now);
+    let mut last_sample = None;
     while !server.finished() {
         if locale_file.is_some() && last_check.elapsed() >= Duration::from_millis(250) {
             if let Some(locale) = read_locale() {
-                nav.screen.prefs.locale = locale;
+                ui.nav.screen.prefs.locale = locale;
             }
             last_check = Instant::now();
         }
-        server.poll(&mut nav, &dir, |n| n.screen.prefs.save(&dir).is_ok());
+        let tick = start.elapsed().as_secs() / 5;
+        if last_sample != Some(tick) {
+            last_sample = Some(tick);
+            let mut sensors = serde_json::Map::new();
+            let values = [7., 128., 782. + (tick as f64 * 0.2).sin() * 24., 46.5, 23.8];
+            for (key, value) in air_display::KEYS.into_iter().zip(values) {
+                let mut sample = serde_json::json!({"status":"collecting","value":value,
+                    "raw":value,"age_ms":100,"polls":tick+1,"failures":0});
+                if key == "pm25" && !ui.nav.screen.prefs.pm25_enabled {
+                    sample = serde_json::json!({"status":"disabled"});
+                }
+                sensors.insert(key.into(), sample);
+            }
+            ui.update(
+                &serde_json::json!({"version":1,"now_ms":demo_ms(),"history_day_starts":true,
+                "sensors":sensors}),
+            )?;
+        }
+        server.sync_history(&ui, demo_history);
+        let nav = &mut ui.nav;
+        server.poll(nav, &dir, |n| n.screen.prefs.save(&dir).is_ok());
         if let Some(cmd) = nav.wifi.take_request() {
             use air_display::wifi::{Command, Event, Network};
             nav.wifi_reply(match cmd {

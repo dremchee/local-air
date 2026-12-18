@@ -1,0 +1,154 @@
+type Pair = [string, string];
+export interface Language {
+  locale: string;
+  words: Record<string, string>;
+  zones: Pair[];
+  cities: number[];
+  weatherProviders: { kind: string; label: string; keyed?: boolean; currentOnly?: boolean; city?: boolean }[];
+  saverDelays: number[];
+  offDelays: number[];
+  limits: number[];
+}
+export interface Mqtt {
+  revision: string;
+  enabled: boolean;
+  host: string;
+  port: number;
+  suffix: string;
+  format: 'local_air' | 'qingping';
+  discovery: boolean;
+  username: string;
+  has_password: boolean;
+}
+export interface Health {
+  locale: string;
+  qingping: boolean;
+  source: string | null;
+  demo: boolean;
+  connected: boolean | null;
+  error: boolean;
+  pending: boolean;
+  revision: string | null;
+  report: boolean;
+}
+export interface Display {
+  saver: number;
+  night: boolean;
+  from: number;
+  to: number;
+  automatic: boolean;
+  manual: number;
+  percent: boolean;
+  saver_min: number;
+  adapter_min: number;
+  battery_min: number;
+  units: { china: boolean; fahrenheit: boolean; tvoc: 'Ppb' | 'Ppm' | 'MgM3' };
+}
+export interface Regional {
+  locale: string;
+  location: string | null;
+  place?: [number, string];
+  zone: string;
+  h24: boolean;
+  automatic: boolean;
+  correction: number;
+}
+export interface Sensors {
+  pm25: boolean;
+  offsets: { milli: number; percent: boolean }[];
+}
+export interface Network {
+  ssid: string;
+  security: string;
+  label: string;
+  connected: boolean;
+  away: boolean;
+  saved: boolean;
+  supported: boolean;
+}
+export interface Sample {
+  raw: number | null;
+  age: number | null;
+  polls: number | null;
+  failures: number | null;
+}
+export interface Info {
+  locale: string;
+  languages: Pair[];
+  local: string | null;
+  pm25: boolean;
+  samples: Sample[];
+  about: Pair[];
+  panelVersion: string;
+  versions: Pair | null;
+  trial: boolean;
+  recover: boolean;
+  check: string;
+  canCheck: boolean;
+  checking: boolean;
+  report: string | null;
+  sending: boolean;
+  networks: Network[];
+  wifiBusy: boolean;
+  wifiError: string | null;
+  readOnly: boolean;
+}
+export interface Reading {
+  display: string | null;
+  unit: string;
+  label: string;
+  active: number | null;
+  bands: [string | null, string, string][];
+}
+export interface Weather {
+  revision: string;
+  kind: string;
+  fields: Record<'temperature' | 'sky' | 'aqi' | 'uv' | 'name', string>;
+  saved: string[];
+  city: string | null;
+}
+export interface Settings {
+  display: Display;
+  regional: Regional;
+  sensors: Sensors;
+  mqtt: Mqtt | null;
+  info: Info;
+  time: { servers: string[]; defaults: string[] };
+  weather: Weather;
+}
+export type Period = '24h' | '30d';
+type Point = [string, number, string];
+export type Slot = [string, string, Point?, Point?];
+type Series = {
+  pending?: false;
+  window: Period;
+  sensor: string;
+  slots: Slot[];
+  unit: string;
+  next_ms: number;
+};
+export interface Responses {
+  locale: Language;
+  session: { signed_in: boolean; initial: boolean };
+  login: unknown;
+  logout: unknown;
+  password: unknown;
+  settings: Settings;
+  info: Info;
+  samples: { locale: string; readings: Reading[]; samples: Sample[] };
+  status: Health;
+  mqtt: { mqtt: Mqtt; synced: boolean };
+  display: { display: Display };
+  sensors: { sensors: Sensors };
+  regional: { regional: Regional; info?: Info; weather?: Weather; review?: boolean };
+  time: { time: Settings['time'] };
+  weather: { ticket: string };
+  'weather/result': { pending: true } | { pending: false; weather: Weather };
+  preview: Info;
+  report: Info;
+  wifi: Info;
+  verify: Info;
+  reset: unknown;
+  stop: unknown;
+  [key: `history/${Period}/${string}`]: Series | { pending: true };
+}

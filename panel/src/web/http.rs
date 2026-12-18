@@ -18,20 +18,25 @@ use std::{
     time::{Duration, Instant},
 };
 
-macro_rules! modules {
-    ($($path:literal),+ $(,)?) => {
-        pub(super) const MODULES: &[(&str, &str)] = &[$((concat!("/", $path), include_str!($path))),+];
+const INDEX: &str = include_str!(concat!(env!("OUT_DIR"), "/dist/index.html"));
+const CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/dist/style.css"));
+const JS: &str = include_str!(concat!(env!("OUT_DIR"), "/dist/app.js"));
+
+fn asset(route: &str) -> Option<(&'static str, &'static str)> {
+    let path = route.split('?').next()?;
+    match path {
+        "/style.css" => Some(("text/css", CSS)),
+        "/app.js" => Some(("text/javascript", JS)),
+        _ => match path.strip_suffix('/').unwrap_or(path) {
+            "" | "/overview" | "/mqtt" | "/display" | "/sensors" | "/regional" | "/location"
+            | "/wifi" | "/system" | "/account" => Some(("text/html", INDEX)),
+            _ => None,
+        },
     }
-}
-modules! {
-    "app.mjs", "api.mjs", "updates.mjs", "components/toast/toast.mjs", "locale.mjs",
-    "component.mjs", "components/password/password.mjs", "components/login/login.mjs",
-    "components/mqtt/mqtt.mjs", "components/display/display.mjs", "components/sensors/sensors.mjs",
-    "components/regional/regional.mjs", "components/location/location.mjs", "components/wifi/wifi.mjs", "components/system/system.mjs",
-    "components/account/account.mjs", "components/dialogs/dialogs.mjs",
 }
 
 pub(super) struct Site {
+    pub archive: Arc<super::archive::Source>,
     pub host: String,
     pub locale: Arc<AtomicU8>,
     pub active: Arc<AtomicBool>,
@@ -189,30 +194,7 @@ impl Site {
             ) {
                 return self.events(&mut stream, req, peer);
             }
-            let asset = match req.route.as_str() {
-                "/" => Some((
-                    "text/html",
-                    include_str!(concat!(env!("OUT_DIR"), "/index.html")),
-                )),
-                "/style.css" => Some((
-                    "text/css",
-                    include_str!(concat!(env!("OUT_DIR"), "/style.css")),
-                )),
-                "/alpine.js" => Some((
-                    "text/javascript",
-                    concat!(
-                        "/*",
-                        include_str!("vendor/LICENSE.alpine.md"),
-                        "*/\n",
-                        include_str!("vendor/alpine-csp-3.17.6.min.js")
-                    ),
-                )),
-                path => MODULES
-                    .iter()
-                    .find(|(route, _)| *route == path)
-                    .map(|(_, js)| ("text/javascript", *js)),
-            };
-            if let Some((kind, content)) = asset {
+            if let Some((kind, content)) = asset(&req.route) {
                 return respond(&mut stream, 200, kind, content, "");
             }
         }
@@ -362,6 +344,15 @@ impl Site {
                 changed?;
                 auth::sync(&self.dir).map_err(|_| 500u16)?;
                 Ok(json!({}))
+            }
+            (false, path) if path.starts_with("/api/history/") => {
+                let permit = auth.permit(session);
+                drop(auth);
+                let result = self.archive.load(path);
+                if !permit.valid(Instant::now()) {
+                    return Err(401);
+                }
+                result
             }
             (false, "/api/status") => {
                 drop(auth);

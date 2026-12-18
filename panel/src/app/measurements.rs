@@ -7,6 +7,65 @@ pub struct Measurement {
     pub state: String,
     pub(crate) remaining_ms: Option<u64>,
 }
+
+/// The LCD and web overview use the same station frame and current display preferences.
+/// No per-frame string copies or JSON allocation for the web server.
+#[derive(Default)]
+pub(crate) struct Readings {
+    pub values: [Option<f64>; KEYS.len()],
+    pub states: [Option<Key>; KEYS.len()],
+    offsets_applied: bool,
+    pm25_run: Option<u64>,
+    pm25_paused: bool,
+    simulated: bool,
+}
+
+impl Readings {
+    pub fn new(snapshot: &Value, values: &[Measurement; KEYS.len()]) -> Self {
+        let pm = &snapshot["sensors"]["pm25"];
+        Self {
+            values: values.each_ref().map(|m| m.value),
+            states: values.each_ref().map(|m| Some(m.message())),
+            offsets_applied: snapshot["offsets_applied"] == true,
+            pm25_run: pm["pm25_run"].as_u64(),
+            pm25_paused: pm["pm25_paused"] == true,
+            simulated: snapshot["simulated"] == true,
+        }
+    }
+
+    pub fn adjust(&self, nav: &crate::nav::Navigation, i: usize, raw: f64) -> f64 {
+        if self.offsets_applied {
+            raw
+        } else {
+            nav.screen.prefs.offsets.apply(i, raw)
+        }
+    }
+
+    pub fn paused(&self, nav: &crate::nav::Navigation) -> bool {
+        self.pm25_paused && self.pm25_run == Some(nav.screen.prefs.pm25_run)
+    }
+
+    pub fn pm25_override(
+        &self,
+        nav: &crate::nav::Navigation,
+        disabled: bool,
+    ) -> Option<&'static str> {
+        if self.simulated || !nav.can_pm25 || nav.screen.save_error {
+            return None;
+        }
+        let prefs = &nav.screen.prefs;
+        if !prefs.pm25_enabled {
+            Some("disabled")
+        } else if disabled && !self.paused(nav)
+            || self.pm25_run.is_some_and(|run| run != prefs.pm25_run)
+        {
+            Some("preparing")
+        } else {
+            None
+        }
+    }
+}
+
 pub(crate) fn countdown(ms: u64) -> String {
     let seconds = ms.div_ceil(1000);
     let minutes = seconds / 60 % 60;

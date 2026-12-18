@@ -26,7 +26,7 @@ impl Egui {
             // Save failures already have a persistent banner.
             return Key::Empty;
         }
-        if self.pm25_paused && self.pm25_run == Some(self.nav.screen.prefs.pm25_run) {
+        if self.nav.about.readings.paused(&self.nav) {
             return Key::Pm25NightPause;
         }
         // The switch changes immediately. The worker reads the saved preference

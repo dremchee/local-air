@@ -17,7 +17,8 @@ set -- panel/src panel/examples station/src station/tests station/examples \
     crates/mqtt-profile/tests tools/appliance/src tools/telemetry/src tools/telemetry/tests \
     tools/diagnostics/src tools/diagnostics/tests tools/display/src tools/forecast/src
 find "$@" \( -name '.*' -o -name target -o -name backups -o -name recordings -o -name private -o -name node_modules \) -prune -o -type f -name '*.rs' -print >"$tmp/list"
-find panel/src/web -name '.*' -prune -o -type f \( -name '*.mjs' -o -name '*.html' -o -name '*.css' \) -print >>"$tmp/list"
+(cd panel && npm run --silent build) >&2
+find panel/web \( -name '.*' -o -name node_modules \) -prune -o -type f \( -name '*.ts' -o -name '*.vue' -o -name '*.html' -o -name '*.css' \) -print >>"$tmp/list"
 printf '%s\n' INSTALL.md HARDWARE.md rust-toolchain.toml device.toml \
     station/.cargo/config.toml panel/.cargo/config.toml panel/build.rs \
     panel/assets/local-air.svg panel/assets/navigation.svg panel/assets/web.svg \
@@ -26,8 +27,9 @@ printf '%s\n' INSTALL.md HARDWARE.md rust-toolchain.toml device.toml \
     station/scripts/appliance/appliance-guard.sh station/scripts/appliance/appliance-wifi.sh \
     station/scripts/appliance/appliance-start.sh.in station/scripts/appliance/appliance-upgrade.sh.in \
     station/tests/qml/tst_simulation.qml \
-    panel/src/web/vendor/LICENSE.alpine.md \
-    panel/src/web/vendor/alpine-csp-3.17.6.min.js \
+    panel/package.json panel/package-lock.json panel/vite.config.ts panel/tsconfig.json \
+    panel/.oxfmtrc.json panel/.oxlintrc.json \
+    panel/dist/index.html panel/dist/app.js panel/dist/style.css \
     crates/device-paths/build.rs crates/device-paths/layout.rs crates/device-assets/src/assets.txt \
     tools/appliance/build.rs tools/appliance/pins.txt tools/display/src/compare.html tools/display/src/resets.html \
     tools/forecast/src/zones.txt tools/diagnostics/src/mqtt/probe.yaml >>"$tmp/list"
@@ -58,7 +60,9 @@ esac
 tar "$@" -cf "$tmp/files.tar" -T "$tmp/files"
 tar -xf "$tmp/files.tar" -C "$out"
 test -f tools/installer.mk && test ! -L tools/installer.mk || exit 1
-cp tools/installer.mk "$out/Makefile"
+# Exported installers use the supplied production assets, even without Node.js.
+printf 'export CGS_WEB_PREBUILT ?= 1\n' >"$out/Makefile"
+cat tools/installer.mk >>"$out/Makefile"
 # Cargo records local path suffixes in {p}. Keep only crate name/version and
 # the declared license. This is a dependency inventory, not a license grant.
 tree() {
@@ -77,9 +81,9 @@ awk -F'|' '
     printf 'crate\tversion\tdeclared_license\n'
     sort -u "$tmp/external"
 } >"$out/RUST-DEPENDENCIES.tsv"
-for name in shared reactivity; do
-    grep -Fq "@vue/$name v3.5.41" panel/src/web/vendor/alpine-csp-3.17.6.min.js ||
-        { echo "Review bundled Vue notices" >&2; exit 1; }
+for name in vue vue-router; do
+    cmp "panel/node_modules/$name/LICENSE" "tools/notices/$name/LICENSE" ||
+        { echo "Review $name notices" >&2; exit 1; }
 done
 metadata() {
     cargo metadata --format-version 1 --locked "$@"

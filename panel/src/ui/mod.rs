@@ -79,14 +79,10 @@ pub struct Egui {
     history_display: bool,
     sensor_resets: [Option<SensorReset>; 2],
     tvoc_startup: Option<tvoc::Startup>,
-    pm25_run: Option<u64>,
-    /// The night schedule has the particle sensor off.
-    pm25_paused: bool,
     now_ms: i64,
     icons: icons::Icons,
     values: [Measurement; 5],
     originals: [Option<f64>; 5],
-    offsets_applied: bool,
 }
 
 fn rgba(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>)> {
@@ -150,8 +146,6 @@ impl Egui {
             self.nav.reset_demo = None;
         }
         self.values = decode(s)?;
-        self.pm25_run = s["sensors"]["pm25"]["pm25_run"].as_u64();
-        self.pm25_paused = s["sensors"]["pm25"]["pm25_paused"] == true;
         self.nav.offset.co2 = settings::offset::calibration::Service::parse(s);
         self.nav.about.observe(s);
         let had_summary = self.nav.has_summary();
@@ -181,9 +175,12 @@ impl Egui {
         self.nav.indices = history::Indices::read(s, &self.values);
         self.invalidate_cards();
         self.originals = self.values.each_ref().map(|m| m.value);
-        self.offsets_applied = s["offsets_applied"] == true;
         self.now_ms = s["now_ms"].as_i64().unwrap_or_default();
         self.simulated = s["simulated"] == true;
+        self.nav.about.readings = app::measurements::Readings::new(s, &self.values);
+        if self.nav.tvoc.initializing {
+            self.nav.about.readings.states[1] = Some(Key::SensorResetRunning);
+        }
         let display = !self.simulated && s["history_display"] == true;
         if display != self.history_display {
             self.clear_history();
@@ -275,30 +272,18 @@ impl Egui {
     }
 
     fn adjusted_value(&self, i: usize) -> Option<f64> {
-        self.originals[i].map(|raw| {
-            if self.offsets_applied {
-                raw
-            } else {
-                self.nav.screen.prefs.offsets.apply(i, raw)
-            }
-        })
+        self.originals[i].map(|raw| self.nav.about.readings.adjust(&self.nav, i, raw))
     }
 
     // The local switch is immediate. Old snapshots may still be in flight
     // for several seconds, even after the worker has stopped the previous run.
     fn sync_pm25_card(&mut self) {
-        if self.simulated || !self.nav.can_pm25 || self.nav.screen.save_error {
-            return;
-        }
-        let prefs = &self.nav.screen.prefs;
-        let paused = self.pm25_paused && self.pm25_run == Some(prefs.pm25_run);
-        let state = if !prefs.pm25_enabled {
-            "disabled"
-        } else if self.values[0].state == "disabled" && !paused
-            || self.pm25_run.is_some_and(|run| run != prefs.pm25_run)
-        {
-            "preparing"
-        } else {
+        let Some(state) = self
+            .nav
+            .about
+            .readings
+            .pm25_override(&self.nav, self.values[0].state == "disabled")
+        else {
             return;
         };
         if self.values[0].state != state {

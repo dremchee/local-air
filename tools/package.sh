@@ -17,7 +17,7 @@ trap 'rm -rf "$tmp"' EXIT
 out=$tmp/files
 mkdir "$out"
 cp "$binary" "$out/local-air"
-for f in INSTALL.md HARDWARE.md RUST-DEPENDENCIES.tsv THIRD-PARTY-NOTICES.txt panel/src/web/vendor/LICENSE.alpine.md; do
+for f in INSTALL.md HARDWARE.md RUST-DEPENDENCIES.tsv THIRD-PARTY-NOTICES.txt; do
     tar -xOf tools/target/local-air-source.tar.gz "local-air/$f" >"$out/${f##*/}"
     test -s "$out/${f##*/}"
 done

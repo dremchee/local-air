@@ -3,21 +3,64 @@
     "Rust": {
       "formatter": "language_server",
       "format_on_save": "on"
+    },
+    "TypeScript": {
+      "formatter": {
+        "external": {
+          "command": "./panel/node_modules/.bin/oxfmt",
+          "arguments": [
+            "--stdin-filepath",
+            "{buffer_path}"
+          ]
+        }
+      },
+      "format_on_save": "on"
+    },
+    "Vue.js": {
+      "formatter": {
+        "external": {
+          "command": "./panel/node_modules/.bin/oxfmt",
+          "arguments": [
+            "--stdin-filepath",
+            "{buffer_path}"
+          ]
+        }
+      },
+      "format_on_save": "on"
+    },
+    "HTML": {
+      "formatter": {
+        "external": {
+          "command": "./panel/node_modules/.bin/oxfmt",
+          "arguments": [
+            "--stdin-filepath",
+            "{buffer_path}"
+          ]
+        }
+      },
+      "format_on_save": "on"
+    },
+    "CSS": {
+      "formatter": {
+        "external": {
+          "command": "./panel/node_modules/.bin/oxfmt",
+          "arguments": [
+            "--stdin-filepath",
+            "{buffer_path}"
+          ]
+        }
+      },
+      "format_on_save": "on"
     }
   },
   "lsp": {
     "rust-analyzer": {
       "initialization_options": {
         "checkOnSave": true,
-        "check": { "command": "clippy" }
+        "check": {
+          "command": "clippy"
+        }
       }
-    },
-    "biome": {
-      "binary": {
-        "path": "./panel/node_modules/.bin/biome",
-        "arguments": ["lsp-proxy"]
-      },
-      "settings": { "config_path": "panel/biome.jsonc" }
     }
   }
 }

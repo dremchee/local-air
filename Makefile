@@ -1,4 +1,4 @@
-.PHONY: help check source tools-check paths preview preview-usb preview-check web-preview web-format web-lint web-check panel panel-base status verify logs metrics weather
+.PHONY: help check source tools-check paths preview preview-usb preview-check web-preview web-dev web-build web-format web-lint web-check panel panel-base status verify logs metrics weather
 
 help:
 	@echo "make check       Run all offline tests, ARM builds and web checks (STAND=1 adds Docker)"
@@ -16,9 +16,11 @@ help:
 	@echo "make stand-perf     Measure ARM settings scrolling and flip clock in Docker"
 	@echo "make stand-calibrate  Compare Docker CPU quotas against the CGS1"
 	@echo "make web-preview    Serve the demo web UI locally on http://127.0.0.1:18080"
-	@echo "make web-format     Format web sources with Biome"
-	@echo "make web-lint       Lint web sources without changes"
-	@echo "make web-check      Check web formatting, lint and imports"
+	@echo "make web-dev        Run Vite on port 5173 alongside web-preview"
+	@echo "make web-build      Build the static web interface in panel/dist"
+	@echo "make web-format     Format web sources with Oxfmt"
+	@echo "make web-lint       Lint Vue and TypeScript with Oxlint"
+	@echo "make web-check      Check formatting, lint and Vue types"
 	@echo "make panel       Build and try the LCD + web UI over USB until reboot"
 	@echo "make panel-base  Return to the installed LCD without rebooting"
 	@echo "make status      Show the current device session"
@@ -63,6 +65,12 @@ stand-calibrate:
 
 web-preview:
 	@cd panel && cargo run --release --offline --locked --example web_preview
+
+web-dev:
+	@cd panel && npm run dev
+
+web-build:
+	@cd panel && npm run build
 
 web-format:
 	@cd panel && npm run format

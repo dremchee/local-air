@@ -1,9 +1,11 @@
 //! The LCD owns configuration. HTTP workers can only submit bounded requests
 //! while an operator has enabled pairing on the physical panel.
+mod archive;
 mod auth;
 mod http;
 mod i18n;
 mod panel;
+mod readings;
 mod service;
 pub use service::Service;
 mod settings;
@@ -50,6 +52,7 @@ impl Access {
 }
 
 pub struct Server {
+    archive: Arc<archive::Source>,
     locale: Arc<AtomicU8>,
     initial_login: Arc<AtomicBool>,
     approvals: mpsc::Receiver<Approval>,
@@ -107,7 +110,9 @@ impl Server {
         let initial = auth.initial();
         let initial_login = Arc::new(AtomicBool::new(initial));
         let locale = Arc::new(AtomicU8::new(nav.screen.prefs.locale as u8));
+        let archive = Arc::new(archive::Source::default());
         let site = Arc::new(http::Site {
+            archive: archive.clone(),
             locale: locale.clone(),
             host: host.clone(),
             active: active.clone(),
@@ -153,6 +158,7 @@ impl Server {
             failed: false,
         };
         Ok(Self {
+            archive,
             locale,
             initial_login,
             incoming,
@@ -161,6 +167,11 @@ impl Server {
             active,
             worker,
         })
+    }
+
+    /// Publish metadata only. The bounded HTTP worker performs the actual read.
+    pub fn sync_history(&self, ui: &crate::Egui, get: fn(&str) -> Result<Value>) {
+        self.archive.update(ui, get);
     }
 
     pub fn finished(&self) -> bool {

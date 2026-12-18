@@ -270,9 +270,35 @@ fn http_requires_origin_login_and_panel_approval() {
         assert!(initial.starts_with("HTTP/1.1 200"));
         assert!(initial.contains("Content-Type: application/json; charset=utf-8"));
         assert!(initial.contains(r#""locale":"de""#));
-        assert!(page.contains(r#"<script type="module" src="/app.mjs">"#));
-        for route in ["/app.mjs", "/components/display/display.mjs", "/alpine.js"] {
-            assert!(public(route).contains("Content-Type: text/javascript; charset=utf-8"));
+        assert!(page.contains(r#"src="/app.js""#));
+        assert!(page.contains(r#"href="/style.css""#));
+        assert!(public("/app.js").contains("Content-Type: text/javascript; charset=utf-8"));
+        assert!(public("/style.css").contains("Content-Type: text/css; charset=utf-8"));
+        for route in [
+            "/overview",
+            "/display",
+            "/sensors",
+            "/location",
+            "/regional",
+            "/mqtt",
+            "/system",
+            "/account",
+            "/wifi",
+            "/wifi/?page=1",
+        ] {
+            assert_eq!(public(route), page, "{route}");
+        }
+        for route in [
+            "/api/unknown",
+            "/app.js.map",
+            "/src/main.ts",
+            "/alpine.js",
+            "/sensors/more",
+        ] {
+            assert!(
+                !public(route).contains("Content-Type: text/html"),
+                "{route}"
+            );
         }
         assert!(public("/api/session").contains(r#""locale":"de""#));
         assert!(get("").starts_with("HTTP/1.1 401"));
@@ -281,6 +307,8 @@ fn http_requires_origin_login_and_panel_approval() {
             "/api/samples",
             "/api/events/status",
             "/api/events/samples",
+            "/api/history/24h/co2",
+            "/api/history/30d/temperature",
         ] {
             assert!(public(route).starts_with("HTTP/1.1 401"), "{route}");
         }
@@ -340,6 +368,10 @@ fn http_requires_origin_login_and_panel_approval() {
         assert!(status.get("connected").is_some());
         let (_samples, samples) = subscribe("samples");
         assert!(samples["samples"].is_array());
+        assert_eq!(
+            samples["readings"].as_array().unwrap().len(),
+            crate::KEYS.len()
+        );
         assert!(request(events("status")).starts_with("HTTP/1.1 503"));
         assert!(get(token).starts_with("HTTP/1.1 200"));
         let stop = |token: &str, form: &str| {
@@ -380,75 +412,62 @@ fn http_requires_origin_login_and_panel_approval() {
 }
 
 #[test]
-fn web_components_are_embedded_with_external_scoped_css() {
-    let html = include_str!(concat!(env!("OUT_DIR"), "/index.html"));
-    let css = include_str!(concat!(env!("OUT_DIR"), "/style.css"));
+fn web_dist_is_self_contained() {
+    let html = include_str!(concat!(env!("OUT_DIR"), "/dist/index.html"));
+    let js = include_str!(concat!(env!("OUT_DIR"), "/dist/app.js"));
+    let css = include_str!(concat!(env!("OUT_DIR"), "/dist/style.css"));
     assert!(!html.contains("<style"));
-    assert!(!html.contains("<!-- components -->"));
-    assert!(html.contains(r#"<template id="cgs-regional">"#));
-    assert!(css.contains("@scope (cgs-regional) to ([data-cgs])"));
-    for tag in html.split("<cgs-").skip(1) {
-        let name = tag.split(['>', ' ']).next().unwrap();
-        let template = format!(r#"<template id="cgs-{name}">"#);
-        assert_eq!(html.matches(&template).count(), 1, "{name}");
-    }
-    for (path, module) in http::MODULES {
-        assert!(!module.contains("innerHTML"), "{path}");
-        assert!(!module.contains("<template"), "{path}");
-    }
-}
-
-#[test]
-fn templates_use_only_what_the_csp_build_of_alpine_parses() {
-    let html = include_str!(concat!(env!("OUT_DIR"), "/index.html"));
-    for attr in html
-        .split(" x-")
-        .chain(html.split(" :"))
-        .chain(html.split(" @"))
-        .skip(1)
-    {
-        let Some((_, rest)) = attr.split_once("=\"") else {
-            continue;
-        };
-        let expr = rest.split('"').next().unwrap();
-        for bad in ["?.", "??", "=>", "`"] {
-            assert!(!expr.contains(bad), "{bad} in {expr}");
-        }
-    }
+    assert!(!html.contains("://"));
+    assert!(html.contains(r#"id="app""#));
+    assert!(!css.is_empty());
+    assert!(!js.contains("sourceMappingURL"));
+    assert!(!js.contains("root / root"));
+    assert!(js.contains("Eduardo San Martin Morote"));
+    assert!(js.contains("Yuxi (Evan) You"));
 }
 
 #[test]
 fn web_copy_uses_the_panel_catalogue() {
     use crate::locale::Locale;
-    let html = include_str!(concat!(env!("OUT_DIR"), "/index.html"));
-    let js = http::MODULES
-        .iter()
-        .map(|(_, src)| *src)
-        .collect::<Vec<_>>()
-        .join("\n");
+    // Inspect authored expressions before minification. Never link sources into the device.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("web");
     let mut keys = std::collections::BTreeSet::new();
-    for src in [html, js.as_str()] {
-        assert!(!src.chars().any(|c| ('\u{0400}'..='\u{04ff}').contains(&c)));
-        for reference in src.split("words.").skip(1) {
-            keys.insert(
-                reference
+    for dir in [root.clone(), root.join("components")] {
+        for file in fs::read_dir(dir).unwrap() {
+            let path = file.unwrap().path();
+            if path.ends_with("types.ts")
+                || !matches!(
+                    path.extension().and_then(|v| v.to_str()),
+                    Some("vue" | "ts")
+                )
+            {
+                continue;
+            }
+            let src = fs::read_to_string(path).unwrap();
+            assert!(!src.contains("v-html="));
+            assert!(!src.chars().any(|c| ('\u{0400}'..='\u{04ff}').contains(&c)));
+            let src = src.replace("words.value.", "words.");
+            for reference in src.split("words.").skip(1) {
+                let key = reference
                     .split(|c: char| !c.is_ascii_alphanumeric())
                     .next()
-                    .unwrap(),
-            );
-        }
-    }
-    // Message keys are kept until render so outstanding errors also change language.
-    for literal in js
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .flat_map(|line| line.split('\'').skip(1).step_by(2))
-    {
-        if literal.starts_with(char::is_uppercase)
-            && literal.chars().all(char::is_alphabetic)
-            && !matches!(literal, "POST" | "Qingping" | "Open")
-        {
-            keys.insert(literal);
+                    .unwrap();
+                if key.starts_with(char::is_uppercase) {
+                    keys.insert(key.to_owned());
+                }
+            }
+            for literal in src
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .flat_map(|line| line.split('\'').skip(1).step_by(2))
+            {
+                if literal.starts_with(char::is_uppercase)
+                    && literal.chars().all(char::is_alphabetic)
+                    && !matches!(literal, "POST" | "Qingping" | "Open" | "MQTT")
+                {
+                    keys.insert(literal.to_owned());
+                }
+            }
         }
     }
     for locale in Locale::ALL {
@@ -474,13 +493,21 @@ fn web_copy_uses_the_panel_catalogue() {
         for key in &keys {
             assert!(
                 words
-                    .get(*key)
+                    .get(key)
                     .and_then(Value::as_str)
                     .is_some_and(|s| !s.is_empty()),
                 "{locale:?}: {key}"
             );
         }
-        assert_eq!(words.len(), keys.len());
+        assert_eq!(
+            words.len(),
+            keys.len(),
+            "unused keys: {:?}",
+            words
+                .keys()
+                .filter(|k| !keys.contains(*k))
+                .collect::<Vec<_>>()
+        );
     }
 }
 
@@ -495,6 +522,7 @@ fn web_display_and_sensors_preserve_other_settings_and_validate_ranges() {
     nav.screen.prefs.pm25_enabled = false;
     let load = |nav: &mut Navigation| apply(nav, &dir.0, "/api/settings", Value::Null).unwrap();
     let data = load(&mut nav);
+    assert_eq!(data["info"]["panelVersion"], env!("CARGO_PKG_VERSION"));
     let mut screen = edit(&data, "display");
     screen["after"]["saver"] = json!(2);
     screen["after"]["from"] = json!(1440);

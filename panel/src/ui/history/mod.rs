@@ -1,5 +1,6 @@
 mod advice;
 mod chart;
+pub(crate) use chart::Query;
 mod comfort;
 mod indices;
 pub(crate) mod legend;

@@ -6,9 +6,8 @@ all corresponding package names. Original files may list alternative terms.
 These notices concern third-party components only.
 
 Additional sources
-- Alpine.js CSP 3.17.6, https://github.com/alpinejs/alpine
-  The bundle includes @vue/shared and @vue/reactivity 3.5.41.
-  https://github.com/vuejs/core/blob/v3.5.41/LICENSE
+- Vue 3.5.48, https://github.com/vuejs/core
+- Vue Router 4.6.5, https://github.com/vuejs/router
 - Time zone rules via jiff-tzdb and city coordinates from IANA tzdb zone.tab
   https://www.iana.org/time-zones
   Moscow, New York and Kathmandu use the weather relay coordinates.

@@ -23,11 +23,23 @@ fn pill(p: &Painter, x: f32, top: f32, bottom: f32, width: f32, color: Color32) 
     );
 }
 
-impl Egui {
+/// Copy the clock and display policy once so an HTTP worker can read an archive
+/// without borrowing the live UI or changing the LCD's selected graph.
+#[derive(Clone, Copy)]
+pub(crate) struct Query {
+    pub prefs: crate::screen::Preferences,
+    pub now_ms: i64,
+    history_display: bool,
+    history_day_offset: bool,
+    history_day_starts: bool,
+    simulated: bool,
+}
+
+impl Query {
     // Rendering a swipe only checks this cheap key and today's endpoints.
     // Calculate all 31 midnight instants once per request and validate the echo.
     fn calendar(&self, window: Window) -> Option<(u8, i64)> {
-        let p = &self.nav.screen.prefs;
+        let p = &self.prefs;
         (window == Window::Month
             && self.history_day_starts
             && p.clock.valid()
@@ -37,18 +49,14 @@ impl Egui {
 
     fn day_starts(&self, window: Window) -> Option<[i64; 31]> {
         let (_, correction) = self.calendar(window)?;
-        self.nav
-            .screen
-            .prefs
-            .clock
-            .day_starts(self.now_ms / 1000, correction)
+        self.prefs.clock.day_starts(self.now_ms / 1000, correction)
     }
 
     fn day_offset_s(&self, window: Window) -> Option<i64> {
         if window != Window::Month || !self.history_day_offset || self.calendar(window).is_some() {
             return None;
         }
-        let p = &self.nav.screen.prefs;
+        let p = &self.prefs;
         let shift =
             i64::from(p.clock.offset_seconds(self.now_ms / 1000 + p.correction)) + p.correction;
         // A date-only correction changes the label, but not the UTC boundary.
@@ -72,15 +80,67 @@ impl Egui {
         }
     }
 
+    pub(crate) fn series(&self, data: &Value, window: Window, metric: Metric) -> Result<Series> {
+        if self.history_display && data["offsets_applied"] != true {
+            return Err("expected measurement-time history".into());
+        }
+        let mut series = Series::for_metric(data, window, metric, self.simulated)?;
+        series.calendar = self.calendar(series.window);
+        if series.day_offset_s != self.day_offset_s(series.window)
+            || series.day_starts_s != self.day_starts(series.window)
+            || series.calendar.is_some() != series.day_starts_s.is_some()
+        {
+            return Err("history uses a different calendar".into());
+        }
+        let offsets = self.prefs.offsets;
+        if matches!(metric, Metric::Sensor(_)) && data["offsets_applied"] != true {
+            series.legacy_offsets = Some(offsets);
+        }
+        let correction = match metric {
+            Metric::Sensor(i) if series.legacy_offsets.is_some() && offsets.set_for(i) => Some(i),
+            _ => None,
+        };
+        if let Some(i) = correction {
+            for range in series
+                .slots
+                .iter_mut()
+                .flatten()
+                .chain(series.bounds.iter_mut())
+            {
+                range.min = offsets.apply(i, range.min);
+                range.max = offsets.apply(i, range.max);
+            }
+        }
+        Ok(series)
+    }
+}
+
+impl Egui {
+    pub(crate) fn archive_query(&self) -> Query {
+        Query {
+            prefs: self.nav.screen.prefs,
+            now_ms: self.now_ms,
+            history_display: self.history_display,
+            history_day_offset: self.history_day_offset,
+            history_day_starts: self.history_day_starts,
+            simulated: self.simulated,
+        }
+    }
+
+    pub fn history_path(&self, window: Window) -> String {
+        self.archive_query().history_path(window)
+    }
+
     /// Both tabs derive from 15-minute archive slots, including today's range.
     pub fn history_request(&self) -> Option<Window> {
         if self.nav.page != Page::History || self.nav.screen.clock_unavailable {
             return None;
         }
+        let query = self.archive_query();
         if self.visible_series().is_some_and(|s| {
-            s.day_offset_s == self.day_offset_s(s.window)
+            s.day_offset_s == query.day_offset_s(s.window)
                 // A manual clock correction can put midnight between two quarters.
-                && s.calendar == self.calendar(s.window)
+                && s.calendar == query.calendar(s.window)
                 && match &s.day_starts_s {
                     Some(starts) => (starts[29]..starts[30]).contains(&(self.now_ms / 1000)),
                     None => s.window != Window::Month
@@ -101,36 +161,7 @@ impl Egui {
 
     pub fn set_history(&mut self, data: &Value) -> Result<()> {
         let metric = self.nav.history_metric();
-        if self.history_display && data["offsets_applied"] != true {
-            return Err("expected measurement-time history".into());
-        }
-        let mut series = Series::for_metric(data, self.nav.window, metric, self.simulated)?;
-        series.calendar = self.calendar(series.window);
-        if series.day_offset_s != self.day_offset_s(series.window)
-            || series.day_starts_s != self.day_starts(series.window)
-            || series.calendar.is_some() != series.day_starts_s.is_some()
-        {
-            return Err("history uses a different calendar".into());
-        }
-        let offsets = self.nav.screen.prefs.offsets;
-        if matches!(metric, Metric::Sensor(_)) && data["offsets_applied"] != true {
-            series.legacy_offsets = Some(offsets);
-        }
-        let correction = match metric {
-            Metric::Sensor(i) if series.legacy_offsets.is_some() && offsets.set_for(i) => Some(i),
-            _ => None,
-        };
-        if let Some(i) = correction {
-            for range in series
-                .slots
-                .iter_mut()
-                .flatten()
-                .chain(series.bounds.iter_mut())
-            {
-                range.min = offsets.apply(i, range.min);
-                range.max = offsets.apply(i, range.max);
-            }
-        }
+        let series = self.archive_query().series(data, self.nav.window, metric)?;
         if self.series_session != self.nav.history_session() {
             self.clear_history();
         }
