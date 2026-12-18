@@ -101,7 +101,18 @@ api! {
 
 const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 
+/// Only the supervised LCD trial supplies a presenter. The card must be
+/// a duplicate of its DRM file description so GEM handles are shared.
+pub trait Presenter {
+    fn present(&mut self, handle: u32, pitch: u32) -> Result<()>;
+    fn restore(&mut self) -> Result<()>;
+}
+pub type Target = (File, Box<dyn Presenter>);
+
 pub struct Context {
+    presenter: Option<Box<dyn Presenter>>,
+    front: Handle,
+    pending: Handle,
     pub gl: Api,
     _card: File,
     gbm: Handle,
@@ -114,12 +125,18 @@ pub struct Context {
 }
 
 impl Context {
-    pub fn new(direct: bool) -> Result<Self> {
-        let card = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open("/dev/dri/card0")?;
-        // Never set DRM master, change modes, or present a buffer to the LCD.
+    pub fn new(direct: bool, target: Option<Target>) -> Result<Self> {
+        let (card, presenter) = match target {
+            Some((card, p)) if direct => (card, Some(p)),
+            Some(_) => return Err("LCD requires a GBM surface".into()),
+            None => (
+                OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open("/dev/dri/card0")?,
+                None,
+            ),
+        };
         unsafe {
             let gl = Api::load()?;
             let gbm = (gl.gbm_create_device)(card.as_raw_fd());
@@ -130,6 +147,9 @@ impl Context {
             let mut state = Self {
                 gl,
                 _card: card,
+                presenter,
+                front: null_mut(),
+                pending: null_mut(),
                 gbm,
                 display,
                 config: null_mut(),
@@ -164,7 +184,7 @@ impl Context {
                 return Err(state.error("create context"));
             }
             if direct {
-                // GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING. We never schedule a page flip.
+                // GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING.
                 state.window = (gl.gbm_surface_create)(gbm, 720, 720, XRGB8888, 5);
                 if state.window.is_null() {
                     return Err("GBM surface failed".into());
@@ -207,16 +227,31 @@ impl Context {
         })
         .into()
     }
-    pub fn swap(&self, capture: Option<&mut [Pixel]>) -> Result<()> {
+    pub fn swap(&mut self, capture: Option<&mut [Pixel]>) -> Result<()> {
         assert!(!self.window.is_null());
         unsafe {
-            assert_ne!((self.gl.eglSwapBuffers)(self.display, self.surface), 0);
+            if !self.pending.is_null() || (self.gl.eglSwapBuffers)(self.display, self.surface) == 0
+            {
+                return Err(self.error("swap"));
+            }
             let bo = (self.gl.gbm_surface_lock_front_buffer)(self.window);
-            assert!(!bo.is_null());
+            if bo.is_null() {
+                return Err("failed to lock front buffer".into());
+            }
             let stride = (self.gl.gbm_bo_get_stride)(bo);
             let format = (self.gl.gbm_bo_get_format)(bo);
             let result = if format != XRGB8888 || stride < (SIDE * 4) as u32 {
                 Err("unexpected GBM format or stride".into())
+            } else if let Some(presenter) = &mut self.presenter {
+                // Both buffers must stay locked if a flip times out.
+                self.pending = bo;
+                presenter.present((self.gl.gbm_bo_get_handle)(bo).u32_, stride)?;
+                if !self.front.is_null() {
+                    (self.gl.gbm_surface_release_buffer)(self.window, self.front);
+                }
+                self.front = bo;
+                self.pending = null_mut();
+                return Ok(());
             } else if let Some(frame) = capture {
                 println!("gbm=XRGB8888 stride={stride}");
                 let fd = (self.gl.gbm_device_get_fd)(self.gbm);
@@ -258,6 +293,19 @@ impl Context {
 impl Drop for Context {
     fn drop(&mut self) {
         unsafe {
+            if let Some(mut presenter) = self.presenter.take() {
+                if let Err(e) = presenter.restore() {
+                    // Do not return an active buffer for reuse. End the trial
+                    // and let the supervisor start the software panel.
+                    eprintln!("LCD restore failed: {e}");
+                    std::process::exit(1);
+                }
+                for bo in [self.front, self.pending] {
+                    if !bo.is_null() {
+                        (self.gl.gbm_surface_release_buffer)(self.window, bo);
+                    }
+                }
+            }
             if !self.context.is_null() {
                 (self.gl.eglMakeCurrent)(self.display, null_mut(), null_mut(), null_mut());
                 if !self.surface.is_null() {

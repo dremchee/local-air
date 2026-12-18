@@ -51,6 +51,7 @@ features = ["std"]
 device-assets = ["dep:device-assets"]
 reset-sim = ["dep:local-air"]
 gpu-bench = []
+gpu-lcd = ["gpu-bench", "device-assets"]
 
 [dependencies.local-air]
 path = "../station"

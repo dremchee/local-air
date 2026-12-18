@@ -5,6 +5,8 @@ mod egl;
 mod renderer;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod replay;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod scene;
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn main() -> air_display::Result<()> {

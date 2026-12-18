@@ -1,0 +1,73 @@
+use super::{egl::Target, renderer::Renderer};
+use air_display::{history::Window, nav::Page, Egui, Result};
+use serde_json::json;
+use std::{cell::Cell, rc::Rc};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Mode {
+    Cpu,
+    Readback,
+    Gbm,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Scene {
+    Screen,
+    Light,
+    Swipe,
+    History(Window),
+}
+impl Scene {
+    fn solid(self) -> bool {
+        matches!(self, Self::Screen | Self::Light)
+    }
+    pub(super) fn setup(
+        self,
+        mode: Mode,
+        capture: Rc<Cell<bool>>,
+        target: Option<Target>,
+    ) -> Result<Egui> {
+        let mut ui = Egui::new()?;
+        if mode != Mode::Cpu {
+            ui = ui.with_bench_renderer(Renderer::new(
+                (mode == Mode::Gbm).then_some(capture),
+                self.solid(),
+                target,
+            )?);
+        }
+        let now = 30_i64 * 86_400_000;
+        ui.update(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))?;
+        ui.nav.screen.prefs.automatic = false;
+        ui.nav.page = match self {
+            Self::Screen => Page::Screen,
+            Self::Light => Page::Light,
+            Self::Swipe => Page::Sensors,
+            Self::History(window) => {
+                let values: Vec<_> = (0..window.count())
+                    .map(|i| match window {
+                        Window::Day => json!(550 + i * 73 % 1750),
+                        Window::Month => {
+                            json!({"min": 420 + i * 23 % 400, "max": 900 + i * 73 % 1400})
+                        }
+                    })
+                    .collect();
+                ui.nav.open_history(window);
+                ui.set_history(
+                    &json!({"simulated":true,"window":window.name(),"now_ms":now,
+                    "end_ms":now,"step_ms":window.step(),"sensors":{"co2":values}}),
+                )?;
+                Page::History
+            }
+        };
+        Ok(ui)
+    }
+    pub(super) fn step(self, ui: &mut Egui, i: usize) {
+        let t = i as f32 / 40.;
+        match self {
+            Self::Screen => ui.nav.screen.prefs.percent = i.is_multiple_of(2),
+            Self::Light => ui.nav.screen.prefs.manual = 20 + (980. * t) as u16,
+            Self::Swipe => ui.nav.motion.drag = Some(t),
+            Self::History(_) => ui.nav.scroll = 15. * i as f32,
+        }
+    }
+}

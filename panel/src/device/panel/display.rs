@@ -1,5 +1,8 @@
 //! DRM card, scanout checks and the double-buffered panel surface.
 use super::*;
+#[cfg(all(feature = "gpu-lcd", target_env = "gnu", target_arch = "arm"))]
+#[path = "../../../examples/gpu_bench/lcd.rs"]
+pub(super) mod lcd;
 
 pub(super) struct Card(fs::File);
 impl AsFd for Card {

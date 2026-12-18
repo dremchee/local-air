@@ -66,6 +66,8 @@ pub fn run(ids: &[String], dev: bool) -> Result<()> {
 
 pub fn run_station(ids: &[String]) -> Result<()> {
     let session = station_panel::Session::station(ids)?;
+    #[cfg(all(feature = "gpu-lcd", target_env = "gnu", target_arch = "arm"))]
+    display::lcd::trial(&session);
     run_panel(&[], false, Some(&session))
 }
 

@@ -45,10 +45,14 @@ const NAMES: [Key; 5] = [
     Key::Temperature,
 ];
 
-/// Only the offscreen benchmark substitutes the rasterizer. The production
+/// Only the GPU benchmarks substitute the rasterizer. The production
 /// panel retains static dispatch and has no dependency on the Mali driver.
 #[cfg(feature = "gpu-bench")]
 pub trait BenchRenderer {
+    fn check(&mut self) -> Result<()> {
+        Ok(())
+    }
+
     /// Compose the entire history page with egui primitives on the GPU.
     fn begin_history(&mut self, _background: Pixel) {}
 
@@ -452,6 +456,8 @@ impl Egui {
             &out.textures_delta,
             out.pixels_per_point,
         );
+        #[cfg(feature = "gpu-bench")]
+        self.engine.check()?;
         self.shade_forecast(pixels);
         self.shade_history(pixels);
         self.compose_transition(pixels, began);

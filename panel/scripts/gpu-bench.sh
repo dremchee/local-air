@@ -4,8 +4,8 @@ set -eu
 umask 077
 cd "$(dirname "$0")/.."
 case "$#:${1:-}" in
-    0:|1:--device) ;;
-    *) echo 'Usage: sh scripts/gpu-bench.sh [--device]' >&2; exit 2 ;;
+    0:|1:--device|1:--lcd-build) ;;
+    *) echo 'Usage: sh scripts/gpu-bench.sh [--device|--lcd-build]' >&2; exit 2 ;;
 esac
 if [ -z "${ZIG:-}" ] && command -v zig >/dev/null 2>&1; then
     ZIG=$(command -v zig)
@@ -22,6 +22,10 @@ export CC_armv7_unknown_linux_gnueabihf="$tools/cc"
 export AR_armv7_unknown_linux_gnueabihf="$tools/ar"
 export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER="$tools/cc"
 target=armv7-unknown-linux-gnueabihf
+if test "${1:-}" = --lcd-build; then
+    exec cargo build --offline --locked --target "$target" --target-dir target --release \
+        --features gpu-lcd --bin air-display
+fi
 cargo build --offline --locked --target "$target" --target-dir target --release \
     --features device-assets,gpu-bench --example gpu_bench
 test "${1:-}" = --device || exit 0

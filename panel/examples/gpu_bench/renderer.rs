@@ -1,6 +1,6 @@
-//! Offscreen ES2. For pbuffer readback row zero corresponds to the first
+//! Shared ES2 renderer. For pbuffer readback row zero corresponds to the first
 //! CPU row. For GBM, use normal GL coordinates and native XRGB colors.
-use super::egl::{Api, Context};
+use super::egl::{Api, Context, Target};
 use air_display::SIDE;
 use air_display::{ui::BenchRenderer, Pixel, Result};
 use egui::{
@@ -50,6 +50,7 @@ const SCISSOR: u32 = 0x0c11;
 
 pub struct Renderer {
     ctx: Context,
+    status: Result<()>,
     scale: i32,
     passthrough: i32,
     history_bg: Option<Pixel>,
@@ -64,11 +65,15 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(capture: Option<Rc<Cell<bool>>>, solid: bool) -> Result<Self> {
+    pub fn new(
+        capture: Option<Rc<Cell<bool>>>,
+        solid: bool,
+        target: Option<Target>,
+    ) -> Result<Self> {
         let began = Instant::now();
         let direct = capture.is_some();
 
-        let ctx = Context::new(direct)?;
+        let ctx = Context::new(direct, target)?;
         let gl = &ctx.gl;
         let mut background = 0;
         let scale;
@@ -119,6 +124,7 @@ impl Renderer {
         println!("egl_shader_setup_us={}", began.elapsed().as_micros());
         Ok(Self {
             ctx,
+            status: Ok(()),
             scale,
             passthrough,
             history_bg: None,
@@ -297,9 +303,7 @@ impl Renderer {
         unsafe {
             if let Some(capture) = &self.capture {
                 (gl.glFinish)();
-                self.ctx
-                    .swap(capture.get().then_some(buffer.data))
-                    .expect("GBM swap");
+                self.status = self.ctx.swap(capture.get().then_some(buffer.data));
             } else {
                 assert_eq!(buffer.data.len(), buffer.width * buffer.height);
                 (gl.glReadPixels)(0, 0, w, h, RGBA, BYTE, buffer.data.as_mut_ptr().cast());
@@ -309,6 +313,10 @@ impl Renderer {
 }
 
 impl BenchRenderer for Renderer {
+    fn check(&mut self) -> Result<()> {
+        std::mem::replace(&mut self.status, Ok(()))
+    }
+
     fn begin_history(&mut self, background: Pixel) {
         self.history_bg = self.capture.is_some().then_some(background);
     }
