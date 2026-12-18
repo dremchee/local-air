@@ -99,10 +99,9 @@ impl Server {
         for old in ["web-key.v1", "web-cert.v1"] {
             let _ = std::fs::remove_file(dir.join(old));
         }
-        let (approve, approvals) = mpsc::sync_channel(1);
-        let (send, queued) = mpsc::sync_channel(4);
         let wake = Arc::new(Wake::new()?);
-        let incoming = forward(queued, wake.clone())?;
+        let (approve, approvals) = Queue::new(1, &wake);
+        let (send, incoming) = Queue::new(4, &wake);
         let active = Arc::new(AtomicBool::new(true));
         let auth = auth::Auth::load(dir)?;
         let initial = auth.initial();
@@ -119,7 +118,7 @@ impl Server {
             initial_login: initial_login.clone(),
             approve,
             approving: AtomicBool::new(false),
-            verifying: Mutex::new(()),
+            verifying: AtomicBool::new(false),
             dir: dir.to_owned(),
         });
         let worker=thread::Builder::new().name("web-settings".into()).spawn(move || {
@@ -210,6 +209,9 @@ impl Server {
                 break;
             };
             redraw |= request.apply(nav, dir, &mut save);
+            if !nav.screen.prefs.web_enabled {
+                break;
+            }
             self.locale
                 .store(nav.screen.prefs.locale as u8, Ordering::Relaxed);
             if handled == MAX_REQUESTS {
@@ -226,24 +228,30 @@ impl Server {
 
 const MAX_REQUESTS: usize = 8;
 
-// The station loop sleeps on touch and buttons. Forward each request and wake
-// it, so a second tab or a stream does not wait 400 ms for every turn.
-fn forward<T: Send + 'static>(
-    queued: mpsc::Receiver<T>,
+/// Notify the LCD directly after enqueueing. Both requests and approvals
+/// must wake an idle panel, and a full queue must never block a worker.
+struct Queue<T> {
+    sender: mpsc::SyncSender<T>,
     wake: Arc<Wake>,
-) -> io::Result<mpsc::Receiver<T>> {
-    let (send, incoming) = mpsc::sync_channel(4);
-    thread::Builder::new()
-        .name("web-wake".into())
-        .spawn(move || {
-            for item in queued {
-                if send.send(item).is_err() {
-                    break;
-                }
-                wake.notify();
-            }
-        })?;
-    Ok(incoming)
+}
+
+impl<T> Queue<T> {
+    fn new(capacity: usize, wake: &Arc<Wake>) -> (Self, mpsc::Receiver<T>) {
+        let (sender, receiver) = mpsc::sync_channel(capacity);
+        (
+            Self {
+                sender,
+                wake: wake.clone(),
+            },
+            receiver,
+        )
+    }
+
+    fn try_send(&self, item: T) -> std::result::Result<(), u16> {
+        self.sender.try_send(item).map_err(|_| 503u16)?;
+        self.wake.notify();
+        Ok(())
+    }
 }
 
 // Ask the kernel which source address it would use toward the wlan0 gateway
@@ -318,24 +326,28 @@ mod queue_tests {
         nav.screen.prefs.web_enabled = true;
         let bind = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0);
         let mut server = Server::start(&mut nav, bind, &dir, || Value::Null).unwrap();
-        let (send, queued) = mpsc::sync_channel(16);
-        server.incoming = forward(queued, server.wake.clone()).unwrap();
+        let (send, incoming) = Queue::new(MAX_REQUESTS + 2, &server.wake);
+        server.incoming = incoming;
         assert!(!woken(server.wake()));
         let (reply, replies) = mpsc::channel();
+        let mut auth = auth::Auth::load(&dir).unwrap();
+        auth.issue().unwrap();
         let request = || Request {
+            permit: auth.permit(0),
             route: "/api/info".into(),
             body: Vec::new(),
             deadline: Instant::now() + Duration::from_secs(5),
             reply: reply.clone(),
         };
-        send.send(request()).unwrap();
+        send.try_send(request()).unwrap();
         assert!(woken(server.wake()));
         server.poll(&mut nav, &dir, |_| true);
         assert!(replies.try_recv().unwrap().is_ok());
         assert!(!woken(server.wake()));
         for _ in 0..MAX_REQUESTS + 2 {
-            send.send(request()).unwrap();
+            send.try_send(request()).unwrap();
         }
+        assert_eq!(send.try_send(request()), Err(503));
         let end = Instant::now() + Duration::from_secs(5);
         let mut turns = 0;
         let mut answered = 0;
@@ -350,6 +362,18 @@ mod queue_tests {
             }
         }
         assert!(turns >= 2);
+        // A successful stop ends the batch even if another request is ready.
+        send.try_send(Request {
+            route: "/api/stop".into(),
+            body: br#"{"confirm":true}"#.to_vec(),
+            ..request()
+        })
+        .unwrap();
+        send.try_send(request()).unwrap();
+        server.poll(&mut nav, &dir, |_| true);
+        assert!(!nav.screen.prefs.web_enabled);
+        assert!(replies.try_recv().unwrap().is_ok());
+        assert!(replies.try_recv().is_err());
         drop(server);
         std::fs::remove_dir_all(&dir).unwrap();
     }

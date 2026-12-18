@@ -68,6 +68,7 @@ fn public(p: &Profile) -> Value {
 
 pub(super) type Reply = Result<Value, u16>;
 pub(super) struct Request {
+    pub permit: super::auth::Permit,
     pub route: String,
     pub body: Vec<u8>,
     pub deadline: Instant,
@@ -80,7 +81,12 @@ impl Request {
         dir: &Path,
         save: &mut impl FnMut(&mut Navigation) -> bool,
     ) -> bool {
-        if Instant::now() >= self.deadline {
+        let now = Instant::now();
+        if !self.permit.valid(now) {
+            let _ = self.reply.send(Err(401));
+            return false;
+        }
+        if now >= self.deadline {
             return false;
         }
         let changed = !matches!(

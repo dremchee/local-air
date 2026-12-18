@@ -42,11 +42,14 @@ fn password_is_private_and_revokes_sessions() {
     assert!(a.initial());
     check(&mut a, "10.0.0.2", "root", "root").unwrap();
     let old = a.issue().unwrap();
-    assert!(a.session(&old).is_some());
+    let session = a.session(&old).unwrap();
+    let permit = a.permit(session);
+    assert!(permit.valid(Instant::now()));
     let record = a.admit("10.0.0.2", Instant::now()).unwrap();
     let staged = auth::Auth::stage(&tmp.0, "test-only-secret").unwrap();
     a.settle("10.0.0.2", &record, true, Instant::now()).unwrap();
     a.commit(&tmp.0, &record, staged).unwrap();
+    assert!(!permit.valid(Instant::now()));
     assert!(a.session(&old).is_none());
     // A verification that started before the change is stale.
     let stale = auth::Auth::stage(&tmp.0, "another-secret").unwrap();
@@ -129,6 +132,8 @@ fn sessions_expire_when_idle_and_after_a_week() {
     let hour = Duration::from_secs(3600);
     let idle = a.issue_at(t).unwrap();
     let busy = a.issue_at(t).unwrap();
+    let permit = a.permit(0);
+    assert!(!permit.valid(t + auth::IDLE));
     for h in 1..=24 * 7 - 1 {
         assert!(a.session_at(&busy, t + hour * h).is_some(), "{h}");
         if h == 11 {
@@ -136,12 +141,18 @@ fn sessions_expire_when_idle_and_after_a_week() {
         }
     }
     assert!(a.session_at(&idle, t + hour * 24).is_none());
+    let permit = a.permit(0);
+    assert!(permit.valid(t + auth::LIFETIME - Duration::from_secs(1)));
+    assert!(!permit.valid(t + auth::LIFETIME));
     assert!(a.session_at(&busy, t + auth::LIFETIME).is_none());
 }
 
 fn apply(nav: &mut Navigation, dir: &Path, path: &str, data: Value) -> settings::Reply {
+    let mut auth = auth::Auth::load(dir).unwrap();
+    auth.issue().unwrap();
     let (reply, rx) = mpsc::channel();
     Request {
+        permit: auth.permit(0),
         route: path.into(),
         body: data.to_string().into_bytes(),
         deadline: Instant::now() + Duration::from_secs(2),
@@ -149,6 +160,30 @@ fn apply(nav: &mut Navigation, dir: &Path, path: &str, data: Value) -> settings:
     }
     .apply(nav, dir, &mut |n| n.screen.prefs.save(dir).is_ok());
     rx.recv().unwrap()
+}
+
+#[test]
+fn logout_cancels_a_queued_change_even_if_the_session_slot_is_reused() {
+    let tmp = Temp::new();
+    let mut nav = Navigation::co2();
+    nav.screen.prefs.web_enabled = true;
+    let mut auth = auth::Auth::load(&tmp.0).unwrap();
+    let token = auth.issue().unwrap();
+    let session = auth.session(&token).unwrap();
+    let (reply, result) = mpsc::channel();
+    let request = Request {
+        permit: auth.permit(session),
+        route: "/api/stop".into(),
+        body: json!({"confirm":true}).to_string().into_bytes(),
+        deadline: Instant::now() + Duration::from_secs(3),
+        reply,
+    };
+    auth.logout(session);
+    let replacement = auth.issue().unwrap();
+    assert_eq!(auth.session(&replacement), Some(session));
+    assert!(!request.apply(&mut nav, &tmp.0, &mut |_| true));
+    assert_eq!(result.recv().unwrap(), Err(401));
+    assert!(nav.screen.prefs.web_enabled);
 }
 
 #[test]

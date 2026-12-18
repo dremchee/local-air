@@ -6,6 +6,10 @@ use std::{
     num::NonZeroU32,
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 
@@ -31,6 +35,26 @@ struct Session {
     id: digest::Digest,
     created: Instant,
     used: Instant,
+    active: Arc<AtomicBool>,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.active.store(false, Ordering::Release);
+    }
+}
+
+/// Check queued work on the LCD thread without passing it the cookie or
+/// taking the authentication lock. A reused session index has a new flag.
+pub(super) struct Permit {
+    active: Arc<AtomicBool>,
+    until: Instant,
+}
+
+impl Permit {
+    pub fn valid(&self, now: Instant) -> bool {
+        now < self.until && self.active.load(Ordering::Acquire)
+    }
 }
 
 struct Client {
@@ -226,6 +250,7 @@ impl Auth {
             id: digest::digest(&digest::SHA256, token.as_bytes()),
             created: now,
             used: now,
+            active: Arc::new(AtomicBool::new(true)),
         });
         Ok(token)
     }
@@ -241,6 +266,13 @@ impl Auth {
             .position(|s| s.id.as_ref() == id.as_ref())?;
         self.sessions[i].used = now;
         Some(i)
+    }
+    pub fn permit(&self, index: usize) -> Permit {
+        let session = &self.sessions[index];
+        Permit {
+            active: session.active.clone(),
+            until: (session.created + LIFETIME).min(session.used + IDLE),
+        }
     }
     fn expire(&mut self, now: Instant) {
         self.sessions.retain(|s| {
