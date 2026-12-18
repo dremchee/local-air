@@ -2,6 +2,7 @@
 # Render in tmpfs without opening the panel, touch input or UART.
 set -eu
 umask 077
+. "$(dirname "$0")/../../tools/adb.sh"
 bin=${ARM_DISPLAY:-target/armv7-unknown-linux-musleabihf/release/air-display}
 state=${1:?provide an existing /v1/state JSON file}
 battery=${2:-100}
@@ -33,50 +34,44 @@ if test "${4:-}" = --segments; then
     target/release/air-display --system-preview "$out/state.json" "$out/mac/system"
 fi
 target/release/air-display "$out/state.json" "$out/mac" "$battery" "$link"
-dir=$(adb -d shell 'test -x /data/bin/SnowApp && umask 077 && mktemp -d /tmp/air-ui.XXXXXX' | tr -d '\r\n')
-echo "$dir" | grep -Eq '^/tmp/air-ui\.[a-zA-Z0-9]{6}$'
+dir=$(remote 'test -x /data/bin/SnowApp && umask 077 && mktemp -d /tmp/air-ui.XXXXXX')
+session_dir ui "$dir"
 cleanup() {
-    adb -d shell "cd $dir || exit 1
-        rm -f $inputs frames/*.png screen/*.png system/*.png history/*.png mqtt/*.png guide/*.png
+    remote_ok "test ! -L $dir && cd $dir || exit 1
+        rm -f $inputs
         for d in frames screen system history mqtt guide; do
-            if test -d \$d; then rmdir \$d; fi
+            test ! -L \$d || exit 1
+            if test -d \$d; then rm -f \$d/*.png && rmdir \$d || exit 1; fi
         done
-        rmdir $dir && echo CLEAN" | grep CLEAN
+        rmdir $dir" CLEAN
 }
 trap cleanup EXIT
-for f in $inputs; do
-    adb -d push "$out/$f" "$dir/"
-    sha=$(shasum -a 256 "$out/$f" | awk '{print $1}')
-    adb -d shell "sha256sum $dir/$f" | grep -q "^$sha "
-done
-adb -d shell "cd $dir && chmod 700 ui-preview && umask 077 && ulimit -c 0 && ./ui-preview state.json frames $battery $link && echo DONE" | tr -d '\r' > "$out/device.log"
+# Only the fixed filenames assembled above are split here.
+(cd "$out" && adb_files push "$dir" $inputs)
+remote_log "$out/device.log" "cd $dir && chmod 700 ui-preview && umask 077 && ulimit -c 0 && ./ui-preview state.json frames $battery $link && echo DONE" DONE
 cat "$out/device.log"
-grep -qx DONE "$out/device.log"
 mkdir "$out/arm"
 for png in "$out"/mac/*.png; do
     adb -d pull "$dir/frames/${png##*/}" "$out/arm/" >/dev/null
 done
 if test "${4:-}" = --guide; then
-    adb -d shell "cd $dir && umask 077 && ulimit -c 0 &&
-        ./ui-preview --guide-preview state.json guide && echo DONE" | tr -d '\r' > "$out/guide.log"
+    remote_log "$out/guide.log" "cd $dir && umask 077 && ulimit -c 0 &&
+        ./ui-preview --guide-preview state.json guide && echo DONE" DONE
     cat "$out/guide.log"
-    grep -qx DONE "$out/guide.log"
     adb -d pull "$dir/guide" "$out/arm/" >/dev/null
 fi
 if test "${4:-}" = --segments || test "${4:-}" = --history; then
-    adb -d shell "cd $dir && umask 077 && ulimit -c 0 &&
-        ./ui-preview --history-preview state.json 24h.json 30d.json history && echo DONE" | tr -d '\r' > "$out/history.log"
-    grep -qx DONE "$out/history.log"
+    remote_log "$out/history.log" "cd $dir && umask 077 && ulimit -c 0 &&
+        ./ui-preview --history-preview state.json 24h.json 30d.json history && echo DONE" DONE
     adb -d pull "$dir/history" "$out/arm/" >/dev/null
 fi
 if test "${4:-}" = --segments; then
-    adb -d shell "cd $dir && umask 077 && ulimit -c 0 &&
+    remote_log "$out/segments.log" "cd $dir && umask 077 && ulimit -c 0 &&
         ./ui-preview --screen-preview state.json screen &&
         ./ui-preview --mqtt-preview health.json mqtt &&
         ./ui-preview --system-preview state.json system &&
-        ./ui-preview --motion-profile state.json && echo DONE" | tr -d '\r' > "$out/segments.log"
+        ./ui-preview --motion-profile state.json && echo DONE" DONE
     cat "$out/segments.log"
-    grep -qx DONE "$out/segments.log"
     for group in screen system mqtt; do
         adb -d pull "$dir/$group" "$out/arm/" >/dev/null
     done
@@ -84,10 +79,8 @@ fi
 # Small font rounding differences can occur between ARM and Apple Silicon.
 sh ../tools/run.sh compare-arm "$out" "${4:-}"
 if test "${4:-}" = --profile; then
-    adb -d shell "cd $dir && ulimit -c 0 && for mode in cold warm warm cold; do
+    remote_log "$out/profile.log" "cd $dir && ulimit -c 0 && for mode in cold warm warm cold; do
         ./ui-preview --profile state.json \$mode || exit 1
-    done
-    echo COMPLETE" | tr -d '\r' > "$out/profile.log"
+    done && echo COMPLETE" COMPLETE
     cat "$out/profile.log"
-    grep -qx COMPLETE "$out/profile.log"
 fi
