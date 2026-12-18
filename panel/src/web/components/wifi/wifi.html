@@ -53,6 +53,13 @@
         :disabled="info.readOnly"
         x-text="words.OtherNetwork"
       ></button>
+      <h3 x-show="awayNetworks.length" x-text="words.SavedNetworks"></h3>
+      <template x-for="network in awayNetworks">
+        <button type="button" class="network" @click="chooseWifi(network)" :disabled="info.readOnly">
+          <span x-text="network.ssid"></span>
+          <small x-text="network.label"></small>
+        </button>
+      </template>
     </fieldset>
     <form x-show="wifiEditor" @submit.prevent="joinWifi">
       <h3 x-text="words.NetworkName"></h3>
@@ -75,7 +82,7 @@
             <option value="Open" x-text="words.NoSecurity"></option>
           </select>
         </label>
-        <label x-show="secured">
+        <label x-show="secured && !wifi.away">
           <span x-text="words.Password"></span>
           <cgs-password x-ref="wifiPassword">
             <input
@@ -88,7 +95,7 @@
             />
           </cgs-password>
         </label>
-        <p class="hint" x-text="words.WifiSwitchHint"></p>
+        <p class="hint" x-text="wifi.away ? words.NetworkOutOfRange : words.WifiSwitchHint"></p>
       </fieldset>
       <div class="actions">
         <button
@@ -98,7 +105,13 @@
           @click="forgetWifi"
           x-text="words.Forget"
         ></button>
-        <button type="submit" class="primary" :disabled="wifiLocked" x-text="words.Join"></button>
+        <button
+          type="submit"
+          class="primary"
+          x-show="!wifi.away"
+          :disabled="wifiLocked"
+          x-text="words.Join"
+        ></button>
       </div>
     </form>
   </section>

@@ -641,12 +641,22 @@ fn web_wifi_uses_panel_queue_and_never_returns_credentials() {
     send(&mut nav, json!({"action":"scan"})).unwrap();
     assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
     assert_eq!(send(&mut nav, cmd.clone()), Err(409));
-    nav.wifi_reply(Event::Networks(vec![Network {
-        ssid: "lab".into(),
-        ..Default::default()
-    }]));
+    nav.wifi_reply(Event::Networks(vec![
+        Network {
+            ssid: "lab".into(),
+            ..Default::default()
+        },
+        Network {
+            ssid: "dacha".into(),
+            saved: true,
+            away: true,
+            ..Default::default()
+        },
+    ]));
     let result = send(&mut nav, cmd).unwrap();
     assert!(!result.to_string().contains("demo-password"));
+    assert_eq!(result["networks"][0]["away"], false);
+    assert_eq!(result["networks"][1]["away"], true);
     assert!(
         matches!(nav.wifi.take_request(),Some(Command::Connect{ssid,password,..}) if ssid=="lab" && password=="demo-password")
     );
