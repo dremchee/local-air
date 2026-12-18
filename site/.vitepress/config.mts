@@ -1,4 +1,5 @@
 import { defineConfig, type DefaultTheme } from 'vitepress'
+import { tour } from './tour'
 
 const base = process.env.SITE_BASE || '/'
 if (!base.startsWith('/') || !base.endsWith('/')) {
@@ -10,6 +11,11 @@ function navigation(ru: boolean): DefaultTheme.Config {
   const page = (path: string, en: string, translated: string) => ({
     link: prefix + path, text: ru ? translated : en,
   })
+  const touchscreen = {
+    ...page('interface', 'Touchscreen tour', 'Обзор интерфейса'),
+    collapsed: true,
+    items: tour.map(topic => page('interface/' + topic.slug, topic.en, topic.ru)),
+  }
   const compare = page('compare', 'Why Local Air?', 'Почему Local Air')
   const install = page('install', 'USB installation', 'Установка по USB')
   const guide = page('guide', 'First steps', 'Первый запуск')
@@ -19,7 +25,7 @@ function navigation(ru: boolean): DefaultTheme.Config {
     sidebar: [
       {
         text: ru ? 'Начало работы' : 'Getting started',
-        items: [compare, page('interface', 'Touchscreen tour', 'Обзор интерфейса'), install, guide],
+        items: [compare, touchscreen, install, guide],
       },
       {
         text: ru ? 'Использование' : 'Using your monitor',

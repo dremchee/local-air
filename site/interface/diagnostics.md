@@ -1,0 +1,19 @@
+[← Touchscreen tour](../interface.md)
+
+# Network and diagnostics {#local-settings}
+
+On the touchscreen, you can scan and connect to Wi-Fi networks, configure your own [MQTT broker](../mqtt) through the Private cloud section and check publication status. Local Air adds MQTT modes for the original Qingping message format and native Home Assistant Discovery. The web access tile controls whether LAN access is enabled and shows the address when available.
+
+**About** displays the hardware model, software version and local operation information. Tap the model seven times to enter diagnostics and inspect the sensor status, raw and processed values, sample age, poll and error counters, and the touch-test screen. The **System update** section also offers file-integrity verification.
+
+<div class="screens">
+
+[![Open a sensor or start the touchscreen test.](/screens/cgs1-diagnostics.png)](/screens/cgs1-diagnostics.png)
+*Open a sensor or start the touchscreen test.*
+
+[![CO₂ reading before and after processing, sample age and errors.](/screens/cgs1-diagnostics-co2.png)](/screens/cgs1-diagnostics-co2.png)
+*CO₂ reading before and after processing, sample age and errors.*
+
+</div>
+
+For a broader comparison, see [Local Air and the stock firmware](../compare).

@@ -2,7 +2,7 @@
 
 Tap a small card on the [home screen](./guide) to enlarge it. Tap the large value to open **About this reading**. The scale explains the colour and unit for the selected reading.
 
-See how to [select a chart sample](./interface#selection) and [open the reading details](./interface#details) on the CGS1 touchscreen.
+See how to [select a chart sample](./interface/history#selection) and [open the reading details](./interface/readings#details) on the CGS1 touchscreen.
 
 | Card | Display units | Useful check |
 | --- | --- | --- |
