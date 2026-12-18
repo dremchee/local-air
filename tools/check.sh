@@ -42,6 +42,15 @@ web_check() {
     in_dir panel npm run --silent check
 }
 
+host_scripts() {
+    for script in tools/*.sh tools/tests/*.sh panel/scripts/*.sh station/scripts/*.sh \
+        station/scripts/*/*.sh station/scripts/appliance/*.sh.in; do
+        sh -n "$script" || return 1
+    done
+    sh tools/tests/adb.sh && sh tools/tests/processes.sh
+}
+
+step 'host scripts' host_scripts
 step 'station tests' in_dir station cargo test --offline --locked
 step 'panel tests' panel_tests
 step 'tools and shared crates tests' sh tools/run.sh test
