@@ -55,7 +55,7 @@
           />
         </cgs-password>
       </label>
-      <div x-show="weather.kind === 'custom'">
+      <div class="fields" x-show="weather.kind === 'custom'">
         <p x-text="words.WebWeatherHint"></p>
         <div class="pair equal">
           <label>
@@ -101,6 +101,10 @@
 <style>
   output {
     text-align: right;
+  }
+  /* The custom source fields share the fieldset grid and its gaps. */
+  .fields {
+    display: contents;
   }
   @media (max-width: 820px) {
     form > h2 {
