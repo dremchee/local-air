@@ -27,7 +27,7 @@ pub struct Observation {
     pub address: Option<std::net::Ipv4Addr>,
 }
 
-fn dbm(level: i16) -> Option<i16> {
+pub(super) fn dbm(level: i16) -> Option<i16> {
     match level {
         -126..=-1 => Some(level),
         130..=255 => Some(level - 256),

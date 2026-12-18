@@ -56,6 +56,8 @@ pub struct Network {
     pub away: bool,
     /// IPv4 address of the current connection, once the lease arrives.
     pub address: Option<std::net::Ipv4Addr>,
+    /// Strongest scanned level in dBm.
+    pub level: Option<i16>,
 }
 
 pub enum Event {

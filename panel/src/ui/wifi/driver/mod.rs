@@ -21,7 +21,7 @@ use std::{
 };
 
 mod link;
-use link::bars;
+use link::{bars, dbm};
 pub use link::{Association, Link, Observation};
 mod station;
 use station::Station;

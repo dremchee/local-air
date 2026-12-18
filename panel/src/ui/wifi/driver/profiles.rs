@@ -208,13 +208,16 @@ pub(super) fn scan_results(data: &str, status: &str, saved: &[Profile]) -> Vec<N
         };
         let security = security(flags);
         let signal = bars(level);
+        let level = dbm(level);
         if let Some(n) = entries.iter_mut().find(|n| n.ssid == ssid) {
             // Prefer a protected BSS over an open namesake, even if weaker.
             if n.security == security {
                 n.signal = n.signal.max(signal);
+                n.level = n.level.max(level);
             } else if n.security == Security::Open || security == Security::Wpa2 {
                 n.security = security;
                 n.signal = signal;
+                n.level = level;
             }
             continue;
         }
@@ -227,6 +230,7 @@ pub(super) fn scan_results(data: &str, status: &str, saved: &[Profile]) -> Vec<N
             no_address: false,
             away: false,
             address: None,
+            level,
         });
     }
     for p in saved {
@@ -243,6 +247,7 @@ pub(super) fn scan_results(data: &str, status: &str, saved: &[Profile]) -> Vec<N
                 no_address: false,
                 away: true,
                 address: None,
+                level: None,
             });
         }
     }
@@ -266,6 +271,7 @@ pub(super) fn scan_results(data: &str, status: &str, saved: &[Profile]) -> Vec<N
                 no_address,
                 away: false,
                 address,
+                level: None,
             });
         }
     }

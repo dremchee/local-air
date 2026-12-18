@@ -141,6 +141,7 @@ fn scan_decodes_names_without_downgrading_protected_networks() {
     assert!(!networks[1].no_address);
     assert!(networks[0].security == Security::Wpa2);
     assert_eq!(networks[0].signal, 3);
+    assert_eq!(networks[0].level, Some(-73));
     assert!(networks[1].security == Security::Unsupported && !networks[1].away);
     assert!(networks[2].saved && !networks[2].connected && networks[2].away);
     assert!(!networks[0].away);

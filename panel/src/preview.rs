@@ -399,6 +399,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
             saved: true,
             connected: true,
             no_address: true,
+            level: Some(-51),
             ..Default::default()
         }]));
         ui.nav.tick_ui(ms(390));

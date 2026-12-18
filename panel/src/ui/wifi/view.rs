@@ -6,6 +6,20 @@ use crate::wifi::{Keyboard, KeyboardKey, Row, Security, View, OPTIONS};
 
 const WHITE: Color32 = Color32::WHITE;
 
+// Signal quality in words, with the scanned level when known.
+fn signal(net: &crate::wifi::Network, locale: Locale) -> String {
+    let word = locale.text(match net.signal {
+        4.. => Key::SignalExcellent,
+        3 => Key::SignalGood,
+        2 => Key::SignalFair,
+        _ => Key::SignalWeak,
+    });
+    match net.level {
+        Some(dbm) => format!("{word} · −{} {}", dbm.unsigned_abs(), locale.text(Key::Dbm)),
+        None => word.to_owned(),
+    }
+}
+
 fn bounds(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::from_min_size(pos2(x, y), vec2(w, h))
 }
@@ -210,7 +224,7 @@ impl Egui {
                 Some(e.message(View::Details, locale).to_owned()),
             ),
             (Key::IpAddress, address.filter(|_| net.connected)),
-            (Key::Signal, None),
+            (Key::Signal, net.connected.then(|| signal(net, locale))),
             (Key::Security, Some(net.security.label(locale).to_owned())),
         ];
         for (i, (key, value)) in rows.into_iter().enumerate() {
@@ -228,15 +242,6 @@ impl Egui {
             );
             let right = row.right() - INSET;
             match (key, value) {
-                (Key::Signal, _) if net.connected => {
-                    let state = if net.security == Security::Open {
-                        "unlock"
-                    } else {
-                        "lock"
-                    };
-                    let icon = format!("signal_{state}_{}", net.signal.clamp(1, 4));
-                    self.image(p, &icon, right - 40., y - 12.);
-                }
                 (_, Some(value)) => {
                     fit_label(p, right, y, Align2::RIGHT_CENTER, &value, MUTED, 360.)
                 }
