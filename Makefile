@@ -15,7 +15,7 @@ help:
 	@echo "make stand-runners  Replay sensor delays, hangs and a quarter boundary on ARM in Docker"
 	@echo "make stand-perf     Measure ARM settings scrolling and flip clock in Docker"
 	@echo "make stand-calibrate  Compare Docker CPU quotas against the CGS1"
-	@echo "make web-preview    Serve the demo web UI locally on https://127.0.0.1:18443"
+	@echo "make web-preview    Serve the demo web UI locally on http://127.0.0.1:18080"
 	@echo "make web-format     Format web sources with Biome"
 	@echo "make web-lint       Lint web sources without changes"
 	@echo "make web-check      Check web formatting, lint and imports"

@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn every_ipv4_address_fits_version_2_with_7_px_modules() {
-        let qr = encode("https://255.255.255.255:8443").unwrap();
+        let qr = encode("http://255.255.255.255").unwrap();
         assert_eq!(qr.version().value(), 2);
         let image = qr_image(&qr);
         assert_eq!(image.size, [231, 231]);

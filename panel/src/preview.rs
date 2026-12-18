@@ -481,9 +481,8 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
     if !ui.nav.screen.prefs.web_enabled {
         return Err("web switch not reachable".into());
     }
-    ui.nav.web.address = "https://192.168.1.20:8443".into();
+    ui.nav.web.address = "http://192.168.1.20".into();
     ui.nav.web.initial = true;
-    ui.nav.web.fingerprint = "0123456789abcdef".repeat(4);
     shot(&mut ui, Page::Web, "web-on")?;
     let (reply, rx) = std::sync::mpsc::channel();
     tap(&mut ui, 55, 55)?;

@@ -1,4 +1,4 @@
-//! The LCD owns configuration. HTTPS workers can only submit bounded requests
+//! The LCD owns configuration. HTTP workers can only submit bounded requests
 //! while an operator has enabled pairing on the physical panel.
 mod auth;
 mod http;
@@ -8,14 +8,9 @@ mod service;
 pub use service::Service;
 mod settings;
 mod time;
-mod tls;
 mod weather;
 use crate::{input::idle::Wake, nav::Navigation, Result};
-use ring::{
-    digest,
-    rand::{SecureRandom, SystemRandom},
-};
-use rustls::ServerConfig;
+use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::Value;
 use settings::Request;
 use std::{
@@ -39,7 +34,6 @@ pub struct Access {
     pub initial: bool,
     pub address: String,
     pub pending: Option<Approval>,
-    pub fingerprint: String,
 }
 
 pub struct Approval {
@@ -56,8 +50,6 @@ impl Access {
 }
 
 pub struct Server {
-    #[cfg(test)]
-    cert: rustls::pki_types::CertificateDer<'static>,
     locale: Arc<AtomicU8>,
     initial_login: Arc<AtomicBool>,
     approvals: mpsc::Receiver<Approval>,
@@ -98,19 +90,15 @@ impl Server {
         }
         let listener = TcpListener::bind(bind)?;
         listener.set_nonblocking(true)?;
-        let host = listener.local_addr()?.to_string();
-        let identity = tls::identity(dir, ip)?;
-        let der = identity.cert;
-        let fingerprint = hex(digest::digest(&digest::SHA256, &der).as_ref());
-        #[cfg(test)]
-        let cert = der.clone();
-        // ring supports the station's ARMv7 toolchain and has no post-quantum suites.
-        #[allow(deprecated)]
-        let tls =
-            ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-                .with_safe_default_protocol_versions()?
-                .with_no_client_auth()
-                .with_single_cert(vec![der], identity.key.into())?;
+        // Browsers omit the default port from Host and Origin.
+        let host = match listener.local_addr()? {
+            std::net::SocketAddr::V4(a) if a.port() == 80 => a.ip().to_string(),
+            a => a.to_string(),
+        };
+        // Earlier builds served HTTPS with a stored identity. Drop it.
+        for old in ["web-key.v1", "web-cert.v1"] {
+            let _ = std::fs::remove_file(dir.join(old));
+        }
         let (approve, approvals) = mpsc::sync_channel(1);
         let (send, queued) = mpsc::sync_channel(4);
         let wake = Arc::new(Wake::new()?);
@@ -122,7 +110,6 @@ impl Server {
         let locale = Arc::new(AtomicU8::new(nav.screen.prefs.locale as u8));
         let site = Arc::new(http::Site {
             locale: locale.clone(),
-            tls: Arc::new(tls),
             host: host.clone(),
             active: active.clone(),
             health,
@@ -138,7 +125,7 @@ impl Server {
         let worker=thread::Builder::new().name("web-settings".into()).spawn(move || {
             while site.live() {
                 // A browser can request many ES modules at once. Let the OS queue
-                // them while all four TLS workers are busy instead of resetting sockets.
+                // them while all four workers are busy instead of resetting sockets.
                 if Arc::strong_count(&site)>4 {
                     thread::sleep(Duration::from_millis(12));
                     continue;
@@ -162,14 +149,11 @@ impl Server {
             weather: None,
             weather_salt,
             initial,
-            address: format!("https://{host}"),
+            address: format!("http://{host}"),
             pending: None,
-            fingerprint,
             failed: false,
         };
         Ok(Self {
-            #[cfg(test)]
-            cert,
             locale,
             initial_login,
             incoming,

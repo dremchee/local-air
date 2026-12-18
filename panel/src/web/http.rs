@@ -5,7 +5,6 @@ use super::{
     Approval,
 };
 use crate::locale::Locale;
-use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -33,13 +32,12 @@ modules! {
 }
 
 pub(super) struct Site {
-    pub tls: Arc<ServerConfig>,
     pub host: String,
     pub locale: Arc<AtomicU8>,
     pub active: Arc<AtomicBool>,
     pub initial_login: Arc<AtomicBool>,
     pub auth: Mutex<Auth>,
-    // Reserve at least two of the four TLS workers for ordinary requests.
+    // Reserve at least two of the four workers for ordinary requests.
     pub streams: [Mutex<()>; 2],
     pub send: mpsc::SyncSender<Request>,
     pub approve: mpsc::SyncSender<Approval>,
@@ -64,7 +62,8 @@ struct Change {
     password: String,
 }
 
-const COOKIE: &str = "__Host-cgs1=";
+// The __Host- prefix would require Secure, which plain HTTP cannot keep.
+const COOKIE: &str = "cgs1=";
 #[derive(Clone)]
 struct Input {
     route: String,
@@ -114,7 +113,7 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
             return None;
         }
         if post
-            && (*fields.get("origin")? != format!("https://{host}")
+            && (*fields.get("origin")? != format!("http://{host}")
                 || *fields.get("content-type")? != "application/json")
         {
             return None;
@@ -174,27 +173,12 @@ impl Site {
     pub fn live(&self) -> bool {
         self.active.load(Ordering::Acquire)
     }
-    pub fn serve(&self, mut socket: TcpStream) -> io::Result<()> {
+    pub fn serve(&self, socket: TcpStream) -> io::Result<()> {
         let peer = socket.peer_addr()?.ip().to_string();
         socket.set_nonblocking(false)?;
         socket.set_read_timeout(Some(Duration::from_secs(3)))?;
         socket.set_write_timeout(Some(Duration::from_secs(3)))?;
-        // Browsers default to HTTP when the owner types just IP:8443.
-        // Never accept credentials or serve the application on that transport.
-        let mut first = [0u8; 1];
-        if socket.peek(&mut first)? == 0 {
-            return Ok(());
-        }
-        if first[0].is_ascii_uppercase() {
-            if let Some(req) = parse(&mut socket, &self.host) {
-                if !req.post && req.route == "/" && self.live() {
-                    return write!(socket,"HTTP/1.1 302 Found\r\nLocation: https://{}/\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",self.host);
-                }
-            }
-            return respond(&mut socket, 400, "text/plain", "HTTPS required", "");
-        }
-        let tls = ServerConnection::new(self.tls.clone()).map_err(io::Error::other)?;
-        let mut stream = StreamOwned::new(tls, socket);
+        let mut stream = socket;
         let Some(req) = parse(&mut stream, &self.host) else {
             return respond(&mut stream, 400, "application/json", "{}", "");
         };
@@ -254,19 +238,14 @@ impl Site {
         }
         Ok(())
     }
-    fn events(
-        &self,
-        stream: &mut StreamOwned<ServerConnection, TcpStream>,
-        mut req: Input,
-        peer: String,
-    ) -> io::Result<()> {
+    fn events(&self, stream: &mut TcpStream, mut req: Input, peer: String) -> io::Result<()> {
         let Some(_slot) = self.streams.iter().find_map(|slot| slot.try_lock().ok()) else {
             return respond(stream, 503, "application/json", "{}", "");
         };
         req.route = req.route.replace("/events/", "/");
         let mut previous = None;
         let mut heartbeat = Instant::now();
-        stream.sock.set_read_timeout(Some(Duration::from_secs(5)))?;
+        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
         while self.live() {
             // Reuse the authenticated GET, including its public field allowlist.
             // Never hold the auth lock while waiting for the UI or the socket.
@@ -298,7 +277,7 @@ impl Site {
             }
             stream.flush()?;
             // No more requests on this connection. Wake immediately on disconnect.
-            match stream.sock.peek(&mut [0]) {
+            match stream.peek(&mut [0]) {
                 Err(e)
                     if matches!(
                         e.kind(),
@@ -330,7 +309,7 @@ impl Site {
                 // Don't block existing sessions while the operator checks the LCD.
                 drop(auth);
                 // One request at a time may wait for the LCD. Others fail at
-                // once instead of holding one of the four TLS workers.
+                // once instead of holding one of the four workers.
                 let _waiting = Waiting::claim(&self.approving).ok_or(429u16)?;
                 let (reply, rx) = mpsc::channel();
                 let until = Instant::now() + Duration::from_secs(45);
@@ -346,7 +325,7 @@ impl Site {
                 }
             }
             *cookie = format!(
-                "Set-Cookie: {COOKIE}{}; Secure; HttpOnly; SameSite=Strict; Path=/\r\n",
+                "Set-Cookie: {COOKIE}{}; HttpOnly; SameSite=Strict; Path=/\r\n",
                 auth.issue().map_err(|_| 500u16)?
             );
             return Ok(json!({"locale":self.locale(),"initial":auth.initial()}));
@@ -360,7 +339,9 @@ impl Site {
         match (req.post, req.route.as_str()) {
             (true, "/api/logout") => {
                 auth.logout(session);
-                *cookie=format!("Set-Cookie: {COOKIE}; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0\r\n");
+                *cookie = format!(
+                    "Set-Cookie: {COOKIE}; HttpOnly; SameSite=Strict; Path=/; Max-Age=0\r\n"
+                );
                 Ok(json!({}))
             }
             (true, "/api/password") => {

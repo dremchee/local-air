@@ -6,7 +6,7 @@ use std::{
     fs,
     io::{Read, Write},
     net::TcpStream,
-    os::unix::fs::{DirBuilderExt, PermissionsExt},
+    os::unix::fs::DirBuilderExt,
     path::PathBuf,
 };
 
@@ -139,44 +139,6 @@ fn sessions_expire_when_idle_and_after_a_week() {
     assert!(a.session_at(&busy, t + auth::LIFETIME).is_none());
 }
 
-#[test]
-fn damaged_certificate_is_replaced_without_rotating_the_key() {
-    let tmp = Temp::new();
-    let ip = Ipv4Addr::new(192, 168, 1, 20);
-    let first = tls::identity(&tmp.0, ip).unwrap();
-    let path = tmp.0.join("web-cert.v1");
-    let mut record = fs::read(&path).unwrap();
-    *record.last_mut().unwrap() ^= 1;
-    fs::write(&path, &record).unwrap();
-    let repaired = tls::identity(&tmp.0, ip).unwrap();
-    assert_ne!(fs::read(&path).unwrap(), record);
-    assert_eq!(
-        first.key.secret_pkcs8_der(),
-        repaired.key.secret_pkcs8_der()
-    );
-    assert_eq!(repaired.cert, tls::identity(&tmp.0, ip).unwrap().cert);
-}
-
-#[test]
-fn https_identity_survives_restarts_and_follows_the_address() {
-    let tmp = Temp::new();
-    let ip = Ipv4Addr::new(192, 168, 1, 20);
-    let first = tls::identity(&tmp.0, ip).unwrap();
-    let again = tls::identity(&tmp.0, ip).unwrap();
-    assert_eq!(first.cert, again.cert);
-    assert_eq!(first.key.secret_pkcs8_der(), again.key.secret_pkcs8_der());
-    let key = fs::symlink_metadata(tmp.0.join("web-key.v1")).unwrap();
-    assert_eq!(key.permissions().mode() & 0o777, 0o600);
-    let moved = tls::identity(&tmp.0, Ipv4Addr::new(192, 168, 1, 21)).unwrap();
-    assert_ne!(first.cert, moved.cert);
-    assert_eq!(first.key.secret_pkcs8_der(), moved.key.secret_pkcs8_der());
-    // A damaged key is replaced together with its certificate.
-    fs::write(tmp.0.join("web-key.v1"), "broken").unwrap();
-    let fresh = tls::identity(&tmp.0, Ipv4Addr::new(192, 168, 1, 21)).unwrap();
-    assert_ne!(fresh.key.secret_pkcs8_der(), moved.key.secret_pkcs8_der());
-    assert_ne!(fresh.cert, moved.cert);
-}
-
 fn apply(nav: &mut Navigation, dir: &Path, path: &str, data: Value) -> settings::Reply {
     let (reply, rx) = mpsc::channel();
     Request {
@@ -228,7 +190,7 @@ fn never_leak_or_redirect_mqtt_credentials_or_overwrite_a_newer_edit() {
 }
 
 #[test]
-fn https_requires_origin_login_and_panel_approval() {
+fn http_requires_origin_login_and_panel_approval() {
     let dir = Temp::new();
     let mut nav = Navigation::co2();
     nav.screen.prefs.web_enabled = true;
@@ -240,42 +202,14 @@ fn https_requires_origin_login_and_panel_approval() {
         || Value::Null,
     )
     .unwrap();
-    let host = nav.web.address.trim_start_matches("https://").to_owned();
-    let mut roots = rustls::RootCertStore::empty();
-    roots.add(server.cert.clone()).unwrap();
-    #[allow(deprecated)]
-    let config = Arc::new(
-        rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_root_certificates(roots)
-        .with_no_client_auth(),
-    );
+    let host = nav.web.address.trim_start_matches("http://").to_owned();
     let tester = thread::spawn(move || {
-        let cleartext = |path: &str| {
-            let mut socket = TcpStream::connect(&host).unwrap();
-            socket
-                .set_read_timeout(Some(Duration::from_secs(3)))
-                .unwrap();
-            write!(socket, "GET {path} HTTP/1.1\r\nHost: {host}\r\n\r\n").unwrap();
-            let mut out = String::new();
-            socket.read_to_string(&mut out).unwrap();
-            out
-        };
-        let redirect = cleartext("/");
-        assert!(redirect.starts_with("HTTP/1.1 302"));
-        assert!(redirect.contains(&format!("Location: https://{host}/\r\n")));
-        assert!(cleartext("/api/settings").starts_with("HTTP/1.1 400"));
         let connect = |req: String| {
             let socket = TcpStream::connect(&host).unwrap();
             socket
                 .set_read_timeout(Some(Duration::from_secs(7)))
                 .unwrap();
-            let conn =
-                rustls::ClientConnection::new(config.clone(), Ipv4Addr::LOCALHOST.into()).unwrap();
-            let mut s = rustls::StreamOwned::new(conn, socket);
+            let mut s = socket;
             s.write_all(req.as_bytes()).unwrap();
             s
         };
@@ -314,7 +248,8 @@ fn https_requires_origin_login_and_panel_approval() {
             request(format!("POST /api/login HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",body.len()))
         };
         assert!(login("https://other.invalid").starts_with("HTTP/1.1 400"));
-        let local = format!("https://{host}");
+        assert!(login(&format!("https://{host}")).starts_with("HTTP/1.1 400"));
+        let local = format!("http://{host}");
         assert!(login(&local).starts_with("HTTP/1.1 403"));
         let language = public("/api/locale");
         assert!(language.contains(r#""locale":"zh-Hant""#));
@@ -324,6 +259,8 @@ fn https_requires_origin_login_and_panel_approval() {
         assert!(get("").starts_with("HTTP/1.1 401"));
         let ok = login(&local);
         assert!(ok.starts_with("HTTP/1.1 200"));
+        // Over plain HTTP a Secure cookie would never come back.
+        assert!(!ok.contains("Secure") && ok.contains("Set-Cookie: cgs1="));
         let token = ok
             .split_once("Set-Cookie: ")
             .unwrap()
@@ -750,15 +687,14 @@ fn web_switch_survives_reload_waits_for_dhcp_and_stops_retrying_when_off() {
         panic!("too early")
     });
     assert!(service.reconcile(&mut restored, &tmp.0, health, after(4), || Some(loopback)));
-    let first = restored.web.fingerprint.clone();
-    assert!(!first.is_empty());
+    let first = restored.web.address.clone();
+    assert!(first.starts_with("http://127.0.0.1:"));
     assert!(!service.reconcile(&mut restored, &tmp.0, health, after(20), || Some(loopback)));
-    assert_eq!(restored.web.fingerprint, first);
+    assert_eq!(restored.web.address, first);
     assert!(service.reconcile(&mut restored, &tmp.0, health, after(40), || None));
     assert!(restored.web.address.is_empty() && restored.screen.prefs.web_enabled);
     assert!(service.reconcile(&mut restored, &tmp.0, health, after(44), || Some(loopback)));
-    // The same address keeps the stored certificate.
-    assert_eq!(restored.web.fingerprint, first);
+    assert!(restored.web.address.starts_with("http://127.0.0.1:"));
     switch(&mut restored);
     assert!(service.reconcile(&mut restored, &tmp.0, health, after(45), || panic!("off")));
     assert!(!Preferences::load(&tmp.0, "").unwrap().web_enabled);

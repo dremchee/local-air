@@ -23,7 +23,7 @@ impl Service {
         save: impl FnMut(&mut Navigation) -> bool,
     ) -> bool {
         let changed = self.reconcile(nav, dir, health, Instant::now(), || {
-            wlan_address().ok().map(|ip| SocketAddrV4::new(ip, 8443))
+            wlan_address().ok().map(|ip| SocketAddrV4::new(ip, 80))
         });
         let redraw = self
             .listener

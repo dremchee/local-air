@@ -42,7 +42,7 @@ fn main() -> air_display::Result<()> {
             std::env::var("CGS1_PREVIEW_PORT")
                 .ok()
                 .and_then(|v| v.parse().ok())
-                .unwrap_or(18443),
+                .unwrap_or(18080),
         ),
         &dir,
         || serde_json::json!({"demo":true,"mqtt_source":"profile","mqtt":{"connected":false}}),
