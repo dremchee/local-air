@@ -17,8 +17,14 @@ use std::{
     process::Command,
 };
 use tempfile::tempdir;
+/// System directories come first: a wrapper earlier on PATH may exec "the
+/// next rm on PATH", which the private PATH of a guard check doesn't have.
 fn find(name: &str) -> Option<PathBuf> {
-    std::env::split_paths(&std::env::var_os("PATH")?)
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    ["/bin", "/usr/bin"]
+        .into_iter()
+        .map(PathBuf::from)
+        .chain(std::env::split_paths(&path))
         .map(|d| d.join(name))
         .find(|p| p.is_file())
 }
