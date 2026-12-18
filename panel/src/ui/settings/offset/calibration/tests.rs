@@ -53,7 +53,7 @@ fn calibration_requires_confirmation_and_can_be_cancelled() {
         !nav.screen.prefs.co2_calibrate,
         "nothing saved before confirming"
     );
-    let (cancel, confirm) = crate::reset::View::Main.buttons();
+    let (cancel, confirm) = crate::reset::buttons();
     tap(&mut nav, cancel.center().x, cancel.center().y);
     assert_eq!(nav.page, Page::Offset(View::ResetCo2));
     assert!(!nav.screen.prefs.co2_calibrate);

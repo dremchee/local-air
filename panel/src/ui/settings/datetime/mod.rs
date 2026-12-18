@@ -585,7 +585,7 @@ impl Navigation {
             } else {
                 self.screen.prefs.to = e.night_minutes();
             }
-            self.page = Page::Night;
+            self.step_back(Page::Night);
             return true;
         }
         if let Page::Pm25Time(from) = self.page {
@@ -597,7 +597,7 @@ impl Navigation {
             } else {
                 self.screen.prefs.pm25_to = e.night_minutes();
             }
-            self.page = Page::Pm25Window;
+            self.step_back(Page::Pm25Window);
             return true;
         }
         if view == View::Review {
@@ -632,7 +632,7 @@ impl Navigation {
                 self.page = Page::DateTime(View::Review);
             } else {
                 e.pending = Some(picked);
-                self.page = Page::DateTime(View::Main);
+                self.step_back(Page::DateTime(View::Main));
             }
             return true;
         }

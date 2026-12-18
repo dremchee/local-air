@@ -61,12 +61,14 @@ pub(super) const BLUE: Color32 = Color32::from_rgb(49, 78, 253);
 pub(super) enum Button {
     Primary,
     Secondary,
+    Destructive,
 }
 
 impl Button {
     pub(super) fn paint(self, p: &Painter, rect: Rect, text: &str, enabled: bool) {
         let fill = match (self, enabled) {
             (Self::Primary, true) => BLUE,
+            (Self::Destructive, true) => Color32::from_rgb(73, 35, 54),
             _ => TILE,
         };
         p.rect_filled(rect, settings::RADIUS, fill);
@@ -77,24 +79,20 @@ impl Button {
             rect.center().y,
             Align2::CENTER_CENTER,
             text,
-            if enabled { WHITE } else { MUTED },
+            match (self, enabled) {
+                (_, false) => MUTED,
+                (Self::Destructive, true) => Color32::from_rgb(255, 151, 155),
+                _ => WHITE,
+            },
             rect.width() - inset * 2.,
         );
     }
 }
 
-/// Text and numeric keyboards share one surface, including Backspace.
-/// White message panel of a dialog, centred on the screen.
-pub(crate) fn dialog_panel(height: f32) -> Rect {
-    Rect::from_min_size(
-        pos2(60., ((720. - height) / 2.).round()),
-        vec2(600., height),
-    )
-}
-
 /// Top of a dialog's buttons, kept at the bottom of the screen.
 pub(crate) const DIALOG_BUTTONS: f32 = 620.;
 
+/// Text and numeric keyboards share one surface, including Backspace.
 pub(super) fn keycap(p: &Painter, rect: Rect, pressed: bool, selected: bool) {
     let fill = if pressed {
         Color32::from_white_alpha(8)
@@ -299,7 +297,7 @@ impl Egui {
         checked: Option<bool>,
     ) {
         p.rect_filled(settings::at(y), settings::RADIUS, TILE);
-        let detail_width = if detail.is_empty() || checked.is_some() {
+        let detail_width = if detail.is_empty() {
             0.
         } else {
             p.layout_no_wrap(detail.to_owned(), FontId::proportional(30.), MUTED)
@@ -316,12 +314,12 @@ impl Egui {
             WHITE,
             535. - detail_width,
         );
-        if let Some(selected) = checked {
-            if selected {
-                self.image(p, "checked", 628., y + 29.);
-            }
-        } else {
+        if !detail.is_empty() {
             fit_label(p, 615., y + 40., Align2::RIGHT_CENTER, detail, MUTED, 340.);
+        }
+        if checked == Some(true) {
+            self.image(p, "checked", 628., y + 29.);
+        } else if checked.is_none() || !detail.is_empty() {
             self.image(p, "enter", 645., y + 27.);
         }
     }
@@ -359,7 +357,7 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     ui.nav.page = Page::Location(location::View::Main);
     check(&mut ui, settings::row(2), TILE, true);
     ui.nav.page = Page::Reset(reset::View::Main);
-    let (cancel, proceed) = reset::View::Main.buttons();
+    let (cancel, proceed) = reset::buttons();
     check(&mut ui, cancel, TILE, true);
     check(&mut ui, proceed, BLUE, true);
     ui.nav.page = Page::Update;

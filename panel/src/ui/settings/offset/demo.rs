@@ -63,7 +63,7 @@ impl Session {
         let hit = |r: Rect| r.contains(start) && r.contains(end);
         let choice = match progress.phase {
             Phase::Confirm => {
-                let (cancel, confirm) = reset::View::Main.buttons();
+                let (cancel, confirm) = reset::buttons();
                 if hit(cancel) {
                     Decision::Cancel
                 } else if hit(confirm) {
@@ -84,31 +84,25 @@ impl Session {
         Some(accepted)
     }
 
-    pub(super) fn confirmation(&self, view: View, p: &Painter, locale: Locale) -> bool {
+    pub(super) fn confirmation(&self, view: View, p: &Painter, ui: &Egui) -> bool {
         if !self
             .channel(view)
             .is_some_and(|(_, s)| s.phase == Phase::Confirm)
         {
             return false;
         }
-        // QConfirmPage inherits the white QMsgPage panel and its footer.
-        let panel = widgets::dialog_panel(360.);
-        p.rect_filled(panel, 24., Color32::WHITE);
-        let mut job = egui::text::LayoutJob::simple(
-            locale
+        let locale = ui.nav.screen.prefs.locale;
+        ui.dialog_message(
+            p,
+            crate::ui::Dialog::Sensor,
+            &locale
                 .text(Key::SensorResetAsk)
                 .replace("{sensor}", name(view)),
-            FontId::proportional(30.),
-            Color32::from_gray(102),
-            440.,
+            locale.text(Key::SensorResetSimulation),
         );
-        job.halign = egui::Align::Center;
-        let text = p.layout_job(job);
-        let y = panel.center().y - text.size().y / 2.;
-        p.galley(pos2(360., y.round()), text, Color32::BLACK);
-        let (cancel, confirm) = reset::View::Main.buttons();
+        let (cancel, confirm) = reset::buttons();
         widgets::Button::Secondary.paint(p, cancel, locale.text(Key::Cancel), true);
-        widgets::Button::Secondary.paint(p, confirm, locale.text(Key::Reset), true);
+        widgets::Button::Destructive.paint(p, confirm, locale.text(Key::Reset), true);
         true
     }
 

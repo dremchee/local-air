@@ -357,6 +357,13 @@ impl Motion {
         let ms = (180. * (to - from).abs().sqrt()).round() as u32;
         self.segments[pair as usize] = Tween::new(from, to, self.now, ms);
     }
+    /// Full-screen dialogs can overlay a page without changing its identity.
+    pub(crate) fn start_transition(&mut self, back: bool) {
+        self.transition = Tween::new(0., 1., self.now, TRANSITION_MS);
+        self.transition_back = back;
+        self.transition_rise = None;
+    }
+
     pub fn page(&mut self, old: Page, new: Page, back: bool) {
         if let (Page::OffTimer(_), Page::OffTimer(adapter)) = (old, new) {
             self.select_segment(Segments::Power, !adapter);
@@ -365,7 +372,6 @@ impl Motion {
         // Swipes between home pages and the light panel have their own motion.
         let light = matches!(old, Page::Light) || matches!(new, Page::Light);
         if !light && !(old.is_home() && new.is_home()) {
-            let now = self.now;
             self.cancel();
             // The offset editor raises its keypad itself.
             if matches!((old, new), (Page::Offset(_), Page::Offset(_)))
@@ -373,8 +379,7 @@ impl Motion {
             {
                 return;
             }
-            self.transition = Tween::new(0., 1., now, TRANSITION_MS);
-            self.transition_back = back;
+            self.start_transition(back);
             self.transition_rise = (old.keyboard() != new.keyboard()).then_some(new.keyboard());
             return;
         }

@@ -403,27 +403,12 @@ impl Egui {
             &e.selected.ssid
         };
         let message = e.message(view, locale);
-        let panel = crate::ui::widgets::dialog_panel(360.);
-        p.rect_filled(panel, 24., WHITE);
-        label(
-            p,
-            360.,
-            panel.top() + 154.,
-            Align2::CENTER_CENTER,
-            &elide(p, title, 400.),
-            Color32::BLACK,
-        );
-        let body = p.layout(
-            message.to_owned(),
-            FontId::proportional(26.),
-            Color32::from_gray(102),
-            500.,
-        );
-        p.galley(
-            pos2(360. - body.size().x / 2., panel.top() + 188.),
-            body,
-            Color32::from_gray(102),
-        );
+        let icon = match (view, e.failure) {
+            (View::Confirm, _) => Dialog::Warning,
+            (View::Error, Some(crate::wifi::Failure::Timeout)) => Dialog::Timeout,
+            _ => Dialog::Wifi,
+        };
+        self.dialog_message(p, icon, &elide(p, title, 540.), message);
         let (left, right) = e.button_keys(view);
         let width = if right.is_some() { 270. } else { 600. };
         for (x, key) in [(60., Some(left)), (390., right)] {

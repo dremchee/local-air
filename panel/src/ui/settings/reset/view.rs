@@ -1,6 +1,6 @@
 use crate::locale::Key;
 use crate::reset::View;
-use crate::ui::widgets::{fit_label, Button};
+use crate::ui::widgets::Button;
 use crate::ui::*;
 
 impl Egui {
@@ -19,35 +19,17 @@ impl Egui {
             }
         };
 
-        // QMsgPage panel and QButton footer. Wrap the local reset explanation
-        // instead of eliding the scope of the operation on the small screen.
-        let panel = crate::ui::widgets::dialog_panel(360.);
-        p.rect_filled(panel, 24., Color32::WHITE);
-        let ink = Color32::from_gray(102);
-        let mut job = egui::text::LayoutJob::simple(
-            locale.text(body).to_owned(),
-            FontId::proportional(26.),
-            ink,
-            500.,
-        );
-        job.halign = egui::Align::Center;
-        let message = p.layout_job(job);
-        let top = (panel.center().y - (message.size().y + 56.) / 2.).round();
-        fit_label(
-            p,
-            360.,
-            top + 18.,
-            Align2::CENTER_CENTER,
-            locale.text(title),
-            Color32::BLACK,
-            500.,
-        );
-        p.galley(pos2(360., top + 56.), message, ink);
+        let icon = if screen.save_error || view == View::Confirm {
+            Dialog::Warning
+        } else {
+            Dialog::Reset
+        };
+        self.dialog_message(p, icon, locale.text(title), locale.text(body));
 
-        let (cancel, action) = view.buttons();
+        let (cancel, action) = super::buttons();
         let (style, next) = match view {
             View::Main => (Button::Primary, Key::Continue),
-            View::Confirm => (Button::Secondary, Key::Reset),
+            View::Confirm => (Button::Destructive, Key::Reset),
         };
         Button::Secondary.paint(p, cancel, locale.text(Key::Cancel), !self.nav.reset_pending);
         style.paint(

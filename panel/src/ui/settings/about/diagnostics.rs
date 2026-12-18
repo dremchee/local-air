@@ -66,10 +66,10 @@ impl Navigation {
         let back = Rect::from_min_size(Pos2::ZERO, vec2(120., 120.));
         if back.contains(start) && back.contains(end) {
             self.about.crosshair = None;
-            self.page = match view {
+            self.step_back(match view {
                 Diagnostic::Overview => Page::About,
                 _ => Page::Diagnostics(Diagnostic::Overview),
-            };
+            });
             return true;
         }
         if view != Diagnostic::Overview {

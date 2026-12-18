@@ -33,7 +33,8 @@ fn reset_replaces_only_the_private_display_profile() {
     assert_eq!(nav.page, Page::Reset(View::Confirm));
     assert!(!nav.commit_reset(&root).unwrap());
     assert_eq!(Preferences::load(&root, "").unwrap(), nav.screen.prefs);
-    tap(&mut nav, 195., 660.);
+    event(&mut nav, 500, 525., 660., true);
+    event(&mut nav, 550, 525., 660., false);
     assert!(nav.commit_reset(&root).unwrap());
     assert_eq!(nav.page, Page::Menu);
     let mut factory = Preferences::default();

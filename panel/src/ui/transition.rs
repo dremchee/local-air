@@ -211,6 +211,24 @@ mod tests {
     }
 
     #[test]
+    fn closing_a_dialog_retraces_the_opening_frames_for_every_effect() {
+        let parent = vec![[130, 110, 90, 255]; SIDE * SIDE];
+        let dialog = vec![[80, 60, 40, 255]; SIDE * SIDE];
+        let mut opening = vec![[0; 4]; SIDE * SIDE];
+        let mut closing = opening.clone();
+        for effect in crate::screen::EFFECTS {
+            for t in [0.25, 0.5, 0.75] {
+                slide(effect, &mut opening, &dialog, &parent, t, false, None);
+                slide(effect, &mut closing, &parent, &dialog, 1. - t, true, None);
+                assert!(opening == closing, "{effect:?} at {t}");
+                let edge = (SIDE as f32 * (1. - t)) as usize;
+                assert_ne!(closing[edge - 1], dialog[0]);
+                assert_eq!(closing[edge], dialog[0]);
+            }
+        }
+    }
+
+    #[test]
     fn a_slide_starts_from_the_shown_frame_and_leaves_no_trace() {
         use crate::nav::Page;
         let mut ui = Egui::new().unwrap();

@@ -169,7 +169,7 @@ impl Navigation {
         let unavailable = e.load || e.commit || e.failed || self.mqtt_cli;
         if back && (view == View::Main || unavailable) {
             *e = Editor::default();
-            self.page = Page::PrivateCloud;
+            self.step_back(Page::PrivateCloud);
             self.mqtt_refresh = true;
             return true;
         }
@@ -272,7 +272,11 @@ impl Navigation {
             e.keyboard
                 .configure(self.screen.prefs.locale, self.english_input);
         }
-        self.page = Page::Broker(next);
+        if next != view && (back || matches!(view, View::Confirm | View::Input(_))) {
+            self.step_back(Page::Broker(next));
+        } else {
+            self.page = Page::Broker(next);
+        }
         true
     }
 
@@ -317,7 +321,8 @@ impl Navigation {
         if !std::mem::take(&mut e.commit) {
             return false;
         }
-        self.page = Page::Broker(View::Main);
+        self.reply_page(Page::Broker(View::Main), true);
+        let e = &mut self.broker;
         if touching
             || self.mqtt_cli
             || e.failed

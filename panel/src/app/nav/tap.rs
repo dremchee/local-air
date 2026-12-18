@@ -7,7 +7,7 @@ impl Navigation {
         let row = |index| settings::hit(index, start, pos);
         let hit = |x, y, w, h| in_box(pos, x, y, w, h) && in_box(start, x, y, w, h);
         match self.page {
-            Page::TvocHelp if hit(0., 0., 120., 120.) => self.page = Page::Sensors,
+            Page::TvocHelp if hit(0., 0., 120., 120.) => self.step_back(Page::Sensors),
             Page::Sensors => {
                 if self.selected == 1 && self.tvoc.hit_help(start, pos) {
                     self.scroll = 0.;
@@ -114,7 +114,7 @@ impl Navigation {
                 self.web.approve(true)
             }
             Page::PrivateCloud if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
-            Page::MqttInfo if hit(0., 0., 120., 120.) => self.page = Page::PrivateCloud,
+            Page::MqttInfo if hit(0., 0., 120., 120.) => self.step_back(Page::PrivateCloud),
             Page::PrivateCloud if row(3) => {
                 self.open_mqtt_settings();
                 self.page = Page::Broker(crate::mqtt_settings::View::Main);
@@ -253,12 +253,12 @@ impl Navigation {
             }
             Page::Screen if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
             Page::Navigation if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
-            Page::Saver | Page::AutoOff if hit(0., 0., 120., 120.) => self.page = Page::Screen,
-            Page::SaverTimer if hit(0., 0., 120., 120.) => self.page = Page::Saver,
-            Page::OffTimer(_) if hit(0., 0., 120., 120.) => self.page = Page::AutoOff,
+            Page::Saver | Page::AutoOff if hit(0., 0., 120., 120.) => self.step_back(Page::Screen),
+            Page::SaverTimer if hit(0., 0., 120., 120.) => self.step_back(Page::Saver),
+            Page::OffTimer(_) if hit(0., 0., 120., 120.) => self.step_back(Page::AutoOff),
             // Back to the PM2.5 night page when it opened the screen's window.
             Page::Night if hit(0., 0., 120., 120.) => self.go_back(Page::AutoOff),
-            Page::Menu if hit(0., 0., 120., 120.) => self.page = Page::Quick,
+            Page::Menu if hit(0., 0., 120., 120.) => self.step_back(Page::Quick),
             Page::History if hit(0., 0., 120., 120.) => self.go_back(Page::Sensors),
             Page::History if hit(600., 0., 120., 120.) => self.page = Page::Legend,
             Page::Legend if hit(0., 0., 120., 120.) => self.close_legend(),

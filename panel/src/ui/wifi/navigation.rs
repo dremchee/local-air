@@ -26,7 +26,7 @@ impl Navigation {
         }
         if matches!(self.page, Page::Wifi(_)) {
             if self.screen.prefs.setup_pending {
-                self.page = Page::Language;
+                self.step_back(Page::Language);
             } else {
                 self.go_back(Page::Quick);
             }
@@ -132,7 +132,7 @@ impl Navigation {
                     e.scroll = e.scroll.clamp(0., e.limit());
                 }
                 if !background {
-                    self.page = Page::Wifi(View::List);
+                    self.reply_page(Page::Wifi(View::List), true);
                 }
             }
             (Pending::WebScan, reply) => {
@@ -150,14 +150,14 @@ impl Navigation {
                 e.selected = Network::default();
                 e.failure = Some(f);
                 e.scroll = 0.;
-                self.page = Page::Wifi(View::List);
+                self.reply_page(Page::Wifi(View::List), true);
             }
             (Pending::Join, Event::Connected) | (Pending::Forget, Event::Forgotten) => {
                 e.selected = Network::default();
                 e.hidden = false;
                 e.scroll = 0.;
                 e.send(Command::Scan);
-                self.page = Page::Wifi(View::List);
+                self.reply_page(Page::Wifi(View::List), true);
             }
             (_, response) => {
                 let error = match response {
@@ -170,7 +170,7 @@ impl Navigation {
                     e.hidden = false;
                 }
                 e.failure = Some(error);
-                self.page = Page::Wifi(View::Error);
+                self.reply_page(Page::Wifi(View::Error), false);
             }
         }
         matches!(self.page, Page::Wifi(_))
@@ -268,8 +268,15 @@ impl Navigation {
             self.close_wifi();
             return true;
         }
-        let corner = |p: Pos2| p.x < 120. && p.y < 120.;
-        if corner(start) && corner(pos) && next != view {
+        // OK, Cancel and Retry can all dismiss a dialog. Opening a
+        // confirmation from either Details or Error is a forward step.
+        if next == View::List
+            || view == View::Confirm
+            || matches!(
+                (view, next),
+                (View::Security, View::Name) | (View::Password, View::Security)
+            )
+        {
             self.step_back(Page::Wifi(next));
         } else {
             self.page = Page::Wifi(next);

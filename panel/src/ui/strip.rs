@@ -4,7 +4,7 @@
 use super::*;
 
 /// Width of the shadow at the left edge that scrolled content sinks into.
-pub(super) const SHADE: usize = 72;
+pub(super) const SHADE: usize = 150;
 
 /// Darken the left edge of rows `top..top + height` towards `background`.
 /// `strength` grows from 0 at the start of the content to 1 once it has
@@ -22,9 +22,12 @@ pub(super) fn shade_left_edge(
     }
     let weights: [u32; SHADE] = std::array::from_fn(|x| {
         let t = 1. - (x as f32 + 0.5) / SHADE as f32;
-        (strength * t * t * 256.).round() as u32
+        (strength * t.powf(1.5) * 256.).round() as u32
     });
-    for row in frame[top * SIDE..(top + height) * SIDE].as_chunks_mut::<SIDE>().0 {
+    for row in frame[top * SIDE..(top + height) * SIDE]
+        .as_chunks_mut::<SIDE>()
+        .0
+    {
         for (p, &k) in row.iter_mut().zip(&weights) {
             for c in 0..3 {
                 let (v, b) = (u32::from(p[c]), u32::from(background[c]));

@@ -152,7 +152,7 @@ pub struct Navigation {
     // Screens that opened another section directly, with their scroll offset.
     // Back from the top of that section returns there.
     returns: Vec<Return>,
-    // Set by go_back so the next page change slides backwards.
+    // The handler knows whether a tap completes a page, regardless of where it landed.
     went_back: bool,
     pub web: crate::web::Access,
     pub mqtt: crate::mqtt_panel::Status,
@@ -166,6 +166,7 @@ pub struct Navigation {
     pub(crate) mqtt_pending_revision: Option<u64>,
     pub(crate) mqtt_unsynced_revision: Option<u64>,
     pub reset_pending: bool,
+    pub(crate) reset_ready_at: Duration,
     #[cfg(feature = "reset-sim")]
     pub(crate) reset_demo: Option<Box<crate::offset::demo::Session>>,
     pub can_shutdown: bool,
@@ -203,6 +204,9 @@ impl Navigation {
             // A gesture begun before a modal change must not reach the other layer.
             self.start = None;
             self.motion.cancel();
+            if self.screen.mode == Mode::Active && !self.motion.now.is_zero() {
+                self.motion.start_transition(!self.tvoc_modal());
+            }
             return self.screen.mode == Mode::Active;
         }
         false
@@ -257,13 +261,24 @@ impl Navigation {
         }
     }
 
-    /// Back from the top of a section: to the screen that opened it, or to
-    /// its parent when it was entered the usual way.
     /// Moves to a page inside the same section with a backwards slide.
     pub(crate) fn step_back(&mut self, page: Page) {
         self.went_back = true;
         self.page = page;
     }
+    /// Replies bypass input_at. Animate only actual page changes on a live display.
+    pub(crate) fn reply_page(&mut self, page: Page, back: bool) {
+        if self.page != page
+            && !self.motion.now.is_zero()
+            && self.screen.mode == Mode::Active
+            && self.power == Power::Closed
+        {
+            self.motion.page(self.page, page, back);
+        }
+        self.page = page;
+    }
+
+    /// Return to the opener of the section, or to the usual parent.
     pub(crate) fn go_back(&mut self, parent: Page) {
         self.went_back = true;
         let section = std::mem::discriminant(&self.page);
@@ -288,11 +303,11 @@ impl Navigation {
         }
     }
     fn close_legend(&mut self) {
-        self.page = if self.legend_from_card {
+        self.step_back(if self.legend_from_card {
             Page::Sensors
         } else {
             Page::History
-        };
+        });
         self.legend_from_card = false;
     }
     pub fn history_metric(&self) -> Metric {
@@ -398,7 +413,6 @@ impl Navigation {
         }
         let page = self.page;
         let before = self.screen.prefs;
-        let origin = self.start.map(|(p, _)| p);
         self.went_back = false;
         // The power button can change the mode before delivering Cancel.
         // Route cancellation to the editor that still owns the old contact.
@@ -430,18 +444,7 @@ impl Navigation {
                 && self.page.is_home()
                 && page.home_index() != self.page.home_index())
             {
-                // The back button and a swipe right also slide backwards
-                // inside a section.
-                let back = self.went_back
-                    || match (origin, event) {
-                        (Some(a), Pointer::Up(b)) => {
-                            let corner = |p: Pos2| p.x < 120. && p.y < 120.;
-                            (corner(a) && corner(b))
-                                || (b.x - a.x > 100. && b.x - a.x > (b.y - a.y).abs())
-                        }
-                        _ => false,
-                    };
-                self.motion.page(page, self.page, back);
+                self.motion.page(page, self.page, self.went_back);
             }
         } else {
             let p = self.screen.prefs;
@@ -530,6 +533,14 @@ impl Navigation {
                 if self.power == Power::Closed && self.page == Page::PrivateCloud {
                     self.mqtt_report.begin();
                     self.wifi_reconnect.begin();
+                }
+                if self.power == Power::Closed
+                    && self.page == Page::Reset(crate::reset::View::Confirm)
+                    && now < self.reset_ready_at
+                    && crate::reset::buttons().1.contains(pos)
+                {
+                    self.start = None;
+                    return false;
                 }
                 // Never start a tap on a key (or a row behind it) that has
                 // not yet arrived at its final hit rectangle.
@@ -672,7 +683,7 @@ impl Navigation {
                     Page::History if delta.x > 0. => self.go_back(Page::Sensors),
                     Page::Forecast if delta.x > 0. => self.forecast_back(),
                     Page::Legend if delta.x > 0. => self.close_legend(),
-                    Page::TvocHelp if delta.x > 0. => self.page = Page::Sensors,
+                    Page::TvocHelp if delta.x > 0. => self.step_back(Page::Sensors),
                     _ => return false,
                 }
                 return true;

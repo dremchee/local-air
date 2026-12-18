@@ -5,7 +5,6 @@ use crate::ui::{
 };
 
 const WHITE: Color32 = Color32::WHITE;
-const INK: Color32 = Color32::from_rgb(16, 16, 42);
 const HEIGHT: f32 = 570.;
 
 fn paragraph(p: &Painter, y: f32, text: &str) -> f32 {
@@ -115,22 +114,13 @@ impl Egui {
             return;
         }
         let locale = self.nav.screen.prefs.locale;
-        p.rect_filled(
-            Rect::from_min_size(pos2(66., 77.), vec2(588., 600.)),
-            24.,
-            Color32::from_white_alpha(242),
+        p.rect_filled(p.clip_rect(), 0., Color32::from_rgb(15, 17, 37));
+        self.dialog_message(
+            p,
+            Dialog::Power,
+            locale.text(Key::Tvoc),
+            locale.text(Key::TvocPower),
         );
-        let mut job = egui::text::LayoutJob::simple(
-            locale.text(Key::TvocPower).into(),
-            FontId::proportional(30.),
-            INK,
-            480.,
-        );
-        job.halign = egui::Align::Center;
-        let g = p.layout_job(job);
-        #[cfg(test)]
-        assert!(g.size().y < 380.);
-        p.galley(pos2(360., 165.), g, INK);
         let r = super::ok();
         let mut button = p.clone();
         if self.nav.tvoc.pressed {

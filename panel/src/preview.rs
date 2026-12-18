@@ -349,9 +349,11 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
             return Err("reset confirmation unreachable".into());
         }
         shot(&mut ui, "confirm")?;
-        // Cancel stands on the right of the reset confirmation.
-        gesture(&mut ui, 525, 660, 525, 660)?;
-        if ui.nav.reset_pending || ui.nav.screen.prefs.locale != locale {
+        gesture(&mut ui, 195, 660, 195, 660)?;
+        if ui.nav.page != Page::Reset(air_display::reset::View::Main)
+            || ui.nav.reset_pending
+            || ui.nav.screen.prefs.locale != locale
+        {
             return Err("reset cancellation failed".into());
         }
         for (page, name) in [

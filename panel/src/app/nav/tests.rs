@@ -679,3 +679,122 @@ fn the_large_card_is_kept_in_the_profile() {
     broken.card = 5;
     assert!(!broken.valid());
 }
+
+fn tap_page(n: &mut Navigation, x: f32, y: f32, expected: Page, back: bool) {
+    let old = n.page;
+    let now = n.motion.now + Duration::from_secs(1);
+    n.input_at(Pointer::Down(pos2(x, y)), now);
+    n.input_at(Pointer::Up(pos2(x, y)), now + Duration::from_millis(40));
+    assert_eq!(n.page, expected, "from {old:?}");
+    assert_eq!(
+        n.motion.transition().map(|t| t.2),
+        Some(back),
+        "{old:?} -> {expected:?}"
+    );
+}
+
+#[test]
+fn closing_a_confirmation_reverses_the_slide_for_either_button() {
+    use crate::{
+        mqtt_settings,
+        offset::{self, View::*},
+        reset,
+    };
+    for (parent, dialog) in [(ResetCo2, Co2Confirm), (ResetTvoc, TvocConfirm)] {
+        for x in [195., 525.] {
+            let mut n = Navigation::co2();
+            n.offset.co2 = offset::calibration::Service::parse(&serde_json::json!({
+                "co2_service":{"phase":"idle","abc_hours":180}
+            }));
+            n.offset.tvoc = Some(0);
+            n.page = Page::Offset(parent);
+            tap_page(&mut n, 360., 660., Page::Offset(dialog), false);
+            tap_page(&mut n, x, 660., Page::Offset(parent), true);
+        }
+    }
+    let mut n = Navigation::co2();
+    n.page = Page::Reset(reset::View::Main);
+    tap_page(&mut n, 525., 660., Page::Reset(reset::View::Confirm), false);
+    tap_page(&mut n, 195., 660., Page::Reset(reset::View::Main), true);
+    tap_page(&mut n, 195., 660., Page::Menu, true);
+    n.page = Page::Broker(mqtt_settings::View::Confirm);
+    tap_page(
+        &mut n,
+        195.,
+        660.,
+        Page::Broker(mqtt_settings::View::Main),
+        true,
+    );
+}
+
+#[test]
+fn wifi_dialogs_return_to_their_opener_after_taps_and_replies() {
+    use crate::wifi::{Command, Event, Failure, Network, Security, View::*};
+    let mut n = Navigation::co2();
+    n.open_wifi();
+    assert!(matches!(n.wifi.take_request(), Some(Command::Scan)));
+    n.wifi_reply(Event::Networks(vec![
+        Network {
+            ssid: "Unsupported".into(),
+            security: Security::Unsupported,
+            ..Default::default()
+        },
+        Network {
+            ssid: "Saved".into(),
+            saved: true,
+            ..Default::default()
+        },
+    ]));
+    tap_page(&mut n, 200., 160., Page::Wifi(Error), false);
+    tap_page(&mut n, 360., 660., Page::Wifi(List), true);
+    let at = n.motion.now + Duration::from_secs(1);
+    n.input_at(Pointer::Down(pos2(200., 260.)), at);
+    n.input_at(Pointer::Up(pos2(200., 260.)), at);
+    assert!(matches!(n.wifi.take_request(), Some(Command::Saved { .. })));
+    n.wifi_reply(Event::Error(Failure::Timeout));
+    assert_eq!(n.page, Page::Wifi(Error));
+    assert!(n.motion.transition().is_some_and(|t| !t.2));
+    tap_page(&mut n, 195., 660., Page::Wifi(Confirm), false);
+    tap_page(&mut n, 195., 660., Page::Wifi(Error), true);
+    tap_page(&mut n, 195., 660., Page::Wifi(Confirm), false);
+    let at = n.motion.now + Duration::from_secs(1);
+    n.input_at(Pointer::Down(pos2(525., 660.)), at);
+    n.input_at(Pointer::Up(pos2(525., 660.)), at);
+    assert!(matches!(
+        n.wifi.take_request(),
+        Some(Command::Forget { .. })
+    ));
+    n.wifi_reply(Event::Forgotten);
+    assert_eq!(n.page, Page::Wifi(List));
+    assert!(n.motion.transition().is_some_and(|t| t.2));
+}
+
+#[test]
+fn selecting_a_value_returns_but_opening_another_setting_advances() {
+    use crate::location;
+    let mut n = Navigation::co2();
+    n.page = Page::Screen;
+    tap_page(&mut n, 180., 360., Page::Saver, false);
+    tap_page(&mut n, 180., 160., Page::SaverTimer, false);
+    tap_page(&mut n, 60., 60., Page::Saver, true);
+    tap_page(&mut n, 60., 60., Page::Screen, true);
+    n.page = Page::Location(location::View::Main);
+    tap_page(
+        &mut n,
+        180.,
+        160.,
+        Page::Location(location::View::List),
+        false,
+    );
+    tap_page(
+        &mut n,
+        180.,
+        260.,
+        Page::Location(location::View::Main),
+        true,
+    );
+    n.page = Page::Night;
+    n.screen.prefs.night = true;
+    tap_page(&mut n, 180., 260., Page::NightTime(true), false);
+    tap_page(&mut n, 660., 60., Page::Night, true);
+}

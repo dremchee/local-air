@@ -213,29 +213,13 @@ impl Egui {
     /// The confirmation with the fresh-air warning.
     pub(super) fn co2_confirm_page(&self, p: &Painter) {
         let locale = self.nav.screen.prefs.locale;
-        let panel = crate::ui::widgets::dialog_panel(400.);
-        p.rect_filled(panel, 24., Color32::WHITE);
-        let ink = Color32::from_gray(102);
-        let mut job = egui::text::LayoutJob::simple(
-            locale.text(Key::Co2CalibrateWarning).to_owned(),
-            FontId::proportional(25.),
-            ink,
-            520.,
-        );
-        job.halign = egui::Align::Center;
-        let message = p.layout_job(job);
-        let top = (panel.center().y - (message.size().y + 56.) / 2.).round();
-        fit_label(
+        self.dialog_message(
             p,
-            360.,
-            top + 18.,
-            Align2::CENTER_CENTER,
+            Dialog::Air,
             locale.text(Key::Co2CalibrateAsk),
-            Color32::BLACK,
-            520.,
+            locale.text(Key::Co2CalibrateWarning),
         );
-        p.galley(pos2(360., top + 56.), message, ink);
-        let (cancel, confirm) = crate::reset::View::Main.buttons();
+        let (cancel, confirm) = crate::reset::buttons();
         Button::Secondary.paint(p, cancel, locale.text(Key::Cancel), true);
         Button::Primary.paint(p, confirm, locale.text(Key::Co2CalibrateStart), true);
     }
@@ -269,14 +253,14 @@ impl Navigation {
                 Some(true)
             }
             View::Co2Confirm => {
-                let (cancel, confirm) = crate::reset::View::Main.buttons();
+                let (cancel, confirm) = crate::reset::buttons();
                 if hit(confirm) {
                     prefs.co2_calibrate = true;
                     prefs.co2_calibration_run = prefs.co2_calibration_run.wrapping_add(1);
                 } else if !hit(cancel) {
                     return Some(false);
                 }
-                self.page = Page::Offset(View::ResetCo2);
+                self.step_back(Page::Offset(View::ResetCo2));
                 Some(true)
             }
             _ => None,

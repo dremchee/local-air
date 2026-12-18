@@ -69,8 +69,7 @@ impl Navigation {
         self.datetime = Default::default();
         self.location = Default::default();
         self.offset = Default::default();
-        self.motion.cancel();
-        self.page = Page::Menu;
+        self.reply_page(Page::Menu, true);
         Ok(true)
     }
     pub fn hold_power(&mut self, now: Duration) -> bool {
@@ -117,8 +116,7 @@ impl Navigation {
             {
                 // A finger on the picker must not release on a switch below it.
                 self.datetime.cancel();
-                self.motion.cancel();
-                self.page = Page::DateTime(crate::datetime::View::Main);
+                self.reply_page(Page::DateTime(crate::datetime::View::Main), true);
             }
             return;
         };

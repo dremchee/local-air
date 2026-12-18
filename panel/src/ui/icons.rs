@@ -46,6 +46,13 @@ impl Icons {
         svg!("web");
         svg!("temperature");
         svg!("humidity");
+        svg!("dialog-air");
+        svg!("dialog-clock");
+        svg!("dialog-power");
+        svg!("dialog-reset");
+        svg!("dialog-sensor");
+        svg!("dialog-warning");
+        svg!("dialog-wifi");
         Self {
             ctx: ctx.clone(),
             entries,
@@ -112,6 +119,7 @@ mod tests {
             let side = match *name {
                 "temperature" | "humidity" => 32,
                 "web" | "navigation" => 56,
+                n if n.starts_with("dialog-") => 88,
                 _ => panic!("missing size check for {name}"),
             };
             assert_eq!(image.size, [side, side]);

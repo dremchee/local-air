@@ -1,5 +1,6 @@
 //! Rendering and touch screens. Shared controls are in widgets.
 mod cards;
+mod dialog;
 mod effect;
 pub(crate) mod forecast;
 pub mod history;
@@ -11,10 +12,10 @@ pub mod quality;
 mod resources;
 mod savers;
 mod scroll;
-mod transition;
 pub(crate) mod segments;
 pub mod settings;
 mod strip;
+mod transition;
 pub(crate) mod tvoc;
 mod web;
 mod widgets;
@@ -22,6 +23,7 @@ pub mod wifi;
 
 use super::*;
 use crate::{locale::Key, wifi_driver::Link};
+use dialog::Dialog;
 use egui::{
     pos2, vec2, Align2, Color32, Context, FontData, FontDefinitions, FontFamily, FontId, Painter,
     Pos2, RawInput, Rect, TextureHandle,

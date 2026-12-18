@@ -408,10 +408,10 @@ impl Navigation {
                         return false;
                     };
                     *current = next;
-                    self.page = Page::Offset(View::Main);
+                    self.step_back(Page::Offset(View::Main));
                 } else if current.milli != 0 && tap(540., 30., 60., 60.) {
                     *current = Adjustment::default();
-                    self.page = Page::Offset(View::Main);
+                    self.step_back(Page::Offset(View::Main));
                 } else if hit(e.input_rect()) {
                     e.transition(now, true);
                     self.page = Page::Offset(View::Keyboard);

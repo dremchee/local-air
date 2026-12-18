@@ -35,7 +35,7 @@ impl Egui {
         let e = &self.nav.offset;
         #[cfg(feature = "reset-sim")]
         if let Some(session) = &self.nav.reset_demo {
-            if session.confirmation(view, p, locale) {
+            if session.confirmation(view, p, self) {
                 return true;
             }
         }

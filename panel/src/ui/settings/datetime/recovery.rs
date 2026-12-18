@@ -164,19 +164,23 @@ impl Navigation {
                 recovery.phase = Phase::Failed(utc);
             }
         }
+        let close = available
+            && recovery.phase != Phase::Idle
+            && matches!(
+                self.page,
+                Page::DateTime(View::Date | View::Time | View::Review)
+            );
         if available {
             if recovery.phase != Phase::Idle {
-                if matches!(
-                    self.page,
-                    Page::DateTime(View::Date | View::Time | View::Review)
-                ) {
-                    self.page = Page::DateTime(View::Main);
-                }
                 editor.cancel();
             }
             editor.recovery = Recovery::default();
         }
-        old != (editor.recovery.phase, editor.recovery.min_ms)
+        let changed = old != (editor.recovery.phase, editor.recovery.min_ms);
+        if close {
+            self.reply_page(Page::DateTime(View::Main), true);
+        }
+        changed
     }
 }
 

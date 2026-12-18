@@ -11,17 +11,11 @@ pub enum View {
     Confirm,
 }
 
-impl View {
-    // QMsgPage footer. Swap actions on the second page so a double tap
-    // returns to the explanation instead of accepting a reset.
-    pub(crate) fn buttons(self) -> (Rect, Rect) {
-        let button =
-            |x| Rect::from_min_size(pos2(x, crate::ui::widgets::DIALOG_BUTTONS), vec2(270., 80.));
-        match self {
-            Self::Main => (button(60.), button(390.)),
-            Self::Confirm => (button(390.), button(60.)),
-        }
-    }
+/// Shared by the settings and sensor dialogs. Cancel left, action right.
+pub(crate) fn buttons() -> (Rect, Rect) {
+    let button =
+        |x| Rect::from_min_size(pos2(x, crate::ui::widgets::DIALOG_BUTTONS), vec2(270., 80.));
+    (button(60.), button(390.))
 }
 
 impl Navigation {
@@ -30,7 +24,7 @@ impl Navigation {
             return false;
         }
         let hit = |rect: Rect| rect.contains(start) && rect.contains(end);
-        let (cancel, action) = view.buttons();
+        let (cancel, action) = buttons();
         if hit(cancel) {
             self.go_back(match view {
                 View::Main => Page::Menu,
@@ -38,7 +32,12 @@ impl Navigation {
             });
         } else if hit(action) && !self.screen.save_error {
             match view {
-                View::Main => self.page = Page::Reset(View::Confirm),
+                View::Main => {
+                    // Both actions occupy the same space. Ignore a second
+                    // contact begun during the double-tap interval.
+                    self.reset_ready_at = self.motion.now + std::time::Duration::from_millis(400);
+                    self.page = Page::Reset(View::Confirm);
+                }
                 View::Confirm => self.reset_pending = true,
             }
         } else {
@@ -53,8 +52,10 @@ mod tests {
     use super::*;
     use crate::touch::Pointer;
 
-    const NEXT: Pos2 = pos2(525., 660.);
-    const RESET: Pos2 = pos2(195., 660.);
+    use std::time::Duration;
+    const ACTION: Pos2 = pos2(525., 660.);
+    const CANCEL: Pos2 = pos2(195., 660.);
+    const READY: Duration = Duration::from_millis(500);
     const BACK: Pos2 = pos2(60., 60.);
 
     fn open() -> Navigation {
@@ -74,28 +75,31 @@ mod tests {
     fn only_a_second_explicit_tap_requests_a_reset_without_mutating_the_profile() {
         let mut nav = open();
         let before = nav.screen.prefs;
-        assert!(tap(&mut nav, NEXT));
+        assert!(tap(&mut nav, ACTION));
         assert_eq!(nav.page, Page::Reset(View::Confirm));
-        assert!(!nav.input(Pointer::Up(RESET)));
-        nav.input(Pointer::Down(RESET));
+        assert!(!nav.input_at(Pointer::Up(ACTION), READY));
+        nav.input_at(Pointer::Down(ACTION), READY);
         assert!(!nav.reset_pending);
-        assert!(nav.input(Pointer::Up(RESET)));
+        assert!(nav.input_at(Pointer::Up(ACTION), READY));
         assert!(nav.reset_pending);
         assert_eq!(nav.screen.prefs, before);
-        assert!(!tap(&mut nav, RESET));
-        assert!(!tap(&mut nav, NEXT));
+        assert!(!tap(&mut nav, CANCEL));
+        assert!(!tap(&mut nav, ACTION));
     }
 
     #[test]
     fn double_tap_and_cancel_leave_settings_untouched() {
         let mut nav = open();
         let before = nav.screen.prefs;
-        assert!(tap(&mut nav, NEXT));
-        assert!(tap(&mut nav, NEXT));
+        assert!(tap(&mut nav, ACTION));
+        nav.input_at(Pointer::Down(ACTION), Duration::from_millis(100));
+        assert!(!nav.input_at(Pointer::Up(ACTION), READY));
+        assert_eq!(nav.page, Page::Reset(View::Confirm));
+        assert!(!nav.reset_pending);
+        assert!(tap(&mut nav, CANCEL));
         assert_eq!(nav.page, Page::Reset(View::Main));
-        // No hidden back corner: the dialogs close with Cancel only.
         assert!(!tap(&mut nav, BACK));
-        assert!(tap(&mut nav, RESET));
+        assert!(tap(&mut nav, CANCEL));
         assert_eq!(nav.page, Page::Menu);
         assert!(!nav.reset_pending);
         assert_eq!(nav.screen.prefs, before);
@@ -104,16 +108,16 @@ mod tests {
     #[test]
     fn dragging_leaving_button_and_losing_contact_do_not_confirm() {
         let mut nav = open();
-        assert!(tap(&mut nav, NEXT));
-        nav.input(Pointer::Down(RESET));
-        nav.input(Pointer::Move(NEXT));
-        nav.input(Pointer::Move(RESET));
-        assert!(!nav.input(Pointer::Up(RESET)));
-        nav.input(Pointer::Down(pos2(335., 660.)));
-        assert!(!nav.input(Pointer::Up(pos2(326., 660.))));
-        nav.input(Pointer::Down(RESET));
-        nav.input(Pointer::Cancel);
-        assert!(!nav.input(Pointer::Up(RESET)));
+        assert!(tap(&mut nav, ACTION));
+        nav.input_at(Pointer::Down(ACTION), READY);
+        nav.input_at(Pointer::Move(CANCEL), READY);
+        nav.input_at(Pointer::Move(ACTION), READY);
+        assert!(!nav.input_at(Pointer::Up(ACTION), READY));
+        nav.input_at(Pointer::Down(pos2(385., 660.)), READY);
+        assert!(!nav.input_at(Pointer::Up(pos2(394., 660.)), READY));
+        nav.input_at(Pointer::Down(ACTION), READY);
+        nav.input_at(Pointer::Cancel, READY);
+        assert!(!nav.input_at(Pointer::Up(ACTION), READY));
         assert_eq!(nav.page, Page::Reset(View::Confirm));
         assert!(!nav.reset_pending);
     }
@@ -122,13 +126,13 @@ mod tests {
     fn failed_save_prevents_reset_even_if_it_happens_during_a_tap() {
         let mut nav = open();
         let before = nav.screen.prefs;
-        assert!(tap(&mut nav, NEXT));
-        nav.input(Pointer::Down(RESET));
+        assert!(tap(&mut nav, ACTION));
+        nav.input_at(Pointer::Down(ACTION), READY);
         nav.screen.save_error = true;
-        assert!(!nav.input(Pointer::Up(RESET)));
-        assert!(tap(&mut nav, NEXT));
-        assert!(!tap(&mut nav, NEXT));
-        assert!(tap(&mut nav, RESET));
+        assert!(!nav.input_at(Pointer::Up(ACTION), READY));
+        assert!(tap(&mut nav, CANCEL));
+        assert!(!tap(&mut nav, ACTION));
+        assert!(tap(&mut nav, CANCEL));
         assert_eq!(nav.page, Page::Menu);
         assert!(!nav.reset_pending);
         assert_eq!(nav.screen.prefs, before);

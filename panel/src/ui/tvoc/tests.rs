@@ -199,7 +199,12 @@ fn warning_is_live_above_card_cache_and_help_has_bounded_inertia() {
     for locale in Locale::ALL {
         ui.nav.screen.prefs.locale = locale;
         ui.render(&mut frame).unwrap();
-        assert_ne!(frame[90 * SIDE + 160], plain[90 * SIDE + 160]);
+        // The full-screen warning covers the sensor header and shows a plug
+        // above the message. Its position depends on the translated text.
+        let bg = crate::ui::layers::PANEL_BACKGROUND;
+        assert!(frame[..100 * SIDE].iter().all(|px| *px == bg));
+        assert!(frame[100 * SIDE..330 * SIDE].contains(&[83, 187, 255, 255]));
+        assert!(frame[540 * SIDE..567 * SIDE].iter().all(|px| *px == bg));
         let [b, g, r, _] = frame[610 * SIDE + 108];
         assert_eq!(egui::Color32::from_rgb(r, g, b), crate::ui::widgets::BLUE);
     }
@@ -361,4 +366,19 @@ fn preparing_icon_tracks_the_card_and_only_wakes_visible_sensors() {
         ui.render(&mut frame).unwrap();
         assert_eq!(ui.preparation_interval(), None);
     }
+}
+
+#[test]
+fn the_power_warning_leaves_the_way_it_entered() {
+    let mut ui = Egui::new().unwrap();
+    ui.nav.tick_ui(Duration::from_secs(1));
+    ui.update_supply("Discharging");
+    sample(&mut ui, "initializing", 14_400_000);
+    assert!(ui.nav.motion.transition().is_some_and(|t| !t.2));
+    let button = super::ok().center();
+    ui.nav
+        .input_at(Pointer::Down(button), Duration::from_secs(2));
+    ui.nav.input_at(Pointer::Up(button), Duration::from_secs(2));
+    assert!(!ui.nav.tvoc_modal());
+    assert!(ui.nav.motion.transition().is_some_and(|t| t.2));
 }
