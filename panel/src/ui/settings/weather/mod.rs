@@ -4,14 +4,18 @@
 mod tests;
 mod view;
 
+#[cfg(test)]
+use crate::nav::BACK;
 use crate::{
     motion::Motion,
-    nav::{Navigation, Page},
+    nav::{Contact, Navigation, Page},
     settings::{self, LIST},
     touch::Pointer,
     weather_provider::{Config, Kind, BUILTIN},
 };
-use egui::{pos2, Pos2, Rect};
+#[cfg(test)]
+use egui::pos2;
+use egui::Pos2;
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +39,6 @@ fn one_tap(kind: Kind) -> bool {
 }
 
 const MAX_SCROLL: f32 = settings::top(BUILTIN.len() + 1) - LIST.max.y;
-const BACK: Rect = Rect::from_min_max(pos2(0., 0.), pos2(120., 120.));
 
 #[derive(Default, PartialEq, Eq)]
 enum State {
@@ -47,15 +50,6 @@ enum State {
     Invalid,
     Saving,
     SaveError,
-}
-
-#[derive(Clone, Copy)]
-struct Contact {
-    start: Pos2,
-    scroll: f32,
-    stopped: bool,
-    dragged: bool,
-    scrolling: bool,
 }
 
 #[derive(Default)]
@@ -381,13 +375,7 @@ impl Navigation {
             Pointer::Down(p) => {
                 let changed = view == View::Kind && e.tick(now);
                 let stopped = view == View::Kind && e.motion.down(now, e.scroll);
-                e.contact = Some(Contact {
-                    start: p,
-                    scroll: e.scroll,
-                    stopped: stopped && LIST.contains(p),
-                    dragged: false,
-                    scrolling: false,
-                });
+                e.contact = Some(Contact::new(p, e.scroll, stopped && LIST.contains(p)));
                 return changed;
             }
             Pointer::Move(p) | Pointer::Up(p) => p,
@@ -396,31 +384,20 @@ impl Navigation {
             return false;
         };
         let start = contact.start;
-        let delta = point - start;
-        if view == View::Kind
-            && !contact.dragged
-            && LIST.contains(start)
-            && delta.y.abs() >= 8.
-            && delta.y.abs() > delta.x.abs()
-        {
-            contact.scrolling = true;
-        }
-        contact.dragged |= contact.scrolling || delta.x.abs().max(delta.y.abs()) >= 20.;
+        contact.track(point, view == View::Kind && LIST.contains(start), 8.);
         let released = matches!(event, Pointer::Up(_));
         if !released {
             e.contact = Some(contact);
         }
         if contact.scrolling {
-            e.scroll = (contact.scroll - delta.y).clamp(0., MAX_SCROLL);
+            e.scroll = (contact.scroll - (point.y - start.y)).clamp(0., MAX_SCROLL);
             e.motion.flick(now, e.scroll, released, false);
             return true;
         }
         if !released {
             return false;
         }
-        if (!contact.dragged && BACK.contains(start) && BACK.contains(point))
-            || (delta.x > 100. && delta.x > delta.y.abs())
-        {
+        if contact.back(self.page, point) {
             let page = match view {
                 View::Main => {
                     e.reset();

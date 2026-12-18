@@ -9,7 +9,7 @@ use crate::keyboard::Layout;
 use crate::{
     locale::{Key, Locale},
     motion::{Motion, Tween},
-    nav::{Navigation, Page},
+    nav::{Contact, Navigation, Page},
     settings,
     touch::Pointer,
 };
@@ -183,9 +183,7 @@ pub struct Editor {
     pub(crate) failure: Option<Failure>,
     motion: Motion,
     pull: Option<Pull>,
-    contact: Option<(Pos2, f32)>,
-    dragged: bool,
-    stopped: bool,
+    contact: Option<Contact>,
     pending: Option<Pending>,
     queued: Option<Command>,
 }
@@ -466,24 +464,10 @@ impl Editor {
         }
         if view == View::Details && self.details_page() {
             let forget = !self.read_only && self.selected.saved;
-            if at(0., 0., 120., 120.) {
-                return View::List;
-            }
             if forget && at(60., crate::ui::widgets::DIALOG_BUTTONS, 600., 80.) {
                 return View::Confirm;
             }
             return view;
-        }
-        if at(0., 0., 120., 120.) && matches!(view, View::Password | View::Name | View::Security) {
-            self.keyboard = Keyboard::default();
-            return match view {
-                View::Security => {
-                    self.keyboard.text = self.selected.ssid.as_bytes().to_vec();
-                    View::Name
-                }
-                View::Password if self.hidden => View::Security,
-                _ => View::List,
-            };
         }
         match view {
             View::List => {

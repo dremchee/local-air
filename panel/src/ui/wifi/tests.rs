@@ -38,6 +38,17 @@ fn press(nav: &mut Navigation, want: KeyboardKey) {
 }
 
 #[test]
+fn a_scan_reply_cancels_the_swipe_that_started_on_the_old_list() {
+    let mut nav = Navigation::co2();
+    nav.open_wifi();
+    nav.input(Pointer::Down(pos2(100., 330.)));
+    assert!(nav.wifi_reply(Event::Networks(vec![network()])));
+    assert!(!nav.touching());
+    nav.input(Pointer::Up(pos2(450., 330.)));
+    assert_eq!(nav.page, Page::Wifi(View::List));
+}
+
+#[test]
 fn scan_only_list_cannot_open_an_editor_or_forget_the_current_network() {
     let mut nav = Navigation::co2();
     nav.wifi.read_only = true;

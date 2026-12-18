@@ -321,32 +321,23 @@ impl Navigation {
         let was_ready = matches!(self.forecast.state, Some(State::Ready(_)));
         self.forecast.state = state;
         self.forecast.revision = self.forecast.revision.wrapping_add(1);
-        if self.page == Page::Forecast {
-            // A shorter bulletin can arrive while the daily chart is hidden
-            // behind the AQI legend or the hourly segment.
-            let daily = self.forecast.daily;
-            self.forecast.other_scroll = self
-                .forecast
-                .other_scroll
-                .min(self.forecast.period_limit(!daily));
-            let limit = self.forecast.period_limit(daily);
-            if self.scroll > limit {
-                self.scroll = limit;
-                self.cancel_forecast_contact();
-            }
+        // A shorter bulletin can arrive behind the AQI legend, the
+        // other period or a settings page opened from the forecast.
+        let daily = self.forecast.daily;
+        self.forecast.other_scroll = self
+            .forecast
+            .other_scroll
+            .min(self.forecast.period_limit(!daily));
+        self.limit_forecast_scroll(self.forecast.period_limit(daily));
+        if self.page != Page::Forecast {
+            return;
         }
-        if self.page == Page::Forecast
-            && (was_ready != matches!(self.forecast.state, Some(State::Ready(_)))
-                || (!self.forecast.available() && !self.is_summary_chart()))
-        {
+        let close = !self.forecast.available() && !self.is_summary_chart();
+        if close || was_ready != matches!(self.forecast.state, Some(State::Ready(_))) {
             self.cancel_forecast_contact();
         }
-        if self.page == Page::Forecast && !matches!(self.forecast.state, Some(State::Ready(_))) {
-            self.motion.cancel();
-            self.scroll = 0.;
-            if !self.forecast.available() && !self.is_summary_chart() {
-                self.go_back(Page::Sensors);
-            }
+        if close {
+            self.go_back(Page::Sensors);
         }
     }
 
@@ -405,7 +396,11 @@ impl Navigation {
     /// The header area of the forecast source, which opens its settings.
     /// It ends before the AQI help button.
     pub(super) fn credit_area(&self) -> Rect {
-        let right = if self.forecast.view == View::Aqi { 620. } else { 690. };
+        let right = if self.forecast.view == View::Aqi {
+            620.
+        } else {
+            690.
+        };
         Rect::from_min_max(pos2(440., 20.), pos2(right, 100.))
     }
 
@@ -414,10 +409,6 @@ impl Navigation {
             let rect = Rect::from_min_size(pos2(x, y), vec2(w, h));
             rect.contains(start) && rect.contains(end)
         };
-        if hit(0., 0., 120., 120.) {
-            self.forecast_back();
-            return true;
-        }
         let credit = self.credit_area();
         if self.forecast.live() && credit.contains(start) && credit.contains(end) {
             self.go_to(Page::Weather(crate::settings::weather::View::Main));

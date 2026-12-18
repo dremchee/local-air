@@ -59,10 +59,14 @@ impl Navigation {
             if connected != network.connected {
                 // A row that previously opened Details might now start a
                 // connection. Do not change the meaning of an active press.
-                if self.page == Page::Wifi(View::List)
-                    && e.contact.is_some_and(|(p, _)| settings::LIST.contains(p))
-                {
-                    e.stopped = true;
+                if self.page == Page::Wifi(View::List) {
+                    if let Some(c) = e
+                        .contact
+                        .as_mut()
+                        .filter(|c| settings::LIST.contains(c.start))
+                    {
+                        c.stopped = true;
+                    }
                 }
                 network.connected = connected;
                 changed = true;
@@ -105,12 +109,12 @@ impl Navigation {
         // The guide header is unchanged when a scan completes. A press on
         // Skip may span the reply, unlike a press on a changing network row.
         let skip = settings::guide_skip(self.screen.prefs.locale);
-        let held = e.contact.filter(|(start, _)| {
+        let held = e.contact.filter(|c| {
             self.screen.prefs.setup_pending
                 && matches!(pending, Pending::Scan | Pending::Discard)
-                && !e.dragged
-                && !e.stopped
-                && skip.contains(*start)
+                && !c.dragged
+                && !c.stopped
+                && skip.contains(c.start)
         });
         let pull = e.pull.take();
         let scroll = e.scroll;
@@ -176,6 +180,32 @@ impl Navigation {
         matches!(self.page, Page::Wifi(_))
     }
 
+    fn wifi_back(&mut self, view: View) -> bool {
+        if view == View::List {
+            self.close_wifi();
+            return true;
+        }
+        let e = &mut self.wifi;
+        if e.busy() {
+            return false;
+        }
+        let parent = match view {
+            View::Details if e.details_page() => View::List,
+            View::Security => View::Name,
+            View::Password if e.hidden => View::Security,
+            View::Name | View::Password => View::List,
+            _ => return false,
+        };
+        e.keyboard = Keyboard::default();
+        if parent == View::Name {
+            e.keyboard.text = e.selected.ssid.as_bytes().to_vec();
+            e.keyboard
+                .configure(self.screen.prefs.locale, self.english_input);
+        }
+        self.step_back(Page::Wifi(parent));
+        true
+    }
+
     pub(crate) fn wifi_input(&mut self, view: View, event: Pointer, now: Duration) -> bool {
         let e = &mut self.wifi;
         let pos = match event {
@@ -185,34 +215,36 @@ impl Navigation {
                 return true;
             }
             Pointer::Down(p) => {
-                e.stopped =
+                let stopped =
                     e.motion.down(now, e.scroll) || (e.pull.is_some() && p.y >= settings::TOP);
-                e.contact = Some((p, e.scroll));
-                e.dragged = false;
+                e.contact = Some(Contact::new(p, e.scroll, stopped));
                 let key = matches!(view, View::Name | View::Password);
-                return e.keyboard.preview(key.then_some((p, p))) || e.stopped;
+                return e.keyboard.preview(key.then_some((p, p))) || stopped;
             }
             Pointer::Up(p) | Pointer::Move(p) => p,
         };
-        let Some((start, scroll)) = e.contact else {
+        let Some(mut contact) = e.contact.take() else {
             return false;
         };
-        let delta = pos - start;
-        e.dragged |= delta.x.abs().max(delta.y.abs()) >= 20.;
+        let start = contact.start;
         let release = matches!(event, Pointer::Up(_));
-        if release {
-            e.contact = None
+        let list = view == View::List && start.y >= settings::TOP && !e.busy();
+        contact.track(pos, list, 20.);
+        if !release {
+            e.contact = Some(contact);
+        } else if contact.back(self.page, pos) {
+            return self.wifi_back(view);
         }
         let key = matches!(view, View::Name | View::Password);
         let preview = e
             .keyboard
-            .preview((key && !e.dragged && !release).then_some((start, pos)));
-        if e.dragged && view == View::List && start.y >= settings::TOP && !e.busy() {
+            .preview((key && !contact.dragged && !release).then_some((start, pos)));
+        if contact.scrolling && list {
             // A re-grab starts at the displayed offset. A tap during
             // the return is consumed and cannot select a moving network.
             let displayed = e.scroll.min(0.);
             e.pull = None;
-            e.scroll = (scroll - delta.y).clamp(-180., e.limit());
+            e.scroll = (contact.scroll - (pos.y - start.y)).clamp(-180., e.limit());
             if e.scroll < 0. {
                 if release {
                     let scan = e.scroll <= -2. * REFRESH_ROW;
@@ -231,17 +263,8 @@ impl Navigation {
             }
             return true;
         }
-        if e.dragged || e.stopped || !release {
+        if contact.dragged || contact.stopped || !release {
             return !key || preview;
-        }
-        if view == View::List
-            && start.x <= 120.
-            && start.y <= 120.
-            && pos.x <= 120.
-            && pos.y <= 120.
-        {
-            self.close_wifi();
-            return true;
         }
         if self.screen.prefs.setup_pending && view == View::List {
             let skip = settings::guide_skip(self.screen.prefs.locale);
@@ -270,13 +293,7 @@ impl Navigation {
         }
         // OK, Cancel and Retry can all dismiss a dialog. Opening a
         // confirmation from either Details or Error is a forward step.
-        if next == View::List
-            || view == View::Confirm
-            || matches!(
-                (view, next),
-                (View::Security, View::Name) | (View::Password, View::Security)
-            )
-        {
+        if next == View::List || view == View::Confirm {
             self.step_back(Page::Wifi(next));
         } else {
             self.page = Page::Wifi(next);

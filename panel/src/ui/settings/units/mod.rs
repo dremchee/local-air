@@ -2,7 +2,7 @@
 mod view;
 use crate::nav::{Navigation, Page};
 use crate::settings;
-use egui::{pos2, Pos2, Rect};
+use egui::Pos2;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -139,16 +139,15 @@ impl Units {
 }
 
 impl Navigation {
+    pub(crate) fn units_back(&mut self, view: View) {
+        self.go_back(match view {
+            View::Main | View::Standard => Page::Menu,
+            View::HistoryStandard => Page::Legend,
+            View::Temperature | View::Tvoc => Page::Units(View::Main),
+        });
+    }
+
     pub(crate) fn units_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
-        let hit = |rect: Rect| rect.contains(start) && rect.contains(end);
-        if hit(Rect::from_min_max(pos2(0., 0.), pos2(120., 120.))) {
-            self.go_back(match view {
-                View::Main | View::Standard => Page::Menu,
-                View::HistoryStandard => Page::Legend,
-                View::Temperature | View::Tvoc => Page::Units(View::Main),
-            });
-            return true;
-        }
         let rows = if view == View::Tvoc {
             VocUnit::OPTIONS.len()
         } else {
@@ -173,6 +172,7 @@ impl Navigation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::pos2;
 
     #[test]
     fn imports_application_settings_and_rejects_invalid_json_units() {
@@ -266,10 +266,8 @@ mod tests {
     #[test]
     fn choices_persist_when_returning_and_gaps_are_inert() {
         fn tap(nav: &mut Navigation, x: f32, y: f32) -> bool {
-            let Page::Units(view) = nav.page else {
-                panic!()
-            };
-            nav.units_input(view, pos2(x, y), pos2(x, y))
+            nav.input(crate::touch::Pointer::Down(pos2(x, y)));
+            nav.input(crate::touch::Pointer::Up(pos2(x, y)))
         }
         let mut nav = Navigation::co2();
         nav.page = Page::Units(View::Main);

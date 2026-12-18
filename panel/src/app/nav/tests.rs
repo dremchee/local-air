@@ -282,6 +282,58 @@ fn a_long_swipe_right_goes_back_like_the_arrow() {
     assert_eq!(n.page, Page::Offset(crate::offset::View::Keyboard));
 }
 #[test]
+fn back_swipes_use_the_same_angle_on_charts_and_in_editors() {
+    for (page, parent) in [
+        (Page::History, Page::Sensors),
+        (Page::Legend, Page::History),
+        (Page::TvocHelp, Page::Sensors),
+        (Page::Forecast, Page::Sensors),
+        (Page::Location(crate::location::View::Main), Page::Menu),
+        (Page::DateTime(crate::datetime::View::Main), Page::Menu),
+        (
+            Page::Weather(settings::weather::View::Kind),
+            Page::Location(crate::location::View::Main),
+        ),
+        (Page::Wifi(crate::wifi::View::List), Page::Quick),
+    ] {
+        let mut n = Navigation::co2();
+        n.page = page;
+        drag(&mut n, (200., 40.), (380., 101.));
+        assert_eq!(n.page, page, "{page:?}");
+        drag(&mut n, (200., 40.), (380., 100.));
+        assert_eq!(n.page, parent, "{page:?}");
+    }
+}
+
+#[test]
+fn swiping_above_the_city_keyboard_keeps_the_search_open() {
+    let mut n = Navigation::co2();
+    n.page = Page::Location(crate::location::View::Search);
+    drag(&mut n, (200., 140.), (500., 140.));
+    assert_eq!(n.page, Page::Location(crate::location::View::Search));
+}
+
+#[test]
+fn a_vertical_scroll_keeps_the_contact_when_the_finger_turns_right() {
+    for page in [
+        Page::Menu,
+        Page::TvocHelp,
+        Page::Wifi(crate::wifi::View::List),
+        Page::Location(crate::location::View::List),
+        Page::Weather(settings::weather::View::Kind),
+        Page::DateTime(crate::datetime::View::Zone),
+    ] {
+        let mut n = Navigation::co2();
+        n.page = page;
+        n.input(Pointer::Down(pos2(200., 400.)));
+        n.input(Pointer::Move(pos2(200., 360.)));
+        n.input(Pointer::Up(pos2(500., 340.)));
+        assert_eq!(n.page, page);
+        assert!(!n.touching());
+    }
+}
+
+#[test]
 fn button_cancel_does_not_count_as_a_touch_before_night() {
     let mut nav = Navigation::co2();
     let sec = Duration::from_secs;
@@ -677,6 +729,18 @@ fn every_back_button_slides_backwards() {
         let back = n.motion.transition().map(|(_, _, back)| back);
         if n.page == page || back != Some(true) {
             wrong.push(format!("{page:?} -> {:?} back={back:?}", n.page));
+        }
+        if !page.keyboard() && page != Page::Diagnostics(Diagnostic::Screen) {
+            let mut swipe = Navigation::co2();
+            swipe.page = page;
+            swipe.input_at(Pointer::Down(pos2(180., 60.)), t);
+            swipe.input_at(Pointer::Up(pos2(400., 60.)), t + Duration::from_millis(50));
+            assert_eq!(swipe.page, n.page, "{page:?}");
+            assert_eq!(
+                swipe.motion.transition().map(|(_, _, back)| back),
+                back,
+                "{page:?}"
+            );
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

@@ -1,13 +1,54 @@
-//! Taps on each page once a press is released without dragging.
+//! Back actions and taps on pages that share the main touch handler.
 use super::*;
 
 impl Navigation {
+    /// The arrow and a completed swipe share the same action. Dialogs
+    /// without an arrow only respond to their own buttons.
+    pub(super) fn back(&mut self) -> bool {
+        match self.page {
+            Page::Menu => self.step_back(Page::Quick),
+            Page::TvocHelp => self.step_back(Page::Sensors),
+            Page::History => self.go_back(Page::Sensors),
+            Page::Legend => self.close_legend(),
+            Page::Forecast => self.forecast_back(),
+            Page::Language | Page::About if self.screen.prefs.setup_pending => return false,
+            Page::Language
+            | Page::About
+            | Page::Update
+            | Page::PrivateCloud
+            | Page::Pm25
+            | Page::Screen
+            | Page::Navigation => self.go_back(Page::Menu),
+            Page::Web => {
+                self.web.approve(false);
+                self.go_back(Page::Menu);
+            }
+            Page::MqttInfo => self.step_back(Page::PrivateCloud),
+            Page::Pm25Interval | Page::Pm25Window => self.go_back(Page::Pm25),
+            Page::Saver | Page::AutoOff => self.step_back(Page::Screen),
+            Page::SaverTimer => self.step_back(Page::Saver),
+            Page::OffTimer(_) => self.step_back(Page::AutoOff),
+            Page::Night => self.go_back(Page::AutoOff),
+            Page::Diagnostics(view) => {
+                self.about.crosshair = None;
+                self.step_back(match view {
+                    Diagnostic::Overview => Page::About,
+                    _ => Page::Diagnostics(Diagnostic::Overview),
+                });
+            }
+            Page::Units(view) => self.units_back(view),
+            Page::Broker(view) => self.broker_back(view),
+            Page::Offset(view) => return self.offset_back(view),
+            _ => return false,
+        }
+        true
+    }
+
     pub(super) fn tap(&mut self, start: Pos2, pos: Pos2, scroll: f32) -> bool {
         let p = &mut self.screen.prefs;
         let row = |index| settings::hit(index, start, pos);
         let hit = |x, y, w, h| in_box(pos, x, y, w, h) && in_box(start, x, y, w, h);
         match self.page {
-            Page::TvocHelp if hit(0., 0., 120., 120.) => self.step_back(Page::Sensors),
             Page::Sensors => {
                 if self.selected == 1 && self.tvoc.hit_help(start, pos) {
                     self.scroll = 0.;
@@ -74,7 +115,6 @@ impl Navigation {
                 }
                 self.page = page;
             }
-            Page::Update if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
             Page::Summary => {
                 if !self.open_summary_chart(start, pos) {
                     return false;
@@ -92,10 +132,6 @@ impl Navigation {
                 self.update.start();
             }
             Page::Broker(view) => return self.broker_input(view, start, pos),
-            Page::Web if hit(0., 0., 120., 120.) => {
-                self.web.approve(false);
-                self.go_back(Page::Menu);
-            }
             Page::Web if crate::settings::switch_hit(0, start, pos) => {
                 self.screen.prefs.web_enabled = !self.screen.prefs.web_enabled;
                 self.web.failed = false;
@@ -113,8 +149,6 @@ impl Navigation {
             Page::Web if self.web.pending.is_some() && hit(390., 620., 270., 80.) => {
                 self.web.approve(true)
             }
-            Page::PrivateCloud if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
-            Page::MqttInfo if hit(0., 0., 120., 120.) => self.step_back(Page::PrivateCloud),
             Page::PrivateCloud if row(3) => {
                 self.open_mqtt_settings();
                 self.page = Page::Broker(crate::mqtt_settings::View::Main);
@@ -143,9 +177,6 @@ impl Navigation {
                 }
             }
             Page::Diagnostics(view) => return self.diagnostic_input(view, start, pos),
-            Page::Language | Page::About if !p.setup_pending && hit(0., 0., 120., 120.) => {
-                self.go_back(Page::Menu)
-            }
             Page::Language => {
                 let Some(locale) = crate::locale::Locale::ALL.into_iter().find(|locale| {
                     let slot = locale.slot();
@@ -188,10 +219,6 @@ impl Navigation {
                     return false;
                 }
                 crate::settings::pm25::choose(p, i);
-            }
-            Page::Pm25 if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
-            Page::Pm25Interval | Page::Pm25Window if hit(0., 0., 120., 120.) => {
-                self.go_back(Page::Pm25)
             }
             Page::Units(view) => return self.units_input(view, start, pos),
             Page::Screen if settings::switch_hit(0, start, pos) => p.automatic = !p.automatic,
@@ -251,17 +278,7 @@ impl Navigation {
                 }
                 p.saver_min = SAVER_DELAYS[i];
             }
-            Page::Screen if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
-            Page::Navigation if hit(0., 0., 120., 120.) => self.go_back(Page::Menu),
-            Page::Saver | Page::AutoOff if hit(0., 0., 120., 120.) => self.step_back(Page::Screen),
-            Page::SaverTimer if hit(0., 0., 120., 120.) => self.step_back(Page::Saver),
-            Page::OffTimer(_) if hit(0., 0., 120., 120.) => self.step_back(Page::AutoOff),
-            // Back to the PM2.5 night page when it opened the screen's window.
-            Page::Night if hit(0., 0., 120., 120.) => self.go_back(Page::AutoOff),
-            Page::Menu if hit(0., 0., 120., 120.) => self.step_back(Page::Quick),
-            Page::History if hit(0., 0., 120., 120.) => self.go_back(Page::Sensors),
             Page::History if hit(600., 0., 120., 120.) => self.page = Page::Legend,
-            Page::Legend if hit(0., 0., 120., 120.) => self.close_legend(),
             Page::Legend
                 if self.history_metric() == Metric::Sensor(0)
                     && hit(30., crate::ui::history::legend::STANDARD_Y - 40., 660., 80.) =>

@@ -63,15 +63,6 @@ impl About {
 
 impl Navigation {
     pub(crate) fn diagnostic_input(&mut self, view: Diagnostic, start: Pos2, end: Pos2) -> bool {
-        let back = Rect::from_min_size(Pos2::ZERO, vec2(120., 120.));
-        if back.contains(start) && back.contains(end) {
-            self.about.crosshair = None;
-            self.step_back(match view {
-                Diagnostic::Overview => Page::About,
-                _ => Page::Diagnostics(Diagnostic::Overview),
-            });
-            return true;
-        }
         if view != Diagnostic::Overview {
             return false;
         }

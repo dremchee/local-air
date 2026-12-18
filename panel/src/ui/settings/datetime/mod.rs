@@ -555,24 +555,19 @@ impl Navigation {
         if !released {
             return false;
         }
-        if contact.dragged {
-            if delta.x > 100. && !vertical {
-                e.cancel();
-                let back = e.back(view);
-                self.go_back(if night { parent } else { back });
-                return true;
-            }
-            return false;
-        }
         let hit = |x: f32, y: f32, w: f32, h: f32| {
             [start, pos]
                 .iter()
                 .all(|p| (x..x + w).contains(&p.x) && (y..y + h).contains(&p.y))
         };
-        if hit(0., 0., 120., 120.) {
+        if self.page.swipes_back(start, pos) || (!contact.dragged && hit(0., 0., 120., 120.)) {
+            e.cancel();
             let back = e.back(view);
             self.go_back(if night { parent } else { back });
             return true;
+        }
+        if contact.dragged {
+            return false;
         }
         // A schedule stores wall-clock minutes, independent of the current
         // date, DST gaps, clock recovery, and automatic time synchronisation.

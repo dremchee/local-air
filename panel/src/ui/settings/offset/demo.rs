@@ -53,6 +53,13 @@ impl Session {
         }
     }
 
+    pub(super) fn blocks_back(&self, view: View) -> bool {
+        matches!(view, View::ResetCo2 | View::ResetTvoc)
+            && self
+                .channel(view)
+                .is_none_or(|(_, progress)| progress.phase == Phase::Confirm)
+    }
+
     pub(super) fn input(&mut self, view: View, start: Pos2, end: Pos2) -> Option<bool> {
         if !matches!(view, View::ResetCo2 | View::ResetTvoc) {
             return None;

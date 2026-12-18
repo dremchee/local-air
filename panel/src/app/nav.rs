@@ -18,6 +18,7 @@ pub const CARDS: [(usize, f32, f32); 4] = [
     (2, 30., 583.),
     (3, 375., 583.),
 ];
+pub(crate) const BACK: Rect = Rect::from_min_max(pos2(0., 0.), pos2(120., 120.));
 pub const MENU_HEIGHT: f32 = crate::SIDE as f32 - MENU_TOP;
 pub const ROW_HEIGHT: f32 = 118.;
 pub const MENU_TOP: f32 = 120.;
@@ -107,6 +108,16 @@ impl Page {
                 | Self::Broker(crate::mqtt_settings::View::Input(_))
         )
     }
+    /// Only the handler that still owns the press may recognize a back swipe.
+    pub(crate) fn swipes_back(self, from: Pos2, to: Pos2) -> bool {
+        let delta = to - from;
+        delta.x > 100.
+            && delta.x >= 3. * delta.y.abs()
+            && !self.is_home()
+            && !self.keyboard()
+            && self != Self::Diagnostics(Diagnostic::Screen)
+    }
+
     pub fn is_home(self) -> bool {
         matches!(
             self,
@@ -132,6 +143,47 @@ struct Return {
     scroll: f32,
     // The section that was opened. Only Back from that section returns.
     to: Page,
+}
+
+/// A press belongs to one handler until release or cancellation. Once
+/// vertical scrolling starts, turning right cannot turn it into Back.
+#[derive(Clone, Copy)]
+pub(crate) struct Contact {
+    pub start: Pos2,
+    pub scroll: f32,
+    pub stopped: bool,
+    pub dragged: bool,
+    pub scrolling: bool,
+}
+
+impl Contact {
+    pub fn new(start: Pos2, scroll: f32, stopped: bool) -> Self {
+        Self {
+            start,
+            scroll,
+            stopped,
+            dragged: false,
+            scrolling: false,
+        }
+    }
+
+    pub fn track(&mut self, point: Pos2, vertical: bool, threshold: f32) {
+        let delta = point - self.start;
+        if !self.dragged && vertical && delta.y.abs() >= threshold && delta.y.abs() > delta.x.abs()
+        {
+            self.scrolling = true;
+        }
+        self.dragged |= self.scrolling || delta.x.abs().max(delta.y.abs()) >= 20.;
+    }
+
+    pub fn back(self, page: Page, end: Pos2) -> bool {
+        !self.scrolling
+            && (page.swipes_back(self.start, end)
+                || (!self.dragged
+                    && !self.stopped
+                    && BACK.contains(self.start)
+                    && BACK.contains(end)))
+    }
 }
 
 #[derive(Default)]
@@ -172,7 +224,6 @@ pub struct Navigation {
     pub can_shutdown: bool,
     pub can_pm25: bool,
     pub offset: crate::offset::Editor,
-    stopped: bool,
     held_level: u16,
     pub page: Page,
     pub selected: usize,
@@ -187,10 +238,7 @@ pub struct Navigation {
     pub scroll: f32,
     pub window: Window,
     pub cursor: usize,
-    start: Option<(Pos2, f32)>,
-    dragged: bool,
-    /// Where the current touch went down, for the swipe back on any screen.
-    swipe_from: Option<Pos2>,
+    contact: Option<Contact>,
 }
 
 fn in_box(pos: Pos2, x: f32, y: f32, w: f32, h: f32) -> bool {
@@ -204,7 +252,7 @@ impl Navigation {
             .sync_warning(self.screen.prefs.tvoc_warning_dismissed);
         if changed && self.page == Page::Sensors && self.power == Power::Closed {
             // A gesture begun before a modal change must not reach the other layer.
-            self.start = None;
+            self.contact = None;
             self.motion.cancel();
             if self.screen.mode == Mode::Active && !self.motion.now.is_zero() {
                 self.motion.start_transition(!self.tvoc_modal());
@@ -231,7 +279,7 @@ impl Navigation {
             || (self.page.is_home() && self.motion.position(self.page.home_index()) < 0.)
         {
             self.page = Page::Sensors;
-            self.start = None;
+            self.contact = None;
             self.motion.cancel();
         }
     }
@@ -374,7 +422,7 @@ impl Navigation {
         true
     }
     pub fn touching(&self) -> bool {
-        self.start.is_some()
+        self.contact.is_some()
             || self.datetime.touching()
             || self.wifi.touching()
             || self.location.touching()
@@ -387,8 +435,21 @@ impl Navigation {
             MAX_SCROLL
         }
     }
+    /// Settings may cover the forecast when a shorter report arrives.
+    pub(crate) fn limit_forecast_scroll(&mut self, limit: f32) {
+        for entry in &mut self.returns {
+            if entry.page == Page::Forecast {
+                entry.scroll = entry.scroll.min(limit);
+            }
+        }
+        if self.page == Page::Forecast && self.scroll > limit {
+            self.scroll = limit;
+            self.cancel_forecast_contact();
+        }
+    }
+
     pub(crate) fn cancel_forecast_contact(&mut self) {
-        self.start = None;
+        self.contact = None;
         self.motion.cancel();
     }
     pub(crate) fn horizontal_limit(&self) -> f32 {
@@ -474,9 +535,9 @@ impl Navigation {
     // Wi-Fi and city search have independent scroll and contact handling.
     // These two editors use the main tap recognizer and its drag threshold.
     fn preview_keys(&mut self, page: Page, event: Pointer) -> bool {
-        let contact = match (self.start, event) {
-            (Some((start, _)), Pointer::Down(p) | Pointer::Move(p)) => {
-                (!self.dragged && self.power == Power::Closed).then_some((start, p))
+        let contact = match (self.contact, event) {
+            (Some(c), Pointer::Down(p) | Pointer::Move(p)) => {
+                (!c.dragged && self.power == Power::Closed).then_some((c.start, p))
             }
             _ => None,
         };
@@ -492,55 +553,9 @@ impl Navigation {
         }
     }
 
-    /// A swipe right of more than 100 px, at least three times as wide as
-    /// it is tall, outside anything that follows the finger sideways and off
-    /// keyboards, where sliding off a key only cancels it.
-    fn swipes_back(&self, from: Pos2, to: Pos2) -> bool {
-        let delta = to - from;
-        if self.power != Power::Closed
-            || self.screen.mode != Mode::Active
-            || self.page.is_home()
-            || self.tvoc_modal()
-            || delta.x <= 100.
-            || delta.x < 3. * delta.y.abs()
-        {
-            return false;
-        }
-        let chart = match self.page {
-            Page::History => (268.0..610.).contains(&from.y),
-            Page::Forecast => self.forecast.max_scroll() > 0. && (120.0..610.).contains(&from.y),
-            // The brightness slider and the touch test follow the finger.
-            Page::Screen => in_box(from, 100., 220., 520., 80.),
-            Page::Diagnostics(Diagnostic::Screen)
-            | Page::Location(crate::location::View::Search)
-            | Page::Wifi(crate::wifi::View::Name | crate::wifi::View::Password)
-            | Page::Broker(crate::mqtt_settings::View::Input(_))
-            | Page::Offset(crate::offset::View::Keyboard) => true,
-            _ => false,
-        };
-        !chart
-    }
-
     fn handle(&mut self, event: Pointer, now: Duration) -> bool {
         if event != Pointer::Cancel {
             self.screen.touch(now);
-        }
-        match event {
-            Pointer::Down(p) => self.swipe_from = Some(p),
-            Pointer::Up(end) => {
-                let from = self.swipe_from.take();
-                if from.is_some_and(|from| self.swipes_back(from, end)) {
-                    // A long swipe right does what the back arrow does on
-                    // this screen. Screens without one ignore the corner.
-                    self.handle(Pointer::Cancel, now);
-                    let corner = pos2(60., 60.);
-                    self.handle(Pointer::Down(corner), now);
-                    self.handle(Pointer::Up(corner), now);
-                    return true;
-                }
-            }
-            Pointer::Cancel => self.swipe_from = None,
-            Pointer::Move(_) => (),
         }
         if let Page::Wifi(view) = self.page {
             if self.power == Power::Closed {
@@ -571,10 +586,10 @@ impl Navigation {
                 self.tvoc.pressed = false;
                 self.about.crosshair = None;
                 self.motion.cancel();
-                if self.start.is_some() {
+                if self.contact.is_some() {
                     self.screen.prefs.manual = self.held_level;
                 }
-                self.start = None;
+                self.contact = None;
                 return true;
             }
             Pointer::Down(pos) => {
@@ -587,7 +602,7 @@ impl Navigation {
                     && now < self.reset_ready_at
                     && crate::reset::buttons().1.contains(pos)
                 {
-                    self.start = None;
+                    self.contact = None;
                     return false;
                 }
                 // Never start a tap on a key (or a row behind it) that has
@@ -596,21 +611,20 @@ impl Navigation {
                     && matches!(self.page, Page::Offset(_))
                     && self.offset.sliding(now)
                 {
-                    self.start = None;
+                    self.contact = None;
                     return false;
                 }
                 self.held_level = self.screen.prefs.manual;
-                self.start = Some((pos, self.scroll));
-                self.dragged = false;
+                let home = self.power == Power::Closed && self.page.is_home();
+                let stopped = !home && self.motion.down(now, self.scroll);
+                self.contact = Some(Contact::new(pos, self.scroll, stopped));
                 if self.tvoc_modal() {
                     self.tvoc.pressed = crate::ui::tvoc::ok().contains(pos);
                     return self.tvoc.pressed;
                 }
-                if self.power == Power::Closed && self.page.is_home() {
-                    self.stopped = false;
+                if home {
                     return self.motion.grab_page(self.page);
                 }
-                self.stopped = self.motion.down(now, self.scroll);
                 if self.power == Power::Closed
                     && self.page == Page::Diagnostics(Diagnostic::Screen)
                     && !in_box(pos, 0., 0., 120., 120.)
@@ -622,17 +636,30 @@ impl Navigation {
             }
             Pointer::Move(pos) | Pointer::Up(pos) => pos,
         };
-        let Some((start, scroll)) = self.start else {
+        let Some(mut contact) = self.contact.take() else {
             return false;
         };
+        let start = contact.start;
+        let scroll = contact.scroll;
         let delta = pos - start;
-        self.dragged |= delta.x.abs().max(delta.y.abs()) >= 20.;
         let released = matches!(event, Pointer::Up(_));
-        if released {
-            self.start = None;
+        let active = self.power == Power::Closed;
+        let vertical =
+            active && matches!(self.page, Page::Menu | Page::TvocHelp) && start.y >= MENU_TOP;
+        let chart = active
+            && ((self.page == Page::History && (268.0..610.).contains(&start.y))
+                || (self.page == Page::Forecast
+                    && self.forecast.max_scroll() > 0.
+                    && (120.0..610.).contains(&start.y)));
+        contact.track(pos, vertical, 8.);
+        contact.dragged |= chart && delta.x.abs() >= 8.;
+        if !released {
+            self.contact = Some(contact);
         }
         if self.power != Power::Closed {
-            if !released || self.dragged || matches!(self.power, Power::Waiting | Power::Requested)
+            if !released
+                || contact.dragged
+                || matches!(self.power, Power::Waiting | Power::Requested)
             {
                 return false;
             }
@@ -658,7 +685,7 @@ impl Navigation {
         }
         if self.tvoc_modal() {
             let button = crate::ui::tvoc::ok();
-            let pressed = !self.dragged && button.contains(start) && button.contains(pos);
+            let pressed = !contact.dragged && button.contains(start) && button.contains(pos);
             self.tvoc.pressed = !released && pressed;
             if released && pressed {
                 self.screen.prefs.tvoc_warning_dismissed = true;
@@ -666,15 +693,6 @@ impl Navigation {
             }
             return true;
         }
-        // Start following the finger with a small touch slop on scrollable
-        // axes. Other controls keep the original 20 px tap tolerance.
-        let help =
-            self.page == Page::TvocHelp && start.y >= MENU_TOP && delta.y.abs() >= delta.x.abs();
-        let vertical = (self.page == Page::Menu && start.y >= MENU_TOP) || help;
-        let chart = (self.page == Page::History && (268.0..610.).contains(&start.y))
-            || (self.page == Page::Forecast
-                && self.forecast.max_scroll() > 0.
-                && (120.0..610.).contains(&start.y));
         let horizontal = delta.x.abs() > delta.y.abs() && delta.x.abs() >= 6.;
         // A gesture belongs to the slider if it started on its handle or
         // track, even when the finger subsequently leaves the row.
@@ -698,8 +716,7 @@ impl Navigation {
             }
             return true;
         }
-        self.dragged |= (vertical && delta.y.abs() >= 8.) || (chart && delta.x.abs() >= 8.);
-        if self.stopped && !self.dragged {
+        if contact.stopped && !contact.dragged {
             if released {
                 self.motion.hide_bar();
             }
@@ -707,12 +724,15 @@ impl Navigation {
         }
         let p = &mut self.screen.prefs;
         if let Some((x, span)) = slider {
-            if !p.automatic && (released || self.dragged) {
+            if !p.automatic && (released || contact.dragged) {
                 p.manual = 20 + (980. * ((pos.x - x) / span).clamp(0., 1.)).round() as u16;
                 return true;
             }
         }
-        if self.dragged && (vertical || chart) {
+        if released && !chart && slider.is_none() && contact.back(self.page, pos) {
+            return self.back();
+        }
+        if contact.scrolling || (contact.dragged && chart) {
             let next = if vertical {
                 (scroll - delta.y).clamp(0., self.vertical_limit())
             } else {
@@ -722,20 +742,7 @@ impl Navigation {
             self.motion.flick(now, next, released, vertical);
             return true;
         }
-        if !released {
-            return false;
-        }
-        if self.dragged {
-            if delta.x.abs() > 100. && delta.x.abs() > delta.y.abs() {
-                match self.page {
-                    Page::History if delta.x > 0. => self.go_back(Page::Sensors),
-                    Page::Forecast if delta.x > 0. => self.forecast_back(),
-                    Page::Legend if delta.x > 0. => self.close_legend(),
-                    Page::TvocHelp if delta.x > 0. => self.step_back(Page::Sensors),
-                    _ => return false,
-                }
-                return true;
-            }
+        if !released || contact.dragged {
             return false;
         }
         self.tap(start, pos, scroll)

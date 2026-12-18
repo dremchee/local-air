@@ -103,6 +103,40 @@ fn short_forecast_clamps_daily_position_even_under_legend_or_other_segment() {
 }
 
 #[test]
+fn losing_the_chart_during_a_drag_does_not_turn_it_into_back() {
+    let mut n = Navigation::co2();
+    n.forecast_update(&state());
+    n.open_forecast(View::Weather);
+    n.input(Pointer::Down(pos2(150., 330.)));
+    n.set_forecast(Some(State::Offline));
+    assert!(!n.touching());
+    n.input(Pointer::Up(pos2(500., 330.)));
+    assert_eq!(n.page, Page::Forecast);
+}
+
+#[test]
+fn a_shorter_forecast_while_in_settings_clamps_both_periods_on_return() {
+    let mut n = Navigation::co2();
+    let mut f = live();
+    n.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
+    n.sync_display_time(f["issued_s"].as_i64());
+    n.outdoor_update(Some(Ok(&f)));
+    n.open_forecast(View::Weather);
+    n.scroll = 500.;
+    touch(&mut n, 490., 660.);
+    n.scroll = 1198.;
+    touch(&mut n, 600., 50.);
+    assert!(matches!(n.page, Page::Weather(_)));
+    f["daily"].as_array_mut().unwrap().truncate(7);
+    n.outdoor_update(Some(Ok(&f)));
+    touch(&mut n, 60., 60.);
+    assert_eq!(n.page, Page::Forecast);
+    assert_eq!(n.scroll, 206.);
+    touch(&mut n, 180., 660.);
+    assert_eq!(n.scroll, 500.);
+}
+
+#[test]
 fn losing_a_bulletin_discards_data_and_cancels_the_active_gesture() {
     let mut ui = Egui::new().unwrap();
     let mut s = state();

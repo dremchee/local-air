@@ -354,45 +354,64 @@ impl Editor {
 }
 
 impl Navigation {
+    pub(crate) fn offset_back(&mut self, view: View) -> bool {
+        #[cfg(feature = "reset-sim")]
+        if self
+            .reset_demo
+            .as_ref()
+            .is_some_and(|demo| demo.blocks_back(view))
+        {
+            return false;
+        }
+        let parent = match view {
+            View::Co2Confirm | View::TvocConfirm => return false,
+            View::Keyboard => {
+                let e = &mut self.offset;
+                let now = self.motion.now;
+                if e.adjustment(self.screen.prefs.offsets.0[e.sensor])
+                    .is_some()
+                {
+                    self.page = Page::Offset(View::Edit);
+                    e.transition(now, false);
+                } else {
+                    e.error = true;
+                    e.shake = Some(now);
+                }
+                return true;
+            }
+            View::Main | View::Reset => Page::Menu,
+            View::ResetCo2 | View::ResetTvoc => Page::Offset(View::Reset),
+            View::Edit => Page::Offset(View::Main),
+        };
+        self.offset = Editor {
+            co2: self.offset.co2,
+            tvoc: self.offset.tvoc,
+            tvoc_warming: self.offset.tvoc_warming,
+            ..Editor::default()
+        };
+        self.go_back(parent);
+        true
+    }
+
     pub(crate) fn offset_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
         let hit = |r: Rect| r.contains(start) && r.contains(end);
         let tap = |x, y, w, h| hit(Rect::from_min_size(pos2(x, y), vec2(w, h)));
-        // Confirmation dialogs close with their own Cancel button.
-        let back = tap(0., 0., 120., 120.) && !matches!(view, View::Co2Confirm | View::TvocConfirm);
         #[cfg(feature = "reset-sim")]
         if let Some(session) = &mut self.reset_demo {
             if let Some(handled) = session.input(view, start, end) {
                 return handled;
             }
         }
-        if !back {
-            if let Some(handled) = self.co2_input(view, start, end) {
-                return handled;
-            }
-            if let Some(handled) = self.tvoc_input(view, start, end) {
-                return handled;
-            }
+        if let Some(handled) = self.co2_input(view, start, end) {
+            return handled;
+        }
+        if let Some(handled) = self.tvoc_input(view, start, end) {
+            return handled;
         }
         let e = &mut self.offset;
         let prefs = &mut self.screen.prefs;
         let now = self.motion.now;
         let units = prefs.units;
-        if back && view != View::Keyboard {
-            *e = Editor {
-                co2: e.co2,
-                tvoc: e.tvoc,
-                tvoc_warming: e.tvoc_warming,
-                ..Editor::default()
-            };
-            self.go_back(match view {
-                View::Main | View::Reset => Page::Menu,
-                View::ResetCo2 | View::ResetTvoc => Page::Offset(View::Reset),
-                View::Co2Confirm => Page::Offset(View::ResetCo2),
-                View::TvocConfirm => Page::Offset(View::ResetTvoc),
-                _ => Page::Offset(View::Main),
-            });
-            return true;
-        }
         match view {
             View::Main => {
                 let Some(i) = (0..crate::KEYS.len()).find(|&i| settings::hit(i, start, end)) else {
@@ -431,15 +450,6 @@ impl Navigation {
                     }
                 } else {
                     return false;
-                }
-            }
-            View::Keyboard if back => {
-                if e.adjustment(prefs.offsets.0[e.sensor]).is_some() {
-                    self.page = Page::Offset(View::Edit);
-                    e.transition(now, false);
-                } else {
-                    e.error = true;
-                    e.shake = Some(now);
                 }
             }
             View::Keyboard => {

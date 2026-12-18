@@ -2,16 +2,20 @@
 mod online;
 mod search;
 mod view;
+#[cfg(test)]
+use crate::nav::BACK;
 use crate::wifi::KeyboardKey;
 use crate::{
     datetime::ZONES,
     locale::{Key, Locale},
     motion::Motion,
-    nav::{Navigation, Page},
+    nav::{Contact, Navigation, Page},
     settings::{self, LIST, PITCH},
     touch::Pointer,
 };
-use egui::{pos2, Pos2, Rect};
+#[cfg(test)]
+use egui::pos2;
+use egui::{Pos2, Rect};
 use search::Search;
 use std::time::Duration;
 
@@ -41,17 +45,6 @@ pub(crate) fn catalogue() -> impl Iterator<Item = usize> {
         .iter()
         .enumerate()
         .filter_map(|(i, &(_, key, _))| selection::catalogue_coordinates(key).map(|_| i))
-}
-
-const BACK: Rect = Rect::from_min_max(pos2(0., 0.), pos2(120., 120.));
-
-#[derive(Clone, Copy)]
-struct Contact {
-    start: Pos2,
-    scroll: f32,
-    stopped: bool,
-    dragged: bool,
-    scrolling: bool,
 }
 
 #[derive(Default)]
@@ -205,13 +198,11 @@ impl Navigation {
             Pointer::Down(point) => {
                 let changed = e.tick(view, now);
                 let stopped = e.motion.down(now, e.scroll);
-                e.contact = Some(Contact {
-                    start: point,
-                    scroll: e.scroll,
-                    stopped: stopped && view.list().contains(point),
-                    dragged: false,
-                    scrolling: false,
-                });
+                e.contact = Some(Contact::new(
+                    point,
+                    e.scroll,
+                    stopped && view.list().contains(point),
+                ));
                 if view == View::Search {
                     return e.search.keyboard.preview(Some((point, point)));
                 }
@@ -223,16 +214,11 @@ impl Navigation {
             return false;
         };
         let start = contact.start;
-        let delta = point - start;
-        if matches!(view, View::List | View::Results)
-            && !contact.dragged
-            && view.list().contains(start)
-            && delta.y.abs() >= 8.
-            && delta.y.abs() > delta.x.abs()
-        {
-            contact.scrolling = true;
-        }
-        contact.dragged |= contact.scrolling || delta.x.abs().max(delta.y.abs()) >= 20.;
+        contact.track(
+            point,
+            matches!(view, View::List | View::Results) && view.list().contains(start),
+            8.,
+        );
         let released = matches!(event, Pointer::Up(_));
         if !released {
             e.contact = Some(contact);
@@ -242,20 +228,14 @@ impl Navigation {
                 .keyboard
                 .preview((!released && !contact.dragged).then_some((start, point)));
         if contact.scrolling {
-            e.scroll = (contact.scroll - delta.y).clamp(0., e.max_scroll(view));
+            e.scroll = (contact.scroll - (point.y - start.y)).clamp(0., e.max_scroll(view));
             e.motion.flick(now, e.scroll, released, false);
             return true;
         }
         if !released {
             return preview_changed;
         }
-        let hit = |rect: Rect| rect.contains(start) && rect.contains(point);
-        if (contact.dragged
-            && delta.x > 100.
-            && delta.x > delta.y.abs()
-            && (view != View::Search || start.y < 274.))
-            || (!contact.dragged && hit(BACK))
-        {
+        if contact.back(self.page, point) {
             e.cancel();
             let page = match view {
                 View::Main => {

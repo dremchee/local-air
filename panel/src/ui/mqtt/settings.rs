@@ -157,25 +157,38 @@ impl Navigation {
         !self.broker.changed() && self.mqtt_unsynced_revision == Some(self.broker.original.revision)
     }
 
+    fn broker_unavailable(&self) -> bool {
+        self.broker.load || self.broker.commit || self.broker.failed || self.mqtt_cli
+    }
+
+    pub(crate) fn broker_back(&mut self, view: View) {
+        if view == View::Main || self.broker_unavailable() {
+            self.broker = Editor::default();
+            self.step_back(Page::PrivateCloud);
+            self.mqtt_refresh = true;
+            return;
+        }
+        self.broker.message = None;
+        let parent = if let View::Input(field) = view {
+            self.broker.keyboard = Keyboard::default();
+            field.parent()
+        } else {
+            View::Main
+        };
+        self.step_back(Page::Broker(parent));
+    }
+
     pub(crate) fn broker_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
         let hit = |x, y, w, h| {
             let r = Rect::from_min_size(pos2(x, y), vec2(w, h));
             r.contains(start) && r.contains(end)
         };
         let row = |i| settings::hit(i, start, end);
-        let back = hit(0., 0., 120., 120.);
-        let retry_sync = self.broker_needs_sync();
-        let e = &mut self.broker;
-        let unavailable = e.load || e.commit || e.failed || self.mqtt_cli;
-        if back && (view == View::Main || unavailable) {
-            *e = Editor::default();
-            self.step_back(Page::PrivateCloud);
-            self.mqtt_refresh = true;
-            return true;
-        }
-        if unavailable {
+        if self.broker_unavailable() {
             return false;
         }
+        let retry_sync = self.broker_needs_sync();
+        let e = &mut self.broker;
         e.message = None;
         let next = match view {
             View::Main if hit(600., 0., 120., 120.) => {
@@ -211,7 +224,6 @@ impl Navigation {
             View::Main if row(3) => e.open(Field::Suffix),
             View::Main if row(4) => View::Auth,
             View::Main if row(5) => View::Format,
-            View::Format if back => View::Main,
             View::Format if row(0) || (row(1) && !self.mqtt_legacy) => {
                 e.draft.format = if row(0) {
                     Format::LocalAir
@@ -228,23 +240,16 @@ impl Navigation {
                     .switched(settings::row(2).center().y, e.draft.discovery);
                 View::Format
             }
-            View::Auth if back => View::Main,
             View::Auth if row(0) => e.open(Field::Username),
             View::Auth if row(1) => e.open(Field::Password),
             View::Auth if row(2) => {
                 e.clear_auth();
                 View::Auth
             }
-            View::Confirm if back || hit(60., crate::ui::widgets::DIALOG_BUTTONS, 270., 80.) => {
-                View::Main
-            }
+            View::Confirm if hit(60., crate::ui::widgets::DIALOG_BUTTONS, 270., 80.) => View::Main,
             View::Confirm if hit(390., crate::ui::widgets::DIALOG_BUTTONS, 270., 80.) => {
                 e.commit = true;
                 View::Confirm
-            }
-            View::Input(f) if back => {
-                e.keyboard = Keyboard::default();
-                f.parent()
             }
             View::Input(f) => {
                 let k = &mut e.keyboard;
@@ -272,7 +277,7 @@ impl Navigation {
             e.keyboard
                 .configure(self.screen.prefs.locale, self.english_input);
         }
-        if next != view && (back || matches!(view, View::Confirm | View::Input(_))) {
+        if next != view && matches!(view, View::Confirm | View::Input(_)) {
             self.step_back(Page::Broker(next));
         } else {
             self.page = Page::Broker(next);

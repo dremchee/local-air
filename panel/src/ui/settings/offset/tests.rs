@@ -46,10 +46,8 @@ fn localized_humidity_hints_distinguish_points_and_percent() {
 }
 
 fn tap(nav: &mut Navigation, x: f32, y: f32) -> bool {
-    let Page::Offset(view) = nav.page else {
-        panic!()
-    };
-    nav.offset_input(view, pos2(x, y), pos2(x, y))
+    nav.input(crate::touch::Pointer::Down(pos2(x, y)));
+    nav.input(crate::touch::Pointer::Up(pos2(x, y)))
 }
 
 fn key(nav: &mut Navigation, k: usize) {
