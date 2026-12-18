@@ -1,7 +1,7 @@
 #!/bin/sh
 # Read-only snapshot. Never read sensor values, Wi-Fi profiles, logs or MQTT secrets.
 set -eu
-adb -d shell '
+snapshot=$(adb -d shell '
 set -e
 test -f /data/bin/SnowApp || exit 2
 echo "=== Startup ==="
@@ -31,4 +31,5 @@ for path in /sys/devices/pwm-*/enable /sys/devices/pwm-sensor.27/pm25_rst /sys/d
     if test -e "$path"; then echo "present $path"; else echo "absent $path"; fi
 done
 echo "CGS1_INSPECT_COMPLETE"
-' | tr -d '\r' | awk '{print} $0=="CGS1_INSPECT_COMPLETE"{ok=1} END{exit !ok}'
+')
+printf '%s\n' "$snapshot" | tr -d '\r' | awk '{print} END{exit $0!="CGS1_INSPECT_COMPLETE"}'
