@@ -8,12 +8,22 @@ description: Check your Qingping CGS1, save its original startup script, try Loc
 The first installation gives you **one trial boot**. Test the touchscreen and readings, then run `keep` while that trial is running. If you skip `keep`, the next restart brings back the previous interface.
 
 ::: warning Check the model first
-This preview targets the first-generation Qingping Air Monitor **CGS1** with factory firmware **4.1.8_0287**, a Senseair S8 CO₂ sensor and working root access over ADB. First installation and recovery on an untouched retail unit still need physical testing. Stop if the installer reports an unknown device or startup file.
+This preview requires a **first-generation CGS1** with firmware **4.1.8_0287**, a Senseair S8 CO₂ sensor and root access over ADB. Installation and rollback on an unmodified monitor still need testing. Stop if the installer cannot identify the device or startup file.
 :::
 
 <InstallerDownload />
 
 If Local Air already starts automatically, see [Wi-Fi updates](./ota). For an update by USB, [restore the original startup](#usb-rollback) and restart before running the new installer.
+
+## USB debugging on the stock firmware {#stock-debug}
+
+Before connecting the CGS1 to your computer, open the developer menu on the touchscreen.
+
+1. Swipe to the screen with the Wi-Fi and brightness controls. Tap the gear to open **Settings**, then select **About**.
+2. Tap the **first row** with the device name **seven times**. **Developer Options** opens on the seventh tap.
+3. For USB installation, turn on **Adbd Debugging**. The separate **Enable Debug Mode** switch is for debugging the app. Leave **Serial Port Debugging** unchanged.
+
+The developer screen shows a device key. Keep it private and connect the monitor only to a trusted computer. Enabling ADB does not guarantee root access. If the installer reports insufficient permissions, stop.
 
 ## Prepare the computer and monitor {#prepare-the-computer-and-monitor}
 

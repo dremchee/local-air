@@ -1,6 +1,6 @@
 # Installing Local Air on the Qingping CGS1 over USB
 
-This is a preview build for CGS1 with factory version 4.1.8_0287, a Senseair S8 CO₂ sensor, and ADB with root access already available. Two pairs of checksums for the factory files have been verified, one for the original files and one with a previously installed dashboard. Installation on a clean physical CGS1 and rollback from it still need testing.
+This is a preview build for CGS1 with factory version 4.1.8_0287, a Senseair S8 CO₂ sensor, and root access over ADB. See [USB debugging on the stock firmware](https://dremchee.github.io/local-air/install#stock-debug). Two pairs of checksums for the factory files have been verified, one for the original files and one with a previously installed dashboard. Installation on a clean physical CGS1 and rollback from it still need testing.
 
 The installer changes how the app starts in `/data/etc/init.d/start.sh`. The kernel, bootloader, partition table, and SnowApp executable stay in place. A separate update procedure is intended for a running `local-air` installation. The `install` command does not replace a running version.
 
