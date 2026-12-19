@@ -5,7 +5,7 @@ description: Enable signed Local Air updates over USB, upload a .lair file in th
 
 # Update Local Air over Wi-Fi
 
-Once you enable updates over USB, you can upload a signed **`.lair`** file from a computer on the same network. Each package contains the sensor service (`local-air`) and the display application (`air-display`), including its web interface. You choose each release yourself. The CGS1 does not search for releases online.
+Once you enable updates over USB, you can upload a signed **`.lair`** file from a computer on the same network. Each package contains the sensor service (`local-air`) and the display application (`air-display`), including its web interface. You can upload a file yourself or let the monitor check the release channel once a day. Either way, the update installs only after you approve it on the touchscreen.
 
 ::: warning Preview feature
 This procedure targets the first-generation CGS1 with system version 4.1.8_0287. Recovery after interrupted updates still needs testing on physical hardware. Keep the USB installer and [original startup backup](./install#usb-backup) available throughout the update.
@@ -36,9 +36,20 @@ The dispatcher waits for the display and collector to report progress. Give them
 - Open **System → Settings and history → Download backup**. Check that the [JSON backup](./backup) reached your computer. Backup and restore are unavailable while an update is scheduled or being tested.
 - Note both current build IDs under **System update**. Obtain the publisher's signed `.lair` package for this device. Keep the file intact.
 
+## Check for releases online {#online}
+
+Online checks are off by default. To turn them on, open **System → System update** and enable **Check for updates daily**. The switch appears once [updates are enabled over USB](#usb-setup).
+
+- About 15 minutes after start-up and then once a day, the monitor requests `local-air-cgs1.lair` from the latest [GitHub release](https://github.com/dremchee/local-air/releases/latest) over HTTPS.
+- The monitor first reads only the signed header. If the release is not newer than the installed or staged one, it stops after a few kilobytes. Otherwise it downloads both programs (about 10 MiB) and verifies them like an uploaded file.
+- A downloaded release waits under **System update** with **Signature verified, ready to install**. Continue from step 2 below. Nothing installs on its own.
+- **Check now** runs one check immediately, even with the daily check off. After a failed check, the monitor retries in an hour.
+
+The request reveals your public IP address to GitHub. It sends no readings, settings or identifiers other than the user agent `Local-Air-CGS1`.
+
 ## Upload and approve {#approve}
 
-1. Under **System → System update**, select the package and click **Upload firmware**. Wait for **Signature verified, ready to install**. The monitor checks the signature, release number, target and both program hashes. The current pair keeps running during upload.
+1. Under **System → System update**, select the package and click **Upload firmware**, or wait for an [online check](#online) to download it. Wait for **Signature verified, ready to install**. The monitor checks the signature, release number, target and both program hashes. The current pair keeps running during upload.
 2. Read the proposed version and release notes. If they match what you expected, click **Install update**.
 3. Within **45 seconds**, check the requesting computer's address, version and release number on the CGS1. Tap **Allow** only for the request you made. **Deny** or a timeout leaves the verified file ready for another review.
 4. After approval, the monitor rechecks the files, session, power and space. Once scheduled, installation can resume when power returns. **Keep power connected.** The monitor saves history, stops both programs and restarts automatically.

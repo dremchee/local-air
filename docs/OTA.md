@@ -2,7 +2,7 @@
 
 ## Scope of the first version
 
-The update covers the `local-air` and `air-display` program pair on a first-generation CGS1 running system 4.1.8_0287. `dist` is already built into the panel. The bootloader, kernel, partitions, OEM programs, and launch manager stay unchanged. The manager and the trust key are installed separately over USB. The user selects a local file. There is no automatic search for releases online.
+The update covers the `local-air` and `air-display` program pair on a first-generation CGS1 running system 4.1.8_0287. `dist` is already built into the panel. The bootloader, kernel, partitions, OEM programs, and launch manager stay unchanged. The manager and the trust key are installed separately over USB. The owner uploads a local file or enables the daily [online check](#online-channel).
 
 **Status is preliminary.** Before the first public release, the following are required: testing on a separate CGS1, power interruption during the switchover, and recovery over USB. The presence of the "System" section in the current version does not yet mean that the OTA manager is installed.
 
@@ -38,6 +38,14 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
 ```
 
 The tool checks ARM ELF, the program role, path layout, and compatibility markers. Sign only verified pairs with compatible settings and SQLite formats. Rolling back executables does not undo data migrations. Changing formats in a backward-incompatible way requires a separate plan. Changing the manager, key, or launch contract requires USB maintenance.
+
+## Online channel
+
+The [channel](../panel/src/web/online.rs) is off until the owner enables it in the web panel. The switch is the `online` marker in the OTA directory. About 15 minutes after the display starts and then every 24 hours, `air-display` requests `https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1.lair`. HTTPS is required for every redirect and the body is limited to the package maximum. **Check now** queues one check regardless of the switch. A failed check is retried after an hour.
+
+The device reads the signed header first and stops when the release is not newer than the last attempted one or than the staged package. A newer release is streamed into `incoming` through the same receiver as an upload and published as `ready`. Extra bytes after the second image reject the package. The channel holds the maintenance lock for the whole download, so uploads, restores and installs wait. It never installs. The owner still starts the installation in the web panel and confirms it on the LCD.
+
+[release.yml](../.github/workflows/release.yml) publishes the channel on stable tags `vMAJOR.MINOR.PATCH`. [ota-release.sh](../tools/ota-release.sh) derives the release number as `MAJOR*1000000 + MINOR*1000 + PATCH` and the notes from the commit subjects since the previous stable tag, cut to fit the header. The private key is the `OTA_SIGNING_KEY` secret of the `release` environment, created once by [ota-keygen.sh](../tools/ota-keygen.sh). A compromise of the repository or its Actions therefore reaches every device with the channel enabled. Restrict tag pushes and the environment accordingly.
 
 ## Format and verification
 

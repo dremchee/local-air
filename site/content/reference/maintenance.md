@@ -11,15 +11,19 @@ The maintenance routes require a normal [web session](./web-api.md#web-api-authe
 
 | Method and endpoint | Request | Success response |
 | --- | --- | --- |
-| GET `/api/maintenance` | No body | `ota`, `diagnostics`, `backup` |
+| GET `/api/maintenance` | No body | `ota`, `online`, `diagnostics`, `backup` |
 | POST `/api/ota/upload` | Signed `.lair` bytes, up to 33,558,604 bytes | OTA status with `state:"ready"` |
 | POST `/api/ota/install` | JSON such as `{"sequence":17}` | `{"ok":true}` after LCD approval and scheduling |
+| POST `/api/ota/online` | JSON such as `{"enabled":true}` | Online channel status |
+| POST `/api/ota/check` | `{}` | `{"ok":true}` once one check is queued |
 | GET `/api/backup` | No body | JSON attachment up to 512 KiB |
 | POST `/api/restore` | Backup JSON as binary file bytes, up to 512 KiB | `{"ok":true,"inserted":42}`, where inserted is the number of added history quarters |
 
 The two upload routes require `Content-Type: application/octet-stream`, exact `Content-Length` and the same Origin as [other POST requests](./web-api.md#web-api-authentication). Uploads are raw files; multipart and chunked uploads are unsupported. Only one maintenance operation runs at any moment. Upload reception has a 120-second deadline. Install and restore confirmation expires after 45 seconds. An approved install also checks power, battery charge, active session, package authenticity and space.
 
 The OTA object contains `enabled`, `state`, `sequence`, `version` and `notes`. Valid states are `disabled`, `idle`, `ready`, `pending`, `trial`, `installed` and `rollback`. When unavailable, the state is disabled and sequence is zero. Candidate version and notes may be empty. Install is only scheduled when its response succeeds. Follow the persistent state after the restart; a lost HTTP response does not prove success or failure. See [updates](../ota.md) and [signing releases](../signing.md).
+
+The online object contains `enabled` (the daily check), `checking`, `checked` (Unix seconds of the last finished check, zero before the first one), `result` and `sequence`. Results are `current`, `staged`, `downloaded`, `busy`, `network`, `invalid` and `storage`, or an empty string before the first check. The last result is kept in memory until the display restarts. A downloaded release appears in the OTA object as `ready`. See [online checks](../ota.md#online).
 
 Diagnostics expose `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging`, `renderer`, `displayHeld` and `cycles`. Missing numeric or Boolean data is null. On the stock kernel memory is derived from MemFree. The charging flag means external supply is available, including full battery. The renderer is Mali or a dash if unknown. When `displayHeld` is true the LCD has stopped updating. The `cycles` counter tracks measurements.
 

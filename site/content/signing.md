@@ -45,6 +45,23 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
 
 The tool checks the ARM ELF header, program roles, paths and compatibility markers. Test settings and SQLite compatibility in both directions. Automatic rollback restores the programs only. An incompatible database migration could leave the previous pair unable to read the data.
 
+## Publish through GitHub Actions {#actions}
+
+The project's own releases are signed in CI. The [release workflow](https://github.com/dremchee/local-air/blob/main/.github/workflows/release.yml) starts on a stable tag such as `v0.2.0`. It builds the pair with `make package`, signs it and publishes a GitHub release with `local-air-cgs1.lair` and its SHA-256. Monitors with [online checks](./ota#online) find the newest release by that fixed asset name.
+
+- **Release number.** The workflow derives it from the tag as `MAJOR × 1,000,000 + MINOR × 1,000 + PATCH`, so `v0.2.0` becomes 2000. Each part may have up to three digits. Tags with a suffix, such as `v0.3.0-rc.1`, do not start the workflow.
+- **Notes.** The subjects of the commits since the previous stable tag, without merges, one per line. A long list is cut to stay within the 2,048-byte limit. The same text becomes the GitHub release description.
+- **Key.** The private key is the `OTA_SIGNING_KEY` secret of the `release` environment. Create it once with `sh tools/ota-keygen.sh`. The script needs an authenticated `gh`, writes the key pair to `~/local-air-signing` and uploads the private key without printing it. Back up `release.pk8` offline and install `release.pub` on each monitor with `ota-enable`.
+
+A key stored in CI protects against a tampered download, mirror or upload. It does not protect against someone who controls the repository or its workflows. Limit who can push tags and edit the `release` environment. You can require reviewers for that environment in the repository settings.
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+To preview the notes and number before tagging, run `sh tools/ota-release.sh notes v0.2.0` and `sh tools/ota-release.sh sequence v0.2.0` once the tag exists locally.
+
 ## Verify before distributing {#verify}
 
 1. Save a [settings and history backup](./backup) from a test monitor. Keep its USB installer and original startup file.
