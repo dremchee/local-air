@@ -2,7 +2,7 @@
 
 ## From a clean clone
 
-[GitHub Actions](../.github/workflows/pre-release.yml) checks the code and builds the [VitePress site](../site/README.md). After the checks pass on the main branch, on `v*` tags or in manual runs, `make package` builds one CGS1 device package. The collector uses musl. The display requires the CGS1 system glibc and the Mali-400 driver. Verify the first frame and check that the web diagnostics report `displayHeld: false` on a test device.
+[GitHub Actions](../.github/workflows/pre-release.yml) checks the code and builds the [VitePress site](../site/README.md). After the checks pass on the main branch or in manual runs, `make package` builds one CGS1 device package. Stable `v*` tags run only the [release workflow](OTA.md#online-channel). The collector uses musl. The display requires the CGS1 system glibc and the Mali-400 driver. Verify the first frame and check that the web diagnostics report `displayHeld: false` on a test device.
 
 The `local-air-cgs1-<commit SHA>` artifact contains the source archive and a `cgs1/` folder with both ARM programs, the startup guard, the WebUSB plan, license notices and checksums. The optional maintenance CLI is built only by an explicit `make installer`. GitHub retains it for seven days. Signing updates and publishing releases are separate steps.
 
