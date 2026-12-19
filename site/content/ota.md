@@ -15,6 +15,8 @@ This procedure targets the first-generation CGS1 with system version 4.1.8_0287.
 
 Skip this section if **System → System update** already offers a signed firmware file picker.
 
+The [browser installer](./install) does this step itself. Right after it keeps Local Air, it installs the public key of the project's releases, the same key that signs the installer files, and reports whether online updates are on. It never restarts the monitor: updates start working after the next restart. If it reports that updates are off, usually because the battery was below 50%, use the steps below.
+
 1. Complete the [USB trial and activation](./install#keep) using an installer that supports `ota-enable`. Keep the same installer, the backup and the monitor together.
 2. Obtain the release publisher's **32-byte Ed25519 public key**. Verify its fingerprint through a trusted channel before installing it. Anyone holding the matching private key can sign programs for your monitor. If you maintain your own releases, see [signing packages](./signing).
 3. Connect the same monitor by USB. Keep it charging or fully charged with at least **50%** battery. Open a terminal in the installer directory. The example assumes the verified public key is named `release.pub` in that directory.

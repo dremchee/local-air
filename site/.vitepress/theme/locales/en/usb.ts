@@ -43,6 +43,7 @@ export default {
     arm: 'Preparing trial startup',
     verify: 'Checking display, sensors and history',
     activate: 'Confirming automatic startup',
+    ota: 'Enabling signed online updates',
   },
   hints: {
     start: 'Use a USB data cable. Select Rockchip in the browser prompt. This step only reads the monitor.',
@@ -50,6 +51,10 @@ export default {
     armed: 'Restart the CGS1 once with its power button. When you see Local Air, check readings and touch, then reconnect here. A second restart without confirmation restores the previous interface.',
     trial: 'Trial running. Check the touchscreen and readings. Keep the startup backup. Verification takes at least 15 seconds.',
     kept: 'Local Air will start at power on. Keep the backup for recovery.',
+  },
+  ota: {
+    on: 'Signed online updates are enabled from the next restart. Turn on daily checks in the web panel under System.',
+    off: 'Online updates were not enabled. Charge to 50% or more and enable them with ota-enable from the USB installer.',
   },
   title: 'Browser installation',
   steps: ['Connect', 'Backup', 'Install', 'Restart', 'Verify'],

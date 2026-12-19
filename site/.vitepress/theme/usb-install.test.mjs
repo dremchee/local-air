@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 import { inspect, install, keep, sha, verifyPlan } from './usb-install.ts'
+import { key } from './usb-pin.ts'
 
 const dir = new URL('../../content/public/usb/', import.meta.url)
 const load = name => new Uint8Array(readFileSync(new URL(name, dir)))
@@ -19,13 +20,16 @@ test('Pages includes the release plan, ARM pair and guard', { skip: !staged && !
   }
   for (const variant of Object.values(plan.variants)) {
     assert.ok(variant.launcher.includes('@STOCK@'))
-    for (const [name, template] of Object.entries(variant)) {
+    assert.ok(variant.ota, 'release plans enable OTA')
+    const { ota, ...scripts } = variant
+    const entries = [...Object.entries(scripts), ...Object.entries(ota).map(([k, v]) => ['ota.' + k, v])]
+    for (const [name, template] of entries) {
       if (['manifest', 'original'].includes(name)) continue
       const input = template.replaceAll('@WORK@', '/tmp/air-station.123456')
         .replaceAll('@TMP@', '/tmp/air-usb.123456').replaceAll('@LAUNCHER@', 'a'.repeat(64))
         .replaceAll('@STOCK@', 'true').replaceAll('@SPACE@', '25000')
       assert.doesNotMatch(input, /@[A-Z]+@/)
-      if (name !== 'launcher') assert.ok(Buffer.byteLength(input) < 4000, name)
+      if (!['launcher', 'ota.dispatcher', 'ota.watch'].includes(name)) assert.ok(Buffer.byteLength(input) < 4000, name)
       assert.equal(spawnSync('sh', ['-n'], {input}).status, 0, name)
     }
   }
@@ -117,5 +121,38 @@ test('trial verifies live progress and history before activation', async t => {
     if (valid) await result
     else await assert.rejects(result, /HEALTH/)
     assert.equal(log.includes('activate /tmp/air-station.abc123'), valid)
+  }
+})
+
+test('keep trusts only the pinned release key for OTA and survives an OTA failure', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']})
+  const pinned = Buffer.from(key, 'base64').subarray(12).toString('hex')
+  for (const [planKey, commitFails, expected] of [[pinned, false, true], [pinned, true, false], ['00'.repeat(32), false, false]]) {
+    const { adb, plan, log, responses } = await fixture('/tmp/air-station.abc123')
+    plan.key = planKey
+    plan.ota_cleanup = 'ota-clean @TMP@'
+    plan.variants.app.ota = { dispatcher: 'd', watch: 'w', bootstrap: 'boot @TMP@', commit: 'commit @WORK@' }
+    let uploaded
+    adb.upload = async (dir, files) => { uploaded = files; log.push('upload') }
+    const checked = adb.checked
+    adb.checked = async cmd => {
+      if (commitFails && cmd.startsWith('commit')) throw new Error('CHECK')
+      return checked(cmd)
+    }
+    const result = keep(adb, plan, await inspect(adb, plan), () => {})
+    // Let the first sample finish so the 7-second wait is registered.
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+    t.mock.timers.tick(7000)
+    assert.equal(await result, expected)
+    assert.ok(log.includes('activate /tmp/air-station.abc123'))
+    if (planKey !== pinned) {
+      assert.ok(!log.includes('upload'))
+      continue
+    }
+    assert.equal(responses.allocate, '/tmp/air-usb.abcdef')
+    assert.equal(Buffer.from(uploaded.get('public.key')).toString('hex'), pinned)
+    assert.deepEqual(log.slice(log.indexOf('activate /tmp/air-station.abc123') + 1),
+      ['allocate', 'upload', 'boot /tmp/air-usb.abcdef', ...(commitFails ? [] : ['commit /tmp/air-station.abc123']),
+        'ota-clean /tmp/air-usb.abcdef'])
   }
 })

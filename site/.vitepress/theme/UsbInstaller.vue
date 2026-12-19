@@ -15,6 +15,7 @@ const error = shallowRef<{ code: UsbError; reconnect: boolean }>()
 const percent = shallowRef(0)
 // Display only. Installs read the plan again and check its signature.
 const version = shallowRef('')
+const ota = shallowRef<boolean>()
 const confirmed = shallowRef(false)
 const downloaded = shallowRef(false)
 const actionable = computed(() => state.value === 'ready' || state.value === 'trial')
@@ -89,7 +90,7 @@ async function run() {
       if (commit && previous) {
         requireCheck(previous.info.state === info.state && previous.info.work === info.work, 'CHANGED')
         if (info.state === 'trial') {
-          await keep(adb, plan, info, progress)
+          ota.value = await keep(adb, plan, info, progress)
           state.value = 'kept'
         } else {
           await install(adb, plan, info, load, progress)
@@ -121,6 +122,7 @@ async function run() {
       <p v-if="stage">{{ copy.labels[stage] }}<span v-if="stage === 'upload'"> · {{ percent }}%</span>…</p>
       <p v-else-if="!usb">{{ copy.unavailable }}</p>
       <p v-else>{{ copy.hints[state] }}</p>
+      <p v-if="!stage && state === 'kept' && ota !== undefined">{{ ota ? copy.ota.on : copy.ota.off }}</p>
       <p v-if="error" class="failure">{{ copy.errors[error.code] }} <template v-if="error.reconnect">{{ copy.reconnect }}</template></p>
     </div>
     <progress v-if="stage" max="100" :value="stage === 'upload' ? percent : undefined" />

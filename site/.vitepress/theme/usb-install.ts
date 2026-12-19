@@ -3,9 +3,13 @@ import { key } from './usb-pin.ts'
 
 type Session = Awaited<ReturnType<typeof connectAdb>>
 type Variant = Record<'original' | 'manifest' | 'launcher' | 'fresh' | 'reuse' | 'publish' |
-  'temporary' | 'arm' | 'activate' | 'verify', string>
+  'temporary' | 'arm' | 'activate' | 'verify', string> & {
+  ota: Record<'dispatcher' | 'watch' | 'bootstrap' | 'commit', string> | null
+}
 type Plan = {
   version: string
+  key: string | null
+  ota_cleanup: string
   variants: Record<string, Variant>
   assets: { name: string; hash: string; size: number }[]
   reserve: number
@@ -39,7 +43,7 @@ export async function verifyPlan(bytes: Uint8Array, signature: Uint8Array): Prom
   return JSON.parse(decode(bytes))
 }
 
-export type Stage = 'checking' | 'download' | 'upload' | 'publish' | 'arm' | 'verify' | 'activate'
+export type Stage = 'checking' | 'download' | 'upload' | 'publish' | 'arm' | 'verify' | 'activate' | 'ota'
 type Progress = (stage: Stage, percent?: number) => void
 type State = 'fresh' | 'reuse' | 'trial' | 'armed' | 'kept'
 type Load = (name: string) => Promise<Uint8Array>
@@ -144,4 +148,37 @@ export async function keep(adb: Session, plan: Plan, current: Inspection, progre
   requireCheck((await report(plan.history)).integrity === 'ok', 'HEALTH')
   progress('activate')
   await adb.checked(render(profile.activate))
+  return enableOta(adb, plan, current, progress)
+}
+
+// Trust the release key for signed online updates, the same step as
+// `ota-enable` over USB. Local Air is already kept, so a failure here only
+// leaves OTA off. No restart: the dispatcher takes over at the next boot.
+async function enableOta(adb: Session, plan: Plan, current: Inspection, progress: Progress) {
+  const { render, profile } = current
+  const ota = profile.ota
+  // Only the key that signed this plan, as pinned in the site code.
+  const pinned = Array.from(binary(key).slice(12), b => b.toString(16).padStart(2, '0')).join('')
+  if (!ota || plan.key !== pinned) return false
+  try {
+    progress('ota')
+    const tmp = await adb.checked(plan.allocate)
+    requireCheck(/^\/tmp\/air-usb\.[a-zA-Z0-9]{6}$/.test(tmp))
+    const staged = (s: string) => render(s).replaceAll('@TMP@', tmp)
+    const files = new Map([
+      ['dispatcher', encode(ota.dispatcher)],
+      ['watch', encode(ota.watch)],
+      ['public.key', Uint8Array.from(pinned.match(/../g)!, h => parseInt(h, 16))],
+    ])
+    await adb.upload(tmp, files, () => {})
+    try {
+      await adb.checked(staged(ota.bootstrap))
+      await adb.checked(render(ota.commit))
+    } finally {
+      await adb.checked(staged(plan.ota_cleanup)).catch(() => {})
+    }
+    return true
+  } catch {
+    return false
+  }
 }
