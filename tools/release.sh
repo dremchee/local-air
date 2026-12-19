@@ -11,7 +11,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 MANIFESTS="panel/Cargo.toml station/Cargo.toml tools/appliance/Cargo.toml"
-LOCKS="panel/Cargo.lock station/Cargo.lock tools/Cargo.lock"
+LOCKS="panel/Cargo.lock station/Cargo.lock tools/Cargo.lock panel/tools/desktop/Cargo.lock"
 
 die() {
     echo "release: $*" >&2
@@ -83,6 +83,8 @@ done
 for m in panel/Cargo.toml station/Cargo.toml tools/Cargo.toml; do
     cargo update --quiet --offline --workspace --manifest-path "$m"
 done
+# The desktop preview pins the panel as a path dependency.
+cargo update --quiet --offline -p air-display --manifest-path panel/tools/desktop/Cargo.toml
 changed=$(git diff --name-only -- $MANIFESTS $LOCKS | sort | tr '\n' ' ')
 expected=$(echo $MANIFESTS $LOCKS | tr ' ' '\n' | sort | tr '\n' ' ')
 [ "$changed" = "$expected" ] || die "unexpected changes: $changed"
