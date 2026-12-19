@@ -3,8 +3,9 @@
 help:
 	@echo "make check       Run all offline tests, ARM builds and web checks (STAND=1 adds Docker)"
 	@echo "make source      Package USB installer source without backups or private assets"
+	@echo "make firmware    Build only the two ARM programs for CGS1"
 	@echo "make installer   Build tools/target/release/local-air for USB installation and rollback"
-	@echo "make package     Build source and macOS arm64 ZIP with checksums and notices"
+	@echo "make package     Build the CGS1 web payload and source archive"
 	@echo "make tools-check Test host utilities without a connected CGS1"
 	@echo "make paths       Show the CGS1 directories configured in device.toml"
 	@echo "make preview     Open the LCD on Mac with simulated data"
@@ -110,5 +111,5 @@ source:
 	@sh tools/source.sh
 
 .PHONY: package
-package: installer
+package: firmware
 	@sh tools/package.sh
