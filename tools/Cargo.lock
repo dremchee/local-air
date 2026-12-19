@@ -95,7 +95,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "cgs1-appliance"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "device-paths",
@@ -529,7 +529,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "local-air"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "air-offsets",
  "device-paths",
