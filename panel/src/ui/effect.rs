@@ -112,8 +112,8 @@ impl Under {
 #[inline]
 fn dim(p: Pixel, k: u32) -> Pixel {
     let v = u32::from_le_bytes(p);
-    let rb = ((v & 0x00ff_00ff) * k >> 8) & 0x00ff_00ff;
-    let g = (((v >> 8) & 0xff) * k >> 8) << 8;
+    let rb = (((v & 0x00ff_00ff) * k) >> 8) & 0x00ff_00ff;
+    let g = ((((v >> 8) & 0xff) * k) >> 8) << 8;
     (rb | g | (v & 0xff00_0000)).to_le_bytes()
 }
 

@@ -269,15 +269,15 @@ impl Egui {
     /// Keeps the summary in the spare buffer for a wrap-around swipe.
     fn far_summary(&mut self, frame: &mut [Pixel]) {
         let (minute, revision, valid) = self.nav.forecast.home_key(&self.nav.screen);
-        let key = Some(Neighbor::Summary(minute, revision, valid));
-        if self.layer.as_ref().unwrap().far_key == key {
+        let key = Neighbor::Summary(minute, revision, valid);
+        if self.layer.as_ref().unwrap().far_key == Some(key) {
             return;
         }
-        self.paint_neighbor(frame, key.unwrap());
+        self.paint_neighbor(frame, key);
         let layer = self.layer.as_mut().unwrap();
         layer.far.clear();
         layer.far.extend_from_slice(frame);
-        layer.far_key = key;
+        layer.far_key = Some(key);
     }
 
     fn paint_neighbor(&mut self, frame: &mut [Pixel], neighbor: Neighbor) {
