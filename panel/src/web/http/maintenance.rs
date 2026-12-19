@@ -1,8 +1,5 @@
 use super::*;
-use crate::web::{auth::Permit, backups, diagnostics, ota, Purpose};
-
-// Shared even across a Wi-Fi address change and the replacement of Site.
-static BUSY: AtomicBool = AtomicBool::new(false);
+use crate::web::{auth::Permit, backups, diagnostics, online, ota, ota::BUSY, Purpose};
 
 struct Upload<'a, R> {
     site: &'a Site,
@@ -115,9 +112,29 @@ impl Site {
         if req.route == "/api/maintenance" {
             let ota = ota::status(&self.dir);
             return Ok(
-                json!({"ota":ota,"diagnostics":diagnostics::report(&self.dir),
+                json!({"ota":ota,"online":online::report(&self.dir),
+                "diagnostics":diagnostics::report(&self.dir),
                 "backup":!ota::updating(&self.dir)}),
             );
+        }
+        if req.route == "/api/ota/check" {
+            ota::Store::open(&self.dir).map_err(|_| 409u16)?;
+            online::request();
+            return Ok(json!({"ok":true}));
+        }
+        if req.route == "/api/ota/online" {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Online {
+                enabled: bool,
+            }
+            let form: Online = serde_json::from_slice(&req.body).map_err(|_| 422u16)?;
+            let _slot = Slot::claim(&BUSY).ok_or(503u16)?;
+            ota::Store::open(&self.dir)
+                .map_err(|_| 409u16)?
+                .set_online(form.enabled)
+                .map_err(status)?;
+            return Ok(online::report(&self.dir));
         }
         let _slot = Slot::claim(&BUSY).ok_or(503u16)?;
         #[derive(Deserialize)]

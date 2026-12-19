@@ -7,6 +7,8 @@ use backup_data as backups;
 mod diagnostics;
 mod http;
 mod i18n;
+mod online;
+pub use online::Channel;
 mod ota;
 pub mod package;
 mod panel;

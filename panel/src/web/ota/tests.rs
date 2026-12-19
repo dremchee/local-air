@@ -120,3 +120,48 @@ fn rejects_modified_or_truncated_upload_and_staged_corruption() {
     assert!(s.install(&release, || true).is_err());
     assert!(!s.dir.join("install").exists());
 }
+#[test]
+fn online_fetch_stops_after_the_header_unless_newer() {
+    let f = fixture();
+    let s = &f.0;
+    let data = pack(&f.1, 17);
+    assert_eq!(s.fetch(&mut data.as_slice()).unwrap(), Fetched::Downloaded(17));
+    assert_eq!(s.status().unwrap()["state"], "ready");
+    // The same release again reads only the header.
+    let mut input = data.as_slice();
+    assert_eq!(s.fetch(&mut input).unwrap(), Fetched::Staged(17));
+    assert!(input.len() > 60000);
+    // An older one never replaces the staged release.
+    let older = pack(&f.1, 16);
+    assert_eq!(s.fetch(&mut older.as_slice()).unwrap(), Fetched::Staged(16));
+    assert_eq!(s.review(17).unwrap().sequence, 17);
+    fs::write(s.dir.join("result"), "installed 17\n").unwrap();
+    assert_eq!(s.fetch(&mut data.as_slice()).unwrap(), Fetched::Current(17));
+    let newer = pack(&f.1, 18);
+    assert_eq!(s.fetch(&mut newer.as_slice()).unwrap(), Fetched::Downloaded(18));
+}
+
+#[test]
+fn online_fetch_rejects_trailing_bytes_and_keeps_the_staged_release() {
+    let f = fixture();
+    let s = &f.0;
+    let data = pack(&f.1, 17);
+    s.fetch(&mut data.as_slice()).unwrap();
+    let mut longer = pack(&f.1, 18);
+    longer.push(0);
+    assert!(s.fetch(&mut longer.as_slice()).is_err());
+    assert!(!s.dir.join("incoming").exists());
+    assert_eq!(s.review(17).unwrap().sequence, 17);
+}
+
+#[test]
+fn online_switch_is_a_marker_file() {
+    let f = fixture();
+    let s = &f.0;
+    assert!(!s.online());
+    s.set_online(true).unwrap();
+    s.set_online(true).unwrap();
+    assert!(s.online());
+    s.set_online(false).unwrap();
+    assert!(!s.online() && !s.dir.join("online").exists());
+}

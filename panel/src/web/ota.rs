@@ -11,10 +11,25 @@ use std::{
     io::{self, Read, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
 };
 
 const CONTROL: &str = "/tmp/air-appliance/ota";
 const RESERVE_KIB: u64 = 12544;
+
+/// One maintenance operation at a time: web uploads, installs, backups and
+/// the online channel all share it, even across a Wi-Fi address change.
+pub(super) static BUSY: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Fetched {
+    /// The published release is not newer than the installed one.
+    Current(u32),
+    /// The same or a newer release already waits for confirmation.
+    Staged(u32),
+    Downloaded(u32),
+}
+
 
 pub(super) struct Store {
     dir: PathBuf,
@@ -122,6 +137,21 @@ impl Store {
             key,
         })
     }
+    /// The owner's switch for the daily online check. Off when absent.
+    pub(super) fn online(&self) -> bool {
+        fs::symlink_metadata(self.dir.join("online")).is_ok_and(|m| m.is_file())
+    }
+    pub(super) fn set_online(&self, enabled: bool) -> io::Result<()> {
+        let path = self.dir.join("online");
+        match (enabled, self.online()) {
+            (true, false) => publish(&self.dir, "online", b""),
+            (false, true) => {
+                fs::remove_file(path)?;
+                File::open(&self.dir)?.sync_all()
+            }
+            _ => Ok(()),
+        }
+    }
     fn last(&self) -> io::Result<(&'static str, u32)> {
         let file = self.dir.join("result");
         if !file.try_exists()? {
@@ -227,6 +257,33 @@ impl Store {
         {
             return Err(invalid());
         }
+        self.receive(&release, &header, input, len)
+    }
+    /// Read only the signed header of a published package. The images are
+    /// streamed only when the release is newer than both the installed and
+    /// the staged one, so a daily check costs a few kilobytes.
+    pub(super) fn fetch(&self, input: &mut impl Read) -> io::Result<Fetched> {
+        let last = self.available()?;
+        let (release, header) = package::read(input, &self.key)?;
+        if release.sequence <= last {
+            return Ok(Fetched::Current(release.sequence));
+        }
+        if self.dir.join("ready").is_dir()
+            && self.signed().is_ok_and(|r| r.sequence >= release.sequence)
+        {
+            return Ok(Fetched::Staged(release.sequence));
+        }
+        let len = header.len() + release.station.bytes + release.panel.bytes;
+        self.receive(&release, &header, input, len)?;
+        Ok(Fetched::Downloaded(release.sequence))
+    }
+    fn receive(
+        &self,
+        release: &Release,
+        header: &[u8],
+        input: &mut impl Read,
+        len: usize,
+    ) -> io::Result<Value> {
         let (free, inodes) = diagnostics::space(&self.dir).ok_or_else(invalid)?;
         if free < RESERVE_KIB + 256 + (len as u64).div_ceil(1024) || inodes < 24 {
             return Err(io::ErrorKind::StorageFull.into());
@@ -238,7 +295,7 @@ impl Store {
         }
         fs::DirBuilder::new().mode(0o700).create(&staging)?;
         let result = (|| {
-            self.auxiliary(&release, &staging, false)?;
+            self.auxiliary(release, &staging, false)?;
             for (name, spec) in [
                 ("local-air", &release.station),
                 ("air-display", &release.panel),
@@ -247,12 +304,15 @@ impl Store {
                 image(input, &mut out, spec)?;
                 out.sync_all()?;
             }
+            if input.read(&mut [0])? != 0 {
+                return Err(invalid());
+            }
             File::open(&staging)?.sync_all()?;
             self.available()?;
             if ready.try_exists()? {
                 fs::remove_dir_all(&ready)?;
             }
-            publish(&self.dir, "signed", &header)?;
+            publish(&self.dir, "signed", header)?;
             fs::rename(&staging, &ready)?;
             File::open(&self.dir)?.sync_all()?;
             self.status()

@@ -182,6 +182,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let mut trace = report_dir.as_deref().and_then(trace::Trace::trial);
     let mut history = Loader::default();
     let mut web = air_display::web::Service::default();
+    let mut channel = air_display::web::Channel::default();
     let mut mqtt_query: Option<std::thread::JoinHandle<Value>> = None;
     let mut mqtt_next = Instant::now();
     let mut last_input = Duration::ZERO;
@@ -347,6 +348,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         if full {
             let dir = Path::new(mqtt_profile::DIR);
             redraw |= ui.nav.broker_io(dir);
+            channel.poll(dir, now);
             if let Some(c) = &mut controls {
                 redraw |= web.poll(&mut ui, dir, mqtt_status, get, |nav| {
                     c.web_save(nav, start.elapsed())

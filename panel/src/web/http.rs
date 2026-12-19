@@ -336,7 +336,8 @@ impl Site {
         }
         let session = auth.session(&req.token).ok_or(401u16)?;
         match (req.post, req.route.as_str()) {
-            (false, "/api/maintenance") | (true, "/api/ota/install") => {
+            (false, "/api/maintenance")
+            | (true, "/api/ota/install" | "/api/ota/online" | "/api/ota/check") => {
                 let permit = auth.permit(session);
                 drop(auth);
                 self.maintenance(req, peer, permit)
