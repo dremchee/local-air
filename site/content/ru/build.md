@@ -15,7 +15,7 @@ description: Как собрать USB-установщик CGS1 на Mac, за�
 
 ### Полная копия репозитория {#full-checkout}
 
-Клонируйте [репозиторий Local Air](https://github.com/dremchee/local-qp-cgs1) и выполните команды из его корневого каталога.
+Клонируйте [репозиторий Local Air](https://github.com/dremchee/local-air) и выполните команды из его корневого каталога.
 
 ```sh
 rustup target add armv7-unknown-linux-musleabihf armv7-unknown-linux-gnueabihf

@@ -1,1 +1,1 @@
-export const repository = 'https://github.com/dremchee/local-qp-cgs1'
+export const repository = 'https://github.com/dremchee/local-air'

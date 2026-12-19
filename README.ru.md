@@ -2,9 +2,9 @@
 
 [English](README.md) · **Русский**
 
-[Local Air](https://dremchee.github.io/local-qp-cgs1/ru/) · [Документация](https://dremchee.github.io/local-qp-cgs1/ru/docs.html) · [Documentation](https://dremchee.github.io/local-qp-cgs1/docs.html) · [Сравнение со штатной прошивкой](https://dremchee.github.io/local-qp-cgs1/ru/compare.html)
+[Local Air](https://dremchee.github.io/local-air/ru/) · [Документация](https://dremchee.github.io/local-air/ru/docs.html) · [Documentation](https://dremchee.github.io/local-air/docs.html) · [Сравнение со штатной прошивкой](https://dremchee.github.io/local-air/ru/compare.html)
 
-[Сайт документации](site/README.md) собран на VitePress. Английская версия открывается по умолчанию, [русская версия](https://dremchee.github.io/local-qp-cgs1/ru/) доступна по отдельной ссылке. Для локального запуска выполните `npm ci --prefix site` и `npm run dev --prefix site`.
+[Сайт документации](site/README.md) собран на VitePress. Английская версия открывается по умолчанию, [русская версия](https://dremchee.github.io/local-air/ru/) доступна по отдельной ссылке. Для локального запуска выполните `npm ci --prefix site` и `npm run dev --prefix site`.
 
 [Local Air и штатная прошивка](docs/LOCAL_AIR.md) · Отличия для владельца CGS1, результаты проверок на приборе и ограничения.
 
@@ -18,7 +18,7 @@
 
 [План системы расширений и SDK](EXTENSIONS.md) · Как пользователь и AI-агент смогут добавлять экраны, виджеты и интеграции без пересборки прошивки.
 
-[Установка по USB и откат](INSTALL.md) · Предварительная версия для CGS1 4.1.8_0287. [Скачайте установщик для Mac с чипом Apple](https://dremchee.github.io/local-qp-cgs1/ru/install.html) или [соберите его с ускорением на GPU](https://dremchee.github.io/local-qp-cgs1/ru/build.html#renderer).
+[Установка по USB и откат](INSTALL.md) · Предварительная версия для CGS1 4.1.8_0287. [Скачайте установщик для Mac с чипом Apple](https://dremchee.github.io/local-air/ru/install.html) или [соберите его с ускорением на GPU](https://dremchee.github.io/local-air/ru/build.html#renderer).
 
 Команда `make source` формирует `tools/target/local-air-source.tar.gz` с исходниками USB-установщика, двух программ прибора и инструкцией. В архив входят только выбранные каталоги кода и ресурсы. На Mac с Apple Silicon команда `make package` также собирает `tools/target/local-air-macos-arm64.zip` с установщиком и контрольными суммами. Для упаковки нужна документация текущего Rust (`rustup component add rust-docs`). Оба архива содержат список зависимостей и уведомления о сторонних компонентах. Перед публикацией остаются [проверки из плана](PLAN.md).
 

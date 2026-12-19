@@ -6,7 +6,7 @@
 
 The `local-air-macos-arm64-<commit SHA>` artifact contains the installer ZIP, the source archive, both ARM binaries in `unsigned/` for local signing and SHA-256 checksums. GitHub retains it for seven days. Signing updates and publishing releases are separate steps.
 
-After the site checks pass on `main`, the Pages job publishes the [website](https://dremchee.github.io/local-qp-cgs1/) and the [English](https://dremchee.github.io/local-qp-cgs1/docs.html) and [Russian](https://dremchee.github.io/local-qp-cgs1/ru/docs.html) guides. Only that job gets Pages and OIDC write permissions. Pull requests and tags do not deploy the site.
+After the site checks pass on `main`, the Pages job publishes the [website](https://dremchee.github.io/local-air/) and the [English](https://dremchee.github.io/local-air/docs.html) and [Russian](https://dremchee.github.io/local-air/ru/docs.html) guides. Only that job gets Pages and OIDC write permissions. Pull requests and tags do not deploy the site.
 
 Complete the following checks before the first public release.
 
@@ -14,7 +14,7 @@ Complete the following checks before the first public release.
 - Review the entire published Git history, author names and addresses, test logs, network addresses, and snapshots. A secret scanner does not detect all personal data. Exclude OEM archives, local profiles, recordings, and private keys.
 - Build from scratch without `panel/private`, open the ZIP, run `local-air info`, and verify the files, dependencies, and checksums. Perform a USB installation, OTA, and rollback on a separate device. A power loss at any stage must leave a path to a working system.
 - Define the versioning and signing rules for [packages](OTA.md), the channel for verifying the public key fingerprint, and the procedure for replacing it over USB. Store the private key separately from Git and the pull request checking environment.
-- Verify the deployed routes with `SITE_BASE=/local-qp-cgs1/`, HTTPS and no analytics on the installation page. Review access to prior artifacts and logs.
+- Verify the deployed routes with `SITE_BASE=/local-air/`, HTTPS and no analytics on the installation page. Review access to prior artifacts and logs.
 
 ## First installation directly from the site
 
