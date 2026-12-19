@@ -30,7 +30,6 @@ pub(super) enum Fetched {
     Downloaded(u32),
 }
 
-
 pub(super) struct Store {
     dir: PathBuf,
     base: PathBuf,
@@ -186,7 +185,7 @@ impl Store {
         }
         Ok(release)
     }
-    pub(super) fn status(&self) -> io::Result<Value> {
+    pub(super) fn snapshot(&self) -> io::Result<(&'static str, u32, Option<Release>)> {
         let (mut state, mut sequence) = self.last()?;
         let release = self.signed().ok();
         if let Some(r) = &release {
@@ -203,6 +202,10 @@ impl Store {
             }
         }
         let current = release.filter(|r| r.sequence == sequence && state != "rollback");
+        Ok((state, sequence, current))
+    }
+    pub(super) fn status(&self) -> io::Result<Value> {
+        let (state, sequence, current) = self.snapshot()?;
         Ok(
             json!({"enabled":true,"state":state,"sequence":sequence,"version":current.as_ref().map_or("", |r|&r.version),"notes":current.as_ref().map_or("", |r|&r.notes)}),
         )
@@ -272,6 +275,20 @@ impl Store {
             && self.signed().is_ok_and(|r| r.sequence >= release.sequence)
         {
             return Ok(Fetched::Staged(release.sequence));
+        }
+        // USB installs have no OTA sequence yet. The latest signed release
+        // can already be the active pair, in which case there is nothing to stage.
+        let manifest = text(&self.base.join("manifest"))?;
+        if sha(manifest.as_bytes()) != text(&self.dir.join("active"))?.trim() {
+            return Err(invalid());
+        }
+        let same = |hash: &str, name: &str| {
+            let expected = format!("{hash}  {name}");
+            manifest.lines().any(|line| line == expected)
+        };
+        if same(&release.station.sha256, "local-air") && same(&release.panel.sha256, "air-display")
+        {
+            return Ok(Fetched::Current(release.sequence));
         }
         let len = header.len() + release.station.bytes + release.panel.bytes;
         self.receive(&release, &header, input, len)?;

@@ -1,7 +1,8 @@
 //! Opt-in release channel. Off until the owner enables it in the web panel.
 //! At most one HTTPS request a day: the signed header of the published
 //! package decides whether the rest is read. Downloads only stage a release.
-//! Installing it still takes the web request and approval on the LCD.
+//! Installation always requires explicit approval on the LCD.
+pub(crate) mod lcd;
 use super::{
     ota::{Fetched, Store, BUSY},
     package,
@@ -160,12 +161,19 @@ impl Channel {
             return;
         }
         let dir: PathBuf = dir.into();
+        REQUESTED.store(true, Ordering::Release);
         self.job = thread::Builder::new()
             .name("ota-online".into())
             .stack_size(512 * 1024)
             .spawn(move || check(&dir))
             .ok();
         if self.job.is_none() {
+            if let Ok(mut last) = LAST.lock() {
+                *last = Some(Report {
+                    at: 0,
+                    result: Err(Failure::Busy),
+                });
+            }
             REQUESTED.store(false, Ordering::Release);
             self.next = Some(now + RETRY);
         }

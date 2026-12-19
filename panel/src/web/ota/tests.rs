@@ -125,7 +125,10 @@ fn online_fetch_stops_after_the_header_unless_newer() {
     let f = fixture();
     let s = &f.0;
     let data = pack(&f.1, 17);
-    assert_eq!(s.fetch(&mut data.as_slice()).unwrap(), Fetched::Downloaded(17));
+    assert_eq!(
+        s.fetch(&mut data.as_slice()).unwrap(),
+        Fetched::Downloaded(17)
+    );
     assert_eq!(s.status().unwrap()["state"], "ready");
     // The same release again reads only the header.
     let mut input = data.as_slice();
@@ -138,7 +141,10 @@ fn online_fetch_stops_after_the_header_unless_newer() {
     fs::write(s.dir.join("result"), "installed 17\n").unwrap();
     assert_eq!(s.fetch(&mut data.as_slice()).unwrap(), Fetched::Current(17));
     let newer = pack(&f.1, 18);
-    assert_eq!(s.fetch(&mut newer.as_slice()).unwrap(), Fetched::Downloaded(18));
+    assert_eq!(
+        s.fetch(&mut newer.as_slice()).unwrap(),
+        Fetched::Downloaded(18)
+    );
 }
 
 #[test]
@@ -164,4 +170,29 @@ fn online_switch_is_a_marker_file() {
     assert!(s.online());
     s.set_online(false).unwrap();
     assert!(!s.online() && !s.dir.join("online").exists());
+}
+
+#[test]
+fn signed_header_already_matches_usb_installation() {
+    let f = fixture();
+    let s = &f.0;
+    let data = pack(&f.1, 17);
+    let (release, header) = package::read(&mut data.as_slice(), &s.key).unwrap();
+    let manifest = text(&s.base.join("manifest"))
+        .unwrap()
+        .replace(
+            &format!("{}  local-air", sha(b"OEM")),
+            &format!("{}  local-air", release.station.sha256),
+        )
+        .replace(
+            &format!("{}  air-display", sha(b"OEM")),
+            &format!("{}  air-display", release.panel.sha256),
+        );
+    fs::write(s.dir.join("active"), sha(manifest.as_bytes())).unwrap();
+    fs::write(s.base.join("manifest"), manifest).unwrap();
+    assert_eq!(
+        s.fetch(&mut header.as_slice()).unwrap(),
+        Fetched::Current(17)
+    );
+    assert!(!s.dir.join("ready").exists());
 }
