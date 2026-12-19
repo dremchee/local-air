@@ -45,7 +45,11 @@ for (const [section, topics] of Object.entries(chapters)) {
         if (titleId) ids.unshift(titleId)
         assert.deepEqual(ids, topic.sections, file)
         if (section === 'interface') {
-          assert.ok(readFileSync(new URL('public/screens/cgs1-' + topic.image + '.png', root)).length)
+          const screenshots = new Set(source.match(/\/screens\/[\w-]+\.png/g))
+          assert.ok(screenshots.size, `Missing screenshots in ${file}`)
+          for (const path of screenshots) {
+            assert.ok(readFileSync(new URL('public' + path, root)).length, path)
+          }
         }
       }
     }

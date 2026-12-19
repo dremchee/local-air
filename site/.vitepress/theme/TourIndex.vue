@@ -1,7 +1,19 @@
 <script setup lang="ts">
+import { ChartColumnIncreasing, CloudSun, Gauge, Keyboard, Monitor, Pointer, SlidersHorizontal, Wifi } from '@lucide/vue'
 import { useData, withBase } from 'vitepress'
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
 import { tour } from '../tour'
+
+const icons: Record<string, Component> = {
+  navigation: Pointer,
+  history: ChartColumnIncreasing,
+  readings: Gauge,
+  settings: SlidersHorizontal,
+  weather: CloudSun,
+  display: Monitor,
+  setup: Keyboard,
+  diagnostics: Wifi,
+}
 
 const { localeIndex } = useData()
 const ru = computed(() => localeIndex.value === 'ru')
@@ -14,7 +26,7 @@ function link(slug: string) {
 <template>
   <nav class="tour" :aria-label="ru ? 'Разделы обзора' : 'Tour chapters'">
     <a v-for="topic in tour" :key="topic.slug" :href="link(topic.slug)">
-      <img :src="withBase('/screens/cgs1-' + topic.image + '.png')" width="72" height="72" alt="">
+      <component :is="icons[topic.slug]" class="tour-icon" :size="28" :stroke-width="1.5" aria-hidden="true" />
       <span>
         <strong>{{ ru ? topic.ru : topic.en }}</strong>
         <span>{{ ru ? topic.summaryRu : topic.summary }}</span>
@@ -32,9 +44,9 @@ function link(slug: string) {
 }
 .tour a {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 16px 0;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px 0;
   border-top: 1px solid var(--vp-c-divider);
   text-decoration: none;
   color: var(--vp-c-text-1);
@@ -49,7 +61,7 @@ function link(slug: string) {
   text-underline-offset: .2em;
   text-decoration-thickness: 1px;
 }
-.tour img { flex: none; border-radius: 4px; }
+.tour-icon { flex: none; margin-top: 1px; }
 .tour span span {
   display: block;
   margin-top: 4px;

@@ -10,6 +10,7 @@
     "preview": "vitepress preview --host 127.0.0.1"
   },
   "devDependencies": {
+    "@lucide/vue": "1.94.0",
     "@types/three": "0.187.0",
     "vitepress": "1.6.4"
   },
