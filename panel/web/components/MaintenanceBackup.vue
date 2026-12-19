@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { shallowRef, useTemplateRef } from 'vue';
 
-import { downloadBackup, restoreBackup } from '../api';
+import { chooseUpload, downloadBackup, restoreBackup } from '../api';
 import { useStation } from '../station';
 
 const props = defineProps<{ available: boolean; updatePending: boolean }>();
@@ -11,16 +11,7 @@ const picker = useTemplateRef<HTMLInputElement>('picker');
 const file = shallowRef<File>();
 
 function choose(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const selected = input.files?.[0];
-  file.value = undefined;
-  if (!selected) return;
-  if (!selected.name.toLowerCase().endsWith('.json') || selected.size === 0 || selected.size > 512 * 1024) {
-    input.value = '';
-    toast.error('WebCheckFields');
-    return;
-  }
-  file.value = selected;
+  file.value = chooseUpload(event, 'backup', () => toast.error('WebCheckFields'));
 }
 function download() {
   if (!props.available) return;

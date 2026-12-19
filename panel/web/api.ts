@@ -38,6 +38,21 @@ async function sendRequest(path: string, data?: unknown): Promise<unknown> {
   }
 }
 
+// Keep the picker limits in sync with package::MAX_BYTES and backups::MAX_BYTES.
+// The panel still validates the contents before any change is applied.
+export function chooseUpload(event: Event, kind: 'firmware' | 'backup', invalid: () => void) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  const firmware = kind === 'firmware';
+  const limit = firmware ? 32 * 1024 * 1024 + 4096 + 76 : 512 * 1024;
+  if (file.size > 0 && file.size <= limit && file.name.toLowerCase().endsWith(firmware ? '.lair' : '.json')) {
+    return file;
+  }
+  input.value = '';
+  invalid();
+}
+
 // Use XHR for binary uploads because Fetch does not expose upload progress.
 function sendFile<T>(
   path: 'ota/upload' | 'restore',

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, useTemplateRef } from 'vue';
 
-import { request, uploadFirmware } from '../api';
+import { chooseUpload, request, uploadFirmware } from '../api';
 import { useStation } from '../station';
 import type { OnlineStatus, OtaStatus } from '../types';
 
@@ -80,16 +80,7 @@ function checkNow() {
   });
 }
 function choose(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  selected.value = undefined;
-  if (!file) return;
-  if (!file.name.toLowerCase().endsWith('.lair') || file.size === 0 || file.size > 32 * 1024 * 1024 + 4172) {
-    input.value = '';
-    toast.error('WebCheckFields');
-    return;
-  }
-  selected.value = file;
+  selected.value = chooseUpload(event, 'firmware', () => toast.error('WebCheckFields'));
   progress.value = 0;
 }
 function upload() {
