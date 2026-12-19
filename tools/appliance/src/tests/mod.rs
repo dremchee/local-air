@@ -4,6 +4,7 @@ use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 mod boot;
 mod guard;
 mod ota;
+mod restore;
 mod start;
 mod wifi;
 const OEM: &str = "#!/bin/sh\necho oem >>\"$result\"\n";

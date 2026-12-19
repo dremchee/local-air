@@ -73,6 +73,14 @@ const CASES: &[Case] = &[
     ("ota", true, &[], 7, false, "worker\nconfirmed"),
     ("ota_stall", true, &[], 7, false, "worker\nforced"),
     (
+        "shutdown_usb",
+        false,
+        &[],
+        9,
+        false,
+        "worker\nhistory\nsync\nreboot",
+    ),
+    (
         "shutdown_ota",
         true,
         &[],
@@ -300,7 +308,7 @@ stamp=1
         .replace("wait \"$parent\"", "worker_wait")
         .replace("/bin/sh /data/.cgs1-ha/boot.sh", "fake_ha")
         .replace("fake_ha </dev/null >/dev/null 2>&1 &", "fake_ha")
-        .replace("/sbin/reboot charge", "fake_reboot charge")
+        .replace("/sbin/reboot", "fake_reboot")
         .replace("/sbin/poweroff", "fake_poweroff")
         .replace("&& sync", "&& fake_sync")
         .replace("\"$root/local-air\" --device-history", "fake_history")
@@ -325,7 +333,9 @@ stamp=1
 fn guard_scenarios() -> Result<()> {
     let script = simulated()?;
     let tools = tempfile::tempdir()?;
-    for tool in ["awk", "cmp", "grep", "mkdir", "ln", "mv", "wc", "cat"] {
+    for tool in [
+        "awk", "cmp", "grep", "mkdir", "ln", "mv", "wc", "cat", "cp", "rm",
+    ] {
         let path = ["/usr/bin", "/bin"]
             .map(|dir| Path::new(dir).join(tool))
             .into_iter()
@@ -425,7 +435,20 @@ sleep() {
             if test "$ticks" -eq 3; then running=no; worker_code=42; fi
             return;;
         shutdown*|bad_history|unknown_power)
-            if test "$ticks" -eq 21; then
+            stop_at=21
+            if test "$scenario" = shutdown_usb; then
+                stop_at=22
+                if test "$ticks" -eq 21; then
+                    mkdir "$root/../ota"
+                    ln "$start" "$root/../ota/dispatcher"
+                    : >keep
+                    : >"$work/usb.restart"
+                elif test "$ticks" -eq 22; then
+                    test -f "$work/shutdown.request" || exit 96
+                    cmp -s "$work/shutdown.token" "$work/shutdown.request" || exit 97
+                fi
+            fi
+            if test "$ticks" -eq "$stop_at"; then
                 if test "$scenario" != shutdown_no_receipt; then
                     printf '%s\n' '12345678-1234-1234-1234-123456789abc' >"$work/shutdown.ready"
                 fi

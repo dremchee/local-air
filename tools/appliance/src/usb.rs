@@ -11,9 +11,11 @@ pub use web::prepare_web;
 
 pub(super) static SERIAL: OnceLock<String> = OnceLock::new();
 pub(super) const STOCK: &str = "c38d532b44f02922aa850c247f0ddd227265c7873a35a20e9ac71ac21b9627e6";
-const FACTORY_APP: &str = "a39016531620a874668ee322f0e976f48e47943742c54c8a7291b9e830c91abb";
+pub(super) const FACTORY_APP: &str =
+    "a39016531620a874668ee322f0e976f48e47943742c54c8a7291b9e830c91abb";
 const DASHBOARD_APP: &str = "11a35e073b2fb13d459743d0f57c51d21dabcea45d47e2111430dac215fe9598";
-const WATCHDOG: &str = "07b61bb67ff58a97e0f92de5b8bf0a94ca106e27ba3afa50f322817b8896dad7";
+pub(super) const WATCHDOG: &str =
+    "07b61bb67ff58a97e0f92de5b8bf0a94ca106e27ba3afa50f322817b8896dad7";
 const RESERVE: u64 = 12544;
 
 fn startup_for(app: &str) -> Result<&'static str> {
@@ -318,6 +320,11 @@ fn activate(work: &str, pins: &str) -> String {
         r#"
 cd {ROOT}
 {pins}
+if command -v flock >/dev/null; then
+    exec 8<launcher
+    flock -n 8
+fi
+test ! -e {work}/return.request
 test ! -e keep
 test ! -L keep
 test -s {CONTROL}/ready

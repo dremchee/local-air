@@ -2,6 +2,7 @@
 //! The launcher alone can start OEM services or power down the board.
 mod battery;
 mod panel;
+mod restore;
 mod sha256;
 use super::{claim, shutdown::Session, wifi};
 use std::{
@@ -321,7 +322,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     thread::Builder::new()
         .name("wlan0".into())
         .spawn(move || wifi::maintain(Some(&network_dir)))?;
-    supervise(
+    restore::prepare(&dir)?;
+    let result = supervise(
         &dir,
         &session,
         worker,
@@ -336,7 +338,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         },
         BOARD,
         battery::Monitor::new(Path::new("/")),
-    )?;
+    );
+    // Both child handles have been reaped. SQLite and the panel cannot
+    // recreate the profile after a confirmed manual return.
+    restore::finish(&dir)?;
+    result?;
     Ok(())
 }
 

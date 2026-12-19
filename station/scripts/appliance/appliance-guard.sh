@@ -108,6 +108,7 @@ rearm() {
         ln -f launcher "next.$$" && mv -f "next.$$" "$start" && sync
 }
 
+usb_restart=no
 while alive; do
     sleep 2
     alive || break
@@ -149,6 +150,15 @@ while alive; do
         else
             ota_request
         fi
+    elif test "$ready" = yes && test "$usb_restart" = no && test -f "$work/usb.restart" &&
+        test ! -L "$work/usb.restart" && test -f keep && test ! -e "$work/return.request" &&
+        test @CGS_ROOT@/ota/dispatcher -ef "$start" && test ! -e "$work/shutdown.request" &&
+        grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status; then
+        # The browser has pinned the dispatcher. Close the running pair using
+        # the same one-use supervisor ticket as a normal OTA installation.
+        if cp "$work/shutdown.token" "$work/usb.ticket" &&
+           ln "$work/usb.ticket" "$work/shutdown.request"; then usb_restart=yes; fi
+        rm -f "$work/usb.ticket"
     fi
 done
 if alive; then
@@ -173,6 +183,8 @@ supply=$(cat /sys/class/power_supply/battery/status) || exit 8
 test ! -e "$work/return.request" && test ! -L "$work/return.request" || exit 7
 if test "$ota_mode" = yes && test "$ota_restart" = yes && ota_bound && ota_power; then
     ota_reboot || exit 8
+elif test "$usb_restart" = yes && test @CGS_ROOT@/ota/dispatcher -ef "$start"; then
+    /sbin/reboot || exit 8
 else
     case "$supply" in
         Full|Charging) /sbin/reboot charge || exit 8;;

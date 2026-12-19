@@ -34,8 +34,41 @@ fn variant(expected: &str, hashes: &[String; 3], key: Option<&[u8]>) -> Result<V
         }
         None => Value::Null,
     };
+    // Only the known OEM pair can be described as factory firmware.
+    let restore = if expected == STOCK {
+        Some(format!(
+            "cd @WORK@\ntest ! -e {ROOT}/keep\n{}",
+            template("restore-stock.sh")?
+        ))
+    } else {
+        None
+    };
     Ok(json!({
         "ota":ota,
+        "restore":restore,
+        "restart":format!(r#"
+test -x /sbin/reboot
+test {ROOT}/launcher -ef {START}
+test ! -e {ROOT}/keep
+test ! -e {CONTROL}
+sync
+# Detach from the ADB terminal so the browser receives its acknowledgement.
+trap '' HUP
+(sleep 3 && test {ROOT}/launcher -ef {START} && test ! -e {CONTROL} && /sbin/reboot) </dev/null >/dev/null 2>&1 &
+"#),
+        "restartKept":format!(r#"
+test {BASE}/ota/dispatcher -ef {START}
+test -f {ROOT}/keep
+test "$(cat {CONTROL}/session)" = @WORK@
+test -s {CONTROL}/ready
+cd @WORK@
+test -s shutdown.token
+test ! -e shutdown.request
+test ! -e return.request
+test ! -e usb.restart
+test ! -L usb.restart
+: >usb.restart
+"#),
         "original":expected, "manifest":manifest, "launcher":launcher,
         "fresh":format!("{ready_new}\n{fresh}\ntest ! -e {BASE}/.usb-previous\n"),
         "reuse":format!("{ready_same}\n{verify}\n{unused}\n{data}"),

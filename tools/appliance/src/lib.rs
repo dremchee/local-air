@@ -1,4 +1,4 @@
-//! Host-side commands for CGS1 4.1.8_0287. No command requests a reboot.
+//! Host-side commands for CGS1 4.1.8_0287. Only signed browser plans request an automatic reboot.
 #![forbid(unsafe_code)]
 use anyhow::{bail, ensure, Context, Result};
 pub use device_paths::{BIN as ROOT, ROOT as BASE};
@@ -71,6 +71,7 @@ fn template(name: &str) -> Result<String> {
         "appliance-ota.sh.in",
         "appliance-start.sh.in",
         "appliance-upgrade.sh.in",
+        "restore-stock.sh",
         "appliance-wifi.sh"
     )))
 }
