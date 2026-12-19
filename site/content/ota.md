@@ -11,11 +11,22 @@ Once you enable updates over USB, you can upload a signed **`.lair`** file from 
 This procedure targets the first-generation CGS1 with system version 4.1.8_0287. Recovery after interrupted updates still needs testing on physical hardware. Keep the USB installer and [original startup backup](./install#usb-backup) available throughout the update.
 :::
 
+## Upgrading from 0.2.3 {#from-023}
+
+On the CGS1 running 0.2.3, **Verify files** checks the installed programs. The USB hint on this screen appears even when Wi-Fi updates are enabled.
+
+1. If the browser installer reported that updates were enabled and you haven't restarted since keeping Local Air, restart once. Leave power connected and charge to at least 50%.
+2. On the CGS1, go to **Settings → Web interface** and enable **Wi-Fi access**. From the same network, [sign in](./web#login) at the address shown on the display and [back up settings and history](./backup).
+3. In the web panel, open **System → System update → Check now**. The CGS1 needs internet access. You can leave daily checks off.
+4. Wait for **Signature verified, ready to install**. Check the version, click **Install update** and [approve the request](#approve) on the CGS1 within 45 seconds. Keep power connected until the restart finishes.
+
+If the online check fails, download the [signed .lair package](https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1.lair) and [upload it through the panel](#approve). If neither the check button nor the file picker appears after restarting, review [USB setup](#usb-setup).
+
 ## Check on the CGS1 {#on-device}
 
 If the monitor offers **Settings → System update → Check for updates**, connect to Wi-Fi with internet access. You can check manually even when daily checks are off. The monitor verifies the package signature and stages the new version. Your current version keeps running until you approve installation.
 
-Connect external power and charge to at least 50%. If you see **You have the latest version**, no action is needed. If an update is available, tap **Install**, review the version, confirm and wait for the restart. **Check files** only verifies the installed programs. If that is the only button, use the web panel.
+Connect external power and charge to at least 50%. If you see **You have the latest version**, no action is needed. If an update is available, tap **Install**, review the version, confirm and wait for the restart. **Verify files** only verifies the installed programs. If that is the only button, use the web panel.
 
 ## Enable updates once over USB {#usb-setup}
 
