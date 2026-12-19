@@ -20,9 +20,10 @@ test('Pages includes the release plan, ARM pair and guard', { skip: !staged && !
   }
   for (const variant of Object.values(plan.variants)) {
     assert.ok(variant.launcher.includes('@STOCK@'))
-    assert.ok(variant.ota, 'release plans enable OTA')
+    // Releases before 0.2.2 have no OTA step. A push to main may build the site
+    // before the release of the same commit is published.
     const { ota, ...scripts } = variant
-    const entries = [...Object.entries(scripts), ...Object.entries(ota).map(([k, v]) => ['ota.' + k, v])]
+    const entries = [...Object.entries(scripts), ...Object.entries(ota ?? {}).map(([k, v]) => ['ota.' + k, v])]
     for (const [name, template] of entries) {
       if (['manifest', 'original'].includes(name)) continue
       const input = template.replaceAll('@WORK@', '/tmp/air-station.123456')
