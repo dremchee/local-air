@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { usePromo } from './usePromo'
-const { t } = usePromo()
+const { text } = usePromo()
 </script>
 
 <template>
-  <div class="model-loader" role="progressbar" :aria-label="t('Loading model', 'Загрузка модели')" />
+  <div class="model-loader" role="progressbar" :aria-label="text.model.loading" />
 </template>
 
 <style scoped>

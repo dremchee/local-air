@@ -106,17 +106,6 @@
   letter-spacing: -.02em;
   line-height: 1.1;
 }
-.air .scale {
-  display: flex;
-  justify-content: space-between;
-  margin-block: 1.5em .9em;
-}
-.air .scale i {
-  height: 1em;
-  width: max(2px, .2cqw);
-  background: #404040;
-}
-.air .scale .recorded { background: #e2e2e2; }
 .air .differences { padding-block: 3cqw 7cqw; }
 .air .differences .mast { margin-bottom: 7cqw; }
 .air .difference, .air .compare-head {
@@ -232,26 +221,12 @@
   .air .jump h2 .air-arrow { display: inline-block; transition: transform .24s cubic-bezier(.2,.8,.2,1); }
   .air .jump:is(:hover,:focus-visible) .air-arrow { transform: translate(.16em,.16em); }
   .air .switches button { transition: color .18s, border-color .18s; }
-  @supports (animation-timeline: view()) {
-    .air .scale i.recorded {
-      animation: record-day linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 100%;
-    }
-    @keyframes record-day {
-      from { transform: scaleY(.32); opacity: .55; }
-      to { transform: scaleY(1); opacity: 1; }
-    }
-  }
 }
 
 /* Keep the directory visible on wide, shallow screens. */
 @media (min-width: 1000px) and (min-aspect-ratio: 8/5) {
-
-
   .air .directory { top: auto; bottom: 2.8cqw; }
   .air .scene-slot .chapter { padding-bottom: 2.5cqw; }
-  .air .scale { margin-block: .75em .6em; }
 }
 @media (max-width: 1100px) {
   .air .directory { grid-template-columns: 53cqw 1fr; }
@@ -286,12 +261,10 @@
   .air .directory h2 { margin-bottom: .2em; }
   .air .directory .row { gap: .2em 1em; }
   .air .directory .row nav { margin-left: 0; }
-  .air .history, .air .end, .air .differences { padding-block: 2em; }
-  .air .history .mast, .air .differences .mast { padding-top: 0; }
-  .air .history .mast h2 { font-size: 11cqw; }
+  .air .end, .air .differences { padding-block: 2em; }
+  .air .differences .mast { padding-top: 0; }
 
   .air .scales, .air .end { padding-inline: 5cqw; }
-  .air .scale { margin-block: .9em .6em; }
   .air .differences .mast h2 { font-size: 10.2cqw; }
   .air .compare-head { display: none; }
   .air .difference {
@@ -437,8 +410,6 @@
   .air .channels { display: none; }
   .air .sample { display: none; }
   .air .mqtt .mast h2 span::after { content: ' × 5'; }
-  .air .scale { margin-block: .55em; }
-  .air .scale i { height: .7em; }
   .air .side-notes { top: max(10%, 21cqw); }
   .air .chapter .mast { padding-top: 3cqw; }
 }
@@ -473,11 +444,6 @@
 .air .scripted .scene-slot > section { position: relative; }
 .air .scripted .index { transform: translateY(calc((1 - var(--reveal, 1)) * -.15em)); }
 .air .scripted .scales { transform: translateY(calc((1 - var(--reveal, 1)) * .8em)); }
-.air .scripted .scale i.recorded {
-  animation: none;
-  transform-origin: bottom;
-  transform: scaleY(clamp(.12, calc(var(--reveal, 1) * 2 - var(--tick)), 1));
-}
 .air .scripted .channels div {
   transform: translateY(calc((1 - var(--reveal, 1)) * .75em));
 }
@@ -589,3 +555,96 @@
   width: fit-content;
 }
 .air .assembly-track:not(.scripted) :is(.side-notes p:last-child, .channels > div:nth-child(even)) { justify-self: end; }
+
+/* Chapter illustrations and interactive screen preview. */
+.air .illustrated .side-notes strong { font-size: 2.4cqw; margin-bottom: .28em; }
+.air .illustrated .side-notes svg {
+  display: block;
+  width: 4.1cqw;
+  margin-bottom: .9em;
+  fill: none;
+  stroke: #dedede;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 190;
+  stroke-dashoffset: calc(190 * (1 - var(--reveal, 1)));
+}
+.air .illustrated .side-notes p:last-child svg { margin-left: auto; }
+.air .chapter:is(.illustrated, .lcd) h2 { word-spacing: .06em; }
+.air .chapter.lcd .mast h2 { font-size: 8.25cqw; }
+.air .chapter.trial .mast h2 { font-size: 7.2cqw; }
+.air .screen-controls {
+  position: absolute;
+  inset-inline: 4cqw;
+  top: var(--center);
+  transform: translateY(-50%);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.air .pin:not(:has(.assembly.ready)) .screen-controls { display: none; }
+.air .faces, .air .brightness {
+  display: grid;
+  width: 18cqw;
+  color: #aaa;
+}
+.air .screen-controls span { text-transform: uppercase; font-size: .88em; margin-bottom: .65em; }
+.air .faces button {
+  font: inherit;
+  min-height: 44px;
+  padding: .6em 0;
+  display: flex;
+  align-items: center;
+  gap: .6em;
+  border-top: 1px solid #393939;
+  text-align: left;
+}
+.air .faces button::before {
+  content: '';
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  width: .56em;
+  height: .56em;
+}
+.air .faces button[aria-pressed=true]::before { background: currentColor; }
+.air .faces button:is(:hover,[aria-pressed=true]) { color: white; }
+.air .brightness { text-align: right; }
+.air .brightness strong { font: 400 4.6cqw/1 Archivo, sans-serif; color: #dedede; }
+.air .brightness input {
+  cursor: pointer;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  background: linear-gradient(to right,#dedede var(--level),#505050 var(--level)) center / 100% 2px no-repeat;
+}
+.air .brightness input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: #dedede;
+  border-radius: 50%;
+}
+.air .brightness input::-moz-range-thumb { background: #dedede; border: 0; }
+@media (max-width: 760px) {
+  .air .illustrated .side-notes, .air .screen-controls {
+    inset-inline: 5cqw;
+    top: 50%;
+    transform: none;
+  }
+  .air .illustrated .side-notes strong { font-size: clamp(16px,4cqw,22px); display: block; margin-right: 0; }
+  .air .illustrated .side-notes svg { width: 27px; margin-bottom: .55em; }
+  .air .screen-controls { display: grid; grid-template-columns: 1fr; gap: .25em; font-size: 14px; }
+  .air .faces, .air .brightness { width: 100%; }
+  .air .faces { display: flex; justify-content: space-between; gap: .4em; }
+  .air .faces span, .air .faces button::before { display: none; }
+  .air .faces button { border: 0; border-bottom: 2px solid transparent; }
+  .air .faces button[aria-pressed=true] { border-color: currentColor; }
+  .air .brightness { grid-template-columns: auto 1fr 3em; gap: 1em; align-items: center; }
+  .air .brightness strong { font-size: 16px; grid-column: 3; grid-row: 1; }
+  .air .brightness span { margin: 0; }
+  .air .chapter.lcd .mast h2 { font-size: 8.6cqw; }
+}
+@media (max-width: 760px) and (max-height: 829px) {
+  .air .screen-controls, .air .illustrated .side-notes { top: 49%; }
+}

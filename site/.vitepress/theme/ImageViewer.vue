@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { useDocsCopy } from './locales/docs'
 import { useData } from 'vitepress'
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, watch } from 'vue'
 
-const { localeIndex, page } = useData()
-const ru = computed(() => localeIndex.value === 'ru')
+const { page } = useData()
+const copy = useDocsCopy()
 const viewer = shallowRef<HTMLDialogElement>()
 const photo = shallowRef<HTMLImageElement>()
 const slides = shallowRef<HTMLImageElement[]>([])
@@ -194,12 +195,12 @@ watch(() => page.value.relativePath, () => viewer.value?.close())
 
 <template>
   <dialog ref="viewer" class="screen-viewer" :class="{ closing }"
-    :aria-label="ru ? 'Просмотр изображений' : 'Image viewer'"
+    :aria-label="copy.viewer.title"
     @click.self="close" @cancel.prevent="close" @close="reset"
     @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)"
     @touchstart.passive="startSwipe" @touchmove.passive="swipe"
     @touchend.passive="swipe" @touchcancel="cancelSwipe">
-    <button type="button" class="close" autofocus :aria-label="ru ? 'Закрыть' : 'Close'" @click="close">
+    <button type="button" class="close" autofocus :aria-label="copy.viewer.close" @click="close">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M20 4 4 20" /></svg>
     </button>
     <div class="viewport" :class="{ moving: neighbor }">
@@ -214,11 +215,11 @@ watch(() => page.value.relativePath, () => viewer.value?.close())
       </div>
     </div>
     <template v-if="slides.length > 1">
-      <button type="button" class="prev" :aria-label="ru ? 'Предыдущее изображение' : 'Previous image'" @click="step(-1)">
+      <button type="button" class="prev" :aria-label="copy.viewer.prev" @click="step(-1)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12H2m9-9-9 9 9 9" /></svg>
       </button>
       <span role="status" aria-atomic="true">{{ index + 1 }} / {{ slides.length }}</span>
-      <button type="button" class="next" :aria-label="ru ? 'Следующее изображение' : 'Next image'" @click="step(1)">
+      <button type="button" class="next" :aria-label="copy.viewer.next" @click="step(1)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20m-9-9 9 9-9 9" /></svg>
       </button>
     </template>

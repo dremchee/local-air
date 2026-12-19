@@ -5,30 +5,30 @@ export const chapters = {
   interface: tour,
   mqtt: [
     {
-      slug: 'home-assistant', en: 'Home Assistant Discovery', ru: 'Home Assistant Discovery',
+      slug: 'home-assistant',
       sections: ['home-assistant-discovery', 'manual-home-assistant-sensor'],
     },
     {
-      slug: 'messages', en: 'Local messages', ru: 'Сообщения Local',
+      slug: 'messages',
       sections: ['local-message-format', 'observe-a-broker'],
     },
     {
-      slug: 'qingping', en: 'Qingping compatibility', ru: 'Совместимость с Qingping',
+      slug: 'qingping',
       sections: ['qingping-compatibility-format'],
     },
   ],
   reference: [
     {
-      slug: 'collector', en: 'Local collector', ru: 'Локальный сборщик',
+      slug: 'collector',
       sections: ['local-collector', 'collector-endpoints', 'snapshot-fields', 'history', 'collector-errors'],
     },
     {
-      slug: 'web-api', en: 'Web API and sessions', ru: 'Веб-API и сеансы',
+      slug: 'web-api',
       sections: ['web-api-authentication', 'read-only-web-endpoints', 'browser-console-examples'],
     },
     {
-      slug: 'maintenance', en: 'Commands and updates', ru: 'Команды и обновления',
+      slug: 'maintenance',
       sections: ['maintenance-and-updates', 'other-commands', 'web-api-errors'],
     },
   ],
-}
+} as const

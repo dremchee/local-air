@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useData, withBase, type DefaultTheme } from 'vitepress'
+import { useDocsCopy } from './locales/docs'
 import drawing from '../../../assets/plates/cgs1.png'
 
 const { theme, localeIndex, frontmatter } = useData<DefaultTheme.Config>()
-const ru = computed(() => localeIndex.value === 'ru')
-const root = computed(() => ru.value ? '/ru/' : '/')
+const copy = useDocsCopy()
+const root = computed(() => localeIndex.value === 'ru' ? '/ru/' : '/')
 const groups = computed(() => Array.isArray(theme.value.sidebar) ? theme.value.sidebar : [])
 </script>
 
@@ -13,18 +14,17 @@ const groups = computed(() => Array.isArray(theme.value.sidebar) ? theme.value.s
   <main class="manual">
     <header>
       <div>
-        <h1>{{ ru ? 'Документация' : 'Documentation' }}</h1>
+        <h1>{{ copy.title }}</h1>
         <p>{{ frontmatter.description }}</p>
-        <InstallerDownload />
         <a :href="withBase(root + 'install')">
-          {{ ru ? 'Установка по USB' : 'Install over USB' }}
+          {{ copy.install }}
           <svg class="direction" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25">
             <path d="M2 14 14 2M3 2h11v11" />
           </svg>
         </a>
       </div>
       <a class="device" :href="withBase(root + 'interface')"
-        :aria-label="ru ? 'Обзор интерфейса CGS1 с демоданными' : 'CGS1 touchscreen tour with sample readings'">
+        :aria-label="copy.preview">
         <svg viewBox="0 0 1316 1195" aria-hidden="true">
           <image :href="drawing" width="1316" height="1195" />
           <!-- Align the display preview with the LCD opening in the product drawing. -->
@@ -33,7 +33,7 @@ const groups = computed(() => Array.isArray(theme.value.sidebar) ? theme.value.s
         </svg>
       </a>
     </header>
-    <nav :aria-label="ru ? 'Содержание' : 'Contents'">
+    <nav :aria-label="copy.contents">
       <section v-for="(group, index) in groups" :key="group.text">
         <span class="number" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
         <div>

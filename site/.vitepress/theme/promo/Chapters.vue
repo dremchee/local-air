@@ -1,25 +1,44 @@
 <script setup lang="ts">
+import { clockFaces, type ClockFace } from './display'
 import Arrow from './Arrow.vue'
 import { usePromo } from './usePromo'
 
-const { t, href } = usePromo()
+const face = defineModel<ClockFace>('face', { required: true })
+const brightness = defineModel<number>('brightness', { required: true })
+const { text, href } = usePromo()
 </script>
 
 <template>
   <div class="scene-slot">
-    <section class="chapter history" aria-labelledby="history-title">
+    <section class="chapter privacy illustrated">
       <header class="mast">
-        <h2 id="history-title">{{ t('Data', 'Архив') }} <span>{{ t('15-minute', 'Шаг записи') }}<br>{{ t('history', '15 минут') }}</span></h2>
+        <h2>{{ text.privacy.title }}</h2>
         <span class="index" aria-hidden="true">02</span>
       </header>
+      <div class="side-notes">
+        <p>
+          <svg viewBox="0 0 52 52" aria-hidden="true">
+            <ellipse cx="26" cy="10" rx="19" ry="7" />
+            <path d="M7 10v31a19 7 0 0 0 38 0V10M7 25a19 7 0 0 0 38 0" />
+          </svg>
+          <strong>{{ text.privacy.storage }}</strong>{{ text.privacy.storageDetail }}
+        </p>
+        <p>
+          <svg viewBox="0 0 52 52" aria-hidden="true">
+            <path d="M6 6l40 40M3 19q3-3 8-5m7-3q17-4 31 8M10 27q4-4 9-5m9-1q8 0 14 6M17 35q8-7 18 0" />
+            <circle cx="26" cy="42" r="1.8" />
+          </svg>
+          <strong>{{ text.privacy.network }}</strong>{{ text.privacy.networkDetail }}
+        </p>
+      </div>
       <div class="scales">
-        <div v-for="days in [1, 31]" :key="days">
-          <h3>{{ days === 1 ? 'Stock CGS1' : 'Local Air' }}</h3>
-          <div class="scale" aria-hidden="true">
-            <i v-for="n in 31" :key="n" :style="{ '--tick': n / 31 }" :class="{ recorded: n <= days }" />
-          </div>
-          <p v-if="days === 1">{{ t('24 hours of readings on the CGS1 we tested. Daily highs and lows for 30 days.', 'На проверенном CGS1 замеры хранятся сутки. За 30 дней остаются суточные минимумы и максимумы.') }}</p>
-          <p v-else>{{ t('Up to 31 days of readings. Export the full history as JSON to see how CO₂ changed after you opened a window last week.', 'До 31 дня замеров. В выгрузке JSON можно проверить, как менялся CO₂ после проветривания неделю назад.') }}</p>
+        <div>
+          <h3>{{ text.stock }}</h3>
+          <p>{{ text.privacy.stock }}</p>
+        </div>
+        <div>
+          <h3><a :href="href('compare#network')">Local Air <Arrow /></a></h3>
+          <p>{{ text.privacy.local }}</p>
         </div>
       </div>
     </section>
@@ -28,21 +47,30 @@ const { t, href } = usePromo()
   <div class="scene-slot">
     <section class="chapter lcd">
       <header class="mast">
-        <h2>LCD <span>720 × 720<br>{{ t('touchscreen', 'сенсорный экран') }}</span></h2>
+        <h2>{{ text.lcd.title }}</h2>
         <span class="index" aria-hidden="true">03</span>
       </header>
-      <div class="side-notes">
-        <p><strong>96</strong>{{ t('intervals per day', 'интервалов за сутки') }}</p>
-        <p><strong>30</strong>{{ t('days on the chart', 'дней на графике') }}</p>
+      <div class="screen-controls">
+        <div class="faces" role="group" :aria-label="text.lcd.style">
+          <span aria-hidden="true">{{ text.lcd.style }}</span>
+          <button v-for="name in clockFaces" :key="name" type="button"
+            :aria-pressed="face === name" @click="face = name">{{ text.lcd[name] }}</button>
+        </div>
+        <label class="brightness">
+          <span>{{ text.lcd.brightness }}</span>
+          <strong aria-hidden="true">{{ brightness }}%</strong>
+          <input v-model.number="brightness" type="range" min="10" max="100"
+            :aria-valuetext="brightness + '%'" :style="{ '--level': (brightness - 10) / .9 + '%' }" />
+        </label>
       </div>
       <div class="scales">
         <div>
-          <h3>Stock CGS1</h3>
-          <p>{{ t('See current readings, a day of measurements and a month of daily ranges on the display.', 'На экране видны текущие показания, измерения за сутки и диапазоны за месяц.') }}</p>
+          <h3>{{ text.lcd.readings }}</h3>
+          <p>{{ text.lcd.details }}</p>
         </div>
         <div>
-          <h3><a :href="href('home')">Local Air <Arrow /></a></h3>
-          <p>{{ t('Open the same charts on your phone over Wi-Fi. Inspect any of the 96 daily intervals without a vendor account.', 'Откройте те же графики на телефоне по Wi-Fi. Изучите любой из 96 интервалов за сутки без аккаунта производителя.') }}</p>
+          <h3><a :href="href('interface/display')">{{ text.lcd.settings }} <Arrow /></a></h3>
+          <p>{{ text.lcd.options }}</p>
         </div>
       </div>
     </section>
@@ -56,44 +84,55 @@ const { t, href } = usePromo()
       </header>
       <div class="channels">
         <div v-for="([name,value]) in [
-          ['CO₂', '628 ppm'], ['PM2.5', t('9 µg/m³','9 мкг/м³')], ['tVOC','82 ppb'],
-          [t('Temperature','Температура'),t('22.7 °C','22,7 °C')], [t('Humidity','Влажность'),'47 %'],
+          ['CO₂', '628 ppm'], ['PM2.5', text.readings.pm25], ['tVOC','82 ppb'],
+          [text.readings.temperature,text.readings.degrees], [text.readings.humidity,'47 %'],
         ]" :key="name">
           <span>{{ name }}</span><strong>{{ value }}</strong>
         </div>
       </div>
-      <p class="sample">{{ t('Example readings from five independent channels', 'Пример показаний пяти независимых каналов') }}</p>
+      <p class="sample">{{ text.mqtt.caption }}</p>
       <div class="scales">
         <div>
-          <h3>Stock CGS1</h3>
-          <p>{{ t('Use Private Access with a compatible integration or map MQTT messages to sensors yourself.', 'Подключите Private Access через совместимую интеграцию или вручную сопоставьте сообщения MQTT с датчиками.') }}</p>
+          <h3>{{ text.stock }}</h3>
+          <p>{{ text.mqtt.stock }}</p>
         </div>
         <div>
           <h3><a :href="href('home-assistant')">Local Air <Arrow /></a></h3>
-          <p>{{ t('Discovery adds five sensors in Local mode. While CO₂ warms up, the other four can keep reporting.', 'В режиме Local функция Discovery добавит пять датчиков. Пока CO₂ прогревается, остальные четыре могут передавать данные.') }}</p>
+          <p>{{ text.mqtt.local }}</p>
         </div>
       </div>
     </section>
   </div>
 
   <div class="scene-slot">
-    <section class="chapter trial">
+    <section class="chapter trial illustrated">
       <header class="mast">
-        <h2>USB <span>{{ t('First','Первый') }}<br>{{ t('boot','запуск') }}</span></h2>
+        <h2>{{ text.usb.title }}</h2>
         <span class="index" aria-hidden="true">05</span>
       </header>
       <div class="side-notes">
-        <p><strong>1</strong>{{ t('trial boot', 'пробный запуск') }}</p>
-        <p><strong>2</strong>{{ t('startup options', 'варианта запуска') }}</p>
+        <p>
+          <svg viewBox="0 0 52 52" aria-hidden="true">
+            <path d="M15 17V4h22v13M11 17h30v14a7 7 0 0 1-7 7H18a7 7 0 0 1-7-7zM22 38v11m8-11v11M20 9h12" />
+          </svg>
+          <strong>{{ text.usb.cable }}</strong>{{ text.usb.cableDetail }}
+        </p>
+        <p>
+          <svg viewBox="0 0 52 52" aria-hidden="true">
+            <rect x="3" y="6" width="46" height="40" rx="4" />
+            <path d="M3 17h46M9 11.5h1m4 0h1m4 0h1M26 23v15m-6-6 6 6 6-6" />
+          </svg>
+          <strong>{{ text.usb.browser }}</strong>
+        </p>
       </div>
       <div class="scales">
         <div>
-          <h3>{{ t('Restart', 'Перезапуск') }}</h3>
-          <p>{{ t('Skip keep during the trial. The next boot brings back your previous interface.', 'Пропустите команду keep во время проверки. При следующей загрузке вернётся прежний интерфейс.') }}</p>
+          <h3>{{ text.usb.connect }}</h3>
+          <p>{{ text.usb.instructions }}</p>
         </div>
         <div>
-          <h3><a :href="href('install#keep')">{{ t('Keep Local Air', 'Оставить Local Air') }} <Arrow /></a></h3>
-          <p>{{ t('Check the sensors and touch controls, then run keep while the trial is active. The kernel and bootloader stay in place.', 'Проверьте датчики и экран. Выполните keep до конца пробного запуска. Ядро и загрузчик останутся на месте.') }}</p>
+          <h3><a :href="href('install')">{{ text.usb.action }} <Arrow /></a></h3>
+          <p>{{ text.usb.confirm }}</p>
         </div>
       </div>
     </section>

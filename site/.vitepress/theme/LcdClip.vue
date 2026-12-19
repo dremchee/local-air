@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useData, withBase } from 'vitepress'
+import { useDocsCopy } from './locales/docs'
+import { withBase } from 'vitepress'
 import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
 
 const props = defineProps<{
@@ -14,14 +15,9 @@ const posters = {
   flip: 'flip',
   effects: 'menu',
 }
-const { localeIndex } = useData()
-const ru = computed(() => localeIndex.value === 'ru')
-const effects = [
-  ['slide', 'Slide', 'Сдвиг'],
-  ['cover', 'Cover', 'Наплыв'],
-  ['parallax', 'Parallax', 'Параллакс'],
-] as const
-type Effect = (typeof effects)[number][0]
+const copy = useDocsCopy()
+const effects = ['slide', 'cover', 'parallax'] as const
+type Effect = (typeof effects)[number]
 const selected = shallowRef<Effect>('slide')
 const frame = shallowRef<HTMLImageElement>()
 const visible = shallowRef(false)
@@ -64,18 +60,18 @@ function play(effect: Effect) {
     <a :href="playing ? gif : poster" target="_blank" rel="noopener">
       <img ref="frame" :src="playing ? gif : poster" :alt="caption" width="720" height="720" loading="lazy">
     </a>
-    <div v-if="clip === 'effects'" role="group" :aria-label="ru ? 'Переходы' : 'Page transitions'">
-      <button v-for="[id, en, translation] in effects" :key="id" type="button"
+    <div v-if="clip === 'effects'" role="group" :aria-label="copy.clip.transitions">
+      <button v-for="id in effects" :key="id" type="button"
         :aria-pressed="selected === id" @click="play(id)">
-        {{ ru ? translation : en }}
+        {{ copy.clip[id] }}
       </button>
     </div>
     <div class="actions">
       <button type="button" @click="enabled = !enabled">
         <span aria-hidden="true">{{ enabled ? '■' : '▶' }}</span>
-        {{ enabled ? (ru ? 'Стоп' : 'Stop') : (ru ? 'Смотреть' : 'Play') }}
+        {{ enabled ? copy.clip.stop : copy.clip.play }}
       </button>
-      <a :href="gif" download>{{ ru ? 'Скачать GIF' : 'Download GIF' }}</a>
+      <a :href="gif" download>{{ copy.clip.download }}</a>
       <a :href="withBase('/screens/cgs1-' + source + '.mp4')" target="_blank" rel="noopener">MP4</a>
     </div>
     <figcaption>{{ caption }}</figcaption>

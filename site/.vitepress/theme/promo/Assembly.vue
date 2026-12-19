@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { withBase } from 'vitepress'
+import type { ClockFace } from './display'
 import ModelLoader from './ModelLoader.vue'
 import { hardwareFacts } from './facts'
 import { createCallouts } from './callouts'
 import drawing from '../../../../assets/plates/cgs1.png'
 import { usePromo } from './usePromo'
 
-const { t } = usePromo()
-const facts = hardwareFacts(t)
+const props = defineProps<{ face: ClockFace, brightness: number }>()
+const { text } = usePromo()
 const failed = ref(false)
 const canvas = ref<HTMLCanvasElement>()
 const ready = ref(false)
@@ -31,7 +32,7 @@ const ease = (x: number) => x * x * (3 - 2 * x)
 onMounted(async () => {
   const el = canvas.value!
   const track = el.closest<HTMLElement>('.assembly-track')!
-  const slots = Array.from(track.querySelectorAll<HTMLElement>('.scene-slot'))
+  const slots = track.getElementsByClassName('scene-slot') as HTMLCollectionOf<HTMLElement>
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   const short = matchMedia('(max-height: 550px)')
   let model
@@ -46,7 +47,7 @@ onMounted(async () => {
   if (disposed) return model.dispose()
 
   const scene = model
-  const callouts = createCallouts(el.closest<HTMLElement>('.fixed-stage')!, el, scene, facts)
+  const callouts = createCallouts(el.closest<HTMLElement>('.fixed-stage')!, el, scene, hardwareFacts)
   let frame = 0
   let lastTime = 0
   let position = 0
@@ -99,12 +100,12 @@ onMounted(async () => {
       : phase - ramp / 2
     if (animated) {
       const focus = callouts.update(offset)
-      scene.render(progress, chapter, distance, orbit / (1 - ramp), focus)
+      scene.render(progress, chapter, distance, orbit / (1 - ramp), props, focus)
       callouts.paint()
     } else {
       // Keep a static pose at each stop, clearing the drawing as text passes.
       el.style.opacity = String(1 - ease(clamp((Math.abs(chapter - Math.round(chapter)) - .07) / .17)))
-      scene.render(1, Math.max(1, Math.round(chapter)), 0, 0)
+      scene.render(1, Math.max(1, Math.round(chapter)), 0, 0, props)
     }
     if (!ready.value) ready.value = true
     if (!snap) schedule()
@@ -132,6 +133,7 @@ onMounted(async () => {
     callouts.measure()
     schedule()
   }
+  const stopPreview = watch(props, schedule)
   const resizer = new ResizeObserver(measure)
   function stop() {
     cancelAnimationFrame(frame)
@@ -139,6 +141,7 @@ onMounted(async () => {
     reduce.removeEventListener('change', measure)
     short.removeEventListener('change', measure)
     el.removeEventListener('webglcontextlost', stop)
+    stopPreview()
     resizer.disconnect()
     scene.dispose()
     failed.value = true
@@ -172,9 +175,9 @@ onUnmounted(() => {
       <ModelLoader v-if="!ready && !failed" />
       <img v-if="failed" class="outline" :src="drawing" width="1316" height="1195" alt="Qingping CGS1">
       <canvas ref="canvas" role="img" :aria-hidden="!ready"
-        :aria-label="t('Illustrative CGS1 assembly and screen views', 'Схематичная сборка CGS1 и виды дисплея')" />
+        :aria-label="text.model.description" />
     </div>
-    <div v-for="note in facts" :key="note.title" class="hardware-note" :class="note.side" hidden aria-hidden="true">
+    <div v-for="note in hardwareFacts" :key="note.id" class="hardware-note" :class="note.side" hidden aria-hidden="true">
       <svg width="100%" height="100%" fill="none" stroke="currentColor">
         <path pathLength="1" stroke-dasharray="1" stroke-width="1" />
         <g>
@@ -182,7 +185,7 @@ onUnmounted(() => {
           <circle r="1.6" fill="currentColor" />
         </g>
       </svg>
-      <p><strong>{{ note.title }}</strong>{{ note.detail }}</p>
+      <p><strong>{{ text.hardware[note.id].title }}</strong>{{ text.hardware[note.id].detail }}</p>
     </div>
   </div>
 </template>

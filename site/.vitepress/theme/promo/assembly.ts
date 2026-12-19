@@ -4,7 +4,8 @@ import {
   Mesh, MeshStandardMaterial, Group, Box3, MathUtils, Vector3, Texture, Material, BufferGeometry,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { drawDisplay } from './display'
+import en from '../locales/en/promo'
+import { drawDisplay, drawClock, type ClockFace } from './display'
 
 // Local displacement along each shell's front-to-back axis in millimetres,
 // then the scroll interval in which the part seats. Reverse for disassembly.
@@ -41,19 +42,23 @@ export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
     return { name, layer, origin, distance, start, end, phase: index * 1.38 }
   })
   const resources = new Set<BufferGeometry | Material | Texture>()
-  // A separate texture for each view keeps scroll events free of canvas drawing.
-  const displays = [0, 1].map(view => {
+  // Draw each face once, then reuse the texture as the visitor scrolls.
+  function makeDisplay(face?: ClockFace) {
     const lcd = document.createElement('canvas')
     lcd.width = lcd.height = 720
-    drawDisplay(lcd, view)
+    // The product render always shows the English device UI.
+    if (face) drawClock(lcd, face, en.readings)
+    else drawDisplay(lcd, 0, en.readings)
     const texture = new CanvasTexture(lcd)
     texture.flipY = false
     texture.colorSpace = SRGBColorSpace
     texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
     resources.add(texture)
     return texture
-  })
-  const display = new MeshBasicMaterial({ map: displays[0], transparent: true })
+  }
+  const main = makeDisplay()
+  const clocks = new Map<ClockFace, CanvasTexture>([['analog', makeDisplay('analog')]])
+  const display = new MeshBasicMaterial({ map: main, transparent: true })
   resources.add(display)
   const ink = new LineBasicMaterial({ color: 0xcacaca, transparent: true, depthWrite: false })
   const ground = new MeshBasicMaterial({ color: 0x0d0d0d, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 })
@@ -99,7 +104,7 @@ export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
       camera.aspect = width / Math.max(1, height)
       camera.updateProjectionMatrix()
     },
-    render(progress: number, chapter: number, lensOffset: number, orbit: number, focus?: ReadonlyMap<string, number>) {
+    render(progress: number, chapter: number, lensOffset: number, orbit: number, preview: { face: ClockFace, brightness: number }, focus?: ReadonlyMap<string, number>) {
       const turn = MathUtils.smootherstep(progress, .23, .94)
       // A closed curve in scroll space keeps the motion reversible. Begin the
       // drift only after a layer clears its neighbours, and seat it at scale 1.
@@ -120,8 +125,10 @@ export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
         )
         layer.scale.setScalar(1 + .085 * accent)
       }
-      const screen = chapter < 1.5 ? 0 : chapter < 2.5 ? 1 : 0
-      display.map = displays[screen]
+      const customize = chapter >= 1.5 && chapter < 2.5
+      if (customize && !clocks.has(preview.face)) clocks.set(preview.face, makeDisplay(preview.face))
+      display.map = customize ? clocks.get(preview.face)! : main
+      display.color.setScalar(customize ? preview.brightness / 100 : 1)
       const distance = Math.min(Math.abs(chapter - 1.5), Math.abs(chapter - 2.5))
       display.opacity = (.6 + .4 * turn) * MathUtils.smoothstep(distance, 0, .16)
       model.position.set(0, -.042, -.015 + .05 * turn)

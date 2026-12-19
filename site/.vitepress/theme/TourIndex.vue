@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ChartColumnIncreasing, CloudSun, Gauge, Keyboard, Monitor, Pointer, SlidersHorizontal, Wifi } from '@lucide/vue'
 import { useData, withBase } from 'vitepress'
-import { computed, type Component } from 'vue'
+import type { Component } from 'vue'
+import { useDocsCopy } from './locales/docs'
 import { tour } from '../tour'
 
 const icons: Record<string, Component> = {
@@ -16,20 +17,20 @@ const icons: Record<string, Component> = {
 }
 
 const { localeIndex } = useData()
-const ru = computed(() => localeIndex.value === 'ru')
+const copy = useDocsCopy()
 
 function link(slug: string) {
-  return withBase((ru.value ? '/ru/' : '/') + 'interface/' + slug)
+  return withBase((localeIndex.value === 'ru' ? '/ru/' : '/') + 'interface/' + slug)
 }
 </script>
 
 <template>
-  <nav class="tour" :aria-label="ru ? 'Разделы обзора' : 'Tour chapters'">
+  <nav class="tour" :aria-label="copy.tourTitle">
     <a v-for="topic in tour" :key="topic.slug" :href="link(topic.slug)">
       <component :is="icons[topic.slug]" class="tour-icon" :size="28" :stroke-width="1.5" aria-hidden="true" />
       <span>
-        <strong>{{ ru ? topic.ru : topic.en }}</strong>
-        <span>{{ ru ? topic.summaryRu : topic.summary }}</span>
+        <strong>{{ copy.topics[topic.slug].title }}</strong>
+        <span>{{ copy.topics[topic.slug].summary }}</span>
       </span>
     </a>
   </nav>

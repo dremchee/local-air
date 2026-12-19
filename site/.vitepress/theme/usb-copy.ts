@@ -1,50 +1,16 @@
-const en = {
-  title: 'Back up the original startup file',
-  summary: 'Connect your CGS1 over USB and select Rockchip. Your browser reads and verifies the original startup file locally. The file stays on your computer.',
-  download: 'Download startup backup',
-  downloading: 'Reading…',
-  probe: 'Check connection',
-  checking: 'Checking…',
-  details: 'Filename and SHA-256',
-  unavailable: 'Open this page over HTTPS in a desktop browser with WebUSB support, such as Chrome or Edge.',
-  reading: 'Reading the startup file and checking its SHA-256 digest…',
-  saved: 'Backup verified. Check your browser’s downloads and keep the original filename.',
-  select: 'Choose the Rockchip device in the browser prompt.',
-  missing: 'No active ADB interface. Check the cable and reconnect the monitor.',
-  connected: 'The browser can access ADB. The installer will check firmware compatibility.',
-  cancelled: 'No device selected. If the list was empty, check that the USB cable supports data.',
-  access: 'USB access failed. Close other apps using ADB and check system permissions.',
-  SERIAL: 'Could not identify the device. Use the USB installer to save a backup.',
-  ADB_AUTH: 'The monitor requires ADB authorization. Use the USB installer to save a backup.',
-  ADB_UNKNOWN: 'The startup file does not match a supported version. No backup was saved.',
-  ADB_TIMEOUT: 'The monitor did not respond in time. Reconnect USB and try again.',
-  ADB_RECV: 'Could not read the original startup file. Check device compatibility.',
-  ADB_PROTOCOL: 'The monitor returned unexpected data. No backup was saved.',
+import { useCopy } from './locales'
+import en from './locales/en/usb'
+import ru from './locales/ru/usb'
+
+export type UsbError = keyof typeof en.errors
+export type BackupMessage = keyof typeof en.backup | UsbError | 'unavailable'
+
+export function useUsbCopy() {
+  return useCopy(en, ru)
 }
 
-const ru: typeof en = {
-  title: 'Копия штатного запуска',
-  summary: 'Подключите CGS1 по USB и выберите Rockchip. Браузер прочитает исходный файл запуска и проверит его перед скачиванием. Данные останутся на компьютере.',
-  download: 'Скачать копию запуска',
-  downloading: 'Читаем…',
-  probe: 'Проверить подключение',
-  checking: 'Проверяем…',
-  details: 'Имя файла и SHA-256',
-  unavailable: 'Откройте страницу по HTTPS в Chrome или Edge на компьютере с поддержкой WebUSB.',
-  reading: 'Читаем файл запуска и проверяем контрольную сумму…',
-  saved: 'Копия проверена. Найдите файл в загрузках браузера и сохраните его под исходным именем.',
-  select: 'Выберите прибор Rockchip в окне браузера.',
-  missing: 'Активный интерфейс ADB не найден. Проверьте кабель и подключение прибора.',
-  connected: 'Интерфейс ADB доступен. Совместимость прошивки проверит установщик.',
-  cancelled: 'Устройство не выбрано. Если список пуст, проверьте кабель с передачей данных.',
-  access: 'Нет доступа к USB. Закройте программы, использующие ADB, и проверьте разрешения системы.',
-  SERIAL: 'Не удалось определить номер устройства. Воспользуйтесь USB-установщиком.',
-  ADB_AUTH: 'Прибор требует авторизацию ADB. Сохраните копию с помощью USB-установщика.',
-  ADB_UNKNOWN: 'Файл запуска отличается от поддерживаемых версий. Копия не сохранена.',
-  ADB_TIMEOUT: 'Прибор не ответил вовремя. Переподключите USB и повторите попытку.',
-  ADB_RECV: 'Не удалось прочитать исходный запуск. Проверьте совместимость устройства.',
-  ADB_PROTOCOL: 'Прибор вернул неожиданные данные. Копия не сохранена.',
+export function errorMessage(error: unknown): UsbError {
+  if (error instanceof DOMException && error.name === 'NotFoundError') return 'cancelled'
+  if (error instanceof Error && Object.hasOwn(en.errors, error.message)) return error.message as UsbError
+  return 'access'
 }
-
-export const usbCopy = { en, ru }
-export type Message = keyof typeof en

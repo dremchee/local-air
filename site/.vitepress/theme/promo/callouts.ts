@@ -3,7 +3,7 @@ import type { createAssembly } from './assembly'
 
 type Scene = Awaited<ReturnType<typeof createAssembly>>
 
-export function createCallouts(stage: HTMLElement, canvas: HTMLCanvasElement, scene: Scene, facts: ReturnType<typeof hardwareFacts>) {
+export function createCallouts(stage: HTMLElement, canvas: HTMLCanvasElement, scene: Scene, facts: typeof hardwareFacts) {
   const labels = stage.querySelectorAll<HTMLElement>('.hardware-note')
   const notes = facts.map((fact, i) => {
     const el = labels[i]

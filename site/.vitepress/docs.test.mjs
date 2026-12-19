@@ -55,3 +55,31 @@ for (const [section, topics] of Object.entries(chapters)) {
     }
   })
 }
+
+const locales = new URL('./theme/locales/', import.meta.url)
+const dictionaries = lang => readdirSync(new URL(lang + '/', locales)).filter(f => f.endsWith('.ts')).sort()
+
+test('all UI dictionaries have matching keys and nonempty translations', async () => {
+  const files = dictionaries('en')
+  assert.deepEqual(dictionaries('ru'), files)
+  function compare(a, b, path) {
+    if (typeof a === 'string') {
+      assert.ok(a.trim() && typeof b === 'string' && b.trim(), path)
+      return
+    }
+    assert.equal(Array.isArray(a), Array.isArray(b), path)
+    assert.deepEqual(Object.keys(a).sort(), Object.keys(b).sort(), path)
+    for (const k of Object.keys(a)) compare(a[k], b[k], path + '.' + k)
+  }
+  for (const file of files) {
+    const { default: en } = await import(new URL('en/' + file, locales))
+    const { default: ru } = await import(new URL('ru/' + file, locales))
+    compare(en, ru, file)
+    if (file === 'usb.ts') assert.equal(en.steps.length, 5)
+    if (file === 'docs.ts') {
+      const topics = Object.values(chapters).flat()
+      assert.deepEqual(Object.keys(en.topics).sort(), topics.map(t => t.slug).sort())
+      for (const topic of chapters.interface) assert.ok(en.topics[topic.slug].summary)
+    }
+  }
+})
