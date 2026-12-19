@@ -200,6 +200,30 @@
 .Layout .VPDocFooter .pager-link { border: none; border-radius: 0; padding: 6px 0; }
 .Layout .VPDocFooter .pager-link:hover .title { text-decoration: underline; text-underline-offset: .22em; }
 
+/* Keep VitePress's switch semantics, with a single icon for the target theme. */
+.Layout .VPSwitchAppearance {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--vp-c-text-2);
+}
+.Layout .VPSwitchAppearance:is(:hover, :focus-visible) { color: var(--vp-c-brand-1); }
+.Layout .VPSwitchAppearance:focus-visible { outline-offset: -3px; }
+.Layout .VPSwitchAppearance :is(.check, .icon) { display: contents; }
+.Layout .VPSwitchAppearance .icon :is(.sun, .moon) {
+  inset: 0;
+  margin: auto;
+  width: 20px;
+  height: 20px;
+  color: inherit;
+}
+.Layout .VPSwitchAppearance .icon .sun,
+.dark .Layout .VPSwitchAppearance .icon .moon { opacity: 0; }
+.Layout .VPSwitchAppearance .icon .moon,
+.dark .Layout .VPSwitchAppearance .icon .sun { opacity: 1; }
+
 /* Use the same language rows in the wide and compact navigation menus. */
 .Layout .VPNavBar :is(.VPNavBarTranslations, .VPNavBarExtra) > .menu { top: calc(100% - 1px); }
 .Layout .VPNavBar :is(.VPNavBarTranslations, .VPNavBarExtra) .VPMenu {

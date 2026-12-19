@@ -45,7 +45,7 @@ export default defineConfig({
   lang: 'en',
   appearance: 'dark',
   base,
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'favicon.svg' }]],
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'favicon.svg?v=3' }]],
   srcDir: 'content',
   cleanUrls: true,
   markdown: {
