@@ -65,40 +65,11 @@ test -f tools/installer.mk && test ! -L tools/installer.mk || exit 1
 # Exported installers use the supplied production assets, even without Node.js.
 printf 'export CGS_WEB_PREBUILT ?= 1\n' >"$out/Makefile"
 cat tools/installer.mk >>"$out/Makefile"
-# Cargo records local path suffixes in {p}. Keep only crate name/version and
-# the declared license. This is a dependency inventory, not a license grant.
-panel_target=armv7-unknown-linux-gnueabihf
-panel_features=device-assets
-tree() {
-    cargo tree --locked --edges normal --prefix none --format '{p}|{l}' "$@"
-}
-{
-    tree --manifest-path station/Cargo.toml --target armv7-unknown-linux-musleabihf
-    tree --manifest-path panel/Cargo.toml --target "$panel_target" --features "$panel_features"
-    tree --manifest-path tools/appliance/Cargo.toml
-} >"$tmp/dependencies"
-awk -F'|' '
-    $1 ~ / \(\// {next}
-    {split($1, p, " "); sub(/ \(\*\)$/, "", $2); print p[1] "\t" p[2] "\t" $2}
-' "$tmp/dependencies" >"$tmp/external"
-{
-    printf 'crate\tversion\tdeclared_license\n'
-    sort -u "$tmp/external"
-} >"$out/RUST-DEPENDENCIES.tsv"
 for name in vue vue-router; do
     cmp "panel/node_modules/$name/LICENSE" "tools/notices/$name/LICENSE" ||
         { echo "Review $name notices" >&2; exit 1; }
 done
-metadata() {
-    cargo metadata --format-version 1 --locked "$@"
-}
-arm=armv7-unknown-linux-musleabihf
-metadata --manifest-path panel/Cargo.toml --filter-platform "$panel_target" --features "$panel_features" >"$tmp/panel.json"
-metadata --manifest-path station/Cargo.toml --filter-platform "$arm" >"$tmp/station.json"
-metadata --manifest-path tools/appliance/Cargo.toml --filter-platform "$(rustc -vV | sed -n 's/^host: //p')" >"$tmp/host.json"
-cargo run --quiet --locked --manifest-path tools/appliance/Cargo.toml --example notices -- \
-    "$out/RUST-DEPENDENCIES.tsv" "$tmp/panel.json" "$tmp/station.json" "$tmp/host.json" \
-    >"$out/THIRD-PARTY-NOTICES.txt"
+sh tools/notices.sh "$out"
 # Readable modes independent of the local umask.
 chmod -R u=rwX,go=rX "$out"
 tar "$@" -czf "$tmp/source.tar.gz" -C "$tmp" local-air
