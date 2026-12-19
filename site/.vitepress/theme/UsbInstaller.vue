@@ -136,6 +136,7 @@ async function run() {
       <p v-else-if="returning">{{ copy.restoreAsk }}</p>
       <p v-else-if="state === 'armed' && restarting && restarting !== 'manual'">{{ copy.restartHint[restarting] }}</p>
       <p v-else>{{ copy.hints[state] }}</p>
+      <p v-if="!stage && state === 'armed' && restarting !== 'unknown'">{{ copy.afterRestart }}</p>
       <p v-if="!stage && state === 'kept' && restarting && restarting !== 'manual'">{{ copy.restartHint[restarting] }}</p>
       <p v-if="!stage && state === 'kept' && ota !== undefined">{{ ota ? copy.ota.on : copy.ota.off }}</p>
       <p v-if="error" class="failure">{{ copy.errors[error.code] }} <template v-if="error.reconnect">{{ copy.reconnect }}</template></p>
