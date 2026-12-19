@@ -35,7 +35,7 @@ pub struct Firmware {
 }
 
 fn restore() -> Phase {
-    let Ok(_claim) = Claim::take() else {
+    let Some(_claim) = Slot::claim(&BUSY) else {
         return Phase::Failed;
     };
     if !diagnostics::powered() {
@@ -60,7 +60,7 @@ fn restore() -> Phase {
 
 fn install(release: Release) -> Phase {
     let result = (|| {
-        let _claim = Claim::take()?;
+        let _claim = Slot::claim(&BUSY).ok_or(io::ErrorKind::WouldBlock)?;
         let store = Store::open(Path::new(device_paths::CONFIG))?;
         if !diagnostics::powered() {
             return Err(io::ErrorKind::PermissionDenied.into());
@@ -206,13 +206,15 @@ impl Firmware {
             return false;
         }
         self.refresh = Some(now + Duration::from_secs(2));
-        let old = (self.phase, self.release.as_ref().map(|r| r.sequence));
+        // A web upload can replace a staged package without changing its sequence.
+        let old_phase = self.phase;
+        let old_release = self.release.take();
         self.phase = if checking {
             Phase::Checking
         } else {
             self.read(dir)
         };
-        old != (self.phase, self.release.as_ref().map(|r| r.sequence))
+        self.phase != old_phase || self.release != old_release
     }
 
     fn read(&mut self, dir: &Path) -> Phase {

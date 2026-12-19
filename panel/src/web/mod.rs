@@ -36,6 +36,21 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// A non-blocking reservation shared by HTTP and LCD operations.
+struct Slot<'a>(&'a AtomicBool);
+impl<'a> Slot<'a> {
+    fn claim(flag: &'a AtomicBool) -> Option<Self> {
+        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| Self(flag))
+    }
+}
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
 #[derive(Default)]
 pub struct Access {
     weather: Option<weather::Check>,

@@ -3,7 +3,7 @@ use super::{
     auth::{self, Auth},
     i18n,
     settings::{Reply, Request},
-    Approval, Queue,
+    Approval, Queue, Slot,
 };
 use crate::locale::Locale;
 use serde::Deserialize;
@@ -166,19 +166,6 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
             body: buf[head..used].to_vec(),
             len,
         });
-    }
-}
-struct Slot<'a>(&'a AtomicBool);
-impl<'a> Slot<'a> {
-    fn claim(flag: &'a AtomicBool) -> Option<Self> {
-        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .ok()
-            .map(|_| Self(flag))
-    }
-}
-impl Drop for Slot<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
     }
 }
 

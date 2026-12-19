@@ -5,7 +5,7 @@
 pub(crate) mod lcd;
 use super::{
     ota::{Fetched, Store, BUSY},
-    package,
+    package, Slot,
 };
 use serde_json::{json, Value};
 use std::{
@@ -84,22 +84,8 @@ pub(super) fn report(dir: &Path) -> Value {
     })
 }
 
-struct Claim;
-impl Claim {
-    fn take() -> io::Result<Self> {
-        BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .map(|_| Self)
-            .map_err(|_| io::ErrorKind::WouldBlock.into())
-    }
-}
-impl Drop for Claim {
-    fn drop(&mut self) {
-        BUSY.store(false, Ordering::Release);
-    }
-}
-
 fn download(store: &Store) -> io::Result<Fetched> {
-    let _claim = Claim::take()?;
+    let _claim = Slot::claim(&BUSY).ok_or(io::ErrorKind::WouldBlock)?;
     let agent = ureq::Agent::config_builder()
         .proxy(None)
         .https_only(true)

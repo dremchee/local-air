@@ -352,9 +352,7 @@ impl Store {
     pub(super) fn install(&self, expected: &Release, allowed: impl Fn() -> bool) -> io::Result<()> {
         let release = self.review(expected.sequence)?;
         let ready = self.dir.join("ready");
-        if serde_json::to_vec(&release)? != serde_json::to_vec(expected)?
-            || !fs::symlink_metadata(&ready)?.is_dir()
-        {
+        if &release != expected || !fs::symlink_metadata(&ready)?.is_dir() {
             return Err(invalid());
         }
         let candidate = self.auxiliary(&release, &ready, true)?;

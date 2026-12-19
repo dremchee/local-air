@@ -99,6 +99,18 @@ fn streamed_pair_is_inactive_until_verified_and_approved() {
     assert!(s.upload(&mut data.as_slice(), data.len()).is_err());
 }
 #[test]
+fn same_sequence_does_not_authorize_a_different_package() {
+    let f = fixture();
+    let s = &f.0;
+    let data = pack(&f.1, 17);
+    s.upload(&mut data.as_slice(), data.len()).unwrap();
+    let mut reviewed = s.review(17).unwrap();
+    reviewed.panel.sha256 = sha(b"different screen");
+    assert!(s.install(&reviewed, || true).is_err());
+    assert!(!s.dir.join("candidate").exists());
+    assert!(!s.dir.join("install").exists());
+}
+#[test]
 fn rejects_modified_or_truncated_upload_and_staged_corruption() {
     let f = fixture();
     let s = &f.0;
