@@ -4,6 +4,7 @@
 #   sh tools/ota-release.sh notes TAG             print release notes
 #   sh tools/ota-release.sh sequence TAG          print the release number
 #   sh tools/ota-release.sh pack TAG KEY OUT_DIR  write local-air-cgs1.lair
+#                                                 and local-air-cgs1-usb.tar
 #
 # Only stable tags vMAJOR.MINOR.PATCH are releases. The number is
 # MAJOR*1000000 + MINOR*1000 + PATCH, so it grows with every version.
@@ -79,6 +80,17 @@ pack)
         panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display \
         "$out/local-air-cgs1.lair"
     (cd "$out" && shasum -a 256 local-air-cgs1.lair >local-air-cgs1.lair.sha256)
+    # Files for the browser installer on Pages, with a plan signed by the same key.
+    usb=$secret/usb
+    mkdir "$usb"
+    cp station/target/portable/armv7-unknown-linux-musleabihf/release/local-air \
+        panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display "$usb/"
+    cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin web-usb -- "$usb"
+    cargo run --quiet --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
+        sign "$secret/release.pk8" "$usb/plan.json" "$usb/plan.sig"
+    sh tools/notices.sh "$usb"
+    cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$usb/COPYRIGHT-library.html.txt"
+    tar -cf "$out/local-air-cgs1-usb.tar" -C "$usb" .
     echo "signed $v as release $n"
     ;;
 *)

@@ -80,6 +80,15 @@ fn main() -> Result<()> {
             data.extend(b);
             write(out,&data)
         }
-        _=>Err("ota keygen PRIVATE PUBLIC | ota pack PRIVATE SEQUENCE VERSION NOTES STATION DISPLAY OUT.lair".into()),
+        // The browser USB plan, domain-separated from package headers.
+        [cmd,private,file,out] if cmd=="sign"=>{
+            let meta=fs::symlink_metadata(private)?;
+            if !meta.is_file() || meta.mode()&0o077!=0 {return Err("private key requires mode 0600".into());}
+            let key=Ed25519KeyPair::from_pkcs8(&fs::read(private)?).map_err(|_|"invalid key")?;
+            let mut data=b"LAIRUSB1".to_vec();
+            data.extend(fs::read(file)?);
+            write(out,key.sign(&data).as_ref())
+        }
+        _=>Err("ota keygen PRIVATE PUBLIC | ota sign PRIVATE FILE OUT.sig | ota pack PRIVATE SEQUENCE VERSION NOTES STATION DISPLAY OUT.lair".into()),
     }
 }

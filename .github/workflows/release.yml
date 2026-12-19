@@ -2,7 +2,8 @@ name: CGS1 release
 
 # A stable tag vMAJOR.MINOR.PATCH builds the pair, signs it for the online
 # channel and publishes a GitHub release. Devices with daily checks enabled
-# read local-air-cgs1.lair from releases/latest/download.
+# read local-air-cgs1.lair from releases/latest/download. Pages then rebuilds
+# the browser installer from local-air-cgs1-usb.tar of the same release.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -22,6 +23,7 @@ jobs:
     environment: release
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,6 +39,7 @@ jobs:
       - name: Prepare the ARM toolchain
         run: |
           rustup target add armv7-unknown-linux-musleabihf armv7-unknown-linux-gnueabihf
+          rustup component add rust-docs
           python3 -m venv "$RUNNER_TEMP/zig-env"
           echo 'ziglang==0.14.1 --hash=sha256:6eb9d4d759b292c83810dbee2e9e8e3fbfbf01d864e6e9811bae711fd74e1c2f' |
             "$RUNNER_TEMP/zig-env/bin/python" -m pip install --only-binary=:all: --require-hashes -r /dev/stdin
@@ -57,4 +60,8 @@ jobs:
           cd "$RUNNER_TEMP/release"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Local Air ${GITHUB_REF_NAME#v}" --notes-file notes.md \
-            local-air-cgs1.lair local-air-cgs1.lair.sha256
+            local-air-cgs1.lair local-air-cgs1.lair.sha256 local-air-cgs1-usb.tar
+      - name: Update the site installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pre-release.yml --repo "$GITHUB_REPOSITORY" --ref main

@@ -54,7 +54,7 @@ pub fn prepare_web(out: &Path) -> Result<()> {
         })
         .collect::<Result<Vec<_>>>()?;
     let plan = json!({
-        "assets":assets, "reserve":RESERVE,
+        "version":env!("CARGO_PKG_VERSION"), "assets":assets, "reserve":RESERVE,
         "variants":{(FACTORY_APP):variant(STOCK,&pair.hashes)?,(DASHBOARD_APP):variant(ORIGINAL,&pair.hashes)?},
         "hardware":hardware(),
         "state":format!(r#"
