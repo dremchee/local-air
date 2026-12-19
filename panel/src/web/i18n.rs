@@ -44,6 +44,8 @@ web_keys! {
     WebFirmwareFile, WebFirmwareUpload, WebFirmwareInstall, WebFirmwareReview,
     WebFirmwareReady, WebFirmwarePending, WebFirmwareTrial, WebFirmwareInstalled,
     WebFirmwareRollback, WebFirmwareIdle, WebFirmwareProgress, WebFirmwareRejected,
+    WebOnlineDaily, WebOnlineHint, WebOnlineCheck, WebOnlineCurrent,
+    WebOnlineDownloaded, WebOnlineFailed, WebOnlineInvalid, WebOnlineStorage,
     WebBackup, WebBackupDownload, WebBackupRestore, WebBackupReview,
     WebBackupFile, WebBackupRestored, WebMaintenanceUnavailable, WebUptime,
     WebFreeStorage, WebMemory, WebCharge, WebBattery,

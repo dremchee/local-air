@@ -135,6 +135,22 @@ export interface OtaStatus {
   notes: string;
   sequence: number;
 }
+export type OnlineResult =
+  | ''
+  | 'current'
+  | 'staged'
+  | 'downloaded'
+  | 'busy'
+  | 'network'
+  | 'invalid'
+  | 'storage';
+export interface OnlineStatus {
+  enabled: boolean;
+  checking: boolean;
+  checked: number;
+  result: OnlineResult;
+  sequence: number;
+}
 export interface Diagnostics {
   uptimeSeconds: number | null;
   freeKiB: number | null;
@@ -147,6 +163,7 @@ export interface Diagnostics {
 }
 export interface Maintenance {
   ota: OtaStatus;
+  online: OnlineStatus;
   diagnostics: Diagnostics;
   backup: boolean;
 }
@@ -173,6 +190,8 @@ export interface Responses {
   verify: Info;
   maintenance: Maintenance;
   'ota/install': { ok: true };
+  'ota/online': OnlineStatus;
+  'ota/check': { ok: true };
   reset: unknown;
   stop: unknown;
   [key: `history/${Period}/${string}`]: Series | { pending: true };

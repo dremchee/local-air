@@ -3,7 +3,7 @@ import { computed, onActivated, onDeactivated, onMounted, onUnmounted, shallowRe
 
 import { request } from '../api';
 import { useStation } from '../station';
-import type { Maintenance, OtaStatus, Sample } from '../types';
+import type { Maintenance, OnlineStatus, OtaStatus, Sample } from '../types';
 import FirmwareUpdate from './FirmwareUpdate.vue';
 import MaintenanceBackup from './MaintenanceBackup.vue';
 
@@ -70,6 +70,9 @@ onUnmounted(stop);
 function acceptOta(ota: OtaStatus) {
   if (maintenance.value) maintenance.value = { ...maintenance.value, ota };
 }
+function acceptOnline(online: OnlineStatus) {
+  if (maintenance.value) maintenance.value = { ...maintenance.value, online };
+}
 const number = (value: number | null) =>
   value == null ? '—' : new Intl.NumberFormat(language.value.locale).format(value);
 const size = (value: number | null) =>
@@ -114,9 +117,11 @@ const confirmReset = () => ask('reset');
   <section id="system">
     <FirmwareUpdate
       :ota="maintenance?.ota ?? null"
+      :online="maintenance?.online ?? null"
       :unavailable="unavailable"
       @refresh="refresh"
       @status="acceptOta"
+      @online="acceptOnline"
     />
     <div v-if="unavailable && !preview" class="maintenance-status">
       <p role="status">{{ words.WebMaintenanceUnavailable }}</p>

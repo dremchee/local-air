@@ -3,11 +3,11 @@ import { computed, shallowRef, useTemplateRef } from 'vue';
 
 import { request, uploadFirmware } from '../api';
 import { useStation } from '../station';
-import type { OtaStatus } from '../types';
+import type { OnlineStatus, OtaStatus } from '../types';
 
-const props = defineProps<{ ota: OtaStatus | null; unavailable: boolean }>();
-const emit = defineEmits<{ refresh: []; status: [status: OtaStatus] }>();
-const { words, info, busy, operation, run, perform, toast, failure } = useStation();
+const props = defineProps<{ ota: OtaStatus | null; online: OnlineStatus | null; unavailable: boolean }>();
+const emit = defineEmits<{ refresh: []; status: [status: OtaStatus]; online: [status: OnlineStatus] }>();
+const { words, info, busy, operation, run, perform, toast, failure, language } = useStation();
 const selected = shallowRef<File>();
 const picker = useTemplateRef<HTMLInputElement>('picker');
 const progress = shallowRef(0);
@@ -33,6 +33,52 @@ const stateLabel = computed(() => {
   );
 });
 
+const onlineLabel = computed(() => {
+  const online = props.online;
+  if (!online) return '';
+  if (online.checking) return 'MqttChecking';
+  return (
+    {
+      '': '',
+      current: 'WebOnlineCurrent',
+      staged: 'WebOnlineDownloaded',
+      downloaded: 'WebOnlineDownloaded',
+      busy: 'WebOnlineFailed',
+      network: 'WebOnlineFailed',
+      invalid: 'WebOnlineInvalid',
+      storage: 'WebOnlineStorage',
+    } as const
+  )[online.result];
+});
+const checkedAt = computed(() =>
+  props.online?.checked
+    ? new Date(props.online.checked * 1000).toLocaleString(language.value.locale, {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      })
+    : '',
+);
+function setDaily(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const enabled = input.checked;
+  return perform('ota-online', async () => {
+    try {
+      emit('online', await request('ota/online', { enabled }));
+    } catch (error) {
+      input.checked = !enabled;
+      throw error;
+    }
+  });
+}
+function checkNow() {
+  const online = props.online;
+  if (!online || online.checking) return;
+  return perform('ota-check', async () => {
+    await request('ota/check', {});
+    emit('online', { ...online, checking: true });
+    emit('refresh');
+  });
+}
 function choose(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -108,6 +154,34 @@ function install() {
         <div v-if="ota.version" class="candidate">
           <strong>{{ ota.version }}</strong>
           <p v-if="ota.notes" class="notes">{{ ota.notes }}</p>
+        </div>
+        <div v-if="online" class="online">
+          <label class="toggle">
+            <span>{{ words.WebOnlineDaily }}</span>
+            <input
+              type="checkbox"
+              role="switch"
+              :checked="online.enabled"
+              :disabled="busy"
+              @change="setDaily"
+            />
+          </label>
+          <p class="hint">{{ words.WebOnlineHint }}</p>
+          <div class="check">
+            <button
+              type="button"
+              class="subtle"
+              :aria-busy="online.checking || operation === 'ota-check'"
+              :disabled="busy || online.checking || !canUpload"
+              @click="checkNow"
+            >
+              {{ words.WebOnlineCheck }}
+            </button>
+            <p v-if="onlineLabel" role="status">
+              {{ words[onlineLabel] }}
+              <template v-if="checkedAt && !online.checking">· {{ checkedAt }}</template>
+            </p>
+          </div>
         </div>
         <div v-if="canUpload" class="file-tools">
           <label class="file-label" for="firmware-file">{{ words.WebFirmwareFile }}</label>
@@ -201,6 +275,7 @@ strong {
   flex-wrap: wrap;
 }
 .verify,
+.online,
 .file-tools,
 .install {
   border-top: 1px solid var(--border);
@@ -217,6 +292,7 @@ strong {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.online,
 .file-tools,
 .install {
   display: grid;
@@ -247,6 +323,24 @@ input::file-selector-button {
   flex: 1;
   min-width: 0;
   accent-color: var(--accent);
+}
+.online .toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+.hint,
+.check p {
+  color: var(--soft);
+  font-size: 0.94rem;
+}
+.check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
 }
 .success {
   color: var(--green);
