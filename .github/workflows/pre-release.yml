@@ -24,7 +24,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          package-manager-cache: false
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            station -> target
+            tools -> target
+            panel -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Check and build the web panel
         working-directory: panel
         run: |
@@ -54,7 +62,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          package-manager-cache: false
+          cache: npm
+          cache-dependency-path: site/package-lock.json
       - name: Prepare the pinned CGS1 preview for WebUSB
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/preview.zip" \
@@ -90,8 +99,8 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
+  # Independent of the checks, so it runs beside them.
   package:
-    needs: [checks, site]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -102,7 +111,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          package-manager-cache: false
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Release-profile ARM builds, kept apart from the host test cache.
+          key: arm
+          workspaces: |
+            station -> target/portable
+            panel -> target/portable
+            tools -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Prepare the ARM toolchain
         run: |
           # Static collector and Mali panel, respectively.
