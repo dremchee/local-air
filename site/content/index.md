@@ -5,7 +5,7 @@ description: Compare Local Air and stock CGS1 firmware for browser control, loca
 ---
 
 <script setup>
-import Promo from './.vitepress/theme/promo/Promo.vue'
+import Promo from '../.vitepress/theme/promo/Promo.vue'
 </script>
 
 <Promo />

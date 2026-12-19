@@ -5,7 +5,7 @@ description: Сравните Local Air и штатную прошивку CGS1 
 ---
 
 <script setup>
-import Promo from '../.vitepress/theme/promo/Promo.vue'
+import Promo from '../../.vitepress/theme/promo/Promo.vue'
 </script>
 
 <Promo />

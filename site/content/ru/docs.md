@@ -7,7 +7,7 @@ description: Смотрите показания на экране и с тел�
 ---
 
 <script setup>
-import ManualIndex from "../.vitepress/theme/ManualIndex.vue"
+import ManualIndex from "../../.vitepress/theme/ManualIndex.vue"
 </script>
 
 <ManualIndex>

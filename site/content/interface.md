@@ -4,7 +4,7 @@ description: How Local Air changes the CGS1 touchscreen, navigation, charts, set
 ---
 
 <script setup>
-import TourIndex from "./.vitepress/theme/TourIndex.vue"
+import TourIndex from "../.vitepress/theme/TourIndex.vue"
 </script>
 
 # The CGS1 touchscreen

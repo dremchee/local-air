@@ -80,7 +80,7 @@ export default defineConfig({
   appearance: 'dark',
   base,
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'favicon.svg' }]],
-  srcExclude: ['README.md'],
+  srcDir: 'content',
   markdown: {
     config(md) {
       // Reuse the translated column headings when tables stack on phones.

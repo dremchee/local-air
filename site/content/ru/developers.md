@@ -5,7 +5,7 @@ description: Примеры запросов к локальному API и сб
 ---
 
 <script setup>
-import Developers from '../.vitepress/theme/promo/Developers.vue'
+import Developers from '../../.vitepress/theme/promo/Developers.vue'
 </script>
 
 <Developers />

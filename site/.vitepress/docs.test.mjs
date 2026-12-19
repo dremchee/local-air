@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { chapters } from './chapters.ts'
 
-const root = new URL('../', import.meta.url)
+const root = new URL('../content/', import.meta.url)
 const ru = new URL('ru/', root)
 
 function pages(dir) {

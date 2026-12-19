@@ -5,7 +5,7 @@ description: Подключите пять датчиков по MQTT Discovery 
 ---
 
 <script setup>
-import Automation from '../.vitepress/theme/promo/Automation.vue'
+import Automation from '../../.vitepress/theme/promo/Automation.vue'
 </script>
 
 <Automation />

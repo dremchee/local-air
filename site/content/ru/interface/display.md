@@ -1,5 +1,5 @@
 <script setup>
-import LcdClip from "../../.vitepress/theme/LcdClip.vue"
+import LcdClip from "../../../.vitepress/theme/LcdClip.vue"
 </script>
 
 [← Обзор интерфейса](../interface.md)

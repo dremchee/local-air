@@ -5,7 +5,7 @@ description: Explore the touchscreen, read CO₂ charts and change settings from
 ---
 
 <script setup>
-import Home from './.vitepress/theme/promo/Home.vue'
+import Home from '../.vitepress/theme/promo/Home.vue'
 </script>
 
 <Home />

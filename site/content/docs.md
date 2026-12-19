@@ -7,7 +7,7 @@ description: Read air quality on the display or your phone, keep history on the 
 ---
 
 <script setup>
-import ManualIndex from "./.vitepress/theme/ManualIndex.vue"
+import ManualIndex from "../.vitepress/theme/ManualIndex.vue"
 </script>
 
 <ManualIndex>

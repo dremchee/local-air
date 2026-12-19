@@ -22,4 +22,4 @@ ARM builds require Zig. See [README.md](README.md) for details.
 
 Keep a short list of open tasks in [PLAN.md](PLAN.md). Record detailed test results in the relevant component documentation. [docs/HISTORY.md](docs/HISTORY.md) lists tasks completed before December 17.
 
-Write documentation, code comments and commit messages in English. Keep `README.ru.md` in sync with `README.md` and the Russian pages in `site/ru/` in sync with the English site.
+Write documentation, code comments and commit messages in English. Keep `README.ru.md` in sync with `README.md` and the Russian pages in `site/content/ru/` in sync with the English pages in `site/content/`.

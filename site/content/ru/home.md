@@ -5,7 +5,7 @@ description: Изучите экран CGS1, графики CO₂ и настр�
 ---
 
 <script setup>
-import Home from '../.vitepress/theme/promo/Home.vue'
+import Home from '../../.vitepress/theme/promo/Home.vue'
 </script>
 
 <Home />

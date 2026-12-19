@@ -5,7 +5,7 @@ description: Connect five sensors with MQTT Discovery and handle missing reading
 ---
 
 <script setup>
-import Automation from './.vitepress/theme/promo/Automation.vue'
+import Automation from '../.vitepress/theme/promo/Automation.vue'
 </script>
 
 <Automation />

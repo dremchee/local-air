@@ -4,7 +4,7 @@ description: Что изменилось на сенсорном экране CG
 ---
 
 <script setup>
-import TourIndex from "../.vitepress/theme/TourIndex.vue"
+import TourIndex from "../../.vitepress/theme/TourIndex.vue"
 </script>
 
 # Сенсорный экран CGS1

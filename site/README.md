@@ -2,7 +2,9 @@
 
 [Website](https://dremchee.github.io/local-qp-cgs1/) · [English documentation](https://dremchee.github.io/local-qp-cgs1/docs.html) · [Russian documentation](https://dremchee.github.io/local-qp-cgs1/ru/docs.html)
 
-VitePress serves the product pages at `/` and `/ru/`. The documentation starts at `/docs` and `/ru/docs`. Edit each article and its translation together. Use the same filename and explicit section IDs, for example `## History {#history}`, so the language menu keeps the current section. Use relative links inside articles. The website builds separately from the monitor’s web panel.
+VitePress serves the product pages at `/` and `/ru/`. The documentation starts at `/docs` and `/ru/docs`. English pages live in `content/`, Russian translations in `content/ru/` and shared static files in `content/public/`. VitePress uses `content/` as its source directory, so the folder name stays out of published URLs.
+
+Edit each article and its translation together. Use the same filename and explicit section IDs, for example `## History {#history}`, so the language menu keeps the current section. Use relative links inside articles. The website builds separately from the monitor’s web panel.
 
 ## Development
 
