@@ -5,15 +5,11 @@ description: Check your Qingping CGS1, save its original startup script, try Loc
 
 # Install Local Air over USB
 
-The first installation gives you **one trial boot**. Test the touchscreen and readings, then run `keep` while that trial is running. If you skip `keep`, the next restart brings back the previous interface.
+Try Local Air for **one boot** in desktop Chrome or Edge. The browser loads the firmware and talks to the monitor directly. You only save a small recovery file.
 
 ::: warning Check the model first
 This preview requires a **first-generation CGS1** with firmware **4.1.8_0287**, a Senseair S8 CO₂ sensor and root access over ADB. Installation and rollback on an unmodified monitor still need testing. Stop if the installer cannot identify the device or startup file.
 :::
-
-<InstallerDownload />
-
-If Local Air already starts automatically, see [Wi-Fi updates](./ota). For an update by USB, [restore the original startup](#usb-rollback) and restart before running the new installer.
 
 ## USB debugging on the stock firmware {#stock-debug}
 
@@ -25,13 +21,40 @@ Before connecting the CGS1 to your computer, open the developer menu on the touc
 
 The developer screen shows a device key. Keep it private and connect the monitor only to a trusted computer. Enabling ADB does not guarantee root access. If the installer reports insufficient permissions, stop.
 
-## Prepare the computer and monitor {#prepare-the-computer-and-monitor}
+## Install in the browser {#browser}
 
-- Unzip the download on a Mac with Apple silicon, or [build it from source](./build). Keep this exact file for the trial, activation and recovery.
+Connect one CGS1 with a USB data cable. Keep it charging with at least **50%** battery. [Enable USB debugging](#stock-debug) on the monitor. No ADB software is needed on the computer. Windows may need a WinUSB driver association and Linux may need USB permissions.
+
+[Rollback after enabling automatic startup](#usb-rollback) requires the command-line utility and ADB on the computer. To try Local Air and return to the previous interface using only the browser, leave the trial unconfirmed.
+
+<UsbInstaller />
+
+1. Choose **Connect CGS1** and select Rockchip. Choose **Save startup backup**. Check that `cgs1-start-….sh` actually appears in Downloads. Keep its original name. **Do not run the file.**
+2. Confirm you saved the backup and select **Install for one boot**. Keep the tab open and the cable connected. Wait for the restart prompt, then restart the monitor normally once.
+3. [Complete setup](./guide). Check the clock, touch response and fresh readings. To return to the previous interface, restart again without confirming the trial.
+4. To keep Local Air, select **Reconnect after restart**. Save the backup again if prompted. Confirm you tested touch and readings, select **Verify and keep Local Air** and wait for **Automatic startup enabled**.
+
+If USB drops, reconnect in the wizard **before restarting** to check the state. If the wizard cannot identify it, stop and save the error message. Avoid repeating a write until you know what completed.
+
+If Local Air already starts automatically, see [Wi-Fi updates](./ota). For an update by USB, [restore the original startup](#usb-rollback) and restart before running the new installer.
+
+## How startup and recovery work {#startup}
+
+The CGS1 needs no extra Linux packages. The installer checks that `SnowApp` and `start.sh` form a recognized pair. It stores Local Air under `/data/.local-air/` and changes application startup. The bootloader, kernel, partition layout, SnowApp and stock fonts stay in place.
+
+1. **Before installation**, download the original startup script. The CLI saves it automatically. The installer includes a copy called `original` on the monitor and builds `launcher` from a template and the original script. After verifying the files and preparing the history database, it atomically replaces `/data/etc/init.d/start.sh` with a hard link to `launcher`. Do not replace `SnowApp` or `start.sh` manually.
+2. **On the trial boot**, `launcher` restores the original `start.sh` first, then verifies the bundle and starts Local Air. If touch or readings fail, leave the trial unconfirmed. The next normal restart will load the previous interface.
+3. **After confirmation**, Local Air temporarily restores the original script on every boot. It schedules itself for the next boot once the collector is taking new samples and the display confirms it is showing them. Keep power connected during this check.
+
+The `start.sh` backup restores application startup only. It excludes the flash image, settings and history. Automatic recovery can fail if the data partition or SnowApp is damaged. Back up [Local Air data](./backup) separately.
+
+## Optional terminal installation {#prepare-the-computer-and-monitor}
+
+- For maintenance or recovery after permanent activation, [build the optional CLI](./build#renderer) with `make installer`. Keep that version for the entire trial.
 - Make sure `adb` is available in your terminal. Connect one CGS1 with a USB data cable. The battery must be charging or full and at least **50%** charged.
 - Keep SnowApp and the stock fonts on the monitor. Local Air reads icons and fonts from these files. SnowApp also provides the recovery interface.
 
-Open a terminal in the installer directory. If the Mac archive contains `SHA256SUMS`, run `shasum -a 256 -c SHA256SUMS` and check that every file reports `OK`.
+Open a terminal in `tools/target/release`.
 
 ```sh
 ./local-air info
@@ -91,6 +114,16 @@ Wait for **`Trial armed`**. Restart the monitor normally once. The installer lea
 
 You can now configure the [web panel](./web), connect [MQTT](./mqtt) or [enable signed updates](./ota#usb-setup).
 
+### Verify automatic startup {#verify-startup}
+
+On the next normal restart before [OTA setup](./ota#usb-setup), run `./local-air status` in the terminal. The `session` field describes the current boot. The `next` field shows what will run on the next boot.
+
+| State | What to do |
+| --- | --- |
+| `session=starting`, `next=stock`, `keep=yes` | Checks are in progress. Wait and repeat `status`. Avoid restarting or reinstalling. |
+| `session=ready`, `next=appliance`, `keep=yes` | Automatic startup is confirmed. Check again to see `cycle` and `displayed` advance. |
+| `session=returned` or `next=unknown` | Save the output and see [troubleshooting](./troubleshooting). Leave `start.sh` intact. |
+
 ## Recover after a USB interruption {#usb-interrupted}
 
 A command may have finished on the monitor even if its reply never reached your computer. Reconnect **before restarting** and run `./local-air status`. Compare `next-panel` and `next-station`, when present, with `./local-air info`.
@@ -103,17 +136,17 @@ A command may have finished on the monitor even if its reply never reached your 
 | `keep` · `next=appliance`, `keep=yes`, both IDs match | Automatic startup is already enabled. |
 | `rollback` · reply lost | Repeat `rollback` from the same computer. Verify `next=stock` and `keep=no`. |
 
-If the IDs differ, the state is unclear or the database profile does not match the board, stop and save the output. Leave the files intact and see [troubleshooting](./troubleshooting).
+If power failed during a write, check startup and data integrity first. If the IDs differ, the state is unclear or the database profile does not match the board, stop and save the output. Leave the files intact and see [troubleshooting](./troubleshooting).
 
 ## Restore the previous interface {#usb-rollback}
 
-Connect this CGS1 to the computer that holds its verified backup. If you only have the browser download, [import it first](#usb-backup).
+Connect this CGS1 to the computer that holds its verified backup. If you only have the browser download, [import it first](#optional-browser-download).
 
 ```sh
 ./local-air rollback
 ./local-air status
 ```
 
-The installer restores the saved startup script and asks the running session to stop. Check for `next=stock` and `keep=no`. If the screen has not switched back, restart normally after verification. A monitor that previously used a dashboard returns to that configuration.
+The installer restores the saved startup script and asks the running session to stop. Check for `next=stock` and `keep=no`. If the screen has not switched back, restart normally after verification. A previous dashboard startup script still needs its dashboard files to work.
 
 Local Air's programs, settings and history remain on the device. After returning to the original interface and restarting, you can run a fresh trial with the same or a newer installer.

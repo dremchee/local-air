@@ -37,7 +37,7 @@ The table lists implemented features. Acceptance on a real device is tracked sep
 - [x] Prepare the [GitHub Actions build process](.github/workflows/pre-release.yml) and [VitePress documentation](site/README.md) separately from the device web panel.
 - [ ] Run Actions from a clean clone, check both archives and the absence of private assets, and verify local package signing from the artifacts.
 - [ ] Before opening the repository, review Git history, personal information, licenses, and dependency notices. Decide where the public key and its fingerprint are published.
-- [ ] [Installation from the website via WebUSB](docs/RELEASE.md). The ADB interface is confirmed on the device. The website offers a connection check and download of the original launcher. On a physical device, test browser selection, backup import, and comparison with the USB installer.
+- [ ] [Installation from the website via WebUSB](docs/RELEASE.md). The ADB interface is confirmed on the device. The browser wizard supports a trial and activation with a verified release plan. Simulated USB tests cover staging and confirmation. On a physical device, test browser selection, backup import, and comparison with the USB installer.
 - [ ] Test the backup of the stock startup script, USB transfer with interruption, trial startup, confirmation, and return to SnowApp via the browser. Keep the desktop installer.
 
 ### Power, boot, and long-term operation

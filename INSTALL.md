@@ -6,7 +6,25 @@ The installer changes how the app starts in `/data/etc/init.d/start.sh`. The ker
 
 **Leave SnowApp and the stock fonts on the device.** During normal operation of our firmware, the SnowApp process does not run. On startup, the [panel](panel/src/ui/mod.rs) built with `device-assets` reads icons from `/data/bin/SnowApp` and loads fonts from `/usr/lib/fonts/Roboto-Regular.ttf` and `/data/lib/DNC57.OTF`. Deleting these files will prevent the panel from starting next time. SnowApp itself is also needed for emergency recovery. The `rollback` command restores only the startup script of the version that was in place before installation, including the dashboard variant.
 
-## What you need
+## Install from the browser
+
+Open [USB installation](https://dremchee.github.io/local-air/install#browser) over HTTPS in desktop Chrome or Edge. Use a data cable and keep the monitor charging at 50% or above. The browser loads the signed plan and retrieves the CGS1 files automatically. It needs direct access to the USB interface. Windows may require WinUSB configuration and Linux may require a permission rule.
+
+Before scheduling the trial, confirm that `cgs1-start-….sh` exists in Downloads. Keep the original name and never run the file. The browser requests a download but cannot confirm that it reached disk. **Rollback after enabling automatic startup requires the [command-line utility](#usb-rollback) and ADB on the computer.**
+
+Keep the cable connected and the tab open until the wizard asks you to restart. Restart once, test touch and fresh readings, then reconnect and confirm only if both work. To leave the trial, restart again without confirming it. If USB drops, reconnect in the wizard to read the current state before retrying.
+
+## How startup is protected
+
+No additional Linux packages are needed on the CGS1. Both installers check the SnowApp and startup script combination, stage the files in RAM and verify the installed bundle. The installer stores the original script in `/data/.local-air/appliance/original`. It builds [the launcher](station/scripts/appliance/appliance-start.sh.in) with a copy of the original startup code. Once the history database is ready, it atomically replaces `/data/etc/init.d/start.sh` with a hard link to that launcher.
+
+At boot, the launcher first restores the original startup script, then checks the manifest and files. During a trial, the next boot stays on the previous interface. With automatic startup enabled, the [guard](station/scripts/appliance/appliance-guard.sh) schedules Local Air again only after both counters advance and the display acknowledges cycle 20 or later. A restart during this check can return the device to the previous interface. A startup backup cannot repair damaged storage or replace missing SnowApp files.
+
+## Optional command-line installation and recovery
+
+The following steps use the maintenance utility. Use them for an unsupported browser, permanent rollback or OTA provisioning.
+
+### What you need
 
 - A [Qingping Air Monitor CGS1](HARDWARE.md) with compatible hardware. For the first installation, check free space in `/data` and `/tmp` with `./local-air check`.
 - A computer with the `adb` utility in PATH and the `local-air` file for your OS and architecture. Building from source is described below.
@@ -33,12 +51,22 @@ Check the readings, the display's response to touch, and whether charts open. Du
 
 ```sh
 ./local-air status
+```
+
+Wait for `session=ready`, `next=stock` and `keep=no` during the trial. If readings or touch fail, leave the trial unconfirmed. Otherwise run the following commands.
+
+```sh
 ./local-air keep
+./local-air status
 ```
 
 Use the same `local-air` file for `install` and `keep`. If you rebuild from a different directory, the program checksums may change.
 
 The `keep` command checks that the panel and collector are running, verifies the history and compares the files. If the check fails, save the command output. If the clock is unavailable, restore the date on the device first.
+
+### Verify automatic startup
+
+Before provisioning OTA, check `./local-air status` on the next normal restart. During `session=starting`, `keep=yes` with `next=stock` is expected. Wait and check again without restarting. Look for `session=ready`, `keep=yes` and `next=appliance`, then confirm `cycle` and `displayed` advance. If the previous interface returns unexpectedly or the startup is unknown, save the status output and stop. Leave the startup files intact.
 
 ## Wi-Fi updates
 
@@ -50,13 +78,16 @@ When transferring a copy downloaded via WebUSB, connect the corresponding CGS1. 
 
 ## USB rollback
 
-On the same computer, connect this CGS1 and run the command
+Connect the same CGS1 to the computer with its verified backup. If you only have a browser download, [import the backup](#back-up-the-startup-script-in-your-browser) first. Then run
 
 ```sh
 ./local-air rollback
+./local-air status
 ```
 
-The installer compares the copy with the known version, restores the original launch, and requests termination of the running session. If the display has not changed yet, you can restart the device normally after the restore check succeeds. The interface that was present when installation began comes back, including the previous dashboard if it was installed. The new programs, settings, and history stay in place. Reinstalling with the same file after rollback and restart does not reset history. A newer file after rollback and restart replaces the programs, and history and settings stay in place. During replacement, the previous programs are moved to `/data/.local-air/.usb-previous` and then deleted. If power is lost during replacement, the device will boot normally, and running `install` again will complete the installation.
+The installer verifies the backup, restores the original script and asks the running session to stop. Confirm `next=stock` and `keep=no`. If the display has not changed yet, restart normally after verification. A previous dashboard startup script still needs its dashboard files to work.
+
+Programs, settings and history remain on the device. After rollback and restart, the CLI can schedule another trial or replace the programs. During replacement it moves the old programs to `/data/.local-air/.usb-previous` and removes the verified old set after publishing the new one. If power fails, check startup and data integrity before attempting another install.
 
 ## If the USB connection drops
 

@@ -11,8 +11,6 @@ colors:
   text: "#dedede"
   annotation: "#aaa"
   rule: "#393939"
-  recorded: "#e2e2e2"
-  empty: "#404040"
   active: "white"
 typography:
   display:
@@ -67,12 +65,6 @@ components:
     textColor: "{colors.silver}"
     typography: "{typography.display}"
     padding: "1.45cqw 3.25cqw 0"
-  day-mark:
-    backgroundColor: "{colors.empty}"
-    width: "max(2px, .2cqw)"
-    height: "1em"
-  day-mark-recorded:
-    backgroundColor: "{colors.recorded}"
   comparison-row:
     backgroundColor: "{colors.comparison}"
     textColor: "{colors.text}"
@@ -106,7 +98,7 @@ This system applies to the English and Russian marketing pages and audience guid
 
 - Large silver indices and compact explanations at opposite edges of a dark field.
 - One continuous view of the hardware across chapters 01–05.
-- Paired descriptions and measured scales that keep comparisons legible without a legend.
+- Paired descriptions with schematic illustrations and a working screen preview.
 
 ## Colors
 
@@ -121,7 +113,7 @@ The page, monitor and sample displays share a monochrome palette.
 
 - **Paper** (#0d0d0d) fills the stage, model faces and display. **Comparison** (#080808) and **Footer** (#050505) darken successive sections.
 - **Text** (#dedede) carries the main copy and display drawing. **Graph guide** (#9c9c9c) marks reference lines inside the display. **Annotation** (#aaa) supports sample values and captions.
-- **Rule** (#393939) separates comparisons. The history scale pairs **Recorded** (#e2e2e2) with **Empty** (#404040).
+- **Rule** (#393939) separates comparisons.
 
 **The Contour Rule.** Match the faces to the page so that only the edges describe the hardware, even after assembly.
 
@@ -142,7 +134,7 @@ Use the full page width. On desktop, inset chapter copy by 4cqw and leave 9cqw b
 
 The sticky stage is at least one small viewport tall and at least half the container width. Center the model at 44% of the stage height. At 1100px and below, move it to 39% and let the directory sit at the bottom in flow. At 999px and below, equalize the directory columns.
 
-At 760px and below, stack the descriptions, move the numeric notes above the model and replace the five sample channels with a count. Use 5cqw copy insets. Compact the stage for phones up to 829px tall. At 550px tall and below, keep the chapter text visible through transitions.
+At 760px and below, stack the descriptions, place the illustrations and preview controls below the model and replace the five sample channels with a count. Use 5cqw copy insets. Compact the stage for phones up to 829px tall. At 550px tall and below, keep the chapter text visible through transitions.
 
 ## Elevation & Depth
 
@@ -150,21 +142,21 @@ At 760px and below, stack the descriptions, move the numeric notes above the mod
 
 ## Shapes
 
-Use straight rules and square ends on the scale marks. Separate comparison rows with a single hairline. Let the monitor silhouette and screen supply the curves.
+Use straight rules and thin icon strokes. Separate comparison rows with a single hairline. Let the monitor silhouette and screen supply the curves.
 
 ## Components
 
 ### Assembly
 
-One damped scroll timeline starts with a close view of the assembled monitor. The camera pulls back, the layers spread horizontally, turn through 360 degrees and pause, then the rear panel, housing, carrier, seal and display settle into place in sequence. The assembled device retains its outlines and shows a monochrome 720 × 720 drawing on the LCD. Data, LCD, MQTT and USB each have a defined view. Chapter 06 returns to ordinary page flow. Reduced motion shows the assembled device with discrete changes of view. Show a single short hairline with a moving segment until the first rendered frame. Only fall back to the grayscale contour if the model or WebGL is unavailable. During the orbit, technical leaders extend from the moving geometry to six facts from HARDWARE.md. Keep labels fixed on the page grid and show one at a time on phones. Only the complete assembly rotates. Each separated layer drifts slightly sideways and vertically while preserving its original orientation relative to the body. The active layer grows up to 8.5% in sync with the leader and settles back before it seats. Motion is a function of scroll position only. The hardware list below the comparison also makes these facts available without animation.
+One damped scroll timeline starts with a close view of the assembled monitor. The camera pulls back, the layers spread horizontally, turn through 360 degrees and pause, then the rear panel, housing, carrier, seal and display settle into place in sequence. The assembled device retains its outlines and shows a monochrome 720 × 720 drawing on the LCD. Local storage, display customization, MQTT and USB installation each have a defined view. Chapter 06 returns to ordinary page flow. Reduced motion shows the assembled device with discrete changes of view. Show a single short hairline with a moving segment until the first rendered frame. Only fall back to the grayscale contour if the model or WebGL is unavailable. During the orbit, technical leaders extend from the moving geometry to six facts from HARDWARE.md. Keep labels fixed on the page grid and show one at a time on phones. Only the complete assembly rotates. Each separated layer drifts slightly sideways and vertically while preserving its original orientation relative to the body. The active layer grows up to 8.5% in sync with the leader and settles back before it seats. Motion is a function of scroll position only. The hardware list below the comparison also makes these facts available without animation.
 
 ### Chapter heading and directory
 
 Place a two-digit index opposite the heading. Hide the decorative number from assistive technology. Group the opening links by destination and keep the language switch beside installation. Underline links in white on hover and keyboard focus. Keyboard focus adds a 2px white outline with a 4px offset.
 
-### History scales and comparison rows
+### Chapter previews and comparison rows
 
-Draw 31 evenly spaced marks per scale. Explain both spans in text. In chapter 06, give the linked topic 22% of the grid and split the remaining space equally between firmware descriptions. At phone widths, repeat the firmware name above each description.
+In chapters 02 and 05, use line icons and short captions for local storage and USB installation. In chapter 03, let readers switch among three clock faces and adjust the illustrated screen brightness. Keep those controls local to the preview. In chapter 06, give the linked topic 22% of the grid and split the remaining space equally between firmware descriptions. At phone widths, repeat the firmware name above each description.
 
 ### Guide navigation and examples
 
@@ -182,4 +174,4 @@ Underline the current guide. Use plain text buttons with a 2px bottom line for t
 
 - **Don't** add manual rotation, scroll snapping or automatic camera loops.
 - **Don't** shade the model or place lettering or a halo behind it.
-- **Don't** rely on the brightness of the 31 marks alone to communicate retention.
+- **Don't** imply that the preview controls change a connected device.

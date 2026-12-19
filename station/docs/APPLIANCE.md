@@ -58,6 +58,8 @@ On December 16 at 10:58 MSK, the minimum, average, and maximum erase counts were
 
 ## Current status and rollback
 
+For a factory CGS1, use [USB installation and rollback](../../INSTALL.md). The development `appliance verify` and `appliance restore` commands below expect the older dashboard startup hash. Use the USB installer's `./local-air status` for a factory installation and `./local-air rollback` with its verified backup for recovery.
+
 Run the commands from `station` with USB connected. The first two commands only need ADB and Rust with Cargo. They do not install anything.
 
 | Command | Result |
@@ -537,20 +539,11 @@ A profile without this field is read as number 0. The first number after install
 
 ## Build and first installation
 
-Skip this section for a device already running in standalone mode. Installation assumes the original verified version of start.sh, prepared history, and no previously deployed bundle. If unknown files are found, the script stops.
-
-```sh
-sh scripts/arm-cargo.sh build --release --locked --offline
-(cd ../panel && cargo build --target armv7-unknown-linux-musleabihf --release --locked --offline)
-sh ../tools/run.sh test appliance start
-sh ../tools/run.sh test appliance guard
-sh ../tools/run.sh test appliance wifi
-sh ../tools/run.sh appliance check
-```
-
-The `check` command reads the active start.sh and verifies the board, original hashes, power, and free space. After the old session shuts down normally and history is saved, `sh ../tools/run.sh appliance trial` installs the verified bundle and schedules one trial boot. The command itself does not reboot the device. After a normal reboot and an LCD check, use `status` and `verify`. If verification succeeds, `sh ../tools/run.sh appliance keep` checks the builds (if the manifest and `launcher` on the device match the `current` line in [pins.txt](../../tools/appliance/pins.txt), the `launcher` already there is pinned and local builds are not needed), checks that both counters advance, and schedules standalone boot without another reboot.
+Follow [the USB installation guide](../../INSTALL.md) for a stock device. It covers the browser wizard, building the CLI with `make installer`, a one-boot trial, confirmation and rollback. The legacy development commands `appliance check` and `appliance trial` require a specific dashboard-modified SnowApp and startup script. Do not modify a stock monitor to match those checks.
 
 ## On-device verification
+
+On December 19, 2026, a previously modified CGS1 restarted with the factory SnowApp (`a3901653`) and factory recovery script (`c38d532b`). The installed development pair was `dbc7f6c9` / `42b8877c`. A changed Linux boot ID confirmed the restart. During startup, the active script matched the factory copy. At 48 seconds of uptime the guard reported cycle 20, `session=ready`, `keep=yes` and `next=appliance`. The active script was again a hard link to the launcher (`31f8c2ad`). Both counters advanced to 25, Mali was active and SnowApp was idle. The startup comparison verified the profiles and all 358 saved quarter-hour samples. This test covered persistent startup on an existing installation. First installation and rollback on an untouched CGS1 remain unverified.
 
 On December 15 at about 21:01 MSK, after a Linux reboot on external power, two local-air processes and one air-display process were running. At 13.24 s after kernel start, the station had completed three cycles and the panel had confirmed the first output. DRM 720×720 and both input devices were active. The owner confirmed that readings were visible and charts worked. After temperature and humidity initialized, a checkpoint appeared on the 20th cycle. All 14 earlier quarters and the 24 h and 30-day history were verified. After connecting to the saved network, supervision obtained DHCP and the dashboard process updated its state.
 

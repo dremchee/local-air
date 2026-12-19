@@ -5,7 +5,8 @@ Choose the symptom below. Keep the current installation and backups intact while
 ## USB or startup problem {#startup}
 
 - **The installer cannot find the monitor.** On the stock firmware, check [Adbd Debugging](./install#stock-debug) and the USB data cable. If you use the terminal, run `adb devices`. Look for a single connected CGS1 in the `device` state. If `check` rejects a firmware version or reports insufficient space, stop and review [installation requirements](./install).
-- **USB disconnected during a command.** Reconnect before restarting. Save the output of `./local-air status` and follow the [interruption guide](./install#usb-interrupted) for your combination of `next`, `keep` and `session`.
+- **USB disconnected during a command.** Reconnect in the [USB wizard](./install#browser) before restarting. If you used the terminal, save the output of `./local-air status` and follow the [interruption guide](./install#usb-interrupted) for your combination of `next`, `keep` and `session`.
+- **Status shows `next=stock`.** This is expected during `session=starting` with `keep=yes`. Wait for the [startup check](./install#verify-startup).
 - **The factory interface returned.** A one-time trial can end this way. Check [trial status](./install#keep). If `keep=yes` and the factory interface keeps returning, record the status before attempting recovery.
 - **The panel stopped starting after cleanup.** Local Air needs the original SnowApp and device fonts. Preserve the remaining files and the [USB startup backup](./install#usb-backup).
 

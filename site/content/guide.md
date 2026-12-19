@@ -1,6 +1,6 @@
 # First start and daily use
 
-Start here when Local Air appears on the CGS1. For the first USB installation, trial boot and the command that keeps the new firmware, follow [Installation](./install#usb-backup). Completing the language wizard leaves the trial boot decision unchanged.
+For a trial boot, [reconnect in the USB wizard](./install#browser) after setup to enable automatic startup. Completing the language wizard alone leaves the next boot unchanged.
 
 See the [touchscreen tour](./interface) for examples of gestures, page transitions and screen savers.
 

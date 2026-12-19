@@ -12,6 +12,6 @@ import ManualIndex from "../.vitepress/theme/ManualIndex.vue"
 
 <ManualIndex>
 
-**Before you install** · This preview targets the first-revision Qingping CGS1 with firmware `4.1.8_0287` and a Senseair S8. The website can download a startup backup. The first installation still requires the [USB installer](./install).
+**Before you install** · CGS1 first generation, firmware `4.1.8_0287`, Senseair S8 and root ADB required. [Try Local Air over USB in your browser](./install#browser).
 
 </ManualIndex>

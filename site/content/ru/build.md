@@ -1,15 +1,15 @@
 ---
 title: Сборка из исходников
-description: Как собрать USB-установщик CGS1 на Mac, запустить проверки и подготовить архивы для распространения.
+description: Сборка программ ARM для CGS1 и подготовка релиза.
 ---
 
 # Сборка Local Air из исходников
 
-Результат сборки — один установщик для компьютера с двумя ARM-программами для CGS1. Сборщик опрашивает датчики и сохраняет историю. Приложение экрана отвечает за сенсорный интерфейс и веб-панель. Посмотрите [сравнение со штатной прошивкой](./compare).
+Соберите две программы для CGS1 — сборщик показаний и приложение экрана для Mali-400. Пользователь может [установить их из браузера](./install#browser).
 
 ## Подготовьте Mac {#prepare-a-mac}
 
-Установите Make, Rust через rustup и Zig **0.14.1**. Добавьте `zig` в PATH или задайте в переменной `ZIG` абсолютный путь к исполняемому файлу. Для полной копии репозитория понадобится Node.js 24 с npm. Прибор подключать не нужно. Перед [установкой по USB](./install) установите ADB.
+Установите Make, Rust через rustup и Zig **0.14.1**. Добавьте `zig` в PATH или задайте в переменной `ZIG` абсолютный путь к исполняемому файлу. Для полной копии репозитория понадобится Node.js 24 с npm. Прибор подключать не нужно.
 
 Запускайте команды из каталога, где лежат `device.toml` и `rust-toolchain.toml`. Второй файл задаёт версию Rust **1.99.1**. Для первой загрузки инструментов и зависимостей понадобится интернет.
 
@@ -20,7 +20,7 @@ description: Как собрать USB-установщик CGS1 на Mac, за�
 ```sh
 rustup target add armv7-unknown-linux-musleabihf armv7-unknown-linux-gnueabihf
 npm ci --prefix panel
-make installer
+make firmware
 ```
 
 Cargo запускает Vite с отдельным каталогом вывода для каждой сборки. Из веб-проекта в приложение экрана попадают только готовые файлы `index.html`, `app.js` и `style.css`.
@@ -33,22 +33,21 @@ Cargo запускает Vite с отдельным каталогом выво�
 tar -xzf local-air-source.tar.gz
 cd local-air
 rustup target add armv7-unknown-linux-musleabihf armv7-unknown-linux-gnueabihf
-make installer
+make firmware
 ```
 
-В архиве есть цель Make для сборки установщика. Остальные цели ниже доступны в полной копии репозитория. Чтобы включить в сборку из архива изменения в `panel/web`, выполните `npm ci --prefix panel`, затем `make installer CGS_WEB_PREBUILT=0`.
+Архив содержит цель для сборки прошивки. Для пересборки веб-панели выполните `npm ci --prefix panel` и `make firmware CGS_WEB_PREBUILT=0`.
 
 ## Панель и сборщик датчиков {#renderer}
 
-Установщик включает одну панель для Mali-400. Она использует системную glibc и загружает `/usr/lib/libMali.so` с прибора. Сборщик датчиков собран статически с musl. Функция `device-assets` загружает значки и шрифты с CGS1. Сохраните SnowApp и штатные шрифты.
+Прошивка включает одну панель для Mali-400. Она использует системную glibc и загружает `/usr/lib/libMali.so` с прибора. Сборщик датчиков собран статически с musl. Функция `device-assets` загружает значки и шрифты с CGS1. Сохраните SnowApp и штатные шрифты.
 
 | Результат | Путь |
 | --- | --- |
-| USB-установщик для компьютера | `tools/target/release/local-air` |
 | Сборщик датчиков для ARM | `station/target/portable/armv7-unknown-linux-musleabihf/release/local-air` |
 | Панель с Mali | `panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display` |
 
-Запишите идентификаторы обеих программ из вывода `tools/target/release/local-air info`. Для [установки](./install) нужен файл для компьютера. Для [подписи обновления](./signing) нужна соответствующая пара ARM-файлов.
+Эта пара нужна для [подписи обновления](./signing). Для обслуживания через терминал команда `make installer` дополнительно собирает `tools/target/release/local-air`. При её запуске нужен ADB на компьютере.
 
 ## Проверки после клонирования {#checks}
 
@@ -67,7 +66,7 @@ done
 make web-check
 make tools-check
 (cd station && cargo test --offline --locked)
-make installer
+make firmware
 ```
 
 Для полного набора проверок восстановите свои локальные шрифты и изображения в `panel/private`. Команда `make check` проверяет сценарии оболочки, запускает тесты Rust, проверяет код под ARM и веб-панель. Без каталога с ресурсами тесты панели завершатся ошибкой. Тесты GPU и сборка для Mali входят в проверку. Добавьте `STAND=1` для симуляции в Docker. Производительность на самом приборе нужно измерять отдельно.
@@ -83,7 +82,7 @@ make installer
 ## Подготовка архивов {#prepare-a-distribution}
 
 - `make source` пересобирает веб-панель и упаковывает выбранные исходники, списки зависимостей, лицензионные уведомления и веб-файлы в `tools/target/local-air-source.tar.gz`. Не публикуйте резервные копии, записи и закрытые ресурсы.
-- На Mac с Apple Silicon выполните `rustup component add rust-docs` и `make package`. Сценарий пересобирает установщик и архив исходников, создаёт `tools/target/local-air-macos-arm64.zip`, распаковывает его и сверяет `SHA256SUMS`. Нужны `zip`, `unzip` и `shasum`.
+- Выполните `rustup component add rust-docs` и `make package`. В `tools/target/cgs1/` появятся программы ARM, план установки WebUSB, уведомления о лицензиях и контрольные суммы.
 - Перед публикацией проверьте лицензионные уведомления и права на распространение.
 
 ## Сборка документации {#build-the-documentation}

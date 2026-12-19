@@ -12,6 +12,6 @@ import ManualIndex from "../../.vitepress/theme/ManualIndex.vue"
 
 <ManualIndex>
 
-**Перед установкой** · Предварительная версия рассчитана на Qingping CGS1 первой ревизии с прошивкой `4.1.8_0287` и датчиком Senseair S8. На сайте можно скачать копию запуска. Для первой установки нужна [утилита USB](./install).
+**Перед установкой** · Нужен CGS1 первого поколения с прошивкой `4.1.8_0287`, датчиком Senseair S8 и ADB с правами root. [Запустить Local Air по USB из браузера](./install#browser).
 
 </ManualIndex>

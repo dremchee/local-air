@@ -18,9 +18,9 @@ The [documentation site](site/README.md) uses VitePress. English is the default 
 
 [Extension system and SDK proposal](EXTENSIONS.md) · How users and AI agents will be able to add screens, widgets and integrations without rebuilding the firmware.
 
-[USB installation and rollback](INSTALL.md) · Preview for CGS1 firmware 4.1.8_0287. [Download the macOS installer for Apple silicon](https://dremchee.github.io/local-air/install) or [build with GPU acceleration](https://dremchee.github.io/local-air/build#renderer).
+[Install over USB in Chrome or Edge](https://dremchee.github.io/local-air/install#browser) · Preview for CGS1 4.1.8_0287 with Senseair S8 and root ADB. [Maintenance and recovery](INSTALL.md).
 
-Run `make source` to create `tools/target/local-air-source.tar.gz` with the source code for the USB installer and both device applications, plus instructions. The archive includes only selected source directories and assets. On a Mac with Apple silicon, `make package` also builds `tools/target/local-air-macos-arm64.zip` with the installer and checksums. Packaging requires the documentation for your current Rust toolchain (`rustup component add rust-docs`). Both archives include a dependency list and third-party notices. Complete the [remaining checks](PLAN.md) before publishing.
+Use `make firmware` for the two ARM programs, `make source` for the source archive or `make package` for the CGS1 payload and source archive. Packaging requires `rustup component add rust-docs`. See [release checks](docs/RELEASE.md).
 
 | Directory | Purpose |
 | --- | --- |
