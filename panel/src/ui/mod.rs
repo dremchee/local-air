@@ -19,6 +19,7 @@ pub mod settings;
 mod strip;
 mod transition;
 pub(crate) mod tvoc;
+mod typography;
 mod web;
 mod widgets;
 pub mod wifi;

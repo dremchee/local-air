@@ -125,13 +125,9 @@ impl Egui {
             abc.unwrap_or(false),
             abc.is_some(),
         );
-        let hint = p.layout(
-            locale.text(Key::Co2AbcHint).to_owned(),
-            FontId::proportional(24.),
-            MUTED,
-            600.,
-        );
-        p.galley(pos2(60., 215.), hint, MUTED);
+        typography::NOTE
+            .layout(p, locale.text(Key::Co2AbcHint), 600., MUTED)
+            .paint(p, pos2(60., 215.));
 
         p.rect_filled(
             Rect::from_min_size(pos2(30., 380.), vec2(660., 210.)),
@@ -186,13 +182,12 @@ impl Egui {
             MUTED,
             600.,
         );
-        let size = if matches!(state, Shown::Waiting(_) | Shown::Applying(_)) {
-            52.
+        let at = pos2(60., 445.);
+        if matches!(state, Shown::Waiting(_) | Shown::Applying(_)) {
+            p.text(at, Align2::LEFT_TOP, detail, FontId::proportional(52.), ink);
         } else {
-            28.
-        };
-        let body = p.layout(detail, FontId::proportional(size), ink, 600.);
-        p.galley(pos2(60., 445.), body, ink);
+            typography::BODY.layout(p, &detail, 600., ink).paint(p, at);
+        }
         match state {
             Shown::Starting | Shown::Waiting(_) => {
                 Button::Secondary.paint(p, button(), locale.text(Key::Cancel), true)

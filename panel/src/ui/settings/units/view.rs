@@ -53,13 +53,14 @@ impl Egui {
                     "",
                     Some(!units.china),
                 );
-                let notice = p.layout(
-                    locale.text(Key::AirStandardNote).to_owned(),
-                    FontId::proportional(26.),
-                    MUTED,
-                    WIDTH - 2. * INSET,
-                );
-                p.galley(pos2(LEFT + INSET, settings::top(2)), notice, MUTED);
+                typography::NOTE
+                    .layout(
+                        p,
+                        locale.text(Key::AirStandardNote),
+                        WIDTH - 2. * INSET,
+                        MUTED,
+                    )
+                    .paint(p, pos2(LEFT + INSET, settings::top(2)));
             }
             View::Temperature => {
                 self.option(p, settings::top(0), "°C", "", Some(!units.fahrenheit));

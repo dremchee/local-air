@@ -173,13 +173,9 @@ impl Egui {
             MUTED,
             600.,
         );
-        let message = p.layout(
-            locale.text(result).into(),
-            FontId::proportional(32.),
-            ink,
-            600.,
-        );
-        p.galley(pos2(60., 487.), message, ink);
+        typography::BODY
+            .layout(p, locale.text(result), 600., ink)
+            .paint(p, pos2(60., 487.));
     }
 }
 

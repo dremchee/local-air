@@ -426,13 +426,9 @@ impl Egui {
                 );
                 // WeatherAPI.com terms require this notice wherever its data is shown.
                 if self.nav.weather.current().kind == Kind::WeatherApi {
-                    let g = p.layout(
-                        locale.text(Key::WeatherApiDisclaimer).into(),
-                        FontId::proportional(22.),
-                        GREY,
-                        600.,
-                    );
-                    p.galley(pos2(60., 420.), g, GREY);
+                    typography::NOTE
+                        .layout(p, locale.text(Key::WeatherApiDisclaimer), 600., GREY)
+                        .paint(p, pos2(60., 420.));
                 }
             }
             View::Weather | View::Aqi => {
@@ -701,13 +697,9 @@ fn about(p: &Painter, locale: Locale, aqi: Option<u16>) {
         &format!("US AQI  {}", index_text(aqi)),
         aqi.map_or(GREY, tint),
     );
-    let g = p.layout(
-        locale.text(Key::ForecastNote).into(),
-        FontId::proportional(27.),
-        WHITE,
-        600.,
-    );
-    p.galley(pos2(60., 231.), g, WHITE);
+    typography::BODY
+        .layout(p, locale.text(Key::ForecastNote), 600., WHITE)
+        .paint(p, pos2(60., 215.));
     for (i, ((_, rgb), range)) in LEVELS
         .into_iter()
         .zip(["0–50", "51–100", "101–150", "151–200", "201–300", "301+"])

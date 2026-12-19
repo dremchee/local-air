@@ -34,8 +34,9 @@ impl Egui {
         let info = locale
             .text(Key::SensorResetDuration)
             .replace("{duration}", locale.text(Key::FourHours));
-        let body = p.layout(info, FontId::proportional(30.), Color32::WHITE, 660.);
-        p.galley(pos2(30., 120.), body, Color32::WHITE);
+        typography::BODY
+            .layout(p, &info, 660., Color32::WHITE)
+            .paint(p, pos2(30., 120.));
         if starting(prefs, applied) {
             Button::Secondary.paint(p, button(), locale.text(Key::SensorResetRunning), false);
         } else {

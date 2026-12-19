@@ -33,20 +33,10 @@ impl Egui {
         const INK: Color32 = Color32::from_rgb(194, 198, 218);
         let font = widgets::fit_font(p, title, 42., WIDTH);
         let heading = p.layout_no_wrap(title.into(), font, Color32::WHITE);
-        let mut size = 30.;
-        let message = loop {
-            let mut job =
-                egui::text::LayoutJob::simple(body.into(), FontId::proportional(size), INK, WIDTH);
-            job.halign = egui::Align::Center;
-            let g = p.layout_job(job);
-            if g.size().y <= 245. || size <= 22. {
-                break g;
-            }
-            size -= 1.;
-        };
+        let message = typography::BODY.centered(p, body, WIDTH, INK);
         // Centre the group above the footer, including long sensor warnings.
         let diameter = 144.;
-        let height = diameter + 36. + heading.size().y + 20. + message.size().y;
+        let height = diameter + 36. + heading.size().y + typography::GAP + message.height;
         let top = (330. - height / 2.).round();
         let center = pos2(360., top + diameter / 2.);
         let (icon, tint) = kind.artwork();
@@ -59,13 +49,13 @@ impl Egui {
             tint,
         );
         let y = top + diameter + 36.;
-        let body_y = y + heading.size().y + 20.;
+        let body_y = y + heading.size().y + typography::GAP;
         p.galley(
             pos2((360. - heading.size().x / 2.).round(), y),
             heading,
             Color32::WHITE,
         );
-        p.galley(pos2(360., body_y), message, INK);
+        message.paint(p, pos2(360., body_y));
     }
 }
 

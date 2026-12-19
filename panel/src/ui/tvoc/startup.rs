@@ -2,9 +2,9 @@
 use crate::{
     app::measurements::countdown,
     locale::{Key, Locale},
-    ui::widgets,
+    ui::{typography, widgets},
 };
-use egui::{pos2, Align2, Color32, FontId, Painter};
+use egui::{pos2, Align2, Color32, Painter};
 use serde_json::Value;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -77,8 +77,9 @@ pub(in crate::ui) fn paint_progress(
     fraction: f32,
 ) {
     let white = Color32::WHITE;
-    let note = p.layout(note.into(), FontId::proportional(30.), white, 660.);
-    p.galley(pos2(30., 120.), note, white);
+    typography::BODY
+        .layout(p, note, 660., white)
+        .paint(p, pos2(30., 120.));
 
     // Modules/ResetSensors/TVOC.qml reserves the bottom 150 px for
     // the timer, 7 px progress bar and a two-line navigation hint.
@@ -96,20 +97,9 @@ pub(in crate::ui) fn paint_progress(
         widgets::rect(p, 30., 600., width, 7., 3.5, white);
     }
     let text = locale.text(Key::TvocCanLeave);
-    let mut size = 30.;
-    let hint = loop {
-        let job = egui::text::LayoutJob {
-            halign: egui::Align::Center,
-            ..egui::text::LayoutJob::simple(text.into(), FontId::proportional(size), white, 600.)
-        };
-        let g = p.layout_job(job);
-        if g.size().y <= 70. || size <= 22. {
-            break g;
-        }
-        size -= 1.;
-    };
-    let y = 662. - hint.size().y / 2.;
-    p.galley(pos2(360., y.round()), hint, white);
+    let hint = typography::NOTE.centered(p, text, 600., white);
+    let y = (662. - hint.height / 2.).round();
+    hint.paint(p, pos2(360., y));
 }
 
 #[cfg(test)]
