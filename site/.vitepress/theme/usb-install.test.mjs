@@ -7,9 +7,11 @@ import { inspect, install, keep, sha, verifyPlan } from './usb-install.ts'
 const dir = new URL('../../content/public/usb/', import.meta.url)
 const load = name => new Uint8Array(readFileSync(new URL(name, dir)))
 const staged = existsSync(new URL('plan.json', dir))
-test('Pages includes the exact signed plan, ARM pair and guard', { skip: !staged && !process.env.CI }, async () => {
+test('Pages includes the release plan, ARM pair and guard', { skip: !staged && !process.env.CI }, async () => {
   const bytes = load('plan.json')
-  const plan = await verifyPlan(bytes)
+  const signature = load('plan.sig')
+  const plan = await verifyPlan(bytes, signature)
+  assert.match(plan.version, /^\d+\.\d+\.\d+$/)
   for (const asset of plan.assets) {
     const file = load(asset.name)
     assert.equal(file.byteLength, asset.size)
@@ -28,7 +30,7 @@ test('Pages includes the exact signed plan, ARM pair and guard', { skip: !staged
     }
   }
   bytes[10] ^= 1
-  await assert.rejects(verifyPlan(bytes), /SIGNATURE/)
+  await assert.rejects(verifyPlan(bytes, signature), /SIGNATURE/)
 })
 
 async function fixture(state = 'fresh') {

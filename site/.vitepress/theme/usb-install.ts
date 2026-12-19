@@ -1,10 +1,11 @@
 import type { connectAdb } from './adb.ts'
-import { key, signature } from './usb-pin.ts'
+import { key } from './usb-pin.ts'
 
 type Session = Awaited<ReturnType<typeof connectAdb>>
 type Variant = Record<'original' | 'manifest' | 'launcher' | 'fresh' | 'reuse' | 'publish' |
   'temporary' | 'arm' | 'activate' | 'verify', string>
 type Plan = {
+  version: string
   variants: Record<string, Variant>
   assets: { name: string; hash: string; size: number }[]
   reserve: number
@@ -29,9 +30,12 @@ export function requireCheck(ok: unknown, code = 'CHECK'): asserts ok {
   if (!ok) throw new Error(code)
 }
 
-export async function verifyPlan(bytes: Uint8Array): Promise<Plan> {
+export async function verifyPlan(bytes: Uint8Array, signature: Uint8Array): Promise<Plan> {
   const pub = await crypto.subtle.importKey('spki', binary(key), 'Ed25519', false, ['verify'])
-  requireCheck(await crypto.subtle.verify('Ed25519', pub, binary(signature), new Uint8Array(bytes)), 'SIGNATURE')
+  const signed = new Uint8Array(8 + bytes.byteLength)
+  signed.set(new TextEncoder().encode('LAIRUSB1'))
+  signed.set(bytes, 8)
+  requireCheck(await crypto.subtle.verify('Ed25519', pub, new Uint8Array(signature), signed), 'SIGNATURE')
   return JSON.parse(decode(bytes))
 }
 
@@ -42,8 +46,9 @@ type Load = (name: string) => Promise<Uint8Array>
 
 export async function readPlan(load: Load) {
   const bytes = await load('plan.json')
+  const signature = await load('plan.sig')
   try {
-    return await verifyPlan(bytes)
+    return await verifyPlan(bytes, signature)
   } catch {
     throw new Error('SIGNATURE')
   }

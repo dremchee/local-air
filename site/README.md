@@ -32,13 +32,12 @@ SITE_BASE=/local-air/ npm run build --prefix site
 
 ## Browser USB installer
 
-For a complete local preview, stage the pinned CGS1 files before starting VitePress. From the repository root with Rust, Python 3 and curl available, run the following commands.
+For a complete local preview, unpack the latest release files before starting VitePress. From the repository root, run the following commands.
 
 ```sh
-mkdir -p tools/target
-curl -fsSL -o tools/target/preview.zip https://github.com/dremchee/local-air/releases/download/v0.1.0-preview.1/local-air-macos-arm64.zip
-python3 tools/web-usb.py tools/target/preview.zip
+mkdir -p site/content/public/usb
+curl -fsSL https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1-usb.tar | tar -x -C site/content/public/usb
 CI=true npm test --prefix site
 ```
 
-The staging script verifies and extracts device files without running the archive. Generated files under `site/content/public/usb/` stay out of Git. A docs-only build can omit them. The wizard then stops before opening USB and the release integrity test is skipped locally. CI requires the signed plan and every pinned file. See [release preparation](../docs/RELEASE.md) for signing and device tests.
+The release workflow builds and signs these files, then starts the Pages build, so a new release reaches the site without manual steps. Generated files under `site/content/public/usb/` stay out of Git. A docs-only build can omit them. The wizard then stops before opening USB and the release integrity test is skipped locally. CI requires the signed plan and every file it lists. See [release preparation](../docs/RELEASE.md) for signing and device tests.

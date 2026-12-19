@@ -13,6 +13,8 @@ const state = shallowRef<'start' | 'ready' | 'armed' | 'trial' | 'kept'>('start'
 const stage = shallowRef<Stage | 'select'>()
 const error = shallowRef<{ code: UsbError; reconnect: boolean }>()
 const percent = shallowRef(0)
+// Display only. Installs read the plan again and check its signature.
+const version = shallowRef('')
 const confirmed = shallowRef(false)
 const downloaded = shallowRef(false)
 const actionable = computed(() => state.value === 'ready' || state.value === 'trial')
@@ -27,6 +29,10 @@ function guard(e: BeforeUnloadEvent) {
 onMounted(() => {
   if (window.isSecureContext) usb.value = (navigator as Navigator & {usb?: USB}).usb
   window.addEventListener('beforeunload', guard)
+  void fetch(withBase('/usb/plan.json'), { credentials: 'omit' })
+    .then(r => r.ok ? r.json() : undefined)
+    .then(plan => { if (typeof plan?.version === 'string') version.value = plan.version })
+    .catch(() => {})
 })
 onBeforeUnmount(() => {
   disposed = true
@@ -107,7 +113,7 @@ async function run() {
 
 <template>
   <section class="usb-install" :aria-label="copy.title">
-    <header><span>CGS1 / USB</span><span>0.1.0 · PREVIEW 1</span></header>
+    <header><span>CGS1 / USB</span><span v-if="version">{{ version }}</span></header>
     <ol aria-hidden="true">
       <li v-for="(label, i) of copy.steps" :key="label" :class="{ current: i === step, done: i < step }">{{ label }}</li>
     </ol>

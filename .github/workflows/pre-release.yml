@@ -64,11 +64,11 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: site/package-lock.json
-      - name: Prepare the pinned CGS1 preview for WebUSB
+      - name: Fetch the latest CGS1 release for WebUSB
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/preview.zip" \
-            https://github.com/dremchee/local-air/releases/download/v0.1.0-preview.1/local-air-macos-arm64.zip
-          python3 tools/web-usb.py "$RUNNER_TEMP/preview.zip"
+          mkdir -p site/content/public/usb
+          curl -fsSL --retry 3 https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1-usb.tar |
+            tar -x -C site/content/public/usb
       - name: Build VitePress
         working-directory: site
         env:
