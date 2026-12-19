@@ -614,7 +614,7 @@ impl Navigation {
                 if self.power == Power::Closed
                     && self.page == Page::Reset(crate::reset::View::Confirm)
                     && now < self.reset_ready_at
-                    && crate::reset::buttons().1.contains(pos)
+                    && settings::dialog_buttons().1.contains(pos)
                 {
                     self.contact = None;
                     return false;
@@ -630,7 +630,8 @@ impl Navigation {
                 }
                 self.held_level = self.screen.prefs.manual;
                 let home = self.power == Power::Closed && self.page.is_home();
-                let stopped = !home && self.motion.down(now, self.scroll);
+                let footer = self.page == Page::About && settings::FOOTER.contains(pos);
+                let stopped = !home && !footer && self.motion.down(now, self.scroll);
                 self.contact = Some(Contact::new(pos, self.scroll, stopped));
                 if self.tvoc_modal() {
                     self.tvoc.pressed = crate::ui::tvoc::ok().contains(pos);
@@ -658,7 +659,10 @@ impl Navigation {
         let delta = pos - start;
         let released = matches!(event, Pointer::Up(_));
         let active = self.power == Power::Closed;
-        let vertical = active && start.y >= MENU_TOP && self.vertical_range().is_some();
+        let vertical = active
+            && start.y >= MENU_TOP
+            && (self.page != Page::About || start.y < settings::FOOTER_EDGE)
+            && self.vertical_range().is_some();
         let chart = active
             && ((self.page == Page::History && (268.0..610.).contains(&start.y))
                 || (self.page == Page::Forecast

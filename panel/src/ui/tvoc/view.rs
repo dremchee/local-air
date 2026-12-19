@@ -86,16 +86,7 @@ impl Egui {
         self.fade_under_header(body, MENU_TOP, self.nav.scroll);
         self.scroll_indicator(body, MENU_TOP + HEIGHT);
         let header = &self.fixed_header();
-        self.image(header, "back", 30., 30.);
-        fit_label(
-            header,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
-            t(Key::TvocHelp),
-            WHITE,
-            560.,
-        );
+        self.page_header(header, t(Key::TvocHelp));
         true
     }
 

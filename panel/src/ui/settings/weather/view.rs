@@ -1,10 +1,7 @@
 use super::{list_kind, Kind, State, View, BUILTIN, LIST, MAX_SCROLL};
 use crate::locale::{Key, Locale};
 use crate::settings;
-use crate::ui::{
-    widgets::{fit_label, Button},
-    *,
-};
+use crate::ui::{widgets::Button, *};
 use crate::weather_provider::source;
 
 // Where to enter what the LCD cannot: a URL or an API key.
@@ -39,16 +36,7 @@ impl Egui {
             View::Main => source(kind, locale),
         };
         let header = &self.fixed_header();
-        self.image(header, "back", 30., 30.);
-        fit_label(
-            header,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
-            title,
-            Color32::WHITE,
-            555.,
-        );
+        self.page_header(header, title);
         let hint = |y, value: &str| {
             p.text(
                 pos2(360., y),
@@ -161,13 +149,7 @@ impl Egui {
                     active.then_some(true),
                 );
                 self.fade_under_header(&list, LIST.top(), e.scroll);
-                let height = LIST.height() * LIST.height() / (LIST.height() + MAX_SCROLL);
-                let top = LIST.top() + (LIST.height() - height) * e.scroll / MAX_SCROLL;
-                p.rect_filled(
-                    Rect::from_min_size(pos2(701., top), vec2(5., height)),
-                    2.5,
-                    Color32::from_rgb(94, 95, 114),
-                );
+                widgets::list_scrollbar(p, LIST, e.scroll, MAX_SCROLL);
             }
         }
         true

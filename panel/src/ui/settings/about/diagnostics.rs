@@ -17,6 +17,8 @@ pub enum Diagnostic {
 // Same sensor indices as the main page. The overview keeps the two climate
 // readings together even when another sensor is selected on the home screen.
 const ORDER: [usize; 5] = [2, 0, 1, 4, 3];
+const SCREEN_ROW: usize = ORDER.len();
+const RESTORE_ROW: usize = SCREEN_ROW + 1;
 
 #[derive(Default)]
 pub(super) struct Sample {
@@ -100,18 +102,14 @@ impl Navigation {
         if view != Diagnostic::Overview {
             return false;
         }
-        if start.y < nav::MENU_TOP || end.y < nav::MENU_TOP {
-            return false;
-        }
-        let offset = vec2(0., self.scroll.round());
-        let (start, end) = (start + offset, end + offset);
-        let Some(row) = (0..7).find(|&r| settings::hit(r, start, end)) else {
+        let index = |pos| settings::list_index(pos, self.scroll.round());
+        let Some(row) = index(start).filter(|&i| index(end) == Some(i)) else {
             return false;
         };
         self.page = Page::Diagnostics(match ORDER.get(row) {
             Some(&i) => Diagnostic::Sensor(i),
-            None if row == 5 => Diagnostic::Screen,
-            None if row == 6
+            None if row == SCREEN_ROW => Diagnostic::Screen,
+            None if row == RESTORE_ROW
                 && self.stock_action_enabled()
                 && self.firmware.confirm_stock(std::time::Instant::now()) =>
             {
@@ -185,16 +183,7 @@ impl Egui {
         } else {
             p
         };
-        self.image(header, "back", 30., 30.);
-        fit_label(
-            header,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
-            title,
-            Color32::WHITE,
-            550.,
-        );
+        self.page_header(header, title);
         if view == Diagnostic::Sensor(2) {
             subscript(p, pos2(130., 60.));
         }
@@ -217,14 +206,14 @@ impl Egui {
                 }
                 self.option(
                     p,
-                    settings::top(5) - scroll,
+                    settings::top(SCREEN_ROW) - scroll,
                     t(Key::DiagnosticScreen),
                     "",
                     None,
                 );
                 widgets::Button::Secondary.paint(
                     p,
-                    settings::at(settings::top(6) - scroll),
+                    settings::at(settings::top(RESTORE_ROW) - scroll),
                     t(Key::StockRestore),
                     self.nav.stock_action_enabled(),
                 );

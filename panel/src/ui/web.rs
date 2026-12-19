@@ -84,16 +84,7 @@ impl Egui {
         let t = |k| self.nav.screen.prefs.locale.text(k);
         let white = Color32::WHITE;
         let muted = Color32::from_rgb(172, 176, 200);
-        self.image(p, "back", 30., 30.);
-        fit_label(
-            p,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
-            t(Key::WebAccess),
-            white,
-            550.,
-        );
+        self.page_header(p, t(Key::WebAccess));
         let enabled = self.nav.screen.prefs.web_enabled;
         self.switch_row(p, 0, t(Key::WebStart), enabled, true);
         let label =
@@ -110,17 +101,9 @@ impl Egui {
             };
             label(290., t(action), white);
             label(373., &req.peer, white);
-            for (x, key, style) in [
-                (60., Key::WebDeny, Button::Secondary),
-                (390., Key::WebAllow, Button::Primary),
-            ] {
-                style.paint(
-                    p,
-                    Rect::from_min_size(pos2(x, widgets::DIALOG_BUTTONS), vec2(270., 80.)),
-                    t(key),
-                    true,
-                );
-            }
+            let (deny, allow) = settings::dialog_buttons();
+            Button::Secondary.paint(p, deny, t(Key::WebDeny), true);
+            Button::Primary.paint(p, allow, t(Key::WebAllow), true);
         } else if self.nav.screen.save_error {
             label(342., t(Key::SaveError), muted);
         } else if web.failed {

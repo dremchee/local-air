@@ -2,7 +2,7 @@
 //! preferences or changes the live profile before the save succeeds.
 mod view;
 use crate::nav::{Navigation, Page};
-use egui::{pos2, vec2, Pos2, Rect};
+use egui::Pos2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum View {
@@ -11,26 +11,20 @@ pub enum View {
     Confirm,
 }
 
-/// Shared by the settings and sensor dialogs. Cancel left, action right.
-pub(crate) fn buttons() -> (Rect, Rect) {
-    let button =
-        |x| Rect::from_min_size(pos2(x, crate::ui::widgets::DIALOG_BUTTONS), vec2(270., 80.));
-    (button(60.), button(390.))
-}
-
 impl Navigation {
     pub(crate) fn reset_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
         if self.page != Page::Reset(view) || self.reset_pending {
             return false;
         }
-        let hit = |rect: Rect| rect.contains(start) && rect.contains(end);
-        let (cancel, action) = buttons();
-        if hit(cancel) {
+        let Some(confirm) = super::dialog_choice(start, end) else {
+            return false;
+        };
+        if !confirm {
             self.go_back(match view {
                 View::Main => Page::Menu,
                 View::Confirm => Page::Reset(View::Main),
             });
-        } else if hit(action) && !self.screen.save_error {
+        } else if !self.screen.save_error {
             match view {
                 View::Main => {
                     // Both actions occupy the same space. Ignore a second
@@ -51,6 +45,7 @@ impl Navigation {
 mod tests {
     use super::*;
     use crate::touch::Pointer;
+    use egui::pos2;
 
     use std::time::Duration;
     const ACTION: Pos2 = pos2(525., 660.);

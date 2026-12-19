@@ -19,19 +19,13 @@ impl Egui {
         let text = |k| locale.text(k);
         let white = Color32::WHITE;
         let muted = Color32::from_white_alpha(150);
-        self.image(p, "back", 30., 30.);
-        fit_label(
+        self.page_header(
             p,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
             text(if detail {
                 Key::MqttSettings
             } else {
                 Key::PrivateCloud
             }),
-            white,
-            555.,
         );
         let state = self.nav.mqtt_status_key();
         let refresh = if self.nav.mqtt_refresh {
@@ -353,18 +347,9 @@ impl Egui {
                     hint(380., "qingping/<MAC>/up");
                 }
                 hint(427., text(Key::MqttPlain));
-                Button::Secondary.paint(
-                    p,
-                    Rect::from_min_size(pos2(60., widgets::DIALOG_BUTTONS), vec2(270., 80.)),
-                    text(Key::Cancel),
-                    true,
-                );
-                Button::Primary.paint(
-                    p,
-                    Rect::from_min_size(pos2(390., widgets::DIALOG_BUTTONS), vec2(270., 80.)),
-                    text(Key::MqttApply),
-                    true,
-                );
+                let (cancel, apply) = settings::dialog_buttons();
+                Button::Secondary.paint(p, cancel, text(Key::Cancel), true);
+                Button::Primary.paint(p, apply, text(Key::MqttApply), true);
             }
         }
     }

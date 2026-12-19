@@ -1,6 +1,5 @@
 use crate::locale::Key;
 use crate::settings::{self, INSET, LEFT, MUTED, WIDTH};
-use crate::ui::widgets::fit_label;
 use crate::ui::*;
 use crate::units::{View, VocUnit};
 
@@ -17,16 +16,7 @@ impl Egui {
             View::Temperature => Key::Temperature,
             View::Tvoc => Key::Tvoc,
         };
-        self.image(p, "back", 30., 30.);
-        fit_label(
-            p,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
-            locale.text(title),
-            Color32::WHITE,
-            560.,
-        );
+        self.page_header(p, locale.text(title));
         match view {
             View::Main => {
                 self.option(

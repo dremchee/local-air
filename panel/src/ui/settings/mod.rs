@@ -13,7 +13,8 @@ mod update;
 pub mod weather;
 use egui::{pos2, Color32, Pos2, Rect};
 
-pub(crate) const GUIDE_FOOTER: Rect = row(5);
+pub(crate) const FOOTER: Rect = row(5);
+pub(crate) const FOOTER_EDGE: f32 = top(5) - GAP;
 pub const LEFT: f32 = 30.;
 pub const TOP: f32 = 120.;
 pub const WIDTH: f32 = 660.;
@@ -34,6 +35,27 @@ pub const fn at(y: f32) -> Rect {
 pub const fn row(index: usize) -> Rect {
     at(top(index))
 }
+/// Cancel on the left, confirmation on the right. The same rectangles
+/// drive both touch handling and painting, including sensor reset dialogs.
+pub(crate) fn dialog_buttons() -> (Rect, Rect) {
+    let edge = FOOTER.left() + INSET;
+    let width = (FOOTER.width() - 4. * INSET) / 2.;
+    let button = |x| Rect::from_min_size(pos2(x, FOOTER.top()), egui::vec2(width, HEIGHT));
+    (button(edge), button(FOOTER.right() - INSET - width))
+}
+
+pub(crate) fn dialog_choice(start: Pos2, end: Pos2) -> Option<bool> {
+    let (left, right) = dialog_buttons();
+    let hit = |r: Rect| r.contains(start) && r.contains(end);
+    if hit(left) {
+        Some(false)
+    } else if hit(right) {
+        Some(true)
+    } else {
+        None
+    }
+}
+
 pub fn cell(index: usize) -> Rect {
     let width = (WIDTH - GAP) / 2.;
     let x = LEFT + (index % 2) as f32 * (width + GAP);

@@ -26,7 +26,7 @@ impl Egui {
         };
         self.dialog_message(p, icon, locale.text(title), locale.text(body));
 
-        let (cancel, action) = super::buttons();
+        let (cancel, action) = settings::dialog_buttons();
         let (style, next) = match view {
             View::Main => (Button::Primary, Key::Continue),
             View::Confirm => (Button::Destructive, Key::Reset),

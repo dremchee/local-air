@@ -1,5 +1,5 @@
 use crate::locale::Key;
-use crate::ui::widgets::{fit_font, fit_label, label};
+use crate::ui::widgets::{fit_font, fit_label};
 use crate::ui::*;
 
 const ROW: f32 = settings::HEIGHT;
@@ -15,15 +15,7 @@ impl Egui {
         }
         let locale = self.nav.screen.prefs.locale;
         let header = &self.fixed_header();
-        self.image(header, "back", 30., 30.);
-        label(
-            header,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
-            locale.text(Key::About),
-            Color32::WHITE,
-        );
+        self.page_header(header, locale.text(Key::About));
 
         // AboutPage.qml uses a 600-wide list with 200-wide keys, a 5 px
         // RowLayout gap and a 30 px inset on the value side.
@@ -47,7 +39,7 @@ impl Egui {
             ),
         ];
         let scroll = self.nav.scroll.round();
-        let footer = settings::row(5);
+        let footer = settings::FOOTER;
         let body = &self.scrolling_body(p, settings::LIST);
         let mut top = settings::TOP - scroll;
         for (i, (key, value)) in rows.iter().enumerate() {
@@ -81,7 +73,7 @@ impl Egui {
                 );
             }
         }
-        let end = footer.top() - settings::GAP;
+        let end = settings::FOOTER_EDGE;
         info.max_scroll.set((top + scroll - end).max(0.));
         self.fade_under_header(body, settings::TOP, scroll);
         self.fade_above_footer(body, end, info.max_scroll.get() - scroll);
@@ -115,6 +107,10 @@ mod tests {
             let before = pixels.clone();
             let limit = ui.nav.vertical_limit();
             assert!(limit > 0.);
+            ui.nav.input(Pointer::Down(settings::FOOTER.center()));
+            ui.nav.input(Pointer::Up(pos2(320., 140.)));
+            assert_eq!(ui.nav.scroll, 0.);
+            assert_eq!(ui.nav.page, Page::About);
             ui.nav.input(Pointer::Down(pos2(320., 590.)));
             ui.nav.input(Pointer::Up(pos2(320., 140.)));
             assert_eq!(ui.nav.scroll, limit);

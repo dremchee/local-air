@@ -139,7 +139,7 @@ impl Egui {
                     .paint(p, pos2(30., 120.));
                 Button::Secondary.paint(
                     p,
-                    area(60., 620., 600., 80.),
+                    settings::FOOTER,
                     locale.text(Key::ResetUnavailable),
                     false,
                 );

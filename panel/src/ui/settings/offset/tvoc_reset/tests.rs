@@ -34,7 +34,7 @@ fn reset_requires_confirmation_and_continues_above_the_station_run() {
         nav.screen.prefs.tvoc_reset_run, 0,
         "nothing before confirming"
     );
-    let (cancel, confirm) = crate::reset::buttons();
+    let (cancel, confirm) = crate::settings::dialog_buttons();
     tap(&mut nav, cancel.center().x, cancel.center().y);
     assert_eq!(nav.page, Page::Offset(View::ResetTvoc));
     assert_eq!(nav.screen.prefs.tvoc_reset_run, 0);

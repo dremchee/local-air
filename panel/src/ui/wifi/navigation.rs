@@ -120,7 +120,7 @@ impl Navigation {
                 && matches!(pending, Pending::Scan | Pending::Discard)
                 && !c.dragged
                 && !c.stopped
-                && settings::GUIDE_FOOTER.contains(c.start)
+                && settings::FOOTER.contains(c.start)
         });
         let pull = e.pull.take();
         let scroll = e.scroll;
@@ -225,7 +225,7 @@ impl Navigation {
             }
             Pointer::Down(p) => {
                 let footer =
-                    view == View::List && e.setup.is_some() && settings::GUIDE_FOOTER.contains(p);
+                    view == View::List && e.setup.is_some() && settings::FOOTER.contains(p);
                 let stopped = !footer
                     && (e.motion.down(now, e.scroll) || (e.pull.is_some() && p.y >= settings::TOP));
                 e.contact = Some(Contact::new(p, e.scroll, stopped));
@@ -282,8 +282,8 @@ impl Navigation {
         }
         if self.screen.prefs.setup_pending && view == View::List {
             if (!e.busy() || e.scanning())
-                && settings::GUIDE_FOOTER.contains(start)
-                && settings::GUIDE_FOOTER.contains(pos)
+                && settings::FOOTER.contains(start)
+                && settings::FOOTER.contains(pos)
             {
                 self.finish_guide();
                 return true;

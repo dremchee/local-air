@@ -144,11 +144,11 @@ impl Navigation {
                     self.web.approve(false);
                 }
             }
-            Page::Web if self.web.pending.is_some() && hit(60., 620., 270., 80.) => {
-                self.web.approve(false)
-            }
-            Page::Web if self.web.pending.is_some() && hit(390., 620., 270., 80.) => {
-                self.web.approve(true)
+            Page::Web if self.web.pending.is_some() => {
+                let Some(allow) = settings::dialog_choice(start, pos) else {
+                    return false;
+                };
+                self.web.approve(allow);
             }
             Page::PrivateCloud if row(3) => {
                 self.open_mqtt_settings();

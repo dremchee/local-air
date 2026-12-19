@@ -201,7 +201,7 @@ impl Egui {
                     };
                     button.paint(
                         header,
-                        settings::GUIDE_FOOTER,
+                        settings::FOOTER,
                         locale.text(action),
                         !e.busy() || e.scanning(),
                     );
@@ -211,7 +211,7 @@ impl Egui {
             View::Security => {
                 Button::Primary.paint(
                     p,
-                    settings::GUIDE_FOOTER,
+                    settings::FOOTER,
                     locale.text(if e.selected.security == Security::Open {
                         Key::Join
                     } else {
@@ -299,7 +299,7 @@ impl Egui {
         if net.saved && !e.read_only {
             Button::Primary.paint(
                 p,
-                settings::GUIDE_FOOTER,
+                settings::FOOTER,
                 locale.text(Key::ForgetNetwork),
                 !e.busy(),
             );
@@ -475,23 +475,12 @@ impl Egui {
         };
         self.dialog_message(p, icon, &elide(p, title, 540.), message);
         let (left, right) = e.button_keys(view);
-        let width = if right.is_some() { 270. } else { 600. };
-        for (x, key) in [(60., Some(left)), (390., right)] {
-            if let Some(key) = key {
-                // Forgetting is the main action when it stands on the right.
-                let style = match key {
-                    Key::Cancel => Button::Secondary,
-                    Key::Forget | Key::ForgetNetwork if x < 390. => Button::Secondary,
-                    Key::Retry if right == Some(Key::NewPassword) => Button::Secondary,
-                    _ => Button::Primary,
-                };
-                style.paint(
-                    p,
-                    bounds(x, crate::ui::widgets::DIALOG_BUTTONS, width, 80.),
-                    locale.text(key),
-                    !e.busy(),
-                );
-            }
+        if let Some(right) = right {
+            let (first, second) = settings::dialog_buttons();
+            Button::Secondary.paint(p, first, locale.text(left), !e.busy());
+            Button::Primary.paint(p, second, locale.text(right), !e.busy());
+        } else {
+            Button::Primary.paint(p, settings::FOOTER, locale.text(left), !e.busy());
         }
     }
 

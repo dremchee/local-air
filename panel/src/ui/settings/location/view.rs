@@ -162,7 +162,7 @@ impl Egui {
                     self.fade_under_header(&list, bounds.top(), scroll);
                     self.location_header(p, view, false, false);
                 }
-                self.location_scrollbar(p, view);
+                widgets::list_scrollbar(p, view.list(), editor.scroll, editor.max_scroll(view));
             }
             View::Results => {
                 if searching {
@@ -239,27 +239,10 @@ impl Egui {
                 }
                 if editor.max_scroll(view) > 0. {
                     self.fade_under_header(&list, bounds.top(), editor.scroll);
-                    self.location_scrollbar(p, view);
+                    widgets::list_scrollbar(p, view.list(), editor.scroll, editor.max_scroll(view));
                 }
             }
         }
         true
-    }
-
-    fn location_scrollbar(&self, p: &Painter, view: View) {
-        let editor = &self.nav.location;
-        let bounds = view.list();
-        let max_scroll = editor.max_scroll(view);
-        if max_scroll == 0. {
-            return;
-        }
-        let list_height = bounds.height();
-        let height = (list_height * list_height / (list_height + max_scroll)).max(32.);
-        let top = bounds.top() + (list_height - height) * editor.scroll / max_scroll;
-        p.rect_filled(
-            Rect::from_min_size(pos2(701., top), vec2(5., height)),
-            2.5,
-            Color32::from_rgb(94, 95, 114),
-        );
     }
 }

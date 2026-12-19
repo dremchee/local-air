@@ -2,11 +2,11 @@
 use super::View;
 use crate::{
     locale::{Key, Locale},
-    reset,
+    settings,
     ui::{tvoc, typography, widgets},
     Egui, Result,
 };
-use egui::{pos2, vec2, Align2, Color32, Painter, Pos2, Rect};
+use egui::{pos2, Align2, Color32, Painter, Pos2, Rect};
 use local_air::simulation::{
     reset::{Decision, Interactive, Phase, Progress, Report, Sensor},
     Snapshot,
@@ -29,10 +29,6 @@ impl Egui {
         self.nav.reset_demo = Some(session);
         Ok(state)
     }
-}
-
-fn button() -> Rect {
-    Rect::from_min_size(pos2(60., 620.), vec2(600., 80.))
 }
 
 fn name(view: View) -> &'static str {
@@ -70,7 +66,7 @@ impl Session {
         let hit = |r: Rect| r.contains(start) && r.contains(end);
         let choice = match progress.phase {
             Phase::Confirm => {
-                let (cancel, confirm) = reset::buttons();
+                let (cancel, confirm) = settings::dialog_buttons();
                 if hit(cancel) {
                     Decision::Cancel
                 } else if hit(confirm) {
@@ -80,7 +76,7 @@ impl Session {
                 }
             }
             Phase::Initializing => return None,
-            _ if hit(button()) => Decision::Open,
+            _ if hit(crate::settings::FOOTER) => Decision::Open,
             _ => return None,
         };
         let accepted = self.sim.decide(sensor, choice);
@@ -107,7 +103,7 @@ impl Session {
                 .replace("{sensor}", name(view)),
             locale.text(Key::SensorResetSimulation),
         );
-        let (cancel, confirm) = reset::buttons();
+        let (cancel, confirm) = settings::dialog_buttons();
         widgets::Button::Secondary.paint(p, cancel, locale.text(Key::Cancel), true);
         widgets::Button::Destructive.paint(p, confirm, locale.text(Key::Reset), true);
         true
@@ -161,6 +157,6 @@ impl Session {
             crate::settings::MUTED,
             600.,
         );
-        widgets::Button::Secondary.paint(p, button(), locale.text(Key::Reset), true);
+        widgets::Button::Secondary.paint(p, crate::settings::FOOTER, locale.text(Key::Reset), true);
     }
 }

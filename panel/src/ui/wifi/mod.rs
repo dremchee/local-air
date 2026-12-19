@@ -275,7 +275,7 @@ impl Editor {
     fn list_bounds(&self) -> Rect {
         let mut bounds = settings::LIST;
         if self.setup.is_some() {
-            bounds.max.y = settings::GUIDE_FOOTER.top() - settings::GAP;
+            bounds.max.y = settings::FOOTER_EDGE;
         }
         bounds
     }
@@ -516,13 +516,12 @@ impl Editor {
 
     fn tap(&mut self, view: View, start: Pos2, end: Pos2, motion: &mut Motion) -> View {
         let hit = |r: Rect| r.contains(start) && r.contains(end);
-        let at = |x, y, w, h| hit(Rect::from_min_size(pos2(x, y), vec2(w, h)));
         if self.busy() {
             return view;
         }
         if view == View::Details && self.details_page() {
             let forget = !self.read_only && self.selected.saved;
-            if forget && hit(settings::GUIDE_FOOTER) {
+            if forget && hit(settings::FOOTER) {
                 return View::Confirm;
             }
             return view;
@@ -548,7 +547,7 @@ impl Editor {
                         self.selected.security = *mode
                     }
                 }
-                if hit(settings::GUIDE_FOOTER) {
+                if hit(settings::FOOTER) {
                     return if self.selected.security == Security::Open {
                         self.join(false)
                     } else {
@@ -557,13 +556,12 @@ impl Editor {
                 }
             }
             View::Details | View::Confirm | View::Error => {
-                use crate::ui::widgets::DIALOG_BUTTONS;
-                let split = self.button_keys(view).1.is_some();
-                if at(60., DIALOG_BUTTONS, if split { 270. } else { 600. }, 80.) {
+                if self.button_keys(view).1.is_some() {
+                    if let Some(right) = settings::dialog_choice(start, end) {
+                        return self.dialog(view, right);
+                    }
+                } else if hit(settings::FOOTER) {
                     return self.dialog(view, false);
-                }
-                if split && at(390., DIALOG_BUTTONS, 270., 80.) {
-                    return self.dialog(view, true);
                 }
             }
         }

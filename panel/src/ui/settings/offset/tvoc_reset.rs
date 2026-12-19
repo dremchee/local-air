@@ -19,10 +19,6 @@ pub(crate) fn starting(prefs: &Preferences, applied: u64) -> bool {
     prefs.tvoc_reset_run > applied
 }
 
-fn button() -> Rect {
-    Rect::from_min_size(pos2(60., 620.), vec2(600., 80.))
-}
-
 impl Egui {
     /// The real TVOC page. False when the station offers no reset.
     pub(super) fn tvoc_reset_page(&self, p: &Painter) -> bool {
@@ -38,11 +34,16 @@ impl Egui {
             .layout(p, &info, 660., Color32::WHITE)
             .paint(p, pos2(30., 120.));
         if starting(prefs, applied) {
-            Button::Secondary.paint(p, button(), locale.text(Key::SensorResetRunning), false);
+            Button::Secondary.paint(
+                p,
+                crate::settings::FOOTER,
+                locale.text(Key::SensorResetRunning),
+                false,
+            );
         } else {
             Button::Primary.paint(
                 p,
-                button(),
+                crate::settings::FOOTER,
                 locale.text(Key::Reset),
                 !self.nav.screen.save_error,
             );
@@ -59,7 +60,7 @@ impl Egui {
             &locale.text(Key::SensorResetAsk).replace("{sensor}", "tVOC"),
             locale.text(Key::TvocResetWarning),
         );
-        let (cancel, confirm) = crate::reset::buttons();
+        let (cancel, confirm) = crate::settings::dialog_buttons();
         Button::Secondary.paint(p, cancel, locale.text(Key::Cancel), true);
         Button::Destructive.paint(p, confirm, locale.text(Key::Reset), true);
     }
@@ -75,14 +76,17 @@ impl Navigation {
             View::ResetTvoc if self.offset.tvoc_warming => Some(false),
             View::ResetTvoc => {
                 let prefs = &self.screen.prefs;
-                if !hit(button()) || starting(prefs, applied) || self.screen.save_error {
+                if !hit(crate::settings::FOOTER)
+                    || starting(prefs, applied)
+                    || self.screen.save_error
+                {
                     return Some(false);
                 }
                 self.page = Page::Offset(View::TvocConfirm);
                 Some(true)
             }
             View::TvocConfirm => {
-                let (cancel, confirm) = crate::reset::buttons();
+                let (cancel, confirm) = crate::settings::dialog_buttons();
                 if hit(confirm) {
                     let prefs = &mut self.screen.prefs;
                     // Continue above the station's run after lost preferences.

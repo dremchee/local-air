@@ -101,10 +101,6 @@ pub(crate) fn shown(prefs: &Preferences, service: Service) -> Shown {
     }
 }
 
-fn button() -> Rect {
-    Rect::from_min_size(pos2(60., 620.), vec2(600., 80.))
-}
-
 /// Total of the station's settle and apply times, for the progress bar.
 const DURATION_MS: u64 = 246_000;
 
@@ -190,14 +186,17 @@ impl Egui {
         }
         match state {
             Shown::Starting | Shown::Waiting(_) => {
-                Button::Secondary.paint(p, button(), locale.text(Key::Cancel), true)
+                Button::Secondary.paint(p, crate::settings::FOOTER, locale.text(Key::Cancel), true)
             }
-            Shown::Applying(_) => {
-                Button::Secondary.paint(p, button(), locale.text(Key::Co2Calibrate), false)
-            }
+            Shown::Applying(_) => Button::Secondary.paint(
+                p,
+                crate::settings::FOOTER,
+                locale.text(Key::Co2Calibrate),
+                false,
+            ),
             _ => Button::Primary.paint(
                 p,
-                button(),
+                crate::settings::FOOTER,
                 locale.text(Key::Co2Calibrate),
                 !self.nav.screen.save_error,
             ),
@@ -214,7 +213,7 @@ impl Egui {
             locale.text(Key::Co2CalibrateAsk),
             locale.text(Key::Co2CalibrateWarning),
         );
-        let (cancel, confirm) = crate::reset::buttons();
+        let (cancel, confirm) = crate::settings::dialog_buttons();
         Button::Secondary.paint(p, cancel, locale.text(Key::Cancel), true);
         Button::Primary.paint(p, confirm, locale.text(Key::Co2CalibrateStart), true);
     }
@@ -236,7 +235,7 @@ impl Navigation {
                     prefs.co2_abc = Some(!current);
                     return Some(true);
                 }
-                if !hit(button()) {
+                if !hit(crate::settings::FOOTER) {
                     return Some(false);
                 }
                 match shown(prefs, service) {
@@ -248,7 +247,7 @@ impl Navigation {
                 Some(true)
             }
             View::Co2Confirm => {
-                let (cancel, confirm) = crate::reset::buttons();
+                let (cancel, confirm) = crate::settings::dialog_buttons();
                 if hit(confirm) {
                     prefs.co2_calibrate = true;
                     prefs.co2_calibration_run = prefs.co2_calibration_run.wrapping_add(1);

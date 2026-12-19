@@ -173,16 +173,7 @@ impl Egui {
             Page::Navigation => Key::Navigation,
             _ => return false,
         };
-        self.image(p, "back", 30., 30.);
-        fit_label(
-            p,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
-            locale.text(title),
-            WHITE,
-            560.,
-        );
+        self.page_header(p, locale.text(title));
         let clock = |m: u16| {
             prefs
                 .clock

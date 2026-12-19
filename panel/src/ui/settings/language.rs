@@ -22,22 +22,9 @@ impl Egui {
                 widgets::fit_font(p, title, 40., settings::WIDTH),
                 Color32::WHITE,
             );
-            widgets::Button::Primary.paint(
-                p,
-                settings::GUIDE_FOOTER,
-                current.text(Key::Next),
-                true,
-            );
+            widgets::Button::Primary.paint(p, settings::FOOTER, current.text(Key::Next), true);
         } else {
-            self.image(p, "back", 30., 30.);
-            widgets::label(
-                p,
-                130.,
-                60.,
-                Align2::LEFT_CENTER,
-                current.text(crate::locale::Key::Language),
-                Color32::WHITE,
-            );
+            self.page_header(p, current.text(crate::locale::Key::Language));
         }
         for locale in Locale::ALL {
             if locale.chinese() && !self.nav.cjk {

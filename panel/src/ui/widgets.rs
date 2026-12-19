@@ -89,9 +89,6 @@ impl Button {
     }
 }
 
-/// Top of a dialog's buttons, kept at the bottom of the screen.
-pub(crate) const DIALOG_BUTTONS: f32 = 620.;
-
 /// Text and numeric keyboards share one surface, including Backspace.
 impl Egui {
     pub(super) fn keycap(&self, p: &Painter, rect: Rect, pressed: bool, selected: bool) {
@@ -151,7 +148,38 @@ pub(super) fn interval(locale: Locale, m: u32) -> String {
         _ => locale.text(Key::Minutes).replace("{n}", &m.to_string()),
     }
 }
+/// The same track geometry for transient page indicators and persistent
+/// selectors. A minimum thumb length keeps long city lists legible.
+fn scroll_thumb(p: &Painter, track: Rect, offset: f32, limit: f32, color: Color32) {
+    if limit <= 0. {
+        return;
+    }
+    let h = track.height();
+    let height = (h * h / (h + limit)).max(32.).min(h);
+    let y = track.top() + (h - height) * (offset / limit).clamp(0., 1.);
+    let rect = Rect::from_min_size(pos2(track.left(), y), vec2(track.width(), height));
+    p.rect_filled(rect, track.width() / 2., color);
+}
+
+pub(super) fn list_scrollbar(p: &Painter, bounds: Rect, offset: f32, limit: f32) {
+    let track = Rect::from_min_size(pos2(701., bounds.top()), vec2(5., bounds.height()));
+    scroll_thumb(p, track, offset, limit, Color32::from_rgb(94, 95, 114));
+}
+
 impl Egui {
+    pub(super) fn page_header(&self, p: &Painter, title: &str) {
+        self.image(p, "back", settings::LEFT, settings::LEFT);
+        fit_label(
+            p,
+            130.,
+            settings::TOP / 2.,
+            Align2::LEFT_CENTER,
+            title,
+            WHITE,
+            560.,
+        );
+    }
+
     pub(super) fn fixed_header(&self) -> Painter {
         self.ctx.layer_painter(egui::LayerId::new(
             egui::Order::Middle,
@@ -202,17 +230,14 @@ impl Egui {
     }
 
     pub(super) fn scroll_indicator(&self, p: &Painter, end: f32) {
-        let limit = self.nav.vertical_limit();
         let opacity = self.nav.motion.bar_opacity();
-        if limit > 0. && opacity > 0. {
-            let height = end - nav::MENU_TOP;
-            let ratio = height / (height + limit);
-            p.rect_filled(
-                Rect::from_min_size(
-                    pos2(711., nav::MENU_TOP + self.nav.scroll.round() * ratio),
-                    vec2(7., height * ratio),
-                ),
-                4.,
+        if opacity > 0. {
+            let track = Rect::from_min_max(pos2(711., nav::MENU_TOP), pos2(718., end));
+            scroll_thumb(
+                p,
+                track,
+                self.nav.scroll.round(),
+                self.nav.vertical_limit(),
                 Color32::from_white_alpha((90. * opacity) as u8),
             );
         }
@@ -391,10 +416,10 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     ui.nav.begin_guide();
     check(&mut ui, settings::row(5), BLUE, true);
     ui.nav.open_wifi();
-    check(&mut ui, settings::GUIDE_FOOTER, TILE, true);
+    check(&mut ui, settings::FOOTER, TILE, true);
     ui.nav
         .wifi_reply(crate::wifi::Event::Error(crate::wifi::Failure::Timeout));
-    check(&mut ui, settings::GUIDE_FOOTER, BLUE, true);
+    check(&mut ui, settings::FOOTER, BLUE, true);
     check(&mut ui, settings::row(4), TILE, true);
     ui.nav.open_wifi();
     ui.nav
@@ -403,16 +428,16 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
             connected: true,
             ..Default::default()
         }]));
-    check(&mut ui, settings::GUIDE_FOOTER, BLUE, true);
+    check(&mut ui, settings::FOOTER, BLUE, true);
     ui.nav.page = Page::Wifi(crate::wifi::View::Security);
-    check(&mut ui, settings::GUIDE_FOOTER, BLUE, true);
+    check(&mut ui, settings::FOOTER, BLUE, true);
     ui.nav.wifi.selected.security = crate::wifi::Security::Open;
-    check(&mut ui, settings::GUIDE_FOOTER, BLUE, true);
+    check(&mut ui, settings::FOOTER, BLUE, true);
     ui.nav.finish_guide();
     ui.nav.page = Page::Location(location::View::Main);
     check(&mut ui, settings::row(2), TILE, true);
     ui.nav.page = Page::Reset(reset::View::Main);
-    let (cancel, proceed) = reset::buttons();
+    let (cancel, proceed) = settings::dialog_buttons();
     check(&mut ui, cancel, TILE, true);
     check(&mut ui, proceed, BLUE, true);
     ui.nav.page = Page::Update;

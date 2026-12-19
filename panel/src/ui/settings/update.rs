@@ -1,5 +1,5 @@
 //! On-device updates and the separate diagnostic recovery prompt.
-use crate::ui::widgets::{fit_font, fit_label};
+use crate::ui::widgets::fit_font;
 use crate::ui::*;
 
 const WHITE: Color32 = Color32::WHITE;
@@ -44,19 +44,13 @@ impl Egui {
         let phase = fw.phase;
         let confirm = matches!(phase, Phase::Confirm | Phase::ConfirmStock);
 
-        self.image(p, "back", 30., 30.);
-        fit_label(
+        self.page_header(
             p,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
             t(if restore {
                 Key::StockRestore
             } else {
                 Key::SystemUpdate
             }),
-            WHITE,
-            550.,
         );
         let line = |y, text: &str, size, color| {
             p.text(
@@ -89,7 +83,7 @@ impl Egui {
                 _ => None,
             };
             // Centre the visible group between the back button and the footer.
-            let center = (90. + settings::row(5).top()) / 2.;
+            let center = (90. + settings::FOOTER.top()) / 2.;
             let version_offset = 98.;
             let status_offset = 70.;
             let bottom = version_offset
@@ -182,7 +176,7 @@ impl Egui {
                 (Button::Primary, Key::OtaConfirm)
             };
             button.paint(p, settings::row(4), t(key), true);
-            Button::Secondary.paint(p, settings::row(5), t(Key::Cancel), true);
+            Button::Secondary.paint(p, settings::FOOTER, t(Key::Cancel), true);
         } else if !restore {
             let button = if ready {
                 Button::Primary
@@ -191,7 +185,7 @@ impl Egui {
             };
             button.paint(
                 p,
-                settings::row(5),
+                settings::FOOTER,
                 t(if ready {
                     Key::OtaInstall
                 } else if phase == Phase::Network {

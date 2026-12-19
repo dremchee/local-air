@@ -246,11 +246,14 @@ impl Navigation {
                 e.clear_auth();
                 View::Auth
             }
-            View::Confirm if hit(60., crate::ui::widgets::DIALOG_BUTTONS, 270., 80.) => View::Main,
-            View::Confirm if hit(390., crate::ui::widgets::DIALOG_BUTTONS, 270., 80.) => {
-                e.commit = true;
-                View::Confirm
-            }
+            View::Confirm => match settings::dialog_choice(start, end) {
+                Some(false) => View::Main,
+                Some(true) => {
+                    e.commit = true;
+                    View::Confirm
+                }
+                None => return false,
+            },
             View::Input(f) => {
                 let k = &mut e.keyboard;
                 let eye = Keyboard::eye_rect();

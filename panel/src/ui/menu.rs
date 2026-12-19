@@ -1,6 +1,6 @@
 use super::*;
 use crate::locale::Key;
-use crate::nav::{MENU_HEIGHT, MENU_TOP, ROWS, ROW_HEIGHT};
+use crate::nav::{MENU_TOP, ROWS, ROW_HEIGHT};
 pub(super) const MENU: [(Key, &str); 15] = [
     (Key::Screen, "screen"),
     (Key::Navigation, "navigation"),
@@ -72,14 +72,7 @@ fn tile_label(p: &Painter, title: &str) -> String {
 
 impl Egui {
     pub(super) fn menu_header(&self, p: &Painter) {
-        self.image(p, "back", 30., 30.);
-        p.text(
-            pos2(130., 60.),
-            Align2::LEFT_CENTER,
-            self.nav.screen.prefs.locale.text(Key::Settings),
-            FontId::proportional(30.),
-            Color32::WHITE,
-        );
+        self.page_header(p, self.nav.screen.prefs.locale.text(Key::Settings));
     }
 
     pub(super) fn menu(&self, p: &Painter) {
@@ -89,18 +82,7 @@ impl Egui {
             self.fade_under_header(p, MENU_TOP, scroll);
             self.menu_header(p);
         }
-        let alpha = self.nav.motion.bar_opacity();
-        if alpha > 0. {
-            let ratio = MENU_HEIGHT / (MENU_HEIGHT + crate::nav::MAX_SCROLL);
-            p.rect_filled(
-                Rect::from_min_size(
-                    pos2(712., MENU_TOP + self.nav.scroll * ratio),
-                    vec2(8., MENU_HEIGHT * ratio),
-                ),
-                4.,
-                Color32::from_white_alpha((76. * alpha) as u8),
-            );
-        }
+        self.scroll_indicator(p, SIDE as f32);
     }
     pub(super) fn menu_grid(&self, p: &Painter) {
         self.menu_grid_at(p, 0.);
