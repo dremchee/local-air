@@ -55,12 +55,13 @@ The project's own releases are signed in CI. The [release workflow](https://gith
 
 A key stored in CI protects against a tampered download, mirror or upload. It does not protect against someone who controls the repository or its workflows. Limit who can push tags and edit the `release` environment. You can require reviewers for that environment in the repository settings.
 
+Start a release from an up-to-date `main` with one command:
+
 ```sh
-git tag v0.2.0
-git push origin v0.2.0
+sh tools/release.sh patch
 ```
 
-To preview the notes and number before tagging, run `sh tools/ota-release.sh notes v0.2.0` and `sh tools/ota-release.sh sequence v0.2.0` once the tag exists locally.
+Use `minor`, `major` or an exact `X.Y.Z` instead of `patch`. The script takes the newer of the Cargo version and the latest stable tag, raises it, updates the versions of `air-display`, `local-air` and the installer with their lock files and runs `make check`. It then commits `Release vX.Y.Z`, tags the commit, shows the release notes and asks before pushing `main` and the tag. `--dry-run` prints only the next version, `--no-check` skips `make check` and `--yes` pushes without asking. Commits named `Release v…` are left out of the notes.
 
 ## Verify before distributing {#verify}
 
