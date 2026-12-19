@@ -35,7 +35,9 @@ else
 fi
 set --
 for example in $examples; do set -- "$@" --example "$example"; done
-(cd panel && sh scripts/arm-cargo.sh build --release --locked --offline --target-dir target "$@")
+# Docker runs only static simulation examples, never the CGS1 LCD executable.
+(cd station && sh scripts/arm-cargo.sh build --manifest-path ../panel/Cargo.toml \
+    --release --locked --offline --target-dir ../panel/target "$@")
 if [ "$mode" = run ]; then
     (cd panel && cargo build --manifest-path tools/desktop/Cargo.toml --target-dir target/desktop --release --locked --offline)
 fi

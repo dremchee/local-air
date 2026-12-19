@@ -4,7 +4,6 @@ use crate::locale::Key;
 use std::{f32::consts::TAU, time::Duration};
 
 mod flip;
-#[cfg(feature = "gpu")]
 mod gpu;
 use flip::{Card, Flap};
 
@@ -67,7 +66,6 @@ pub(super) struct SaverMotion {
     colors: [Tint; 5],
     hands: Hands,
     flaps: [Flap; 3],
-    #[cfg(feature = "gpu")]
     direct: gpu::Clock,
 }
 
@@ -293,7 +291,6 @@ impl Egui {
         if screen.clock_unavailable {
             self.saver_motion.hands = Hands::default();
             self.saver_motion.flaps = Default::default();
-            #[cfg(feature = "gpu")]
             self.saver_motion.direct.reset();
         } else if kind == 0 {
             self.saver_motion
@@ -304,7 +301,6 @@ impl Egui {
 
     pub fn saver_animating(&self) -> bool {
         let state = &self.saver_motion;
-        #[cfg(feature = "gpu")]
         if state.direct.moving() {
             return true;
         }
@@ -314,7 +310,6 @@ impl Egui {
     }
 
     pub(super) fn compose_saver_motion(&mut self, pixels: &mut [Pixel]) {
-        #[cfg(feature = "gpu")]
         self.saver_motion.direct.reset();
         if self.nav.screen.clock_unavailable || !matches!(self.saver_motion.kind, Some(1 | 2)) {
             return;

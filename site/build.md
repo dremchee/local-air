@@ -1,11 +1,11 @@
 ---
 title: Build from source
-description: Build a USB installer for the CGS1 on macOS, choose the renderer, run offline checks and prepare source and release archives.
+description: Build a USB installer for the CGS1 on macOS, run offline checks and prepare source and release archives.
 ---
 
 # Build Local Air from source
 
-The build produces one installer for your computer. It contains two ARM programs for the CGS1. The collector reads sensors and stores history. The display application runs the touchscreen and serves the web panel. See [how Local Air compares with stock](./compare) before choosing a build.
+The build produces one installer for your computer. It contains two ARM programs for the CGS1. The collector reads sensors and stores history. The display application runs the touchscreen and serves the web panel. See [how Local Air compares with stock](./compare).
 
 ## Prepare a Mac {#prepare-a-mac}
 
@@ -18,7 +18,7 @@ Run commands from the directory containing `device.toml` and `rust-toolchain.tom
 Clone the [Local Air repository](https://github.com/dremchee/local-qp-cgs1) and run these commands from its root directory.
 
 ```sh
-rustup target add armv7-unknown-linux-musleabihf
+rustup target add armv7-unknown-linux-musleabihf armv7-unknown-linux-gnueabihf
 npm ci --prefix panel
 make installer
 ```
@@ -32,31 +32,23 @@ Start beside the downloaded archive. Its Makefile enables `CGS_WEB_PREBUILT=1` a
 ```sh
 tar -xzf local-air-source.tar.gz
 cd local-air
-rustup target add armv7-unknown-linux-musleabihf
+rustup target add armv7-unknown-linux-musleabihf armv7-unknown-linux-gnueabihf
 make installer
 ```
 
 The archive provides the installer target. Use the full checkout for the other Make targets below. To include edits to `panel/web` in an archive build, install dependencies with `npm ci --prefix panel` and run `make installer CGS_WEB_PREBUILT=0`.
 
-## Choose the renderer {#renderer}
+## Display and sensor collector {#renderer}
 
-The default installer uses software rendering. For Mali acceleration, add the GNU target alongside musl and rebuild in either source tree.
-
-```sh
-rustup target add armv7-unknown-linux-gnueabihf
-make installer GPU=1
-```
-
-The Mali panel uses the CGS1 system glibc and loads `/usr/lib/libMali.so` at runtime. It can fall back to software rendering on driver failure. Both versions use the same static collector. Both load stock icons and fonts from the monitor through the `device-assets` feature. Keep SnowApp and its fonts installed.
+The installer includes one display application for Mali-400. It uses the system glibc and loads `/usr/lib/libMali.so` from the monitor. The collector uses static musl. The `device-assets` feature loads stock icons and fonts from the CGS1. Keep SnowApp and its fonts installed.
 
 | Output | Path |
 | --- | --- |
 | Host USB installer | `tools/target/release/local-air` |
 | ARM collector | `station/target/portable/armv7-unknown-linux-musleabihf/release/local-air` |
-| Software display | `panel/target/portable/armv7-unknown-linux-musleabihf/release/air-display` |
 | Mali display | `panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display` |
 
-Both builds write the same host filename. Save a separate copy for each variant. Run `tools/target/release/local-air info` to record both embedded build IDs. Use the host installer for [installation](./install) and the matching ARM files for [signing an update](./signing).
+Run `tools/target/release/local-air info` to record both embedded build IDs. Use the host installer for [installation](./install) and the matching ARM files for [signing an update](./signing).
 
 ## Check a clean checkout {#checks}
 
@@ -78,7 +70,7 @@ make tools-check
 make installer
 ```
 
-For the complete suite, restore your own local fonts and images in `panel/private`. Run `make check` for shell checks, Rust tests, ARM target checks and web checks. A missing private directory causes the panel tests to fail. Add `GPU=1` for GPU library tests and a Mali build, or `STAND=1` for the Docker simulation. These checks do not measure performance on a physical CGS1.
+For the complete suite, restore your own local fonts and images in `panel/private`. Run `make check` for shell checks, Rust tests, ARM target checks and web checks. A missing private directory causes the panel tests to fail. GPU tests and the Mali build run by default. Add `STAND=1` for the Docker simulation. These checks do not measure performance on a physical CGS1.
 
 ## Develop the web panel {#develop-the-web-panel}
 
@@ -92,7 +84,7 @@ Use `make web-check` for Oxfmt, Oxlint and Vue type checks. Run `make web-build`
 
 - `make source` rebuilds the web panel and exports selected sources, locked dependency lists, notices and web files to `tools/target/local-air-source.tar.gz`. Keep backups, recordings and private assets out of distributions.
 - On Apple Silicon macOS run `rustup component add rust-docs` and `make package`. This rebuilds the installer and source archive, writes `tools/target/local-air-macos-arm64.zip`, extracts it and verifies `SHA256SUMS`. The script uses `zip`, `unzip` and `shasum`.
-- For Mali use `make source GPU=1` or `make package GPU=1` so the dependency notices match. The archive names stay the same. Review third-party notices and redistribution permissions before publishing.
+- Review third-party notices and redistribution permissions before publishing.
 
 ## Build the documentation {#build-the-documentation}
 

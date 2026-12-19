@@ -29,7 +29,8 @@ pub mod usb;
 pub const START: &str = "/data/etc/init.d/start.sh";
 pub const CONTROL: &str = "/tmp/air-appliance";
 pub const ORIGINAL: &str = "c5fb99932f7095604278fd0634f3597f3678cff841ae8433438164a3ffd69a70";
-const ARM: &str = "target/armv7-unknown-linux-musleabihf/release";
+const STATION_ARM: &str = "armv7-unknown-linux-musleabihf/release/local-air";
+const DISPLAY_ARM: &str = "armv7-unknown-linux-gnueabihf/release/air-display";
 const FILES: [&str; 6] = [
     "original",
     "local-air",
@@ -48,10 +49,10 @@ fn root() -> PathBuf {
         .into()
 }
 fn station() -> PathBuf {
-    root().join("station").join(ARM).join("local-air")
+    root().join("station").join("target").join(STATION_ARM)
 }
 fn display() -> PathBuf {
-    root().join("panel").join(ARM).join("air-display")
+    root().join("panel").join("target").join(DISPLAY_ARM)
 }
 fn template(name: &str) -> Result<String> {
     // The standalone USB installer has no source checkout on the user's computer.

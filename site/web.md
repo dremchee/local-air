@@ -60,7 +60,7 @@ The browser does not receive saved URLs or keys. Leave a field blank to reuse a 
 
 ## Read diagnostics {#diagnostics}
 
-Open **System → Diagnostics**. Check uptime, free storage, free RAM, battery, power, sampling cycles and **Renderer**. The latter shows the active display path, **Mali** or **CPU**. A dash means the panel has no value to show.
+Open **System → Diagnostics**. Check uptime, free storage, free RAM, battery, power, sampling cycles and **Renderer**. **Renderer** shows **Mali** or a dash. If the LCD stops updating after a Mali-400 error, System shows a warning. Readings on the monitor may be stale. Check the web panel for current values.
 
 For a stuck card, compare the raw reading, age in milliseconds, polls and errors over several updates. A rising age and increasing errors are useful details to report. Check [sensor schedules](./sensors#night) first. **Verify files** checks the installed files against the local manifest. See [Troubleshooting](./troubleshooting) for follow-up checks.
 

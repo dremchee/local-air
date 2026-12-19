@@ -1,54 +1,25 @@
 #!/bin/sh
-# The vendor EGL library requires glibc. Keep this target separate from our musl panel.
 set -eu
 umask 077
 cd "$(dirname "$0")/.."
 case "$#:${1:-}" in
-    0:|1:--device|1:--load-build|1:--verify|1:--lcd-build|1:--panel-build|1:--installer-build) ;;
-    *) echo 'Usage: sh scripts/gpu-bench.sh [--device|--load-build|--verify|--lcd-build|--panel-build|--installer-build]' >&2; exit 2 ;;
+    0:|1:--device|1:--load-build|1:--verify|1:--lcd-build) ;;
+    *) echo 'Usage: sh scripts/gpu-bench.sh [--device|--load-build|--verify|--lcd-build]' >&2; exit 2 ;;
 esac
-if [ -z "${ZIG:-}" ] && command -v zig >/dev/null 2>&1; then
-    ZIG=$(command -v zig)
-fi
-export ZIG="${ZIG:-$PWD/../station/target/cross-tools/ziglang/zig}"
-test -x "$ZIG" || { echo 'Set ZIG to the Zig executable.' >&2; exit 1; }
-tools="$PWD/target/gpu-cross"
-mkdir -p "$tools"
-printf '%s\n' '#!/bin/sh' 'exec "$ZIG" cc -target arm-linux-gnueabihf.2.23 -mcpu=cortex_a7 "$@"' > "$tools/cc"
-printf '%s\n' '#!/bin/sh' 'exec "$ZIG" ar "$@"' > "$tools/ar"
-chmod 700 "$tools/cc" "$tools/ar"
-export CRATE_CC_NO_DEFAULTS=1
-# Zig otherwise builds bundled SQLite without size optimization. Keep these
-# flags on C compilation only, separate from the final glibc linker invocation.
-export CFLAGS_armv7_unknown_linux_gnueabihf="-Os -fPIC -ffunction-sections -fdata-sections"
-export CC_armv7_unknown_linux_gnueabihf="$tools/cc"
-export AR_armv7_unknown_linux_gnueabihf="$tools/ar"
-export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER="$tools/cc"
 target=armv7-unknown-linux-gnueabihf
-if test "${1:-}" = --installer-build; then
-    exec cargo build --locked --target "$target" --target-dir target/portable --release \
-        --features gpu,device-assets --bin air-display
-fi
-if test "${1:-}" = --panel-build; then
-    exec cargo build --offline --locked --target "$target" --target-dir target --release \
-        --features gpu,device-assets --bin air-display
-fi
+tools="$PWD/target/gpu-cross"
 if test "${1:-}" = --lcd-build; then
-    exec cargo build --offline --locked --target "$target" --target-dir target --profile lcd \
+    exec sh scripts/arm-cargo.sh build --offline --locked --target-dir target --profile lcd \
         --features gpu-lcd --bin air-display
 fi
-features=device-assets,gpu-bench
 run_preview=./ui-preview
-case "${1:-}" in
-    --verify|--load-build) features=device-assets,gpu,gpu-bench ;;
-esac
 if test "${1:-}" = --verify; then
     # Each process holds a CPU and a Mali UI alongside the installed panel.
     # Release both atlases and the compositor before testing the charts.
     run_preview='./ui-preview --verify-pages && ./ui-preview --verify-charts'
 fi
-cargo build --offline --locked --target "$target" --target-dir target --release \
-    --features "$features" --example gpu_bench
+sh scripts/arm-cargo.sh build --offline --locked --target-dir target --release \
+    --features device-assets,gpu-bench --example gpu_bench
 case "${1:-}" in
     --device|--verify) ;;
     *) exit 0 ;;

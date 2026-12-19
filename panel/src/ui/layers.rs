@@ -142,12 +142,10 @@ impl Egui {
 
     /// Call after render. The long TVOC timers use the collector cadence.
     pub fn preparation_interval(&self) -> Option<std::time::Duration> {
-        let preparing = self.layer.as_ref().is_some_and(|l| !l.preparing.is_empty());
-        #[cfg(feature = "gpu")]
         let preparing = if self.gpu_active() {
             self.gpu_preparing()
         } else {
-            preparing
+            self.layer.as_ref().is_some_and(|l| !l.preparing.is_empty())
         };
         (self.nav.screen.mode == Mode::Active
             && self.nav.page == Page::Sensors
@@ -166,7 +164,6 @@ impl Egui {
     }
 
     pub(super) fn use_history_controls(&self) -> bool {
-        #[cfg(any(feature = "gpu-bench", feature = "gpu"))]
         if self.gpu_history() {
             return false;
         }

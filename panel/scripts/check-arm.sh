@@ -3,7 +3,7 @@
 set -eu
 umask 077
 . "$(dirname "$0")/../../tools/adb.sh"
-bin=${ARM_DISPLAY:-target/armv7-unknown-linux-musleabihf/release/air-display}
+bin=${ARM_DISPLAY:-target/armv7-unknown-linux-gnueabihf/release/air-display}
 state=${1:?provide an existing /v1/state JSON file}
 battery=${2:-100}
 link=${3:-offline}

@@ -4,25 +4,25 @@ December 18, 2026. An [egui renderer for OpenGL ES 2.0](../src/device/panel/gpu/
 
 ## Production panel
 
-The `GPU=1` variant connects Mali to the [panel](../src/device/panel/mod.rs) input and output loop after the boot screen. The `panel.health` state shows `renderer=mali` or `renderer=cpu`, the active buffer number, and the frame counter. Running it requires the CGS1 system glibc. The default build uses musl and the software renderer. The sensor collector, storage, and web interface are identical in both variants.
+The [CGS1 display](../src/device/panel/mod.rs) requires the system glibc and Mali-400. The static startup screen precedes the first GPU frame. The `panel.health` file records `renderer=mali`, the frame count and `held=0` or `held=1`.
 
 From the project root, after installing dependencies and the `rustup target add armv7-unknown-linux-gnueabihf` target, the following commands are available
 
 | Command | Result |
 | --- | --- |
-| `make check GPU=1` | Standard checks, GPU tests on the computer, and the ARM panel build |
-| `make installer GPU=1` | Installer `tools/target/release/local-air` with the GNU panel and the musl collector |
-| `make panel GPU=1` | In-RAM trial until reboot when a development slot is available |
-| `cd panel && sh scripts/gpu-bench.sh --panel-build` | Production file `target/armv7-unknown-linux-gnueabihf/release/air-display` |
+| `make check` | Standard checks, GPU tests on the computer, and the ARM panel build |
+| `make installer` | Installer `tools/target/release/local-air` with the GNU panel and the musl collector |
+| `make panel` | In-RAM trial until reboot when a development slot is available |
+| `cd panel && sh scripts/arm-cargo.sh build --release --locked --features device-assets --bin air-display` | Production file `target/armv7-unknown-linux-gnueabihf/release/air-display` |
 
 On an already running system, you can verify a standalone file with `sh tools/run.sh appliance-panel check --display PATH` and launch it via `sh tools/run.sh appliance-panel try --display PATH`. The `try` command places the slot in flash memory and leaves the next boot selection unchanged. To return to the baseline version, use `make panel-base`.
 
 ### Architecture and failure behavior
 
-1. The CPU handles input, loads data, and computes chart geometry, layout, and egui triangles. The [renderer interface](../src/ui/gpu.rs) passes finished primitives and texture changes. The software copy of the textures is updated with an empty draw command list.
+1. The CPU handles input, loads data, and computes chart geometry, layout, and egui triangles. The [renderer interface](../src/ui/gpu.rs) passes finished primitives and texture changes.
 2. The [home screen](../src/ui/gpu_home.rs) draws current readings, the summary, quick settings, and swipes. The [menu](../src/ui/menu.rs), cities, [forecast](../src/ui/forecast/view.rs), [history](../src/ui/history/chart.rs), and toggles use GPU clipping and blending. The [clock](../src/ui/savers/gpu.rs) draws hands, digits, and the date flip from textures.
 3. [Composition](../src/device/panel/gpu/live.rs) outputs a regular frame directly to GBM. The panel keeps the primitive list of the last frame until the next call. When a transition starts, the panel renders the previous page into a texture before the atlas is replaced or textures are deleted. During a transition, two textures are needed for the pages, and on interruption a third captures the composition already shown. After the transition, all three are freed. Each takes about 1.98 MiB. The logic is shared for slide, cover, parallax, dialogs, and keyboard slide-in.
-4. [DRM output](../src/device/panel/gpu/mod.rs) waits up to 90 ms for the page flip event and checks it against the CRTC. On error, the panel holds the GBM buffers until software output is restored. A late event gets up to another 90 ms. After falling back to the CPU, the panel finishes the animation and redraws the selected screen without restarting the collector. If output cannot be restored, the process exits. In the trial slot, the supervisor starts the baseline panel.
+4. [DRM output](../src/device/panel/gpu/mod.rs) waits up to 90 ms for a flip. If initialization or the first frame fails, startup fails. On a later rendering or scanout error, the process keeps its locked buffers and stops submitting frames and accepting touch input. The original sensor polling and web service continue. The System page reports `displayHeld`. A pending flip may still complete. The last image can remain visible only while the controller keeps scanning out a valid buffer. A hung process is still subject to the supervisor watchdog.
 5. Tests with the old cache and pixel readback are moved to [benchmark.rs](../examples/gpu_bench/benchmark.rs) under a separate Cargo feature `gpu-bench`. The main build with `gpu` does without it. The `lcd` profile has a separate directory for the test binary.
 
 ### Image verification
@@ -43,7 +43,7 @@ In [test mode](../examples/gpu_bench/lcd.rs), the same ARMv7 glibc process repla
 
 The final run took 5.25 s. The maximum interval on Mali across all three scenarios was 16.98 ms. For history scrolling, the 95th percentile was 16.86 ms. For comparison, in the previous variant each frame first went to an intermediate texture. In that run, history scrolling yielded 51.0 fps and 33.70 ms at the 95th percentile. These are two short measurements under different background loads. They cannot guarantee a stable 60 fps during long-term operation.
 
-The time includes frame preparation, submission to output, and waiting for the DRM event. The rate is calculated from the total duration of the intervals. After the history measurement, the test returns an artificial error right after submitting a real page flip request. The panel waited for the event, restored software output, and showed a new frame on the CPU. The log showed `fallback=History(Day)`, `GPU_LCD_OK`, and, after returning to the original panel, `RESTORED`.
+The time includes frame preparation, submission to output, and waiting for the DRM event. The rate is calculated from the total duration of the intervals. In the original benchmark, the test returned an artificial error right after submitting a real page flip request. The panel waited for the event, restored software output, and showed a new frame on the CPU. The log showed `fallback=History(Day)`, `GPU_LCD_OK`, and, after returning to the original panel, `RESTORED`.
 
 The supervisor allows 12 s for the first report. The scenarios get 8.5 s, and the remaining 3.5 s are reserved for panel startup. The first test, which loaded resources before each run, did not fit within the limit. Now both renderers take turns running three scenarios, each on a single interface instance.
 
@@ -124,7 +124,7 @@ Clamp-to-edge textures, 16-bit indices, and alpha blending are supported. Arbitr
 
 ## Reproduction
 
-You need the [panel](../README.md) dependencies, Zig 0.14.1, an accessible Cargo cache, and an additional Rust target for system glibc 2.23. From the `panel` directory, run
+You need the [panel](../README.md) dependencies, Zig 0.14.1, an accessible Cargo cache, and the Rust target for system glibc 2.23. From the `panel` directory, run
 
 ```sh
 rustup target add armv7-unknown-linux-gnueabihf

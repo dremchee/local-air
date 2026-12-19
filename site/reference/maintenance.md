@@ -21,7 +21,7 @@ The two upload routes require `Content-Type: application/octet-stream`, exact `C
 
 The OTA object contains `enabled`, `state`, `sequence`, `version` and `notes`. Valid states are `disabled`, `idle`, `ready`, `pending`, `trial`, `installed` and `rollback`. When unavailable, the state is disabled and sequence is zero. Candidate version and notes may be empty. Install is only scheduled when its response succeeds. Follow the persistent state after the restart; a lost HTTP response does not prove success or failure. See [updates](../ota.md) and [signing releases](../signing.md).
 
-Diagnostics expose `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging`, `renderer` and `cycles`. Missing numeric or Boolean data is null. On the stock kernel memory is derived from MemFree. The charging flag means external supply is available, including full battery. The renderer is Mali, CPU or a placeholder when unknown.
+Diagnostics expose `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging`, `renderer`, `displayHeld` and `cycles`. Missing numeric or Boolean data is null. On the stock kernel memory is derived from MemFree. The charging flag means external supply is available, including full battery. The renderer is Mali or a dash if unknown. When `displayHeld` is true the LCD has stopped updating. The `cycles` counter tracks measurements.
 
 The [backup](../backup.md) is a private local history and settings file, without stored credentials, network configuration or signing keys. A restore merges missing history quarters and then applies supported settings. If settings fail after merging, the server reports a conflict. Check current settings before retrying. Repeated imports do not duplicate existing quarters.
 

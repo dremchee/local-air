@@ -3,7 +3,7 @@
 help:
 	@echo "make check       Run all offline tests, ARM builds and web checks (STAND=1 adds Docker)"
 	@echo "make source      Package USB installer source without backups or private assets"
-	@echo "make installer   Build tools/target/release/local-air for USB installation and rollback (GPU=1 for Mali)"
+	@echo "make installer   Build tools/target/release/local-air for USB installation and rollback"
 	@echo "make package     Build source and macOS arm64 ZIP with checksums and notices"
 	@echo "make tools-check Test host utilities without a connected CGS1"
 	@echo "make paths       Show the CGS1 directories configured in device.toml"
@@ -21,7 +21,7 @@ help:
 	@echo "make web-format     Format web sources with Oxfmt"
 	@echo "make web-lint       Lint Vue and TypeScript with Oxlint"
 	@echo "make web-check      Check formatting, lint and Vue types"
-	@echo "make panel       Build and try the LCD + web UI over USB until reboot (GPU=1 for Mali)"
+	@echo "make panel       Build and try the LCD + web UI over USB until reboot"
 	@echo "make panel-base  Return to the installed LCD without rebooting"
 	@echo "make status      Show the current device session"
 	@echo "make weather     Serve Moscow weather to the CGS1 (USB detection or LOCAL_AIR_IP)"
@@ -82,13 +82,8 @@ web-check:
 	@cd panel && npm run check
 
 panel:
-ifeq ($(GPU),1)
-	cd panel && sh scripts/gpu-bench.sh --panel-build
-	sh tools/run.sh appliance-panel dev --display panel/target/armv7-unknown-linux-gnueabihf/release/air-display
-else
-	cd panel && sh scripts/arm-cargo.sh build --release --locked --offline --bin air-display --target-dir target
+	cd panel && sh scripts/arm-cargo.sh build --release --locked --offline --features device-assets --bin air-display --target-dir target
 	sh tools/run.sh appliance-panel dev
-endif
 
 panel-base:
 	sh tools/run.sh appliance-panel base

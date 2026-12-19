@@ -24,7 +24,7 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
 
 ## Подготовьте выпуск {#release}
 
-[Соберите обе программы](./build#renderer) из одной ревизии исходников. Запишите идентификаторы из вывода `tools/target/release/local-air info`. В примере использованы ARM-файлы после `make installer GPU=1`. Для программной отрисовки замените целевую платформу на `armv7-unknown-linux-musleabihf` только в пути к панели.
+[Соберите обе программы](./build#renderer) из одной ревизии исходников. Запишите идентификаторы из вывода `tools/target/release/local-air info`. В примере использованы ARM-файлы после `make installer`.
 
 | Аргумент | Требования |
 | --- | --- |

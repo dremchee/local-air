@@ -2,7 +2,7 @@
 
 A 720 × 720 interface in Rust with egui 0.34.3 and egui_software_backend 0.0.3. Software rendering writes BGRA to memory. The [cache](src/ui/layers.rs) holds a single surface for a pair of swipeable pages, the menu, or the clock. A separate local-air process handles the sensors and SQLite. The interface reads readings through the local GET /v1/state. [Measurement archive](docs/COMPARE.md).
 
-A [Mali-400 renderer on OpenGL ES 2.0](docs/GPU.md) is available for the built-in display. From the project root, `make installer GPU=1` builds an installer with acceleration and automatic fallback to the CPU.
+The CGS1 touchscreen uses the [Mali-400 renderer on OpenGL ES 2.0](docs/GPU.md). Run `make installer` from the project root. Software rendering remains available for offline previews and comparisons.
 
 ## Boot screen
 
@@ -622,7 +622,7 @@ To repeat the check of seven charts against a saved Snow.db, choose a new export
 ```sh
 (cd ../station && cargo run --release --locked --offline --example reference -- --export ../panel/target/indices-reference)
 sh scripts/arm-cargo.sh build --release --locked --offline --target-dir target/network-next
-ARM_DISPLAY=target/network-next/armv7-unknown-linux-musleabihf/release/air-display \
+ARM_DISPLAY=target/network-next/armv7-unknown-linux-gnueabihf/release/air-display \
   sh scripts/check-arm.sh target/indices-reference/state.json 100 offline --history
 ```
 

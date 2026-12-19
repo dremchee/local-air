@@ -72,7 +72,7 @@ If `make status` shows `next=promotion` and the tested panel is still running fr
 ~~~sh
 snapshot="promotion-$(date +%Y%m%d-%H%M%S).json"
 sh tools/run.sh appliance-history --before-restart "$snapshot" \
-  --display panel/target/portable/armv7-unknown-linux-musleabihf/release/air-display
+  --display panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display
 ~~~
 
 For the first snapshot, the checksums of the panel binary on your computer, the running panel and the file in `next` must match.

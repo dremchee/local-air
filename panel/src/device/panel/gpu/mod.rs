@@ -42,6 +42,20 @@ impl Buffer for GbmBuffer {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Front {
+    pub(super) fb: framebuffer::Handle,
+    handle: u32,
+    pitch: u32,
+}
+
+impl Front {
+    pub(super) fn read(self, card: &Card, pixels: &mut [air_display::Pixel]) -> Result<()> {
+        use std::os::fd::AsRawFd;
+        egl::copy_front(card.0.as_raw_fd(), self.handle, self.pitch as usize, pixels)
+    }
+}
+
 struct Scanout {
     card: Card,
     original: crtc::Info,
@@ -51,7 +65,7 @@ struct Scanout {
     #[cfg(feature = "gpu-lcd")]
     inject_failure: Rc<Cell<bool>>,
     log: Option<File>,
-    active: Rc<Cell<Option<framebuffer::Handle>>>,
+    active: Rc<Cell<Option<Front>>>,
 }
 
 impl Scanout {
@@ -76,7 +90,6 @@ impl Scanout {
         if active.framebuffer() != Some(fb) || active.mode() != self.original.mode() {
             return Err("unexpected scanout".into());
         }
-        self.active.set(Some(fb));
         Ok(())
     }
 
@@ -119,21 +132,24 @@ impl Scanout {
 }
 impl egl::Presenter for Scanout {
     fn present(&mut self, handle: u32, pitch: u32) -> Result<()> {
-        let handle = NonZeroU32::new(handle).ok_or("invalid GBM handle")?.into();
-        let fb = self.register(GbmBuffer { handle, pitch })?;
+        let bo = NonZeroU32::new(handle).ok_or("invalid GBM handle")?.into();
+        let fb = self.register(GbmBuffer { handle: bo, pitch })?;
         if !self.bound {
             self.bound = true;
-            return self.bind(fb);
+            self.bind(fb)?;
+        } else {
+            let crtc = self.original.handle();
+            self.card.page_flip(crtc, fb, PageFlipFlags::EVENT, None)?;
+            self.pending = true;
+            #[cfg(feature = "gpu-lcd")]
+            if self.inject_failure.replace(false) {
+                return Err("simulated failure with flip in flight".into());
+            }
+            self.wait_for_flip()?;
+            self.verify(fb)?;
         }
-        let crtc = self.original.handle();
-        self.card.page_flip(crtc, fb, PageFlipFlags::EVENT, None)?;
-        self.pending = true;
-        #[cfg(feature = "gpu-lcd")]
-        if self.inject_failure.replace(false) {
-            return Err("simulated failure with flip in flight".into());
-        }
-        self.wait_for_flip()?;
-        self.verify(fb)
+        self.active.set(Some(Front { fb, handle, pitch }));
+        Ok(())
     }
     fn restore(&mut self) -> Result<()> {
         // The driver can complete a late flip while both GBM buffers are
@@ -178,16 +194,15 @@ fn target(
     Ok((panel.card.0.try_clone()?, Box::new(output)))
 }
 
-#[cfg(not(feature = "gpu-lcd"))]
 pub(in crate::device::panel) fn attach(
     panel: &Panel<'_>,
     ui: air_display::Egui,
-) -> air_display::Egui {
-    match target(panel, None).and_then(|target| renderer::Live::new(Some(target))) {
-        Ok(driver) => ui.with_gpu(driver),
-        Err(e) => {
-            eprintln!("Mali unavailable, using CPU: {e}");
-            ui
-        }
-    }
+) -> Result<air_display::Egui> {
+    let output = target(
+        panel,
+        None,
+        #[cfg(feature = "gpu-lcd")]
+        Rc::new(Cell::new(false)),
+    )?;
+    Ok(ui.with_gpu(renderer::Live::new(Some(output))?))
 }

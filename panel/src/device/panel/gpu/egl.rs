@@ -1,5 +1,5 @@
 //! Linux r7p0 exposes GBM, EGL and ES2 from the same vendor library.
-//! Keep all driver symbols out of the production musl executable.
+//! Resolve the vendor symbols at runtime on the CGS1.
 #![allow(non_snake_case)]
 use air_display::{Pixel, Result, SIDE};
 use std::ffi::{c_char, c_void, CStr};
@@ -89,13 +89,9 @@ api! {
     glEnableVertexAttribArray(u32);
     glVertexAttribPointer(u32,i32,u32,u8,i32,*const c_void);
     glDrawElements(u32,i32,u32,*const c_void);
-    #[cfg(feature="gpu")]
     glGenFramebuffers(i32,*mut u32);
-    #[cfg(feature="gpu")]
     glBindFramebuffer(u32,u32);
-    #[cfg(feature="gpu")]
     glFramebufferTexture2D(u32,u32,u32,u32,i32);
-    #[cfg(feature="gpu")]
     glCheckFramebufferStatus(u32) -> u32;
     glGenTextures(i32,*mut u32);
     glDeleteTextures(i32,*const u32);
@@ -305,7 +301,7 @@ impl Drop for Context {
             if let Some(mut presenter) = self.presenter.take() {
                 if let Err(e) = presenter.restore() {
                     // Do not return an active buffer for reuse. End the trial
-                    // and let the supervisor start the software panel.
+                    // without reusing a buffer still owned by the display controller.
                     eprintln!("LCD restore failed: {e}");
                     std::process::exit(1);
                 }
@@ -333,7 +329,7 @@ impl Drop for Context {
 
 // Read only our own locked buffer, once after timing. This driver does not
 // support mmap on the exported dma-buf fd. Use its DRM device and GEM handle.
-fn copy_front(fd: i32, handle: u32, stride: usize, frame: &mut [Pixel]) -> Result<()> {
+pub(super) fn copy_front(fd: i32, handle: u32, stride: usize, frame: &mut [Pixel]) -> Result<()> {
     #[repr(C)]
     struct MapDumb {
         handle: u32,

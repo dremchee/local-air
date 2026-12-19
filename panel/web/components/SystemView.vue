@@ -133,6 +133,9 @@ const confirmReset = () => ask('reset');
         </div>
       </template>
     </fieldset>
+    <p v-if="maintenance?.diagnostics.displayHeld" class="error" role="alert">
+      {{ words.WebDisplayHeld }}
+    </p>
     <details @toggle="toggleDiagnostics">
       <summary>{{ words.Diagnostics }}</summary>
       <div v-for="item in diagnosticRows" :key="item[0]" class="datum diagnostic">

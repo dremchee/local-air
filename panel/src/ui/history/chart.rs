@@ -320,7 +320,6 @@ impl Egui {
             center(p, 360., 329., 32., locale.text(Key::NoMeasurements), GREY);
             return;
         };
-        #[cfg(any(feature = "gpu-bench", feature = "gpu"))]
         if self.gpu_history() {
             s.column_parts(
                 self.nav.scroll,
@@ -418,7 +417,6 @@ impl Egui {
                 center(p, x, 567., 25., &tick, if selected { WHITE } else { GREY });
             }
         }
-        #[cfg(any(feature = "gpu-bench", feature = "gpu"))]
         if self.gpu_history() {
             strip::paint_left_shade(p, self.nav.scroll, SHADE_TOP, SHADE_BOTTOM);
         }

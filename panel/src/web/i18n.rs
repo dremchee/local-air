@@ -47,7 +47,7 @@ web_keys! {
     WebBackup, WebBackupDownload, WebBackupRestore, WebBackupReview,
     WebBackupFile, WebBackupRestored, WebMaintenanceUnavailable, WebUptime,
     WebFreeStorage, WebMemory, WebCharge, WebBattery,
-    WebRenderer, WebCycles, WebBackupScope, WebBackupPartial,
+    WebRenderer, WebDisplayHeld, WebCycles, WebBackupScope, WebBackupPartial,
     WebClose, WebUpdateUnavailable, WebDismiss, WebReload, WebReloadHint, WebRepeatedTime, WebSignIn, WebSignInAgain, WebSignOut,
     WebSignedOut, WebStart, WebStop, WebStopHint, WebStopped,
     WebWeatherActive, WebWeatherApply, WebWeatherFailed, WebWeatherHint,

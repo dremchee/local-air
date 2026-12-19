@@ -71,7 +71,7 @@ fn chart(p: &Painter, prefs: &Preferences, report: &Report, x0: f32, aqi: bool, 
 
 impl Egui {
     /// Seed an entirely local weather bulletin for GPU scene comparisons.
-    #[cfg(all(feature = "gpu", any(test, feature = "gpu-bench")))]
+    #[cfg(any(test, feature = "gpu-bench"))]
     #[doc(hidden)]
     pub fn gpu_sample_forecast(&mut self, daily: bool, aqi: bool) {
         use super::data::{Day, Hour, Sky};
@@ -444,7 +444,6 @@ impl Egui {
                 if self.gpu_active() || self.forecast_strip.is_none() {
                     let x0 = MARGIN + WIDTH / 2. - self.nav.scroll.round();
                     chart(p, prefs, report, x0, panel.view == View::Aqi, panel.daily);
-                    #[cfg(feature = "gpu")]
                     if self.gpu_active() {
                         strip::paint_left_shade(p, self.nav.scroll, PLOT_TOP, PLOT_BOTTOM);
                     }
@@ -726,7 +725,7 @@ fn about(p: &Painter, locale: Locale, aqi: Option<u16>) {
     }
 }
 
-#[cfg(all(test, feature = "gpu"))]
+#[cfg(test)]
 mod gpu_tests {
     use super::*;
     use crate::ui::gpu::capture;

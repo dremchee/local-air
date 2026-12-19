@@ -38,17 +38,7 @@ pub(super) fn report(dir: &Path) -> Value {
     } else {
         String::new()
     };
-    let field = |name: &str| {
-        heartbeat
-            .split_ascii_whitespace()
-            .find_map(|s| s.strip_prefix(name))
-    };
-    let renderer = match field("renderer=") {
-        Some("mali") => "Mali",
-        Some("cpu") => "CPU",
-        _ => "—",
-    };
-    let cycles = field("cycle=").and_then(|s| s.parse::<u64>().ok());
+    let (renderer, held, cycles) = display_status(&heartbeat);
     let uptime = text("/proc/uptime")
         .split('.')
         .next()
@@ -64,5 +54,40 @@ pub(super) fn report(dir: &Path) -> Value {
     let (percent, supply) = battery();
     json!({"uptimeSeconds":device.then_some(uptime),"freeKiB":device.then(||space(dir).map(|v|v.0)),
        "memoryKiB":device.then_some(memory),"batteryPercent":device.then_some(percent),
-       "charging":device.then_some(supply.map(Supply::external)),"renderer":renderer,"cycles":cycles})
+       "charging":device.then_some(supply.map(Supply::external)),"renderer":renderer,
+       "displayHeld":held,"cycles":cycles})
+}
+
+fn display_status(heartbeat: &str) -> (&'static str, bool, Option<u64>) {
+    let field = |name: &str| {
+        heartbeat
+            .split_ascii_whitespace()
+            .find_map(|s| s.strip_prefix(name))
+    };
+    let renderer = match field("renderer=") {
+        Some("mali") => "Mali",
+        _ => "—",
+    };
+    let cycles = field("cycle=").and_then(|s| s.parse::<u64>().ok());
+    (
+        renderer,
+        renderer == "Mali" && field("held=") == Some("1"),
+        cycles,
+    )
+}
+
+#[test]
+fn display_fault_does_not_hide_fresh_sensor_cycles() {
+    assert_eq!(
+        display_status("cycle=41 renderer=mali held=0"),
+        ("Mali", false, Some(41))
+    );
+    assert_eq!(
+        display_status("cycle=42 renderer=mali held=1"),
+        ("Mali", true, Some(42))
+    );
+    assert_eq!(
+        display_status("renderer=unknown held=1"),
+        ("—", false, None)
+    );
 }

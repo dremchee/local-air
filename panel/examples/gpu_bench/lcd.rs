@@ -59,9 +59,6 @@ fn run(session: &Session, log: &mut File) -> Result<()> {
                 scene.step(&mut ui, (i.saturating_sub(2) * 40).div_ceil(FRAMES));
 
                 ui.render(&mut pixels)?;
-                if mode == Mode::Gbm && !ui.gpu_active() {
-                    return Err("unexpected software fallback".into());
-                }
                 if mode == Mode::Cpu {
                     let before = panel.flips;
                     panel.present(&pixels)?;
@@ -76,20 +73,6 @@ fn run(session: &Session, log: &mut File) -> Result<()> {
                 }
                 last = now;
             }
-            if mode == Mode::Gbm && scene == Scene::History(Window::Day) {
-                fault.set(true);
-                ui.render(&mut pixels)?;
-                if fault.get() || ui.gpu_active() || panel.gpu_fb.get().is_some() {
-                    return Err("GPU rollback did not restore CPU scanout".into());
-                }
-                panel.verify_scanout()?;
-                let before = panel.flips;
-                panel.present(&pixels)?;
-                if panel.flips != before + 1 {
-                    return Err("fallback CPU flip failed".into());
-                }
-                writeln!(log, "fallback={scene:?} cpu_fb={}", panel.verify_scanout()?)?;
-            }
             let active = panel.verify_scanout()?;
             times.sort_unstable();
             let fps = 1_000_000. * times.len() as f64 / times.iter().sum::<u128>() as f64;
@@ -97,6 +80,14 @@ fn run(session: &Session, log: &mut File) -> Result<()> {
                 "scene={scene:?} mode={mode:?} flips={} p50_us={} p95_us={} max_us={} fps={fps:.1} fb={active}",
                 times.len(), times[FRAMES/2-1], times[(95*FRAMES).div_ceil(100)-1], times[FRAMES-1]
             )?;
+        }
+        if mode == Mode::Gbm {
+            fault.set(true);
+            if ui.render(&mut pixels).is_ok() || fault.get() || !ui.gpu_active() {
+                return Err("expected a failed GPU flip".into());
+            }
+            drop(ui);
+            writeln!(log, "restored_fb={}", panel.verify_scanout()?)?;
         }
     }
     writeln!(log, "elapsed_ms={}", began.elapsed().as_millis())?;

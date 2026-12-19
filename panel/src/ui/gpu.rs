@@ -30,29 +30,12 @@ impl Egui {
         self
     }
 
-    pub fn disable_gpu(&mut self) {
-        self.gpu = None;
-        self.transition = Default::default();
-        self.saver_motion = Default::default();
-        self.nav.motion.cancel();
-    }
-
     pub(super) fn present_gpu(
         &mut self,
-        pixels: &mut [Pixel],
         jobs: Vec<egui::ClippedPrimitive>,
         delta: &egui::TexturesDelta,
         scale: f32,
     ) -> Result<()> {
-        // Mirror only atlas changes. An empty draw list skips software rasterization.
-        if !delta.is_empty() {
-            self.engine.render(
-                &mut BufferMutRef::new(pixels, SIDE, SIDE),
-                &[],
-                delta,
-                scale,
-            );
-        }
         let background = match self.nav.screen.mode {
             screen::Mode::Off => [0, 0, 0, 255],
             screen::Mode::Saver if self.nav.screen.prefs.saver == 0 => [14, 14, 14, 255],
@@ -113,44 +96,112 @@ pub(super) fn capture() -> (Egui, Rc<RefCell<Vec<Pixel>>>) {
     (ui, pixels)
 }
 
-#[test]
-fn presentation_failure_repaints_selected_page_with_the_mirrored_atlas() {
-    struct Fault(usize);
-    impl Backend for Fault {
-        fn present(&mut self, _: Frame<'_>) -> Result<()> {
-            if self.0 == 0 {
-                return Err("simulated failed flip".into());
+/// Keep the driver and its front buffer alive on a failed presentation.
+/// A failed first frame cannot confirm a new install or a trial.
+#[derive(Default)]
+pub struct Lcd {
+    frames: u64,
+    held: bool,
+}
+
+impl Lcd {
+    pub fn held(&self) -> bool {
+        self.held
+    }
+
+    pub fn frames(&self) -> u64 {
+        self.frames
+    }
+
+    /// A late page flip can change the active framebuffer after a timeout.
+    /// Once held, do not probe the broken output or report it as verified.
+    pub fn framebuffer(&mut self, verify: impl FnOnce() -> Result<u32>) -> Result<u32> {
+        if self.held {
+            return Ok(0);
+        }
+        match verify() {
+            Err(error) if self.frames > 0 => {
+                self.hold(error);
+                Ok(0)
             }
-            self.0 -= 1;
-            Ok(())
+            result => result,
         }
     }
 
-    for good_frames in [0, 1] {
-        let mut ui = Egui::new().unwrap().with_gpu(Fault(good_frames));
-        let mut reference = Egui::new().unwrap();
-        let mut shown = vec![[0; 4]; SIDE * SIDE];
-        let mut expected = shown.clone();
-        if good_frames > 0 {
-            ui.render(&mut shown).unwrap();
-            assert!(ui.gpu_active());
-            reference.render(&mut expected).unwrap();
-            ui.nav.motion.page(ui.nav.page, Page::Menu, false);
+    fn hold(&mut self, error: Box<dyn std::error::Error>) {
+        eprintln!(
+            "Mali presentation stopped after frame {}: {error}",
+            self.frames
+        );
+        self.held = true;
+    }
+
+    pub fn draw(&mut self, ui: &mut Egui, scratch: &mut [Pixel]) -> Result<bool> {
+        if self.held {
+            return Ok(false);
         }
-        for page in [Page::Menu, Page::Screen] {
-            ui.nav.page = page;
-            reference.nav.page = page;
-            ui.render(&mut shown).unwrap();
-            reference.render(&mut expected).unwrap();
-            assert!(!ui.gpu_active());
-            assert!(ui.nav.motion.transition().is_none());
-            assert_eq!(ui.nav.page, page);
-            let mismatch = shown
-                .iter()
-                .zip(&expected)
-                .filter(|(p, q)| (0..3).any(|i| p[i].abs_diff(q[i]) > 4))
-                .count();
-            assert!(mismatch < 100, "{page:?} mismatches={mismatch}");
+        if !ui.gpu_active() {
+            return Err("LCD requires Mali".into());
+        }
+        match ui.render(scratch) {
+            Ok(()) => {
+                self.frames += 1;
+                Ok(true)
+            }
+            Err(error) if self.frames > 0 => {
+                self.hold(error);
+                Ok(false)
+            }
+            Err(error) => Err(error),
         }
     }
+}
+
+#[test]
+fn lcd_never_repaints_or_retries_after_a_failed_flip() {
+    struct Fault(usize);
+    impl Backend for Fault {
+        fn present(&mut self, _: Frame<'_>) -> Result<()> {
+            let frame = self.0;
+            self.0 += 1;
+            match frame {
+                0 => Ok(()),
+                1 => Err("simulated failed flip".into()),
+                _ => panic!("unexpected retry"),
+            }
+        }
+    }
+
+    let mut scratch = vec![[42; 4]; SIDE * SIDE];
+    let mut lcd = Lcd::default();
+    let mut ui = Egui::new().unwrap();
+    assert!(lcd.draw(&mut ui, &mut scratch).is_err());
+    let mut ui = ui.with_gpu(Fault(1));
+    assert!(lcd.draw(&mut ui, &mut scratch).is_err());
+    assert_eq!(lcd.frames(), 0);
+    let mut ui = Egui::new().unwrap().with_gpu(Fault(0));
+    assert!(lcd.draw(&mut ui, &mut scratch).unwrap());
+    for _ in 0..3 {
+        assert!(!lcd.draw(&mut ui, &mut scratch).unwrap());
+        assert_eq!(lcd.frames(), 1);
+        assert!(lcd.held() && ui.gpu_active());
+        assert_eq!(
+            lcd.framebuffer(|| panic!("unexpected DRM query")).unwrap(),
+            0
+        );
+        assert!(scratch.iter().all(|pixel| *pixel == [42; 4]));
+    }
+}
+
+#[test]
+fn lost_scanout_holds_the_display_only_after_startup() {
+    let mut lcd = Lcd::default();
+    assert!(lcd.framebuffer(|| Err("no LCD".into())).is_err());
+    let (mut ui, _) = capture();
+    let mut scratch = vec![[0; 4]; SIDE * SIDE];
+    assert!(lcd.draw(&mut ui, &mut scratch).unwrap());
+    assert_eq!(lcd.framebuffer(|| Ok(7)).unwrap(), 7);
+    assert_eq!(lcd.framebuffer(|| Err("lost LCD".into())).unwrap(), 0);
+    assert!(!lcd.draw(&mut ui, &mut scratch).unwrap());
+    assert_eq!(lcd.frames(), 1);
 }

@@ -2,9 +2,9 @@
 
 ## From a clean clone
 
-[GitHub Actions](../.github/workflows/pre-release.yml) checks the code and builds the [VitePress site](../site/README.md). After the checks pass on the main branch, on `v*` tags or in manual runs, `make package GPU=1` builds one macOS arm64 installer. The collector uses musl. The display uses the system glibc and falls back to software rendering if the Mali driver fails.
+[GitHub Actions](../.github/workflows/pre-release.yml) checks the code and builds the [VitePress site](../site/README.md). After the checks pass on the main branch, on `v*` tags or in manual runs, `make package` builds one macOS arm64 installer. The collector uses musl. The display requires the CGS1 system glibc and the Mali-400 driver. Verify the first frame and check that the web diagnostics report `displayHeld: false` on a test device.
 
-The `local-air-mali-<commit SHA>` artifact contains the installer ZIP, the source archive, both ARM binaries in `unsigned/` for local signing and SHA-256 checksums. GitHub retains it for seven days. Signing updates and publishing releases are separate steps.
+The `local-air-macos-arm64-<commit SHA>` artifact contains the installer ZIP, the source archive, both ARM binaries in `unsigned/` for local signing and SHA-256 checksums. GitHub retains it for seven days. Signing updates and publishing releases are separate steps.
 
 After the site checks pass on `main`, the Pages job publishes the [website](https://dremchee.github.io/local-qp-cgs1/) and the [English](https://dremchee.github.io/local-qp-cgs1/docs.html) and [Russian](https://dremchee.github.io/local-qp-cgs1/ru/docs.html) guides. Only that job gets Pages and OIDC write permissions. Pull requests and tags do not deploy the site.
 

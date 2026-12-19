@@ -365,6 +365,6 @@ All methods require an active session. File uploads need the same `Origin`, an e
 | GET `/api/backup` | — | JSON file with settings and history, up to 512 KiB |
 | POST `/api/restore` | Binary upload of a JSON file up to 512 KiB | After confirmation on the LCD, `{"ok":true,"inserted":42}` and the number of 15-minute intervals added |
 
-Update states are `disabled`, `idle`, `ready`, `pending`, `trial`, `installed`, and `rollback`. The session is lost after a restart. Diagnostics return `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging` (external power present, including when fully charged), `renderer`, and `cycles`. Unavailable numbers are returned as `null`.
+Update states are `disabled`, `idle`, `ready`, `pending`, `trial`, `installed`, and `rollback`. The session is lost after a restart. Diagnostics return `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging` (external power present, including when fully charged), `renderer`, `displayHeld`, and `cycles`. When `displayHeld` is true the LCD has stopped updating, even if sensor cycles continue. Unavailable numbers are returned as `null`.
 
 The confirmation window on the device is 45 seconds. A rejection returns 403. A 409 error during restore may mean the history was added but the settings were not applied. A repeated import keeps data that has already been written. A busy operation returns 503, an invalid package returns 422, and insufficient space for OTA returns 507.

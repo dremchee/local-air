@@ -27,7 +27,7 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
   keygen "$HOME/local-air-signing/release.pk8" "$HOME/local-air-signing/release.pub"
 ```
 
-Example of locally signing a pair for Mali after `make installer GPU=1`. In the example, the release number is 17. Each new release gets its own increasing number, including when fixing a failed version.
+Sign the pair locally after `make installer`. In the example, the release number is 17. Each new release gets its own increasing number, including when fixing a failed version.
 
 ```sh
 cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \

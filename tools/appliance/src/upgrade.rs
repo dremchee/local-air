@@ -1,7 +1,6 @@
 //! Paired release staging. Refresh disarms a pending panel before reclaiming its space.
 use super::releases::{CURRENT, PREVIOUS};
 use super::*;
-const ARM: &str = "target/network-next/armv7-unknown-linux-musleabihf/release";
 
 // Archived upgrade-03 bundles can only be inspected offline.
 const OLD_LAUNCHER: &str = "379ee215a449476f4ed7214e4ce76b597f2eefee15c12f59250e89c154f8c208";
@@ -460,8 +459,18 @@ pub fn run(
         build(
             &out,
             &original,
-            station.unwrap_or_else(|| root().join("station").join(ARM).join("local-air")),
-            display.unwrap_or_else(|| root().join("panel").join(ARM).join("air-display")),
+            station.unwrap_or_else(|| {
+                root()
+                    .join("station")
+                    .join("target/network-next")
+                    .join(STATION_ARM)
+            }),
+            display.unwrap_or_else(|| {
+                root()
+                    .join("panel")
+                    .join("target/network-next")
+                    .join(DISPLAY_ARM)
+            }),
         )?;
         release(&out, false)?;
         return Ok(());

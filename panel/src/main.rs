@@ -1,4 +1,11 @@
 #![deny(unsafe_code)]
+
+// Only the host previews and simulator examples can run without the CGS1 driver ABI.
+#[cfg(all(target_os = "linux", target_arch = "arm", not(target_env = "gnu")))]
+compile_error!(
+    "CGS1 air-display requires glibc for Mali-400. Build with panel/scripts/arm-cargo.sh."
+);
+
 use air_display::{
     nav::Page,
     touch::{self, Pointer},

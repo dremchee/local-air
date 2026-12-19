@@ -9,7 +9,7 @@ This page describes a first-generation CGS1 with firmware `4.1.8_0287` and a Sen
 | Component | What is installed |
 | --- | --- |
 | Processor | Rockchip RK3128, 4 Arm Cortex-A7 cores, 32-bit ARMv7 architecture. The driver allows frequencies from 216 to 1320 MHz, `interactive` governor |
-| Graphics | Mali-400 MP2 in the RK3128. The egui panel renders on the CPU and outputs frames via DRM to `/dev/dri/card0` |
+| Graphics | Mali-400 MP2 in the RK3128. The touchscreen interface requires Mali-400 and OpenGL ES 2.0. The LCD uses DRM on `/dev/dri/card0` |
 | Display | 3.1″ touch LCD, 720 × 720 pixels. The active output in Linux is `card0-LVDS-1`. An XRGB8888 frame takes 2,073,600 bytes, about 1.98 MiB without row alignment |
 | Input and backlight | `event0` is the FTS touchscreen, `event1` is the RK816 power button, `event2` is rk29-keypad. Backlight driver `rk28_bl`, maximum 1000 in driver units |
 | Wi-Fi | 2.4 GHz, 802.11 b/g/n. Device `024C:D723` on the SDIO bus, driver `rtl8723ds` |

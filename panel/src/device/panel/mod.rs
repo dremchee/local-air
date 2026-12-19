@@ -119,29 +119,15 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         guard(ids)?;
     }
     let mut storage = [None, None];
-    let mut output = Panel::open(&mut storage, session.is_some())?;
+    let mut output = Panel::open(&mut storage, true)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    // Keep the splash outside the frame count and supervisor heartbeat.
-    let boot_until = if station.is_some() {
-        air_display::ui::render_boot(&mut pixels)?;
-        output.present(&pixels)?;
-        // After the kernel logo the first set_crtc leaves the window disabled
-        // until a page flip, so flip the splash once more to show it.
-        output.present(&pixels)?;
-        Some(Instant::now() + air_display::ui::BOOT_DURATION)
-    } else {
-        None
-    };
-    let mut ui = configured_ui()?;
-    #[cfg(all(
-        feature = "gpu",
-        not(feature = "gpu-lcd"),
-        target_env = "gnu",
-        target_arch = "arm"
-    ))]
-    if station.is_some() {
-        ui = display::gpu::attach(&output, ui);
-    }
+    // This static splash also provides the DRM handoff buffer on shutdown.
+    air_display::ui::render_boot(&mut pixels)?;
+    output.present(&pixels)?;
+    output.present(&pixels)?;
+    let boot_until = station.map(|_| Instant::now() + air_display::ui::BOOT_DURATION);
+    let mut ui = display::gpu::attach(&output, configured_ui()?)?;
+    let mut lcd = air_display::ui::gpu::Lcd::default();
     let mut outdoor = station
         .map(|_| air_display::outdoor::Service::load(Path::new(device_paths::CONFIG), &mut ui.nav));
     let mut link = Link::from_kernel();
@@ -174,13 +160,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     // Touches on the logo must not activate controls on the next screen.
     let mut raw = touch::input()?;
     let mut touch = touch::Touch::default();
-    let mut frames = 0;
     let mut readbacks = 0;
     let mut checked_view = None;
     let mut last_check = begin;
-    let mut check_row = 0;
-    let mut check_us = 0;
-    let mut max_chunk_us = 0;
     let mut last_interaction = None;
     let mut previous_continuous = false;
     let mut max_state_us = 0;
@@ -223,6 +205,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     };
     ui.nav.wifi.read_only = wifi.driver.as_ref().is_some_and(WifiDriver::read_only);
     while full || begin.elapsed() < limit {
+        let frames = lcd.frames();
         if Path::new("panel.stop").exists() {
             boot_reason = "panel.stop";
             break;
@@ -306,6 +289,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         match raw.fetch_events() {
             Ok(events) => {
                 for e in events {
+                    if lcd.held() {
+                        continue;
+                    }
                     if let Some(event) = touch.event(e.event_type().0, e.code(), e.value()) {
                         new_touch |= matches!(event, Pointer::Down(_));
                         // An entire flick can arrive in one read. Keep kernel inter-event
@@ -335,7 +321,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         }
         // A sample may arrive during a swipe. Keep polling and publishing
         // health, but coalesce raster updates until the page has settled.
-        if ui.nav.touching() || ui.nav.motion.animating() || new_touch {
+        if !lcd.held() && (ui.nav.touching() || ui.nav.motion.animating() || new_touch) {
             last_interaction = Some(Instant::now());
         }
         let idle = last_interaction.is_none_or(|t| t.elapsed() >= SETTLE);
@@ -471,16 +457,18 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         redraw |= preparation_frame.is_some_and(|at| Instant::now() >= at);
         max_update_us = max_update_us.max(update.elapsed().as_micros());
         let due = station.is_some() && controls.as_ref().is_some_and(|c| c.due(start.elapsed()));
-        let animate = if redraw || due || Instant::now() >= next_frame {
+        let animate = if !lcd.held() && (redraw || due || Instant::now() >= next_frame) {
             ui.nav.tick_ui(start.elapsed()) || ui.saver_animating()
         } else {
             false
         };
-        if redraw || animate {
-            // Budget includes rendering and presentation, not an extra delay after them.
-            next_frame = Instant::now() + Duration::from_micros(16_667);
+        if !lcd.held() && (redraw || animate) {
             let before = Instant::now();
-            ui.render(&mut pixels)?;
+            if !lcd.draw(&mut ui, &mut pixels)? {
+                next_heartbeat = Instant::now();
+                preparation_frame = None;
+                continue;
+            }
             preparation_frame = ui.preparation_interval().map(|delay| before + delay);
             let render = before.elapsed();
             if let Some(session) = session {
@@ -491,22 +479,11 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                     }
                 }
             }
-            if !ui.gpu_active() {
-                output.present(&pixels)?;
-            }
             if let Some(trace) = &mut trace {
                 trace.record(&ui.nav, start);
             }
-            check_row = 0;
-            check_us = 0;
-            max_chunk_us = 0;
-            if dev && output.dedicated.is_none() {
-                return Err("development session requires verified DRM scanout".into());
-            }
-            if ui.gpu_active() || (output.back.is_some() && output.flips > 0) {
-                // A completed flip already paced the frame.
-                next_frame = Instant::now();
-            }
+            // A successful DRM flip already paced the frame.
+            next_frame = Instant::now();
             if station.is_none() && (animate || ui.nav.touching()) {
                 let t = Instant::now();
                 // Exclude a stationary finger or a pause between gestures.
@@ -521,7 +498,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 motion_frames += 1;
                 motion_us += before.elapsed().as_micros();
             }
-            frames += 1;
+            let frames = lcd.frames();
             if !full {
                 println!(
                     "frame={frames} render_us={} total_us={}",
@@ -539,7 +516,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                         &output,
                         &ui,
                         station_cycle(snapshot).ok_or("missing station poll")?,
-                        frames,
+                        &mut lcd,
                         display_polls,
                     )?;
                     next_heartbeat = Instant::now() + STATION_HEARTBEAT;
@@ -550,12 +527,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                     wifi.resume();
                 }
                 if session.is_none() && generation == 0 && ui.nav.page == Page::Sensors {
+                    output.read_front(&mut pixels)?;
                     save(Path::new("."), "first", &pixels)?;
-                }
-                let t = Instant::now();
-                ui.prepare_cards(&mut pixels)?;
-                if station.is_none() {
-                    println!("prepare_us={}", t.elapsed().as_micros());
                 }
             }
             if !ready
@@ -563,6 +536,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 && ui.nav.page == Page::Sensors
             {
                 if session.is_none() && generation == 0 {
+                    output.read_front(&mut pixels)?;
                     save(Path::new("."), "ready", &pixels)?;
                 }
                 ready = true;
@@ -578,7 +552,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                     &output,
                     &ui,
                     station_cycle(snapshot).ok_or("missing station poll")?,
-                    frames,
+                    &mut lcd,
                     display_polls,
                 )?;
                 next_heartbeat = Instant::now() + STATION_HEARTBEAT;
@@ -592,6 +566,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 }
             }
         }
+        let frames = lcd.frames();
         previous_continuous = animate || (redraw && ui.nav.touching());
         if last_motion.is_some_and(|t| t.elapsed() > Duration::from_millis(120))
             || intervals.len() >= 120
@@ -605,7 +580,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                     intervals[n / 2],
                     intervals[(n - 1) * 95 / 100],
                     intervals[n - 1],
-                    output.flips
+                    frames.saturating_sub(1)
                 );
             }
             intervals.clear();
@@ -628,11 +603,12 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 metrics()?
             );
             if let Some(c) = &controls {
-                let fb = output.verify_scanout()?;
+                let fb = lcd.framebuffer(|| output.verify_scanout())?;
+                let held = u8::from(lcd.held());
                 let health = format!(
-                    "{sample} frames={frames} touches={actions} page={:?} selected={} window={} slot={} fb={fb} readbacks={readbacks} mode={:?} light={} auto={} lux={:?} key={} save_error={} power={:?} charge={} percent={} clock={} motion_frames={motion_frames} motion_us={motion_us} render_us={render_us} flips={} generation={generation}\n",
+                    "{sample} frames={frames} touches={actions} page={:?} selected={} window={} slot={} fb={fb} renderer=mali held={held} readbacks={readbacks} mode={:?} light={} auto={} lux={:?} key={} save_error={} power={:?} charge={} percent={} clock={} motion_frames={motion_frames} motion_us={motion_us} render_us={render_us} flips={} generation={generation}\n",
                     ui.nav.page, KEYS[ui.nav.selected], ui.nav.window.name(), ui.nav.cursor,
-                    ui.nav.screen.mode,c.actual,ui.nav.screen.prefs.automatic,c.lux,c.short_presses,ui.nav.screen.save_error,ui.nav.power,ui.supply == Some(air_display::system::Supply::Charging),ui.nav.screen.prefs.percent,ui.nav.screen.unix,output.flips
+                    ui.nav.screen.mode,c.actual,ui.nav.screen.prefs.automatic,c.lux,c.short_presses,ui.nav.screen.save_error,ui.nav.power,ui.supply == Some(air_display::system::Supply::Charging),ui.nav.screen.prefs.percent,ui.nav.screen.unix,frames.saturating_sub(1)
                 );
                 fs::write("panel.next", health)?;
                 fs::rename("panel.next", "panel.health")?;
@@ -641,7 +617,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             }
         }
         dirty = false;
-        if dev && idle && !redraw && !animate && !ui.nav.touching() {
+        if dev && !lcd.held() && idle && !redraw && !animate && !ui.nav.touching() {
             let view = (
                 ui.nav.page,
                 ui.nav.selected,
@@ -649,24 +625,17 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 ui.nav.screen.mode,
             );
             if checked_view != Some(view) || last_check.elapsed() >= Duration::from_secs(15) {
-                let t = Instant::now();
-                check_row = output.verify_rows(&pixels, check_row)?;
-                let chunk = t.elapsed().as_micros();
-                check_us += chunk;
-                max_chunk_us = max_chunk_us.max(chunk);
-                if check_row == SIDE {
-                    output.verify_scanout()?;
-                    readbacks += 1;
-                    checked_view = Some(view);
-                    last_check = Instant::now();
-                    if readbacks == 1 {
-                        println!("readback_us={check_us} max_chunk_us={max_chunk_us}");
-                    }
-                    check_row = 0;
-                    check_us = 0;
-                    max_chunk_us = 0;
-                }
+                output.read_front(&mut pixels)?;
+                readbacks += 1;
+                checked_view = Some(view);
+                last_check = Instant::now();
             }
+        }
+        // Do not schedule animations or retry presentation. Keep the collector,
+        // maintenance API and explicit stop requests live.
+        if lcd.held() {
+            sleep(Duration::from_millis(50));
+            continue;
         }
         // A saver transition can begin inside render(). Never sleep through
         // its first frame, even when tick_ui had no previous motion.
@@ -712,13 +681,14 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             sleep(Duration::from_millis(if ui.nav.touching() { 2 } else { 8 }));
         }
     }
+    let frames = lcd.frames();
     if let Some(job) = link_job {
         let _ = job.join();
     }
     drop(station_poll);
     wifi.stop()?;
     if session.is_some() {
-        // Restore the software scanout while its DRM buffers are still alive.
+        // Restore the startup scanout while its DRM buffers are still alive.
         drop(ui);
         drop(output);
         drop(raw);
@@ -743,14 +713,15 @@ fn station_heartbeat(
     output: &Panel<'_>,
     ui: &Egui,
     cycle: u64,
-    frames: u64,
+    lcd: &mut air_display::ui::gpu::Lcd,
     sample: u64,
 ) -> Result<()> {
     let nav = &ui.nav;
-    let fb = output.verify_scanout()?;
-    let renderer = if ui.gpu_active() { "mali" } else { "cpu" };
+    let frames = lcd.frames();
+    let fb = lcd.framebuffer(|| output.verify_scanout())?;
+    let held = u8::from(lcd.held());
     let health = format!(
-        "cycle={cycle} sample={sample} frames={frames} page={:?} mode={:?} fb={fb} renderer={renderer}\n",
+        "cycle={cycle} sample={sample} frames={frames} page={:?} mode={:?} fb={fb} renderer=mali held={held}\n",
         nav.page, nav.screen.mode
     );
     fs::write("panel.next", health)?;

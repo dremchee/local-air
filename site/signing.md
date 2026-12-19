@@ -24,7 +24,7 @@ Reuse the key for subsequent releases. Changing the trusted key or startup dispa
 
 ## Prepare a release {#release}
 
-[Build both programs](./build#renderer) from the same revision. Save the build IDs from `tools/target/release/local-air info`. The example uses the ARM outputs of `make installer GPU=1`. For a software display build, replace only the panel target with `armv7-unknown-linux-musleabihf`.
+[Build both programs](./build#renderer) from the same revision. Save the build IDs from `tools/target/release/local-air info`. The example uses the ARM outputs of `make installer`.
 
 | Argument | Rule |
 | --- | --- |

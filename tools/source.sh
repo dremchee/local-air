@@ -23,7 +23,7 @@ printf '%s\n' INSTALL.md HARDWARE.md docs/OTA.md rust-toolchain.toml device.toml
     station/.cargo/config.toml panel/.cargo/config.toml panel/build.rs \
     panel/assets/local-air.svg panel/assets/navigation.svg panel/assets/web.svg \
     panel/assets/temperature.svg panel/assets/humidity.svg \
-    station/scripts/arm-cargo.sh panel/scripts/arm-cargo.sh panel/scripts/gpu-bench.sh \
+    station/scripts/arm-cargo.sh panel/scripts/arm-cargo.sh \
     station/scripts/appliance/appliance-guard.sh station/scripts/appliance/appliance-wifi.sh \
     station/scripts/appliance/appliance-ota-common.sh station/scripts/appliance/appliance-ota.sh.in \
     station/scripts/appliance/appliance-ota-watch.sh.in \
@@ -67,12 +67,8 @@ printf 'export CGS_WEB_PREBUILT ?= 1\n' >"$out/Makefile"
 cat tools/installer.mk >>"$out/Makefile"
 # Cargo records local path suffixes in {p}. Keep only crate name/version and
 # the declared license. This is a dependency inventory, not a license grant.
-panel_target=armv7-unknown-linux-musleabihf
+panel_target=armv7-unknown-linux-gnueabihf
 panel_features=device-assets
-if test "${GPU:-0}" = 1; then
-    panel_target=armv7-unknown-linux-gnueabihf
-    panel_features=gpu,device-assets
-fi
 tree() {
     cargo tree --locked --edges normal --prefix none --format '{p}|{l}' "$@"
 }

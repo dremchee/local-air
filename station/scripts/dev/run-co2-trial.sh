@@ -30,7 +30,7 @@ sh ../tools/run.sh paths render scripts/dev/co2-trial.sh > "$trial_scripts/co2-t
 set -- "$bin" "$trial_scripts/co2-trial.sh"
 executables=local-air
 if test "$mode" = panel; then
-    display=../panel/target/armv7-unknown-linux-musleabihf/release/air-display
+    display=../panel/target/armv7-unknown-linux-gnueabihf/release/air-display
     test -x "$display"
     sh ../tools/run.sh paths check "$display"
     set -- "$@" "$display"

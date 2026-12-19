@@ -11,11 +11,13 @@ The first installation gives you **one trial boot**. Test the touchscreen and re
 This preview targets the first-generation Qingping Air Monitor **CGS1** with factory firmware **4.1.8_0287**, a Senseair S8 CO₂ sensor and working root access over ADB. First installation and recovery on an untouched retail unit still need physical testing. Stop if the installer reports an unknown device or startup file.
 :::
 
+<InstallerDownload />
+
 If Local Air already starts automatically, see [Wi-Fi updates](./ota). For an update by USB, [restore the original startup](#usb-rollback) and restart before running the new installer.
 
 ## Prepare the computer and monitor {#prepare-the-computer-and-monitor}
 
-- Use the `local-air` installer for your computer, or [build it from source](./build). Keep this exact file for the trial, activation and recovery.
+- Unzip the download on a Mac with Apple silicon, or [build it from source](./build). Keep this exact file for the trial, activation and recovery.
 - Make sure `adb` is available in your terminal. Connect one CGS1 with a USB data cable. The battery must be charging or full and at least **50%** charged.
 - Keep SnowApp and the stock fonts on the monitor. Local Air reads icons and fonts from these files. SnowApp also provides the recovery interface.
 

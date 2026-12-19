@@ -85,13 +85,13 @@ If you get a different result or the versions do not match, save the output and 
 On a Mac, you need Rust via rustup, Zig 0.14.1 in PATH or in the `ZIG` variable, and Make. Unpack the source archive and run from the project root
 
 ```sh
-rustup target add armv7-unknown-linux-musleabihf
+rustup target add armv7-unknown-linux-musleabihf armv7-unknown-linux-gnueabihf
 make installer
 cd tools/target/release
 ./local-air info
 ```
 
-For a panel with Mali acceleration, also run `rustup target add armv7-unknown-linux-gnueabihf` and build the installer with `make installer GPU=1`. This panel uses the CGS1 system glibc and loads `/usr/lib/libMali.so` at startup. If the driver is unavailable or returns an error, the panel uses a software renderer. The default build uses musl and works without Mali. The readings collector is the same in both variants.
+The display uses the CGS1 system glibc and loads `/usr/lib/libMali.so` for Mali-400 acceleration after the boot screen. A failed first frame cannot confirm a trial. If rendering stops later, the LCD can show stale readings. Check System → Diagnostics in the web panel before running `keep`. The sensor collector uses musl and runs independently.
 
 The result is a single `local-air` file for the build computer containing two ARM programs. Running it requires a system shell and ADB. In a build with `device-assets`, the panel loads icons and fonts from the CGS1 itself. The original startup script is read over USB from the specific device. The `backups`, `station/recordings`, and `panel/private` folders are not required for this build. Do not include them in a release.
 

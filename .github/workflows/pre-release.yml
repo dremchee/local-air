@@ -42,8 +42,8 @@ jobs:
           CGS_WEB_PREBUILT: '1'
         run: |
           test ! -e private
-          cargo build --locked --features device-assets,gpu --bin air-display
-          cargo test --locked --features device-assets,reset-sim --lib -- web::backup_data web::ota
+          cargo build --locked --features device-assets --bin air-display
+          cargo test --locked --features device-assets,reset-sim --lib -- web::backup_data web::ota web::diagnostics
 
   site:
     runs-on: ubuntu-24.04
@@ -114,7 +114,7 @@ jobs:
           test ! -e panel/private
           "$ZIG" version
           (cd panel && npm ci)
-          make package GPU=1
+          make package
           test -s "panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display"
           mkdir -p tools/target/unsigned
           cp station/target/portable/armv7-unknown-linux-musleabihf/release/local-air tools/target/unsigned/
@@ -123,7 +123,7 @@ jobs:
           shasum -a 256 local-air-macos-arm64.zip local-air-source.tar.gz unsigned/* > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: local-air-mali-${{ github.sha }}
+          name: local-air-macos-arm64-${{ github.sha }}
           path: |
             tools/target/local-air-macos-arm64.zip
             tools/target/local-air-source.tar.gz

@@ -1,6 +1,5 @@
 //! DRM card, scanout checks and the double-buffered panel surface.
 use super::*;
-#[cfg(all(feature = "gpu", target_env = "gnu", target_arch = "arm"))]
 #[path = "gpu/mod.rs"]
 pub(super) mod gpu;
 
@@ -87,8 +86,7 @@ pub(super) struct Panel<'a> {
     pub(super) back: Option<Surface<'a>>,
     pub(super) crtc: crtc::Handle,
     pub(super) flips: u64,
-    #[cfg(all(feature = "gpu", target_env = "gnu", target_arch = "arm"))]
-    gpu_fb: std::rc::Rc<std::cell::Cell<Option<framebuffer::Handle>>>,
+    gpu_fb: std::rc::Rc<std::cell::Cell<Option<gpu::Front>>>,
 }
 impl<'a> Panel<'a> {
     pub(super) fn open(storage: &'a mut [Option<DumbBuffer>; 2], drm_only: bool) -> Result<Self> {
@@ -124,7 +122,6 @@ impl<'a> Panel<'a> {
             crtc: c.handle(),
             back: None,
             flips: 0,
-            #[cfg(all(feature = "gpu", target_env = "gnu", target_arch = "arm"))]
             gpu_fb: Default::default(),
             dedicated: None,
         })
@@ -217,8 +214,7 @@ impl<'a> Panel<'a> {
     pub(super) fn verify_scanout(&self) -> Result<u32> {
         let (_, fb) = self.dedicated.as_ref().ok_or("no dedicated framebuffer")?;
         let fb = *fb;
-        #[cfg(all(feature = "gpu", target_env = "gnu", target_arch = "arm"))]
-        let fb = self.gpu_fb.get().unwrap_or(fb);
+        let fb = self.gpu_fb.get().map_or(fb, |front| front.fb);
         let active = screen(&self.card)?;
         if active.framebuffer() != Some(fb) || active.mode().map(|m| m.size()) != Some((720, 720)) {
             return Err("LCD lost the active framebuffer".into());
@@ -226,16 +222,14 @@ impl<'a> Panel<'a> {
         Ok(fb.into())
     }
 
-    // Reading uncached DRM memory is much slower than writing it. Check a
-    // few lines per idle iteration and restart if a new frame is presented.
-    pub(super) fn verify_rows(&self, pixels: &[Pixel], row: usize) -> Result<usize> {
-        let (mapped, _) = self.dedicated.as_ref().ok_or("no dedicated framebuffer")?;
-        let end = (row + 8).min(SIDE);
-        let range = row * SIDE * 4..end * SIDE * 4;
-        if mapped[range.clone()] != pixels.as_flattened()[range] {
-            return Err("displayed pixels differ from the rendered frame".into());
-        }
-        Ok(end)
+    // Only explicit USB diagnostics read the locked GBM buffer. The installed
+    // panel never copies a frame back from the GPU.
+    pub(super) fn read_front(&self, pixels: &mut [Pixel]) -> Result<()> {
+        self.verify_scanout()?;
+        self.gpu_fb
+            .get()
+            .ok_or("no Mali frame")?
+            .read(&self.card, pixels)
     }
 
     pub(super) fn bind_scanout(&mut self, bytes: &[u8]) -> Result<()> {

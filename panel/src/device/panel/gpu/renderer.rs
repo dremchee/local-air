@@ -285,10 +285,8 @@ impl Renderer {
     }
 }
 
-#[cfg(feature = "gpu")]
 #[path = "live.rs"]
 mod live;
-#[cfg(feature = "gpu")]
 pub use live::Live;
 
 #[cfg(feature = "gpu-bench")]

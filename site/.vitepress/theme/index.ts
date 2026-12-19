@@ -3,6 +3,7 @@ import { h, onMounted, watch } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import { chapters } from '../chapters'
 import ImageViewer from './ImageViewer.vue'
+import InstallerDownload from './InstallerDownload.vue'
 import UsbProbe from './UsbProbe.vue'
 import './style.css'
 
@@ -12,6 +13,7 @@ export default {
     'doc-after': () => h(ImageViewer),
   }),
   enhanceApp({ app }) {
+    app.component('InstallerDownload', InstallerDownload)
     app.component('UsbProbe', UsbProbe)
   },
   setup() {

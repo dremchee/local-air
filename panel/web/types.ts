@@ -142,6 +142,7 @@ export interface Diagnostics {
   batteryPercent: number | null;
   charging: boolean | null;
   renderer: string;
+  displayHeld: boolean;
   cycles: number | null;
 }
 export interface Maintenance {

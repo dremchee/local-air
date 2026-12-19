@@ -12,7 +12,6 @@ pub(super) fn shade_opacity(x: f32, strength: f32) -> f32 {
 }
 
 /// Blend the horizontal scroll shadow over the plotted primitives.
-#[cfg(any(feature = "gpu-bench", feature = "gpu"))]
 pub(super) fn paint_left_shade(p: &Painter, scroll: f32, top: usize, bottom: usize) {
     let strength = (scroll / SHADE as f32).clamp(0., 1.);
     if strength <= 0. {
