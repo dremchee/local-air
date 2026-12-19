@@ -117,7 +117,7 @@ export async function connectAdb(device: AdbTransport, input: number, output: nu
     if (command === tag('AUTH')) throw new Error('ADB_AUTH')
     if (command === tag('CLSE') && length === 0 && b > 0 && b < local && expected === 'OKAY' && !remote && !skipped) {
       // A late close acknowledgement for the preceding sync stream.
-      check(b === local - 1 && a === peer && header.getUint32(16, true) === 0)
+      check(b === local - 1 && (a === peer || a === 0) && header.getUint32(16, true) === 0)
       return receive('OKAY', undefined, true)
     }
     const closed = command === tag('CLSE')
@@ -125,7 +125,9 @@ export async function connectAdb(device: AdbTransport, input: number, output: nu
     if (expected === 'CNXN') {
       check(a === VERSION && b >= 64 && length > 0)
     } else {
-      check(a !== 0 && (!remote || a === remote) && b === local)
+      // The CGS1 adbd closes a finished stream with local-id 0.
+      const sender = closed && a === 0 ? remote ?? peer : a
+      check(sender !== 0 && (!remote || sender === remote) && b === local)
       check(expected === 'OKAY' || closed ? length === 0 : length > 0)
     }
     const data = await read(length)

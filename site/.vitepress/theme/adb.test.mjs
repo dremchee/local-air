@@ -154,6 +154,13 @@ test('upload to the private RAM directory, fragment the reply, then verify the n
   assert.equal(await adb.checked('echo ok'), 'ok')
 })
 
+test('the CGS1 adbd closes a finished shell stream with local-id 0', async () => {
+  const device = usb([...hello, ...packet('OKAY', 5, 1), ...packet('WRTE', 5, 1, 'abc\r\n'),
+    ...packet('WRTE', 5, 1, '\r\nVERIFIED\r\n'), ...packet('CLSE', 0, 1)])
+  const adb = await connectAdb(device, 1, 2)
+  assert.equal(await adb.checked('echo abc'), 'abc')
+})
+
 test('incomplete shell output, failed SEND, and out-of-scope paths fail closed', async () => {
   for (const body of ['unverified', 'NOT VERIFIED', 'VERIFIED\nfailed']) {
     const device = usb([...hello, ...ready, ...incoming(body), ...packet('CLSE', 37, 1)])
