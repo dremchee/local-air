@@ -6,7 +6,7 @@
 
 The `local-air-macos-arm64-<commit SHA>` artifact contains the installer ZIP, the source archive, both ARM binaries in `unsigned/` for local signing and SHA-256 checksums. GitHub retains it for seven days. Signing updates and publishing releases are separate steps.
 
-After the site checks pass on `main`, the Pages job publishes the [website](https://dremchee.github.io/local-air/) and the [English](https://dremchee.github.io/local-air/docs.html) and [Russian](https://dremchee.github.io/local-air/ru/docs.html) guides. Only that job gets Pages and OIDC write permissions. Pull requests and tags do not deploy the site.
+After the site checks pass on `main`, the Pages job publishes the [website](https://dremchee.github.io/local-air/) and the [English](https://dremchee.github.io/local-air/docs) and [Russian](https://dremchee.github.io/local-air/ru/docs) guides. Only that job gets Pages and OIDC write permissions. Pull requests and tags do not deploy the site.
 
 Complete the following checks before the first public release.
 

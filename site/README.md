@@ -1,6 +1,6 @@
 # Local Air documentation
 
-[Website](https://dremchee.github.io/local-air/) · [English documentation](https://dremchee.github.io/local-air/docs.html) · [Russian documentation](https://dremchee.github.io/local-air/ru/docs.html)
+[Website](https://dremchee.github.io/local-air/) · [English documentation](https://dremchee.github.io/local-air/docs) · [Russian documentation](https://dremchee.github.io/local-air/ru/docs)
 
 VitePress serves the product pages at `/` and `/ru/`. The documentation starts at `/docs` and `/ru/docs`. English pages live in `content/`, Russian translations in `content/ru/` and shared static files in `content/public/`. VitePress uses `content/` as its source directory, so the folder name stays out of published URLs.
 

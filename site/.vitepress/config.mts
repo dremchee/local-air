@@ -81,6 +81,7 @@ export default defineConfig({
   base,
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'favicon.svg' }]],
   srcDir: 'content',
+  cleanUrls: true,
   markdown: {
     config(md) {
       // Reuse the translated column headings when tables stack on phones.

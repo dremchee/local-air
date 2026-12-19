@@ -19,7 +19,7 @@ const { localeIndex } = useData()
 const ru = computed(() => localeIndex.value === 'ru')
 
 function link(slug: string) {
-  return withBase((ru.value ? '/ru/' : '/') + 'interface/' + slug + '.html')
+  return withBase((ru.value ? '/ru/' : '/') + 'interface/' + slug)
 }
 </script>
 

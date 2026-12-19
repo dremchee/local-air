@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-[Local Air](https://dremchee.github.io/local-air/) · [Documentation](https://dremchee.github.io/local-air/docs.html) · [Russian documentation](https://dremchee.github.io/local-air/ru/docs.html) · [Compare with stock](https://dremchee.github.io/local-air/compare.html)
+[Local Air](https://dremchee.github.io/local-air/) · [Documentation](https://dremchee.github.io/local-air/docs) · [Russian documentation](https://dremchee.github.io/local-air/ru/docs) · [Compare with stock](https://dremchee.github.io/local-air/compare)
 
 The [documentation site](site/README.md) uses VitePress. English is the default language. The [Russian site](https://dremchee.github.io/local-air/ru/) is also available. To run the site locally, run `npm ci --prefix site` followed by `npm run dev --prefix site`.
 
@@ -18,7 +18,7 @@ The [documentation site](site/README.md) uses VitePress. English is the default 
 
 [Extension system and SDK proposal](EXTENSIONS.md) · How users and AI agents will be able to add screens, widgets and integrations without rebuilding the firmware.
 
-[USB installation and rollback](INSTALL.md) · Preview for CGS1 firmware 4.1.8_0287. [Download the macOS installer for Apple silicon](https://dremchee.github.io/local-air/install.html) or [build with GPU acceleration](https://dremchee.github.io/local-air/build.html#renderer).
+[USB installation and rollback](INSTALL.md) · Preview for CGS1 firmware 4.1.8_0287. [Download the macOS installer for Apple silicon](https://dremchee.github.io/local-air/install) or [build with GPU acceleration](https://dremchee.github.io/local-air/build#renderer).
 
 Run `make source` to create `tools/target/local-air-source.tar.gz` with the source code for the USB installer and both device applications, plus instructions. The archive includes only selected source directories and assets. On a Mac with Apple silicon, `make package` also builds `tools/target/local-air-macos-arm64.zip` with the installer and checksums. Packaging requires the documentation for your current Rust toolchain (`rustup component add rust-docs`). Both archives include a dependency list and third-party notices. Complete the [remaining checks](PLAN.md) before publishing.
 

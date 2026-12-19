@@ -16,14 +16,14 @@ const groups = computed(() => Array.isArray(theme.value.sidebar) ? theme.value.s
         <h1>{{ ru ? 'Документация' : 'Documentation' }}</h1>
         <p>{{ frontmatter.description }}</p>
         <InstallerDownload />
-        <a :href="withBase(root + 'install.html')">
+        <a :href="withBase(root + 'install')">
           {{ ru ? 'Установка по USB' : 'Install over USB' }}
           <svg class="direction" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25">
             <path d="M2 14 14 2M3 2h11v11" />
           </svg>
         </a>
       </div>
-      <a class="device" :href="withBase(root + 'interface.html')"
+      <a class="device" :href="withBase(root + 'interface')"
         :aria-label="ru ? 'Обзор интерфейса CGS1 с демоданными' : 'CGS1 touchscreen tour with sample readings'">
         <svg viewBox="0 0 1316 1195" aria-hidden="true">
           <image :href="drawing" width="1316" height="1195" />
@@ -39,7 +39,7 @@ const groups = computed(() => Array.isArray(theme.value.sidebar) ? theme.value.s
         <div>
           <h2>{{ group.text }}</h2>
           <template v-for="item in group.items" :key="item.link">
-            <a v-if="item.link && item.link !== root + 'docs'" :href="withBase(item.link + '.html')">
+            <a v-if="item.link && item.link !== root + 'docs'" :href="withBase(item.link)">
               <span>{{ item.text }}</span>
               <svg class="direction" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25">
                 <path d="M1 8h14M9 2l6 6-6 6" />
