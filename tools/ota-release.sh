@@ -45,7 +45,7 @@ notes() {
     previous=$(git tag --merged "$tag^" --sort=-v:refname 'v*' 2>/dev/null |
         while read -r t; do version "$t" >/dev/null && { echo "$t"; break; }; done || true)
     range=${previous:+$previous..}$tag
-    git log --no-merges --format='- %s' "$range" |
+    git log --no-merges --invert-grep --grep='^Release v[0-9]' --format='- %s' "$range" |
         LC_ALL=C tr -d '\000-\011\013-\037\177' |
         LC_ALL=C awk -v limit="$NOTES_LIMIT" '
             { if (used + length($0) + 1 > limit) { cut = 1; exit } print; used += length($0) + 1 }
