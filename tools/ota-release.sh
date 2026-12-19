@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sign the ARM pair from `make installer` as the online release.
+# Sign the ARM pair from `make firmware` as the online release.
 #
 #   sh tools/ota-release.sh notes TAG             print release notes
 #   sh tools/ota-release.sh sequence TAG          print the release number

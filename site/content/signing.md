@@ -47,7 +47,7 @@ The tool checks the ARM ELF header, program roles, paths and compatibility marke
 
 ## Publish through GitHub Actions {#actions}
 
-The project's own releases are signed in CI. The [release workflow](https://github.com/dremchee/local-air/blob/main/.github/workflows/release.yml) starts on a stable tag such as `v0.2.0`. It builds the pair with `make installer`, signs it and publishes a GitHub release with `local-air-cgs1.lair` and its SHA-256. Monitors with [online checks](./ota#online) find the newest release by that fixed asset name.
+The project's own releases are signed in CI. The [release workflow](https://github.com/dremchee/local-air/blob/main/.github/workflows/release.yml) starts on a stable tag such as `v0.2.0`. It builds the pair with `make firmware`, signs it and publishes a GitHub release with `local-air-cgs1.lair` and its SHA-256. Monitors with [online checks](./ota#online) find the newest release by that fixed asset name.
 
 - **Release number.** The workflow derives it from the tag as `MAJOR × 1,000,000 + MINOR × 1,000 + PATCH`, so `v0.2.0` becomes 2000. Each part may have up to three digits. Tags with a suffix, such as `v0.3.0-rc.1`, do not start the workflow.
 - **Notes.** The subjects of the commits since the previous stable tag, without merges, one per line. A long list is cut to stay within the 2,048-byte limit. The same text becomes the GitHub release description.
