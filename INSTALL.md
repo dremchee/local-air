@@ -10,9 +10,11 @@ The installer changes how the app starts in `/data/etc/init.d/start.sh`. The ker
 
 Open [USB installation](https://dremchee.github.io/local-air/install#browser) over HTTPS in desktop Chrome or Edge. Use a data cable and keep the monitor charging at 50% or above. The browser loads the signed plan and retrieves the CGS1 files automatically. It needs direct access to the USB interface. Windows may require WinUSB configuration and Linux may require a permission rule.
 
-Before scheduling the trial, confirm that `cgs1-start-….sh` exists in Downloads. Keep the original name and never run the file. The browser requests a download but cannot confirm that it reached disk. **Rollback after enabling automatic startup requires the [command-line utility](#usb-rollback) and ADB on the computer.**
+Before scheduling the trial, confirm that `cgs1-start-….sh` exists in Downloads. Keep the original name and never run the file. The browser requests a download but cannot confirm that it reached disk. The [command-line utility](#usb-rollback) and ADB can recover startup if Local Air fails to open.
 
-Keep the cable connected and the tab open until the wizard asks you to restart. Restart once, test touch and fresh readings, then reconnect and confirm only if both work. To leave the trial, restart again without confirming it. If USB drops, reconnect in the wizard to read the current state before retrying.
+Leave the tab open and cable connected. The wizard requests a restart on supported builds. Restart manually only when prompted. Test touch and fresh readings, then reconnect and confirm only if both work. To leave the trial, restart again without confirming it. If USB drops, reconnect in the wizard to read the current state before retrying.
+
+**Returning to Qingping** from the trial wizard or Settings → About → Diagnostics (swipe up) deletes Local Air settings and history after confirmation. Back up the data first. Use external power with at least 50% battery. Automatic recovery and command-line rollback keep the data.
 
 ## How startup is protected
 

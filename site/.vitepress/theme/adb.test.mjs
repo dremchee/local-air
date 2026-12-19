@@ -31,7 +31,8 @@ const file = body => incoming(Buffer.concat([record('DATA', body), record('DONE'
 const connect = [...packet('CNXN', 0x01000000, 4096, 'host::\0'), ...packet('OPEN', 1, 0, 'sync:\0')]
 const request = path => packet('WRTE', 1, 37, record('RECV', path))
 const ack = packet('OKAY', 1, 37)
-const close = packet('CLSE', 1, 37)
+const close = [...packet('WRTE', 1, 37, record('QUIT')), ...packet('CLSE', 1, 37)]
+const finish = [...ready, ...packet('CLSE', 0, 1)]
 
 function usb(stream, fragment = 4096) {
   const written = []
@@ -56,19 +57,35 @@ function usb(stream, fragment = 4096) {
 }
 
 test('only the two fixed RECV paths can be sent, with one connection and one stream', async () => {
-  const device = usb([...hello, ...ready, ...ready, ...file('hook'), ...ready, ...file('stock')], 3)
+  const device = usb([...hello, ...ready, ...ready, ...file('hook'), ...ready, ...file('stock'), ...finish], 3)
   const data = await readStartup(device, 1, 2, false, async bytes => Buffer.from(bytes).toString() === 'stock')
   assert.equal(Buffer.from(data).toString(), 'stock')
   assert.deepEqual(device.written, [...connect, ...request(start), ...ack, ...request(saved), ...ack, ...close])
 })
 
 test('an accepted startup needs no fallback, and unknown content is refused', async () => {
-  const first = usb([...hello, ...ready, ...ready, ...file('original')])
+  const first = usb([...hello, ...ready, ...ready, ...file('original'), ...finish])
   await readStartup(first, 1, 2, false, () => true)
   assert.deepEqual(first.written, [...connect, ...request(start), ...ack, ...close])
-  const both = usb([...hello, ...ready, ...ready, ...file('x'), ...ready, ...file('y')])
+  const both = usb([...hello, ...ready, ...ready, ...file('x'), ...ready, ...file('y'), ...finish])
   await assert.rejects(readStartup(both, 1, 2, false, () => false), /ADB_UNKNOWN/)
   assert.deepEqual(both.written, [...connect, ...request(start), ...ack, ...request(saved), ...ack, ...close])
+})
+
+test('finish SYNC before opening the next shell on the stock CGS1', async () => {
+  const device = usb([...hello, ...ready, ...ready, ...file('stock'), ...finish,
+    ...packet('OKAY', 40, 2), ...packet('WRTE', 40, 2, 'fresh\r\nVERIFIED\r\n'), ...packet('CLSE', 0, 2)])
+  const adb = await connectAdb(device, 1, 2)
+  await adb.startup(false)
+  assert.deepEqual(device.written.slice(-3), close)
+  assert.equal(await adb.checked('echo fresh'), 'fresh')
+})
+
+test('incomplete or mismatched SYNC shutdown cannot complete a backup', async () => {
+  for (const end of [[], ready, [...ready, ...packet('CLSE', 38, 1)], [...ready, ...packet('CLSE', 0, 2)]]) {
+    const device = usb([...hello, ...ready, ...ready, ...file('stock'), ...end])
+    await assert.rejects(readStartup(device, 1, 2, false), /ADB_PROTOCOL/)
+  }
 })
 
 test('a split SYNC header, multiple records, a USB ZLP and exactly 64 KiB', async () => {
@@ -76,6 +93,7 @@ test('a split SYNC header, multiple records, a USB ZLP and exactly 64 KiB', asyn
   const records = Buffer.concat([record('DATA', input.subarray(0, 5)), record('DATA', input.subarray(5)), record('DONE')])
   const stream = [...hello, ...ready, ...ready, ...incoming(records.subarray(0, 2)), Buffer.alloc(0)]
   for (let pos = 2; pos < records.length; pos += 4096) stream.push(...incoming(records.subarray(pos, pos + 4096)))
+  stream.push(...finish)
   const device = usb(stream)
   assert.deepEqual(Buffer.from(await readStartup(device, 1, 2, true)), input)
   assert.deepEqual(device.written, [...connect, ...request(saved), ...Array(18).fill(ack[0]), ...close])
@@ -140,7 +158,7 @@ test('a timed-out transfer cannot resume the session when it completes late', as
 test('upload to the private RAM directory, fragment the reply, then verify the next shell stream', async () => {
   const ok = record('OKAY')
   const device = usb([...hello, ...ready, ...ready, ...ready, ...ready, ...ready,
-    ...incoming(ok.subarray(0, 3)), ...incoming(ok.subarray(3)), ...packet('CLSE', 37, 1),
+    ...incoming(ok.subarray(0, 3)), ...incoming(ok.subarray(3)), ...ready, ...packet('CLSE', 37, 1),
     ...packet('OKAY', 40, 2), ...packet('WRTE', 40, 2, 'ok\r\n\r\nVERIFIED\r\n'), ...packet('CLSE', 40, 2)])
   const adb = await connectAdb(device, 1, 2)
   const data = Buffer.alloc(4100, 0x7f)
@@ -151,6 +169,7 @@ test('upload to the private RAM directory, fragment the reply, then verify the n
   assert.deepEqual(device.written[7], record('DATA', data.subarray(0, 4087)))
   assert.deepEqual(device.written[9], record('DATA', data.subarray(4087)))
   assert.equal(device.written[11].toString('ascii', 0, 4), 'DONE')
+  assert.deepEqual(device.written.slice(-3), close)
   assert.equal(await adb.checked('echo ok'), 'ok')
 })
 

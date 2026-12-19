@@ -25,14 +25,14 @@ The developer screen shows a device key. Keep it private and connect the monitor
 
 Connect one CGS1 with a USB data cable. Keep it charging with at least **50%** battery. [Enable USB debugging](#stock-debug) on the monitor. No ADB software is needed on the computer. Windows may need a WinUSB driver association and Linux may need USB permissions.
 
-[Rollback after enabling automatic startup](#usb-rollback) requires the command-line utility and ADB on the computer. To try Local Air and return to the previous interface using only the browser, leave the trial unconfirmed.
+The download is a copy of the `start.sh` startup script, about 2 KB. The original Qingping application stays on the monitor. If Local Air fails to start and automatic recovery fails, [use this backup to restore startup over ADB](#usb-rollback).
 
 <UsbInstaller />
 
 1. Choose **Connect CGS1** and select Rockchip. Choose **Save startup backup**. Check that `cgs1-start-….sh` actually appears in Downloads. Keep its original name. **Do not run the file.**
-2. Confirm you saved the backup and select **Install for one boot**. Keep the tab open and the cable connected. Wait for the restart prompt, then restart the monitor normally once.
-3. [Complete setup](./guide). Check the clock, touch response and fresh readings. To return to the previous interface, restart again without confirming the trial.
-4. To keep Local Air, select **Reconnect after restart**. Save the backup again if prompted. Confirm you tested touch and readings, select **Verify and keep Local Air** and wait for **Automatic startup enabled**.
+2. Confirm you saved the backup and select **Install for one boot**. Keep the tab open and the cable connected. The wizard requests a restart on supported packages. Restart manually only if prompted.
+3. [Complete setup](./guide). Check the clock, touch response and fresh readings. To return to the previous interface, restart again without confirming the trial. If **Return to Qingping** appears after reconnecting, you can also end the trial in the wizard. Confirming this action deletes Local Air settings and history.
+4. To keep Local Air, select **Reconnect after restart**. Save the backup again if prompted. Confirm you tested touch and readings, select **Verify and keep Local Air** and wait for **Automatic startup enabled**.The wizard may request another restart after enabling Wi-Fi updates.
 
 If USB drops, reconnect in the wizard **before restarting** to check the state. If the wizard cannot identify it, stop and save the error message. Avoid repeating a write until you know what completed.
 
@@ -44,7 +44,9 @@ The CGS1 needs no extra Linux packages. The installer checks that `SnowApp` and 
 
 1. **Before installation**, download the original startup script. The CLI saves it automatically. The installer includes a copy called `original` on the monitor and builds `launcher` from a template and the original script. After verifying the files and preparing the history database, it atomically replaces `/data/etc/init.d/start.sh` with a hard link to `launcher`. Do not replace `SnowApp` or `start.sh` manually.
 2. **On the trial boot**, `launcher` restores the original `start.sh` first, then verifies the bundle and starts Local Air. If touch or readings fail, leave the trial unconfirmed. The next normal restart will load the previous interface.
-3. **After confirmation**, Local Air temporarily restores the original script on every boot. It schedules itself for the next boot once the collector is taking new samples and the display confirms it is showing them. Keep power connected during this check.
+3. **After confirmation and before enabling OTA**, Local Air temporarily restores the original script on every boot. It schedules itself for the next boot once the collector is taking new samples and the display confirms it is showing them. Keep power connected during this check.
+
+If the display or collector stops responding at startup, the supervisor tries to stop Local Air and restore the original interface. **With OTA enabled**, a separate dispatcher manages startup. If an update fails its trial, the dispatcher first restores the previous working Local Air version. If that also fails, it tries to start the original Qingping application.
 
 The `start.sh` backup restores application startup only. It excludes the flash image, settings and history. Automatic recovery can fail if the data partition or SnowApp is damaged. Back up [Local Air data](./backup) separately.
 
@@ -140,7 +142,11 @@ If power failed during a write, check startup and data integrity first. If the I
 
 ## Restore the previous interface {#usb-rollback}
 
-Connect this CGS1 to the computer that holds its verified backup. If you only have the browser download, [import it first](#optional-browser-download).
+**On the monitor.** Connect external power and charge to at least 50%. Open **Settings → About → Diagnostics**, swipe up and tap **Restore original firmware**. Confirm with **Restore Qingping**. The monitor verifies the original files and restores Qingping startup. Restoration is unavailable during an update.
+
+**Confirming a return on the monitor or in the browser wizard deletes Local Air settings and measurement history.** [Download a backup](./backup) first if you need them. Qingping settings, including the shared Wi-Fi configuration, stay on the monitor. Automatic recovery and restarting an unconfirmed trial preserve Local Air data.
+
+**Over USB.** Connect this CGS1 to the computer that holds its verified backup. If you only have the browser download, [import it first](#optional-browser-download).
 
 ```sh
 ./local-air rollback
@@ -149,4 +155,4 @@ Connect this CGS1 to the computer that holds its verified backup. If you only ha
 
 The installer restores the saved startup script and asks the running session to stop. Check for `next=stock` and `keep=no`. If the screen has not switched back, restart normally after verification. A previous dashboard startup script still needs its dashboard files to work.
 
-Local Air's programs, settings and history remain on the device. After returning to the original interface and restarting, you can run a fresh trial with the same or a newer installer.
+The command-line recovery procedure keeps Local Air programs, settings and history. After returning to the original interface and restarting, you can run a fresh trial with the same or a newer installer.

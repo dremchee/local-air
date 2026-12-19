@@ -1,5 +1,5 @@
 import type { AdbTransport } from './adb'
-import { sha } from './usb-install'
+import { sha } from './usb-install.ts'
 
 type Alternate = {
   interfaceClass: number
@@ -23,13 +23,20 @@ function adb(a: Alternate) {
     ['in', 'out'].every(dir => a.endpoints.some(ep => ep.type === 'bulk' && ep.direction === dir))
 }
 
-export function choose(usb: USB) {
-  return usb.requestDevice({ filters: [filter] })
+export async function choose(usb: USB) {
+  try {
+    return await usb.requestDevice({ filters: [filter] })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'NotFoundError') throw new Error('cancelled')
+    throw error
+  }
 }
 
 export async function withDevice(device: Device, run: (input: number, output: number) => Promise<void>) {
-  await device.open()
+  let opened = false
   try {
+    await device.open()
+    opened = true
     const channel = device.configuration?.interfaces.find(port => adb(port.alternate))
     if (!channel) throw new Error('missing')
     await device.claimInterface(channel.interfaceNumber)
@@ -39,8 +46,12 @@ export async function withDevice(device: Device, run: (input: number, output: nu
     } finally {
       await device.releaseInterface(channel.interfaceNumber).catch(() => {})
     }
+  } catch (error) {
+    // Chrome also reports NotFoundError on a transfer after the device vanishes.
+    if (error instanceof DOMException && error.name === 'NotFoundError') throw new Error('USB_LOST')
+    throw error
   } finally {
-    await device.close().catch(() => {})
+    if (opened) await device.close().catch(() => {})
   }
 }
 

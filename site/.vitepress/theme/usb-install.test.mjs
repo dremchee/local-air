@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import test from 'node:test'
-import { inspect, install, keep, sha, verifyPlan } from './usb-install.ts'
+import { inspect, install, keep, restart, restoreTrial, sha, verifyPlan } from './usb-install.ts'
+import { choose, withDevice } from './usb-device.ts'
 import { key } from './usb-pin.ts'
 
 const dir = new URL('../../content/public/usb/', import.meta.url)
@@ -25,7 +26,7 @@ test('Pages includes the release plan, ARM pair and guard', { skip: !staged && !
     const { ota, ...scripts } = variant
     const entries = [...Object.entries(scripts), ...Object.entries(ota ?? {}).map(([k, v]) => ['ota.' + k, v])]
     for (const [name, template] of entries) {
-      if (['manifest', 'original'].includes(name)) continue
+      if (template === null || ['manifest', 'original'].includes(name)) continue
       const input = template.replaceAll('@WORK@', '/tmp/air-station.123456')
         .replaceAll('@TMP@', '/tmp/air-usb.123456').replaceAll('@LAUNCHER@', 'a'.repeat(64))
         .replaceAll('@STOCK@', 'true').replaceAll('@SPACE@', '25000')
@@ -36,6 +37,24 @@ test('Pages includes the release plan, ARM pair and guard', { skip: !staged && !
   }
   bytes[10] ^= 1
   await assert.rejects(verifyPlan(bytes, signature), /SIGNATURE/)
+})
+
+test('only the picker can report cancellation when USB disappears', async () => {
+  const missing = () => { throw new DOMException('Unavailable', 'NotFoundError') }
+  await assert.rejects(choose({ requestDevice: async () => missing() }), { message: 'cancelled' })
+  const log = []
+  const device = {
+    configuration: { interfaces: [{ interfaceNumber: 0, alternate: {
+      interfaceClass: 255, interfaceSubclass: 66, interfaceProtocol: 1,
+      endpoints: ['in', 'out'].map((direction, i) => ({ direction, type: 'bulk', endpointNumber: i + 1 })),
+    } }] },
+    async open() {}, async claimInterface() {},
+    async releaseInterface() { log.push('release') },
+    async close() { log.push('close') },
+  }
+  await assert.rejects(withDevice(device, missing), { message: 'USB_LOST' })
+  assert.deepEqual(log, ['release', 'close'])
+  await assert.rejects(withDevice({ ...device, open: missing }, assert.fail), { message: 'USB_LOST' })
 })
 
 async function fixture(state = 'fresh') {
@@ -155,5 +174,41 @@ test('keep trusts only the pinned release key for OTA and survives an OTA failur
     assert.deepEqual(log.slice(log.indexOf('activate /tmp/air-station.abc123') + 1),
       ['allocate', 'upload', 'boot /tmp/air-usb.abcdef', ...(commitFails ? [] : ['commit /tmp/air-station.abc123']),
         'ota-clean /tmp/air-usb.abcdef'])
+  }
+})
+
+test('signed restart is last and a lost acknowledgement never repeats a write', async () => {
+  for (const fail of ['arm', 'restart', 'none']) {
+    const { adb, plan, file, log } = await fixture('reuse')
+    plan.variants.app.restart = 'restart'
+    const info = await inspect(adb, plan)
+    const checked = adb.checked
+    adb.checked = async command => {
+      const result = await checked(command)
+      if (command === fail) throw Error('USB_LOST')
+      return result
+    }
+    const result = install(adb, plan, info, () => file, () => {})
+    if (fail === 'arm') await assert.rejects(result)
+    else assert.equal(await result, fail === 'restart' ? 'unknown' : 'requested')
+    assert.deepEqual(log.slice(log.indexOf('arm')), fail === 'arm' ? ['arm'] : ['arm','restart'])
+  }
+})
+
+test('restoring an active trial never arms or keeps the installation', async () => {
+  for (const state of ['fresh','armed','kept','/tmp/air-station.abc123']) {
+    const {adb, plan, log} = await fixture(state)
+    const info = await inspect(adb, plan)
+    await assert.rejects(restoreTrial(adb, info, assert.fail))
+    info.profile.restore = 'restore @WORK@'
+    if (info.state !== 'trial') await assert.rejects(restoreTrial(adb, info, assert.fail))
+    else {
+      await restoreTrial(adb, info, () => {})
+      assert.equal(log.at(-1), 'restore ' + state)
+      info.profile.restartKept = 'restart @WORK@'
+      assert.equal(await restart(adb,info,()=>{}),'requested')
+      assert.equal(log.at(-1), 'restart ' + state)
+    }
+    assert.ok(!log.some(cmd => /activate|arm$/.test(cmd)))
   }
 })

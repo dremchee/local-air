@@ -107,7 +107,7 @@ export async function connectAdb(device: AdbTransport, input: number, output: nu
     return result
   }
 
-  async function receive(expected: 'CNXN' | 'OKAY' | 'WRTE' | 'shell', remote?: number, skipped = false): Promise<{a: number; b: number; data: Uint8Array; closed: boolean}> {
+  async function receive(expected: 'CNXN' | 'OKAY' | 'WRTE' | 'CLSE' | 'shell', remote?: number): Promise<{a: number; b: number; data: Uint8Array; closed: boolean}> {
     const header = new DataView((await read(24)).buffer)
     const command = header.getUint32(0, true)
     const a = header.getUint32(4, true)
@@ -115,11 +115,6 @@ export async function connectAdb(device: AdbTransport, input: number, output: nu
     const length = header.getUint32(12, true)
     check(header.getUint32(20, true) === (~command >>> 0) && length <= MAX_PACKET)
     if (command === tag('AUTH')) throw new Error('ADB_AUTH')
-    if (command === tag('CLSE') && length === 0 && b > 0 && b < local && expected === 'OKAY' && !remote && !skipped) {
-      // A late close acknowledgement for the preceding sync stream.
-      check(b === local - 1 && (a === peer || a === 0) && header.getUint32(16, true) === 0)
-      return receive('OKAY', undefined, true)
-    }
     const closed = command === tag('CLSE')
     check(expected === 'shell' ? closed || command === tag('WRTE') : command === tag(expected))
     if (expected === 'CNXN') {
@@ -157,6 +152,13 @@ export async function connectAdb(device: AdbTransport, input: number, output: nu
     await send('WRTE', local, peer, request)
     await receive('OKAY', peer)
   }
+  async function finishSync() {
+    // Let the stock file service finish before closing its ADB stream.
+    // Closing directly after DONE can disconnect the CGS1 from USB.
+    await writeRecord('QUIT')
+    await receive('CLSE', peer)
+    await send('CLSE', local, peer)
+  }
   async function pull(saved: boolean) {
     const path = encode(saved ? '/data/.local-air/appliance/original' : '/data/etc/init.d/start.sh')
     await writeRecord('RECV', path)
@@ -177,7 +179,7 @@ export async function connectAdb(device: AdbTransport, input: number, output: nu
       data = await pull(true)
       accepted = await bounded(async () => known(data))
     }
-    await send('CLSE', local, peer)
+    await finishSync()
     if (!accepted) throw new Error('ADB_UNKNOWN')
     return data
   }
@@ -228,7 +230,7 @@ export async function connectAdb(device: AdbTransport, input: number, output: nu
       const view = new DataView(status.buffer)
       check(view.getUint32(0, true) === tag('OKAY') && view.getUint32(4, true) === 0)
     }
-    await send('CLSE', local, peer)
+    await finishSync()
   }
   return { startup, checked, upload }
 }

@@ -10,7 +10,6 @@ export function useUsbCopy() {
 }
 
 export function errorMessage(error: unknown): UsbError {
-  if (error instanceof DOMException && error.name === 'NotFoundError') return 'cancelled'
   if (error instanceof Error && Object.hasOwn(en.errors, error.message)) return error.message as UsbError
   return 'access'
 }

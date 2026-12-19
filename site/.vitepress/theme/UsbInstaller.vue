@@ -3,24 +3,26 @@ import { computed, onMounted, onBeforeUnmount, shallowRef } from 'vue'
 import { withBase } from 'vitepress'
 import { connectAdb } from './adb'
 import { choose, deviceId, saveStartup, withDevice, type Device, type USB } from './usb-device'
-import { readPlan, inspect, install, keep, requireCheck, type Inspection, type Stage } from './usb-install'
+import { readPlan, inspect, install, keep, restart, restoreTrial, requireCheck, type Inspection, type Stage } from './usb-install'
 import { errorMessage, useUsbCopy, type UsbError } from './usb-copy'
 
 const copy = useUsbCopy()
 const usb = shallowRef<USB>()
 const selection = shallowRef<{ device: Device; id: string; info: Inspection }>()
-const state = shallowRef<'start' | 'ready' | 'armed' | 'trial' | 'kept'>('start')
+const state = shallowRef<'start' | 'ready' | 'armed' | 'trial' | 'kept' | 'restored'>('start')
 const stage = shallowRef<Stage | 'select'>()
 const error = shallowRef<{ code: UsbError; reconnect: boolean }>()
 const percent = shallowRef(0)
 // Display only. Installs read the plan again and check its signature.
 const version = shallowRef('')
 const ota = shallowRef<boolean>()
+const restarting = shallowRef<'manual' | 'requested' | 'unknown'>()
+const returning = shallowRef(false)
 const confirmed = shallowRef(false)
 const downloaded = shallowRef(false)
 const actionable = computed(() => state.value === 'ready' || state.value === 'trial')
 const step = computed(() => stage.value && ['upload', 'publish', 'arm', 'download'].includes(stage.value)
-  ? 2 : ({ start: 0, ready: 1, armed: 3, trial: 4, kept: 5 })[state.value])
+  ? 2 : ({ start: 0, ready: 1, armed: 3, trial: 4, kept: 5, restored: 5 })[state.value])
 
 let disposed = false
 let active: Device | undefined
@@ -42,6 +44,9 @@ onBeforeUnmount(() => {
 })
 function reset() {
   selection.value = undefined
+  returning.value = false
+  restarting.value = undefined
+  ota.value = undefined
   confirmed.value = downloaded.value = false
   error.value = undefined
   state.value = 'start'
@@ -69,10 +74,11 @@ async function load(file: string) {
   }
 }
 async function run() {
-  if (stage.value || !usb.value || state.value === 'kept') return
+  if (stage.value || !usb.value || state.value === 'kept' || state.value === 'restored') return
   const previous = selection.value
+  const restore = returning.value && state.value === 'trial'
   const commit = actionable.value
-  if (commit && (!previous || !confirmed.value || !downloaded.value)) return
+  if (commit && (!previous || (!restore && (!confirmed.value || !downloaded.value)))) return
   stage.value = 'select'
   error.value = undefined
   try {
@@ -89,14 +95,20 @@ async function run() {
       if (previous) requireCheck(previous.info.hash === info.hash, 'CHANGED')
       if (commit && previous) {
         requireCheck(previous.info.state === info.state && previous.info.work === info.work, 'CHANGED')
-        if (info.state === 'trial') {
+        if (restore) {
+          await restoreTrial(adb, info, progress)
+          state.value = 'restored'
+          returning.value = false
+        } else if (info.state === 'trial') {
           ota.value = await keep(adb, plan, info, progress)
           state.value = 'kept'
+          if (ota.value) restarting.value = await restart(adb, info, progress)
         } else {
-          await install(adb, plan, info, load, progress)
+          restarting.value = await install(adb, plan, info, load, progress)
           state.value = 'armed'
         }
       } else {
+        restarting.value = undefined
         state.value = info.state === 'fresh' || info.state === 'reuse' ? 'ready' : info.state
       }
       selection.value = { device, id, info }
@@ -121,21 +133,29 @@ async function run() {
     <div role="status" aria-live="polite">
       <p v-if="stage">{{ copy.labels[stage] }}<span v-if="stage === 'upload'"> · {{ percent }}%</span>…</p>
       <p v-else-if="!usb">{{ copy.unavailable }}</p>
+      <p v-else-if="returning">{{ copy.restoreAsk }}</p>
+      <p v-else-if="state === 'armed' && restarting && restarting !== 'manual'">{{ copy.restartHint[restarting] }}</p>
       <p v-else>{{ copy.hints[state] }}</p>
+      <p v-if="!stage && state === 'kept' && restarting && restarting !== 'manual'">{{ copy.restartHint[restarting] }}</p>
       <p v-if="!stage && state === 'kept' && ota !== undefined">{{ ota ? copy.ota.on : copy.ota.off }}</p>
       <p v-if="error" class="failure">{{ copy.errors[error.code] }} <template v-if="error.reconnect">{{ copy.reconnect }}</template></p>
     </div>
     <progress v-if="stage" max="100" :value="stage === 'upload' ? percent : undefined" />
-    <template v-if="!stage && selection && actionable">
+    <template v-if="!stage && selection && actionable && !returning">
       <button class="save" type="button" @click="save">↓ {{ copy.save }}</button>
       <label v-if="downloaded">
         <input v-model="confirmed" type="checkbox">
         {{ state === 'trial' ? copy.confirmKeep : copy.confirmInstall }}
       </label>
     </template>
-    <div v-if="!stage && usb" class="buttons">
-      <button v-if="state !== 'kept'" class="primary" type="button" :disabled="actionable && !confirmed" @click="run">{{ copy.labels[state] }} →</button>
-      <strong v-else>✓ {{ copy.labels.kept }}</strong>
+    <div v-if="!stage && returning" class="buttons">
+      <button class="primary" type="button" @click="run">{{ copy.restoreConfirm }}</button>
+      <button type="button" @click="returning = false">{{ copy.cancel }}</button>
+    </div>
+    <div v-else-if="!stage && usb" class="buttons">
+      <button v-if="state !== 'kept' && state !== 'restored'" class="primary" type="button" :disabled="actionable && !confirmed" @click="run">{{ copy.labels[state] }} →</button>
+      <strong v-else>✓ {{ copy.labels[state] }}</strong>
+      <button v-if="state === 'trial' && selection?.info.profile.restore" type="button" @click="returning = true; confirmed = false">{{ copy.restore }}</button>
       <button v-if="selection" type="button" @click="reset">{{ copy.reset }}</button>
     </div>
   </section>

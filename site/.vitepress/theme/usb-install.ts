@@ -4,6 +4,9 @@ import { key } from './usb-pin.ts'
 type Session = Awaited<ReturnType<typeof connectAdb>>
 type Variant = Record<'original' | 'manifest' | 'launcher' | 'fresh' | 'reuse' | 'publish' |
   'temporary' | 'arm' | 'activate' | 'verify', string> & {
+  restart?: string
+  restartKept?: string
+  restore?: string | null
   ota: Record<'dispatcher' | 'watch' | 'bootstrap' | 'commit', string> | null
 }
 type Plan = {
@@ -43,7 +46,7 @@ export async function verifyPlan(bytes: Uint8Array, signature: Uint8Array): Prom
   return JSON.parse(decode(bytes))
 }
 
-export type Stage = 'checking' | 'download' | 'upload' | 'publish' | 'arm' | 'verify' | 'activate' | 'ota'
+export type Stage = 'checking' | 'download' | 'upload' | 'publish' | 'arm' | 'verify' | 'activate' | 'ota' | 'restart' | 'restore'
 type Progress = (stage: Stage, percent?: number) => void
 type State = 'fresh' | 'reuse' | 'trial' | 'armed' | 'kept'
 type Load = (name: string) => Promise<Uint8Array>
@@ -115,6 +118,27 @@ export async function install(adb: Session, plan: Plan, current: Inspection, loa
   }
   progress('arm')
   await adb.checked(render(profile.arm))
+  return restart(adb, current, progress)
+}
+
+// The write is complete before the restart request. A lost acknowledgement
+// must never cause the browser to repeat the write or issue a second restart.
+export async function restart(adb: Session, current: Inspection, progress: Progress) {
+  const script = current.state === 'trial' ? current.profile.restartKept : current.profile.restart
+  if (!script) return 'manual'
+  progress('restart')
+  try {
+    await adb.checked(current.render(script))
+    return 'requested'
+  } catch {
+    return 'unknown'
+  }
+}
+
+export async function restoreTrial(adb: Session, current: Inspection, progress: Progress) {
+  requireCheck(current.state === 'trial' && current.work && current.profile.restore)
+  progress('restore')
+  await adb.checked(current.render(current.profile.restore))
 }
 
 function sample(text: string) {
@@ -153,7 +177,7 @@ export async function keep(adb: Session, plan: Plan, current: Inspection, progre
 
 // Trust the release key for signed online updates, the same step as
 // `ota-enable` over USB. Local Air is already kept, so a failure here only
-// leaves OTA off. No restart: the dispatcher takes over at the next boot.
+// leaves OTA off. The caller requests a clean restart only on success.
 async function enableOta(adb: Session, plan: Plan, current: Inspection, progress: Progress) {
   const { render, profile } = current
   const ota = profile.ota
