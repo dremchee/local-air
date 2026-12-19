@@ -1,11 +1,11 @@
 ---
 title: Update over Wi-Fi
-description: Enable signed Local Air updates over USB, upload a .laota file in the web panel, approve it on the CGS1 and check the result.
+description: Enable signed Local Air updates over USB, upload a .lair file in the web panel, approve it on the CGS1 and check the result.
 ---
 
 # Update Local Air over Wi-Fi
 
-Once you enable updates over USB, you can upload a signed **`.laota`** file from a computer on the same network. Each package contains the sensor service (`local-air`) and the display application (`air-display`), including its web interface. You choose each release yourself. The CGS1 does not search for releases online.
+Once you enable updates over USB, you can upload a signed **`.lair`** file from a computer on the same network. Each package contains the sensor service (`local-air`) and the display application (`air-display`), including its web interface. You choose each release yourself. The CGS1 does not search for releases online.
 
 ::: warning Preview feature
 This procedure targets the first-generation CGS1 with system version 4.1.8_0287. Recovery after interrupted updates still needs testing on physical hardware. Keep the USB installer and [original startup backup](./install#usb-backup) available throughout the update.
@@ -34,7 +34,7 @@ The dispatcher waits for the display and collector to report progress. Give them
 - Keep the monitor on external power with at least 50% charge. Stay close enough to read and approve the request on the touchscreen.
 - Enable [web access](./web) and sign in on a trusted local network. The panel uses unencrypted HTTP. Keep it off public networks and do not expose its port to the internet.
 - Open **System → Settings and history → Download backup**. Check that the [JSON backup](./backup) reached your computer. Backup and restore are unavailable while an update is scheduled or being tested.
-- Note both current build IDs under **System update**. Obtain the publisher's signed `.laota` package for this device. Keep the file intact.
+- Note both current build IDs under **System update**. Obtain the publisher's signed `.lair` package for this device. Keep the file intact.
 
 ## Upload and approve {#approve}
 

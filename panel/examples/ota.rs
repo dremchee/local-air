@@ -80,6 +80,6 @@ fn main() -> Result<()> {
             data.extend(b);
             write(out,&data)
         }
-        _=>Err("ota keygen PRIVATE PUBLIC | ota pack PRIVATE SEQUENCE VERSION NOTES STATION DISPLAY OUT.laota".into()),
+        _=>Err("ota keygen PRIVATE PUBLIC | ota pack PRIVATE SEQUENCE VERSION NOTES STATION DISPLAY OUT.lair".into()),
     }
 }

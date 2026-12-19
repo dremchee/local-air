@@ -38,7 +38,7 @@ function choose(event: Event) {
   const file = input.files?.[0];
   selected.value = undefined;
   if (!file) return;
-  if (!file.name.toLowerCase().endsWith('.laota') || file.size === 0 || file.size > 32 * 1024 * 1024 + 4172) {
+  if (!file.name.toLowerCase().endsWith('.lair') || file.size === 0 || file.size > 32 * 1024 * 1024 + 4172) {
     input.value = '';
     toast.error('WebCheckFields');
     return;
@@ -115,7 +115,7 @@ function install() {
             ref="picker"
             id="firmware-file"
             type="file"
-            accept=".laota,application/octet-stream"
+            accept=".lair,application/octet-stream"
             :disabled="busy"
             @change="choose"
           />

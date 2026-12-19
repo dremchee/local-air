@@ -12,7 +12,7 @@ The maintenance routes require a normal [web session](./web-api.md#web-api-authe
 | Method and endpoint | Request | Success response |
 | --- | --- | --- |
 | GET `/api/maintenance` | No body | `ota`, `diagnostics`, `backup` |
-| POST `/api/ota/upload` | Signed `.laota` bytes, up to 33,558,604 bytes | OTA status with `state:"ready"` |
+| POST `/api/ota/upload` | Signed `.lair` bytes, up to 33,558,604 bytes | OTA status with `state:"ready"` |
 | POST `/api/ota/install` | JSON such as `{"sequence":17}` | `{"ok":true}` after LCD approval and scheduling |
 | GET `/api/backup` | No body | JSON attachment up to 512 KiB |
 | POST `/api/restore` | Backup JSON as binary file bytes, up to 512 KiB | `{"ok":true,"inserted":42}`, where inserted is the number of added history quarters |

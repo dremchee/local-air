@@ -11,7 +11,7 @@ The update covers the `local-air` and `air-display` program pair on a first-gene
 1. Save the [launch backup](../INSTALL.md) and the installer file. First perform a regular installation and trial launch, then confirm it with `keep`.
 2. Verify the public key against a trusted source. Use the same installer to run `./local-air ota-enable /path/to/release.pub` and restart the device normally. The development command with pre-verified hashes from `tools/appliance/pins.txt` is `sh tools/run.sh appliance-upgrade ota-enable --public-key /path/to/release.pub`.
 3. Connect power and wait until the charge reaches at least 50%. Enable web access on a trusted local network. HTTP transmits data without encryption. Avoid public networks and external port forwarding.
-4. Download a copy of the settings and history in the "System" section. Select the `.laota` file, upload it, and verify the version and description. The device accepts one maintenance operation at a time.
+4. Download a copy of the settings and history in the "System" section. Select the `.lair` file, upload it, and verify the version and description. The device accepts one maintenance operation at a time.
 5. Click "Install update" and confirm the version and release number on the LCD within 45 seconds. If you decline or the time runs out, the verified file remains available for another confirmation. If adapter power is lost after consent, the pending update may continue when power returns.
 6. Wait for the device to finish writing history and restart. After the network comes back, log in again and check the status, both versions, and new readings. If the connection drops, read the state first. Do not blindly resubmit the installation.
 
@@ -34,7 +34,7 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
   pack "$HOME/local-air-signing/release.pk8" 17 0.2.0 "Changes in this release" \
   station/target/portable/armv7-unknown-linux-musleabihf/release/local-air \
   panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display \
-  local-air-17.laota
+  local-air-17.lair
 ```
 
 The tool checks ARM ELF, the program role, path layout, and compatibility markers. Sign only verified pairs with compatible settings and SQLite formats. Rolling back executables does not undo data migrations. Changing formats in a backward-incompatible way requires a separate plan. Changing the manager, key, or launch contract requires USB maintenance.
@@ -45,7 +45,7 @@ The [format](../panel/src/web/package.rs) defines the field order. All lengths a
 
 | Content | Limit |
 | --- | --- |
-| ASCII `LAOTA001` and JSON length | 8 bytes and u32 big-endian |
+| ASCII `LAIRPKG1` and JSON length | 8 bytes and u32 big-endian |
 | JSON in UTF-8 | Up to 4096 bytes, target, layout, sequence, version, notes, sizes, and SHA-256 of both files |
 | Ed25519 signature | 64 bytes over the prefix, length, and raw JSON bytes |
 | Collector, then panel | Up to 16 MiB each, uncompressed, without path names or extra data |

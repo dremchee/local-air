@@ -4,7 +4,7 @@ use ring::{digest, signature};
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read};
 
-pub const MAGIC: &[u8; 8] = b"LAOTA001";
+pub const MAGIC: &[u8; 8] = b"LAIRPKG1";
 pub const HEADER: usize = 4096;
 pub const LIMIT: usize = 16 * 1024 * 1024;
 pub const MAX_BYTES: usize = 2 * LIMIT + HEADER + 76;

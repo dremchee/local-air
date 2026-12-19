@@ -12,7 +12,7 @@ description: Маршруты обновления, резервного коп�
 | Метод и маршрут | Запрос | Успех |
 | --- | --- | --- |
 | GET `/api/maintenance` | Без тела | `ota`, `diagnostics`, `backup` |
-| POST `/api/ota/upload` | Байты подписанного `.laota` до 33 558 604 байт | Статус OTA с `state:"ready"` |
+| POST `/api/ota/upload` | Байты подписанного `.lair` до 33 558 604 байт | Статус OTA с `state:"ready"` |
 | POST `/api/ota/install` | JSON вида `{"sequence":17}` | `{"ok":true}` после подтверждения LCD и назначения установки |
 | GET `/api/backup` | Без тела | Вложение JSON до 512 КиБ |
 | POST `/api/restore` | Байты резервной копии JSON до 512 КиБ | `{"ok":true,"inserted":42}`, где inserted — число добавленных четвертей |

@@ -5,7 +5,7 @@ description: Prepare a compatible Local Air release, sign the two ARM programs o
 
 # Sign an update
 
-This guide is for maintainers who distribute their own builds. If you already have a signed `.laota` file, follow [Update over Wi-Fi](./ota).
+This guide is for maintainers who distribute their own builds. If you already have a signed `.lair` file, follow [Update over Wi-Fi](./ota).
 
 ## Create the signing key once {#key}
 
@@ -40,7 +40,7 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
   pack "$HOME/local-air-signing/release.pk8" 17 0.2.0 "Release notes" \
   station/target/portable/armv7-unknown-linux-musleabihf/release/local-air \
   panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display \
-  local-air-17.laota
+  local-air-17.lair
 ```
 
 The tool checks the ARM ELF header, program roles, paths and compatibility markers. Test settings and SQLite compatibility in both directions. Automatic rollback restores the programs only. An incompatible database migration could leave the previous pair unable to read the data.
@@ -53,4 +53,4 @@ The tool checks the ARM ELF header, program roles, paths and compatibility marke
 
 ## Package layout {#format}
 
-The format is defined in `panel/src/web/package.rs`. The file starts with `LAOTA001`, a four-byte big-endian JSON length and the original UTF-8 JSON (up to 4,096 bytes). A 64-byte Ed25519 signature covers those three fields. The signed JSON identifies the target, layout and release and includes each program’s size and SHA-256 digest. The two uncompressed images follow the signature. There are no archive paths or optional payloads.
+The format is defined in `panel/src/web/package.rs`. The file starts with `LAIRPKG1`, a four-byte big-endian JSON length and the original UTF-8 JSON (up to 4,096 bytes). A 64-byte Ed25519 signature covers those three fields. The signed JSON identifies the target, layout and release and includes each program’s size and SHA-256 digest. The two uncompressed images follow the signature. There are no archive paths or optional payloads.
