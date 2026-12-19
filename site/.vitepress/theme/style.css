@@ -149,10 +149,38 @@
   overflow-wrap: anywhere;
 }
 .Layout .vp-doc .custom-block.warning {
-  background: var(--vp-c-bg-soft);
-  border-color: var(--vp-c-text-3);
+  --vp-c-warning-1: var(--vp-c-text-1);
+  position: relative;
+  margin: 30px 0;
+  padding: 20px 0 0 42px;
+  border: 0;
+  border-top: 1px solid var(--vp-c-divider);
+  border-radius: 0;
+  background: transparent;
+  color: var(--vp-c-text-1);
+  font-size: 16px;
 }
-.Layout .vp-doc .warning .custom-block-title { color: var(--vp-c-warning-1); }
+.Layout .vp-doc .warning .custom-block-title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.Layout .vp-doc .warning .custom-block-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 20px;
+  width: 26px;
+  height: 26px;
+  background: currentColor;
+  mask: url("./warning.svg") center / contain no-repeat;
+}
+.Layout .vp-doc .warning + h2 { margin-top: 30px; }
+@media (max-width: 559px) {
+  .Layout .vp-doc .custom-block.warning { padding-left: 0; }
+  .Layout .vp-doc .warning .custom-block-title { padding-left: 36px; }
+}
 .Layout .vp-doc table { margin: 24px 0; line-height: 1.5; }
 .Layout .vp-doc tr { background: transparent; }
 .Layout .vp-doc :is(td, th) {
@@ -172,13 +200,53 @@
 .Layout .VPDocFooter .pager-link { border: none; border-radius: 0; padding: 6px 0; }
 .Layout .VPDocFooter .pager-link:hover .title { text-decoration: underline; text-underline-offset: .22em; }
 
-/* Show the current language beside the language menu on wide screens. */
+/* Use the same language rows in the wide and compact navigation menus. */
+.Layout .VPNavBar :is(.VPNavBarTranslations, .VPNavBarExtra) > .menu { top: calc(100% - 1px); }
+.Layout .VPNavBar :is(.VPNavBarTranslations, .VPNavBarExtra) .VPMenu {
+  min-width: 166px;
+  padding: 4px 12px;
+  border-radius: 0;
+  background: var(--vp-c-bg);
+  box-shadow: none;
+}
+.Layout .VPNavBar .translations :is(.title, .trans-title, .VPMenuLink .link) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 15px;
+  font-weight: 450;
+  line-height: 1.4;
+}
+.Layout .VPNavBar .translations :is(.title, .trans-title)::after {
+  content: '';
+  width: 13px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 0 1.5px 1.5px;
+  transform: translateY(-2px) rotate(-45deg);
+}
+.Layout .VPNavBar .translations .VPMenuLink {
+  border-top: 1px solid var(--vp-c-divider);
+}
+.Layout .VPNavBar .translations .VPMenuLink .link {
+  color: var(--vp-c-text-2);
+  border-radius: 0;
+}
+.Layout .VPNavBar .translations .VPMenuLink .link:is(:hover, :focus-visible) {
+  color: var(--vp-c-brand-1);
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: .26em;
+  outline-offset: -2px;
+}
 @media (min-width: 1280px) {
+  .VPNavBarTranslations .option-icon { display: none; }
   .VPNavBarTranslations .button::before {
     content: 'EN';
-    margin-right: 5px;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 14px;
+    font-weight: 500;
   }
   html:lang(ru) .VPNavBarTranslations .button::before { content: 'RU'; }
 }
