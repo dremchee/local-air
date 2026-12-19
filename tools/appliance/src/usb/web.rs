@@ -1,0 +1,85 @@
+//! Emit a deterministic plan for signing with a specific ARM pair. No device or
+//! OEM data at build time. The browser supplies the verified OEM script locally.
+use super::*;
+use serde_json::json;
+
+fn variant(expected: &str, hashes: &[String; 3]) -> Result<Value> {
+    let (manifest, launcher) = launch_files("@STOCK@", expected, hashes)?;
+    let checks = file_checks(
+        [
+            expected,
+            &hashes[0],
+            &hashes[1],
+            &hashes[2],
+            &digest(manifest.as_bytes()),
+            "@LAUNCHER@",
+        ]
+        .into_iter(),
+    );
+    let history = history_check();
+    let data = data_check(&history);
+    // Browser installs never move an unknown existing installation aside.
+    let fresh =
+        format!("test ! -e {ROOT}\ntest ! -L {ROOT}\ntest ! -L {BASE}/.usb-previous\n{data}");
+    let ready_new = ready(expected, "@SPACE@");
+    let ready_same = ready(expected, RESERVE);
+    let verify = format!("cd {ROOT}\n{checks}");
+    let unused = format!("test ! -e keep\ntest ! -L keep\n{history}");
+    Ok(json!({
+        "original":expected, "manifest":manifest, "launcher":launcher,
+        "fresh":format!("{ready_new}\n{fresh}\ntest ! -e {BASE}/.usb-previous\n"),
+        "reuse":format!("{ready_same}\n{verify}\n{unused}\n{data}"),
+        "verify":verify, "temporary":format!("cd @TMP@\n{checks}"),
+        "publish":publish(&ready_new,&fresh,"@TMP@",&checks),
+        "arm":arm(expected,&checks,&history),
+        "activate":activate("@WORK@",&checks),
+    }))
+}
+
+pub fn prepare_web(out: &Path) -> Result<()> {
+    let guard = out.join("appliance-guard.sh");
+    fs::write(&guard, template("appliance-guard.sh")?)?;
+    let station = out.join("local-air");
+    let panel = out.join("air-display");
+    let pair = check_release(&station, &panel, &guard)?;
+    let assets = pair
+        .hashes
+        .iter()
+        .zip([&station, &panel, &guard])
+        .map(|(hash, path)| {
+            Ok(
+                json!({"name":path.file_name().unwrap().to_str().unwrap(), "hash":hash,
+            "size":fs::metadata(path)?.len()}),
+            )
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let plan = json!({
+        "assets":assets, "reserve":RESERVE,
+        "variants":{(FACTORY_APP):variant(STOCK,&pair.hashes)?,(DASHBOARD_APP):variant(ORIGINAL,&pair.hashes)?},
+        "hardware":hardware(),
+        "state":format!(r#"
+test ! -L {CONTROL}
+test ! -L {ROOT}/keep
+if test -e {ROOT}/keep; then
+    test {ROOT}/launcher -ef {START}
+    echo kept
+elif test -e {CONTROL}; then
+    test -s {CONTROL}/ready
+    test ! -e {CONTROL}/returned
+    test ! -e {CONTROL}/result
+    cmp -s {ROOT}/original {START}
+    cat {CONTROL}/session
+elif test {ROOT}/launcher -ef {START}; then echo armed
+elif test -d {ROOT}; then echo reuse
+else echo fresh; fi
+"#),
+        "ram":ram_check("@KIB@"),
+        "allocate":"mktemp -d /tmp/air-usb.XXXXXX",
+        "cleanup":format!("cd @TMP@\nrm -f {}\nrmdir @TMP@",FILES.join(" ")),
+        "sample":format!("test \"$(cat {CONTROL}/session)\" = @WORK@\ntest \"$(cat @WORK@/panel.version)\" = base\n{}",sample_script("@WORK@",&format!("{ROOT}/air-display"))),
+        "history":format!("{ROOT}/local-air --device-history"),
+        "reports":(["health","v1/state","v1/history/24h","v1/history/30d"].map(|route|format!("curl --noproxy '*' -fsS -m 2 http://127.0.0.1:18787/{route}"))),
+    });
+    fs::write(out.join("plan.json"), serde_json::to_vec(&plan)?)?;
+    Ok(())
+}

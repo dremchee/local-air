@@ -1,11 +1,13 @@
 //! USB installation for a known CGS1. Only start.sh is replaced outside our directory.
 use super::*;
+mod web;
 use rustix::fs::{open, openat, Mode, OFlags};
 use std::{
     io::{Read, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     sync::OnceLock,
 };
+pub use web::prepare_web;
 
 pub(super) static SERIAL: OnceLock<String> = OnceLock::new();
 pub(super) const STOCK: &str = "c38d532b44f02922aa850c247f0ddd227265c7873a35a20e9ac71ac21b9627e6";
@@ -172,7 +174,7 @@ sha256sum /data/bin/SnowApp | awk '{{print $1}}'
         watchdog = pin("/data/bin/watchdog.sh", WATCHDOG)
     )
 }
-fn ready(expected: &str, space: u64) -> String {
+fn ready(expected: &str, space: impl std::fmt::Display) -> String {
     let app = if expected == STOCK {
         FACTORY_APP
     } else {
@@ -204,16 +206,21 @@ fi
 }
 
 fn pins(files: &[PathBuf]) -> Result<String> {
+    let hashes = files.iter().map(sha).collect::<Result<Vec<_>>>()?;
+    Ok(file_checks(hashes.iter().map(String::as_str)))
+}
+
+fn file_checks<'a>(hashes: impl Iterator<Item = &'a str>) -> String {
     let mut script = String::new();
-    for (file, name) in files.iter().zip(FILES) {
-        script += &pin(name, &sha(file)?);
+    for (name, hash) in FILES.iter().zip(hashes) {
+        script += &pin(name, hash);
     }
-    Ok(script + "sha256sum -c manifest >/dev/null\nsh -n launcher\nsh -n appliance-guard.sh\n")
+    script + "sha256sum -c manifest >/dev/null\nsh -n launcher\nsh -n appliance-guard.sh\n"
 }
 
 // A disconnected ADB client cannot clean up a partial push. Receive into
 // tmpfs so even a lost connection and a subsequent reboot cannot leak NAND.
-pub(super) fn ram_check(kib: u64) -> String {
+pub(super) fn ram_check(kib: impl std::fmt::Display) -> String {
     format!(
         r#"
 awk '$2=="/tmp" && $3=="tmpfs" {{ok=1}} END{{exit !ok}}' /proc/mounts
@@ -241,9 +248,8 @@ pub(super) fn receive(files: &[PathBuf], commit: impl FnOnce(&str) -> Result<()>
     Ok(())
 }
 
-pub(super) fn stage(files: &[PathBuf], expected: &str, install: bool) -> Result<()> {
-    let pins = pins(files)?;
-    let history_guard = format!(
+fn history_check() -> String {
+    format!(
         r#"
 test ! -L {HISTORY}
 if test -e {HISTORY}; then
@@ -251,56 +257,16 @@ if test -e {HISTORY}; then
     ls -ln {HISTORY} | awk '$2==1 {{ok=1}} END{{exit !ok}}'
 fi
 "#
-    );
-    let existing = checked(format!("if test -d {ROOT}; then echo yes; fi"))? == "yes";
-    // The same release is re-armed in place. A different one replaces the
-    // installed files only while OEM startup is active and no session runs;
-    // history and settings stay where they are.
-    let same = existing
-        && checked(format!(
-            "cd {ROOT}\n{pins}test ! -e keep\ntest ! -L keep\n{history_guard}"
-        ))
-        .is_ok();
-    let needed = RESERVE + if same { 0 } else { size(files)?.div_ceil(1024) };
-    let check = ready(expected, needed);
-    checked(&check).context("check power (USB, at least 50%), free space, S8 and OEM startup")?;
-    let data =
-        format!("{history_guard}test ! -L {MQTT}\nif test -e {MQTT}; then test -f {MQTT}; fi\n");
-    if existing && !same {
-        checked(format!(
-            "test -d {ROOT}\ntest ! -e {ROOT}/keep\ntest ! -L {ROOT}/keep\n{data}"
-        ))
-        .context(
-            "automatic startup is enabled or data is unexpected: run local-air rollback first",
-        )?;
-    } else if !existing {
-        checked(format!("test ! -e {ROOT}\n{data}"))
-            .context("unexpected existing data, refusing to install")?;
-    }
-    if !same && !install {
-        checked(ram_check(needed - RESERVE)).context("check free space in /tmp and RAM")?;
-    }
-    if !install {
-        return Ok(());
-    }
-    if !same {
-        let aside = format!("{BASE}/.usb-previous");
-        let names = FILES.join(" ");
-        let drop_aside = format!(
-            "{}if test -e {aside}; then check_base {aside} && drop_base {aside} || echo kept={aside}; fi",
-            releases::base_remover()
-        );
-        // A previous update interrupted by power loss may have left it.
-        checked(format!(
-            "test ! -L {aside}\n{drop_aside}\ntest ! -e {aside}"
-        ))?;
-        receive(files, |tmp| {
-            checked(format!("cd {tmp}\n{pins}"))?;
-            // Publish only a fully verified copy, on the same filesystem. A power
-            // loss between the two renames leaves OEM startup and no base, which
-            // the next install completes as a fresh one.
-            checked(format!(
-                r#"{check}
+    )
+}
+fn data_check(history_guard: &str) -> String {
+    format!("{history_guard}test ! -L {MQTT}\nif test -e {MQTT}; then test -f {MQTT}; fi\n")
+}
+fn publish(check: &str, data: &str, tmp: &str, pins: &str) -> String {
+    let aside = format!("{BASE}/.usb-previous");
+    let names = FILES.join(" ");
+    format!(
+        r#"{check}
 {data}
 test ! -e {aside}
 if test ! -d {BASE}; then mkdir -m 700 {BASE}; fi
@@ -321,14 +287,10 @@ mv "$incoming" {ROOT}
 trap - 0
 sync
 "#
-            ))?;
-            Ok(())
-        })?;
-        if checked(&drop_aside)?.contains("kept=") {
-            eprintln!("{aside} has unexpected files and was kept for inspection.");
-        }
-    }
-    checked(format!(
+    )
+}
+fn arm(expected: &str, pins: &str, history_guard: &str) -> String {
+    format!(
         r#"{}
 cd {ROOT}
 {pins}
@@ -349,23 +311,10 @@ sync
 test launcher -ef {START}
 "#,
         ready(expected, RESERVE)
-    ))?;
-    println!(
-        "Trial armed. Restart the CGS1 once. If the display and sensors work, run local-air keep."
-    );
-    Ok(())
+    )
 }
-
-fn keep(files: &[PathBuf], expected: &str) -> Result<()> {
-    let work = verify_for(expected)?;
-    confirm_trial(files, &work)?;
-    println!("Automatic startup enabled.");
-    Ok(())
-}
-
-pub(super) fn confirm_trial(files: &[PathBuf], work: &str) -> Result<()> {
-    ensure!(panel_version(work)? == "base", "unexpected trial panel");
-    checked(format!(
+fn activate(work: &str, pins: &str) -> String {
+    format!(
         r#"
 cd {ROOT}
 {pins}
@@ -387,9 +336,82 @@ trap - 0
 sync
 test launcher -ef {START}
 "#,
-        pins = pins(files)?,
         progress = keep_progress(work)
-    ))?;
+    )
+}
+
+pub(super) fn stage(files: &[PathBuf], expected: &str, install: bool) -> Result<()> {
+    let pins = pins(files)?;
+    let history_guard = history_check();
+    let existing = checked(format!("if test -d {ROOT}; then echo yes; fi"))? == "yes";
+    // The same release is re-armed in place. A different one replaces the
+    // installed files only while OEM startup is active and no session runs;
+    // history and settings stay where they are.
+    let same = existing
+        && checked(format!(
+            "cd {ROOT}\n{pins}test ! -e keep\ntest ! -L keep\n{history_guard}"
+        ))
+        .is_ok();
+    let needed = RESERVE + if same { 0 } else { size(files)?.div_ceil(1024) };
+    let check = ready(expected, needed);
+    checked(&check).context("check power (USB, at least 50%), free space, S8 and OEM startup")?;
+    let data = data_check(&history_guard);
+    if existing && !same {
+        checked(format!(
+            "test -d {ROOT}\ntest ! -e {ROOT}/keep\ntest ! -L {ROOT}/keep\n{data}"
+        ))
+        .context(
+            "automatic startup is enabled or data is unexpected: run local-air rollback first",
+        )?;
+    } else if !existing {
+        checked(format!("test ! -e {ROOT}\n{data}"))
+            .context("unexpected existing data, refusing to install")?;
+    }
+    if !same && !install {
+        checked(ram_check(needed - RESERVE)).context("check free space in /tmp and RAM")?;
+    }
+    if !install {
+        return Ok(());
+    }
+    if !same {
+        let aside = format!("{BASE}/.usb-previous");
+        let drop_aside = format!(
+            "{}if test -e {aside}; then check_base {aside} && drop_base {aside} || echo kept={aside}; fi",
+            releases::base_remover()
+        );
+        // A previous update interrupted by power loss may have left it.
+        checked(format!(
+            "test ! -L {aside}\n{drop_aside}\ntest ! -e {aside}"
+        ))?;
+        receive(files, |tmp| {
+            checked(format!("cd {tmp}\n{pins}"))?;
+            // Publish only a fully verified copy, on the same filesystem. A power
+            // loss between the two renames leaves OEM startup and no base, which
+            // the next install completes as a fresh one.
+            checked(publish(&check, &data, tmp, &pins))?;
+            Ok(())
+        })?;
+        if checked(&drop_aside)?.contains("kept=") {
+            eprintln!("{aside} has unexpected files and was kept for inspection.");
+        }
+    }
+    checked(arm(expected, &pins, &history_guard))?;
+    println!(
+        "Trial armed. Restart the CGS1 once. If the display and sensors work, run local-air keep."
+    );
+    Ok(())
+}
+
+fn keep(files: &[PathBuf], expected: &str) -> Result<()> {
+    let work = verify_for(expected)?;
+    confirm_trial(files, &work)?;
+    println!("Automatic startup enabled.");
+    Ok(())
+}
+
+pub(super) fn confirm_trial(files: &[PathBuf], work: &str) -> Result<()> {
+    ensure!(panel_version(work)? == "base", "unexpected trial panel");
+    checked(activate(work, &pins(files)?))?;
     Ok(())
 }
 

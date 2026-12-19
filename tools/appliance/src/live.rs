@@ -124,7 +124,10 @@ pub(super) fn parse_sample(report: &str) -> Result<Sample> {
 }
 pub fn live_sample(work: &str) -> Result<Sample> {
     let display = panel_path(&panel_version(work)?)?;
-    parse_sample(&checked(format!(
+    parse_sample(&checked(sample_script(work, &display))?)
+}
+pub(super) fn sample_script(work: &str, display: &str) -> String {
+    format!(
         r###"
 cd {ROOT}
 test ! -e {CONTROL}/result
@@ -167,7 +170,7 @@ owns "$panel" /dev/dri/card0
 echo "$parent $worker $panel"
 cat {work}/pair.health
 "###
-    ))?)
+    )
 }
 pub fn mqtt_status(health: &Value) -> &'static str {
     if health["mqtt_profile_error"] == true {

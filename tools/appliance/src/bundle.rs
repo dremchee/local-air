@@ -169,23 +169,9 @@ pub(super) fn generate_for(
         guard.to_owned(),
     ];
     let manifest = out.join("manifest");
-    let mut hashes = String::new();
-    for (hash, name) in std::iter::once(expected)
-        .chain(release.hashes.iter().map(String::as_str))
-        .zip(FILES)
-    {
-        hashes.push_str(&format!("{hash}  {name}\n"));
-    }
-    fs::write(&manifest, &hashes)?;
+    let (hashes, text) = launch_files(&stock, expected, &release.hashes)?;
+    fs::write(&manifest, hashes)?;
     let launcher = out.join("launcher");
-    let text = template("appliance-start.sh.in")?
-        .replace("@WIFI@", &template("appliance-wifi.sh")?)
-        .replace(
-            "@STOCK@",
-            stock.strip_prefix("#!/bin/sh\n").unwrap_or(&stock),
-        )
-        .replace("@ORIGINAL@", expected)
-        .replace("@MANIFEST@", &digest(hashes.as_bytes()));
     fs::write(&launcher, text)?;
     syntax(&launcher)?;
     syntax(guard)?;
@@ -248,4 +234,27 @@ pub(super) fn prepare(out: &Path, remote: &str) -> Result<Vec<PathBuf>> {
     let guard = out.join("appliance-guard.sh");
     fs::write(&guard, template("appliance-guard.sh")?)?;
     generate(out, &original, &station(), &display(), &guard)
+}
+
+pub(super) fn launch_files(
+    stock: &str,
+    expected: &str,
+    images: &[String; 3],
+) -> Result<(String, String)> {
+    let mut hashes = String::new();
+    for (hash, name) in std::iter::once(expected)
+        .chain(images.iter().map(String::as_str))
+        .zip(FILES)
+    {
+        hashes.push_str(&format!("{hash}  {name}\n"));
+    }
+    let text = template("appliance-start.sh.in")?
+        .replace("@WIFI@", &template("appliance-wifi.sh")?)
+        .replace(
+            "@STOCK@",
+            stock.strip_prefix("#!/bin/sh\n").unwrap_or(stock),
+        )
+        .replace("@ORIGINAL@", expected)
+        .replace("@MANIFEST@", &digest(hashes.as_bytes()));
+    Ok((hashes, text))
 }
