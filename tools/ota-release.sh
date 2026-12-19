@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sign the CGS1 pair from `make package` as the online release.
+# Sign the ARM pair from `make installer` as the online release.
 #
 #   sh tools/ota-release.sh notes TAG             print release notes
 #   sh tools/ota-release.sh sequence TAG          print the release number
@@ -75,7 +75,8 @@ pack)
     (umask 077 && printf '%s' "$key" | openssl base64 -d -A >"$secret/release.pk8")
     cargo run --quiet --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
         pack "$secret/release.pk8" "$n" "$v" "$(cat "$out/notes.md")" \
-        tools/target/cgs1/local-air tools/target/cgs1/air-display \
+        station/target/portable/armv7-unknown-linux-musleabihf/release/local-air \
+        panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display \
         "$out/local-air-cgs1.lair"
     (cd "$out" && shasum -a 256 local-air-cgs1.lair >local-air-cgs1.lair.sha256)
     echo "signed $v as release $n"

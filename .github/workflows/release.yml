@@ -43,12 +43,11 @@ jobs:
           echo 'ziglang==0.14.1 --hash=sha256:eae7d46746b8e80a4d1a8369b09f7a6aace973ee39207b1b63cfb6bb086e84dc' |
             "$RUNNER_TEMP/zig-env/bin/python" -m pip install --only-binary=:all: --require-hashes -r /dev/stdin
           "$RUNNER_TEMP/zig-env/bin/python" -c 'import pathlib,ziglang; print("ZIG=" + str(pathlib.Path(ziglang.__file__).parent / "zig"))' >> "$GITHUB_ENV"
-      - name: Build the CGS1 package
+      - name: Build the ARM pair
         run: |
           test ! -e panel/private
           (cd panel && npm ci)
-          make package
-          (cd tools/target/cgs1 && shasum -a 256 -c SHA256SUMS)
+          make installer
       - name: Sign the online release
         env:
           CGS_WEB_PREBUILT: '1'
