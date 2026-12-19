@@ -1,5 +1,4 @@
-// Legacy ADB over an already claimed USB interface. Only one sync: stream,
-// only RECV. The owner closes the device even on an invalid packet or timeout.
+// Legacy ADB. One outstanding stream and one packet in flight at a time.
 export type AdbTransport = {
   transferIn(endpoint: number, length: number): Promise<{ status: string; data?: DataView | null }>
   transferOut(endpoint: number, data: Uint8Array): Promise<{ status: string; bytesWritten: number }>
@@ -8,7 +7,6 @@ export type AdbTransport = {
 const VERSION = 0x01000000
 const MAX_PACKET = 4096
 const MAX_FILE = 64 * 1024
-const LOCAL = 1
 const encode = (text: string) => new TextEncoder().encode(text)
 const tag = (name: string) => new DataView(encode(name).buffer).getUint32(0, true)
 const checksum = (data: Uint8Array) => data.reduce((sum, byte) => sum + byte, 0)
@@ -58,17 +56,14 @@ class SyncFile {
   }
 }
 
-export async function readStartup(
-  device: AdbTransport,
-  input: number,
-  output: number,
-  original: boolean,
-  known?: (data: Uint8Array) => boolean | Promise<boolean>,
-): Promise<Uint8Array> {
+export async function connectAdb(device: AdbTransport, input: number, output: number) {
+  let local = 0
+  let peer = 0
+  let deadline = performance.now() + 12000
+  let packetTimeout = 3000
   check([input, output].every(n => Number.isInteger(n) && n >= 1 && n <= 15))
-  const deadline = performance.now() + 12_000
   async function bounded<T>(start: () => Promise<T>): Promise<T> {
-    const ms = Math.min(3000, deadline - performance.now())
+    const ms = Math.min(packetTimeout, deadline - performance.now())
     if (ms <= 0) throw new Error('ADB_TIMEOUT')
     let timer: ReturnType<typeof setTimeout> | undefined
     const timeout = new Promise<never>((_, reject) => {
@@ -112,7 +107,7 @@ export async function readStartup(
     return result
   }
 
-  async function receive(expected: 'CNXN' | 'OKAY' | 'WRTE', peer?: number) {
+  async function receive(expected: 'CNXN' | 'OKAY' | 'WRTE' | 'shell', remote?: number, skipped = false): Promise<{a: number; b: number; data: Uint8Array; closed: boolean}> {
     const header = new DataView((await read(24)).buffer)
     const command = header.getUint32(0, true)
     const a = header.getUint32(4, true)
@@ -120,49 +115,128 @@ export async function readStartup(
     const length = header.getUint32(12, true)
     check(header.getUint32(20, true) === (~command >>> 0) && length <= MAX_PACKET)
     if (command === tag('AUTH')) throw new Error('ADB_AUTH')
-    check(command === tag(expected))
+    if (command === tag('CLSE') && length === 0 && b > 0 && b < local && expected === 'OKAY' && !remote && !skipped) {
+      // A late close acknowledgement for the preceding sync stream.
+      check(b === local - 1 && a === peer && header.getUint32(16, true) === 0)
+      return receive('OKAY', undefined, true)
+    }
+    const closed = command === tag('CLSE')
+    check(expected === 'shell' ? closed || command === tag('WRTE') : command === tag(expected))
     if (expected === 'CNXN') {
       check(a === VERSION && b >= 64 && length > 0)
     } else {
-      check(a !== 0 && (peer === undefined || a === peer) && b === LOCAL)
-      check(expected === 'OKAY' ? length === 0 : length > 0)
+      check(a !== 0 && (!remote || a === remote) && b === local)
+      check(expected === 'OKAY' || closed ? length === 0 : length > 0)
     }
     const data = await read(length)
     check(checksum(data) === header.getUint32(16, true))
-    return { a, data }
+    return { a, b, data, closed }
   }
 
   await send('CNXN', VERSION, MAX_PACKET, encode('host::\0'))
   const hello = await receive('CNXN')
   check(new TextDecoder().decode(hello.data).startsWith('device:'))
-  await send('OPEN', LOCAL, 0, encode('sync:\0'))
-  const { a: peer } = await receive('OKAY')
-
+  const limit = Math.min(MAX_PACKET, hello.b)
+  async function open(service: string, seconds: number) {
+    deadline = performance.now() + seconds * 1000
+    packetTimeout = seconds === 12 ? 3000 : 30000
+    const name = encode(service + '\0')
+    check(name.byteLength <= limit)
+    await send('OPEN', ++local, 0, name)
+    peer = (await receive('OKAY')).a
+  }
+  async function writeRecord(kind: string, data: Uint8Array = EMPTY, size = data.byteLength) {
+    check(data.length + 8 <= limit)
+    const request = new Uint8Array(8 + data.length)
+    const view = new DataView(request.buffer)
+    view.setUint32(0, tag(kind), true)
+    view.setUint32(4, size, true)
+    request.set(data, 8)
+    await send('WRTE', local, peer, request)
+    await receive('OKAY', peer)
+  }
   async function pull(saved: boolean) {
     const path = encode(saved ? '/data/.local-air/appliance/original' : '/data/etc/init.d/start.sh')
-    const request = new Uint8Array(8 + path.length)
-    const view = new DataView(request.buffer)
-    view.setUint32(0, tag('RECV'), true)
-    view.setUint32(4, path.length, true)
-    request.set(path, 8)
-    await send('WRTE', LOCAL, peer, request)
-    await receive('OKAY', peer)
+    await writeRecord('RECV', path)
     const file = new SyncFile()
     for (;;) {
       const packet = await receive('WRTE', peer)
       const result = file.consume(packet.data)
-      await send('OKAY', LOCAL, peer)
+      await send('OKAY', local, peer)
       if (result) return result
     }
   }
 
-  let data = await pull(original)
-  let accepted = !known || await bounded(async () => known(data))
-  if (!accepted && !original && known) {
-    data = await pull(true)
-    accepted = await bounded(async () => known(data))
+  async function startup(original: boolean, known?: (data: Uint8Array) => boolean | Promise<boolean>) {
+    await open('sync:', 12)
+    let data = await pull(original)
+    let accepted = !known || await bounded(async () => known(data))
+    if (!accepted && !original && known) {
+      data = await pull(true)
+      accepted = await bounded(async () => known(data))
+    }
+    await send('CLSE', local, peer)
+    if (!accepted) throw new Error('ADB_UNKNOWN')
+    return data
   }
-  await send('CLSE', LOCAL, peer)
-  if (!accepted) throw new Error('ADB_UNKNOWN')
-  return data
+
+  // Only called with the verified release plan. Never accept UI text as a command.
+  async function checked(script: string) {
+    check(!script.includes('\0') && !/@[A-Z]+@/.test(script))
+    await open('shell:set -e\numask 077\n' + script + '\necho\necho VERIFIED', 60)
+    const decoder = new TextDecoder('utf-8', { fatal: true })
+    let text = ''
+    for (;;) {
+      const packet = await receive('shell', peer)
+      if (packet.closed) break
+      text += decoder.decode(packet.data, { stream: true })
+      check(text.length <= 2 * 1024 * 1024)
+      await send('OKAY', local, peer)
+    }
+    await send('CLSE', local, peer)
+    const result = (text + decoder.decode()).replaceAll('\r\n', '\n').trim()
+    if (result !== 'VERIFIED' && !result.endsWith('\nVERIFIED')) throw new Error('CHECK')
+    return result.slice(0, -8).trim()
+  }
+
+  async function upload(tmp: string, files: Map<string, Uint8Array>, progress: (bytes: number) => void) {
+    check(/^\/tmp\/air-usb\.[a-zA-Z0-9]{6}$/.test(tmp))
+    await open('sync:', 240)
+    let sent = 0
+    for (const [name, data] of files) {
+      check(['original', 'local-air', 'air-display', 'appliance-guard.sh', 'manifest', 'launcher'].includes(name))
+      await writeRecord('SEND', encode(tmp + '/' + name + ',33152'))
+      // Leave one byte free so full chunks end in a short USB packet.
+      for (let offset = 0; offset < data.length;) {
+        const part = data.subarray(offset, offset + limit - 9)
+        await writeRecord('DATA', part)
+        offset += part.length
+        sent += part.length
+        progress(sent)
+      }
+      await writeRecord('DONE', EMPTY, Math.floor(Date.now() / 1000))
+      const status = new Uint8Array(8)
+      for (let pos = 0; pos < status.length;) {
+        const packet = await receive('WRTE', peer)
+        check(pos + packet.data.length <= status.length)
+        status.set(packet.data, pos)
+        pos += packet.data.length
+        await send('OKAY', local, peer)
+      }
+      const view = new DataView(status.buffer)
+      check(view.getUint32(0, true) === tag('OKAY') && view.getUint32(4, true) === 0)
+    }
+    await send('CLSE', local, peer)
+  }
+  return { startup, checked, upload }
+}
+
+export async function readStartup(
+  device: AdbTransport,
+  input: number,
+  output: number,
+  original: boolean,
+  known?: (data: Uint8Array) => boolean | Promise<boolean>,
+): Promise<Uint8Array> {
+  return (await connectAdb(device, input, output)).startup(original, known)
 }

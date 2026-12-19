@@ -1,30 +1,19 @@
 <script setup lang="ts">
-import { useData } from 'vitepress'
-import { usbCopy, type Message } from './usb-copy'
+import { errorMessage, useUsbCopy, type BackupMessage } from './usb-copy'
 import { computed, onMounted, shallowRef } from 'vue'
-import { readStartup, type AdbTransport } from './adb'
+import { readStartup } from './adb'
+import { choose, withDevice, deviceId, saveStartup, type USB } from './usb-device'
+import { sha } from './usb-install'
 
-type Alternate = {
-  interfaceClass: number
-  interfaceSubclass: number
-  interfaceProtocol: number
-  endpoints: { type: string; direction: string; endpointNumber: number }[]
-}
-type Device = AdbTransport & {
-  serialNumber?: string
-  open(): Promise<void>
-  close(): Promise<void>
-  configuration: { interfaces: { interfaceNumber: number; alternate: Alternate }[] } | null
-  claimInterface(n: number): Promise<void>
-  releaseInterface(n: number): Promise<void>
-}
-const filter = { vendorId: 0x2207, productId: 0x0006, classCode: 0xff, subclassCode: 0x42, protocolCode: 1 }
-type USB = { requestDevice(options: { filters: (typeof filter)[] }): Promise<Device> }
 const usb = shallowRef<USB>()
 const busy = shallowRef<'backup' | 'probe'>()
-const { localeIndex } = useData()
-const copy = computed(() => localeIndex.value === 'ru' ? usbCopy.ru : usbCopy.en)
-const result = shallowRef<Message>()
+const messages = useUsbCopy()
+const copy = computed(() => ({
+  ...messages.value.backup,
+  ...messages.value.errors,
+  unavailable: messages.value.unavailable,
+}))
+const result = shallowRef<BackupMessage>()
 const saved = shallowRef<{ name: string; hash: string }>()
 // OEM launchers accepted by tools/appliance/src/{usb,lib}.rs.
 const known = new Set([
@@ -37,71 +26,27 @@ onMounted(() => {
   if (!usb.value) result.value = 'unavailable'
 })
 
-function adb(a: Alternate) {
-  return a.interfaceClass === filter.classCode && a.interfaceSubclass === filter.subclassCode &&
-    a.interfaceProtocol === filter.protocolCode &&
-    ['in', 'out'].every(dir => a.endpoints.some(ep => ep.type === 'bulk' && ep.direction === dir))
-}
-
-async function sha(bytes: Uint8Array) {
-  const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))
-  return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('')
-}
-
-async function backup(device: Device, alt: Alternate) {
-  const serial = device.serialNumber
-  if (!serial || serial === 'unknown' || !/^[A-Za-z0-9_.-]{4,128}$/.test(serial) || /^0+$/.test(serial))
-    throw new Error('SERIAL')
-  const ep = (dir: string) => alt.endpoints.find(e => e.type === 'bulk' && e.direction === dir)!.endpointNumber
-  result.value = 'reading'
-  const data = await readStartup(device, ep('in'), ep('out'), false, async bytes => known.has(await sha(bytes)))
-  const hash = await sha(data)
-  if (!known.has(hash)) throw new Error('ADB_UNKNOWN')
-  const id = await sha(new TextEncoder().encode(serial))
-  const name = `cgs1-start-${id}.sh`
-  const url = URL.createObjectURL(new Blob([new Uint8Array(data)], { type: 'application/octet-stream' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  document.body.append(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 60000)
-  saved.value = { name, hash }
-  result.value = 'saved'
-}
-
-function errorMessage(error: unknown): Message {
-  if (error instanceof DOMException && error.name === 'NotFoundError') return 'cancelled'
-  if (error instanceof Error && Object.hasOwn(usbCopy.en, error.message)) return error.message as Message
-  return 'access'
-}
-
 async function connect(action: 'backup' | 'probe') {
   if (!usb.value || busy.value) return
   busy.value = action
   saved.value = undefined
   result.value = 'select'
-  let device: Device | undefined
   try {
-    device = await usb.value.requestDevice({ filters: [filter] })
-    await device.open()
-    const channel = device.configuration?.interfaces.find(port => adb(port.alternate))
-    if (!channel) {
-      result.value = 'missing'
-      return
-    }
-    await device.claimInterface(channel.interfaceNumber)
-    try {
-      if (action === 'backup') await backup(device, channel.alternate)
-      else result.value = 'connected'
-    } finally {
-      await device.releaseInterface(channel.interfaceNumber).catch(() => {})
-    }
+    const device = await choose(usb.value)
+    await withDevice(device, async (input, output) => {
+      if (action === 'probe') {
+        result.value = 'connected'
+        return
+      }
+      const id = await deviceId(device)
+      result.value = 'reading'
+      const data = await readStartup(device, input, output, false, async bytes => known.has(await sha(bytes)))
+      saved.value = { name: saveStartup(id, data), hash: await sha(data) }
+      result.value = 'saved'
+    })
   } catch (error) {
     result.value = errorMessage(error)
   } finally {
-    await device?.close().catch(() => {})
     busy.value = undefined
   }
 }

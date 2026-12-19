@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readStartup } from './adb.ts'
+import { connectAdb, readStartup } from './adb.ts'
 
 const start = '/data/etc/init.d/start.sh'
 const saved = '/data/.local-air/appliance/original'
@@ -135,4 +135,34 @@ test('a timed-out transfer cannot resume the session when it completes late', as
   device.transferOut = async () => assert.fail('continued after timeout')
   resolve({status: 'ok', bytesWritten: 24})
   await Promise.resolve()
+})
+
+test('upload to the private RAM directory, fragment the reply, then verify the next shell stream', async () => {
+  const ok = record('OKAY')
+  const device = usb([...hello, ...ready, ...ready, ...ready, ...ready, ...ready,
+    ...incoming(ok.subarray(0, 3)), ...incoming(ok.subarray(3)), ...packet('CLSE', 37, 1),
+    ...packet('OKAY', 40, 2), ...packet('WRTE', 40, 2, 'ok\r\n\r\nVERIFIED\r\n'), ...packet('CLSE', 40, 2)])
+  const adb = await connectAdb(device, 1, 2)
+  const data = Buffer.alloc(4100, 0x7f)
+  const sent = []
+  await adb.upload('/tmp/air-usb.123abc', new Map([['local-air', data]]), n => sent.push(n))
+  assert.deepEqual(sent, [4087, 4100])
+  assert.deepEqual(device.written[5], record('SEND', '/tmp/air-usb.123abc/local-air,33152'))
+  assert.deepEqual(device.written[7], record('DATA', data.subarray(0, 4087)))
+  assert.deepEqual(device.written[9], record('DATA', data.subarray(4087)))
+  assert.equal(device.written[11].toString('ascii', 0, 4), 'DONE')
+  assert.equal(await adb.checked('echo ok'), 'ok')
+})
+
+test('incomplete shell output, failed SEND, and out-of-scope paths fail closed', async () => {
+  for (const body of ['unverified', 'NOT VERIFIED', 'VERIFIED\nfailed']) {
+    const device = usb([...hello, ...ready, ...incoming(body), ...packet('CLSE', 37, 1)])
+    const adb = await connectAdb(device, 1, 2)
+    await assert.rejects(adb.checked('echo test'), /CHECK/)
+  }
+  const device = usb([...hello, ...ready, ...ready, ...ready, ...ready, ...incoming(record('FAIL'))])
+  const adb = await connectAdb(device, 1, 2)
+  const files = new Map([['original', Buffer.from('script')]])
+  await assert.rejects(adb.upload('/data', files, () => {}), /ADB_PROTOCOL/)
+  await assert.rejects(adb.upload('/tmp/air-usb.123abc', files, () => {}), /ADB_PROTOCOL/)
 })

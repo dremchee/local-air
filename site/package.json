@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vitepress dev --host 127.0.0.1",
     "build": "vitepress build",
-    "test": "node --experimental-strip-types --test .vitepress/docs.test.mjs .vitepress/theme/adb.test.mjs",
+    "test": "node --experimental-strip-types --test .vitepress/docs.test.mjs .vitepress/theme/adb.test.mjs .vitepress/theme/usb-install.test.mjs",
     "preview": "vitepress preview --host 127.0.0.1"
   },
   "devDependencies": {

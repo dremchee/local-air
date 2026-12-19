@@ -3,7 +3,7 @@ import { h, onMounted, watch } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import { chapters } from '../chapters'
 import ImageViewer from './ImageViewer.vue'
-import InstallerDownload from './InstallerDownload.vue'
+import UsbInstaller from './UsbInstaller.vue'
 import UsbProbe from './UsbProbe.vue'
 import './style.css'
 
@@ -13,7 +13,7 @@ export default {
     'doc-after': () => h(ImageViewer),
   }),
   enhanceApp({ app }) {
-    app.component('InstallerDownload', InstallerDownload)
+    app.component('UsbInstaller', UsbInstaller)
     app.component('UsbProbe', UsbProbe)
   },
   setup() {
@@ -30,7 +30,7 @@ export default {
         const key = path.replace(/^ru\//, '')
         if (!Object.hasOwn(chapters, key)) return
         const topic = chapters[key as keyof typeof chapters].find(item =>
-          item.sections.includes(fragment.slice(1)),
+          item.sections.some(id => id === fragment.slice(1)),
         )
         if (topic) {
           const target = withBase('/' + path + '/' + topic.slug)
