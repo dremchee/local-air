@@ -1,6 +1,6 @@
 # Qingping CGS1 — SnowApp replacement plan
 
-December 18, 2026 · first-generation CGS1 · 4.1.8_0287
+December 19, 2026 · first-generation CGS1 · 4.1.8_0287
 
 **Goal** — replace SnowApp with a standalone local app. Measurements, history, settings, and the display must work from a cold start without internet, Qingping and Xiaomi accounts, pairing, or cloud APIs. Home Assistant connects directly and remains optional.
 
@@ -26,6 +26,8 @@ The table lists implemented features. Acceptance on a real device is tracked sep
 | # | Implementation | Before release |
 | --- | --- | --- |
 | 1 | [Signed pair update](docs/OTA.md) via the web panel, version check, and confirmation on the LCD | Test a regular update and re-login after restart on the CGS1 |
+| 1a | [Online channel](docs/OTA.md#online-channel): opt-in daily check and "Check now" against `releases/latest`, download in the background, install only after LCD confirmation. Tags are built and signed in [GitHub Actions](.github/workflows/release.yml) with `sh tools/release.sh` | Publish a newer release and update a CGS1 on 2.4 GHz Wi-Fi from 0.2.2 without USB |
+| 1b | Browser installer enables OTA right after keep with the pinned release key. Pages always serves the latest release and rebuilds after each one | Keep from the site at 50% charge or more, then check that the dispatcher starts after restart. A monitor kept without OTA still needs `ota-enable` over USB |
 | 2 | Launch manager and automatic rollback, tests for interruptions during directory switches | Cut power on the test rig CGS1 and compare both versions, sensor state, and SQLite |
 | 3 | Diagnostics in the "System" section — uptime, memory, storage, battery, renderer, and polling loop | Compare readings with the system under Mali and CPU, including without external power |
 | 4 | Backup of settings and history to JSON, import that preserves existing quarter-hours | Test a full month, interrupted restore, and repeated import on the test rig device |
@@ -37,7 +39,7 @@ The table lists implemented features. Acceptance on a real device is tracked sep
 - [x] Prepare the [GitHub Actions build process](.github/workflows/pre-release.yml) and [VitePress documentation](site/README.md) separately from the device web panel.
 - [ ] Run Actions from a clean clone, check both archives and the absence of private assets, and verify local package signing from the artifacts.
 - [ ] Before opening the repository, review Git history, personal information, licenses, and dependency notices. Decide where the public key and its fingerprint are published.
-- [ ] [Installation from the website via WebUSB](docs/RELEASE.md). The ADB interface is confirmed on the device. The browser wizard supports a trial and activation with a verified release plan. Simulated USB tests cover staging and confirmation. On a physical device, test browser selection, backup import, and comparison with the USB installer.
+- [ ] [Installation from the website via WebUSB](docs/RELEASE.md). The ADB interface is confirmed on the device. The browser wizard supports a trial and activation with a release plan signed in the release workflow. Simulated USB tests cover staging and confirmation. On a physical device, test browser selection, backup import, and comparison with the USB installer.
 - [ ] Test the backup of the stock startup script, USB transfer with interruption, trial startup, confirmation, and return to SnowApp via the browser. Keep the desktop installer.
 
 ### Power, boot, and long-term operation
