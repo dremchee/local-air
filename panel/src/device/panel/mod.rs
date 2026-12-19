@@ -349,6 +349,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             let dir = Path::new(mqtt_profile::DIR);
             redraw |= ui.nav.broker_io(dir);
             channel.poll(dir, now);
+            redraw |= ui.nav.poll_firmware(dir, now);
             if let Some(c) = &mut controls {
                 redraw |= web.poll(&mut ui, dir, mqtt_status, get, |nav| {
                     c.web_save(nav, start.elapsed())
@@ -651,6 +652,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             // Evdev wakes the same thread for either input. Check panel.stop
             // and the collector at least once per existing 400 ms interval.
             let mut deadline = next.min(next_heartbeat);
+            if let Some(blink) = ui.nav.next_caret_blink() {
+                deadline = deadline.min(start + blink);
+            }
             if let Some(expiry) = live.deadline {
                 deadline = deadline.min(expiry);
             }

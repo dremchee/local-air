@@ -4,7 +4,7 @@ use crate::locale::Key;
 use crate::offset::{key_rect, View, KEYS as NUMBERS};
 use crate::settings::{self, INSET, MUTED};
 use crate::ui::segments::Segments;
-use crate::ui::widgets::{interval, keycap, label, Button, BLUE};
+use crate::ui::widgets::{interval, label, Button, BLUE};
 use crate::ui::*;
 
 const WHITE: Color32 = Color32::WHITE;
@@ -96,13 +96,9 @@ impl Egui {
                 let co2 = settings::row(1);
                 self.option(p, co2.top(), "CO", "", None);
                 subscript(p, co2.left() + INSET + 42., co2.center().y);
-                let body = p.layout(
-                    locale.text(Key::NoOtherSensorReset).to_owned(),
-                    FontId::proportional(26.),
-                    MUTED,
-                    600.,
-                );
-                p.galley(pos2(60., 320.), body, MUTED);
+                typography::NOTE
+                    .layout(p, locale.text(Key::NoOtherSensorReset), 600., MUTED)
+                    .paint(p, pos2(60., 320.));
             }
             View::ResetCo2 | View::ResetTvoc => {
                 let co2 = view == View::ResetCo2;
@@ -138,8 +134,9 @@ impl Egui {
                     .replace("{duration}", &duration);
                 let unavailable = locale.text(Key::SensorResetUnsupported);
                 let message = format!("{info}\n\n{unavailable}");
-                let body = p.layout(message, FontId::proportional(30.), WHITE, 660.);
-                p.galley(pos2(30., 120.), body, WHITE);
+                typography::BODY
+                    .layout(p, &message, 660., WHITE)
+                    .paint(p, pos2(30., 120.));
                 Button::Secondary.paint(
                     p,
                     area(60., 620., 600., 80.),
@@ -233,7 +230,7 @@ impl Egui {
         );
         for (i, digit) in NUMBERS.iter().enumerate() {
             let rect = key_rect(i).translate(vec2(0., y));
-            keycap(p, rect, e.pressed == Some(i), false);
+            self.keycap(p, rect, e.pressed == Some(i), false);
             if i == 11 {
                 self.backspace_icon(p, rect);
             } else {

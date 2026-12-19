@@ -93,15 +93,20 @@ impl Button {
 pub(crate) const DIALOG_BUTTONS: f32 = 620.;
 
 /// Text and numeric keyboards share one surface, including Backspace.
-pub(super) fn keycap(p: &Painter, rect: Rect, pressed: bool, selected: bool) {
-    let fill = if pressed {
-        Color32::from_white_alpha(8)
-    } else if selected {
-        Color32::from_white_alpha(77)
-    } else {
-        TILE
-    };
-    p.rect_filled(rect, 6., fill);
+impl Egui {
+    pub(super) fn keycap(&self, p: &Painter, rect: Rect, pressed: bool, selected: bool) {
+        let idle = if selected { BLUE } else { TILE };
+        let amount = if pressed {
+            1.
+        } else {
+            self.nav.motion.key_flash(rect)
+        };
+        p.rect_filled(
+            rect,
+            6.,
+            idle.lerp_to_gamma(Color32::from_rgb(74, 101, 255), amount),
+        );
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -163,25 +168,54 @@ impl Egui {
     /// The first row is fully visible at rest. Extend the gradient into the
     /// scrolling area as content moves under the title.
     pub(super) fn fade_under_header(&self, p: &Painter, top: f32, scroll: f32) {
+        Self::fade_edge(p, top, scroll, false);
+    }
+
+    pub(super) fn fade_above_footer(&self, p: &Painter, bottom: f32, remaining: f32) {
+        Self::fade_edge(p, bottom, remaining, true);
+    }
+
+    fn fade_edge(p: &Painter, edge: f32, scroll: f32, reverse: bool) {
         if scroll <= 0. {
             return;
         }
+        // Mirror the full gradient under the fixed controls. Only the part
+        // extending into the visible list shrinks near the end of the scroll.
+        let height = (nav::MENU_TOP + scroll.round()).min(FADE_HEIGHT as f32) as usize;
+        let top = if reverse {
+            edge + nav::MENU_TOP - height as f32
+        } else {
+            edge - nav::MENU_TOP
+        };
         // A stretched 1 px texture forces a bilinear sample for every pixel
         // on the CGS1. Each horizontal scanline has a single opacity.
-        let height = (nav::MENU_TOP + scroll.round()).min(FADE_HEIGHT as f32) as usize;
         let mut mesh = egui::Mesh::default();
         mesh.reserve_vertices(4 * height);
         mesh.reserve_triangles(2 * height);
         for y in 0..height {
             mesh.add_colored_rect(
-                Rect::from_min_size(
-                    pos2(0., top - nav::MENU_TOP + y as f32),
-                    vec2(SIDE as f32, 1.),
-                ),
-                fade_color(y, height),
+                Rect::from_min_size(pos2(0., top + y as f32), vec2(SIDE as f32, 1.)),
+                fade_color(if reverse { height - 1 - y } else { y }, height),
             );
         }
         p.add(mesh);
+    }
+
+    pub(super) fn scroll_indicator(&self, p: &Painter, end: f32) {
+        let limit = self.nav.vertical_limit();
+        let opacity = self.nav.motion.bar_opacity();
+        if limit > 0. && opacity > 0. {
+            let height = end - nav::MENU_TOP;
+            let ratio = height / (height + limit);
+            p.rect_filled(
+                Rect::from_min_size(
+                    pos2(711., nav::MENU_TOP + self.nav.scroll.round() * ratio),
+                    vec2(7., height * ratio),
+                ),
+                4.,
+                Color32::from_white_alpha((90. * opacity) as u8),
+            );
+        }
     }
 
     pub(super) fn loading_indicator(&self, p: &Painter) {
@@ -354,6 +388,27 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
             assert!((left..right).all(|x| at(x, center).r() <= MUTED.r()));
         }
     };
+    ui.nav.begin_guide();
+    check(&mut ui, settings::row(5), BLUE, true);
+    ui.nav.open_wifi();
+    check(&mut ui, settings::GUIDE_FOOTER, TILE, true);
+    ui.nav
+        .wifi_reply(crate::wifi::Event::Error(crate::wifi::Failure::Timeout));
+    check(&mut ui, settings::GUIDE_FOOTER, BLUE, true);
+    check(&mut ui, settings::row(4), TILE, true);
+    ui.nav.open_wifi();
+    ui.nav
+        .wifi_reply(crate::wifi::Event::Networks(vec![crate::wifi::Network {
+            ssid: "Home".into(),
+            connected: true,
+            ..Default::default()
+        }]));
+    check(&mut ui, settings::GUIDE_FOOTER, BLUE, true);
+    ui.nav.page = Page::Wifi(crate::wifi::View::Security);
+    check(&mut ui, settings::GUIDE_FOOTER, BLUE, true);
+    ui.nav.wifi.selected.security = crate::wifi::Security::Open;
+    check(&mut ui, settings::GUIDE_FOOTER, BLUE, true);
+    ui.nav.finish_guide();
     ui.nav.page = Page::Location(location::View::Main);
     check(&mut ui, settings::row(2), TILE, true);
     ui.nav.page = Page::Reset(reset::View::Main);
@@ -365,6 +420,12 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     #[cfg(not(target_arch = "arm"))]
     {
         ui.nav.update = crate::update::Checker::preview(std::path::Path::new("missing-bundle"));
+        use crate::web::Phase;
+        for phase in [Phase::Idle, Phase::Current, Phase::Network] {
+            ui.nav.firmware.phase = phase;
+            check(&mut ui, settings::row(5), TILE, true);
+        }
+        ui.nav.firmware.phase = Phase::Ready;
         check(&mut ui, settings::row(5), BLUE, true);
     }
 }
@@ -490,6 +551,43 @@ fn keyboard_feedback_follows_the_original_key_and_clears_on_cancel() {
         assert!(frame[..274 * SIDE] != idle[..274 * SIDE], "{page:?}");
         // Restore the shared broker editor before testing the next field.
         ui.nav.broker.keyboard = Default::default();
+    }
+}
+
+#[test]
+fn quick_key_taps_leave_a_highlight_until_the_last_animation_frame() {
+    use crate::{
+        location,
+        mqtt_settings::{Field, View},
+        offset,
+        touch::Pointer,
+        wifi, SIDE,
+    };
+    use std::time::Duration;
+    let ms = Duration::from_millis;
+    for (page, x, y) in [
+        (Page::Wifi(wifi::View::Password), 45, 314),
+        (Page::Broker(View::Input(Field::Password)), 45, 314),
+        (Page::Location(location::View::Search), 45, 314),
+        (Page::Offset(offset::View::Keyboard), 130, 385),
+    ] {
+        let mut ui = Egui::new().unwrap();
+        let mut pixels = vec![[0; 4]; SIDE * SIDE];
+        ui.nav.page = page;
+        let sample = (y - 28) * SIDE + x;
+        let point = pos2(x as f32, y as f32);
+        ui.nav.input_at(Pointer::Down(point), ms(10));
+        ui.nav.input_at(Pointer::Up(point), ms(18));
+        let mut blue = |time| {
+            ui.nav.tick_ui(ms(time));
+            ui.render(&mut pixels).unwrap();
+            pixels[sample][0]
+        };
+        let peak = blue(22);
+        let fading = blue(90);
+        assert!(peak > fading && fading > TILE.b(), "{page:?}");
+        assert_eq!(blue(220), TILE.b());
+        assert!(!ui.nav.motion.animating());
     }
 }
 

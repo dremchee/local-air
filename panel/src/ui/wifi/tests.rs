@@ -156,11 +156,32 @@ fn french_shift_and_delete_accept_taps_inside_the_former_gaps() {
     assert!(nav.wifi.keyboard.upper);
     tap(&mut nav, 185., 578.);
     assert_eq!(nav.wifi.keyboard.text(), "W");
+    assert!(!nav.wifi.keyboard.upper);
     tap(&mut nav, 590., 578.);
     assert!(nav.wifi.keyboard.text().is_empty());
+    // 150 is in the eight-pixel gap after Shift on AZERTY.
     tap(&mut nav, 150., 578.);
+    assert!(!nav.wifi.keyboard.upper);
+    tap(&mut nav, 144., 578.);
     assert!(nav.wifi.keyboard.upper);
     assert!(nav.wifi.keyboard.text().is_empty());
+}
+
+#[test]
+fn shift_applies_to_one_character_and_a_second_tap_cancels_it() {
+    let mut nav = list(vec![network()]);
+    tap(&mut nav, 300., 160.);
+    for key in [
+        KeyboardKey::Shift,
+        KeyboardKey::Char('A'),
+        KeyboardKey::Char('b'),
+        KeyboardKey::Shift,
+        KeyboardKey::Shift,
+        KeyboardKey::Char('c'),
+    ] {
+        press(&mut nav, key);
+    }
+    assert_eq!(nav.wifi.keyboard.text(), "Abc");
 }
 
 #[test]
@@ -184,7 +205,7 @@ fn localized_ssid_keeps_text_and_password_remains_ascii() {
     press(&mut nav, KeyboardKey::Submit);
     assert_eq!(nav.wifi.selected.ssid, "ёЯaй");
     tap(&mut nav, 310., 560.);
-    tap(&mut nav, 630., 60.);
+    tap(&mut nav, 360., 660.);
     assert_eq!(nav.page, Page::Wifi(View::Password));
     assert_eq!(nav.wifi.keyboard.language, Layout::En);
     nav.wifi
@@ -237,12 +258,14 @@ fn hidden_network_security_selection_and_reusable_keys() {
     tap(&mut nav, 310., 560.);
     assert!(nav.wifi.selected.security == Security::Wpa2);
     tap(&mut nav, 630., 60.);
+    assert_eq!(nav.page, Page::Wifi(View::Security));
+    tap(&mut nav, 360., 660.);
     assert_eq!(nav.page, Page::Wifi(View::Password));
     press(&mut nav, KeyboardKey::Char('w'));
     tap(&mut nav, 60., 60.);
     assert_eq!(nav.page, Page::Wifi(View::Security));
     tap(&mut nav, 310., 160.);
-    tap(&mut nav, 630., 60.);
+    tap(&mut nav, 360., 660.);
     assert!(
         matches!(nav.wifi.take_request(),Some(Command::Connect{ssid,password,hidden:true,security:Security::Open}) if ssid=="Z !" && password.is_empty())
     );
@@ -269,12 +292,17 @@ fn forget_needs_an_owned_profile_and_confirmation() {
         ..network()
     }]);
     tap(&mut nav, 300., 160.);
-    tap(&mut nav, 520., 660.);
+    for x in [29., 691.] {
+        tap(&mut nav, x, 660.);
+        assert_eq!(nav.page, Page::Wifi(View::Details));
+    }
+    tap(&mut nav, 42., 660.);
     assert_eq!(nav.page, Page::Wifi(View::Confirm));
     assert!(nav.wifi.take_request().is_none());
     tap(&mut nav, 200., 660.);
     assert_eq!(nav.page, Page::Wifi(View::Details));
-    tap(&mut nav, 520., 660.);
+    tap(&mut nav, 678., 660.);
+    assert_eq!(nav.page, Page::Wifi(View::Confirm));
     tap(&mut nav, 525., 660.);
     assert!(matches!(nav.wifi.take_request(),Some(Command::Forget{ssid}) if ssid=="test"));
     tap(&mut nav, 525., 660.);
@@ -528,4 +556,159 @@ fn accepts_complete_ascii_keyboard_and_validates_psks() {
     k.press(KeyboardKey::Delete, 64);
     assert!(k.valid(true));
     assert!(!k.valid(false));
+}
+
+#[test]
+fn setup_keeps_the_footer_out_of_the_scrollable_networks() {
+    let mut nav = Navigation::co2();
+    nav.begin_guide();
+    nav.open_wifi();
+    nav.wifi.take_request();
+    nav.wifi_reply(Event::Networks(vec![network(); 8]));
+    assert_eq!(nav.wifi.limit(), 400.);
+    tap(&mut nav, 630., 60.);
+    assert_eq!(nav.page, Page::Wifi(View::List));
+    point(&mut nav, Pointer::Down(pos2(300., 660.)), 10);
+    point(&mut nav, Pointer::Up(pos2(300., 460.)), 60);
+    assert_eq!(nav.wifi.scroll, 0.);
+    nav.wifi.scroll = nav.wifi.limit();
+    tap(&mut nav, 300., 560.);
+    assert_eq!(nav.page, Page::Wifi(View::Name));
+    tap(&mut nav, 60., 60.);
+    tap(&mut nav, 300., 660.);
+    assert_eq!(nav.page, Page::Sensors);
+    assert!(nav.wifi.take_request().is_none());
+}
+
+#[test]
+fn setup_retries_a_cold_radio_until_nearby_networks_arrive() {
+    let mut nav = Navigation::co2();
+    nav.begin_guide();
+    nav.open_wifi();
+    nav.wifi.take_request();
+    for (reply, seconds) in [
+        (Event::Error(Failure::Unavailable), 1),
+        (Event::Networks(vec![]), 4),
+        (
+            Event::Networks(vec![Network {
+                saved: true,
+                away: true,
+                ..network()
+            }]),
+            10,
+        ),
+    ] {
+        nav.wifi_reply(reply);
+        assert!(nav.wifi.scanning());
+        assert!(nav.wifi.take_request().is_none());
+        nav.tick_ui(Duration::from_secs(seconds));
+        assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    }
+    nav.wifi_reply(Event::Networks(vec![network()]));
+    assert!(!nav.wifi.busy());
+    nav.tick_ui(Duration::from_secs(30));
+    assert!(nav.wifi.take_request().is_none());
+    tap(&mut nav, 300., 160.);
+    assert_eq!(nav.page, Page::Wifi(View::Password));
+}
+
+#[test]
+fn setup_fades_rows_above_the_footer_only_while_more_can_scroll_in() {
+    use crate::{Egui, SIDE};
+    let mut ui = Egui::new().unwrap();
+    ui.nav.begin_guide();
+    ui.nav.open_wifi();
+    ui.nav.wifi.take_request();
+    ui.nav.wifi_reply(Event::Networks(vec![network(); 8]));
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    let mut capture = |scroll| {
+        ui.nav.wifi.scroll = scroll;
+        ui.render(&mut pixels).unwrap();
+        let red = |y: usize| pixels[y * SIDE + 480][2];
+        if scroll == 50. {
+            // Both edges cross the same flat tile fill at this offset.
+            for y in 100..150 {
+                assert_eq!(red(y), red(SIDE - 1 - y), "fade at row {y}");
+            }
+        }
+        (red(540), red(576), red(595), red(660))
+    };
+    let (row, fading, edge, button) = capture(0.);
+    assert!(row > fading && fading > edge);
+    assert_eq!(button, settings::TILE.r());
+    let (_, fading, edge, fixed) = capture(50.);
+    assert!(fading > edge);
+    assert_eq!(button, fixed);
+    let (row, lower, last, button) = capture(400.);
+    assert_eq!([row, lower, last, button], [settings::TILE.r(); 4]);
+}
+
+#[test]
+fn field_taps_and_deletion_follow_utf8_boundaries() {
+    let mut ui = crate::Egui::new().unwrap();
+    ui.nav.page = Page::Wifi(View::Name);
+    ui.nav.wifi.keyboard.preset("aё北b", 32);
+    let mut frame = vec![[0; 4]; crate::SIDE * crate::SIDE];
+    ui.render(&mut frame).unwrap();
+    let x = ui.nav.wifi.keyboard.stops.borrow()[2].1;
+    tap(&mut ui.nav, x, 166.);
+    let k = &mut ui.nav.wifi.keyboard;
+    k.press(KeyboardKey::Char('Ю'), 32);
+    assert_eq!(k.text(), "aёЮ北b");
+    k.press(KeyboardKey::Delete, 32);
+    k.press(KeyboardKey::Delete, 32);
+    assert_eq!(k.text(), "a北b");
+    ui.render(&mut frame).unwrap();
+    tap(&mut ui.nav, 161., 166.);
+    press(&mut ui.nav, KeyboardKey::Delete);
+    press(&mut ui.nav, KeyboardKey::Char('1'));
+    assert_eq!(ui.nav.wifi.keyboard.text(), "1a北b");
+}
+
+#[test]
+fn masked_dots_blink_and_reveal_keep_the_insertion_point() {
+    let mut ui = crate::Egui::new().unwrap();
+    assert_eq!(ui.nav.next_caret_blink(), None);
+    ui.nav.page = Page::Wifi(View::Password);
+    ui.nav.wifi.keyboard.preset("12345678", 64);
+    let mut frame = vec![[0; 4]; crate::SIDE * crate::SIDE];
+    ui.render(&mut frame).unwrap();
+    assert_eq!(frame[166 * crate::SIDE + 283], [255; 4]);
+    for down in [true, false] {
+        ui.nav
+            .input_at(Pointer::button(360., 166., down), Duration::from_millis(10));
+    }
+    assert_eq!(ui.nav.next_caret_blink(), Some(Duration::from_millis(510)));
+    ui.render(&mut frame).unwrap();
+    let caret = 166 * crate::SIDE + 360;
+    let on = frame[caret];
+    assert_ne!(on, frame[0]);
+    assert!(ui.nav.tick_ui(Duration::from_millis(510)));
+    ui.render(&mut frame).unwrap();
+    assert_eq!(frame[caret], frame[0]);
+    assert!(ui.nav.tick_ui(Duration::from_millis(1010)));
+    ui.render(&mut frame).unwrap();
+    assert_eq!(frame[caret], on);
+    tap(&mut ui.nav, 615., 170.);
+    ui.render(&mut frame).unwrap();
+    press(&mut ui.nav, KeyboardKey::Char('9'));
+    assert_eq!(ui.nav.wifi.keyboard.text(), "123495678");
+}
+
+#[test]
+fn long_masked_values_can_be_edited_at_both_ends() {
+    let mut ui = crate::Egui::new().unwrap();
+    ui.nav.page = Page::Wifi(View::Password);
+    ui.nav.wifi.keyboard.preset(&"a".repeat(63), 64);
+    let mut frame = vec![[0; 4]; crate::SIDE * crate::SIDE];
+    for (x, target) in [(160., 0), (560., 63)] {
+        for _ in 0..40 {
+            ui.render(&mut frame).unwrap();
+            tap(&mut ui.nav, x, 166.);
+            if ui.nav.wifi.keyboard.cursor == target {
+                break;
+            }
+        }
+        assert_eq!(ui.nav.wifi.keyboard.cursor, target);
+    }
 }

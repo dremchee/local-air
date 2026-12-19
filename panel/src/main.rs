@@ -101,6 +101,16 @@ fn preview_history(
         save(dir, &format!("{key}-legend"), &pixels)?;
         let cursor = ui.nav.cursor;
         if key == "pm25" {
+            // The standard selector follows the full, localized description.
+            loop {
+                let previous = ui.nav.scroll;
+                gesture(&mut ui, 350, 670, 350, 135)?;
+                if ui.nav.scroll == previous {
+                    break;
+                }
+            }
+            ui.render(&mut pixels)?;
+            save(dir, "pm25-standard", &pixels)?;
             // Operate on this preview's in-memory preferences only.
             let initial = ui.nav.screen.prefs.units.china;
             for china in [!initial, initial] {

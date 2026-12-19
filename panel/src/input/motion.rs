@@ -96,6 +96,8 @@ impl Slide {
 #[derive(Default)]
 pub struct Motion {
     pub now: Duration,
+    key_flash: Option<(egui::Pos2, Tween)>,
+    caret_start: Duration,
     last: Option<(Duration, f32)>,
     speed: f32,
     coast: Option<Tween>,
@@ -122,6 +124,35 @@ pub struct Motion {
 pub const TRANSITION_MS: u32 = 220;
 
 impl Motion {
+    pub(crate) fn key_tapped(&mut self, pos: egui::Pos2) {
+        // A complete tap can arrive between two LCD frames. Track only
+        // the position, so a change of case still lights the same key.
+        self.key_flash = Some((pos, Tween::new(1., 0., self.now, 130)));
+    }
+
+    pub(crate) fn clear_key_flash(&mut self) {
+        self.key_flash = None;
+    }
+
+    pub(crate) fn key_flash(&self, rect: egui::Rect) -> f32 {
+        self.key_flash
+            .filter(|(pos, _)| rect.contains(*pos))
+            .map_or(0., |(_, fade)| fade.quad(self.now))
+    }
+
+    pub(crate) fn restart_caret(&mut self) {
+        self.caret_start = self.now;
+    }
+
+    pub(crate) fn caret_visible(&self) -> bool {
+        self.now.saturating_sub(self.caret_start).as_millis() % 1000 < 500
+    }
+
+    pub(crate) fn next_blink(&self) -> Duration {
+        let elapsed = self.now.saturating_sub(self.caret_start).as_millis() as u64;
+        self.caret_start + Duration::from_millis((elapsed / 500 + 1) * 500)
+    }
+
     pub fn down(&mut self, now: Duration, value: f32) -> bool {
         self.last = Some((now, value));
         self.speed = 0.;
@@ -436,6 +467,9 @@ impl Motion {
     }
     pub fn animating(&self) -> bool {
         self.transition.moving(self.now)
+            || self
+                .key_flash
+                .is_some_and(|(_, fade)| fade.moving(self.now))
             || self.coast.is_some()
             || self.segments.iter().any(|k| k.moving(self.now))
             || self.slide.as_ref().is_some_and(|s| s.moving(self.now))

@@ -198,6 +198,7 @@ pub struct Navigation {
     pub cjk: bool,
     pub about: crate::about::About,
     pub update: crate::update::Checker,
+    pub firmware: crate::web::Firmware,
     pub location: crate::location::Editor,
     pub weather: crate::settings::weather::Editor,
     pub(crate) forecast: crate::ui::forecast::Panel,
@@ -232,7 +233,7 @@ pub struct Navigation {
     history_index: Option<Index>,
     history_session: u64,
     other_history_position: Option<(usize, f32)>,
-    legend_from_card: bool,
+    pub(crate) legend_limit: std::cell::Cell<f32>,
     // Layout knows the actual width in the current font, units and language.
     pub(crate) reading_bounds: std::cell::Cell<Option<(usize, Rect)>>,
     pub scroll: f32,
@@ -352,13 +353,14 @@ impl Navigation {
             220.
         }
     }
+    fn open_legend(&mut self) {
+        // Save horizontal chart position separately from vertical reading progress.
+        self.go_to(Page::Legend);
+        self.scroll = 0.;
+        self.legend_limit.set(0.);
+    }
     fn close_legend(&mut self) {
-        self.step_back(if self.legend_from_card {
-            Page::Sensors
-        } else {
-            Page::History
-        });
-        self.legend_from_card = false;
+        self.go_back(Page::History);
     }
     pub fn history_metric(&self) -> Metric {
         self.history_index
@@ -374,7 +376,6 @@ impl Navigation {
     fn start_history(&mut self, window: Window) {
         self.history_session = self.history_session.wrapping_add(1);
         self.other_history_position = None;
-        self.legend_from_card = false;
         self.page = Page::History;
         self.window = window;
         self.scroll = window.max_scroll();
@@ -428,13 +429,23 @@ impl Navigation {
             || self.location.touching()
             || self.weather.touching()
     }
-    pub(crate) fn vertical_limit(&self) -> f32 {
-        if self.page == Page::TvocHelp {
-            self.tvoc.max_scroll.get()
-        } else {
-            MAX_SCROLL
-        }
+    // A scrollable page owns vertical gestures even before its first layout
+    // measures the content, or when the entire translation fits.
+    pub(super) fn vertical_range(&self) -> Option<f32> {
+        Some(match self.page {
+            Page::TvocHelp => self.tvoc.max_scroll.get(),
+            Page::Legend => self.legend_limit.get(),
+            Page::Diagnostics(Diagnostic::Overview) => settings::PITCH,
+            Page::About => self.about.max_scroll.get(),
+            Page::Menu => MAX_SCROLL,
+            _ => return None,
+        })
     }
+
+    pub(crate) fn vertical_limit(&self) -> f32 {
+        self.vertical_range().unwrap_or_default()
+    }
+
     /// Settings may cover the forecast when a shorter report arrives.
     pub(crate) fn limit_forecast_scroll(&mut self, limit: f32) {
         for entry in &mut self.returns {
@@ -481,6 +492,9 @@ impl Navigation {
         // Route cancellation to the editor that still owns the old contact.
         let asleep = self.screen.mode != Mode::Active;
         let routed = if asleep { Pointer::Cancel } else { event };
+        if matches!(routed, Pointer::Down(_) | Pointer::Cancel) {
+            self.motion.clear_key_flash();
+        }
         let mut changed = self.handle(routed, now);
         if asleep {
             changed = matches!(event, Pointer::Down(_));
@@ -493,9 +507,6 @@ impl Navigation {
         if self.page != page && (self.page == Page::PrivateCloud || page == Page::PrivateCloud) {
             self.mqtt_report = Default::default();
             self.wifi_reconnect = Default::default();
-        }
-        if self.page != Page::About || event == Pointer::Cancel {
-            self.about.reset_taps();
         }
         if !matches!(self.page, Page::History | Page::Legend) {
             self.history_index = None;
@@ -528,6 +539,9 @@ impl Navigation {
                     self.motion.switched(y, new);
                 }
             }
+        }
+        if self.page.keyboard() {
+            self.motion.restart_caret();
         }
         changed
     }
@@ -644,8 +658,7 @@ impl Navigation {
         let delta = pos - start;
         let released = matches!(event, Pointer::Up(_));
         let active = self.power == Power::Closed;
-        let vertical =
-            active && matches!(self.page, Page::Menu | Page::TvocHelp) && start.y >= MENU_TOP;
+        let vertical = active && start.y >= MENU_TOP && self.vertical_range().is_some();
         let chart = active
             && ((self.page == Page::History && (268.0..610.).contains(&start.y))
                 || (self.page == Page::Forecast

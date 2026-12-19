@@ -216,7 +216,9 @@ fn loader_animates_until_response_and_never_covers_local_results() {
             assert_eq!(ui.nav.page, Page::Location(View::Search));
             assert_eq!(ui.nav.location.search.keyboard.text().trim(), "рязань");
         }
-        assert!(!ui.nav.tick_ui(Duration::from_millis(600)));
+        // The text caret blinks on the editor after leaving empty results.
+        assert_eq!(ui.nav.tick_ui(Duration::from_millis(600)), !local);
+        assert!(!ui.nav.tick_ui(Duration::from_millis(650)));
     }
 }
 

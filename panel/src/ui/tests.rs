@@ -246,6 +246,7 @@ fn tapping_the_live_number_or_unit_returns_directly_to_its_card() {
             assert_eq!(ui.nav.history_metric(), history::Metric::Sensor(i));
             ui.render(&mut frame).unwrap();
             if i == 0 {
+                ui.nav.scroll = ui.nav.vertical_limit();
                 tap(&mut ui, 160., history::legend::STANDARD_Y);
                 assert_eq!(ui.nav.page, Page::Units(units::View::HistoryStandard));
                 tap(&mut ui, 60., 60.);

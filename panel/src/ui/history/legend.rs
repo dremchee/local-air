@@ -1,5 +1,6 @@
 //! CGS1 QAboutPage: the current value is independent of the selected history slot.
 use super::{Index, Metric};
+use crate::ui::typography::baseline;
 use crate::ui::*;
 
 /// Scale geometry: segments run between these edges with a gap between them.
@@ -7,20 +8,12 @@ const LEFT: f32 = 36.;
 const RIGHT: f32 = 684.;
 const GAP: f32 = 6.;
 const BAR_Y: f32 = 388.;
-/// Top of the description, below the thresholds.
 const TEXT_Y: f32 = 480.;
-/// The standard line closes the page; for PM2.5 it opens the standard choice.
+/// Centre of the reference row when the reader reaches the end.
 pub(crate) const STANDARD_Y: f32 = 668.;
+
 const WHITE: Color32 = Color32::WHITE;
 use crate::ui::settings::MUTED;
-
-/// Distance from the top of a galley to the baseline of its first row.
-fn baseline(g: &egui::Galley) -> f32 {
-    g.rows
-        .first()
-        .and_then(|r| r.glyphs.first().map(|glyph| r.pos.y + glyph.pos.y))
-        .unwrap_or(g.size().y)
-}
 
 /// Lays out wrapped text with the given horizontal alignment.
 fn aligned(
@@ -88,6 +81,14 @@ fn marker(bands: &[(f64, u32, Key)], value: f64) -> f32 {
 }
 
 impl Egui {
+    pub(super) fn finish_legend(&self, p: &Painter, bottom: f32, end: f32) {
+        let scroll = self.nav.scroll.round();
+        let limit = (bottom + scroll - end).max(0.);
+        self.nav.legend_limit.set(limit);
+        self.fade_under_header(p, nav::MENU_TOP, scroll);
+        self.scroll_indicator(p, end);
+    }
+
     pub(super) fn metric_legend(&self, p: &Painter, metric: Metric, key: &str, unit: &str) {
         let locale = self.nav.screen.prefs.locale;
         let units = self.nav.screen.prefs.units;
@@ -110,16 +111,18 @@ impl Egui {
             None => (Color32::GRAY, Key::NoData),
         };
 
+        let scroll = self.nav.scroll.round();
         // Reading: large value with its unit on the same baseline, level on the right.
-        const BASE: f32 = 252.;
+        let base = 252. - scroll;
+        let bar_y = BAR_Y - scroll;
         let digits = p.layout_no_wrap(number, FontId::new(160., din()), color);
         let mut right = LEFT + digits.size().x;
-        p.galley(pos2(LEFT, BASE - baseline(&digits)), digits, color);
+        p.galley(pos2(LEFT, base - baseline(&digits)), digits, color);
         if !unit.is_empty() {
             let g = p.layout_no_wrap(unit.into(), FontId::proportional(36.), color);
             let x = right + 12.;
             right = x + g.size().x;
-            p.galley(pos2(x, BASE - baseline(&g)), g, color);
+            p.galley(pos2(x, base - baseline(&g)), g, color);
         }
         if value.is_some() {
             let width = (RIGHT - right - 24.).max(160.);
@@ -129,7 +132,11 @@ impl Egui {
             let g = aligned(p, text, font, color, width, egui::Align::RIGHT);
             #[cfg(test)]
             assert!(g.size().y <= 100., "{locale:?}: {level:?}");
-            p.galley(pos2(RIGHT - g.rect.max.x, 136. - g.rect.min.y), g, color);
+            p.galley(
+                pos2(RIGHT - g.rect.max.x, 136. - scroll - g.rect.min.y),
+                g,
+                color,
+            );
         }
 
         // Scale: labels over thin rounded segments, thresholds at their joints.
@@ -143,7 +150,7 @@ impl Egui {
         for (i, &(upper, rgb, name)) in bands.iter().enumerate() {
             let x = LEFT + i as f32 * (width + GAP);
             p.rect_filled(
-                Rect::from_min_size(pos2(x, BAR_Y), vec2(width, 10.)),
+                Rect::from_min_size(pos2(x, bar_y), vec2(width, 10.)),
                 5.,
                 quality::color(rgb),
             );
@@ -154,13 +161,13 @@ impl Egui {
             assert!(g.size().y <= 66., "{locale:?}: {label}");
             let center = x + width * 0.5;
             p.galley(
-                pos2(center - g.rect.center().x, BAR_Y - 58. - g.rect.center().y),
+                pos2(center - g.rect.center().x, bar_y - 58. - g.rect.center().y),
                 g,
                 Color32::WHITE,
             );
             if upper.is_finite() {
                 p.text(
-                    pos2(x + width + GAP * 0.5, BAR_Y + 36.),
+                    pos2(x + width + GAP * 0.5, bar_y + 36.),
                     Align2::CENTER_CENTER,
                     match metric {
                         Metric::Sensor(i) => units.limit(i, upper),
@@ -179,9 +186,9 @@ impl Egui {
             let x = x.clamp(LEFT + 8., RIGHT - 8.).round();
             p.add(egui::Shape::convex_polygon(
                 vec![
-                    pos2(x - 8., BAR_Y - 20.),
-                    pos2(x + 8., BAR_Y - 20.),
-                    pos2(x, BAR_Y - 7.),
+                    pos2(x - 8., bar_y - 20.),
+                    pos2(x + 8., bar_y - 20.),
+                    pos2(x, bar_y - 7.),
                 ],
                 Color32::WHITE,
                 egui::Stroke::NONE,
@@ -191,42 +198,39 @@ impl Egui {
         let (reference, info) = match metric {
             Metric::Index(Index::Poa) => ("T/CABEE 011-2021", Key::PoaInfo),
             Metric::Index(Index::Pmv) => ("GB/T 50785-2012", Key::PmvInfo),
-            Metric::Sensor(0) => {
-                let label = locale.text(if units.china {
+            Metric::Sensor(0) => (
+                locale.text(if units.china {
                     Key::ChinaStandard
                 } else {
                     Key::UsStandard
-                });
-                let bounds = p.text(
-                    pos2(LEFT, STANDARD_Y),
-                    Align2::LEFT_CENTER,
-                    label,
-                    widgets::fit_font(p, label, 28., 600.),
-                    MUTED,
-                );
-                self.image(p, "enter", bounds.right() + 10., STANDARD_Y - 13.);
-                ("", Key::Pm25Info)
-            }
+                }),
+                Key::Pm25Info,
+            ),
             Metric::Sensor(1) => (locale.text(Key::TvocSource), Key::TvocInfo),
             Metric::Sensor(2) => ("GB/T 18883-2002", Key::Co2Info),
             Metric::Sensor(_) => return, // Separate combined temperature/RH screen.
         };
-        if !reference.is_empty() {
-            p.text(
-                pos2(LEFT, STANDARD_Y),
-                Align2::LEFT_CENTER,
+        let bottom = typography::BODY
+            .layout(p, locale.text(info), RIGHT - LEFT, WHITE)
+            .paint(p, pos2(LEFT, TEXT_Y - scroll));
+        let standard_y = (bottom + 56.).max(STANDARD_Y - scroll);
+        let clickable = metric == Metric::Sensor(0);
+        let bounds = p.text(
+            pos2(LEFT, standard_y),
+            Align2::LEFT_CENTER,
+            reference,
+            widgets::fit_font(
+                p,
                 reference,
-                widgets::fit_font(p, reference, 28., RIGHT - LEFT),
-                MUTED,
-            );
+                28.,
+                if clickable { 600. } else { RIGHT - LEFT },
+            ),
+            MUTED,
+        );
+        if clickable {
+            self.image(p, "enter", bounds.right() + 10., standard_y - 13.);
         }
-        let text = locale.text(info);
-        let height = STANDARD_Y - 40. - TEXT_Y;
-        let size = fitting(p, text, 28., RIGHT - LEFT, height);
-        let description = p.layout(text.into(), FontId::proportional(size), WHITE, RIGHT - LEFT);
-        #[cfg(test)]
-        assert!(description.size().y <= height, "{locale:?}: {info:?}");
-        p.galley(pos2(LEFT, TEXT_Y), description, Color32::WHITE);
+        self.finish_legend(p, standard_y + 40., STANDARD_Y + 40.);
     }
 }
 
@@ -259,6 +263,35 @@ mod tests {
     }
 
     #[test]
+    fn poa_scale_and_reference_scroll_with_the_full_explanation() {
+        let mut ui = Egui::new().unwrap();
+        ui.update(&json!({"version":1,"now_ms":90000000,"indices":{"pmv":-1,"poa":85},"sensors":{"co2":{"status":"collecting","value":750}}})).unwrap();
+        ui.nav.page = Page::Sensors;
+        ui.nav.selected = 2;
+        ui.nav.screen.prefs.locale = Locale::Ru;
+        tap(&mut ui.nav, 630., 293.);
+        tap(&mut ui.nav, 665., 60.);
+        assert_eq!(ui.nav.history_metric(), Metric::Index(Index::Poa));
+        let mut frame = vec![[0; 4]; SIDE * SIDE];
+        ui.render(&mut frame).unwrap();
+        let bg = frame[0];
+        for x in [100, 600] {
+            assert_ne!(frame[393 * SIDE + x], bg);
+            assert_eq!(frame[410 * SIDE + x], bg);
+        }
+        let limit = ui.nav.vertical_limit();
+        assert!(limit > 100.);
+        ui.nav.scroll = limit;
+        ui.render(&mut frame).unwrap();
+        let reference = frame[650 * SIDE..686 * SIDE].to_vec();
+        assert!(reference.iter().any(|pixel| *pixel != bg));
+        ui.nav.input(Pointer::Down(pos2(350., 400.)));
+        ui.nav.input(Pointer::Up(pos2(350., 420.)));
+        ui.render(&mut frame).unwrap();
+        assert!(reference == frame[670 * SIDE..706 * SIDE]);
+    }
+
+    #[test]
     fn changing_pm_standard_preserves_history_and_selected_time() {
         let mut n = Navigation::co2();
         n.selected = 0;
@@ -268,6 +301,15 @@ mod tests {
         let at = n.scroll;
         tap(&mut n, 665., 60.);
         assert_eq!(n.page, Page::Legend);
+        n.legend_limit.set(600.);
+        n.input(Pointer::Down(pos2(300., 600.)));
+        n.input(Pointer::Up(pos2(300., 450.)));
+        assert_eq!(n.scroll, 150.);
+        tap(&mut n, 180., STANDARD_Y);
+        assert_eq!(n.page, Page::Legend);
+        n.input(Pointer::Down(pos2(300., 650.)));
+        n.input(Pointer::Up(pos2(300., 200.)));
+        assert_eq!(n.scroll, 600.);
         tap(&mut n, 180., STANDARD_Y);
         assert_eq!(n.page, Page::Units(View::HistoryStandard));
         tap(&mut n, 300., 160.);
@@ -276,7 +318,12 @@ mod tests {
             tap(&mut n, 60., 60.);
             assert_eq!(
                 (n.page, n.scroll, n.cursor, n.window),
-                (page, at, 8, Window::Month)
+                (
+                    page,
+                    if page == Page::History { at } else { 600. },
+                    8,
+                    Window::Month
+                )
             );
         }
         tap(&mut n, 60., 60.);
@@ -308,7 +355,13 @@ mod tests {
                 ui.nav.selected = sensor;
                 ui.nav.screen.prefs.units.china = china;
                 ui.nav.screen.prefs.units.tvoc = unit;
+                ui.nav.scroll = 0.;
                 ui.render(&mut pixels).unwrap();
+                let limit = ui.nav.vertical_limit();
+                assert!(limit > 0., "{locale:?} {sensor}");
+                ui.nav.scroll = limit;
+                ui.render(&mut pixels).unwrap();
+                assert!((ui.nav.vertical_limit() - limit).abs() < 1.);
                 if sensor != 0 {
                     tap(&mut ui.nav, 160., STANDARD_Y);
                     assert_eq!(ui.nav.page, Page::Legend);

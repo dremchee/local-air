@@ -1,5 +1,6 @@
 //! Shared temperature/humidity detail from the two history pages.
 use super::advice::advice;
+use crate::ui::typography::baseline;
 use crate::ui::*;
 
 const DIM: Color32 = Color32::from_rgb(145, 146, 156);
@@ -39,35 +40,37 @@ fn marker(temp: f64, rh: f64) -> Pos2 {
 
 /// Horizontal grid rows inside `background_table`, at the printed RH ticks.
 const GRID: [(&str, f32); 4] = [("85", 39.), ("50", 132.), ("30", 185.), ("20", 211.)];
+
 /// The table's own dashes: 4 px on, 2 px off, starting 1 px into the image.
 const DASH: Color32 = Color32::from_rgba_premultiplied(51, 51, 51, 51);
 
 impl Egui {
-    pub(super) fn comfort_page(&self, p: &Painter) {
+    pub(super) fn comfort_page(&self, p: &Painter, header: &Painter) {
         let prefs = &self.nav.screen.prefs;
         let tr = |key| prefs.locale.text(key);
+        let title = tr(Key::TempRhTitle);
+        header.text(
+            pos2(130., 60.),
+            Align2::LEFT_CENTER,
+            title,
+            widgets::fit_font(header, title, 31., 560.),
+            Color32::WHITE,
+        );
+        let scroll = self.nav.scroll.round();
         let text = |x, y, align, s: &str, size, width, color| {
             p.text(
-                pos2(x, y),
+                pos2(x, y - scroll),
                 align,
                 s,
                 widgets::fit_font(p, s, size, width),
                 color,
             );
         };
-        let title = tr(Key::TempRhTitle);
-        p.text(
-            pos2(130., 60.),
-            Align2::LEFT_CENTER,
-            title,
-            widgets::fit_font(p, title, 31., 560.),
-            Color32::WHITE,
-        );
         for (icon, y, name) in [
             ("point", 118., Key::TempRhNow),
             ("icon_area", 152., Key::ComfortZone),
         ] {
-            self.image(p, icon, 36., y - 8.);
+            self.image(p, icon, 36., y - 8. - scroll);
             text(64., y, Align2::LEFT_CENTER, tr(name), 22., 300., WHITE);
         }
         // Readings: a large value with its unit on the baseline, a caption below.
@@ -97,7 +100,7 @@ impl Egui {
             let font = FontId::new(46., din());
             let w = p.layout_no_wrap(value.into(), font.clone(), BLUE).size().x;
             let font = FontId::new(46. * ((112. - unit_w) / w).min(1.), font.family);
-            let base = 140.;
+            let base = 140. - scroll;
             let g = p.layout_no_wrap(value.into(), font, BLUE);
             let right = x + g.size().x + 4.;
             p.galley(pos2(x, base - baseline(&g)), g, BLUE);
@@ -111,11 +114,13 @@ impl Egui {
         let [w, h] = table.size().map(|v| v as f32);
         p.image(
             table.id(),
-            Rect::from_min_max(TABLE + vec2(1., 1.), TABLE + vec2(w - 1., h - 2.)),
+            Rect::from_min_max(TABLE + vec2(1., 1.), TABLE + vec2(w - 1., h - 2.))
+                .translate(vec2(0., -scroll)),
             Rect::from_min_max(pos2(1. / w, 1. / h), pos2(1. - 1. / w, 1. - 2. / h)),
             Color32::WHITE,
         );
         let dashes = |from: f32, to: f32, y: f32| {
+            let y = y - scroll;
             let mut x = from;
             while x < to {
                 // Phase of the image's own pattern at this pixel.
@@ -169,56 +174,52 @@ impl Egui {
         let message = match (self.values[4].value, self.values[3].value) {
             (Some(t), Some(h)) => {
                 let point = marker(t, h);
-                self.image(p, "point", point.x.round(), point.y.round());
+                self.image(p, "point", point.x.round(), point.y.round() - scroll);
                 advice(t, h)
             }
             _ => Key::TempRhMissing,
         };
-        let mut y = 482.;
-        for (key, size, color) in [(message, 26., Color32::WHITE), (Key::TempRhInfo, 23., DIM)] {
-            let lines = p.layout(tr(key).into(), FontId::proportional(size), color, 648.);
-            let height = lines.size().y;
-            p.galley(pos2(36., y), lines, color);
-            y += height + 6.;
+        let mut y = 496. - scroll;
+        for key in [message, Key::TempRhInfo] {
+            y = typography::BODY
+                .layout(p, tr(key), 648., WHITE)
+                .paint(p, pos2(36., y))
+                + typography::GAP;
         }
-        #[cfg(test)]
-        assert!(
-            y <= 610.,
-            "Overlapping text: {:?} {message:?} at {y}",
-            prefs.locale
-        );
-        // These are the rounded seasonal ranges printed in the CGS1 help.
         let [winter, summer] = if prefs.units.fahrenheit {
             ["68–75 °F", "73–79 °F"]
         } else {
             ["20–24 °C", "23–26 °C"]
         };
+        // Position both columns below the wrapped text in content coordinates.
+        let top = y + scroll;
         for (x, season, range, rh) in [
             (36., Key::Winter, winter, "30–60%"),
             (380., Key::Summer, summer, "25–60%"),
         ] {
-            text(x, 622., Align2::LEFT_CENTER, tr(season), 22., 300., DIM);
+            text(
+                x,
+                top + 12.,
+                Align2::LEFT_CENTER,
+                tr(season),
+                22.,
+                300.,
+                DIM,
+            );
             let range = format!("{range}  ·  {rh}");
-            text(x, 652., Align2::LEFT_CENTER, &range, 26., 300., WHITE);
+            text(x, top + 42., Align2::LEFT_CENTER, &range, 26., 300., WHITE);
         }
         text(
             36.,
-            692.,
+            top + 82.,
             Align2::LEFT_CENTER,
             "ASHRAE-55",
             22.,
             300.,
             MUTED,
         );
+        self.finish_legend(p, y + 94., 686.);
     }
-}
-
-/// Distance from the top of a galley to the baseline of its first row.
-fn baseline(g: &egui::Galley) -> f32 {
-    g.rows
-        .first()
-        .and_then(|r| r.glyphs.first().map(|glyph| r.pos.y + glyph.pos.y))
-        .unwrap_or(g.size().y)
 }
 
 #[cfg(test)]
@@ -263,6 +264,11 @@ mod tests {
             assert_eq!(ui.nav.page, Page::Legend);
             ui.render(&mut frame).unwrap();
             assert!(&frame == reference.get_or_insert_with(|| frame.clone()));
+            let limit = ui.nav.vertical_limit();
+            assert!(limit > 0.);
+            ui.nav.input(Pointer::Down(pos2(360., 650.)));
+            ui.nav.input(Pointer::Up(pos2(360., 180.)));
+            assert!(ui.nav.scroll > 0. && ui.nav.scroll <= limit);
             tap(&mut ui.nav, 55., 60.);
             assert_eq!(
                 (ui.nav.page, ui.nav.window, ui.nav.selected),
@@ -272,6 +278,7 @@ mod tests {
             assert_eq!(ui.nav.page, Page::Sensors);
         }
         ui.nav.page = Page::Legend;
+        ui.nav.scroll = 0.;
         let dot = (180 + 131) * SIDE + 106 + 280;
         let lit = frame[dot];
         ui.nav.screen.prefs.units.fahrenheit = true;
@@ -287,7 +294,38 @@ mod tests {
     }
 
     #[test]
-    fn translated_advice_fits_above_seasonal_ranges() {
+    fn both_seasonal_columns_remain_visible_at_the_end_of_the_article() {
+        let mut ui = Egui::new().unwrap();
+        ui.nav.page = Page::Legend;
+        ui.nav.selected = 4;
+        let mut pixels = vec![[0; 4]; SIDE * SIDE];
+        for locale in Locale::ALL {
+            if locale.chinese() && !ui.nav.cjk {
+                continue;
+            }
+            ui.nav.screen.prefs.locale = locale;
+            for fahrenheit in [false, true] {
+                ui.nav.screen.prefs.units.fahrenheit = fahrenheit;
+                ui.nav.scroll = 0.;
+                ui.render(&mut pixels).unwrap();
+                ui.nav.scroll = ui.nav.vertical_limit();
+                ui.render(&mut pixels).unwrap();
+                for x in [36, 380] {
+                    for y in [604, 634] {
+                        assert!(
+                            (y - 10..y + 10).any(
+                                |row| (x..x + 100).any(|col| pixels[row * SIDE + col][2] > 100)
+                            ),
+                            "missing seasonal label or range at {x},{y} for {locale:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn translated_advice_and_seasonal_ranges_scroll_in_every_language() {
         let mut ui = Egui::new().unwrap();
         ui.nav.page = Page::Legend;
         ui.nav.selected = 4;
@@ -313,6 +351,7 @@ mod tests {
                 ui.originals[4] = Some(temp);
                 ui.originals[3] = Some(humidity);
                 ui.render(&mut pixels).unwrap();
+                assert!(ui.nav.vertical_limit() > 0.);
             }
         }
     }

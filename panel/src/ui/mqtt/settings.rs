@@ -258,11 +258,15 @@ impl Navigation {
                     k.reveal = !k.reveal;
                     return true;
                 }
+                if k.place_cursor(start, end) {
+                    return true;
+                }
                 let key = k.hit(start, end);
                 match key {
                     Some(KeyboardKey::Submit) if e.submit(f) => f.parent(),
                     Some(KeyboardKey::Submit) | None => return false,
                     Some(key) => {
+                        self.motion.key_tapped(end);
                         e.keyboard.press(key, f.limit());
                         if key == KeyboardKey::Language {
                             self.english_input = e.keyboard.language == crate::keyboard::Layout::En;

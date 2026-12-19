@@ -14,10 +14,17 @@ impl Egui {
         }
         let current = self.nav.screen.prefs.locale;
         if self.nav.screen.prefs.setup_pending {
-            self.image(p, "language", 332., 32.);
+            let title = current.text(Key::ChooseLanguage);
+            p.text(
+                pos2(settings::LEFT, settings::TOP / 2.),
+                Align2::LEFT_CENTER,
+                title,
+                widgets::fit_font(p, title, 40., settings::WIDTH),
+                Color32::WHITE,
+            );
             widgets::Button::Primary.paint(
                 p,
-                settings::GUIDE_BUTTON,
+                settings::GUIDE_FOOTER,
                 current.text(Key::Next),
                 true,
             );

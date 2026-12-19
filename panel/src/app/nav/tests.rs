@@ -318,6 +318,9 @@ fn a_vertical_scroll_keeps_the_contact_when_the_finger_turns_right() {
     for page in [
         Page::Menu,
         Page::TvocHelp,
+        Page::About,
+        Page::Legend,
+        Page::Diagnostics(Diagnostic::Overview),
         Page::Wifi(crate::wifi::View::List),
         Page::Location(crate::location::View::List),
         Page::Weather(settings::weather::View::Kind),

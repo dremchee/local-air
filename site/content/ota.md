@@ -11,11 +11,17 @@ Once you enable updates over USB, you can upload a signed **`.lair`** file from 
 This procedure targets the first-generation CGS1 with system version 4.1.8_0287. Recovery after interrupted updates still needs testing on physical hardware. Keep the USB installer and [original startup backup](./install#usb-backup) available throughout the update.
 :::
 
+## Check on the CGS1 {#on-device}
+
+If the monitor offers **Settings → System update → Check for updates**, connect to Wi-Fi with internet access. You can check manually even when daily checks are off. The monitor verifies the package signature and stages the new version. Your current version keeps running until you approve installation.
+
+Connect external power and charge to at least 50%. If you see **You have the latest version**, no action is needed. If an update is available, tap **Install**, review the version, confirm and wait for the restart. **Check files** only verifies the installed programs. If that is the only button, use the web panel.
+
 ## Enable updates once over USB {#usb-setup}
 
 Skip this section if **System → System update** already offers a signed firmware file picker.
 
-The [browser installer](./install) does this step itself. Right after it keeps Local Air, it installs the public key of the project's releases, the same key that signs the installer files, and reports whether online updates are on. It never restarts the monitor: updates start working after the next restart. If it reports that updates are off, usually because the battery was below 50%, use the steps below.
+The [browser installer](./install) does this step itself. Right after it keeps Local Air, it installs the public key of the project's releases, the same key that signs the installer files, and reports whether online updates are on. After successful setup the wizard may request a restart. Wait for the monitor to boot. For older packages, restart once when prompted. If it reports that updates are off, usually because the battery was below 50%, use the steps below.
 
 1. Complete the [USB trial and activation](./install#keep) using an installer that supports `ota-enable`. Keep the same installer, the backup and the monitor together.
 2. Obtain the release publisher's **32-byte Ed25519 public key**. Verify its fingerprint through a trusted channel before installing it. Anyone holding the matching private key can sign programs for your monitor. If you maintain your own releases, see [signing packages](./signing).

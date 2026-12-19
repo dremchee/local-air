@@ -135,6 +135,7 @@ enum Pending {
 // The stock refresh row is 80 px high and arms when its top
 // reaches 80 px below the list edge (160 px of total travel).
 const REFRESH_ROW: f32 = 80.;
+const RETRY_SCAN: Rect = settings::row(4);
 const SETTLE_MS: u32 = 150;
 const RETURN_MS: u32 = 180;
 
@@ -172,6 +173,13 @@ impl Pull {
     }
 }
 
+// The wizard may open before the radio starts. Keep retries queued
+// during backoff so leaving the page cancels them immediately.
+struct SetupScan {
+    delays: &'static [u64],
+    ready_at: Duration,
+}
+
 #[derive(Default)]
 pub struct Editor {
     pub read_only: bool,
@@ -186,6 +194,7 @@ pub struct Editor {
     contact: Option<Contact>,
     pending: Option<Pending>,
     queued: Option<Command>,
+    setup: Option<SetupScan>,
 }
 
 impl Editor {
@@ -194,7 +203,37 @@ impl Editor {
     }
 
     pub fn take_request(&mut self) -> Option<Command> {
+        if self.pending == Some(Pending::Scan)
+            && self
+                .setup
+                .as_ref()
+                .is_some_and(|s| self.motion.now < s.ready_at)
+        {
+            return None;
+        }
         self.queued.take()
+    }
+
+    fn retry_startup_scan(&mut self, event: &Event) -> bool {
+        let Some(setup) = &mut self.setup else {
+            return false;
+        };
+        let retry = match event {
+            Event::Networks(rows) => rows.iter().all(|n| n.away),
+            Event::Error(Failure::Unavailable) => true,
+            _ => false,
+        };
+        if !retry {
+            setup.delays = &[];
+            return false;
+        }
+        let Some((&delay, rest)) = setup.delays.split_first() else {
+            return false;
+        };
+        setup.delays = rest;
+        setup.ready_at = self.motion.now + Duration::from_secs(delay);
+        self.send(Command::Scan);
+        true
     }
 
     pub(crate) fn send(&mut self, cmd: Command) {
@@ -233,8 +272,22 @@ impl Editor {
         self.failure.is_some() && self.networks.is_empty() && self.selected.ssid.is_empty()
     }
 
+    fn list_bounds(&self) -> Rect {
+        let mut bounds = settings::LIST;
+        if self.setup.is_some() {
+            bounds.max.y = settings::GUIDE_FOOTER.top() - settings::GAP;
+        }
+        bounds
+    }
+
     fn limit(&self) -> f32 {
-        (self.rows() as f32 * settings::PITCH - settings::LIST.height()).max(0.)
+        // The fixed footer already reserves the gap after the last row.
+        let trailing = if self.setup.is_some() {
+            settings::GAP
+        } else {
+            0.
+        };
+        (self.rows() as f32 * settings::PITCH - trailing - self.list_bounds().height()).max(0.)
     }
 
     // Networks arrive with the ones out of range last.
@@ -348,11 +401,14 @@ impl Editor {
         }
     }
 
-    fn keyboard_tap(&mut self, view: View, start: Pos2, end: Pos2) -> View {
+    fn keyboard_tap(&mut self, view: View, start: Pos2, end: Pos2, motion: &mut Motion) -> View {
         let secret = view == View::Password;
         let eye = Keyboard::eye_rect();
         if secret && eye.contains(start) && eye.contains(end) {
             self.keyboard.reveal = !self.keyboard.reveal;
+            return view;
+        }
+        if self.keyboard.place_cursor(start, end) {
             return view;
         }
         match self.keyboard.hit(start, end) {
@@ -364,7 +420,9 @@ impl Editor {
                 self.keyboard = Keyboard::default();
                 View::Security
             }
+            Some(KeyboardKey::Submit) => view,
             Some(k) => {
+                motion.key_tapped(end);
                 self.keyboard.press(k, if secret { 64 } else { 32 });
                 view
             }
@@ -440,7 +498,7 @@ impl Editor {
                 View::List
             }
             View::Error if right && self.hidden => {
-                self.keyboard.text = self.selected.ssid.as_bytes().to_vec();
+                self.keyboard.preset(&self.selected.ssid, 32);
                 View::Name
             }
             View::Error if self.selected.saved && self.button_keys(view).1.is_some() => {
@@ -456,7 +514,7 @@ impl Editor {
         }
     }
 
-    fn tap(&mut self, view: View, start: Pos2, end: Pos2) -> View {
+    fn tap(&mut self, view: View, start: Pos2, end: Pos2, motion: &mut Motion) -> View {
         let hit = |r: Rect| r.contains(start) && r.contains(end);
         let at = |x, y, w, h| hit(Rect::from_min_size(pos2(x, y), vec2(w, h)));
         if self.busy() {
@@ -464,13 +522,17 @@ impl Editor {
         }
         if view == View::Details && self.details_page() {
             let forget = !self.read_only && self.selected.saved;
-            if forget && at(60., crate::ui::widgets::DIALOG_BUTTONS, 600., 80.) {
+            if forget && hit(settings::GUIDE_FOOTER) {
                 return View::Confirm;
             }
             return view;
         }
         match view {
             View::List => {
+                let bottom = self.list_bounds().bottom();
+                if start.y >= bottom || end.y >= bottom {
+                    return view;
+                }
                 let scroll = self.scroll.round();
                 if let Some(row) = settings::list_index(start, scroll)
                     .filter(|&i| settings::list_index(end, scroll) == Some(i))
@@ -479,14 +541,14 @@ impl Editor {
                     return self.select(row);
                 }
             }
-            View::Name | View::Password => return self.keyboard_tap(view, start, end),
+            View::Name | View::Password => return self.keyboard_tap(view, start, end, motion),
             View::Security => {
                 for (i, mode) in OPTIONS.iter().enumerate() {
                     if settings::hit(i, start, end) && mode.supported() {
                         self.selected.security = *mode
                     }
                 }
-                if at(570., 30., 120., 60.) {
+                if hit(settings::GUIDE_FOOTER) {
                     return if self.selected.security == Security::Open {
                         self.join(false)
                     } else {

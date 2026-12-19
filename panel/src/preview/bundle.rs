@@ -1,4 +1,4 @@
-//! Exercise the real read-only check on a copy, including the on-screen button.
+//! Exercise the real read-only check on a copy before rendering the version screens.
 use super::*;
 use air_display::{
     locale::Locale,
@@ -11,7 +11,7 @@ pub fn run(root: &Path, dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.nav.page = Page::Update;
-    gesture(&mut ui, 360, 660, 360, 660)?;
+    ui.nav.update.start();
     if ui.nav.update.state() != State::Checking {
         return Err("file check did not start".into());
     }

@@ -226,9 +226,10 @@ impl Egui {
         let locale = self.nav.screen.prefs.locale;
         let legend = self.nav.page == Page::Legend;
         let units = self.nav.screen.prefs.units;
-        self.image(p, "back", 30., 30.);
+        let header = if legend { &self.fixed_header() } else { p };
+        self.image(header, "back", 30., 30.);
         if legend && matches!(metric, Metric::Sensor(3 | 4)) {
-            self.comfort_page(p);
+            self.comfort_page(p, header);
             return;
         }
         let (key, name, unit) = match metric {
@@ -241,15 +242,15 @@ impl Egui {
             Key::History
         };
         let title = format!("{} · {}", locale.text(title), locale.text(name));
-        let label = p.text(
+        let label = header.text(
             pos2(130., 60.),
             Align2::LEFT_CENTER,
             &title,
-            widgets::fit_font(p, &title, 31., if legend { 540. } else { 470. }),
+            widgets::fit_font(header, &title, 31., if legend { 540. } else { 470. }),
             WHITE,
         );
         if metric == Metric::Sensor(2) {
-            p.text(
+            header.text(
                 pos2(label.right(), 67.),
                 Align2::LEFT_CENTER,
                 "2",

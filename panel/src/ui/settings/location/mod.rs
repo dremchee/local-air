@@ -279,6 +279,7 @@ impl Navigation {
             View::Main if prefs.location.key().is_some() && settings::hit(2, start, point) => {
                 prefs.location = Selection::default();
             }
+            View::Search if e.search.keyboard.place_cursor(start, point) => return true,
             View::Search => match e.search.keyboard.hit(start, point) {
                 Some(KeyboardKey::Submit) => {
                     if e.search.valid() {
@@ -295,7 +296,10 @@ impl Navigation {
                         self.page = Page::Location(View::Results);
                     }
                 }
-                Some(key) => e.search.input(key, &mut self.english_input),
+                Some(key) => {
+                    self.motion.key_tapped(point);
+                    e.search.input(key, &mut self.english_input);
+                }
                 None => return preview_changed,
             },
             View::List | View::Results => {

@@ -1,5 +1,6 @@
 //! On-screen keyboard state: layouts, shift, symbols, accents and the secret text buffer.
 use super::*;
+use std::cell::{Cell, RefCell};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeyboardKey {
@@ -16,7 +17,11 @@ pub(crate) enum KeyboardKey {
 #[derive(Default)]
 pub(crate) struct Keyboard {
     pub(crate) pressed: Option<KeyboardKey>,
-    pub(super) text: Vec<u8>,
+    text: Vec<u8>,
+    // UTF-8 byte boundary. Keep geometry, never a second copy of the input.
+    pub(super) cursor: usize,
+    pub(super) stops: RefCell<Vec<(usize, f32)>>,
+    pub(super) offset: Cell<f32>,
     // None selects the text keyboard. The number pad has an optional dot for IPv4.
     pub(crate) number_pad: Option<bool>,
     pub(crate) language: Layout,
@@ -39,12 +44,36 @@ impl Keyboard {
     }
 
     pub(crate) fn take(&mut self) -> String {
+        self.reset_cursor();
         String::from_utf8(std::mem::take(&mut self.text)).unwrap_or_default()
+    }
+
+    fn reset_cursor(&mut self) {
+        self.cursor = 0;
+        self.stops.get_mut().clear();
+        self.offset.set(0.);
+    }
+
+    pub(crate) fn place_cursor(&mut self, start: Pos2, end: Pos2) -> bool {
+        let field = Rect::from_min_max(pos2(150., 125.), pos2(570., 210.));
+        if !field.contains(start) || !field.contains(end) {
+            return false;
+        }
+        if let Some(&(index, _)) = self
+            .stops
+            .get_mut()
+            .iter()
+            .min_by(|a, b| (a.1 - end.x).abs().total_cmp(&(b.1 - end.x).abs()))
+        {
+            self.cursor = index;
+        }
+        true
     }
 
     pub(crate) fn preset(&mut self, text: &str, limit: usize) {
         self.text.fill(0);
         self.text.clear();
+        self.reset_cursor();
         self.reveal = false;
         for c in text.chars().filter(|c| !c.is_control()) {
             if self.text.len() + c.len_utf8() > limit {
@@ -99,9 +128,13 @@ impl Keyboard {
                 self.accents = !self.accents && self.language.has_accents();
             }
             KeyboardKey::Delete => {
-                if let Some((i, _)) = self.text().char_indices().next_back() {
-                    self.text[i..].fill(0);
-                    self.text.truncate(i);
+                if let Some((i, _)) = self.text()[..self.cursor].char_indices().next_back() {
+                    let len = self.text.len() - (self.cursor - i);
+                    self.text.copy_within(self.cursor.., i);
+                    self.text[len..].fill(0);
+                    self.text.truncate(len);
+                    self.cursor = i;
+                    self.stops.get_mut().clear();
                 }
             }
             KeyboardKey::Space => self.press(KeyboardKey::Char(' '), limit),
@@ -109,8 +142,14 @@ impl Keyboard {
                 if self.text.is_empty() {
                     self.text.reserve_exact(limit)
                 }
-                self.text
-                    .extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+                let len = self.text.len();
+                let next = self.cursor + c.len_utf8();
+                self.text.resize(len + c.len_utf8(), 0);
+                self.text.copy_within(self.cursor..len, next);
+                c.encode_utf8(&mut self.text[self.cursor..next]);
+                self.cursor = next;
+                self.stops.get_mut().clear();
+                self.upper = false;
             }
             _ => {}
         }

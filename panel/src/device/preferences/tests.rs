@@ -50,7 +50,7 @@ fn guide_persists_all_languages_after_skip_and_after_a_confirmed_join() {
             assert_eq!(nav.page, Page::Language);
             assert_eq!(nav.screen.prefs.locale, language);
             let mut writer = Writer::new(nav.screen.prefs, true, true);
-            tap(&mut nav, 630., 60.);
+            tap(&mut nav, 360., 660.);
             assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
             if join {
                 nav.wifi_reply(Event::Networks(vec![Network {
@@ -67,7 +67,7 @@ fn guide_persists_all_languages_after_skip_and_after_a_confirmed_join() {
                 assert_eq!(load(&dir).page, Page::Language);
                 nav.wifi_reply(Event::Connected);
             } else {
-                tap(&mut nav, 630., 60.);
+                tap(&mut nav, 360., 660.);
                 assert!(!nav.wifi_reply(Event::Connected));
             }
             assert_eq!(nav.page, Page::Sensors);
@@ -94,8 +94,8 @@ fn guide_retries_after_storage_returns_without_another_touch() {
     assert!(writer.flush(&mut nav, &dir, at(0)));
     let away = root.0.join("away");
     fs::rename(&dir, &away).unwrap();
-    tap(&mut nav, 630., 60.);
-    tap(&mut nav, 630., 60.);
+    tap(&mut nav, 360., 660.);
+    tap(&mut nav, 360., 660.);
     assert_eq!(nav.page, Page::Sensors);
     assert!(writer.flush(&mut nav, &dir, at(1)));
     assert!(nav.screen.save_error);

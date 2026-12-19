@@ -9,33 +9,23 @@ fn tap(nav: &mut Navigation, x: f32, y: f32) {
 }
 
 #[test]
-fn seven_model_taps_open_only_the_local_view_and_back_keeps_menu_position() {
+fn diagnostics_button_opens_the_local_view_and_back_keeps_menu_position() {
     let mut nav = Navigation::co2();
     nav.page = Page::Menu;
     nav.scroll = 300.;
     let prefs = nav.screen.prefs;
     tap(&mut nav, 190., 686.);
-    for _ in 0..6 {
-        tap(&mut nav, 360., 150.);
-    }
-    assert_eq!(nav.page, Page::About);
-    tap(&mut nav, 60., 60.);
-    tap(&mut nav, 190., 686.);
     for _ in 0..7 {
         tap(&mut nav, 360., 210.);
     }
-    nav.input(Pointer::Down(pos2(80., 150.)));
-    nav.input(Pointer::Up(pos2(170., 150.)));
-    for _ in 0..6 {
-        tap(&mut nav, 360., 150.);
-    }
     assert_eq!(nav.page, Page::About);
-    nav.input(Pointer::Cancel);
-    for _ in 0..6 {
-        tap(&mut nav, 360., 150.);
-    }
-    assert_eq!(nav.page, Page::About);
-    tap(&mut nav, 360., 150.);
+    assert_eq!(nav.scroll, 0.);
+    nav.about.max_scroll.set(195.);
+    nav.input(Pointer::Down(pos2(320., 460.)));
+    nav.input(Pointer::Up(pos2(320., 300.)));
+    assert_eq!(nav.scroll, 160.);
+    tap(&mut nav, 360., 660.);
+    assert_eq!(nav.scroll, 0.);
     for (row, i) in [2, 0, 1, 4, 3].into_iter().enumerate() {
         assert_eq!(nav.page, Page::Diagnostics(Diagnostic::Overview));
         tap(&mut nav, 300., settings::top(row) + 40.);
@@ -45,7 +35,7 @@ fn seven_model_taps_open_only_the_local_view_and_back_keeps_menu_position() {
         tap(&mut nav, 60., 60.);
     }
     tap(&mut nav, 60., 60.);
-    assert_eq!(nav.page, Page::About);
+    assert_eq!((nav.page, nav.scroll), (Page::About, 160.));
     tap(&mut nav, 60., 60.);
     assert_eq!((nav.page, nav.scroll, nav.selected), (Page::Menu, 300., 2));
     assert_eq!(nav.screen.prefs, prefs);
@@ -157,4 +147,34 @@ fn snapshot_numbers_stay_in_native_units_and_expire_with_the_reading() {
     state["sensors"]["temperature"] = json!({"status":"disabled"});
     ui.update(&state).unwrap();
     assert_eq!(details(&ui), ["Отключено", "—", "—", "—", "—", "—"]);
+}
+
+#[cfg(not(target_arch = "arm"))]
+#[test]
+fn only_diagnostics_can_request_stock_and_a_double_tap_cancels() {
+    let mut nav = Navigation::co2();
+    nav.update = crate::update::Checker::preview(std::path::Path::new("missing-bundle"));
+    nav.page = Page::Update;
+    for y in [460., 560.] {
+        tap(&mut nav, 515., y);
+    }
+    assert_eq!(nav.update.state(), State::Idle);
+    assert_eq!(nav.firmware.phase, Phase::Disabled);
+    nav.page = Page::About;
+    tap(&mut nav, 360., 660.);
+    tap(&mut nav, 515., 660.);
+    assert_eq!(nav.page, Page::Diagnostics(Diagnostic::Screen));
+    tap(&mut nav, 60., 60.);
+    nav.input(Pointer::Down(pos2(300., 600.)));
+    nav.input(Pointer::Up(pos2(300., 300.)));
+    assert_eq!(nav.scroll, 100.);
+    for (x, y) in [(515., 660.), (60., 60.)] {
+        assert_eq!(nav.page, Page::Diagnostics(Diagnostic::Overview));
+        tap(&mut nav, 515., 660.);
+        assert_eq!(nav.page, Page::Diagnostics(Diagnostic::Restore));
+        assert_eq!(nav.firmware.phase, Phase::ConfirmStock);
+        tap(&mut nav, x, y);
+        assert_eq!(nav.page, Page::Diagnostics(Diagnostic::Overview));
+        assert_eq!(nav.firmware.phase, Phase::Disabled);
+    }
 }

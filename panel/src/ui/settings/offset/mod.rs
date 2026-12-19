@@ -457,6 +457,7 @@ impl Navigation {
                     return false;
                 };
                 e.key(k);
+                self.motion.key_tapped(end);
             }
             View::Reset if settings::hit(0, start, end) => {
                 self.page = Page::Offset(View::ResetTvoc)

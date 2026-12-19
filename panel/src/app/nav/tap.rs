@@ -12,6 +12,7 @@ impl Navigation {
             Page::Legend => self.close_legend(),
             Page::Forecast => self.forecast_back(),
             Page::Language | Page::About if self.screen.prefs.setup_pending => return false,
+            Page::Update if self.firmware.cancel() => {}
             Page::Language
             | Page::About
             | Page::Update
@@ -30,11 +31,15 @@ impl Navigation {
             Page::OffTimer(_) => self.step_back(Page::AutoOff),
             Page::Night => self.go_back(Page::AutoOff),
             Page::Diagnostics(view) => {
+                if view == Diagnostic::Restore {
+                    self.firmware.cancel();
+                }
                 self.about.crosshair = None;
-                self.step_back(match view {
-                    Diagnostic::Overview => Page::About,
-                    _ => Page::Diagnostics(Diagnostic::Overview),
-                });
+                if view == Diagnostic::Overview {
+                    self.go_back(Page::About);
+                } else {
+                    self.step_back(Page::Diagnostics(Diagnostic::Overview));
+                }
             }
             Page::Units(view) => self.units_back(view),
             Page::Broker(view) => self.broker_back(view),
@@ -72,8 +77,7 @@ impl Navigation {
                     sensor == self.selected && bounds.contains(start) && bounds.contains(pos)
                 }) {
                     self.history_index = None;
-                    self.legend_from_card = true;
-                    self.page = Page::Legend;
+                    self.open_legend();
                     return true;
                 }
                 let Some((offset, _, _)) =
@@ -113,7 +117,12 @@ impl Navigation {
                     self.mqtt = Default::default();
                     self.mqtt_refresh = true;
                 }
-                self.page = page;
+                if page == Page::About {
+                    self.go_to(page);
+                    self.scroll = 0.;
+                } else {
+                    self.page = page;
+                }
             }
             Page::Summary => {
                 if !self.open_summary_chart(start, pos) {
@@ -122,15 +131,7 @@ impl Navigation {
                 self.remember(Page::Summary, scroll, Page::Forecast);
             }
             Page::Forecast => return self.forecast_input(start, pos),
-            Page::Update if row(5) => {
-                if matches!(
-                    self.update.state(),
-                    crate::update::State::Unavailable | crate::update::State::Checking
-                ) {
-                    return false;
-                }
-                self.update.start();
-            }
+            Page::Update => return self.update_input(start, pos),
             Page::Broker(view) => return self.broker_input(view, start, pos),
             Page::Web if crate::settings::switch_hit(0, start, pos) => {
                 self.screen.prefs.web_enabled = !self.screen.prefs.web_enabled;
@@ -164,17 +165,10 @@ impl Navigation {
             Page::PrivateCloud if row(5) => return self.mqtt_report.submit(),
             Page::MqttInfo if row(0) => self.mqtt_refresh = true,
             Page::Reset(view) => return self.reset_input(view, start, pos),
-            Page::Language
-                if p.setup_pending
-                    && settings::GUIDE_BUTTON.contains(start)
-                    && settings::GUIDE_BUTTON.contains(pos) =>
-            {
-                self.open_wifi()
-            }
-            Page::About if hit(60., 120., 600., 60.) => {
-                if self.about.tap_model() {
-                    self.page = Page::Diagnostics(Diagnostic::Overview);
-                }
+            Page::Language if p.setup_pending && row(5) => self.open_wifi(),
+            Page::About if row(5) => {
+                self.go_to(Page::Diagnostics(Diagnostic::Overview));
+                self.scroll = 0.;
             }
             Page::Diagnostics(view) => return self.diagnostic_input(view, start, pos),
             Page::Language => {
@@ -278,12 +272,21 @@ impl Navigation {
                 }
                 p.saver_min = SAVER_DELAYS[i];
             }
-            Page::History if hit(600., 0., 120., 120.) => self.page = Page::Legend,
+            Page::History if hit(600., 0., 120., 120.) => self.open_legend(),
             Page::Legend
                 if self.history_metric() == Metric::Sensor(0)
-                    && hit(30., crate::ui::history::legend::STANDARD_Y - 40., 660., 80.) =>
+                    && self.legend_limit.get() > 0.
+                    && hit(
+                        30.,
+                        crate::ui::history::legend::STANDARD_Y + self.legend_limit.get()
+                            - scroll.round()
+                            - 40.,
+                        660.,
+                        80.,
+                    ) =>
             {
-                self.page = Page::Units(crate::units::View::HistoryStandard);
+                self.go_to(Page::Units(crate::units::View::HistoryStandard));
+                self.scroll = 0.;
             }
             Page::History if Segments::History.bounds().contains(pos) => {
                 let Some(right) = Segments::History.pick(start, pos) else {

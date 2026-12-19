@@ -1,8 +1,9 @@
-//! Read-only service screens. Only the existing local snapshot supplies data.
+//! Sensor and touch diagnostics, with a separate confirmation for OEM recovery.
 use super::About;
 use crate::locale::{Key, Locale};
 use crate::ui::widgets::fit_label;
 use crate::ui::*;
+use crate::{update::State, web::Phase};
 use egui::Stroke;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,6 +11,7 @@ pub enum Diagnostic {
     Overview,
     Sensor(usize),
     Screen,
+    Restore,
 }
 
 // Same sensor indices as the main page. The overview keeps the two climate
@@ -49,29 +51,73 @@ impl About {
             }
         });
     }
-
-    pub(crate) fn tap_model(&mut self) -> bool {
-        // AboutPage.qml opens the hidden page when the old count exceeds five.
-        self.taps += 1;
-        self.taps == 7
-    }
-
-    pub(crate) fn reset_taps(&mut self) {
-        self.taps = 0;
-    }
 }
 
 impl Navigation {
+    fn stock_action_enabled(&self) -> bool {
+        !matches!(self.update.state(), State::Unavailable | State::Checking)
+            && !self.update.trial()
+            && self.firmware.can_restore()
+    }
+
+    pub fn poll_firmware(&mut self, dir: &std::path::Path, now: std::time::Instant) -> bool {
+        let on_page = matches!(
+            self.page,
+            Page::Update | Page::Diagnostics(Diagnostic::Overview | Diagnostic::Restore)
+        );
+        let active = self.screen.mode == crate::screen::Mode::Active
+            && self.power == crate::system::Power::Closed;
+        let changed = self.firmware.poll(dir, now, on_page && active);
+        if self.page == Page::Diagnostics(Diagnostic::Restore)
+            && !matches!(
+                self.firmware.phase,
+                Phase::ConfirmStock
+                    | Phase::Returning
+                    | Phase::StockFailed
+                    | Phase::Power
+                    | Phase::Failed
+            )
+        {
+            self.step_back(Page::Diagnostics(Diagnostic::Overview));
+            return true;
+        }
+        changed
+    }
+
     pub(crate) fn diagnostic_input(&mut self, view: Diagnostic, start: Pos2, end: Pos2) -> bool {
+        if view == Diagnostic::Restore {
+            if self.firmware.phase != Phase::ConfirmStock {
+                return false;
+            }
+            if settings::hit(5, start, end) {
+                self.firmware.cancel();
+                self.step_back(Page::Diagnostics(Diagnostic::Overview));
+                return true;
+            }
+            return settings::hit(4, start, end)
+                && self.firmware.approve(std::time::Instant::now());
+        }
         if view != Diagnostic::Overview {
             return false;
         }
-        let Some(row) = (0..6).find(|&r| settings::hit(r, start, end)) else {
+        if start.y < nav::MENU_TOP || end.y < nav::MENU_TOP {
+            return false;
+        }
+        let offset = vec2(0., self.scroll.round());
+        let (start, end) = (start + offset, end + offset);
+        let Some(row) = (0..7).find(|&r| settings::hit(r, start, end)) else {
             return false;
         };
         self.page = Page::Diagnostics(match ORDER.get(row) {
             Some(&i) => Diagnostic::Sensor(i),
-            None => Diagnostic::Screen,
+            None if row == 5 => Diagnostic::Screen,
+            None if row == 6
+                && self.stock_action_enabled()
+                && self.firmware.confirm_stock(std::time::Instant::now()) =>
+            {
+                Diagnostic::Restore
+            }
+            None => return false,
         });
         true
     }
@@ -123,6 +169,9 @@ impl Egui {
     }
 
     pub(super) fn diagnostic_page(&self, p: &Painter, view: Diagnostic) {
+        if view == Diagnostic::Restore {
+            return self.firmware_view(p, true);
+        }
         let prefs = self.nav.screen.prefs;
         let locale = prefs.locale;
         let t = |k| locale.text(k);
@@ -131,9 +180,14 @@ impl Egui {
             Diagnostic::Sensor(i) if i < KEYS.len() => t(NAMES[i]),
             _ => t(Key::Diagnostics),
         };
-        self.image(p, "back", 30., 30.);
+        let header = if view == Diagnostic::Overview {
+            &self.fixed_header()
+        } else {
+            p
+        };
+        self.image(header, "back", 30., 30.);
         fit_label(
-            p,
+            header,
             130.,
             60.,
             Align2::LEFT_CENTER,
@@ -146,6 +200,8 @@ impl Egui {
         }
         match view {
             Diagnostic::Overview => {
+                let scroll = self.nav.scroll.round();
+                let p = &self.scrolling_body(p, settings::LIST);
                 for (row, i) in ORDER.into_iter().enumerate() {
                     let m = &self.values[i];
                     let text = if m.value.is_some() {
@@ -153,13 +209,27 @@ impl Egui {
                     } else {
                         status(m, locale).into()
                     };
-                    let y = settings::top(row);
+                    let y = settings::top(row) - scroll;
                     self.option(p, y, t(NAMES[i]), &text, None);
                     if i == 2 {
                         subscript(p, pos2(60., y + 40.));
                     }
                 }
-                self.option(p, settings::top(5), t(Key::DiagnosticScreen), "", None);
+                self.option(
+                    p,
+                    settings::top(5) - scroll,
+                    t(Key::DiagnosticScreen),
+                    "",
+                    None,
+                );
+                widgets::Button::Secondary.paint(
+                    p,
+                    settings::at(settings::top(6) - scroll),
+                    t(Key::StockRestore),
+                    self.nav.stock_action_enabled(),
+                );
+                self.fade_under_header(p, nav::MENU_TOP, scroll);
+                self.scroll_indicator(p, settings::row(5).bottom());
             }
             Diagnostic::Sensor(i) => {
                 let Some(rows) = self.diagnostic_details(i, locale) else {
@@ -170,6 +240,7 @@ impl Egui {
                     self.plain_row(p, index, t(key), &text);
                 }
             }
+            Diagnostic::Restore => unreachable!(),
             Diagnostic::Screen => test_pattern(p, self.nav.about.crosshair, locale),
         }
     }

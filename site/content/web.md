@@ -64,7 +64,7 @@ Open **System → Diagnostics**. Check uptime, free storage, free RAM, battery, 
 
 For a stuck card, compare the raw reading, age in milliseconds, polls and errors over several updates. A rising age and increasing errors are useful details to report. Check [sensor schedules](./sensors#night) first. **Verify files** checks the installed files against the local manifest. See [Troubleshooting](./troubleshooting) for follow-up checks.
 
-On the CGS1 itself, open **Settings → About** and tap the model name seven times to open the on-device diagnostics.
+On the CGS1 itself, open **Settings → About** and tap **Diagnostics** at the bottom of the screen.
 
 ## Reset display settings {#reset-display-settings}
 

@@ -313,9 +313,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
         let scroll = ui.nav.scroll;
         shot(&mut ui, "about")?;
         let prefs = ui.nav.screen.prefs;
-        for _ in 0..7 {
-            gesture(&mut ui, 330, 150, 330, 150)?;
-        }
+        gesture(&mut ui, 330, 660, 330, 660)?;
         use air_display::about::Diagnostic;
         if ui.nav.page != Page::Diagnostics(Diagnostic::Overview) {
             return Err("diagnostics unreachable".into());
@@ -698,18 +696,18 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
             return Err("first-run language not applied".into());
         }
         shot(&mut ui, &format!("language-{i}"))?;
-        tap(&mut ui, 630, 60)?;
+        tap(&mut ui, 360, 660)?;
         if !matches!(ui.nav.wifi.take_request(), Some(Command::Scan)) {
             return Err("expected Wi-Fi scan".into());
         }
         if i == 0 {
-            ui.nav.wifi_reply(Event::Error(Failure::Unavailable));
+            ui.nav.wifi_reply(Event::Error(Failure::Timeout));
             shot(&mut ui, "offline")?;
             tap(&mut ui, 60, 60)?;
             if ui.nav.page != Page::Language {
                 return Err("cannot return to language".into());
             }
-            tap(&mut ui, 630, 60)?;
+            tap(&mut ui, 360, 660)?;
             if !matches!(ui.nav.wifi.take_request(), Some(Command::Scan)) {
                 return Err("expected new Wi-Fi scan".into());
             }
@@ -723,7 +721,7 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
             return Err("expected first-run Wi-Fi list".into());
         }
         shot(&mut ui, &format!("wifi-{i}"))?;
-        tap(&mut ui, 630, 60)?;
+        tap(&mut ui, 360, 660)?;
         if ui.nav.page != Page::Sensors
             || ui.nav.wifi.take_request().is_some()
             || ui.nav.screen.prefs.locale != locale

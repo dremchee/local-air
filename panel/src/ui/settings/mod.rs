@@ -13,15 +13,7 @@ mod update;
 pub mod weather;
 use egui::{pos2, Color32, Pos2, Rect};
 
-// The two top-right actions of the stock first-run guide.
-pub(crate) const GUIDE_BUTTON: Rect = Rect::from_min_max(pos2(570., 30.), pos2(690., 90.));
-pub(crate) fn guide_skip(locale: crate::locale::Locale) -> Rect {
-    use crate::locale::Locale;
-    match locale {
-        Locale::Ru | Locale::De => Rect::from_min_max(pos2(480., 30.), GUIDE_BUTTON.max),
-        _ => GUIDE_BUTTON,
-    }
-}
+pub(crate) const GUIDE_FOOTER: Rect = row(5);
 pub const LEFT: f32 = 30.;
 pub const TOP: f32 = 120.;
 pub const WIDTH: f32 = 660.;

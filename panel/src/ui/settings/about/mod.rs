@@ -8,9 +8,9 @@ pub use diagnostics::Diagnostic;
 pub(crate) const APP: &str = concat!(env!("CARGO_PKG_NAME"), " ", env!("CARGO_PKG_VERSION"));
 
 pub struct About {
+    pub(crate) max_scroll: std::cell::Cell<f32>,
     system: String,
     resolution: String,
-    taps: u8,
     pub(crate) crosshair: Option<egui::Pos2>,
     pub(crate) readings: crate::app::measurements::Readings,
     samples: [diagnostics::Sample; crate::KEYS.len()],
@@ -19,9 +19,9 @@ pub struct About {
 impl Default for About {
     fn default() -> Self {
         Self {
+            max_scroll: Default::default(),
             system: "Linux".to_owned(),
             resolution: format!("{SIDE} × {SIDE}"),
-            taps: 0,
             crosshair: None,
             readings: Default::default(),
             samples: Default::default(),

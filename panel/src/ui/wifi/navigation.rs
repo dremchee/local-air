@@ -5,6 +5,12 @@ impl Navigation {
     pub fn open_wifi(&mut self) {
         self.close_wifi();
         self.page = Page::Wifi(View::List);
+        if self.screen.prefs.setup_pending {
+            self.wifi.setup = Some(SetupScan {
+                delays: &[1, 3, 6],
+                ready_at: Duration::ZERO,
+            });
+        }
         if !self.wifi.busy() {
             self.wifi.send(Command::Scan)
         }
@@ -53,6 +59,7 @@ impl Navigation {
             _ => return false,
         };
         let e = &mut self.wifi;
+        let bounds = e.list_bounds();
         let mut changed = false;
         for network in &mut e.networks {
             let connected = Some(&network.ssid) == ssid;
@@ -63,7 +70,7 @@ impl Navigation {
                     if let Some(c) = e
                         .contact
                         .as_mut()
-                        .filter(|c| settings::LIST.contains(c.start))
+                        .filter(|c| c.start.y < bounds.bottom() && bounds.contains(c.start))
                     {
                         c.stopped = true;
                     }
@@ -106,20 +113,22 @@ impl Navigation {
         if !background && !matches!(self.page, Page::Wifi(_)) {
             return false;
         }
-        // The guide header is unchanged when a scan completes. A press on
-        // Skip may span the reply, unlike a press on a changing network row.
-        let skip = settings::guide_skip(self.screen.prefs.locale);
+        // A press on the fixed footer may span a scan reply, unlike a
+        // press on a changing network row.
         let held = e.contact.filter(|c| {
             self.screen.prefs.setup_pending
                 && matches!(pending, Pending::Scan | Pending::Discard)
                 && !c.dragged
                 && !c.stopped
-                && skip.contains(c.start)
+                && settings::GUIDE_FOOTER.contains(c.start)
         });
         let pull = e.pull.take();
         let scroll = e.scroll;
         e.cancel();
         e.contact = held;
+        if pending == Pending::Scan && e.retry_startup_scan(&event) {
+            return true;
+        }
         match (pending, event) {
             (Pending::Discard, _) => e.send(Command::Scan),
             (Pending::Scan | Pending::WebScan, Event::Networks(mut networks)) => {
@@ -198,7 +207,7 @@ impl Navigation {
         };
         e.keyboard = Keyboard::default();
         if parent == View::Name {
-            e.keyboard.text = e.selected.ssid.as_bytes().to_vec();
+            e.keyboard.preset(&e.selected.ssid, 32);
             e.keyboard
                 .configure(self.screen.prefs.locale, self.english_input);
         }
@@ -215,8 +224,10 @@ impl Navigation {
                 return true;
             }
             Pointer::Down(p) => {
-                let stopped =
-                    e.motion.down(now, e.scroll) || (e.pull.is_some() && p.y >= settings::TOP);
+                let footer =
+                    view == View::List && e.setup.is_some() && settings::GUIDE_FOOTER.contains(p);
+                let stopped = !footer
+                    && (e.motion.down(now, e.scroll) || (e.pull.is_some() && p.y >= settings::TOP));
                 e.contact = Some(Contact::new(p, e.scroll, stopped));
                 let key = matches!(view, View::Name | View::Password);
                 return e.keyboard.preview(key.then_some((p, p))) || stopped;
@@ -228,7 +239,10 @@ impl Navigation {
         };
         let start = contact.start;
         let release = matches!(event, Pointer::Up(_));
-        let list = view == View::List && start.y >= settings::TOP && !e.busy();
+        let list = view == View::List
+            && start.y >= settings::TOP
+            && start.y < e.list_bounds().bottom()
+            && !e.busy();
         contact.track(pos, list, 20.);
         if !release {
             e.contact = Some(contact);
@@ -267,20 +281,22 @@ impl Navigation {
             return !key || preview;
         }
         if self.screen.prefs.setup_pending && view == View::List {
-            let skip = settings::guide_skip(self.screen.prefs.locale);
-            if (!e.busy() || e.scanning()) && skip.contains(start) && skip.contains(pos) {
+            if (!e.busy() || e.scanning())
+                && settings::GUIDE_FOOTER.contains(start)
+                && settings::GUIDE_FOOTER.contains(pos)
+            {
                 self.finish_guide();
                 return true;
             }
             if e.failed_scan() {
-                if settings::hit(3, start, pos) {
+                if RETRY_SCAN.contains(start) && RETRY_SCAN.contains(pos) {
                     e.send(Command::Scan);
                 }
                 return true;
             }
         }
         let old_language = e.keyboard.language;
-        let next = e.tap(view, start, pos);
+        let next = e.tap(view, start, pos, &mut self.motion);
         if next == View::Name && next != view {
             e.keyboard
                 .configure(self.screen.prefs.locale, self.english_input);

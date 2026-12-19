@@ -1,6 +1,6 @@
 use crate::locale::{Key, Locale};
-use crate::settings::{self, INSET, LIST, MUTED, RADIUS, TILE};
-use crate::ui::widgets::{fit_label, keycap, label, Button, BLUE};
+use crate::settings::{self, INSET, MUTED, RADIUS, TILE};
+use crate::ui::widgets::{fit_label, label, Button, BLUE};
 use crate::ui::*;
 use crate::wifi::{Keyboard, KeyboardKey, Row, Security, View, OPTIONS};
 
@@ -79,9 +79,31 @@ fn wifi_title_localizes_around_literal_ssids() {
     assert_eq!(password_title(Locale::Ru, ssid), "Пароль «Отмена {}»");
 }
 
-fn input_field(p: &Painter, k: &Keyboard, secret: bool, placeholder: &str) {
+fn input_field(p: &Painter, k: &Keyboard, secret: bool, placeholder: &str, show_caret: bool) {
     let field = p.with_clip_rect(bounds(160., 140., 400., 55.));
-    if k.text().is_empty() {
+    let layout = |s: String| field.layout_no_wrap(s, FontId::proportional(30.), WHITE);
+    let mut stops = k.stops.borrow_mut();
+    stops.clear();
+    let masked = secret && !k.reveal;
+    let mut width = 0.;
+    let mut cursor_x = 0.;
+    // Only measure individual glyphs. Masked input never enters the font cache.
+    for (i, c) in k.text().char_indices() {
+        stops.push((i, width));
+        if i == k.cursor {
+            cursor_x = width;
+        }
+        width += if masked {
+            22.
+        } else {
+            layout(c.to_string()).size().x + 1.
+        };
+    }
+    stops.push((k.text().len(), width));
+    if k.cursor == k.text().len() {
+        cursor_x = width;
+    }
+    let left = if k.text().is_empty() {
         label(
             &field,
             360.,
@@ -90,35 +112,41 @@ fn input_field(p: &Painter, k: &Keyboard, secret: bool, placeholder: &str) {
             placeholder,
             MUTED,
         );
-        return;
+        (360. - layout(placeholder.into()).size().x / 2. - 6.).max(162.)
+    } else if width <= 392. {
+        k.offset.set(0.);
+        360. - width / 2.
+    } else {
+        // Keep a character of context on both sides when editing a long value.
+        let offset = k
+            .offset
+            .get()
+            .clamp(cursor_x - 360., cursor_x - 32.)
+            .clamp(0., width - 392.);
+        k.offset.set(offset);
+        164. - offset
+    };
+    for (_, x) in stops.iter_mut() {
+        *x += left;
     }
-    // Never hand the complete password to the egui text layout cache. Even
-    // when the eye is on, only single printable glyphs enter the cache.
-    let masked = secret && !k.reveal;
-    let glyph = |c: char| if masked { '*' } else { c };
-    let size = if masked { 50. } else { 30. };
-    let layout = |c: char| field.layout_no_wrap(c.to_string(), FontId::proportional(size), WHITE);
-    let mut x = 557.;
-    let mut first = k.text().len();
-    for (i, c) in k.text().char_indices().rev() {
-        let w = layout(glyph(c)).size().x + 1.;
-        if x - w < 160. {
-            break;
+    for (c, &(_, x)) in k.text().chars().zip(stops.iter()) {
+        if !(110.0..560.).contains(&x) {
+            continue;
         }
-        x -= w;
-        first = i;
+        if masked {
+            field.circle_filled(pos2(x + 11., 166.), 6., WHITE);
+        } else {
+            let g = layout(c.to_string());
+            field.galley(pos2(x, 166. - g.size().y / 2.), g, WHITE);
+        }
     }
-    if first == 0 {
-        x = (160. + x) / 2.
+    if show_caret {
+        field.rect_filled(
+            bounds((left + cursor_x).round() - 1., 147., 3., 38.),
+            1.,
+            BLUE,
+        );
     }
-    for c in k.text()[first..].chars() {
-        let g = layout(glyph(c));
-        let y = if masked { 176. } else { 166. };
-        let w = g.size().x + 1.;
-        field.galley(pos2(x, y - g.size().y / 2.), g, WHITE);
-        x += w;
-    }
-    field.rect_filled(bounds(x, 147., 2., 38.), 1., BLUE);
 }
 
 impl Egui {
@@ -129,6 +157,7 @@ impl Egui {
         let e = &self.nav.wifi;
         let locale = self.nav.screen.prefs.locale;
         let title = match view {
+            View::List if e.setup.is_some() => locale.text(Key::ChooseWifi).into(),
             View::List => "Wi-Fi".into(),
             View::Security => locale.text(Key::Security).into(),
             View::Name => locale.text(Key::EnterNetworkName).into(),
@@ -147,15 +176,34 @@ impl Egui {
         };
         let header = &self.fixed_header();
         self.back(header, 30., self.nav.page.keyboard());
-        label(header, 130., 60., Align2::LEFT_CENTER, &title, WHITE);
+        if matches!(view, View::List | View::Security) && e.setup.is_some() {
+            header.text(
+                pos2(120., 60.),
+                Align2::LEFT_CENTER,
+                &title,
+                crate::ui::widgets::fit_font(header, &title, 40., 490.),
+                WHITE,
+            );
+        } else {
+            label(header, 130., 60., Align2::LEFT_CENTER, &title, WHITE);
+        }
         match view {
             View::List => {
-                if self.nav.screen.prefs.setup_pending && (!e.busy() || e.scanning()) {
-                    Button::Secondary.paint(
+                if e.setup.is_some() {
+                    let (button, action) = if e.joining() {
+                        (Button::Secondary, Key::WifiReconnecting)
+                    } else if e.failed_scan() {
+                        (Button::Primary, Key::Skip)
+                    } else if e.networks.iter().any(|n| n.connected && !n.no_address) {
+                        (Button::Primary, Key::Next)
+                    } else {
+                        (Button::Secondary, Key::Skip)
+                    };
+                    button.paint(
                         header,
-                        settings::guide_skip(locale),
-                        locale.text(Key::Skip),
-                        true,
+                        settings::GUIDE_FOOTER,
+                        locale.text(action),
+                        !e.busy() || e.scanning(),
                     );
                 }
                 self.wifi_list(p);
@@ -163,7 +211,7 @@ impl Egui {
             View::Security => {
                 Button::Primary.paint(
                     p,
-                    settings::GUIDE_BUTTON,
+                    settings::GUIDE_FOOTER,
                     locale.text(if e.selected.security == Security::Open {
                         Key::Join
                     } else {
@@ -251,7 +299,7 @@ impl Egui {
         if net.saved && !e.read_only {
             Button::Primary.paint(
                 p,
-                bounds(60., crate::ui::widgets::DIALOG_BUTTONS, 600., 80.),
+                settings::GUIDE_FOOTER,
                 locale.text(Key::ForgetNetwork),
                 !e.busy(),
             );
@@ -262,36 +310,44 @@ impl Egui {
         let e = &self.nav.wifi;
         let locale = self.nav.screen.prefs.locale;
         if e.scanning() && e.networks.is_empty() && e.pull.is_none() {
-            self.loading_indicator(p);
+            if e.setup.is_some() {
+                self.spinner(p, pos2(360., 324.), "loading", 72., 2000);
+                fit_label(
+                    p,
+                    360.,
+                    416.,
+                    Align2::CENTER_CENTER,
+                    locale.text(Key::SearchingWifi),
+                    WHITE,
+                    settings::WIDTH,
+                );
+            } else {
+                self.loading_indicator(p);
+            }
             return;
         }
-        if self.nav.screen.prefs.setup_pending && e.failed_scan() {
-            fit_label(
+        if e.setup.is_some() && e.failed_scan() {
+            self.dialog_message(
                 p,
-                360.,
-                360.,
-                Align2::CENTER_CENTER,
-                locale.text(Key::WifiUnavailable),
-                MUTED,
-                620.,
+                Dialog::Wifi,
+                locale.text(Key::WifiScanFailed),
+                locale.text(Key::WifiSetupLater),
             );
-            Button::Primary.paint(p, settings::row(3), locale.text(Key::Retry), true);
+            Button::Secondary.paint(p, super::RETRY_SCAN, locale.text(Key::RetryWifiScan), true);
             return;
         }
         let hidden = e.joining() && e.hidden;
         if hidden || (e.scanning() && e.pull.is_none()) {
-            let x = if self.nav.screen.prefs.setup_pending {
-                settings::guide_skip(locale).left() - 50.
-            } else {
-                650.
-            };
-            self.connecting_indicator(&self.fixed_header(), pos2(x, 60.))
+            self.connecting_indicator(&self.fixed_header(), pos2(650., 60.))
         }
-        let p = &self.scrolling_body(p, LIST);
+        let list = e.list_bounds();
+        // Like the header, the fixed footer overlays the scrolling rows.
+        // Only the visible list participates in touch and scroll limits.
+        let p = &self.scrolling_body(p, settings::LIST);
         if e.scanning() && e.pull.is_some() {
-            let y = LIST.top() - super::REFRESH_ROW / 2. - e.scroll.round();
+            let y = list.top() - super::REFRESH_ROW / 2. - e.scroll.round();
             self.spinner(
-                &p.with_clip_rect(LIST),
+                &p.with_clip_rect(list),
                 pos2(360., y),
                 "loading_small",
                 44.,
@@ -300,7 +356,7 @@ impl Egui {
         }
         for i in 0..e.rows() {
             let row = settings::at(settings::top(i) - e.scroll.round());
-            if row.bottom() <= 0. || row.top() >= LIST.bottom() {
+            if row.bottom() <= 0. || row.top() >= settings::LIST.bottom() {
                 continue;
             }
             let y = row.center().y;
@@ -311,6 +367,12 @@ impl Egui {
                 Some(Row::Network(n)) => &e.networks[n],
                 Some(Row::Other) => {
                     p.rect_filled(row, RADIUS, TILE);
+                    if e.setup.is_some() {
+                        let center = pos2(icon_x + 16., y);
+                        for axis in [vec2(12., 0.), vec2(0., 12.)] {
+                            p.line_segment([center - axis, center + axis], (3., WHITE));
+                        }
+                    }
                     fit_label(
                         p,
                         name_x,
@@ -391,7 +453,10 @@ impl Egui {
                 self.image(p, "state_connected", status_x - 32., y - 12.);
             }
         }
-        self.fade_under_header(p, LIST.top(), e.scroll);
+        self.fade_under_header(p, list.top(), e.scroll);
+        if e.setup.is_some() && e.limit() > 0. {
+            self.fade_above_footer(p, list.bottom(), e.limit() - e.scroll);
+        }
     }
 
     fn wifi_dialog(&self, p: &Painter, view: View) {
@@ -468,7 +533,7 @@ impl Egui {
         valid: bool,
     ) {
         let locale = self.nav.screen.prefs.locale;
-        input_field(p, k, secret, placeholder);
+        input_field(p, k, secret, placeholder, self.nav.motion.caret_visible());
         p.rect_filled(
             bounds(160., 197., 400., 2.),
             1.,
@@ -488,10 +553,10 @@ impl Egui {
         }
         let mut preview = None;
         k.layout(|key, r| {
-            let active = k.pressed == Some(key);
+            let active = k.pressed == Some(key) && (key != KeyboardKey::Submit || valid);
             let bright =
                 key == KeyboardKey::Shift && k.upper || key == KeyboardKey::Accent && k.accents;
-            keycap(p, r, active, bright);
+            self.keycap(p, r, active, bright);
             let c = r.center();
             match key {
                 KeyboardKey::Char(ch) => {

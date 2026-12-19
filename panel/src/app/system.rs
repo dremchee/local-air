@@ -134,8 +134,16 @@ impl Navigation {
             self.reconcile_summary();
         }
     }
+    pub fn next_caret_blink(&self) -> Option<Duration> {
+        (self.page.keyboard()
+            && !matches!(self.page, Page::Offset(_))
+            && self.screen.mode == Mode::Active
+            && self.power == Power::Closed)
+            .then(|| self.motion.next_blink())
+    }
+
     pub fn tick_ui(&mut self, now: Duration) -> bool {
-        let moving = self.motion.animating();
+        let moving = self.motion.animating() || self.next_caret_blink().is_some_and(|at| now >= at);
         self.motion.now = now;
         if self.hold_power(now) {
             return true;
@@ -156,18 +164,19 @@ impl Navigation {
             Page::Weather(_) => self.weather_tick(now) || moving,
             Page::Offset(_) => self.offset.tick(now) || moving,
             Page::Wifi(_) => self.wifi.tick(now) || moving,
-            Page::History | Page::Forecast | Page::Menu | Page::TvocHelp => {
+            _ => {
                 let max = if matches!(self.page, Page::History | Page::Forecast) {
                     self.horizontal_limit()
+                } else if let Some(limit) = self.vertical_range() {
+                    limit
                 } else {
-                    self.vertical_limit()
+                    return moving;
                 };
                 if let Some(next) = self.motion.coast(max) {
                     self.move_list(next);
                 }
                 moving
             }
-            _ => moving,
         }
     }
 }

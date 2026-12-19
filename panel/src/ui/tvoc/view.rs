@@ -8,10 +8,10 @@ const WHITE: Color32 = Color32::WHITE;
 const HEIGHT: f32 = 570.;
 
 fn paragraph(p: &Painter, y: f32, text: &str) -> f32 {
-    let g = p.layout(text.into(), FontId::proportional(28.), WHITE, 600.);
-    let height = g.size().y;
-    p.galley(pos2(60., y), g, WHITE);
-    y + height.ceil() + 20.
+    typography::BODY
+        .layout(p, text, 600., WHITE)
+        .paint(p, pos2(60., y))
+        + typography::GAP
 }
 
 fn table(p: &Painter, mut y: f32, rows: &[(&str, &str)]) -> f32 {
@@ -51,7 +51,7 @@ impl Egui {
         let body = &self.scrolling_body(p, clip);
         let top = MENU_TOP - self.nav.scroll.round();
         let mut y = paragraph(body, top, t(Key::TvocIntro));
-        let full = format!("240 {}", t(Key::MinuteShort));
+        let full = t(Key::Minutes).replace("{n}", "240");
         y = table(
             body,
             y,
@@ -59,10 +59,9 @@ impl Egui {
                 (t(Key::TvocStart), t(Key::TvocDuration)),
                 (t(Key::TvocFirst), &full),
                 (t(Key::TvocAfterReset), &full),
-                (t(Key::TvocNoBaseline), &full),
             ],
         );
-        y = paragraph(body, y + 20., t(Key::TvocMinimum));
+        y = paragraph(body, y + 20., t(Key::TvocRestart));
         let (h, m, s, d) = (
             t(Key::HourShort),
             t(Key::MinuteShort),
@@ -81,12 +80,15 @@ impl Egui {
                 (&format!("≥ 7 {d}"), &full),
             ],
         );
+        y = paragraph(body, y + 20., t(Key::TvocMinimum));
         let height = y - top;
         self.nav.tvoc.max_scroll.set((height - HEIGHT).max(0.));
-        self.fade_under_header(body, clip.top(), self.nav.scroll);
-        self.image(p, "back", 30., 30.);
+        self.fade_under_header(body, MENU_TOP, self.nav.scroll);
+        self.scroll_indicator(body, MENU_TOP + HEIGHT);
+        let header = &self.fixed_header();
+        self.image(header, "back", 30., 30.);
         fit_label(
-            p,
+            header,
             130.,
             60.,
             Align2::LEFT_CENTER,
@@ -94,18 +96,6 @@ impl Egui {
             WHITE,
             560.,
         );
-        let alpha = self.nav.motion.bar_opacity();
-        if height > HEIGHT && alpha > 0. {
-            let ratio = HEIGHT / height;
-            body.rect_filled(
-                Rect::from_min_size(
-                    pos2(712., MENU_TOP + self.nav.scroll * ratio),
-                    vec2(8., HEIGHT * ratio),
-                ),
-                4.,
-                Color32::from_white_alpha((76. * alpha) as u8),
-            );
-        }
         true
     }
 

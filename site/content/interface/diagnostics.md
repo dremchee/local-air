@@ -4,7 +4,7 @@
 
 On the touchscreen, you can scan and connect to Wi-Fi networks, configure your own [MQTT broker](../mqtt) through the Private cloud section and check publication status. Local Air adds MQTT modes for the original Qingping message format and native Home Assistant Discovery. The web access tile controls whether LAN access is enabled and shows the address when available.
 
-**About** displays the hardware model, software version and local operation information. Tap the model seven times to enter diagnostics and inspect the sensor status, raw and processed values, sample age, poll and error counters, and the touch-test screen. The **System update** section also offers file-integrity verification.
+**About** displays the device name, model, Local Air version, CO₂ sensor, system, processor, display resolution and manufacturer. Tap **Diagnostics** at the bottom to inspect the sensor status, raw and processed values, sample age, poll and error counters, and the touch-test screen. Swipe up for [Restore original firmware](../install#usb-rollback). Open **System update** to [check for updates over Wi-Fi](../ota#on-device).
 
 <div class="screens">
 
