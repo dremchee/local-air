@@ -3,7 +3,7 @@
 use super::*;
 use serde_json::json;
 
-fn variant(expected: &str, hashes: &[String; 3]) -> Result<Value> {
+fn variant(expected: &str, hashes: &[String; 3], key: Option<&[u8]>) -> Result<Value> {
     let (manifest, launcher) = launch_files("@STOCK@", expected, hashes)?;
     let checks = file_checks(
         [
@@ -25,7 +25,17 @@ fn variant(expected: &str, hashes: &[String; 3]) -> Result<Value> {
     let ready_same = ready(expected, RESERVE);
     let verify = format!("cd {ROOT}\n{checks}");
     let unused = format!("test ! -e keep\ntest ! -L keep\n{history}");
+    // Signed OTA right after keep, in the same running session.
+    let ota = match key {
+        Some(key) => {
+            let [dispatcher, watch, bootstrap, commit] =
+                crate::ota::browser(key, expected, &digest(manifest.as_bytes()))?;
+            json!({"dispatcher":dispatcher, "watch":watch, "bootstrap":bootstrap, "commit":commit})
+        }
+        None => Value::Null,
+    };
     Ok(json!({
+        "ota":ota,
         "original":expected, "manifest":manifest, "launcher":launcher,
         "fresh":format!("{ready_new}\n{fresh}\ntest ! -e {BASE}/.usb-previous\n"),
         "reuse":format!("{ready_same}\n{verify}\n{unused}\n{data}"),
@@ -36,7 +46,9 @@ fn variant(expected: &str, hashes: &[String; 3]) -> Result<Value> {
     }))
 }
 
-pub fn prepare_web(out: &Path) -> Result<()> {
+/// `key` is the raw 32-byte release public key. With it the plan also enables
+/// signed OTA updates after keep.
+pub fn prepare_web(out: &Path, key: Option<&[u8]>) -> Result<()> {
     let guard = out.join("appliance-guard.sh");
     fs::write(&guard, template("appliance-guard.sh")?)?;
     let station = out.join("local-air");
@@ -55,13 +67,14 @@ pub fn prepare_web(out: &Path) -> Result<()> {
         .collect::<Result<Vec<_>>>()?;
     let plan = json!({
         "version":env!("CARGO_PKG_VERSION"), "assets":assets, "reserve":RESERVE,
-        "variants":{(FACTORY_APP):variant(STOCK,&pair.hashes)?,(DASHBOARD_APP):variant(ORIGINAL,&pair.hashes)?},
+        "variants":{(FACTORY_APP):variant(STOCK,&pair.hashes,key)?,(DASHBOARD_APP):variant(ORIGINAL,&pair.hashes,key)?},
+        "key":key.map(|k| k.iter().map(|b| format!("{b:02x}")).collect::<String>()),
         "hardware":hardware(),
         "state":format!(r#"
 test ! -L {CONTROL}
 test ! -L {ROOT}/keep
 if test -e {ROOT}/keep; then
-    test {ROOT}/launcher -ef {START}
+    test {ROOT}/launcher -ef {START} || test {BASE}/ota/dispatcher -ef {START}
     echo kept
 elif test -e {CONTROL}; then
     test -s {CONTROL}/ready
@@ -76,6 +89,7 @@ else echo fresh; fi
         "ram":ram_check("@KIB@"),
         "allocate":"mktemp -d /tmp/air-usb.XXXXXX",
         "cleanup":format!("cd @TMP@\nrm -f {}\nrmdir @TMP@",FILES.join(" ")),
+        "ota_cleanup":"cd @TMP@\nrm -f dispatcher watch public.key\nrmdir @TMP@",
         "sample":format!("test \"$(cat {CONTROL}/session)\" = @WORK@\ntest \"$(cat @WORK@/panel.version)\" = base\n{}",sample_script("@WORK@",&format!("{ROOT}/air-display"))),
         "history":format!("{ROOT}/local-air --device-history"),
         "reports":(["health","v1/state","v1/history/24h","v1/history/30d"].map(|route|format!("curl --noproxy '*' -fsS -m 2 http://127.0.0.1:18787/{route}"))),

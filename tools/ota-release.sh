@@ -85,7 +85,9 @@ pack)
     mkdir "$usb"
     cp station/target/portable/armv7-unknown-linux-musleabihf/release/local-air \
         panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display "$usb/"
-    cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin web-usb -- "$usb"
+    cargo run --quiet --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
+        public "$secret/release.pk8" "$secret/release.pub"
+    cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin web-usb -- "$usb" "$secret/release.pub"
     cargo run --quiet --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
         sign "$secret/release.pk8" "$usb/plan.json" "$usb/plan.sig"
     sh tools/notices.sh "$usb"

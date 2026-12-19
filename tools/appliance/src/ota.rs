@@ -108,20 +108,11 @@ pub(super) fn provision(path: &Path, original: &str, current: &str, launcher: &s
     send(&files, &work, current, &check)
 }
 
-pub(super) fn send(files: &[PathBuf; 3], work: &str, current: &str, check: &str) -> Result<()> {
-    let commit = activate(
-        work,
-        current,
-        check,
-        &sha(&files[0])?,
-        &sha(&files[1])?,
-        &sha(&files[2])?,
-    );
-    usb::receive(files, |tmp| {
-        checked(
-            upgrade::stage_lock()
-                + &format!(
-                    r###"
+/// Copy the three files from a USB staging directory into a private bootstrap.
+fn bootstrap(tmp: &str, current: &str) -> String {
+    upgrade::stage_lock()
+        + &format!(
+            r###"
 test ! -L {BASE}
 test ! -L {BASE}/ota
 test {ROOT}/launcher -ef {START}
@@ -140,8 +131,36 @@ if test ! -e {BASE}/ota; then
     sync
 fi
 "###
-                ),
-        )?;
+        )
+}
+
+/// The same opt-in for the browser installer: dispatcher, watch, public key,
+/// then the bootstrap and commit scripts with @WORK@, @LAUNCHER@ and @TMP@.
+pub(crate) fn browser(public_key: &[u8], original: &str, current: &str) -> Result<[String; 4]> {
+    let (dispatcher, watch) = scripts(public_key, original)?;
+    let check = preflight("@WORK@", original, current, "@LAUNCHER@");
+    let commit = activate(
+        "@WORK@",
+        current,
+        &check,
+        &digest(dispatcher.as_bytes()),
+        &digest(watch.as_bytes()),
+        &digest(public_key),
+    );
+    Ok([dispatcher, watch, bootstrap("@TMP@", current), commit])
+}
+
+pub(super) fn send(files: &[PathBuf; 3], work: &str, current: &str, check: &str) -> Result<()> {
+    let commit = activate(
+        work,
+        current,
+        check,
+        &sha(&files[0])?,
+        &sha(&files[1])?,
+        &sha(&files[2])?,
+    );
+    usb::receive(files, |tmp| {
+        checked(bootstrap(tmp, current))?;
         checked(commit)?;
         Ok(())
     })?;

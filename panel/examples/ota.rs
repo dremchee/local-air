@@ -80,6 +80,10 @@ fn main() -> Result<()> {
             data.extend(b);
             write(out,&data)
         }
+        [cmd,private,public] if cmd=="public"=>{
+            let key=Ed25519KeyPair::from_pkcs8(&fs::read(private)?).map_err(|_|"invalid key")?;
+            write(public,key.public_key().as_ref())
+        }
         // The browser USB plan, domain-separated from package headers.
         [cmd,private,file,out] if cmd=="sign"=>{
             let meta=fs::symlink_metadata(private)?;
@@ -89,6 +93,6 @@ fn main() -> Result<()> {
             data.extend(fs::read(file)?);
             write(out,key.sign(&data).as_ref())
         }
-        _=>Err("ota keygen PRIVATE PUBLIC | ota sign PRIVATE FILE OUT.sig | ota pack PRIVATE SEQUENCE VERSION NOTES STATION DISPLAY OUT.lair".into()),
+        _=>Err("ota keygen PRIVATE PUBLIC | ota public PRIVATE PUBLIC | ota sign PRIVATE FILE OUT.sig | ota pack PRIVATE SEQUENCE VERSION NOTES STATION DISPLAY OUT.lair".into()),
     }
 }
