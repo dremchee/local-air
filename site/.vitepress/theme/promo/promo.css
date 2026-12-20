@@ -58,6 +58,14 @@
   row-gap: 3.2cqw;
 }
 .air .directory p { max-width: 46cqw; margin: 0; line-height: 1.5; }
+.air .directory .install {
+  justify-self: start; align-self: start;
+  display: inline-flex; align-items: center; gap: .5em;
+  padding: .7em 1.2em; border-radius: 3px;
+  background: #e8e8e8; color: #111;
+  font: 560 clamp(15px, 1.3cqw, 22px)/1 var(--vp-font-family-base);
+}
+.air .directory .install:hover, .air .directory .install:focus-visible { background: white; color: #111; text-decoration: none; }
 .air .directory h2 {
   margin: 0 0 .75cqw;
   font: 560 1.94cqw/1.1 var(--vp-font-family-base);
