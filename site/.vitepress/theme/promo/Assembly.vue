@@ -191,7 +191,7 @@ onUnmounted(() => {
           <circle r="1.6" fill="currentColor" />
         </g>
       </svg>
-      <p><strong>{{ text.hardware[note.id].title }}</strong>{{ text.hardware[note.id].detail }}</p>
+      <p><strong>{{ text.features[note.id].title }}</strong>{{ text.features[note.id].detail }}</p>
     </div>
   </div>
 </template>

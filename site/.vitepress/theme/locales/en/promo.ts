@@ -14,7 +14,7 @@ export default {
   intro: {
     firmware: 'Local Air firmware',
     overview: 'Overview',
-    description: 'Local Air has full access to the hardware inside your CGS1.',
+    description: 'Free and open firmware for the Qingping CGS1. It works without the vendor cloud and does more than the stock firmware.',
     compare: 'Compare',
     comparison: 'Stock firmware and Local Air',
   },
@@ -23,7 +23,7 @@ export default {
   },
   footer: {
     title: 'Before you install',
-    requirements: 'This preview targets a first-generation CGS1 with stock firmware 4.1.8_0287 and USB debugging enabled. A first install on an untouched device still needs field testing.',
+    requirements: 'You need a first-generation CGS1 with stock firmware 4.1.8_0287 and USB debugging turned on. The first boot is a trial: until you confirm it, a restart brings back the stock interface.',
     action: 'Install over USB',
     trial: 'The wizard detects an existing Local Air installation. Updates keep your settings and measurement history.',
     compare: 'Full comparison',
@@ -85,28 +85,54 @@ export default {
   },
   compare: {
     phone: {
-      task: 'Phone access',
-      stock: 'Qingping Home or Mi Home, depending on your region and setup.',
-      local: 'Open the monitor’s address in your browser. Change settings and view charts on your LAN without a vendor account.',
+      task: 'Settings from a phone',
+      stock: 'Only through Qingping Home or Mi Home and a vendor account.',
+      local: 'A web panel on your home network: display, sensors, Wi-Fi, time, weather and MQTT. No account.',
     },
     automation: {
-      stock: 'Private Access supports MQTT. Use a compatible integration or configure the sensors manually.',
-      local: 'Set your broker on the display. In Local mode, MQTT Discovery adds all five readings and tracks availability separately for each.',
+      stock: 'Needs Qingping Private Access and a compatible integration, or manual MQTT setup.',
+      local: 'Discovery adds all five readings. Each has its own availability, so a warming sensor shows as unavailable instead of a stale number.',
       task: 'Home Assistant',
     },
     data: {
-      task: 'Data access',
-      stock: 'The factory app manages history. The 30-day chart shows daily highs and lows.',
-      local: 'Read samples through the local API or export JSON. Fill gaps from a backup without overwriting existing readings.',
+      task: 'History',
+      stock: '24 hours of 15-minute readings. Older days keep only daily lows and highs.',
+      local: '31 days of 15-minute readings on the display and in a browser, with JSON backup and restore.',
     },
     vendor: {
-      task: 'Vendor services',
-      stock: 'Keep stock if you need remote access through vendor apps or prefer factory updates.',
-      local: 'Vendor integrations are inactive while Local Air runs. After setup you can install signed updates over Wi-Fi.',
+      task: 'Updates',
+      stock: 'The manufacturer decides what to ship and when.',
+      local: 'Signed updates over Wi-Fi that you approve on the touchscreen. A failed update rolls back on its own.',
     },
     title: 'Compare',
     network: 'Use HTTP and MQTT on a trusted LAN. Weather, city search and public time servers can use the internet.',
     hardware: 'CGS1 hardware · first generation',
+  },
+  features: {
+    display: {
+      title: 'Redrawn interface',
+      detail: 'Written from scratch in Rust, 60 fps on the Mali-400 GPU',
+    },
+    processor: {
+      title: 'Light on the RK3128',
+      detail: 'Sensor service and supervisor use about 2% of one core',
+    },
+    usb: {
+      title: 'Install from a browser',
+      detail: 'Over USB-C, no desktop app, with a trial boot first',
+    },
+    power: {
+      title: 'Screen off, sensors on',
+      detail: 'A frozen screen restarts in about 12 s while recording goes on',
+    },
+    light: {
+      title: 'Quiet nights',
+      detail: 'Night hours for the screen and a schedule for the PM2.5 fan',
+    },
+    storage: {
+      title: '31 days of history',
+      detail: '2,976 quarter-hour readings kept on the device',
+    },
   },
   hardware: {
     display: {

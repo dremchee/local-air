@@ -61,7 +61,6 @@
   margin: 0 0 .15cqw;
   font: 560 1.94cqw/1.1 var(--vp-font-family-base);
   color: #d3d3d3;
-  text-transform: uppercase;
   letter-spacing: .015em;
 }
 .air .air-arrow {
@@ -98,7 +97,6 @@
   padding-inline: 4cqw;
 }
 .air :is(.scales h3,.end h2,.action,.compare-head) {
-  text-transform: uppercase;
   font-size: clamp(20px, 2.1cqw, 38px);
   font-weight: 500;
   letter-spacing: -.02em;
@@ -581,7 +579,7 @@
   width: 18cqw;
   color: #aaa;
 }
-.air .screen-controls span { text-transform: uppercase; font-size: .88em; margin-bottom: .65em; }
+.air .screen-controls span { font-size: .88em; margin-bottom: .65em; }
 .air .faces button {
   font: inherit;
   min-height: 44px;

@@ -82,7 +82,6 @@ header p {
 }
 header a, h2 {
   font-size: clamp(16px, 1.48vw, 22px);
-  text-transform: uppercase;
   font-weight: 550;
   letter-spacing: .012em;
 }

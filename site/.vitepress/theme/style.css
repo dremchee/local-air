@@ -70,7 +70,6 @@
 .Layout .VPNavBarTitle small {
   font: 450 12px/1 var(--vp-font-family-base);
   letter-spacing: .015em;
-  text-transform: uppercase;
 }
 .Layout .VPNavBar .content-body { backdrop-filter: none; background: var(--vp-c-bg); }
 .Layout .VPNavBarMenuLink.active,
@@ -88,7 +87,6 @@
 .Layout .VPDocAsideOutline .outline-title {
   font-size: 13px;
   letter-spacing: .025em;
-  text-transform: uppercase;
   font-weight: 550;
 }
 .Layout .VPSidebarItem.level-0 > .item .text::before {
@@ -337,7 +335,6 @@
     margin-bottom: 4px;
     font-size: 13px;
     font-weight: 550;
-    text-transform: uppercase;
     color: var(--vp-c-text-2);
   }
 }

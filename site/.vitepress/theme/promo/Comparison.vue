@@ -5,9 +5,9 @@ import { usePromo } from './usePromo'
 
 const { text, href } = usePromo()
 const differences = [
-  { key: 'phone', link: 'home' },
+  { key: 'phone', link: 'web' },
   { key: 'automation', link: 'home-assistant' },
-  { key: 'data', link: 'developers' },
+  { key: 'data', link: 'sensors' },
   { key: 'vendor', link: 'ota' },
 ] as const
 </script>
