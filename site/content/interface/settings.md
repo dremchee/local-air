@@ -43,13 +43,13 @@ Local Air reorganises the menu into 15 touchscreen tiles arranged in two columns
 
 The settings list scrolls beneath a fixed heading. Returning from a section restores the previous scrolling position. Long tile labels can wrap or shorten to fit. Switches and period selectors have a shared visual design, with a moving selection for segmented controls.
 
-In the new build, lists slow down after a swipe and spring back at the edges. Tap to stop scrolling.
+Lists slow down after a swipe and spring back at the edges. Tap to stop scrolling.
 
 In preview mode, **Installation** appears at the bottom of the screen after initial setup. Swipe it down to reach a key underneath. It returns when you change screens or after 8 seconds without a touch.
 
 Dialogs use consistent placement for actions. The main action is on the right, and cancellation or a secondary action is on the left. Destructive actions have a separate colour. When resetting settings, the monitor ignores taps on Reset for the first 400 ms after Continue. This prevents a double tap from confirming the reset.
 
-In the new build, if power fails after the monitor records your confirmation, Local Air completes the reset the next time it starts. Wait for initial setup to appear before reconnecting to Wi-Fi.
+If power fails after the monitor records your confirmation, Local Air completes the reset the next time it starts. Wait for initial setup to appear before reconnecting to Wi-Fi.
 
 ### Adjust a reading {#offsets}
 

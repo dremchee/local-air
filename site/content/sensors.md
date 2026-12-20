@@ -1,5 +1,7 @@
 # Sensors and history
 
+The stock firmware keeps individual 15-minute readings for the last 24 hours and only daily lows and highs beyond that. Local Air keeps every 15-minute reading for up to 31 days, shows the same charts on the monitor and in a browser, and lets you [download them](./backup).
+
 Tap a small card on the [home screen](./guide) to enlarge it. Tap the large value to open **About this reading**. The scale explains the colour and unit for the selected reading.
 
 See how to [select a chart sample](./interface/history#selection) and [open the reading details](./interface/readings#details) on the CGS1 touchscreen.

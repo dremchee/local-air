@@ -10,7 +10,7 @@ Try Local Air for **one boot** in desktop Chrome or Edge. The browser loads the 
 ::: warning Check the model first
 You need a **first-generation CGS1** with firmware **4.1.8_0287**. The [wizard](./setup) automatically checks the CO₂ sensor when you connect over USB.
 
-Package 0.2.5 supports Senseair S8 only. Early boards with **Sensirion SCD30** require a newer package with experimental SCD30 support. Local Air automatically selects the PM2.5 controls after checking the board wiring.
+Support for early boards with **Sensirion SCD30** is experimental. Local Air automatically selects the PM2.5 controls after checking the board wiring.
 
 Installation and rollback on an unmodified monitor still need testing. Stop if the installer cannot identify the device or startup file.
 :::

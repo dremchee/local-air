@@ -1,6 +1,6 @@
 # Back up settings and history
 
-Download a copy before a firmware change or a major settings edit. You can restore it from the [web panel](./web#login) while Local Air is running.
+Local Air saves your settings and up to 31 days of 15-minute readings to one JSON file, so you can keep your own copy of the room history and restore it later. Download a copy before a firmware change or a major settings edit. You can restore it from the [web panel](./web#login) while Local Air is running.
 
 | What you want to recover | What to keep |
 | --- | --- |
@@ -16,7 +16,7 @@ The JSON file is unencrypted. It can reveal when a room was occupied. Keep it in
 2. Select **Download backup** and wait for the browser to finish saving `local-air-backup.json`.
 3. Check that the file is nonempty. You can add a date to the filename, keeping the `.json` extension. Keep the previous known-good copy until you have checked the new one.
 
-The feature is unavailable during a pending or trial update. Wait for the [update](./ota) to finish. A development preview without a recorder database can produce a settings-only copy.
+The feature is unavailable during a pending or trial update. Wait for the [update](./ota) to finish.
 
 ## What travels with the file {#what-travels-with-the-file}
 
@@ -40,8 +40,8 @@ Existing quarters win. For example, if the device already has 10:00 and the file
 
 ## If restoration is interrupted {#if-restoration-is-interrupted}
 
-In the new build, if power fails while importing a backup with history, wait for Local Air to start and check the settings and chart. If the monitor had already saved the new readings, it will finish applying the settings automatically. Otherwise the previous data stays in place. You can upload the same file and confirm again on the monitor. Existing readings will stay intact.
+If power fails while importing a backup with history, wait for Local Air to start and check the settings and chart. If the monitor had already saved the new readings, it will finish applying the settings automatically. Otherwise the previous data stays in place. You can upload the same file and confirm again on the monitor. Existing readings will stay intact.
 
-For a file without history, the monitor saves all settings in one operation. After a restart you will see either the previous or the restored settings. Automatic recovery requires the updated Local Air software. Version 0.2.8 and the stock firmware do not support it.
+For a file without history, the monitor saves all settings in one operation. After a restart you will see either the previous or the restored settings.
 
 If the file is rejected, check its extension, size, format and device time. Keep the original file intact. See [Troubleshooting](./troubleshooting) if the problem persists.

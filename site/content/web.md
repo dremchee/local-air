@@ -1,6 +1,6 @@
 # Web panel
 
-The CGS1 serves the panel over Wi-Fi. Use a phone or computer on the same home network. No companion app or cloud account is required.
+On the stock firmware, changing settings away from the touchscreen goes through Qingping Home or Mi Home and a vendor account. Local Air serves its own panel over Wi-Fi: open it from a phone or computer on the same home network, with no app and no cloud account.
 
 ::: warning Use a trusted network
 The panel uses unencrypted HTTP on port 80. Someone able to observe traffic can read credentials, Wi-Fi passwords, weather keys and downloaded data. Keep the port off the public internet. Use a unique password and turn off access when you finish.
@@ -33,7 +33,7 @@ Open **Overview**. Tap a card for its [history and scale](./sensors#history). Th
 
 The screenshots show the English preview with sample data. Select an image to open it at full size.
 
-A visible overview normally checks for updated measurements every five seconds. If the live connection drops, the browser can fall back to polling every 15 seconds. When readings disappear, check the current address on the CGS1 and use **Retry**. Reload after a failed save to see what the device actually committed.
+When readings disappear, check the current address on the CGS1 and use **Retry**. Reload after a failed save to see what the device actually committed.
 
 ## Change settings {#regional}
 
@@ -70,11 +70,9 @@ On the CGS1 itself, open **Settings → About** and tap **Diagnostics** at the b
 
 Save a [backup](./backup), close open editors on the CGS1 and wait for Wi-Fi operations to finish. Open **System → Reset settings** and read the warning.
 
-In the new build, resetting restores all Local Air defaults. The monitor forgets **all Wi-Fi networks**, removes the web panel password and turns off web access. Initial setup opens on the monitor. Measurement history and sensor calibration are preserved.
+Resetting restores all Local Air defaults. The monitor forgets **all Wi-Fi networks**, removes the web panel password and turns off web access. Initial setup opens on the monitor. Measurement history and sensor calibration are preserved.
 
 If power fails during the reset, check the monitor after Local Air restarts. Once the monitor has recorded your confirmation, it finishes the reset automatically. Complete initial setup on the monitor before turning web access back on.
-
-In version 0.2.8, resetting only restores display settings. Wi-Fi profiles and web access stay in place.
 
 ## End access {#end-access}
 

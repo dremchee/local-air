@@ -5,7 +5,7 @@ description: Connect Local Air to a local MQTT broker, discover entities in Home
 
 # MQTT and Home Assistant
 
-Local Air can publish the five indoor sensor readings to an MQTT broker in your local network. Home Assistant is optional. Sensor polling, the screen and local SQLite history continue when the broker is unavailable.
+On the stock firmware, getting readings into Home Assistant needs Qingping Private Access or a third-party integration that understands the Qingping format. Local Air publishes the five indoor readings straight to an MQTT broker in your local network, and Home Assistant Discovery creates the entities for you. Home Assistant is optional. Sensor polling, the screen and local SQLite history continue when the broker is unavailable.
 
 ## Connect to a broker {#connect-to-a-broker}
 
