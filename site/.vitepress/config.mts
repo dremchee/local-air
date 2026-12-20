@@ -34,7 +34,7 @@ function navigation(prefix: string, copy: typeof en, { topics }: typeof enDocs):
         items: [page('docs'), page('compare'), section('interface'), page('install'), page('guide')],
       },
       { text: copy.usage, items: [page('sensors'), page('web'), section('mqtt')] },
-      { text: copy.maintenance, items: [page('backup'), page('ota'), page('troubleshooting')] },
+      { text: copy.maintenance, items: [page('backup'), page('ota'), page('cli'), page('troubleshooting')] },
       { text: copy.development, items: [section('reference'), page('build'), page('signing')] },
     ],
     outline: { level: [2, 3], label: copy.outline },

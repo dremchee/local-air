@@ -18,7 +18,7 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
 ```
 
 - **`release.pk8`** is the private signing key. Keep an offline backup. The signer expects a regular file with owner-only permissions, such as `0600`. Keep it off the monitor and out of build artifacts.
-- **`release.pub`** contains the 32 raw bytes of the Ed25519 public key. Share it with users and provide its fingerprint through a trusted channel. After [keeping the USB installation](./install#keep), install the public key with [`ota-enable`](./ota#usb-setup) and restart once.
+- **`release.pub`** contains the 32 raw bytes of the Ed25519 public key. Share it with users and provide its fingerprint through a trusted channel. After [keeping the USB installation](./cli#keep), install the public key with [`ota-enable`](./ota#usb-setup) and restart once.
 
 Reuse the key for subsequent releases. Changing the trusted key or startup dispatcher requires USB access. The tool refuses to overwrite an existing file.
 

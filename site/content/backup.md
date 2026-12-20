@@ -5,7 +5,7 @@ Download a copy before a firmware change or a major settings edit. You can resto
 | What you want to recover | What to keep |
 | --- | --- |
 | Screen preferences and indoor measurements | `local-air-backup.json` from **System** |
-| The device's original startup script | A separate [USB startup backup](./install#usb-backup) for this CGS1 |
+| The device's original startup script | A separate [USB startup backup](./cli#usb-backup) for this CGS1 |
 | Firmware for an update | A compatible [signed update package](./ota) |
 
 The JSON file is unencrypted. It can reveal when a room was occupied. Keep it in a private folder. It contains no boot files or full device image.

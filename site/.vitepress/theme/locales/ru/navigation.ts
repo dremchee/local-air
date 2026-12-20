@@ -8,6 +8,7 @@ export default {
     install: 'Установка по USB',
     guide: 'Первый запуск',
     troubleshooting: 'Решение проблем',
+    cli: 'Установщик для терминала',
     guideLink: 'Руководство',
     sensors: 'Датчики и история',
     web: 'Веб-панель',

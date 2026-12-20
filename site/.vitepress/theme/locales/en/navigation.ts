@@ -8,6 +8,7 @@ export default {
     install: 'USB installation',
     guide: 'First steps',
     troubleshooting: 'Troubleshooting',
+    cli: 'Command-line installer',
     guideLink: 'Guide',
     sensors: 'Sensors and history',
     web: 'Web panel',

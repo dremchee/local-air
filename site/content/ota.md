@@ -8,7 +8,7 @@ description: Enable signed Local Air updates over USB, upload a .lair file in th
 Once you enable updates over USB, you can upload a signed **`.lair`** file from a computer on the same network. Each package contains the sensor service (`air-service`) and the display application (`air-display`), including its web interface. You can upload a file yourself or let the monitor check the release channel once a day. Either way, the update installs only after you approve it on the touchscreen.
 
 ::: warning Preview feature
-This procedure targets the first-generation CGS1 with system version 4.1.8_0287. Recovery after interrupted updates still needs testing on physical hardware. Keep the USB installer and [original startup backup](./install#usb-backup) available throughout the update.
+This procedure targets the first-generation CGS1 with system version 4.1.8_0287. Recovery after interrupted updates still needs testing on physical hardware. Keep the USB installer and [original startup backup](./cli#usb-backup) available throughout the update.
 :::
 
 ## Upgrading from 0.2.3 {#from-023}
@@ -34,7 +34,7 @@ Skip this section if **System → System update** already offers a signed firmwa
 
 The [browser installer](./install) sets up Wi-Fi updates when you confirm installation on the CGS1. After **Installation complete**, tap **Restart**. If you see **Done** instead of **Restart**, tap **Done** and restart the CGS1 manually. If **Settings → System update** still says Wi-Fi updates are unavailable after the restart, follow the steps below.
 
-1. Complete the [USB trial and activation](./install#keep) using an installer that supports `ota-enable`. Keep the same installer, the backup and the monitor together.
+1. Complete the [USB trial and activation](./cli#keep) using an installer that supports `ota-enable`. Keep the same installer, the backup and the monitor together.
 2. Obtain the release publisher's **32-byte Ed25519 public key**. Verify its fingerprint through a trusted channel before installing it. Anyone holding the matching private key can sign programs for your monitor. If you maintain your own releases, see [signing packages](./signing).
 3. Connect the same monitor by USB. Keep it charging or fully charged with at least **50%** battery. Open a terminal in the installer directory. The example assumes the verified public key is named `release.pub` in that directory.
 
