@@ -12,6 +12,7 @@ mod row;
 mod scroll;
 mod spinner;
 mod switch;
+mod table;
 pub mod tile;
 
 pub use button::Button;
@@ -24,4 +25,5 @@ pub use row::{OptionRow, PickRow, PlainRow, SwitchRow, Trailing};
 pub use scroll::Scroll;
 pub use spinner::Spinner;
 pub use switch::Switch;
+pub use table::Table;
 pub use tile::MenuTile;

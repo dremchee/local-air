@@ -1,8 +1,6 @@
 use crate::locale::Key;
-use crate::ui::widgets::{fit_font, fit_label};
 use crate::ui::*;
-
-const ROW: f32 = settings::HEIGHT;
+use air_ui::widget::Table;
 
 impl Egui {
     pub(in crate::ui) fn about_page(&self, p: &Painter) -> bool {
@@ -17,8 +15,6 @@ impl Egui {
         let header = &self.fixed_header();
         self.page_header(header, locale.text(Key::About));
 
-        // AboutPage.qml uses a 600-wide list with 200-wide keys, a 5 px
-        // RowLayout gap and a 30 px inset on the value side.
         // Keep private device identifiers out of the panel and preview.
         let info = &self.nav.about;
         let rows = [
@@ -40,38 +36,8 @@ impl Egui {
         let scroll = self.nav.visual_scroll();
         let footer = settings::FOOTER;
         let body = &self.scrolling_body(p, settings::LIST);
-        let mut top = settings::TOP - scroll;
-        for (i, (key, value)) in rows.iter().enumerate() {
-            let font = match value.split_once('\n') {
-                Some((first, _)) => fit_font(body, first, 30., 365.),
-                None => FontId::proportional(air_ui::text::LABEL),
-            };
-            let galley = body.layout((*value).to_owned(), font, Color32::WHITE, 365.);
-            let height = ROW + (galley.size().y.ceil() - 35.).max(0.);
-            let center = top + height / 2.;
-            fit_label(
-                body,
-                60.,
-                center,
-                Align2::LEFT_CENTER,
-                locale.text(*key),
-                color::variant::MUTED_TRANSLUCENT,
-                200.,
-            );
-            body.galley(
-                pos2(295., center - 1. - galley.size().y / 2.),
-                galley,
-                Color32::WHITE,
-            );
-            top += height;
-            if i + 1 < rows.len() {
-                body.rect_filled(
-                    Rect::from_min_size(pos2(60., top - 2.), vec2(600., 2.)),
-                    1.,
-                    color::DIVIDER,
-                );
-            }
-        }
+        let rows = rows.map(|(key, value)| (locale.text(key), value));
+        let top = Table { rows: &rows }.paint(body, settings::TOP - scroll);
         let end = settings::FOOTER_EDGE;
         info.max_scroll.set((top + scroll - end).max(0.));
         self.fade_under_header(body, settings::TOP, scroll);

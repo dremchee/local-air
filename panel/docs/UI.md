@@ -103,7 +103,8 @@ Each step keeps the pixels the same. Check it with the existing tests and with s
    - The quick panel buttons read their icon positions and touch areas from one table in [nav.rs](../src/app/nav.rs). The city list keeps its own row cache for scrolling without the GPU and stays outside the list.
    - The main date and time page is a list too: which rows it shows and which open pickers depends on the clock state, and the list answers taps for exactly the rows it painted.
    - The MQTT broker, format and sign-in pages are lists too. A page that draws a title or a status first paints its list after them, so the draw order and the pixels stay as before.
-   - Next: the About page, then the other screens one by one.
+   - [`Table`](../../crates/air-ui/src/widget/table.rs) paints names and values in two columns with dividers, as on the About page. A value that wraps grows its row. Package screens can use it to show device data.
+   - Next: the other screens one by one.
 4. **Packages.** Parse package JSON into the same component tree.
 
 Steps 1–3 are useful without extensions: styles live in one place and screens become easier to change.
