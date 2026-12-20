@@ -96,7 +96,7 @@ impl Egui {
         let (number, color) = index.display(value);
         let right = x + 635.;
         let label = locale.text(index.label());
-        let font = FontId::proportional(30.);
+        let font = FontId::proportional(air_ui::text::LABEL);
         let width = p
             .layout_no_wrap(number.clone(), font.clone(), color)
             .size()

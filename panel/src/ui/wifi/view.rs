@@ -26,7 +26,7 @@ fn bounds(x: f32, y: f32, w: f32, h: f32) -> Rect {
 
 fn elide(p: &Painter, s: &str, width: f32) -> String {
     let fits = |t: String| {
-        (p.layout_no_wrap(t.clone(), FontId::proportional(30.), WHITE)
+        (p.layout_no_wrap(t.clone(), FontId::proportional(air_ui::text::LABEL), WHITE)
             .size()
             .x
             <= width)
@@ -52,7 +52,11 @@ fn elide(p: &Painter, s: &str, width: f32) -> String {
 
 fn key_label(p: &Painter, center: Pos2, w: f32, text: &str, color: Color32) {
     let width = p
-        .layout_no_wrap(text.to_owned(), FontId::proportional(30.), color)
+        .layout_no_wrap(
+            text.to_owned(),
+            FontId::proportional(air_ui::text::LABEL),
+            color,
+        )
         .size()
         .x;
     let size = (30. * (w - 18.) / width.max(1.)).clamp(20., 30.);
@@ -81,7 +85,8 @@ fn wifi_title_localizes_around_literal_ssids() {
 
 fn input_field(p: &Painter, k: &Keyboard, secret: bool, placeholder: &str, show_caret: bool) {
     let field = p.with_clip_rect(bounds(160., 140., 400., 55.));
-    let layout = |s: String| field.layout_no_wrap(s, FontId::proportional(30.), WHITE);
+    let layout =
+        |s: String| field.layout_no_wrap(s, FontId::proportional(air_ui::text::LABEL), WHITE);
     let mut stops = k.stops.borrow_mut();
     stops.clear();
     let masked = secret && !k.reveal;
@@ -163,7 +168,11 @@ impl Egui {
             View::Name => locale.text(Key::EnterNetworkName).into(),
             View::Password => {
                 let base = p
-                    .layout_no_wrap(password_title(locale, ""), FontId::proportional(30.), WHITE)
+                    .layout_no_wrap(
+                        password_title(locale, ""),
+                        FontId::proportional(air_ui::text::LABEL),
+                        WHITE,
+                    )
                     .size()
                     .x;
                 password_title(locale, &elide(p, &e.selected.ssid, 540. - base))
@@ -222,7 +231,11 @@ impl Egui {
                         p.rect_filled(row, RADIUS, SURFACE);
                         let detail = locale.text(Key::Unavailable);
                         let detail_width = p
-                            .layout_no_wrap(detail.to_owned(), FontId::proportional(30.), MUTED)
+                            .layout_no_wrap(
+                                detail.to_owned(),
+                                FontId::proportional(air_ui::text::LABEL),
+                                MUTED,
+                            )
                             .size()
                             .x;
                         let y = row.center().y;

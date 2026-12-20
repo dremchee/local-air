@@ -68,7 +68,7 @@ impl Egui {
             pos2(130., 59.),
             Align2::LEFT_CENTER,
             locale.text(title),
-            FontId::proportional(30.),
+            FontId::proportional(air_ui::text::LABEL),
             WHITE,
         );
         if view == View::ResetCo2 {
@@ -156,7 +156,7 @@ impl Egui {
             pos2(130., y + 59.),
             Align2::LEFT_CENTER,
             self.nav.screen.prefs.locale.text(NAMES[e.sensor]),
-            FontId::proportional(30.),
+            FontId::proportional(air_ui::text::LABEL),
             WHITE,
         );
         if e.sensor == 2 {

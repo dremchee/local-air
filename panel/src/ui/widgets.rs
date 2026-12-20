@@ -122,7 +122,13 @@ pub(super) fn rect(p: &Painter, x: f32, y: f32, w: f32, h: f32, r: f32, c: Color
     p.rect_filled(Rect::from_min_size(pos2(x, y), vec2(w, h)), r, c);
 }
 pub(super) fn label(p: &Painter, x: f32, y: f32, align: Align2, text: &str, c: Color32) {
-    p.text(pos2(x, y - 1.), align, text, FontId::proportional(30.), c);
+    p.text(
+        pos2(x, y - 1.),
+        align,
+        text,
+        FontId::proportional(text::LABEL),
+        c,
+    );
 }
 pub(super) fn fit_font(p: &Painter, text: &str, size: f32, max_width: f32) -> FontId {
     let width = p
@@ -307,15 +313,20 @@ impl Egui {
         rect(
             p,
             x,
-            y - 30.,
-            108.,
-            60.,
-            30.,
+            y - layout::SWITCH_HEIGHT / 2.,
+            layout::SWITCH_WIDTH,
+            layout::SWITCH_HEIGHT,
+            layout::SWITCH_HEIGHT / 2.,
             if enabled { ACCENT } else { color::SWITCH_OFF },
         );
         p.circle_filled(
-            pos2(x + 30. + 48. * self.nav.motion.switch(y, enabled), y),
-            24.,
+            pos2(
+                x + layout::SWITCH_HEIGHT / 2.
+                    + (layout::SWITCH_WIDTH - layout::SWITCH_HEIGHT)
+                        * self.nav.motion.switch(y, enabled),
+                y,
+            ),
+            layout::SWITCH_KNOB,
             if enabled { BACKGROUND } else { WHITE },
         );
     }
@@ -331,7 +342,7 @@ impl Egui {
         // QBlankItem has the same metrics as QOptionItem, with no background.
         let row = settings::row(index);
         let y = row.center().y;
-        let x = row.right() - settings::INSET - 108.;
+        let x = row.right() - settings::INSET - layout::SWITCH_WIDTH;
         let left = row.left() + settings::INSET;
         fit_label(
             p,
@@ -353,7 +364,7 @@ impl Egui {
         let row = settings::row(index);
         let y = row.center().y;
         let width = p
-            .layout_no_wrap(detail.into(), FontId::proportional(30.), MUTED)
+            .layout_no_wrap(detail.into(), FontId::proportional(text::LABEL), MUTED)
             .size()
             .x
             .min(300.);
@@ -389,7 +400,7 @@ impl Egui {
         let detail_width = if detail.is_empty() {
             0.
         } else {
-            p.layout_no_wrap(detail.to_owned(), FontId::proportional(30.), MUTED)
+            p.layout_no_wrap(detail.to_owned(), FontId::proportional(text::LABEL), MUTED)
                 .size()
                 .x
                 .min(340.)

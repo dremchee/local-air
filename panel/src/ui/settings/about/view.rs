@@ -44,7 +44,7 @@ impl Egui {
         for (i, (key, value)) in rows.iter().enumerate() {
             let font = match value.split_once('\n') {
                 Some((first, _)) => fit_font(body, first, 30., 365.),
-                None => FontId::proportional(30.),
+                None => FontId::proportional(air_ui::text::LABEL),
             };
             let galley = body.layout((*value).to_owned(), font, Color32::WHITE, 365.);
             let height = ROW + (galley.size().y.ceil() - 35.).max(0.);

@@ -28,7 +28,7 @@ impl Egui {
                     pos2(right, 36.),
                     Align2::RIGHT_CENTER,
                     format!("{battery}%"),
-                    FontId::proportional(30.),
+                    FontId::proportional(air_ui::text::LABEL),
                     white,
                 );
             }
@@ -70,7 +70,7 @@ impl Egui {
             pos2(66., 36.),
             Align2::LEFT_CENTER,
             self.header_clock(),
-            FontId::proportional(30.),
+            FontId::proportional(air_ui::text::LABEL),
             white,
         );
     }

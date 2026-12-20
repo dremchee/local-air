@@ -300,7 +300,7 @@ mod tests {
                     let width = ui.ctx.fonts_mut(|f| {
                         f.layout_no_wrap(
                             text.to_owned(),
-                            egui::FontId::proportional(30.),
+                            egui::FontId::proportional(air_ui::text::LABEL),
                             Color32::WHITE,
                         )
                         .size()

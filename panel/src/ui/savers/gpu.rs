@@ -140,7 +140,11 @@ impl Egui {
                     .prefs
                     .locale
                     .weekday(usize::from(value / 32));
-                surface.label(day.into(), pos2(x, 68.), FontId::proportional(30.));
+                surface.label(
+                    day.into(),
+                    pos2(x, 68.),
+                    FontId::proportional(air_ui::text::LABEL),
+                );
             } else {
                 surface.label(
                     (value % 32).to_string(),

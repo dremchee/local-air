@@ -92,7 +92,7 @@ mod tests {
     fn translated_glyphs_are_available() {
         let mut ui = Egui::new().unwrap();
         ui.render(&mut vec![[0; 4]; SIDE * SIDE]).unwrap();
-        let font = FontId::proportional(30.);
+        let font = FontId::proportional(air_ui::text::LABEL);
         ui.ctx.fonts_mut(|f| {
             let missing: std::collections::BTreeSet<_> = [
                 include_str!("../../locale/mod.rs"),

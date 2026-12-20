@@ -7,6 +7,7 @@ use crate::{
     history::{Index, Indices, Metric, Window},
     system::Power,
 };
+use air_ui::layout;
 use egui::{pos2, vec2, Pos2, Rect};
 use std::time::Duration;
 
@@ -20,10 +21,10 @@ pub const CARDS: [(usize, f32, f32); 4] = [
 ];
 pub(crate) const BACK: Rect = Rect::from_min_max(pos2(0., 0.), pos2(120., 120.));
 pub const MENU_HEIGHT: f32 = crate::SIDE as f32 - MENU_TOP;
-pub const ROW_HEIGHT: f32 = 118.;
-pub const MENU_TOP: f32 = 120.;
+pub const ROW_HEIGHT: f32 = layout::TILE_HEIGHT + layout::TILE_GAP;
+pub const MENU_TOP: f32 = layout::HEADER;
 pub const ROWS: usize = 8;
-pub(crate) const GRID_HEIGHT: f32 = (ROWS - 1) as f32 * ROW_HEIGHT + 100.;
+pub(crate) const GRID_HEIGHT: f32 = (ROWS - 1) as f32 * ROW_HEIGHT + layout::TILE_HEIGHT;
 pub const MAX_SCROLL: f32 = GRID_HEIGHT + settings::GAP - MENU_HEIGHT;
 /// Settings tiles in grid order, two per row.
 pub const MENU_PAGES: [Page; 15] = [

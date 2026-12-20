@@ -131,7 +131,11 @@ impl Egui {
                     let color = if selected { BACKGROUND } else { WHITE };
                     let offset = gmt(calendar::minutes(i, unix));
                     let detail_width = p
-                        .layout_no_wrap(offset.clone(), FontId::proportional(30.), color)
+                        .layout_no_wrap(
+                            offset.clone(),
+                            FontId::proportional(air_ui::text::LABEL),
+                            color,
+                        )
                         .size()
                         .x;
                     fit_label(

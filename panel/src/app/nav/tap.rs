@@ -137,10 +137,10 @@ impl Navigation {
                 let col = usize::from(pos.x >= 369.);
                 let row = ((pos.y - MENU_TOP + self.scroll) / ROW_HEIGHT) as usize;
                 if !hit(
-                    18. + col as f32 * 351.,
+                    layout::TILE_GAP + col as f32 * (layout::TILE_WIDTH + layout::TILE_GAP),
                     MENU_TOP + row as f32 * ROW_HEIGHT - self.scroll,
-                    333.,
-                    100.,
+                    layout::TILE_WIDTH,
+                    layout::TILE_HEIGHT,
                 ) {
                     return false;
                 }

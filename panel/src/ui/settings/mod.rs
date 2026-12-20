@@ -11,18 +11,19 @@ pub mod screen;
 pub mod units;
 mod update;
 pub mod weather;
+use air_ui::layout;
 use egui::{pos2, Pos2, Rect};
 
 pub(crate) const FOOTER: Rect = row(5);
 pub(crate) const FOOTER_EDGE: f32 = top(5) - GAP;
-pub const LEFT: f32 = 30.;
-pub const TOP: f32 = 120.;
-pub const WIDTH: f32 = 660.;
-pub const HEIGHT: f32 = 80.;
-pub const GAP: f32 = 20.;
+pub const LEFT: f32 = layout::MARGIN;
+pub const TOP: f32 = layout::HEADER;
+pub const WIDTH: f32 = layout::CONTENT_WIDTH;
+pub const HEIGHT: f32 = layout::ROW;
+pub const GAP: f32 = layout::GAP;
 pub const PITCH: f32 = HEIGHT + GAP;
-pub const INSET: f32 = 30.;
-pub const RADIUS: f32 = 24.;
+pub const INSET: f32 = layout::INSET;
+pub const RADIUS: f32 = layout::RADIUS;
 pub use air_ui::color::{MUTED, SURFACE};
 pub const LIST: Rect = Rect::from_min_max(pos2(LEFT, TOP), pos2(LEFT + WIDTH, crate::SIDE as f32));
 pub const fn top(index: usize) -> f32 {
@@ -67,7 +68,7 @@ pub fn hit(index: usize, start: Pos2, end: Pos2) -> bool {
 pub fn switch_hit(index: usize, start: Pos2, end: Pos2) -> bool {
     let r = row(index);
     let touch = Rect::from_min_max(
-        pos2(r.right() - INSET - 108. - 10., r.top()),
+        pos2(r.right() - INSET - layout::SWITCH_WIDTH - 10., r.top()),
         pos2(r.right() - INSET + 10., r.bottom()),
     );
     touch.contains(start) && touch.contains(end)

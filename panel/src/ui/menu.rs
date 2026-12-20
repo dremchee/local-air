@@ -25,7 +25,7 @@ const ICON_SIZE: f32 = 40.;
 const LABEL_X: f32 = ICON_X + ICON_SIZE + 19.;
 const LABEL_WIDTH: f32 = 222.;
 
-const LABEL_FONT: f32 = 30.;
+const LABEL_FONT: f32 = text::LABEL;
 
 fn label_width(p: &Painter, text: &str) -> f32 {
     p.layout_no_wrap(
@@ -93,9 +93,10 @@ impl Egui {
 
     fn menu_grid_at(&self, p: &Painter, offset: f32) {
         for (index, (title, key)) in MENU.into_iter().enumerate() {
-            let x = 18. + (index % 2) as f32 * 351.;
+            let x = layout::TILE_GAP + (index % 2) as f32 * (layout::TILE_WIDTH + layout::TILE_GAP);
             let y = offset + (index / 2) as f32 * ROW_HEIGHT;
-            let tile = Rect::from_min_size(pos2(x, y), vec2(333., 100.));
+            let tile =
+                Rect::from_min_size(pos2(x, y), vec2(layout::TILE_WIDTH, layout::TILE_HEIGHT));
             if self.gpu_active() && !p.clip_rect().intersects(tile) {
                 continue;
             }

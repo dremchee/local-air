@@ -238,7 +238,11 @@ impl Egui {
 // Roboto on this device lacks a subscript two.
 fn subscript(p: &Painter, origin: Pos2) {
     let width = p
-        .layout_no_wrap("CO".into(), FontId::proportional(30.), Color32::WHITE)
+        .layout_no_wrap(
+            "CO".into(),
+            FontId::proportional(air_ui::text::LABEL),
+            Color32::WHITE,
+        )
         .size()
         .x;
     p.text(

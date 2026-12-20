@@ -1,5 +1,6 @@
 //! Shared paragraph metrics for the 720 px display. A blank line separates
 //! paragraphs. A single newline remains a hard break within a paragraph.
+use air_ui::text;
 use egui::{text::LayoutJob, Align, Color32, FontId, Galley, Painter, Pos2};
 use std::sync::Arc;
 
@@ -9,15 +10,9 @@ pub(super) struct Style {
     leading: f32,
 }
 
-pub(super) const BODY: Style = Style {
-    size: 28.,
-    leading: 40.,
-};
-pub(super) const NOTE: Style = Style {
-    size: 24.,
-    leading: 34.,
-};
-pub(super) const GAP: f32 = 20.;
+pub(super) const BODY: Style = Style::from(text::BODY);
+pub(super) const NOTE: Style = Style::from(text::NOTE);
+pub(super) const GAP: f32 = text::PARAGRAPH_GAP;
 
 pub(super) struct Block {
     paragraphs: Vec<Arc<Galley>>,
@@ -26,6 +21,13 @@ pub(super) struct Block {
 }
 
 impl Style {
+    const fn from(token: text::Style) -> Self {
+        Self {
+            size: token.size,
+            leading: token.leading,
+        }
+    }
+
     pub(super) fn layout(self, p: &Painter, text: &str, width: f32, color: Color32) -> Block {
         self.wrap(p, text, width, color, Align::LEFT)
     }
