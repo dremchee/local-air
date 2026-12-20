@@ -97,6 +97,22 @@ A command may have finished on the monitor even if its reply never reached your 
 
 If power failed during a write, check startup and data integrity first. If the IDs differ, the state is unclear or the database profile does not match the board, stop and save the output. Leave the files intact and see [troubleshooting](./troubleshooting).
 
+## Enable Wi-Fi updates {#ota-enable}
+
+The browser installer enables [Wi-Fi updates](./ota) on its own. Use these steps only if **Settings → System update** still says they are unavailable.
+
+1. Complete the [trial and activation](#keep) using an installer that supports `ota-enable`. Keep the same installer, the backup and the monitor together.
+2. Obtain the release publisher's **32-byte Ed25519 public key**. Verify its fingerprint through a trusted channel before installing it. Anyone holding the matching private key can sign programs for your monitor. If you maintain your own releases, see [signing packages](./signing).
+3. Connect the same monitor by USB, charging and at least **50%** charged. Open a terminal in the installer directory. The example assumes the verified public key is named `release.pub`.
+
+```sh
+./local-air status
+./local-air ota-enable release.pub
+./local-air status
+```
+
+Before enabling updates, expect `session=ready`, `keep=yes` and `next=appliance`. The installer checks the running pair against its own packaged files, verifies your backup and installs the startup dispatcher and trusted key. When `status` shows `next=ota`, **restart the monitor normally once**. If USB disconnects, read `status` before retrying. Changing the trusted key or dispatcher later also requires USB.
+
 ## Restore over USB {#usb-rollback}
 
 Terminal rollback requires a verified copy of the startup script on your computer. If you downloaded it in the browser, [import it first](#optional-browser-download). Otherwise [run `./local-air backup`](#usb-backup): the utility saves the original if it is still accessible on the monitor and passes verification.

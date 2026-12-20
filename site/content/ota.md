@@ -5,48 +5,25 @@ description: Enable signed Local Air updates over USB, upload a .lair file in th
 
 # Update Local Air over Wi-Fi
 
-Once you enable updates over USB, you can upload a signed **`.lair`** file from a computer on the same network. Each package contains the sensor service (`air-service`) and the display application (`air-display`), including its web interface. You can upload a file yourself or let the monitor check the release channel once a day. Either way, the update installs only after you approve it on the touchscreen.
+On the stock firmware, the manufacturer controls the update process. Local Air installs only packages signed with a key you trust, and only after you approve each one on the touchscreen. If the new version fails its trial run, the monitor returns to the previous one.
+
+Upload a signed **`.lair`** file from a computer on the same network, or let the monitor check the release channel once a day. Each package contains the sensor service and the display application with its web interface.
 
 ::: warning Preview feature
 This procedure targets the first-generation CGS1 with system version 4.1.8_0287. Recovery after interrupted updates still needs testing on physical hardware. Keep the USB installer and [original startup backup](./cli#usb-backup) available throughout the update.
 :::
 
-## Upgrading from 0.2.3 {#from-023}
-
-On the CGS1 running 0.2.3, **Verify files** checks the installed programs. The USB hint on this screen appears even when Wi-Fi updates are enabled.
-
-1. If the browser installer reported that updates were enabled and you haven't restarted since keeping Local Air, restart once. Leave power connected and charge to at least 50%.
-2. On the CGS1, go to **Settings → Web interface** and enable **Wi-Fi access**. From the same network, [sign in](./web#login) at the address shown on the display and [back up settings and history](./backup).
-3. In the web panel, open **System → System update → Check now**. The CGS1 needs internet access. You can leave daily checks off.
-4. Wait for **Signature verified, ready to install**. Check the version, click **Install update** and [approve the request](#approve) on the CGS1 within 45 seconds. Keep power connected until the restart finishes.
-
-If the online check fails, download the [signed .lair package](https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1.lair) and [upload it through the panel](#approve). If neither the check button nor the file picker appears after restarting, review [USB setup](#usb-setup).
-
 ## Check on the CGS1 {#on-device}
 
 Connect the CGS1 to Wi-Fi with internet access. Open **Settings → System update → Check for updates**. The monitor verifies the signed release information and shows the version and release notes. Manual checks work even when daily checks are off.
 
-If a new version is available, tap **Download**. Wait for **Update downloaded**. Connect power, charge to at least 50%, tap **Install** and confirm the restart. Older versions may download automatically after a check. If you only see **Verify files**, use the web panel.
+If a new version is available, tap **Download**. Wait for **Update downloaded**. Connect power, charge to at least 50%, tap **Install** and confirm the restart. If you only see **Verify files**, use the web panel.
 
 ## Enable updates once over USB {#usb-setup}
 
 Skip this section if **System → System update** already offers a signed firmware file picker.
 
-The [browser installer](./install) sets up Wi-Fi updates when you confirm installation on the CGS1. After **Installation complete**, tap **Restart**. If you see **Done** instead of **Restart**, tap **Done** and restart the CGS1 manually. If **Settings → System update** still says Wi-Fi updates are unavailable after the restart, follow the steps below.
-
-1. Complete the [USB trial and activation](./cli#keep) using an installer that supports `ota-enable`. Keep the same installer, the backup and the monitor together.
-2. Obtain the release publisher's **32-byte Ed25519 public key**. Verify its fingerprint through a trusted channel before installing it. Anyone holding the matching private key can sign programs for your monitor. If you maintain your own releases, see [signing packages](./signing).
-3. Connect the same monitor by USB. Keep it charging or fully charged with at least **50%** battery. Open a terminal in the installer directory. The example assumes the verified public key is named `release.pub` in that directory.
-
-```sh
-./local-air status
-./local-air ota-enable release.pub
-./local-air status
-```
-
-Before enabling updates, expect `session=ready`, `keep=yes` and `next=appliance`. The installer checks the running pair against its own packaged files, verifies your backup and installs the startup dispatcher and trusted key. When `status` shows `next=ota`, **restart the monitor normally once**. If USB disconnects, read `status` before retrying.
-
-The dispatcher waits for the display and collector to report progress. Give them time to start, then refresh the web panel. The USB setup stays in place across Wi-Fi updates. Changing the trusted key or dispatcher requires USB service.
+The [browser installer](./install) sets up Wi-Fi updates when you confirm installation on the CGS1. After **Installation complete**, tap **Restart**. If you see **Done** instead of **Restart**, tap **Done** and restart the CGS1 manually. If **Settings → System update** still says Wi-Fi updates are unavailable after the restart, [enable updates with the command-line installer](./cli#ota-enable).
 
 ## Prepare for each update {#prepare-for-each-update}
 
@@ -86,7 +63,7 @@ The request reveals your public IP address to GitHub. It sends no readings, sett
 | Update installed | The new pair has passed. Check readings and the history graph. |
 | Previous firmware restored | Record the failed release number. A corrected package needs a higher number. |
 
-The monitor checks that both programs keep making progress, that the display has reached at least 20 sampling cycles and that it trails the collector by at most six cycles. The initial health check has a 120-second limit. Booting and reconnecting to Wi-Fi can take additional time.
+During the trial, the monitor checks that the display and the sensor service keep working together. The check can take a few minutes, including the restart and Wi-Fi reconnection.
 
 A failed trial or power loss during the switch can return the monitor to the previous verified pair. Once the trial starts, that release number is consumed even if the switch was interrupted. After success, the dispatcher releases the previous slot. The web panel offers no manual downgrade. Recovery changes the programs and leaves the settings and history database in place.
 
@@ -94,5 +71,5 @@ A failed trial or power loss during the switch can return the monitor to the pre
 
 - **The browser disconnected.** Check the monitor first. Reopen the current address shown on its Web interface screen, sign in and read the status before repeating any action.
 - **The file was rejected.** Check the target model, signing key and release number with the publisher. Download a fresh copy. The monitor rejects a repeat of the installed pair and releases at or below the last attempted number.
-- **Maintenance is busy or space is low.** Wait for the current operation to finish. Upload requires room for the entire package plus 12.5 MiB and at least 24 free filesystem entries. A previously uploaded file can still occupy space.
+- **Maintenance is busy or space is low.** Wait for the current operation to finish. Upload needs free space for the whole package plus a reserve. A previously uploaded file can still occupy space.
 - **Both versions failed to start.** The monitor can return to SnowApp. Use [USB recovery](./install#usb-rollback) to restore the original startup. Save the output of `./local-air status` for [troubleshooting](./troubleshooting).
