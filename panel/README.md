@@ -221,7 +221,7 @@ The [forecast calendar](src/ui/forecast/clock.rs) uses the time zone of the sele
 
 For cities from search, the panel accepts geographic keys from the built-in IANA database. The current build has 489 of them. For keys outside the clock menu, the panel parses the rules of the selected zone only and keeps one most recent set in memory. The server checks keys against the system IANA database on the Mac. When connected through the server, zones recognized by both sides are available. With a direct connection, the panel database is sufficient. The older panel `af147a0c` reads such a city as an empty selection.
 
-For a named location, `display.json` stores the name, ID, forecast time zone, and coordinates. Older entries are read unchanged. For Ryazan with ID 500096, the coordinates are known without a new search. Other older entries without coordinates may need to be selected again when the source changes. "Reset city" keeps the weather source configured.
+For a named location, `display.json` stores the name, ID, forecast time zone, and coordinates. If a saved city has no coordinates, select it again in "Find city" to use a coordinate-based provider. "Reset city" keeps the weather source configured.
 
 ### Weather source
 
@@ -297,14 +297,13 @@ sh ../tools/run.sh weather --city Australia/Adelaide --coordinates -34.93 138.60
 
 For a city from the built-in list, the panel sends the time zone and coordinates in the `X-CGS1-City` header of the `GET /v1/forecast` request. The cache for this point is separate from the default city. For a result from online search, the panel sends an identifier. The server validates it before returning the forecast. Selecting a city does not require changing server settings.
 
-**Fixed point for older clients.** The following commands set Ryazan as the default for requests without a header or identifier. On a new panel, select Ryazan via "Find city".
+For a custom default location, supply its time zone, name, latitude and longitude together.
 
 ```sh
-make weather WEATHER_CITY=Ryazan
 make weather WEATHER_CITY=Europe/Moscow WEATHER_NAME='Ryazan' WEATHER_COORDINATES='54.62696 39.70415'
 ```
 
-For another city, in the second command specify the catalog key with the matching time zone, the name, and the latitude and longitude of the city center. Open-Meteo receives the coordinates. The name stays on the local network and appears on the summary. The device clock keeps its own setting. For the regular server, the same parameters are set via `--city Europe/Moscow --name Ryazan --coordinates 54.62696 39.70415`.
+Open-Meteo receives the coordinates. The name stays on the local network and appears on the summary. The device clock keeps its own setting. For the regular server, the same parameters are set via `--city Europe/Moscow --name Ryazan --coordinates 54.62696 39.70415`.
 
 Named points use a separate `open_meteo_place_v1` format. The `city` key sets the forecast calendar, and `place_name` sets the label. These points require a panel that supports this format. The regular `make weather` command keeps the previous format for Moscow. Stop the previous server before changing the city. The panel will see the new forecast on the next request.
 

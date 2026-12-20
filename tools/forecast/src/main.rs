@@ -62,13 +62,6 @@ impl Place {
         })
     }
     fn catalogue(key: &str, coords: Option<(f64, f64)>, name: Option<String>) -> Result<Self> {
-        if key == "Рязань" {
-            ensure!(
-                coords.is_none() && name.is_none(),
-                "preset already has a name and coordinates"
-            );
-            return Self::new("Europe/Moscow", 54.62696, 39.70415, Some(key.into()));
-        }
         ensure!(
             ZONES.lines().any(|s| s == key),
             "use the exact city key from the display"

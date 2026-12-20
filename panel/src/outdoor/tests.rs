@@ -786,7 +786,10 @@ fn profile_override_and_disable_survive_restarts_including_bad_files() {
 #[test]
 fn one_city_drives_all_providers_and_legacy_queries_keep_a_fallback() {
     use crate::location::Selection;
-    let city = Selection::named("Europe/Moscow", 500096, "Рязань").unwrap();
+    let city = Selection::named("Europe/Moscow", 500096, "Рязань")
+        .unwrap()
+        .with_coordinates(54.62696, 39.70415)
+        .unwrap();
     let other = Selection::from_key("America/New_York");
     for (kind, needle, key) in [
         (Kind::MetNorway, "lat=54.6269&lon=39.7041", ""),

@@ -47,7 +47,7 @@ The window and chart fade in smoothly on mouse click or tap. When reduced motion
 
 If settings changed on the device itself or are already open in an editor, close the editor and refresh the data before saving again.
 
-The [Qingping format](../../station/docs/MQTT.md#qingping-format) requires a collector with `mqtt_qingping=true` in the `/health` response. With an older service, the web panel blocks saving the incompatible format. Traffic between the browser and the CGS1 is unencrypted, and the CGS1 also connects to the MQTT broker without TLS.
+All released collectors support the [Qingping format](../../station/docs/MQTT.md#qingping-format). Traffic between the browser and the CGS1 is unencrypted, and the CGS1 also connects to the MQTT broker without TLS.
 
 The server is [built into the panel](../src/web/mod.rs). Handlers pass changes to the main loop queue, which uses the stock profile and checks previous values. The API does not return saved Wi-Fi and MQTT passwords, the internal token for sending readings, or file contents. The separate services on 18787 and 80 do not proxy each other. The web interface does not provide a console.
 

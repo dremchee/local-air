@@ -46,6 +46,11 @@ pub fn geocode(url: &str) -> Result<Value> {
 }
 fn render(panel: &Path, dir: &Path, key: &str) -> Result<()> {
     let p = match key {
+        "Рязань" => Place::catalogue(
+            "Europe/Moscow",
+            Some((54.62696, 39.70415)),
+            Some(key.into()),
+        )?,
         "Paris" => Place::catalogue("Europe/Moscow", None, None)?,
         _ => Place::catalogue(key, None, None)
             .or_else(|_| Place::catalogue(key, Some((0., 0.)), None))?,

@@ -265,9 +265,6 @@ impl Egui {
                 let native = config.format == Format::LocalAir;
                 self.option(p, settings::top(0), text(Key::MqttLocal), "", Some(native));
                 self.option(p, settings::top(1), "Qingping", "", Some(!native));
-                if n.mqtt_legacy {
-                    hint(560., text(Key::MqttNeedsUpdate));
-                }
                 if native {
                     self.switch_row(p, 2, "Home Assistant Discovery", config.discovery, true);
                     hint(

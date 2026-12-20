@@ -24,7 +24,7 @@ web_keys! {
     MinuteShort, MqttAnonymousHint, MqttApply, MqttApplyError, MqttApplying,
     MqttAuth, MqttBroker, MqttChecking, MqttConfirm, MqttConnected,
     MqttDisconnected, MqttDiscoveryOff, MqttFormat, MqttId, MqttInvalidAuth,
-    MqttKeepPassword, MqttLocal, MqttManaged, MqttNeedsUpdate, MqttPasswordRequired, MqttPlain,
+    MqttKeepPassword, MqttLocal, MqttManaged, MqttPasswordRequired, MqttPlain,
     MqttPort, MqttPrivateIp, MqttPublish, MqttReport, MqttReservedId,
     SettingsSaved, MqttSuffix, MqttSyncPending, MqttUnavailable, MqttUnknown,
     MqttUsername, NetworkName, Never, NewPassword, Next, NightFrom,

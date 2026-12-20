@@ -224,7 +224,7 @@ impl Navigation {
             View::Main if row(3) => e.open(Field::Suffix),
             View::Main if row(4) => View::Auth,
             View::Main if row(5) => View::Format,
-            View::Format if row(0) || (row(1) && !self.mqtt_legacy) => {
+            View::Format if row(0) || row(1) => {
                 e.draft.format = if row(0) {
                     Format::LocalAir
                 } else {

@@ -33,7 +33,7 @@ fn addresses() {
     ] {
         assert!(parse(&format!("--city Europe/Moscow --serve {host}")).is_err());
     }
-    assert!(parse("--city Рязань --serve 127.0.0.1:18088").is_ok());
+    assert!(parse("--city Europe/Moscow --coordinates 54.62696 39.70415 --name Рязань --serve 127.0.0.1:18088").is_ok());
 }
 
 #[test]
@@ -88,7 +88,12 @@ fn custom_places() {
             "{name}"
         );
     }
-    let p = Place::catalogue("Рязань", None, None).unwrap();
+    let p = Place::catalogue(
+        "Europe/Moscow",
+        Some((54.62696, 39.70415)),
+        Some("Рязань".into()),
+    )
+    .unwrap();
     assert_eq!(p.key, "Europe/Moscow");
     assert_eq!(Source::Fixture.forecast(&p, None)["place_name"], "Рязань");
 }
@@ -110,7 +115,7 @@ fn reject_ambiguous_or_invalid_cities() {
         "../UTC --coordinates 1 1",
         "Europe/Moscow --name Kazan",
         "Europe/Moscow --coordinates 0 0 --name A --name B",
-        "Рязань --coordinates 0 0",
+        "Рязань",
         "Рязань --name Kazan",
     ] {
         assert!(parse(&format!("--city {options}")).is_err(), "{options}");

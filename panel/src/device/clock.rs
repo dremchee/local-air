@@ -18,7 +18,7 @@ impl Anchor {
 
 pub(super) struct StationTime {
     anchor: Option<Anchor>,
-    trusted: Option<bool>,
+    trusted: bool,
     unavailable: bool,
 }
 
@@ -30,7 +30,7 @@ impl StationTime {
                 .map(Duration::from_millis)
                 .filter(|utc| CLOCK_RANGE.contains(&utc.as_secs()))
                 .map(|utc| Anchor { utc, observed }),
-            trusted: state["clock_trusted"].as_bool(),
+            trusted: state["clock_trusted"] == true,
             unavailable: state["clock_available"] == false,
         }
     }
@@ -51,14 +51,9 @@ impl PanelClock {
         if state.unavailable {
             return None;
         }
-        // Prefer the station's independent check when it reports trust. Legacy
-        // workers can supply a starting time but cannot validate a local jump.
-        let reference = match state.trusted {
-            Some(true) => state.anchor.or(self.anchor),
-            _ => self.anchor,
-        };
+        let reference = state.anchor.or(self.anchor);
         if let Some(utc) = wall.filter(|utc| {
-            state.trusted != Some(false)
+            state.trusted
                 && CLOCK_RANGE.contains(&utc.as_secs())
                 && reference.is_none_or(|a| a.at(now).abs_diff(*utc) <= MAX_SKEW)
                 && self.anchor.is_none_or(|a| *utc >= a.utc)
@@ -141,20 +136,13 @@ mod tests {
     }
 
     #[test]
-    fn accepts_legacy_state_and_ignores_invalid_fallback_time() {
+    fn missing_trust_never_authorizes_wall_time() {
         let start = Instant::now();
-        let ms = Duration::from_millis;
-        let legacy = StationTime::from_state(&json!({"now_ms": 0}), start);
+        let state = StationTime::from_state(&json!({"now_ms": 0}), start);
         let mut clock = PanelClock::default();
-        assert_eq!(clock.utc(None, &legacy, start), Some(Duration::ZERO));
-        assert_eq!(clock.utc(Some(ms(UTC)), &legacy, start), Some(ms(UTC)));
         assert_eq!(
-            clock.utc(Some(Duration::ZERO), &legacy, start + ms(1000)),
-            Some(ms(UTC + 1000))
-        );
-        assert_eq!(
-            clock.utc(Some(ms(UTC + 2001)), &legacy, start + ms(2000)),
-            Some(ms(UTC + 2001))
+            clock.utc(Some(Duration::from_millis(UTC)), &state, start),
+            Some(Duration::ZERO)
         );
     }
 

@@ -172,7 +172,6 @@ WebDefault => ["Первый вход", "First sign-in", "Erste Anmeldung", "Pre
 LocalMqtt => ["Локальный MQTT", "Local MQTT", "Lokales MQTT", "MQTT local", "MQTT local", "MQTT local", "MQTT locale", "本地 MQTT", "本機 MQTT"],
 MqttBroker => ["IP брокера", "Broker IP", "Broker-IP", "IP du courtier", "IP del broker", "IP do broker", "IP del broker", "代理 IP", "代理 IP"],
 MqttSuffix => ["Суффикс ID", "ID suffix", "ID-Suffix", "Suffixe ID", "Sufijo ID", "Sufixo ID", "Suffisso ID", "ID 后缀", "ID 後綴"],
-MqttNeedsUpdate => ["Для формата Qingping обновите станцию", "Update the station to use Qingping", "Für Qingping die Station aktualisieren", "Mettez à jour la station pour utiliser Qingping", "Actualiza la estación para usar Qingping", "Atualize a estação para usar Qingping", "Aggiorna la stazione per usare Qingping", "请更新设备以使用 Qingping 格式", "請更新裝置以使用 Qingping 格式"],
 MqttLocal => ["Local"; Locale::ALL.len()],
 MqttFormat => ["Формат MQTT", "MQTT format", "MQTT-Format", "Format MQTT", "Formato MQTT", "Formato MQTT", "Formato MQTT", "MQTT 格式", "MQTT 格式"],
 MqttAuth => ["Авторизация", "Authentication", "Authentifizierung", "Authentification", "Autenticación", "Autenticação", "Autenticazione", "身份验证", "身分驗證"],

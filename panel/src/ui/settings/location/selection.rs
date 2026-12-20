@@ -156,10 +156,9 @@ impl Selection {
         if let Some((lat, lon)) = self.microdegrees {
             return Some((lat as f64 / MICRO, lon as f64 / MICRO));
         }
-        if let Some(id) = self.place_id() {
-            // Only the legacy Ryazan record has a known point in the weather relay.
-            return (id == 500096 && self.zone == Some("Europe/Moscow"))
-                .then_some((54.62696, 39.70415));
+        if self.place.is_some() {
+            // A time zone alone cannot locate a named city.
+            return None;
         }
         catalogue_coordinates(self.catalogue_key())
     }
@@ -274,12 +273,9 @@ fn coordinates_round_trip() {
 }
 
 #[test]
-fn legacy_coordinates() {
+fn named_cities_require_explicit_coordinates() {
     for (key, expected) in [
-        (
-            "geo:500096:Europe/Moscow:Рязань",
-            Some((54.62696, 39.70415)),
-        ),
+        ("geo:500096:Europe/Moscow:Рязань", None),
         ("geo:500095:Europe/Moscow:Рязань", None),
         ("Europe/Moscow", Some((55.75, 37.62))),
         ("Asia/Shanghai", Some((39.9075, 116.39723))),

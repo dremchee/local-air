@@ -44,7 +44,6 @@ function undo() {
   clearValidation();
 }
 watch(() => saved.value.mqtt, undo);
-const canQingping = computed(() => health.value?.qingping === true);
 const native = computed(() => mqtt.value.format === 'local_air');
 const client = computed(() => words.value.MqttId + ' · local_air_' + mqtt.value.suffix);
 const destination = computed(() => {
@@ -247,7 +246,7 @@ const report = () => run('report', { revision: saved.value.mqtt?.revision });
           <span>{{ words.MqttLocal }}</span>
         </label>
         <label>
-          <input name="format" v-model="mqtt.format" type="radio" value="qingping" :disabled="!canQingping" />
+          <input name="format" v-model="mqtt.format" type="radio" value="qingping" />
           Qingping
         </label>
       </div>
@@ -255,7 +254,6 @@ const report = () => run('report', { revision: saved.value.mqtt?.revision });
         Home Assistant Discovery
         <input name="discovery" v-model="mqtt.discovery" type="checkbox" role="switch" />
       </label>
-      <p class="hint" v-show="!canQingping">{{ words.MqttNeedsUpdate }}</p>
       <p id="formatHint" class="hint">{{ formatHint }}</p>
     </fieldset>
     <SaveActions :dirty="mqttDirty" @undo="undo" />

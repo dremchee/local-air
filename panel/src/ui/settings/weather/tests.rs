@@ -116,7 +116,10 @@ fn keyless_sources_apply_in_place_after_a_single_tap() {
         (3, Kind::Wttr),
     ] {
         let mut nav = Navigation::default();
-        let city = crate::location::Selection::named("Europe/Moscow", 500096, "Рязань").unwrap();
+        let city = crate::location::Selection::named("Europe/Moscow", 500096, "Рязань")
+            .unwrap()
+            .with_coordinates(54.62696, 39.70415)
+            .unwrap();
         nav.screen.prefs.location = city;
         nav.open_weather();
         assert!(choose(&mut nav, index));
@@ -159,8 +162,10 @@ fn api_keys_come_from_the_web_and_stay_with_their_provider() {
     let mut nav = Navigation::default();
     let n = &mut nav;
     n.screen.prefs.locale = crate::locale::Locale::Ru;
-    n.screen.prefs.location =
-        crate::location::Selection::named("Europe/Moscow", 500096, "Рязань").unwrap();
+    n.screen.prefs.location = crate::location::Selection::named("Europe/Moscow", 500096, "Рязань")
+        .unwrap()
+        .with_coordinates(54.62696, 39.70415)
+        .unwrap();
     n.open_weather();
     assert!(choose(n, 4));
     assert_eq!(n.page, Page::Weather(View::Main));

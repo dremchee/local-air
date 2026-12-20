@@ -213,7 +213,6 @@ pub struct Navigation {
     pub wifi_reconnect: crate::wifi::reconnect::Reconnect,
     pub mqtt_report: crate::ui::mqtt::report::Report,
     pub mqtt_cli: bool,
-    pub mqtt_legacy: bool,
     pub broker: crate::mqtt_settings::Editor,
     pub mqtt_revision: Option<u64>,
     pub(crate) mqtt_pending_revision: Option<u64>,

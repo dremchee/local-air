@@ -377,7 +377,7 @@ impl Site {
                 drop(auth);
                 let h = (self.health)();
                 Ok(
-                    json!({"locale":self.locale(),"qingping":h["mqtt_qingping"]==true || h["demo"]==true,"demo":h["demo"]==true,"connected":h["mqtt"]["connected"],"report":h["mqtt"]["report_token"].is_u64(),"revision":h["mqtt_revision"].as_u64().map(|n|n.to_string()),
+                    json!({"locale":self.locale(),"qingping":true,"demo":h["demo"]==true,"connected":h["mqtt"]["connected"],"report":h["mqtt"]["report_token"].is_u64(),"revision":h["mqtt_revision"].as_u64().map(|n|n.to_string()),
                     "error":h["mqtt_profile_error"],"pending":h["mqtt_profile_pending"],"source":h["mqtt_source"]}),
                 )
             }
@@ -404,13 +404,6 @@ impl Site {
                     let h = (self.health)();
                     if h["mqtt_source"] != "profile" {
                         return Err(409);
-                    }
-                    let config: Value = serde_json::from_slice(&req.body).map_err(|_| 422u16)?;
-                    if config["format"] == "qingping"
-                        && h["mqtt_qingping"] != true
-                        && h["demo"] != true
-                    {
-                        return Err(422);
                     }
                 }
                 let mut body = req.body;

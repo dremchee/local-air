@@ -22,7 +22,6 @@ export interface Mqtt {
 }
 export interface Health {
   locale: string;
-  qingping: boolean;
   source: string | null;
   demo: boolean;
   connected: boolean | null;

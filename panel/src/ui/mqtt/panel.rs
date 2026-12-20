@@ -135,7 +135,6 @@ impl crate::nav::Navigation {
         let mut next = Status::parse(v, false);
         let source = v["mqtt_source"].as_str();
         let cli = source == Some("cli");
-        let legacy = source == Some("profile") && v["mqtt_qingping"] != true;
         let revision = if source == Some("profile") {
             v["mqtt_revision"].as_u64()
         } else {
@@ -157,13 +156,11 @@ impl crate::nav::Navigation {
         let redraw = (was_pending != self.mqtt_pending_revision.is_some())
             || manual_changed
             || self.mqtt != next
-            || self.mqtt_legacy != legacy
             || self.mqtt_cli != cli
             || self.mqtt_revision != revision
             || self.mqtt_refresh;
         self.mqtt = next;
         self.mqtt_cli = cli;
-        self.mqtt_legacy = legacy;
         self.mqtt_revision = revision;
         redraw
     }
