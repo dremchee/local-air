@@ -35,6 +35,8 @@ MQTT uses an unencrypted connection. Keep the broker within a trusted network, r
 
 On a connected Local profile, open **Settings → Private cloud → Send readings** or use the matching action in the browser MQTT section. The station sends the current valid readings again at QoS 1. The original sample timestamps are preserved. In Qingping mode it repeats the current type 12 packet.
 
+Local Air only publishes over MQTT. Change settings on the display or in the [web panel](./web).
+
 A broker acknowledgement confirms receipt of the MQTT publications by the broker. Check the display within Home Assistant separately to confirm that it consumed the messages. **No fresh readings** indicates that there were no suitable measurements to publish. **No broker acknowledgement** means the delivery result is uncertain; some messages may have arrived.
 
 ## Connection diagnostics {#connection-diagnostics}

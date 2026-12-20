@@ -67,8 +67,3 @@ Before writing Local Air, we described 41 features of the stock firmware in a [f
 Indoor measurements, history and on-device controls work without internet access. The web panel and a local broker need a LAN. Weather, city search and public time servers can still generate internet traffic. Choose local services where available and disable features you do not use.
 
 HTTP and MQTT are unencrypted, so use a trusted network and keep the ports private.
-
-## Limitations {#limits}
-
-- Accuracy is the same as on the stock firmware: the sensors and their processing do not change.
-- MQTT publishes readings but does not accept settings.
