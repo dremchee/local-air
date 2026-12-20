@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Eye, EyeOff } from '@lucide/vue';
 import { shallowRef, watch } from 'vue';
 
 import { useStation } from '../station';
@@ -20,7 +21,7 @@ watch(value, (next) => {
       :aria-label="visible ? words.HidePassword : words.ShowPassword"
       @click="visible = !visible"
     >
-      <svg class="icon" aria-hidden="true"><use :href="visible ? '#eye-off' : '#eye'" /></svg>
+      <component :is="visible ? EyeOff : Eye" class="icon" aria-hidden="true" />
     </button>
   </span>
 </template>

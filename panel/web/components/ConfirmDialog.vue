@@ -49,7 +49,14 @@ function perform() {
     <p>{{ actionHint }}</p>
     <form method="dialog" class="actions">
       <button type="submit">{{ words.Cancel }}</button>
-      <button type="button" class="primary" @click="perform" :disabled="busy">{{ actionLabel }}</button>
+      <button
+        type="button"
+        :class="['reset', 'forget', 'stop'].includes(dialog.kind) ? 'danger' : 'primary'"
+        @click="perform"
+        :disabled="busy"
+      >
+        {{ actionLabel }}
+      </button>
     </form>
   </ModalDialog>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Sun, SunDim } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 
 import { changed, copy } from '../api';
@@ -42,11 +43,7 @@ const previewSaver = () => run('preview', {});
         <span>{{ words.Brightness }}</span>
         <output id="brightness">{{ percent }}</output>
         <span class="brightness-slider">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="3.5" />
-            <path d="M12 5.5V4.5M12 18.5v1M5.5 12h-1M18.5 12h1" />
-            <path d="M7.4 7.4 6.7 6.7M16.6 7.4 17.3 6.7M7.4 16.6 6.7 17.3M16.6 16.6 17.3 17.3" />
-          </svg>
+          <SunDim class="icon" aria-hidden="true" />
           <input
             name="manual"
             v-model.number="display.manual"
@@ -57,11 +54,7 @@ const previewSaver = () => run('preview', {});
             :aria-valuetext="percent"
             :style="brightnessFill"
           />
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="3.5" />
-            <path d="M12 5.5V1.5M12 18.5v4M5.5 12h-4M18.5 12h4" />
-            <path d="M7.4 7.4 4.6 4.6M16.6 7.4 19.4 4.6M7.4 16.6 4.6 19.4M16.6 16.6 19.4 19.4" />
-          </svg>
+          <Sun class="icon" aria-hidden="true" />
         </span>
       </label>
       <label class="toggle">

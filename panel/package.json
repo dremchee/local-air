@@ -21,6 +21,7 @@
     "vue-tsc": "3.4.3"
   },
   "dependencies": {
+    "@lucide/vue": "1.94.0",
     "vue": "3.5.48",
     "vue-router": "4.6.5"
   },

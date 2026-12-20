@@ -18,7 +18,7 @@ export default defineConfig({
       generateBundle(_, bundle) {
         const js = bundle['app.js'];
         if (js?.type !== 'chunk') this.error('Missing app.js');
-        const notices = ['vue', 'vue-router'].map((name) =>
+        const notices = ['vue', 'vue-router', '@lucide/vue'].map((name) =>
           readFileSync(`node_modules/${name}/LICENSE`, 'utf8'),
         );
         js.code = '/*!\n' + notices.join('\n') + '\n*/\n' + js.code;

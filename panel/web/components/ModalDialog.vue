@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { X } from '@lucide/vue';
 import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 
 import { useStation } from '../station';
@@ -32,7 +33,7 @@ async function closed() {
 <template>
   <dialog ref="dialog" @pointerdown="startedOutside = outside($event)" @click="backdrop" @close="closed">
     <button class="modal-close" type="button" :aria-label="words.WebClose" @click="dialog?.close()">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18" /></svg>
+      <X class="icon" aria-hidden="true" />
     </button>
     <slot />
   </dialog>

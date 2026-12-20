@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { CircleCheck, CircleX, Info, TriangleAlert, X } from '@lucide/vue';
+
 import { useStation } from '../station';
 
+const marks = { success: CircleCheck, error: CircleX, warning: TriangleAlert, info: Info };
 const { toast, words, busy, operation } = useStation();
 </script>
 <template>
@@ -14,16 +17,7 @@ const { toast, words, busy, operation } = useStation();
         @focusin="toast.pause(item.id, 'focus', true)"
         @focusout="toast.pause(item.id, 'focus', false)"
       >
-        <svg class="icon mark" viewBox="0 0 24 24" aria-hidden="true">
-          <circle v-show="item.kind !== 'warning'" cx="12" cy="12" r="9.5" />
-          <path v-show="item.kind === 'success'" d="m7.8 12 2.8 2.8 5.8-6" />
-          <path v-show="item.kind === 'info'" d="M12 7.5v.2M12 11v5" />
-          <path
-            v-show="item.kind === 'warning'"
-            d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v4.5m0 3.5v.2"
-          />
-          <path v-show="item.kind === 'error'" d="m9 9 6 6m0-6-6 6" />
-        </svg>
+        <component :is="marks[item.kind]" class="icon mark" aria-hidden="true" />
         <div>
           <p :role="item.kind === 'error' ? 'alert' : 'status'">{{ words[item.key] }}</p>
           <button
@@ -38,7 +32,7 @@ const { toast, words, busy, operation } = useStation();
           </button>
         </div>
         <button type="button" class="close" :aria-label="words.WebDismiss" @click="toast.dismiss(item.id)">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18" /></svg>
+          <X class="icon" aria-hidden="true" />
         </button>
       </div>
     </template>

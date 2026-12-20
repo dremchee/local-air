@@ -1,3 +1,4 @@
+import { Wind, Cloud, Monitor, Cpu, Globe, MapPin, Wifi, Settings, ShieldCheck } from '@lucide/vue';
 import { createRouter, createWebHistory } from 'vue-router';
 
 import AccountView from './components/AccountView.vue';
@@ -11,15 +12,15 @@ import SystemView from './components/SystemView.vue';
 import WifiView from './components/WifiView.vue';
 
 export const pages = [
-  { name: 'overview', component: OverviewView, icon: 'icon-air', label: 'WebOverview' },
-  { name: 'mqtt', component: MqttView, icon: 'cloud', label: 'MQTT' },
-  { name: 'display', component: DisplayView, icon: 'screen', label: 'Screen' },
-  { name: 'sensors', component: SensorsView, icon: 'icon-sensors', label: 'Sensors' },
-  { name: 'regional', component: RegionalView, icon: 'icon-regional', label: 'Region' },
-  { name: 'location', component: LocationView, icon: 'icon-location', label: 'Location' },
-  { name: 'wifi', component: WifiView, icon: 'icon-wifi', label: 'Wi-Fi' },
-  { name: 'system', component: SystemView, icon: 'icon-system', label: 'System' },
-  { name: 'account', component: AccountView, icon: 'guard', label: 'WebAccessTab' },
+  { name: 'overview', component: OverviewView, icon: Wind, label: 'WebOverview' },
+  { name: 'mqtt', component: MqttView, icon: Cloud, label: 'MQTT' },
+  { name: 'display', component: DisplayView, icon: Monitor, label: 'Screen' },
+  { name: 'sensors', component: SensorsView, icon: Cpu, label: 'Sensors' },
+  { name: 'regional', component: RegionalView, icon: Globe, label: 'Region' },
+  { name: 'location', component: LocationView, icon: MapPin, label: 'Location' },
+  { name: 'wifi', component: WifiView, icon: Wifi, label: 'Wi-Fi' },
+  { name: 'system', component: SystemView, icon: Settings, label: 'System' },
+  { name: 'account', component: AccountView, icon: ShieldCheck, label: 'WebAccessTab' },
 ] as const;
 export const router = createRouter({
   history: createWebHistory(),

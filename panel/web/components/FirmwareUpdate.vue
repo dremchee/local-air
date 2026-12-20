@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CircleArrowUp } from '@lucide/vue';
 import { computed, shallowRef, useTemplateRef } from 'vue';
 
 import { chooseUpload, request, uploadFirmware } from '../api';
@@ -139,9 +140,7 @@ function install() {
     <h2 id="update-title">{{ words.SystemUpdate }}</h2>
     <div class="release">
       <div class="version">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 16V4m-5 5 5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
-        </svg>
+        <CircleArrowUp class="icon" aria-hidden="true" />
         <div>
           <strong>Local Air v{{ info.panelVersion }}</strong>
           <p>{{ info.trial ? words.TrialDisplay : words.BaseDisplay }}</p>
@@ -285,8 +284,8 @@ function install() {
   padding: 11px;
   width: 46px;
   height: 46px;
-  background: #293567;
-  color: #b6c7ff;
+  background: var(--field);
+  color: var(--ink);
   border-radius: 14px;
 }
 strong {

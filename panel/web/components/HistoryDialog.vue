@@ -262,7 +262,7 @@ h3 {
   content: '';
   position: absolute;
   inset: 4px 50% 4px 4px;
-  background: #3b4161;
+  background: var(--accent);
   border-radius: 11px;
 }
 .periods[data-period='30d']::before {
@@ -276,7 +276,7 @@ h3 {
   color: var(--soft);
 }
 .periods button[aria-pressed='true'] {
-  color: var(--ink);
+  color: var(--on-accent);
 }
 .chart-body {
   --height: clamp(120px, 22dvh, 185px);
@@ -354,8 +354,8 @@ h3 {
   background: var(--soft);
 }
 [data-period='30d'] .bar {
-  background: #191c30;
-  border: 1px solid #8388a6;
+  background: var(--field);
+  border: 1px solid var(--control-border);
 }
 [data-period='30d'] .bar::before,
 [data-period='30d'] .bar::after {

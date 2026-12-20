@@ -76,7 +76,6 @@ h1 {
 }
 #login {
   --input-bg: var(--row);
-  --input-border: #35384e;
   --input-height: 54px;
   margin-top: 32px;
   text-align: left;

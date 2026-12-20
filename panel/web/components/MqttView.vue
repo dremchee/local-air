@@ -301,7 +301,7 @@ const report = () => run('report', { revision: saved.value.mqtt?.revision });
   content: '';
   position: absolute;
   inset: 4px 50% 4px 4px;
-  background: #3b4161;
+  background: var(--accent);
   border-radius: 11px;
   transition: transform 230ms var(--ease-out);
 }
@@ -327,10 +327,11 @@ const report = () => run('report', { revision: saved.value.mqtt?.revision });
   height: 100%;
 }
 .segments label:has(:checked) {
-  color: white;
+  color: var(--on-accent);
 }
 .segments label:has(:focus-visible) {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 dialog #destination {
   color: white;

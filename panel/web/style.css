@@ -1,19 +1,23 @@
 :root {
   color-scheme: dark;
-  --bg: #0f1125;
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23d2d6e8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 5 5 5-5'/%3E%3C/svg%3E");
-  --row: #27293b;
-  --field: #191c30;
-  --ink: #f9faff;
-  --soft: #b1b5cc;
-  --border: #444861;
-  --accent: #405eff;
-  --focus: #96acff;
+  --bg: #131516;
+  --row: #292c2e;
+  --field: #1d2022;
+  --ink: #fff;
+  --soft: #b4babc;
+  --border: #454a4d;
+  --control-border: #747b7e;
+  --accent: #fff;
+  --on-accent: var(--bg);
+  --focus: var(--accent);
+  --loader: var(--ink);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d2d6d8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --loader-delay: 180ms;
   --green: #6fe5b4;
   --amber: #ffca76;
   --error: #ff9f9f;
+  --danger-bg: #492336;
   font:
     16px / 1.45 -apple-system,
     BlinkMacSystemFont,
@@ -30,8 +34,8 @@
   box-sizing: border-box;
 }
 ::selection {
-  background: #354dab;
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 body,
 h1,
@@ -106,9 +110,9 @@ button[aria-busy='true']::after {
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  border: 2px solid #ffffff40;
-  border-top-color: var(--ink);
-  border-right-color: var(--ink);
+  border: 2px solid color-mix(in srgb, var(--loader) 25%, transparent);
+  border-top-color: var(--loader);
+  border-right-color: var(--loader);
   animation: loader-spin 0.8s linear infinite;
 }
 #startup::before {
@@ -151,22 +155,19 @@ button:active:not(:disabled) {
   outline-offset: 3px;
 }
 .primary {
-  background: #3654f5;
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
+  --loader: var(--on-accent);
+}
+button.primary:enabled:hover {
+  filter: brightness(0.9);
 }
 .icon {
-  color: var(--ink);
+  color: inherit;
   width: 23px;
   height: 23px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  stroke-width: 1.85;
   flex: none;
-}
-button[aria-busy='true'] .icon {
-  color: inherit;
 }
 label {
   display: block;
@@ -178,7 +179,7 @@ input:not([type='checkbox'], [type='radio'], [type='range']),
 select {
   display: block;
   border-radius: 12px;
-  border: 1px solid var(--input-border, var(--border));
+  border: 1px solid var(--control-border);
   width: 100%;
   margin-top: 7px;
   background: var(--input-bg, var(--field));
@@ -218,10 +219,10 @@ select:focus-visible {
   outline-offset: 1px;
 }
 select:where(:enabled):hover {
-  border-color: #747c9d;
+  border-color: var(--soft);
 }
 input::placeholder {
-  color: #9ba0bb;
+  color: var(--soft);
 }
 input[readonly] {
   opacity: 0.78;
@@ -285,7 +286,7 @@ fieldset {
   width: 52px;
   height: 31px;
   border-radius: 30px;
-  background: #525771;
+  background: #42474a;
   margin: 0;
   transition: background 0.18s;
 }
@@ -303,6 +304,7 @@ fieldset {
   background: var(--accent);
 }
 .toggle input:checked::before {
+  background: var(--on-accent);
   transform: translateX(21px);
 }
 .choice select {
@@ -329,7 +331,7 @@ fieldset {
   justify-content: flex-end;
   margin-top: 24px;
 }
-.actions .primary {
+.actions :where(.primary, .danger) {
   min-width: 155px;
 }
 .error {
@@ -344,7 +346,7 @@ dialog {
   padding: 26px;
 }
 dialog::backdrop {
-  background: #060818c9;
+  background: #080a0bc9;
 }
 dialog > h3 {
   padding-right: 40px;
@@ -392,8 +394,7 @@ dialog p {
     font-size: 0.95rem;
     gap: 9px;
   }
-  .actions button,
-  .actions button.primary {
+  .actions button {
     flex: 1;
     padding-inline: 12px;
     min-width: 0;
@@ -419,10 +420,10 @@ dialog p {
     width: 5px;
     height: 5px;
     border: none;
-    background: var(--ink);
+    background: var(--loader);
     box-shadow:
-      -9px 0 var(--ink),
-      9px 0 var(--ink);
+      -9px 0 var(--loader),
+      9px 0 var(--loader);
     animation: loader-show 0s var(--loader-delay) backwards;
   }
   *,
@@ -477,6 +478,7 @@ details p {
   overflow-wrap: anywhere;
 }
 .danger {
+  background: var(--danger-bg);
   color: var(--error);
 }
 dialog h3 {
