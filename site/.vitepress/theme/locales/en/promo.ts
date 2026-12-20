@@ -12,8 +12,7 @@ export default {
   },
   stock: 'Stock CGS1',
   intro: {
-    name: 'Local Air',
-    subtitle: 'Firmware',
+    firmware: 'Local Air firmware',
     overview: 'Overview',
     description: 'Local Air has full access to the hardware inside your CGS1.',
     compare: 'Compare',

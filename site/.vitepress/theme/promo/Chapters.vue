@@ -13,7 +13,6 @@ const { text, href } = usePromo()
     <section class="chapter privacy illustrated">
       <header class="mast">
         <h2>{{ text.privacy.title }}</h2>
-        <span class="index" aria-hidden="true">02</span>
       </header>
       <div class="side-notes">
         <p>
@@ -48,7 +47,6 @@ const { text, href } = usePromo()
     <section class="chapter lcd">
       <header class="mast">
         <h2>{{ text.lcd.title }}</h2>
-        <span class="index" aria-hidden="true">03</span>
       </header>
       <div class="screen-controls">
         <div class="faces" role="group" :aria-label="text.lcd.style">
@@ -80,7 +78,6 @@ const { text, href } = usePromo()
     <section class="chapter mqtt">
       <header class="mast">
         <h2>MQTT <span>Home<br>Assistant</span></h2>
-        <span class="index" aria-hidden="true">04</span>
       </header>
       <div class="channels">
         <div v-for="([name,value]) in [
@@ -108,7 +105,6 @@ const { text, href } = usePromo()
     <section class="chapter trial illustrated">
       <header class="mast">
         <h2>{{ text.usb.title }}</h2>
-        <span class="index" aria-hidden="true">05</span>
       </header>
       <div class="side-notes">
         <p>

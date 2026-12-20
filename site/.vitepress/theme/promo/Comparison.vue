@@ -16,7 +16,6 @@ const differences = [
   <section id="compare" class="differences" aria-labelledby="compare-title">
     <header class="mast">
       <h2 id="compare-title">{{ text.compare.title }}</h2>
-      <span class="index" aria-hidden="true">06</span>
     </header>
     <div class="compare-head" aria-hidden="true">
       <span></span><span>{{ text.stock }}</span><span>Local Air</span>

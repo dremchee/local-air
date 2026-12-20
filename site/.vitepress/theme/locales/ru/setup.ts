@@ -1,5 +1,6 @@
 export default {
-  title: 'Установка Local Air{version} по USB на устройство Qingping CGS1',
+  title: 'Установка Local Air{version}',
+  subtitle: 'по USB на устройство Qingping CGS1',
   demo: 'Демо без USB',
   exitDemo: 'Выйти из демо',
   manual: 'Инструкция',

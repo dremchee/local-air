@@ -127,9 +127,11 @@ onMounted(() => {
 <template>
   <main class="air setup" :class="{ keyboard }" @pointerdown="keyboard = false" @keydown="keyboard = true">
     <header class="mast">
-      <h1>{{ demo ? copy.demo : title }}</h1>
+      <hgroup>
+        <h1>{{ demo ? copy.demo : title }}</h1>
+        <p v-if="!demo">{{ copy.subtitle }}</p>
+      </hgroup>
       <nav class="row" :inert="busy" :aria-label="text.nav.guides">
-        <a v-if="news && release === news.version" :href="href() + '#whats-new'" target="_blank" rel="noopener">{{ text.nav.whatsNew }} <Arrow /></a>
         <a :href="href('install')" target="_blank" rel="noopener">{{ copy.manual }} <Arrow /></a>
         <a :href="alternate(!ru) + (demo ? '?demo=' + page : '')" :lang="ru ? 'en' : 'ru'">{{ text.nav.otherLabel }}</a>
       </nav>
@@ -209,12 +211,18 @@ onMounted(() => {
   --vp-c-brand-1: white;
 }
 [inert] { opacity: .5; }
-.setup .mast { gap: 4cqw; padding: 2.2cqw 4cqw 0; }
+.setup .mast {
+  gap: 4cqw;
+  padding: 2.2cqw 4cqw 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+}
+.mast hgroup p { margin-top: .35em; color: var(--vp-c-text-1); }
 .setup .mast h1 {
   display: block;
   max-width: 24em;
-  font: 430 clamp(24px, 3.15cqw, 62px)/1.08 var(--vp-font-family-base);
-  text-transform: none;
+  font: 430 clamp(27px, 3.6cqw, 70px)/1.08 var(--vp-font-family-base);
   letter-spacing: -.035em;
   text-wrap: balance;
 }
@@ -284,7 +292,8 @@ dl div, .instructions button {
   .setup:not(.keyboard) :deep(.primary:enabled:active) { transform: scale(.97); }
 }
 dt, .note, footer span { color: #aaa; }
-dd { font-weight: 450; text-align: right; }
+dd, .mast hgroup p { font-weight: 450; }
+dd { text-align: right; }
 .controls, .wizard :deep(.buttons) { display: flex; align-items: center; flex-wrap: wrap; margin-top: 1.7em; gap: 1.5em; }
 .setup :deep(button) { font: inherit; min-height: 44px; }
 .setup :deep(.primary) {
@@ -326,5 +335,9 @@ footer.row {
   .pages { order: 1; width: 100%; }
   .pages button { flex: 1; }
   dl div { gap: .8em; }
+}
+@media (max-width: 480px) {
+  .setup .mast { flex-direction: column; }
+  .mast nav { flex-direction: row; gap: .5em 1.25em; }
 }
 </style>

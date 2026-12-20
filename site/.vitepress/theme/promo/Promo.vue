@@ -23,8 +23,10 @@ const { text, news, ru, href, alternate } = usePromo()
         <div class="scene-slot intro-slot">
           <section class="poster">
             <header class="mast">
-              <h1><b>CGS1</b> <span>{{ text.intro.name }}<br>{{ text.intro.subtitle }}</span></h1>
-              <span class="index" aria-hidden="true">01</span>
+              <h1>
+                Qingping Air Monitor
+                <span>{{ text.intro.firmware }} {{ news?.version }}</span>
+              </h1>
             </header>
             <div class="directory">
               <div>

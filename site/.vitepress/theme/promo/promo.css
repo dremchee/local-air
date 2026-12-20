@@ -22,28 +22,33 @@
   align-items: flex-start;
   padding: 1.45cqw 3.25cqw 0;
   line-height: .94;
-  text-transform: uppercase;
   font-family: Archivo, var(--vp-font-family-base);
-  font-size: 9.96cqw;
-  letter-spacing: -.04em;
+  font-size: 9.2cqw;
+  letter-spacing: -.035em;
   color: #d6d6d6;
 }
-.air .mast h1, .air .mast h2 {
+.air .poster .mast h1, .air .mast h2 {
   display: flex;
   align-items: flex-start;
   gap: 1.06cqw;
   font: inherit;
   font-weight: 400;
   letter-spacing: inherit;
+  word-spacing: .05em;
 }
 .air .mast :is(h1,h2) span {
   margin-top: .76cqw;
   font: 320 1.64cqw/1.08 var(--vp-font-family-base);
   letter-spacing: .015em;
+  word-spacing: normal;
 }
-.air .index {
-  font-size: 10.65cqw;
-  font-weight: 400;
+.air .poster .mast h1 {
+  flex-direction: column;
+  gap: 1.1cqw;
+}
+.air .poster .mast h1 span {
+  margin-top: 0;
+  letter-spacing: normal;
 }
 .air .directory {
   display: grid;
@@ -83,13 +88,6 @@
   outline-offset: 4px;
 }
 .air ::selection { background: #eee; color: #111; }
-.air .mast b {
-  display: block;
-  font-weight: inherit;
-  transform: scaleX(.898);
-  transform-origin: left;
-  margin-right: -.26em;
-}
 .air .row nav { margin-left: .7cqw; }
 .air .index { letter-spacing: -.01em; }
 
@@ -252,8 +250,8 @@
 }
 @media (max-width: 760px) {
 
-  .air .mast { padding: 5cqw 4cqw 0; font-size: 13cqw; }
-  .air .index { font-size: 14cqw; }
+  .air .mast { padding: 5cqw 4cqw 0; font-size: 8.7cqw; }
+  .air .poster .mast h1 { gap: 1.5cqw; }
 
   .air .directory, .air .scales, .air .end, .air .guide { grid-template-columns: 1fr; gap: 1.65em; }
   .air .directory { margin: 0 5cqw 7cqw; }
@@ -265,7 +263,6 @@
   .air .differences .mast { padding-top: 0; }
 
   .air .scales, .air .end { padding-inline: 5cqw; }
-  .air .differences .mast h2 { font-size: 10.2cqw; }
   .air .compare-head { display: none; }
   .air .difference {
     margin-inline: 5cqw;
@@ -396,7 +393,6 @@
   .air .chapter .scales { gap: 1.1em; }
   .air .chapter .mast { padding-top: 4cqw; }
   .air .chapter .scales p { margin-top: .3em; }
-  .air .chapter .mast h2 { font-size: 11cqw; }
   .air .side-notes,.air .channels {
     top: 10%;
     inset-inline: 5cqw;
@@ -442,7 +438,6 @@
 .air .scripted .scene-slot { will-change: transform, opacity; }
 .air .scripted .scene-slot[inert] { visibility: hidden; }
 .air .scripted .scene-slot > section { position: relative; }
-.air .scripted .index { transform: translateY(calc((1 - var(--reveal, 1)) * -.15em)); }
 .air .scripted .scales { transform: translateY(calc((1 - var(--reveal, 1)) * .8em)); }
 .air .scripted .channels div {
   transform: translateY(calc((1 - var(--reveal, 1)) * .75em));
@@ -546,9 +541,9 @@
 }
 
 /* In the unpinned text flow, mask the model behind passing text. */
-.air .assembly-track:not(.scripted) .scene-slot :is(.mast, .scales, .directory, .sample) {
+.air .assembly-track:not(.scripted) .scene-slot :is(.chapter .mast, .scales, .directory, .sample) {
   background-color: #0d0d0d;
-  outline: 5px solid #0d0d0d;
+  box-shadow: 0 0 0 5px #0d0d0d;
 }
 .air .assembly-track:not(.scripted) :is(.side-notes p, .channels > div) {
   background-color: #0d0d0d;
@@ -570,9 +565,6 @@
   stroke-dashoffset: calc(190 * (1 - var(--reveal, 1)));
 }
 .air .illustrated .side-notes p:last-child svg { margin-left: auto; }
-.air .chapter:is(.illustrated, .lcd) h2 { word-spacing: .06em; }
-.air .chapter.lcd .mast h2 { font-size: 8.25cqw; }
-.air .chapter.trial .mast h2 { font-size: 7.2cqw; }
 .air .screen-controls {
   position: absolute;
   inset-inline: 4cqw;
@@ -643,7 +635,6 @@
   .air .brightness { grid-template-columns: auto 1fr 3em; gap: 1em; align-items: center; }
   .air .brightness strong { font-size: 16px; grid-column: 3; grid-row: 1; }
   .air .brightness span { margin: 0; }
-  .air .chapter.lcd .mast h2 { font-size: 8.6cqw; }
 }
 @media (max-width: 760px) and (max-height: 829px) {
   .air .screen-controls, .air .illustrated .side-notes { top: 49%; }

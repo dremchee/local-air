@@ -12,8 +12,7 @@ export default {
   },
   stock: 'Штатная прошивка',
   intro: {
-    name: 'Прошивка',
-    subtitle: 'Local Air',
+    firmware: 'Прошивка Local Air',
     overview: 'Обзор',
     description: 'Local Air получает полный доступ к оборудованию CGS1.',
     compare: 'Сравнить',
