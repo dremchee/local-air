@@ -23,23 +23,16 @@ This comparison covers the first-revision CGS1 with a Senseair S8 and stock firm
 
 [Explore the touchscreen](./interface) to compare transition effects and see the settings, weather charts and screen savers.
 
-## What changes in daily use {#daily-use}
+## Main differences {#daily-use}
 
-| Task | Stock CGS1 | Local Air |
+| | Stock CGS1 | Local Air |
 | --- | --- | --- |
-| View readings | The display works offline and shows 24-hour and 30-day charts. | Open the same [two charts](./sensors#history) on the monitor **or in a browser on your LAN**. No app or Home Assistant required. |
-| Keep 15-minute readings | **24 hours** (96 readings) in the stock database we checked. For 30 days it keeps daily lows and highs. | **Up to 31 days** (2,976 readings). [Download the JSON backup](./backup#download-a-copy) to inspect individual readings from earlier days. |
-| Investigate a peak | The monitor has daily and monthly charts and information screens. | The [charts](./interface/history#history) remember your selection and scroll position for each period. Return from the information screen to the same sample. |
-| Understand a rating | The monitor provides colour scales and explanations. | [Reading details](./interface/readings#details) show the live value, thresholds and marker. Change the PM2.5 standard here or explore temperature and humidity on a shared diagram. |
-| Personalise navigation | Swipe to move between home pages. | Compare [three transition effects](./interface/navigation#navigation), enable wrap-around and choose the main reading. Find related settings in a [15-tile menu](./interface/settings#settings). |
-| Change settings from a phone | [Qingping Home and Mi Home](https://www.qingping.co/air-monitor/) availability depends on region and setup. | Open the [device web panel](./web) by IP address. Manage the display, sensors, network, time, weather and MQTT. Disable web access from the LCD. |
-| Use a private broker | [Private Access](https://developer.qingping.co/private/access-instructions) and compatible integrations exist. The test device already had a local broker profile. | Configure a broker on the display or in the browser. Qingping mode preserves the existing message format. |
-| Add sensors to Home Assistant | Reading Qingping messages requires a compatible integration or manual MQTT setup. | Enable [Home Assistant Discovery](./mqtt/home-assistant) in Local mode to add all five sensors. |
-| Set up weather and time | The manufacturer selects the services. | Choose a [weather provider](./web#weather) and set your own NTP servers. |
-| Handle missing readings | Behaviour depends on the receiving integration. | Local mode reports availability per channel and for the device. A warming, disabled or stale sensor stops publishing numbers. |
-| Check the device | The factory UI provides its own device and network information. | Inspect sensor status, battery, RAM, storage, rendering mode and build IDs. Run a file integrity check. |
-| Keep a copy | The stock application manages its own history. | [Export settings and readings](./backup) as JSON. Restore missing quarter-hour samples without overwriting existing ones. Save the original startup file separately over USB. |
-| Update and recover | The manufacturer provides the update process. | [Try one boot](./install) before making it permanent. Prepared installations can accept [signed files over Wi-Fi](./ota) and return to the previous version if the trial fails. |
+| Vendor account | Phone access goes through [Qingping Home or Mi Home](https://www.qingping.co/air-monitor/) and a vendor account. | No account. During a 10-minute capture, the monitor talked only to the local MQTT broker. |
+| 15-minute history | 24 hours (96 readings). Older days keep only daily lows and highs. | [31 days](./sensors#history) (2,976 readings), on the display and in a browser. |
+| Settings from a phone | Only through the vendor app. | The [web panel](./web) on your home network: display, sensors, Wi-Fi, time, weather and MQTT. |
+| Home Assistant | Needs [Private Access](https://developer.qingping.co/private/access-instructions) and a compatible integration, or manual MQTT setup. | [Discovery](./mqtt/home-assistant) adds all five readings. Each has its own availability, so a warming sensor shows as unavailable instead of a stale number. |
+| Backup | History stays inside the stock app. | [Export settings and history](./backup) as JSON and restore them on the device. |
+| Updates | The manufacturer decides what to ship and when. | [Signed updates over Wi-Fi](./ota) after a [trial boot](./install). A failed update rolls back on its own. |
 
 ## Example — a ventilation automation {#example}
 
