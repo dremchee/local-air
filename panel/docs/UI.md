@@ -1,0 +1,100 @@
+# LCD UI kit
+
+Design agreed on December 20, 2026. Nothing here is implemented yet. [Extension packages](../../EXTENSIONS.md#version-1-declarative-packages) · [Web and LCD design](../DESIGN.md)
+
+The panel draws every screen with egui painters at absolute coordinates. Reusable pieces already exist in [widgets.rs](../src/ui/widgets.rs), [typography.rs](../src/ui/typography.rs) and [settings](../src/ui/settings/mod.rs), but they are methods of the `Egui` struct that take raw positions. Touch rectangles are computed separately in the navigation code. Colors and fonts are literals spread over the code: about 54 `Color32::from_rgb` calls and 52 `FontId::proportional` calls in `src/ui`. Two different muted grays are already in use, `161, 166, 168` in settings and `161, 163, 177` on the update page.
+
+Extension packages need elements they can describe in JSON. Each element must know its size, style and touch area. The UI kit is a separate layer between egui and the screens that provides this. Stock screens and the package interpreter build the interface from the same layer, so a package gets the same elements as the stock screens.
+
+## Layers
+
+| Layer | Contents | Who uses it |
+| --- | --- | --- |
+| Tokens | One `Theme` with colors by role, text styles, spacing, radii and control sizes | Components only. Screens never use raw colors, font sizes or pixel offsets |
+| Components | Structs with parameters that measure, paint and report their touch areas | Stock screens and the package interpreter |
+| Layout | Containers that place children by the rules below | Stock screens and the package interpreter |
+| Screens | Stock pages written in Rust and package screens built from JSON | Navigation |
+
+The kit lives in its own crate, for example `crates/air-ui`. The panel and the SDK preview depend on it. The crate does not depend on navigation, Wi-Fi, the station or any other panel module, which keeps the boundary in place. It depends on egui for painting and text measurement only.
+
+## Tokens
+
+Tokens are named by role, not by value. The initial values are the ones the panel uses today, so moving to tokens must not change a single pixel.
+
+| Group | Tokens and current values |
+| --- | --- |
+| Colors | `background` 19, 21, 22 · `surface` (tiles and rows) 41, 44, 46 · `field` 29, 32, 34 · `text` white · `muted` · `accent` white · `on_accent` = `background` · `danger` 73, 35, 54 and `on_danger` 255, 151, 155 · air quality scale colors |
+| Text | `body` 28 / 40 · `note` 24 / 34 · `label` 30 for titles, rows and buttons · `reading` scales for numeric values and timers |
+| Spacing | `margin` 30 · `gap` 20 · `inset` 30 · `paragraph` 20 |
+| Shapes | `radius` 24 · `pill` for switches |
+| Sizes | `row` 80 · `header` 120 · `tile` 333 × 100 · `switch` 108 × 60 |
+
+A package may override colors and text tokens for its own screens. It cannot change tokens of stock screens. Panel-wide themes come in a later API version.
+
+## Components
+
+| Group | Components |
+| --- | --- |
+| Content | Text, Value (a reading with unit and state), Icon, Image, Chart, Bar, Spinner |
+| Controls | Button (primary, secondary, destructive), Switch, Slider, Choice, Key |
+| Composite | Header, SettingsRow (plain, switch, choice), MenuTile, QuickTile, Card |
+| Containers | Column, Row, Grid, Stack, Scroll |
+
+The existing `Button`, `toggle`, `switch_row`, `plain_row`, `option`, `page_header`, `keycap`, `spinner` and scroll indicators become components with parameters. Each component has the same three steps:
+
+1. **Measure.** Given the available width, return the size the component needs.
+2. **Place and paint.** Given its final rectangle, paint into it.
+3. **Hit areas.** Return the rectangles that react to touch and the action of each one.
+
+Painting and touch use the same rectangles, as the settings list already does. A component never reads global panel state. It receives values, locale and motion progress as parameters.
+
+## Layout rules
+
+The layout is tuned for the 720 × 720 display and for touch. It is not a general web layout engine.
+
+**Screen frame.**
+
+- Every page has a fixed header 120 px high with the back icon at 30, 30 and a one-line title starting at x = 130.
+- The body starts at y = 120 and scrolls under the header. Content fades under the header while it moves.
+- An optional fixed footer holds the main actions. The body fades above it.
+- The side margins are 30 px, so the content is 660 px wide. Full-bleed elements such as charts and the home screen may ignore the margins.
+
+**Containers.**
+
+- `Column` and `Row` place children in order with a `gap`, 20 px by default. `padding` is optional. `align` sets the cross axis: start, center, end or stretch. `justify` sets the main axis: start, center, end or space-between.
+- `Grid` has a fixed number of columns of equal width. Menu tiles use two columns of 333 px with an 18 px gap.
+- `Stack` layers children on top of each other, for example a value over a chart.
+- `Scroll` makes its content scroll vertically. Only one scroll area may be active per screen.
+
+**Sizing.** A child is `fixed` (a size in px), `fit` (its measured size) or `fill` (a share of the space left). Layout runs in two passes: measure every child, then assign rectangles. All rectangles are rounded to whole pixels.
+
+**Text.**
+
+- Titles, rows and buttons use one line. If the text does not fit, the font shrinks down to a minimum size, then the line ends with an ellipsis.
+- Menu tiles wrap onto at most two lines, and a line that still does not fit ends with an ellipsis.
+- Paragraphs wrap. A blank line separates paragraphs with a 20 px gap, and a single newline is a hard break.
+- The next element is placed at the measured bottom of a text block, never at an assumed height.
+
+**Touch.**
+
+- Every interactive component has a touch area at least 80 × 80 px. A small visual element, such as a switch, gets a larger touch area around it.
+- A tap counts only when it starts and ends inside the same touch area.
+- Touch areas never overlap. The layout reports an error for overlapping areas in tests and package validation.
+- Areas hidden under the fixed header or footer do not react.
+
+**Limits for packages.** A package screen has a maximum tree depth and node count, and every image has a maximum decoded size. A tree that breaks these limits or any rule above is rejected during validation with the path to the failing node.
+
+## Migration
+
+Each step keeps the pixels the same. Check it with the existing tests and with screenshots before and after.
+
+1. **Tokens.** Create the crate with `Theme`, move every color, font size and spacing literal into it, and settle duplicate values such as the two muted grays.
+2. **Components.** Turn the existing widgets into components one at a time, on the screens that use them today.
+3. **Layout.** Move simple screens to containers first, starting with settings pages, then the menu, quick panel and the remaining screens.
+4. **Packages.** Parse package JSON into the same component tree.
+
+Steps 1–3 are useful without extensions: styles live in one place and screens become easier to change.
+
+## Alternative: Slint
+
+[Slint](https://slint.dev) has a runtime interpreter, `slint-interpreter`, that loads `.slint` markup without a rebuild. It already provides components, layout, styles and data bindings. Moving to it means replacing egui in the whole panel and testing every screen again on Mali and the CPU renderer. Keep the kit described above. Reconsider Slint if the kit's layout and component set grow close to a general UI framework.

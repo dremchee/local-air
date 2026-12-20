@@ -108,6 +108,7 @@ The features have already been tested on the Mac and still need confirmation on 
 
 After [package support](EXTENSIONS.md) is added to the base version, the owner and an AI agent will be able to release compatible extensions separately from the firmware. Stability of measurements and history remains the top priority.
 
+- [ ] Move the panel to the [LCD UI kit](panel/docs/UI.md) without changing pixels: tokens in a separate crate, then components, then layout containers.
 - [ ] On the Mac, build [version 1 of declarative packages](EXTENSIONS.md#version-1-declarative-packages): own screens, a settings section and quick panel tiles, without package code. Test two versions of the "Rooms" package in a single running preview.
 - [ ] On the Mac, prepare the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents).
 - [ ] Add a loader and package management via HTTPS, CLI, and the web panel. On the CGS1, test installation, update, disabling, rollback, and removal without replacing or restarting programs.

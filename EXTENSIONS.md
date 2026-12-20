@@ -107,7 +107,7 @@ The manifest declares three optional sections. A package may provide any combina
 
 **Quick panel tiles.** A tile is either a shortcut to a package screen (`open`) or a switch bound to a `toggle` setting of the same package (`toggle`). The quick panel keeps Wi-Fi, Settings and brightness. A row of small tiles is added below them with a small fixed number of places, for example four. The user chooses which tiles take them.
 
-**Shared parts.** Every user-visible string has English and Russian text. Icons are SVG and go through the existing `resvg` renderer. Tap actions come from a fixed list: open a package screen, open the stock history of a reading, switch or set a package setting, and go back.
+**Shared parts.** Screens, settings pages and quick panel tiles are built from the [LCD UI kit](panel/docs/UI.md), the same tokens, components and layout rules as the stock screens. A package may override color and text tokens for its own screens. Every user-visible string has English and Russian text. Icons are SVG and go through the existing `resvg` renderer. Tap actions come from a fixed list: open a package screen, open the stock history of a reading, switch or set a package setting, and go back.
 
 ### Data available to packages
 
