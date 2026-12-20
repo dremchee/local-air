@@ -68,7 +68,7 @@ On the CGS1 itself, open **Settings → About** and tap **Diagnostics** at the b
 
 ## Reset display settings {#reset-display-settings}
 
-Save a [backup](./backup) first. Close open editors on the CGS1 and wait for Wi-Fi operations to finish. Open **System → Reset settings**, read the confirmation and proceed only if you want the defaults. The display switches to Russian, selects CO₂ and enables PM2.5. Wi-Fi profiles, history, web access and the web password remain in place. To return to English on the device, open **Настройки → Язык** and select **English**.
+Save a [backup](./backup) first. Close open editors on the CGS1 and wait for Wi-Fi operations to finish. Open **System → Reset settings**, read the confirmation and proceed only if you want the defaults. The display switches to the default language, selects CO₂ and enables PM2.5. Wi-Fi profiles, history, web access and the web password remain in place. To change the language on the device, open **Settings → Language**.
 
 ## End access {#end-access}
 
