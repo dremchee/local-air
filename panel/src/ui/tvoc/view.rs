@@ -19,7 +19,7 @@ fn table(p: &Painter, mut y: f32, rows: &[(&str, &str)]) -> f32 {
         p.rect_filled(
             Rect::from_min_size(pos2(60., y), vec2(600., 2.)),
             1.,
-            Color32::from_white_alpha(51),
+            color::DIVIDER,
         );
     };
     line(y);
@@ -30,7 +30,7 @@ fn table(p: &Painter, mut y: f32, rows: &[(&str, &str)]) -> f32 {
             y + 30.,
             Align2::LEFT_CENTER,
             key,
-            Color32::from_white_alpha(140),
+            color::variant::MUTED_TVOC,
             310.,
         );
         fit_label(p, 400., y + 30., Align2::LEFT_CENTER, value, WHITE, 260.);

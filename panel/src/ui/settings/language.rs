@@ -1,5 +1,5 @@
 use crate::locale::Locale;
-use crate::settings::{self, GAP, INSET, RADIUS, TILE};
+use crate::settings::{self, GAP, INSET, RADIUS, SURFACE};
 use crate::ui::*;
 
 impl Locale {
@@ -24,7 +24,7 @@ impl Egui {
                 continue;
             }
             let tile = locale.slot();
-            p.rect_filled(tile, RADIUS, TILE);
+            p.rect_filled(tile, RADIUS, SURFACE);
             let left = tile.left() + INSET;
             let check_x = tile.right() - INSET - 32.;
             widgets::fit_label(

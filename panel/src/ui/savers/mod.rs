@@ -152,7 +152,6 @@ fn flip_values(seconds: u32, h24: bool) -> [u16; 2] {
     ]
 }
 
-const LABEL: Color32 = Color32::from_gray(145);
 const WHITE: Color32 = Color32::WHITE;
 const LABELS: [Key; 5] = [
     Key::Pm25,
@@ -180,10 +179,28 @@ fn text(p: &Painter, center: Pos2, s: &str, size: f32, color: Color32) {
 fn sensor_label(locale: locale::Locale, p: &Painter, center: Pos2, i: usize) {
     // The device's Roboto subset has no U+2082.
     if i == 2 {
-        text(p, center - vec2(5., 0.), locale.text(LABELS[i]), 24., LABEL);
-        text(p, center + vec2(17., 6.), "2", 15., LABEL);
+        text(
+            p,
+            center - vec2(5., 0.),
+            locale.text(LABELS[i]),
+            24.,
+            color::variant::MUTED_SAVER,
+        );
+        text(
+            p,
+            center + vec2(17., 6.),
+            "2",
+            15.,
+            color::variant::MUTED_SAVER,
+        );
     } else {
-        text(p, center, locale.text(LABELS[i]), 24., LABEL);
+        text(
+            p,
+            center,
+            locale.text(LABELS[i]),
+            24.,
+            color::variant::MUTED_SAVER,
+        );
     }
 }
 
@@ -241,7 +258,7 @@ impl Egui {
     fn sensor_color(&self, i: usize) -> Color32 {
         self.adjusted_value(i)
             .map(|v| quality::grade(KEYS[i], v, self.nav.screen.prefs.units.china).0)
-            .unwrap_or(quality::INACTIVE)
+            .unwrap_or(color::READING_INACTIVE)
     }
 
     /// Only determines whether a sensor update requires its own frame.
@@ -345,7 +362,7 @@ impl Egui {
             let number = date.day().to_string();
             if analog {
                 self.image(p, "date_background", 575., 575.);
-                text(p, pos2(635., 608.), day, 24., LABEL);
+                text(p, pos2(635., 608.), day, 24., color::variant::MUTED_SAVER);
                 text(p, pos2(635., 660.), &number, 30., WHITE);
             } else {
                 text(p, pos2(618., 68.), day, 30., WHITE);
@@ -392,7 +409,13 @@ impl Egui {
                 let inner = if tick % 3 == 0 { 49. } else { 52. };
                 p.line_segment([center + d * inner, center + d * 60.], (2., weather.color));
             }
-            text(p, center - vec2(0., 15.), "AQI", 24., LABEL);
+            text(
+                p,
+                center - vec2(0., 15.),
+                "AQI",
+                24.,
+                color::variant::MUTED_SAVER,
+            );
             text(
                 p,
                 center + vec2(0., 15.),
@@ -418,7 +441,10 @@ impl Egui {
         }
         let climate = pos2(360., 505.);
         ticks(p, climate, self.light_color(4), Some(self.light_color(3)));
-        p.line_segment([pos2(285., 505.), pos2(435., 505.)], (2., LABEL));
+        p.line_segment(
+            [pos2(285., 505.), pos2(435., 505.)],
+            (2., color::variant::MUTED_SAVER),
+        );
         text(
             p,
             pos2(360., 482.),
@@ -502,7 +528,7 @@ impl Egui {
             p.rect_filled(
                 Rect::from_center_size(center, vec2(68., 10.)),
                 5.,
-                Color32::from_gray(14),
+                color::variant::SAVER_MARK,
             );
             p.rect_filled(Rect::from_center_size(center, vec2(64., 6.)), 3., color);
         } else {
@@ -516,7 +542,7 @@ impl Egui {
             ] {
                 p.circle_filled(center, r, color.gamma_multiply(alpha));
             }
-            p.circle_filled(center, 25., Color32::from_gray(14));
+            p.circle_filled(center, 25., color::variant::SAVER_MARK);
             p.circle_filled(center, 23., color);
             self.image(p, "lattice", x - 25., y - 25.);
         }
@@ -528,10 +554,18 @@ impl Egui {
         if let Some(w) = outside {
             w.draw_sky(p, pos2(102., 102.), 106.);
             let font = crate::ui::widgets::fit_font(p, &w.city, 24., 144.);
-            p.text(pos2(282., y), Align2::CENTER_CENTER, &w.city, font, LABEL);
+            p.text(
+                pos2(282., y),
+                Align2::CENTER_CENTER,
+                &w.city,
+                font,
+                color::variant::MUTED_SAVER,
+            );
         }
-        text(p, pos2(438., y), "AQI", 24., LABEL);
-        let color = outside.as_ref().map_or(quality::INACTIVE, |v| v.color);
+        text(p, pos2(438., y), "AQI", 24., color::variant::MUTED_SAVER);
+        let color = outside
+            .as_ref()
+            .map_or(color::READING_INACTIVE, |v| v.color);
         if readings {
             let temp = outside.as_ref().map_or("--", |v| v.temp.as_str());
             let index = outside
@@ -540,9 +574,9 @@ impl Egui {
                 .map_or_else(|| "--".into(), |v| v.to_string());
             // Use a neutral marker for outdoor temperature, independent of indoor comfort bands.
             let temp_color = if outside.is_some() {
-                Color32::from_rgb(99, 198, 255)
+                color::weather::LOW
             } else {
-                quality::INACTIVE
+                color::READING_INACTIVE
             };
             for (x, value, tint) in [(282., temp, temp_color), (438., index.as_str(), color)] {
                 p.text(

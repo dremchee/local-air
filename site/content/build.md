@@ -57,7 +57,7 @@ The checks use offline Cargo commands. Populate each dependency cache once while
 
 ```sh
 sh tools/run.sh fetch
-for dir in station panel crates/air-offsets crates/device-assets crates/mqtt-profile; do
+for dir in station panel crates/air-offsets crates/air-ui crates/device-assets crates/mqtt-profile; do
   cargo fetch --locked --manifest-path "$dir/Cargo.toml"
 done
 ```

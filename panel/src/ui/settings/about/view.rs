@@ -55,7 +55,7 @@ impl Egui {
                 center,
                 Align2::LEFT_CENTER,
                 locale.text(*key),
-                Color32::from_white_alpha(128),
+                color::variant::MUTED_TRANSLUCENT,
                 200.,
             );
             body.galley(
@@ -68,7 +68,7 @@ impl Egui {
                 body.rect_filled(
                     Rect::from_min_size(pos2(60., top - 2.), vec2(600., 2.)),
                     1.,
-                    Color32::from_white_alpha(51),
+                    color::DIVIDER,
                 );
             }
         }

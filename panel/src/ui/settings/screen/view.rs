@@ -90,11 +90,7 @@ impl Egui {
                 icon.id(),
                 Rect::from_min_size(pos2(dx + x, y - 21.), icon.size_vec2()),
                 Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                if auto {
-                    Color32::from_white_alpha(128)
-                } else {
-                    WHITE
-                },
+                if auto { color::ICON_DISABLED } else { WHITE },
             );
         }
         rect(
@@ -105,9 +101,9 @@ impl Egui {
             8.,
             4.,
             if auto {
-                Color32::from_rgb(40, 43, 45)
+                color::TRACK_DISABLED
             } else {
-                Color32::from_rgb(64, 68, 70)
+                color::TRACK
             },
         );
         if knob > left {

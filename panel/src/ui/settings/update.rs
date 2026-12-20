@@ -3,7 +3,6 @@ use crate::ui::widgets::fit_font;
 use crate::ui::*;
 
 const WHITE: Color32 = Color32::WHITE;
-const MUTED: Color32 = Color32::from_rgb(161, 163, 177);
 
 use crate::web::{installation::Phase as InstallPhase, OnlineFailure, Phase};
 use std::time::Instant;
@@ -106,7 +105,7 @@ impl Egui {
             );
         };
         let version = format!("Local Air {}", env!("CARGO_PKG_VERSION"));
-        let green = Color32::from_rgb(87, 220, 166);
+        let green = color::SUCCESS;
         if !restore && matches!(phase, Phase::Available | Phase::Ready) {
             let available = phase == Phase::Available;
             if let Some(release) = fw.release() {
@@ -124,7 +123,7 @@ impl Egui {
                 let mut notes = egui::text::LayoutJob::simple(
                     release.notes.trim().into(),
                     FontId::proportional(27.),
-                    MUTED,
+                    color::variant::MUTED_COOL,
                     600.,
                 );
                 notes.wrap.max_rows = 6;
@@ -132,7 +131,7 @@ impl Egui {
                     section.format.line_height = Some(38.);
                 }
                 let galley = p.layout_job(notes);
-                p.galley(pos2(60., 328.), galley, MUTED);
+                p.galley(pos2(60., 328.), galley, color::variant::MUTED_COOL);
             }
             Button::Primary.paint(
                 p,
@@ -155,8 +154,13 @@ impl Egui {
         {
             let status = match phase {
                 Phase::Current => Some((t(Key::OtaCurrent).to_owned(), green)),
-                Phase::Checking => Some((t(Key::OtaChecking).to_owned(), MUTED)),
-                Phase::Downloading => Some((t(Key::OtaDownloading).to_owned(), MUTED)),
+                Phase::Checking => {
+                    Some((t(Key::OtaChecking).to_owned(), color::variant::MUTED_COOL))
+                }
+                Phase::Downloading => Some((
+                    t(Key::OtaDownloading).to_owned(),
+                    color::variant::MUTED_COOL,
+                )),
                 _ => None,
             };
             // Centre the visible group between the back button and the footer.
@@ -229,7 +233,7 @@ impl Egui {
                         Key::OtaRequirements
                     }),
                     600.,
-                    MUTED,
+                    color::variant::MUTED_COOL,
                 )
             });
             let top = if restore {

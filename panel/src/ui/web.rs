@@ -83,7 +83,7 @@ impl Egui {
         let web = &self.nav.web;
         let t = |k| self.nav.screen.prefs.locale.text(k);
         let white = Color32::WHITE;
-        let muted = Color32::from_rgb(172, 176, 200);
+        let muted = color::variant::MUTED_WEB;
         self.page_header(p, t(Key::WebAccess));
         let enabled = self.nav.screen.prefs.web_enabled;
         self.switch_row(p, 0, t(Key::WebStart), enabled, true);

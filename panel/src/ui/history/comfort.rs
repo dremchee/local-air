@@ -3,8 +3,6 @@ use super::advice::advice;
 use crate::ui::typography::baseline;
 use crate::ui::*;
 
-const DIM: Color32 = Color32::from_rgb(145, 146, 156);
-const BLUE: Color32 = Color32::from_rgb(35, 166, 222);
 const TABLE: Pos2 = pos2(106., 180.);
 const WHITE: Color32 = Color32::WHITE;
 use crate::ui::settings::MUTED;
@@ -87,25 +85,42 @@ impl Egui {
             // The full name where it fits the column, else the short one.
             let caption = FontId::proportional(18.);
             let fits = |key| {
-                p.layout_no_wrap(tr(key).into(), caption.clone(), DIM)
-                    .size()
-                    .x
-                    <= 112.
+                p.layout_no_wrap(
+                    tr(key).into(),
+                    caption.clone(),
+                    color::variant::MUTED_COMFORT,
+                )
+                .size()
+                .x <= 112.
             };
             let key = if fits(full) { full } else { short };
-            text(x, 162., Align2::LEFT_CENTER, tr(key), 18., 112., DIM);
+            text(
+                x,
+                162.,
+                Align2::LEFT_CENTER,
+                tr(key),
+                18.,
+                112.,
+                color::variant::MUTED_COMFORT,
+            );
             let unit = prefs.units.label(i);
             let small = FontId::proportional(20.);
-            let unit_w = p.layout_no_wrap(unit.into(), small.clone(), BLUE).size().x;
+            let unit_w = p
+                .layout_no_wrap(unit.into(), small.clone(), color::INFO)
+                .size()
+                .x;
             let font = FontId::new(46., din());
-            let w = p.layout_no_wrap(value.into(), font.clone(), BLUE).size().x;
+            let w = p
+                .layout_no_wrap(value.into(), font.clone(), color::INFO)
+                .size()
+                .x;
             let font = FontId::new(46. * ((112. - unit_w) / w).min(1.), font.family);
             let base = 140. - scroll;
-            let g = p.layout_no_wrap(value.into(), font, BLUE);
+            let g = p.layout_no_wrap(value.into(), font, color::INFO);
             let right = x + g.size().x + 4.;
-            p.galley(pos2(x, base - baseline(&g)), g, BLUE);
-            let g = p.layout_no_wrap(unit.into(), small, BLUE);
-            p.galley(pos2(right, base - baseline(&g)), g, BLUE);
+            p.galley(pos2(x, base - baseline(&g)), g, color::INFO);
+            let g = p.layout_no_wrap(unit.into(), small, color::INFO);
+            p.galley(pos2(right, base - baseline(&g)), g, color::INFO);
         }
 
         // Chart: the vendor table without its frame; its dashed rows run on
@@ -145,11 +160,19 @@ impl Egui {
             &format!("{} %", tr(Key::HumidityShort)),
             22.,
             200.,
-            DIM,
+            color::variant::MUTED_COMFORT,
         );
         for (rh, y) in GRID {
             let y = TABLE.y + y;
-            text(36., y, Align2::LEFT_CENTER, rh, 24., 50., DIM);
+            text(
+                36.,
+                y,
+                Align2::LEFT_CENTER,
+                rh,
+                24.,
+                50.,
+                color::variant::MUTED_COMFORT,
+            );
             dashes(84., TABLE.x + 1., y);
             dashes(TABLE.x + w - 1., 684., y);
         }
@@ -166,11 +189,19 @@ impl Egui {
                 label,
                 24.,
                 74.,
-                DIM,
+                color::variant::MUTED_COMFORT,
             );
         }
         let axis = format!("{} {}", tr(Key::TemperatureShort), prefs.units.label(4));
-        text(684., 463., Align2::RIGHT_CENTER, &axis, 24., 150., DIM);
+        text(
+            684.,
+            463.,
+            Align2::RIGHT_CENTER,
+            &axis,
+            24.,
+            150.,
+            color::variant::MUTED_COMFORT,
+        );
         let message = match (self.values[4].value, self.values[3].value) {
             (Some(t), Some(h)) => {
                 let point = marker(t, h);
@@ -204,7 +235,7 @@ impl Egui {
                 tr(season),
                 22.,
                 300.,
-                DIM,
+                color::variant::MUTED_COMFORT,
             );
             let range = format!("{range}  ·  {rh}");
             text(x, top + 42., Align2::LEFT_CENTER, &range, 26., 300., WHITE);

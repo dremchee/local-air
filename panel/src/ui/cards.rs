@@ -11,7 +11,7 @@ impl Egui {
                 icon.id(),
                 Rect::from_min_size(pos2(24., 24.), icon.size_vec2()),
                 Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                Color32::from_white_alpha(100),
+                color::STATUS_ICON,
             );
         } else {
             self.image(p, self.wifi_icon, 24., 24.);
@@ -37,7 +37,7 @@ impl Egui {
                     Rect::from_min_size(pos2(648., 29.), vec2(battery.min(100) as f32 * 0.4, 14.)),
                     3.,
                     if self.supply == Some(system::Supply::Charging) {
-                        Color32::from_rgb(0, 230, 118)
+                        color::CHARGING
                     } else {
                         white
                     },
@@ -147,7 +147,7 @@ impl Egui {
             }
         }
         let white = Color32::WHITE;
-        let grey = Color32::from_rgb(161, 166, 168);
+        let grey = color::MUTED;
         let normal = FontFamily::Proportional;
         // The history button stays still while the readings change.
         let still = painter;
@@ -185,7 +185,7 @@ impl Egui {
             let (bar, message) = value
                 .value
                 .map(|v| quality::grade(KEYS[i], v, self.nav.screen.prefs.units.china))
-                .unwrap_or((quality::INACTIVE, value.message()));
+                .unwrap_or((color::READING_INACTIVE, value.message()));
             let active = !value.display.is_empty();
             let tvoc_init = i == 1 && self.nav.tvoc.initializing;
             let val = if active {

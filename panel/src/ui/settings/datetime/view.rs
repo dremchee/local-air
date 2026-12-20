@@ -1,7 +1,7 @@
 use super::{calendar, recovery::Phase, Choice, Segments};
 use crate::datetime::{columns, gmt, Field, View, NO_CLOCK, ZONES};
 use crate::locale::Key;
-use crate::settings::{self, INSET, LIST, MUTED, RADIUS, TILE};
+use crate::settings::{self, INSET, LIST, MUTED, RADIUS, SURFACE};
 use crate::ui::widgets::{fit_font, fit_label, label, Button};
 use crate::ui::*;
 
@@ -105,7 +105,7 @@ impl Egui {
                     let row = settings::row(notice_row);
                     let color = match key {
                         Key::ClockMayReset | Key::ReviewClock | Key::TimeSyncFailed => {
-                            Color32::from_rgb(255, 172, 78)
+                            color::WARNING
                         }
                         _ => MUTED,
                     };
@@ -127,7 +127,7 @@ impl Egui {
                         continue;
                     }
                     let selected = i == clock.zone as usize;
-                    p.rect_filled(row, RADIUS, if selected { ACCENT } else { TILE });
+                    p.rect_filled(row, RADIUS, if selected { ACCENT } else { SURFACE });
                     let color = if selected { BACKGROUND } else { WHITE };
                     let offset = gmt(calendar::minutes(i, unix));
                     let detail_width = p
@@ -189,7 +189,7 @@ impl Egui {
                 } else {
                     Key::ClockWarning
                 };
-                let warn = Color32::from_rgb(255, 172, 78);
+                let warn = color::WARNING;
                 if !r.busy() {
                     fit_label(
                         p,
@@ -237,7 +237,7 @@ impl Egui {
                             160.,
                             Align2::CENTER_CENTER,
                             locale.text(Key::SkippedTime),
-                            Color32::from_rgb(255, 172, 78),
+                            color::WARNING,
                             640.,
                         ),
                     }
@@ -248,7 +248,7 @@ impl Egui {
                     p.rect_filled(
                         Rect::from_min_size(pos2(60., y), vec2(600., 1.)),
                         0.,
-                        Color32::from_rgb(63, 65, 83),
+                        color::variant::LINE_PICKER,
                     );
                 }
                 for &(field, x, _) in columns(view, clock.h24, locale) {

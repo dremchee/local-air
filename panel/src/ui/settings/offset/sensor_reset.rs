@@ -1,5 +1,5 @@
 use crate::locale::Key;
-use crate::settings::{MUTED, TILE};
+use crate::settings::{MUTED, SURFACE};
 use crate::ui::widgets::fit_label;
 use crate::ui::*;
 
@@ -88,7 +88,7 @@ impl SensorReset {
     }
 
     fn result(self) -> (Key, Color32) {
-        let error_ink = Color32::from_rgb(255, 164, 151);
+        let error_ink = color::ERROR_TEXT;
         if let Some(error) = self.error {
             return (error, error_ink);
         }
@@ -124,11 +124,11 @@ impl Egui {
         p.rect_filled(
             Rect::from_min_size(pos2(30., 188.), vec2(660., 216.)),
             16.,
-            TILE,
+            SURFACE,
         );
         let (heading, detail) = if reset.initializing(current) {
             let track = Rect::from_min_size(pos2(60., 357.), vec2(600., 7.));
-            p.rect_filled(track, 3.5, Color32::from_white_alpha(48));
+            p.rect_filled(track, 3.5, color::PROGRESS_TRACK);
             let filled = track.width() * reset.progress(sensor);
             if filled >= 1. {
                 let progress = Rect::from_min_size(track.min, vec2(filled, track.height()));

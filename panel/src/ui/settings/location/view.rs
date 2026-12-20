@@ -79,7 +79,7 @@ impl Egui {
             350.,
             Align2::CENTER_CENTER,
             locale.text(hint),
-            Color32::from_gray(200),
+            color::variant::HINT,
             settings::WIDTH,
         );
         let selected = prefs.location.key().is_some();
@@ -269,7 +269,7 @@ impl Egui {
                         break;
                     }
                     if let Some(place) = editor.online_at(row) {
-                        list.rect_filled(settings::at(y), settings::RADIUS, settings::TILE);
+                        list.rect_filled(settings::at(y), settings::RADIUS, settings::SURFACE);
                         fit_label(
                             &list,
                             60.,

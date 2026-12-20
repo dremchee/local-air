@@ -23,7 +23,7 @@ impl Egui {
         p.rect_filled(
             ENTRY.translate(vec2(0., dy)),
             settings::RADIUS,
-            settings::TILE,
+            settings::SURFACE,
         );
         let phase = self.nav.installation.pulse as f32 * std::f32::consts::TAU / 18.;
         let color = ACCENT.gamma_multiply(0.65 + 0.35 * phase.cos());
@@ -41,7 +41,7 @@ impl Egui {
                 pos2(656., 645. + dy),
                 pos2(642., 659. + dy),
             ],
-            egui::Stroke::new(4.5_f32, Color32::from_gray(202)),
+            egui::Stroke::new(4.5_f32, color::variant::INK),
         ));
     }
 

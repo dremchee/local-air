@@ -5,7 +5,7 @@ use super::View;
 use crate::locale::Key;
 use crate::nav::{Navigation, Page};
 use crate::screen::Preferences;
-use crate::settings::{self, MUTED, TILE};
+use crate::settings::{self, MUTED, SURFACE};
 use crate::ui::widgets::{fit_label, Button};
 use crate::ui::*;
 
@@ -167,13 +167,13 @@ impl Egui {
         p.rect_filled(
             Rect::from_min_size(pos2(30., 380.), vec2(660., 210.)),
             16.,
-            TILE,
+            SURFACE,
         );
         let state = shown(prefs, service);
         let (heading, detail, ink) = match state {
             Shown::Waiting(ms) | Shown::Applying(ms) => {
                 let track = Rect::from_min_size(pos2(60., 555.), vec2(600., 7.));
-                p.rect_filled(track, 3.5, Color32::from_white_alpha(48));
+                p.rect_filled(track, 3.5, color::PROGRESS_TRACK);
                 let done = 1. - ms.min(service.duration_ms) as f32 / service.duration_ms as f32;
                 let filled = track.width() * done;
                 if filled >= 1. {
@@ -200,7 +200,7 @@ impl Egui {
             Shown::Failed(e) => (
                 Key::Co2Calibration,
                 locale.text(e).into(),
-                Color32::from_rgb(255, 164, 151),
+                color::ERROR_TEXT,
             ),
             Shown::Idle => (
                 Key::Co2Calibration,

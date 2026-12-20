@@ -682,12 +682,12 @@ fn setup_fades_rows_above_the_footer_only_while_more_can_scroll_in() {
     };
     let (row, fading, edge, button) = capture(0.);
     assert!(row > fading && fading > edge);
-    assert_eq!(button, settings::TILE.r());
+    assert_eq!(button, settings::SURFACE.r());
     let (_, fading, edge, fixed) = capture(50.);
     assert!(fading > edge);
     assert_eq!(button, fixed);
     let (row, lower, last, button) = capture(400.);
-    assert_eq!([row, lower, last, button], [settings::TILE.r(); 4]);
+    assert_eq!([row, lower, last, button], [settings::SURFACE.r(); 4]);
 }
 
 #[test]

@@ -6,7 +6,6 @@ use history::{Metric, Series, Window};
 const SHADE_TOP: usize = 285;
 const SHADE_BOTTOM: usize = 590;
 const WHITE: Color32 = Color32::WHITE;
-const GREY: Color32 = Color32::from_rgb(155, 156, 170);
 
 fn center(p: &Painter, x: f32, y: f32, size: f32, text: &str, color: Color32) {
     p.text(
@@ -313,12 +312,19 @@ impl Egui {
                 } else {
                     Key::HistoryUnavailable
                 }),
-                GREY,
+                color::variant::MUTED_CHART,
             );
             return;
         };
         if s.bounds.is_none() {
-            center(p, 360., 329., 32., locale.text(Key::NoMeasurements), GREY);
+            center(
+                p,
+                360.,
+                329.,
+                32.,
+                locale.text(Key::NoMeasurements),
+                color::variant::MUTED_CHART,
+            );
             return;
         };
         if self.gpu_history() {
@@ -359,9 +365,16 @@ impl Egui {
                 format!("{date}   {time}")
             }
         };
-        center(p, 360., 139., 28., &when, GREY);
+        center(p, 360., 139., 28., &when, color::variant::MUTED_CHART);
         if let Metric::Sensor(i) = metric {
-            center(p, 360., 242., 27., units.localized_label(i, locale), GREY);
+            center(
+                p,
+                360.,
+                242.,
+                27.,
+                units.localized_label(i, locale),
+                color::variant::MUTED_CHART,
+            );
         }
         let color = |n| quality::grade(key, n, units.china).0;
         let number = |x, align, v: Option<f64>| {
@@ -377,13 +390,13 @@ impl Egui {
                 align,
                 text,
                 FontId::new(60., din()),
-                v.map(color).unwrap_or(GREY),
+                v.map(color).unwrap_or(color::variant::MUTED_CHART),
             );
         };
         let sample = s.slots[current];
         if daily {
             number(333., Align2::RIGHT_CENTER, sample.map(|r| r.max));
-            pill(p, 360., 174., 210., 2., GREY);
+            pill(p, 360., 174., 210., 2., color::variant::MUTED_CHART);
             number(387., Align2::LEFT_CENTER, sample.map(|r| r.min));
         } else {
             number(360., Align2::CENTER_CENTER, sample.map(|r| r.max));
@@ -416,7 +429,18 @@ impl Egui {
                         }
                     }
                 };
-                center(p, x, 567., 25., &tick, if selected { WHITE } else { GREY });
+                center(
+                    p,
+                    x,
+                    567.,
+                    25.,
+                    &tick,
+                    if selected {
+                        WHITE
+                    } else {
+                        color::variant::MUTED_CHART
+                    },
+                );
             }
         }
         if self.gpu_history() {

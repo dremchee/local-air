@@ -100,7 +100,7 @@ impl Egui {
                 continue;
             }
 
-            p.rect_filled(tile, 24., settings::TILE);
+            p.rect_filled(tile, 24., settings::SURFACE);
             p.image(
                 self.icons[key].id(),
                 Rect::from_min_size(

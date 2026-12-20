@@ -26,7 +26,7 @@
 | --- | --- |
 | [panel](panel/README.md) | Экран прибора, [веб-интерфейс](panel/docs/WEB.md) и предпросмотр на Mac. Исполняемый файл `air-display` |
 | [station](station/README.md) | Датчики, история SQLite, локальный API, MQTT и управление прибором. Исполняемый файл `air-service` |
-| [crates](crates/) | Общие библиотеки Rust для [поправок датчиков](crates/air-offsets/), [профиля MQTT](crates/mqtt-profile/), [прогноза](crates/forecast-model/) и [путей на приборе](crates/device-paths/) |
+| [crates](crates/) | Общие библиотеки Rust для [поправок датчиков](crates/air-offsets/), [UI-кита экрана](crates/air-ui/), [профиля MQTT](crates/mqtt-profile/), [прогноза](crates/forecast-model/) и [путей на приборе](crates/device-paths/) |
 | [tools](tools/README.md) | Утилиты Rust для обслуживания, диагностики и предпросмотра на Mac |
 
 При новой установке по USB программы называются `air-service` и `air-display`. При обновлении по Wi-Fi сохраняются имена, которые ожидает установленный загрузчик. Для установок до v0.2.5 включительно это `local-air` и `air-display`. USB-установщик для компьютера по-прежнему называется `local-air`.

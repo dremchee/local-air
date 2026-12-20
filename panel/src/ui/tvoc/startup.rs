@@ -2,7 +2,7 @@
 use crate::{
     app::measurements::countdown,
     locale::{Key, Locale},
-    ui::{typography, widgets},
+    ui::{color, typography, widgets},
 };
 use egui::{pos2, Align2, Color32, Painter};
 use serde_json::Value;
@@ -89,9 +89,9 @@ pub(in crate::ui) fn paint_progress(
         565.,
         Align2::CENTER_CENTER,
         &countdown(seconds * 1000),
-        Color32::from_white_alpha(128),
+        color::variant::MUTED_TRANSLUCENT,
     );
-    widgets::rect(p, 30., 600., 660., 7., 3.5, Color32::from_white_alpha(128));
+    widgets::rect(p, 30., 600., 660., 7., 3.5, color::PROGRESS_TRACK_FAINT);
     let width = (660. * fraction).round();
     if width >= 1. {
         widgets::rect(p, 30., 600., width, 7., 3.5, white);

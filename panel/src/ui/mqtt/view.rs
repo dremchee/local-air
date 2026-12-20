@@ -18,7 +18,7 @@ impl Egui {
         let locale = self.nav.screen.prefs.locale;
         let text = |k| locale.text(k);
         let white = Color32::WHITE;
-        let muted = Color32::from_white_alpha(150);
+        let muted = color::variant::MUTED_MQTT_LIST;
         self.page_header(
             p,
             text(if detail {
@@ -90,7 +90,7 @@ impl Egui {
                     p.rect_filled(
                         Rect::from_min_size(pos2(60., top), vec2(600., 2.)),
                         1.,
-                        Color32::from_white_alpha(51),
+                        color::DIVIDER,
                     );
                     fit_label(
                         p,
@@ -114,7 +114,7 @@ impl Egui {
                         vec2(600., 2.),
                     ),
                     1.,
-                    Color32::from_white_alpha(51),
+                    color::DIVIDER,
                 );
                 return true;
             }
@@ -154,7 +154,7 @@ impl Egui {
         let config = &e.draft;
         let text = |key| n.screen.prefs.locale.text(key);
         let white = Color32::WHITE;
-        let muted = Color32::from_rgb(157, 158, 174);
+        let muted = color::variant::MUTED_MQTT;
         let title = match view {
             View::Auth => Key::MqttAuth,
             View::Format => Key::MqttFormat,

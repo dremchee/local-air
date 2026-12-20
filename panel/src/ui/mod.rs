@@ -42,9 +42,9 @@ use std::io;
 pub use boot::{render_boot, BootLogo, BOOT_DURATION};
 
 // Shared by the software renderer, the GPU and cached page transitions.
-pub const BACKGROUND: Color32 = Color32::from_rgb(19, 21, 22);
+pub use air_ui::color::BACKGROUND;
 pub const PANEL_BACKGROUND: Pixel = [BACKGROUND.b(), BACKGROUND.g(), BACKGROUND.r(), 255];
-const ACCENT: Color32 = Color32::WHITE;
+pub(crate) use air_ui::color::{self, ACCENT};
 
 const NAMES: [Key; 5] = [
     Key::Pm25,
@@ -435,7 +435,7 @@ impl Egui {
                     fg.rect_filled(
                         Rect::from_min_size(pos2(146., 4.), vec2(428., 40.)),
                         8.,
-                        Color32::from_rgb(105, 30, 42),
+                        color::ERROR_BANNER,
                     );
                     fg.text(
                         pos2(360., 24.),

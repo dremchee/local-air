@@ -1,0 +1,10 @@
+[package]
+name = "air-ui"
+description = "Design tokens and, later, components and layout of the CGS1 LCD"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies.egui]
+version = "=0.34.3"
+default-features = false

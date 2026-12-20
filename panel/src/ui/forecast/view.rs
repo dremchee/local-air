@@ -4,10 +4,6 @@ use crate::{datetime::Clock, locale::Locale, screen::Preferences};
 use egui::Stroke;
 
 const WHITE: Color32 = Color32::WHITE;
-const GREY: Color32 = Color32::from_rgb(161, 163, 177);
-const LINE: Color32 = Color32::from_rgb(60, 62, 79);
-const HIGH: Color32 = Color32::from_rgb(255, 196, 74);
-const LOW: Color32 = Color32::from_rgb(99, 198, 255);
 
 thread_local! {
     // While the chart is rendered into scroll tiles, every label is drawn
@@ -278,7 +274,7 @@ impl Egui {
                 .to_owned(),
             temp: temperature(prefs, current.temp),
             aqi: current.aqi,
-            color: current.aqi.map_or(quality::INACTIVE, tint),
+            color: current.aqi.map_or(color::READING_INACTIVE, tint),
         })
     }
 
@@ -300,7 +296,7 @@ impl Egui {
                 24.,
                 146.,
                 prefs.locale.text(Key::ForecastDemo),
-                LOW,
+                color::weather::LOW,
             );
         } else if report.is_some() && panel.live() {
             self.weather_credit(p, 360., 588., false);
@@ -326,7 +322,7 @@ impl Egui {
         if caption {
             // Leave room for the page title on the left.
             let width = x - 440.;
-            text_right(p, x, y - 13., 23., width, name, LOW);
+            text_right(p, x, y - 13., 23., width, name, color::weather::LOW);
             text_right(
                 p,
                 x,
@@ -334,10 +330,10 @@ impl Egui {
                 17.,
                 width,
                 locale.text(Key::WeatherProvider),
-                GREY,
+                color::variant::MUTED_COOL,
             );
         } else {
-            text(p, x, y, 23., 194., name, LOW);
+            text(p, x, y, 23., 194., name, color::weather::LOW);
         }
     }
 
@@ -379,7 +375,7 @@ impl Egui {
                 32.,
                 640.,
                 locale.text(Key::ForecastNotConfigured),
-                GREY,
+                color::variant::MUTED_COOL,
             );
             fix(p);
             return true;
@@ -391,9 +387,17 @@ impl Egui {
             p.rect_filled(
                 Rect::from_center_size(pos2(534., 60.), vec2(128., 46.)),
                 23.,
-                settings::TILE,
+                settings::SURFACE,
             );
-            text(p, 534., 60., 24., 109., locale.text(Key::ForecastDemo), LOW);
+            text(
+                p,
+                534.,
+                60.,
+                24.,
+                109.,
+                locale.text(Key::ForecastDemo),
+                color::weather::LOW,
+            );
         }
         let report = match &panel.state {
             Some(State::Ready(data)) => data,
@@ -407,7 +411,15 @@ impl Egui {
                     Some(State::Unsupported) => Key::ForecastUnsupported,
                     _ => Key::ForecastError,
                 };
-                text(p, 360., 360., 32., 640., locale.text(key), GREY);
+                text(
+                    p,
+                    360.,
+                    360.,
+                    32.,
+                    640.,
+                    locale.text(key),
+                    color::variant::MUTED_COOL,
+                );
                 fix(p);
                 return true;
             }
@@ -422,12 +434,17 @@ impl Egui {
                     32.,
                     620.,
                     locale.text(Key::WeatherCurrentOnly),
-                    GREY,
+                    color::variant::MUTED_COOL,
                 );
                 // WeatherAPI.com terms require this notice wherever its data is shown.
                 if self.nav.weather.current().kind == Kind::WeatherApi {
                     typography::NOTE
-                        .layout(p, locale.text(Key::WeatherApiDisclaimer), 600., GREY)
+                        .layout(
+                            p,
+                            locale.text(Key::WeatherApiDisclaimer),
+                            600.,
+                            color::variant::MUTED_COOL,
+                        )
                         .paint(p, pos2(60., 420.));
                 }
             }
@@ -461,7 +478,15 @@ fn summary(
     let locale = prefs.locale;
     let clock = prefs.clock;
     let date = at.map_or_else(|| "—".into(), |t| locale.date(t, true));
-    text(p, 360., date_y, 30., 560., &date, GREY);
+    text(
+        p,
+        360.,
+        date_y,
+        30.,
+        560.,
+        &date,
+        color::variant::MUTED_COOL,
+    );
     let digits = at.map_or_else(
         || crate::datetime::NO_CLOCK.to_owned(),
         |t| {
@@ -488,7 +513,7 @@ fn summary(
             date_y + 55.,
             Align2::LEFT_CENTER,
             period,
-            GREY,
+            color::variant::MUTED_COOL,
             112.,
         );
     }
@@ -514,7 +539,7 @@ fn summary(
                 )
             },
         );
-        text(p, 360., 451., 29., 192., &range, GREY);
+        text(p, 360., 451., 29., 192., &range, color::variant::MUTED_COOL);
         p.text(
             pos2(564., 427.),
             Align2::CENTER_CENTER,
@@ -526,25 +551,38 @@ fn summary(
         for x in [156., 564.] {
             text(p, x, 427., 100., 146., "- -", WHITE);
         }
-        text(p, 360., 451., 29., 192., "— / —", GREY);
+        text(
+            p,
+            360.,
+            451.,
+            29.,
+            192.,
+            "— / —",
+            color::variant::MUTED_COOL,
+        );
     }
     let aqi = report.and_then(|r| r.hourly[0].aqi);
     let uv = report.and_then(|r| r.uv);
     for (x, label, value, color) in [
-        (156., "US AQI", aqi, aqi.map_or(LINE, tint)),
+        (
+            156.,
+            "US AQI",
+            aqi,
+            aqi.map_or(color::variant::LINE_FORECAST, tint),
+        ),
         (
             564.,
             locale.text(Key::ForecastUv),
             uv.map(u16::from),
             match uv {
                 Some(0..=2) => quality::color(0x00e400),
-                Some(3..=5) => HIGH,
-                None => LINE,
+                Some(3..=5) => color::weather::HIGH,
+                None => color::variant::LINE_FORECAST,
                 _ => quality::color(0xff7e00),
             },
         ),
     ] {
-        text(p, x, 540., 30., 148., label, GREY);
+        text(p, x, 540., 30., 148., label, color::variant::MUTED_COOL);
         p.text(
             pos2(x, 596.),
             Align2::CENTER_CENTER,
@@ -581,10 +619,10 @@ fn hours(p: &Painter, prefs: &Preferences, r: &Report, x0: f32, aqi: bool) {
         } else {
             prefs.clock.localized_time(locale, t.hour(), t.minute())
         };
-        text(p, x, 553., 28., 112., &when, GREY);
+        text(p, x, 553., 28., 112., &when, color::variant::MUTED_COOL);
         if aqi {
             let Some(index) = h.aqi else {
-                text(p, x, 415., 32., 108., "—", GREY);
+                text(p, x, 415., 32., 108., "—", color::variant::MUTED_COOL);
                 continue;
             };
             let top = 459. - 236. * f32::from(index) / f32::from(highest);
@@ -627,10 +665,10 @@ fn days(p: &Painter, prefs: &Preferences, r: &Report, x0: f32, aqi: bool) {
         } else {
             locale.date(clock.local(d.at_s), false)
         };
-        text(p, x, 560., 28., 114., &when, GREY);
+        text(p, x, 560., 28., 114., &when, color::variant::MUTED_COOL);
         if aqi {
             let (Some(min), Some(max)) = (d.aqi_min, d.aqi_max) else {
-                text(p, x, 360., 32., 108., "—", GREY);
+                text(p, x, 360., 32., 108., "—", color::variant::MUTED_COOL);
                 continue;
             };
             let position = |v: u16| 205. * f32::from(v) / f32::from(highest);
@@ -639,7 +677,7 @@ fn days(p: &Painter, prefs: &Preferences, r: &Report, x0: f32, aqi: bool) {
             p.rect_filled(
                 Rect::from_min_max(pos2(x - 14., top), pos2(x + 14., bottom)),
                 14.,
-                LINE,
+                color::variant::LINE_FORECAST,
             );
             p.circle_filled(pos2(x, top + 14.), 11., tint(max));
             p.circle_filled(pos2(x, bottom - 14.), 11., tint(min));
@@ -650,21 +688,21 @@ fn days(p: &Painter, prefs: &Preferences, r: &Report, x0: f32, aqi: bool) {
                 if let Some(sky) = icon {
                     sky::draw(p, pos2(x, y), 68., sky);
                 } else {
-                    text(p, x, y, 32., 108., "—", GREY);
+                    text(p, x, y, 32., 108., "—", color::variant::MUTED_COOL);
                 }
             }
             let hi = pos2(x, 270. + scale(d.high));
             let lo = pos2(x, 328. + scale(d.low));
             if let Some((a, b)) = previous {
-                let stroke = Stroke::new(6_f32, LINE);
+                let stroke = Stroke::new(6_f32, color::variant::LINE_FORECAST);
                 p.line_segment([a, hi], stroke);
                 p.line_segment([b, lo], stroke);
-                p.circle_filled(a, 8., HIGH);
-                p.circle_filled(b, 8., LOW);
+                p.circle_filled(a, 8., color::weather::HIGH);
+                p.circle_filled(b, 8., color::weather::LOW);
             }
             previous = Some((hi, lo));
-            p.circle_filled(hi, 8., HIGH);
-            p.circle_filled(lo, 8., LOW);
+            p.circle_filled(hi, 8., color::weather::HIGH);
+            p.circle_filled(lo, 8., color::weather::LOW);
             text(
                 p,
                 x,
@@ -695,7 +733,7 @@ fn about(p: &Painter, locale: Locale, aqi: Option<u16>) {
         56.,
         440.,
         &format!("US AQI  {}", index_text(aqi)),
-        aqi.map_or(GREY, tint),
+        aqi.map_or(color::variant::MUTED_COOL, tint),
     );
     typography::BODY
         .layout(p, locale.text(Key::ForecastNote), 600., WHITE)
@@ -710,7 +748,7 @@ fn about(p: &Painter, locale: Locale, aqi: Option<u16>) {
         p.rect_filled(
             Rect::from_min_size(pos2(x, y - 31.), vec2(285., 62.)),
             18.,
-            settings::TILE,
+            settings::SURFACE,
         );
         p.circle_filled(pos2(x + 33., y), 11., quality::color(rgb));
         text(p, x + 158., y, 28., 205., range, WHITE);

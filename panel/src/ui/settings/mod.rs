@@ -11,7 +11,7 @@ pub mod screen;
 pub mod units;
 mod update;
 pub mod weather;
-use egui::{pos2, Color32, Pos2, Rect};
+use egui::{pos2, Pos2, Rect};
 
 pub(crate) const FOOTER: Rect = row(5);
 pub(crate) const FOOTER_EDGE: f32 = top(5) - GAP;
@@ -23,8 +23,7 @@ pub const GAP: f32 = 20.;
 pub const PITCH: f32 = HEIGHT + GAP;
 pub const INSET: f32 = 30.;
 pub const RADIUS: f32 = 24.;
-pub const TILE: Color32 = Color32::from_rgb(41, 44, 46);
-pub const MUTED: Color32 = Color32::from_rgb(161, 166, 168);
+pub use air_ui::color::{MUTED, SURFACE};
 pub const LIST: Rect = Rect::from_min_max(pos2(LEFT, TOP), pos2(LEFT + WIDTH, crate::SIDE as f32));
 pub const fn top(index: usize) -> f32 {
     TOP + PITCH * index as f32

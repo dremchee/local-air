@@ -1,5 +1,5 @@
 use crate::locale::{Key, Locale};
-use crate::settings::{self, INSET, MUTED, RADIUS, TILE};
+use crate::settings::{self, INSET, MUTED, RADIUS, SURFACE};
 use crate::ui::widgets::{fit_label, label, Button};
 use crate::ui::*;
 use crate::wifi::{Keyboard, KeyboardKey, Row, Security, View, OPTIONS};
@@ -219,7 +219,7 @@ impl Egui {
                     if mode.supported() {
                         self.option(p, row.top(), name, "", Some(*mode == e.selected.security));
                     } else {
-                        p.rect_filled(row, RADIUS, TILE);
+                        p.rect_filled(row, RADIUS, SURFACE);
                         let detail = locale.text(Key::Unavailable);
                         let detail_width = p
                             .layout_no_wrap(detail.to_owned(), FontId::proportional(30.), MUTED)
@@ -272,7 +272,7 @@ impl Egui {
         for (i, (key, value)) in rows.into_iter().enumerate() {
             let row = settings::row(i);
             let y = row.center().y;
-            p.rect_filled(row, RADIUS, TILE);
+            p.rect_filled(row, RADIUS, SURFACE);
             fit_label(
                 p,
                 row.left() + INSET,
@@ -361,7 +361,7 @@ impl Egui {
             let net = match e.row(i) {
                 Some(Row::Network(n)) => &e.networks[n],
                 Some(Row::Other) => {
-                    p.rect_filled(row, RADIUS, TILE);
+                    p.rect_filled(row, RADIUS, SURFACE);
                     if e.setup.is_some() {
                         let center = pos2(icon_x + 16., y);
                         for axis in [vec2(12., 0.), vec2(0., 12.)] {
@@ -393,7 +393,7 @@ impl Egui {
                 }
                 None => break,
             };
-            p.rect_filled(row, RADIUS, TILE);
+            p.rect_filled(row, RADIUS, SURFACE);
             // Saved networks out of range use the full signal icon, dimmed.
             let level = if net.away { 4 } else { net.signal.clamp(1, 4) };
             let signal_icon = if net.security == Security::Open {
@@ -407,7 +407,7 @@ impl Egui {
                     icon.id(),
                     Rect::from_min_size(pos2(icon_x, y - 12.), icon.size_vec2()),
                     Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                    Color32::from_gray(90),
+                    color::variant::ICON_DIM,
                 );
                 label(
                     p,
@@ -509,11 +509,7 @@ impl Egui {
     ) {
         let locale = self.nav.screen.prefs.locale;
         input_field(p, k, secret, placeholder, self.nav.motion.caret_visible());
-        p.rect_filled(
-            bounds(160., 197., 400., 2.),
-            1.,
-            Color32::from_white_alpha(153),
-        );
+        p.rect_filled(bounds(160., 197., 400., 2.), 1., color::UNDERLINE);
         if secret {
             self.image(
                 p,

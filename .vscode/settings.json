@@ -11,6 +11,7 @@
     "panel/tools/desktop/Cargo.toml",
     "station/Cargo.toml",
     "crates/air-offsets/Cargo.toml",
+    "crates/air-ui/Cargo.toml",
     "crates/device-paths/Cargo.toml",
     "crates/mqtt-profile/Cargo.toml",
     "crates/forecast-model/Cargo.toml",

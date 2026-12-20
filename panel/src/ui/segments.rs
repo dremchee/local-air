@@ -1,11 +1,11 @@
 //! Two mutually exclusive choices on one settings tile. The editor can
 //! show two of these simultaneously, each with its own moving selection.
-use super::{layers::PANEL_BACKGROUND, widgets, Egui, ACCENT, BACKGROUND, SIDE};
+use super::{color, layers::PANEL_BACKGROUND, widgets, Egui, ACCENT, BACKGROUND, SIDE};
 use crate::{
     locale::{Key, Locale},
     settings, Pixel,
 };
-use egui::{pos2, vec2, Align2, Color32, Painter, Pos2, Rect};
+use egui::{pos2, vec2, Align2, Painter, Pos2, Rect};
 
 const PAD: f32 = 6.;
 
@@ -128,7 +128,7 @@ impl Egui {
         let bounds = pair.bounds().translate(vec2(0., dy));
         let track = bounds.shrink(PAD);
         let width = track.width() * 0.5;
-        p.rect_filled(bounds, settings::RADIUS, settings::TILE);
+        p.rect_filled(bounds, settings::RADIUS, settings::SURFACE);
         if on {
             p.rect_filled(track, settings::RADIUS - PAD, ACCENT);
         }
@@ -147,7 +147,7 @@ impl Egui {
                 if on {
                     BACKGROUND
                 } else {
-                    Color32::from_gray(190)
+                    color::variant::MUTED_SEGMENT
                 },
             );
         }
@@ -162,7 +162,7 @@ impl Egui {
             pos2(track.left() + (width * progress).round(), track.top()),
             vec2(width, track.height()),
         );
-        p.rect_filled(bounds, settings::RADIUS, settings::TILE);
+        p.rect_filled(bounds, settings::RADIUS, settings::SURFACE);
         p.rect_filled(selected, settings::RADIUS - PAD, ACCENT);
 
         let locale = self.nav.screen.prefs.locale;
@@ -191,7 +191,7 @@ impl Egui {
                 Align2::CENTER_CENTER,
                 label,
                 font.clone(),
-                Color32::from_gray(190),
+                color::variant::MUTED_SEGMENT,
             );
             p.with_clip_rect(selected)
                 .text(center, Align2::CENTER_CENTER, label, font, BACKGROUND);
@@ -203,6 +203,7 @@ impl Egui {
 mod tests {
     use super::*;
     use crate::{history::Window, locale::Locale, nav::Page, offset, touch::Pointer, SIDE};
+    use egui::Color32;
     use std::time::Duration;
 
     fn tap(ui: &mut Egui, x: f32, y: f32, ms: u64) {
@@ -224,7 +225,7 @@ mod tests {
                 Color32::from_rgb(r, g, b)
             })
         };
-        let tile = settings::TILE;
+        let tile = settings::SURFACE;
         let chip = ACCENT;
         assert_eq!(colors(&mut ui), [tile, chip, chip, tile, tile, tile]);
         tap(&mut ui, 535., 160., 100);

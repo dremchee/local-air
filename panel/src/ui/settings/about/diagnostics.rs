@@ -225,7 +225,7 @@ impl Egui {
                     return;
                 };
                 for (index, (key, text)) in rows.into_iter().enumerate() {
-                    p.rect_filled(settings::row(index), settings::RADIUS, settings::TILE);
+                    p.rect_filled(settings::row(index), settings::RADIUS, settings::SURFACE);
                     self.plain_row(p, index, t(key), &text);
                 }
             }
@@ -271,14 +271,14 @@ fn test_pattern(p: &Painter, contact: Option<Pos2>, locale: Locale) {
     }
     for i in 0..=8 {
         let d = 90. * i as f32;
-        let grid = Stroke::new(2_f32, settings::TILE);
+        let grid = Stroke::new(2_f32, settings::SURFACE);
         p.line_segment([pos2(d, 270.), pos2(d, 720.)], grid);
         if d >= 270. {
             p.line_segment([pos2(0., d), pos2(720., d)], grid);
         }
     }
     let text = if let Some(pos) = contact {
-        let accent = Color32::from_rgb(89, 206, 255);
+        let accent = color::INFO_BRIGHT;
         // Keep the colour reference and the readout clear, including when
         // the contact itself lies on top of them.
         let stroke = Stroke::new(2_f32, accent);

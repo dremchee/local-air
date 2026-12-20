@@ -1,6 +1,6 @@
 # LCD UI kit
 
-Design agreed on December 20, 2026. Nothing here is implemented yet. [Extension packages](../../EXTENSIONS.md#version-1-declarative-packages) · [Web and LCD design](../DESIGN.md)
+Design agreed on December 20, 2026. Color tokens are implemented in [air-ui](../../crates/air-ui/src/color.rs). Text, spacing and the later steps are not. [Extension packages](../../EXTENSIONS.md#version-1-declarative-packages) · [Web and LCD design](../DESIGN.md)
 
 The panel draws every screen with egui painters at absolute coordinates. Reusable pieces already exist in [widgets.rs](../src/ui/widgets.rs), [typography.rs](../src/ui/typography.rs) and [settings](../src/ui/settings/mod.rs), but they are methods of the `Egui` struct that take raw positions. Touch rectangles are computed separately in the navigation code. Colors and fonts are literals spread over the code: about 54 `Color32::from_rgb` calls and 52 `FontId::proportional` calls in `src/ui`. Two different muted grays are already in use, `161, 166, 168` in settings and `161, 163, 177` on the update page.
 
@@ -89,6 +89,9 @@ The layout is tuned for the 720 × 720 display and for touch. It is not a genera
 Each step keeps the pixels the same. Check it with the existing tests and with screenshots before and after.
 
 1. **Tokens.** Create the crate with `Theme`, move every color, font size and spacing literal into it, and settle duplicate values such as the two muted grays.
+   - Colors are done. Every fixed color of the screens now comes from `air_ui::color`, and screenshots of all preview modes match the previous build. Near-duplicates live in `color::variant` until the palette is settled, for example seven muted grays.
+   - Colors that stay in the screen code: the air quality bands from the stock firmware in [quality.rs](../src/ui/quality.rs), the diagnostics test pattern, colors computed from a token during animation, and expected values in tests.
+   - Text sizes and spacing are next.
 2. **Components.** Turn the existing widgets into components one at a time, on the screens that use them today.
 3. **Layout.** Move simple screens to containers first, starting with settings pages, then the menu, quick panel and the remaining screens.
 4. **Packages.** Parse package JSON into the same component tree.

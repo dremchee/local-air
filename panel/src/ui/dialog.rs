@@ -15,8 +15,8 @@ pub(super) enum Dialog {
 
 impl Dialog {
     fn artwork(self) -> (&'static str, Color32) {
-        let amber = Color32::from_rgb(255, 187, 83);
-        let coral = Color32::from_rgb(255, 119, 124);
+        let amber = color::DIALOG_NOTICE;
+        let coral = color::DIALOG_WARNING;
         match self {
             Self::Wifi => ("dialog-wifi", amber),
             Self::Timeout => ("dialog-clock", amber),
@@ -38,7 +38,7 @@ impl Egui {
 
     pub(super) fn dialog_at(&self, p: &Painter, kind: Dialog, title: &str, body: &str, mid: f32) {
         const WIDTH: f32 = 600.;
-        const INK: Color32 = Color32::from_gray(202);
+        const INK: Color32 = color::variant::INK;
         let font = widgets::fit_font(p, title, 42., WIDTH);
         let heading = p.layout_no_wrap(title.into(), font, Color32::WHITE);
         let message = typography::BODY.centered(p, body, WIDTH, INK);

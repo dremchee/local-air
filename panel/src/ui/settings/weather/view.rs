@@ -43,7 +43,7 @@ impl Egui {
                 Align2::CENTER_CENTER,
                 value,
                 widgets::fit_font(p, value, 24., 635.),
-                Color32::from_white_alpha(180),
+                color::variant::MUTED_WEATHER,
             );
         };
         match view {

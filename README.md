@@ -26,7 +26,7 @@ Use `make firmware` for the two ARM programs, `make source` for the source archi
 | --- | --- |
 | [panel](panel/README.md) | Device display, [web interface](panel/docs/WEB.md) and Mac preview. Builds `air-display` |
 | [station](station/README.md) | Sensors, SQLite history, local API, MQTT and device control. Builds `air-service` |
-| [crates](crates/) | Shared Rust libraries for [sensor offsets](crates/air-offsets/), the [MQTT profile](crates/mqtt-profile/), [forecasts](crates/forecast-model/) and [device paths](crates/device-paths/) |
+| [crates](crates/) | Shared Rust libraries for [sensor offsets](crates/air-offsets/), the [LCD UI kit](crates/air-ui/), the [MQTT profile](crates/mqtt-profile/), [forecasts](crates/forecast-model/) and [device paths](crates/device-paths/) |
 | [tools](tools/README.md) | Rust utilities for maintenance, diagnostics and previews on a Mac |
 
 New USB installations use `air-service` and `air-display`. Wi-Fi updates keep the filenames required by the installed launcher. On devices provisioned through v0.2.5 these are `local-air` and `air-display`. The desktop USB installer is still called `local-air`.

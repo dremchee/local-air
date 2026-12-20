@@ -8,7 +8,6 @@ use crate::ui::widgets::{interval, label, Button};
 use crate::ui::*;
 
 const WHITE: Color32 = Color32::WHITE;
-const DARK: Color32 = Color32::from_gray(26);
 
 fn area(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::from_min_size(pos2(x, y), vec2(w, h))
@@ -173,7 +172,7 @@ impl Egui {
         self.offset_title(p, y);
         self.image(p, "confirm", 630., y + 30.);
         if prefs.offsets.set_for(e.sensor) {
-            p.circle_filled(pos2(570., y + 60.), 30., DARK);
+            p.circle_filled(pos2(570., y + 60.), 30., color::KNOB_DARK);
             self.image(p, "delete", 553., y + 42.);
         }
         self.segments(p, Segments::Sign, e.negative, y);
@@ -211,16 +210,8 @@ impl Egui {
             WHITE,
         );
         p.rect_filled(area(field.right() + 1., y + 166., 2., 38.), 1., ACCENT);
-        p.rect_filled(
-            area(60., y + 225., 600., 2.),
-            1.,
-            Color32::from_white_alpha(153),
-        );
-        let color = if e.error {
-            Color32::from_rgb(244, 67, 54)
-        } else {
-            MUTED
-        };
+        p.rect_filled(area(60., y + 225., 600., 2.), 1., color::UNDERLINE);
+        let color = if e.error { color::ERROR } else { MUTED };
         p.text(
             pos2(360. + e.shake(now), y + 247.),
             Align2::CENTER_TOP,

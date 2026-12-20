@@ -2,7 +2,6 @@
 //! The first matching upper bound wins, including exact boundaries.
 use crate::locale::Key;
 use egui::Color32;
-pub const INACTIVE: Color32 = Color32::from_rgb(102, 105, 121);
 const GREEN: u32 = 0x00e400;
 const YELLOW: u32 = 0xffd600;
 const RED: u32 = 0xff0000;
@@ -86,7 +85,7 @@ pub fn grade(key: &str, n: f64, china: bool) -> (Color32, Key) {
         .iter()
         .find(|b| n <= b.0)
         .map(|b| (color(b.1), b.2))
-        .unwrap_or((INACTIVE, Key::NoData))
+        .unwrap_or((air_ui::color::READING_INACTIVE, Key::NoData))
 }
 
 #[cfg(test)]

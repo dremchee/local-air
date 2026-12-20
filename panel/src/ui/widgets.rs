@@ -3,7 +3,7 @@ use super::*;
 use crate::{
     locale::{Key, Locale},
     screen::NEVER,
-    settings::{self, MUTED, TILE},
+    settings::{self, MUTED, SURFACE},
 };
 const WHITE: Color32 = Color32::WHITE;
 const FADE_HEIGHT: usize = 156;
@@ -29,7 +29,7 @@ pub(super) fn fade_rows(frame: &mut [Pixel], top: usize, scroll: usize) {
     let start = top - nav::MENU_TOP as usize;
     let height = (nav::MENU_TOP as usize + scroll).min(FADE_HEIGHT);
     let bg = crate::ui::PANEL_BACKGROUND;
-    let tile = [TILE.b(), TILE.g(), TILE.r(), 255];
+    let tile = [SURFACE.b(), SURFACE.g(), SURFACE.r(), 255];
     let lines = frame.as_chunks_mut::<SIDE>().0;
     for (y, line) in lines[start..start + height].iter_mut().enumerate() {
         let c = fade_color(y, height);
@@ -71,8 +71,8 @@ impl Button {
     pub(super) fn paint(self, p: &Painter, rect: Rect, text: &str, enabled: bool) {
         let fill = match (self, enabled) {
             (Self::Primary, true) => ACCENT,
-            (Self::Destructive, true) => Color32::from_rgb(73, 35, 54),
-            _ => TILE,
+            (Self::Destructive, true) => color::DANGER,
+            _ => SURFACE,
         };
         p.rect_filled(rect, settings::RADIUS, fill);
         let inset = (rect.width() * 0.06).min(settings::INSET);
@@ -85,7 +85,7 @@ impl Button {
             match (self, enabled) {
                 (_, false) => MUTED,
                 (Self::Primary, true) => BACKGROUND,
-                (Self::Destructive, true) => Color32::from_rgb(255, 151, 155),
+                (Self::Destructive, true) => color::ON_DANGER,
                 _ => WHITE,
             },
             rect.width() - inset * 2.,
@@ -96,7 +96,7 @@ impl Button {
 /// Text and numeric keyboards share one surface, including Backspace.
 impl Egui {
     pub(super) fn keycap(&self, p: &Painter, rect: Rect, pressed: bool, selected: bool) {
-        let idle = if selected { ACCENT } else { TILE };
+        let idle = if selected { ACCENT } else { SURFACE };
         let amount = if pressed {
             1.
         } else {
@@ -105,7 +105,14 @@ impl Egui {
         p.rect_filled(
             rect,
             6.,
-            idle.lerp_to_gamma(Color32::from_gray(if selected { 195 } else { 96 }), amount),
+            idle.lerp_to_gamma(
+                if selected {
+                    color::KEY_FLASH_SELECTED
+                } else {
+                    color::KEY_FLASH
+                },
+                amount,
+            ),
         );
     }
 }
@@ -167,7 +174,7 @@ fn scroll_thumb(p: &Painter, track: Rect, offset: f32, limit: f32, color: Color3
 
 pub(super) fn list_scrollbar(p: &Painter, bounds: Rect, offset: f32, limit: f32) {
     let track = Rect::from_min_size(pos2(701., bounds.top()), vec2(5., bounds.height()));
-    scroll_thumb(p, track, offset, limit, Color32::from_rgb(99, 104, 106));
+    scroll_thumb(p, track, offset, limit, color::SCROLL_THUMB);
 }
 
 impl Egui {
@@ -188,7 +195,7 @@ impl Egui {
             let color = if step == i {
                 WHITE
             } else {
-                Color32::from_white_alpha(70)
+                color::STEP_INACTIVE
             };
             p.circle_filled(pos2(612. + (i - 1) as f32 * 32., y), 7., color);
         }
@@ -304,11 +311,7 @@ impl Egui {
             108.,
             60.,
             30.,
-            if enabled {
-                ACCENT
-            } else {
-                Color32::from_rgb(66, 71, 74)
-            },
+            if enabled { ACCENT } else { color::SWITCH_OFF },
         );
         p.circle_filled(
             pos2(x + 30. + 48. * self.nav.motion.switch(y, enabled), y),
@@ -382,7 +385,7 @@ impl Egui {
         detail: &str,
         checked: Option<bool>,
     ) {
-        p.rect_filled(settings::at(y), settings::RADIUS, TILE);
+        p.rect_filled(settings::at(y), settings::RADIUS, SURFACE);
         let detail_width = if detail.is_empty() {
             0.
         } else {
@@ -444,7 +447,7 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     ui.nav.begin_guide();
     check(&mut ui, settings::row(5), ACCENT, true);
     ui.nav.open_wifi();
-    check(&mut ui, settings::FOOTER, TILE, true);
+    check(&mut ui, settings::FOOTER, SURFACE, true);
     ui.nav
         .wifi_reply(crate::wifi::Event::Error(crate::wifi::Failure::Timeout));
     ui.nav.tick_ui(std::time::Duration::from_secs(1));
@@ -455,7 +458,7 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     ui.nav
         .wifi_reply(crate::wifi::Event::Error(crate::wifi::Failure::Timeout));
     check(&mut ui, settings::FOOTER, ACCENT, true);
-    check(&mut ui, settings::row(4), TILE, true);
+    check(&mut ui, settings::row(4), SURFACE, true);
     ui.nav.open_wifi();
     ui.nav
         .wifi_reply(crate::wifi::Event::Networks(vec![crate::wifi::Network {
@@ -470,20 +473,20 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     check(&mut ui, settings::FOOTER, ACCENT, true);
     ui.nav.finish_guide();
     ui.nav.page = Page::Location(location::View::Main);
-    check(&mut ui, settings::row(2), TILE, true);
+    check(&mut ui, settings::row(2), SURFACE, true);
     ui.nav.page = Page::Reset(reset::View::Main);
     let (cancel, proceed) = settings::dialog_buttons();
-    check(&mut ui, cancel, TILE, true);
+    check(&mut ui, cancel, SURFACE, true);
     check(&mut ui, proceed, ACCENT, true);
     ui.nav.page = Page::Update;
-    check(&mut ui, settings::row(5), TILE, false);
+    check(&mut ui, settings::row(5), SURFACE, false);
     #[cfg(not(target_arch = "arm"))]
     {
         ui.nav.update = crate::update::Checker::preview(std::path::Path::new("missing-bundle"));
         use crate::web::Phase;
         for phase in [Phase::Idle, Phase::Current] {
             ui.nav.firmware.phase = phase;
-            check(&mut ui, settings::row(5), TILE, true);
+            check(&mut ui, settings::row(5), SURFACE, true);
         }
         ui.nav.firmware.phase = Phase::Ready;
         check(&mut ui, settings::row(5), ACCENT, true);
@@ -506,7 +509,7 @@ fn keyboard_faces_share_the_settings_tile_color() {
             let [b, g, r, _] = pixels[y * SIDE + x];
             assert_eq!(
                 Color32::from_rgb(r, g, b),
-                TILE,
+                SURFACE,
                 "{:?} at {x},{y}",
                 ui.nav.page
             );
@@ -645,8 +648,8 @@ fn quick_key_taps_leave_a_highlight_until_the_last_animation_frame() {
         };
         let peak = brightness(22);
         let fading = brightness(90);
-        assert!(peak > fading && fading > TILE.b(), "{page:?}");
-        assert_eq!(brightness(220), TILE.b());
+        assert!(peak > fading && fading > SURFACE.b(), "{page:?}");
+        assert_eq!(brightness(220), SURFACE.b());
         assert!(!ui.nav.motion.animating());
     }
 }
