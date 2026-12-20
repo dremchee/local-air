@@ -14,6 +14,8 @@
 //! - `{ wait = seconds }`
 //! - `{ menu = "Pm25" }`: open a settings tile, named as in `MENU_PAGES`
 //! - `{ clock = seconds }`: move the demo clock forward
+//! - `"outdoor"`: hand the demo forecast to the panel as a station feed, so
+//!   the screen savers show the weather and AQI as they do on a device
 //! - `{ effect = "slide" | "cover" | "parallax" }`, `{ wrap = bool }`
 //! - `{ snap = "name" }`, `{ record = "name" }`, `"stop"`
 //!
@@ -50,9 +52,48 @@ struct Run {
     out: PathBuf,
     clip: Option<(String, Vec<u8>)>,
     state: serde_json::Value,
+    outdoor: bool,
 }
 
 impl Run {
+    /// Demo forecasts stay off the savers, so leave the demo mode at the
+    /// same moment and replay the forecast as a station feed.
+    fn feed_outdoor(&mut self) -> Result<()> {
+        if !self.outdoor {
+            return Ok(());
+        }
+        let clock = self.state["forecast"]["clock_s"]
+            .as_i64()
+            .ok_or("missing forecast clock")?;
+        let mut live = self.state.clone();
+        live["simulated"] = false.into();
+        live["now_ms"] = (clock * 1000).into();
+        self.demo.ui.update(&live)?;
+        // A station feed is accepted only for the city it was fetched for.
+        let nav = &mut self.demo.ui.nav;
+        // Outside the demo the savers read the device's local clock.
+        let local = nav.screen.prefs.clock.local(nav.screen.unix);
+        nav.screen.seconds = u32::from(local.hour()) * 3600
+            + u32::from(local.minute()) * 60
+            + u32::from(local.second());
+        nav.screen.prefs.location =
+            air_display::ui::settings::location::Selection::from_key("Europe/Moscow");
+        let mut feed = self.state["forecast"].clone();
+        feed["source"] = "open_meteo_v1".into();
+        feed["city"] = "Europe/Moscow".into();
+        // A station feed dates each day at local noon and has no demo clock.
+        if let Some(f) = feed.as_object_mut() {
+            f.remove("clock_s");
+        }
+        for day in feed["daily"].as_array_mut().into_iter().flatten() {
+            if let Some(at) = day["at_s"].as_i64() {
+                day["at_s"] = (at + 12 * 3600).into();
+            }
+        }
+        nav.outdoor_update(Some(Ok(&feed)));
+        Ok(())
+    }
+
     /// Advance the clock by one frame, draw it and keep it if recording.
     fn frame(&mut self) -> Result<()> {
         self.now += FRAME;
@@ -104,6 +145,11 @@ impl Run {
                     self.frame()
                 }
                 "stop" => self.stop(),
+                "outdoor" => {
+                    self.outdoor = true;
+                    self.feed_outdoor()?;
+                    self.frame()
+                }
                 "history" => self.step(&Value::Table(toml::Table::from_iter([(
                     "history".into(),
                     true.into(),
@@ -200,6 +246,7 @@ impl Run {
                     state["forecast"]["clock_s"] = (v + seconds).into();
                 }
                 self.demo.ui.update(state)?;
+                self.feed_outdoor()?;
                 self.frame()
             }
             "effect" => {
@@ -322,6 +369,7 @@ pub fn run(data: &Path, script: &Path, out: &Path, only: Option<&str>) -> Result
             now: Duration::from_secs(1),
             out: out.to_owned(),
             clip: None,
+            outdoor: false,
             state: state.clone(),
         };
         run.frame()?;

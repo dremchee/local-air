@@ -135,6 +135,7 @@ steps = [
 [[scene]]
 name = "display"
 steps = [
+  "outdoor",
   { menu = "Screen" }, { wait = 1 }, { snap = "display" },
   { tap = [360, 459] }, { wait = 1 }, { snap = "auto-off" },
   { tap = [60, 60] }, { wait = 1 }, { tap = [360, 357] }, { wait = 1 }, { snap = "saver" },
@@ -144,6 +145,7 @@ steps = [
 [[scene]]
 name = "flip"
 steps = [
+  "outdoor",
   { menu = "Screen" }, { wait = 1 }, { tap = [360, 357] }, { wait = 1 },
   { tap = [360, 460] }, { wait = 0.5 }, { tap = [360, 660] }, { wait = 1.5 }, { clock = 50 }, { wait = 0.5 },
   { snap = "flip" },
