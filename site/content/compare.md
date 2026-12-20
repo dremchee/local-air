@@ -38,6 +38,8 @@ This comparison covers the first-revision CGS1 with a Senseair S8 and stock firm
 
 Local Air uses none of the stock code. The sensor service, the supervisor and the display app are new Rust programs. The interface on the display was redrawn from scratch and renders on the Mali-400 GPU. The stock Qt app stays on the device, untouched, for rollback.
 
+Before writing Local Air, we described 41 features of the stock firmware in a [feature matrix](https://github.com/dremchee/local-air/blob/main/station/docs/MATRIX.md): measurements and history, screens and settings, network and integrations, startup and recovery. Each feature got a test, and Local Air was built against that list.
+
 | | Measured on the CGS1 |
 | --- | --- |
 | Smooth display | Swipes, chart scrolling and the brightness slider run at 60 fps. The slowest frame across all three took 17 ms. [Display measurements](https://github.com/dremchee/local-air/blob/main/panel/docs/GPU.md#lcd-measurements) |
@@ -70,4 +72,3 @@ HTTP and MQTT are unencrypted, so use a trusted network and keep the ports priva
 
 - Accuracy is the same as on the stock firmware: the sensors and their processing do not change.
 - MQTT publishes readings but does not accept settings.
-- Local Air is still in development. A first install on an untouched monitor and an interrupted Wi-Fi update on the device have not been tested yet. The installer saves the stock startup script first, so [you can always go back](./install#startup).
