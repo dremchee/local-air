@@ -31,8 +31,8 @@ For example, after an MQTT broker failure a week ago, you can [export a JSON bac
 
 ## What we tested on the device
 
-- [Network traffic](../station/docs/NETWORK.md#connections-after-removing-the-dashboard-december-17). During ten minutes of observation, 954 outgoing TCP packets went to the local MQTT broker, and another 14 packets were ARP replies. SnowApp and MiIO were not running. This is the result of one specific session. Enabled weather, city search, and time services may access the internet.
-- [Broker restart](../station/docs/NETWORK.md#broker-restart-december-17). Eight seconds after the connection was lost, the collector reconnected. Home Assistant marked the device unavailable and then received fresh readings.
+- [Network traffic](../station/docs/NETWORK.md#no-connections-to-the-manufacturer). During ten minutes of observation, 954 outgoing TCP packets went to the local MQTT broker, and another 14 packets were ARP replies. SnowApp and MiIO were not running. This is the result of one specific session. Enabled weather, city search, and time services may access the internet.
+- [Broker restart](../station/docs/NETWORK.md#broker-restart). Eight seconds after the connection was lost, the collector reconnected. Home Assistant marked the device unavailable and then received fresh readings.
 - [Recovery after power-off](../station/docs/APPLIANCE.md). In the tested scenario, history, settings, and autostart survived a power loss.
 
 ## Limitations

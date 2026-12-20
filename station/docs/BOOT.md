@@ -26,45 +26,10 @@ The rehearsal uses only test processes in /tmp. Eight scenarios cover collector 
 
 The `boot-trial` and `boot-check` commands were removed on December 17, 2026: the trial is complete, standalone startup is established, and first-time installation goes through the [USB installer](../../INSTALL.md). To reproduce, restore `tools/telemetry/src/boot` and `tools/telemetry/src/commands.rs` from commit `10d17ac`.
 
-## Result from December 15, 2026
+## Results
 
-The `recordings/boot-cor3t444/` directory on the Mac. The Linux boot was confirmed by a boot_id change. Times below are measured from kernel start via `/proc/uptime`.
+The first boot trial started the Rust collector 9 s after kernel start, before SnowApp, with the production start.sh already restored. The collector owned ttyS0 and its own SQLite, received the first CO₂ value at 17.8 s, and after two minutes exited cleanly. SnowApp, its watchdog and the stock bridge then took back ttyS0 and touch input, and Wi-Fi, DHCP and all stock checksums were restored.
 
-| Time | Observation |
-|---|---|
-| 8.97 s | Restore of the production start.sh confirmed, original inode 1320 preserved. The RTC provided the correct time. |
-| 9.04 s | SnowApp and its watchdog were absent. |
-| 9.05 s | The Rust process started. It owned ttyS0 and its own SQLite database. |
-| 17.79 s | 885 ppm CO₂ received over USB. The first four S8 responses were rejected with codes 160, 160, 32, and 32. |
-| Cycle 20 | Checkpoint with 876 ppm, 23.1 °C, and 33.6 %. |
-| 129.99 s | Rust exited with code 0. 60 cycles processed. |
-| 135.24 s | SnowApp, the watchdog, and the HA bridge process are running. Ownership of ttyS0 and event0 by the stock app verified. |
+The second trial added egui: the panel started at 9.8 s on its own DRM buffer, the owner confirmed readings and swipes on the LCD, and the median frame interval was 16.8 ms. After the panel and collector exited, the stock program took back the display and inputs. Both trials preserved all earlier history rows.
 
-wlan0 was not connected during polling. Over 60 cycles, 56 usable CO₂ values and 41 complete temperature and humidity pairs were obtained. The API has no numeric TVOC values during warm-up. The baseline was accepted, 720 s was set, and raw values were read. PM2.5 remained off.
-
-21 HTTP snapshots and the cycle log were saved. For the 15:45 MSK quarter, SQLite and HTTP showed 888 ppm, 23.2 °C, 34.1 %, and an empty TVOC field. The earlier 15:15 quarter was preserved. The temporary 15:33 checkpoint was updated to 15:44 within the same 15-minute interval. On exit, the 15:45:25 point was written. Both databases passed the integrity check.
-
-After the rollback, the Wi-Fi connection and DHCP came back. The Node process PID matched the bridge's poll.pid. Data delivery to the home HA was not checked separately. The SHA-256 hashes of start.sh, SnowApp, and watchdog match the originals. The temporary build was deleted. The previously installed binary was left unchanged. The next boot is stock.
-
-## Running egui before SnowApp on December 15 at 20:45 MSK
-
-CGS1 device, Linux reboot on external power. Local recording `recordings/boot-l_d_m1f5/`. Before the reboot, the station exited TVOC warm-up at cycle 361. The 20:45 point contains 937 ppm CO₂, 25.9 °C, 32.5 %, and 949.61 ppb TVOC. At the moment control was handed to the stock program, ADB briefly dropped and came back before the one-time startup was installed.
-
-| Seconds from kernel start | Event |
-| --- | --- |
-| 8.59 | The stock start.sh is already restored, SHA-256 matches. |
-| 8.72 | The collector started. At the previous check, SnowApp and its watchdog were absent. |
-| 9.83 | egui started. Initially the CRTC had no mode or buffer. Binding of its own buffer 15 verified. |
-| 130.72 | The panel exited with code 0. 60 output confirmations, 282 frames, and 13 display releases received. |
-| 130.75 | The watcher confirmed both processes exited. |
-| 136.52 | The stock program again owns ttyS0 and event0, and the lock file owner matches. |
-| 143.66 | The controller outputs 720×720 from buffer 14, wlan0 is up. |
-
-The owner confirmed that readings were visible on the LCD and that swipes between cards and the quick menu worked. Over 60 cycles, the first five S8 responses were rejected with statuses 160, 160, 32, 32, and 32. 55 CO₂ values and 41 temperature and humidity pairs were obtained. The TVOC baseline was accepted. Warm-up did not finish within two minutes. All 22 HTTP snapshots lacked Wi-Fi and the MQTT publisher. PM2.5 is off.
-
-96 time slots per day and 30 daily ranges were compared for each of the five channels, including gaps. Both database copies passed the SQLite check. 23 earlier rows were preserved, and one checkpoint was updated. The temporary directory was deleted after the logs and checksums were checked.
-
-Median frame intervals across seven motion series were 16.81–16.82 ms, and one interval reached 84.08 ms. In the tested build, readings arriving during a gesture immediately updated the cards. After the trial, rendering new readings on these two pages was deferred until a pause in the gesture. During continuous gestures, the update runs 5 s after the last confirmation. The change was verified with a build and tests on the Mac, and a repeat measurement in boot mode is needed. Permanent autostart, full power removal, and emergency rollback on a hang of the real panel were not tested in this experiment.
-
-
-At 20:50, after the stock watchdog's protection interval expired, the regular egui development session resumed. During the handoff, SnowApp did not exit on TERM. The script that is standard for this trial stopped the process after verifying that no Snow.db journal or locks were present. Checksums of the new programs and the previous display profile were confirmed. The boot trial does not repeat on the next power-on.
+These trials led to the permanent [standalone mode](APPLIANCE.md).

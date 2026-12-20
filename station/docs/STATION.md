@@ -6,7 +6,7 @@ The [supervision, Wi-Fi, and readings publishing](NETWORK.md) mode was added aft
 
 ## What is installed
 
-[Memory, partitions, and sensor wiring](../../HARDWARE.md) · [Copies of early builds on the Mac](APPLIANCE.md#moving-older-builds)
+[Memory, partitions, and sensor wiring](../../HARDWARE.md)
 
 | Path on the device | Purpose |
 |---|---|
@@ -84,9 +84,7 @@ cargo test --release --offline --locked --lib -- archive::tests::restart live::c
 
 Test `interrupted_page_writes_recover_and_allow_the_same_quarter` interrupts the write to the main file midway and at the boundary of modified pages while the rollback journal is intact. By default, it creates a test database. To rerun it on your own history, pass the path to a consistent copy of a non-empty database with no uncommitted transactions in `LOCAL_AIR_HISTORY_COPY`. The test only reads the copy's bytes and opens SQLite in a temporary directory.
 
-On December 16, all five recovery tests passed on the Mac and in CGS1 RAM. Eight partial-write variants were checked on a snapshot with 101 records. After rollback, each file matched the original byte for byte, and after the quarter was rewritten, it matched the result of the standard transaction. The snapshot checksum did not change. Flash memory behavior on power loss is tested separately.
-
-On December 16, 96 test quarters and 12 checkpoints were added on the Mac to a temporary copy of the device database. The collector reopened the database after each quarter. The last `slot_ms` boundary was used for the start of the next interval. In that record, the observation time `observed_ms` was 1210 ms earlier. All 480 positions matched, including 32 PM2.5 gaps. The original 33 `readings` records, both `particles` rows, the profile, and the TVOC baseline were preserved. The checksum of the original file did not change.
+The recovery tests pass on the Mac and in CGS1 RAM: after an interrupted write, each file matches the original byte for byte, and after the quarter is rewritten, it matches the result of a normal transaction. A separate test adds 96 quarters and 12 checkpoints to a copy of the device database, reopening it after each quarter, and checks that all positions, gaps, the profile and the TVOC baseline are preserved.
 
 Physical power removal and ext4 recovery on the CGS1 NAND require a separate test. The local check does not simulate media corruption or an interrupted sector write.
 
@@ -100,7 +98,7 @@ snapshot="recordings/history-upgrade-$(date +%Y%m%d-%H%M%S).json"
 sh ../tools/run.sh appliance-history --before "$snapshot" --bundle "$bundle"
 ```
 
-The command checks the manifest and launch script against the copy on the Mac. To read two windows from the same database, it runs a temporary copy of the prepared collector in `/tmp` with a verified checksum and the `--device-history` flag. A private file remains on the Mac with readings, measurement times, the boot ID, version checksums, PM2.5 state, and TVOC baseline verification data. Store it together with other private records. During the December 16 trial, five production and seven prepared series matched across 30 quarter-hour intervals, including gaps. At 01:15, a 31st point appeared. A repeat check confirmed all seven series and the preservation of the 30 previous points and their timestamps. The supervisor, collector, and panel PIDs stayed the same.
+The command checks the manifest and launch script against the copy on the Mac. To read two windows from the same database, it runs a temporary copy of the prepared collector in `/tmp` with a verified checksum and the `--device-history` flag. A private file remains on the Mac with readings, measurement times, the boot ID, version checksums, PM2.5 state, and TVOC baseline verification data. Store it together with other private records.
 
 If the collector advertises `history_display=true`, the `/v1/history/display/24h` and `/v1/history/display/30d` paths are also checked. Each channel is taken from the row with the same quarter time and measurement time. Gaps are not filled, zero is preserved, and corrections are applied before minimums and maximums are computed. POA and PMV are checked against raw values.
 
@@ -112,31 +110,15 @@ The command reads the prepared bundle from `pair-b/next` and, after a reboot, co
 
 Right after the boot is confirmed, you can run `sh ../tools/run.sh appliance-history --startup "$snapshot"`. The check covers the new boot ID, both pairs of executables, active sensors, the PM2.5 profile, saved 15-minute intervals, and the TVOC baseline. It does not yet confirm that a new point was written.
 
-After a separately authorized transition and a new quarter being written, run `sh ../tools/run.sh appliance-history --after "$snapshot"` with the same file. The check requires a new boot, a pinned launch, the base panel of the new bundle, the previous pair in `previous`, and trusted time. All quarters still retained are compared along with `observed_ms` and empty values. The rotation boundary is determined by the last record, including an intermediate one. TVOC warm-up and the preservation of a more recent baseline are taken into account. A change to the PM2.5 setting between checks requires a separate reconciliation. The commands do not change autostart. On a running device, `--after` was verified to fail on the previous boot. The transition between two installed bundles was verified on the CGS1.
+After a separately authorized transition and a new quarter being written, run `sh ../tools/run.sh appliance-history --after "$snapshot"` with the same file. The check requires a new boot, a pinned launch, the base panel of the new bundle, the previous pair in `previous`, and trusted time. All quarters still retained are compared along with `observed_ms` and empty values. The rotation boundary is determined by the last record, including an intermediate one. TVOC warm-up and the preservation of a more recent baseline are taken into account. A change to the PM2.5 setting between checks requires a separate reconciliation. The commands do not change autostart.
 
-**December 16, transition to `b9247e70` and `ec49cd86`.** After the [update from a USB bundle](APPLIANCE.md#update-from-the-usb-bundle), the `--startup` check confirmed that 101 quarter-hour intervals through 18:45 MSK were preserved. At 19:00, the `--after` check found 102 points. In two ISO exports, all previous records matched. The new sample was taken at 18:59:59.939 MSK and contains 640 ppm CO₂, 20.8 °C, and 34.3 % humidity. PM2.5 was off, and TVOC was still warming up. Both gaps were preserved in SQLite. On poll 361 at 19:02:32, TVOC switched to `collecting`. The `make verify` check confirmed that the RTC matched Linux and that seven API series matched SQLite for both periods. The public time service did not respond during this check (`udp_timeout`).
+Every pair and panel update on the CGS1 was checked this way: all previous quarter-hours stayed identical in ISO exports, and the next quarter was written on time with all active channels.
 
-**December 16, panel replacement in RAM.** After the transition from `ec49cd86` to `796d761e`, the collector process and the checksums of the three profiles were preserved. At 19:15 MSK, the first quarter after TVOC warm-up was added to the 102 previous points. SQLite recorded 609 ppm CO₂, 21.6 °C, 32.4 % humidity, and 1036.07 ppb TVOC. A gap was preserved for the disabled PM2.5. All previous points matched the 19:00 export, and seven series for both periods passed reconciliation.
-
-At 19:30 MSK, `make verify` confirmed 104 quarter-hour intervals and that the hardware clock matched Linux. Across all 104 points, the maximum interval between a sample and the quarter boundary was 1.708 s. Recorded values were 613 ppm CO₂, 21.1 °C, 32.7 % humidity, and 963.41 ppb TVOC. A gap was preserved for PM2.5. Seven series for 24 hours and 30 days were checked.
-
-By 20:45 MSK, 109 points had accumulated. At 20:48 and 20:53, the hardware clock, all seven API series, and filter states were checked on the CGS1. During this time, the TVOC baseline timestamp in SQLite changed from 19:50:31 to 20:50:31 MSK. Sensor recording continued on collector `b9247e70` with panel `796d761e` in RAM.
-
-At 21:00 MSK, two ISO exports from 19:15 and 21:00 matched in all fields for the first 103 points. Seven new records follow at 15-minute intervals, for a total of 110. Each of the seven records has CO₂, temperature, humidity, and TVOC. PM2.5 is disabled and has the value `null` in all seven points. The earliest of these samples was taken 63 ms before its quarter boundary. Linux and RK816 matched again, and seven API series were reconciled for both periods.
-
-**December 16, transition to `2bc72504` and `39965ba6`.** After the [reboot at 22:55 MSK](APPLIANCE.md#permanent-update-on-december-16-at-2255-msk), the 118th point was recorded at 23:00. In it, TVOC is `null` because of warm-up. According to the API, at 23:07:13 on poll 360, 0 ms remained and the status was `preparing`. On the next read at 23:07:14, poll 361 already returned a value in the `collecting` state. Polls 362 and 363 confirmed that readings updated without errors.
-
-At 23:15 MSK, two ISO exports matched in all fields for the first 118 points. The 119th point has CO₂, humidity, temperature, and TVOC. The disabled PM2.5 was preserved as `null`. The sample was taken 110 ms before the quarter-hour boundary. The comparison was made after a software reboot. The check [after a full power-off](../../tools/README.md#verifying-history-after-restarting-with-the-same-pair) remains a separate task.
-
-### Monitoring after midnight on December 16
+### What the Mac check verifies
 
 The [check from the Mac](../../tools/telemetry/src/history.rs) also verifies the partition type and device path in `/proc/mounts`, the LAH1 database ID, and the time of local APIs against `date +%s` on the CGS1 itself. It accounts for the one-second precision of the system command and an allowed last-cycle age of up to 6 s. For quarter hours, `observed_ms` must fall within the last 6000 ms before the boundary or exactly on it. Intermediate session records are excluded.
 
-**December 16, transition to `f3b88f92` and `f423713d`.** The pre-boot snapshot contained 66 quarter-hour intervals through 10:00 inclusive. After launch, `--startup` confirmed that the previous records and the TVOC baseline were preserved. At 10:15, the `--after` command found all 66 points unchanged and a new point observed at 10:14:58.946 MSK. SQLite stored 831 ppm CO₂, 24.9 °C, 31.2 % humidity, 661.63 ppb TVOC, and an empty PM2.5. Seven series for both periods, two fixed offsets, the America/New_York calendar, and both display samples passed. This archive has no quarters modified by corrections. A nonzero correction at a quarter boundary has not yet been physically tested.
-
-The device confirmed the `/dev/rknand_data` partition with ext4 at `/data`. At 00:16 MSK, across 27 quarter-hour intervals, the largest difference between the measurement timestamp and the boundary was 1336 ms. In both samples, values and gaps across five channels matched SQLite. At 00:15, 987 ppm CO₂, 25.9 °C, 34.1 %, and 871.60 ppb TVOC were stored. A gap was stored for the disabled PM2.5. This is a consistency check against the device's system time. RTC accuracy relative to an external reference and preservation after full power removal are tested separately.
-
-With the same collector process 277 and version `1943499e`, the TVOC baseline save timestamp updated from 23:11:02 to 00:11:04 MSK after 3602 s. The value passed the format and age checks. The second save was verified on the installed version. After the update at 10:01, the service accepted the previously saved baseline. The time-loss case was tested on the Mac.
+The TVOC baseline is saved about once an hour and accepted by the next build after an update.
 
 ### Clock failure during polling
 
@@ -209,27 +191,13 @@ Failure backoffs are tracked per DHCP time server address or per DNS list for th
 
 [Mac tests](../src/live/clock/internet/tests.rs) cover a DNS change A → B → A, a partial file during an update, a late reply from the old network, iterating through 15 addresses before the public service, switching to a second local server without DNS, a change in address order, return after a refusal, and reuse of an address within a single pair. [The temporary SQLite test](../src/live/clock/recovery.rs) changes the lease with the same DNS between setting and rereading the time. Also tested are a frozen initial date, manual and network recovery, and rejection of an incorrect 6-second offset on either the first or second read. System and hardware clocks are simulated.
 
-On the CGS1 on December 16, after booting at 10:01, the date was deemed valid. DHCP populated `clock.lease`, and `clock.dhcp` had no usable address. In a separate check on the device, DNS returned four public IPv4 addresses for `time.google.com`. In observations through 10:15, the status remained `unavailable`. The clock being close to the Mac's does not confirm a successful network sync. The cause of the unavailability needs to be checked separately.
-
-On the Mac, we tested exchange with a local UDP server, mocked DHCP replies, source switching, clock errors, and confirmation through a temporary SQLite. During Mac sleep, the interval by the system clock was 966 s longer than the process run interval. The client rejected that pair and accepted consistent replies after wake. Mac DNS returned the address `198.18.0.111` for the public server, which the filter excluded. At the time of this check, a public server reply on the CGS1 had not yet been confirmed.
-
-During two panel swaps at 10:56 and 10:59, the USB log showed `off` and then `checking` with `clock_trusted=true` continuous. During `panel.stop`, the collector [cancels network correction](../src/live/clock/recovery.rs). In the installed version `f3b88f92`, after the panel returned, waiting for a permitted retry could appear as an ongoing check. The Mac reproduction covers both temporary unavailability and the hour-long ban on a repeated request. The cause of the initial network failure cannot be determined from this version.
+System and hardware clocks are simulated. During Mac sleep, the client rejects a reply pair whose system interval disagrees with the process run interval.
 
 ### Network time check on the CGS1
 
-On December 16 at 12:42 and 12:44 MSK, `clock_trusted=true` and `time_sync=synced` were obtained on `f3b88f92`. Wi-Fi was working, the DHCP lease was confirmed, and no usable local time server was present. On each read, the UTC seconds of Linux and RK816 matched. The installed collector does not report the source address or type. A `synced` status by itself does not prove an RTC write. With a deviation of up to 250 ms, the [correction rules](../src/live/clock/policy.rs) allow a successful sync without adjusting the clock.
+From the home network used for testing, `time.google.com` does not answer on UDP 123, so it was removed from the list. `time.cloudflare.com`, `162.159.200.1`, `162.159.200.123`, `pool.ntp.org`, `time.windows.com` and `ntp1.vniiftri.ru` answer within 10–55 ms. 1.1.1.1 and 8.8.8.8 do not serve NTP. Without sync, Linux system time drifted about 2 s in 8.5 hours while RK816 stayed within a second, so the collector tries several servers in turn.
 
-In a separate check on the CGS1, a program run from tmpfs used the collector's [public IPv4 selection](../src/live/clock/internet.rs) and [SNTP parsing](../src/live/clock/sntp.rs). Two replies were received from the same `time.google.com` address 16,050 ms apart. Round-trip times were 62 and 48 ms, and Linux lagged the estimates by 46 and 40 ms. The time from the second reply lagged the calculation based on the first reply and the monotonic clock by 7 ms. Both samples passed the check. The program did not change the clock, and the poll counter grew from 4888 to 4897 in the same session. The temporary file was deleted.
-
-At 12:45, seven rows of both periods and 77 SQLite quarter-hours were reconciled. The first 70 points matched the export saved on the Mac at 11:00, and seven more were added at 15-minute intervals. The maximum sample age was 1336 ms. The check does not cover RK816 retention through a full power loss.
-
-When panel `e451ba1c` was replaced with `33f81f1c` at 12:45, the collector again went through `off`, `checking`, and `synced`. In build `b9247e70`, the [time client](../src/live/clock/recovery.rs) keeps a completed sync and the next attempt deadline if only the panel changes while the lease, time servers, and DNS stay the same. During `panel.stop`, new requests and clock writes are blocked. An incomplete pair is canceled. Network loss, a lease change, and disabling automation cancel the previous confirmation. This was tested in simulation on the Mac.
-
-After installing `b9247e70` on December 16, the device reported source `public` with error `udp_timeout`. After the panel changed from `ec49cd86` to `796d761e`, a `retry_wait` backoff appears in cycles 658 and 741. At 20:48 MSK in cycle 3534, the public source timed out again. At that point `clock_trusted=true`, the RK816 clock matched Linux, and 109 SQLite points through 20:45 were verified. Keeping a successful `synced` status across a panel change has not yet been verified on the device.
-
-At 23:40 MSK on build `2bc72504`, the DHCP lease was active, and the session had no list of local time servers. For the check, a separate ARM program with the same address selection and SNTP request functions was run from `/tmp`. DNS returned four public IPv4 addresses for `time.google.com`. Each was tried once with a 17 s pause between attempts. None of the addresses replied within 900 ms. This reproduces `udp_timeout` outside the collector but does not establish why replies are lost. The API still showed `clock_trusted=true`. The program did not change the clock and was deleted after the check.
-
-On December 17, the same check on the CGS1 established the cause. From the home network, `time.google.com` addresses do not respond on UDP 123, so this server was removed from the list, while `time.cloudflare.com`, `162.159.200.1`, `162.159.200.123`, `pool.ntp.org`, `time.windows.com`, and `ntp1.vniiftri.ru` replied within 10–55 ms. The router's DNS was working at the time. Addresses 1.1.1.1 and 8.8.8.8 do not serve NTP. Over 8.5 hours without sync, the Linux system time drifted about 2 s ahead of the Mac, while RK816 stayed within a second. For this reason, the collector now tries several servers in turn.
+`synced` alone does not prove an RTC write: with a deviation up to 250 ms, the [correction rules](../src/live/clock/policy.rs) accept a sync without adjusting the clock. During `panel.stop`, the [time client](../src/live/clock/recovery.rs) blocks new requests and clock writes and cancels an incomplete pair. A completed sync survives a panel change if the lease, time servers and DNS stay the same.
 
 ## Startup procedure
 
@@ -342,9 +310,9 @@ The [comparison program](../examples/compare-archive.rs) opens a local consisten
 cargo run --offline --locked --example compare-archive -- "$copy/Snow.db"
 ```
 
-In the copy from December 15, 2026, up to 15:00 MSK, 384 values were read. In the window of the last 96 quarter-hour intervals, the 02:15 point was missing. The December 14 23:45:01 record was matched to 23:45:00 only in the comparison. The one-second shift is explicitly shown in the report. All 384 values were preserved unchanged.
+On a copy with 384 values over 24 hours, all values were transferred unchanged, and the daily minimums and maximums matched SnowApp's daily table:
 
-| Channel | Points for December 15 up to 15:00 | Minimum | Maximum | Comparison with daily table |
+| Channel | Points for one day | Minimum | Maximum | Comparison with daily table |
 |---|---:|---:|---:|---|
 | CO₂, ppm | 60 | 401 | 1043 | Matched |
 | Temperature, °C | 60 | 15.4 | 26.5 | Matched |
@@ -353,16 +321,6 @@ In the copy from December 15, 2026, up to 15:00 MSK, 384 values were read. In th
 
 In the original December 14 backup, for 00:00–00:45, the daily temperature row has a minimum of 25.1 °C, while the four history values are 25.1, 25.1, 25.0, and 25.0 °C. The service computes a minimum of 25.0 °C. The cause of the discrepancy inside SnowApp has not been determined. No discrepancies were found in the other three channels.
 
-## On-device test, December 15, 2026
+## First on-device run
 
-From 15:06:14 to 15:18:45 MSK, after initialization, the custom service ran 375 cycles at 1998–2002 ms intervals. There were no read errors. It obtained 375 ready CO₂ values, 356 each for temperature and humidity, and 15 for TVOC. The driver confirmed the baseline. The first TVOC result, 290.65 ppb, became available on cycle 361, after 720 s. The other channels worked throughout the warm-up.
-
-| Actual time, MSK | Type | CO₂, ppm | °C | Humidity, % | TVOC, ppb |
-|---|---|---:|---:|---:|---:|
-| 15:06:52.922 | First filter fill | 867 | 23.1 | 33.4 | Warming up |
-| 15:14:58.922 | Quarter 15:15 | 828 | 22.9 | 33.4 | Warming up |
-| 15:18:42.922 | End of test | 850 | 23.0 | 33.2 | 291.479 |
-
-The first and last measurements in the table are checkpoints. The daily window and extremes include only the 15:15 point. A gap appeared in the SnowApp history database at that moment. After the installed program was restored, UART, touch input, network, the HA process, startup checksums, and the integrity of both databases were verified. SnowApp restarted TVOC warm-up for 720 s.
-
-After the test, the executable was updated with history window reading and waiting for drivers at startup. The database SHA-256 was unchanged. History window reading, failure on a busy port, and 81 tests on the Mac and CGS1 were verified. The startup path before SnowApp after a power-off was not exercised. A hang with a real stopped app was intentionally not triggered.
+The first Rust service run on the CGS1 polled at 1998–2002 ms intervals for 375 cycles with no read errors. The first TVOC value arrived on cycle 361, after the same 720 s warm-up as SnowApp, while the other channels worked throughout. After SnowApp was restored, UART, touch input, network, startup checksums and both databases were intact.

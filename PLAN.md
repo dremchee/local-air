@@ -4,7 +4,7 @@ December 19, 2026 · first-generation CGS1 · 4.1.8_0287
 
 **Goal** — replace SnowApp with a standalone local app. Measurements, history, settings, and the display must work from a cold start without internet, Qingping and Xiaomi accounts, pairing, or cloud APIs. Home Assistant connects directly and remains optional.
 
-**On the device** — [persistent build with Mali](station/docs/APPLIANCE.md#permanent-panel-with-mali-on-december-18-at-1522-msk), panel `42b8877c`, collector `dbc7f6c9`, manifest `1162832e`. The CPU is used when the GPU is unavailable. [Battery measurements](panel/docs/GPU.md#results-for-december-18-2026) are complete. Both independent polling checks passed.
+**On the device** — [persistent build with Mali](station/docs/APPLIANCE.md#verified-on-the-device), panel `42b8877c`, collector `dbc7f6c9`, manifest `1162832e`. The CPU is used when the GPU is unavailable. [Battery measurements](panel/docs/GPU.md#results-for-december-18-2026) are complete. Both independent polling checks passed.
 
 **In development** — [updates and recovery](docs/OTA.md), diagnostics, data backups, and preparation for a public release. The code for these features is not yet installed on the production CGS1.
 
@@ -45,29 +45,29 @@ The table lists implemented features. Acceptance on a real device is tracked sep
 
 ### Power, boot, and long-term operation
 
-- [x] Power off the CGS1 and test a cold start with snapshots `--before-restart`, `--startup`, and `--after`. [Verified December 17](station/docs/APPLIANCE.md#power-loss-on-december-17-at-1242-msk) with a hard power cut: history, profiles, and autostart were preserved.
-- [x] Normal shutdown via on-screen confirmation and cold start. [Verified December 17](station/docs/APPLIANCE.md#normal-shutdown-on-december-17-at-1250-msk): ext4 closed cleanly, history and autostart were preserved.
+- [x] Power off the CGS1 and test a cold start with snapshots `--before-restart`, `--startup`, and `--after`. [Verified December 17](station/docs/APPLIANCE.md#verified-on-the-device) with a hard power cut: history, profiles, and autostart were preserved.
+- [x] Normal shutdown via on-screen confirmation and cold start. [Verified December 17](station/docs/APPLIANCE.md#verified-on-the-device): ext4 closed cleanly, history and autostart were preserved.
 - [ ] Test long-term operation without the Mac: overnight on the adapter, then compare history, memory, log, and clock.
-- [ ] On the device, test shutdown at 9% charge and boot after connecting power. [Test rig passed December 17](station/docs/APPLIANCE.md#test-rig-december-17-power-supervision-and-clock).
-- [ ] On the device, test the return to SnowApp when a test build is intentionally hung, and LCD freezes after such a return. Panel failure, return to the stock startup script, and the shutdown cycle [passed on the test rig](station/docs/APPLIANCE.md#test-rig-december-17-power-supervision-and-clock).
+- [ ] On the device, test shutdown at 9% charge and boot after connecting power. [Test rig passed December 17](station/docs/APPLIANCE.md#what-the-test-rig-covers).
+- [ ] On the device, test the return to SnowApp when a test build is intentionally hung, and LCD freezes after such a return. Panel failure, return to the stock startup script, and the shutdown cycle [passed on the test rig](station/docs/APPLIANCE.md#what-the-test-rig-covers).
 - [ ] After the next update, test the new sections on the CGS1, the battery after TVOC warm-up, the network, and normal shutdown.
 
 ### Independent sensor polling
 
-- [x] On the CGS1, test stopping the collector and panel under supervision, PM2.5 session change, and clock changes. [Verified December 17](station/docs/LIVE.md#independent-polling-on-the-cgs1-december-17-2026). If the collector fails, automatic startup of the pair is disabled and the pair must be reinstalled.
-- [x] Compare the display frame at a quarter-hour boundary. The [DRM buffer snapshot](station/docs/LIVE.md#independent-polling-on-the-cgs1-december-17-2026) at 11:46:52 matched the API on all five channels, and the API and SQLite matched at the 10:45–11:45 boundaries.
+- [x] On the CGS1, test stopping the collector and panel under supervision, PM2.5 session change, and clock changes. [Verified December 17](station/docs/LIVE.md#results-on-the-device). If the collector fails, automatic startup of the pair is disabled and the pair must be reinstalled.
+- [x] Compare the display frame at a quarter-hour boundary. The [DRM buffer snapshot](station/docs/LIVE.md#results-on-the-device) at 11:46:52 matched the API on all five channels, and the API and SQLite matched at the 10:45–11:45 boundaries.
 
 ### Clock
 
 - [ ] Test time sources, the time zone, and behavior on clock reset. Keep manual recovery when the date is lost.
-- [ ] On the device, test that a successful sync is preserved when the panel is replaced. A network without WAN, DHCP option 42, and RTC failure [passed on the test rig](station/docs/APPLIANCE.md#test-rig-december-17-power-supervision-and-clock), and the date was preserved on the CGS1 after power removal.
+- [ ] On the device, test that a successful sync is preserved when the panel is replaced. A network without WAN, DHCP option 42, and RTC failure [passed on the test rig](station/docs/APPLIANCE.md#what-the-test-rig-covers), and the date was preserved on the CGS1 after power removal.
 - [ ] On the LCD, test zone changes, local midnight, and daylight saving transitions.
 
 ### Networking, MQTT and cloud services
 
-- [x] In the new boot mode, exclude SnowApp, MiIO, and calls to manufacturer services while keeping Wi-Fi and DHCP. [Verified December 17](station/docs/NETWORK.md#connections-after-removing-the-dashboard-december-17): SnowApp, watchdog, and MiIO were not running, and over 10 minutes all outbound traffic went to the local MQTT.
+- [x] In the new boot mode, exclude SnowApp, MiIO, and calls to manufacturer services while keeping Wi-Fi and DHCP. [Verified December 17](station/docs/NETWORK.md#no-connections-to-the-manufacturer): SnowApp, watchdog, and MiIO were not running, and over 10 minutes all outbound traffic went to the local MQTT.
 - [ ] Test three modes: no network, local network with HA without WAN, and with internet. Criteria: readings and history after restart and no calls to the manufacturer, including direct IPs.
-- [x] On the original network, test MQTT recovery without restart and compare readings with HA. Test publishing to the home broker with a separate identifier. [Verified December 17](station/docs/NETWORK.md#broker-restart-december-17): after a broker restart, the collector reconnected in 8 s, and HA receives `local_air_cgs1`. A broker on the CGS1 itself (N10) remains optional.
+- [x] On the original network, test MQTT recovery without restart and compare readings with HA. Test publishing to the home broker with a separate identifier. [Verified December 17](station/docs/NETWORK.md#broker-restart): after a broker restart, the collector reconnected in 8 s, and HA receives `local_air_cgs1`. A broker on the CGS1 itself (N10) remains optional.
 - [ ] On an isolated network, test manual MQTT sending from the LCD and that nothing is sent to the old address after a profile change.
 - [ ] On the CGS1, test network storage in `wpa_supplicant.conf`: "Forget" for the stock network, selecting a saved network without a password, and the selected network after reboot.
 - [ ] On the CGS1, test the Wi-Fi list refresh gesture, network and DNS changes, network loss at startup, and recovery without reboot. Separately, test the transition from "Refresh status" to "Restore Wi-Fi" when the access point is lost.
@@ -80,7 +80,7 @@ The table lists implemented features. Acceptance on a real device is tracked sep
 - [ ] On the device, test [CO₂ and ABC calibration](station/docs/APPLIANCE.md#co2-calibration-and-abc): reading HR32, writing on fresh air, refusal above 1000 ppm. Only with the owner's consent.
 - [ ] On the device, test the [TVOC reset](station/docs/APPLIANCE.md#tvoc-reset): `iaq_init` after 15 minutes and a new baseline after 4 hours.
 - [ ] On the device, test the [PM2.5 night mode](station/docs/APPLIANCE.md#pm25-night-mode): activation once per quarter-hour, pause, and recovery after a failure.
-- [ ] On the device, test sensor stabilization, the board register for PM2.5, physical recovery of the S8, and the baseline after a TVOC reset. Verify the K coefficient on other devices. Polling delays and hangs [passed on the test rig](station/docs/APPLIANCE.md#test-rig-december-17-power-supervision-and-clock).
+- [ ] On the device, test sensor stabilization, the board register for PM2.5, physical recovery of the S8, and the baseline after a TVOC reset. Verify the K coefficient on other devices. Polling delays and hangs [passed on the test rig](station/docs/APPLIANCE.md#what-the-test-rig-covers).
 
 ### LCD interface
 

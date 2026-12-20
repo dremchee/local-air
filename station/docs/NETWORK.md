@@ -9,44 +9,15 @@ adb -d shell '/data/.local-air/appliance/air-service --device-history'
 
 Diagnostics return five flags. `up` means the interface is up, `supplicant` means a wpa_supplicant process is present, `associated` means the connection has completed, `ipv4` means an address is assigned, and `dhcp` means a udhcpc process is running on wlan0. Addresses, the network name, and the password are not included in the output. Internet and broker reachability are assessed separately.
 
-On December 16, 20 consecutive socket snapshots of the panel, collector, and supervisor processes showed only the local API listening port. Short-lived outbound connections could have occurred between snapshots. Verifying that there are no connections to the manufacturer still requires a gateway log with DNS and IP connections.
+### No connections to the manufacturer
 
-### Connections in a standalone session
+With Local Air running and the old dashboard removed, the process list holds only the Linux base services, wpa_supplicant, udhcpc, the launcher, the supervisor, the collector and the panel. SnowApp, its watchdog, MiIO and Node.js are absent. The original SnowApp contains ClearGrass, Qingping and Xiaomi domain strings. Local Air programs and startup files contain none.
 
-On December 16, the device was running panel `b7fe18f1`, collector `f3b88f92`, and the saved dashboard. A separate Node.js process was running `climate.js` from `/data/.cgs1-ha`. It serves the dashboard. SnowApp, its watchdog script, and MiIO were absent from the process list. The original copy of SnowApp contains ClearGrass, Qingping, and Xiaomi domain strings. Checking for these strings in the running programs, startup files, and the `7e5a71b2` / `9ec97af4` pair found no matches. Strings alone cannot establish actual network behavior.
+A 10-minute `tcpdump` of outbound `wlan0` traffic captured only packets to the local MQTT broker and ARP replies: no DNS, NTP or external addresses. The only listening ports are the local API on 127.0.0.1:18787, the web panel on the device address and `adbd`. Time sync and weather requests run less often and need a longer window. A gateway log from power-on is still needed to prove the absence of vendor traffic over the whole period.
 
-Over two minutes, 315 outbound IP packets were observed on `wlan0`. Of these, 241 packets went to TCP 443 at an address from the DNS response for Home Assistant, 33 to local MQTT, 14 to DNS, and 13 to ICMPv6 control traffic. For the remaining 14 TCP 443 packets and two of the 14 DNS queries, the destination was not determined in this interval. The counters reflect packets, including retransmissions, and do not by themselves confirm a successful connection.
+### Broker restart
 
-Next, over 17 minutes ending at 15:59:41 MSK, 4,296 outbound IP packets were captured with no capture losses. In this check, names were matched to addresses from DNS responses for two services of the saved dashboard. Observation on `wlan0` is limited to the device itself, and only counters were kept in the report.
-
-| Destination | DNS queries | Outbound packets |
-|---|---:|---:|
-| Address from the Home Assistant response | 94 | 2,015 over TCP 443 |
-| Addresses from the exchange-rate response | 2 | 15 over TCP 443 |
-| Local network | — | 2,266, including 96 DNS queries |
-
-No other external addresses were found in this window. DNS addresses may be shared by multiple domains. This matching does not establish the sender of each packet and does not retroactively identify the 14 packets from the previous measurement. Connections to ports 1883 and 18088 are visible on the local network. The old forecast profile still uses a weather server. The network, autostart, and settings were not changed during the observation. Gateway verification from power-on and testing without WAN remain separate items.
-
-### Connections after removing the dashboard, December 17
-
-The device was running panel `609f7b76` and collector `7218a129`, and the `/data/.cgs1-ha` dashboard had been removed. At 11:46 the process list contained only init, syslogd, klogd, udevd, adbd, dbus, wpa_supplicant, udhcpc on `wlan0`, the standalone launcher (`launcher`, `appliance-guard.sh`), the supervisor, the collector, and the panel. SnowApp, its watchdog, MiIO, and Node.js were absent. Listening ports: the local API on 127.0.0.1:18787, the `air-display` web panel on the device address, and the `adbd` port. The only established external connection was to the MQTT broker on the local network.
-
-From 11:50:57 to 12:00:58 MSK, `tcpdump` on the device recorded headers of outbound packets from `wlan0`. It captured 968 packets, and the kernel dropped none. Of these, 954 TCP packets went to the local MQTT broker on port 1883, and 14 were ARP replies. There were no DNS or NTP queries and no connections to external addresses, including direct IPs, in this window. Time synchronization and weather requests run less often and did not fall within the window. The counters are saved in `station/recordings/net-20261217/`.
-
-### Broker restart, December 17
-
-Collector `7218a129` published to the home broker on the local network with the identifier `local_air_cgs1`, separate from the old `qingping_cgs1` entities. The revision 4 profile with a login connected at 10:53:57 without restarting the collector, after the broker had rejected the previous profile with the error `auth_rejected`. At the 11:00 boundary, values in Home Assistant matched the API and SQLite ([LIVE](LIVE.md#independent-polling-on-the-cgs1-december-17-2026)).
-
-From 12:15:42 to 12:25:40, `/health` and the device's TCP table were polled about three times per second while the broker was restarted:
-
-| Time | `mqtt` in `/health` | Connection |
-|---|---|---|
-| before 12:16:33 | `connected` | port 54040, opened at 10:53:57 |
-| 12:16:33 | `connection_lost` | closed |
-| 12:16:34–12:16:40 | `tcp_refused` | broker not accepting |
-| 12:16:41 | `connected` | new port 38963 |
-
-The collector and supervisor processes did not restart. In Home Assistant, the entities became `unavailable` at 12:16:32.9 and received fresh values at 12:16:43.6: CO₂ 694 ppm, PM2.5 9.93, TVOC 715.32. At 12:24 the device was rebooted for trial panel `0b03586b`, and after boot MQTT reconnected and the entities in HA updated.
+When the broker restarts, `mqtt` in `/health` goes `connected` → `connection_lost` → `tcp_refused` → `connected` within about 8 s, without restarting the collector. Home Assistant marks the entities `unavailable` and receives fresh values right after the reconnect. A changed login in the profile is picked up without a restart.
 
 ## Dedicated launch
 
@@ -153,20 +124,13 @@ sh ../tools/run.sh check-stream --observe
 
 The [check](../../tools/diagnostics/src/mqtt/stream.rs) launches a separate [ARM process](../examples/mqtt_usb/observe.rs) in `/tmp` on the CGS1. It fetches snapshots from `127.0.0.1:18787/v1/state` and uses the stock Rust publisher with the `local_air_lab` ID. Its local socket is bridged over USB to a temporary Mosquitto. The Mosquitto and HA containers share an isolated network stack with no LAN access. The display, collector, sensors, and saved MQTT profile keep running. The test exits automatically and removes the temporary files and port forwarding.
 
-On December 16, Home Assistant 2026.12.2 discovered one device with five entities. Timestamps, units, and values were checked for nine distinct samples on each of the four working channels. The checks covered values in HA, the absence of PM2.5 publications in the `unavailable` state, and the device switching to `offline` when the publisher stopped. Before HA was started, the retained CO₂ configuration was removed from the temporary broker. After the `homeassistant/status online` message, the publisher resent all five configurations, including CO₂. Connecting the production collector to the home broker and manual sending from the LCD still need to be tested on the home network.
+Home Assistant discovers one device with five entities. The check compares timestamps, units and values for several samples on each working channel, the absence of PM2.5 publications while it is `unavailable`, rediscovery after `homeassistant/status online`, and `offline` when the publisher stops. Production profiles are not changed.
 
-On December 17 at 01:45 MSK, after installing collector `588a6e14` and panel `55ec2363`, the `check-stream --observe` check passed with Home Assistant 2026.12.2. For CO₂, temperature, humidity, and TVOC, 12 distinct samples each were checked. The PM2.5 state is `unavailable`. Rediscovery and the temporary publisher going `offline` were confirmed. The checksums of the production profiles did not change.
+`auth_rejected` is the broker's response during connection setup. The CGS1 log cannot distinguish invalid credentials from denied access: check the broker's log.
 
-At the same time, the production collector reported `auth_rejected`. This is the MQTT broker's response during connection setup. The CGS1 log cannot distinguish invalid credentials from denied access. To narrow it down, you need the home broker's log covering the connection time.
+## Stream replay
 
-## Check on December 15, 15:31–15:33 MSK
-
-In `stream` mode, the device transmitted warmed-up sensor data for 90 s. The link to the test rig used two loopback sockets on the CGS1 and temporary ADB port forwarding over USB. The Mosquitto 2.1.4 broker ran in Docker on the Mac with `--network none`. The home network was not used for data transfer.
-
-- Received 45 cycles, 180 records, 0 errors. 45 CO₂ values, 45 TVOC, 26 temperature, and 26 humidity values were ready after the filter filled. A checkpoint at 866 ppm was saved in the persistent database.
-- Early in the run, the connection through the test USB relay dropped. Data collection continued. After stream copying was replaced with an explicit read/write loop, the publisher reconnected. 22 messages were received per channel. All 88 time/value pairs matched the diagnostic SQLite. HTTP returned all five responses. The fixed-second check had already reported a connection error, so the snapshot with the connected broker and the database file were also pulled over USB and verified separately.
-- Replaying one consistent snapshot in isolated Home Assistant 2026.12.2 produced one device with 861 ppm CO₂, 23.3 °C, 33.2 %, and 299.87 ppb TVOC. PM2.5 got `unavailable`. On shutdown, the broker received `offline`, and SnowApp took back ttyS0 and the touch display.
-- Both SQLite databases passed the integrity check. After the update was installed, the SHA-256 of its own database stayed the same. The `--station` and `--supervise` commands refused to run against the busy UART while SnowApp was running.
+In `stream` mode, the device sends sensor data over USB to a Mosquitto broker in Docker with `--network none`. The first run delivered 180 records with no errors, all time/value pairs matched the diagnostic SQLite, and isolated Home Assistant showed one device with four values and PM2.5 `unavailable`. `--station` and `--supervise` refuse to run against a busy UART while SnowApp is running.
 
 The run artifacts are in `recordings/20261215-153128.6bKsb1/`. The directory is local. Verifying the records and replaying in isolated HA with already pulled images work without the device.
 

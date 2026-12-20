@@ -67,47 +67,24 @@ The [comparison tests](../../tools/diagnostics/src/compare.rs) create temporary 
 
 The separate [`--probe-co2`](../src/live/probe.rs) mode is intended for a single S8 request on an already powered and released `/dev/ttyS0`. It checks the sensor type, device 4:64, lock files, SnowApp and watchdog.sh processes, and open descriptors in `/proc`. It repeats the check after opening and before the request. It uses [UART](../src/sensors/uart.rs) locks and parameter restoration. It does not stop services, remove other processes' locks, or change power on its own. These checks do not replace a managed port handoff and timed return.
 
-## On-Device check of the December 16 changes
+## Results on the device
 
-USB check at 22:32 MSK after commits `143e9ab`…`73c22b3`. Commands `make status`, `make verify`, and `sh tools/run.sh appliance-upgrade status` confirmed that `appliance` was running, `keep` was active, and the history held 116 quarter-hours. The base pair `b9247e70` and `ec49cd86` was assigned for boot. `796d761e` was running in RAM. The `upgrade-04/next` directory was marked `legacy`, and `upgrade-05/previous` was marked `retained`. No pair switch was staged. The temporary `ln -f` check in RAM passed. The routing table has a default route via `wlan0`.
+**Display, API, MQTT and SQLite agree.** At several quarter-hour boundaries, the last `/v1/state` response before the boundary matched the SQLite row on all active channels. Home Assistant received the same values over MQTT, within about 0.1 s of clock difference. A capture of the active DRM buffer with the [capture utility](../../panel/examples/scanout_snapshot.rs) showed the same five values as the API read 5 ms earlier. TVOC on the display is ppb divided by 218.77, like the stock firmware. `/dev/fb0` is not the displayed buffer: the panel uses a separate DRM buffer.
 
-At 22:40 MSK, panel `adcc8a04` from the USB kit with the device's resources was launched via `appliance-panel dev --display`. The current collector process and boot ID were preserved. Checksums of the display, MQTT, and weather profiles, the main manifest, and both launch files matched. At 22:41, all 116 export points matched before and after the replacement. Polling and output counters increased, and the panel switched to the summary. At 22:45, a 117th point was added and all 116 previous records were preserved. On the Mac, the `make preview-check USB=1` check received a new measurement from the CGS1. The LCD was not visually checked.
+**Supervision.** A panel stopped with `SIGSTOP` is replaced 12 s after its last heartbeat, and the collector keeps running. A stopped collector ends the session: the supervisor terminates both programs, starts stock SnowApp, restores the original `start.sh` and removes `keep`, so autostart stays off until the pair is [restored](APPLIANCE.md#restoring-a-pinned-pair-after-a-fallback). No quarter-hour was lost.
 
-Via ADB, we verified mode 0600 on the `web-key.v1` and `web-cert.v1` files, that the certificate address matches `wlan0`, and that the SHA-256 of the served certificate matches the stored DER. Over HTTPS, the home page and `/api/session` returned 200, and `/api/settings` without login returned 401. Two parallel clients received six 200 responses from the home page and the session page. The private key stayed on the device.
+**PM2.5 session change.** Turning the sensor off and on within 0.5 s starts a new `pm25_run`, and no sample from the previous session appears.
+
+**Clock jump.** A 60 s system time jump is not accepted: `now_ms` keeps advancing normally, `clock_trusted` becomes `false` and returns to `true` 2 s after the jump is undone. Polling continues without restarts. Crossing a quarter boundary with a shifted clock has not been tested on the device.
 
 ### Repeat check
 
 1. Save `make status`, `make verify`, `sh tools/run.sh appliance-upgrade status`, and `sh tools/run.sh appliance-upgrade pins`. Check the actual assignment via `next` and checksums. The upgrade directory number by itself says nothing about the next boot.
-2. Run `sh tools/run.sh appliance-panel check` before switching the panel. The `make panel` command replaces only the running panel, closes the web session, and opens the home page. With web access enabled, the HTTPS key and certificate may be written to `/data/.local-air` even when the panel runs from RAM. The `make panel-base` command launches the base version, which may differ from the previous panel in RAM.
-3. Verify that the certificate IP matches the `wlan0` address, HTTPS availability, and permissions on the key and certificate files. Check the history and collector continuity again. Separately check touches with browser tabs open and fingerprint persistence on relaunch at the same IP.
-4. Update the collector and launch script only together with a verified pair, following the [instructions](APPLIANCE.md). After a reboot, repeat step 1. If `pins` reports an unknown base, verify it against the original kit on the computer before changing the `current` and `previous` lines in [pins.txt](../../tools/appliance/pins.txt). Cleaning up copies is not part of the check.
-5. On the test rig, check collector relaunch with the panel running and robust time changes on the `station clock step accepted` event.
+2. Run `sh tools/run.sh appliance-panel check` before switching the panel. `make panel` replaces only the running panel, closes the web session, and opens the home page. With web access enabled, the HTTPS key and certificate may be written to `/data/.local-air` even when the panel runs from RAM.
+3. Verify that the certificate IP matches the `wlan0` address, HTTPS availability, mode 0600 on `web-key.v1` and `web-cert.v1`, and that `/api/settings` without login returns 401.
+4. Update the collector and launch script only together with a verified pair, following the [instructions](APPLIANCE.md#updating-the-collector-and-panel-together). If `pins` reports an unknown base, verify it against the original kit before changing [pins.txt](../../tools/appliance/pins.txt).
 
-## Independent polling on the CGS1, December 17, 2026
-
-Checks on the device after the [pair update at 10:25](APPLIANCE.md#pair-update-on-december-17-at-1025-msk) with collector `7218a129` and panel `609f7b76`.
-
-**Quarter-hour boundary 10:45.** From 10:44:52 to 10:45:08, `/v1/state` was recorded once per second. The last response before the boundary, at 10:44:59.086, contained CO₂ 790 ppm, temperature 22.2 °C, humidity 32.3 %, and TVOC 630.43. The SQLite row for 10:45 matched it on all four channels. Sample age in the API was about 1.3 s. PM2.5 was off, with a gap in the history. The display shows the same snapshot, but its frame was not saved separately. MQTT was not reconciled at this boundary: the broker returned `auth_rejected` for the login from profile revision 3.
-
-**Quarter-hour boundary 11:00 with MQTT.** After the login was changed in the profile (revision 4), the collector connected to the broker at 10:53:57. Reconciliation used the device API, the SQLite row, and the Home Assistant history, which receives entities over MQTT. CO₂ 911 ppm, temperature 22.9 °C, and humidity 34.8 % matched in all three sources. For TVOC, the SQLite row contains 654.34, as did the API at 10:59:59.461, while Home Assistant received the next sample, 656.54, at 10:59:59.937 by its own clock. The API showed it at 11:00:00.566. The discrepancy is within the clock difference between the device and the Home Assistant server, about 0.1 s. PM2.5 is off, and the Home Assistant entity is `unavailable`. The display frame was not saved separately.
-
-**11:15 boundary with PM2.5 and a frame capture attempt.** At 11:14:59.158, the API showed CO₂ 728 ppm, PM2.5 11.34 µg/m³ (session 5), temperature 22.7 °C, humidity 33.6 %, and TVOC 589.64. The SQLite row for 11:15 matched on all five channels. `/dev/fb0`, read at the same moment, was empty: the panel outputs the image through a separate DRM buffer (`fb=16`), and fb0 is not shown on the display. The display was in screensaver mode at that moment. Capturing the display over USB requires a separate utility that reads the active DRM buffer.
-
-**11:45 boundary with a display capture.** The [capture utility](../../panel/examples/scanout_snapshot.rs) read the active DRM buffer (`fb=15`) at 11:44:59.501. At 11:44:59.816, the API showed CO₂ 781 ppm, PM2.5 9.93 µg/m³, temperature 21.9 °C, humidity 37.8 %, and TVOC 1173.85. The SQLite row for 11:45 matched on all five channels. The display was in screensaver mode with a 11:44 flip clock. It shows colored level indicators instead of numbers, so the display numbers cannot be compared with the API. Matching numbers at a boundary requires the readings page in active mode. The capture and the API response are saved in `station/recordings/snapshot-20261217/`.
-
-**Display and API at 11:46:52.** The readings page was active. The API was read 5 ms before the DRM buffer capture and 270 ms after it, and both responses were identical. The display showed CO₂ 780 ppm, PM2.5 11 µg/m³ (11.34 in the API), humidity 37.6 %, temperature 21.9 °C, and TVOC 5.107 mg/m³. TVOC in the API is 1117.28 ppb, and the panel divides it by 218.77, like the stock firmware. All five values matched. Together with the API and SQLite checks at the 10:45, 11:00, 11:15, and 11:45 boundaries, this completes the display, API, MQTT, and SQLite cross-check.
-
-**History retention and supervision.** After the reboot, the `--after` check confirmed all 163 previous quarters and the new 10:30 record. The session stayed `ready`, and boot stayed pinned.
-
-**Panel stop.** At 10:38, the `air-display` process was stopped with `SIGSTOP`. After 8 s, which was 12 s after the last heartbeat, the supervisor terminated it and started a new panel. The collector and supervisor processes did not change, the cycle and frame counters kept increasing, and the display page and mode were restored.
-
-**PM2.5 session change.** Taps were injected by writing `fts_ts` events to `/dev/input/event0`: a swipe to the quick menu, "Menu", scroll, "PM2.5 sensor", toggle. Turning it on started session `pm25_run=3`, and the first sample arrived in under 5 s. The sensor was then turned off and back on with a pause of about 0.5 s. The API showed `disabled`, then `preparing` with `pm25_run=4` and no value, and then fresh samples of 0.0 and 7.1 µg/m³. The value 16.98 from session 3 did not appear. After the check, PM2.5 was turned off, and `pm25_enabled=false` and `pm25_run=4` were saved in `display.json`.
-
-**Collector stop.** At 13:01:14, the `local-air --station` process of the `0b03586b`/`7218a129` pair was stopped with `SIGSTOP`. After 12–13 s, the supervisor terminated the panel, after 16–17 s the collector, and then exited itself, and after 19–20 s the stock SnowApp started. The safeguard also restored the original `start.sh` and removed `keep`, so a reboot over USB led back to SnowApp instead of the pair. If the collector fails, automatic startup stays disabled across reboots. The pair was restored and pinned at 13:12 with a one-time `launcher` assignment ([recovery](APPLIANCE.md)), `make verify` passed at 13:15, and all 175 quarter-hour intervals are in place. There is no gap in the history: no quarter boundary fell between 13:01 and 13:12, and the 13:15 quarter was recorded.
-
-**Clock change.** At 13:22:55, the device system time was moved 60 s forward with `date -s`, and 11 s later by `/proc/uptime` it was set back. The RK816 was not touched. While the time was shifted, the collector did not accept the jump: `now_ms` in the API kept increasing by about one second per step, `clock_trusted` became `false`, and `time_sync` became `checking`. Polling cycles continued, and the collector, supervisor, and panel processes did not restart. 2 s after the rollback, `clock_trusted` was `true` again, and by 13:30:24 synchronization finished (`synced`, source `public`). After the 13:30 boundary, `make verify` passed: 176 quarter-hour intervals, a new one for 13:30, and the RK816 matched Linux. The jump did not cross a quarter boundary, and crossing a boundary with a shifted clock was not tested on the device.
-
-## Independent polling on the test rig, December 17, 2026
+## Independent polling on the test rig
 
 Check of the [sensor handlers](../src/live/direct/runner.rs) on a virtual CGS1. The `station()` loop does not run in Docker: the station works only with a real `/dev/ttyS0` (4:64). So the [script](../src/live/direct.rs) runs the same handler threads, sample processing in `Station`, the `publish_cycle` cycle function, and a real SQLite. Scheduled fake reads replace the sensors. The threads start 0.5 s after the cycle timer so that no attempt coincides with a cycle. From the project directory:
 
@@ -130,26 +107,15 @@ ARMv7 ran under QEMU with a Cortex-A7 model, a quota of 2.8 ms out of 4 ms (0.70
 
 Cycle delay under QEMU did not exceed 80 ms. On the same test rig, `make stand-check` with a simulated station and the ARM panel passed: `PASS "warm"` and `stand::replay_lcd`, peak memory 55 MB.
 
-Not tested on the test rig: stopping the collector and panel processes under supervision, PM2.5 session change, and clock change. These are covered by the supervisor, PM2.5, and clock tests. The changes have not yet been run on the CGS1.
+Stopping processes under supervision, PM2.5 session change, and clock changes are covered by their own tests and were checked on the device.
 
-## December 15, 2026, 14:30 MSK
+## Readings match SnowApp
 
-In 146 seconds, Rust received 67 S8 frames, 73 SHT3x pairs, and 73 TVOC samples. No decoding errors were logged. The separate database has 286 rows, with 54 ready samples each for temperature and humidity. The checksum of the `Snow.db` copy on the Mac matched the SHA-256 on the device before and after the transfer. `quick_check` returned `ok` for both databases.
-
-| Metric | Sample age, ms | Raw value | Rust | SnowApp |
-|---|---:|---:|---:|---:|
-| CO₂, ppm | 1422 | 828 | 828 | 828 |
-| Temperature, °C | 365 | 25.111 | 22.8 | 22.8 |
-| Humidity, % | 365 | 29.458 | 33.8 | 33.8 |
-| TVOC, ppb | 1366 | 518 | 287,889 | 287,889 |
-
-The numbers in the table are rounded for readability. Compared before rounding, all four differences are zero. PM2.5 is off, and there is no record for this quarter. A single match in time does not prove accuracy under changing conditions, after sleep, or after a restart.
-
-In a separate check, `--probe-co2` exited with code 1 while `LCK..ttyS0` was present. The `open` and `openat` trace showed no opening of `/dev/ttyS0`. The PIDs of SnowApp and the HA service stayed the same, and the three threads had `TracerPid=0`.
+Over the same quarter-hour, Rust and SnowApp produced identical CO₂, temperature, humidity and TVOC values from the same raw sensor data, with zero difference before rounding. A single match in time does not prove accuracy under changing conditions, after sleep, or after a restart. `--probe-co2` refuses to open `/dev/ttyS0` while `LCK..ttyS0` is present.
 
 ## Direct S8 check and automatic rollback
 
-On December 15 at 14:38 MSK, one S8 response was received on the CGS1 through `/dev/ttyS0`. The stock value before handing over the port was 847 ppm, [Rust](../src/live/probe.rs) received **849 ppm**, and 852 ppm was observed after SnowApp started. These are sequential measurements. The response passed the length, status, and CRC checks. There was no reset or calibration. Rust used the already powered sensor.
+A single S8 request from [Rust](../src/live/probe.rs) through `/dev/ttyS0` returned 849 ppm between stock readings of 847 and 852 ppm, with no reset or calibration.
 
 The [device script](../scripts/dev/co2-trial.sh) and the [Mac launcher](../scripts/dev/run-co2-trial.sh) are designed for this unit with power connected, PM2.5 off, and verified SnowApp and watchdog versions. To check with test processes from the `station` directory, run
 
@@ -166,5 +132,3 @@ Both scenarios passed on the device. After the error with code 42, the test supe
 1. Before the watchdog is suspended, a separate process with a timer starts. On a normal worker exit or an error, supervision resumes immediately. After 9 seconds, the timer stops the hung worker process, waits for resources to be released, and resumes the watchdog. The nine seconds bound the time until intervention, and loading the UI takes additional time. If the kernel hangs or the timer itself is killed, this measure does not guarantee recovery.
 2. In the first trial, `SIGTERM` did not terminate SnowApp. Polling was canceled, and the same process kept running. On retry after three seconds, a forced exit was applied, following the dashboard installer. Before that, the process is suspended, and the PID, path, start time, and absence of the SQLite journal, WAL, and database lock are rechecked. If the check fails, the original app and the supervisor are resumed.
 3. The probe request is allowed only with the parent stopped and the child process terminated, with the expected names, PIDs, parentage, and start time. A leftover Qt file is allowed only for that terminated process. Lock files are not deleted. Rust repeats the owner check before and after opening the port, and then before the request.
-4. During the successful run, the watchdog was suspended for 3.46 s. 0.13 s passed between the old app exiting and supervision resuming. Watchdog PID 191 started SnowApp PID 7245 instead of 254. The parent, UART, touch input, new CO₂ values, Wi-Fi, and retention of the HA service PID were verified. ADB briefly lost the device and then recovered. On the `Snow.db` copies before and after the test, `integrity_check` returned `ok`, and the 14:30 record was retained. The installed app and launch files kept their checksums.
-5. The initial check after the successful request returned code 9 because it also expected `ttyS2`. After startup with `pm25_enabled=false`, this port is not open. The stale `LCK..ttyS2` file with PID 254 was left untouched. The corrected `verify` check passed on the same process without another restart. The TVOC startup log records a successful baseline restore and a 720 s preparation. A separate test of the emergency rollback with a real stopped SnowApp and a hung program was not performed.

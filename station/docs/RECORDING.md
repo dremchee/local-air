@@ -40,17 +40,6 @@ sqlite3 -readonly "$capture/samples.sqlite3" < scripts/recording/report-recordin
 
 Here `capture` is the path to a specific run's directory. If USB is disconnected for a long time, the data stays in the device's `/tmp` until reboot. After the connection is restored, check `trial.log` and `exit-code` at the path from `device-path` and move the database off the device before power is cut. If there is a SQLite journal file, save it together with the database for recovery on the copy.
 
-## Result from December 15, 2026
+## Result
 
-From 14:54:26 to 14:57:26 MSK, Rust recorded all 90 cycles in 180.079 s. The spacing between adjacent timestamps was 1999–2002 ms. The database has 360 measurement rows and zero errors. The statistics are based on ready readings.
-
-| Channel | Ready out of 90 | Minimum | Mean | Maximum |
-|---|---:|---:|---:|---:|
-| CO₂, ppm | 90 | 857 | 859,4 | 862 |
-| Temperature, °C | 71 | 22.9 | 22.949 | 23.0 |
-| Humidity, % | 71 | 33.2 | 33.461 | 33.8 |
-| TVOC, ppb | 90 | 279,714 | 286,391 | 292,575 |
-
-During recording, the Rust process held `/dev/ttyS0` and its SQLite open. Verified copies of both databases passed `integrity_check`. The checksum of the transferred SQLite matched, size 32 KiB. Separate rehearsals with an error and a recording stop on test processes ended with control being handed back.
-
-After Rust finished, the stock watchdog started SnowApp. The return of ttyS0 and touch input, CO₂ updates, and the Wi-Fi connection were verified. The HA service kept its PID. PM2.5 stayed off. The stock TVOC accepted the saved baseline and started a 720 s preparation. Checksums of the autostart and app files were unchanged. Operation over an hour, a day, and after a cold start was not tested in this run.
+A three-minute recording captured all 90 cycles at 1999–2002 ms spacing with zero errors, and both databases passed `integrity_check`. After Rust finished, the stock watchdog started SnowApp, which took back ttyS0, touch input and Wi-Fi and accepted the saved TVOC baseline.
