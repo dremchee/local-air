@@ -6,10 +6,6 @@ import { usePromo } from './usePromo'
 
 const props = defineProps<{ release: Release }>()
 const { text, ru } = usePromo()
-const summary = computed(() => {
-  const summaries: Record<string, string> = text.value.releases.summaries
-  return summaries[props.release.version]
-})
 const published = computed(() => props.release.published && new Intl.DateTimeFormat(
   ru.value ? 'ru' : 'en', { dateStyle: 'long', timeZone: 'UTC' },
 ).format(new Date(props.release.published)))
@@ -25,8 +21,7 @@ const published = computed(() => props.release.published && new Intl.DateTimeFor
       </div>
     </div>
     <div>
-      <p v-if="summary">{{ summary }}</p>
-      <p v-else lang="en">{{ release.notes.replace(/^[-*] /gm, '') }}</p>
+      <p v-if="release.notes" lang="en">{{ release.notes.replace(/^[-*] /gm, '') }}</p>
       <a :href="repository + '/releases'">{{ text.releases.all }} <Arrow /></a>
     </div>
   </section>

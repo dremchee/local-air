@@ -21,9 +21,6 @@ export default {
   },
   releases: {
     all: 'All releases',
-    summaries: {
-      '0.2.8': 'Checking for updates, downloading and installing are now separate steps. Error messages show which step failed. Wi-Fi updates now work after USB setup.',
-    },
   },
   footer: {
     title: 'Before you install',
