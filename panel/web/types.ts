@@ -135,6 +135,7 @@ export interface OtaStatus {
   sequence: number;
 }
 export type OnlineResult =
+  | 'available'
   | ''
   | 'current'
   | 'staged'
@@ -144,6 +145,9 @@ export type OnlineResult =
   | 'invalid'
   | 'storage';
 export interface OnlineStatus {
+  downloading: boolean;
+  downloadFailed: boolean;
+  offer: { sequence: number; version: string; notes: string } | null;
   enabled: boolean;
   checking: boolean;
   checked: number;
@@ -191,6 +195,7 @@ export interface Responses {
   'ota/install': { ok: true };
   'ota/online': OnlineStatus;
   'ota/check': { ok: true };
+  'ota/download': { ok: true };
   reset: unknown;
   stop: unknown;
   [key: `history/${Period}/${string}`]: Series | { pending: true };

@@ -24,9 +24,9 @@ If the online check fails, download the [signed .lair package](https://github.co
 
 ## Check on the CGS1 {#on-device}
 
-If the monitor offers **Settings → System update → Check for updates**, connect to Wi-Fi with internet access. You can check manually even when daily checks are off. The monitor verifies the package signature and stages the new version. Your current version keeps running until you approve installation.
+Connect the CGS1 to Wi-Fi with internet access. Open **Settings → System update → Check for updates**. The monitor verifies the signed release information and shows the version and release notes. Manual checks work even when daily checks are off.
 
-Connect external power and charge to at least 50%. If you see **You have the latest version**, no action is needed. If an update is available, tap **Install**, review the version, confirm and wait for the restart. **Verify files** only verifies the installed programs. If that is the only button, use the web panel.
+If a new version is available, tap **Download**. Wait for **Update downloaded**. Connect power, charge to at least 50%, tap **Install** and confirm the restart. Older versions may download automatically after a check. If you only see **Verify files**, use the web panel.
 
 ## Enable updates once over USB {#usb-setup}
 
@@ -60,7 +60,7 @@ The dispatcher waits for the display and collector to report progress. Give them
 Online checks are off by default. To turn them on, open **System → System update** and enable **Check for updates daily**. The switch appears once [updates are enabled over USB](#usb-setup).
 
 - About 15 minutes after start-up and then once a day, the monitor requests `local-air-cgs1.lair` from the latest [GitHub release](https://github.com/dremchee/local-air/releases/latest) over HTTPS.
-- The monitor first reads only the signed header. If the release is not newer than the installed or staged one, it stops after a few kilobytes. Otherwise it downloads both programs (about 10 MiB) and verifies them like an uploaded file.
+- The monitor reads only the signed header. To get an available update, review the release notes and select **Download**. If the published release changes before download, check again.
 - A downloaded release waits under **System update** with **Signature verified, ready to install**. Continue from step 2 below. Nothing installs on its own.
 - **Check now** runs one check immediately, even with the daily check off. After a failed check, the monitor retries in an hour.
 
@@ -68,7 +68,7 @@ The request reveals your public IP address to GitHub. It sends no readings, sett
 
 ## Upload and approve {#approve}
 
-1. Under **System → System update**, select the package and click **Upload firmware**, or wait for an [online check](#online) to download it. Wait for **Signature verified, ready to install**. The monitor checks the signature, release number, target and both program hashes. The current pair keeps running during upload.
+1. Under **System → System update**, select the package and click **Upload firmware**, or select **Download** after an [online check](#online). Wait for **Signature verified, ready to install**. The monitor checks the signature, release number, target and both program hashes. The current pair keeps running during upload.
 2. Read the proposed version and release notes. If they match what you expected, click **Install update**.
 3. Within **45 seconds**, check the requesting computer's address, version and release number on the CGS1. Tap **Allow** only for the request you made. **Deny** or a timeout leaves the verified file ready for another review.
 4. After approval, the monitor rechecks the files, session, power and space. Once scheduled, installation can resume when power returns. **Keep power connected.** The monitor saves history, stops both programs and restarts automatically.

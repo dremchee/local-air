@@ -44,6 +44,7 @@ web_keys! {
     WebFirmwareFile, WebFirmwareUpload, WebFirmwareInstall, WebFirmwareReview,
     WebFirmwareReady, WebFirmwarePending, WebFirmwareTrial, WebFirmwareInstalled,
     WebFirmwareRollback, WebFirmwareIdle, WebFirmwareProgress, WebFirmwareRejected,
+    OtaReady, OtaDownload, OtaDownloading, OtaDownloadFailed, OtaChecking,
     WebOnlineDaily, WebOnlineHint, WebOnlineCheck, WebOnlineCurrent,
     WebOnlineDownloaded, WebOnlineFailed, WebOnlineInvalid, WebOnlineStorage,
     WebBackup, WebBackupDownload, WebBackupRestore, WebBackupReview,

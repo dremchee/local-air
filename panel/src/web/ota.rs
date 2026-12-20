@@ -21,8 +21,9 @@ const RESERVE_KIB: u64 = 12544;
 /// the online channel all share it, even across a Wi-Fi address change.
 pub(super) static BUSY: AtomicBool = AtomicBool::new(false);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Fetched {
+    Available(Release),
     /// The published release is not newer than the installed one.
     Current(u32),
     /// The same or a newer release already waits for confirmation.
@@ -112,6 +113,19 @@ pub(super) fn status(dir: &Path) -> Value {
         .unwrap_or_else(
             |_| json!({"enabled":false,"state":"disabled","version":"","notes":"","sequence":0}),
         )
+}
+
+fn update_launcher(launcher: &str, active: &str, candidate: &str) -> io::Result<String> {
+    const PREFIX: &str = r#"test "$(checksum "$root/manifest")" = "#;
+    let check = format!("{PREFIX}{active} &&");
+    if active == candidate
+        || launcher.matches(PREFIX).count() != 1
+        || !launcher.lines().any(|line| line.trim() == check)
+    {
+        return Err(invalid());
+    }
+    let replacement = format!("{PREFIX}{candidate} &&");
+    Ok(launcher.replacen(&check, &replacement, 1))
 }
 
 impl Store {
@@ -235,10 +249,9 @@ impl Store {
         );
         let candidate = sha(manifest.as_bytes());
         let launcher = text(&self.base.join("launcher"))?;
-        if active == candidate || launcher.matches(&active).count() != 1 {
-            return Err(invalid());
-        }
-        let launcher = launcher.replace(&active, &candidate);
+        // USB launchers also embed a checksummed first-boot installer. Its
+        // copies of the original digest must stay byte-for-byte unchanged.
+        let launcher = update_launcher(&launcher, &active, &candidate)?;
         for (name, bytes, mode) in [
             ("original", original.as_slice(), 0o700),
             ("appliance-guard.sh", guard.as_slice(), 0o600),
@@ -267,12 +280,18 @@ impl Store {
         }
         self.receive(&release, &header, input, len)
     }
-    /// Read only the signed header of a published package. The images are
-    /// streamed only when the release is newer than both the installed and
-    /// the staged one, so a daily check costs a few kilobytes.
-    pub(super) fn fetch(&self, input: &mut impl Read) -> io::Result<Fetched> {
+    /// A check stops at the signed header. Only an explicit download of
+    /// that exact release may write to the inactive slot.
+    pub(super) fn fetch(
+        &self,
+        input: &mut impl Read,
+        expected: Option<&Release>,
+    ) -> io::Result<Fetched> {
         let last = self.available()?;
         let (release, header) = package::read(input, &self.key)?;
+        if expected.is_some_and(|shown| shown != &release) {
+            return Err(invalid());
+        }
         if release.sequence <= last {
             return Ok(Fetched::Current(release.sequence));
         }
@@ -295,6 +314,9 @@ impl Store {
             && same(&release.panel.sha256, self.programs.display)
         {
             return Ok(Fetched::Current(release.sequence));
+        }
+        if expected.is_none() {
+            return Ok(Fetched::Available(release));
         }
         let len = header.len() + release.station.bytes + release.panel.bytes;
         self.receive(&release, &header, input, len)?;

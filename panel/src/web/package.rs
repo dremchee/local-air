@@ -10,14 +10,14 @@ pub const LIMIT: usize = 16 * 1024 * 1024;
 pub const MAX_BYTES: usize = 2 * LIMIT + HEADER + 76;
 pub const TARGET: &str = "CGS1-r1-4.1.8_0287-pair-v1";
 
-#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Image {
     pub bytes: usize,
     pub sha256: String,
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Release {
     pub target: String,

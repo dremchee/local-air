@@ -115,9 +115,25 @@ impl Site {
                 "diagnostics":diagnostics::report(&self.dir),
                 "backup":!ota::updating(&self.dir)}));
         }
-        if req.route == "/api/ota/check" {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Selection {
+            sequence: u32,
+        }
+        if matches!(req.route.as_str(), "/api/ota/check" | "/api/ota/download") {
             ota::Store::open(&self.dir).map_err(|_| 409u16)?;
-            online::request();
+            let sequence = if req.route == "/api/ota/download" {
+                Some(
+                    serde_json::from_slice::<Selection>(&req.body)
+                        .map_err(|_| 422u16)?
+                        .sequence,
+                )
+            } else {
+                None
+            };
+            if !online::request(sequence) {
+                return Err(409);
+            }
             return Ok(json!({"ok":true}));
         }
         if req.route == "/api/ota/online" {
@@ -135,12 +151,7 @@ impl Site {
             return Ok(online::report(&self.dir));
         }
         let _slot = Slot::claim(&BUSY).ok_or(503u16)?;
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Install {
-            sequence: u32,
-        }
-        let install: Install = serde_json::from_slice(&req.body).map_err(|_| 422u16)?;
+        let install: Selection = serde_json::from_slice(&req.body).map_err(|_| 422u16)?;
         let store = ota::Store::open(&self.dir).map_err(|_| 409u16)?;
         let release = store.review(install.sequence).map_err(status)?;
         if !diagnostics::powered() {

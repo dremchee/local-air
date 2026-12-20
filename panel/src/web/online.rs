@@ -1,20 +1,16 @@
-//! Opt-in release channel. Off until the owner enables it in the web panel.
-//! At most one HTTPS request a day: the signed header of the published
-//! package decides whether the rest is read. Downloads only stage a release.
-//! Installation always requires explicit approval on the LCD.
+//! Both scheduled and manual checks read only the signed release header.
+//! A download requires a separate request. Installation still requires LCD approval.
 pub(crate) mod lcd;
 use super::{
     ota::{Fetched, Store, BUSY},
-    package, Slot,
+    package::{self, Release},
+    Slot,
 };
 use serde_json::{json, Value};
 use std::{
     io,
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Mutex,
-    },
+    sync::Mutex,
     thread::{self, JoinHandle},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -29,17 +25,66 @@ const RETRY: Duration = Duration::from_secs(60 * 60);
 /// About 10 MiB over slow Wi-Fi, including redirects to the asset host.
 const TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
-static REQUESTED: AtomicBool = AtomicBool::new(false);
-static LAST: Mutex<Option<Report>> = Mutex::new(None);
+#[derive(Clone, Debug)]
+enum Request {
+    Check,
+    Download(Release),
+}
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Default)]
+struct State {
+    pending: Option<Request>,
+    last: Option<Report>,
+}
+
+static STATE: Mutex<State> = Mutex::new(State {
+    pending: None,
+    last: None,
+});
+
 struct Report {
     at: u64,
+    request: Request,
     result: Result<Fetched, Failure>,
 }
 
+impl Report {
+    fn offer(&self) -> Option<&Release> {
+        match (&self.request, &self.result) {
+            (_, Ok(Fetched::Available(r)))
+            | (Request::Download(r), Err(Failure::Busy | Failure::Network | Failure::Storage)) => {
+                Some(r)
+            }
+            _ => None,
+        }
+    }
+}
+
+impl State {
+    fn request(&mut self, sequence: Option<u32>) -> bool {
+        if self.pending.is_some() {
+            return false;
+        }
+        self.pending = Some(match sequence {
+            None => Request::Check,
+            Some(n) => {
+                let Some(r) = self
+                    .last
+                    .as_ref()
+                    .and_then(Report::offer)
+                    .filter(|r| r.sequence == n)
+                else {
+                    return false;
+                };
+                Request::Download(r.clone())
+            }
+        });
+        true
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Failure {
+pub(crate) enum Failure {
     Busy,
     Network,
     Invalid,
@@ -57,19 +102,21 @@ impl Failure {
     }
 }
 
-/// Ask the background loop for one check, even with the daily check off.
-pub(super) fn request() {
-    REQUESTED.store(true, Ordering::Release);
+pub(super) fn request(sequence: Option<u32>) -> bool {
+    STATE.lock().unwrap().request(sequence)
 }
 
 pub(super) fn report(dir: &Path) -> Value {
     let enabled = Store::open(dir).is_ok_and(|s| s.online());
-    let last = LAST.lock().ok().and_then(|last| *last);
-    let (result, sequence) = match last.map(|r| r.result) {
+    let state = STATE.lock().unwrap();
+    let last = state.last.as_ref();
+    let offer = last.and_then(Report::offer);
+    let (result, sequence) = match last.map(|r| &r.result) {
         None => ("", 0),
-        Some(Ok(Fetched::Current(n))) => ("current", n),
-        Some(Ok(Fetched::Staged(n))) => ("staged", n),
-        Some(Ok(Fetched::Downloaded(n))) => ("downloaded", n),
+        Some(Ok(Fetched::Available(r))) => ("available", r.sequence),
+        Some(Ok(Fetched::Current(n))) => ("current", *n),
+        Some(Ok(Fetched::Staged(n))) => ("staged", *n),
+        Some(Ok(Fetched::Downloaded(n))) => ("downloaded", *n),
         Some(Err(Failure::Busy)) => ("busy", 0),
         Some(Err(Failure::Network)) => ("network", 0),
         Some(Err(Failure::Invalid)) => ("invalid", 0),
@@ -77,14 +124,17 @@ pub(super) fn report(dir: &Path) -> Value {
     };
     json!({
         "enabled": enabled,
-        "checking": REQUESTED.load(Ordering::Acquire),
+        "checking": matches!(state.pending, Some(Request::Check)),
+        "downloading": matches!(state.pending, Some(Request::Download(_))),
+        "downloadFailed": last.is_some_and(|r| matches!(r.request, Request::Download(_)) && r.result.is_err()),
         "checked": last.map_or(0, |r| r.at),
         "result": result,
         "sequence": sequence,
+        "offer": offer.map(|r| json!({"sequence":r.sequence,"version":r.version,"notes":r.notes})),
     })
 }
 
-fn download(store: &Store) -> io::Result<Fetched> {
+fn fetch(store: &Store, request: &Request) -> io::Result<Fetched> {
     let _claim = Slot::claim(&BUSY).ok_or(io::ErrorKind::WouldBlock)?;
     let agent = ureq::Agent::config_builder()
         .proxy(None)
@@ -94,22 +144,32 @@ fn download(store: &Store) -> io::Result<Fetched> {
         .user_agent("Local-Air-CGS1")
         .build()
         .new_agent();
-    let mut response = agent.get(URL).call().map_err(io::Error::other)?;
+    let mut get = agent.get(URL);
+    let expected = match request {
+        Request::Check => {
+            // Servers may ignore Range. Store::fetch still stops at the signature.
+            get = get.header("Range", format!("bytes=0-{}", package::HEADER + 75));
+            None
+        }
+        Request::Download(release) => Some(release),
+    };
+    let mut response = get.call().map_err(io::Error::other)?;
     let mut body = response
         .body_mut()
         .with_config()
         .limit(package::MAX_BYTES as u64)
         .reader();
-    store.fetch(&mut body)
+    store.fetch(&mut body, expected)
 }
 
-fn check(dir: &Path) -> Report {
-    let result = Store::open(dir).and_then(|store| download(&store));
+fn run(dir: &Path, request: Request) -> Report {
+    let result = Store::open(dir).and_then(|store| fetch(&store, &request));
     let at = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     Report {
         at,
+        request,
         result: result.map_err(|e| Failure::of(&e)),
     }
 }
@@ -123,45 +183,48 @@ pub struct Channel {
 
 impl Channel {
     pub fn poll(&mut self, dir: &Path, now: Instant) {
-        if self.job.as_ref().is_some_and(JoinHandle::is_finished) {
-            if let Some(report) = self.job.take().and_then(|job| job.join().ok()) {
-                let failed = report.result.is_err();
-                if let Ok(mut last) = LAST.lock() {
-                    *last = Some(report);
-                }
-                self.next = Some(now + if failed { RETRY } else { DAY });
+        if let Some(job) = &self.job {
+            if !job.is_finished() {
+                return;
             }
-            REQUESTED.store(false, Ordering::Release);
-        }
-        if self.job.is_some() {
+            let report = self.job.take().unwrap().join().ok();
+            self.finish(now, report);
             return;
         }
         let next = *self.next.get_or_insert(now + FIRST);
-        let asked = REQUESTED.load(Ordering::Acquire);
-        if !asked && now < next {
-            return;
+        let mut state = STATE.lock().unwrap();
+        if state.pending.is_none() {
+            if now < next {
+                return;
+            }
+            if !Store::open(dir).is_ok_and(|s| s.online()) {
+                self.next = Some(now + DAY);
+                return;
+            }
+            state.request(None);
         }
-        // Reading the flag touches storage, so only do it when a check is due.
-        if !asked && !Store::open(dir).is_ok_and(|s| s.online()) {
-            self.next = Some(now + DAY);
-            return;
-        }
+        let request = state.pending.clone().unwrap();
+        drop(state);
         let dir: PathBuf = dir.into();
-        REQUESTED.store(true, Ordering::Release);
         self.job = thread::Builder::new()
             .name("ota-online".into())
             .stack_size(512 * 1024)
-            .spawn(move || check(&dir))
+            .spawn(move || run(&dir, request))
             .ok();
         if self.job.is_none() {
-            if let Ok(mut last) = LAST.lock() {
-                *last = Some(Report {
-                    at: 0,
-                    result: Err(Failure::Busy),
-                });
-            }
-            REQUESTED.store(false, Ordering::Release);
-            self.next = Some(now + RETRY);
+            self.finish(now, None);
         }
+    }
+
+    fn finish(&mut self, now: Instant, report: Option<Report>) {
+        let mut state = STATE.lock().unwrap();
+        let request = state.pending.take().unwrap();
+        let report = report.unwrap_or(Report {
+            at: 0,
+            request,
+            result: Err(Failure::Busy),
+        });
+        self.next = Some(now + if report.result.is_err() { RETRY } else { DAY });
+        state.last = Some(report);
     }
 }

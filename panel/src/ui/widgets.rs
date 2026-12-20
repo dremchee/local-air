@@ -481,7 +481,7 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     {
         ui.nav.update = crate::update::Checker::preview(std::path::Path::new("missing-bundle"));
         use crate::web::Phase;
-        for phase in [Phase::Idle, Phase::Current, Phase::Network] {
+        for phase in [Phase::Idle, Phase::Current] {
             ui.nav.firmware.phase = phase;
             check(&mut ui, settings::row(5), TILE, true);
         }

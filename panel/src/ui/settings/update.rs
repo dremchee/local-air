@@ -5,7 +5,7 @@ use crate::ui::*;
 const WHITE: Color32 = Color32::WHITE;
 const MUTED: Color32 = Color32::from_rgb(161, 163, 177);
 
-use crate::web::{installation::Phase as InstallPhase, Phase};
+use crate::web::{installation::Phase as InstallPhase, OnlineFailure, Phase};
 use std::time::Instant;
 
 impl Navigation {
@@ -27,7 +27,9 @@ impl Navigation {
                 self.go_to(Page::Installation);
                 return true;
             }
-            return if phase == Phase::Ready {
+            return if self.firmware.can_download() {
+                self.firmware.download()
+            } else if phase == Phase::Ready || self.firmware.retry_install() {
                 self.firmware.review(Instant::now())
             } else {
                 self.firmware.check()
@@ -52,6 +54,40 @@ impl Egui {
         let phase = fw.phase;
         let confirm = matches!(phase, Phase::Confirm | Phase::ConfirmStock);
 
+        use widgets::Button;
+        if !restore {
+            let error = match phase {
+                Phase::CheckFailed(reason) | Phase::DownloadFailed(reason) => {
+                    let title = if matches!(phase, Phase::DownloadFailed(_)) {
+                        Key::OtaDownloadFailed
+                    } else {
+                        Key::WebOnlineFailed
+                    };
+                    let (icon, body) = match reason {
+                        OnlineFailure::Busy => (Dialog::Timeout, Key::WebBusy),
+                        OnlineFailure::Network => (Dialog::Wifi, Key::WebError),
+                        OnlineFailure::Invalid => (Dialog::Warning, Key::WebOnlineInvalid),
+                        OnlineFailure::Storage => (Dialog::Warning, Key::OtaSpace),
+                    };
+                    Some((icon, title, body))
+                }
+                Phase::Power => Some((Dialog::Power, Key::OtaFailed, Key::OtaPower)),
+                Phase::Space => Some((Dialog::Warning, Key::OtaFailed, Key::OtaSpace)),
+                Phase::Failed => Some((Dialog::Warning, Key::OtaFailed, Key::OtaUnchanged)),
+                _ => None,
+            };
+            if let Some((icon, title, body)) = error {
+                self.back(p, 30., false);
+                self.dialog_message(p, icon, t(title), t(body));
+                let action = if matches!(phase, Phase::DownloadFailed(_)) && !fw.can_download() {
+                    Key::OtaCheck
+                } else {
+                    Key::Retry
+                };
+                Button::Primary.paint(p, settings::FOOTER, t(action), true);
+                return;
+            }
+        }
         self.page_header(
             p,
             t(if restore {
@@ -71,24 +107,56 @@ impl Egui {
         };
         let version = format!("Local Air {}", env!("CARGO_PKG_VERSION"));
         let green = Color32::from_rgb(87, 220, 166);
-        let ready = phase == Phase::Ready && !restore;
+        if !restore && matches!(phase, Phase::Available | Phase::Ready) {
+            let available = phase == Phase::Available;
+            if let Some(release) = fw.release() {
+                line(190., &format!("Local Air {}", release.version), 42., WHITE);
+                line(
+                    254.,
+                    t(if available {
+                        Key::OtaReady
+                    } else {
+                        Key::OtaDownloaded
+                    }),
+                    30.,
+                    green,
+                );
+                let mut notes = egui::text::LayoutJob::simple(
+                    release.notes.trim().into(),
+                    FontId::proportional(27.),
+                    MUTED,
+                    600.,
+                );
+                notes.wrap.max_rows = 6;
+                if let Some(section) = notes.sections.first_mut() {
+                    section.format.line_height = Some(38.);
+                }
+                let galley = p.layout_job(notes);
+                p.galley(pos2(60., 328.), galley, MUTED);
+            }
+            Button::Primary.paint(
+                p,
+                settings::FOOTER,
+                t(if available {
+                    Key::OtaDownload
+                } else {
+                    Key::OtaInstall
+                }),
+                true,
+            );
+            return;
+        }
         let restart = !restore && self.nav.needs_install_restart();
         if !restore
             && matches!(
                 phase,
-                Phase::Idle | Phase::Ready | Phase::Current | Phase::Checking | Phase::Network
+                Phase::Idle | Phase::Current | Phase::Checking | Phase::Downloading
             )
         {
             let status = match phase {
                 Phase::Current => Some((t(Key::OtaCurrent).to_owned(), green)),
                 Phase::Checking => Some((t(Key::OtaChecking).to_owned(), MUTED)),
-                Phase::Network => Some((
-                    t(Key::ConnectionFailed).to_owned(),
-                    Color32::from_rgb(255, 147, 151),
-                )),
-                Phase::Ready => fw
-                    .release()
-                    .map(|r| (format!("{} · {}", t(Key::OtaReady), r.version), green)),
+                Phase::Downloading => Some((t(Key::OtaDownloading).to_owned(), MUTED)),
                 _ => None,
             };
             // Centre the visible group between the back button and the footer.
@@ -122,18 +190,21 @@ impl Egui {
                 line(icon.y + version_offset + status_offset, &text, 30., color);
             }
         } else if !restore {
-            line(150., &version, 40., WHITE);
             if let Some(r) = fw.release().filter(|_| phase == Phase::Confirm) {
-                line(
-                    205.,
-                    &format!("{} · {}", t(Key::OtaReady), r.version),
-                    30.,
-                    green,
-                );
+                line(166., &format!("Local Air {}", r.version), 40., WHITE);
+            } else {
+                line(150., &version, 40., WHITE);
             }
         }
         let status = match phase {
-            Phase::Idle | Phase::Checking | Phase::Current | Phase::Network | Phase::Ready => None,
+            Phase::Idle
+            | Phase::Checking
+            | Phase::Current
+            | Phase::Available
+            | Phase::Downloading
+            | Phase::Ready
+            | Phase::CheckFailed(_)
+            | Phase::DownloadFailed(_) => None,
             Phase::Disabled if restart => Some(Key::InstallRestart),
             Phase::Disabled => Some(Key::LocalUpdate),
             Phase::Confirm => Some(Key::OtaAsk),
@@ -177,7 +248,6 @@ impl Egui {
                 note.paint(p, pos2(60., bottom + typography::GAP));
             }
         }
-        use widgets::Button;
         if confirm {
             let stock = phase == Phase::ConfirmStock;
             let (button, key) = if stock {
@@ -188,7 +258,7 @@ impl Egui {
             button.paint(p, settings::row(4), t(key), true);
             Button::Secondary.paint(p, settings::FOOTER, t(Key::Cancel), true);
         } else if !restore {
-            let button = if ready || restart {
+            let button = if restart {
                 Button::Primary
             } else {
                 Button::Secondary
@@ -198,109 +268,16 @@ impl Egui {
                 settings::FOOTER,
                 t(if restart {
                     Key::Restart
-                } else if ready {
-                    Key::OtaInstall
-                } else if phase == Phase::Network {
-                    Key::Retry
+                } else if phase == Phase::Downloading {
+                    Key::OtaDownload
                 } else {
                     Key::OtaCheck
                 }),
-                ready || restart || fw.can_check(),
+                restart || fw.can_check(),
             );
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{locale::Locale, touch::Pointer};
-
-    #[test]
-    fn unavailable_ota_ignores_the_button() {
-        let mut n = Navigation::co2();
-        n.page = Page::Update;
-        let point = pos2(360., 627.);
-        n.input(Pointer::Down(point));
-        assert!(!n.input(Pointer::Up(point)));
-        assert_eq!(n.firmware.phase, Phase::Disabled);
-    }
-
-    #[test]
-    fn only_a_current_release_has_the_green_check() {
-        let mut ui = Egui::new().unwrap();
-        ui.nav.page = Page::Update;
-        let mut pixels = vec![[0; 4]; SIDE * SIDE];
-        for phase in [Phase::Idle, Phase::Current, Phase::Ready, Phase::Network] {
-            ui.nav.firmware.phase = phase;
-            ui.render(&mut pixels).unwrap();
-            let green = pixels[120 * SIDE..340 * SIDE]
-                .iter()
-                .filter(|pixel| pixel[1] > 170 && pixel[2] < 130)
-                .count();
-            assert_eq!(green > 100, phase == Phase::Current);
-        }
-    }
-
-    #[test]
-    fn update_content_uses_only_visible_lines_in_every_language() {
-        let mut ui = Egui::new().unwrap();
-        let mut pixels = vec![[0; 4]; SIDE * SIDE];
-        for locale in Locale::ALL {
-            if locale.chinese() && !ui.nav.cjk {
-                continue;
-            }
-            ui.nav.screen.prefs.locale = locale;
-            ui.nav.page = Page::Update;
-            for phase in [Phase::Idle, Phase::Current, Phase::Checking, Phase::Network] {
-                ui.nav.firmware.phase = phase;
-                ui.render(&mut pixels).unwrap();
-                let mut ink = (120..600).filter(|&y| {
-                    pixels[y * SIDE..(y + 1) * SIDE]
-                        .iter()
-                        .any(|&v| v != pixels[0])
-                });
-                let middle = (ink.next().unwrap() + ink.next_back().unwrap()) as f32 / 2.;
-                assert!(
-                    (middle - 355.).abs() <= 5.,
-                    "{locale:?} {phase:?}: {middle}"
-                );
-            }
-            for phase in [Phase::Confirm, Phase::ConfirmStock] {
-                if phase == Phase::ConfirmStock {
-                    ui.nav.page = Page::Diagnostics(crate::about::Diagnostic::Restore);
-                }
-                ui.nav.firmware.phase = phase;
-                ui.render(&mut pixels).unwrap();
-                assert!(
-                    pixels[500 * SIDE..520 * SIDE]
-                        .iter()
-                        .all(|&v| v == pixels[0]),
-                    "{locale:?} {phase:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn update_page_fits_the_panel_in_each_language() {
-        let mut ui = Egui::new().unwrap();
-        let mut pix = vec![[0; 4]; SIDE * SIDE];
-        ui.nav.page = Page::Update;
-        for locale in Locale::ALL {
-            if locale.chinese() && !ui.nav.cjk {
-                continue;
-            }
-            ui.nav.screen.prefs.locale = locale;
-            ui.render(&mut pix).unwrap();
-            let bg = pix[0];
-            assert!(pix[120 * SIDE..600 * SIDE].iter().any(|&v| v != bg));
-            assert!(pix[crate::settings::row(5).bottom() as usize * SIDE..]
-                .iter()
-                .all(|&v| v == bg));
-            assert!(pix
-                .chunks(SIDE)
-                .all(|row| row[699..].iter().all(|&v| v == bg)));
-        }
-    }
-}
+mod tests;

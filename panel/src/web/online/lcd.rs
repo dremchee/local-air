@@ -8,6 +8,10 @@ pub(crate) enum Phase {
     Disabled,
     Idle,
     Checking,
+    Available,
+    Downloading,
+    CheckFailed(Failure),
+    DownloadFailed(Failure),
     Current,
     Ready,
     Confirm,
@@ -20,7 +24,6 @@ pub(crate) enum Phase {
     RolledBack,
     Power,
     Failed,
-    Network,
     Space,
 }
 
@@ -96,27 +99,51 @@ impl Firmware {
             Phase::Idle
                 | Phase::Current
                 | Phase::RolledBack
-                | Phase::Network
+                | Phase::CheckFailed(_)
+                | Phase::DownloadFailed(_)
                 | Phase::Failed
                 | Phase::Space
         )
     }
 
     pub(crate) fn check(&mut self) -> bool {
-        if !self.can_check() {
+        if !self.can_check() || !request(None) {
             return false;
         }
         self.phase = Phase::Checking;
         self.refresh = None;
-        request();
         true
     }
 
-    pub(crate) fn review(&mut self, now: Instant) -> bool {
-        if self.phase != Phase::Ready || self.release.is_none() {
+    pub(crate) fn can_download(&self) -> bool {
+        matches!(self.phase, Phase::Available | Phase::DownloadFailed(_)) && self.release.is_some()
+    }
+
+    pub(crate) fn download(&mut self) -> bool {
+        if !self.can_download() {
             return false;
         }
-        self.previous = self.phase;
+        let mut state = STATE.lock().unwrap();
+        if state.last.as_ref().and_then(Report::offer) != self.release.as_ref()
+            || !state.request(self.release.as_ref().map(|r| r.sequence))
+        {
+            self.refresh = None;
+            return false;
+        }
+        self.phase = Phase::Downloading;
+        self.refresh = None;
+        true
+    }
+
+    pub(crate) fn retry_install(&self) -> bool {
+        self.release.is_some() && matches!(self.phase, Phase::Power | Phase::Space | Phase::Failed)
+    }
+
+    pub(crate) fn review(&mut self, now: Instant) -> bool {
+        if (self.phase != Phase::Ready && !self.retry_install()) || self.release.is_none() {
+            return false;
+        }
+        self.previous = Phase::Ready;
         self.phase = Phase::Confirm;
         self.deadline = Some(now + Duration::from_secs(45));
         true
@@ -126,7 +153,11 @@ impl Firmware {
         self.can_check()
             || matches!(
                 self.phase,
-                Phase::Ready | Phase::Disabled | Phase::Power | Phase::StockFailed
+                Phase::Ready
+                    | Phase::Available
+                    | Phase::Disabled
+                    | Phase::Power
+                    | Phase::StockFailed
             )
     }
 
@@ -158,7 +189,10 @@ impl Firmware {
             return true;
         }
         let stock = self.phase == Phase::ConfirmStock;
-        let release = self.release.take();
+        if stock {
+            self.release = None;
+        }
+        let release = self.release.clone();
         self.install = thread::Builder::new()
             .name("ota-lcd".into())
             .stack_size(512 * 1024)
@@ -201,22 +235,25 @@ impl Firmware {
             self.refresh = Some(now + Duration::from_secs(4));
             return true;
         }
-        if self.phase == Phase::Returning {
+        // Keep a failed installation visible until the owner retries or leaves.
+        if self.phase == Phase::Returning || (self.retry_install() && self.refresh.is_some()) {
             return false;
         }
-        let checking = REQUESTED.load(Ordering::Acquire);
-        if self.refresh.is_some_and(|at| now < at) && checking == (self.phase == Phase::Checking) {
+        let running = match STATE.lock().unwrap().pending {
+            Some(Request::Check) => Some(Phase::Checking),
+            Some(Request::Download(_)) => Some(Phase::Downloading),
+            None => None,
+        };
+        if self.refresh.is_some_and(|at| now < at)
+            && running.is_some() == matches!(self.phase, Phase::Checking | Phase::Downloading)
+        {
             return false;
         }
         self.refresh = Some(now + Duration::from_secs(2));
         // A web upload can replace a staged package without changing its sequence.
         let old_phase = self.phase;
         let old_release = self.release.take();
-        self.phase = if checking {
-            Phase::Checking
-        } else {
-            self.read(dir)
-        };
+        self.phase = running.unwrap_or_else(|| self.read(dir));
         self.phase != old_phase || self.release != old_release
     }
 
@@ -225,21 +262,34 @@ impl Firmware {
             return Phase::Disabled;
         };
         let Ok((state, _, release)) = store.snapshot() else {
-            return Phase::Failed;
+            return Phase::CheckFailed(Failure::Invalid);
         };
         self.release = release;
         match state {
             "pending" => Phase::Pending,
             "trial" => Phase::Trial,
             "ready" if self.release.is_some() => Phase::Ready,
-            "rollback" => Phase::RolledBack,
-            _ => match LAST.lock().ok().and_then(|r| *r).map(|r| r.result) {
-                Some(Ok(Fetched::Current(_))) => Phase::Current,
-                Some(Err(Failure::Network)) => Phase::Network,
-                Some(Err(Failure::Storage)) => Phase::Space,
-                Some(Err(_)) => Phase::Failed,
-                _ => Phase::Idle,
-            },
+            _ => self.online_phase(STATE.lock().unwrap().last.as_ref(), state == "rollback"),
+        }
+    }
+
+    fn online_phase(&mut self, last: Option<&Report>, rollback: bool) -> Phase {
+        if let Some(report) = last {
+            self.release = report.offer().cloned();
+            match &report.result {
+                Ok(Fetched::Available(_)) => return Phase::Available,
+                Err(failure) if matches!(report.request, Request::Download(_)) => {
+                    return Phase::DownloadFailed(*failure)
+                }
+                Err(failure) => return Phase::CheckFailed(*failure),
+                Ok(Fetched::Current(_)) if !rollback => return Phase::Current,
+                _ => {}
+            }
+        }
+        if rollback {
+            Phase::RolledBack
+        } else {
+            Phase::Idle
         }
     }
 }
@@ -259,4 +309,101 @@ fn restoring_requires_a_separate_unexpired_confirmation() {
     assert!(f.install.is_none());
     f.phase = Phase::Pending;
     assert!(!f.confirm_stock(now));
+}
+
+#[test]
+fn check_offer_download_and_review_are_distinct_actions() {
+    let offer: Release = serde_json::from_value(serde_json::json!({
+        "target":package::TARGET,"layout":device_paths::LAYOUT,"sequence":17,
+        "version":"1.2.3","notes":"Changes",
+        "station":{"bytes":100,"sha256":"0".repeat(64)},
+        "panel":{"bytes":100,"sha256":"1".repeat(64)}
+    }))
+    .unwrap();
+    let mut state = State::default();
+    let mut f = Firmware::default();
+    assert!(!state.request(Some(17)));
+    assert!(state.request(None));
+    assert!(!state.request(None));
+    state.last = Some(Report {
+        at: 1,
+        request: state.pending.take().unwrap(),
+        result: Ok(Fetched::Available(offer.clone())),
+    });
+    let now = Instant::now();
+    f.phase = f.online_phase(state.last.as_ref(), false);
+    assert_eq!(f.phase, Phase::Available);
+    assert!(f.can_download());
+    assert!(!f.review(now));
+    assert!(!state.request(Some(18)));
+    assert!(state.request(Some(17)));
+    assert!(!state.request(None));
+    assert!(!state.request(Some(17)));
+    state.last = Some(Report {
+        at: 2,
+        request: state.pending.take().unwrap(),
+        result: Err(Failure::Network),
+    });
+    f.phase = f.online_phase(state.last.as_ref(), false);
+    assert_eq!(f.phase, Phase::DownloadFailed(Failure::Network));
+    assert!(f.can_download());
+    assert!(!f.review(now));
+    state.last.as_mut().unwrap().result = Err(Failure::Invalid);
+    f.phase = f.online_phase(state.last.as_ref(), false);
+    assert_eq!(f.phase, Phase::DownloadFailed(Failure::Invalid));
+    assert!(!f.can_download());
+    assert!(f.can_check());
+    assert!(!state.request(Some(17)));
+    state.last.as_mut().unwrap().request = Request::Check;
+    f.phase = f.online_phase(state.last.as_ref(), false);
+    assert_eq!(f.phase, Phase::CheckFailed(Failure::Invalid));
+    f.phase = Phase::Ready;
+    f.release = Some(offer);
+    assert!(f.review(now));
+    assert_eq!(f.phase, Phase::Confirm);
+    assert!(f.cancel());
+    assert_eq!(f.phase, Phase::Ready);
+    f.phase = Phase::Failed;
+    assert!(f.retry_install());
+    assert!(f.review(now));
+    assert_eq!(f.phase, Phase::Confirm);
+    assert!(f.install.is_none());
+}
+
+#[test]
+fn long_notes_stay_clear_of_the_download_button() {
+    use crate::{locale::Locale, nav::Page, Egui, SIDE};
+    let mut ui = Egui::new().unwrap();
+    ui.nav.page = Page::Update;
+    ui.nav.firmware.phase = Phase::Available;
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    let image = || package::Image {
+        bytes: 100,
+        sha256: "0".repeat(64),
+    };
+    for notes in [
+        String::new(),
+        "a".repeat(2048),
+        "A release note\n".repeat(120),
+    ] {
+        ui.nav.firmware.release = Some(Release {
+            target: package::TARGET.into(),
+            layout: device_paths::LAYOUT.into(),
+            sequence: 17,
+            version: "1.2.3".into(),
+            notes,
+            station: image(),
+            panel: image(),
+        });
+        for locale in Locale::ALL {
+            if locale.chinese() && !ui.nav.cjk {
+                continue;
+            }
+            ui.nav.screen.prefs.locale = locale;
+            ui.render(&mut frame).unwrap();
+            assert!(frame[580 * SIDE..615 * SIDE]
+                .iter()
+                .all(|px| *px == frame[0]));
+        }
+    }
 }

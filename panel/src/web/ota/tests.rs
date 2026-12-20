@@ -38,7 +38,11 @@ fn fixture_for(programs: device_paths::Programs) -> Fixture {
         fs::write(base.join(name), b"OEM").unwrap();
     }
     fs::write(base.join("manifest"), manifest).unwrap();
-    fs::write(base.join("launcher"), format!("check {active}")).unwrap();
+    fs::write(
+        base.join("launcher"),
+        format!(r#"test "$(checksum "$root/manifest")" = {active} &&"#),
+    )
+    .unwrap();
     fs::write(dir.join("active"), format!("{active}\n")).unwrap();
     Fixture(
         Store {
@@ -159,28 +163,55 @@ fn rejects_modified_or_truncated_upload_and_staged_corruption() {
     assert!(!s.dir.join("install").exists());
 }
 #[test]
-fn online_fetch_stops_after_the_header_unless_newer() {
+fn online_check_reads_only_the_header_and_download_requires_the_same_release() {
     let f = fixture();
     let s = &f.0;
     let data = pack(&f.1, 17);
+    let mut invalid = data.clone();
+    invalid[12] ^= 1;
+    assert!(s.fetch(&mut invalid.as_slice(), None).is_err());
+    assert!(s.fetch(&mut &data[..24], None).is_err());
+    let mut input = data.as_slice();
+    let Fetched::Available(offer) = s.fetch(&mut input, None).unwrap() else {
+        panic!()
+    };
+    assert_eq!(offer.notes, "Изменения");
+    assert_eq!(input.len(), 65536);
+    assert!(!s.dir.join("incoming").exists());
+    assert!(!s.dir.join("ready").exists());
+    assert!(!s.dir.join("signed").exists());
+    let mut changed = offer.clone();
+    changed.notes.clear();
+    assert!(s.fetch(&mut data.as_slice(), Some(&changed)).is_err());
+    let newer = pack(&f.1, 18);
+    assert!(s.fetch(&mut newer.as_slice(), Some(&offer)).is_err());
+    assert!(!s.dir.join("ready").exists());
     assert_eq!(
-        s.fetch(&mut data.as_slice()).unwrap(),
+        s.fetch(&mut data.as_slice(), Some(&offer)).unwrap(),
         Fetched::Downloaded(17)
     );
     assert_eq!(s.status().unwrap()["state"], "ready");
     // The same release again reads only the header.
     let mut input = data.as_slice();
-    assert_eq!(s.fetch(&mut input).unwrap(), Fetched::Staged(17));
+    assert_eq!(s.fetch(&mut input, None).unwrap(), Fetched::Staged(17));
     assert!(input.len() > 60000);
     // An older one never replaces the staged release.
     let older = pack(&f.1, 16);
-    assert_eq!(s.fetch(&mut older.as_slice()).unwrap(), Fetched::Staged(16));
+    assert_eq!(
+        s.fetch(&mut older.as_slice(), None).unwrap(),
+        Fetched::Staged(16)
+    );
     assert_eq!(s.review(17).unwrap().sequence, 17);
     fs::write(s.dir.join("result"), "installed 17\n").unwrap();
-    assert_eq!(s.fetch(&mut data.as_slice()).unwrap(), Fetched::Current(17));
-    let newer = pack(&f.1, 18);
     assert_eq!(
-        s.fetch(&mut newer.as_slice()).unwrap(),
+        s.fetch(&mut data.as_slice(), None).unwrap(),
+        Fetched::Current(17)
+    );
+    let Fetched::Available(offer) = s.fetch(&mut newer.as_slice(), None).unwrap() else {
+        panic!()
+    };
+    assert_eq!(
+        s.fetch(&mut newer.as_slice(), Some(&offer)).unwrap(),
         Fetched::Downloaded(18)
     );
 }
@@ -190,10 +221,13 @@ fn online_fetch_rejects_trailing_bytes_and_keeps_the_staged_release() {
     let f = fixture();
     let s = &f.0;
     let data = pack(&f.1, 17);
-    s.fetch(&mut data.as_slice()).unwrap();
+    s.upload(&mut data.as_slice(), data.len()).unwrap();
     let mut longer = pack(&f.1, 18);
     longer.push(0);
-    assert!(s.fetch(&mut longer.as_slice()).is_err());
+    let Fetched::Available(offer) = s.fetch(&mut longer.as_slice(), None).unwrap() else {
+        panic!()
+    };
+    assert!(s.fetch(&mut longer.as_slice(), Some(&offer)).is_err());
     assert!(!s.dir.join("incoming").exists());
     assert_eq!(s.review(17).unwrap().sequence, 17);
 }
@@ -229,8 +263,37 @@ fn signed_header_already_matches_usb_installation() {
     fs::write(s.dir.join("active"), sha(manifest.as_bytes())).unwrap();
     fs::write(s.base.join("manifest"), manifest).unwrap();
     assert_eq!(
-        s.fetch(&mut header.as_slice()).unwrap(),
+        s.fetch(&mut header.as_slice(), None).unwrap(),
         Fetched::Current(17)
     );
     assert!(!s.dir.join("ready").exists());
+}
+
+#[test]
+fn webusb_updates_only_the_boot_check_across_successive_releases() {
+    let f = fixture();
+    let s = &f.0;
+    let active = text(&s.dir.join("active")).unwrap();
+    let active = active.trim();
+    let pin = |hash: &str| format!(r#"        test "$(checksum "$root/manifest")" = {hash} &&"#);
+    let embedded = format!("echo {active}\ntest {active}\necho {active}\ntest {active}\n");
+    let launcher = format!("{}\n{embedded}", pin(active));
+    fs::write(s.base.join("launcher"), &launcher).unwrap();
+    let data = pack(&f.1, 17);
+    let Fetched::Available(offer) = s.fetch(&mut data.as_slice(), None).unwrap() else {
+        panic!()
+    };
+    s.fetch(&mut data.as_slice(), Some(&offer)).unwrap();
+    s.install(&offer, || true).unwrap();
+    let candidate = text(&s.dir.join("candidate")).unwrap();
+    let staged = text(&s.dir.join("ready/launcher")).unwrap();
+    assert_eq!(staged, format!("{}\n{embedded}", pin(candidate.trim())));
+    assert_eq!(
+        update_launcher(&staged, candidate.trim(), active).unwrap(),
+        launcher
+    );
+    assert!(update_launcher(&embedded, active, "next").is_err());
+    assert!(update_launcher(&launcher.repeat(2), active, "next").is_err());
+    assert!(update_launcher(&staged, active, "next").is_err());
+    assert!(update_launcher(&launcher, active, active).is_err());
 }

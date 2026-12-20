@@ -16,6 +16,7 @@ The maintenance routes require a normal [web session](./web-api.md#web-api-authe
 | POST `/api/ota/install` | JSON such as `{"sequence":17}` | `{"ok":true}` after LCD approval and scheduling |
 | POST `/api/ota/online` | JSON such as `{"enabled":true}` | Online channel status |
 | POST `/api/ota/check` | `{}` | `{"ok":true}` once one check is queued |
+| POST `/api/ota/download` | `{"sequence":17}` | `{"ok":true}` once the selected download is queued |
 | GET `/api/backup` | No body | JSON attachment up to 512 KiB |
 | POST `/api/restore` | Backup JSON as binary file bytes, up to 512 KiB | `{"ok":true,"inserted":42}`, where inserted is the number of added history quarters |
 
@@ -23,7 +24,9 @@ The two upload routes require `Content-Type: application/octet-stream`, exact `C
 
 The OTA object contains `enabled`, `state`, `sequence`, `version` and `notes`. Valid states are `disabled`, `idle`, `ready`, `pending`, `trial`, `installed` and `rollback`. When unavailable, the state is disabled and sequence is zero. Candidate version and notes may be empty. Install is only scheduled when its response succeeds. Follow the persistent state after the restart; a lost HTTP response does not prove success or failure. See [updates](../ota.md) and [signing releases](../signing.md).
 
-The online object contains `enabled` (the daily check), `checking`, `checked` (Unix seconds of the last finished check, zero before the first one), `result` and `sequence`. Results are `current`, `staged`, `downloaded`, `busy`, `network`, `invalid` and `storage`, or an empty string before the first check. The last result is kept in memory until the display restarts. A downloaded release appears in the OTA object as `ready`. See [online checks](../ota.md#online).
+The online object contains `enabled` (the daily check), `checking`, `downloading`, `downloadFailed`, `checked` (Unix seconds of the last completed operation, zero before the first one), `result` and `sequence`. Results are `available`, `current`, `staged`, `downloaded`, `busy`, `network`, `invalid` and `storage`, or an empty string before the first check. The last result is kept in memory until the display restarts. A downloaded release appears in the OTA object as `ready`. See [online checks](../ota.md#online).
+
+When an update is available, `online.offer` includes `sequence`, `version` and `notes`. Send `offer.sequence` to request a download. If the release changes, run a new check.
 
 Diagnostics expose `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging`, `renderer`, `displayHeld` and `cycles`. Missing numeric or Boolean data is null. On the stock kernel memory is derived from MemFree. The charging flag means external supply is available, including full battery. The renderer is Mali or a dash if unknown. When `displayHeld` is true the LCD has stopped updating. The `cycles` counter tracks measurements.
 

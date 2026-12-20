@@ -14,6 +14,12 @@ const progress = shallowRef(0);
 const uploading = computed(() => operation.value === 'ota-upload');
 const installing = computed(() => operation.value === 'ota-install');
 const available = computed(() => props.ota?.enabled);
+const running = computed(() => props.online?.checking || props.online?.downloading);
+const offer = computed(() => {
+  const update = props.online?.offer;
+  if (!update || !props.ota || props.ota.sequence >= update.sequence) return null;
+  return update;
+});
 const canUpload = computed(
   () => available.value && !['pending', 'trial'].includes(props.ota?.state ?? 'disabled'),
 );
@@ -36,15 +42,18 @@ const stateLabel = computed(() => {
 const onlineLabel = computed(() => {
   const online = props.online;
   if (!online) return '';
-  if (online.checking) return 'MqttChecking';
+  if (online.checking) return 'OtaChecking';
+  if (online.downloading) return 'OtaDownloading';
+  if (online.result === 'available' && !offer.value) return '';
   return (
     {
       '': '',
       current: 'WebOnlineCurrent',
+      available: 'OtaReady',
       staged: 'WebOnlineDownloaded',
       downloaded: 'WebOnlineDownloaded',
-      busy: 'WebOnlineFailed',
-      network: 'WebOnlineFailed',
+      busy: 'WebBusy',
+      network: online.downloadFailed ? 'WebError' : 'WebOnlineFailed',
       invalid: 'WebOnlineInvalid',
       storage: 'WebOnlineStorage',
     } as const
@@ -72,10 +81,20 @@ function setDaily(event: Event) {
 }
 function checkNow() {
   const online = props.online;
-  if (!online || online.checking) return;
+  if (!online || running.value) return;
   return perform('ota-check', async () => {
     await request('ota/check', {});
     emit('online', { ...online, checking: true });
+    emit('refresh');
+  });
+}
+function download() {
+  const online = props.online;
+  const release = offer.value;
+  if (!online || !release || running.value || !canUpload.value) return;
+  return perform('ota-download', async () => {
+    await request('ota/download', { sequence: release.sequence });
+    emit('online', { ...online, downloading: true });
     emit('refresh');
   });
 }
@@ -133,6 +152,7 @@ function install() {
         <span>air-service {{ info.versions[0] }}</span>
       </p>
       <p
+        v-if="!offer || ota?.state !== 'idle'"
         role="status"
         :class="{
           success: available && ['ready', 'installed'].includes(ota?.state ?? ''),
@@ -163,15 +183,29 @@ function install() {
               type="button"
               class="subtle"
               :aria-busy="online.checking || operation === 'ota-check'"
-              :disabled="busy || online.checking || !canUpload"
+              :disabled="busy || running || !canUpload"
               @click="checkNow"
             >
               {{ words.WebOnlineCheck }}
             </button>
             <p v-if="onlineLabel" role="status">
+              <template v-if="online.downloadFailed && !running">{{ words.OtaDownloadFailed }}.</template>
               {{ words[onlineLabel] }}
-              <template v-if="checkedAt && !online.checking">· {{ checkedAt }}</template>
+              <template v-if="checkedAt && !running">· {{ checkedAt }}</template>
             </p>
+          </div>
+          <div v-if="offer && canUpload && !online.checking" class="candidate">
+            <strong>Local Air {{ offer.version }}</strong>
+            <p v-if="offer.notes" class="notes">{{ offer.notes }}</p>
+            <button
+              type="button"
+              class="primary"
+              :disabled="busy || running"
+              :aria-busy="online.downloading || operation === 'ota-download'"
+              @click="download"
+            >
+              {{ words.OtaDownload }}
+            </button>
           </div>
         </div>
         <div v-if="canUpload" class="file-tools">
@@ -188,7 +222,7 @@ function install() {
             type="button"
             class="subtle"
             :aria-busy="uploading"
-            :disabled="busy || !selected"
+            :disabled="busy || running || !selected"
             @click="upload"
           >
             {{ words.WebFirmwareUpload }}
@@ -200,7 +234,13 @@ function install() {
         </div>
         <div v-if="ota.state === 'ready'" class="install">
           <p>{{ installing ? words.WebFirmwareReview : words.WebFirmwarePower }}</p>
-          <button type="button" class="primary" :disabled="busy" :aria-busy="installing" @click="install">
+          <button
+            type="button"
+            class="primary"
+            :disabled="busy || running"
+            :aria-busy="installing"
+            @click="install"
+          >
             {{ words.WebFirmwareInstall }}
           </button>
         </div>

@@ -1,0 +1,142 @@
+use super::*;
+use crate::{locale::Locale, touch::Pointer};
+
+#[test]
+fn unavailable_ota_ignores_the_button() {
+    let mut n = Navigation::co2();
+    n.page = Page::Update;
+    let point = pos2(360., 627.);
+    n.input(Pointer::Down(point));
+    assert!(!n.input(Pointer::Up(point)));
+    assert_eq!(n.firmware.phase, Phase::Disabled);
+}
+
+#[test]
+fn only_a_current_release_has_the_green_check() {
+    let mut ui = Egui::new().unwrap();
+    ui.nav.page = Page::Update;
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    for phase in [
+        Phase::Idle,
+        Phase::Current,
+        Phase::Ready,
+        Phase::Downloading,
+    ] {
+        ui.nav.firmware.phase = phase;
+        ui.render(&mut pixels).unwrap();
+        let green = pixels[120 * SIDE..340 * SIDE]
+            .iter()
+            .filter(|pixel| pixel[1] > 170 && pixel[2] < 130)
+            .count();
+        assert_eq!(green > 100, phase == Phase::Current);
+    }
+}
+
+#[test]
+fn update_content_uses_only_visible_lines_in_every_language() {
+    let mut ui = Egui::new().unwrap();
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    for locale in Locale::ALL {
+        if locale.chinese() && !ui.nav.cjk {
+            continue;
+        }
+        ui.nav.screen.prefs.locale = locale;
+        ui.nav.page = Page::Update;
+        for phase in [
+            Phase::Idle,
+            Phase::Current,
+            Phase::Checking,
+            Phase::Downloading,
+        ] {
+            ui.nav.firmware.phase = phase;
+            ui.render(&mut pixels).unwrap();
+            let mut ink = (120..600).filter(|&y| {
+                pixels[y * SIDE..(y + 1) * SIDE]
+                    .iter()
+                    .any(|&v| v != pixels[0])
+            });
+            let middle = (ink.next().unwrap() + ink.next_back().unwrap()) as f32 / 2.;
+            assert!(
+                (middle - 355.).abs() <= 5.,
+                "{locale:?} {phase:?}: {middle}"
+            );
+        }
+        for phase in [Phase::Confirm, Phase::ConfirmStock] {
+            if phase == Phase::ConfirmStock {
+                ui.nav.page = Page::Diagnostics(crate::about::Diagnostic::Restore);
+            }
+            ui.nav.firmware.phase = phase;
+            ui.render(&mut pixels).unwrap();
+            assert!(
+                pixels[500 * SIDE..520 * SIDE]
+                    .iter()
+                    .all(|&v| v == pixels[0]),
+                "{locale:?} {phase:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn update_page_fits_the_panel_in_each_language() {
+    let mut ui = Egui::new().unwrap();
+    let mut pix = vec![[0; 4]; SIDE * SIDE];
+    ui.nav.page = Page::Update;
+    for locale in Locale::ALL {
+        if locale.chinese() && !ui.nav.cjk {
+            continue;
+        }
+        ui.nav.screen.prefs.locale = locale;
+        ui.render(&mut pix).unwrap();
+        let bg = pix[0];
+        assert!(pix[120 * SIDE..600 * SIDE].iter().any(|&v| v != bg));
+        assert!(pix[crate::settings::row(5).bottom() as usize * SIDE..]
+            .iter()
+            .all(|&v| v == bg));
+        assert!(pix
+            .chunks(SIDE)
+            .all(|row| row[699..].iter().all(|&v| v == bg)));
+    }
+}
+
+#[test]
+fn error_dialogs_clear_the_action_and_back_button_in_all_languages() {
+    let mut ui = Egui::new().unwrap();
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    ui.nav.page = Page::Update;
+    for locale in Locale::ALL {
+        if locale.chinese() && !ui.nav.cjk {
+            continue;
+        }
+        ui.nav.screen.prefs.locale = locale;
+        for phase in [
+            Phase::CheckFailed(OnlineFailure::Network),
+            Phase::CheckFailed(OnlineFailure::Busy),
+            Phase::CheckFailed(OnlineFailure::Invalid),
+            Phase::DownloadFailed(OnlineFailure::Network),
+            Phase::DownloadFailed(OnlineFailure::Invalid),
+            Phase::DownloadFailed(OnlineFailure::Storage),
+            Phase::Power,
+            Phase::Space,
+            Phase::Failed,
+        ] {
+            ui.nav.firmware.phase = phase;
+            ui.render(&mut frame).unwrap();
+            let bg = frame[0];
+            assert!(
+                frame[95 * SIDE..120 * SIDE].iter().all(|px| *px == bg),
+                "{locale:?} {phase:?}"
+            );
+            assert!(
+                frame[575 * SIDE..610 * SIDE].iter().all(|px| *px == bg),
+                "{locale:?} {phase:?}"
+            );
+            assert!(
+                frame
+                    .chunks(SIDE)
+                    .all(|row| row[699..].iter().all(|px| *px == bg)),
+                "{locale:?} {phase:?}"
+            );
+        }
+    }
+}
