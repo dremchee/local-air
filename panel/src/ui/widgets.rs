@@ -5,7 +5,9 @@ use crate::{
     screen::NEVER,
     settings::{self, SURFACE},
 };
-use air_ui::widget::{OptionRow, PlainRow, Switch, SwitchRow, Trailing};
+use air_ui::widget::{
+    Header, Keycap, OptionRow, PlainRow, Scroll, Spinner, Switch, SwitchRow, Trailing,
+};
 const WHITE: Color32 = Color32::WHITE;
 const FADE_HEIGHT: usize = 156;
 
@@ -64,24 +66,12 @@ pub(super) use air_ui::widget::Button;
 /// Text and numeric keyboards share one surface, including Backspace.
 impl Egui {
     pub(super) fn keycap(&self, p: &Painter, rect: Rect, pressed: bool, selected: bool) {
-        let idle = if selected { ACCENT } else { SURFACE };
-        let amount = if pressed {
+        let flash = if pressed {
             1.
         } else {
             self.nav.motion.key_flash(rect)
         };
-        p.rect_filled(
-            rect,
-            6.,
-            idle.lerp_to_gamma(
-                if selected {
-                    color::KEY_FLASH_SELECTED
-                } else {
-                    color::KEY_FLASH
-                },
-                amount,
-            ),
-        );
+        Keycap { selected, flash }.paint(p, rect);
     }
 }
 
@@ -106,22 +96,8 @@ pub(super) fn interval(locale: Locale, m: u32) -> String {
         _ => locale.text(Key::Minutes).replace("{n}", &m.to_string()),
     }
 }
-/// The same track geometry for transient page indicators and persistent
-/// selectors. A minimum thumb length keeps long city lists legible.
-fn scroll_thumb(p: &Painter, track: Rect, offset: f32, limit: f32, color: Color32) {
-    if limit <= 0. {
-        return;
-    }
-    let h = track.height();
-    let height = (h * h / (h + limit)).max(32.).min(h);
-    let y = track.top() + (h - height) * (offset / limit).clamp(0., 1.);
-    let rect = Rect::from_min_size(pos2(track.left(), y), vec2(track.width(), height));
-    p.rect_filled(rect, track.width() / 2., color);
-}
-
 pub(super) fn list_scrollbar(p: &Painter, bounds: Rect, offset: f32, limit: f32) {
-    let track = Rect::from_min_size(pos2(701., bounds.top()), vec2(5., bounds.height()));
-    scroll_thumb(p, track, offset, limit, color::SCROLL_THUMB);
+    Scroll { offset, limit }.list_bar(p, bounds);
 }
 
 impl Egui {
@@ -149,16 +125,11 @@ impl Egui {
     }
 
     pub(super) fn page_header(&self, p: &Painter, title: &str) {
-        self.image(p, "back", settings::LEFT, settings::LEFT);
-        fit_label(
-            p,
-            130.,
-            settings::TOP / 2.,
-            Align2::LEFT_CENTER,
+        Header {
             title,
-            WHITE,
-            560.,
-        );
+            back: self.icon("back"),
+        }
+        .paint(p);
     }
 
     pub(super) fn fixed_header(&self) -> Painter {
@@ -211,17 +182,11 @@ impl Egui {
     }
 
     pub(super) fn scroll_indicator(&self, p: &Painter, end: f32) {
-        let opacity = self.nav.motion.bar_opacity();
-        if opacity > 0. {
-            let track = Rect::from_min_max(pos2(711., nav::MENU_TOP), pos2(718., end));
-            scroll_thumb(
-                p,
-                track,
-                self.nav.scroll.round(),
-                self.nav.vertical_limit(),
-                Color32::from_white_alpha((90. * opacity) as u8),
-            );
+        Scroll {
+            offset: self.nav.scroll.round(),
+            limit: self.nav.vertical_limit(),
         }
+        .page_bar(p, end, self.nav.motion.bar_opacity());
     }
 
     pub(super) fn loading_indicator(&self, p: &Painter) {
@@ -233,16 +198,12 @@ impl Egui {
     }
 
     pub(super) fn spinner(&self, p: &Painter, center: Pos2, name: &str, size: f32, period: u128) {
-        let mut mesh = egui::Mesh::with_texture(self.icons[name].id());
-        mesh.add_rect_with_uv(
-            Rect::from_center_size(center, vec2(size, size)),
-            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-            WHITE,
-        );
-        let angle = (self.nav.motion.now.as_millis() % period) as f32 * std::f32::consts::TAU
-            / period as f32;
-        mesh.rotate(egui::emath::Rot2::from_angle(angle), center);
-        p.add(mesh);
+        Spinner {
+            icon: self.icon(name),
+            size,
+            angle: Spinner::angle_at(self.nav.motion.now.as_millis(), period),
+        }
+        .paint(p, center);
     }
 
     pub(super) fn backspace_icon(&self, p: &Painter, rect: Rect) {

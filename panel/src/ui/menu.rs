@@ -20,58 +20,9 @@ pub(super) const MENU: [(Key, &str); 15] = [
 ];
 const _: () = assert!(MENU.len().div_ceil(2) == ROWS);
 
-const ICON_X: f32 = 27.;
-const ICON_SIZE: f32 = 40.;
-const LABEL_X: f32 = ICON_X + ICON_SIZE + 19.;
-const LABEL_WIDTH: f32 = 222.;
-
-const LABEL_FONT: f32 = text::LABEL;
-
-fn label_width(p: &Painter, text: &str) -> f32 {
-    p.layout_no_wrap(
-        text.to_owned(),
-        FontId::proportional(LABEL_FONT),
-        Color32::WHITE,
-    )
-    .size()
-    .x
-}
-
-/// Shorten a line that is too wide and end it with an ellipsis.
-fn ellipsize(p: &Painter, line: &str) -> String {
-    let mut chars: Vec<char> = line.chars().collect();
-    loop {
-        let text: String = chars.iter().collect::<String>().trim_end().to_owned() + "…";
-        if chars.is_empty() || label_width(p, &text) <= LABEL_WIDTH {
-            return text;
-        }
-        chars.pop();
-    }
-}
-
-/// Every tile label uses one size. Words wrap onto at most two lines, and a
-/// line that still does not fit ends with an ellipsis.
-fn tile_label(p: &Painter, title: &str) -> String {
-    let mut lines: Vec<String> = Vec::new();
-    for word in title.split_whitespace() {
-        match lines.last_mut() {
-            Some(line) if label_width(p, &format!("{line} {word}")) <= LABEL_WIDTH => {
-                line.push(' ');
-                line.push_str(word);
-            }
-            _ => lines.push(word.to_owned()),
-        }
-    }
-    let more = lines.len() > 2;
-    lines.truncate(2);
-    let last = lines.len().saturating_sub(1);
-    for (index, line) in lines.iter_mut().enumerate() {
-        if (more && index == last) || label_width(p, line) > LABEL_WIDTH {
-            *line = ellipsize(p, line);
-        }
-    }
-    lines.join("\n")
-}
+#[cfg(test)]
+use air_ui::widget::tile::{label as tile_label, label_width, LABEL_WIDTH};
+use air_ui::widget::MenuTile;
 
 impl Egui {
     pub(super) fn menu_header(&self, p: &Painter) {
@@ -101,27 +52,11 @@ impl Egui {
                 continue;
             }
 
-            p.rect_filled(tile, 24., settings::SURFACE);
-            p.image(
-                self.icons[key].id(),
-                Rect::from_min_size(
-                    pos2(x + ICON_X, tile.center().y - ICON_SIZE / 2.),
-                    vec2(ICON_SIZE, ICON_SIZE),
-                ),
-                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                Color32::WHITE,
-            );
-            let title = self.nav.screen.prefs.locale.text(title);
-            let label = p.layout_no_wrap(
-                tile_label(p, title),
-                FontId::proportional(LABEL_FONT),
-                Color32::WHITE,
-            );
-            p.galley(
-                pos2(x + LABEL_X, tile.center().y - label.size().y / 2.),
-                label,
-                Color32::WHITE,
-            );
+            MenuTile {
+                title: self.nav.screen.prefs.locale.text(title),
+                icon: self.icon(key),
+            }
+            .paint(p, tile);
         }
     }
 }

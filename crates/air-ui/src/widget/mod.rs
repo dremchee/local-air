@@ -3,9 +3,19 @@
 //! component never reads panel state: animation progress, text and icons
 //! arrive as parameters.
 mod button;
+mod header;
+mod keycap;
 mod row;
+mod scroll;
+mod spinner;
 mod switch;
+pub mod tile;
 
 pub use button::Button;
+pub use header::Header;
+pub use keycap::Keycap;
 pub use row::{OptionRow, PlainRow, SwitchRow, Trailing};
+pub use scroll::Scroll;
+pub use spinner::Spinner;
 pub use switch::Switch;
+pub use tile::MenuTile;

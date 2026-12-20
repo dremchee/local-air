@@ -1,6 +1,6 @@
 # LCD UI kit
 
-Design agreed on December 20, 2026. Tokens are implemented in [air-ui](../../crates/air-ui/src/): [colors](../../crates/air-ui/src/color.rs), [text styles](../../crates/air-ui/src/text.rs) and [layout](../../crates/air-ui/src/layout.rs). The first [components](../../crates/air-ui/src/widget/mod.rs) are in place: the button, the switch and three settings rows. Layout containers are not. [Extension packages](../../EXTENSIONS.md#version-1-declarative-packages) · [Web and LCD design](../DESIGN.md)
+Design agreed on December 20, 2026. Tokens are implemented in [air-ui](../../crates/air-ui/src/): [colors](../../crates/air-ui/src/color.rs), [text styles](../../crates/air-ui/src/text.rs) and [layout](../../crates/air-ui/src/layout.rs). The first [components](../../crates/air-ui/src/widget/mod.rs) are in place: the button, the switch, three settings rows, the page header, the keycap, the scroll indicators, the spinner and the menu tile. Layout containers are not. [Extension packages](../../EXTENSIONS.md#version-1-declarative-packages) · [Web and LCD design](../DESIGN.md)
 
 The panel draws every screen with egui painters at absolute coordinates. Reusable pieces already exist in [widgets.rs](../src/ui/widgets.rs), [typography.rs](../src/ui/typography.rs) and [settings](../src/ui/settings/mod.rs), but they are methods of the `Egui` struct that take raw positions. Touch rectangles are computed separately in the navigation code. Colors and fonts are literals spread over the code: about 54 `Color32::from_rgb` calls and 52 `FontId::proportional` calls in `src/ui`. Two different muted grays are already in use, `161, 166, 168` in settings and `161, 163, 177` on the update page.
 
@@ -94,9 +94,9 @@ Each step keeps the pixels the same. Check it with the existing tests and with s
    - Text styles and spacing are done for the shared roles: body and note paragraphs, the 30 px label, page margins, the header, settings rows, the switch and the menu tile grid. The settings list constants in [settings](../src/ui/settings/mod.rs) and the menu grid in [navigation](../src/app/nav.rs) now take their values from `air_ui::layout`.
    - Sizes that stay in the screen code: display sizes of readings, forecast and chart text, the DIN digits of the clock and screensavers, and coordinates of individual screens. They move with their screens in steps 2 and 3, when each screen gets components and containers.
 2. **Components.** Turn the existing widgets into components one at a time, on the screens that use them today.
-   - Done: text fitting (`label`), `Button`, `Switch` with its touch area, `SwitchRow`, `PlainRow` and `OptionRow`. Images reach components as an `Icon` value with its texture, size and tint.
+   - Done: text fitting (`label`), `Button`, `Switch` with its touch area, `SwitchRow`, `PlainRow`, `OptionRow`, `Header`, `Keycap`, `Scroll` for list and page indicators, `Spinner` and `MenuTile` with its two-line title. Images reach components as an `Icon` value with its texture, size and tint.
    - The panel's own methods, such as `switch_row` and `option`, stay as thin wrappers. They pass the animation progress, the row rectangle and the icons to the component, so screens did not change.
-   - Next: the page header, the keyboard key, the scroll indicator, the spinner, menu and quick panel tiles, and the reading value.
+   - Next: the reading value and the quick panel tiles. The quick panel tiles come with its redesign for extension packages.
 3. **Layout.** Move simple screens to containers first, starting with settings pages, then the menu, quick panel and the remaining screens.
 4. **Packages.** Parse package JSON into the same component tree.
 
