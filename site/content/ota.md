@@ -1,75 +1,57 @@
 ---
 title: Update over Wi-Fi
-description: Enable signed Local Air updates over USB, upload a .lair file in the web panel, approve it on the CGS1 and check the result.
+description: Check for Local Air updates on the CGS1 or upload a signed .lair file in the web panel, approve it on the touchscreen and check the result.
 ---
 
 # Update Local Air over Wi-Fi
 
-On the stock firmware, the manufacturer controls the update process. Local Air installs only packages signed with a key you trust, and only after you approve each one on the touchscreen. If the new version fails its trial run, the monitor returns to the previous one.
+On the stock firmware, the manufacturer decides what to install and when. Local Air installs only packages signed with a trusted key, and only after you approve each one on the touchscreen. If the new version fails its trial run, the monitor returns to the previous one. Settings and history stay in place either way.
 
-Upload a signed **`.lair`** file from a computer on the same network, or let the monitor check the release channel once a day. Each package contains the sensor service and the display application with its web interface.
+A package is a signed **`.lair`** file with the sensor service and the display app, web panel included. Wi-Fi updates are set up when you confirm the [USB install](./install). If **System update** says they are unavailable, [enable them from the terminal](./cli#ota-enable) once.
 
-::: warning Preview feature
-This procedure targets the first-generation CGS1 with system version 4.1.8_0287. Keep the USB installer and [original startup backup](./cli#usb-backup) available throughout the update.
-:::
+## Before an update {#prepare-for-each-update}
 
-## Check on the CGS1 {#on-device}
+- Connect power and charge to at least 50%. Stay near the monitor to approve the request.
+- [Download a backup](./backup). Backup and restore are unavailable while an update is scheduled or on trial.
 
-Connect the CGS1 to Wi-Fi with internet access. Open **Settings → System update → Check for updates**. The monitor verifies the signed release information and shows the version and release notes. Manual checks work even when daily checks are off.
+## Update from the CGS1 {#on-device}
 
-If a new version is available, tap **Download**. Wait for **Update downloaded**. Connect power, charge to at least 50%, tap **Install** and confirm the restart. If you only see **Verify files**, use the web panel.
+1. Connect to Wi-Fi with internet access and open **Settings → System update → Check for updates**. The monitor shows the new version and its release notes.
+2. Tap **Download** and wait for **Update downloaded**.
+3. Tap **Install** and confirm the restart.
 
-## Enable updates once over USB {#usb-setup}
+## Update from the web panel {#approve}
 
-Skip this section if **System → System update** already offers a signed firmware file picker.
+1. Sign in to the [web panel](./web) on a trusted network and open **System → System update**.
+2. Select the `.lair` file and click **Upload firmware**, or **Download** after an [online check](#online). Wait for **Signature verified, ready to install**. The monitor checks the signature, release number, target and program hashes while the current version keeps running.
+3. Read the version and release notes and click **Install update**.
+4. Within 45 seconds, check the computer's address, version and release number on the CGS1 and tap **Allow**. **Deny** or a timeout keeps the verified file for later.
+5. The monitor saves history, stops both programs and restarts. Keep power connected. If power fails after approval, the install resumes when it returns.
+6. Sign in again and check the status, the build IDs and fresh [readings](./sensors). A release may change only one of the two IDs.
 
-The [browser installer](./install) sets up Wi-Fi updates when you confirm installation on the CGS1. After **Installation complete**, tap **Restart**. If you see **Done** instead of **Restart**, tap **Done** and restart the CGS1 manually. If **Settings → System update** still says Wi-Fi updates are unavailable after the restart, [enable updates with the command-line installer](./cli#ota-enable).
+**Verify files** checks the installed files at any time without installing anything.
 
-## Prepare for each update {#prepare-for-each-update}
+## Daily check {#online}
 
-- Keep the monitor on external power with at least 50% charge. Stay close enough to read and approve the request on the touchscreen.
-- Enable [web access](./web) and sign in on a trusted local network. The panel uses unencrypted HTTP. Keep it off public networks and do not expose its port to the internet.
-- Open **System → Settings and history → Download backup**. Check that the [JSON backup](./backup) reached your computer. Backup and restore are unavailable while an update is scheduled or being tested.
-- Note both current build IDs under **System update**. Obtain the publisher's signed `.lair` package for this device. Keep the file intact.
+Turn on **Check for updates daily** under **System → System update**. About 15 minutes after start-up and then once a day, the monitor fetches the signed header of `local-air-cgs1.lair` from the latest [GitHub release](https://github.com/dremchee/local-air/releases/latest) over HTTPS. A new version waits for you to select **Download**, and nothing installs on its own. **Check now** runs one check at once. After a failed check, the monitor retries in an hour.
 
-## Check for releases online {#online}
+GitHub sees your public IP address. The request carries no readings, settings or identifiers other than the user agent `Local-Air-CGS1`.
 
-Online checks are off by default. To turn them on, open **System → System update** and enable **Check for updates daily**. The switch appears once [updates are enabled over USB](#usb-setup).
+## Result {#recovery}
 
-- About 15 minutes after start-up and then once a day, the monitor requests `local-air-cgs1.lair` from the latest [GitHub release](https://github.com/dremchee/local-air/releases/latest) over HTTPS.
-- The monitor reads only the signed header. To get an available update, review the release notes and select **Download**. If the published release changes before download, check again.
-- A downloaded release waits under **System update** with **Signature verified, ready to install**. Continue from step 2 below. Nothing installs on its own.
-- **Check now** runs one check immediately, even with the daily check off. After a failed check, the monitor retries in an hour.
-
-The request reveals your public IP address to GitHub. It sends no readings, settings or identifiers other than the user agent `Local-Air-CGS1`.
-
-## Upload and approve {#approve}
-
-1. Under **System → System update**, select the package and click **Upload firmware**, or select **Download** after an [online check](#online). Wait for **Signature verified, ready to install**. The monitor checks the signature, release number, target and both program hashes. The current pair keeps running during upload.
-2. Read the proposed version and release notes. If they match what you expected, click **Install update**.
-3. Within **45 seconds**, check the requesting computer's address, version and release number on the CGS1. Tap **Allow** only for the request you made. **Deny** or a timeout leaves the verified file ready for another review.
-4. After approval, the monitor rechecks the files, session, power and space. Once scheduled, installation can resume when power returns. **Keep power connected.** The monitor saves history, stops both programs and restarts automatically.
-5. When Wi-Fi reconnects, sign in again. Check the update status, the two build IDs and fresh [sensor readings](./sensors). A release may change only one of the two IDs.
-
-**Verify files** checks the currently installed local files. You can use it after a restart without scheduling another update.
-
-## Interpret the result {#recovery}
-
-| Status in System update | What to do |
+| Status | What it means |
 | --- | --- |
-| Signature verified, ready to install | Review the version. You can leave the package staged until you are ready. |
-| Installation scheduled | Approval succeeded. Leave the monitor powered and wait for the restart. |
-| Verifying update | The new pair is in its trial run. Wait for the local checks to finish. |
-| Update installed | The new pair has passed. Check readings and the history graph. |
-| Previous firmware restored | Record the failed release number. A corrected package needs a higher number. |
+| Signature verified, ready to install | The package is checked and waits for your approval. |
+| Installation scheduled | Approved. Leave the monitor on power and wait for the restart. |
+| Verifying update | The new version is on trial: the display and sensor service must keep working together. This can take a few minutes. |
+| Update installed | The trial passed. Check readings and history. |
+| Previous firmware restored | The trial failed. A corrected package needs a higher release number. |
 
-During the trial, the monitor checks that the display and the sensor service keep working together. The check can take a few minutes, including the restart and Wi-Fi reconnection.
-
-A failed trial or power loss during the switch can return the monitor to the previous verified pair. Once the trial starts, that release number is consumed even if the switch was interrupted. After success, the dispatcher releases the previous slot. The web panel offers no manual downgrade. Recovery changes the programs and leaves the settings and history database in place.
+Once a trial starts, its release number is used up, even if the switch was interrupted. The web panel has no manual downgrade.
 
 ## If the update stops {#if-the-update-stops}
 
-- **The browser disconnected.** Check the monitor first. Reopen the current address shown on its Web interface screen, sign in and read the status before repeating any action.
-- **The file was rejected.** Check the target model, signing key and release number with the publisher. Download a fresh copy. The monitor rejects a repeat of the installed pair and releases at or below the last attempted number.
-- **Maintenance is busy or space is low.** Wait for the current operation to finish. Upload needs free space for the whole package plus a reserve. A previously uploaded file can still occupy space.
-- **Both versions failed to start.** The monitor can return to SnowApp. Use [USB recovery](./install#usb-rollback) to restore the original startup. Save the output of `./local-air status` for [troubleshooting](./troubleshooting).
+- **The browser lost the connection.** Look at the CGS1 first. Open the address from its Web interface screen, sign in and read the status before you repeat anything.
+- **The file was rejected.** Check the model, signing key and release number with the publisher and download a fresh copy. The monitor rejects the installed version and any release number at or below the last attempt.
+- **Maintenance is busy or space is low.** Wait for the current operation to finish. The upload needs room for the whole package plus a reserve, and an earlier upload may still take space.
+- **Both versions failed to start.** The monitor returns to SnowApp. Use [USB recovery](./install#usb-rollback) and save the output of `./local-air status` for [troubleshooting](./troubleshooting).

@@ -31,8 +31,6 @@ Open **Overview**. Tap a card for its [history and scale](./sensors#history). Th
 
 </div>
 
-The screenshots show the English preview with sample data. Select an image to open it at full size.
-
 When readings disappear, check the current address on the CGS1 and use **Retry**. Reload after a failed save to see what the device actually committed.
 
 ## Change settings {#regional}
@@ -60,9 +58,9 @@ The browser does not receive saved URLs or keys. Leave a field blank to reuse a 
 
 ## Read diagnostics {#diagnostics}
 
-Open **System → Diagnostics**. Check uptime, free storage, free RAM, battery, power, sampling cycles and **Renderer**. **Renderer** shows **Mali** or a dash. If the LCD stops updating after a Mali-400 error, System shows a warning. Readings on the monitor may be stale. Check the web panel for current values.
+Open **System → Diagnostics**. It shows uptime, free storage and RAM, battery, power, sampling cycles and the renderer (**Mali** or a dash). If the display stops updating after a Mali-400 error, System shows a warning, and the web panel still has current readings.
 
-For a stuck card, compare the raw reading, age in milliseconds, polls and errors over several updates. A rising age and increasing errors are useful details to report. Check [sensor schedules](./sensors#night) first. **Verify files** checks the installed files against the local manifest. See [Troubleshooting](./troubleshooting) for follow-up checks.
+If a card is stuck, first check the [sensor schedule](./sensors#night). Then watch the raw value, its age, polls and errors over several updates: a growing age and error count are worth reporting. **Verify files** checks the installed files against the local manifest. See [Troubleshooting](./troubleshooting) for follow-up checks.
 
 On the CGS1 itself, open **Settings → About** and tap **Diagnostics** at the bottom of the screen.
 

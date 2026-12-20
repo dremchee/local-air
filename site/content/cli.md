@@ -71,11 +71,11 @@ Wait for **`Trial armed`**. Restart the monitor normally once. The installer lea
 
 `keep` checks the running collector and display, their installed files and the history database. Look for `Automatic startup enabled`, then `next=appliance` and `keep=yes`. No second restart is required. If the clock is unavailable, set the date and time on the monitor and retry while the trial is still active.
 
-You can now configure the [web panel](./web), connect [MQTT](./mqtt) or [enable signed updates](./ota#usb-setup).
+You can now configure the [web panel](./web), connect [MQTT](./mqtt) or [enable signed updates](#ota-enable).
 
 ### Verify automatic startup {#verify-startup}
 
-On the next normal restart before [OTA setup](./ota#usb-setup), run `./local-air status` in the terminal. The `session` field describes the current boot. The `next` field shows what will run on the next boot.
+On the next normal restart before [OTA setup](#ota-enable), run `./local-air status` in the terminal. The `session` field describes the current boot. The `next` field shows what will run on the next boot.
 
 | State | What to do |
 | --- | --- |

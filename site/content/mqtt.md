@@ -9,17 +9,13 @@ On the stock firmware, getting readings into Home Assistant needs Qingping Priva
 
 ## Connect to a broker {#connect-to-a-broker}
 
-1. Set up an MQTT broker such as Mosquitto on a computer, NAS or Home Assistant installation in the same network.
-2. Create a dedicated MQTT account with permission to publish the device's telemetry and discovery topics. If you explicitly allow anonymous access on the broker, leave both credential fields empty.
-3. On CGS1 open **Settings → Private cloud → Local MQTT**, or open the **MQTT** section in the [web interface](./web).
-4. Enter the broker's private IPv4 address and port (commonly 1883). Choose a unique device suffix, for example `living_room`, and enter the broker account credentials.
-5. Select the **Local** format and enable **Home Assistant Discovery** if automatic entities are wanted. Save the profile with publication enabled.
-6. Check the connection status after saving. It may take several seconds for the station to apply the profile and establish the connection.
-7. In Home Assistant configure the MQTT integration to use the same broker. The discovered device and its entities appear under the MQTT integration.
+1. Run an MQTT broker, such as Mosquitto, on a computer, NAS or Home Assistant in the same network. Create an account for the CGS1 that may publish its telemetry and discovery topics. With anonymous access allowed on the broker, leave the credentials empty.
+2. On the CGS1 open **Settings → Private cloud → Local MQTT**, or **MQTT** in the [web panel](./web).
+3. Enter the broker's IPv4 address, the port (usually 1883), a device suffix such as `living_room` and the account.
+4. Choose the **Local** format, turn on **Home Assistant Discovery** and save with publishing on. The connection status updates within a few seconds.
+5. Point the Home Assistant MQTT integration at the same broker. The CGS1 appears there with five sensors.
 
-The broker address must be a private IPv4 address or loopback. A physical device suffix contains 1–24 lowercase Latin letters, digits or underscores. The `sim_` prefix is reserved for simulations. The generated MQTT Client ID is `local_air_<suffix>`. Use a different suffix for every device connected to the same broker.
-
-The MQTT username and password are a pair. They support up to 64 and 128 bytes respectively. When changing the broker address, port or username, re-enter the broker password. Saved passwords are never returned by the web API.
+The broker must have a private IPv4 address. The suffix is 1–24 lowercase Latin letters, digits or underscores, different for each device on the broker; `sim_` is reserved for simulations. The client ID becomes `local_air_<suffix>`. The username takes up to 64 bytes and the password up to 128. After changing the address, port or username, enter the password again: the web panel never shows a saved one.
 
 ::: warning Local network
 MQTT uses an unencrypted connection. Keep the broker within a trusted network, restrict access to its ports, and choose a separate MQTT password. The Local Air web password, MQTT account and Home Assistant login are separate credentials.
@@ -33,11 +29,11 @@ MQTT uses an unencrypted connection. Keep the broker within a trusted network, r
 
 ## Send readings manually {#send-readings-manually}
 
-On a connected Local profile, open **Settings → Private cloud → Send readings** or use the matching action in the browser MQTT section. The station sends the current valid readings again at QoS 1. The original sample timestamps are preserved. In Qingping mode it repeats the current type 12 packet.
+**Settings → Private cloud → Send readings**, or the same button in the web panel, sends the current readings again at QoS 1 with their original timestamps. In the Qingping format it repeats the current type 12 packet.
 
-Local Air only publishes over MQTT. Change settings on the display or in the [web panel](./web).
+A broker acknowledgement means the broker received the messages; check Home Assistant separately. **No fresh readings** means there was nothing valid to send. **No broker acknowledgement** means the result is unknown, and some messages may have arrived.
 
-A broker acknowledgement confirms receipt of the MQTT publications by the broker. Check the display within Home Assistant separately to confirm that it consumed the messages. **No fresh readings** indicates that there were no suitable measurements to publish. **No broker acknowledgement** means the delivery result is uncertain; some messages may have arrived.
+Local Air only publishes over MQTT. Settings change on the display or in the [web panel](./web).
 
 ## Connection diagnostics {#connection-diagnostics}
 
@@ -55,4 +51,4 @@ Open the browser's MQTT status and compare the profile revision with the active 
 
 A broker outage triggers automatic reconnect attempts with delays of 1, 2, 4 and then 8 seconds. After reconnect, the station sends the current state. Historical SQLite data stays on the CGS1 and is available in its [web interface](./web).
 
-For tests without hardware, see [build and simulation](./build). Implementation details live in `station/docs/MQTT.md`, `station/src/mqtt/`, `crates/mqtt-profile/src/lib.rs` and `API.md`.
+To test without a device, see [build and simulation](./build).
