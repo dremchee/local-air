@@ -24,6 +24,31 @@ pub const MENU_HEIGHT: f32 = crate::SIDE as f32 - MENU_TOP;
 pub const ROW_HEIGHT: f32 = layout::TILE_HEIGHT + layout::TILE_GAP;
 pub const MENU_TOP: f32 = layout::HEADER;
 pub const ROWS: usize = 8;
+/// A button of the quick panel: the top left corner of its icon and the
+/// area that answers taps. Drawing and taps read the same constants.
+#[derive(Clone, Copy, Debug)]
+pub struct QuickButton {
+    pub icon: Pos2,
+    pub hit: Rect,
+}
+
+pub const QUICK_WIFI: QuickButton = QuickButton {
+    icon: pos2(124., 327.),
+    hit: Rect::from_min_max(pos2(96., 295.), pos2(221., 415.)),
+};
+pub const QUICK_LIGHT: QuickButton = QuickButton {
+    icon: pos2(326., 316.),
+    hit: Rect::from_min_max(pos2(300., 296.), pos2(420., 416.)),
+};
+pub const QUICK_SETTINGS: QuickButton = QuickButton {
+    icon: pos2(529., 319.),
+    hit: Rect::from_min_max(pos2(500., 295.), pos2(625., 415.)),
+};
+/// How far the brightness button rises when the slider opens, and how far
+/// it moves left to stay centered over the slider.
+pub const LIGHT_RISE: f32 = 147.;
+pub const LIGHT_SHIFT: f32 = 6.;
+
 /// The settings menu: two columns of tiles below the header.
 pub const MENU_GRID: Grid = Grid {
     origin: pos2(layout::TILE_GAP, MENU_TOP),

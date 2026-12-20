@@ -103,8 +103,9 @@ impl Egui {
         } else {
             "quick-wifi"
         };
-        self.image(p, icon, 124. + dx, 327.);
-        self.image(p, "quick-settings", 529. + dx, 319.);
+        let (wifi, settings) = (nav::QUICK_WIFI.icon, nav::QUICK_SETTINGS.icon);
+        self.image(p, icon, wifi.x + dx, wifi.y);
+        self.image(p, "quick-settings", settings.x + dx, settings.y);
         self.quick_light(p, dx, false);
     }
     pub(super) fn preparing_spinner(&self, i: usize) -> bool {

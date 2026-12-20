@@ -137,6 +137,10 @@ impl Navigation {
         let p = &mut self.screen.prefs;
         let row = |index| settings::hit(index, start, pos);
         let hit = |x, y, w, h| in_box(pos, x, y, w, h) && in_box(start, x, y, w, h);
+        let pressed = |button: QuickButton, dy: f32| {
+            let area = button.hit.translate(vec2(0., dy));
+            area.contains(pos) && area.contains(start)
+        };
         match self.page {
             Page::Sensors => {
                 if self.selected == 1 && self.tvoc.hit_help(start, pos) {
@@ -173,13 +177,13 @@ impl Navigation {
                 self.selected = (self.selected + offset) % 5;
                 self.screen.prefs.card = self.selected;
             }
-            Page::Quick if hit(96., 295., 125., 120.) => self.open_wifi(),
-            Page::Quick if hit(500., 295., 125., 120.) => {
+            Page::Quick if pressed(QUICK_WIFI, 0.) => self.open_wifi(),
+            Page::Quick if pressed(QUICK_SETTINGS, 0.) => {
                 self.page = Page::Menu;
                 self.scroll = 0.;
             }
-            Page::Quick if hit(300., 296., 120., 120.) => self.page = Page::Light,
-            Page::Light if hit(300., 149., 120., 120.) || hit(290., 580., 140., 130.) => {
+            Page::Quick if pressed(QUICK_LIGHT, 0.) => self.page = Page::Light,
+            Page::Light if pressed(QUICK_LIGHT, -LIGHT_RISE) || hit(290., 580., 140., 130.) => {
                 self.page = Page::Quick
             }
             Page::Light if hit(448., 339., 182., 80.) => p.automatic = !p.automatic,

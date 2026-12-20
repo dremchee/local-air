@@ -126,8 +126,8 @@ impl Egui {
             } else {
                 "quick-brightness"
             },
-            dx + (326. - 6. * position).round(),
-            (316. - 147. * position).round(),
+            dx + (nav::QUICK_LIGHT.icon.x - nav::LIGHT_SHIFT * position).round(),
+            (nav::QUICK_LIGHT.icon.y - nav::LIGHT_RISE * position).round(),
         );
         if alpha > 0. {
             let mut layer = p.clone();
