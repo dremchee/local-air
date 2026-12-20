@@ -77,7 +77,16 @@ pub fn list(page: Page, prefs: &Preferences) -> Option<List<'static, Action>> {
             action,
         )
     };
-    let choice = |name: String, chosen, action| Item::new(Line::Choice { name, chosen }, action);
+    let choice = |name: String, chosen, action| {
+        Item::new(
+            Line::Choice {
+                name,
+                detail: "",
+                chosen,
+            },
+            action,
+        )
+    };
     let note = |name: Key| {
         Item::still(Line::Note {
             text: locale.text(name).into(),
@@ -199,8 +208,5 @@ pub fn list(page: Page, prefs: &Preferences) -> Option<List<'static, Action>> {
         }
         _ => return None,
     }
-    Some(List {
-        grid: crate::settings::LIST_ROWS,
-        items,
-    })
+    Some(List::new(crate::settings::LIST_ROWS, items))
 }

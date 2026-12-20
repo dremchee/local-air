@@ -100,55 +100,28 @@ impl Egui {
             View::Kind => {
                 let list = self.scrolling_body(p, LIST);
                 let scroll = e.motion.visual(e.scroll).round();
-                for (i, k) in BUILTIN.into_iter().enumerate() {
-                    let y = settings::top(i) - scroll;
-                    if y < LIST.bottom() && y + settings::HEIGHT > 0. {
-                        let pending =
-                            k == kind && matches!(e.state, State::Checking(_) | State::Saving);
+                let kinds = e.kinds(locale, scroll);
+                let switch = |y, on| self.nav.motion.switch(y, on);
+                kinds.paint_with(&list, self.marks(), switch, |i, row| {
+                    let Some(&k) = BUILTIN.get(i) else {
+                        return;
+                    };
+                    let y = row.top();
+                    let (pending, error) = e.row_state(k);
+                    if pending {
+                        self.connecting_indicator(&list, pos2(640., y + 40.));
+                    } else if let Some(key) = error {
+                        let value = text(key);
                         let selected = k == list_kind(e.current().kind);
-                        let error = match e.state {
-                            State::SaveError if k == kind => Some(Key::SaveError),
-                            State::Failed | State::Invalid if k == kind => Some(Key::ForecastError),
-                            _ => None,
-                        };
-                        let detail = if k.keyed() && !pending && error.is_none() {
-                            text(if e.profile(k).is_some() {
-                                Key::WeatherKeySaved
-                            } else {
-                                Key::WeatherKeyRequired
-                            })
-                        } else {
-                            ""
-                        };
-                        self.option(
-                            &list,
-                            y,
-                            source(k, locale),
-                            detail,
-                            Some(selected && !pending),
+                        list.text(
+                            pos2(if selected { 610. } else { 660. }, y + 40.),
+                            Align2::RIGHT_CENTER,
+                            value,
+                            widgets::fit_font(&list, value, 24., 330.),
+                            settings::MUTED,
                         );
-                        if pending {
-                            self.connecting_indicator(&list, pos2(640., y + 40.));
-                        } else if let Some(key) = error {
-                            let value = text(key);
-                            list.text(
-                                pos2(if selected { 610. } else { 660. }, y + 40.),
-                                Align2::RIGHT_CENTER,
-                                value,
-                                widgets::fit_font(&list, value, 24., 330.),
-                                settings::MUTED,
-                            );
-                        }
                     }
-                }
-                let active = e.current().kind.custom();
-                self.option(
-                    &list,
-                    settings::top(BUILTIN.len()) - scroll,
-                    text(Key::WeatherCustom),
-                    "",
-                    active.then_some(true),
-                );
+                });
                 self.fade_under_header(&list, LIST.top(), scroll);
                 widgets::list_scrollbar(p, LIST, e.scroll, MAX_SCROLL);
             }

@@ -7,16 +7,25 @@ mod view;
 #[cfg(test)]
 use crate::nav::BACK;
 use crate::{
+    locale::{Key, Locale},
     motion::Motion,
     nav::{Contact, Navigation, Page},
     settings::{self, LIST},
     touch::Pointer,
-    weather_provider::{Config, Kind, BUILTIN},
+    weather_provider::{source, Config, Kind, BUILTIN},
 };
+use air_ui::widget::list::{Item, Line, List};
 #[cfg(test)]
 use egui::pos2;
 use egui::Pos2;
 use std::time::Duration;
+
+/// What a tap on the provider list picks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pick {
+    Source(Kind),
+    Custom,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -129,6 +138,60 @@ impl Editor {
             .collect();
         profiles.extend(custom.filter(|c| c.kind == Kind::Json));
         self.set_profiles(profiles);
+    }
+
+    /// Whether a provider's row shows the check in progress, and the error
+    /// it shows instead of its detail.
+    fn row_state(&self, k: Kind) -> (bool, Option<Key>) {
+        let kind = self.draft.kind;
+        let pending = k == kind && matches!(self.state, State::Checking(_) | State::Saving);
+        let error = match self.state {
+            State::SaveError if k == kind => Some(Key::SaveError),
+            State::Failed | State::Invalid if k == kind => Some(Key::ForecastError),
+            _ => None,
+        };
+        (pending, error)
+    }
+
+    /// The provider list, scrolled by `offset`: the built-in providers, then
+    /// the custom one.
+    fn kinds(&self, locale: Locale, offset: f32) -> List<'static, Pick> {
+        let mut items: Vec<_> = BUILTIN
+            .into_iter()
+            .map(|k| {
+                let (pending, error) = self.row_state(k);
+                let detail = if k.keyed() && !pending && error.is_none() {
+                    locale.text(if self.profile(k).is_some() {
+                        Key::WeatherKeySaved
+                    } else {
+                        Key::WeatherKeyRequired
+                    })
+                } else {
+                    ""
+                };
+                let line = Line::Choice {
+                    name: source(k, locale).into(),
+                    detail,
+                    chosen: k == list_kind(self.current().kind) && !pending,
+                };
+                Item::new(line, Pick::Source(k))
+            })
+            .collect();
+        let name = locale.text(Key::WeatherCustom);
+        let custom = if self.current().kind.custom() {
+            Line::Choice {
+                name: name.into(),
+                detail: "",
+                chosen: true,
+            }
+        } else {
+            Line::Link {
+                name,
+                value: String::new(),
+            }
+        };
+        items.push(Item::new(custom, Pick::Custom));
+        List::new(settings::LIST_ROWS, items).scrolled(LIST, offset)
     }
 
     fn select(&mut self, kind: Kind) {
@@ -270,11 +333,13 @@ impl Editor {
         &mut self,
         view: View,
         city: crate::location::Selection,
+        locale: Locale,
         start: Pos2,
         point: Pos2,
     ) -> Option<View> {
         let row = |i| settings::hit(i, start, point);
         let kind = self.draft.kind;
+        let pick = |e: &Self| e.kinds(locale, e.scroll).tap(start, point).copied();
         match view {
             View::Main if row(4) && self.can_check(city) => {
                 self.start_check();
@@ -285,15 +350,13 @@ impl Editor {
                 Some(view)
             }
             View::Kind => {
-                let index = settings::list_index(start, self.scroll)?;
-                if settings::list_index(point, self.scroll)? != index {
-                    return None;
-                }
-                if index == BUILTIN.len() {
-                    self.select(self.custom_kind());
-                    return Some(View::Main);
-                }
-                let choice = *BUILTIN.get(index)?;
+                let choice = match pick(self)? {
+                    Pick::Custom => {
+                        self.select(self.custom_kind());
+                        return Some(View::Main);
+                    }
+                    Pick::Source(kind) => kind,
+                };
                 if choice == kind && matches!(self.state, State::Checking(_)) {
                     return None;
                 }
@@ -422,7 +485,13 @@ impl Navigation {
                 self.go_to(Page::Web);
                 return true;
             }
-            if let Some(next) = e.tap(view, self.screen.prefs.location, start, point) {
+            if let Some(next) = e.tap(
+                view,
+                self.screen.prefs.location,
+                self.screen.prefs.locale,
+                start,
+                point,
+            ) {
                 if view == View::Kind
                     && e.draft.follows_city()
                     && self.screen.prefs.location.coordinates().is_none()

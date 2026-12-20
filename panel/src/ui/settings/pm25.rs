@@ -205,6 +205,7 @@ pub fn list(
                 items.push(Item::new(
                     Line::Choice {
                         name: name(night, m, locale),
+                        detail: "",
                         chosen: chosen(prefs, row),
                     },
                     Action::Choose(row),
@@ -213,10 +214,7 @@ pub fn list(
         }
         _ => return None,
     }
-    Some(List {
-        grid: super::LIST_ROWS,
-        items,
-    })
+    Some(List::new(super::LIST_ROWS, items))
 }
 
 #[cfg(test)]

@@ -192,6 +192,7 @@ pub fn list(view: View, units: &Units, locale: Locale) -> List<'static, Action> 
         Item::new(
             Line::Choice {
                 name: name.into(),
+                detail: "",
                 chosen,
             },
             action,
@@ -227,10 +228,7 @@ pub fn list(view: View, units: &Units, locale: Locale) -> List<'static, Action> 
             .map(|&unit| choice(unit.label(), unit == units.tvoc, Action::Tvoc(unit)))
             .collect(),
     };
-    List {
-        grid: settings::LIST_ROWS,
-        items,
-    }
+    List::new(settings::LIST_ROWS, items)
 }
 
 #[cfg(test)]
