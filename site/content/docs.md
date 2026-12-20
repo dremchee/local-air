@@ -3,7 +3,7 @@ layout: page
 sidebar: false
 aside: false
 title: Documentation for Qingping CGS1
-description: CO₂, PM2.5, tVOC, temperature and humidity on the display, in a browser and in Home Assistant, with up to 31 days of history and no vendor account.
+description: Open firmware for the Qingping CGS1. All of its code is public, it needs no vendor cloud, and it lets the monitor do more than the stock software.
 ---
 
 <script setup>

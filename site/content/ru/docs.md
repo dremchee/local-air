@@ -3,7 +3,7 @@ layout: page
 sidebar: false
 aside: false
 title: Документация для Qingping CGS1
-description: CO₂, PM2.5, tVOC, температура и влажность на экране, в браузере и в Home Assistant, история до 31 дня, без аккаунта производителя.
+description: Открытая прошивка для Qingping CGS1. Весь её код опубликован, облако производителя не нужно, а прибор умеет больше, чем со штатной.
 ---
 
 <script setup>
