@@ -63,9 +63,7 @@ See also [Wi-Fi updates](./ota).
 
 Local Air changes only which programs start on the CGS1. The bootloader, kernel, partitions, the stock SnowApp and its fonts stay in place, and the original startup script is saved on the monitor before anything changes.
 
-- **The first boot is a trial.** If touch or readings fail, do not confirm. The next restart brings back the stock interface.
-- **After confirmation, Local Air watches itself.** If the display or the sensor service stops responding, the monitor returns to the stock app on its own.
-- **Updates have a fallback.** A failed [Wi-Fi update](./ota) returns to the previous Local Air version, and if that also fails, to the stock app.
+The first boot is a trial. If touch or readings fail, do not confirm, and the next restart brings back the stock interface. After you confirm, the monitor returns to the stock app on its own if the display or the sensor service stops responding. A failed [Wi-Fi update](./ota) goes back to the previous Local Air version first, and to the stock app if that fails too.
 
 The startup backup restores how the monitor starts, not your data. Back up [settings and history](./backup) separately. The [command-line page](./cli#startup-internals) describes the startup files in detail.
 

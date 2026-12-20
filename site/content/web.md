@@ -1,6 +1,6 @@
 # Web panel
 
-On the stock firmware, changing settings away from the touchscreen goes through Qingping Home or Mi Home and a vendor account. Local Air serves its own panel over Wi-Fi: open it from a phone or computer on the same home network, with no app and no cloud account.
+On the stock firmware, changing settings away from the touchscreen goes through Qingping Home or Mi Home and a vendor account. Local Air serves its own panel over Wi-Fi, and any phone or computer on the same home network can open it in a browser.
 
 ::: warning Use a trusted network
 The panel uses unencrypted HTTP on port 80. Someone able to observe traffic can read credentials, Wi-Fi passwords, weather keys and downloaded data. Keep the port off the public internet. Use a unique password and turn off access when you finish.

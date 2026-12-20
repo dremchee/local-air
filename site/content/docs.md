@@ -3,7 +3,7 @@ layout: page
 sidebar: false
 aside: false
 title: Documentation for Qingping CGS1
-description: Open firmware for the Qingping CGS1. All of its code is public, it needs no vendor cloud, and it lets the monitor do more than the stock software.
+description: Open firmware for the Qingping CGS1. It works without the vendor cloud and does more than the stock software.
 ---
 
 <script setup>

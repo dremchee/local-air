@@ -8,12 +8,12 @@ Local Air replaces the stock software on the first-generation Qingping CGS1 air 
 
 ## Why replace the stock firmware
 
-- **No vendor cloud.** No Qingping or Mi Home account. With Local Air running, the monitor sent traffic only to the local MQTT broker during a 10-minute capture.
-- **31 days of 15-minute history** instead of 24 hours, on the touchscreen and in a browser, with JSON export.
-- **Home Assistant without integrations.** MQTT to your own broker with Discovery for all five readings and availability for each of them. The Qingping message format is available for existing setups.
-- **Settings from your phone.** A web panel on your LAN for the display, sensors, Wi-Fi, time, weather and MQTT.
-- **Same readings as stock.** Local Air reproduces the stock processing for every sensor. Over the same quarter-hour, its values matched SnowApp exactly.
-- **Safe to try.** One trial boot before anything is permanent, signed updates over Wi-Fi with automatic rollback, and a return to the stock app if Local Air fails.
+- It needs no Qingping or Mi Home account. During a 10-minute traffic capture, the monitor talked only to the local MQTT broker.
+- It keeps 15-minute readings for 31 days instead of 24 hours. You can see them on the touchscreen or in a browser and export them as JSON.
+- It publishes to your own MQTT broker, and Home Assistant Discovery adds all five readings with separate availability. Existing setups can keep the Qingping message format.
+- You change settings from a phone, in a web panel on your home network.
+- It reproduces the stock processing for every sensor. Over the same quarter-hour, its values matched SnowApp exactly.
+- Nothing is permanent until you confirm a trial boot. Updates over Wi-Fi are signed and roll back on failure, and if Local Air itself fails, the monitor returns to the stock app.
 
 [Full comparison and device measurements](https://dremchee.github.io/local-air/compare#evidence)
 
