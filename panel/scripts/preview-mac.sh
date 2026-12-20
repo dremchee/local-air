@@ -16,13 +16,13 @@ case "$*" in
 esac
 build=$(mktemp -d "$target/demo.XXXXXX")
 trap 'rm -rf "$build"' EXIT
-(cd ../station && cargo build --offline --locked --release --example forecast --bin local-air)
+(cd ../station && cargo build --offline --locked --release --example forecast --bin air-service)
 cargo build --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline
 bin=../station/target/release
 "$bin/examples/forecast" "$build/forecast"
-"$bin/local-air" --simulate --db "$build/demo.db" --scenario day --at-ms 86400000 >"$build/state.json"
+"$bin/air-service" --simulate --db "$build/demo.db" --scenario day --at-ms 86400000 >"$build/state.json"
 for window in 24h 30d; do
-    "$bin/local-air" --simulate --db "$build/demo.db" --history "$window" >"$build/$window.json"
+    "$bin/air-service" --simulate --db "$build/demo.db" --history "$window" >"$build/$window.json"
 done
 if [ "${1:-}" = --check ]; then
     DEMO_DATA="$build" cargo test --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline

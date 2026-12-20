@@ -166,8 +166,8 @@ cd next
 test -f keep
 test ! -s keep
 test -x launcher
-test -x local-air
-test local-air -ef {ROOT}/local-air
+test -x air-service
+test air-service -ef {ROOT}/air-service
 cmp -s original {ROOT}/original
 cmp -s appliance-guard.sh {ROOT}/appliance-guard.sh
 {pin_manifest}
@@ -227,7 +227,7 @@ if test -d {tmp} && test ! -L {tmp}; then
     cd {tmp}
     rm -f launcher manifest original switch
     if test -d next && test ! -L next; then
-        rm -f next/air-display next/launcher next/manifest next/original next/keep next/local-air next/appliance-guard.sh
+        rm -f next/air-display next/launcher next/manifest next/original next/keep next/air-service next/appliance-guard.sh
         rmdir next
     fi
     rmdir {tmp}
@@ -330,7 +330,7 @@ mv manifest launcher next/
 cp -p {ROOT}/original original
 cp -p original next/original
 cp -p {ROOT}/appliance-guard.sh next/appliance-guard.sh
-ln {ROOT}/local-air next/local-air
+ln {ROOT}/air-service next/air-service
 chmod 700 switch next/launcher
 chmod 600 next/manifest
 : >next/keep

@@ -98,7 +98,7 @@ fn reject_untrusted_session_data() {
 #[test]
 fn gate_cold_clock_support() -> Result<()> {
     let dir = tempfile::tempdir()?;
-    let station = dir.path().join("local-air");
+    let station = dir.path().join("air-service");
     let display = dir.path().join("air-display");
     let guard = dir.path().join("appliance-guard.sh");
     fs::write(&guard, template("appliance-guard.sh")?)?;

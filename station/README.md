@@ -1,4 +1,4 @@
-# Local app for the Qingping CGS1
+# air-service for Qingping CGS1
 
 A Rust service and library for firmware 4.1.8_0287. The [s8](src/sensors/s8.rs) and [pm25](src/sensors/pm25.rs) modules parse frames, and [uart](src/sensors/uart.rs) manages the exchange. The [trh](src/sensors/trh.rs) and [tvoc](src/sensors/tvoc.rs) modules read values from sysfs and reproduce the firmware calculations. In simulation mode, the service takes data from recordings and serves it through a local HTTP API. The production device runs in [standalone mode](docs/APPLIANCE.md). Linux runs Rust and egui, and the original programs remain available for rollback.
 
@@ -33,7 +33,7 @@ On the CGS1, Rust was verified to start before SnowApp with Wi-Fi disabled. The 
 
 ## [Persistent history and sensor initialization](docs/STATION.md)
 
-`--station` mode initializes the S8, SHT3x, and TVOC on an idle device and saves history to `/data/.local-air/history.sqlite3`. To read over USB without stopping the app, use `adb -d shell '/data/.local-air/appliance/local-air --device-history 24h'`. A `30d` window is also available. `--station` mode by itself does not change autostart. For continuous operation on the [CGS1](../HARDWARE.md), use [standalone startup](docs/APPLIANCE.md).
+`--station` mode initializes the selected CO₂ sensor, SHT3x, and TVOC on an idle device and saves history to `/data/.local-air/history.sqlite3`. To read over USB without stopping the app, use `adb -d shell '/data/.local-air/appliance/air-service --device-history 24h'`. A `30d` window is also available. `--station` mode by itself does not change autostart. For continuous operation on the [CGS1](../HARDWARE.md), use [standalone startup](docs/APPLIANCE.md).
 
 ## [Detailed diagnostic recording](docs/RECORDING.md)
 

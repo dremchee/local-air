@@ -44,8 +44,10 @@ make firmware
 
 | Результат | Путь |
 | --- | --- |
-| Сборщик датчиков для ARM | `station/target/portable/armv7-unknown-linux-musleabihf/release/local-air` |
+| Сборщик датчиков для ARM | `station/target/portable/armv7-unknown-linux-musleabihf/release/air-service` |
 | Панель с Mali | `panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display` |
+
+При новой установке по USB обе программы попадают в `/data/.local-air/appliance/` под именами из таблицы. Обновление по Wi-Fi сохраняет имена из установленного манифеста. Для установок до v0.2.5 включительно это `local-air` и `air-display`.
 
 Эта пара нужна для [подписи обновления](./signing). Для обслуживания через терминал команда `make installer` дополнительно собирает `tools/target/release/local-air`. При её запуске нужен ADB на компьютере.
 

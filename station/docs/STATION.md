@@ -10,7 +10,9 @@ The [supervision, Wi-Fi, and readings publishing](NETWORK.md) mode was added aft
 
 | Path on the device | Purpose |
 |---|---|
-| `/data/.local-air/appliance/` | Current programs, scripts, and saved startup |
+| `/data/.local-air/appliance/air-service` | Sensor service and supervisor |
+| `/data/.local-air/appliance/air-display` | LCD and web panel |
+| `/data/.local-air/appliance/original` | Saved startup script |
 | `/data/.local-air/history.sqlite3` | SQLite with identifier `LAH1` and version 1 |
 | `/data/etc/Snow.db` | Separate SnowApp database. Rust does not modify it |
 
@@ -18,10 +20,12 @@ The [supervision, Wi-Fi, and readings publishing](NETWORK.md) mode was added aft
 
 ## Reading from the Mac
 
+The examples use the default paths for new USB installations. For an older launcher, check the installed names with `adb -d shell 'cat /data/.local-air/appliance/manifest'`. Wi-Fi updates preserve those names.
+
 ```sh
-adb -d shell '/data/.local-air/appliance/local-air --device-history'
-adb -d shell '/data/.local-air/appliance/local-air --device-history 24h'
-adb -d shell '/data/.local-air/appliance/local-air --device-history 30d'
+adb -d shell '/data/.local-air/appliance/air-service --device-history'
+adb -d shell '/data/.local-air/appliance/air-service --device-history 24h'
+adb -d shell '/data/.local-air/appliance/air-service --device-history 30d'
 ```
 
 Without an argument, the command offers an integrity check, the quarter count, and the four most recent records flagged `quarter`. Time series contain only quarter-hours, ordered oldest to newest. `24h` has 96 positions, and `30d` has 30 Moscow calendar days with the minimum and maximum of each channel. For the command and for a request without parameters, the day boundary remains UTC+3. Missing points and readings during warm-up are represented as `null`. Windows are counted from the device clock, so after a long idle period the chart may go empty.
@@ -237,7 +241,7 @@ sh scripts/arm-cargo.sh build --release --locked --offline
 
 The collector is installed only as part of a pair through [standalone launch](APPLIANCE.md#updating-the-collector-and-panel-together). The separate `install-station.sh` script has been removed. It wrote to the old path `/data/.local-air/local-air` and left `/tmp/air-install.*` on error. Copying into `appliance/` bypassing the manifest would break the pair check. The [pair installer](../../tools/appliance/src/usb.rs) runs `--setup-station`. On first launch, Rust checks the sensor type and migrates a usable TVOC baseline with its date and a fresh heating estimate into its own database. Passwords, accounts, and cloud queues are not migrated to the database. Reinstalling keeps the history and already recorded state.
 
-On a dedicated system where the UART and sensors are free, the entry point is `/data/.local-air/appliance/local-air --station`. Before launch, `/data`, `/proc`, and `/sys` must be mounted, the clock set, and drivers available. The process checks the time and waits up to 30 s for the board to be ready. It does not need ADB, SnowApp, internet access, or Home Assistant. It does not stop other processes. If the stock watchdog or SnowApp is running, another process holds a descriptor, or ttyS0 is locked, it refuses to initialize. A second instance is blocked. Autostart binding is disabled at this stage.
+On a dedicated system where the UART and sensors are free, the entry point is `/data/.local-air/appliance/air-service --station`. Before launch, `/data`, `/proc`, and `/sys` must be mounted, the clock set, and drivers available. The process checks the time and waits up to 30 s for the board to be ready. It does not need ADB, SnowApp, internet access, or Home Assistant. It does not stop other processes. If the stock watchdog or SnowApp is running, another process holds a descriptor, or ttyS0 is locked, it refuses to initialize. A second instance is blocked. Autostart binding is disabled at this stage.
 
 For a session with port handoff and automatic return on a production device
 
@@ -267,7 +271,7 @@ On a Mac, the protocol and SQLite failures are tested with the `cargo test --rel
 
 ## Battery test
 
-A regular development session requires external power. Reloading the display with `reload` keeps the existing collector and launch conditions. The separate `sh scripts/dev/dev.sh start-battery` command is meant for a new session while SnowApp is running. It refuses to start on top of an active session. The probe requires a connected adapter, a healthy battery charged above 30%, PM2.5 turned off, and `autosleep=off`. Before handing off the sensors, the [script](../scripts/dev/co2-trial.sh) runs the `local-air --battery-check` check. In this mode, it does not grant permission to control PM2.5 or power off.
+A regular development session requires external power. Reloading the display with `reload` keeps the existing collector and launch conditions. The separate `sh scripts/dev/dev.sh start-battery` command is meant for a new session while SnowApp is running. It refuses to start on top of an active session. The probe requires a connected adapter, a healthy battery charged above 30%, PM2.5 turned off, and `autosleep=off`. Before handing off the sensors, the [script](../scripts/dev/co2-trial.sh) runs the `air-service --battery-check` check. In this mode, it does not grant permission to control PM2.5 or power off.
 
 The [collector](../src/live/battery.rs) and an independent watchdog allow one discharge period of up to 600 seconds. The countdown starts when `Discharging` is detected. The collector saves a checkpoint when switching to battery, then once a minute, and when the adapter is reconnected. If power returns in time, operation continues. A second disconnect, reaching the limit, a charge of 30% or lower, or a monitoring error triggers shutdown and a return to SnowApp. The watchdog gives the collector up to 12 seconds to finish after a stop request.
 

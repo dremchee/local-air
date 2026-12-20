@@ -12,7 +12,7 @@ case "$scenario" in
             echo ticket >"$fixture_work/pm25.dirty"
         fi
         if test "$scenario" = crash_panel; then ln -s "$root/panels/test/air-display" "$slot"; fi
-        if test "$scenario" = crash_binary; then echo damaged >> local-air; fi
+        if test "$scenario" = crash_binary; then echo damaged >> air-service; fi
         if test "$scenario" = crash_manifest; then echo changed >> manifest; fi
         if test "$scenario" = crash_io; then echo damaged >> "$io"; fi
         if test "$scenario" = crash_no_io || test "$scenario" = crash_clean_no_io; then rm "$io"; fi
@@ -90,12 +90,12 @@ fn check(sh: &str, scenario: &str) -> Result<()> {
     .replace("kill -KILL \"$cleaner\"", "echo timeout >>\"$result\"");
     if scenario == "crash_timeout" {
         source = source.replace(
-            "    \"$root/local-air\" --appliance-pm25-off &\n    cleaner=$!",
+            "    \"$root/air-service\" --appliance-pm25-off &\n    cleaner=$!",
             r###"
     cleaner=456
     mkdir "/proc/$cleaner"
-    ln -s "$root/local-air" "/proc/$cleaner/exe"
-    echo "$cleaner (local-air) D $$" >"/proc/$cleaner/stat"
+    ln -s "$root/air-service" "/proc/$cleaner/exe"
+    echo "$cleaner (air-service) D $$" >"/proc/$cleaner/stat"
     sleep() { echo tick >>"$result"; }
 "###,
         );
@@ -117,7 +117,7 @@ fn check(sh: &str, scenario: &str) -> Result<()> {
         .iter()
         .any(|w| guard.contains(*w)));
     fs::write(&script, guard)?;
-    let binary = root.join("local-air");
+    let binary = root.join("air-service");
     fs::write(&binary, CLEANER)?;
     executable(&binary)?;
     let manifest = root.join("manifest");

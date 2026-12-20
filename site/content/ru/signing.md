@@ -38,7 +38,7 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
 ```sh
 cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
   pack "$HOME/local-air-signing/release.pk8" 17 0.2.0 "Описание выпуска" \
-  station/target/portable/armv7-unknown-linux-musleabihf/release/local-air \
+  station/target/portable/armv7-unknown-linux-musleabihf/release/air-service \
   panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display \
   local-air-17.lair
 ```
@@ -61,7 +61,7 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
 sh tools/release.sh patch
 ```
 
-Вместо `patch` можно указать `minor`, `major` или точную версию `X.Y.Z`. Скрипт берёт более новую из версии Cargo и последнего стабильного тега, поднимает её, обновляет версии `air-display`, `local-air` и установщика вместе с lock-файлами и запускает `make check`. Затем он создаёт коммит `Release vX.Y.Z`, ставит тег, показывает описание выпуска и спрашивает разрешения перед пушем `main` и тега. `--dry-run` только печатает следующую версию, `--no-check` пропускает `make check`, `--yes` пушит без вопроса. Коммиты `Release v…` в описание не попадают.
+Вместо `patch` можно указать `minor`, `major` или точную версию `X.Y.Z`. Скрипт берёт более новую из версии Cargo и последнего стабильного тега, поднимает её, обновляет версии `air-display`, `air-service` и установщика вместе с lock-файлами и запускает `make check`. Затем он создаёт коммит `Release vX.Y.Z`, ставит тег, показывает описание выпуска и спрашивает разрешения перед пушем `main` и тега. `--dry-run` только печатает следующую версию, `--no-check` пропускает `make check`, `--yes` пушит без вопроса. Коммиты `Release v…` в описание не попадают.
 
 ## Проверьте пакет перед распространением {#verify}
 

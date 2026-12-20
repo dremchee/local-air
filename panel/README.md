@@ -1,6 +1,6 @@
 # air-display for Qingping CGS1
 
-A 720 × 720 interface in Rust with egui 0.34.3 and egui_software_backend 0.0.3. Software rendering writes BGRA to memory. The [cache](src/ui/layers.rs) holds a single surface for a pair of swipeable pages, the menu, or the clock. A separate local-air process handles the sensors and SQLite. The interface reads readings through the local GET /v1/state. [Measurement archive](docs/COMPARE.md).
+A 720 × 720 interface in Rust with egui 0.34.3 and egui_software_backend 0.0.3. Software rendering writes BGRA to memory. The [cache](src/ui/layers.rs) holds a single surface for a pair of swipeable pages, the menu, or the clock. A separate `air-service` process handles the sensors and SQLite. The interface reads readings through the local GET /v1/state. [Measurement archive](docs/COMPARE.md).
 
 The CGS1 touchscreen uses the [Mali-400 renderer on OpenGL ES 2.0](docs/GPU.md). Run `make installer` from the project root. Software rendering remains available for offline previews and comparisons.
 
@@ -114,7 +114,7 @@ To check on a Mac with the programs built and the panel's private resources in p
 
 ```sh
 dir=$(mktemp -d)
-../station/target/release/local-air --simulate --scenario restart --at-ms 360000 > "$dir/state.json"
+../station/target/release/air-service --simulate --scenario restart --at-ms 360000 > "$dir/state.json"
 target/release/air-display --reset-preview "$dir/state.json" "$dir/frames"
 ```
 
@@ -127,12 +127,12 @@ The "Sensor calibration" display shows the progress, countdown, and result of th
 From the `panel` directory, you can create a standalone HTML gallery with nine pairs of frames. The commands run local programs on a Mac. These frames also need the fonts and graphics from the backup. The file stays in the private directory.
 
 ```sh
-(cd ../station && cargo build --release --locked --offline --bin local-air)
+(cd ../station && cargo build --release --locked --offline --bin air-service)
 cargo build --release --locked --offline --bin air-display
 sh ../tools/run.sh preview-resets
 ```
 
-The [generator](../tools/display/src/gallery.rs) receives JSON from `local-air --simulate --scenario reset` and calls `air-display --reset-preview SNAPSHOT OUTPUT_DIR`. The program goes from the home display through the menu and saves `ResetCo2.png` and `ResetTvoc.png`. The output file is `private/sensor-reset.html`.
+The [generator](../tools/display/src/gallery.rs) receives JSON from `air-service --simulate --scenario reset` and calls `air-display --reset-preview SNAPSHOT OUTPUT_DIR`. The program goes from the home display through the menu and saves `ResetCo2.png` and `ResetTvoc.png`. The output file is `private/sensor-reset.html`.
 
 ### Manual reset check in the simulator
 
@@ -391,7 +391,7 @@ To check on a Mac, run `target/release/air-display --services-preview "$state" "
 
 ### How to identify a build
 
-The web panel shows the first eight characters of each program’s SHA-256. For the `local-air` collector and the main `air-display` panel, they are taken from the installed pair's manifest when the display starts. For the [trial panel](../station/docs/APPLIANCE.md#trial-display-update-without-stopping-sensors), the directory name of the running program is used. Different builds may share the same package number.
+The web panel shows the first eight characters of each program’s SHA-256. For the `air-service` collector and the main `air-display` panel, they are taken from the installed pair's manifest when the display starts. For the [trial panel](../station/docs/APPLIANCE.md#trial-display-update-without-stopping-sensors), the directory name of the running program is used. Different builds may share the same package number.
 
 The web panel’s "Verify files" button [checks the full checksums](src/app/update.rs) in a background thread. If the startup manifest could not be read, the numbers appear after the first successful check. If another pair with a valid manifest is swapped in for the known pair during operation, the check fails and the reported IDs remain unchanged. A successful check does not schedule an update and does not confirm the release's authenticity.
 
@@ -641,7 +641,7 @@ The `--station-panel` mode installed on CGS1 works with a [Rust parent process](
 
 ## Development mode on the LCD
 
-Run the commands from the `station` directory over USB. Run each one separately.
+Run the commands from the `station` directory over USB, one at a time. The script builds `target/armv7-unknown-linux-musleabihf/release/air-service` and `../panel/target/armv7-unknown-linux-gnueabihf/release/air-display`. The display requires [glibc for Mali](docs/GPU.md).
 
 | Command | Action |
 | --- | --- |

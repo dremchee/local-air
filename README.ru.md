@@ -25,9 +25,11 @@
 | Каталог | Назначение |
 | --- | --- |
 | [panel](panel/README.md) | Экран прибора, [веб-интерфейс](panel/docs/WEB.md) и предпросмотр на Mac. Исполняемый файл `air-display` |
-| [station](station/README.md) | Датчики, история SQLite, локальный API, MQTT и управление прибором. Исполняемый файл `local-air` |
+| [station](station/README.md) | Датчики, история SQLite, локальный API, MQTT и управление прибором. Исполняемый файл `air-service` |
 | [crates](crates/) | Общие библиотеки Rust для [поправок датчиков](crates/air-offsets/), [профиля MQTT](crates/mqtt-profile/), [прогноза](crates/forecast-model/) и [путей на приборе](crates/device-paths/) |
 | [tools](tools/README.md) | Утилиты Rust для обслуживания, диагностики и предпросмотра на Mac |
+
+При новой установке по USB программы называются `air-service` и `air-display`. При обновлении по Wi-Fi сохраняются имена, которые ожидает установленный загрузчик. Для установок до v0.2.5 включительно это `local-air` и `air-display`. USB-установщик для компьютера по-прежнему называется `local-air`.
 
 Для сборки из чистого клона используйте [инструкцию по сборке установщика](INSTALL.md#building-from-source). В этом режиме панель читает шрифты и значки с CGS1. Для предпросмотра на Mac понадобятся локальные ресурсы в `panel/private/`. Резервные копии, записи с прибора и отдельный QML-дашборд Home Assistant (`dashboard/`) в репозиторий не входят.
 
@@ -39,7 +41,7 @@
 
 ### Виртуальный CGS1 в Docker
 
-`make stand` открывает окно 720 × 720 на Mac. В одном контейнере ARMv7 работают `local-air --simulate`, SQLite и [виртуальная панель](panel/examples/stand.rs) с тем же отрисовщиком egui, что на приборе. Mac показывает готовые кадры и передаёт касания. Нажмите и перетащите мышь для свайпа. Пробел открывает перекидные часы с показаниями, Esc возвращает главный экран. При закрытии окна скрипт удаляет контейнер вместе с историей. USB и внешняя сеть контейнеру недоступны.
+`make stand` открывает окно 720 × 720 на Mac. В одном контейнере ARMv7 работают `air-service --simulate`, SQLite и [виртуальная панель](panel/examples/stand.rs) с тем же отрисовщиком egui, что на приборе. Mac показывает готовые кадры и передаёт касания. Нажмите и перетащите мышь для свайпа. Пробел открывает перекидные часы с показаниями, Esc возвращает главный экран. При закрытии окна скрипт удаляет контейнер вместе с историей. USB и внешняя сеть контейнеру недоступны.
 
 Для запуска нужны [инструменты сборки ARM](INSTALL.md#building-from-source), ресурсы в `panel/private/`, локальный Docker с поддержкой `linux/arm/v7` и четыре доступных CPU. Проверено в OrbStack. При первом запуске Docker загружает `busybox:1.37`. Cargo работает офлайн. Для заполнения кэша из корня проекта выполните `cargo fetch --locked --manifest-path <путь>` для `station/Cargo.toml`, `panel/Cargo.toml` и `panel/tools/desktop/Cargo.toml`.
 
@@ -87,7 +89,7 @@ updates = "updates"
 ```sh
 export CGS1_DEVICE_CONFIG="$PWD/device-cgs1.toml"
 make paths
-(cd station && sh scripts/arm-cargo.sh build --release --offline --locked --bin local-air)
+(cd station && sh scripts/arm-cargo.sh build --release --offline --locked --bin air-service)
 (cd panel && sh scripts/arm-cargo.sh build --release --offline --locked --bin air-display)
 unset CGS1_DEVICE_CONFIG
 ```

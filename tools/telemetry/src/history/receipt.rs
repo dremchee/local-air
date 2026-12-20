@@ -167,7 +167,9 @@ fn identity(dir: &str) -> Result<Value> {
 test -d {dir}
 test ! -L {dir}
 cd {dir}
-for file in keep manifest launcher local-air air-display original appliance-guard.sh; do
+set -- air-service air-display
+if ! test -e air-service; then set -- local-air air-display; fi
+for file in keep manifest launcher "$@" original appliance-guard.sh; do
  test -f "$file"
  test ! -L "$file"
 done

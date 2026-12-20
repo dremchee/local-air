@@ -28,10 +28,15 @@
     valid() (
         directory "$1" && cd "$1" || exit 1
         links=$(find . -type l) && test -z "$links" || exit 1
-        for file in original local-air air-display appliance-guard.sh keep; do
+        # A pinned pre-rename base may be the source of a full pair upgrade.
+        service=air-service
+        if test "$2" = "$old_manifest" && ! test -e air-service; then
+            service=local-air
+        fi
+        for file in original "$service" air-display appliance-guard.sh keep; do
             regular "$file" || exit 1
         done
-        test -x local-air && test -x air-display && test -x launcher &&
+        test -x "$service" && test -x air-display && test -x launcher &&
             pinned manifest "$2" && pinned launcher "$3" &&
             cmp -s original "$start" && sha256sum -c manifest
     )

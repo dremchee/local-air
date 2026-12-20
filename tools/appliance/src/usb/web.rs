@@ -84,7 +84,7 @@ test ! -L usb.restart
 pub fn prepare_web(out: &Path, key: Option<&[u8]>) -> Result<()> {
     let guard = out.join("appliance-guard.sh");
     fs::write(&guard, template("appliance-guard.sh")?)?;
-    let station = out.join("local-air");
+    let station = out.join("air-service");
     let panel = out.join("air-display");
     let pair = check_release(&station, &panel, &guard)?;
     let assets = pair
@@ -123,8 +123,8 @@ else echo fresh; fi
         "allocate":"mktemp -d /tmp/air-usb.XXXXXX",
         "cleanup":format!("cd @TMP@\nrm -f {}\nrmdir @TMP@",FILES.join(" ")),
         "ota_cleanup":"cd @TMP@\nrm -f dispatcher watch public.key\nrmdir @TMP@",
-        "sample":format!("test \"$(cat {CONTROL}/session)\" = @WORK@\ntest \"$(cat @WORK@/panel.version)\" = base\n{}",sample_script("@WORK@",&format!("{ROOT}/air-display"))),
-        "history":format!("{ROOT}/local-air --device-history"),
+        "sample":format!("test \"$(cat {CONTROL}/session)\" = @WORK@\ntest \"$(cat @WORK@/panel.version)\" = base\n{}",sample_script("@WORK@",&format!("{ROOT}/air-display"), device_paths::Programs::CURRENT)),
+        "history":format!("{ROOT}/air-service --device-history"),
         "reports":(["health","v1/state","v1/history/24h","v1/history/30d"].map(|route|format!("curl --noproxy '*' -fsS -m 2 http://127.0.0.1:18787/{route}"))),
     });
     fs::write(out.join("plan.json"), serde_json::to_vec(&plan)?)?;

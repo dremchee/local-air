@@ -27,7 +27,7 @@ Earlier stages are described in the [matrix](../station/docs/MATRIX.md), [on-dev
 ## Project map
 
 - [air-display](../panel/README.md#where-to-find-the-code) handles the display, input, and settings.
-- [local-air](../station/README.md#where-to-find-the-code) polls sensors, stores history, and serves HTTP and MQTT.
+- [air-service](../station/README.md#where-to-find-the-code) polls sensors, stores history, and serves HTTP and MQTT.
 - [air-offsets](../crates/air-offsets/src/lib.rs) defines shared offset rules for readings on the display and in history.
 - [mqtt-profile](../crates/mqtt-profile/src/lib.rs) defines a shared publishing settings format for the service and the panel.
 - [Useful links](../LINKS.md): MQTT and Home Assistant for the CGS1, settings videos with timestamps, a SnowApp breakdown, and projects for other models.
@@ -51,7 +51,7 @@ Earlier stages are described in the [matrix](../station/docs/MATRIX.md), [on-dev
 ### Current stack
 
 - **Rust core**: separate modules for sensors, state, history, settings, and integrations. Network errors and display restarts must not stop measurements. History uses our own DB. The old one is read from a copy, without modifying the original.
-- **Interface**: [air-display](../panel/README.md) in Rust and egui with software rendering and a screen cache. Readings come from local-air on the device itself. The stock interface and CMF are available when reverting to the saved startup.
+- **Interface**: [air-display](../panel/README.md) in Rust and egui with software rendering and a screen cache. Readings come from air-service on the device itself. The stock interface and CMF are available when reverting to the saved startup.
 - **Home Assistant**: [local MQTT](../station/docs/NETWORK.md) and optional Home Assistant Discovery for sending readings. A direct HTTPS and WebSocket connection for dashboard features is being considered separately.
 
 ### How to disable cloud services

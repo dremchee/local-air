@@ -90,7 +90,7 @@ pub fn run(binary: &Path, image: &str) -> Result<()> {
     docker(&[
         "cp",
         binary.to_str().context("binary path")?,
-        &format!("{}:/tmp/local-air", station.0),
+        &format!("{}:/tmp/air-service", station.0),
     ])?;
     docker(&[
         "exec",
@@ -99,7 +99,7 @@ pub fn run(binary: &Path, image: &str) -> Result<()> {
         "sh",
         "-ec",
         "echo $$ >/tmp/worker
-         exec /tmp/local-air --simulate --pm25-off --speed 120 --port 18787 \
+         exec /tmp/air-service --simulate --pm25-off --speed 120 --port 18787 \
          --mqtt-port 18883 --mqtt-id offline --db /tmp/lab.sqlite3 --duration 150",
     ])?;
     until("HTTP startup", 20, || Ok(get("health").is_ok()))?;

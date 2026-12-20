@@ -1,4 +1,4 @@
-use local_air::history::{day, month, Range, State};
+use air_service::history::{day, month, Range, State};
 use std::time::Duration;
 
 const END: u64 = 1797329700;

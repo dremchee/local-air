@@ -1,8 +1,8 @@
-# Stage 3 · local-air simulator
+# Stage 3 · air-service simulator
 
 To check [weather and outdoor AQI](../../panel/README.md#forecast-on-test-data), use the separate `forecast` example. It adds test data for the panel to the `warm` scenario snapshots. Regular simulation runs without a forecast.
 
-From the `Qingping CGS1/local-air` directory, you can get a single snapshot at a chosen moment. For example, at 14.7 seconds the sixth CRC error moves CO₂ to the `abnormal` state. The command prints JSON and exits without opening a port.
+From the `Qingping CGS1/station` directory, you can get a single snapshot at a chosen moment. For example, at 14.7 seconds the sixth CRC error moves CO₂ to the `abnormal` state. The command prints JSON and exits without opening a port.
 
 ```sh
 cargo run --locked --offline -- --simulate --scenario faults --at-ms 14700
@@ -115,6 +115,6 @@ sh scripts/arm-cargo.sh build --release --locked --offline
 - [Scenarios](../tests/simulation.rs) check timings, errors, recovery, and a day with PM2.5 off. Of 96 quarter-hours, CO₂, temperature, and humidity fill 96 each, and TVOC fills 81. History is available at `/v1/history/24h` and `/v1/history/30d`, settings at `/v1/settings`.
 - The [service tests](../tests/service.rs) run a separate process. The [rollback rehearsal](../tests/service/rollback.rs) uses two locks instead of UART and a byte-by-byte comparison of mock CMF, script, and settings in memory. The tests cover missing USB, active supervision, a corrupted copy, a busy port, an emergency exit, and both internal and external timers. Only the child simulator is force-terminated. Real services, files, and the hardware rollback mechanism are not involved in the test.
 - The [QML client](../tests/qml/tst_simulation.qml) on the Mac reads the API via XMLHttpRequest and checks staleness, CO₂ failure and recovery, and then loss of connection to the process. The script picks a free port. The production dashboard is not connected.
-- On December 15, 2026, 63 Rust tests passed on the Mac and the CGS1. For ARM, copies were run from a temporary directory in `/tmp` with `LOCAL_AIR_TEST_BIN` pointing to the absolute path of the ARM build of `local-air`. A memory snapshot of the service with SQLite in the `day` scenario at ×120 speed, taken after reading the settings and a month of history, showed a PSS of 1232 KiB and an RSS of 1236 KiB. This is a one-off measurement without graphics or MQTT. Virtual days do not replace long-term testing on the device.
+- On December 15, 2026, 63 Rust tests passed on the Mac and the CGS1. For ARM, copies were run from a temporary directory in `/tmp` with `LOCAL_AIR_TEST_BIN` pointing to the absolute path of the ARM collector. For a current `make firmware` build, use `station/target/portable/armv7-unknown-linux-musleabihf/release/air-service` from the project root and set the variable to the absolute path on the test device. A memory snapshot of the service with SQLite in the `day` scenario at ×120 speed, taken after reading the settings and a month of history, showed a PSS of 1232 KiB and an RSS of 1236 KiB. This is a one-off measurement without graphics or MQTT. Virtual days do not replace long-term testing on the device.
 
 The production CMF, SnowApp, HA, autostart, and settings were not changed. The service does not open physical UARTs, sysfs, or Snow.db. Actual port handover, verifying the fallback to the installed SnowApp, placing the database on a persistent partition, network testing, and the production broker remain separate tasks in the [plan](../../PLAN.md).

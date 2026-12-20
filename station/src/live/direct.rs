@@ -385,8 +385,6 @@ pub fn record(
     Ok(())
 }
 
-const APPLIANCE_EXE: &str = device_paths::STATION;
-
 fn parent_pid(proc_root: &Path) -> io::Result<u32> {
     fs::read_to_string(proc_root.join("self/status"))?
         .lines()
@@ -413,7 +411,7 @@ impl Appliance {
             Ok((exe, cmdline)) => {
                 if cmdline.is_empty() || parent_pid(proc_root)? != pid {
                     None
-                } else if exe == Path::new(APPLIANCE_EXE)
+                } else if exe == device_paths::Programs::running().service_path()
                     && cmdline.split(|&b| b == 0).nth(1) == Some(b"--appliance")
                 {
                     Some(pid)

@@ -59,7 +59,7 @@ fn isolate(name: &str, source: &str) -> Result<String> {
             for (path, stub, count) in [
                 ("/sys/class/power_supply/battery", "battery", 1),
                 ("/sys/power/autosleep", "autosleep", 1),
-                ("./local-air", "worker_stub", 2),
+                ("./air-service", "worker_stub", 2),
                 ("$supply/", "$supply.", 4),
             ] {
                 substitute(&mut body, path, stub, count)?;
@@ -75,7 +75,7 @@ fn isolate(name: &str, source: &str) -> Result<String> {
             for (path, stub) in [
                 ("/proc/sys/kernel/random/uuid", "uuid"),
                 ("/sys/class/power_supply/battery/status", "battery"),
-                ("./local-air --device-history >/dev/null", "check_db"),
+                ("./air-service --device-history >/dev/null", "check_db"),
                 ("/bin/sync", "flush"),
                 ("/sbin/reboot charge", "record charge"),
                 ("/sbin/poweroff", "record off"),
@@ -189,7 +189,7 @@ pub fn run(name: &str) -> Result<()> {
             let dir = tempdir()?;
             let path = dir.path();
             if name == "check-pm25-guard" {
-                executable(&path.join("local-air"), pm25::STUB)?;
+                executable(&path.join("air-service"), pm25::STUB)?;
                 executable(&path.join("io"), "exit 1\n")?;
             }
             checked(

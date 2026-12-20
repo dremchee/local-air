@@ -1,4 +1,4 @@
-//! Coordination with local-air. All files here live in the supervisor's private
+//! Coordination with air-service. All files here live in the supervisor's private
 //! per-boot directory. The credential store is the sole durable source of truth.
 use super::*;
 mod reconnect;

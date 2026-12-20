@@ -33,14 +33,14 @@ fn digest(id: &str) -> bool {
 
 fn executable(root: &Path, id: &str, uid: u32) -> io::Result<PathBuf> {
     if id == BASE {
-        return Ok(root.join("air-display"));
+        return Ok(root.join(device_paths::Programs::running().display));
     }
     if !digest(id) {
         return Err(io::Error::other("invalid panel digest"));
     }
     let slots = root.join("panels");
     let slot = slots.join(id);
-    let path = slot.join("air-display");
+    let path = slot.join(device_paths::Programs::running().display);
     private(&slots, true, uid)?;
     private(&slot, true, uid)?;
     let meta = private(&path, false, uid)?;

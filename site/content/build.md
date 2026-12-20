@@ -44,8 +44,10 @@ The firmware includes one display application for Mali-400. It uses the system g
 
 | Output | Path |
 | --- | --- |
-| ARM collector | `station/target/portable/armv7-unknown-linux-musleabihf/release/local-air` |
+| ARM collector | `station/target/portable/armv7-unknown-linux-musleabihf/release/air-service` |
 | Mali display | `panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display` |
+
+A new USB installation places both programs in `/data/.local-air/appliance/` under the filenames shown above. A Wi-Fi update preserves the names in the installed manifest, including `local-air` and `air-display` on devices provisioned through v0.2.5.
 
 Use this ARM pair for [signing an update](./signing). Only for terminal maintenance, `make installer` additionally builds `tools/target/release/local-air` and requires host ADB at runtime.
 

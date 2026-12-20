@@ -31,7 +31,7 @@ fn main() -> std::io::Result<()> {
     }
 
     let bin = Path::new(device_paths::BIN);
-    let exe = bin.join("local-air");
+    let exe = bin.join("air-service");
     match env::args().nth(1).as_deref() {
         Some("--station") => {
             sleep(Duration::from_secs(30));

@@ -9,12 +9,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-const FILES: [(&str, u64); 4] = [
-    ("original", 64 * 1024),
-    ("local-air", 16 * 1024 * 1024),
-    ("air-display", 16 * 1024 * 1024),
-    ("appliance-guard.sh", 64 * 1024),
-];
+const fn files(names: device_paths::Programs) -> [(&'static str, u64); 4] {
+    [
+        ("original", 64 * 1024),
+        (names.service, 16 * 1024 * 1024),
+        (names.display, 16 * 1024 * 1024),
+        ("appliance-guard.sh", 64 * 1024),
+    ]
+}
 const MANIFEST_LIMIT: u64 = 512;
 const LAUNCHER_LIMIT: u64 = 64 * 1024;
 const CHECK_TIME: Duration = Duration::from_secs(5);
@@ -93,7 +95,7 @@ impl Checker {
         }
     }
 
-    /// The launcher's declared local-air and active air-display builds.
+    /// The launcher's declared air-service and active air-display builds.
     /// This does not imply the on-demand file check has passed.
     pub fn ids(&self) -> Option<(&str, &str)> {
         self.launch.as_ref().map(Build::ids)
@@ -175,7 +177,8 @@ impl Checker {
 
 struct Manifest {
     bytes: Vec<u8>,
-    hashes: [[u8; 64]; FILES.len()],
+    hashes: [[u8; 64]; 4],
+    programs: device_paths::Programs,
     build: Build,
 }
 
@@ -189,8 +192,20 @@ impl Bundle {
             .strip_suffix(b"\n")
             .ok_or_else(invalid)?
             .split(|&b| b == b'\n');
-        let mut hashes = [[0; 64]; FILES.len()];
-        for ((name, _), hash) in FILES.into_iter().zip(&mut hashes) {
+        // An offline preview may inspect an archive from an earlier USB installation.
+        let programs = if self.root == Path::new(device_paths::BIN) {
+            device_paths::Programs::running()
+        } else if bytes
+            .split(|&b| b == b'\n')
+            .nth(1)
+            .is_some_and(|s| s.ends_with(b"  local-air"))
+        {
+            device_paths::Programs::V025
+        } else {
+            device_paths::Programs::CURRENT
+        };
+        let mut hashes = [[0; 64]; 4];
+        for ((name, _), hash) in files(programs).into_iter().zip(&mut hashes) {
             let hex = lines
                 .next()
                 .and_then(|line| manifest_hash(line, name))
@@ -208,7 +223,7 @@ impl Bundle {
             let target = fs::read_link(proc_exe)?;
             let slot = target.parent().ok_or_else(invalid)?;
             if slot.parent() != Some(self.root.join("panels").as_path())
-                || target.file_name().and_then(|name| name.to_str()) != Some("air-display")
+                || target.file_name().and_then(|name| name.to_str()) != Some(programs.display)
             {
                 return Err(invalid());
             }
@@ -222,6 +237,7 @@ impl Bundle {
         }
         Ok(Manifest {
             bytes,
+            programs,
             hashes,
             build,
         })
@@ -235,7 +251,7 @@ impl Bundle {
         {
             return Err(invalid());
         }
-        for ((name, limit), hash) in FILES.into_iter().zip(manifest.hashes) {
+        for ((name, limit), hash) in files(manifest.programs).into_iter().zip(manifest.hashes) {
             let file = regular_file(&self.root.join(name), limit, false)?;
             if hash != sha256(Input::File(file), deadline)? {
                 return Err(invalid());
@@ -243,7 +259,7 @@ impl Bundle {
         }
         if let Some(proc_exe) = &self.trial_exe {
             // Open the process's executable inode, even if its pathname was replaced.
-            let file = regular_file(proc_exe, FILES[2].1, true)?;
+            let file = regular_file(proc_exe, files(manifest.programs)[2].1, true)?;
             if sha256(Input::File(file), deadline)? != manifest.build.panel {
                 return Err(invalid());
             }

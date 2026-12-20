@@ -54,11 +54,11 @@ features = ["std"]
 # Host-only joint replay. No sensor backend in the default panel.
 [features]
 device-assets = ["dep:device-assets"]
-reset-sim = ["dep:local-air"]
+reset-sim = ["dep:air-service"]
 gpu-bench = []
 gpu-lcd = ["gpu-bench", "device-assets"]
 
-[dependencies.local-air]
+[dependencies.air-service]
 path = "../station"
 optional = true
 

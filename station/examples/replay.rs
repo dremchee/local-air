@@ -9,7 +9,7 @@ fn main() -> io::Result<()> {
     let mut sum = 0u64;
     while input.read(&mut frame[..1])? != 0 {
         input.read_exact(&mut frame[1..])?;
-        let raw = local_air::s8::decode(&frame)
+        let raw = air_service::s8::decode(&frame)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("frame {n}: {e:?}")))?;
         sum += u64::from(raw);
         n += 1;

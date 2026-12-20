@@ -1,6 +1,6 @@
 # Qingping CGS1 API reference
 
-Reference for the standalone firmware from this repository as of December 17, 2026. It covers the [local-air collector](#local-air-collector), the [air-display web panel](#air-display-web-panel), and [MQTT](#mqtt). The collector API version is part of the path. The web panel API serves the built-in interface and may change along with it.
+Reference for the standalone firmware from this repository as of December 17, 2026. It covers the [air-service collector](#air-service-collector), the [air-display web panel](#air-display-web-panel), and [MQTT](#mqtt). The collector API version is part of the path. The web panel API serves the built-in interface and may change along with it.
 
 | Task | Where to go | Access |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ Reference for the standalone firmware from this repository as of December 17, 20
 
 **For widget authors.** In standalone mode, the address `127.0.0.1` refers to the CGS1. The web panel does not expose `/v1/state` or the collector archive directly. After sign-in, it serves the chart for the selected sensor through `/api/history/{period}/{sensor}`. Its `/api/samples` contains raw samples and readings for the summary. For current values on the home network, use MQTT. Package uploads and the SDK are so far described only in the [extension system plan](EXTENSIONS.md). The `/api/preview` method shows the saved screensaver.
 
-## local-air collector
+## air-service collector
 
 The address in [standalone mode](station/src/supervisor/appliance/mod.rs) is `http://127.0.0.1:18787`. When run separately with `--station`, the default port is 8787. The server does not check a password. By default, it listens only on the loopback interface. It accepts GET over HTTP/1.0 or HTTP/1.1, returns UTF-8 JSON, and closes the connection.
 
@@ -145,7 +145,7 @@ The first three routes are available without a session. The rest require sign-in
 | GET | What is returned |
 | --- | --- |
 | `/api/settings` | Objects `display`, `regional`, `sensors`, `weather`, `time`, `mqtt`, `info`. If the profile cannot be read, `mqtt` may be `null`. Saved passwords, URLs, and weather provider API keys are not returned |
-| `/api/info` | Device information, diagnostics, and current operations. `panelVersion` is the air-display version, `versions` is a pair of identifiers [local-air, air-display] or `null`. Same structure as the `info` field in settings |
+| `/api/info` | Device information, diagnostics, and current operations. `panelVersion` is the air-display version, `versions` is a pair of identifiers [air-service, air-display] or `null`. Same structure as the `info` field in settings |
 | `/api/samples` | `locale`, the `samples` and `readings` arrays. Each sample in `samples` has `raw`, `age` in milliseconds, `polls`, `failures`. Any of these fields may be `null` |
 | `/api/status` | MQTT state and service capabilities. Example below |
 | `/api/events/status` | SSE with `/api/status` snapshots |

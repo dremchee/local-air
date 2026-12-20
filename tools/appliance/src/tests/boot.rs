@@ -51,7 +51,7 @@ fn bundle(base: &Path, folder: &Path, version: &str, station: &str) -> Result<(S
     let mut manifest = String::new();
     for (name, data) in [
         ("original", OEM),
-        ("local-air", &format!("{station}\n")),
+        ("air-service", &format!("{station}\n")),
         ("air-display", version),
         ("appliance-guard.sh", GUARD),
     ] {
@@ -65,11 +65,11 @@ fn bundle(base: &Path, folder: &Path, version: &str, station: &str) -> Result<(S
         .replace("@WIFI@", "restore_saved_wifi() { :; }")
         .replace("@ORIGINAL@", &digest(OEM.as_bytes()))
         .replace("@MANIFEST@", &hash)
-        .replace("$(pidof local-air) $(pidof air-display)", "")
+        .replace("$(pidof air-service) $(pidof air-display)", "")
         .replace("&& sync", "&& :");
     let launcher = folder.join("launcher");
     fs::write(&launcher, localize(&script, base)?)?;
-    for name in ["local-air", "air-display", "launcher", "original"] {
+    for name in ["air-service", "air-display", "launcher", "original"] {
         executable(&folder.join(name))?;
     }
     fs::write(folder.join("keep"), "")?;
@@ -110,8 +110,8 @@ fn exercise(sh: &str, scenario: &str, expected: &str, layout: Layout) -> Result<
     }
     if layout == Layout::StagedPanel {
         // The RAM slot disappears at boot. Only the station is shared.
-        fs::remove_file(next.join("local-air"))?;
-        fs::hard_link(root.join("local-air"), next.join("local-air"))?;
+        fs::remove_file(next.join("air-service"))?;
+        fs::hard_link(root.join("air-service"), next.join("air-service"))?;
     }
     let legacy = layout == Layout::LegacyPanel;
     let hash = if legacy {
@@ -201,7 +201,7 @@ fn exercise(sh: &str, scenario: &str, expected: &str, layout: Layout) -> Result<
         } else {
             expected
         };
-        assert_eq!(read(root.join("local-air")), format!("{station}\n"));
+        assert_eq!(read(root.join("air-service")), format!("{station}\n"));
     }
     if legacy && scenario == "occupied_target" {
         assert_eq!(read(next.join("air-display")), "occupied");
@@ -210,7 +210,7 @@ fn exercise(sh: &str, scenario: &str, expected: &str, layout: Layout) -> Result<
         assert_eq!(sha(slot.join("air-display"))?, hash);
     }
     if expected == "new" || matches!(scenario, "interrupt" | "failed_rollback") {
-        assert_eq!(read(previous.join("local-air")), "old\n");
+        assert_eq!(read(previous.join("air-service")), "old\n");
         assert!(previous.join("keep").exists());
         assert_eq!(next.exists(), expected != "new");
         assert_eq!(root.exists(), expected == "new");
@@ -225,8 +225,8 @@ fn exercise(sh: &str, scenario: &str, expected: &str, layout: Layout) -> Result<
     if layout == Layout::StagedPanel {
         if expected == "new" {
             assert_eq!(
-                root.join("local-air").metadata()?.ino(),
-                previous.join("local-air").metadata()?.ino()
+                root.join("air-service").metadata()?.ino(),
+                previous.join("air-service").metadata()?.ino()
             );
             assert_eq!(read(previous.join("air-display")), "old");
         }
@@ -265,7 +265,7 @@ fn staged_panel_failure_leaves_an_independent_next_boot() -> Result<()> {
             ("failed_move", "old"),
             ("interrupt", ""),
             // Both manifests refer to the same collector inode.
-            ("tamper stage/next/local-air", "oem"),
+            ("tamper stage/next/air-service", "oem"),
         ] {
             exercise(shell, case, expected, Layout::StagedPanel)?;
         }
@@ -285,7 +285,7 @@ fn upgrade_and_rollback() -> Result<()> {
             "link stage/original",
             "tamper stage/next/launcher",
             "tamper stage/next/manifest",
-            "tamper stage/next/local-air",
+            "tamper stage/next/air-service",
             "remove stage/next/keep",
             "link stage/next",
             "link stage/next/keep",

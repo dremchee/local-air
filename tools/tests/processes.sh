@@ -13,7 +13,7 @@ export PATH="$PWD/bin:$PATH" TMPDIR="$PWD/tmp" CARGO_TARGET_DIR="$PWD/target"
 printf '%s\n' '#!/bin/sh' 'exit 0' >bin/cargo
 printf '%s\n' '#!/bin/sh' 'touch runner-started' 'exit 1' >bin/runner
 export QMLTESTRUNNER="$PWD/bin/runner"
-cat >target/debug/local-air <<'SERVER'
+cat >target/debug/air-service <<'SERVER'
 #!/bin/sh
 case "$*" in *--port*) ;; *) exit 0 ;; esac
 echo $$ > child
@@ -27,7 +27,7 @@ echo $$ > child
 echo invalid
 exec sleep 8
 REPLAY
-chmod 700 bin/* target/debug/local-air replay
+chmod 700 bin/* target/debug/air-service replay
 
 check_cleanup() {
     if sh "$1"; then exit 1; fi

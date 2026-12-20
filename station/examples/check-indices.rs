@@ -1,5 +1,5 @@
 //! Standalone host example for checking quarter-hour indices. No SQLite or window aggregation here.
-use local_air::sensors::indices::{pmv, poa, Indices};
+use air_service::sensors::indices::{pmv, poa, Indices};
 use std::io;
 
 fn main() -> serde_json::Result<()> {

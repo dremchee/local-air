@@ -1,10 +1,10 @@
-# Networking and supervision of local-air on the CGS1
+# Networking and supervision of air-service on the CGS1
 
-Since December 16, 2026, `/data/.local-air/appliance/local-air` has been running in [standalone mode](APPLIANCE.md). The local HTTP server listens on 127.0.0.1:18787, and the parent process manages WLAN. Wi-Fi status can be queried without stopping the display or sensors.
+In [standalone mode](APPLIANCE.md), the default service path is `/data/.local-air/appliance/air-service`. For installations updated over Wi-Fi, [check the installed names](STATION.md#reading-from-the-mac). The local HTTP server listens on 127.0.0.1:18787, and the parent process manages WLAN. Wi-Fi status can be queried without stopping the display or sensors.
 
 ```sh
-adb -d shell '/data/.local-air/appliance/local-air --wifi-status'
-adb -d shell '/data/.local-air/appliance/local-air --device-history'
+adb -d shell '/data/.local-air/appliance/air-service --wifi-status'
+adb -d shell '/data/.local-air/appliance/air-service --device-history'
 ```
 
 Diagnostics return five flags. `up` means the interface is up, `supplicant` means a wpa_supplicant process is present, `associated` means the connection has completed, `ipv4` means an address is assigned, and `dhcp` means a udhcpc process is running on wlan0. Addresses, the network name, and the password are not included in the output. Internet and broker reachability are assessed separately.
@@ -53,9 +53,9 @@ The collector and supervisor processes did not restart. In Home Assistant, the e
 Use only when the sensors are free, without SnowApp and the stock watchdog, after [storage preparation](STATION.md). The commands below show launch options on the device itself. They do not install a boot script.
 
 ```sh
-/data/.local-air/appliance/local-air --supervise
+/data/.local-air/appliance/air-service --supervise
 # Example for a trusted local network with your own broker
-/data/.local-air/appliance/local-air --supervise --mqtt-host 192.168.1.20 --mqtt-port 1883 --mqtt-id office
+/data/.local-air/appliance/air-service --supervise --mqtt-host 192.168.1.20 --mqtt-port 1883 --mqtt-id office
 ```
 
 The [parent process](../src/supervisor/mod.rs) holds a separate `supervisor.lock` lock. It starts `--station` and waits up to 50 s for the first completed cycle, then up to 10 s for each subsequent one. On a hang, it terminates only its own child, waits for it to exit, and rechecks the UART owners. After the child process exits, the delay grows from 1 to 30 s. After two minutes of stable operation, the backoff resets. The device is not rebooted. Reinitializing the sensors may trigger TVOC warm-up. To return to SnowApp during testing, a [separate time-limited script](RECORDING.md) is used.
@@ -123,7 +123,7 @@ During a normal station start and in a development session, the [watcher](../src
 
 Between a save and the next profile check, the old connection may stay open. Before connecting and after taking a snapshot for each message batch, the [publisher](../src/mqtt/mod.rs) checks that the same [settings file](../../crates/mqtt-profile/src/lib.rs) is still at the profile path. Metadata is sufficient for this check. If the file is replaced or deleted, the service rejects new automatic and manual sends over the old connection, removes the send button, and ends the session. In local-air format, `offline` is sent before disconnecting. Messages already queued before the replacement may still reach the previous broker.
 
-The `mqtt_source` field in `/health` takes `profile`, `cli`, or `unavailable`. The `mqtt_revision` field lets you verify that a saved version was applied, and `mqtt_profile_error` reports a read or apply failure. When the publisher is inactive, `mqtt` is `null`. When it is active, this object contains `id`, `port`, `connected`, and `ha_discovery`. For [Qingping mode](MQTT.md#qingping-format), `"format":"qingping"` is also sent, and `ha_discovery` is always off. Actual delivery to a home broker needs separate testing. The local `cargo test --release --locked --offline --bin local-air loopback` test covers CO₂ publishing, a port change, and stopping when sending is disabled, on two temporary TCP sockets.
+The `mqtt_source` field in `/health` takes `profile`, `cli`, or `unavailable`. The `mqtt_revision` field lets you verify that a saved version was applied, and `mqtt_profile_error` reports a read or apply failure. When the publisher is inactive, `mqtt` is `null`. When it is active, this object contains `id`, `port`, `connected`, and `ha_discovery`. For [Qingping mode](MQTT.md#qingping-format), `"format":"qingping"` is also sent, and `ha_discovery` is always off. Actual delivery to a home broker needs separate testing. The local `cargo test --release --locked --offline --bin air-service loopback` test covers CO₂ publishing, a port change, and stopping when sending is disabled, on two temporary TCP sockets.
 
 ## Data
 
@@ -144,7 +144,7 @@ For `--mqtt-id office`, the topic root is `local-air/device/local_air_office`. T
 
 ## Live MQTT over USB
 
-The check requires a running local-air with direct polling, a trustworthy clock, four ready channels, and PM2.5 turned off. Docker on the Mac must have local `eclipse-mosquitto:2` and `ghcr.io/home-assistant/home-assistant:2026.12.2` images. You can specify a different HA version with `--ha-image`. From the `station` directory, run
+The check requires a running air-service with direct polling, a trustworthy clock, four ready channels, and PM2.5 turned off. Docker on the Mac must have local `eclipse-mosquitto:2` and `ghcr.io/home-assistant/home-assistant:2026.12.2` images. You can specify a different HA version with `--ha-image`. From the `station` directory, run
 
 ```sh
 sh scripts/arm-cargo.sh build --release --offline --locked --example mqtt-usb

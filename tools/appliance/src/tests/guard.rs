@@ -168,7 +168,7 @@ const CASES: &[Case] = &[
     ),
     ("busy_SnowApp", true, &[], 4, false, ""),
     ("busy_watchdog.sh", true, &[], 4, false, ""),
-    ("busy_local-air", true, &[], 4, false, ""),
+    ("busy_air-service", true, &[], 4, false, ""),
     ("busy_air-display", true, &[], 4, false, ""),
     ("busy_miio_client", true, &[], 4, false, ""),
     ("busy_miio_helper", true, &[], 4, false, ""),
@@ -246,7 +246,7 @@ fn simulated() -> Result<String> {
     for (start, end, replacement) in [
         ("if test \"${1:-}\" = --recover-pm25; then", "\nfi\n", ""),
         (
-            "    exec \"$root/local-air\" --appliance",
+            "    exec \"$root/air-service\" --appliance",
             "alive() {",
             r###"
     exec /bin/sh -c 'echo "${LOCAL_AIR_RTC_FAILED-unset}" >"$fixture/rtc-env"'
@@ -280,7 +280,7 @@ stamp=1
         .replace("/sbin/reboot", "fake_reboot")
         .replace("/sbin/poweroff", "fake_poweroff")
         .replace("&& sync", "&& fake_sync")
-        .replace("\"$root/local-air\" --device-history", "fake_history")
+        .replace("\"$root/air-service\" --device-history", "fake_history")
         .replace("test -c ", "test -e ");
     for prefix in ["/data/", "/tmp/", "/proc/", "/sys/", "/dev/", "/usr/bin/io"] {
         let starts:Vec<_>=script.match_indices(prefix).filter_map(|(i,_)| {

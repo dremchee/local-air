@@ -167,7 +167,7 @@ ha-probe off|on|observe [EXPECTED_JSON] < states.json"
             let ha = option(&mut args, "--ha")?;
             let bin = option(&mut args, "--binary")?
                 .map(PathBuf::from)
-                .unwrap_or_else(|| station().join("target/debug/local-air"));
+                .unwrap_or_else(|| station().join("target/debug/air-service"));
             ensure!(
                 !(native && ha.is_some()) && args.is_empty(),
                 "invalid or conflicting options"

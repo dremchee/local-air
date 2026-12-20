@@ -130,7 +130,7 @@ function install() {
       </div>
       <p v-if="info.versions" class="builds">
         <span>air-display {{ info.versions[1] }}</span>
-        <span>local-air {{ info.versions[0] }}</span>
+        <span>air-service {{ info.versions[0] }}</span>
       </p>
       <p
         role="status"

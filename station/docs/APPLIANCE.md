@@ -8,13 +8,13 @@ From the `Qingping CGS1` directory, run **`make panel`**. The command builds the
 
 **`make panel-base`** restores the installed egui. **`make status`** shows the status without making changes. The collector, logging of readings, and autostart keep running. Testing a local build does not require waiting for a quarter-hour boundary.
 
-With `next=promotion`, the `next-panel` and `next-station` lines show the versions assigned to the next boot. The current processes are listed in the `air-display` and `local-air` line. Before replacing the panel in RAM, the manifest of the staged update, the files, and the boot script are checked. If the checks do not match, the replacement is canceled. Running in RAM keeps the next-version assignment.
+With `next=promotion`, the `next-panel` and `next-station` lines show the versions assigned to the next boot. The `air-display` and `air-service` fields identify the running builds. Before replacing the panel in RAM, the manifest of the staged update, the files, and the boot script are checked. If the checks do not match, the replacement is canceled. Running in RAM keeps the next-version assignment.
 
 [The code](../../tools/appliance/src/panel.rs) creates a temporary RAM filesystem with a 24 MiB limit in the empty `appliance/panels` directory. Existing files on flash or a foreign mount point block the switch. Before copying, free memory for the file plus another 24 MiB is required. After SHA-256 verification, launch of the new panel, counter growth, and process reconciliation, only the previous test panel in RAM is deleted. The temporary files disappear after a reboot. The full SQLite check with a 7 s interval is still performed by `sh ../tools/run.sh appliance verify`.
 
 On the Mac, the ARM build and the [switching scripts](../../tools/appliance/src/tests/staging.rs) were tested with simulated mounting. On the CGS1 on December 16 at 10:30 MSK, the command took 23.1 s including the build (10.25 s). Panel `8a425df1`, 5,358,216 bytes in size, started in tmpfs. The panel PID changed from 291 to 6846. The collector PID 284 was unchanged, and the counters of both processes grew from 862 to 879. `/data` had 13,410 KiB free, compared to 13,411 KiB before the empty mount point was created. Web access remained disabled after launch.
 
-The owner confirmed both numbers on the LCD and a successful "Check files" result. The `make status` output for this session contains `air-display=8a425df1 local-air=f3b88f92 slot=ram`. The command shows the numbers from the manifest and the confirmed slot. For the main panel it prints `slot=base`, and for a test run from flash, `slot=trial`. The SHA-256 checks via the LCD command and over USB passed. Reconciling SQLite against the 10:15 export confirmed all 67 previous points unchanged plus a new point for 10:30. Seven series matched the API responses for 24 hours and 30 days.
+The owner confirmed both numbers on the LCD and a successful "Check files" result. With the current field names, `make status` would show `air-display=8a425df1 air-service=f3b88f92 slot=ram`. The command shows the numbers from the manifest and the confirmed slot. For the main panel it prints `slot=base`, and for a test run from flash, `slot=trial`. The SHA-256 checks via the LCD command and over USB passed. Reconciling SQLite against the 10:15 export confirmed all 67 previous points unchanged plus a new point for 10:30. Seven series matched the API responses for 24 hours and 30 days.
 
 ### Checking a running device
 
@@ -146,8 +146,8 @@ Run `make firmware` at the project root. From the `station` directory, you can b
 old=recordings/paired-AK1EgZ/bundle
 dir=$(mktemp -d "$PWD/target/recovery-pair.XXXXXX")
 sh ../tools/run.sh appliance-upgrade build --bundle "$dir/bundle" --original "$old/original" \
-  --station target/pm-publish-arm/local-air \
-  --display ../panel/target/pm-cycle-display-arm/air-display
+  --station target/portable/armv7-unknown-linux-musleabihf/release/air-service \
+  --display ../panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display
 sh ../tools/run.sh appliance-upgrade inspect --bundle "$dir/bundle"
 ```
 
@@ -367,7 +367,7 @@ In the factory copy, `data/bin/miio/miio.sh` starts the client and a separate sc
 
 On the CGS1, `pidof` did not find the two running scripts by file name. Both processes were named `sh`. So after the shell check, the [standalone collector](../src/supervisor/appliance/mod.rs) additionally checks `/proc` before starting worker processes and managing Wi-Fi. It shares a [common name list and path parsing](../../crates/device-paths/src/vendor.rs) with the panel. For `sh`, `ash`, and BusyBox, the path to the running script is taken into account. A mention of the file in another command's arguments does not block startup. The check is repeated before Wi-Fi changes.
 
-58 `sh ../tools/run.sh test appliance guard` scenarios were run with system commands substituted on the Mac. On December 16, the shell launch check reproduced the collector missing the MiIO helper. After the fix, four network supervision tests and seven panel tests passed on the Mac and in RAM on the CGS1. In build `9ec97af4`, a separate `local-air --wifi-status` run confirmed the Wi-Fi connection and DHCP operation. The autostart collector was not replaced. The process check does not confirm the absence of network requests. Verification from the moment the device powers on requires a gateway log.
+58 `sh ../tools/run.sh test appliance guard` scenarios were run with system commands substituted on the Mac. On December 16, the shell launch check reproduced the collector missing the MiIO helper. After the fix, four network supervision tests and seven panel tests passed on the Mac and in RAM on the CGS1. In build `9ec97af4`, a separate `--wifi-status` run confirmed the Wi-Fi connection and DHCP operation. The autostart collector was not replaced. The process check does not confirm the absence of network requests. Verification from the moment the device powers on requires a gateway log.
 
 ### Archive of the first two upgrades
 
@@ -387,7 +387,7 @@ Run the commands from `station` with USB connected.
 | `sh ../tools/run.sh appliance-panel try` | Transfers the new build, verifies SHA-256, asks the supervisor to switch only the display, and checks that cycles advance and the collector PID is unchanged |
 | `sh ../tools/run.sh appliance-panel base` | Restores the original egui from the installed bundle without starting SnowApp |
 
-For `check` and `try`, you can specify `--display PATH`. The script verifies the selected ARM build, calculates space based on its size, and transfers a copy with the fixed name `air-display` to the existing temporary directory. This keeps the previous file in the standard build directory for reverting via `try`. The `base` command always selects the bundle's original panel.
+For `check` and `try`, you can specify `--display PATH`. The script verifies the selected ARM build, calculates space based on its size, and transfers a copy with the installed display filename to the existing temporary directory. This keeps the previous file in the standard build directory for reverting via `try`. The `base` command always selects the bundle's original panel.
 
 Switching the display closes the current interface. The new panel opens the home screen. Unsaved changes and menu position are lost. Hashes are for content verification, and you should load only a trusted local build. Each new file takes up space in `/data/.local-air/appliance/panels/<sha256>/air-display`. A repeated trial uses the previously verified file. The script leaves these files on disk and keeps at least 12 MiB free. The version selection lasts until reboot. The base egui will start next time. The trial version does not change start.sh, the manifest, or the base build.
 
@@ -416,13 +416,13 @@ The [script](../../tools/appliance/src/promote.rs) checks the current base again
 | `sh ../tools/run.sh appliance-upgrade pins` | Verifies the base the device booted from and prints a new version of the `tools/appliance/pins.txt` lines if that base is not there: the new base becomes `current`, the replaced one moves to `archived`, and an outdated `previous` with `pending-*` directories is not changed. Does not modify the file, and the lines are reviewed and committed manually |
 | `sh ../tools/run.sh appliance-upgrade recover` | If power was lost between the two renames during a switch: stock boot, no base directory, and one upgrade directory has `previous` and `next`. Restores the verified `previous` in place of the base. Autostart is then enabled separately |
 
-The panel and the collector read the same `mqtt.json`. Its schema number is embedded in both programs as the string `LOCAL_AIR_MQTT_PROFILE_SCHEMA_N`. Builds without this marker use schema 1. Before `check`, `try`, and `dev`, `appliance-panel` downloads the installed `local-air` and refuses to proceed if the panel's number differs. The pair in `appliance-upgrade` is checked the same way. The number is incremented only if the previous program cannot read the saved profile.
+The panel and the collector read the same `mqtt.json`. Its schema number is embedded in both programs as the string `LOCAL_AIR_MQTT_PROFILE_SCHEMA_N`. Builds without this marker use schema 1. Before `check`, `try`, and `dev`, `appliance-panel` downloads the installed `air-service` binary and refuses to proceed if the panel's number differs. The pair in `appliance-upgrade` is checked the same way. The number is incremented only if the previous program cannot read the saved profile.
 
 If you need to replace an already armed bundle before rebooting, first run `check-refresh --display NEW --previous COPY` through the same script. NEW must match the panel running in RAM, and COPY must match the panel file in the pending bundle. To replace it, use `refresh` with the same arguments. The script reverts the launch to the base version before freeing space and verifies the new bundle. Only a separate `arm --display NEW` arms it for boot. If interrupted, check `status`, the contents of the update directory, and the panel lock before retrying.
 
 During `stage`, the script copies the verified panel to flash memory because the trial slot in RAM is lost on reboot. After `arm`, on the next boot the script first restores the independent stock startup file, then verifies both bundles and switches the directories. The previous base version remains in `previous` inside the update directory (for panel `2f610062` this is `panel-b/previous`). If a crash occurs between directory renames, the next boot stays on the stock path.
 
-**Panels share a collector.** In a single-panel update, the file `next/local-air` is a hard link to the active collector. Overwriting it in place will corrupt both versions. If only the new panel fails verification, the script tries the previous pair. If the shared collector is corrupted, it immediately hands control to the stock startup. If the new pair started but the supervisor ended the session due to a repeated panel failure, the stock startup is also used. On this device it brings back SnowApp with the dashboard.
+**Panels share a collector.** In a single-panel update, the file `next/air-service` is a hard link to the active collector. Overwriting it in place will corrupt both versions. If only the new panel fails verification, the script tries the previous pair. If the shared collector is corrupted, it immediately hands control to the stock startup. If the new pair started but the supervisor ended the session due to a repeated panel failure, the stock startup is also used. On this device it brings back SnowApp with the dashboard.
 
 The [switchover test](../../tools/appliance/src/tests/boot.rs) on Mac covers seven failure scenarios with a shared copy of the collector, including an interruption between renames. In each case, the remaining startup script was rerun with a cleared temporary directory. Checksums and inode numbers of the history, settings, and key files were verified on test data. The supervisor processes and SnowApp were replaced with stubs. Failure on a physical CGS1 remains a separate check.
 
@@ -431,7 +431,7 @@ After a successful boot, check `sh ../tools/run.sh appliance-promote status`, `s
 ## How the protection works
 
 1. S12 sources the [startup script](../scripts/appliance/appliance-start.sh.in). In a separate process, it restores a verified copy of the original start.sh before the devices are opened and checks the manifest. Other Linux services, including ADB, continue starting.
-2. The [boot script](../scripts/appliance/appliance-guard.sh) tries to set the time from the RTC and waits for the board's device nodes. In the new build, if the RTC fails, it passes `LOCAL_AIR_RTC_FAILED=1` to the child process for [running without a date](STATION.md#cold-start-without-a-date). When creating a bundle, `sh ../tools/run.sh appliance` checks that both ARM binaries support this mode. It creates a private tmpfs directory for the current session and launches `local-air --appliance`. The [parent](../src/supervisor/appliance/mod.rs) holds the supervisor lock. The collector opens HTTP on 127.0.0.1:18787, the CO₂ port, and SQLite. The first completed cycle allows the panel to start. Opening a busy port aborts the launch.
+2. The [boot script](../scripts/appliance/appliance-guard.sh) tries to set the time from the RTC and waits for the board's device nodes. In the new build, if the RTC fails, it passes `LOCAL_AIR_RTC_FAILED=1` to the child process for [running without a date](STATION.md#cold-start-without-a-date). When creating a bundle, `sh ../tools/run.sh appliance-upgrade build` checks that both ARM binaries support this mode. It creates a private tmpfs directory for the current session and launches `air-service --appliance`. The [parent](../src/supervisor/appliance/mod.rs) holds the supervisor lock. The collector opens HTTP on 127.0.0.1:18787, the CO₂ port, and SQLite. The first completed cycle allows the panel to start. Opening a busy port aborts the launch.
 3. The [panel](../../panel/src/device/station_panel.rs) checks the shared parent process, start time, launch arguments, and private directory. After rendering the first frame, it checks the DRM buffer binding. Subsequent confirmations every 5 s are tied to the number of the last poll. Liveness is checked even when the display is off. In the new build, the parent publishes to `pair.health` the number of the collector's completed cycle (`cycle`) and of the last poll accepted by the panel (`displayed`). During a swipe, this number may run ahead of the on-display digits. If the panel received data before the collector finished with SQLite, the confirmation waits for the corresponding cycle to complete. When the panel is replaced or exits, the `pair.health` and `panel.version` files are deleted.
 4. After each program's first confirmation, no progress for 12 s counts as a failure. If the panel stalls once, only egui is restarted. On a repeated panel failure within 120 s or loss of the collector, the supervisor ends the session. If the collector responds, it saves a checkpoint before exiting. The script waits for the devices to be released and launches the stock path. A kernel hang or simultaneous loss of all watchers is not covered by this protection.
 5. To make the launch permanent, the new build requires two consecutive reports with both numbers increasing and the last `displayed` at least 20. The panel may lag the collector by up to six cycles. If the collector is ahead, `shutdown.token` is missing, or a stop is requested, the launch is not made permanent. An early failure leaves SnowApp booting. On the production device, the first standalone launch was a trial. The switch to permanent mode was done with the `keep` command from the same session.
@@ -450,9 +450,9 @@ cargo build --release --locked --offline --bin air-display --example guard_loss
 out="$PWD/target/release"
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
   --tmpfs /tmp:rw,noexec,nosuid,size=1m \
-  -v "$out/examples/guard_loss:/data/.local-air/appliance/local-air:ro" \
+  -v "$out/examples/guard_loss:/data/.local-air/appliance/air-service:ro" \
   -v "$out/air-display:/data/.local-air/appliance/air-display:ro" \
-  --entrypoint /data/.local-air/appliance/local-air busybox:1.37
+  --entrypoint /data/.local-air/appliance/air-service busybox:1.37
 ```
 
 The BusyBox container requires statically linked binaries. On Linux with glibc, specify the musl target for your architecture or use an image with the matching system libraries.
@@ -576,10 +576,10 @@ At about 00:03 MSK, trial `fc9b4c23` was installed on the CGS1. The user confirm
 
 27 frames were checked on the Mac and ARM with identical input data. For the broker IP, password, and offset keypads, the frames matched byte for byte. In the main CO₂ card, three color channels differed by one. Supervisor PID 272 and collector PID 277 were preserved. Polling advanced from cycle 3365 to 3545, and TVOC kept its operating status. Both history samples matched SQLite, and the database holds 26 quarter-hours. MQTT and PM2.5 are off, and the Wi-Fi connection was preserved. The installed supervisor has no `wifi.lock`, and only network scanning is available.
 
-The full SHA-256 of the trial panel is `74dedf0aa34f393525a4f3d7a1ca5771f202769df8b9af019c19daa5115fc0c2`. You can check the version from `station` with the following command.
+The full SHA-256 of the trial panel is `74dedf0aa34f393525a4f3d7a1ca5771f202769df8b9af019c19daa5115fc0c2`. To compare the active version with a current build, run `make firmware` at the project root and then run the following command from `station`.
 
 ```sh
-sh ../tools/run.sh appliance-panel check --display ../panel/target/key-colors/armv7-unknown-linux-musleabihf/release/air-display
+sh ../tools/run.sh appliance-panel check --display ../panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display
 ```
 
 Autostart was not changed. Later, version `a4fb2ae0` was packaged together with `upgrade-02`. Until the upgrade is scheduled, the next boot uses the base `a3c21859`.

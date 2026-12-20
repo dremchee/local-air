@@ -11,6 +11,10 @@ impl Drop for Fixture {
     }
 }
 fn fixture() -> Fixture {
+    fixture_for(device_paths::Programs::CURRENT)
+}
+
+fn fixture_for(programs: device_paths::Programs) -> Fixture {
     let pk = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let pair = Ed25519KeyPair::from_pkcs8(pk.as_ref()).unwrap();
     let root = std::env::temp_dir().join(hex(&crate::web::random::<16>().unwrap()));
@@ -21,10 +25,16 @@ fn fixture() -> Fixture {
     fs::create_dir(&base).unwrap();
     let hash = sha(b"OEM");
     let manifest = format!(
-        "{hash}  original\n{hash}  local-air\n{hash}  air-display\n{hash}  appliance-guard.sh\n"
+        "{hash}  original\n{hash}  {}\n{hash}  {}\n{hash}  appliance-guard.sh\n",
+        programs.service, programs.display
     );
     let active = sha(manifest.as_bytes());
-    for name in ["original", "appliance-guard.sh", "local-air", "air-display"] {
+    for name in [
+        "original",
+        "appliance-guard.sh",
+        programs.service,
+        programs.display,
+    ] {
         fs::write(base.join(name), b"OEM").unwrap();
     }
     fs::write(base.join("manifest"), manifest).unwrap();
@@ -32,6 +42,7 @@ fn fixture() -> Fixture {
     fs::write(dir.join("active"), format!("{active}\n")).unwrap();
     Fixture(
         Store {
+            programs,
             dir,
             base,
             key: pair.public_key().as_ref().try_into().unwrap(),
@@ -67,6 +78,21 @@ fn pack(key: &Ed25519KeyPair, sequence: u32) -> Vec<u8> {
     data
 }
 #[test]
+fn ota_preserves_the_installed_dispatchers_filenames() {
+    let f = fixture_for(device_paths::Programs::V025);
+    let s = &f.0;
+    let data = pack(&f.1, 17);
+    s.upload(&mut data.as_slice(), data.len()).unwrap();
+    s.install(&s.review(17).unwrap(), || true).unwrap();
+    let ready = s.dir.join("ready");
+    let manifest = text(&ready.join("manifest")).unwrap();
+    for program in ["local-air", "air-display"] {
+        let hash = sha(&fs::read(ready.join(program)).unwrap());
+        assert!(manifest.contains(&format!("{hash}  {program}\n")));
+    }
+}
+
+#[test]
 fn streamed_pair_is_inactive_until_verified_and_approved() {
     let f = fixture();
     let s = &f.0;
@@ -88,7 +114,7 @@ fn streamed_pair_is_inactive_until_verified_and_approved() {
     assert!(text(&s.dir.join("ready/launcher"))
         .unwrap()
         .contains(&candidate));
-    assert_eq!(text(&s.base.join("local-air")).unwrap(), "OEM");
+    assert_eq!(text(&s.base.join("air-service")).unwrap(), "OEM");
     assert_eq!(s.status().unwrap()["state"], "pending");
     assert!(s.upload(&mut data.as_slice(), data.len()).is_err());
     fs::rename(s.dir.join("install"), s.dir.join("trial")).unwrap();
@@ -128,7 +154,7 @@ fn rejects_modified_or_truncated_upload_and_staged_corruption() {
     assert!(!s.dir.join("incoming").exists());
     s.upload(&mut data.as_slice(), data.len()).unwrap();
     let release = s.review(1).unwrap();
-    fs::write(s.dir.join("ready/local-air"), vec![0; 32768]).unwrap();
+    fs::write(s.dir.join("ready/air-service"), vec![0; 32768]).unwrap();
     assert!(s.install(&release, || true).is_err());
     assert!(!s.dir.join("install").exists());
 }
@@ -193,8 +219,8 @@ fn signed_header_already_matches_usb_installation() {
     let manifest = text(&s.base.join("manifest"))
         .unwrap()
         .replace(
-            &format!("{}  local-air", sha(b"OEM")),
-            &format!("{}  local-air", release.station.sha256),
+            &format!("{}  air-service", sha(b"OEM")),
+            &format!("{}  air-service", release.station.sha256),
         )
         .replace(
             &format!("{}  air-display", sha(b"OEM")),

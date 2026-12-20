@@ -16,6 +16,18 @@ updates="updates"
 "#;
 
 #[test]
+fn process_names_fit_linux_comm() {
+    let names = device_paths::Programs::CURRENT;
+    for (name, path) in [
+        (names.service, device_paths::STATION),
+        (names.display, device_paths::PANEL),
+    ] {
+        assert!(name.len() <= 15);
+        assert!(Path::new(path).ends_with(name));
+    }
+}
+
+#[test]
 fn separate_and_flat() {
     let layout = layout::parse(SEPARATE).unwrap();
     assert_eq!(layout.marker(),"CGS1_LAYOUT=/data/cgs1|/data/cgs1/bin|/data/cgs1/config|/data/cgs1/data|/data/cgs1/updates|");
@@ -24,7 +36,8 @@ fn separate_and_flat() {
         .into_iter()
         .collect::<std::collections::HashMap<_, _>>();
     for (key, want) in [
-        ("STATION", "bin/local-air"),
+        ("STATION", "bin/air-service"),
+        ("PANEL", "bin/air-display"),
         ("HISTORY", "data/history.sqlite3"),
         ("DISPLAY", "config/display.json"),
         ("MQTT", "config/mqtt.json"),
@@ -143,11 +156,15 @@ fn all_boot_templates_render() {
     // common journal helpers, inserted by the host-side installer.
     let common = std::fs::read_to_string(dir.join("appliance/appliance-ota-common.sh")).unwrap();
     for p in paths {
-        let script = render(
-            &std::fs::read_to_string(&p)
-                .unwrap()
-                .replace("@COMMON@", &common),
-        );
+        let mut source = std::fs::read_to_string(&p).unwrap();
+        // The LCD prepends this helper to the restore script, which sets the paths.
+        if p.ends_with("uninstall.sh") {
+            source.push('\n');
+            source.push_str(
+                &std::fs::read_to_string(dir.join("appliance/restore-stock.sh")).unwrap(),
+            );
+        }
+        let script = render(&source.replace("@COMMON@", &common));
         assert!(
             !script.contains("@CGS_") && script.contains(device_paths::ROOT),
             "{}",

@@ -1,4 +1,4 @@
-use local_air::simulation::{Scenario, Simulation, Status};
+use air_service::simulation::{Scenario, Simulation, Status};
 
 #[test]
 fn warm_replay_uses_wire_frames_and_paired_sht3x() {
@@ -196,7 +196,7 @@ fn shared_power_loss_clears_history_of_current_samples_and_restarts_in_order() {
 
 #[test]
 fn full_virtual_day_keeps_quarter_hour_slots_during_cold_start_and_screen_sleep() {
-    use local_air::history;
+    use air_service::history;
     let mut sim = Simulation::new(Scenario::Day, false);
     let start = sim.advance_to(0).device;
     assert!(!start.wifi && !start.charging && start.screen_on);

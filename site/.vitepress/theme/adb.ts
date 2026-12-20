@@ -8,7 +8,9 @@ const VERSION = 0x01000000
 const MAX_PACKET = 4096
 const MAX_FILE = 64 * 1024
 const UPLOAD_NAMES = new Set([
-  'original', 'local-air', 'air-display', 'appliance-guard.sh', 'manifest', 'launcher',
+  'original', 'air-service', 'air-display',
+  // Already signed USB plans through v0.2.5.
+  'local-air', 'appliance-guard.sh', 'manifest', 'launcher',
   'dispatcher', 'watch', 'public.key',
 ])
 const encode = (text: string) => new TextEncoder().encode(text)

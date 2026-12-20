@@ -34,7 +34,7 @@ fn fixture() -> Result<tempfile::TempDir> {
     for (name, content) in [
         ("launcher", "launcher"),
         ("original", OEM),
-        ("local-air", "station"),
+        ("air-service", "station"),
         ("keep", ""),
         ("air-display", "old"),
         ("appliance-guard.sh", "true\n"),
@@ -350,7 +350,7 @@ fn pair_transfer_validation_and_rollback_reservation() -> Result<()> {
     checked(&validation)?;
     assert!(upload().is_err());
     for p in [
-        "next/local-air",
+        "next/air-service",
         "next/air-display",
         "next/manifest",
         "next/launcher",
@@ -481,8 +481,8 @@ fn promotion_preserves_base_across_failed_and_successful_refresh() -> Result<()>
         fs::metadata(local(&panel_path(&version)?))?.ino()
     );
     assert_eq!(
-        fs::metadata(local(ROOT).join("local-air"))?.ino(),
-        fs::metadata(dest.join("next/local-air"))?.ino()
+        fs::metadata(local(ROOT).join("air-service"))?.ino(),
+        fs::metadata(dest.join("next/air-service"))?.ino()
     );
     for file in [
         "next/launcher",
@@ -601,7 +601,7 @@ fn local_build_replaces_obsolete_development_bundle() -> Result<()> {
         Some(display.clone()),
         None,
     )?;
-    for (file, name) in [(station, "local-air"), (display, "air-display")] {
+    for (file, name) in [(station, "air-service"), (display, "air-display")] {
         assert_eq!(sha(&file)?, sha(out.join(name))?);
         fs::write(file, "later build")?;
     }
@@ -626,7 +626,7 @@ fn pair_replaces_only_a_verified_pending_panel() -> Result<()> {
     promote::upload(&old, &live, &version, SPACE, None)?;
     fs::remove_file(local(START))?;
     fs::hard_link(local(&pending).join("switch"), local(START))?;
-    let station = local(ROOT).join("local-air");
+    let station = local(ROOT).join("air-service");
     let inode = fs::metadata(&station)?.ino();
     let panel = local(&pending).join("next/air-display");
     let bundle = assemble(&tmp.path().join("pair"), "pair")?;
@@ -662,7 +662,7 @@ fn pair_replaces_only_a_verified_pending_panel() -> Result<()> {
     assert_eq!(read(local(START)), "launcher");
     assert_eq!(fs::metadata(&station)?.ino(), inode);
     assert_ne!(
-        fs::metadata(local(&stage).join("next/local-air"))?.ino(),
+        fs::metadata(local(&stage).join("next/air-service"))?.ino(),
         inode
     );
     assert_eq!(read(station), "station");
@@ -691,7 +691,7 @@ fn failed_flash_copy_keeps_bootable_base() -> Result<()> {
     assert!(err.to_string().contains("after disarming"));
     checked(&live)?;
     assert!(!local(&upgrade::destination()).exists());
-    assert_eq!(read(local(ROOT).join("local-air")), "station");
+    assert_eq!(read(local(ROOT).join("air-service")), "station");
     assert_eq!(read(local(ROOT).join("air-display")), "old");
     Ok(())
 }

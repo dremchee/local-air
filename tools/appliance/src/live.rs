@@ -1,5 +1,6 @@
 //! Read the running pair: session, status, live samples and the verification report.
 use super::*;
+use device_paths::Programs;
 
 pub fn session() -> Result<String> {
     let work = checked(format!("cat {CONTROL}/session"))?;
@@ -17,7 +18,7 @@ pub(super) fn status() -> Result<()> {
 if test -n "$next_manifest" && test -f "$next_manifest" && test ! -L "$next_manifest"; then
     awk 'NF==2 && length($1)==64 && $1~/^[0-9a-f]+$/ {{
         if ($2=="air-display") {{panel=$1; panels++}}
-        if ($2=="local-air") {{station=$1; stations++}}
+        if ($2=="air-service" || $2=="local-air") {{station=$1; stations++}}
     }} END {{
         if (panels==1 && stations==1)
             print "next-panel=" substr(panel,1,8), "next-station=" substr(station,1,8)
@@ -51,14 +52,14 @@ if report=$(cat pair.health panel.health 2>/dev/null) && test -f pair.health; th
           FILENAME=="/proc/mounts" && $2==slots && $3=="tmpfs" {{ram=1}}
           FILENAME=="panel.version" {{panel=$1}}
           length($1)==64 && $1~/^[0-9a-f]+$/ {{
-            if ($2=="local-air") station=$1
+            if ($2=="air-service" || $2=="local-air") station=$1
             if ($2=="air-display") base=$1
           }}
           END {{
             slot=(panel=="base" ? "base" : (ram ? "ram" : "trial"))
             if (panel=="base") panel=base
             if (station && length(panel)==64 && panel~/^[0-9a-f]+$/)
-                print "air-display=" substr(panel,1,8), "local-air=" substr(station,1,8), "slot=" slot
+                print "air-display=" substr(panel,1,8), "air-service=" substr(station,1,8), "slot=" slot
           }}' /proc/mounts {ROOT}/manifest panel.version
     fi
 elif test ! -e pair.health; then
@@ -82,13 +83,35 @@ pub fn panel_version(work: &str) -> Result<String> {
     );
     Ok(version)
 }
-pub fn panel_path(version: &str) -> Result<String> {
-    if version.is_empty() || version == "base" {
-        return Ok(format!("{ROOT}/air-display"));
+// Select only a known pair. Never interpolate a filename supplied over ADB.
+pub(super) fn installed_programs() -> Result<Programs> {
+    match checked(format!(
+        r#"
+cd {ROOT}
+if test -f air-service && test -f air-display; then echo current
+elif test -f local-air && test -f air-display; then echo previous
+fi
+"#
+    ))?
+    .as_str()
+    {
+        "current" => Ok(Programs::CURRENT),
+        "previous" => Ok(Programs::V025),
+        _ => bail!("incomplete installed pair"),
     }
-    ensure!(valid_digest(version), "invalid panel digest");
-    Ok(format!("{ROOT}/panels/{version}/air-display"))
 }
+
+pub fn panel_path(version: &str) -> Result<String> {
+    let base = version.is_empty() || version == "base";
+    ensure!(base || valid_digest(version), "invalid panel digest");
+    let display = Programs::CURRENT.display;
+    Ok(if base {
+        format!("{ROOT}/{display}")
+    } else {
+        format!("{ROOT}/panels/{version}/{display}")
+    })
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Sample {
     pub pids: [u32; 3],
@@ -124,9 +147,15 @@ pub(super) fn parse_sample(report: &str) -> Result<Sample> {
 }
 pub fn live_sample(work: &str) -> Result<Sample> {
     let display = panel_path(&panel_version(work)?)?;
-    parse_sample(&checked(sample_script(work, &display))?)
+    parse_sample(&checked(sample_script(
+        work,
+        &display,
+        installed_programs()?,
+    ))?)
 }
-pub(super) fn sample_script(work: &str, display: &str) -> String {
+pub(super) fn sample_script(work: &str, display: &str, names: Programs) -> String {
+    let service = names.service;
+    let base_panel = names.display;
     format!(
         r###"
 cd {ROOT}
@@ -140,16 +169,16 @@ for name in SnowApp watchdog.sh miio_client miio_helper \
     miio.sh miio_client_helper_nomqtt.sh miio_client_hel miio_recv_line miio_send_line; do
     if pidof "$name" >/dev/null; then exit 1; fi
 done
-panel=$(pidof air-display)
+panel=$(pidof {base_panel})
 test "$(readlink /proc/$panel/exe)" = {display}
 parent=$(awk '{{print $4}}' /proc/$panel/stat)
-test "$(readlink /proc/$parent/exe)" = {ROOT}/local-air
+test "$(readlink /proc/$parent/exe)" = {ROOT}/{service}
 worker=
-for pid in $(pidof local-air); do
+for pid in $(pidof {service}); do
     test "$pid" = "$parent" && continue
     test -z "$worker"
     test "$(awk '{{print $4}}' /proc/$pid/stat)" = "$parent"
-    test "$(readlink /proc/$pid/exe)" = {ROOT}/local-air
+    test "$(readlink /proc/$pid/exe)" = {ROOT}/{service}
     worker=$pid
 done
 test -n "$worker"
@@ -166,7 +195,7 @@ owns "$worker" /dev/ttyS0
 owns "$panel" /dev/input/event0
 owns "$panel" /dev/input/event1
 owns "$panel" /dev/dri/card0
-./air-display --scanout | grep -Eq '^mode=Some\(\(720, 720\)\) framebuffer=Some'
+{ROOT}/{base_panel} --scanout | grep -Eq '^mode=Some\(\(720, 720\)\) framebuffer=Some'
 echo "$parent $worker $panel"
 cat {work}/pair.health
 "###
@@ -258,8 +287,9 @@ test "$(sha256sum original | awk '{{print $1}}')" = {expected}"###
             "invalid history window"
         );
     }
+    let service = installed_programs()?.service;
     let history: Value =
-        serde_json::from_str(&checked(format!("{ROOT}/local-air --device-history"))?)?;
+        serde_json::from_str(&checked(format!("{ROOT}/{service} --device-history"))?)?;
     ensure!(history["integrity"] == "ok", "invalid archive");
     println!(
         "PASS independent station, LCD, touch and history {} {} {}",
@@ -270,7 +300,7 @@ test "$(sha256sum original | awk '{{print $1}}')" = {expected}"###
         .map(|(k, v)| (k.clone(), v["status"].clone()))
         .collect();
     println!("Sensors {}", Value::Object(statuses));
-    let wifi: Value = serde_json::from_str(&checked(format!("{ROOT}/local-air --wifi-status"))?)?;
+    let wifi: Value = serde_json::from_str(&checked(format!("{ROOT}/{service} --wifi-status"))?)?;
     println!("Wi-Fi {wifi}\nMQTT {}", mqtt_status(&health));
     Ok(work)
 }

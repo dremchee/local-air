@@ -111,11 +111,9 @@ impl Site {
     pub(super) fn maintenance(&self, req: Input, peer: String, permit: Permit) -> Reply {
         if req.route == "/api/maintenance" {
             let ota = ota::status(&self.dir);
-            return Ok(
-                json!({"ota":ota,"online":online::report(&self.dir),
+            return Ok(json!({"ota":ota,"online":online::report(&self.dir),
                 "diagnostics":diagnostics::report(&self.dir),
-                "backup":!ota::updating(&self.dir)}),
-            );
+                "backup":!ota::updating(&self.dir)}));
         }
         if req.route == "/api/ota/check" {
             ota::Store::open(&self.dir).map_err(|_| 409u16)?;

@@ -121,13 +121,13 @@ The check result should make it possible to fix the project without reading Rust
 
 | Component | Responsibility |
 | --- | --- |
-| `local-air` | Existing sensor polling, history storage, and MQTT publishing. Does not load package code |
+| `air-service` | Existing sensor polling, history storage, and MQTT publishing. Does not load package code |
 | `air-display` | Rendering the validated description, input, system navigation, switching versions between frames. Stock displays are always available |
 | Extension manager | Archive validation, version registry, permissions, instance settings, trial, rollback, and diagnostics |
 | Integration service | External connections, secrets, data refresh, and snapshot delivery. Runs outside the sensor and rendering loop |
 | Sandboxed executor | Event handlers with limits. A failure in one extension must not stop the panel and the collector |
 
-The manager and service in the table are areas of responsibility. Verify the number of processes and memory usage on the CGS1. For local measurements, use [collector snapshots](API.md#local-air-collector) with sample age and status. Open history through the stock display. Do not pass extensions the full `/health` response, profiles, SQLite files, or web panel cookies.
+The manager and service in the table are areas of responsibility. Verify the number of processes and memory usage on the CGS1. For local measurements, use [collector snapshots](API.md#air-service-collector) with sample age and status. Open history through the stock display. Do not pass extensions the full `/health` response, profiles, SQLite files, or web panel cookies.
 
 ### Integrations and custom logic
 
@@ -168,7 +168,7 @@ The web panel and CLI use the same operations through the existing authenticated
 | 4. Programmable packages | Test Lua, limits, and isolation on ARM | A hung script gets disabled, and a healthy package updates. Based on measurements, decide whether Lua ships in the base release or stays experimental |
 | 5. SDK v1 release | Freeze the API, schemas, CLI, agent documentation, and examples of a widget, display, integration, theme, and screensaver | A user and an agent independently build and install packages from the published SDK onto a single base build without the firmware source code |
 
-**Verification without rebuilding.** Before and after install, update, disable, rollback, and removal, compare the hashes and PIDs of `air-display` and `local-air`. They must stay the same across the whole cycle unless a reboot is intentional. Check that polling counters increase, calibration offsets persist, and the next quarter-hour is written to history. Separately, after a cold start, verify that the confirmed package persists and an unfinished trial is canceled.
+**Verification without rebuilding.** Before and after install, update, disable, rollback, and removal, compare the hashes and PIDs of `air-display` and `air-service`. They must stay the same across the whole cycle unless a reboot is intentional. Check that polling counters increase, calibration offsets persist, and the next quarter-hour is written to history. Separately, after a cold start, verify that the confirmed package persists and an unfinished trial is canceled.
 
 **Resource verification.** Compare the version without add-ons, a single display, and several packages under the same load. Measure the first frame, p50 and p95 frame times during swipes, memory, disk usage, CPU with the display off, and load after repeated updates. Based on the results, set SDK limits and publish them through the capabilities list. Record the results in the [measurement log](panel/docs/COMPARE.md).
 

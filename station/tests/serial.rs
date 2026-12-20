@@ -1,5 +1,5 @@
 //! Exercise the real transport exclusively on a private pair of pseudo-terminals.
-use local_air::{
+use air_service::{
     pm25, s8,
     uart::{Co2, Error, Particles},
 };
@@ -13,7 +13,7 @@ use std::io::{self, Read, Write};
 use std::thread;
 use std::time::Duration;
 
-use local_air::simulation::frames::{CO2, PM};
+use air_service::simulation::frames::{CO2, PM};
 
 fn pair() -> (File, File) {
     let master = pty::openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();

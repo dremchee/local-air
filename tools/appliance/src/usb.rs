@@ -279,7 +279,7 @@ cd {tmp}
 cp {names} "$incoming/"
 cd "$incoming"
 {pins}
-chmod 700 original launcher local-air air-display
+chmod 700 original launcher air-service air-display
 chmod 600 manifest appliance-guard.sh
 sync
 if test -e {ROOT}; then test ! -e {ROOT}/keep; mv {ROOT} {aside}; fi
@@ -301,7 +301,7 @@ test ! -L keep
 {history_guard}
 # A disconnect can leave an empty file or a schema without a board profile.
 # Setup resumes provisioning and checks integrity before we change startup.
-./local-air --setup-station >/dev/null
+./air-service --setup-station >/dev/null
 test -s {HISTORY}
 cmp -s original {START}
 rm -f pending.$$
@@ -576,7 +576,7 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>, argument: Option<&Path>
     let (station, display) = images.context("build the USB installer with make installer")?;
     let out = tempfile::tempdir()?;
     let here = out.path();
-    let collector = here.join("local-air");
+    let collector = here.join("air-service");
     let panel = here.join("air-display");
     let guard = here.join("appliance-guard.sh");
     fs::write(&collector, station)?;
@@ -584,7 +584,7 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>, argument: Option<&Path>
     fs::write(&guard, template("appliance-guard.sh")?)?;
     let release = check_release(&collector, &panel, &guard)?;
     println!(
-        "local-air {} air-display {}",
+        "air-service {} air-display {}",
         &release.hashes[0][..8],
         &release.hashes[1][..8]
     );

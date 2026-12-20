@@ -1,4 +1,4 @@
-use local_air::mqtt::{Frame, Link, Worker};
+use air_service::mqtt::{Frame, Link, Worker};
 use mqtt_profile::Profile;
 use std::{
     io,

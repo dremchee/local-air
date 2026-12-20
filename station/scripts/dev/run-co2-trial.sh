@@ -15,7 +15,7 @@ case "$mode" in
     *) echo "expected timeout, stall, panel-stall, dev-stall, dev-stop, failure, live, panel or record/stream/station SECONDS" >&2; exit 2;;
 esac
 root=$(sh ../tools/run.sh paths ROOT)
-bin=target/armv7-unknown-linux-musleabihf/release/local-air
+bin=target/armv7-unknown-linux-musleabihf/release/air-service
 test -x "$bin"
 sh ../tools/run.sh paths check "$bin"
 if test "$mode" = record || test "$mode" = stream || test "$mode" = panel; then
@@ -28,13 +28,13 @@ trial_scripts=$(mktemp -d target/trial-scripts.XXXXXX)
 trap 'rm -f "$trial_scripts/co2-trial.sh"; rmdir "$trial_scripts"' EXIT
 sh ../tools/run.sh paths render scripts/dev/co2-trial.sh > "$trial_scripts/co2-trial.sh"
 set -- "$bin" "$trial_scripts/co2-trial.sh"
-executables=local-air
+executables=air-service
 if test "$mode" = panel; then
     display=../panel/target/armv7-unknown-linux-gnueabihf/release/air-display
     test -x "$display"
     sh ../tools/run.sh paths check "$display"
     set -- "$@" "$display"
-    executables="local-air air-display"
+    executables="air-service air-display"
 fi
 dir=$(remote 'test -x /usr/bin/setsid && test -f /data/bin/SnowApp && umask 077 && mktemp -d /tmp/air-trial.XXXXXX')
 session_dir trial "$dir"
@@ -70,7 +70,7 @@ for n in $(seq 1 $((seconds+60))); do
             sqlite3 -readonly "$out/samples.sqlite3" 'SELECT sensor,count(*),sum(ready),round(min(value),3),round(max(value),3) FROM observations GROUP BY sensor; SELECT count(*) AS faults FROM faults;'
         fi
         if test "$mode" = station; then
-            remote_log "$out/history.json" "$root/local-air --device-history"
+            remote_log "$out/history.json" "$root/air-service --device-history"
             grep '"integrity":"ok"' "$out/history.json"
         fi
         test "$(tail -1 "$out/trial.log")" = status=0
@@ -78,7 +78,7 @@ for n in $(seq 1 $((seconds+60))); do
         if test "$mode" = record || test "$mode" = stream || test "$mode" = panel; then
             remote_ok "test ! -L $dir && cd $dir && rm samples.sqlite3" COPIED
         fi
-        remote_ok "test ! -L $dir && cd $dir && rm -f local-air air-display dev.stop worker.health panel.stop panel.log first.png ready.png co2-trial.sh armed restored timed_out trial.log exit-code && rmdir once && rmdir $dir" CLEAN
+        remote_ok "test ! -L $dir && cd $dir && rm -f air-service air-display dev.stop worker.health panel.stop panel.log first.png ready.png co2-trial.sh armed restored timed_out trial.log exit-code && rmdir once && rmdir $dir" CLEAN
         exit 0
     fi
 done

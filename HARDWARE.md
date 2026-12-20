@@ -15,7 +15,7 @@ This page describes a first-generation CGS1 with firmware `4.1.8_0287` and a Sen
 | Wi-Fi | 2.4 GHz, 802.11 b/g/n. Device `024C:D723` on the SDIO bus, driver `rtl8723ds` |
 | Bluetooth | On this unit, Linux did not register an HCI controller. Bluetooth and BLE functionality is not confirmed |
 | Power and clock | USB-C, built-in lithium-ion battery, RK816 power controller with hardware clock `rtc0` |
-| System | Linux 3.10.104, `armv7l`. The Rust target is `armv7-unknown-linux-musleabihf`. Service access over USB via ADB |
+| System | Linux 3.10.104, `armv7l`. Rust targets are `armv7-unknown-linux-musleabihf` for `air-service` and `armv7-unknown-linux-gnueabihf` for `air-display`. Service access over USB via ADB |
 
 The processor details are listed in the [Rockchip description](https://www.rock-chips.com/a/en/News/Press_Releases/2016/1128/804.html) and the [RK3128 device tree in Linux](https://github.com/torvalds/linux/blob/master/arch/arm/boot/dts/rockchip/rk3128.dtsi). Case, display, and connectivity specs depend on the model. For the CGS1, battery figures disagree. The [early manual](https://fccid.io/m/dcad6e2a2e36370a03a520d693f05b1d396fb2c377c8cc1268e431a68f500d4b.pdf#page=4) lists 2000 mAh, and [another edition of the CGS1 manual](https://manuals.plus/m/aecc1e0201180fc21595082d3dadb3588f89f0fd5b89c2712a3c8d9d233b3430_optim.pdf#page=2) lists 1800 mAh. The RK816 driver settings on our board are `design_capacity = 1941`, `design_qmax = 2000`. Actual remaining capacity was not measured.
 
@@ -60,7 +60,7 @@ The system also has a `co2_scd30` entry at address `3-0061`. The entry in the IÂ
 
 ## What gets installed over USB
 
-The bootloader, kernel, and partition table stay in place. In a typical installation, the `local-air` and `air-display` programs live in `/data/.local-air/appliance/`. Measurements are stored separately in `/data/.local-air/history.sqlite3`, and settings in the app's persistent directory. The original SnowApp database remains in `/data/etc/Snow.db`.
+The bootloader, kernel, and partition table stay in place. In a typical installation, the `air-service` and `air-display` programs live in `/data/.local-air/appliance/`. Measurements are stored separately in `/data/.local-air/history.sqlite3`, and settings in the app's persistent directory. The original SnowApp database remains in `/data/etc/Snow.db`.
 
 The installer receives the bundle into RAM, verifies the files, and copies them to the persistent partition. A new installation requires the bundle size plus 12.25 MiB of headroom on `/data`. A trial run and a [rollback from a computer](INSTALL.md#usb-rollback) change the app startup script. If a custom dashboard was running before installation, the rollback restores it.
 

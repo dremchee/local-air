@@ -44,6 +44,10 @@
     }
     # The original application can own UART and DRM only after every local
     # worker has gone and any interrupted PM2.5 power cycle has been drained.
+    running() {
+        pidof air-service >/dev/null ||
+            pidof air-display >/dev/null
+    }
     drain() {
         if regular "$control/session"; then
             work=$(cat "$control/session") || return 1
@@ -57,7 +61,7 @@
             absent "$control/session" || return 1
             work=
         fi
-        while pidof local-air >/dev/null || pidof air-display >/dev/null; do sleep 1; done
+        while running; do sleep 1; done
         if test -n "$work" && ! absent "$work/pm25.dirty"; then
             (cd "$root" && exec /bin/sh "$ota/watch" --recover-pm25) &&
                 absent "$work/pm25.dirty" || return 1
@@ -75,7 +79,7 @@
     directory @CGS_ROOT@ && directory "$ota" && absent "$ota/disabled" &&
         pinned "$ota/watch" @WATCH@ && pinned "$ota/original" @ORIGINAL@ || stock
     # Neither busy devices nor arbitrary mount points may be renamed.
-    if pidof local-air >/dev/null || pidof air-display >/dev/null || pidof SnowApp >/dev/null; then
+    if running || pidof SnowApp >/dev/null; then
         exit 1
     fi
     awk -v root="$root" -v ota="$ota" '

@@ -1,5 +1,5 @@
 //! Exercise the real publisher without taking ownership of the sensors or profile.
-use local_air::{
+use air_service::{
     live::Feed,
     mqtt::{Frame, Link},
     simulation::Status,

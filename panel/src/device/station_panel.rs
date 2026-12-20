@@ -133,7 +133,7 @@ impl Session {
         let exe = fs::read_link(proc.join("exe"))?;
         let cwd = fs::read_link(proc.join("cwd"))?;
         let cmdline = fs::read(proc.join("cmdline"))?;
-        let valid = exe == Path::new(APPLIANCE).join("local-air")
+        let valid = exe == device_paths::Programs::running().service_path()
             && cwd == self.directory
             && private_station_directory(&self.directory)?
             && exact_command(&cmdline, &exe, &[b"--appliance"]);
@@ -173,7 +173,7 @@ impl Session {
         if cmdline.is_empty() {
             return Ok(Some("worker-exit"));
         }
-        let valid = exe == Path::new(APPLIANCE).join("local-air")
+        let valid = exe == device_paths::Programs::running().service_path()
             && cwd == self.directory
             && exact_command(&cmdline, &exe, &[b"--station", b"--port", b"18787"]);
         if !valid {
@@ -197,7 +197,7 @@ fn exact_command(cmdline: &[u8], exe: &Path, args: &[&[u8]]) -> bool {
 fn station_panel_exe(sha256: Option<&std::ffi::OsStr>) -> Result<PathBuf> {
     let appliance = Path::new(APPLIANCE);
     let Some(sha256) = sha256 else {
-        return Ok(appliance.join("air-display"));
+        return Ok(appliance.join(device_paths::Programs::running().display));
     };
     let sha256 = sha256
         .to_str()
@@ -208,7 +208,10 @@ fn station_panel_exe(sha256: Option<&std::ffi::OsStr>) -> Result<PathBuf> {
                     .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
         })
         .ok_or("invalid LOCAL_AIR_PANEL_SHA256")?;
-    Ok(appliance.join("panels").join(sha256).join("air-display"))
+    Ok(appliance
+        .join("panels")
+        .join(sha256)
+        .join(device_paths::Programs::running().display))
 }
 
 fn panel_directory(path: &Path, prefix: &[u8]) -> bool {
@@ -293,18 +296,18 @@ mod tests {
 
     #[test]
     fn station_launch_requires_the_exact_command_and_session_directory() {
-        let exe = Path::new(APPLIANCE).join("local-air");
+        let exe = Path::new(APPLIANCE).join("air-service");
         let args: &[&[u8]] = &[b"--station", b"--port", b"18787"];
         assert!(exact_command(
-            format!("{APPLIANCE}/local-air\0--station\0--port\x0018787\0").as_bytes(),
+            format!("{APPLIANCE}/air-service\0--station\0--port\x0018787\0").as_bytes(),
             &exe,
             args
         ));
         for bad in [
-            "local-air\0--station\0--port\x0018787\0".to_owned(),
-            format!("{APPLIANCE}/local-air\0--station\0--port\x0018788\0"),
-            format!("{APPLIANCE}/local-air\0--station\0--port\x0018787\0--extra\0"),
-            format!("{APPLIANCE}/local-air\0--station\0--port\x0018787"),
+            "air-service\0--station\0--port\x0018787\0".to_owned(),
+            format!("{APPLIANCE}/air-service\0--station\0--port\x0018788\0"),
+            format!("{APPLIANCE}/air-service\0--station\0--port\x0018787\0--extra\0"),
+            format!("{APPLIANCE}/air-service\0--station\0--port\x0018787"),
         ] {
             assert!(!exact_command(bad.as_bytes(), &exe, args));
         }
@@ -321,13 +324,13 @@ mod tests {
     #[test]
     fn station_panel_executable_uses_the_configured_sha256_slot() {
         let sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        let legacy = device_paths::PANEL;
+        let base = device_paths::PANEL;
         let slot = format!("{APPLIANCE}/panels/{sha256}/air-display");
         let args: &[&[u8]] = &[b"--station-panel", b"42", b"100", b"43", b"101"];
 
         for (configured_hash, expected, other) in [
-            (None, legacy, slot.as_str()),
-            (Some(sha256.as_ref()), slot.as_str(), legacy),
+            (None, base, slot.as_str()),
+            (Some(sha256.as_ref()), slot.as_str(), base),
         ] {
             let exe = station_panel_exe(configured_hash).unwrap();
             assert_eq!(exe.as_os_str(), std::ffi::OsStr::new(expected));

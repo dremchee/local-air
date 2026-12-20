@@ -128,7 +128,7 @@ cd tools/target/release
 
 The display uses the CGS1 system glibc and loads `/usr/lib/libMali.so` for Mali-400 acceleration after the boot screen. A failed first frame cannot confirm a trial. If rendering stops later, the LCD can show stale readings. Check System → Diagnostics in the web panel before running `keep`. The sensor collector uses musl and runs independently.
 
-The result is a single `local-air` file for the build computer containing two ARM programs. Running it requires a system shell and ADB. In a build with `device-assets`, the panel loads icons and fonts from the CGS1 itself. The original startup script is read over USB from the specific device. The `backups`, `station/recordings`, and `panel/private` folders are not required for this build. Do not include them in a release.
+The desktop installer `tools/target/release/local-air` embeds both ARM programs. A new USB installation writes `/data/.local-air/appliance/air-service` and `/data/.local-air/appliance/air-display`. Running it requires a system shell and ADB. In a build with `device-assets`, the panel loads icons and fonts from the CGS1 itself. The original startup script is read over USB from the specific device. The `backups`, `station/recordings`, and `panel/private` folders are not required for this build. Do not include them in a release.
 
 
 ## Third-Party components

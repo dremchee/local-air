@@ -25,9 +25,11 @@ Use `make firmware` for the two ARM programs, `make source` for the source archi
 | Directory | Purpose |
 | --- | --- |
 | [panel](panel/README.md) | Device display, [web interface](panel/docs/WEB.md) and Mac preview. Builds `air-display` |
-| [station](station/README.md) | Sensors, SQLite history, local API, MQTT and device control. Builds `local-air` |
+| [station](station/README.md) | Sensors, SQLite history, local API, MQTT and device control. Builds `air-service` |
 | [crates](crates/) | Shared Rust libraries for [sensor offsets](crates/air-offsets/), the [MQTT profile](crates/mqtt-profile/), [forecasts](crates/forecast-model/) and [device paths](crates/device-paths/) |
 | [tools](tools/README.md) | Rust utilities for maintenance, diagnostics and previews on a Mac |
+
+New USB installations use `air-service` and `air-display`. Wi-Fi updates keep the filenames required by the installed launcher. On devices provisioned through v0.2.5 these are `local-air` and `air-display`. The desktop USB installer is still called `local-air`.
 
 To build from a fresh clone, follow the [installer build instructions](INSTALL.md#building-from-source). In this mode, the panel reads fonts and icons from the CGS1. The Mac preview requires local assets in `panel/private/`. The repository excludes backups, device recordings and the separate Home Assistant QML dashboard (`dashboard/`).
 
@@ -39,7 +41,7 @@ After a successful `make check`, if local Cargo `target/debug` directories total
 
 ### Virtual CGS1 in Docker
 
-Run `make stand` to open a 720 × 720 window on your Mac. A single ARMv7 container runs `local-air --simulate`, SQLite and a [virtual panel](panel/examples/stand.rs) that uses the same egui renderer as the device. The Mac displays rendered frames and sends touch events. Click and drag to swipe. Press Space to open the flip clock with sensor readings and Esc to return to the home screen. When you close the window, the script removes the container and its history. The container has no access to USB or external networks.
+Run `make stand` to open a 720 × 720 window on your Mac. A single ARMv7 container runs `air-service --simulate`, SQLite and a [virtual panel](panel/examples/stand.rs) that uses the same egui renderer as the device. The Mac displays rendered frames and sends touch events. Click and drag to swipe. Press Space to open the flip clock with sensor readings and Esc to return to the home screen. When you close the window, the script removes the container and its history. The container has no access to USB or external networks.
 
 You need the [ARM build tools](INSTALL.md#building-from-source), assets in `panel/private/`, a local Docker installation with `linux/arm/v7` support and four available CPUs. This setup has been tested with OrbStack. Docker downloads `busybox:1.37` on the first run. Cargo runs offline. To populate its cache, run `cargo fetch --locked --manifest-path <path>` from the project root for each of `station/Cargo.toml`, `panel/Cargo.toml` and `panel/tools/desktop/Cargo.toml`.
 
@@ -87,7 +89,7 @@ updates = "updates"
 ```sh
 export CGS1_DEVICE_CONFIG="$PWD/device-cgs1.toml"
 make paths
-(cd station && sh scripts/arm-cargo.sh build --release --offline --locked --bin local-air)
+(cd station && sh scripts/arm-cargo.sh build --release --offline --locked --bin air-service)
 (cd panel && sh scripts/arm-cargo.sh build --release --offline --locked --bin air-display)
 unset CGS1_DEVICE_CONFIG
 ```

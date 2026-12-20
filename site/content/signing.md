@@ -38,7 +38,7 @@ The numbers and notes below are examples. Choose a new output filename for every
 ```sh
 cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
   pack "$HOME/local-air-signing/release.pk8" 17 0.2.0 "Release notes" \
-  station/target/portable/armv7-unknown-linux-musleabihf/release/local-air \
+  station/target/portable/armv7-unknown-linux-musleabihf/release/air-service \
   panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display \
   local-air-17.lair
 ```
@@ -61,7 +61,7 @@ Start a release from an up-to-date `main` with one command:
 sh tools/release.sh patch
 ```
 
-Use `minor`, `major` or an exact `X.Y.Z` instead of `patch`. The script takes the newer of the Cargo version and the latest stable tag, raises it, updates the versions of `air-display`, `local-air` and the installer with their lock files and runs `make check`. It then commits `Release vX.Y.Z`, tags the commit, shows the release notes and asks before pushing `main` and the tag. `--dry-run` prints only the next version, `--no-check` skips `make check` and `--yes` pushes without asking. Commits named `Release v…` are left out of the notes.
+Use `minor`, `major` or an exact `X.Y.Z` instead of `patch`. The script takes the newer of the Cargo version and the latest stable tag, raises it, updates the versions of `air-display`, `air-service` and the installer with their lock files and runs `make check`. It then commits `Release vX.Y.Z`, tags the commit, shows the release notes and asks before pushing `main` and the tag. `--dry-run` prints only the next version, `--no-check` skips `make check` and `--yes` pushes without asking. Commits named `Release v…` are left out of the notes.
 
 ## Verify before distributing {#verify}
 

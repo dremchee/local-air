@@ -227,7 +227,7 @@ fn foreign_databases_and_final_symlinks_are_refused() {
 #[cfg(feature = "reset-sim")]
 #[test]
 fn actual_station_archive_round_trip_includes_display_corrections() {
-    use local_air::{archive::Archive, history::Window};
+    use air_service::{archive::Archive, history::Window};
     let t = recent();
     let src = Temp::new();
     let mut archive = Archive::open(&src.path()).unwrap();

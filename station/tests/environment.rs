@@ -1,4 +1,4 @@
-use local_air::{trh, tvoc};
+use air_service::{trh, tvoc};
 use std::io::ErrorKind;
 
 const STATE: trh::DeviceState = trh::DeviceState {

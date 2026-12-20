@@ -21,14 +21,14 @@ if test "${1:-}" = --recover-pm25; then
     test -d "$work" && test ! -L "$work" && cd "$work" || exit 10
     test -f pm25.armed && test ! -L pm25.armed && test ! -s pm25.armed || exit 10
     test -f pm25.dirty && test ! -L pm25.dirty && pm25_io_ok || exit 10
-    "$root/local-air" --appliance-pm25-off &
+    "$root/air-service" --appliance-pm25-off &
     cleaner=$!
     n=0
     while test -d "/proc/$cleaner" &&
           test "$(awk '{print $3}' "/proc/$cleaner/stat" 2>/dev/null)" != Z; do
         if test "$n" -ge 5; then
             # Only signal our own live helper. Never wait on stuck kernel I/O.
-            if test "$(readlink "/proc/$cleaner/exe")" = "$root/local-air" &&
+            if test "$(readlink "/proc/$cleaner/exe")" = "$root/air-service" &&
                 test "$(awk '{print $4}' "/proc/$cleaner/stat" 2>/dev/null)" = "$$"; then
                 kill -KILL "$cleaner" 2>/dev/null || :
             fi
@@ -66,8 +66,8 @@ until test -c /dev/ttyS0 && test -c /dev/dri/card0 && test -c /dev/input/event0 
     test "$n" -lt 30 || exit 3
     sleep 1
 done
-# The OEM helper can outlive its client. Also check its short Linux comm.
-for name in SnowApp watchdog.sh local-air air-display miio_client miio_helper \
+# Some pidof builds report the OEM helper as miio_client_hel.
+for name in SnowApp watchdog.sh air-service air-display miio_client miio_helper \
     miio.sh miio_client_helper_nomqtt.sh miio_client_hel miio_recv_line miio_send_line; do
     if pidof "$name" >/dev/null; then exit 4; fi
 done
@@ -85,7 +85,7 @@ ready=no
     cd "$work" || exit 6
     export LOCAL_AIR_SHUTDOWN_DIR="$work"
     if test "$rtc_failed" = yes; then export LOCAL_AIR_RTC_FAILED=1; fi
-    exec "$root/local-air" --appliance
+    exec "$root/air-service" --appliance
 ) </dev/null >/dev/null 2>/dev/null &
 parent=$!
 stamp=$(awk '{print $22}' "/proc/$parent/stat" 2>/dev/null)
@@ -162,7 +162,7 @@ if alive; then
     : >"$work/return.request"
     n=0
     while alive && test "$n" -lt 10; do sleep 1; n=$((n+1)); done
-    if alive && test "$(readlink "/proc/$parent/exe")" = "$root/local-air"; then
+    if alive && test "$(readlink "/proc/$parent/exe")" = "$root/air-service"; then
         kill -KILL "$parent" 2>/dev/null || :
     fi
 fi
@@ -174,7 +174,7 @@ test ! -e "$work/pm25.dirty" && test ! -L "$work/pm25.dirty" || exit 8
 # Rust has already checked the private ticket, both exit statuses and SQLite.
 test -f "$work/shutdown.ready" && test ! -L "$work/shutdown.ready" &&
     test "$(wc -c <"$work/shutdown.ready")" -eq 37 || exit 8
-"$root/local-air" --device-history >/dev/null && sync || exit 8
+"$root/air-service" --device-history >/dev/null && sync || exit 8
 supply=$(cat /sys/class/power_supply/battery/status) || exit 8
 # Verifying and flushing history can take time. A return requested meanwhile wins.
 test ! -e "$work/return.request" && test ! -L "$work/return.request" || exit 7

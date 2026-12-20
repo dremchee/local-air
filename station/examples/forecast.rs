@@ -1,5 +1,5 @@
 //! Offline forecast fixtures. The warm replay and its indoor readings are unchanged.
-use local_air::simulation::{Scenario, Simulation};
+use air_service::simulation::{Scenario, Simulation};
 use serde_json::{json, Value};
 use std::{env, error::Error, fs, path::PathBuf};
 

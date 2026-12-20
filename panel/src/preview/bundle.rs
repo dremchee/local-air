@@ -35,6 +35,6 @@ pub fn run(root: &Path, dir: &Path) -> Result<()> {
         return Err("bundle check failed".into());
     }
     let (station, panel) = ui.nav.update.ids().ok_or("missing build IDs")?;
-    println!("PASS {count} frames, local-air {station}, air-display {panel}");
+    println!("PASS {count} frames, air-service {station}, air-display {panel}");
     Ok(())
 }

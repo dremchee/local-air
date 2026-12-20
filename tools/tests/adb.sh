@@ -37,13 +37,13 @@ case "$2" in
                 test "$checks" != "$3"
                 sh -c "$checks" || : ;;
             *--observe*)
-                test -f local-air
+                test -f air-service
                 sqlite3 samples.sqlite3 'CREATE TABLE observations(sensor,ready,value)'
                 if test "$fault" = sqlite; then echo broken > samples.sqlite3; fi
                 printf 'AIR_LIVE_OK\r\n'
                 if test "$fault" = disconnect; then exit 1; fi ;;
-            *'rm local-air samples.sqlite3'*) rm local-air samples.sqlite3; echo AIR_LIVE_CLEAN ;;
-            *'rm -f local-air'*) rm -f local-air ;;
+            *'rm air-service samples.sqlite3'*) rm air-service samples.sqlite3; echo AIR_LIVE_CLEAN ;;
+            *'rm -f air-service'*) rm -f air-service ;;
             *CGS1_INSPECT_COMPLETE*) echo CGS1_INSPECT_COMPLETE; exit 1 ;;
             *) exit 2 ;;
         esac ;;
@@ -95,17 +95,17 @@ scripts="$root/station/scripts/device"
 reject sh "$scripts/inspect-device.sh"
 bin=target/armv7-unknown-linux-musleabihf/release
 mkdir -p "$bin"
-echo binary > "$bin/local-air"
+echo binary > "$bin/air-service"
 export fault
 for fault in disconnect pull sqlite; do
     reject sh "$scripts/observe-device.sh" 5
     test -f device/samples.sqlite3
-    test ! -f device/local-air
+    test ! -f device/air-service
     rm device/samples.sqlite3
 done
 fault=none
 sh "$scripts/observe-device.sh" 5 >stdout
 grep -qx AIR_LIVE_CLEAN stdout
 test ! -f device/samples.sqlite3
-test ! -f device/local-air
+test ! -f device/air-service
 echo 'USB staging, transport failures and recording retention passed.'

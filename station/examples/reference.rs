@@ -1,5 +1,5 @@
 //! Host-only regression against the local 4.1.8_0287 backup. Never contacts the device.
-use local_air::history::{archive::Archive, day, month, Range, Window};
+use air_service::history::{archive::Archive, day, month, Range, Window};
 use serde_json::json;
 use std::{fs, path::Path, process::Command};
 
@@ -70,7 +70,7 @@ fn history(db: &Path, channel: &str) {
 }
 
 fn derived_indices(db: &Path, export: Option<&Path>) {
-    use local_air::sensors::indices::{pmv, poa};
+    use air_service::sensors::indices::{pmv, poa};
     // A PMV pair must come from the same observation. Daily extrema of
     // temperature and humidity may have occurred at different times.
     let rows = query(

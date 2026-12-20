@@ -49,10 +49,10 @@
     # Re-scan after each exit. A dying supervisor may have spawned a final
     # worker or switched panel slots since the previous pidof snapshot.
     bundle_running() {
-        for pid in $(pidof local-air) $(pidof air-display); do
+        for pid in $(pidof air-service) $(pidof air-display); do
             exe=$(readlink "/proc/$pid/exe") || return 0
             case "$exe" in
-                "$root/local-air"|"$root/air-display"|"$root"/panels/*/air-display) return 0;;
+                "$root/air-service"|"$root/air-display"|"$root"/panels/*/air-display) return 0;;
             esac
         done
         return 1

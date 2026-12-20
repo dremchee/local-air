@@ -40,7 +40,7 @@ const ROOT: &str = device_paths::CONFIG;
 /// Saved networks, shared with the stock firmware and the boot restore.
 const CONF: &str = "/data/etc/wifi/wpa_supplicant.conf";
 const CONTROL: &str = "/var/run/wpa_supplicant/wlan0";
-const TAG: &str = "\"local-air-display\"";
+const TAG: &str = "\"air-display\"";
 const ACTIVE: &str = "wifi.active"; // private trial directory, survives panel exec
 const MAX_PROFILES: usize = 32;
 

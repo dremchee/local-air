@@ -16,7 +16,8 @@ mod storage;
 fn binary() -> Command {
     // Allow running the cross-compiled test suite from a private ARM staging directory.
     Command::new(
-        env::var_os("LOCAL_AIR_TEST_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_local-air").into()),
+        env::var_os("LOCAL_AIR_TEST_BIN")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_air-service").into()),
     )
 }
 

@@ -1,5 +1,5 @@
 [package]
-name = "local-air"
+name = "air-service"
 description = "Local sensor drivers for the Qingping CGS1 air monitor"
 version = "0.2.5"
 edition = "2021"

@@ -93,6 +93,10 @@ pub(super) fn provision(path: &Path, original: &str, current: &str, launcher: &s
         "expected a regular 32-byte public key file"
     );
     let public_key = fs::read(path)?;
+    ensure!(
+        installed_programs()? == device_paths::Programs::CURRENT,
+        "use the matching USB installer to provision an earlier installation"
+    );
     let (dispatcher, watch) = scripts(&public_key, original)?;
     let out = tempfile::tempdir()?;
     let files = ["dispatcher", "watch", "public.key"].map(|name| out.path().join(name));

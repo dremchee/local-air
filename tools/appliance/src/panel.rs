@@ -18,8 +18,12 @@ pub(super) fn release(file: &Path) -> Result<String> {
 /// MQTT profile this panel writes.
 fn same_profile_schema(file: &Path) -> Result<()> {
     let tmp = tempfile::tempdir()?;
-    let station = tmp.path().join("local-air");
-    adb(&["pull", &format!("{ROOT}/local-air"), path(&station)?])?;
+    let station = tmp.path().join("air-service");
+    adb(&[
+        "pull",
+        &format!("{ROOT}/{}", installed_programs()?.service),
+        path(&station)?,
+    ])?;
     let (installed, panel) = (
         profile_schema(&fs::read(station)?)?,
         profile_schema(&fs::read(file)?)?,
@@ -88,6 +92,7 @@ fi
 }
 pub(super) fn upload(guard: &str, version: &str, display: &Path, ram: bool) -> Result<()> {
     let target = panel_path(version)?;
+    let name = target.rsplit_once('/').unwrap().1;
     let mut prefix = guard.to_owned();
     if ram {
         prefix += &ram_mount();
@@ -121,7 +126,7 @@ mktemp -d {ROOT}/panels/.stage.XXXXXX
     let result = (|| -> Result<()> {
         // The firmware's ADB sync service needs an existing destination directory.
         let local = tempfile::tempdir()?;
-        let staged = local.path().join("air-display");
+        let staged = local.path().join(name);
         fs::copy(display, &staged)?;
         ensure!(
             release(&staged)? == version,
@@ -134,8 +139,8 @@ mktemp -d {ROOT}/panels/.stage.XXXXXX
                     r###"
 test ! -e panels/{version}
 test ! -L panels/{version}
-chmod 700 {tmp}/air-display
-test "$(sha256sum {tmp}/air-display | awk '{{print $1}}')" = {version}
+chmod 700 {tmp}/{name}
+test "$(sha256sum {tmp}/{name} | awk '{{print $1}}')" = {version}
 mv {tmp} panels/{version}
 "###
                 ),
@@ -143,7 +148,7 @@ mv {tmp} panels/{version}
         Ok(())
     })();
     let cleanup = checked(format!(
-        "if test -d {tmp}; then rm -f {tmp}/air-display; rmdir {tmp}; fi"
+        "if test -d {tmp}; then rm -f {tmp}/{name}; rmdir {tmp}; fi"
     ));
     settle(
         result,

@@ -2,7 +2,7 @@
 
 ## Scope of the first version
 
-The update covers the `local-air` and `air-display` program pair on a first-generation CGS1 running system 4.1.8_0287. `dist` is already built into the panel. The bootloader, kernel, partitions, OEM programs, and launch manager stay unchanged. The manager and the trust key are installed separately over USB. The owner uploads a local file or enables the daily [online check](#online-channel).
+The update covers the `air-service` and `air-display` program pair on a first-generation CGS1 running system 4.1.8_0287. `dist` is already built into the panel. The bootloader, kernel, partitions, OEM programs, and launch manager stay unchanged. The installed launcher determines the filenames. A device provisioned through v0.2.5 keeps `local-air` and `air-display` across Wi-Fi updates. Use the original USB installer for that installation. The manager and the trust key are installed separately over USB. The owner uploads a local file or enables the daily [online check](#online-channel).
 
 **Status is preliminary.** Before the first public release, the following are required: testing on a separate CGS1, power interruption during the switchover, and recovery over USB. The presence of the "System" section in the current version does not yet mean that the OTA manager is installed.
 
@@ -32,7 +32,7 @@ Sign the pair locally after `make installer`. In the example, the release number
 ```sh
 cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
   pack "$HOME/local-air-signing/release.pk8" 17 0.2.0 "Changes in this release" \
-  station/target/portable/armv7-unknown-linux-musleabihf/release/local-air \
+  station/target/portable/armv7-unknown-linux-musleabihf/release/air-service \
   panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display \
   local-air-17.lair
 ```

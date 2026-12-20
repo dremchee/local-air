@@ -1,5 +1,5 @@
 use super::*;
-use local_air::sensors::indices::{pmv, poa};
+use air_service::sensors::indices::{pmv, poa};
 
 pub fn derive(v: &[Option<f64>]) -> [Option<i64>; 2] {
     [

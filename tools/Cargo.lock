@@ -27,6 +27,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "air-service"
+version = "0.2.5"
+dependencies = [
+ "air-offsets",
+ "device-paths",
+ "mqtt-profile",
+ "rumqttc",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.104"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -528,21 +543,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
-name = "local-air"
-version = "0.2.5"
-dependencies = [
- "air-offsets",
- "device-paths",
- "mqtt-profile",
- "rumqttc",
- "rusqlite",
- "rustix",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -964,11 +964,11 @@ dependencies = [
 name = "telemetry"
 version = "0.1.0"
 dependencies = [
+ "air-service",
  "anyhow",
  "cgs1-appliance",
  "device-paths",
  "jiff",
- "local-air",
  "regex",
  "rusqlite",
  "serde_json",

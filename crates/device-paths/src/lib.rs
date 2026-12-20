@@ -5,6 +5,43 @@ pub mod vendor;
 pub use stages::{PAIR_STAGE, PANEL_STAGE};
 include!(concat!(env!("OUT_DIR"), "/paths.rs"));
 
+/// OTA replaces only the two executables. The installed dispatcher and guard
+/// keep their original, fixed filenames until the next USB installation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Programs {
+    pub service: &'static str,
+    pub display: &'static str,
+}
+
+impl Programs {
+    pub const CURRENT: Self = Self {
+        service: "air-service",
+        display: "air-display",
+    };
+    pub const V025: Self = Self {
+        service: "local-air",
+        display: "air-display",
+    };
+
+    pub fn running() -> Self {
+        static NAMES: std::sync::OnceLock<Programs> = std::sync::OnceLock::new();
+        *NAMES.get_or_init(|| Self::installed_at(std::path::Path::new(BIN)))
+    }
+
+    // Both layouts use air-display, including when it runs from a trial slot.
+    fn installed_at(root: &std::path::Path) -> Self {
+        if !root.join(Self::CURRENT.service).exists() && root.join(Self::V025.service).is_file() {
+            Self::V025
+        } else {
+            Self::CURRENT
+        }
+    }
+
+    pub fn service_path(self) -> std::path::PathBuf {
+        std::path::Path::new(BIN).join(self.service)
+    }
+}
+
 /// Render only the named substitutions. Unknown variables must never reach the device.
 pub fn render(mut text: &str) -> String {
     let mut result = String::with_capacity(text.len());
@@ -37,4 +74,17 @@ pub fn check_layout(mut binary: &[u8]) -> Result<(), String> {
         binary = &candidate[1..];
     }
     Ok(())
+}
+
+#[test]
+fn shared_display_name_does_not_select_the_service() {
+    use std::fs;
+    let root = std::env::temp_dir().join(format!("air-layout-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("air-display"), []).unwrap();
+    fs::write(root.join("local-air"), []).unwrap();
+    assert_eq!(Programs::installed_at(&root), Programs::V025);
+    fs::rename(root.join("local-air"), root.join("air-service")).unwrap();
+    assert_eq!(Programs::installed_at(&root), Programs::CURRENT);
+    fs::remove_dir_all(root).unwrap();
 }

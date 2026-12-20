@@ -101,7 +101,7 @@ impl Units {
             return raw;
         }
         match i {
-            // CGS1 AirHandler uses a special upper endpoint (also see local-air::tvoc).
+            // CGS1 AirHandler uses a special upper endpoint (also see air_service::tvoc).
             1 => match self.tvoc {
                 VocUnit::MgM3 if raw == 2187. => 9.999,
                 VocUnit::MgM3 => (raw / 218.77).clamp(0.005, 9.999),

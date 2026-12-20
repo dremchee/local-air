@@ -163,9 +163,9 @@ test('upload to the private RAM directory, fragment the reply, then verify the n
   const adb = await connectAdb(device, 1, 2)
   const data = Buffer.alloc(4100, 0x7f)
   const sent = []
-  await adb.upload('/tmp/air-usb.123abc', new Map([['local-air', data]]), n => sent.push(n))
+  await adb.upload('/tmp/air-usb.123abc', new Map([['air-service', data]]), n => sent.push(n))
   assert.deepEqual(sent, [4087, 4100])
-  assert.deepEqual(device.written[5], record('SEND', '/tmp/air-usb.123abc/local-air,33152'))
+  assert.deepEqual(device.written[5], record('SEND', '/tmp/air-usb.123abc/air-service,33152'))
   assert.deepEqual(device.written[7], record('DATA', data.subarray(0, 4087)))
   assert.deepEqual(device.written[9], record('DATA', data.subarray(4087)))
   assert.equal(device.written[11].toString('ascii', 0, 4), 'DONE')

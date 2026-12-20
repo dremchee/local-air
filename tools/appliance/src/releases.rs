@@ -161,7 +161,7 @@ pub(super) fn base_remover() -> &'static str {
         test -e "$f" || continue
         case "$f" in
             panels) test -d panels || exit 1; continue ;;
-            original|local-air|air-display|appliance-guard.sh|manifest|launcher|keep) ;;
+            original|air-service|air-display|local-air|appliance-guard.sh|manifest|launcher|keep) ;;
             restore.*|next.*|cancel.*|pending.*) case ${f#*.} in ''|*[!0-9]*) exit 1;; esac ;;
             promotion.??????) case ${f#*.} in *[!a-zA-Z0-9]*) exit 1;; esac ;;
             *) exit 1 ;;
@@ -189,7 +189,7 @@ drop_base() (
         done
         rmdir panels || exit 1
     fi
-    rm -f original local-air air-display appliance-guard.sh manifest launcher keep restore.* next.* cancel.* pending.* promotion.* &&
+    rm -f original air-service air-display local-air appliance-guard.sh manifest launcher keep restore.* next.* cancel.* pending.* promotion.* &&
         cd / && rmdir "$1"
 )
 "#
@@ -353,7 +353,7 @@ found=
 for s in {stages}; do
     p=$s/previous
     if test -d "$p" && test ! -L "$p" && test -d "$s/next" && test -z "$(find "$p" -type l)" &&
-        (cd "$p" && test -x launcher && test -x local-air && sha256sum -c manifest >/dev/null); then
+        (cd "$p" && test -x launcher && {{ test -x air-service || test -x local-air; }} && sha256sum -c manifest >/dev/null); then
         test -z "$found"
         found=$p
     fi

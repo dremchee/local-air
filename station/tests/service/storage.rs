@@ -1,5 +1,5 @@
 use super::{binary, Server, STATE};
-use local_air::{
+use air_service::{
     simulation::{Scenario, Simulation, Status},
     storage::{Database, Recorder, Settings, Window, STEP},
 };

@@ -1,6 +1,6 @@
 //! No hardware or wall-clock dependencies. Times are monotonic elapsed durations.
-use local_air::history::State;
-use local_air::lifecycle::{tvoc_start, Display, Monitor, ScreenTimers, TvocStart};
+use air_service::history::State;
+use air_service::lifecycle::{tvoc_start, Display, Monitor, ScreenTimers, TvocStart};
 use std::time::Duration;
 
 const fn secs(n: u64) -> Duration {
@@ -123,7 +123,7 @@ fn stale_samples_are_hidden_even_before_the_sixth_failure() {
 
 #[test]
 fn button_hold_opens_confirmation_only_once() {
-    use local_air::lifecycle::{Button, Gesture};
+    use air_service::lifecycle::{Button, Gesture};
     let mut key = Button::default();
     assert_eq!(key.update(secs(0), true), None);
     assert_eq!(

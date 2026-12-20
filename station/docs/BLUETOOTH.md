@@ -44,7 +44,7 @@ After the measurements, the read selectors were restored to their initial state 
 
 | Port | What is confirmed |
 | --- | --- |
-| UART0 · `ttyS0` | [Senseair S8 CO₂ sensor](RECORDING.md). The descriptor is held open by `local-air`. |
+| UART0 · `ttyS0` | [Senseair S8 CO₂ sensor](RECORDING.md). The descriptor is held open by `air-service`. |
 | UART1 · `ttyS1` | In the Device Tree, `fiq-debugger` specifies `status=okay` and `rockchip,serial-id=1`. The `ttyFIQ0` console is active, and the shell process has its descriptors open. Zero counters on `ttyS1` do not mean the UART is free. The CTS pin coincides with GPIO40, which is used by the touchscreen interrupt. |
 | UART2 · `ttyS2` | [PM2.5 sensor](../src/live/particles.rs). GPIO50 and GPIO51 are assigned to its lines. Even with the sensor disconnected, this is its stock port. |
 

@@ -1,7 +1,7 @@
 //! Type "tap X Y" or "wait MS" on stdin. Each step writes one 720 x 720
 //! frame to a private directory. No display device or network is opened.
 use air_display::{locale::Locale, nav::Page, offset::View, touch::Pointer, Egui, Result, SIDE};
-use local_air::simulation::Snapshot;
+use air_service::simulation::Snapshot;
 use std::{
     env, fs,
     io::{self, BufRead},
@@ -98,7 +98,7 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use local_air::simulation::{reset::Phase, Scenario, Simulation, Status};
+    use air_service::simulation::{reset::Phase, Scenario, Simulation, Status};
 
     #[test]
     fn both_dialogs_allow_cancellation_while_all_channels_continue() -> Result<()> {

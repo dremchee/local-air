@@ -36,6 +36,7 @@ name = "air-display"
 version = "0.2.5"
 dependencies = [
  "air-offsets",
+ "air-service",
  "device-assets",
  "device-paths",
  "drm",
@@ -47,7 +48,6 @@ dependencies = [
  "jiff",
  "jiff-tzdb",
  "libc",
- "local-air",
  "mqtt-profile",
  "pbkdf2",
  "png",
@@ -71,6 +71,21 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "air-service"
+version = "0.2.5"
+dependencies = [
+ "air-offsets",
+ "device-paths",
+ "mqtt-profile",
+ "rumqttc",
+ "rusqlite",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -793,21 +808,6 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
-
-[[package]]
-name = "local-air"
-version = "0.2.5"
-dependencies = [
- "air-offsets",
- "device-paths",
- "mqtt-profile",
- "rumqttc",
- "rusqlite",
- "rustix 1.1.6",
- "serde",
- "serde_json",
- "tokio",
-]
 
 [[package]]
 name = "lock_api"

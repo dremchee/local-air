@@ -1,4 +1,4 @@
-//! Exercise the unmodified local-air executable with a private test broker.
+//! Exercise the unmodified air-service executable with a private test broker.
 use super::*;
 use socket2::{Domain, Socket, Type};
 const ROOT: &str = "local-air/sim/local_air_sim_lab";

@@ -72,8 +72,8 @@ fn preview(stage: &str, bundle: &Path) -> Result<Vec<Feed>> {
     let binary = format!("{tmp}/archive-reader");
     let outcome = (|| {
         checked(format!(
-            "cp {stage}/next/local-air {binary}\n{}chmod 700 {binary}",
-            pin(&binary, &sha(bundle.join("local-air"))?)
+            "cp {stage}/next/air-service {binary}\n{}chmod 700 {binary}",
+            pin(&binary, &sha(bundle.join("air-service"))?)
         ))?;
         [Window::Hours, Window::Days]
             .into_iter()

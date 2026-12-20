@@ -98,7 +98,7 @@ fn build(out: &Path, original: &Path, station: PathBuf, display: PathBuf) -> Res
     fs::create_dir(out)?;
     for (src, name) in [
         (original, "original"),
-        (&station, "local-air"),
+        (&station, "air-service"),
         (&display, "air-display"),
     ] {
         fs::copy(src, out.join(name))?;
@@ -110,7 +110,7 @@ fn build(out: &Path, original: &Path, station: PathBuf, display: PathBuf) -> Res
     let files = generate(
         out,
         &out.join("original"),
-        &out.join("local-air"),
+        &out.join("air-service"),
         &out.join("air-display"),
         &out.join("appliance-guard.sh"),
     )?;
@@ -218,7 +218,7 @@ sh -n switch
 cd next
 test -f keep
 test -x air-display
-test -x local-air
+test -x air-service
 test -x launcher
 {pins}
 sha256sum -c manifest >/dev/null
@@ -352,7 +352,7 @@ cd {tmp}
 test -z "$(find . -type l)"
 test "$(find . | wc -l)" -eq 9
 cp next/original original
-chmod 700 original switch next/original next/launcher next/local-air next/air-display
+chmod 700 original switch next/original next/launcher next/air-service next/air-display
 chmod 600 next/manifest next/appliance-guard.sh
 : >next/keep
 "###

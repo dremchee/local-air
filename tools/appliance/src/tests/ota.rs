@@ -39,7 +39,7 @@ fn pair(dir: &Path, version: &str) -> Result<String> {
     let mut manifest = String::new();
     for (name, data) in [
         ("original", OEM),
-        ("local-air", version),
+        ("air-service", version),
         ("air-display", version),
         ("appliance-guard.sh", "do not execute"),
     ] {
@@ -188,7 +188,7 @@ fn ota_failed_trial_restarts_previous_once_and_allows_successive_updates() -> Re
 fn ota_damaged_candidate_never_runs_and_failed_pair_cannot_loop() -> Result<()> {
     let d = Device::new()?;
     d.stage("tampered", 9)?;
-    fs::write(d.ota.join("ready/local-air"), "corrupt")?;
+    fs::write(d.ota.join("ready/air-service"), "corrupt")?;
     assert_eq!(d.boot("/bin/sh", "none", "none")?, "old\n");
     d.stage("bad", 10)?;
     assert_eq!(d.boot("/bin/sh", "none", "both")?, "bad\nold\noem\n");
@@ -223,6 +223,6 @@ fn ota_interrupted_rollback_and_cleanup_never_block_confirmed_boot() -> Result<(
     // Cleanup must not follow links, even if only a stale trash entry remains.
     symlink(d.base.join("appliance"), d.ota.join("trash"))?;
     assert_eq!(d.boot("/bin/sh", "none", "none")?, "healthy\n");
-    assert_eq!(read(d.base.join("appliance/local-air")), "healthy");
+    assert_eq!(read(d.base.join("appliance/air-service")), "healthy");
     Ok(())
 }

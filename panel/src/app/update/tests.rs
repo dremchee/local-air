@@ -4,8 +4,9 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
+const FILES: [(&str, u64); 4] = files(device_paths::Programs::CURRENT);
 const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-const MANIFEST_HASH: &str = "582b23317732634a79d33d394b705195f3585fc069a9ffd0ac579c956fea6f9d";
+const MANIFEST_HASH: &str = "925aafd4e18e9c2b31fd62b396db87ca87349dcd2fb1f67a8ec8da054cd4ec71";
 
 struct Fixture(PathBuf);
 
@@ -89,9 +90,9 @@ fn verifies_and_rechecks_fixed_files_and_launcher_hash() {
     let mut checker = Checker::new(fixture.bundle());
     assert_eq!(checker.state(), State::Idle);
     assert_eq!(finish(&mut checker), State::Passed);
-    fs::write(fixture.0.join("local-air"), b"changed").unwrap();
+    fs::write(fixture.0.join("air-service"), b"changed").unwrap();
     assert_eq!(finish(&mut checker), State::Failed);
-    fs::write(fixture.0.join("local-air"), b"abc").unwrap();
+    fs::write(fixture.0.join("air-service"), b"abc").unwrap();
     fixture.launcher(ABC);
     assert_eq!(finish(&mut checker), State::Failed);
 }
@@ -106,7 +107,7 @@ fn rejects_manifest_entries_outside_the_fixed_list_even_with_matching_launcher()
     for bad in [
         format!("{manifest}{ABC}  other\n"),
         manifest.replace("  original\n", "  ../original\n"),
-        manifest.replace("  original\n", "  local-air\n"),
+        manifest.replace("  original\n", "  air-service\n"),
     ] {
         let deadline = Instant::now() + CHECK_TIME;
         let hash = sha256(Input::Manifest(bad.as_bytes()), deadline).unwrap();
@@ -144,7 +145,7 @@ fn replacing_an_intact_pair_does_not_relabel_a_running_station() {
         )
         .unwrap()
     };
-    for (name, data) in [("local-air", "new station"), ("air-display", "new panel")] {
+    for (name, data) in [("air-service", "new station"), ("air-display", "new panel")] {
         fs::write(fixture.0.join(name), data).unwrap();
         manifest = manifest.replace(
             &format!("{ABC}  {name}"),

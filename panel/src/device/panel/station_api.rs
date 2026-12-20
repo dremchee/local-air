@@ -67,9 +67,9 @@ pub(super) fn guard(ids: &[String]) -> Result<()> {
     };
     if process(wd, wt, "(watchdog.sh)", Some("1"))? != "T"
         || process(app, at, "(SnowApp)", Some(wd))? != "Z"
-        || process(worker, start, "(local-air)", None)? == "Z"
+        || process(worker, start, "(air-service)", None)? == "Z"
         || fs::read_link(format!("/proc/{worker}/exe"))?
-            != std::env::current_dir()?.join("local-air")
+            != std::env::current_dir()?.join("air-service")
     {
         return Err("no exclusive handoff".into());
     }

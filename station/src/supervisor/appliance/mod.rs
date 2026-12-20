@@ -286,7 +286,7 @@ fn start_time(pid: u32) -> io::Result<u64> {
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let dir = env::current_dir()?;
     let root = Path::new(ROOT);
-    let exe = root.join("local-air");
+    let exe = device_paths::Programs::running().service_path();
     if env::current_exe()? != exe
         || env::var_os("LOCAL_AIR_SHUTDOWN_DIR").as_deref() != Some(dir.as_os_str())
     {

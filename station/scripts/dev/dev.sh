@@ -46,9 +46,10 @@ elif test "$1" != start; then
     exit 1
 fi
 
-target=armv7-unknown-linux-musleabihf
+service=target/armv7-unknown-linux-musleabihf/release/air-service
+display=../panel/target/armv7-unknown-linux-gnueabihf/release/air-display
 build_display() {
-    (cd ../panel && cargo build --target "$target" --release --locked --offline)
+    (cd ../panel && sh scripts/arm-cargo.sh build --release --locked --offline --bin air-display)
 }
 # A second full renderer can exhaust the CGS1 while the panel is live.
 # Keep the preview on the host. Only test DRM binding in the staged ARM build.
@@ -85,13 +86,12 @@ case "$1" in
         generation=$((current+1))
         build_display
         preview_update
-        file="../panel/target/$target/release/air-display"
         remote_ok "cd $dir && test ! -e dev.stop && test ! -e exit-code && mkdir update" STAGING
         cleanup_update() {
             remote "test ! -L $dir/update && cd $dir/update && rm -f air-display && rmdir $dir/update" >/dev/null || :
         }
         trap cleanup_update EXIT
-        adb_files push "$dir/update" "$file"
+        adb_files push "$dir/update" "$display"
         scanout=$(remote "cd $dir/update && chmod 700 air-display && ./air-display --scanout")
         printf '%s\n' "$scanout" |
             grep -E '^mode=Some\(\(720, 720\)\) framebuffer=Some\(framebuffer::Handle\([1-9][0-9]*\)\)$'
@@ -106,14 +106,14 @@ case "$1" in
         trial_scripts=$(mktemp -d target/trial-scripts.XXXXXX)
         trap 'rm -f "$trial_scripts/co2-trial.sh"; rmdir "$trial_scripts"' EXIT
         sh ../tools/run.sh paths render scripts/dev/co2-trial.sh > "$trial_scripts/co2-trial.sh"
-        set -- "target/$target/release/local-air" "../panel/target/$target/release/air-display" "$trial_scripts/co2-trial.sh"
+        set -- "$service" "$display" "$trial_scripts/co2-trial.sh"
         dir=$(remote 'test -x /usr/bin/setsid && test -f /data/bin/SnowApp && umask 077 && mktemp -d /tmp/air-dev.XXXXXX')
         valid_dir "$dir"
         echo "$dir"
         adb_files push "$dir" "$@"
-        remote_ok "cd $dir && chmod 700 local-air air-display && umask 077 && {
+        remote_ok "cd $dir && chmod 700 air-service air-display && umask 077 && {
             setsid sh -c 'sh co2-trial.sh $trial; status=\$?
-                if test ! -e pm25.dirty && test ! -e pm25.failed; then rm -f local-air; fi
+                if test ! -e pm25.dirty && test ! -e pm25.failed; then rm -f air-service; fi
                 rm -f air-display
                 echo \$status >exit-code' </dev/null >trial.log 2>&1 &
             sleep 0.3; test -f trial.log

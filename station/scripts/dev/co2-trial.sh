@@ -188,8 +188,8 @@ battery_preflight() {
         test ! -e pm25.ready && test ! -L pm25.ready &&
         test ! -e pm25.dirty && test ! -L pm25.dirty &&
         test ! -e pm25.failed && test ! -L pm25.failed &&
-        ./local-air --help | grep -q -- '--battery-check' &&
-        ./local-air --battery-check
+        ./air-service --help | grep -q -- '--battery-check' &&
+        ./air-service --battery-check
 }
 arm_battery() {
     test -f armed && test ! -L armed && battery_preflight || return 1
@@ -250,7 +250,7 @@ pm25_io_ok() {
 arm_pm25() {
     test "$trial" = dev && test "$mode" = live && test -f armed &&
         test ! -e pm25.dirty && test ! -L pm25.dirty &&
-        ./local-air --help | grep -q -- '--pm25-cleanup' &&
+        ./air-service --help | grep -q -- '--pm25-cleanup' &&
         pm25_io_ok || return 1
     : >pm25.ready || return 1
     export LOCAL_AIR_PM25_GUARD=1
@@ -273,7 +273,7 @@ cleanup_pm25() {
         worker_gone && pm25_io_ok || return 1
     # BusyBox on CGS1 lacks timeout. Never let a stuck child inherit the
     # recovery or station locks, and never signal a recycled PID.
-    ./local-air --pm25-cleanup "$wd" "$wd_start" "$app" "$app_start" 8>&- 9>&- &
+    ./air-service --pm25-cleanup "$wd" "$wd_start" "$app" "$app_start" 8>&- 9>&- &
     cleaner=$!
     cleaner_start=$(stamp "$cleaner") || cleaner_start=
     attempts=0
@@ -334,7 +334,7 @@ shutdown_after_checkpoint() {
     rm shutdown.request || return 1
     cleanup_for_shutdown || return 1
     # --device-history performs PRAGMA integrity_check on the closed archive.
-    ./local-air --device-history >/dev/null || return 1
+    ./air-service --device-history >/dev/null || return 1
     /bin/sync || return 1
     power=$(cat /sys/class/power_supply/battery/status) || return 1
     same "$wd" "$wd_start" && test "$(state "$wd")" = T &&
@@ -367,8 +367,8 @@ if test "$mode" = live; then
     grep -qx 'pm25_enabled=false' /data/etc/setting.ini
     grep -Eq '^(Full|Charging)$' /sys/class/power_supply/battery/status
     test "$(cat /sys/power/autosleep)" = off
-    test -x ./local-air
-    ./local-air --help | grep -q -- '--probe-co2'
+    test -x ./air-service
+    ./air-service --help | grep -q -- '--probe-co2'
     wd=$(pidof watchdog.sh)
     app=$(pidof SnowApp)
     single "$wd"
@@ -395,7 +395,7 @@ if test "$mode" = live; then
     fi
     if test "$trial" = station || test "$trial" = dev; then
         if test "$trial" = station; then
-            cmp -s ./local-air @CGS_ROOT@/local-air
+            cmp -s ./air-service @CGS_ROOT@/air-service
         else
             test ! -e dev.stop
             pm25_clean
@@ -403,12 +403,12 @@ if test "$mode" = live; then
             : >recovery.lock
             if "$battery_trial"; then battery_preflight; else arm_shutdown; fi
         fi
-        ./local-air --help | grep -q -- "--$trial-handoff"
-        ./local-air --device-history
+        ./air-service --help | grep -q -- "--$trial-handoff"
+        ./air-service --device-history
         df -k /data | awk 'NR==2 {ok=($4>8192)} END{exit !ok}'
         log "station_seconds=$seconds"
     elif test "$seconds" -gt 0; then
-        ./local-air --help | grep -q -- '--record-handoff'
+        ./air-service --help | grep -q -- '--record-handoff'
         grep -qx 'prepare_duration=720' /data/etc/setting.ini
         awk 'NR==1 {now=$1; next} {exit !(now - $22/100 > 750)}' /proc/uptime /proc/"$app"/stat
         for attr in 3-0044/temper_humidy 3-0058/iaq_measure; do
@@ -473,8 +473,7 @@ worker_reaped=false
     kill -TERM "$app"
     sleep 3
     if test "$(state "$app")" != Z; then
-        # Same fallback as dashboard/install/activate.sh, with an extra
-        # quiescence check. If busy, resume this app instead of killing it.
+        # Recheck quiescence. If busy, resume this app instead of killing it.
         same "$app" "$app_start" || exit 5
         test "$(pidof SnowApp)" = "$app"
         test "$(readlink /proc/"$app"/exe)" = /data/bin/SnowApp
@@ -494,22 +493,22 @@ worker_reaped=false
     done
     log "exited=$app"
     if test "$trial" = station; then
-        exec @CGS_ROOT@/local-air --station-handoff "$wd" "$wd_start" "$app" "$app_start" --duration "$seconds"
+        exec @CGS_ROOT@/air-service --station-handoff "$wd" "$wd_start" "$app" "$app_start" --duration "$seconds"
     elif test "$trial" = dev; then
         if "$battery_trial"; then
             arm_battery || exit 2
         else
             arm_pm25 || log "PM2.5 unavailable, continuing with four sensors"
         fi
-        exec ./local-air --dev-handoff "$wd" "$wd_start" "$app" "$app_start"
+        exec ./air-service --dev-handoff "$wd" "$wd_start" "$app" "$app_start"
     elif test "$trial" = panel; then
-        exec ./local-air --record-handoff "$wd" "$wd_start" "$app" "$app_start" --duration "$seconds" --port 18787
+        exec ./air-service --record-handoff "$wd" "$wd_start" "$app" "$app_start" --duration "$seconds" --port 18787
     elif test "$trial" = stream; then
-        exec ./local-air --record-handoff "$wd" "$wd_start" "$app" "$app_start" --duration "$seconds" --port 18787 --mqtt-port 18883 --mqtt-id lab --ha-discovery
+        exec ./air-service --record-handoff "$wd" "$wd_start" "$app" "$app_start" --duration "$seconds" --port 18787 --mqtt-port 18883 --mqtt-id lab --ha-discovery
     elif test "$seconds" -gt 0; then
-        exec ./local-air --record-handoff "$wd" "$wd_start" "$app" "$app_start" --duration "$seconds"
+        exec ./air-service --record-handoff "$wd" "$wd_start" "$app" "$app_start" --duration "$seconds"
     fi
-    exec ./local-air --probe-co2-handoff "$wd" "$wd_start" "$app" "$app_start"
+    exec ./air-service --probe-co2-handoff "$wd" "$wd_start" "$app" "$app_start"
 ) &
 worker=$!
 worker_start=$(stamp "$worker")

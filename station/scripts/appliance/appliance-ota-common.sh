@@ -21,10 +21,10 @@ ota_power() {
 valid() (
     directory "$1" && cd "$1" && regular "$2" &&
         test "$(wc -c <"$2")" -eq 65 && pinned manifest "$(cat "$2")" || exit 1
-    for file in original local-air air-display appliance-guard.sh keep launcher; do
+    for file in original air-service air-display appliance-guard.sh keep launcher; do
         regular "$file" || exit 1
     done
-    test -x local-air && test -x air-display && test -x launcher &&
+    test -x air-service && test -x air-display && test -x launcher &&
         pinned original @ORIGINAL@ && sha256sum -c manifest
 )
 record() {

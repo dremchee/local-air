@@ -56,7 +56,7 @@ adb_files() (
     for path do
         name=${path##*/}
         case "$name" in
-            local-air|air-display|co2-trial.sh|ui-preview|state.json|24h.json|30d.json|health.json|samples.sqlite3) ;;
+            air-service|air-display|co2-trial.sh|ui-preview|state.json|24h.json|30d.json|health.json|samples.sqlite3) ;;
             *) exit 1 ;;
         esac
         test -f "$path" || exit 1

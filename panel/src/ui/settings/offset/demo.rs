@@ -6,11 +6,11 @@ use crate::{
     ui::{tvoc, typography, widgets},
     Egui, Result,
 };
-use egui::{pos2, Align2, Color32, Painter, Pos2, Rect};
-use local_air::simulation::{
+use air_service::simulation::{
     reset::{Decision, Interactive, Phase, Progress, Report, Sensor},
     Snapshot,
 };
+use egui::{pos2, Align2, Color32, Painter, Pos2, Rect};
 
 #[derive(Default)]
 pub(crate) struct Session {

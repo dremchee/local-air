@@ -246,7 +246,7 @@ fn session_inode(dir: &Path, active: &Path, uid: u32) -> Result<u64> {
 fn appliance_owner() -> Result<Owner> {
     let cwd = std::env::current_dir()?;
     if cwd.parent() != Some(Path::new("/tmp"))
-        || std::env::current_exe()? != Path::new(device_paths::STATION)
+        || std::env::current_exe()? != device_paths::Programs::running().service_path()
     {
         return Err("unexpected appliance location".into());
     }

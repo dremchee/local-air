@@ -5,7 +5,7 @@ description: Enable signed Local Air updates over USB, upload a .lair file in th
 
 # Update Local Air over Wi-Fi
 
-Once you enable updates over USB, you can upload a signed **`.lair`** file from a computer on the same network. Each package contains the sensor service (`local-air`) and the display application (`air-display`), including its web interface. You can upload a file yourself or let the monitor check the release channel once a day. Either way, the update installs only after you approve it on the touchscreen.
+Once you enable updates over USB, you can upload a signed **`.lair`** file from a computer on the same network. Each package contains the sensor service (`air-service`) and the display application (`air-display`), including its web interface. You can upload a file yourself or let the monitor check the release channel once a day. Either way, the update installs only after you approve it on the touchscreen.
 
 ::: warning Preview feature
 This procedure targets the first-generation CGS1 with system version 4.1.8_0287. Recovery after interrupted updates still needs testing on physical hardware. Keep the USB installer and [original startup backup](./install#usb-backup) available throughout the update.

@@ -60,6 +60,8 @@ pub fn parse(source: &str) -> Result<Layout, String> {
     }
     let mut occupied: std::collections::HashSet<String> = [
         "local-air",
+        "air-service",
+        "air-display",
         "boot-once",
         "upgrade-03",
         "upgrade-04",
@@ -103,7 +105,7 @@ pub fn parse(source: &str) -> Result<Layout, String> {
         ("DISPLAY", format!("{config}/display.json")),
         ("WIFI", format!("{config}/wifi.json")),
         ("MQTT", format!("{config}/mqtt.json")),
-        ("STATION", format!("{bin}/local-air")),
+        ("STATION", format!("{bin}/air-service")),
         ("PANEL", format!("{bin}/air-display")),
         ("LOCK", format!("{root}/supervisor.lock")),
         ("BOOT", format!("{root}/boot-once")),

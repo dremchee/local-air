@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 mod server;
 
-use local_air::{
+use air_service::{
     history::Window,
     mqtt::Link,
     simulation::{
@@ -22,20 +22,20 @@ use std::{
 };
 
 const HELP: &str =
-    "local-air --setup-station | --device-history [24h|30d] | --station (dedicated CGS1 only)
-local-air --appliance (CGS1 boot launcher only, panel and station on localhost:18787)
-local-air --wifi-status | --supervise (same network options as --station)
+    "air-service --setup-station | --device-history [24h|30d] | --station (dedicated CGS1 only)
+air-service --appliance (CGS1 boot launcher only, panel and station on localhost:18787)
+air-service --wifi-status | --supervise (same network options as --station)
     --station [--duration SECONDS] [--port 8787] [--http-bind PRIVATE_IP] [--mqtt-port PORT [--mqtt-host PRIVATE_IP]
               [--mqtt-id ID] [--mqtt-auth FILE] [--ha-discovery]]
-local-air --station-handoff WD START APP START --duration SECONDS (supervised trial)
-local-air --battery-check (read-only CGS1 battery trial preflight)
-local-air --dev-handoff WD START APP START (supervised development session, localhost:18787)
-local-air --appliance-pm25-off (autonomous guard recovery only)
-local-air --pm25-cleanup WD START APP START (guarded development recovery only)
-local-air --observe --duration SECONDS --db NEW_FILE (5..300 s, CGS1, read-only sensor trace)
-local-air --record-handoff WD START APP START --duration SECONDS (guarded CGS1 trial only)
-local-air --probe-co2 (one S8 read, requires a free powered port, no SnowApp/watchdog)
-local-air --simulate [--scenario warm|cold|restart|faults|power|reset|day] [--pm25-off|--pm25-on]
+air-service --station-handoff WD START APP START --duration SECONDS (supervised trial)
+air-service --battery-check (read-only CGS1 battery trial preflight)
+air-service --dev-handoff WD START APP START (supervised development session, localhost:18787)
+air-service --appliance-pm25-off (autonomous guard recovery only)
+air-service --pm25-cleanup WD START APP START (guarded development recovery only)
+air-service --observe --duration SECONDS --db NEW_FILE (5..300 s, CGS1, read-only sensor trace)
+air-service --record-handoff WD START APP START --duration SECONDS (guarded CGS1 trial only)
+air-service --probe-co2 (one CO2 read, requires a free powered sensor, no SnowApp/watchdog)
+air-service --simulate [--scenario warm|cold|restart|faults|power|reset|day] [--pm25-off|--pm25-on]
     [--db PATH] (default: in memory)
     [--port 8787] [--speed 1..120] [--duration SECONDS] [--mqtt-port PORT [--mqtt-id NAME] [--ha-discovery]]
     OR --at-ms 0..2592000000 [--history 24h|30d] (single JSON result, no listener)
@@ -289,23 +289,23 @@ fn main() -> ExitCode {
     }) {
         let args: Vec<_> = args.collect();
         let result = match args.as_slice() {
-            [flag] if flag == "--battery-check" => local_air::live::battery_preflight(),
-            [flag] if flag == "--setup-station" => local_air::live::setup(),
+            [flag] if flag == "--battery-check" => air_service::live::battery_preflight(),
+            [flag] if flag == "--setup-station" => air_service::live::setup(),
             [flag, w] if flag == "--device-history" && w == "24h" => {
-                local_air::live::window(Window::Day)
+                air_service::live::window(Window::Day)
             }
             [flag, w] if flag == "--device-history" && w == "30d" => {
-                local_air::live::window(Window::Month)
+                air_service::live::window(Window::Month)
             }
-            [flag] if flag == "--device-history" => local_air::live::summary(),
-            [flag] if flag == "--appliance" => local_air::supervisor::appliance::run(),
-            [flag] if flag == "--wifi-status" => local_air::supervisor::status(),
+            [flag] if flag == "--device-history" => air_service::live::summary(),
+            [flag] if flag == "--appliance" => air_service::supervisor::appliance::run(),
+            [flag] if flag == "--wifi-status" => air_service::supervisor::status(),
             [flag, args @ ..] if flag == "--supervise" => {
                 if let Err(e) = physical::parse(args) {
                     eprintln!("station options: {e}");
                     return ExitCode::from(2);
                 }
-                local_air::supervisor::run(args)
+                air_service::supervisor::run(args)
             }
             [flag, opts @ ..] if flag == "--station" => {
                 let (duration, opts) = match opts {
@@ -352,14 +352,14 @@ fn main() -> ExitCode {
                     .expect("fixed loopback options");
                 physical::run(Some([wd, wt, app, at]), None, opts, false)
             }
-            [flag] if flag == "--appliance-pm25-off" => local_air::live::appliance_pm25_off(),
+            [flag] if flag == "--appliance-pm25-off" => air_service::live::appliance_pm25_off(),
             [flag, wd, wt, app, at] if flag == "--pm25-cleanup" => {
-                local_air::live::pm25_cleanup([wd, wt, app, at])
+                air_service::live::pm25_cleanup([wd, wt, app, at])
             }
             [flag, wd, wd_start, app, app_start] if flag == "--probe-co2-handoff" => {
-                local_air::live::probe_handoff(wd, wd_start, app, app_start)
+                air_service::live::probe_handoff(wd, wd_start, app, app_start)
             }
-            [flag] if flag == "--probe-co2" => local_air::live::probe_co2(),
+            [flag] if flag == "--probe-co2" => air_service::live::probe_co2(),
             [flag, duration, secs, db, path]
                 if flag == "--observe"
                     && duration == "--duration"
@@ -370,7 +370,7 @@ fn main() -> ExitCode {
                     eprintln!("{HELP}");
                     return ExitCode::from(2);
                 };
-                local_air::live::observe(Duration::from_secs(n), path.into())
+                air_service::live::observe(Duration::from_secs(n), path.into())
             }
             _ => {
                 eprintln!("{HELP}");
@@ -380,7 +380,7 @@ fn main() -> ExitCode {
         return match result {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                eprintln!("local-air: {e}");
+                eprintln!("air-service: {e}");
                 ExitCode::FAILURE
             }
         };
@@ -393,7 +393,7 @@ fn main() -> ExitCode {
         }
     };
     if let Err(e) = run(options) {
-        eprintln!("local-air: {e}");
+        eprintln!("air-service: {e}");
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS

@@ -31,6 +31,7 @@ pub(super) enum Fetched {
 }
 
 pub(super) struct Store {
+    programs: device_paths::Programs,
     dir: PathBuf,
     base: PathBuf,
     key: [u8; 32],
@@ -133,6 +134,7 @@ impl Store {
         Ok(Self {
             dir,
             base: device_paths::BIN.into(),
+            programs: device_paths::Programs::running(),
             key,
         })
     }
@@ -225,8 +227,11 @@ impl Store {
             return Err(invalid());
         }
         let manifest = format!(
-            "{start}{}  local-air\n{}  air-display\n{end}",
-            release.station.sha256, release.panel.sha256
+            "{start}{}  {}\n{}  {}\n{end}",
+            release.station.sha256,
+            self.programs.service,
+            release.panel.sha256,
+            self.programs.display
         );
         let candidate = sha(manifest.as_bytes());
         let launcher = text(&self.base.join("launcher"))?;
@@ -286,7 +291,8 @@ impl Store {
             let expected = format!("{hash}  {name}");
             manifest.lines().any(|line| line == expected)
         };
-        if same(&release.station.sha256, "local-air") && same(&release.panel.sha256, "air-display")
+        if same(&release.station.sha256, self.programs.service)
+            && same(&release.panel.sha256, self.programs.display)
         {
             return Ok(Fetched::Current(release.sequence));
         }
@@ -314,8 +320,8 @@ impl Store {
         let result = (|| {
             self.auxiliary(release, &staging, false)?;
             for (name, spec) in [
-                ("local-air", &release.station),
-                ("air-display", &release.panel),
+                (self.programs.service, &release.station),
+                (self.programs.display, &release.panel),
             ] {
                 let mut out = create(&staging.join(name), 0o700)?;
                 image(input, &mut out, spec)?;
@@ -357,8 +363,8 @@ impl Store {
         }
         let candidate = self.auxiliary(&release, &ready, true)?;
         for (name, spec) in [
-            ("local-air", &release.station),
-            ("air-display", &release.panel),
+            (self.programs.service, &release.station),
+            (self.programs.display, &release.panel),
         ] {
             let path = ready.join(name);
             let meta = fs::symlink_metadata(&path)?;

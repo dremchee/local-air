@@ -27,7 +27,7 @@ quota_for() {
 quota=$(quota_for "$cpus")
 target=target/armv7-unknown-linux-musleabihf/release
 docker version --format 'Docker {{.Server.Version}}'
-(cd station && sh scripts/arm-cargo.sh build --release --locked --offline --bin local-air --target-dir target)
+(cd station && sh scripts/arm-cargo.sh build --release --locked --offline --bin air-service --target-dir target)
 if [ "$mode" = perf ] || [ "$mode" = calibrate ]; then
     examples="settings_scroll flip_clock"
 else
@@ -49,7 +49,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-cp "station/$target/local-air" "$bin/"
+cp "station/$target/air-service" "$bin/"
 for example in $examples; do cp "panel/$target/examples/$example" "$bin/"; done
 id=$(docker run -d --platform linux/arm/v7 --label cgs1.stand \
     --env QEMU_CPU=cortex-a7 --cpuset-cpus "${CPUSET:-0-3}" \
@@ -57,7 +57,7 @@ id=$(docker run -d --platform linux/arm/v7 --label cgs1.stand \
     --memory "$memory" --memory-swap "$memory" --cpu-period "$period" --cpu-quota "$quota" \
     --tmpfs /tmp:rw,noexec,nosuid,size=110m --tmpfs /data:rw,noexec,nosuid,size=21m \
     --mount "type=bind,source=$bin,target=/app,readonly" \
-    busybox:1.37 /app/local-air --simulate --db /data/history.sqlite3 \
+    busybox:1.37 /app/air-service --simulate --db /data/history.sqlite3 \
     --scenario "$scenario" --speed "$speed")
 echo "CGS1 · $scenario ×$speed · docker stats $id"
 if ! docker exec "$id" sh -ec '

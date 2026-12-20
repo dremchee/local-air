@@ -5,9 +5,9 @@ fn appliance_proc(dir: &Path) -> PathBuf {
     let root = dir.join("proc");
     fs::create_dir_all(root.join("self")).unwrap();
     fs::create_dir(root.join("42")).unwrap();
-    fs::write(root.join("self/status"), "Name:\tlocal-air\nPPid:\t42\n").unwrap();
-    fs::write(root.join("42/cmdline"), b"local-air\0--appliance\0").unwrap();
-    symlink(APPLIANCE_EXE, root.join("42/exe")).unwrap();
+    fs::write(root.join("self/status"), "Name:\tair-service\nPPid:\t42\n").unwrap();
+    fs::write(root.join("42/cmdline"), b"air-service\0--appliance\0").unwrap();
+    symlink(device_paths::STATION, root.join("42/exe")).unwrap();
     root
 }
 
@@ -18,11 +18,11 @@ fn appliance_tracks_the_original_parent() {
         let appliance = Appliance::new(dir.into(), &root).unwrap();
         assert!(!appliance.stopped(&root).unwrap());
 
-        fs::write(root.join("42/cmdline"), b"local-air\0--supervise\0").unwrap();
+        fs::write(root.join("42/cmdline"), b"air-service\0--supervise\0").unwrap();
         assert!(Appliance::new(dir.into(), &root).is_err());
-        fs::write(root.join("42/cmdline"), b"local-air\0--appliance\0").unwrap();
+        fs::write(root.join("42/cmdline"), b"air-service\0--appliance\0").unwrap();
         fs::remove_file(root.join("42/exe")).unwrap();
-        symlink("/tmp/local-air", root.join("42/exe")).unwrap();
+        symlink("/tmp/air-service", root.join("42/exe")).unwrap();
         assert!(Appliance::new(dir.into(), &root).is_err());
 
         fs::write(root.join("self/status"), "PPid:\t1\n").unwrap();

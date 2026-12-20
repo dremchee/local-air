@@ -225,7 +225,7 @@ On CGS1, `/dev/fb0` is not shown on the LCD. The panel outputs frames through it
 ```sh
 (cd ../panel && sh scripts/arm-cargo.sh build --release --offline --locked --example scanout_snapshot)
 T=$(adb shell 'mktemp -d /tmp/air-snap.XXXXXX' | tr -d '\r')
-adb push ../panel/target/armv7-unknown-linux-musleabihf/release/examples/scanout_snapshot "$T/"
+adb push ../panel/target/armv7-unknown-linux-gnueabihf/release/examples/scanout_snapshot "$T/"
 adb shell "$T/scanout_snapshot $T/screen.png"
 adb pull "$T/screen.png" target/screen.png
 adb shell "rm -rf $T"

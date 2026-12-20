@@ -84,7 +84,7 @@ pub fn resets() -> Result<()> {
     let mut nav = String::new();
     let mut screens = String::new();
     for (i, &(at, title, note)) in CASES.iter().enumerate() {
-        let result = Command::new(root().join("station/target/release/local-air"))
+        let result = Command::new(root().join("station/target/release/air-service"))
             .args([
                 "--simulate",
                 "--scenario",
