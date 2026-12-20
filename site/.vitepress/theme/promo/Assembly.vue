@@ -160,7 +160,13 @@ onMounted(async () => {
   reduce.addEventListener('change', measure)
   short.addEventListener('change', measure)
   el.addEventListener('webglcontextlost', stop)
+  // Loading the model expands the scroll track above the linked section.
+  const target = document.getElementById(location.hash.slice(1))
+  const visible = target?.getBoundingClientRect()
   measure()
+  if (visible && visible.top < innerHeight && visible.bottom > 0) {
+    target?.scrollIntoView({ behavior: 'instant' })
+  }
 })
 
 onUnmounted(() => {

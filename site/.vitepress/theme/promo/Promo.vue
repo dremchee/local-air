@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import type { ClockFace } from './display'
 import Arrow from './Arrow.vue'
 import Comparison from './Comparison.vue'
+import WhatsNew from './WhatsNew.vue'
 import EndLinks from './EndLinks.vue'
 import Chapters from './Chapters.vue'
 import Assembly from './Assembly.vue'
@@ -11,7 +12,7 @@ import './promo.css'
 
 const face = ref<ClockFace>('analog')
 const brightness = ref(90)
-const { text, ru, href, alternate } = usePromo()
+const { text, news, ru, href, alternate } = usePromo()
 </script>
 
 <template>
@@ -46,6 +47,7 @@ const { text, ru, href, alternate } = usePromo()
                 <h2><a :href="href('docs')">{{ text.nav.documentation }} <Arrow /></a></h2>
                 <div class="row">
                   <a :href="href('setup')">{{ text.nav.install }}</a>
+                  <a v-if="news" href="#whats-new">{{ text.nav.whatsNew }}</a>
                   <nav :aria-label="text.nav.language">
                     <a :href="alternate(false)" lang="en" :aria-current="!ru ? 'page' : undefined">EN</a> /
                     <a :href="alternate(true)" lang="ru" :aria-current="ru ? 'page' : undefined">RU</a>
@@ -59,6 +61,7 @@ const { text, ru, href, alternate } = usePromo()
       </div>
     </div>
     <Comparison />
+    <WhatsNew v-if="news" :release="news" />
     <EndLinks />
   </main>
 </template>

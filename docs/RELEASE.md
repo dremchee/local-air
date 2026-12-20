@@ -30,11 +30,11 @@ A separate click on "Download boot backup" makes the [ADB client](../site/.vitep
 
 The Pages installer always serves the latest stable release. The [release workflow](../.github/workflows/release.yml) builds `local-air-cgs1-usb.tar` next to the OTA package: the ARM pair, the guard, the generated `plan.json`, license notices and `plan.sig`. The signature covers `LAIRUSB1` followed by the plan and uses the OTA release key, whose public half is pinned in `usb-pin.ts`. After publishing, the workflow starts the Pages build, which unpacks that archive. The site checks the signature before sending commands, and the plan binds the hashes and lengths of the ARM pair and guard. The wizard shows the version from the plan.
 
-Before tagging, review the candidate from the main branch in `tools/target/cgs1/` and verify the checksums, license files and hardware tests. A new release needs no site changes. Rotating the release key means replacing `usb-pin.ts` and enabling OTA again with the new public key.
+Before tagging, review the candidate from the main branch in `tools/target/cgs1/` and verify the checksums, license files and hardware tests. Pages also fetches the first 4172 bytes of the OTA package to verify the signed header against the USB files. Before supporting updates from a new installed base, register its two signed manifest hashes and follow the [USB update checks](OTA.md#usb-updates-on-an-installed-monitor). Rotating the release key means replacing `usb-pin.ts` and enabling OTA again with the new public key.
 
 ### Physical release checks
 
 - Compare WebUSB and CLI results on an untouched CGS1 with Chrome and Edge. Confirm USB selection, power, S8, storage, backup and import. A device requesting ADB authorization must stop before any writes.
 - Compare the original startup, generated launcher, manifest and both program hashes. Confirm that only a complete, verified RAM transfer can change application startup.
 - Check reboot, touch, display progress, real sensor readings, history and permanent activation. Skip confirmation in another trial and verify the previous interface returns. Permanent rollback and OTA provisioning still use the maintenance CLI.
-- Test permission denial, busy USB, cable loss, tab closure and power loss at each step. Reconnect before any retry. The browser only reuses an identical installed base. Stop on unknown or inconsistent files.
+- Test permission denial, busy USB, cable loss, tab closure and power loss at each step. Reconnect before any retry. Check an identical installation and an upgrade from each recognized base. Verify history and settings after restart. Stop on unknown or inconsistent files.

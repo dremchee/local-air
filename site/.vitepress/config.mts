@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url'
-import { defineConfig, type DefaultTheme } from 'vitepress'
+import { defineConfigWithTheme, type DefaultTheme } from 'vitepress'
 import { chapters } from './chapters'
-import { repository } from './repository'
+import { repository, type Release } from './repository'
+import { loadRelease } from './release'
 import en from './theme/locales/en/navigation'
 import ru from './theme/locales/ru/navigation'
 import enDocs from './theme/locales/en/docs'
@@ -41,7 +42,7 @@ function navigation(prefix: string, copy: typeof en, { topics }: typeof enDocs):
   }
 }
 
-export default defineConfig({
+export default defineConfigWithTheme<DefaultTheme.Config & { release?: Release | null }>({
   title: 'Local Air',
   lang: 'en',
   appearance: 'dark',
@@ -83,6 +84,7 @@ export default defineConfig({
     },
   },
   themeConfig: {
+    release: await loadRelease(),
     siteTitle: 'CGS1 <small>Local Air</small>',
     socialLinks: [{ icon: 'github', link: repository }],
     search: {

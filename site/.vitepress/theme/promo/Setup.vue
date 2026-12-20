@@ -13,9 +13,9 @@ import SetupProgress from './SetupProgress.vue'
 import SetupHeading from './SetupHeading.vue'
 import './promo.css'
 
-const { text, href, alternate, ru } = usePromo()
+const { text, news, href, alternate, ru } = usePromo()
 const copy = useCopy(en, ruCopy)
-const release = shallowRef('')
+const release = shallowRef(news.value?.version ?? '')
 const title = computed(() => copy.value.title.replace('{version}', release.value ? ' ' + release.value : ''))
 const busy = shallowRef(false)
 type InstallerStep = Exclude<keyof typeof en.steps, 'model' | 'debug'>
@@ -120,7 +120,7 @@ function back() {
 const mounted = shallowRef(false)
 onMounted(() => {
   mounted.value = true
-  void readPlan(load).then(plan => { release.value = plan.version }).catch(() => {})
+  void readPlan(load).then(plan => { release.value = plan.version }).catch(() => { release.value = '' })
 })
 </script>
 
@@ -129,6 +129,7 @@ onMounted(() => {
     <header class="mast">
       <h1>{{ demo ? copy.demo : title }}</h1>
       <nav class="row" :inert="busy" :aria-label="text.nav.guides">
+        <a v-if="news && release === news.version" :href="href() + '#whats-new'" target="_blank" rel="noopener">{{ text.nav.whatsNew }} <Arrow /></a>
         <a :href="href('install')" target="_blank" rel="noopener">{{ copy.manual }} <Arrow /></a>
         <a :href="alternate(!ru) + (demo ? '?demo=' + page : '')" :lang="ru ? 'en' : 'ru'">{{ text.nav.otherLabel }}</a>
       </nav>

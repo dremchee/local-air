@@ -1,5 +1,6 @@
 export default {
   nav: {
+    whatsNew: "What’s new",
     language: 'Language',
     guides: 'Guides',
     home: 'For home',
@@ -18,11 +19,17 @@ export default {
     compare: 'Compare',
     comparison: 'Stock firmware and Local Air',
   },
+  releases: {
+    all: 'All releases',
+    summaries: {
+      '0.2.8': 'Checking for updates, downloading and installing are now separate steps. Error messages show which step failed. Wi-Fi updates now work after USB setup.',
+    },
+  },
   footer: {
     title: 'Before you install',
     requirements: 'This preview targets a first-generation CGS1 with stock firmware 4.1.8_0287 and USB debugging enabled. A first install on an untouched device still needs field testing.',
-    action: 'Try Local Air over USB',
-    trial: 'Confirm in the browser to keep Local Air. If you skip confirmation, the next restart restores the previous interface.',
+    action: 'Install over USB',
+    trial: 'The wizard detects an existing Local Air installation. Updates keep your settings and measurement history.',
     compare: 'Full comparison',
   },
   model: {

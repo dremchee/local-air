@@ -37,7 +37,10 @@ For a complete local preview, unpack the latest release files before starting Vi
 ```sh
 mkdir -p site/content/public/usb
 curl -fsSL https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1-usb.tar | tar -x -C site/content/public/usb
+curl -fsSL --range 0-4171 --max-filesize 4172 https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1.lair -o site/content/public/usb/header
 CI=true npm test --prefix site
 ```
 
 The release workflow builds and signs these files, then starts the Pages build, so a new release reaches the site without manual steps. Generated files under `site/content/public/usb/` stay out of Git. A docs-only build can omit them. The wizard then stops before opening USB and the release integrity test is skipped locally. CI requires the signed plan and every file it lists. See [release preparation](../docs/RELEASE.md) for signing and device tests.
+
+The “What’s new” section uses the signed USB version. At build time, the site looks up the matching [UNGH release](https://ungh.cc/repos/dremchee/local-air/releases/latest) for the publication date and release notes. If the lookup fails or the tag differs, the signed OTA header supplies the notes and the date is omitted. Add translations in both promo dictionaries for a localized summary. The installer never contacts UNGH.
