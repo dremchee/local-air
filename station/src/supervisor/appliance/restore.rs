@@ -7,6 +7,7 @@ const STOCK: &str = "c38d532b44f02922aa850c247f0ddd227265c7873a35a20e9ac71ac21b9
 const TICKET: &str = "restore-stock.v1";
 const SETTINGS: &[&str] = &[
     device_paths::RESET_MARKER,
+    device_paths::RESTORE_MARKER,
     "display.json",
     "wifi.json",
     "mqtt.json",

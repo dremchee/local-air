@@ -332,6 +332,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         |id, version| {
             let mut cmd = panel::command(root, version)?;
             cmd.env("LOCAL_AIR_RESET_MARKER", device_paths::RESET_MARKER)
+                .env("LOCAL_AIR_RESTORE_MARKER", device_paths::RESTORE_MARKER)
                 .arg("--station-panel")
                 .arg(pid.to_string())
                 .arg(start.to_string())
