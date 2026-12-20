@@ -1,4 +1,6 @@
-//! Text styles of the LCD by role, in pixels.
+//! Text styles of the LCD by role, in pixels, and paragraph layout.
+use egui::{text::LayoutJob, Align, Color32, FontId, Galley, Painter, Pos2};
+use std::sync::Arc;
 
 /// A font size and the distance between baselines of wrapped lines.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,4 +29,67 @@ pub const PARAGRAPH_GAP: f32 = 20.;
 /// registers it under this name.
 pub fn digits() -> egui::FontFamily {
     egui::FontFamily::Name("din".into())
+}
+
+/// Wrapped paragraphs laid out for one width. A blank line separates
+/// paragraphs with [`PARAGRAPH_GAP`]; a single newline is a hard break.
+pub struct Block {
+    paragraphs: Vec<Arc<Galley>>,
+    /// From the top of the first line to the bottom of the last one.
+    pub height: f32,
+    color: Color32,
+}
+
+impl Style {
+    pub fn layout(self, p: &Painter, text: &str, width: f32, color: Color32) -> Block {
+        self.wrap(p, text, width, color, Align::LEFT)
+    }
+
+    pub fn centered(self, p: &Painter, text: &str, width: f32, color: Color32) -> Block {
+        self.wrap(p, text, width, color, Align::Center)
+    }
+
+    fn wrap(self, p: &Painter, text: &str, width: f32, color: Color32, align: Align) -> Block {
+        let font = FontId::proportional(self.size);
+        let mut height = 0.;
+        let mut paragraphs = Vec::new();
+        for paragraph in text.split("\n\n").filter(|s| !s.is_empty()) {
+            let mut job = LayoutJob::simple(paragraph.into(), font.clone(), color, width);
+            job.halign = align;
+            job.sections[0].format.line_height = Some(self.leading);
+            let galley = p.layout_job(job);
+            if !paragraphs.is_empty() {
+                height += PARAGRAPH_GAP;
+            }
+            height += galley.size().y.ceil();
+            paragraphs.push(galley);
+        }
+        Block {
+            paragraphs,
+            height,
+            color,
+        }
+    }
+}
+
+impl Block {
+    /// Paint the block from `at` and return its bottom, before any gap to
+    /// the next element. Centered blocks take `at.x` as their middle.
+    pub fn paint(self, p: &Painter, mut at: Pos2) -> f32 {
+        let bottom = at.y + self.height;
+        for g in self.paragraphs {
+            let step = g.size().y.ceil() + PARAGRAPH_GAP;
+            p.galley(at, g, self.color);
+            at.y += step;
+        }
+        bottom
+    }
+}
+
+/// The baseline of the first line, from the top of the galley.
+pub fn baseline(g: &Galley) -> f32 {
+    g.rows
+        .first()
+        .and_then(|r| r.glyphs.first().map(|glyph| r.pos.y + glyph.pos.y))
+        .unwrap_or(g.size().y)
 }

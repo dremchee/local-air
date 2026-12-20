@@ -52,22 +52,11 @@ pub const fn row(index: usize) -> Rect {
 /// Cancel on the left, confirmation on the right. The same rectangles
 /// drive both touch handling and painting, including sensor reset dialogs.
 pub(crate) fn dialog_buttons() -> (Rect, Rect) {
-    let edge = FOOTER.left() + INSET;
-    let width = (FOOTER.width() - 4. * INSET) / 2.;
-    let button = |x| Rect::from_min_size(pos2(x, FOOTER.top()), egui::vec2(width, HEIGHT));
-    (button(edge), button(FOOTER.right() - INSET - width))
+    air_ui::widget::dialog::buttons(FOOTER)
 }
 
 pub(crate) fn dialog_choice(start: Pos2, end: Pos2) -> Option<bool> {
-    let (left, right) = dialog_buttons();
-    let hit = |r: Rect| r.contains(start) && r.contains(end);
-    if hit(left) {
-        Some(false)
-    } else if hit(right) {
-        Some(true)
-    } else {
-        None
-    }
+    air_ui::widget::dialog::choice(FOOTER, start, end)
 }
 
 pub fn cell(index: usize) -> Rect {

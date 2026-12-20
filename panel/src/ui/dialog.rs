@@ -1,5 +1,7 @@
-//! Shared full-screen messages. Pages own the actions and their touch targets.
+//! Shared full-screen messages, painted by the UI kit dialog. Pages own the
+//! actions.
 use super::*;
+use air_ui::widget::dialog::Message;
 
 pub(super) enum Dialog {
     Wifi,
@@ -37,33 +39,14 @@ impl Egui {
     }
 
     pub(super) fn dialog_at(&self, p: &Painter, kind: Dialog, title: &str, body: &str, mid: f32) {
-        const WIDTH: f32 = 600.;
-        const INK: Color32 = color::variant::INK;
-        let font = widgets::fit_font(p, title, 42., WIDTH);
-        let heading = p.layout_no_wrap(title.into(), font, Color32::WHITE);
-        let message = typography::BODY.centered(p, body, WIDTH, INK);
-        // Centre the group above the footer, including long sensor warnings.
-        let diameter = 144.;
-        let height = diameter + 36. + heading.size().y + typography::GAP + message.height;
-        let top = (mid - height / 2.).round();
-        let center = pos2(360., top + diameter / 2.);
         let (icon, tint) = kind.artwork();
-        p.circle_filled(center, diameter / 2., tint.gamma_multiply(0.13));
         let texture = &self.icons[icon];
-        p.image(
-            texture.id(),
-            Rect::from_center_size(center, texture.size_vec2()),
-            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+        let icon = air_ui::icon::Icon {
+            texture: texture.id(),
+            size: texture.size_vec2(),
             tint,
-        );
-        let y = top + diameter + 36.;
-        let body_y = y + heading.size().y + typography::GAP;
-        p.galley(
-            pos2((360. - heading.size().x / 2.).round(), y),
-            heading,
-            Color32::WHITE,
-        );
-        message.paint(p, pos2(360., body_y));
+        };
+        Message { icon, title, body }.paint(p, mid);
     }
 }
 
