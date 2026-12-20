@@ -48,7 +48,7 @@ const { text, news, ru, href, alternate } = usePromo()
                 <h2>{{ text.intro.compare }} <Arrow down /></h2>
                 <p>{{ text.intro.comparison }}</p>
               </a>
-              <a class="install" :href="href('setup')">{{ text.footer.action }} <Arrow /></a>
+              <a class="install" :href="href('setup')">{{ text.intro.install }} <Arrow /></a>
             </div>
           </section>
         </div>

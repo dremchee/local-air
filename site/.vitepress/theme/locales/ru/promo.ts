@@ -14,6 +14,7 @@ export default {
     overview: 'Обзор',
     description: 'Свободная открытая прошивка для Qingping CGS1. Работает без облака производителя и умеет больше штатной.',
     compare: 'Сравнить',
+    install: 'Установить прошивку',
     comparison: 'Штатная прошивка и Local Air',
   },
   releases: {

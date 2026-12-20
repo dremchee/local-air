@@ -14,6 +14,7 @@ export default {
     overview: 'Overview',
     description: 'Free and open firmware for the Qingping CGS1. It works without the vendor cloud and does more than the stock firmware.',
     compare: 'Compare',
+    install: 'Install firmware',
     comparison: 'Stock firmware and Local Air',
   },
   releases: {
