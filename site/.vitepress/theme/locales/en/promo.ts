@@ -122,12 +122,12 @@ export default {
       detail: 'Over USB-C, no desktop app, with a trial boot first',
     },
     power: {
-      title: 'Screen off, sensors on',
-      detail: 'A frozen screen restarts in about 12 s while recording goes on',
+      title: 'Screen off',
+      detail: 'A short press turns off the display, measurements continue',
     },
     light: {
-      title: 'Quiet nights',
-      detail: 'Night hours for the screen and a schedule for the PM2.5 fan',
+      title: 'Auto-brightness',
+      detail: 'The light sensor sets brightness, and at night the screen turns off on schedule',
     },
     storage: {
       title: '31 days of history',
