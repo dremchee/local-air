@@ -23,11 +23,11 @@ See how to [select a chart sample](./interface/history#selection) and [open the 
 
 <div class="screens">
 
-[![24-hour CO₂ chart with the 03:00 sample selected](/screens/cgs1-co2-24h.png)](/screens/cgs1-co2-24h.png)
-*24 hours · 1,002 ppm at 03:00*
+[![24-hour CO₂ chart with the 09:00 sample selected](/screens/cgs1-co2-24h.png)](/screens/cgs1-co2-24h.png)
+*24 hours · 460 ppm at 09:00*
 
 [![30-day CO₂ chart with today’s minimum and maximum selected](/screens/cgs1-co2-30d.png)](/screens/cgs1-co2-30d.png)
-*30 days · Today’s range is 608–1,144 ppm.*
+*30 days · Today’s range is 460–1,269 ppm.*
 
 </div>
 

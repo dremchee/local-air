@@ -12,8 +12,8 @@ import LcdClip from "../../../.vitepress/theme/LcdClip.vue"
 
 <LcdClip clip="history" caption="Переключение между двумя периодами для одного датчика." />
 
-[![За выбранный день CO₂ менялся от 608 до 1 144 ppm.](/screens/cgs1-co2-30d.png)](/screens/cgs1-co2-30d.png)
-*За выбранный день CO₂ менялся от 608 до 1 144 ppm.*
+[![За выбранный день CO₂ менялся от 460 до 1 269 ppm.](/screens/cgs1-co2-30d.png)](/screens/cgs1-co2-30d.png)
+*За выбранный день CO₂ менялся от 460 до 1 269 ppm.*
 
 </div>
 
@@ -25,11 +25,11 @@ import LcdClip from "../../../.vitepress/theme/LcdClip.vue"
 
 <div class="screens">
 
-[![В 00:15 нет измерения. Пропуск отмечен серой точкой.](/screens/cgs1-gap.png)](/screens/cgs1-gap.png)
-*В 00:15 нет измерения. Пропуск отмечен серой точкой.*
+[![В 06:15 нет измерения. Пропуск отмечен серой точкой.](/screens/cgs1-gap.png)](/screens/cgs1-gap.png)
+*В 06:15 нет измерения. Пропуск отмечен серой точкой.*
 
-[![В 01:15 выбранный столбик показывает 884 ppm.](/screens/cgs1-picked.png)](/screens/cgs1-picked.png)
-*В 01:15 выбранный столбик показывает 884 ppm.*
+[![В 07:00 выбранный столбик показывает 1 261 ppm.](/screens/cgs1-picked.png)](/screens/cgs1-picked.png)
+*В 07:00 выбранный столбик показывает 1 261 ppm.*
 
 </div>
 

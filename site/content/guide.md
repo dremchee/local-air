@@ -18,7 +18,7 @@ Local Air keeps your choices after installation and restart. You can change them
 
 <div class="screens">
 
-[![CGS1 showing CO₂ at 761 ppm and four smaller sensor cards](/screens/cgs1-indoor.png)](/screens/cgs1-indoor.png)
+[![CGS1 showing CO₂ at 460 ppm and four smaller sensor cards](/screens/cgs1-indoor.png)](/screens/cgs1-indoor.png)
 *CGS1 · Indoor air*
 
 [![Clock with the current temperature, daily range, AQI and UV index](/screens/cgs1-weather.png)](/screens/cgs1-weather.png)

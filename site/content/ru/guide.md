@@ -18,7 +18,7 @@
 
 <div class="screens">
 
-[![На дисплее CGS1 крупно показан CO₂ 761 ppm и ещё четыре карточки датчиков](/screens/cgs1-indoor.png)](/screens/cgs1-indoor.png)
+[![На дисплее CGS1 крупно показан CO₂ 460 ppm и ещё четыре карточки датчиков](/screens/cgs1-indoor.png)](/screens/cgs1-indoor.png)
 *CGS1 · Воздух в помещении*
 
 [![Часы, текущая температура на улице, диапазон за день, AQI и УФ-индекс](/screens/cgs1-weather.png)](/screens/cgs1-weather.png)

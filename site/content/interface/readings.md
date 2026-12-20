@@ -10,14 +10,14 @@ Tap the large number or its unit on the home page, or the **i** button on a char
 
 <div class="screens">
 
-<LcdClip clip="explain" caption="Open the explanation and return to the selected 01:15 sample." />
+<LcdClip clip="explain" caption="Open the explanation and return to the selected 07:00 sample." />
 
-[![The tVOC scale shows where 128 ppb falls.](/screens/cgs1-tvoc-legend.png)](/screens/cgs1-tvoc-legend.png)
-*The tVOC scale shows where 128 ppb falls.*
+[![The tVOC scale shows where 93 ppb falls.](/screens/cgs1-tvoc-legend.png)](/screens/cgs1-tvoc-legend.png)
+*The tVOC scale shows where 93 ppb falls.*
 
 </div>
 
-**CO₂.** In the clip, the selected sample is 884 ppm. The information screen shows the live reading of 761 ppm. Back returns to 884 ppm at 01:15. On this scale 1,000 ppm is still green and 1,001 ppm is yellow.
+**CO₂.** In the clip, the selected sample is 1,261 ppm. The information screen shows the live reading of 460 ppm. Back returns to 1,261 ppm at 07:00. On this scale 1,000 ppm is still green and 1,001 ppm is yellow.
 
 **tVOC.** The reading, unit and scale use the same display setting. Change between ppb, ppm and mg/m³ in **Settings → Units**. The text below the scale explains what the sensor measures.
 
@@ -27,11 +27,11 @@ Tap the standard at the bottom of the information screen. Switch between US and 
 
 <div class="screens">
 
-[![US scale · 7 µg/m³ is rated Good.](/screens/cgs1-pm25-legend.png)](/screens/cgs1-pm25-legend.png)
-*US scale · 7 µg/m³ is rated Good.*
+[![US scale · 6 µg/m³ is rated Good.](/screens/cgs1-pm25-legend.png)](/screens/cgs1-pm25-legend.png)
+*US scale · 6 µg/m³ is rated Good.*
 
-[![Chinese scale · The same 7 µg/m³ is rated Excellent.](/screens/cgs1-pm25-alt-standard.png)](/screens/cgs1-pm25-alt-standard.png)
-*Chinese scale · The same 7 µg/m³ is rated Excellent.*
+[![Chinese scale · The same 6 µg/m³ is rated Excellent.](/screens/cgs1-pm25-alt-standard.png)](/screens/cgs1-pm25-alt-standard.png)
+*Chinese scale · The same 6 µg/m³ is rated Excellent.*
 
 </div>
 
@@ -41,8 +41,8 @@ Temperature and humidity open the same diagram. The horizontal axis shows temper
 
 <div class="screens">
 
-[![The dot combines 23.8 °C and 46.5% relative humidity.](/screens/cgs1-temperature-legend.png)](/screens/cgs1-temperature-legend.png)
-*The dot combines 23.8 °C and 46.5% relative humidity.*
+[![The dot combines 22.2 °C and 40.9% relative humidity.](/screens/cgs1-temperature-legend.png)](/screens/cgs1-temperature-legend.png)
+*The dot combines 22.2 °C and 40.9% relative humidity.*
 
 [![PMV · The marker sits in the neutral band.](/screens/cgs1-pmv.png)](/screens/cgs1-pmv.png)
 *PMV · The marker sits in the neutral band.*
@@ -58,7 +58,7 @@ Temperature and humidity open the same diagram. The horizontal axis shows temper
 [![The POA shortcut is below the chart button.](/screens/cgs1-indoor.png)](/screens/cgs1-indoor.png)
 *The POA shortcut is below the chart button.*
 
-[![POA · A score of 85 on the calculated scale.](/screens/cgs1-poa.png)](/screens/cgs1-poa.png)
-*POA · A score of 85 on the calculated scale.*
+[![POA · A score of 100 on the calculated scale.](/screens/cgs1-poa.png)](/screens/cgs1-poa.png)
+*POA · A score of 100 on the calculated scale.*
 
 </div>

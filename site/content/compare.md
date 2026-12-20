@@ -13,7 +13,7 @@ This comparison covers the first-revision CGS1 with a Senseair S8 and stock firm
 
 <div class="screens mixed">
 
-[![CGS1 showing CO₂ at 761 ppm and four smaller sensor cards](/screens/cgs1-indoor.png)](/screens/cgs1-indoor.png)
+[![CGS1 showing CO₂ at 460 ppm and four smaller sensor cards](/screens/cgs1-indoor.png)](/screens/cgs1-indoor.png)
 *CGS1 · Indoor air*
 
 [![English web panel showing all five indoor readings and the settings menu](/screens/web-overview.png)](/screens/web-overview.png)

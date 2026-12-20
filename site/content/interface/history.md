@@ -12,8 +12,8 @@ Stock CGS1 firmware already offers both periods. In Local Air you can explore ea
 
 <LcdClip clip="history" caption="Switch tabs to see the same sensor at two time scales." />
 
-[![Daily CO₂ range from 608 to 1,144 ppm.](/screens/cgs1-co2-30d.png)](/screens/cgs1-co2-30d.png)
-*Daily CO₂ range from 608 to 1,144 ppm.*
+[![Daily CO₂ range from 460 to 1,269 ppm.](/screens/cgs1-co2-30d.png)](/screens/cgs1-co2-30d.png)
+*Daily CO₂ range from 460 to 1,269 ppm.*
 
 </div>
 
@@ -25,11 +25,11 @@ Stock CGS1 firmware already offers both periods. In Local Air you can explore ea
 
 <div class="screens">
 
-[![No sample at 00:15. A grey dot marks the gap.](/screens/cgs1-gap.png)](/screens/cgs1-gap.png)
-*No sample at 00:15. A grey dot marks the gap.*
+[![No sample at 06:15. A grey dot marks the gap.](/screens/cgs1-gap.png)](/screens/cgs1-gap.png)
+*No sample at 06:15. A grey dot marks the gap.*
 
-[![Tap the bar at 01:15 to read 884 ppm.](/screens/cgs1-picked.png)](/screens/cgs1-picked.png)
-*Tap the bar at 01:15 to read 884 ppm.*
+[![Tap the bar at 07:00 to read 1,261 ppm.](/screens/cgs1-picked.png)](/screens/cgs1-picked.png)
+*Tap the bar at 07:00 to read 1,261 ppm.*
 
 </div>
 

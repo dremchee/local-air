@@ -10,14 +10,14 @@ import LcdClip from "../../../.vitepress/theme/LcdClip.vue"
 
 <div class="screens">
 
-<LcdClip clip="explain" caption="Переход к справке и возврат к выбранной точке в 01:15." />
+<LcdClip clip="explain" caption="Переход к справке и возврат к выбранной точке в 07:00." />
 
-[![Указатель на шкале tVOC показывает, куда попадает 128 ppb.](/screens/cgs1-tvoc-legend.png)](/screens/cgs1-tvoc-legend.png)
-*Указатель на шкале tVOC показывает, куда попадает 128 ppb.*
+[![Указатель на шкале tVOC показывает, куда попадает 93 ppb.](/screens/cgs1-tvoc-legend.png)](/screens/cgs1-tvoc-legend.png)
+*Указатель на шкале tVOC показывает, куда попадает 93 ppb.*
 
 </div>
 
-**CO₂.** В ролике за 01:15 выбрано 884 ppm. Справка показывает текущее значение 761 ppm. Стрелка назад возвращает к 884 ppm в 01:15. На этой шкале 1 000 ppm ещё попадает в зелёный диапазон, а 1 001 ppm — уже в жёлтый.
+**CO₂.** В ролике за 07:00 выбрано 1 261 ppm. Справка показывает текущее значение 460 ppm. Стрелка назад возвращает к 1 261 ppm в 07:00. На этой шкале 1 000 ppm ещё попадает в зелёный диапазон, а 1 001 ppm — уже в жёлтый.
 
 **tVOC.** Число, единица и шкала зависят от выбранного формата. В разделе **Настройки → Единицы измерения** можно выбрать ppb, ppm или мг/м³. Текст под шкалой объясняет, что измеряет датчик.
 
@@ -27,11 +27,11 @@ import LcdClip from "../../../.vitepress/theme/LcdClip.vue"
 
 <div class="screens">
 
-[![Шкала США · 7 мкг/м³ — Good («Хорошо»).](/screens/cgs1-pm25-legend.png)](/screens/cgs1-pm25-legend.png)
-*Шкала США · 7 мкг/м³ — Good («Хорошо»).*
+[![Шкала США · 6 мкг/м³ — Good («Хорошо»).](/screens/cgs1-pm25-legend.png)](/screens/cgs1-pm25-legend.png)
+*Шкала США · 6 мкг/м³ — Good («Хорошо»).*
 
-[![Шкала Китая · Те же 7 мкг/м³ — Excellent («Отлично»).](/screens/cgs1-pm25-alt-standard.png)](/screens/cgs1-pm25-alt-standard.png)
-*Шкала Китая · Те же 7 мкг/м³ — Excellent («Отлично»).*
+[![Шкала Китая · Те же 6 мкг/м³ — Excellent («Отлично»).](/screens/cgs1-pm25-alt-standard.png)](/screens/cgs1-pm25-alt-standard.png)
+*Шкала Китая · Те же 6 мкг/м³ — Excellent («Отлично»).*
 
 </div>
 
@@ -41,8 +41,8 @@ import LcdClip from "../../../.vitepress/theme/LcdClip.vue"
 
 <div class="screens">
 
-[![Точка объединяет 23,8 °C и 46,5 % относительной влажности.](/screens/cgs1-temperature-legend.png)](/screens/cgs1-temperature-legend.png)
-*Точка объединяет 23,8 °C и 46,5 % относительной влажности.*
+[![Точка объединяет 22,2 °C и 40,9 % относительной влажности.](/screens/cgs1-temperature-legend.png)](/screens/cgs1-temperature-legend.png)
+*Точка объединяет 22,2 °C и 40,9 % относительной влажности.*
 
 [![PMV · Указатель в нейтральной зоне.](/screens/cgs1-pmv.png)](/screens/cgs1-pmv.png)
 *PMV · Указатель в нейтральной зоне.*
@@ -58,7 +58,7 @@ import LcdClip from "../../../.vitepress/theme/LcdClip.vue"
 [![Кнопка POA находится под значком графика.](/screens/cgs1-indoor.png)](/screens/cgs1-indoor.png)
 *Кнопка POA находится под значком графика.*
 
-[![POA · Значение 85 на шкале индекса.](/screens/cgs1-poa.png)](/screens/cgs1-poa.png)
-*POA · Значение 85 на шкале индекса.*
+[![POA · Значение 100 на шкале индекса.](/screens/cgs1-poa.png)](/screens/cgs1-poa.png)
+*POA · Значение 100 на шкале индекса.*
 
 </div>
