@@ -23,10 +23,13 @@ printf '%s\n' INSTALL.md HARDWARE.md docs/OTA.md rust-toolchain.toml device.toml
     station/.cargo/config.toml panel/.cargo/config.toml panel/build.rs \
     panel/assets/local-air.svg panel/assets/navigation.svg panel/assets/web.svg \
     panel/assets/temperature.svg panel/assets/humidity.svg \
+    panel/assets/dialog-air.svg panel/assets/dialog-clock.svg panel/assets/dialog-power.svg \
+    panel/assets/dialog-reset.svg panel/assets/dialog-sensor.svg panel/assets/dialog-warning.svg \
+    panel/assets/dialog-wifi.svg \
     station/scripts/arm-cargo.sh panel/scripts/arm-cargo.sh \
     station/scripts/appliance/appliance-guard.sh station/scripts/appliance/appliance-wifi.sh \
     station/scripts/appliance/appliance-ota-common.sh station/scripts/appliance/appliance-ota.sh.in \
-    station/scripts/appliance/appliance-ota-watch.sh.in \
+    station/scripts/appliance/appliance-ota-watch.sh.in station/scripts/appliance/restore-stock.sh \
     station/scripts/appliance/appliance-start.sh.in station/scripts/appliance/appliance-upgrade.sh.in \
     station/tests/qml/tst_simulation.qml \
     panel/package.json panel/package-lock.json panel/vite.config.ts panel/tsconfig.json \

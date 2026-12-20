@@ -139,6 +139,11 @@ jobs:
           make package
           cd tools/target/cgs1
           shasum -a 256 -c SHA256SUMS
+      - name: Verify appliance scripts and display icons in the source archive
+        run: |
+          for file in station/scripts/appliance/*.sh station/scripts/appliance/*.sh.in panel/assets/*.svg; do
+            tar -xOf tools/target/local-air-source.tar.gz "local-air/$file" | cmp "$file" -
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: local-air-cgs1-${{ github.sha }}
