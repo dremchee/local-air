@@ -21,8 +21,8 @@ Next, over 17 minutes ending at 15:59:41 MSK, 4,296 outbound IP packets were cap
 
 | Destination | DNS queries | Outbound packets |
 |---|---:|---:|
-| Address from the Home Assistant response (`dashboard/services/homeassistant.ts`) | 94 | 2,015 over TCP 443 |
-| Addresses from the exchange-rate response (`dashboard/services/exchange.ts`) | 2 | 15 over TCP 443 |
+| Address from the Home Assistant response | 94 | 2,015 over TCP 443 |
+| Addresses from the exchange-rate response | 2 | 15 over TCP 443 |
 | Local network | — | 2,266, including 96 DNS queries |
 
 No other external addresses were found in this window. DNS addresses may be shared by multiple domains. This matching does not establish the sender of each packet and does not retroactively identify the 14 packets from the previous measurement. Connections to ports 1883 and 18088 are visible on the local network. The old forecast profile still uses a weather server. The network, autostart, and settings were not changed during the observation. Gateway verification from power-on and testing without WAN remain separate items.

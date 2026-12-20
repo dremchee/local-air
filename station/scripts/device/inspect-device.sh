@@ -9,7 +9,7 @@ sha256sum /data/etc/init.d/start.sh /data/bin/watchdog.sh /data/bin/SnowApp
 for name in SnowApp wpa_supplicant udhcpc miio_client miio_recv_line; do
     echo "$name $(pidof "$name" || echo absent)"
 done
-for path in /data/etc/arm_passed.txt /data/bin/SnowTestARM /data/.cgs1-ha/enabled /data/etc/miio/device.conf /data/etc/pm25_calibrate; do
+for path in /data/etc/arm_passed.txt /data/bin/SnowTestARM /data/etc/miio/device.conf /data/etc/pm25_calibrate; do
     if test -e "$path"; then echo "present $path"; else echo "absent $path"; fi
 done
 echo "=== Current owners (point-in-time, not a lock) ==="

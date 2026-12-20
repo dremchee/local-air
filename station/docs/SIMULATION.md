@@ -77,26 +77,6 @@ cargo test --release --offline --locked --test simulation_reset
 
 Virtual sensors start with ready readings. Opening a dialog does not stop polling. Confirmation applies only to the selected channel and only after the dialog is opened. Time is counted from the decision, which is applied after the samples at the current mark. CO₂ gets three successful S8 responses and a new reading after 300 seconds. TVOC gets a baseline after 4 hours. Both countdowns can run at the same time. To test failures and retries, use the original automatic scenario.
 
-## Commands during connection loss
-
-Checking N12 requires a separate Home Assistant QML dashboard that is not part of the firmware repository. On a Mac, from the `station` directory with the dependencies of the adjacent `dashboard` installed, run
-
-```sh
-node --test scripts/checks/check-controls.cjs
-```
-
-[The test](../scripts/checks/check-controls.cjs) builds the command handler (`dashboard/services/ha-controls.ts`) in a separate temporary directory with the project's stock compiler. Temporary request and response files pass through the same handler used by the car and heating panels. State reads and HTTPS are stubbed. Any attempt to open a real network socket counts as an error. The device, tokens, and home server are not needed for this check.
-
-Four car actions and two actions for each of three virtual thermostats are covered. Six outcomes are simulated for all ten variants.
-
-- In two cases there is no response before 12 seconds elapse. In the first, the action has already been performed, and in the second, the state stayed the same.
-- Two more cases are a disconnect after the command is applied and a connection loss during the verification read after a 200 response.
-- Stopping the channel and the command expiring during the preliminary read must prevent sending.
-
-The test checks rejection of an expired request and of a timestamp from the future. If sending occurred, the response stays `uncertain` before and after reads recover. The current state is returned. Even if the original readings come back, a used ID is not accepted again. Restarting the handler prevents executing a request from a previous session.
-
-On a Mac with Node 26.5.0, 60 of 60 scenarios passed. In a separate test copy, a retry after a send error was deliberately added. The check rejected all 30 affected cases. The dashboard sources are unchanged. The standard `controls.cjs` and `floors.cjs` tests passed. In the first run, `tests/hold.sh` failed the swipe of the “Climate” page in `DashboardNavigation::test_localGestures`. A standalone run and two full runs, including one with coordinate logging, passed. The cause of the one-time failure has not been determined. Physical actions were not tested.
-
 ## Data for the interface
 
 `GET /v1/state` returns a single snapshot with `version: 1`, `simulated: true`, the `scenario` scenario, and the `now_ms` time since the start of the run. All times are monotonic in milliseconds. The simulation does not need a wall clock. `device` carries the thermal model inputs, including brightness and CPU load in thousandths. The `current_ma` field mirrors an internal firmware field. It is a nominal model input.

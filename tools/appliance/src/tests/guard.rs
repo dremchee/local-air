@@ -88,14 +88,6 @@ const CASES: &[Case] = &[
         false,
         "worker\nconfirmed\nhistory\nsync\nreboot",
     ),
-    (
-        "trial_ha",
-        false,
-        &[("data/.cgs1-ha/enabled", Some(""))],
-        7,
-        false,
-        "worker\nha",
-    ),
     ("keep", true, &[], 7, true, "worker\nsync"),
     ("early_failure", true, &[], 7, false, "worker"),
     ("stall", true, &[], 7, false, "worker\nforced"),
@@ -109,37 +101,16 @@ const CASES: &[Case] = &[
     ),
     ("changed_original", true, &[], 7, false, "worker\nforced"),
     ("malformed_health", true, &[], 7, false, "worker\nforced"),
-    (
-        "panel_ahead",
-        true,
-        &[("data/.cgs1-ha/enabled", Some(""))],
-        7,
-        false,
-        "worker\nforced",
-    ),
+    ("panel_ahead", true, &[], 7, false, "worker\nforced"),
     ("panel_behind", true, &[], 7, false, "worker\nforced"),
     ("old_panel", true, &[], 7, false, "worker\nforced"),
     ("frozen_worker", true, &[], 7, false, "worker\nforced"),
     ("one_pair", true, &[], 7, false, "worker\nforced"),
-    (
-        "closing",
-        true,
-        &[("data/.cgs1-ha/enabled", Some(""))],
-        7,
-        false,
-        "worker",
-    ),
+    ("closing", true, &[], 7, false, "worker"),
     ("stopping", true, &[], 7, false, "worker"),
     ("delayed_panel", true, &[], 7, true, "worker\nsync"),
     ("partial_record", true, &[], 7, false, "worker\nforced"),
-    (
-        "catch_up",
-        true,
-        &[("data/.cgs1-ha/enabled", Some(""))],
-        7,
-        true,
-        "worker\nsync\nha",
-    ),
+    ("catch_up", true, &[], 7, true, "worker\nsync"),
     (
         "bad_original",
         true,
@@ -306,8 +277,6 @@ stamp=1
     }
     script = script
         .replace("wait \"$parent\"", "worker_wait")
-        .replace("/bin/sh /data/.cgs1-ha/boot.sh", "fake_ha")
-        .replace("fake_ha </dev/null >/dev/null 2>&1 &", "fake_ha")
         .replace("/sbin/reboot", "fake_reboot")
         .replace("/sbin/poweroff", "fake_poweroff")
         .replace("&& sync", "&& fake_sync")
@@ -410,7 +379,6 @@ fake_sync() {
         shutdown_unplugged) echo Discharging >"$fixture/sys/class/power_supply/battery/status";;
     esac
 }
-fake_ha() { echo ha >>"$fixture/actions"; }
 fake_history() { echo history >>"$fixture/actions"; test "$scenario" != bad_history; }
 fake_reboot() { echo "reboot $*" >>"$fixture/actions"; }
 fake_poweroff() { echo poweroff >>"$fixture/actions"; }
@@ -553,7 +521,7 @@ sleep() {
         );
         let ready = fixture.join("tmp/air-appliance/ready");
         match name {
-            "trial" | "trial_ha" | "keep" | "clock_failure" | "delayed_panel" => {
+            "trial" | "keep" | "clock_failure" | "delayed_panel" => {
                 assert_eq!(read(ready).trim(), "20")
             }
             "catch_up" => assert_eq!(read(ready).trim(), "21"),

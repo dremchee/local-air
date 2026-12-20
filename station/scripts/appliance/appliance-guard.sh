@@ -137,9 +137,6 @@ while alive; do
                 rearm || break
                 ready=yes
                 echo "$displayed" >"$control/ready"
-                if test -f /data/.cgs1-ha/enabled; then
-                    /bin/sh /data/.cgs1-ha/boot.sh </dev/null >/dev/null 2>&1 &
-                fi
             fi
         fi
     fi

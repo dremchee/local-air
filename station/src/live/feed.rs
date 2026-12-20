@@ -1,4 +1,4 @@
-//! Only physical samples, using the same wire fields as the dashboard.
+//! Physical samples for the local API.
 use super::{
     clock::{Stamp, SyncReport},
     particles,

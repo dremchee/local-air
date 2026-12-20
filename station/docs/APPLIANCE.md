@@ -495,7 +495,7 @@ The [network thread](../src/supervisor/wifi.rs) handles wpa_supplicant and DHCP.
 
 For subsequent boots, the script includes [saved network recovery](../scripts/appliance/appliance-wifi.sh). If there is no connection, it enables only an unambiguously matching disabled profile, once. It does not switch the active network and does not use SAVE_CONFIG. After the December 15 reboot, the device connected to the saved network on its own and obtained an address via DHCP. In the installed version, network scanning is available on the LCD. [Changing networks from standalone mode](NETWORK.md#changing-the-network-from-the-display) was tested in simulation.
 
-If the old HA flag is present, the existing dashboard data reader process starts after the pair is confirmed working. This is a separate integration. Publishing via [local MQTT](NETWORK.md) is disabled. Time, backlight, language, and PM2.5 enablement are stored in a separate profile, `/data/.local-air/display.json`.
+Publishing via [local MQTT](NETWORK.md) is optional. The guard starts only the Local Air pair. Time, backlight, language, and PM2.5 enablement are stored in a separate profile, `/data/.local-air/display.json`.
 
 The "Settings → PM2.5 sensor" item controls measurements without restarting the service. The collector checks the board, port access, and whether power can be safely removed. It publishes `pm25.ready` in the current session and opens ttyS2 after the user enables the sensor. While the sensor is active, supervision needs the `pm25.dirty` file for crash recovery. Do not delete this file manually. If startup fails, the next attempt happens after the switch is turned off and on again.
 

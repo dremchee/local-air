@@ -14,8 +14,6 @@ In the [first article](https://liudon.com/posts/qingping-cgs1-custom-qml-page/),
 2. Inside SnowApp, the author left only a reference to the external `CustomView.qml`. To fit the modified resource into the original size, he removed the comments. According to his check, only `MainPage.qml` changed after unpacking again.
 3. On a test run, Wi-Fi connected to the access point, but the device did not get an IP. The author attributes this to stopping the stock watchdog, which restarts the DHCP client. For diagnostics, it helps to check the access point connection, the address, and service reachability separately.
 
-Our carousel patch (`dashboard/MainPage.diff`) already adds three external pages and checks for a loaded object before `restore()`. Hub.qml (`dashboard/install/hub/Hub.qml`) also checks the page's actual position in the carousel. A loaded neighboring page can remain visible to QML outside the display.
-
 **A matching firmware version is not enough for installation.** [Liudon's script](https://github.com/liudon/qingping-cgs1-ai-quota-display/blob/9983674488d0674ba75003f788c44fd247a589a2/scripts/device.py) checks the hash of an already modified SnowApp and relies on its path to the external page. It places resources alternately in two directories and switches the loader. In [offline mode](../../station/docs/APPLIANCE.md), we already have a test panel and a rollback to the base version without stopping measurements.
 
 ## How the data display works
@@ -35,11 +33,11 @@ In the [default settings](https://github.com/liudon/qingping-cgs1-ai-quota-displ
 
 For example, the Mac stopped after publishing at 12:00. At 12:05, the display received the same file again. The last measurement time stayed at 12:00. Once the age exceeds eight minutes, the card should dim even if the network is working.
 
-Our [local measurements](../../station/docs/SIMULATION.md) already account for the age of the last sample, and the dashboard service (`dashboard/services/homeassistant.ts`) stores weather and forecast separately. For external widgets, set a validity period per source. A successful load of the old JSON should not extend it. If the clock is not yet synchronized and the age is unknown, show "No fresh data".
+Our [local measurements](../../station/docs/SIMULATION.md) already account for the age of the last sample. For external widgets, set a validity period per source. A successful load of the old JSON should not extend it. If the clock is not yet synchronized and the age is unknown, show "No fresh data".
 
 ## First display in Nothing UI style
 
-The saved CMF theme (`dashboard/screens/Overview.qml`) already has a dark base, a round clock, dot-matrix digits, and a regular font for labels. [Examples from Nothing Playground](../../LINKS.md#nothing-ui) offer guidance for the next version. The proposed first display keeps the familiar device controls.
+[Examples from Nothing Playground](../../LINKS.md#nothing-ui) offer guidance for the next version. The proposed first display keeps the familiar device controls.
 
 - **Main reading.** Large dot-matrix CO₂ digits, with the unit and a text rating next to them in a regular font. A bar or a row of dots duplicates the rating. Take thresholds and semantic colors from [quality.rs](../src/ui/quality.rs).
 - **Four small tiles.** PM2.5, TVOC, temperature, and humidity. Tapping changes the main reading. For disabled PM2.5 and TVOC warm-up, show the corresponding status. Keep hiding an expired local measurement as before.
