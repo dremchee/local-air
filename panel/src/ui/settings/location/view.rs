@@ -212,7 +212,7 @@ impl Egui {
                 if self.gpu_active() {
                     let bounds = view.list();
                     let list = self.scrolling_body(p, bounds);
-                    let scroll = editor.scroll.round().clamp(0., editor.max_scroll(view));
+                    let scroll = editor.visual_scroll();
                     let first = ((scroll - nav::MENU_TOP).max(0.) / PITCH) as usize;
                     for row in first.. {
                         let y = bounds.top() + row as f32 * PITCH - scroll;
@@ -261,9 +261,10 @@ impl Egui {
                         settings::MUTED,
                     );
                 }
-                let first = ((editor.scroll - nav::MENU_TOP).max(0.) / PITCH) as usize;
+                let scroll = editor.visual_scroll();
+                let first = ((scroll - nav::MENU_TOP).max(0.) / PITCH) as usize;
                 for row in first.. {
-                    let y = bounds.top() + row as f32 * PITCH - editor.scroll;
+                    let y = bounds.top() + row as f32 * PITCH - scroll;
                     if y >= bounds.bottom() {
                         break;
                     }
@@ -303,7 +304,7 @@ impl Egui {
                     }
                 }
                 if editor.max_scroll(view) > 0. {
-                    self.fade_under_header(&list, bounds.top(), editor.scroll);
+                    self.fade_under_header(&list, bounds.top(), scroll);
                     widgets::list_scrollbar(p, view.list(), editor.scroll, editor.max_scroll(view));
                 }
             }

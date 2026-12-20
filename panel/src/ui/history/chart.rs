@@ -282,7 +282,7 @@ impl Egui {
         {
             return;
         }
-        let strength = self.nav.scroll / crate::ui::strip::SHADE as f32;
+        let strength = self.nav.visual_scroll() / crate::ui::strip::SHADE as f32;
         crate::ui::strip::shade_left_edge(
             frame,
             SHADE_TOP,
@@ -323,7 +323,7 @@ impl Egui {
         };
         if self.gpu_history() {
             s.column_parts(
-                self.nav.scroll,
+                self.nav.visual_scroll(),
                 self.nav.cursor,
                 prefs.units,
                 |x, top, bottom, radius, [b, g, r, _]| {
@@ -388,8 +388,9 @@ impl Egui {
         } else {
             number(360., Align2::CENTER_CENTER, sample.map(|r| r.max));
         }
+        let scroll = self.nav.visual_scroll();
         for n in 0..s.slots.len() {
-            let x = win.center(n, self.nav.scroll.round());
+            let x = win.center(n, scroll);
             if !(43.0..=677.0).contains(&x) {
                 continue;
             }
@@ -419,7 +420,7 @@ impl Egui {
             }
         }
         if self.gpu_history() {
-            strip::paint_left_shade(p, self.nav.scroll, SHADE_TOP, SHADE_BOTTOM);
+            strip::paint_left_shade(p, scroll, SHADE_TOP, SHADE_BOTTOM);
         }
     }
 }

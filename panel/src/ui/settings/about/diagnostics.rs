@@ -189,7 +189,7 @@ impl Egui {
         }
         match view {
             Diagnostic::Overview => {
-                let scroll = self.nav.scroll.round();
+                let scroll = self.nav.visual_scroll();
                 let p = &self.scrolling_body(p, settings::LIST);
                 for (row, i) in ORDER.into_iter().enumerate() {
                     let m = &self.values[i];

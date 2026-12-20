@@ -500,6 +500,10 @@ impl Navigation {
             self.window.max_scroll()
         }
     }
+    pub(crate) fn visual_scroll(&self) -> f32 {
+        self.motion.visual(self.scroll).round()
+    }
+
     pub(crate) fn move_list(&mut self, x: f32) {
         self.scroll = x;
         if self.page == Page::History {
@@ -677,7 +681,7 @@ impl Navigation {
                     self.about.crosshair = Some(pos);
                     return true;
                 }
-                return false;
+                return stopped;
             }
             Pointer::Move(pos) | Pointer::Up(pos) => pos,
         };
@@ -780,13 +784,13 @@ impl Navigation {
             return self.back();
         }
         if contact.scrolling || (contact.dragged && chart) {
-            let next = if vertical {
-                (scroll - delta.y).clamp(0., self.vertical_limit())
+            let (raw, limit) = if vertical {
+                (scroll - delta.y, self.vertical_limit())
             } else {
-                (scroll - delta.x).clamp(0., self.horizontal_limit())
+                (scroll - delta.x, self.horizontal_limit())
             };
+            let next = self.motion.scroll_list(now, raw, limit, released, vertical);
             self.move_list(next);
-            self.motion.flick(now, next, released, vertical);
             return true;
         }
         if !released || contact.dragged {

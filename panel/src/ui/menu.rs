@@ -80,7 +80,7 @@ impl Egui {
 
     pub(super) fn menu(&self, p: &Painter) {
         if self.gpu_active() {
-            let scroll = self.nav.scroll.round().clamp(0., crate::nav::MAX_SCROLL);
+            let scroll = self.nav.visual_scroll();
             self.menu_grid_at(p, MENU_TOP - scroll);
             self.fade_under_header(p, MENU_TOP, scroll);
             self.menu_header(p);

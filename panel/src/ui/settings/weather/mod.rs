@@ -373,10 +373,9 @@ impl Navigation {
                 return true;
             }
             Pointer::Down(p) => {
-                let changed = view == View::Kind && e.tick(now);
                 let stopped = view == View::Kind && e.motion.down(now, e.scroll);
                 e.contact = Some(Contact::new(p, e.scroll, stopped && LIST.contains(p)));
-                return changed;
+                return stopped;
             }
             Pointer::Move(p) | Pointer::Up(p) => p,
         };
@@ -390,8 +389,13 @@ impl Navigation {
             e.contact = Some(contact);
         }
         if contact.scrolling {
-            e.scroll = (contact.scroll - (point.y - start.y)).clamp(0., MAX_SCROLL);
-            e.motion.flick(now, e.scroll, released, false);
+            e.scroll = e.motion.scroll_list(
+                now,
+                contact.scroll - (point.y - start.y),
+                MAX_SCROLL,
+                released,
+                false,
+            );
             return true;
         }
         if !released {

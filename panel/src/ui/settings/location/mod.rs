@@ -81,6 +81,10 @@ impl Editor {
         self.contact.is_some()
     }
 
+    pub(crate) fn visual_scroll(&self) -> f32 {
+        self.motion.visual(self.scroll).round()
+    }
+
     pub fn animating(&self) -> bool {
         self.motion.animating()
     }
@@ -235,7 +239,6 @@ impl Navigation {
                 return true;
             }
             Pointer::Down(point) => {
-                let changed = e.tick(view, now);
                 let stopped = e.motion.down(now, e.scroll);
                 e.contact = Some(Contact::new(
                     point,
@@ -245,7 +248,7 @@ impl Navigation {
                 if view == View::Search {
                     return e.search.keyboard.preview(Some((point, point)));
                 }
-                return changed;
+                return stopped;
             }
             Pointer::Move(point) | Pointer::Up(point) => point,
         };
@@ -267,8 +270,13 @@ impl Navigation {
                 .keyboard
                 .preview((!released && !contact.dragged).then_some((start, point)));
         if contact.scrolling {
-            e.scroll = (contact.scroll - (point.y - start.y)).clamp(0., e.max_scroll(view));
-            e.motion.flick(now, e.scroll, released, false);
+            e.scroll = e.motion.scroll_list(
+                now,
+                contact.scroll - (point.y - start.y),
+                e.max_scroll(view),
+                released,
+                false,
+            );
             return true;
         }
         if !released {

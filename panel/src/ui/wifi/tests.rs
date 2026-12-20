@@ -534,6 +534,21 @@ fn pull_to_refresh_and_scroll_do_not_connect() {
 }
 
 #[test]
+fn reversing_a_pull_into_a_list_retains_its_velocity() {
+    let mut nav = list(vec![network(); 10]);
+    point(&mut nav, Pointer::Down(pos2(200., 400.)), 10);
+    point(&mut nav, Pointer::Move(pos2(200., 520.)), 50);
+    assert_eq!(nav.wifi.scroll, -120.);
+    point(&mut nav, Pointer::Move(pos2(200., 380.)), 90);
+    assert_eq!(nav.wifi.scroll, 20.);
+    point(&mut nav, Pointer::Up(pos2(200., 380.)), 100);
+    assert!(nav.wifi.tick(Duration::from_millis(140)));
+    assert!(nav.wifi.scroll > 20.);
+    assert!(nav.wifi.take_request().is_none());
+    assert_eq!(nav.page, Page::Wifi(View::List));
+}
+
+#[test]
 fn accepts_complete_ascii_keyboard_and_validates_psks() {
     let mut k = Keyboard::default();
     let mut chars = std::collections::BTreeSet::new();

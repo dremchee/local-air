@@ -120,8 +120,9 @@ impl Egui {
             }
             View::Zone => {
                 let p = self.scrolling_body(p, LIST);
+                let scroll = self.nav.motion.visual(editor.scroll).round();
                 for (i, &(_, city, _)) in ZONES.iter().enumerate() {
-                    let row = settings::at(settings::top(i) - editor.scroll);
+                    let row = settings::at(settings::top(i) - scroll);
                     if row.bottom() <= 0. || row.top() >= LIST.bottom() {
                         continue;
                     }
@@ -151,7 +152,7 @@ impl Egui {
                         color,
                     );
                 }
-                self.fade_under_header(&p, LIST.top(), editor.scroll);
+                self.fade_under_header(&p, LIST.top(), scroll);
             }
             View::Review => {
                 let r = &editor.recovery;

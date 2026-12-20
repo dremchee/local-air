@@ -96,7 +96,7 @@ pub(super) struct Strip<K> {
     key: K,
     top: usize,
     height: usize,
-    tiles: Vec<(usize, Vec<Pixel>)>,
+    tiles: Vec<(isize, Vec<Pixel>)>,
     /// Labels in content coordinates. Each frame hides those cut by the right
     /// screen edge, as the direct renderer does, so -10° never reads as 0°.
     /// At the left edge they sink into the shadow instead.
@@ -128,13 +128,15 @@ impl Egui {
         &mut self,
         frame: &mut [Pixel],
         strip: &mut Strip<K>,
-        offset: usize,
+        offset: isize,
         paint: impl Fn(&Self, &Painter, f32) -> Vec<Rect>,
     ) {
         let (top, height) = (strip.top, strip.height);
         let band = top * SIDE..(top + height) * SIDE;
-        let first = offset / SIDE;
-        let skip = offset % SIDE;
+        // Elastic over-scroll can put the viewport before column zero.
+        // Use the same strip at either edge to avoid invalidating cached tiles.
+        let first = offset.div_euclid(SIDE as isize);
+        let skip = offset.rem_euclid(SIDE as isize) as usize;
         for index in [first, first + 1] {
             if index > first && skip == 0 {
                 break;
@@ -151,7 +153,7 @@ impl Egui {
             }
             // The band behind the content is the plain page background.
             let mut pixels = frame[band.clone()].to_vec();
-            let shift = (index * SIDE) as f32;
+            let shift = (index * SIDE as isize) as f32;
             let mut labels = Vec::new();
             self.raster_band(&mut pixels, top, |ui, p| {
                 labels = paint(ui, p, shift);

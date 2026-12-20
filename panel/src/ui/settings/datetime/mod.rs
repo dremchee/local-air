@@ -534,8 +534,9 @@ impl Navigation {
             e.contact = Some(contact);
         }
         if contact.scrolling && view == View::Zone {
-            e.scroll = (contact.scroll - delta.y).clamp(0., MAX_SCROLL);
-            self.motion.flick(now, e.scroll, released, false);
+            e.scroll =
+                self.motion
+                    .scroll_list(now, contact.scroll - delta.y, MAX_SCROLL, released, false);
             return true;
         }
         if let Some(field) = wheel {

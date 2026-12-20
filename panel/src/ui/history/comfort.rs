@@ -56,7 +56,7 @@ impl Egui {
             widgets::fit_font(header, title, 31., 560.),
             Color32::WHITE,
         );
-        let scroll = self.nav.scroll.round();
+        let scroll = self.nav.visual_scroll();
         let text = |x, y, align, s: &str, size, width, color| {
             p.text(
                 pos2(x, y - scroll),

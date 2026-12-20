@@ -99,8 +99,9 @@ impl Egui {
             }
             View::Kind => {
                 let list = self.scrolling_body(p, LIST);
+                let scroll = e.motion.visual(e.scroll).round();
                 for (i, k) in BUILTIN.into_iter().enumerate() {
-                    let y = settings::top(i) - e.scroll;
+                    let y = settings::top(i) - scroll;
                     if y < LIST.bottom() && y + settings::HEIGHT > 0. {
                         let pending =
                             k == kind && matches!(e.state, State::Checking(_) | State::Saving);
@@ -143,12 +144,12 @@ impl Egui {
                 let active = e.current().kind.custom();
                 self.option(
                     &list,
-                    settings::top(BUILTIN.len()) - e.scroll,
+                    settings::top(BUILTIN.len()) - scroll,
                     text(Key::WeatherCustom),
                     "",
                     active.then_some(true),
                 );
-                self.fade_under_header(&list, LIST.top(), e.scroll);
+                self.fade_under_header(&list, LIST.top(), scroll);
                 widgets::list_scrollbar(p, LIST, e.scroll, MAX_SCROLL);
             }
         }

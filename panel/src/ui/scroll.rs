@@ -70,11 +70,11 @@ impl Egui {
                 }
             });
         let offset = if menu {
-            self.nav.scroll.round() as usize
+            self.nav.visual_scroll().max(0.) as usize
         } else {
-            let offset = self.nav.location.scroll.round() as usize;
+            let offset = self.nav.location.visual_scroll();
             self.draw_city_rows(frame, &mut cache.rows, offset);
-            offset
+            offset.max(0.) as usize
         };
         widgets::fade_rows(frame, top, offset);
         // The software renderer stores premultiplied BGRA, including at the
@@ -95,10 +95,12 @@ impl Egui {
         self.scroll_cache = Some(cache);
     }
 
-    fn draw_city_rows(&mut self, frame: &mut [Pixel], rows: &mut [Row; SLOTS], offset: usize) {
-        let first = offset.saturating_sub(TOP - CLIP) / PITCH;
-        let end = (offset + SIDE - TOP).div_ceil(PITCH);
-        let mut filled = TOP.saturating_sub(offset).max(CLIP);
+    fn draw_city_rows(&mut self, frame: &mut [Pixel], rows: &mut [Row; SLOTS], offset: f32) {
+        let top = TOP + (-offset).max(0.) as usize;
+        let offset = offset.max(0.) as usize;
+        let first = offset.saturating_sub(top - CLIP) / PITCH;
+        let end = (offset + SIDE - top).div_ceil(PITCH);
+        let mut filled = top.saturating_sub(offset).max(CLIP);
         frame[..filled * SIDE].fill(BG);
         for row in first..end {
             let Some((name, checked)) = self.city_row(row) else {
@@ -115,7 +117,7 @@ impl Egui {
                 });
             }
             let tile = &slot.pixels;
-            let skip = (offset + CLIP).saturating_sub(TOP + row * PITCH);
+            let skip = (offset + CLIP).saturating_sub(top + row * PITCH);
             let count = (PITCH - skip).min(SIDE - filled);
             frame[filled * SIDE..(filled + count) * SIDE]
                 .copy_from_slice(&tile[skip * SIDE..(skip + count) * SIDE]);

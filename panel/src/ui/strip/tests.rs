@@ -97,6 +97,38 @@ fn a_new_report_or_unit_replaces_the_cached_tiles() {
 }
 
 #[test]
+fn elastic_forecast_keeps_the_strip_at_both_edges() {
+    let mut ui = forecast_ui();
+    use std::time::Duration;
+    for (aqi, daily) in [(false, false), (true, false), (false, true), (true, true)] {
+        ui.nav.open_forecast_chart(aqi, daily);
+        let limit = ui.nav.horizontal_limit();
+        for (edge, direction) in [(0., -1.), (limit, 1.)] {
+            ui.nav.scroll = edge;
+            frame(&mut ui, false);
+            ui.nav.motion.down(Duration::from_millis(10), edge);
+            ui.nav.scroll = ui.nav.motion.scroll_list(
+                Duration::from_millis(50),
+                edge + direction * 128.,
+                limit,
+                false,
+                false,
+            );
+            assert_eq!(ui.nav.scroll, edge);
+            let cached = frame(&mut ui, false);
+            assert!(ui.forecast_strip.is_some());
+            let direct = frame(&mut ui, true);
+            let diff = differ(&cached, &direct);
+            assert!(
+                diff < 300,
+                "aqi={aqi} daily={daily} edge={edge} diff={diff}"
+            );
+            ui.nav.motion.cancel();
+        }
+    }
+}
+
+#[test]
 fn the_left_edge_shades_more_as_the_content_scrolls() {
     let bg = [10, 20, 30, 255];
     let shaded = |strength| {

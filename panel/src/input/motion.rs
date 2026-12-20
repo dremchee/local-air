@@ -93,6 +93,29 @@ impl Slide {
         self.travel.sample(u.clamp(0., 1.))
     }
 }
+// Scroll coordinates stay inside the content. The renderer adds the elastic
+// displacement so hit testing, row selection and caches use valid indices.
+#[derive(Clone, Copy)]
+enum Scroll {
+    Glide {
+        from: f32,
+        speed: f32,
+        start: Duration,
+        stop: f32,
+    },
+    Spring {
+        edge: f32,
+        stretch: f32,
+        speed: f32,
+        start: Duration,
+    },
+}
+
+const DRAG_TIME: f32 = 0.24;
+const MIN_SPEED: f32 = 12.;
+const SPRING_RATE: f32 = 19.;
+const STRETCH: f32 = 64.;
+
 #[derive(Default)]
 pub struct Motion {
     pub now: Duration,
@@ -100,7 +123,8 @@ pub struct Motion {
     caret_start: Duration,
     last: Option<(Duration, f32)>,
     speed: f32,
-    coast: Option<Tween>,
+    coast: Option<Scroll>,
+    stretch: f32,
     bar: Tween,
     slide: Option<Slide>,
     slide_light: bool,
@@ -154,9 +178,15 @@ impl Motion {
     }
 
     pub fn down(&mut self, now: Duration, value: f32) -> bool {
+        self.now = self.now.max(now);
         self.last = Some((now, value));
         self.speed = 0.;
-        self.coast.take().is_some()
+        self.stretch = 0.;
+        let stopped = self.coast.take().is_some();
+        if stopped {
+            self.hide_bar();
+        }
+        stopped
     }
     pub fn cancel(&mut self) {
         *self = Self {
@@ -187,38 +217,133 @@ impl Motion {
         }
         self.speed
     }
-    pub fn flick(&mut self, now: Duration, value: f32, released: bool, vertical: bool) {
-        let speed = self.velocity(now, value, released);
+    pub(crate) fn visual(&self, scroll: f32) -> f32 {
+        scroll + self.stretch
+    }
+
+    /// Wi-Fi uses its own displacement and return for pull-to-refresh.
+    /// Keep sampling the same contact as it crosses back into the list.
+    pub(crate) fn track_pull(&mut self, now: Duration, value: f32, released: bool) {
+        self.now = self.now.max(now);
+        self.stretch = 0.;
+        self.velocity(now, value, released);
+    }
+
+    pub(crate) fn scroll_list(
+        &mut self,
+        now: Duration,
+        raw: f32,
+        limit: f32,
+        released: bool,
+        vertical: bool,
+    ) -> f32 {
+        self.now = self.now.max(now);
+        let value = raw.clamp(0., limit);
+        let excess = raw - value;
+        self.stretch = if limit > 0. && !now.is_zero() {
+            STRETCH * excess / (2. * STRETCH + excess.abs())
+        } else {
+            0.
+        };
+        // A reversal from the elastic region still moves displayed pixels,
+        // even while its logical content position is pinned to the edge.
+        let speed = self.velocity(now, self.visual(value), released);
         if vertical && self.bar.to == 0. && !released {
             self.bar = Tween::new(self.bar_opacity(), 1., now, 400);
         }
         if released {
-            if speed.abs() > 140. {
-                // Constant deceleration. Integrate from release, not by frame count.
-                let seconds = speed.abs() / 3600.;
-                self.coast = Some(Tween::new(
-                    value,
-                    value + 0.5 * speed * seconds,
-                    now,
-                    (seconds * 1000.) as u32,
-                ));
+            if self.stretch != 0. {
+                self.coast = Some(Scroll::Spring {
+                    edge: value,
+                    stretch: self.stretch,
+                    speed: 0.,
+                    start: now,
+                });
+            } else if limit > 0. && speed.abs() > 100. {
+                self.coast = Some(Scroll::Glide {
+                    from: value,
+                    speed,
+                    start: now,
+                    stop: DRAG_TIME * (speed.abs() / MIN_SPEED).ln(),
+                });
             } else {
                 self.hide_bar();
             }
         }
+        value
     }
+
     pub fn coasting(&self) -> bool {
         self.coast.is_some()
     }
+
     pub fn coast(&mut self, limit: f32) -> Option<f32> {
-        let k = self.coast?;
-        let t = k.t(self.now);
-        let x = k.sample(t * (2. - t));
-        if x <= 0. || x >= limit || t >= 1. {
-            self.coast = None;
-            self.hide_bar();
+        if limit <= 0. && self.coast.is_some() {
+            self.finish_scroll();
+            return Some(0.);
         }
-        Some(x.clamp(0., limit))
+        if let Some(Scroll::Glide {
+            from,
+            speed,
+            start,
+            stop,
+        }) = self.coast
+        {
+            // Exponential drag. Solve the impact time so a late frame doesn't
+            // make the bounce slower or stronger than it was on a fast panel.
+            let elapsed = self.now.saturating_sub(start).as_secs_f32();
+            let decay = (-elapsed.min(stop) / DRAG_TIME).exp();
+            let x = from + speed * DRAG_TIME * (1. - decay);
+            let edge = x.clamp(0., limit);
+            if edge == x {
+                if elapsed >= stop {
+                    self.finish_scroll();
+                }
+                return Some(x);
+            }
+            if (x - edge) * speed < 0. {
+                // A shrinking content range can put the viewport past an
+                // edge while its velocity already points back into the list.
+                self.finish_scroll();
+                return Some(edge);
+            }
+            let remaining = (1. - (edge - from) / (speed * DRAG_TIME)).clamp(f32::EPSILON, 1.);
+            let hit = Duration::from_secs_f32(-DRAG_TIME * remaining.ln());
+            self.coast = Some(Scroll::Spring {
+                edge,
+                stretch: 0.,
+                speed: speed * remaining * 0.65,
+                start: start + hit,
+            });
+        }
+        let Scroll::Spring {
+            edge,
+            stretch,
+            speed,
+            start,
+        } = self.coast?
+        else {
+            return None;
+        };
+        // A report may replace the content during a glide. If the upper
+        // edge has moved, there is no longer a spring at the original edge.
+        if edge > 0. && edge != limit {
+            self.finish_scroll();
+            return Some(edge.min(limit));
+        }
+        let t = self.now.saturating_sub(start).as_secs_f32();
+        // Critically damped return, without a second bounce.
+        self.stretch = (stretch + (speed + SPRING_RATE * stretch) * t) * (-SPRING_RATE * t).exp();
+        if t >= 0.45 || (t > 0.06 && self.stretch.abs() < 0.4) {
+            self.finish_scroll();
+        }
+        Some(edge.clamp(0., limit))
+    }
+
+    fn finish_scroll(&mut self) {
+        self.coast = None;
+        self.stretch = 0.;
+        self.hide_bar();
     }
     pub fn hide_bar(&mut self) {
         if self.bar.to > 0. {
@@ -476,5 +601,115 @@ impl Motion {
             || [self.knob, self.light, self.bar, self.card, self.dot]
                 .iter()
                 .any(|k| k.moving(self.now))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const MS: fn(u64) -> Duration = Duration::from_millis;
+
+    #[test]
+    fn gentle_flick_glides_then_a_touch_stops_it() {
+        let mut m = Motion::default();
+        m.down(MS(10), 0.);
+        m.scroll_list(MS(110), 30., 500., true, true);
+        m.now = MS(610);
+        let x = m.coast(500.).unwrap();
+        assert!((90. ..102.).contains(&x));
+        assert!(m.down(MS(615), x));
+        assert!(m.coast(500.).is_none());
+    }
+
+    #[test]
+    fn both_edges_stretch_visually_then_return_without_changing_the_selection() {
+        for (edge, sign) in [(0., -1.), (500., 1.)] {
+            let mut m = Motion::default();
+            m.down(MS(10), edge);
+            assert_eq!(
+                m.scroll_list(MS(110), edge + sign * 128., 500., true, false),
+                edge
+            );
+            assert_eq!(m.visual(edge), edge + sign * 32.);
+            m.now = MS(210);
+            assert_eq!(m.coast(500.), Some(edge));
+            assert!((0. ..32.).contains(&((m.visual(edge) - edge) * sign)));
+            m.now = MS(610);
+            assert_eq!(m.coast(500.), Some(edge));
+            assert_eq!(m.visual(edge), edge);
+            assert!(!m.coasting());
+        }
+    }
+
+    #[test]
+    fn impact_does_not_depend_on_the_render_rate() {
+        let at = |step| {
+            let mut m = Motion::default();
+            m.down(MS(10), 300.);
+            m.scroll_list(MS(110), 450., 500., true, true);
+            for t in (110..=210).step_by(step) {
+                m.now = MS(t);
+                m.coast(500.);
+            }
+            m.visual(500.)
+        };
+        assert!(at(100) > 500.);
+        assert_eq!(at(100), at(10));
+    }
+
+    #[test]
+    fn stopping_distance_does_not_depend_on_the_render_rate() {
+        let slide = |step| {
+            let mut m = Motion::default();
+            m.down(MS(10), 100.);
+            let mut x = m.scroll_list(MS(60), 160., 900., true, false);
+            for t in (60..=1560).step_by(step) {
+                m.now = MS(t);
+                if let Some(next) = m.coast(900.) {
+                    x = next;
+                }
+            }
+            assert!(!m.coasting());
+            x
+        };
+        assert_eq!(slide(250), slide(10));
+        assert!((440. ..450.).contains(&slide(10)));
+    }
+
+    #[test]
+    fn grabbing_a_glide_fades_the_scrollbar_even_if_the_finger_turns() {
+        let mut m = Motion::default();
+        m.down(MS(10), 100.);
+        m.scroll_list(MS(50), 140., 1000., false, true);
+        m.scroll_list(MS(100), 200., 1000., true, true);
+        m.now = MS(220);
+        assert!(m.bar_opacity() > 0.);
+        assert!(m.down(MS(220), 200.));
+        m.now = MS(700);
+        assert_eq!(m.bar_opacity(), 0.);
+        assert!(!m.animating());
+    }
+
+    #[test]
+    fn disappearance_of_the_list_ends_the_scroll() {
+        let mut m = Motion::default();
+        m.down(MS(10), 100.);
+        m.scroll_list(MS(100), 200., 200., true, false);
+        m.now = MS(110);
+        assert_eq!(m.coast(0.), Some(0.));
+        assert!(!m.coasting());
+        assert_eq!(m.visual(0.), 0.);
+    }
+
+    #[test]
+    fn reversing_an_elastic_drag_at_the_edge_glides_inward() {
+        let mut m = Motion::default();
+        m.down(MS(10), 400.);
+        m.scroll_list(MS(60), 660., 500., false, false);
+        m.scroll_list(MS(80), 500., 500., true, false);
+        m.now = MS(110);
+        let x = m.coast(500.).unwrap();
+        assert!(x < 500.);
+        assert_eq!(m.visual(x), x);
     }
 }

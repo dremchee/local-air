@@ -214,7 +214,7 @@ fn received_quarter_waits_for_both_finger_and_coast_to_stop() {
     );
     assert!(ui.nav.motion.coasting());
     assert!(!loader.poll(&mut ui, now, unexpected));
-    ui.nav.tick_ui(Duration::from_millis(800));
+    ui.nav.tick_ui(Duration::from_millis(1500));
     assert!(!ui.nav.motion.coasting());
     let index = ui.nav.cursor;
     let x = Window::Day.center(index, ui.nav.scroll);

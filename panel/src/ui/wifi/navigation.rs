@@ -262,8 +262,10 @@ impl Navigation {
             // the return is consumed and cannot select a moving network.
             let displayed = e.scroll.min(0.);
             e.pull = None;
-            e.scroll = (contact.scroll - (pos.y - start.y)).clamp(-180., e.limit());
-            if e.scroll < 0. {
+            let raw = contact.scroll - (pos.y - start.y);
+            if raw < 0. {
+                e.scroll = raw.max(-180.);
+                e.motion.track_pull(now, e.scroll, release);
                 if release {
                     let scan = e.scroll <= -2. * REFRESH_ROW;
                     // Up can be the first event with displacement. Do not
@@ -277,7 +279,7 @@ impl Navigation {
                     }
                 }
             } else {
-                e.motion.flick(now, e.scroll, release, false)
+                e.scroll = e.motion.scroll_list(now, raw, e.limit(), release, false);
             }
             return true;
         }

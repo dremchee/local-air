@@ -208,7 +208,7 @@ impl Egui {
             if let Some(s) = self.visible_series() {
                 s.draw_columns(
                     frame,
-                    self.nav.scroll,
+                    self.nav.visual_scroll(),
                     self.nav.cursor,
                     self.nav.screen.prefs.units,
                 );
@@ -575,9 +575,14 @@ impl Egui {
         } else if matches!(kind, Kind::Menu(_)) {
             // The grid slides behind the fixed header. Fade only the copied
             // frame, so repeated renders never darken the cached pixels.
-            let offset = self.nav.scroll.round().clamp(0., MAX_SCROLL) as usize;
-            let from = offset.saturating_sub(MENU_TOP as usize) * SIDE;
-            let target = (MENU_TOP as usize).saturating_sub(offset) * SIDE;
+            let offset = self
+                .nav
+                .motion
+                .visual(self.nav.scroll.clamp(0., MAX_SCROLL))
+                .round()
+                - MENU_TOP;
+            let from = offset.max(0.) as usize * SIDE;
+            let target = (-offset).max(0.) as usize * SIDE;
             frame[..target].fill(PANEL_BACKGROUND);
             // Only the end of the grid has a bottom inset. During a drag
             // the next row continues all the way to the edge of the LCD.

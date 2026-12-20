@@ -49,7 +49,8 @@ impl Egui {
         let t = |key| locale.text(key);
         let clip = Rect::from_min_size(pos2(0., MENU_TOP), vec2(720., SIDE as f32 - MENU_TOP));
         let body = &self.scrolling_body(p, clip);
-        let top = MENU_TOP - self.nav.scroll.round();
+        let scroll = self.nav.visual_scroll();
+        let top = MENU_TOP - scroll;
         let mut y = paragraph(body, top, t(Key::TvocIntro));
         let full = t(Key::Minutes).replace("{n}", "240");
         y = table(
@@ -83,7 +84,7 @@ impl Egui {
         y = paragraph(body, y + 20., t(Key::TvocMinimum));
         let height = y - top;
         self.nav.tvoc.max_scroll.set((height - HEIGHT).max(0.));
-        self.fade_under_header(body, MENU_TOP, self.nav.scroll);
+        self.fade_under_header(body, MENU_TOP, scroll);
         self.scroll_indicator(body, MENU_TOP + HEIGHT);
         let header = &self.fixed_header();
         self.page_header(header, t(Key::TvocHelp));

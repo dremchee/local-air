@@ -37,7 +37,7 @@ impl Egui {
                 "Qingping Technology\n(Beijing) Co., Ltd.",
             ),
         ];
-        let scroll = self.nav.scroll.round();
+        let scroll = self.nav.visual_scroll();
         let footer = settings::FOOTER;
         let body = &self.scrolling_body(p, settings::LIST);
         let mut top = settings::TOP - scroll;

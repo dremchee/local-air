@@ -82,7 +82,7 @@ fn marker(bands: &[(f64, u32, Key)], value: f64) -> f32 {
 
 impl Egui {
     pub(super) fn finish_legend(&self, p: &Painter, bottom: f32, end: f32) {
-        let scroll = self.nav.scroll.round();
+        let scroll = self.nav.visual_scroll();
         let limit = (bottom + scroll - end).max(0.);
         self.nav.legend_limit.set(limit);
         self.fade_under_header(p, nav::MENU_TOP, scroll);
@@ -111,7 +111,7 @@ impl Egui {
             None => (Color32::GRAY, Key::NoData),
         };
 
-        let scroll = self.nav.scroll.round();
+        let scroll = self.nav.visual_scroll();
         // Reading: large value with its unit on the same baseline, level on the right.
         let base = 252. - scroll;
         let bar_y = BAR_Y - scroll;

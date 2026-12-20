@@ -130,8 +130,8 @@ impl Egui {
     /// Copy the hourly or daily chart from cached tiles. Returns false when
     /// the page shows no chart, so the direct renderer draws it.
     pub(in crate::ui) fn draw_forecast_strip(&mut self, frame: &mut [Pixel]) -> bool {
-        let offset = self.nav.scroll.round();
-        if self.chart_report().is_none() || offset < 0. || super::strip::disabled() {
+        let offset = self.nav.visual_scroll();
+        if self.chart_report().is_none() || super::strip::disabled() {
             self.forecast_strip = None;
             self.forecast_chrome = None;
             return false;
@@ -150,7 +150,7 @@ impl Egui {
             .take()
             .and_then(|s| s.reuse(&key, PLOT_TOP, height))
             .unwrap_or_else(|| super::strip::Strip::new(key, PLOT_TOP, height));
-        self.draw_strip(frame, &mut strip, offset as usize, |ui, p, shift| {
+        self.draw_strip(frame, &mut strip, offset as isize, |ui, p, shift| {
             let Some(report) = ui.chart_report() else {
                 return Vec::new();
             };
@@ -173,7 +173,7 @@ impl Egui {
         {
             return;
         }
-        let strength = self.nav.scroll / super::strip::SHADE as f32;
+        let strength = self.nav.visual_scroll() / super::strip::SHADE as f32;
         super::strip::shade_left_edge(
             frame,
             PLOT_TOP,
@@ -438,10 +438,10 @@ impl Egui {
                     text(p, 665., 60., 28., 26., "i", WHITE);
                 }
                 if self.gpu_active() || self.forecast_strip.is_none() {
-                    let x0 = MARGIN + WIDTH / 2. - self.nav.scroll.round();
+                    let x0 = MARGIN + WIDTH / 2. - self.nav.visual_scroll();
                     chart(p, prefs, report, x0, panel.view == View::Aqi, panel.daily);
                     if self.gpu_active() {
-                        strip::paint_left_shade(p, self.nav.scroll, PLOT_TOP, PLOT_BOTTOM);
+                        strip::paint_left_shade(p, self.nav.visual_scroll(), PLOT_TOP, PLOT_BOTTOM);
                     }
                 }
                 self.segments(p, Segments::Forecast, panel.daily, 0.);

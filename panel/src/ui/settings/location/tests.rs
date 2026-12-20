@@ -177,6 +177,23 @@ fn drag_flick_and_cancel_keep_scroll_bounded_and_do_not_select() {
 }
 
 #[test]
+fn a_touch_after_the_last_coast_frame_stops_without_selecting() {
+    let mut nav = list();
+    let ms = Duration::from_millis;
+    nav.input_at(Pointer::Down(pos2(300., 600.)), ms(10));
+    nav.input_at(Pointer::Up(pos2(300., 400.)), ms(60));
+    assert!(nav.location_tick(ms(90)));
+    let visible = nav.location.scroll;
+    // The animation's time has expired, but no new frame has been shown.
+    let point = pos2(300., 380.);
+    assert!(nav.input_at(Pointer::Down(point), ms(2500)));
+    assert_eq!(nav.location.scroll, visible);
+    assert!(!nav.input_at(Pointer::Up(point), ms(2530)));
+    assert_eq!(nav.page, Page::Location(View::List));
+    assert!(nav.screen.prefs.location.key().is_none());
+}
+
+#[test]
 fn list_rejects_gaps_and_non_tap_gestures() {
     let mut nav = list();
     assert!(!tap(

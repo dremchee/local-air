@@ -338,8 +338,9 @@ impl Egui {
         // Like the header, the fixed footer overlays the scrolling rows.
         // Only the visible list participates in touch and scroll limits.
         let p = &self.scrolling_body(p, settings::LIST);
+        let scroll = e.motion.visual(e.scroll).round();
         if e.scanning() && e.pull.is_some() {
-            let y = list.top() - super::REFRESH_ROW / 2. - e.scroll.round();
+            let y = list.top() - super::REFRESH_ROW / 2. - scroll;
             self.spinner(
                 &p.with_clip_rect(list),
                 pos2(360., y),
@@ -349,7 +350,7 @@ impl Egui {
             );
         }
         for i in 0..e.rows() {
-            let row = settings::at(settings::top(i) - e.scroll.round());
+            let row = settings::at(settings::top(i) - scroll);
             if row.bottom() <= 0. || row.top() >= settings::LIST.bottom() {
                 continue;
             }
@@ -438,9 +439,9 @@ impl Egui {
                 self.image(p, "checked", status_x - 32., y - 12.);
             }
         }
-        self.fade_under_header(p, list.top(), e.scroll);
+        self.fade_under_header(p, list.top(), scroll);
         if e.setup.is_some() && e.limit() > 0. {
-            self.fade_above_footer(p, list.bottom(), e.limit() - e.scroll);
+            self.fade_above_footer(p, list.bottom(), e.limit() - scroll);
         }
     }
 
