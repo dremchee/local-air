@@ -1,6 +1,6 @@
 # LCD UI kit
 
-Design agreed on December 20, 2026. Tokens are implemented in [air-ui](../../crates/air-ui/src/): [colors](../../crates/air-ui/src/color.rs), [text styles](../../crates/air-ui/src/text.rs) and [layout](../../crates/air-ui/src/layout.rs). The first [components](../../crates/air-ui/src/widget/mod.rs) are in place: the button, the switch, three settings rows, the page header, the keycap, the scroll indicators, the spinner, the menu tile and the sensor reading. Layout containers are not. [Extension packages](../../EXTENSIONS.md#version-1-declarative-packages) · [Web and LCD design](../DESIGN.md)
+Design agreed on December 20, 2026. Tokens are implemented in [air-ui](../../crates/air-ui/src/): [colors](../../crates/air-ui/src/color.rs), [text styles](../../crates/air-ui/src/text.rs) and [layout](../../crates/air-ui/src/layout.rs). The first [components](../../crates/air-ui/src/widget/mod.rs) are in place: the button, the switch, three settings rows, the page header, the keycap, the scroll indicators, the spinner, the menu tile and the sensor reading. [Containers](../../crates/air-ui/src/container.rs) exist and place the settings list and the menu grid. Other screens still compute their own coordinates. [Extension packages](../../EXTENSIONS.md#version-1-declarative-packages) · [Web and LCD design](../DESIGN.md)
 
 The panel draws every screen with egui painters at absolute coordinates. Reusable pieces already exist in [widgets.rs](../src/ui/widgets.rs), [typography.rs](../src/ui/typography.rs) and [settings](../src/ui/settings/mod.rs), but they are methods of the `Egui` struct that take raw positions. Touch rectangles are computed separately in the navigation code. Colors and fonts are literals spread over the code: about 54 `Color32::from_rgb` calls and 52 `FontId::proportional` calls in `src/ui`. Two different muted grays are already in use, `161, 166, 168` in settings and `161, 163, 177` on the update page.
 
@@ -98,6 +98,8 @@ Each step keeps the pixels the same. Check it with the existing tests and with s
    - The panel's own methods, such as `switch_row` and `option`, stay as thin wrappers. They pass the animation progress, the row rectangle and the icons to the component, so screens did not change.
    - The quick panel tiles come with the quick panel redesign for extension packages. Screen-specific drawing, such as charts, the forecast and screensavers, stays in the panel until those screens move to containers.
 3. **Layout.** Move simple screens to containers first, starting with settings pages, then the menu, quick panel and the remaining screens.
+   - Done: `Grid`, `Column` and `Row` with `fixed` and `fill` lengths, justify and align, covered by unit tests. `Grid` also finds the cell under a touch. The settings list rows and cells and the menu tile grid, both for painting and for taps, now come from `Grid`.
+   - Next: settings pages built from a `Column` of rows instead of row indices, then the quick panel and other screens one by one.
 4. **Packages.** Parse package JSON into the same component tree.
 
 Steps 1–3 are useful without extensions: styles live in one place and screens become easier to change.

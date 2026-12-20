@@ -7,7 +7,7 @@ use crate::{
     history::{Index, Indices, Metric, Window},
     system::Power,
 };
-use air_ui::layout;
+use air_ui::{container::Grid, layout};
 use egui::{pos2, vec2, Pos2, Rect};
 use std::time::Duration;
 
@@ -24,6 +24,13 @@ pub const MENU_HEIGHT: f32 = crate::SIDE as f32 - MENU_TOP;
 pub const ROW_HEIGHT: f32 = layout::TILE_HEIGHT + layout::TILE_GAP;
 pub const MENU_TOP: f32 = layout::HEADER;
 pub const ROWS: usize = 8;
+/// The settings menu: two columns of tiles below the header.
+pub const MENU_GRID: Grid = Grid {
+    origin: pos2(layout::TILE_GAP, MENU_TOP),
+    columns: 2,
+    cell: vec2(layout::TILE_WIDTH, layout::TILE_HEIGHT),
+    gap: vec2(layout::TILE_GAP, layout::TILE_GAP),
+};
 pub(crate) const GRID_HEIGHT: f32 = (ROWS - 1) as f32 * ROW_HEIGHT + layout::TILE_HEIGHT;
 pub const MAX_SCROLL: f32 = GRID_HEIGHT + settings::GAP - MENU_HEIGHT;
 /// Settings tiles in grid order, two per row.
@@ -50,7 +57,7 @@ pub fn menu_tap(page: Page) -> Option<(f32, Pos2)> {
     let i = MENU_PAGES.iter().position(|&p| p == page)?;
     let top = (i / 2) as f32 * ROW_HEIGHT;
     let scroll = (top + 100. - MENU_HEIGHT).clamp(0., MAX_SCROLL);
-    let x = 18. + (i % 2) as f32 * 351. + 166.;
+    let x = MENU_GRID.cell(i).left() + 166.;
     Some((scroll, pos2(x, MENU_TOP + top - scroll + 50.)))
 }
 

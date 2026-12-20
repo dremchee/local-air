@@ -11,8 +11,8 @@ pub mod screen;
 pub mod units;
 mod update;
 pub mod weather;
-use air_ui::layout;
-use egui::{pos2, Pos2, Rect};
+use air_ui::{container::Grid, layout};
+use egui::{pos2, vec2, Pos2, Rect};
 
 pub(crate) const FOOTER: Rect = row(5);
 pub(crate) const FOOTER_EDGE: f32 = top(5) - GAP;
@@ -26,14 +26,28 @@ pub const INSET: f32 = layout::INSET;
 pub const RADIUS: f32 = layout::RADIUS;
 pub use air_ui::color::{MUTED, SURFACE};
 pub const LIST: Rect = Rect::from_min_max(pos2(LEFT, TOP), pos2(LEFT + WIDTH, crate::SIDE as f32));
+/// The settings list: full-width rows one under another.
+pub const LIST_ROWS: Grid = Grid {
+    origin: pos2(LEFT, TOP),
+    columns: 1,
+    cell: vec2(WIDTH, HEIGHT),
+    gap: vec2(0., GAP),
+};
+/// Two cells side by side on each row of the list.
+pub const LIST_CELLS: Grid = Grid {
+    origin: pos2(LEFT, TOP),
+    columns: 2,
+    cell: vec2((WIDTH - GAP) / 2., HEIGHT),
+    gap: vec2(GAP, GAP),
+};
 pub const fn top(index: usize) -> f32 {
-    TOP + PITCH * index as f32
+    LIST_ROWS.top(index)
 }
 pub const fn at(y: f32) -> Rect {
     Rect::from_min_max(pos2(LEFT, y), pos2(LEFT + WIDTH, y + HEIGHT))
 }
 pub const fn row(index: usize) -> Rect {
-    at(top(index))
+    LIST_ROWS.cell(index)
 }
 /// Cancel on the left, confirmation on the right. The same rectangles
 /// drive both touch handling and painting, including sensor reset dialogs.
@@ -57,9 +71,7 @@ pub(crate) fn dialog_choice(start: Pos2, end: Pos2) -> Option<bool> {
 }
 
 pub fn cell(index: usize) -> Rect {
-    let width = (WIDTH - GAP) / 2.;
-    let x = LEFT + (index % 2) as f32 * (width + GAP);
-    Rect::from_min_size(pos2(x, top(index / 2)), egui::vec2(width, HEIGHT))
+    LIST_CELLS.cell(index)
 }
 pub fn hit(index: usize, start: Pos2, end: Pos2) -> bool {
     let r = row(index);

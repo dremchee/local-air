@@ -1,6 +1,7 @@
 use super::*;
 use crate::locale::Key;
-use crate::nav::{MENU_TOP, ROWS, ROW_HEIGHT};
+use crate::nav::{MENU_GRID, MENU_TOP, ROWS};
+use air_ui::container::Grid;
 pub(super) const MENU: [(Key, &str); 15] = [
     (Key::Screen, "screen"),
     (Key::Navigation, "navigation"),
@@ -44,10 +45,11 @@ impl Egui {
 
     fn menu_grid_at(&self, p: &Painter, offset: f32) {
         for (index, (title, key)) in MENU.into_iter().enumerate() {
-            let x = layout::TILE_GAP + (index % 2) as f32 * (layout::TILE_WIDTH + layout::TILE_GAP);
-            let y = offset + (index / 2) as f32 * ROW_HEIGHT;
-            let tile =
-                Rect::from_min_size(pos2(x, y), vec2(layout::TILE_WIDTH, layout::TILE_HEIGHT));
+            let tile = Grid {
+                origin: pos2(MENU_GRID.origin.x, offset),
+                ..MENU_GRID
+            }
+            .cell(index);
             if self.gpu_active() && !p.clip_rect().intersects(tile) {
                 continue;
             }
@@ -189,7 +191,7 @@ mod tests {
         tap(&mut n, 550., 345.);
         for (index, ((key, _), (title, page))) in MENU.iter().zip(cases).enumerate() {
             assert_eq!(*key, title);
-            let top = ROW_HEIGHT * (index / 2) as f32;
+            let top = crate::nav::ROW_HEIGHT * (index / 2) as f32;
             let scroll = top.min(crate::nav::MAX_SCROLL);
             n.scroll = scroll;
             tap(

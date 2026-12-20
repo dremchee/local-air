@@ -45,7 +45,7 @@ pub use boot::{render_boot, BootLogo, BOOT_DURATION};
 pub use air_ui::color::BACKGROUND;
 pub const PANEL_BACKGROUND: Pixel = [BACKGROUND.b(), BACKGROUND.g(), BACKGROUND.r(), 255];
 pub(crate) use air_ui::color::{self, ACCENT};
-pub(crate) use air_ui::{layout, text};
+pub(crate) use air_ui::text;
 
 const NAMES: [Key; 5] = [
     Key::Pm25,

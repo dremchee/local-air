@@ -134,13 +134,14 @@ impl Navigation {
             }
             Page::Light if hit(448., 339., 182., 80.) => p.automatic = !p.automatic,
             Page::Menu if pos.y >= MENU_TOP && pos.y < MENU_TOP + MENU_HEIGHT => {
-                let col = usize::from(pos.x >= 369.);
+                let col = usize::from(pos.x >= MENU_GRID.cell(1).left());
                 let row = ((pos.y - MENU_TOP + self.scroll) / ROW_HEIGHT) as usize;
+                let tile = MENU_GRID.cell(row * 2 + col);
                 if !hit(
-                    layout::TILE_GAP + col as f32 * (layout::TILE_WIDTH + layout::TILE_GAP),
-                    MENU_TOP + row as f32 * ROW_HEIGHT - self.scroll,
-                    layout::TILE_WIDTH,
-                    layout::TILE_HEIGHT,
+                    tile.left(),
+                    tile.top() - self.scroll,
+                    tile.width(),
+                    tile.height(),
                 ) {
                     return false;
                 }
