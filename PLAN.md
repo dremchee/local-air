@@ -108,7 +108,8 @@ The features have already been tested on the Mac and still need confirmation on 
 
 After [package support](EXTENSIONS.md) is added to the base version, the owner and an AI agent will be able to release compatible extensions separately from the firmware. Stability of measurements and history remains the top priority.
 
-- [ ] On the Mac, prepare the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents). Test two versions of the "Rooms" package in a single running preview.
+- [ ] On the Mac, build [version 1 of declarative packages](EXTENSIONS.md#version-1-declarative-packages): own screens, a settings section and quick panel tiles, without package code. Test two versions of the "Rooms" package in a single running preview.
+- [ ] On the Mac, prepare the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents).
 - [ ] Add a loader and package management via HTTPS, CLI, and the web panel. On the CGS1, test installation, update, disabling, rollback, and removal without replacing or restarting programs.
 - [ ] Connect external JSON and Home Assistant through named connections. Test isolation of user Lua logic on ARM and failures without measurement loss.
 - [ ] Release SDK v1 with examples of a standalone widget, an integration, a screen, a [Nothing UI theme, and a screensaver](panel/docs/LIUDON.md#first-display-in-nothing-ui-style). Test compatibility on a single base build.

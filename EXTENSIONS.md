@@ -71,6 +71,69 @@ Example source `manifest.json` for the [two-room project](panel/docs/SCREENS.md#
 - Start with self-contained packages. For reuse, export a widget with an input description and copy it into a project through the SDK. Defer dependencies between installed packages and automatic module downloads.
 - Reject an unknown required capability, an unsupported version, or an ID conflict before activation. Recheck compatibility at startup after a base update or rollback. Keep incompatible packages disabled with an explanation of the reason.
 
+## Version 1: declarative packages
+
+Design agreed on December 20, 2026. The first version lets a developer add their own screens, a settings section and quick panel tiles. A package contains descriptions, strings and icons only. It has no code, and the panel renders everything in Rust with stock elements. Integrations, Lua, permissions for system actions, signing and the CLI come later under the same `api` field.
+
+### Contribution points
+
+The manifest declares three optional sections. A package may provide any combination of them. They replace the `entry` and `exports` fields of the earlier example, and `requires` and `permissions` are not needed until packages read external sources.
+
+```json
+{
+  "id": "home.rooms",
+  "version": "1.0.0",
+  "api": 1,
+  "name": { "en": "Rooms", "ru": "Комнаты" },
+  "icon": "assets/rooms.svg",
+  "screens": ["screens/climate.json"],
+  "settings": "settings.json",
+  "quick": [
+    { "id": "climate", "kind": "open", "screen": "climate", "icon": "assets/rooms.svg" },
+    { "id": "compact", "kind": "toggle", "setting": "compact", "icon": "assets/compact.svg" }
+  ]
+}
+```
+
+| Section | What the developer describes | What the panel does |
+| --- | --- | --- |
+| `screens` | A layout of containers and elements, data bindings and tap actions | Adds the screens to the swipe carousel next to the home screen and renders them with the device typography and colors |
+| `settings` | Typed settings with defaults, limits and labels in both languages | Builds the settings page from the shared 660 × 80 rows, stores the values and passes them to the package's screens |
+| `quick` | Tiles that open a package screen or switch a package setting | Shows the tiles the user picked in the quick panel |
+
+**Screens.** A screen is a tree of rows, columns and grids. Elements are text, a reading value, an icon or image, a mini chart and a bar. Styles refer to named typography sizes and air quality colors, not to raw pixels and fonts, so package screens match the stock ones. The user enables screens and sets their order in the carousel.
+
+**Settings.** The types are `toggle`, `choice`, `number` with a minimum, maximum and step, `time` and `text`. The panel builds the page itself, so every package gets the same look and touch handling as the stock settings. Values live in `/data/.local-air/extensions/<id>/settings.json`, apart from `display.json`. A package cannot change system settings, and removing it removes its values. The web panel can render the same schema later.
+
+**Quick panel tiles.** A tile is either a shortcut to a package screen (`open`) or a switch bound to a `toggle` setting of the same package (`toggle`). The quick panel keeps Wi-Fi, Settings and brightness. A row of small tiles is added below them with a small fixed number of places, for example four. The user chooses which tiles take them.
+
+**Shared parts.** Every user-visible string has English and Russian text. Icons are SVG and go through the existing `resvg` renderer. Tap actions come from a fixed list: open a package screen, open the stock history of a reading, switch or set a package setting, and go back.
+
+### Data available to packages
+
+Packages can read all device data: every sensor, including sensors added in later base versions, and the system information shown in diagnostics. They cannot write data or control the device. The contract is versioned with `api`, and the device publishes the names it supports.
+
+| Name | Contents |
+| --- | --- |
+| `reading.<key>` | Current value of every sensor (CO₂, PM2.5, temperature, humidity, TVOC and any later one) with its state: warming up, no data or stale. Values are in the user's units and include their offsets |
+| `history.<key>` | 24-hour and 30-day series for charts |
+| `clock` | Local time and date in the user's format |
+| `device` | Battery level, external power, Wi-Fi state, uptime, memory, storage, renderer and polling loop status |
+| `settings.<name>` | Values of the package's own settings |
+
+### Integration with the panel
+
+Today the [settings menu](panel/src/ui/menu.rs) is a fixed grid of 15 tiles with one free cell, and the [quick panel](panel/src/ui/cards.rs) draws two buttons and the brightness slider at fixed positions.
+
+- The free menu cell becomes an **Add-ons** tile, so the stock grid stays the same. It lists installed packages and lets the user enable or disable each one, order its screens, pick quick panel tiles and open its settings. It shows why a package failed to load and has a **Disable all** control that works without Wi-Fi.
+- Navigation gets `Page::Extension(screen)` and `Page::ExtensionSettings(package)`. Both hold indices into the package registry, so `Page` stays `Copy`.
+- The registry loads and validates packages at startup and when their files change. A package that fails validation stays disabled with a reason. Stock screens and the collector never depend on packages.
+- The first delivery path is a package directory uploaded through the web panel or copied over USB, followed by a reload without restarting the panel. Trial installation with LCD confirmation and rollback follow in stage 2.
+
+### Limits of version 1
+
+Without code, package settings and quick panel tiles affect only the package's own screens. A setting can choose which readings a screen shows, and a tile can open a screen or switch its compact layout. A package cannot change device behaviour, call external services or compute values beyond what the stock elements offer. These need the integrations and the sandboxed logic described below, and each one requires a new `api` capability.
+
 ## SDK for users and AI agents
 
 One shared format and one set of checks for every way of working. Documentation, schemas, examples, and tools ship separately from the device image.
@@ -162,7 +225,7 @@ The web panel and CLI use the same operations through the existing authenticated
 
 | Stage | What to do | How to accept |
 | --- | --- | --- |
-| 1. Mac prototype | v1 format, loader, validation, "Room" template, snapshots, and package reload between frames | In a single window, replace 1.0.0 with 1.1.0, see the changes in two cards, reject a faulty version, and revert to 1.0.0 |
+| 1. Mac prototype | [v1 format](#version-1-declarative-packages) with screens, settings and quick panel tiles, loader, validation, "Room" template, snapshots, and package reload between frames | In a single window, replace 1.0.0 with 1.1.0, see the changes in two cards, reject a faulty version, and revert to 1.0.0 |
 | 2. CGS1 trial | Install the test base. Add the manager, HTTPS, install from file, CLI, and recovery | Run the full cycle on the LCD without USB after installing the base. Test an interrupted transfer, insufficient space, a concurrent edit, and power loss |
 | 3. Integrations | Data types, local sensors, HTTP JSON, and HA reads | Switch the bedroom from JSON to HA without changing the widget. Disconnect HA and check local readings and recovery |
 | 4. Programmable packages | Test Lua, limits, and isolation on ARM | A hung script gets disabled, and a healthy package updates. Based on measurements, decide whether Lua ships in the base release or stays experimental |
