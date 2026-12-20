@@ -27,6 +27,10 @@ const { text, news, ru, href, alternate } = usePromo()
                 Qingping Air Monitor
                 <span>{{ text.intro.firmware }} {{ news?.version }}</span>
               </h1>
+              <nav class="language" :aria-label="text.nav.language">
+                <a :href="alternate(false)" lang="en" :aria-current="!ru ? 'page' : undefined">EN</a> /
+                <a :href="alternate(true)" lang="ru" :aria-current="ru ? 'page' : undefined">RU</a>
+              </nav>
             </header>
             <div class="directory">
               <div>
@@ -38,10 +42,6 @@ const { text, news, ru, href, alternate } = usePromo()
                 <div class="row">
                   <a :href="href('setup')">{{ text.nav.install }}</a>
                   <a v-if="news" href="#whats-new">{{ text.nav.whatsNew }}</a>
-                  <nav :aria-label="text.nav.language">
-                    <a :href="alternate(false)" lang="en" :aria-current="!ru ? 'page' : undefined">EN</a> /
-                    <a :href="alternate(true)" lang="ru" :aria-current="ru ? 'page' : undefined">RU</a>
-                  </nav>
                 </div>
               </div>
               <a href="#compare" class="jump">

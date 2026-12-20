@@ -58,6 +58,13 @@
   row-gap: 3.2cqw;
 }
 .air .directory p { max-width: 46cqw; margin: 0; line-height: 1.5; }
+.air .mast .language {
+  margin-top: .9cqw;
+  font: 500 clamp(14px, 1.2cqw, 20px)/1 var(--vp-font-family-base);
+  letter-spacing: .02em;
+  color: #9a9a9a;
+}
+.air .mast .language [aria-current] { color: #e8e8e8; }
 .air .directory .install {
   justify-self: start; align-self: start;
   display: inline-flex; align-items: center; gap: .5em;
