@@ -11,7 +11,7 @@ const UPLOAD_NAMES = new Set([
   'original', 'air-service', 'air-display',
   // Already signed USB plans through v0.2.5.
   'local-air', 'appliance-guard.sh', 'manifest', 'launcher',
-  'dispatcher', 'watch', 'public.key',
+  'dispatcher', 'watch', 'public.key', 'signed',
 ])
 const encode = (text: string) => new TextEncoder().encode(text)
 const tag = (name: string) => new DataView(encode(name).buffer).getUint32(0, true)

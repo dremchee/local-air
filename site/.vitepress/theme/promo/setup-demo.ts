@@ -1,7 +1,7 @@
 import type { Stage } from '../usb-install'
 
 // Preview the same progress labels as the installer without a transport or package.
-export function* preview(step: 'start' | 'ready' | 'armed' | 'trial'):
+export function* preview(step: 'start' | 'ready' | 'armed' | 'trial' | 'update'):
   Generator<[Stage, number, number?]> {
   yield ['checking', 500]
   if (step === 'ready') {

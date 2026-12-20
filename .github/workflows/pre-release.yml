@@ -69,6 +69,10 @@ jobs:
           mkdir -p site/content/public/usb
           curl -fsSL --retry 3 https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1-usb.tar |
             tar -x -C site/content/public/usb
+          # The signed OTA receipt accompanies the USB pair during an upgrade.
+          curl -fsSL --retry 3 --range 0-4171 --max-filesize 4172 \
+            https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1.lair \
+            -o site/content/public/usb/header
       - name: Build VitePress
         working-directory: site
         env:

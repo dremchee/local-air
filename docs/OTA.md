@@ -39,6 +39,12 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
 
 The tool checks ARM ELF, the program role, path layout, and compatibility markers. Sign only verified pairs with compatible settings and SQLite formats. Rolling back executables does not undo data migrations. Changing formats in a backward-incompatible way requires a separate plan. Changing the manager, key, or launch contract requires USB maintenance.
 
+## USB updates on an installed monitor
+
+The browser recognizes confirmed WebUSB installations by the SHA-256 of their signed release manifest for each supported SnowApp build. The source list is in `site/.vitepress/theme/usb-update.ts`. Add both verified manifest hashes for a new source version before its successor ships. The release tag determines the target sequence. Pages stages the first 4,172 bytes of the matching online package as `usb/header`. The client verifies the signed header, version, sequence and both images against the signed USB plan.
+
+The additional commands in `site/content/public/usb-update/plan.sh` are signed separately with the offline USB signer (`ota sign`, using a new output file for `plan.sig`). Keep LF endings. The browser verifies the entire template before splitting it into legacy ADB commands. The old manager, supervisor and pinned key must match the new plan. Only the inactive update directory receives the new pair. Publishing `install` last hands control to the existing supervisor for a clean shutdown, trial and rollback. USB confirmation takes place in the browser. The LCD confirmation described below applies to Wi-Fi updates.
+
 ## Online channel
 
 The [channel](../panel/src/web/online.rs) is off until the owner enables it in the web panel. The switch is the `online` marker in the OTA directory. About 15 minutes after the display starts and then every 24 hours, `air-display` requests `https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1.lair`. HTTPS is required for every redirect and the body is limited to the package maximum. **Check now** queues one check regardless of the switch. A failed check is retried after an hour.

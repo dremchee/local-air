@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { install, inspect, readPlan, sha } from './usb-install.ts'
+import { prepareUpdate, updateHeader, verifyUpdateScripts } from './usb-update.ts'
+
+const dir = new URL('../../content/public/', import.meta.url)
+const load = name => new Uint8Array(readFileSync(new URL('usb/' + name, dir)))
+const script = readFileSync(new URL('usb-update/plan.sh', dir))
+const signature = readFileSync(new URL('usb-update/plan.sig', dir))
+const commands = () => verifyUpdateScripts(script, signature)
+const old = '8f7db863094dcbb621e7caa9f91d82fd1ff89a69c69c8409ca466d1fd49ade78'
+const digest = value => sha(Buffer.from(value))
+
+test('only signed update scripts can be used', async () => {
+  await commands()
+  await assert.rejects(verifyUpdateScripts(Buffer.concat([script, Buffer.from(' ')]), signature), /SIGNATURE/)
+})
+
+test('published USB pair matches the signed OTA header and fits legacy ADB', {
+  skip: !process.env.CI && !existsSync(new URL('usb/header', dir)),
+}, async () => {
+  const plan = await readPlan(load)
+  const bytes = load('header')
+  const header = await updateHeader(bytes, plan.version, plan.assets)
+  assert.ok(header.length <= 4172)
+  await assert.rejects(updateHeader(bytes, '9.9.9', plan.assets), /SIGNATURE/)
+  bytes[12] ^= 1
+  await assert.rejects(updateHeader(bytes, plan.version, plan.assets), /SIGNATURE/)
+  for (const profile of Object.values(plan.variants)) {
+    const scripts = await commands()
+    const update = await prepareUpdate(scripts, old, plan.version, await digest(profile.manifest), profile.launcher, plan.key)
+    for (const command of [scripts.probe, update.check, update.publish, update.cleanup]) {
+      const input = command.replaceAll('@TMP@', '/tmp/air-usb.123456').replaceAll('@SPACE@', '25000')
+        .replaceAll('@LAUNCHER@', 'f'.repeat(64)).replaceAll('@HEADER@', 'a'.repeat(64))
+      assert.doesNotMatch(input, /@[A-Z]+@/)
+      assert.ok(Buffer.byteLength(input) < 4000)
+      assert.equal(spawnSync('sh', ['-n'], { input }).status, 0)
+    }
+  }
+
+  // Model only the original startup digest with a synthetic file. Use the
+  // published ARM files and receipt for the actual download and upload.
+  const original = Buffer.from('#!/bin/sh\ntrue\n')
+  const app = Object.keys(plan.variants)[0]
+  plan.variants[app].original = await sha(original)
+  const scripts = await commands()
+  for (const fault of ['none', 'upload', 'header', 'lost']) {
+    const log = []
+    const adb = {
+      async startup() { return original },
+      async checked(cmd) {
+        log.push(cmd)
+        if (cmd === plan.hardware) return app
+        if (cmd === plan.state) return 'kept'
+        if (cmd === scripts.probe) return old
+        if (cmd === plan.co2) return 'co2_type=2'
+        if (cmd === plan.allocate) return '/tmp/air-usb.abc123'
+        if (cmd.includes('ln .usb-install install') && fault === 'lost') throw Error('USB_LOST')
+        return ''
+      },
+      async upload(tmp, files) {
+        if (fault === 'upload') throw Error('USB_LOST')
+        assert.deepEqual(files.get('signed'), header)
+        assert.deepEqual(Array.from(files.keys()).sort(),
+          ['air-display','air-service','appliance-guard.sh','launcher','manifest','original','signed'])
+      },
+    }
+    const current = await inspect(adb, plan, commands)
+    const result = install(adb, plan, current, name => name === 'header' && fault === 'header' ? bytes : load(name), () => {})
+    if (fault === 'header') await assert.rejects(result, /SIGNATURE/)
+    else if (fault === 'upload') await assert.rejects(result, /USB_LOST/)
+    else assert.equal(await result, fault === 'lost' ? 'unknown' : 'requested')
+    assert.equal(log.filter(c => c.includes('ln .usb-install install')).length, ['none', 'lost'].includes(fault) ? 1 : 0)
+    assert.ok(!log.some(c => c.includes('/sbin/reboot') || c.includes('--setup-station')))
+    if (fault === 'header') assert.ok(!log.includes(plan.allocate))
+  }
+})
+
+// All paths are redirected into a private fixture. No ADB process or device.
+test('USB publish leaves the current pair, history and settings untouched until the supervisor takes over', async t => {
+  const scripts = await commands()
+  const root = mkdtempSync(join(tmpdir(), 'usb-test-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const file = path => join(root, path)
+  const put = (path, text) => writeFileSync(file(path), text, { mode: 0o700 })
+  const get = path => readFileSync(file(path), 'utf8')
+  for (const dir of ['appliance', 'ota', 'tmp', 'control', 'battery']) mkdirSync(file(dir))
+  for (const f of ['settings', 'history']) put(f, f)
+  for (const f of ['ready', 'ota']) put('control/' + f, '')
+  put('battery/status','Charging\n')
+  put('battery/capacity','96\n')
+  for (const f of ['watch', 'dispatcher', 'public.key', 'original']) put('ota/' + f, f)
+  linkSync(file('ota/dispatcher'), file('start.sh'))
+  async function bundle(folder, version) {
+    let manifest = ''
+    for (const name of ['original','air-display','air-service','appliance-guard.sh']) {
+      const value = name.startsWith('air-') ? name + version : name
+      put(folder + '/' + name, value)
+      manifest += await digest(value) + '  ' + name + '\n'
+    }
+    put(folder + '/manifest', manifest)
+    put(folder + '/launcher', 'true')
+    return digest(manifest)
+  }
+  const active = await bundle('appliance', 'old')
+  const next = await bundle('tmp', 'new')
+  put('appliance/keep','')
+  put('ota/active',active + '\n')
+  put('tmp/signed','receipt')
+  const run = async (ok, script = scripts.check + '\n' + scripts.publish) => {
+    const input = script.replaceAll('/data/.local-air',root).replaceAll('/tmp/air-appliance',file('control'))
+      .replaceAll('/data/etc/init.d/start.sh',file('start.sh')).replaceAll('/sys/class/power_supply/battery',file('battery'))
+      .replaceAll('df -k /data', "printf 'header\\na b c 99999\\n'").replaceAll('@TMP@',file('tmp'))
+      .replaceAll('@OLD@',active).replaceAll('@NEW@',next).replaceAll('@SEQUENCE@','2008').replaceAll('@SPACE@','25000')
+      .replaceAll('@WATCH@',await digest('watch')).replaceAll('@DISPATCHER@',await digest('dispatcher'))
+      .replaceAll('@KEY@',await digest('public.key')).replaceAll('@LAUNCHER@',await digest('true'))
+      .replaceAll('@HEADER@',await digest('receipt'))
+    assert.doesNotMatch(input, /@[A-Z]+@|\/data\/|\/sys\//)
+    const result = spawnSync('sh', ['-e'], {cwd: root, input: 'umask 077\nsync() { :; }\n' + input, encoding:'utf8'})
+    assert.equal(result.status === 0, ok, result.stderr)
+    assert.equal(existsSync(file('ota/install')), ok)
+    assert.equal(get('appliance/air-display'), 'air-displayold')
+    assert.equal(get('ota/active'), active + '\n')
+    assert.equal(get('history'), 'history')
+    assert.equal(get('settings'), 'settings')
+    assert.equal(get('start.sh'), 'dispatcher')
+  }
+  put('battery/capacity','49')
+  await run(false)
+  put('battery/capacity','96')
+  put('ota/result','rolled_back 2008\n')
+  await run(false)
+  put('ota/result','installed 2007\n')
+  for (const name of ['trial','previous','incoming','disabled']) {
+    put('ota/' + name, '')
+    await run(false)
+    rmSync(file('ota/' + name))
+  }
+  symlinkSync(file('settings'), file('ota/ready'))
+  await run(false)
+  rmSync(file('ota/ready'))
+  put('tmp/air-display', 'damaged')
+  await run(false)
+  put('tmp/air-display', 'air-displaynew')
+  put('tmp/signed', 'wrong')
+  await run(false)
+  put('tmp/signed', 'receipt')
+  await run(true)
+  assert.equal(get('ota/ready/air-display'), 'air-displaynew')
+  assert.equal(get('ota/candidate'), next + '\n')
+  assert.equal(get('ota/signed'), 'receipt')
+  assert.equal(get('ota/install'), '2008\n')
+})

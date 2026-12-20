@@ -258,3 +258,34 @@ test('LCD confirmation ends browser writes at restart, including after a lost re
     assert.equal(log.length, before)
   }
 })
+
+test('kept installations offer an update only for a recognized older active manifest', async () => {
+  const { adb, plan, log, responses } = await fixture('kept')
+  plan.on_device = true
+  plan.version = '0.2.8'
+  plan.key = 'a'.repeat(64)
+  plan.variants.app.launcher += `
+cat <<'END_WATCH'
+watch
+END_WATCH
+cat <<'END_DISPATCHER'
+boot
+END_DISPATCHER
+`
+  const active = '8f7db863094dcbb621e7caa9f91d82fd1ff89a69c69c8409ca466d1fd49ade78'
+  const scripts = { probe: 'probe', check: 'check @OLD@', publish: 'publish' }
+  responses.probe = active
+  const info = await inspect(adb, plan, async () => scripts)
+  assert.equal(info.state, 'update')
+  assert.equal(info.update.version, '0.2.6')
+  assert.ok(log.includes('check ' + active))
+  assert.ok(!log.includes('allocate'))
+  plan.version = '0.2.5'
+  await assert.rejects(inspect(adb, plan, async () => scripts), /USB_VERSION/)
+  plan.version = '0.2.8'
+  responses.probe = 'd'.repeat(64)
+  await assert.rejects(inspect(adb, plan, async () => scripts), /USB_VERSION/)
+  responses.probe = await sha(Buffer.from(plan.variants.app.manifest))
+  assert.equal((await inspect(adb, plan, async () => scripts)).state, 'kept')
+  assert.ok(!log.includes('allocate'))
+})

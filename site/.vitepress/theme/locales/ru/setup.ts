@@ -1,5 +1,5 @@
 export default {
-  title: 'Установка по USB',
+  title: 'Установка Local Air{version} по USB на устройство Qingping CGS1',
   demo: 'Демо без USB',
   exitDemo: 'Выйти из демо',
   manual: 'Инструкция',
@@ -33,6 +33,8 @@ export default {
     debug: 'Включите отладку',
     start: 'Подключите прибор',
     ready: 'Установка',
+    update: 'Доступно обновление',
+    updating: 'Перезапуск CGS1',
     armed: 'Перезапуск CGS1',
     trial: 'Подтвердите установку',
     kept: 'Готово',

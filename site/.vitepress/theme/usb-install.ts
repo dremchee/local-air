@@ -1,5 +1,8 @@
 import type { connectAdb } from './adb.ts'
+import { prepareUpdate, updateHeader, type verifyUpdateScripts } from './usb-update.ts'
+import { requireCheck, sha, verify } from './usb-verify.ts'
 import { key } from './usb-pin.ts'
+export { requireCheck, sha } from './usb-verify.ts'
 
 type Session = Awaited<ReturnType<typeof connectAdb>>
 type Variant = Record<'original' | 'manifest' | 'launcher' | 'fresh' | 'reuse' | 'publish' |
@@ -32,27 +35,14 @@ type Plan = {
 const encode = (s: string) => new TextEncoder().encode(s)
 const decode = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(bytes)
 const binary = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0))
-export async function sha(bytes: Uint8Array) {
-  const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))
-  return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('')
-}
-
-export function requireCheck(ok: unknown, code = 'CHECK'): asserts ok {
-  if (!ok) throw new Error(code)
-}
-
 export async function verifyPlan(bytes: Uint8Array, signature: Uint8Array): Promise<Plan> {
-  const pub = await crypto.subtle.importKey('spki', binary(key), 'Ed25519', false, ['verify'])
-  const signed = new Uint8Array(8 + bytes.byteLength)
-  signed.set(new TextEncoder().encode('LAIRUSB1'))
-  signed.set(bytes, 8)
-  requireCheck(await crypto.subtle.verify('Ed25519', pub, new Uint8Array(signature), signed), 'SIGNATURE')
+  await verify(bytes, signature)
   const plan: Plan = JSON.parse(decode(bytes))
   if (plan.on_device && plan.key !== null) requireCheck(plan.key === pinnedKey(), 'SIGNATURE')
   return plan
 }
 
-export type Stage = 'checking' | 'download' | 'upload' | 'publish' | 'arm' | 'verify' | 'activate' | 'ota' | 'restart' | 'restore'
+export type Stage = 'checking' | 'download' | 'upload' | 'publish' | 'commit' | 'arm' | 'verify' | 'activate' | 'ota' | 'restart' | 'restore'
 type Progress = (stage: Stage, percent?: number) => void
 type State = 'fresh' | 'reuse' | 'trial' | 'armed' | 'kept'
 type Load = (name: string) => Promise<Uint8Array>
@@ -69,7 +59,7 @@ export async function readPlan(load: Load) {
 
 // All scripts are signed. Only verified hashes, generated integers and tightly
 // constrained mktemp paths may be substituted into a shell command.
-export async function inspect(adb: Session, plan: Plan) {
+export async function inspect(adb: Session, plan: Plan, loadScripts?: () => ReturnType<typeof verifyUpdateScripts>) {
   const app = await adb.checked(plan.hardware)
   requireCheck(Object.hasOwn(plan.variants, app), 'ADB_UNKNOWN')
   const profile = plan.variants[app]
@@ -84,30 +74,50 @@ export async function inspect(adb: Session, plan: Plan) {
   const manifest = encode(profile.manifest)
   const hash = await sha(launcher)
   const size = plan.assets.reduce((n, file) => n + file.size, original.length + manifest.length + launcher.length)
-  const kib = Math.ceil(size / 1024)
+  let update: Awaited<ReturnType<typeof prepareUpdate>> | undefined
+  if (state === 'kept' && plan.on_device && loadScripts) {
+    const scripts = await loadScripts()
+    const old = await adb.checked(scripts.probe)
+    const next = await sha(manifest)
+    if (old !== next) update = await prepareUpdate(scripts, old, plan.version, next, profile.launcher, plan.key)
+  }
+  const kib = Math.ceil(size / 1024) + (update ? 5 : 0)
   const render = (s: string) => s.replaceAll('@LAUNCHER@', hash).replaceAll('@WORK@', work)
-    .replaceAll('@KIB@', String(kib)).replaceAll('@SPACE@', String(plan.reserve + kib))
+    .replaceAll('@KIB@', String(kib)).replaceAll('@SPACE@', String(plan.reserve + kib + (update ? 256 : 0)))
   let co2Type: number | undefined
-  if (state === 'fresh' || state === 'reuse') {
+  if (update || state === 'fresh' || state === 'reuse') {
     if (plan.co2_types) {
       requireCheck(plan.co2)
       const sensor = await adb.checked(plan.co2)
       co2Type = sensor === 'co2_type=1' ? 1 : sensor === 'co2_type=2' ? 2 : undefined
       requireCheck(co2Type && plan.co2_types.includes(co2Type))
     }
-    await adb.checked(render(profile[state]))
-    if (state === 'fresh') await adb.checked(render(plan.ram))
+    if (update) {
+      await checkUpdate(adb, render(update.check))
+    } else {
+      await adb.checked(render(state === 'fresh' ? profile.fresh : profile.reuse))
+    }
+    if (update || state === 'fresh') await adb.checked(render(plan.ram))
   } else {
     await adb.checked(render(profile.verify))
   }
-  return { state, onDevice: plan.on_device === true, profile, original, manifest, launcher, render, size, hash, work, co2Type }
+  const detected: State | 'update' = update ? 'update' : state
+  return { state: detected, update, onDevice: plan.on_device === true, profile, original, manifest, launcher, render, size, hash, work, co2Type }
+}
+async function checkUpdate(adb: Session, script: string) {
+  try {
+    await adb.checked(script)
+  } catch (e) {
+    if (e instanceof Error && e.message === 'CHECK') throw new Error('USB_NOT_READY')
+    throw e
+  }
 }
 export type Inspection = Awaited<ReturnType<typeof inspect>>
 
 export async function install(adb: Session, plan: Plan, current: Inspection, load: Load, progress: Progress) {
-  const { profile, render, state, original, manifest, launcher, size } = current
-  requireCheck(state === 'fresh' || state === 'reuse')
-  if (state === 'fresh') {
+  const { profile, render, state, original, manifest, launcher, size, update } = current
+  requireCheck(state === 'fresh' || state === 'reuse' || (state === 'update' && update))
+  if (state === 'fresh' || update) {
     progress('download')
     const files = new Map<string, Uint8Array>([['original', original]])
     for (const asset of plan.assets) {
@@ -117,17 +127,39 @@ export async function install(adb: Session, plan: Plan, current: Inspection, loa
     }
     files.set('manifest', manifest)
     files.set('launcher', launcher)
-    await adb.checked(render(profile.fresh))
+    if (update) {
+      files.set('signed', await updateHeader(await load('header'), plan.version, plan.assets))
+      await checkUpdate(adb, render(update.check))
+    } else {
+      await adb.checked(render(profile.fresh))
+    }
     await adb.checked(render(plan.ram))
     const tmp = await adb.checked(plan.allocate)
     requireCheck(/^\/tmp\/air-usb\.[a-zA-Z0-9]{6}$/.test(tmp))
     const staged = (s: string) => render(s).replaceAll('@TMP@', tmp)
     progress('upload', 0)
-    await adb.upload(tmp, files, count => progress('upload', Math.floor(100 * count / size)))
-    progress('publish')
-    await adb.checked(staged(profile.temporary))
-    await adb.checked(staged(profile.publish))
-    await adb.checked(staged(plan.cleanup))
+    const total = size + (files.get('signed')?.length ?? 0)
+    try {
+      await adb.upload(tmp, files, count => progress('upload', Math.floor(100 * count / total)))
+      progress('publish')
+      await adb.checked(staged(profile.temporary))
+      if (update) {
+        const header = await sha(files.get('signed')!)
+        progress('commit')
+        // The running supervisor sees the install marker and requests a clean
+        // restart. A lost acknowledgement must never trigger a second write.
+        try {
+          await adb.checked(staged(update.publish).replace('@HEADER@', header))
+          return 'requested'
+        } catch (e) {
+          if (e instanceof Error && e.message === 'CHECK') throw new Error('USB_PUBLISH')
+          return 'unknown'
+        }
+      }
+      await adb.checked(staged(profile.publish))
+    } finally {
+      await adb.checked(staged(update?.cleanup ?? plan.cleanup)).catch(() => {})
+    }
   }
   progress('arm')
   await adb.checked(render(profile.arm))

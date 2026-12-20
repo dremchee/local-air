@@ -35,6 +35,18 @@ The wizard automatically saves the original `start.sh` startup script on the mon
 
 <UsbInstaller />
 
+### Update an existing installation {#usb-update}
+
+Local Air 0.2.6 and 0.2.7 installed through the site can update to 0.2.8 directly. The CGS1 needs a working update manager. Only the computer needs internet access. We recommend [downloading a backup](./backup) first.
+
+1. Connect the monitor, select **Connect CGS1** and choose Rockchip. Skip the stock menu instructions if debugging is already enabled.
+2. Check both versions and select **Update to 0.2.8**. Settings and measurement history stay on the monitor.
+3. Keep power connected. The CGS1 restarts automatically and checks the new programs. Check the version in **About**.
+
+The CGS1 can restore the previous version if startup fails. If the wizard cannot identify the installation, save the error message. Avoid restoring Qingping through Diagnostics during an update. This deletes Local Air data.
+
+### First installation {#first-install}
+
 1. Choose **Connect CGS1**, select Rockchip and wait for the compatibility check.
 2. Select **Install Local Air**. Wait for the transfer to finish. Keep power connected. Restart the CGS1 manually only if prompted.
 3. [Complete setup](./guide) on the CGS1. Check the clock, touch response and fresh readings. Until you confirm installation, another restart restores the previous interface.
@@ -47,7 +59,7 @@ For older releases without the Installation button, the wizard provides separate
 
 If USB drops, reconnect in the wizard **before restarting** to check the state. If the wizard cannot identify it, stop and save the error message. Avoid repeating a write until you know what completed.
 
-If Local Air already starts automatically, see [Wi-Fi updates](./ota). For an update by USB, [restore the original startup](#usb-rollback) and restart before running the new installer.
+See also [Wi-Fi updates](./ota).
 
 ## How startup and recovery work {#startup}
 

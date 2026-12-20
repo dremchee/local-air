@@ -24,7 +24,7 @@ watch(() => props.step, () => heading.value?.focus(), { flush: 'post' })
     <span class="index" aria-hidden="true">0<span :key="page" class="digit" :data-from="previous">{{ page }}</span></span>
     <h2 ref="heading" tabindex="-1" aria-live="polite">
       <span :key="step">{{ copy.steps[step] }}</span>
-      <small v-if="version && step === 'ready'">Local Air {{ version }}</small>
+      <small v-if="version && ['ready', 'update', 'kept'].includes(step)">Local Air {{ version }}</small>
     </h2>
   </div>
 </template>

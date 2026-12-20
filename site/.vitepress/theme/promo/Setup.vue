@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, shallowRef, watch } from 'vue'
+import { readPlan } from '../usb-install'
+import { load } from '../usb-package'
 import UsbInstaller from '../UsbInstaller.vue'
 import { useCopy } from '../locales'
 import en from '../locales/en/setup'
@@ -13,6 +15,8 @@ import './promo.css'
 
 const { text, href, alternate, ru } = usePromo()
 const copy = useCopy(en, ruCopy)
+const release = shallowRef('')
+const title = computed(() => copy.value.title.replace('{version}', release.value ? ' ' + release.value : ''))
 const busy = shallowRef(false)
 type InstallerStep = Exclude<keyof typeof en.steps, 'model' | 'debug'>
 const localConfirmation = shallowRef(false)
@@ -23,7 +27,7 @@ const monitorStep = computed(() => {
   if (installerStep.value === 'restored') return 'model'
   if (installerStep.value === 'ready') return 'launch'
   if (installerStep.value === 'trial' && (demo.value || localConfirmation.value)) return 'confirm'
-  if (installerStep.value === 'armed') return 'restart'
+  if (installerStep.value === 'armed' || installerStep.value === 'updating') return 'restart'
   return 'home'
 })
 const action = shallowRef(0)
@@ -33,8 +37,12 @@ const demo = shallowRef(false)
 const visit = shallowRef(0)
 const pages = ['model', 'debug', 'start', 'ready', 'armed', 'trial'] as const
 const current = computed(() => step.value !== 'usb' ? step.value : installerStep.value)
-const page = computed(() => current.value === 'kept' || current.value === 'restored'
-  ? 6 : pages.findIndex(name => name === current.value) + 1)
+const page = computed(() => {
+  if (current.value === 'update') return 4
+  if (current.value === 'updating') return 5
+  if (current.value === 'kept' || current.value === 'restored') return 6
+  return pages.findIndex(name => name === current.value) + 1
+})
 const previousPage = shallowRef<number>()
 const keyboard = shallowRef(false)
 const workspace = shallowRef<HTMLElement>()
@@ -110,13 +118,16 @@ function back() {
 }
 // Leave focus alone on page load. After that, remounting a step is navigation.
 const mounted = shallowRef(false)
-onMounted(() => { mounted.value = true })
+onMounted(() => {
+  mounted.value = true
+  void readPlan(load).then(plan => { release.value = plan.version }).catch(() => {})
+})
 </script>
 
 <template>
   <main class="air setup" :class="{ keyboard }" @pointerdown="keyboard = false" @keydown="keyboard = true">
     <header class="mast">
-      <h1><b>CGS1</b> <span>Local Air<br>{{ demo ? copy.demo : copy.title }}</span></h1>
+      <h1>{{ demo ? copy.demo : title }}</h1>
       <nav class="row" :inert="busy" :aria-label="text.nav.guides">
         <a :href="href('install')" target="_blank" rel="noopener">{{ copy.manual }} <Arrow /></a>
         <a :href="alternate(!ru) + (demo ? '?demo=' + page : '')" :lang="ru ? 'en' : 'ru'">{{ text.nav.otherLabel }}</a>
@@ -145,9 +156,9 @@ onMounted(() => { mounted.value = true })
       </section>
       <UsbInstaller v-else :key="visit" class="wizard" :demo-step="demo ? installerStep : undefined"
         @confirmation="localConfirmation = $event" @busy="busy = $event" @step="installerStep = $event" @restart-wizard="step = 'model'; installerStep = 'start'">
-        <template #heading="{ state, stage, version, returning }">
+        <template #heading="{ state, stage, version, installed, returning }">
           <SetupHeading :step="returning ? 'restored' : state" :page="page" :previous="previousPage"
-            :version="version" focus-on-mount />
+            :version="installed ? installed + ' → ' + version : version" focus-on-mount />
           <p v-if="stage && state !== 'start'" class="note">{{ copy.busy }}</p>
         </template>
         <template #progress="{ label, percent }">
@@ -197,7 +208,17 @@ onMounted(() => { mounted.value = true })
   --vp-c-brand-1: white;
 }
 [inert] { opacity: .5; }
+.setup .mast { gap: 4cqw; padding: 2.2cqw 4cqw 0; }
+.setup .mast h1 {
+  display: block;
+  max-width: 24em;
+  font: 430 clamp(24px, 3.15cqw, 62px)/1.08 var(--vp-font-family-base);
+  text-transform: none;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
 .mast nav {
+  flex-shrink: 0;
   font: 400 clamp(15px, 1.26cqw, 22px)/1.4 var(--vp-font-family-base);
   text-transform: none;
   letter-spacing: 0;
@@ -298,9 +319,8 @@ footer.row {
   .workspace { grid-template-columns: 1fr; gap: 1em; margin: 1.5em 5cqw 2em; align-content: center; }
   .monitor { width: min(84cqw, 36svh); }
   .mast nav { flex-direction: column-reverse; gap: .4em; align-items: flex-end; font-size: 14px; padding-top: 0; }
-  .mast h1 { gap: .16em; }
+  .setup .mast { padding-top: 5cqw; }
   .mast nav a { white-space: nowrap; }
-  .mast h1 span { font-size: clamp(10px, 2.6cqw, 14px); }
   footer.row { margin: 0 5cqw; gap: .8em; }
   .pages { order: 1; width: 100%; }
   .pages button { flex: 1; }

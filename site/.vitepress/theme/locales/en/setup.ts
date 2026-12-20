@@ -1,5 +1,5 @@
 export default {
-  title: 'USB installation',
+  title: 'Install Local Air{version} on Qingping CGS1 over USB',
   demo: 'Demo without USB',
   exitDemo: 'Exit demo',
   manual: 'Full guide',
@@ -33,6 +33,8 @@ export default {
     debug: 'Enable debugging',
     start: 'Connect the monitor',
     ready: 'Installation',
+    update: 'Update available',
+    updating: 'Restarting CGS1',
     armed: 'Restarting CGS1',
     trial: 'Confirm installation',
     kept: 'All set',
