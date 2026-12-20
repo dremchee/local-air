@@ -94,7 +94,3 @@ Each step keeps the pixels the same. Check it with the existing tests and with s
 4. **Packages.** Parse package JSON into the same component tree.
 
 Steps 1–3 are useful without extensions: styles live in one place and screens become easier to change.
-
-## Alternative: Slint
-
-[Slint](https://slint.dev) has a runtime interpreter, `slint-interpreter`, that loads `.slint` markup without a rebuild. It already provides components, layout, styles and data bindings. Moving to it means replacing egui in the whole panel and testing every screen again on Mali and the CPU renderer. Keep the kit described above. Reconsider Slint if the kit's layout and component set grow close to a general UI framework.
