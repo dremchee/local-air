@@ -114,8 +114,8 @@ export default {
       detail: 'Written from scratch in Rust, 60 fps on the Mali-400 GPU',
     },
     processor: {
-      title: 'Light on the RK3128',
-      detail: 'Sensor service and supervisor use about 2% of one core',
+      title: 'Two programs',
+      detail: 'Display and sensors run apart: a frozen screen restarts in 12 s, recording goes on',
     },
     usb: {
       title: 'Install from a browser',
