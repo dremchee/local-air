@@ -262,17 +262,21 @@ impl Egui {
     }
 
     fn image(&self, p: &Painter, key: &str, x: f32, y: f32) {
+        self.icon(key).paint(p, pos2(x, y));
+    }
+
+    /// A loaded icon with the tint it is always drawn with.
+    fn icon(&self, key: &str) -> air_ui::icon::Icon {
         let icon = &self.icons[key];
-        p.image(
-            icon.id(),
-            Rect::from_min_size(pos2(x, y), icon.size_vec2()),
-            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-            match key {
+        air_ui::icon::Icon {
+            texture: icon.id(),
+            size: icon.size_vec2(),
+            tint: match key {
                 "checked" => ACCENT,
                 "key_upper" => BACKGROUND,
                 _ => Color32::WHITE,
             },
-        );
+        }
     }
 
     /// The back chevron. On keyboard pages it points down, where the

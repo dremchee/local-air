@@ -1,0 +1,138 @@
+//! Settings rows. Each one takes the row rectangle from the settings list.
+use super::Switch;
+use crate::{color, icon::Icon, label::fit_label, layout, text};
+use egui::{pos2, Align2, FontId, Painter, Rect};
+
+/// The widest a detail on the right may grow before it shrinks.
+const PLAIN_DETAIL: f32 = 300.;
+const OPTION_DETAIL: f32 = 340.;
+
+/// A name on the left and a switch on the right, without a background.
+pub struct SwitchRow<'a> {
+    pub name: &'a str,
+    pub switch: Switch,
+    /// A row that cannot be changed now is drawn faded.
+    pub available: bool,
+}
+
+impl SwitchRow<'_> {
+    pub fn paint(&self, p: &Painter, row: Rect) {
+        let y = row.center().y;
+        let x = Switch::left_in(row);
+        let left = row.left() + layout::INSET;
+        fit_label(
+            p,
+            left,
+            y,
+            Align2::LEFT_CENTER,
+            self.name,
+            color::TEXT,
+            x - left - layout::GAP,
+        );
+        let mut layer = p.clone();
+        if !self.available {
+            layer.multiply_opacity(0.35);
+        }
+        self.switch.paint(&layer, x, y);
+    }
+}
+
+/// A name on the left and a muted value on the right, without a background.
+pub struct PlainRow<'a> {
+    pub name: &'a str,
+    pub detail: &'a str,
+}
+
+impl PlainRow<'_> {
+    pub fn paint(&self, p: &Painter, row: Rect) {
+        let y = row.center().y;
+        let width = detail_width(p, self.detail, PLAIN_DETAIL);
+        fit_label(
+            p,
+            row.left() + layout::INSET,
+            y,
+            Align2::LEFT_CENTER,
+            self.name,
+            color::TEXT,
+            row.width() - 2. * layout::INSET - width - layout::GAP,
+        );
+        fit_label(
+            p,
+            row.right() - layout::INSET,
+            y,
+            Align2::RIGHT_CENTER,
+            self.detail,
+            color::MUTED,
+            PLAIN_DETAIL,
+        );
+    }
+}
+
+/// What an option row shows at its right edge.
+#[derive(Clone, Copy, Debug)]
+pub enum Trailing {
+    None,
+    /// The selected choice in a list.
+    Check(Icon),
+    /// A row that opens another page.
+    Enter(Icon),
+}
+
+/// A choice or a link on a raised tile: a name, an optional muted value and
+/// a mark at the end.
+pub struct OptionRow<'a> {
+    pub name: &'a str,
+    pub detail: &'a str,
+    pub trailing: Trailing,
+}
+
+impl OptionRow<'_> {
+    pub fn paint(&self, p: &Painter, row: Rect) {
+        p.rect_filled(row, layout::RADIUS, color::SURFACE);
+        let detail_width = if self.detail.is_empty() {
+            0.
+        } else {
+            detail_width(p, self.detail, OPTION_DETAIL)
+        };
+        let y = row.center().y;
+        let left = row.left() + layout::INSET;
+        // Leave room for the mark: 75 px from the right edge to the text.
+        let right = row.right() - 75.;
+        fit_label(
+            p,
+            left,
+            y,
+            Align2::LEFT_CENTER,
+            self.name,
+            color::TEXT,
+            right - left - layout::GAP - detail_width,
+        );
+        if !self.detail.is_empty() {
+            fit_label(
+                p,
+                right,
+                y,
+                Align2::RIGHT_CENTER,
+                self.detail,
+                color::MUTED,
+                OPTION_DETAIL,
+            );
+        }
+        match self.trailing {
+            Trailing::None => {}
+            Trailing::Check(icon) => icon.paint(p, pos2(row.right() - 62., row.top() + 29.)),
+            Trailing::Enter(icon) => icon.paint(p, pos2(row.right() - 45., row.top() + 27.)),
+        }
+    }
+}
+
+fn detail_width(p: &Painter, detail: &str, limit: f32) -> f32 {
+    p.layout_no_wrap(
+        detail.to_owned(),
+        FontId::proportional(text::LABEL),
+        color::MUTED,
+    )
+    .size()
+    .x
+    .min(limit)
+}

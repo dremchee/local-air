@@ -66,12 +66,7 @@ pub fn hit(index: usize, start: Pos2, end: Pos2) -> bool {
     r.contains(start) && r.contains(end)
 }
 pub fn switch_hit(index: usize, start: Pos2, end: Pos2) -> bool {
-    let r = row(index);
-    let touch = Rect::from_min_max(
-        pos2(r.right() - INSET - layout::SWITCH_WIDTH - 10., r.top()),
-        pos2(r.right() - INSET + 10., r.bottom()),
-    );
-    touch.contains(start) && touch.contains(end)
+    air_ui::widget::Switch::hit(row(index), start, end)
 }
 pub fn list_index(pos: Pos2, scroll: f32) -> Option<usize> {
     let y = pos.y + scroll - TOP;

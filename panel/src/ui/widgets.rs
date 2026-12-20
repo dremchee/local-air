@@ -3,8 +3,9 @@ use super::*;
 use crate::{
     locale::{Key, Locale},
     screen::NEVER,
-    settings::{self, MUTED, SURFACE},
+    settings::{self, SURFACE},
 };
+use air_ui::widget::{OptionRow, PlainRow, Switch, SwitchRow, Trailing};
 const WHITE: Color32 = Color32::WHITE;
 const FADE_HEIGHT: usize = 156;
 
@@ -58,40 +59,7 @@ pub(super) fn fade_rows(frame: &mut [Pixel], top: usize, scroll: usize) {
     }
 }
 
-/// Text actions share their hit rectangle with the painter. Lists and
-/// keyboard keys keep their own selection and press feedback.
-#[derive(Clone, Copy)]
-pub(super) enum Button {
-    Primary,
-    Secondary,
-    Destructive,
-}
-
-impl Button {
-    pub(super) fn paint(self, p: &Painter, rect: Rect, text: &str, enabled: bool) {
-        let fill = match (self, enabled) {
-            (Self::Primary, true) => ACCENT,
-            (Self::Destructive, true) => color::DANGER,
-            _ => SURFACE,
-        };
-        p.rect_filled(rect, settings::RADIUS, fill);
-        let inset = (rect.width() * 0.06).min(settings::INSET);
-        fit_label(
-            p,
-            rect.center().x,
-            rect.center().y,
-            Align2::CENTER_CENTER,
-            text,
-            match (self, enabled) {
-                (_, false) => MUTED,
-                (Self::Primary, true) => BACKGROUND,
-                (Self::Destructive, true) => color::ON_DANGER,
-                _ => WHITE,
-            },
-            rect.width() - inset * 2.,
-        );
-    }
-}
+pub(super) use air_ui::widget::Button;
 
 /// Text and numeric keyboards share one surface, including Backspace.
 impl Egui {
@@ -130,34 +98,7 @@ pub(super) fn label(p: &Painter, x: f32, y: f32, align: Align2, text: &str, c: C
         c,
     );
 }
-pub(super) fn fit_font(p: &Painter, text: &str, size: f32, max_width: f32) -> FontId {
-    let width = p
-        .layout_no_wrap(text.to_owned(), FontId::proportional(size), WHITE)
-        .size()
-        .x;
-    FontId::proportional(if width > max_width {
-        (size * max_width / width).floor()
-    } else {
-        size
-    })
-}
-pub(super) fn fit_label(
-    p: &Painter,
-    x: f32,
-    y: f32,
-    align: Align2,
-    text: &str,
-    c: Color32,
-    width: f32,
-) {
-    p.text(
-        pos2(x, y - 1.),
-        align,
-        text,
-        fit_font(p, text, 30., width),
-        c,
-    );
-}
+pub(super) use air_ui::label::{fit_font, fit_label};
 pub(super) fn interval(locale: Locale, m: u32) -> String {
     match m {
         NEVER => locale.text(Key::Never).into(),
@@ -310,25 +251,14 @@ impl Egui {
     }
 
     pub(super) fn toggle(&self, p: &Painter, x: f32, y: f32, enabled: bool) {
-        rect(
-            p,
-            x,
-            y - layout::SWITCH_HEIGHT / 2.,
-            layout::SWITCH_WIDTH,
-            layout::SWITCH_HEIGHT,
-            layout::SWITCH_HEIGHT / 2.,
-            if enabled { ACCENT } else { color::SWITCH_OFF },
-        );
-        p.circle_filled(
-            pos2(
-                x + layout::SWITCH_HEIGHT / 2.
-                    + (layout::SWITCH_WIDTH - layout::SWITCH_HEIGHT)
-                        * self.nav.motion.switch(y, enabled),
-                y,
-            ),
-            layout::SWITCH_KNOB,
-            if enabled { BACKGROUND } else { WHITE },
-        );
+        self.switch(y, enabled).paint(p, x, y);
+    }
+
+    fn switch(&self, y: f32, on: bool) -> Switch {
+        Switch {
+            on,
+            position: self.nav.motion.switch(y, on),
+        }
     }
 
     pub(super) fn switch_row(
@@ -341,51 +271,16 @@ impl Egui {
     ) {
         // QBlankItem has the same metrics as QOptionItem, with no background.
         let row = settings::row(index);
-        let y = row.center().y;
-        let x = row.right() - settings::INSET - layout::SWITCH_WIDTH;
-        let left = row.left() + settings::INSET;
-        fit_label(
-            p,
-            left,
-            y,
-            Align2::LEFT_CENTER,
+        SwitchRow {
             name,
-            WHITE,
-            x - left - settings::GAP,
-        );
-        let mut layer = p.clone();
-        if !available {
-            layer.multiply_opacity(0.35);
+            switch: self.switch(row.center().y, on),
+            available,
         }
-        self.toggle(&layer, x, y, on);
+        .paint(p, row);
     }
 
     pub(super) fn plain_row(&self, p: &Painter, index: usize, name: &str, detail: &str) {
-        let row = settings::row(index);
-        let y = row.center().y;
-        let width = p
-            .layout_no_wrap(detail.into(), FontId::proportional(text::LABEL), MUTED)
-            .size()
-            .x
-            .min(300.);
-        fit_label(
-            p,
-            row.left() + settings::INSET,
-            y,
-            Align2::LEFT_CENTER,
-            name,
-            WHITE,
-            row.width() - 2. * settings::INSET - width - settings::GAP,
-        );
-        fit_label(
-            p,
-            row.right() - settings::INSET,
-            y,
-            Align2::RIGHT_CENTER,
-            detail,
-            MUTED,
-            300.,
-        );
+        PlainRow { name, detail }.paint(p, settings::row(index));
     }
 
     pub(super) fn option(
@@ -396,32 +291,19 @@ impl Egui {
         detail: &str,
         checked: Option<bool>,
     ) {
-        p.rect_filled(settings::at(y), settings::RADIUS, SURFACE);
-        let detail_width = if detail.is_empty() {
-            0.
-        } else {
-            p.layout_no_wrap(detail.to_owned(), FontId::proportional(text::LABEL), MUTED)
-                .size()
-                .x
-                .min(340.)
-        };
-        fit_label(
-            p,
-            60.,
-            y + 40.,
-            Align2::LEFT_CENTER,
-            name,
-            WHITE,
-            535. - detail_width,
-        );
-        if !detail.is_empty() {
-            fit_label(p, 615., y + 40., Align2::RIGHT_CENTER, detail, MUTED, 340.);
-        }
-        if checked == Some(true) {
-            self.image(p, "checked", 628., y + 29.);
+        let trailing = if checked == Some(true) {
+            Trailing::Check(self.icon("checked"))
         } else if checked.is_none() || !detail.is_empty() {
-            self.image(p, "enter", 645., y + 27.);
+            Trailing::Enter(self.icon("enter"))
+        } else {
+            Trailing::None
+        };
+        OptionRow {
+            name,
+            detail,
+            trailing,
         }
+        .paint(p, settings::at(y));
     }
 }
 
@@ -452,7 +334,7 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
         let last = ink.next_back().unwrap();
         assert!(((first + last) as f32 / 2. - rect.center().x).abs() <= 4.);
         if !enabled {
-            assert!((left..right).all(|x| at(x, center).r() <= MUTED.r()));
+            assert!((left..right).all(|x| at(x, center).r() <= color::MUTED.r()));
         }
     };
     ui.nav.begin_guide();
