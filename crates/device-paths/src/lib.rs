@@ -5,6 +5,9 @@ pub mod vendor;
 pub use stages::{PAIR_STAGE, PANEL_STAGE};
 include!(concat!(env!("OUT_DIR"), "/paths.rs"));
 
+/// Durable settings reset intent shared by the supervisor and display.
+pub const RESET_MARKER: &str = ".reset-v1";
+
 /// OTA replaces only the two executables. The installed dispatcher and guard
 /// keep their original, fixed filenames until the next USB installation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

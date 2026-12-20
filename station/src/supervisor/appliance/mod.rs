@@ -2,6 +2,7 @@
 //! The launcher alone can start OEM services or power down the board.
 mod battery;
 mod panel;
+mod reset;
 mod restore;
 mod sha256;
 use super::{claim, shutdown::Session, wifi};
@@ -309,6 +310,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     let _lock = claim()?;
     wifi::check_appliance_start(Path::new("/proc"), &dir)?;
+    reset::recover(root, Path::new(device_paths::CONFIG), &dir, 0, BOARD.panel)?;
     let pid = process::id();
     let start = start_time(pid)?;
     let mut worker = Command::new(exe);
@@ -329,7 +331,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         worker,
         |id, version| {
             let mut cmd = panel::command(root, version)?;
-            cmd.arg("--station-panel")
+            cmd.env("LOCAL_AIR_RESET_MARKER", device_paths::RESET_MARKER)
+                .arg("--station-panel")
                 .arg(pid.to_string())
                 .arg(start.to_string())
                 .arg(id.to_string())
