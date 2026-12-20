@@ -34,18 +34,14 @@ description: Чем отличаются работа в домашней сет
 | Резервная копия | История остаётся внутри штатного приложения. | [Выгрузите настройки и историю](./backup) в JSON и восстановите их на приборе. |
 | Обновления | Что и когда выпускать, решает производитель. | [Подписанные обновления по Wi-Fi](./ota) после [пробной загрузки](./install). Неудачное обновление откатывается само. |
 
-## Что показали проверки на CGS1 {#evidence}
+## Проверено на настоящем CGS1 {#evidence}
 
-Каждое утверждение на этой странице проверено на CGS1 первой ревизии по USB. Подробности и команды для повторной проверки лежат в репозитории.
-
-| Утверждение | Что показал прибор |
+| | Результат |
 | --- | --- |
-| Нет обращений к производителю | Пока работает Local Air, в списке процессов нет SnowApp, MiIO и сервисов Qingping. За 10 минут записи исходящего трафика Wi-Fi пакеты уходили только на локальный MQTT-брокер: ни DNS-запросов, ни серверов времени, ни внешних адресов. [Проверка сети](https://github.com/dremchee/local-air/blob/main/station/docs/NETWORK.md#no-connections-to-the-manufacturer) |
-| Те же показания, что у штатной прошивки | Local Air повторяет штатную обработку каждого датчика, включая поправку температуры на самонагрев и кривую TVOC. За одну и ту же четверть часа CO₂, температура, влажность и TVOC совпали со SnowApp точно. [Сравнение показаний](https://github.com/dremchee/local-air/blob/main/station/docs/LIVE.md#readings-match-snowapp) |
-| Одно значение везде | Экран, локальный API, Home Assistant через MQTT и сохранённая история показывали одинаковые числа в каждую проверенную четверть часа. [Сверка](https://github.com/dremchee/local-air/blob/main/station/docs/LIVE.md#results-on-the-device) |
-| История не теряется | После каждого обновления, перезагрузки, выключения с экрана и внезапного отключения питания все сохранённые 15-минутные измерения остались прежними. [Проверки на приборе](https://github.com/dremchee/local-air/blob/main/station/docs/APPLIANCE.md#verified-on-the-device) |
-| Восстанавливается сам | Зависший экран перезапускается примерно за 12 с, а датчики продолжают запись. Если служба датчиков отказала, прибор сам возвращается к штатному SnowApp. После перезапуска брокера MQTT переподключается примерно за 8 с. [Надзор](https://github.com/dremchee/local-air/blob/main/station/docs/APPLIANCE.md#how-the-protection-works) |
-| Меньше памяти | 34–38 МиБ на весь Local Air (экран, датчики и надзор) против 52 МиБ у одного SnowApp. Это снимки в разные моменты, а не контролируемый замер. [Снимки памяти](https://github.com/dremchee/local-air/blob/main/panel/docs/COMPARE.md#memory-snapshots-with-the-lcd-active-december-15-2026) |
+| Никакого трафика к производителю | За 10 минут записи все пакеты ушли на локальный MQTT-брокер. Ни DNS, ни серверов времени, ни внешних адресов. [Проверка сети](https://github.com/dremchee/local-air/blob/main/station/docs/NETWORK.md#no-connections-to-the-manufacturer) |
+| Те же показания, что у штатной прошивки | За одну и ту же четверть часа CO₂, температура, влажность и tVOC совпали со SnowApp точно. [Сравнение показаний](https://github.com/dremchee/local-air/blob/main/station/docs/LIVE.md#readings-match-snowapp) |
+| История переживает отключение питания | После обновлений, перезагрузок и выдернутого питания все сохранённые измерения на месте. [Проверки на приборе](https://github.com/dremchee/local-air/blob/main/station/docs/APPLIANCE.md#verified-on-the-device) |
+| Восстанавливается сам | Зависший экран перезапускается примерно за 12 с, а датчики продолжают запись. Если откажет служба датчиков, прибор вернётся к штатному приложению. [Надзор](https://github.com/dremchee/local-air/blob/main/station/docs/APPLIANCE.md#how-the-protection-works) |
 
 ## Что остаётся в домашней сети {#network}
 

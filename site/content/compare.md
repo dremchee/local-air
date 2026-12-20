@@ -34,18 +34,14 @@ This comparison covers the first-revision CGS1 with a Senseair S8 and stock firm
 | Backup | History stays inside the stock app. | [Export settings and history](./backup) as JSON and restore them on the device. |
 | Updates | The manufacturer decides what to ship and when. | [Signed updates over Wi-Fi](./ota) after a [trial boot](./install). A failed update rolls back on its own. |
 
-## What we measured on a real CGS1 {#evidence}
+## Checked on a real CGS1 {#evidence}
 
-Every claim on this page was checked on a first-revision CGS1 over USB. The details and the commands to repeat each check are in the repository.
-
-| Claim | What the device showed |
+| | Result |
 | --- | --- |
-| No traffic to the vendor | With Local Air running, SnowApp, MiIO and the Qingping services are not in the process list. A 10-minute capture of outgoing Wi-Fi traffic found packets only to the local MQTT broker: no DNS lookups, no time servers, no external addresses. [Network check](https://github.com/dremchee/local-air/blob/main/station/docs/NETWORK.md#no-connections-to-the-manufacturer) |
-| Same readings as stock | Local Air reproduces the stock processing for every sensor, including the temperature self-heating correction and the TVOC curve. Over the same quarter-hour, CO₂, temperature, humidity and TVOC matched SnowApp exactly. [Reading comparison](https://github.com/dremchee/local-air/blob/main/station/docs/LIVE.md#readings-match-snowapp) |
-| One value everywhere | The display, the local API, Home Assistant over MQTT and the saved history showed the same numbers at every checked quarter-hour. [Cross-check](https://github.com/dremchee/local-air/blob/main/station/docs/LIVE.md#results-on-the-device) |
-| History survives | After each update, reboot, shutdown from the display and a hard power loss, every saved 15-minute reading stayed identical. [Device checks](https://github.com/dremchee/local-air/blob/main/station/docs/APPLIANCE.md#verified-on-the-device) |
-| Recovers on its own | A frozen screen is restarted within about 12 s while the sensors keep recording. If the sensor service fails, the monitor returns to the stock SnowApp by itself. After a broker restart, MQTT reconnects in about 8 s. [Supervision](https://github.com/dremchee/local-air/blob/main/station/docs/APPLIANCE.md#how-the-protection-works) |
-| Uses less memory | 34–38 MiB for the whole of Local Air (display, sensors and supervisor) against 52 MiB for SnowApp alone. These are snapshots taken at different moments, not a controlled benchmark. [Memory snapshots](https://github.com/dremchee/local-air/blob/main/panel/docs/COMPARE.md#memory-snapshots-with-the-lcd-active-december-15-2026) |
+| No traffic to the manufacturer | In 10 minutes of capture, every packet went to the local MQTT broker. No DNS, no time servers, no outside addresses. [Network check](https://github.com/dremchee/local-air/blob/main/station/docs/NETWORK.md#no-connections-to-the-manufacturer) |
+| Same readings as stock | Over the same quarter-hour, CO₂, temperature, humidity and tVOC matched SnowApp exactly. [Readings check](https://github.com/dremchee/local-air/blob/main/station/docs/LIVE.md#readings-match-snowapp) |
+| History survives power loss | Updates, restarts and pulling the power left every saved reading in place. [Device checks](https://github.com/dremchee/local-air/blob/main/station/docs/APPLIANCE.md#verified-on-the-device) |
+| Recovers on its own | A frozen display restarts in about 12 s while the sensors keep recording. If the sensor service fails, the monitor returns to the stock app. [Supervision](https://github.com/dremchee/local-air/blob/main/station/docs/APPLIANCE.md#how-the-protection-works) |
 
 ## What stays local {#network}
 
