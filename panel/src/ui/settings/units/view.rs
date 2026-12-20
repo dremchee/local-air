@@ -1,7 +1,7 @@
 use crate::locale::Key;
 use crate::settings::{self, INSET, LEFT, MUTED, WIDTH};
 use crate::ui::*;
-use crate::units::{View, VocUnit};
+use crate::units::View;
 
 impl Egui {
     pub(in crate::ui) fn units_page(&self, p: &Painter) -> bool {
@@ -17,56 +17,17 @@ impl Egui {
             View::Tvoc => Key::Tvoc,
         };
         self.page_header(p, locale.text(title));
-        match view {
-            View::Main => {
-                self.option(
+        crate::units::list(view, &units, locale)
+            .paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
+        if matches!(view, View::Standard | View::HistoryStandard) {
+            typography::NOTE
+                .layout(
                     p,
-                    settings::top(0),
-                    locale.text(Key::Temperature),
-                    units.label(4),
-                    None,
-                );
-                self.option(p, settings::top(1), "tVOC", units.label(1), None);
-            }
-            View::Standard | View::HistoryStandard => {
-                self.option(
-                    p,
-                    settings::top(0),
-                    locale.text(Key::ChinaStandard),
-                    "",
-                    Some(units.china),
-                );
-                self.option(
-                    p,
-                    settings::top(1),
-                    locale.text(Key::UsStandard),
-                    "",
-                    Some(!units.china),
-                );
-                typography::NOTE
-                    .layout(
-                        p,
-                        locale.text(Key::AirStandardNote),
-                        WIDTH - 2. * INSET,
-                        MUTED,
-                    )
-                    .paint(p, pos2(LEFT + INSET, settings::top(2)));
-            }
-            View::Temperature => {
-                self.option(p, settings::top(0), "°C", "", Some(!units.fahrenheit));
-                self.option(p, settings::top(1), "°F", "", Some(units.fahrenheit));
-            }
-            View::Tvoc => {
-                for (i, unit) in VocUnit::OPTIONS.iter().enumerate() {
-                    self.option(
-                        p,
-                        settings::top(i),
-                        unit.label(),
-                        "",
-                        Some(*unit == units.tvoc),
-                    );
-                }
-            }
+                    locale.text(Key::AirStandardNote),
+                    WIDTH - 2. * INSET,
+                    MUTED,
+                )
+                .paint(p, pos2(LEFT + INSET, settings::top(2)));
         }
         true
     }

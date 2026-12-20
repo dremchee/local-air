@@ -1,7 +1,9 @@
 //! Display settings. Keep sensor readings, history and quality thresholds in native units.
 mod view;
+use crate::locale::{Key, Locale};
 use crate::nav::{Navigation, Page};
 use crate::settings;
+use air_ui::widget::list::{Item, Line, List};
 use egui::Pos2;
 use serde::{Deserialize, Serialize};
 
@@ -148,24 +150,86 @@ impl Navigation {
     }
 
     pub(crate) fn units_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
-        let rows = if view == View::Tvoc {
-            VocUnit::OPTIONS.len()
-        } else {
-            2
-        };
-        let Some(row) = (0..rows).find(|&index| settings::hit(index, start, end)) else {
+        let prefs = &self.screen.prefs;
+        let Some(action) = list(view, &prefs.units, prefs.locale)
+            .tap(start, end)
+            .copied()
+        else {
             return false;
         };
         let units = &mut self.screen.prefs.units;
-        match (view, row) {
-            (View::Main, 0) => self.page = Page::Units(View::Temperature),
-            (View::Main, 1) => self.page = Page::Units(View::Tvoc),
-            (View::Standard | View::HistoryStandard, 0 | 1) => units.china = row == 0,
-            (View::Temperature, 0 | 1) => units.fahrenheit = row == 1,
-            (View::Tvoc, _) => units.tvoc = VocUnit::OPTIONS[row],
-            _ => return false,
+        match action {
+            Action::Open(view) => self.page = Page::Units(view),
+            Action::China(china) => units.china = china,
+            Action::Fahrenheit(fahrenheit) => units.fahrenheit = fahrenheit,
+            Action::Tvoc(unit) => units.tvoc = unit,
         }
         true
+    }
+}
+
+/// What a tap on a line of the units pages does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Open(View),
+    China(bool),
+    Fahrenheit(bool),
+    Tvoc(VocUnit),
+}
+
+/// The lines of a units page. The air standard page adds a note below them.
+pub fn list(view: View, units: &Units, locale: Locale) -> List<'static, Action> {
+    let link = |name, value: &str, action| {
+        Item::new(
+            Line::Link {
+                name,
+                value: value.into(),
+            },
+            action,
+        )
+    };
+    let choice = |name: &str, chosen, action| {
+        Item::new(
+            Line::Choice {
+                name: name.into(),
+                chosen,
+            },
+            action,
+        )
+    };
+    let items = match view {
+        View::Main => vec![
+            link(
+                locale.text(Key::Temperature),
+                units.label(4),
+                Action::Open(View::Temperature),
+            ),
+            link("tVOC", units.label(1), Action::Open(View::Tvoc)),
+        ],
+        View::Standard | View::HistoryStandard => vec![
+            choice(
+                locale.text(Key::ChinaStandard),
+                units.china,
+                Action::China(true),
+            ),
+            choice(
+                locale.text(Key::UsStandard),
+                !units.china,
+                Action::China(false),
+            ),
+        ],
+        View::Temperature => vec![
+            choice("°C", !units.fahrenheit, Action::Fahrenheit(false)),
+            choice("°F", units.fahrenheit, Action::Fahrenheit(true)),
+        ],
+        View::Tvoc => VocUnit::OPTIONS
+            .iter()
+            .map(|&unit| choice(unit.label(), unit == units.tvoc, Action::Tvoc(unit)))
+            .collect(),
+    };
+    List {
+        grid: settings::LIST_ROWS,
+        items,
     }
 }
 
