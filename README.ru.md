@@ -18,7 +18,7 @@
 
 [План системы расширений и SDK](EXTENSIONS.md) · Как пользователь и AI-агент смогут добавлять экраны, виджеты и интеграции без пересборки прошивки.
 
-[Установить по USB в Chrome или Edge](https://dremchee.github.io/local-air/ru/install#browser) · Предварительная версия для CGS1 4.1.8_0287 с Senseair S8 и ADB с правами root. [Обслуживание и восстановление](INSTALL.md).
+[Установить по USB в Chrome или Edge](https://dremchee.github.io/local-air/ru/install#browser) · Предварительная версия для CGS1 4.1.8_0287 с [включённой отладкой по USB](https://dremchee.github.io/local-air/ru/install#stock-debug). Мастер автоматически проверяет датчик CO₂ по USB. Поддержка ранних плат с Sensirion SCD30 экспериментальная. [Обслуживание и восстановление](INSTALL.md).
 
 Команда `make firmware` собирает две ARM-программы, `make source` — архив исходников, `make package` — пакет CGS1 и исходники. Для упаковки нужна документация Rust (`rustup component add rust-docs`). См. [подготовку релиза](docs/RELEASE.md).
 

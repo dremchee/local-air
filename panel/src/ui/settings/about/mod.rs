@@ -10,6 +10,7 @@ pub(crate) const APP: &str = concat!(env!("CARGO_PKG_NAME"), " ", env!("CARGO_PK
 pub struct About {
     pub(crate) max_scroll: std::cell::Cell<f32>,
     system: String,
+    co2: &'static str,
     resolution: String,
     pub(crate) crosshair: Option<egui::Pos2>,
     pub(crate) readings: crate::app::measurements::Readings,
@@ -21,6 +22,7 @@ impl Default for About {
         Self {
             max_scroll: Default::default(),
             system: "Linux".to_owned(),
+            co2: device_paths::vendor::Co2::S8.name(),
             resolution: format!("{SIDE} × {SIDE}"),
             crosshair: None,
             readings: Default::default(),
@@ -33,7 +35,14 @@ impl About {
     /// Read once when the device panel starts. Never show a host name, build
     /// suffix, serial, network identifiers, or the full kernel version string.
     pub fn device() -> Self {
-        let mut info = Self::default();
+        let co2 = std::fs::read_to_string("/data/etc/setting.ini")
+            .ok()
+            .and_then(|ini| device_paths::vendor::Co2::from_settings(&ini))
+            .map_or("—", device_paths::vendor::Co2::name);
+        let mut info = Self {
+            co2,
+            ..Self::default()
+        };
         if let Ok(release) = std::fs::read_to_string("/proc/sys/kernel/osrelease") {
             if let Some(version) = kernel_version(&release) {
                 info.system = format!("Linux {version}");

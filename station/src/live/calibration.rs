@@ -1,7 +1,7 @@
-//! Owner requests that write to the S8: background calibration to 400 ppm
-//! and the ABC period. Only the CO2 runner owns the port, so every write
-//! happens there, between two polls. Nothing is written without a request
-//! saved by the panel after this station started.
+//! Fresh-air calibration runs on the CO₂ owner thread between samples.
+//! S8 uses the UART and has a separate ABC switch. SCD30 uses the factory
+//! sysfs reference interface and never changes automatic calibration.
+use super::co2::Scd30;
 use crate::sensors::{s8, uart};
 use serde::Serialize;
 use std::{
@@ -60,7 +60,7 @@ pub enum Phase {
     Idle,
     /// Waiting for the device to settle in fresh air.
     Waiting,
-    /// The command was accepted, HR1 is checked after [`APPLY`].
+    /// The command was accepted and the sensor is settling.
     Applying,
     Finished,
     Failed,
@@ -69,6 +69,8 @@ pub enum Phase {
 /// Published as `co2_service` in /v1/state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Report {
+    pub reference_ppm: u16,
+    pub duration_ms: u64,
     pub phase: Phase,
     /// The run this phase belongs to.
     pub run: Option<u64>,
@@ -83,7 +85,7 @@ pub struct Report {
 #[derive(Default)]
 pub(super) struct Control {
     request: Mutex<Option<Request>>,
-    report: Mutex<Report>,
+    report: Mutex<Option<Report>>,
 }
 
 impl Control {
@@ -95,7 +97,7 @@ impl Control {
         *self.request.lock().unwrap() = Some(request);
     }
 
-    pub(super) fn report(&self) -> Report {
+    pub(super) fn report(&self) -> Option<Report> {
         *self.report.lock().unwrap()
     }
 }
@@ -123,6 +125,54 @@ fn reason(e: &uart::Error) -> &'static str {
     }
 }
 
+pub(super) trait Target {
+    const REFERENCE: u16;
+    const AFTER_WRITE: Duration;
+    fn automatic(&mut self, service: &mut Service, wanted: Option<bool>);
+    fn apply(&mut self) -> Result<bool, uart::Error>;
+    fn confirmed(&mut self) -> Result<bool, uart::Error>;
+}
+
+impl<T: Bus> Target for T {
+    const REFERENCE: u16 = 400;
+    const AFTER_WRITE: Duration = APPLY;
+
+    fn automatic(&mut self, service: &mut Service, wanted: Option<bool>) {
+        if !service.abc_read {
+            service.abc_read = true;
+            service.read_abc(self);
+        }
+        service.abc(self, wanted);
+    }
+
+    fn apply(&mut self) -> Result<bool, uart::Error> {
+        // Clear HR1 so a stale acknowledgement cannot confirm this run.
+        self.write(s8::ACK, 0)?;
+        self.write(s8::COMMAND, s8::BACKGROUND_CALIBRATION)?;
+        Ok(true)
+    }
+
+    fn confirmed(&mut self) -> Result<bool, uart::Error> {
+        Ok(self.read(s8::ACK)? & s8::BACKGROUND_DONE != 0)
+    }
+}
+
+impl Target for Scd30 {
+    const REFERENCE: u16 = Scd30::REFERENCE;
+    // CO2Runner starts restore at 240 s and returns to collection at 300 s.
+    const AFTER_WRITE: Duration = Duration::from_secs(60);
+
+    fn automatic(&mut self, _: &mut Service, _: Option<bool>) {}
+
+    fn apply(&mut self) -> Result<bool, uart::Error> {
+        Ok(self.recalibrate()?)
+    }
+
+    fn confirmed(&mut self) -> Result<bool, uart::Error> {
+        Ok(self.reference()? == Self::REFERENCE)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Service {
     /// The calibration run already handled. The first request seen is
@@ -147,12 +197,15 @@ impl Service {
     }
 
     /// Run due operations before the next poll. Returns the new report.
-    pub(super) fn step(&mut self, bus: &mut impl Bus, request: Request, now: Instant) -> Report {
-        if !self.abc_read {
-            self.abc_read = true;
-            self.read_abc(bus);
-        }
-        self.abc(bus, request.abc);
+    pub(super) fn step<T: Target>(
+        &mut self,
+        bus: &mut T,
+        request: Request,
+        now: Instant,
+    ) -> Report {
+        self.report.reference_ppm = T::REFERENCE;
+        self.report.duration_ms = (SETTLE + T::AFTER_WRITE).as_millis() as u64;
+        bus.automatic(self, request.abc);
         self.calibration(bus, request.calibrate, now);
         self.report
     }
@@ -192,7 +245,7 @@ impl Service {
         );
     }
 
-    fn calibration(&mut self, bus: &mut impl Bus, wanted: Option<u64>, now: Instant) {
+    fn calibration<T: Target>(&mut self, bus: &mut T, wanted: Option<u64>, now: Instant) {
         if self.handled.is_none() {
             // Report the adopted run as idle, so the panel stops waiting.
             self.handled = Some(wanted);
@@ -207,8 +260,8 @@ impl Service {
             }
             self.verify = None;
             self.handled = Some(Some(run));
-            match bus.read(s8::ACK) {
-                Ok(ack) if ack & s8::BACKGROUND_DONE != 0 => self.finish(run, None),
+            match bus.confirmed() {
+                Ok(true) => self.finish(run, None),
                 Ok(_) => self.finish(run, Some("not_confirmed")),
                 Err(e) => self.finish(run, Some(reason(&e))),
             }
@@ -223,7 +276,7 @@ impl Service {
             }
             return;
         };
-        let apply_ms = APPLY.as_millis() as u64;
+        let apply_ms = T::AFTER_WRITE.as_millis() as u64;
         let due = match self.due {
             Some((due_run, at)) if due_run == run => at,
             _ => {
@@ -231,7 +284,7 @@ impl Service {
                 self.report = Report {
                     phase: Phase::Waiting,
                     run: Some(run),
-                    remaining_ms: (SETTLE + APPLY).as_millis() as u64,
+                    remaining_ms: self.report.duration_ms,
                     error: None,
                     ..self.report
                 };
@@ -253,14 +306,10 @@ impl Service {
         if !fresh {
             return self.finish(run, Some("not_fresh_air"));
         }
-        // HR1 first, so a stale acknowledgement cannot confirm this run.
-        let sent = bus
-            .write(s8::ACK, 0)
-            .and_then(|_| bus.write(s8::COMMAND, s8::BACKGROUND_CALIBRATION));
-        match sent {
-            Ok(()) => {
-                eprintln!("S8 background calibration sent, run {run}");
-                self.verify = Some((run, now + APPLY));
+        match bus.apply() {
+            Ok(false) => self.finish(run, Some("not_confirmed")),
+            Ok(true) => {
+                self.verify = Some((run, now + T::AFTER_WRITE));
                 self.report.phase = Phase::Applying;
                 self.report.remaining_ms = apply_ms;
             }
@@ -270,8 +319,8 @@ impl Service {
 
     fn finish(&mut self, run: u64, error: Option<&'static str>) {
         match error {
-            None => eprintln!("S8 background calibration confirmed, run {run}"),
-            Some(e) => eprintln!("S8 background calibration failed, run {run}: {e}"),
+            None => eprintln!("CO2 calibration confirmed, run {run}"),
+            Some(e) => eprintln!("CO2 calibration failed, run {run}: {e}"),
         }
         self.report.phase = if error.is_some() {
             Phase::Failed
@@ -285,13 +334,13 @@ impl Service {
 }
 
 /// The runner's part: one step with the current request, then publish.
-pub(super) fn step(service: &mut Service, control: &Control, bus: &mut impl Bus, now: Instant) {
+pub(super) fn step(service: &mut Service, control: &Control, bus: &mut impl Target, now: Instant) {
     // No profile has been read yet: wait, so the first request is adopted.
     let Some(request) = *control.request.lock().unwrap() else {
         return;
     };
     let report = service.step(bus, request, now);
-    *control.report.lock().unwrap() = report;
+    *control.report.lock().unwrap() = Some(report);
 }
 
 #[cfg(test)]

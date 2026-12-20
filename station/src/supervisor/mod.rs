@@ -77,9 +77,9 @@ fn backoff(previous: u64, uptime: Duration) -> u64 {
 }
 
 fn claim() -> Result<fs::File, Box<dyn std::error::Error>> {
-    // udev can create ttyS0 after the data partition has been mounted.
+    // The chosen CO₂ driver may appear after the data partition is mounted.
     for _ in 0..30 {
-        if std::path::Path::new("/dev/ttyS0").exists() {
+        if live::co2_ready()? {
             break;
         }
         if !std::path::Path::new(device_paths::HISTORY).is_file() {

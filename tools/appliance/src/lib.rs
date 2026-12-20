@@ -26,6 +26,18 @@ pub use live::{live_sample, mqtt_status, panel_path, panel_version, session, ver
 use trial::*;
 pub mod upgrade;
 pub mod usb;
+// Shared by the signed WebUSB plan, CLI installer and update preflights.
+// A bus directory alone also exists on S8 boards.
+const CO2_CHECK: &str = r#"scd=/sys/devices/2005e000.i2c/i2c-3/3-0061
+case "$(grep '^co2_type=' /data/etc/setting.ini)" in
+co2_type=2) test ! -e "$scd/scd30_co2" || exit 1;;
+co2_type=1)
+    test "$(cat "$scd/name")" = co2_scd30 || exit 1
+    for a in set_interval triggle_measure ready_status read_data co2; do
+        test -f "$scd/scd30_$a" && test ! -L "$scd/scd30_$a" || exit 1
+    done;;
+*) exit 1;;
+esac"#;
 pub const START: &str = "/data/etc/init.d/start.sh";
 pub const CONTROL: &str = "/tmp/air-appliance";
 pub const ORIGINAL: &str = "c5fb99932f7095604278fd0634f3597f3678cff841ae8433438164a3ffd69a70";

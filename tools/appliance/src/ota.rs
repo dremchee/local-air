@@ -29,7 +29,7 @@ test "$(cat {work}/panel.version)" = base
 test -x /usr/bin/flock
 test ! -e {BOOT}
 test -f {HISTORY}
-grep -qx co2_type=2 /data/etc/setting.ini
+{CO2_CHECK}
 grep -q '^/dev/rknand_data /data ext4 rw,' /proc/mounts
 grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status
 test "$(cat /sys/class/power_supply/battery/capacity)" -ge 50

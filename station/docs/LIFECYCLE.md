@@ -12,7 +12,7 @@ To repeat the inspection, run `sh scripts/device/inspect-device.sh` from station
 
 ## 1. Sensors
 
-When AirDataController is created (0x127938, call at 0x127e78), the firmware enables the shared node `/sys/devices/pwm-sensor.27/enable`. Individual channels have their own procedures. The PWM and pm25_rst nodes on this device are write-only. Their state cannot be determined from the file's existence. The shared line must not be treated as an individual PM2.5 switch.
+When AirDataController is created (0x127938, call at 0x127e78), the firmware enables the shared node `/sys/devices/pwm-sensor.27/enable`. Individual channels have their own procedures. The PWM and pm25_rst nodes on this device are write-only. Their state cannot be determined from the file's existence. The S8 PM2.5 sequence leaves that line alone. The SCD30 branch uses it as an additional enable after checking the board layout.
 
 ### CO2 · S8
 
@@ -26,7 +26,8 @@ In `CO2S8::restore`, each of the three phases gets its own 6000 ms wait (0x137ad
 
 ### PM2.5
 
-- For this variant, `pwm-pm25.28/enable` and `pwm-sensor.27/pm25_rst` are present, and the `3-0061/scd30_co2` marker is absent. The 3-0061 directory exists, so the check is specifically for the file. The binary also contains branches for other boards.
+- For this variant, `pwm-pm25.28/enable` and `pwm-sensor.27/pm25_rst` are present, and the `3-0061/scd30_co2` marker is absent. The 3-0061 directory exists, so the check is specifically for the file. SnowApp also has separate branches for earlier boards.
+- In the PWM layout with reset, PM25API::powerOn checks the SCD30 marker at 0x1480dc. If present, it writes `1` to `pwm-sensor.27/enable` at 0x148338 before enabling PM2.5 power, reset and UART2. PM25API::staticPowerOff removes PM2.5 power, clears reset, switches the pins back to GPIO and checks the same marker at 0x149634 before writing `0` to the extra enable at 0x149884. Local Air checks the factory selector, driver and device tree, and binds recovery to the same profile. The alternate data-pm25 and reset-less layouts are outside this profile. These observations come from SnowApp 4.1.8_0287 and offline tests. The early hardware still needs a physical test.
 - In PM25Runner::run and onPm25EnabledUpdated, the preparation timer starts first, then ttyS2 is opened and PM25API::isAvailable (0x14a41c) is called. This method cycles power off and on and returns true. It is not a passive presence check. In this branch, staticPowerOff (0x148f38) and powerOn (0x147c58) change power, then reset runs, and then they call the io utility to access a SoC register. The bit assignments and safe delays are unconfirmed. In the [PM2.5 workflow](../src/live/particles.rs), power operations are separated from the coefficient check.
 - If opening fails, a 3 s retry timer and a counter in retryOpenPort (0x14b79c) are used. PM25API has timers of 150 ms for parsing the accumulated buffer and 10 s for dataInvalid. Per the December 15 log, the sensor was enabled at 12:56:12.648 and the port opened at 12:56:13.523. Shutdown was logged at 13:20:31.120.
 - On disable, timers stop, powerOff is called, and the channel gets the Disabled status. During the inspection with `pm25_enabled=false`, SnowApp's descriptor 105 still pointed to ttyS2. On restart with PM2.5 disabled, the new process left ttyS2 closed. A lock file with the old PID remained. Do not open a second driver until the previous owner exits.

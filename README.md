@@ -18,7 +18,7 @@ The [documentation site](site/README.md) uses VitePress. English is the default 
 
 [Extension system and SDK proposal](EXTENSIONS.md) · How users and AI agents will be able to add screens, widgets and integrations without rebuilding the firmware.
 
-[Install over USB in Chrome or Edge](https://dremchee.github.io/local-air/install#browser) · Preview for CGS1 4.1.8_0287 with Senseair S8 and root ADB. [Maintenance and recovery](INSTALL.md).
+[Install over USB in Chrome or Edge](https://dremchee.github.io/local-air/install#browser) · Preview for CGS1 4.1.8_0287 with [USB debugging enabled](https://dremchee.github.io/local-air/install#stock-debug). The wizard checks the CO₂ sensor automatically over USB. Support for the early Sensirion SCD30 is experimental. [Maintenance and recovery](INSTALL.md).
 
 Use `make firmware` for the two ARM programs, `make source` for the source archive or `make package` for the CGS1 payload and source archive. Packaging requires `rustup component add rust-docs`. See [release checks](docs/RELEASE.md).
 

@@ -191,7 +191,11 @@ owns() {{
     done
     return 1
 }}
-owns "$worker" /dev/ttyS0
+case "$(grep '^co2_type=' /data/etc/setting.ini)" in
+co2_type=2) owns "$worker" /dev/ttyS0;;
+co2_type=1) owns "$worker" /sys/devices/2005e000.i2c/i2c-3/3-0061/scd30_co2;;
+*) exit 1;;
+esac
 owns "$panel" /dev/input/event0
 owns "$panel" /dev/input/event1
 owns "$panel" /dev/dri/card0
@@ -275,7 +279,11 @@ test "$(sha256sum original | awk '{{print $1}}')" = {expected}"###
         "station running without a date, cannot verify history yet"
     );
     let sensors = state["sensors"].as_object().context("missing sensors")?;
-    ensure!(!sensors.is_empty(), "no sensors");
+    let co2 = &state["sensors"]["co2"];
+    ensure!(
+        co2["status"] == "collecting" && co2["value"].is_number(),
+        "no fresh CO2 reading"
+    );
     for (window, n) in [("24h", 96), ("30d", 30)] {
         let series = get(&format!("v1/history/{window}"))?;
         ensure!(

@@ -183,12 +183,18 @@ fn appliance_recovery_requires_private_current_session_and_matching_ticket() {
     File::create(&marker).unwrap();
     fs::set_permissions(&marker, fs::Permissions::from_mode(0o600)).unwrap();
     let ino = check().unwrap();
-    let pm = Owner::Appliance(ino);
+    let pm = Owner::Appliance(ino, Co2::S8);
     let path = dir.join(DIRTY);
     arm(&path, pm).unwrap();
     assert!(ticket(&path, H, Duration::ZERO).is_err());
-    assert!(ticket(&path, Owner::Appliance(ino + 1), Duration::ZERO).is_err());
+    assert!(ticket(&path, Owner::Appliance(ino + 1, Co2::S8), Duration::ZERO).is_err());
+    let early = Owner::Appliance(ino, Co2::Scd30);
+    assert!(ticket(&path, early, Duration::ZERO).is_err());
     ticket(&path, pm, Duration::ZERO).unwrap();
+    fs::remove_file(&path).unwrap();
+    arm(&path, early).unwrap();
+    assert!(ticket(&path, pm, Duration::ZERO).is_err());
+    ticket(&path, early, Duration::ZERO).unwrap();
     fs::remove_file(&path).unwrap();
     let mut actions = vec![];
     with_power(
@@ -631,4 +637,102 @@ fn a_paused_schedule_never_powers_or_clears_a_failure() {
     assert_eq!(r.status, Status::Abnormal);
     drop(poll);
     assert_eq!(attempts, [4]);
+}
+
+#[test]
+fn legacy_pin_requires_the_matching_device_tree_and_free_uart_pins() {
+    crate::supervisor::shutdown::fixture("pm-wiring", |_, dt| {
+        let node = |name: &str, data: &[u8]| {
+            let path = dt.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, data).unwrap();
+        };
+        let cells = |name: &str, data: &[u32]| {
+            node(
+                name,
+                &data
+                    .iter()
+                    .flat_map(|x| x.to_be_bytes())
+                    .collect::<Vec<_>>(),
+            );
+        };
+        node("compatible", b"rockchip,rk3128\0");
+        node("rksdmmc@10214000/status", b"disabled\0");
+        cells("pm25/rockchip,serial-id", &[2]);
+        cells("pm25/pinctrl-0", &[0x5a, 0xc7, 0xc8]);
+        cells("pinctrl@20008000/gpio1_uart2/uart2-xfer/phandle", &[0x5a]);
+        cells(
+            "pinctrl@20008000/gpio1_uart2/uart2-xfer/rockchip,pins",
+            &[0x1c32, 0x1c22],
+        );
+        cells("pwm-sensor/pm25_rst_power_gpio", &[0x78, 0x14, 0]);
+        cells("pwm-sensor/pm25_tx_power_gpio", &[0x78, 0x12, 0]);
+        cells("pwm-sensor/pm25_rx_power_gpio", &[0x78, 0x13, 0]);
+        cells("pwm-pm25/PM25_power_gpio", &[0x7b, 0x11, 1]);
+        assert!(board(dt, Co2::S8).is_ok());
+        assert!(board(dt, Co2::Scd30).is_err());
+        let pin = "pwm-sensor/sensor_power_gpio";
+        for wrong in [[0x78, 0x14, 0], [0x7b, 0x15, 0], [0x78, 0x15, 1]] {
+            cells(pin, &wrong);
+            assert!(board(dt, Co2::Scd30).is_err());
+        }
+        cells(pin, &[0x78, 0x15, 0]);
+        assert!(board(dt, Co2::Scd30).is_ok());
+        node("rksdmmc@10214000/status", b"okay\0");
+        for kind in [Co2::S8, Co2::Scd30] {
+            assert!(board(dt, kind).is_err());
+        }
+    });
+}
+
+#[test]
+fn normal_stop_and_recovery_follow_the_factory_pin_order() {
+    use Step::{Mux, Write};
+    let common = [Write(POWER), Write(RESET), Mux];
+    for on in [true, false] {
+        assert_eq!(sequence(Co2::S8, on), common);
+    }
+    let enable = [Write(SENSOR), Write(POWER), Write(RESET), Mux];
+    let disable = [Write(POWER), Write(RESET), Mux, Write(SENSOR)];
+    assert_eq!(sequence(Co2::Scd30, true), enable);
+    assert_eq!(sequence(Co2::Scd30, false), disable);
+    crate::supervisor::shutdown::fixture("pm-legacy", |_, dir| {
+        let path = dir.join(DIRTY);
+        let owner = Owner::Appliance(123, Co2::Scd30);
+        // A failure anywhere in the on sequence still runs a full off.
+        for fail in 0..=enable.len() {
+            let mut events = Vec::new();
+            let result = with_power(
+                &path,
+                owner,
+                |on| {
+                    let _lock = ticket(&path, owner, Duration::ZERO)?;
+                    for (i, &step) in sequence(owner.kind(), on).iter().enumerate() {
+                        if on && i == fail {
+                            return Err("interrupted enable".into());
+                        }
+                        events.push((on, step));
+                    }
+                    Ok(())
+                },
+                || true,
+                || Ok(()),
+            );
+            assert_eq!(result.is_ok(), fail == enable.len());
+            let off = disable.map(|op| (false, op));
+            assert_eq!(
+                events,
+                [
+                    &off[..],
+                    &enable[..fail]
+                        .iter()
+                        .map(|&op| (true, op))
+                        .collect::<Vec<_>>(),
+                    &off
+                ]
+                .concat()
+            );
+            assert!(!path.exists());
+        }
+    });
 }

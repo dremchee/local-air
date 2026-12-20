@@ -192,7 +192,7 @@ test ! -L {BOOT}
 test -f /data/etc/serial_flag
 test -f /usr/lib/fonts/Roboto-Regular.ttf
 test -f /data/lib/DNC57.OTF
-grep -qx co2_type=2 /data/etc/setting.ini
+{CO2_CHECK}
 grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status
 test "$(cat /sys/class/power_supply/battery/capacity)" -ge 50
 df -k /data | awk 'NR==2 {{ok=($4>{space})}} END{{exit !ok}}'
@@ -361,7 +361,8 @@ pub(super) fn stage(files: &[PathBuf], expected: &str, install: bool) -> Result<
         .is_ok();
     let needed = RESERVE + if same { 0 } else { size(files)?.div_ceil(1024) };
     let check = ready(expected, needed);
-    checked(&check).context("check power (USB, at least 50%), free space, S8 and OEM startup")?;
+    checked(&check)
+        .context("check power (USB, at least 50%), free space, CO2 sensor and OEM startup")?;
     let data = data_check(&history_guard);
     if existing && !same {
         checked(format!(

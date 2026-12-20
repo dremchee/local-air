@@ -267,6 +267,6 @@ fn the_runner_waits_for_the_first_profile() {
     assert!(bus.log.is_empty());
     control.set_request(calibrate(9));
     step(&mut s, &control, &mut bus, Instant::now());
-    assert_eq!(control.report().phase, Phase::Idle);
+    assert_eq!(control.report().unwrap().phase, Phase::Idle);
     assert_eq!(bus.log, [('r', s8::ABC_PERIOD, 0)]);
 }

@@ -141,11 +141,52 @@ const CASES: &[Case] = &[
         true,
         &[(
             "data/etc/setting.ini",
-            Some("pm25_enabled=true\nco2_type=1"),
+            Some("pm25_enabled=true\nco2_type=3"),
         )],
         2,
         false,
         "",
+    ),
+    (
+        "scd30_missing_driver",
+        true,
+        &[("data/etc/setting.ini", Some("co2_type=1"))],
+        3,
+        false,
+        "",
+    ),
+    (
+        "scd30_no_ttyS0",
+        false,
+        &[
+            ("usr/bin/io", Some("")),
+            ("data/etc/setting.ini", Some("co2_type=1")),
+            ("dev/ttyS0", None),
+            (
+                "sys/devices/2005e000.i2c/i2c-3/3-0061/name",
+                Some("co2_scd30"),
+            ),
+            ("sys/devices/2005e000.i2c/i2c-3/3-0061/scd30_co2", Some("")),
+            (
+                "sys/devices/2005e000.i2c/i2c-3/3-0061/scd30_read_data",
+                Some(""),
+            ),
+            (
+                "sys/devices/2005e000.i2c/i2c-3/3-0061/scd30_ready_status",
+                Some(""),
+            ),
+            (
+                "sys/devices/2005e000.i2c/i2c-3/3-0061/scd30_set_interval",
+                Some(""),
+            ),
+            (
+                "sys/devices/2005e000.i2c/i2c-3/3-0061/scd30_triggle_measure",
+                Some(""),
+            ),
+        ],
+        7,
+        false,
+        "armed\nworker",
     ),
     ("missing_device", true, &[("dev/ttyS0", None)], 3, false, ""),
     ("clock_failure", true, &[], 7, true, "worker\nsync"),

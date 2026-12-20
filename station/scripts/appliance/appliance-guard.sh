@@ -50,7 +50,22 @@ if test "${1:-}" = --ota; then
 else
     cmp -s original "$start" || exit 2
 fi
-grep -qx co2_type=2 /data/etc/setting.ini || exit 2
+co2=$(grep '^co2_type=' /data/etc/setting.ini) || exit 2
+scd=/sys/devices/2005e000.i2c/i2c-3/3-0061
+case "$co2" in
+    co2_type=1|co2_type=2) ;;
+    *) exit 2 ;;
+esac
+co2_ready() {
+    if test "$co2" = co2_type=2; then
+        test -c /dev/ttyS0 && test ! -e "$scd/scd30_co2"
+        return
+    fi
+    test -f "$scd/name" && test "$(cat "$scd/name")" = co2_scd30 || return 1
+    for attr in set_interval triggle_measure ready_status read_data co2; do
+        test -f "$scd/scd30_$attr" && test ! -L "$scd/scd30_$attr" || return 1
+    done
+}
 
 # Keep the hardware checks independent of RTC availability. Only the
 # appliance launched below should inherit the result of this boot's read.
@@ -58,7 +73,7 @@ unset LOCAL_AIR_RTC_FAILED
 rtc_failed=no
 hwclock -s -u || rtc_failed=yes
 n=0
-until test -c /dev/ttyS0 && test -c /dev/dri/card0 && test -c /dev/input/event0 &&
+until co2_ready && test -c /dev/dri/card0 && test -c /dev/input/event0 &&
       test -c /dev/input/event1 && test -e /sys/class/backlight/rk28_bl/actual_brightness &&
       test -e /sys/devices/2005e000.i2c/i2c-3/3-0058/iaq_init &&
       test -e /sys/devices/2005e000.i2c/i2c-3/3-0044/temper_humidy; do
@@ -73,6 +88,7 @@ for name in SnowApp watchdog.sh air-service air-display miio_client miio_helper 
 done
 work=$(mktemp -d /tmp/air-station.XXXXXX) || exit 5
 echo "$work" >"$control/session" || exit 5
+# Both profiles use UART2. The worker also validates the board wiring.
 if pm25_io_ok; then : >"$work/pm25.armed" || exit 5; fi
 read -r up rest </proc/uptime
 last=${up%.*}

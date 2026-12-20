@@ -133,11 +133,7 @@ pub struct Correction {
     pub percent: i32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Reading {
-    pub raw_ppm: u16,
-    pub ppm: f32,
-}
+pub use super::Co2Reading as Reading;
 
 impl Correction {
     pub fn reading(self, frame: &[u8]) -> Result<Reading, Error> {

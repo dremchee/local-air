@@ -16,7 +16,7 @@ Local Air runs on the existing Qingping CGS1. It lets owners read indoor measure
 
 ## Capabilities and Constraints
 
-The preview targets the first revision with Senseair S8 and 4.1.8_0287. First installation requires USB and existing root ADB access. It changes user-space startup and keeps the stock application, kernel and sensors in place. Manufacturer integrations are unavailable during Local Air operation. The web panel and MQTT require a trusted network. Weather and time services can use the internet.
+The preview targets first-generation CGS1 units on 4.1.8_0287. Early boards with Sensirion SCD30 have experimental support alongside Senseair S8. The wizard checks the CO₂ sensor over USB before installation. For the first installation, enable Adbd Debugging and connect over USB. The installer checks ADB permissions before writing. It changes user-space startup and keeps the stock application, kernel and sensors in place. Manufacturer integrations are unavailable during Local Air operation. The web panel and MQTT require a trusted network. Weather and time services can use the internet.
 
 ## Evidence on Hand
 

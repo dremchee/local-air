@@ -86,7 +86,13 @@ pub fn prepare_web(out: &Path, key: Option<&[u8]>) -> Result<()> {
     fs::write(&guard, template("appliance-guard.sh")?)?;
     let station = out.join("air-service");
     let panel = out.join("air-display");
-    let pair = check_release(&station, &panel, &guard)?;
+    // Never advertise early-board support with stale ARM artifacts.
+    let pair = check_pair(
+        &station,
+        &panel,
+        &guard,
+        [&["scd30_triggle_measure"], &["Sensirion SCD30"]],
+    )?;
     let assets = pair
         .hashes
         .iter()
@@ -102,6 +108,7 @@ pub fn prepare_web(out: &Path, key: Option<&[u8]>) -> Result<()> {
         "version":env!("CARGO_PKG_VERSION"), "assets":assets, "reserve":RESERVE,
         "variants":{(FACTORY_APP):variant(STOCK,&pair.hashes,key)?,(DASHBOARD_APP):variant(ORIGINAL,&pair.hashes,key)?},
         "key":key.map(|k| k.iter().map(|b| format!("{b:02x}")).collect::<String>()),
+        "co2_types":[1,2], "co2":"grep '^co2_type=' /data/etc/setting.ini",
         "hardware":hardware(),
         "state":format!(r#"
 test ! -L {CONTROL}
@@ -128,5 +135,38 @@ else echo fresh; fi
         "reports":(["health","v1/state","v1/history/24h","v1/history/30d"].map(|route|format!("curl --noproxy '*' -fsS -m 2 http://127.0.0.1:18787/{route}"))),
     });
     fs::write(out.join("plan.json"), serde_json::to_vec(&plan)?)?;
+    Ok(())
+}
+
+#[test]
+fn dual_sensor_web_commands_fit_the_legacy_adb_shell() -> Result<()> {
+    for profile in [STOCK, ORIGINAL] {
+        let v = variant(
+            profile,
+            &std::array::from_fn(|_| "a".repeat(64)),
+            Some(&[1; 32]),
+        )?;
+        for (name, value) in v
+            .as_object()
+            .unwrap()
+            .iter()
+            .chain(v["ota"].as_object().unwrap())
+        {
+            if matches!(
+                name.as_str(),
+                "launcher" | "manifest" | "dispatcher" | "watch"
+            ) {
+                continue;
+            }
+            if let Some(script) = value.as_str() {
+                let cmd = script
+                    .replace("@WORK@", "/tmp/air-station.123456")
+                    .replace("@TMP@", "/tmp/air-usb.123456")
+                    .replace("@LAUNCHER@", &"b".repeat(64))
+                    .replace("@SPACE@", "25000");
+                assert!(cmd.len() < 4000, "{name} uses {} bytes", cmd.len());
+            }
+        }
+    }
     Ok(())
 }

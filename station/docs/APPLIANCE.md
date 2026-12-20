@@ -524,13 +524,17 @@ During a pause, `/v1/state` returns PM2.5 with `disabled` status, the previous `
 
 ### CO2 calibration and ABC
 
-The "Settings → Sensor calibration → CO₂" page replaces the stock CO₂ reset. Per [TDE2067](https://senseair.jp/wp-content/uploads/2020/06/Modbus-on-S8-TDE2067.pdf), registers HR1 (acknowledgments), HR2 (commands), and HR32 (ABC period in hours, 0 means off) are used. The stock `CO2S8::restore` sends the same frames. The [frames](../src/sensors/s8.rs) were checked against those published in the tests.
+The "Settings → Sensor calibration → CO₂" page replaces the stock CO₂ reset. Both sensors use the same confirmation, cancellation and fresh-air checks.
 
-Manual calibration sets the current reading to 400 ppm. The panel shows a warning and, after confirmation, increments `co2_calibration_run` and sets `co2_calibrate: true` in `display.json`. The [service](../src/live/calibration.rs) in the CO₂ polling thread waits 240 s, like the stock firmware. During this time, the owner can cancel the request. The service then checks that the last reading is no older than 10 s and no higher than 1000 ppm, and otherwise refuses without writing. After the checks, it clears HR1, writes `0x7C06` to HR2, and after 6 s checks bit 5 in HR1. A request found in the profile when the collector starts is not executed again. A settings reset keeps the calibration number.
+**Sensirion SCD30** (experimental) requires both calibration attributes on the factory driver. At 240 s, the collector checks that the current reference is readable, writes 405 ppm via `scd30_set_recalibration` and checks `scd30_read_recalibration`. A mismatch allows up to two retries. An I/O error stops the operation. After another 60 s the collector checks the reference again. This follows the five-minute factory schedule and leaves automatic self-calibration unchanged.
 
-The ABC switch writes `co2_abc` to the profile. The collector reads HR32 once at startup. If the owner's choice differs from the sensor, it writes 0 or 180 h and reads the register again. HR32 is stored in EEPROM, so the write happens only on a mismatch and is not retried after an error. Without `co2_abc`, the sensor keeps its own setting.
+**Senseair S8** uses Modbus. Per [TDE2067](https://senseair.jp/wp-content/uploads/2020/06/Modbus-on-S8-TDE2067.pdf), registers HR1 (acknowledgments), HR2 (commands), and HR32 (ABC period in hours, 0 means off) are used. The stock `CO2S8::restore` sends the same frames. The [frames](../src/sensors/s8.rs) were checked against those published in the tests.
 
-Progress is published in `/v1/state` as `co2_service`: `phase` (`idle`, `waiting`, `applying`, `finished`, `failed`), `run`, `remaining_ms`, `error`, and `abc_hours`. Writes to the S8 happen only in standalone mode. In development mode, the profile is not read. Writing has not yet been tested on the device.
+Manual S8 calibration sets the current reading to 400 ppm. The panel shows a warning and, after confirmation, increments `co2_calibration_run` and sets `co2_calibrate: true` in `display.json`. The [service](../src/live/calibration.rs) in the CO₂ polling thread waits 240 s, like the stock firmware. During this time, the owner can cancel the request. The service then checks that the last reading is no older than 10 s and no higher than 1000 ppm, and otherwise refuses without writing. On S8, after the checks, it clears HR1, writes `0x7C06` to HR2, and after 6 s checks bit 5 in HR1. A request found in the profile when the collector starts is not executed again. A settings reset keeps the calibration number.
+
+The S8 ABC switch writes `co2_abc` to the profile. The collector reads HR32 once at startup. If the owner's choice differs from the sensor, it writes 0 or 180 h and reads the register again. HR32 is stored in EEPROM, so the write happens only on a mismatch and is not retried after an error. Without `co2_abc`, the sensor keeps its own setting.
+
+Progress is published in `/v1/state` as `co2_service`: `phase` (`idle`, `waiting`, `applying`, `finished`, `failed`), `run`, `reference_ppm`, `duration_ms`, `remaining_ms`, `error`, and `abc_hours`. Calibration writes happen only in standalone mode. In development mode, the profile is not read. Writing has not yet been tested on the device.
 
 ### TVOC reset
 

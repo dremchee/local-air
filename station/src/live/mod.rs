@@ -1,7 +1,9 @@
 //! Physical measurements, either observed via SnowApp or acquired during a guarded handoff.
 mod battery;
 mod calibration;
+mod co2;
 pub use battery::battery_preflight;
+pub(crate) use co2::co2_ready;
 mod clock;
 mod direct;
 mod feed;
@@ -40,7 +42,7 @@ pub fn check_ownership(parent: Option<[&str; 4]>) -> Result<()> {
     let owner = parent
         .map(|[w, t, a, s]| probe::handoff(w, t, a, s))
         .transpose()?;
-    probe::available(owner)
+    co2::available(co2::configured()?, owner)
 }
 
 fn text(path: &str) -> io::Result<String> {

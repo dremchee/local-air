@@ -1,4 +1,4 @@
-//! Fresh-air calibration of the S8 and its ABC switch. The panel only saves
+//! Fresh-air calibration for both sensors and the S8 ABC switch. The panel only saves
 //! the owner's request in the display profile. The station performs the
 //! writes and reports `co2_service` in its state.
 use super::View;
@@ -19,11 +19,13 @@ pub(crate) enum Phase {
     Failed,
 }
 
-/// The station's report. None when the station cannot write to the S8,
+/// The station's report. None when the station cannot calibrate the sensor,
 /// for example in a simulation or an observation run.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Service {
     phase: Phase,
+    reference_ppm: u16,
+    duration_ms: u64,
     run: Option<u64>,
     remaining_ms: u64,
     error: Option<&'static str>,
@@ -49,8 +51,25 @@ impl Service {
             "timeout" => "timeout",
             _ => "sensor_write",
         });
+        // Reports from older S8 collectors omit the reference and duration.
+        let reference_ppm = match s.get("reference_ppm").map(Value::as_u64) {
+            None | Some(Some(400)) => 400,
+            Some(Some(405)) => 405,
+            _ => return None,
+        };
+        let duration_ms =
+            s["duration_ms"]
+                .as_u64()
+                .filter(|&v| v > 0)
+                .unwrap_or(if reference_ppm == 405 {
+                    300_000
+                } else {
+                    246_000
+                });
         Some(Self {
             phase,
+            reference_ppm,
+            duration_ms,
             run: s["run"].as_u64(),
             remaining_ms: s["remaining_ms"].as_u64().unwrap_or(0),
             error,
@@ -58,8 +77,17 @@ impl Service {
         })
     }
 
+    fn label(self, locale: crate::locale::Locale, key: Key) -> String {
+        locale
+            .text(key)
+            .replace("{ppm}", &self.reference_ppm.to_string())
+    }
+
     /// The ABC state the switch shows, None while unknown.
     pub(crate) fn abc(self, prefs: &Preferences) -> Option<bool> {
+        if self.reference_ppm != 400 {
+            return None;
+        }
         let hours = self.abc_hours?;
         Some(prefs.co2_abc.unwrap_or(hours != 0))
     }
@@ -101,9 +129,6 @@ pub(crate) fn shown(prefs: &Preferences, service: Service) -> Shown {
     }
 }
 
-/// Total of the station's settle and apply times, for the progress bar.
-const DURATION_MS: u64 = 246_000;
-
 impl Egui {
     /// The real CO2 page. False when the station offers no calibration.
     pub(super) fn co2_calibration_page(&self, p: &Painter) -> bool {
@@ -113,16 +138,30 @@ impl Egui {
         let prefs = &self.nav.screen.prefs;
         let locale = prefs.locale;
         let white = Color32::WHITE;
-        let abc = service.abc(prefs);
-        self.switch_row(
-            p,
-            0,
-            locale.text(Key::Co2Abc),
-            abc.unwrap_or(false),
-            abc.is_some(),
-        );
+        let hint = if service.reference_ppm == 405 {
+            fit_label(
+                p,
+                60.,
+                160.,
+                Align2::LEFT_CENTER,
+                "Sensirion SCD30",
+                white,
+                600.,
+            );
+            Key::Co2Scd30Hint
+        } else {
+            let abc = service.abc(prefs);
+            self.switch_row(
+                p,
+                0,
+                locale.text(Key::Co2Abc),
+                abc.unwrap_or(false),
+                abc.is_some(),
+            );
+            Key::Co2AbcHint
+        };
         typography::NOTE
-            .layout(p, locale.text(Key::Co2AbcHint), 600., MUTED)
+            .layout(p, locale.text(hint), 600., MUTED)
             .paint(p, pos2(60., 215.));
 
         p.rect_filled(
@@ -135,7 +174,7 @@ impl Egui {
             Shown::Waiting(ms) | Shown::Applying(ms) => {
                 let track = Rect::from_min_size(pos2(60., 555.), vec2(600., 7.));
                 p.rect_filled(track, 3.5, Color32::from_white_alpha(48));
-                let done = 1. - ms.min(DURATION_MS) as f32 / DURATION_MS as f32;
+                let done = 1. - ms.min(service.duration_ms) as f32 / service.duration_ms as f32;
                 let filled = track.width() * done;
                 if filled >= 1. {
                     let bar = Rect::from_min_size(track.min, vec2(filled, track.height()));
@@ -155,7 +194,7 @@ impl Egui {
             ),
             Shown::Done => (
                 Key::Co2Calibration,
-                locale.text(Key::Co2CalibrationDone).into(),
+                service.label(locale, Key::Co2CalibrationDone),
                 white,
             ),
             Shown::Failed(e) => (
@@ -165,7 +204,7 @@ impl Egui {
             ),
             Shown::Idle => (
                 Key::Co2Calibration,
-                locale.text(Key::Co2CalibrationAbout).into(),
+                service.label(locale, Key::Co2CalibrationAbout),
                 white,
             ),
         };
@@ -191,13 +230,13 @@ impl Egui {
             Shown::Applying(_) => Button::Secondary.paint(
                 p,
                 crate::settings::FOOTER,
-                locale.text(Key::Co2Calibrate),
+                &service.label(locale, Key::Co2Calibrate),
                 false,
             ),
             _ => Button::Primary.paint(
                 p,
                 crate::settings::FOOTER,
-                locale.text(Key::Co2Calibrate),
+                &service.label(locale, Key::Co2Calibrate),
                 !self.nav.screen.save_error,
             ),
         }
@@ -211,11 +250,21 @@ impl Egui {
             p,
             Dialog::Air,
             locale.text(Key::Co2CalibrateAsk),
-            locale.text(Key::Co2CalibrateWarning),
+            &self
+                .nav
+                .offset
+                .co2
+                .map(|s| s.label(locale, Key::Co2CalibrateWarning))
+                .unwrap_or_else(|| locale.text(Key::SensorResetUnsupported).to_owned()),
         );
         let (cancel, confirm) = crate::settings::dialog_buttons();
         Button::Secondary.paint(p, cancel, locale.text(Key::Cancel), true);
-        Button::Primary.paint(p, confirm, locale.text(Key::Co2CalibrateStart), true);
+        Button::Primary.paint(
+            p,
+            confirm,
+            locale.text(Key::Co2CalibrateStart),
+            self.nav.offset.co2.is_some(),
+        );
     }
 }
 

@@ -58,7 +58,7 @@ pub struct Snapshot {
     pub history_pending: bool,
     pub sensors: Sensors,
     pub indices: Indices,
-    /// Owner-requested S8 calibration and ABC state. Appliance only.
+    /// Owner-requested CO₂ calibration and S8 ABC state. Appliance only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub co2_service: Option<super::calibration::Report>,
     /// The last owner TVOC reset run the station acted on. Appliance only.

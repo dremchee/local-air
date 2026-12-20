@@ -8,7 +8,9 @@ use super::{co2_point, voc_point, Point, Recorder, PERIOD};
 use crate::{
     history::archive::Archive,
     live::{
-        calibration, device,
+        calibration,
+        co2::Sensor,
+        device,
         feed::{self, Compensation, Feed, Sample},
         station::HeatSeed,
         voc::{self, Progress},
@@ -32,7 +34,7 @@ const CLIMATE_GAP: Duration = Duration::from_millis(3000);
 /// The station stops its supervisor heartbeat when no runner has reported
 /// for this long. One working timer must not hide that all sensors stopped.
 pub(super) const RUNNERS_SILENCE: Duration = Duration::from_secs(10);
-const S8_TIMEOUT: Duration = Duration::from_millis(1200);
+const CO2_TIMEOUT: Duration = Duration::from_millis(1200);
 const NO_HUMIDITY: u64 = u64::MAX;
 
 pub(super) enum Probe {
@@ -58,7 +60,7 @@ pub(super) struct Runners {
 
 impl Runners {
     pub(super) fn start(
-        mut co2: uart::Co2,
+        mut co2: Sensor,
         control: Arc<calibration::Control>,
         bus: &'static Path,
         start: Instant,
@@ -77,9 +79,12 @@ impl Runners {
         };
         let mut service = calibration::Service::default();
         runners.spawn("co2", start, &tx, move || {
-            // Owner-requested writes run between two polls on the same port.
-            calibration::step(&mut service, &control, &mut co2, Instant::now());
-            let r = co2.sample_with_timeout(S8_TIMEOUT);
+            let now = Instant::now();
+            match &mut co2 {
+                Sensor::S8(port) => calibration::step(&mut service, &control, port, now),
+                Sensor::Scd30(dev) => calibration::step(&mut service, &control, dev, now),
+            }
+            let r = co2.sample(CO2_TIMEOUT);
             let at = Instant::now();
             service.observe(at, &r);
             Probe::Co2(at, r)

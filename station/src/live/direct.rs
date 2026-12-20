@@ -2,7 +2,9 @@
 use super::clock::{Boot, Recovery, Stamp};
 use super::voc::Progress;
 use super::{
-    battery, calibration, create, device, heat, insert, particles, probe, text, Point, Result,
+    battery, calibration,
+    co2::{self, Co2},
+    create, device, heat, insert, particles, probe, text, Point, Result,
 };
 use crate::{
     history::archive::{Archive, Values, CHANNELS},
@@ -313,7 +315,7 @@ pub fn record(
     prepare(&db, start, seconds)?;
     let bus = Path::new(BUS);
     let mut archive = super::station::if_installed()?;
-    let mut sensor = probe::acquire(Some(handoff))?;
+    let mut sensor = co2::Sensor::acquire(co2::configured()?, Some(handoff))?;
     let begin = Instant::now();
     let end = begin + Duration::from_secs(seconds);
     let mut next = begin;
@@ -338,7 +340,7 @@ pub fn record(
         });
         let voc = tvoc::Correction::default().read(bus);
         handoff.check(root)?;
-        let co2 = sensor.sample_with_timeout(Duration::from_millis(1200));
+        let co2 = sensor.sample(Duration::from_millis(1200));
         let values = recorder.commit(
             &mut db,
             Cycle {
@@ -506,7 +508,8 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     } else {
         Boot::Strict
     };
-    let Some((seed, warm, mut clock)) = board::startup(&archive, owner, mode, stop_requested)?
+    let Some((seed, warm, mut clock, kind)) =
+        board::startup(&archive, owner, mode, stop_requested)?
     else {
         return archive.checkpoint();
     };
@@ -522,7 +525,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         return archive.checkpoint();
     }
     archive.set_sampling(true)?;
-    let sensor = probe::acquire(owner)?;
+    let sensor = co2::Sensor::acquire(kind, owner)?;
     let mut pm = particles::Worker::start(owner, dev, appliance_child, clock.origin)?;
     let start = Instant::now();
     let until = duration.map(|s| start + Duration::from_secs(s));
@@ -535,6 +538,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         start,
     );
     feed.set_compensation(Some(air.compensation()));
+    let calibration_supported = sensor.calibration_supported();
     let co2_control = calibration::Control::new();
     let mut tvoc_resets = super::voc::ResetRuns::load(&archive)?;
     let (runners, probes) = runner::Runners::start(sensor, co2_control.clone(), bus, start)?;
@@ -582,7 +586,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                     battery::external_only()?;
                 }
             } else if count % 15 == 0 {
-                probe::available(None)?;
+                co2::available(kind, None)?;
             }
             let observed = Instant::now();
             let tick = observed.duration_since(clock.origin).as_millis() as u64;
@@ -590,9 +594,11 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             let mut tvoc_reset = None;
             let stamp = air.recorder.begin_observation(display, |snapshot| {
                 // Only the appliance reads the panel's profile. Development
-                // runs never write to the S8.
+                // runs never issue calibration commands.
                 if display.is_some() {
-                    co2_control.set_request(calibration::request(snapshot));
+                    if calibration_supported {
+                        co2_control.set_request(calibration::request(snapshot));
+                    }
                     tvoc_reset = super::voc::reset_request(snapshot);
                 }
                 pm_request = if dev {
@@ -607,7 +613,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             });
             let (particle, pm_value) = pm.for_cycle(tick, stamp, pm_request)?;
             if display.is_some() {
-                feed.set_co2_service(Some(co2_control.report()));
+                feed.set_co2_service(co2_control.report());
                 if tvoc_resets.take(&archive, tvoc_reset)? {
                     eprintln!("TVOC reset requested by the owner");
                     air.reset_tvoc();
@@ -629,6 +635,11 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             count += 1;
             for (n, v) in valid.iter_mut().zip(values) {
                 *n += u64::from(v.is_some());
+            }
+            // Do not let the other runners qualify a blind SCD30 trial.
+            if kind == Co2::Scd30 && (6..=20).contains(&count) && values[super::feed::CO2].is_none()
+            {
+                return Err("SCD30 did not deliver fresh CO2 during startup".into());
             }
             let battery_save = match &mut trial {
                 Some(test) => test.cycle(values, air.failures)?,

@@ -19,7 +19,6 @@ impl Egui {
 
         // AboutPage.qml uses a 600-wide list with 200-wide keys, a 5 px
         // RowLayout gap and a 30 px inset on the value side.
-        // Only the supported S8 configuration passes the installer's co2_type check.
         // Keep private device identifiers out of the panel and preview.
         let info = &self.nav.about;
         let rows = [
@@ -29,7 +28,7 @@ impl Egui {
                 Key::Version,
                 concat!("Local Air ", env!("CARGO_PKG_VERSION")),
             ),
-            (Key::Co2Sensor, "Senseair S8"),
+            (Key::Co2Sensor, info.co2),
             (Key::System, info.system.as_str()),
             (Key::Processor, "Rockchip RK3128"),
             (Key::Screen, info.resolution.as_str()),

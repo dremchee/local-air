@@ -81,7 +81,11 @@ The counts refer to complete extracted frames. When recording simultaneously, li
 
 ### CO2
 
-setting.ini selects co2_type=2. In the factory SnowApp, the CO2Runner::run branch (0x12f5a4 → 0x130470) leads to the CO2S8 constructor (0x130650). The `FE 04 00 00 00 04 E5 C6` request matches [Senseair TDE2067, Appendix A, p. 26](https://senseair.jp/wp-content/uploads/2020/06/Modbus-on-S8-TDE2067.pdf#page=26). The S8 protocol is verified, but the module marking is unknown. In the 13-byte response, IR1 holds the status and IR4 holds ppm. The driver assembles fragments with a 2 s overall timeout, checks the Modbus CRC16, and returns an error for a nonzero status or a Modbus exception.
+[CO₂ acquisition](src/live/co2.rs) selects a single profile from the factory settings and checks it against the driver. Each profile has its own archive identifier.
+
+**Sensirion SCD30 (experimental)** uses `co2_type=1`. The factory CO2SCD30::startWork sets a two-second interval and writes `1` to `scd30_triggle_measure`. On ready status `1`, refreshValue writes `0` to `scd30_read_data` and reads `scd30_co2` as four hexadecimal bytes encoding a big-endian float. [Tests](src/live/co2/tests.rs) use a simulated driver. This path assumes the factory driver has power and skips the S8 UART and ABC. Manual calibration uses the factory SCD30 reference of 405 ppm when the driver supports writing and reading it. The [PM2.5 worker](src/live/particles.rs) selects the early power sequence after checking the driver and device tree.
+
+**Senseair S8** uses `co2_type=2`. In the factory SnowApp, the CO2Runner::run branch (0x12f5a4 → 0x130470) leads to the CO2S8 constructor (0x130650). The `FE 04 00 00 00 04 E5 C6` request matches [Senseair TDE2067, Appendix A, p. 26](https://senseair.jp/wp-content/uploads/2020/06/Modbus-on-S8-TDE2067.pdf#page=26). The S8 protocol is verified, but the module marking is unknown. In the 13-byte response, IR1 holds the status and IR4 holds ppm. The driver assembles fragments with a 2 s overall timeout, checks the Modbus CRC16, and returns an error for a nonzero status or a Modbus exception.
 
 CO2S8::processingCacheData (0x1342b4) interprets IR4 as a signed number. For a non-positive value, the firmware substitutes 400 + the remainder of the value's absolute value divided by 20. Rust returns an error to avoid recording false readings. CO2Runner::refreshValue calls AirRunner::offsetValue (0x131678). A nonzero integer percentage offset takes priority over the absolute offset. limitRange then clamps the value to 400–9999 ppm. The calling code supplies the correction, and both offsets default to zero. Nothing is written to the sensor without the owner's request. Calibration is described in [CO₂ calibration and ABC](docs/APPLIANCE.md#co2-calibration-and-abc).
 
@@ -103,7 +107,7 @@ Let T and H be the rounded sensor readings, and F the average temperature before
 
 ### TVOC
 
-[tvoc](src/sensors/tvoc.rs) reads the `tvoc` field from `3-0058/iaq_measure` of the voc_sgpc10 driver. The `co2_eq` field is ignored, and CO₂ comes from the S8. For `x = tvoc × 0,8`, TVOCAPI::updateValue (0x157bc0) returns x when x ≤ 218, otherwise `200 × √(x / 200)`. The result is clamped to 1…2187 ppb, and after applying the user offset, to 0…2187 ppb. A nonzero percentage offset takes priority over the absolute offset.
+[tvoc](src/sensors/tvoc.rs) reads the `tvoc` field from `3-0058/iaq_measure` of the voc_sgpc10 driver. The `co2_eq` field is ignored, and CO₂ comes from the selected CO₂ sensor. For `x = tvoc × 0,8`, TVOCAPI::updateValue (0x157bc0) returns x when x ≤ 218, otherwise `200 × √(x / 200)`. The result is clamped to 1…2187 ppb, and after applying the user offset, to 0…2187 ppb. A nonzero percentage offset takes priority over the absolute offset.
 
 History stores ppb. For unit 0x3004 selected on the device, AirHandler::getValueString (0x1a49f4) divides ppb by 218.77, clamps the result to 0.005…9.999 mg/m³, and prints three decimal places. For 2187 ppb, it prints 9.999. This conversion is specific to this firmware. On startup, the standalone service restores the verified baseline. The new build adds [absolute humidity compensation](src/live/voc.rs) for supported driver versions. An empty, corrupted, or missing reading is returned as an error.
 

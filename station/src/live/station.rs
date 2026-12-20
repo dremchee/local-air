@@ -1,6 +1,7 @@
 //! CGS1 board startup. Fixed sysfs nodes, no PM reset, calibration or network.
 use super::{
     clock::{Boot, Clock},
+    co2::{self, Co2},
     direct::{now_ms, BUS},
     probe, text, Result,
 };
@@ -25,9 +26,14 @@ use std::{
 const DIR: &str = device_paths::ROOT;
 const FILE: &str = device_paths::HISTORY;
 pub(super) const VOC: &str = "3-0058";
-const SENSOR: &str = "/sys/devices/pwm-sensor.27/enable";
+pub(super) const SENSOR: &str = "/sys/devices/pwm-sensor.27/enable";
 const CO2: &str = "/sys/devices/pwm-co2.29/enable";
-const PROFILE: &str = "CGS1-S8-SHT3x-SGPC10";
+fn profile(kind: Co2) -> &'static str {
+    match kind {
+        Co2::S8 => "CGS1-S8-SHT3x-SGPC10",
+        Co2::Scd30 => "CGS1-SCD30-SHT3x-SGPC10",
+    }
+}
 
 fn persistent() -> Result<Archive> {
     if !fs::read_to_string("/proc/mounts")?
@@ -61,13 +67,17 @@ pub(super) fn if_installed() -> Result<Option<Archive>> {
     }
 }
 
-fn board() -> Result<()> {
+fn board(kind: Co2) -> Result<()> {
+    co2::check(kind, &co2::driver())?;
     for (sensor, name) in [("3-0044", "sht3x_sensor"), (VOC, "voc_sgpc10")] {
         if fs::read_to_string(Path::new(BUS).join(sensor).join("name"))?.trim() != name {
             return Err("unexpected I2C device".into());
         }
     }
-    for node in [SENSOR, CO2] {
+    for node in [Some(SENSOR), (kind == Co2::S8).then_some(CO2)]
+        .into_iter()
+        .flatten()
+    {
         if !fs::symlink_metadata(node)?.is_file() {
             return Err("missing sensor power control".into());
         }
@@ -99,11 +109,8 @@ impl Baseline {
 /// One-time, local migration. Only a validated TVOC baseline and thermal
 /// estimate are copied, never account or network settings.
 pub fn setup() -> Result<()> {
-    board()?;
     let ini = fs::read_to_string("/data/etc/setting.ini")?;
-    if !ini.lines().any(|l| l == "co2_type=2") {
-        return Err("expected Senseair S8".into());
-    }
+    board(Co2::from_settings(&ini).ok_or("unsupported CO2 profile")?)?;
     let db = persistent()?;
     provision(&db, &ini, now_ms()? / 1000, || {
         text("/data/etc/temp_fix.ini").ok()
@@ -119,8 +126,9 @@ fn provision(
     now: u64,
     heat_file: impl FnOnce() -> Option<String>,
 ) -> Result<()> {
+    let expected = profile(Co2::from_settings(ini).ok_or("unsupported CO2 profile")?);
     match db.get("profile")?.as_deref() {
-        Some(PROFILE) => return Ok(()),
+        Some(found) if found == expected => return Ok(()),
         Some(_) => return Err("unexpected station profile".into()),
         None if db.has_history() => return Err("history without station profile".into()),
         None => {}
@@ -148,7 +156,7 @@ fn provision(
             db.put("heat", &serde_json::to_string(&h)?)?;
         }
     }
-    db.put("profile", PROFILE)
+    db.put("profile", expected)
 }
 
 pub fn window(which: Window) -> Result<()> {
@@ -277,8 +285,9 @@ pub(super) fn startup(
     owner: Option<probe::Handoff>,
     mode: Boot,
     stopped: impl Fn() -> std::io::Result<bool>,
-) -> Result<Option<(HeatSeed, TvocStart, Clock)>> {
-    if db.get("profile")?.as_deref() != Some(PROFILE) {
+) -> Result<Option<(HeatSeed, TvocStart, Clock, Co2)>> {
+    let kind = co2::configured()?;
+    if db.get("profile")?.as_deref() != Some(profile(kind)) {
         return Err("station not provisioned".into());
     }
     // A cold boot can precede I2C probing and RTC sync. Never touch another
@@ -288,7 +297,7 @@ pub(super) fn startup(
         if stopped()? {
             return Ok(None);
         }
-        if board().is_ok() && Path::new("/dev/ttyS0").exists() {
+        if board(kind).is_ok() && (kind == Co2::Scd30 || Path::new("/dev/ttyS0").exists()) {
             if let Some(clock) = Clock::start(db, now_ms().ok(), &mode) {
                 break clock;
             }
@@ -300,9 +309,10 @@ pub(super) fn startup(
         thread::sleep(Duration::from_secs(1));
     };
     let seed = startup_seed(db, clock.confirmed_seconds())?;
-    probe::available(owner)?;
+    co2::available(kind, owner)?;
     let warm = initialize(
         Path::new(SENSOR),
+        kind,
         Path::new(CO2),
         Path::new(BUS),
         seed.baseline,
@@ -310,7 +320,7 @@ pub(super) fn startup(
     if stopped()? {
         return Ok(None);
     }
-    Ok(Some((seed.heat, warm, clock)))
+    Ok(Some((seed.heat, warm, clock, kind)))
 }
 
 #[derive(Default)]
@@ -339,13 +349,17 @@ fn startup_seed(db: &Archive, now: Option<u64>) -> Result<StartupSeed> {
 
 fn initialize(
     sensor: &Path,
-    co2: &Path,
+    kind: Co2,
+    co2_power: &Path,
     bus: &Path,
     baseline: Option<(Baseline, Duration)>,
 ) -> Result<TvocStart> {
     command(sensor, "1")?;
     thread::sleep(Duration::from_millis(100));
-    command(co2, "1")?;
+    match kind {
+        Co2::S8 => command(co2_power, "1")?,
+        Co2::Scd30 => co2::Scd30::start(&bus.join("3-0061"))?,
+    }
     thread::sleep(Duration::from_millis(100));
     command(&bus.join(VOC).join("iaq_init"), "1")?;
     thread::sleep(Duration::from_millis(100));
@@ -358,10 +372,11 @@ fn initialize(
 }
 
 pub fn standalone_ready() -> Result<()> {
-    probe::available(None)?;
-    board()?;
+    let kind = co2::configured()?;
+    co2::available(kind, None)?;
+    board(kind)?;
     let db = if_installed()?.ok_or("run --setup-station first")?;
-    if db.get("profile")?.as_deref() != Some(PROFILE) {
+    if db.get("profile")?.as_deref() != Some(profile(kind)) {
         return Err("station not provisioned".into());
     }
     Ok(())

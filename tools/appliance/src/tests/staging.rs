@@ -116,6 +116,10 @@ pub(crate) fn transport(args: &[&str]) -> Result<String> {
                     "/sys/class/power_supply/battery/",
                     &format!("{base}/battery/"),
                 )
+                .replace(
+                    "/sys/devices/2005e000.i2c/i2c-3/3-0061",
+                    &format!("{base}/scd"),
+                )
                 .replace("/usr/lib/fonts/Roboto-Regular.ttf", &format!("{base}/font"))
                 .replace(
                     "11a35e073b2fb13d459743d0f57c51d21dabcea45d47e2111430dac215fe9598",
@@ -741,6 +745,38 @@ esac
     }
     fs::write(&files[4], manifest)?;
     Ok((tmp, package))
+}
+
+#[test]
+fn usb_scd30_requires_matching_driver_before_staging() -> Result<()> {
+    let (tmp, package) = usb_fixture()?;
+    let expected = digest(OEM.as_bytes());
+    let stage = || usb::stage(&package.files, &expected, true);
+    let setting = local("/data/etc/setting.ini");
+    let dir = tmp.path().join("scd");
+    fs::create_dir(&dir)?;
+    fs::write(&setting, "co2_type=1")?;
+    fs::write(dir.join("name"), "co2_scd30")?;
+    for attr in [
+        "co2",
+        "ready_status",
+        "read_data",
+        "set_interval",
+        "triggle_measure",
+    ] {
+        assert!(stage().is_err());
+        assert!(!local(ROOT).exists());
+        fs::write(dir.join(format!("scd30_{attr}")), "")?;
+    }
+    for bad in ["co2_type=2", "co2_type=1\nco2_type=2", "co2_type=3", ""] {
+        fs::write(&setting, bad)?;
+        assert!(stage().is_err());
+        assert_eq!(read(local(START)), OEM);
+    }
+    fs::write(&setting, "co2_type=1")?;
+    stage()?;
+    assert_eq!(read(local(START)), read(&package.files[5]));
+    Ok(())
 }
 
 #[test]

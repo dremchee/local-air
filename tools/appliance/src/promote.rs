@@ -132,7 +132,7 @@ test -f /data/etc/adb_flag
 test -f /data/etc/arm_passed.txt
 test -f {HISTORY}
 test ! -e {BOOT}
-grep -qx co2_type=2 /data/etc/setting.ini
+{CO2_CHECK}
 grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status
 test "$(cat /sys/class/power_supply/battery/capacity)" -ge 50
 df -k /data | awk 'NR==2 {{ok=($4>12544)}} END{{exit !ok}}'

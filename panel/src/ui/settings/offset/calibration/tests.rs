@@ -98,3 +98,41 @@ fn applying_cannot_be_cancelled_or_restarted() {
     assert!(nav.screen.prefs.co2_calibrate);
     assert_eq!(nav.page, Page::Offset(View::ResetCo2));
 }
+
+#[test]
+fn scd30_uses_405_ppm_in_every_language_and_never_toggles_s8_abc() {
+    let report = Service::parse(&state(json!({
+        "phase":"idle", "reference_ppm":405, "duration_ms":300000, "abc_hours":180
+    })))
+    .unwrap();
+    let s8 = Service::parse(&state(json!({"phase":"idle"}))).unwrap();
+    assert_eq!((report.duration_ms, s8.duration_ms), (300000, 246000));
+    for locale in crate::locale::Locale::ALL {
+        for key in [
+            Key::Co2CalibrationAbout,
+            Key::Co2Calibrate,
+            Key::Co2CalibrateWarning,
+            Key::Co2CalibrationDone,
+        ] {
+            assert!(report.label(locale, key).contains("405"));
+            assert!(s8.label(locale, key).contains("400"));
+        }
+    }
+    assert!(Service::parse(&state(json!({"phase":"idle","reference_ppm":410}))).is_none());
+    let mut nav = Navigation::default();
+    nav.page = Page::Offset(View::ResetCo2);
+    nav.offset.co2 = Some(report);
+    let row = settings::row(0);
+    tap(
+        &mut nav,
+        row.right() - settings::INSET - 54.,
+        row.center().y,
+    );
+    assert_eq!(nav.screen.prefs.co2_abc, None);
+    tap(&mut nav, 360., 660.);
+    assert_eq!(nav.page, Page::Offset(View::Co2Confirm));
+    let (_, confirm) = crate::settings::dialog_buttons();
+    tap(&mut nav, confirm.center().x, confirm.center().y);
+    assert!(nav.screen.prefs.co2_calibrate);
+    assert_eq!(nav.screen.prefs.co2_calibration_run, 1);
+}

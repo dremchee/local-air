@@ -5,7 +5,7 @@ const NOW: u64 = 1_797_336_000;
 fn setup_resumes_before_profile_commit_and_leaves_running_station_untouched() {
     crate::supervisor::shutdown::fixture("setup-resume", |_, dir| {
         let path = dir.join("history.sqlite3");
-        let ini = format!("[tvoc]\nrestore_timestamp={NOW}\nbaseline=ab62ff09");
+        let ini = format!("co2_type=2\n[tvoc]\nrestore_timestamp={NOW}\nbaseline=ab62ff09");
         fs::write(&path, []).unwrap();
         // Power loss after file creation, then again after importing one seed.
         let db = Archive::open(&path).unwrap();
@@ -14,7 +14,10 @@ fn setup_resumes_before_profile_commit_and_leaves_running_station_untouched() {
         let mut db = Archive::open(&path).unwrap();
         assert_eq!(db.get("profile").unwrap(), None);
         provision(&db, &ini, NOW, || panic!("seed already imported")).unwrap();
-        assert_eq!(db.get("profile").unwrap().as_deref(), Some(PROFILE));
+        assert_eq!(
+            db.get("profile").unwrap().as_deref(),
+            Some(profile(Co2::S8))
+        );
         assert_eq!(db.get("heat").unwrap().as_deref(), Some("previous seed"));
         let value = db.get("baseline").unwrap().unwrap();
         assert_eq!(
@@ -45,10 +48,10 @@ fn setup_rejects_another_profile_or_unclaimed_measurements() {
         db.accept(NOW * 1000, [Some(650.), None, None, None])
             .unwrap();
         db.checkpoint().unwrap();
-        assert!(provision(&db, "", NOW, || None).is_err());
+        assert!(provision(&db, "co2_type=2", NOW, || None).is_err());
         assert_eq!(db.get("profile").unwrap(), None);
         db.put("profile", "another board").unwrap();
-        assert!(provision(&db, "", NOW, || None).is_err());
+        assert!(provision(&db, "co2_type=2", NOW, || None).is_err());
         assert_eq!(db.get("profile").unwrap().as_deref(), Some("another board"));
     });
 }
@@ -210,7 +213,7 @@ fn startup_uses_only_selected_nodes_and_checks_readback() {
         fs::write(path, "").unwrap();
     }
     assert_eq!(
-        initialize(&shared, &co2, &dir, None).unwrap(),
+        initialize(&shared, Co2::S8, &co2, &dir, None).unwrap(),
         TvocStart::Initialize
     );
     assert!(fs::read(&value).unwrap().is_empty());
@@ -220,6 +223,7 @@ fn startup_uses_only_selected_nodes_and_checks_readback() {
     assert_eq!(
         initialize(
             &shared,
+            Co2::S8,
             &co2,
             &dir,
             Some((baseline("1234abcd", 10), Duration::from_secs(10)))
@@ -233,6 +237,7 @@ fn startup_uses_only_selected_nodes_and_checks_readback() {
     assert_eq!(
         initialize(
             &shared,
+            Co2::S8,
             &co2,
             &dir,
             Some((baseline("1234abcd", 10), Duration::from_secs(10)))
@@ -243,7 +248,51 @@ fn startup_uses_only_selected_nodes_and_checks_readback() {
     for path in [&shared, &co2, &iaq, &value] {
         fs::remove_file(path).unwrap();
     }
-    assert!(initialize(&shared, &co2, &dir, None).is_err());
+    assert!(initialize(&shared, Co2::S8, &co2, &dir, None).is_err());
     fs::remove_dir(bus).unwrap();
     fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn scd30_archive_cannot_be_reused_as_s8_or_vice_versa() {
+    crate::supervisor::shutdown::fixture("co2-profile", |_, dir| {
+        for (kind, ini, other) in [
+            (Co2::Scd30, "co2_type=1", "co2_type=2"),
+            (Co2::S8, "co2_type=2", "co2_type=1"),
+        ] {
+            let db = Archive::open(&dir.join(kind.name())).unwrap();
+            provision(&db, ini, NOW, || None).unwrap();
+            assert!(provision(&db, other, NOW, || None).is_err());
+            assert_eq!(db.get("profile").unwrap().as_deref(), Some(profile(kind)));
+        }
+    });
+}
+
+#[test]
+fn early_board_starts_without_s8_power_control() {
+    crate::supervisor::shutdown::fixture("scd30-start", |_, dir| {
+        let d = dir.join("3-0061");
+        fs::create_dir(&d).unwrap();
+        fs::write(d.join("name"), "co2_scd30").unwrap();
+        for attr in [
+            "set_interval",
+            "triggle_measure",
+            "ready_status",
+            "read_data",
+            "co2",
+        ] {
+            fs::write(d.join(format!("scd30_{attr}")), "").unwrap();
+        }
+        let sensor = dir.join("pwm-sensor");
+        fs::write(&sensor, "").unwrap();
+        fs::create_dir_all(dir.join(VOC)).unwrap();
+        fs::write(dir.join(VOC).join("iaq_init"), "").unwrap();
+        let s8_power = dir.join("pwm-co2");
+        initialize(&sensor, Co2::Scd30, &s8_power, dir, None).unwrap();
+        assert!(!s8_power.exists());
+        assert_eq!(
+            fs::read_to_string(d.join("scd30_triggle_measure")).unwrap(),
+            "1\n"
+        );
+    });
 }

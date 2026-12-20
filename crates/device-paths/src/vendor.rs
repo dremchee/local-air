@@ -28,3 +28,31 @@ pub fn vendor_command(cmdline: &[u8], station: bool) -> bool {
     };
     command.is_some_and(|name| vendor_process(name, station))
 }
+
+/// CO2Runner::run on the CGS1. An unknown or duplicate selector is not a
+/// reason to probe a different bus.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Co2 {
+    Scd30,
+    S8,
+}
+
+impl Co2 {
+    pub fn from_settings(ini: &str) -> Option<Self> {
+        let mut fields = ini
+            .lines()
+            .filter_map(|line| line.strip_prefix("co2_type="));
+        match (fields.next(), fields.next()) {
+            (Some("1"), None) => Some(Self::Scd30),
+            (Some("2"), None) => Some(Self::S8),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Scd30 => "Sensirion SCD30",
+            Self::S8 => "Senseair S8",
+        }
+    }
+}

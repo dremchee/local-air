@@ -7,7 +7,9 @@
 //! a known state.
 use super::{
     clock::Stamp,
+    co2::{self, Co2},
     probe::{self, Handoff},
+    station::SENSOR,
     text, Result,
 };
 use crate::{
@@ -178,7 +180,7 @@ fn wanted(trusted: &AtomicBool) -> Option<u64> {
 
 // This exact device tree is shared with the backed-up factory 4.1.8_0287.
 // GPIO1C2/3 are shared with SDMMC0. Never switch them on another layout.
-fn board(dt: &Path) -> Result<()> {
+fn board(dt: &Path, kind: Co2) -> Result<()> {
     for (node, expected) in [
         ("pm25/rockchip,serial-id", &[2u32][..]),
         ("pm25/pinctrl-0", &[0x5a, 0xc7, 0xc8]),
@@ -201,6 +203,14 @@ fn board(dt: &Path) -> Result<()> {
             return Err("unsupported PM2.5 wiring".into());
         }
     }
+    if kind == Co2::Scd30 {
+        // SnowApp's legacy enable is GPIO1_C5 on this firmware. Never write
+        // the additional line on the strength of the CO₂ model alone.
+        let legacy = fs::read(dt.join("pwm-sensor/sensor_power_gpio"))?;
+        if legacy != [0x78u32, 0x15, 0].map(u32::to_be_bytes).concat() {
+            return Err("unsupported legacy PM2.5 enable pin".into());
+        }
+    }
     if !fs::read(dt.join("compatible"))?
         .split(|&x| x == 0)
         .any(|s| s == b"rockchip,rk3128")
@@ -215,7 +225,7 @@ fn board(dt: &Path) -> Result<()> {
 enum Owner {
     Development(Handoff),
     // A fresh private session directory on tmpfs, also known to the outer guard.
-    Appliance(u64),
+    Appliance(u64, Co2),
 }
 
 const ARMED: &str = "pm25.armed";
@@ -243,35 +253,41 @@ fn session_inode(dir: &Path, active: &Path, uid: u32) -> Result<u64> {
     Ok(meta.ino())
 }
 
-fn appliance_owner() -> Result<Owner> {
+fn appliance_session() -> Result<u64> {
     let cwd = std::env::current_dir()?;
     if cwd.parent() != Some(Path::new("/tmp"))
         || std::env::current_exe()? != device_paths::Programs::running().service_path()
     {
         return Err("unexpected appliance location".into());
     }
-    Ok(Owner::Appliance(session_inode(
-        &cwd,
-        Path::new("/tmp/air-appliance/session"),
-        0,
-    )?))
+    session_inode(&cwd, Path::new("/tmp/air-appliance/session"), 0)
+}
+
+fn appliance_owner() -> Result<Owner> {
+    Ok(Owner::Appliance(appliance_session()?, co2::configured()?))
 }
 
 impl Owner {
+    fn kind(self) -> Co2 {
+        match self {
+            // The development handoff script requires the stock S8 UART.
+            Self::Development(_) => Co2::S8,
+            Self::Appliance(_, kind) => kind,
+        }
+    }
+
     fn check(self) -> Result<()> {
         match self {
             Self::Development(h) => h.check(Path::new("/proc")),
-            Self::Appliance(ino) => match appliance_owner()? {
-                Self::Appliance(active) if active == ino => Ok(()),
-                _ => Err("PM2.5 appliance session changed".into()),
-            },
+            Self::Appliance(ino, _) if appliance_session()? == ino => Ok(()),
+            Self::Appliance(..) => Err("PM2.5 appliance session changed".into()),
         }
     }
 
     fn handoff(self) -> Option<Handoff> {
         match self {
             Self::Development(h) => Some(h),
-            Self::Appliance(_) => None,
+            Self::Appliance(..) => None,
         }
     }
 }
@@ -290,11 +306,16 @@ fn available(h: Owner) -> Result<()> {
 
 fn preflight(h: Owner) -> Result<()> {
     available(h)?;
-    board(Path::new("/proc/device-tree"))?;
-    if Path::new("/sys/devices/2005e000.i2c/i2c-3/3-0061/scd30_co2").try_exists()? {
-        return Err("unsupported SCD30 board".into());
+    let kind = h.kind();
+    if co2::configured()? != kind {
+        return Err("PM2.5 board profile changed".into());
     }
-    for path in [POWER, RESET, IO] {
+    co2::check(kind, &co2::driver())?;
+    board(Path::new("/proc/device-tree"), kind)?;
+    for path in [POWER, RESET, IO]
+        .into_iter()
+        .chain((kind == Co2::Scd30).then_some(SENSOR))
+    {
         let m = fs::symlink_metadata(path)?;
         if !m.is_file() || m.uid() != 0 || m.mode() & 0o022 != 0 {
             return Err("unexpected PM2.5 control".into());
@@ -340,7 +361,10 @@ fn identity(h: Owner) -> String {
             "{} {} {} {}\n",
             h.watchdog, h.watchdog_start, h.app, h.app_start
         ),
-        Owner::Appliance(ino) => format!("appliance {ino}\n"),
+        // Preserve the existing S8 ticket. Recovery must use the same
+        // wiring as the worker even if the factory settings change.
+        Owner::Appliance(ino, Co2::S8) => format!("appliance {ino}\n"),
+        Owner::Appliance(ino, Co2::Scd30) => format!("appliance {ino} scd30\n"),
     }
 }
 
@@ -413,9 +437,26 @@ fn mux(on: bool, lock: &File) -> Result<()> {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Step {
+    Write(&'static str),
+    Mux,
+}
+
+// SnowApp 4.1.8_0287, PM25API::powerOn and staticPowerOff. The SCD30
+// branch brackets the normal power/reset/UART sequence with the old pin.
+fn sequence(kind: Co2, on: bool) -> &'static [Step] {
+    use Step::{Mux, Write};
+    match (kind, on) {
+        (Co2::S8, _) => &[Write(POWER), Write(RESET), Mux],
+        (Co2::Scd30, true) => &[Write(SENSOR), Write(POWER), Write(RESET), Mux],
+        (Co2::Scd30, false) => &[Write(POWER), Write(RESET), Mux, Write(SENSOR)],
+    }
+}
+
 fn switch(h: Owner, on: bool) -> Result<()> {
     let lock = ticket(Path::new(DIRTY), h, Duration::from_millis(800))?;
-    available(h)?;
+    preflight(h)?;
     if on
         && matches!(h, Owner::Development(_))
         && (!Path::new("armed").is_file()
@@ -426,16 +467,18 @@ fn switch(h: Owner, on: bool) -> Result<()> {
     {
         return Err("PM2.5 requires external power and armed recovery".into());
     }
-    // PM25API::staticPowerOff, powerOn. Do not toggle the shared sensor rail.
-    for node in [POWER, RESET] {
+    for step in sequence(h.kind(), on) {
         h.check()?;
-        OpenOptions::new()
-            .write(true)
-            .open(node)?
-            .write_all(if on { b"1\n" } else { b"0\n" })?;
+        match step {
+            Step::Write(node) => OpenOptions::new()
+                .write(true)
+                .custom_flags(OFlags::NOFOLLOW.bits() as i32)
+                .open(node)?
+                .write_all(if on { b"1\n" } else { b"0\n" })?,
+            Step::Mux => mux(on, &lock)?,
+        }
     }
-    h.check()?;
-    mux(on, &lock)
+    Ok(())
 }
 
 /// Invoked from the same private directory, after worker death and before
@@ -456,7 +499,6 @@ pub fn appliance_pm25_off() -> Result<()> {
 fn cleanup(h: Owner) -> Result<()> {
     let station = File::open(device_paths::ROOT)?;
     flock(&station, FlockOperation::NonBlockingLockExclusive)?;
-    preflight(h)?;
     switch(h, false)?;
     Ok(fs::remove_file(DIRTY)?)
 }
@@ -771,7 +813,7 @@ impl Worker {
                 }
                 true
             })?);
-            if matches!(h, Owner::Appliance(_)) {
+            if matches!(h, Owner::Appliance(..)) {
                 OpenOptions::new()
                     .create_new(true)
                     .write(true)

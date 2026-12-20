@@ -1,6 +1,6 @@
-//! Exclusive access to S8 for an already powered, independently released port.
+//! Exclusive access to an already powered, independently released sensor.
 //! Never stops services, removes locks, changes power, or accesses ttyS2.
-use super::{text, Result};
+use super::{co2, text, Result};
 use crate::sensors::{s8, uart};
 use rustix::fs::{open, Mode, OFlags};
 use std::{
@@ -70,6 +70,27 @@ impl Handoff {
 }
 
 pub(super) fn owner_check(proc_root: &Path, device: u64, handoff: Option<Handoff>) -> Result<()> {
+    check_owners(proc_root, handoff, |meta| {
+        meta.file_type().is_char_device() && meta.rdev() == device
+    })
+}
+
+pub(super) fn attribute_available(
+    proc_root: &Path,
+    attr: &Path,
+    handoff: Option<Handoff>,
+) -> Result<()> {
+    let target = fs::metadata(attr)?;
+    check_owners(proc_root, handoff, |meta| {
+        meta.dev() == target.dev() && meta.ino() == target.ino()
+    })
+}
+
+fn check_owners(
+    proc_root: &Path,
+    handoff: Option<Handoff>,
+    matches: impl Fn(&fs::Metadata) -> bool,
+) -> Result<()> {
     if let Some(h) = handoff {
         h.check(proc_root)?;
     }
@@ -90,7 +111,7 @@ pub(super) fn owner_check(proc_root: &Path, device: u64, handoff: Option<Handoff
             || (comm.trim() == "watchdog.sh" && !handoff.is_some_and(|h| pid == h.watchdog))
         {
             return Err(
-                format!("{} (PID {pid}) active, serial access blocked", comm.trim()).into(),
+                format!("{} (PID {pid}) active, sensor access blocked", comm.trim()).into(),
             );
         }
         let fds = match fs::read_dir(path.join("fd")) {
@@ -103,8 +124,8 @@ pub(super) fn owner_check(proc_root: &Path, device: u64, handoff: Option<Handoff
                 Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
                 other => other?,
             };
-            if meta.file_type().is_char_device() && meta.rdev() == device {
-                return Err(format!("serial device {device:#x} already open by PID {pid}").into());
+            if matches(&meta) {
+                return Err(format!("sensor already open by PID {pid}").into());
             }
         }
     }
@@ -184,20 +205,20 @@ pub(super) fn acquire(handoff: Option<Handoff>) -> Result<uart::Co2> {
 }
 
 fn probe(handoff: Option<Handoff>) -> Result<()> {
-    if !fs::read_to_string("/data/etc/setting.ini")?
-        .lines()
-        .any(|line| line == "co2_type=2")
-    {
-        return Err("expected CGS1 with S8".into());
-    }
-    let mut sensor = acquire(handoff)?;
+    let kind = co2::configured()?;
+    let mut sensor = co2::Sensor::acquire(kind, handoff)?;
     let reading = sensor
-        .sample()
-        .map_err(|e| format!("S8 sample failed: {e:?}"))?;
+        .sample(std::time::Duration::from_secs(2))
+        .map_err(|e| format!("{} sample failed: {e:?}", kind.name()))?;
+    let source = if kind == co2::Co2::S8 {
+        "ttyS0"
+    } else {
+        "scd30_co2"
+    };
     drop(sensor);
     println!(
         "{}",
-        serde_json::json!({"simulated":false,"source":"ttyS0","sensor":"co2",
+        serde_json::json!({"simulated":false,"source":source,"sensor":"co2",
         "raw":reading.raw_ppm,"value":reading.ppm,"unit":"ppm"})
     );
     Ok(())
@@ -225,6 +246,13 @@ mod tests {
         symlink("/dev/null", pid.join("fd/3")).unwrap();
         assert!(owner_check(&dir, dev, None).is_err());
         fs::remove_file(pid.join("fd/3")).unwrap();
+        let attr = dir.join("scd30_co2");
+        fs::write(&attr, "0x441d0000").unwrap();
+        assert!(attribute_available(&dir, &attr, None).is_ok());
+        symlink(&attr, pid.join("fd/4")).unwrap();
+        assert!(attribute_available(&dir, &attr, None).is_err());
+        fs::remove_file(pid.join("fd/4")).unwrap();
+        fs::remove_file(attr).unwrap();
         fs::remove_file(pid.join("comm")).unwrap();
         fs::remove_dir(pid.join("fd")).unwrap();
         fs::remove_dir(pid).unwrap();
