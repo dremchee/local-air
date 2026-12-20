@@ -3,7 +3,7 @@ layout: page
 sidebar: false
 aside: false
 title: Документация для Qingping CGS1
-description: Открытая прошивка для Qingping CGS1. Работает без облака производителя и умеет больше штатной.
+description: Свободная открытая прошивка для Qingping CGS1. Работает без облака производителя и умеет больше штатной.
 ---
 
 <script setup>

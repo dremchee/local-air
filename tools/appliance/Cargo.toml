@@ -3,6 +3,7 @@ name = "cgs1-appliance"
 edition = "2021"
 version = "0.2.8"
 publish = false
+license = "GPL-3.0-or-later"
 default-run = "cgs1-appliance"
 
 [dependencies]

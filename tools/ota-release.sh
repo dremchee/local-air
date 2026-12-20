@@ -91,6 +91,7 @@ pack)
     cargo run --quiet --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
         sign "$secret/release.pk8" "$usb/plan.json" "$usb/plan.sig"
     sh tools/notices.sh "$usb"
+    cp LICENSE "$usb/LICENSE"
     cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$usb/COPYRIGHT-library.html.txt"
     tar -cf "$out/local-air-cgs1-usb.tar" -C "$usb" .
     echo "signed $v as release $n"

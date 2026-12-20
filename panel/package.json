@@ -1,6 +1,7 @@
 {
   "name": "air-display-web",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "scripts": {
     "format": "oxfmt --write web vite.config.ts",
     "format:check": "oxfmt --check web vite.config.ts",

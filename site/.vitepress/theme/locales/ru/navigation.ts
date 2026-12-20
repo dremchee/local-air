@@ -24,7 +24,7 @@ export default {
   maintenance: 'Обслуживание',
   development: 'Разработка',
   outline: 'На этой странице',
-  footer: 'Независимый проект для Qingping CGS1.',
+  footer: 'Независимый проект для Qingping CGS1. Свободная программа под GPL-3.0.',
   theme: {
     notFound: {
       title: 'Страница не найдена',

@@ -3,7 +3,7 @@ layout: page
 sidebar: false
 aside: false
 title: Documentation for Qingping CGS1
-description: Open firmware for the Qingping CGS1. It works without the vendor cloud and does more than the stock software.
+description: Free and open firmware for the Qingping CGS1. It works without the vendor cloud and does more than the stock software.
 ---
 
 <script setup>

@@ -3,6 +3,7 @@ name = "air-display"
 version = "0.2.8"
 edition = "2021"
 publish = false
+license = "GPL-3.0-or-later"
 
 [profile.release]
 opt-level = "s"

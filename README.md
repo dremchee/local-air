@@ -4,7 +4,7 @@
 
 [Website](https://dremchee.github.io/local-air/) · [Documentation](https://dremchee.github.io/local-air/docs) · [Compare with stock](https://dremchee.github.io/local-air/compare) · [Install](https://dremchee.github.io/local-air/install)
 
-Local Air replaces the stock software on the first-generation Qingping CGS1 air monitor with open Rust programs that work entirely in your home network. The bootloader, kernel and sensors stay as they are, and the stock app stays on the device for rollback.
+Local Air replaces the stock software on the first-generation Qingping CGS1 air monitor with free, open-source Rust programs that work entirely in your home network. The bootloader, kernel and sensors stay as they are, and the stock app stays on the device for rollback.
 
 ## Why replace the stock firmware
 
@@ -33,5 +33,9 @@ Local Air replaces the stock software on the first-generation Qingping CGS1 air 
 ## Development
 
 [Development guide](docs/DEVELOPMENT.md) · building, tests, the virtual CGS1 in Docker and device paths. Run `make check` before committing.
+
+## License
+
+Local Air is free software under the [GNU GPL v3 or later](LICENSE). The shared libraries in [crates](crates/) are available under [MIT](crates/LICENSE-MIT) or [Apache 2.0](crates/LICENSE-APACHE), at your choice.
 
 [Roadmap](PLAN.md) · [Project history](docs/HISTORY.md) · [References](LINKS.md) · [Standalone mode internals](station/docs/APPLIANCE.md)
