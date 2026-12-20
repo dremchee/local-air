@@ -1,4 +1,4 @@
-.PHONY: help check source tools-check paths preview preview-usb preview-check web-preview web-dev web-build web-format web-lint web-check panel panel-base status verify logs metrics weather
+.PHONY: help check source tools-check paths preview preview-usb preview-check screens web-preview web-dev web-build web-format web-lint web-check panel panel-base status verify logs metrics weather
 
 help:
 	@echo "make check       Run all offline tests, ARM builds and web checks (STAND=1 adds Docker)"
@@ -11,6 +11,7 @@ help:
 	@echo "make preview     Open the LCD on Mac with simulated data"
 	@echo "make preview-usb Follow live LCD readings on Mac over read-only USB"
 	@echo "make preview-check  Test navigation and history without a window (USB=1 for real data)"
+	@echo "make screens     Render the site's touchscreen screens (SCENE=name for some)"
 	@echo "make stand          Run the ARM LCD and simulated sensors in Docker (SCENARIO=warm SPEED=1)"
 	@echo "make stand-check    Check the virtual CGS1 without a window or USB"
 	@echo "make stand-runners  Replay sensor delays, hangs and a quarter boundary on ARM in Docker"
@@ -45,6 +46,9 @@ preview:
 
 preview-usb:
 	@cd panel && sh scripts/preview-mac.sh --usb
+
+screens:
+	@sh tools/run.sh screens $(SCENE)
 
 preview-check:
 	@cd panel && sh scripts/preview-mac.sh --check $(if $(filter 1,$(USB)),--usb)

@@ -35,6 +35,7 @@ Use **sh tools/run.sh COMMAND ARGUMENTS**. From the panel or station directory, 
 | Check sensors, compare with stock firmware, test power management or verify that the display returns | compare-live, check-compare-live, check-battery, check-pm25-guard, check-shutdown, check-display-return | [diagnostics](diagnostics/src/main.rs) |
 | Test MQTT, Home Assistant and network loss | check-mqtt, check-stream, check-offline, ha-probe | [diagnostics/mqtt](diagnostics/src/mqtt/mod.rs) |
 | Prepare assets and compare frames | assets, preview-resets, compare-screen, compare-arm | [display](display/src/main.rs) |
+| Render the site's touchscreen stills and clips from [screens.toml](../site/screens.toml) | screens [SCENE] | [tour](../panel/tools/desktop/src/tour.rs) |
 | Get a forecast, search for a city or check rendering | weather, serve-device, check-forecast | [forecast](forecast/src/main.rs) |
 
 **check-forecast** takes the path to the panel executable and tests the forecast with sample data from a local HTTP server.

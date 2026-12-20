@@ -60,10 +60,10 @@ In the first run on an M1 Pro with OrbStack, a quota of 0.70 gave the closest ma
 The touchscreen tour on the site uses stills and clips rendered on the Mac. To refresh them after an interface change, run:
 
 ```sh
-sh panel/scripts/preview-mac.sh --tour
+make screens
 ```
 
-The script builds the offline demo and replays the scenes in [screens.toml](../site/screens.toml). It writes `cgs1-NAME.png` for each `snap` step, and `cgs1-NAME.mp4` and `cgs1-NAME.gif` for each `record` … `stop` section, to `site/content/public/screens`. A full run takes under a minute and needs ffmpeg. To render only some scenes, add part of their name, for example `--tour legend`.
+The script builds the offline demo and replays the scenes in [screens.toml](../site/screens.toml). It writes `cgs1-NAME.png` for each `snap` step, and `cgs1-NAME.mp4` and `cgs1-NAME.gif` for each `record` … `stop` section, to `site/content/public/screens`. A full run takes under a minute and needs ffmpeg. To render only some scenes, add part of their name, for example `make screens SCENE=legend`. The same command is `sh tools/run.sh screens [SCENE]`.
 
 Each scene starts from a fresh demo. A step taps, swipes, drags, waits, opens a settings tile by name, changes the transition effect or moves the clock. The full list is at the top of [tour.rs](../panel/tools/desktop/src/tour.rs). The `[demo]` table replaces the flat simulated readings with a daily cycle and can leave gaps in the 24-hour chart. Captions that quote values or times on the pages need updating when these change.
 
