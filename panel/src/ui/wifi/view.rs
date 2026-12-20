@@ -2,7 +2,8 @@ use crate::locale::{Key, Locale};
 use crate::settings::{self, INSET, MUTED, RADIUS, SURFACE};
 use crate::ui::widgets::{fit_label, label, Button};
 use crate::ui::*;
-use crate::wifi::{Keyboard, KeyboardKey, Row, Security, View, OPTIONS};
+use crate::wifi::{Keyboard, KeyboardKey, Row, Security, View};
+use air_ui::widget::list::{Item, Line, List};
 
 const WHITE: Color32 = Color32::WHITE;
 
@@ -222,43 +223,8 @@ impl Egui {
                     }),
                     true,
                 );
-                let switch = |y, on| self.nav.motion.switch(y, on);
                 e.security_list(locale)
-                    .paint_with(p, self.marks(), switch, |i, row| {
-                        let mode = OPTIONS[i];
-                        if mode.supported() {
-                            return;
-                        }
-                        let name = mode.label(locale);
-                        p.rect_filled(row, RADIUS, SURFACE);
-                        let detail = locale.text(Key::Unavailable);
-                        let detail_width = p
-                            .layout_no_wrap(
-                                detail.to_owned(),
-                                FontId::proportional(air_ui::text::LABEL),
-                                MUTED,
-                            )
-                            .size()
-                            .x;
-                        let y = row.center().y;
-                        fit_label(
-                            p,
-                            row.left() + INSET,
-                            y,
-                            Align2::LEFT_CENTER,
-                            name,
-                            MUTED,
-                            row.width() - 3. * INSET - detail_width,
-                        );
-                        label(
-                            p,
-                            row.right() - INSET,
-                            y,
-                            Align2::RIGHT_CENTER,
-                            detail,
-                            MUTED,
-                        );
-                    });
+                    .paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
             }
             View::Name | View::Password => self.wifi_keyboard(p, view == View::Password),
             View::Details => self.wifi_details(p),
@@ -283,27 +249,18 @@ impl Egui {
             (Key::Signal, net.connected.then(|| signal(net, locale))),
             (Key::Security, Some(net.security.label(locale).to_owned())),
         ];
-        for (i, (key, value)) in rows.into_iter().enumerate() {
-            let row = settings::row(i);
-            let y = row.center().y;
-            p.rect_filled(row, RADIUS, SURFACE);
-            fit_label(
-                p,
-                row.left() + INSET,
-                y,
-                Align2::LEFT_CENTER,
-                locale.text(key),
-                WHITE,
-                250.,
-            );
-            let right = row.right() - INSET;
-            match (key, value) {
-                (_, Some(value)) => {
-                    fit_label(p, right, y, Align2::RIGHT_CENTER, &value, MUTED, 360.)
-                }
-                _ => label(p, right, y, Align2::RIGHT_CENTER, "—", MUTED),
-            }
-        }
+        let items = rows
+            .into_iter()
+            .map(|(key, value)| {
+                Item::still(Line::Info {
+                    name: locale.text(key),
+                    value: value.unwrap_or_else(|| "—".into()),
+                    dimmed: false,
+                })
+            })
+            .collect();
+        List::<()>::new(settings::LIST_ROWS, items)
+            .paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
         if net.saved && !e.read_only {
             Button::Primary.paint(
                 p,

@@ -320,8 +320,8 @@ impl Editor {
         List::new(settings::LIST_ROWS, items).scrolled(area, offset)
     }
 
-    /// The security choices. Modes the panel cannot join are rows the page
-    /// draws faded, and taps on them do nothing.
+    /// The security choices. Modes the panel cannot join are dimmed rows,
+    /// and taps on them do nothing.
     pub(crate) fn security_list(&self, locale: Locale) -> List<'static, Security> {
         let items = OPTIONS
             .iter()
@@ -334,7 +334,11 @@ impl Editor {
                     };
                     Item::new(line, mode)
                 } else {
-                    Item::still(Line::Blank)
+                    Item::still(Line::Info {
+                        name: mode.label(locale),
+                        value: locale.text(Key::Unavailable).into(),
+                        dimmed: true,
+                    })
                 }
             })
             .collect();

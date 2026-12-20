@@ -126,8 +126,11 @@ impl Egui {
             let status = std::mem::replace(&mut list.items[2], Item::still(Line::Blank));
             list.paint(p, self.marks(), switch);
             let blank = || Item::still(Line::Blank);
-            List::new(settings::LIST_ROWS, vec![blank(), blank(), status])
-                .paint(p, self.marks(), switch);
+            List::new(settings::LIST_ROWS, vec![blank(), blank(), status]).paint(
+                p,
+                self.marks(),
+                switch,
+            );
             return true;
         }
         list.paint(p, self.marks(), switch);

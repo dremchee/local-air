@@ -137,6 +137,52 @@ fn detail_width(p: &Painter, detail: &str, limit: f32) -> f32 {
     .min(limit)
 }
 
+/// A name and its value on a raised tile, with nothing to open, such as the
+/// address of a Wi-Fi network. A dimmed row is an option the device cannot
+/// use: its name is muted too.
+pub struct InfoRow<'a> {
+    pub name: &'a str,
+    pub value: &'a str,
+    pub dimmed: bool,
+}
+
+/// The widest value of an info row.
+const INFO_VALUE: f32 = 360.;
+
+impl InfoRow<'_> {
+    pub fn paint(&self, p: &Painter, row: Rect) {
+        p.rect_filled(row, layout::RADIUS, color::SURFACE);
+        // Lay the name out before the value: glyphs enter the font atlas in
+        // the order the stock pages drew them, so the pixels stay the same.
+        detail_width(p, self.name, f32::INFINITY);
+        let value_width = detail_width(p, self.value, INFO_VALUE);
+        let y = row.center().y;
+        let name = if self.dimmed {
+            color::MUTED
+        } else {
+            color::TEXT
+        };
+        fit_label(
+            p,
+            row.left() + layout::INSET,
+            y,
+            Align2::LEFT_CENTER,
+            self.name,
+            name,
+            row.width() - 3. * layout::INSET - value_width,
+        );
+        fit_label(
+            p,
+            row.right() - layout::INSET,
+            y,
+            Align2::RIGHT_CENTER,
+            self.value,
+            color::MUTED,
+            INFO_VALUE,
+        );
+    }
+}
+
 /// One choice in a long list, such as a time zone, with a value on the
 /// right. The chosen row is filled with the accent color instead of marked.
 pub struct PickRow<'a> {

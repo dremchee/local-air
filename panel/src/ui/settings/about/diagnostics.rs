@@ -4,6 +4,7 @@ use crate::locale::{Key, Locale};
 use crate::ui::widgets::fit_label;
 use crate::ui::*;
 use crate::{update::State, web::Phase};
+use air_ui::widget::list::{Item, Line, List};
 use egui::Stroke;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,8 +18,6 @@ pub enum Diagnostic {
 // Same sensor indices as the main page. The overview keeps the two climate
 // readings together even when another sensor is selected on the home screen.
 const ORDER: [usize; 5] = [2, 0, 1, 4, 3];
-const SCREEN_ROW: usize = ORDER.len();
-const RESTORE_ROW: usize = SCREEN_ROW + 1;
 
 #[derive(Default)]
 pub(super) struct Sample {
@@ -56,6 +55,35 @@ impl About {
 }
 
 impl Navigation {
+    /// The diagnostics overview: each sensor with `value` of it, the screen
+    /// test and the return to the stock firmware. It scrolls by `offset`.
+    pub(crate) fn overview_list(
+        &self,
+        offset: f32,
+        value: impl Fn(usize) -> String,
+    ) -> List<'static, Diagnostic> {
+        let locale = self.screen.prefs.locale;
+        let link = |name, value, action| Item::new(Line::Link { name, value }, action);
+        let mut items: Vec<_> = ORDER
+            .into_iter()
+            .map(|i| link(locale.text(NAMES[i]), value(i), Diagnostic::Sensor(i)))
+            .collect();
+        items.push(link(
+            locale.text(Key::DiagnosticScreen),
+            String::new(),
+            Diagnostic::Screen,
+        ));
+        items.push(Item::new(
+            Line::Button {
+                text: locale.text(Key::StockRestore),
+                kind: air_ui::widget::Button::Secondary,
+                enabled: self.stock_action_enabled(),
+            },
+            Diagnostic::Restore,
+        ));
+        List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, offset)
+    }
+
     fn stock_action_enabled(&self) -> bool {
         !matches!(self.update.state(), State::Unavailable | State::Checking)
             && !self.update.trial()
@@ -102,21 +130,17 @@ impl Navigation {
         if view != Diagnostic::Overview {
             return false;
         }
-        let index = |pos| settings::list_index(pos, self.scroll.round());
-        let Some(row) = index(start).filter(|&i| index(end) == Some(i)) else {
+        let list = self.overview_list(self.scroll.round(), |_| String::new());
+        let Some(&next) = list.tap(start, end) else {
             return false;
         };
-        self.page = Page::Diagnostics(match ORDER.get(row) {
-            Some(&i) => Diagnostic::Sensor(i),
-            None if row == SCREEN_ROW => Diagnostic::Screen,
-            None if row == RESTORE_ROW
-                && self.stock_action_enabled()
-                && self.firmware.confirm_stock(std::time::Instant::now()) =>
-            {
-                Diagnostic::Restore
-            }
-            None => return false,
-        });
+        if next == Diagnostic::Restore
+            && !(self.stock_action_enabled()
+                && self.firmware.confirm_stock(std::time::Instant::now()))
+        {
+            return false;
+        }
+        self.page = Page::Diagnostics(next);
         true
     }
 }
@@ -191,32 +215,24 @@ impl Egui {
             Diagnostic::Overview => {
                 let scroll = self.nav.visual_scroll();
                 let p = &self.scrolling_body(p, settings::LIST);
-                for (row, i) in ORDER.into_iter().enumerate() {
+                let value = |i: usize| {
                     let m = &self.values[i];
-                    let text = if m.value.is_some() {
+                    if m.value.is_some() {
                         format!("{} {}", m.display, prefs.units.localized_label(i, locale))
                     } else {
                         status(m, locale).into()
-                    };
-                    let y = settings::top(row) - scroll;
-                    self.option(p, y, t(NAMES[i]), &text, None);
-                    if i == 2 {
-                        subscript(p, pos2(60., y + 40.));
                     }
-                }
-                self.option(
-                    p,
-                    settings::top(SCREEN_ROW) - scroll,
-                    t(Key::DiagnosticScreen),
-                    "",
-                    None,
-                );
-                widgets::Button::Secondary.paint(
-                    p,
-                    settings::at(settings::top(RESTORE_ROW) - scroll),
-                    t(Key::StockRestore),
-                    self.nav.stock_action_enabled(),
-                );
+                };
+                let switch = |y, on| self.nav.motion.switch(y, on);
+                let mut list = self.nav.overview_list(scroll, value);
+                // The stock page laid out every row, the hidden ones too.
+                list.paint_hidden = true;
+                list.paint_with(p, self.marks(), switch, |row, rect| {
+                    // CO2 has its subscript drawn over the name.
+                    if ORDER.get(row) == Some(&2) {
+                        subscript(p, pos2(60., rect.top() + 40.));
+                    }
+                });
                 self.fade_under_header(p, nav::MENU_TOP, scroll);
                 self.scroll_indicator(p, settings::row(5).bottom());
             }

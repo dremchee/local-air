@@ -21,7 +21,7 @@ pub use keycap::Keycap;
 pub use list::List;
 pub use quick::QuickButton;
 pub use reading::Reading;
-pub use row::{OptionRow, PickRow, PlainRow, SwitchRow, Trailing};
+pub use row::{InfoRow, OptionRow, PickRow, PlainRow, SwitchRow, Trailing};
 pub use scroll::Scroll;
 pub use spinner::Spinner;
 pub use switch::Switch;

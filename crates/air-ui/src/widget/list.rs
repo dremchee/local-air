@@ -1,7 +1,7 @@
 //! A settings page as a list of lines. The page describes its lines once,
 //! and the same description paints the page and answers taps, so a row can
 //! never be painted in one place and handled in another.
-use super::{Button, OptionRow, PickRow, PlainRow, SwitchRow, Trailing};
+use super::{Button, InfoRow, OptionRow, PickRow, PlainRow, SwitchRow, Trailing};
 use crate::{container::Grid, icon::Icon, label::fit_label, layout, widget::Switch};
 use egui::{Align2, Color32, Painter, Pos2, Rect};
 
@@ -25,6 +25,13 @@ pub enum Line<'a> {
         name: String,
         detail: &'a str,
         chosen: bool,
+    },
+    /// A name and a value on a tile, with nothing to open. A dimmed line
+    /// is an option the device cannot use.
+    Info {
+        name: &'a str,
+        value: String,
+        dimmed: bool,
     },
     /// One choice in a long list with a value on the right. The chosen row
     /// is filled.
@@ -92,6 +99,10 @@ pub struct List<'a, A> {
     pub items: Vec<Item<'a, A>>,
     /// Set for a list that scrolls. Taps then count only inside the area.
     pub viewport: Option<Viewport>,
+    /// Paint rows outside the painter's clip too. Their pixels are dropped,
+    /// but their text still enters the font atlas, as on stock pages that
+    /// laid out every row; a later glyph then lands where it always did.
+    pub paint_hidden: bool,
 }
 
 impl<'a, A> List<'a, A> {
@@ -100,6 +111,7 @@ impl<'a, A> List<'a, A> {
             grid,
             items,
             viewport: None,
+            paint_hidden: false,
         }
     }
 
@@ -151,10 +163,11 @@ impl<'a, A> List<'a, A> {
             let row = self.row(index);
             // Rows that only touch the clip edge are skipped too.
             let clip = p.clip_rect();
-            if row.top() >= clip.bottom()
-                || row.bottom() <= clip.top()
-                || row.left() >= clip.right()
-                || row.right() <= clip.left()
+            if !self.paint_hidden
+                && (row.top() >= clip.bottom()
+                    || row.bottom() <= clip.top()
+                    || row.left() >= clip.right()
+                    || row.right() <= clip.left())
             {
                 continue;
             }
@@ -208,6 +221,16 @@ impl<'a, A> List<'a, A> {
                     *color,
                     row.width() - 2. * layout::INSET,
                 ),
+                Line::Info {
+                    name,
+                    value,
+                    dimmed,
+                } => InfoRow {
+                    name,
+                    value,
+                    dimmed: *dimmed,
+                }
+                .paint(p, row),
                 Line::Pick {
                     name,
                     detail,
@@ -246,7 +269,7 @@ impl<'a, A> List<'a, A> {
                 | Line::Pick { .. }
                 | Line::Button { .. }
                 | Line::Custom => true,
-                Line::Plain { .. } | Line::Note { .. } | Line::Blank => false,
+                Line::Plain { .. } | Line::Info { .. } | Line::Note { .. } | Line::Blank => false,
             };
             return hit.then_some(item.action.as_ref()).flatten();
         }
@@ -259,7 +282,7 @@ impl<'a, A> List<'a, A> {
                 | Line::Pick { .. }
                 | Line::Button { .. }
                 | Line::Custom => row.contains(start) && row.contains(end),
-                Line::Plain { .. } | Line::Note { .. } | Line::Blank => false,
+                Line::Plain { .. } | Line::Info { .. } | Line::Note { .. } | Line::Blank => false,
             };
             hit.then_some(item.action.as_ref()).flatten()
         })
