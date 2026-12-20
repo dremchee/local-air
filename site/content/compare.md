@@ -52,6 +52,7 @@ Before writing Local Air, we described 41 features of the stock firmware in a [f
 
 - **A frozen screen no longer stops the monitor.** In the stock firmware, the screen and the sensors live in one app, SnowApp, and the watchdog script only checks that its process exists, so it does not notice a hung app. In Local Air the display and the sensor service are separate programs. A frozen display restarts in about 12 s while the sensors keep recording.
 - **Each history point is consistent.** SnowApp built a 15-minute record from values of different ages, 0.4 to 1.4 s apart. Local Air takes each reading's latest sample at the quarter-hour boundary.
+- **The PM2.5 fan can stay quiet at night.** The stock firmware can only switch the PM2.5 sensor on or off, and while it is on, its fan runs all the time and can be heard in a quiet bedroom. Local Air can [pause the sensor at night](./sensors#night) or wake it for 90 s every 15, 30 or 60 minutes. The night window is 23:00–07:00 by default, or the same hours as the display.
 
 **Added**
 
