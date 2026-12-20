@@ -1,14 +1,18 @@
 ---
 title: Install over USB
-description: Check your Qingping CGS1, save its original startup script, try Local Air for one boot and restore the previous interface if needed.
+description: Connect your Qingping CGS1 over USB, try Local Air for one boot and restore the previous interface if needed.
 ---
 
 # Install Local Air over USB
 
-Try Local Air for **one boot** in desktop Chrome or Edge. The browser loads the firmware and talks to the monitor directly. You only save a small recovery file.
+Try Local Air for **one boot** in desktop Chrome or Edge. The browser loads the firmware and talks to the monitor directly.
 
 ::: warning Check the model first
-This preview requires a **first-generation CGS1** with firmware **4.1.8_0287**, a Senseair S8 CO₂ sensor and root access over ADB. Installation and rollback on an unmodified monitor still need testing. Stop if the installer cannot identify the device or startup file.
+You need a **first-generation CGS1** with firmware **4.1.8_0287**. The [wizard](./setup) automatically checks the CO₂ sensor when you connect over USB.
+
+Package 0.2.5 supports Senseair S8 only. Early boards with **Sensirion SCD30** require a newer package with experimental SCD30 support. Local Air automatically selects the PM2.5 controls after checking the board wiring.
+
+Installation and rollback on an unmodified monitor still need testing. Stop if the installer cannot identify the device or startup file.
 :::
 
 ## USB debugging on the stock firmware {#stock-debug}
@@ -19,20 +23,22 @@ Before connecting the CGS1 to your computer, open the developer menu on the touc
 2. Tap the **first row** with the device name **seven times**. **Developer Options** opens on the seventh tap.
 3. For USB installation, turn on **Adbd Debugging**. The separate **Enable Debug Mode** switch is for debugging the app. Leave **Serial Port Debugging** unchanged.
 
-The developer screen shows a device key. Keep it private and connect the monitor only to a trusted computer. Enabling ADB does not guarantee root access. If the installer reports insufficient permissions, stop.
+On stock firmware **4.1.8_0287**, enabling **Adbd Debugging** is enough. The wizard checks permissions before writing to the monitor. Stop if the check fails.
+
+The developer screen shows a device key. Keep it private and connect the monitor only to a trusted computer.
 
 ## Install in the browser {#browser}
 
 Connect one CGS1 with a USB data cable. Keep it charging with at least **50%** battery. [Enable USB debugging](#stock-debug) on the monitor. No ADB software is needed on the computer. Windows may need a WinUSB driver association and Linux may need USB permissions.
 
-The download is a copy of the `start.sh` startup script, about 2 KB. The original Qingping application stays on the monitor. If automatic recovery fails, [import this backup into the USB utility](#optional-browser-download) and [restore startup in the terminal](#usb-rollback).
+The wizard automatically saves the original `start.sh` startup script on the monitor. **Downloading a copy to your computer is optional.** An extra copy (about 2 KB) can help with [USB recovery](#usb-rollback) if the original becomes inaccessible. If you download `cgs1-start-….sh`, keep its original name and **do not run it**.
 
 <UsbInstaller />
 
-1. Choose **Connect CGS1** and select Rockchip. Choose **Save startup backup**. Check that `cgs1-start-….sh` actually appears in Downloads. Keep its original name. **Do not run the file.**
-2. Confirm you saved the backup and select **Install Local Air**. Keep the tab open and the cable connected. Local Air runs once until you confirm automatic startup. The wizard requests a restart on supported packages. Restart manually only if prompted.
+1. Choose **Connect CGS1**, select Rockchip and wait for the compatibility check.
+2. Check the box to allow installation and a restart, then select **Install Local Air**. Keep the tab open and the cable connected. Local Air runs once until you confirm automatic startup. Restart manually only if prompted.
 3. [Complete setup](./guide). Check the clock, touch response and fresh readings. To return to the previous interface, restart again without confirming the trial. If **Return to Qingping** appears after reconnecting, you can also end the trial in the wizard. Confirming this action deletes Local Air settings and history.
-4. To keep Local Air, select **Reconnect after restart**. In the same tab, you can continue without another download. If you reopened the wizard, save the backup when prompted. Confirm you tested touch and readings, select **Verify and keep Local Air** and wait for **Automatic startup enabled**. The wizard may request another restart after enabling Wi-Fi updates.
+4. To keep Local Air, select **Reconnect after restart**. Confirm you tested touch and readings, select **Verify and keep Local Air** and wait for **Automatic startup enabled**. The wizard may request another restart after enabling Wi-Fi updates.
 
 If USB drops, reconnect in the wizard **before restarting** to check the state. If the wizard cannot identify it, stop and save the error message. Avoid repeating a write until you know what completed.
 
@@ -42,7 +48,7 @@ If Local Air already starts automatically, see [Wi-Fi updates](./ota). For an up
 
 The CGS1 needs no extra Linux packages. The installer checks that `SnowApp` and `start.sh` form a recognized pair. It stores Local Air under `/data/.local-air/` and changes application startup. The bootloader, kernel, partition layout, SnowApp and stock fonts stay in place.
 
-1. **Before installation**, download the original startup script. The CLI saves it automatically. The installer includes a copy called `original` on the monitor and builds `launcher` from a template and the original script. After verifying the files and preparing the history database, it atomically replaces `/data/etc/init.d/start.sh` with a hard link to `launcher`. Do not replace `SnowApp` or `start.sh` manually.
+1. **Before changing startup**, the installer saves the startup script as `original` on the monitor. The CLI also saves a copy on your computer. The installer builds `launcher` from a template and the original script. After verifying the files and preparing the history database, it atomically replaces `/data/etc/init.d/start.sh` with a hard link to `launcher`. Do not replace `SnowApp` or `start.sh` manually.
 2. **On the trial boot**, `launcher` restores the original `start.sh` first, then verifies the bundle and starts Local Air. If touch or readings fail, leave the trial unconfirmed. The next normal restart will load the previous interface.
 3. **After confirmation and before enabling OTA**, Local Air temporarily restores the original script on every boot. It schedules itself for the next boot once the collector is taking new samples and the display confirms it is showing them. Keep power connected during this check.
 
@@ -148,7 +154,7 @@ If power failed during a write, check startup and data integrity first. If the I
 
 Confirming a return in the USB trial wizard clears only Local Air settings and history. Qingping settings, including shared Wi-Fi networks, stay on the monitor. Automatic recovery and restarting an unconfirmed trial preserve Local Air data.
 
-**Over USB.** Connect this CGS1 to the computer that holds its verified backup. If you only have the browser download, [import it first](#optional-browser-download).
+**Over USB.** Terminal rollback requires a verified copy on your computer. If you downloaded the script in the browser, [import it first](#optional-browser-download). If you skipped the download, [run `./local-air backup`](#usb-backup). The utility can save the original if it is still accessible on the monitor and passes verification. Then run the commands below.
 
 ```sh
 ./local-air rollback

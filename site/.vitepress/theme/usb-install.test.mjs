@@ -88,6 +88,7 @@ async function fixture(state = 'fresh') {
     async startup() { return original },
     async upload(dir, files) {
       assert.equal(dir, responses.allocate)
+      assert.deepEqual(files.get('original'), original)
       assert.equal(Buffer.from(files.get('launcher')).toString(), 'stock() {\necho "$&"\n\n}')
       log.push('upload')
     },
@@ -102,6 +103,19 @@ test('read-only check precedes staging, copy verification and trial, never autom
   await install(adb, plan, info, () => file, () => {})
   assert.deepEqual(log.slice(4), ['check 101','ram 1','allocate','upload','temp /tmp/air-usb.abcdef',
     'publish /tmp/air-usb.abcdef','cleanup /tmp/air-usb.abcdef','arm'])
+})
+
+test('the signed CO2 query identifies both revisions and rejects ambiguous profiles before staging', async () => {
+  for (const [raw, type] of [['co2_type=1', 1], ['co2_type=2', 2], ['co2_type=3'], ['co2_type=1\nco2_type=2']]) {
+    const { adb, plan, log, responses } = await fixture()
+    plan.co2_types = [1, 2]
+    plan.co2 = 'sensor'
+    responses.sensor = raw
+    if (type) assert.equal((await inspect(adb, plan)).co2Type, type)
+    else await assert.rejects(inspect(adb, plan), /CHECK/)
+    assert.equal(log.includes('check 101'), !!type)
+    assert.ok(!log.includes('allocate'))
+  }
 })
 
 test('unknown profile, launcher, tampered binary, bad path or lost USB cannot arm startup', async () => {
@@ -132,9 +146,16 @@ test('resume a matching copy without another upload and refuse to install over a
 
 test('trial verifies live progress and history before activation', async t => {
   t.mock.timers.enable({apis: ['setTimeout']})
-  for (const valid of [false, true]) {
+  for (const mode of ['history', 'stale', 'missing', 'ready', 'legacy']) {
     const { adb, plan, log, reports } = await fixture('/tmp/air-station.abc123')
-    if (!valid) reports.history.integrity = 'failed'
+    const valid = mode === 'ready' || mode === 'legacy'
+    if (mode !== 'legacy') {
+      plan.co2_types = [1, 2]
+      reports.stateJson.sensors.co2 = {
+        status: mode === 'stale' ? 'stale' : 'collecting', value: mode === 'missing' ? null : 628,
+      }
+    }
+    if (mode === 'history') reports.history.integrity = 'failed'
     const result = keep(adb, plan, await inspect(adb, plan), () => {})
     await Promise.resolve()
     t.mock.timers.tick(7000)

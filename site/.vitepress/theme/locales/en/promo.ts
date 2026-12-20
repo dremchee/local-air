@@ -20,7 +20,7 @@ export default {
   },
   footer: {
     title: 'Before you install',
-    requirements: 'This preview targets a first-generation CGS1 with a Senseair S8, stock firmware 4.1.8_0287 and root access over ADB. A first install on an untouched device still needs field testing.',
+    requirements: 'This preview targets a first-generation CGS1 with stock firmware 4.1.8_0287 and USB debugging enabled. A first install on an untouched device still needs field testing.',
     action: 'Try Local Air over USB',
     trial: 'Confirm in the browser to keep Local Air. If you skip confirmation, the next restart restores the previous interface.',
     compare: 'Full comparison',
@@ -78,7 +78,7 @@ export default {
     connect: 'No desktop app',
     instructions: 'Enable USB debugging and connect your CGS1. The browser checks compatibility and downloads the firmware for you.',
     action: 'Open installer',
-    confirm: 'Save the recovery file and try Local Air. Check the readings and touchscreen before confirming the installation.',
+    confirm: 'Check the readings and touchscreen before confirming the installation.',
   },
   compare: {
     phone: {

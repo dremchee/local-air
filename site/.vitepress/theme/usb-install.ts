@@ -16,6 +16,8 @@ type Plan = {
   variants: Record<string, Variant>
   assets: { name: string; hash: string; size: number }[]
   reserve: number
+  co2_types?: number[]
+  co2?: string
   hardware: string
   state: string
   ram: string
@@ -81,13 +83,20 @@ export async function inspect(adb: Session, plan: Plan) {
   const kib = Math.ceil(size / 1024)
   const render = (s: string) => s.replaceAll('@LAUNCHER@', hash).replaceAll('@WORK@', work)
     .replaceAll('@KIB@', String(kib)).replaceAll('@SPACE@', String(plan.reserve + kib))
+  let co2Type: number | undefined
   if (state === 'fresh' || state === 'reuse') {
+    if (plan.co2_types) {
+      requireCheck(plan.co2)
+      const sensor = await adb.checked(plan.co2)
+      co2Type = sensor === 'co2_type=1' ? 1 : sensor === 'co2_type=2' ? 2 : undefined
+      requireCheck(co2Type && plan.co2_types.includes(co2Type))
+    }
     await adb.checked(render(profile[state]))
     if (state === 'fresh') await adb.checked(render(plan.ram))
   } else {
     await adb.checked(render(profile.verify))
   }
-  return { state, profile, original, manifest, launcher, render, size, hash, work }
+  return { state, profile, original, manifest, launcher, render, size, hash, work, co2Type }
 }
 export type Inspection = Awaited<ReturnType<typeof inspect>>
 
@@ -164,6 +173,10 @@ export async function keep(adb: Session, plan: Plan, current: Inspection, progre
     reading.clock_available !== false && Number.isSafeInteger(status.polls) && status.polls >= last.cycle &&
     status.polls <= last.cycle + 4 && reading.sensors && !Array.isArray(reading.sensors) &&
     typeof reading.sensors === 'object' && Object.keys(reading.sensors).length, 'HEALTH')
+  if (plan.co2_types) {
+    const co2 = reading.sensors.co2
+    requireCheck(co2?.status === 'collecting' && Number.isFinite(co2.value), 'HEALTH')
+  }
   for (const [command, window, count] of [[day, '24h', 96], [month, '30d', 30]] as const) {
     const data = await report(command)
     requireCheck(data.simulated === false && data.window === window && Object.keys(reading.sensors)

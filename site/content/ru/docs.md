@@ -12,6 +12,6 @@ import ManualIndex from "../../.vitepress/theme/ManualIndex.vue"
 
 <ManualIndex>
 
-**Перед установкой** · Нужен CGS1 первого поколения с прошивкой `4.1.8_0287`, датчиком Senseair S8 и ADB с правами root. [Запустить Local Air по USB из браузера](./install#browser).
+**Перед установкой** · Нужен CGS1 первого поколения с прошивкой `4.1.8_0287` и включённой [отладкой по USB](./install#stock-debug). Поддержка ранних плат с SCD30 экспериментальная. [Запустить Local Air по USB из браузера](./install#browser).
 
 </ManualIndex>

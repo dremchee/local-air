@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, shallowRef } from 'vue'
-import { withBase } from 'vitepress'
+import { computed, onMounted, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { load } from './usb-package'
 import { connectAdb } from './adb'
 import { choose, deviceId, saveStartup, withDevice, type Device, type USB } from './usb-device'
 import { readPlan, inspect, install, keep, restart, restoreTrial, requireCheck, type Inspection, type Stage } from './usb-install'
 import { errorMessage, useUsbCopy, type UsbError } from './usb-copy'
 
+const emit = defineEmits<{ busy: [active: boolean], restartWizard: [] }>()
 const copy = useUsbCopy()
 const usb = shallowRef<USB>()
 const selection = shallowRef<{ device: Device; id: string; info: Inspection }>()
@@ -19,10 +20,11 @@ const ota = shallowRef<boolean>()
 const restarting = shallowRef<'manual' | 'requested' | 'unknown'>()
 const returning = shallowRef(false)
 const confirmed = shallowRef(false)
-const downloaded = shallowRef(false)
 const actionable = computed(() => state.value === 'ready' || state.value === 'trial')
 const step = computed(() => stage.value && ['upload', 'publish', 'arm', 'download'].includes(stage.value)
   ? 2 : ({ start: 0, ready: 1, armed: 3, trial: 4, kept: 5, restored: 5 })[state.value])
+
+watch(() => !!stage.value, busy => emit('busy', busy))
 
 let disposed = false
 let active: Device | undefined
@@ -32,8 +34,7 @@ function guard(e: BeforeUnloadEvent) {
 onMounted(() => {
   if (window.isSecureContext) usb.value = (navigator as Navigator & {usb?: USB}).usb
   window.addEventListener('beforeunload', guard)
-  void fetch(withBase('/usb/plan.json'), { credentials: 'omit' })
-    .then(r => r.ok ? r.json() : undefined)
+  void readPlan(load)
     .then(plan => { if (typeof plan?.version === 'string') version.value = plan.version })
     .catch(() => {})
 })
@@ -47,7 +48,7 @@ function reset() {
   returning.value = false
   restarting.value = undefined
   ota.value = undefined
-  confirmed.value = downloaded.value = false
+  confirmed.value = false
   error.value = undefined
   state.value = 'start'
 }
@@ -55,30 +56,18 @@ function save() {
   const selected = selection.value
   if (!selected) return
   saveStartup(selected.id, selected.info.original)
-  downloaded.value = true
 }
 function progress(next: Stage, count = 0) {
   requireCheck(!disposed)
   stage.value = next
   percent.value = count
 }
-async function load(file: string) {
-  try {
-    const response = await fetch(withBase('/usb/' + file), {
-      mode: 'same-origin', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(60000),
-    })
-    requireCheck(response.ok)
-    return new Uint8Array(await response.arrayBuffer())
-  } catch {
-    throw new Error('PACKAGE')
-  }
-}
 async function run() {
   if (stage.value || !usb.value || state.value === 'kept' || state.value === 'restored') return
   const previous = selection.value
   const restore = returning.value && state.value === 'trial'
   const commit = actionable.value
-  if (commit && (!previous || (!restore && (!confirmed.value || !downloaded.value)))) return
+  if (commit && (!previous || (!restore && !confirmed.value))) return
   stage.value = 'select'
   error.value = undefined
   try {
@@ -94,7 +83,8 @@ async function run() {
       const info = await inspect(adb, plan)
       if (previous) requireCheck(previous.info.hash === info.hash, 'CHANGED')
       if (commit && previous) {
-        requireCheck(previous.info.state === info.state && previous.info.work === info.work, 'CHANGED')
+        requireCheck(previous.info.state === info.state && previous.info.work === info.work &&
+          previous.info.co2Type === info.co2Type, 'CHANGED')
         if (restore) {
           await restoreTrial(adb, info, progress)
           state.value = 'restored'
@@ -126,16 +116,21 @@ async function run() {
 
 <template>
   <section class="usb-install" :aria-label="copy.title">
-    <header><span>CGS1 / USB</span><span v-if="version">{{ version }}</span></header>
-    <ol aria-hidden="true">
-      <li v-for="(label, i) of copy.steps" :key="label" :class="{ current: i === step, done: i < step }">{{ label }}</li>
-    </ol>
+    <slot name="heading" :state="state" :stage="stage" :version="version" :returning="returning">
+      <header><span>CGS1 / USB</span><span v-if="version">{{ version }}</span></header>
+      <ol aria-hidden="true">
+        <li v-for="(label, i) of copy.steps" :key="label" :class="{ current: i === step, done: i < step }">{{ label }}</li>
+      </ol>
+    </slot>
     <div role="status" aria-live="polite">
       <p v-if="stage">{{ copy.labels[stage] }}<span v-if="stage === 'upload'"> · {{ percent }}%</span>…</p>
       <p v-else-if="!usb">{{ copy.unavailable }}</p>
       <p v-else-if="returning">{{ copy.restoreAsk }}</p>
       <p v-else-if="state === 'armed' && restarting && restarting !== 'manual'">{{ copy.restartHint[restarting] }}</p>
-      <p v-else>{{ copy.hints[state] }}</p>
+      <slot v-else name="hint" :state="state" :hint="copy.hints[state]" :error="error">
+        <p>{{ copy.hints[state] }}</p>
+      </slot>
+      <p v-if="!stage && state === 'ready' && selection?.info.co2Type === 1">{{ copy.scd30 }}</p>
       <p v-if="!stage && state === 'armed' && restarting !== 'unknown'">{{ copy.afterRestart }}</p>
       <p v-if="!stage && state === 'kept' && restarting && restarting !== 'manual'">{{ copy.restartHint[restarting] }}</p>
       <p v-if="!stage && state === 'kept' && ota !== undefined">{{ ota ? copy.ota.on : copy.ota.off }}</p>
@@ -143,8 +138,8 @@ async function run() {
     </div>
     <progress v-if="stage" max="100" :value="stage === 'upload' ? percent : undefined" />
     <template v-if="!stage && selection && actionable && !returning">
-      <button v-if="state === 'ready' || !downloaded" class="save" type="button" @click="save">↓ {{ copy.save }}</button>
-      <label v-if="downloaded">
+      <button class="save" type="button" @click="save">↓ {{ copy.save }}</button>
+      <label>
         <input v-model="confirmed" type="checkbox">
         {{ state === 'trial' ? copy.confirmKeep : copy.confirmInstall }}
       </label>
@@ -157,8 +152,10 @@ async function run() {
       <button v-if="state !== 'kept' && state !== 'restored'" class="primary" type="button" :disabled="actionable && !confirmed" @click="run">{{ copy.labels[state] }} →</button>
       <strong v-else>✓ {{ copy.labels[state] }}</strong>
       <button v-if="state === 'trial' && selection?.info.profile.restore" type="button" @click="returning = true; confirmed = false">{{ copy.restore }}</button>
-      <button v-if="selection" type="button" @click="reset">{{ copy.reset }}</button>
+      <button v-if="selection" type="button" @click="reset(); emit('restartWizard')">{{ copy.reset }}</button>
+      <slot name="actions" :state="state" />
     </div>
+    <slot v-else-if="!stage && !usb" name="unsupported" />
   </section>
 </template>
 
