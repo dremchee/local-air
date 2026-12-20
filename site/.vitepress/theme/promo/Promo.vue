@@ -33,18 +33,6 @@ const { text, news, ru, href, alternate } = usePromo()
                 <h2>{{ text.intro.overview }}</h2>
                 <p>{{ text.intro.description }}</p>
               </div>
-              <nav aria-labelledby="guides">
-                <h2 id="guides">{{ text.nav.guides }}</h2>
-                <div class="row">
-                  <a :href="href('home')">{{ text.nav.home }}</a>
-                  <a :href="href('home-assistant')">Home Assistant</a>
-                  <a :href="href('developers')">{{ text.nav.developers }}</a>
-                </div>
-              </nav>
-              <a href="#compare" class="jump">
-                <h2>{{ text.intro.compare }} <Arrow down /></h2>
-                <p>{{ text.intro.comparison }}</p>
-              </a>
               <div>
                 <h2><a :href="href('docs')">{{ text.nav.documentation }} <Arrow /></a></h2>
                 <div class="row">
@@ -56,6 +44,10 @@ const { text, news, ru, href, alternate } = usePromo()
                   </nav>
                 </div>
               </div>
+              <a href="#compare" class="jump">
+                <h2>{{ text.intro.compare }} <Arrow down /></h2>
+                <p>{{ text.intro.comparison }}</p>
+              </a>
             </div>
           </section>
         </div>

@@ -94,7 +94,7 @@ const { text, href } = usePromo()
           <p>{{ text.mqtt.stock }}</p>
         </div>
         <div>
-          <h3><a :href="href('home-assistant')">Local Air <Arrow /></a></h3>
+          <h3><a :href="href('mqtt/home-assistant')">Local Air <Arrow /></a></h3>
           <p>{{ text.mqtt.local }}</p>
         </div>
       </div>

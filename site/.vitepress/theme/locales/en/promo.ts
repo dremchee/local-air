@@ -3,8 +3,6 @@ export default {
     whatsNew: "What’s new",
     language: 'Language',
     guides: 'Guides',
-    home: 'For home',
-    developers: 'Developers',
     documentation: 'Documentation',
     install: 'Installation',
     docs: 'Docs',

@@ -6,7 +6,7 @@ import { usePromo } from './usePromo'
 const { text, href } = usePromo()
 const differences = [
   { key: 'phone', link: 'web' },
-  { key: 'automation', link: 'home-assistant' },
+  { key: 'automation', link: 'mqtt/home-assistant' },
   { key: 'data', link: 'sensors' },
   { key: 'vendor', link: 'ota' },
 ] as const

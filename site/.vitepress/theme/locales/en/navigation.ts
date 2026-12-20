@@ -30,7 +30,7 @@ export default {
       title: 'Page not found',
       quote: 'Search for a topic or browse the documentation.',
       linkLabel: 'go to home',
-      linkText: 'Browse the guides',
+      linkText: 'Go to the home page',
     },
     docFooter: { prev: 'Previous page', next: 'Next page' },
     returnToTopLabel: 'Return to top',
