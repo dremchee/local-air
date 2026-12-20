@@ -13,6 +13,7 @@ use crate::{
     settings,
     touch::Pointer,
 };
+use air_ui::widget::list::{Item, Line, List};
 use egui::{pos2, vec2, Pos2, Rect};
 use std::time::Duration;
 
@@ -306,6 +307,19 @@ impl Editor {
         self.networks.len() + usize::from(!self.read_only) + usize::from(away > 0)
     }
 
+    /// The network rows scrolled by `offset`, answering taps inside `area`.
+    /// The page paints the rows itself.
+    pub(crate) fn networks_list(&self, area: Rect, offset: f32) -> List<'static, Row> {
+        let items = (0..self.rows())
+            .filter_map(|i| self.row(i))
+            .map(|row| match row {
+                Row::Heading => Item::still(Line::Blank),
+                _ => Item::new(Line::Custom, row),
+            })
+            .collect();
+        List::new(settings::LIST_ROWS, items).scrolled(area, offset)
+    }
+
     pub(crate) fn row(&self, index: usize) -> Option<Row> {
         let near = self.nearby();
         if index < near {
@@ -534,15 +548,9 @@ impl Editor {
         }
         match view {
             View::List => {
-                let bottom = self.list_bounds().bottom();
-                if start.y >= bottom || end.y >= bottom {
-                    return view;
-                }
-                let scroll = self.scroll.round();
-                if let Some(row) = settings::list_index(start, scroll)
-                    .filter(|&i| settings::list_index(end, scroll) == Some(i))
-                    .and_then(|i| self.row(i))
-                {
+                // The fixed footer covers the rows below the list bounds.
+                let list = self.networks_list(self.list_bounds(), self.scroll.round());
+                if let Some(&row) = list.tap(start, end) {
                     return self.select(row);
                 }
             }

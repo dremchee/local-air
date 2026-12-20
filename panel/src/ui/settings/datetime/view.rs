@@ -1,7 +1,7 @@
 use super::{calendar, recovery::Phase, Choice, Segments};
 use crate::datetime::{columns, gmt, Field, View, NO_CLOCK, ZONES};
 use crate::locale::Key;
-use crate::settings::{self, INSET, LIST, MUTED, RADIUS, SURFACE};
+use crate::settings::{self, INSET, LIST, MUTED};
 use crate::ui::widgets::{fit_font, fit_label, label, Button};
 use crate::ui::*;
 
@@ -121,41 +121,8 @@ impl Egui {
             View::Zone => {
                 let p = self.scrolling_body(p, LIST);
                 let scroll = self.nav.motion.visual(editor.scroll).round();
-                for (i, &(_, city, _)) in ZONES.iter().enumerate() {
-                    let row = settings::at(settings::top(i) - scroll);
-                    if row.bottom() <= 0. || row.top() >= LIST.bottom() {
-                        continue;
-                    }
-                    let selected = i == clock.zone as usize;
-                    p.rect_filled(row, RADIUS, if selected { ACCENT } else { SURFACE });
-                    let color = if selected { BACKGROUND } else { WHITE };
-                    let offset = gmt(calendar::minutes(i, unix));
-                    let detail_width = p
-                        .layout_no_wrap(
-                            offset.clone(),
-                            FontId::proportional(air_ui::text::LABEL),
-                            color,
-                        )
-                        .size()
-                        .x;
-                    fit_label(
-                        &p,
-                        row.left() + INSET,
-                        row.center().y,
-                        Align2::LEFT_CENTER,
-                        locale.text(city),
-                        color,
-                        row.width() - 3. * INSET - detail_width,
-                    );
-                    label(
-                        &p,
-                        row.right() - INSET,
-                        row.center().y,
-                        Align2::RIGHT_CENTER,
-                        &offset,
-                        color,
-                    );
-                }
+                super::zones(clock.zone, locale, unix, scroll)
+                    .paint(&p, self.marks(), |y, on| self.nav.motion.switch(y, on));
                 self.fade_under_header(&p, LIST.top(), scroll);
             }
             View::Review => {

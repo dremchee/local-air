@@ -14,6 +14,7 @@ use crate::{
     settings,
     touch::Pointer,
 };
+use air_ui::widget::list::{Item, Line, List};
 pub(crate) use calendar::Choice;
 use egui::Pos2;
 use serde::{Deserialize, Serialize};
@@ -113,6 +114,24 @@ zones! {
     ("Pacific/Auckland", Key::CityAuckland, 780),
     ("Pacific/Fiji", Key::CityFiji, 780),
     ("Pacific/Tongatapu", Key::CityTonga, 780),
+}
+
+/// The time zone list scrolled by `offset`. A row picks its zone. The
+/// offsets follow daylight saving time at `unix`.
+fn zones(zone: u8, locale: Locale, unix: Option<i64>, offset: f32) -> List<'static, usize> {
+    let items = ZONES
+        .iter()
+        .enumerate()
+        .map(|(i, &(_, city, _))| {
+            let line = Line::Pick {
+                name: locale.text(city).into(),
+                detail: gmt(calendar::minutes(i, unix)),
+                picked: i == zone as usize,
+            };
+            Item::new(line, i)
+        })
+        .collect();
+    List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, offset)
 }
 
 pub(crate) fn gmt(minutes: i16) -> String {
@@ -658,9 +677,9 @@ impl Navigation {
             && !contact.stopped
             && (!clock.automatic || restore || self.screen.prefs.setup_pending)
         {
-            let Some(index) = settings::list_index(start, e.scroll).filter(|&index| {
-                index < ZONES.len() && settings::list_index(pos, e.scroll) == Some(index)
-            }) else {
+            let Some(&index) =
+                zones(clock.zone, self.screen.prefs.locale, None, e.scroll).tap(start, pos)
+            else {
                 return false;
             };
             clock.select(index);

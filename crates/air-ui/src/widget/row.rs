@@ -136,3 +136,50 @@ fn detail_width(p: &Painter, detail: &str, limit: f32) -> f32 {
     .x
     .min(limit)
 }
+
+/// One choice in a long list, such as a time zone, with a value on the
+/// right. The chosen row is filled with the accent color instead of marked.
+pub struct PickRow<'a> {
+    pub name: &'a str,
+    pub detail: &'a str,
+    pub picked: bool,
+}
+
+impl PickRow<'_> {
+    pub fn paint(&self, p: &Painter, row: Rect) {
+        let (fill, ink) = if self.picked {
+            (color::ACCENT, color::ON_ACCENT)
+        } else {
+            (color::SURFACE, color::TEXT)
+        };
+        p.rect_filled(row, layout::RADIUS, fill);
+        let detail_width = p
+            .layout_no_wrap(
+                self.detail.to_owned(),
+                FontId::proportional(text::LABEL),
+                ink,
+            )
+            .size()
+            .x;
+        let y = row.center().y;
+        fit_label(
+            p,
+            row.left() + layout::INSET,
+            y,
+            Align2::LEFT_CENTER,
+            self.name,
+            ink,
+            row.width() - 3. * layout::INSET - detail_width,
+        );
+        // The value keeps its size.
+        fit_label(
+            p,
+            row.right() - layout::INSET,
+            y,
+            Align2::RIGHT_CENTER,
+            self.detail,
+            ink,
+            f32::INFINITY,
+        );
+    }
+}

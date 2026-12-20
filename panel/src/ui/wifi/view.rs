@@ -362,11 +362,9 @@ impl Egui {
                 2000,
             );
         }
-        for i in 0..e.rows() {
-            let row = settings::at(settings::top(i) - scroll);
-            if row.bottom() <= 0. || row.top() >= settings::LIST.bottom() {
-                continue;
-            }
+        let rows = e.networks_list(list, scroll);
+        let switch = |y, on| self.nav.motion.switch(y, on);
+        rows.paint_with(p, self.marks(), switch, |i, row| {
             let y = row.center().y;
             let icon_x = row.left() + INSET;
             let name_x = icon_x + 64.;
@@ -390,7 +388,7 @@ impl Egui {
                         WHITE,
                         status_x - name_x,
                     );
-                    continue;
+                    return;
                 }
                 Some(Row::Heading) => {
                     fit_label(
@@ -402,9 +400,9 @@ impl Egui {
                         MUTED,
                         row.width() - 2. * INSET,
                     );
-                    continue;
+                    return;
                 }
-                None => break,
+                None => return,
             };
             p.rect_filled(row, RADIUS, SURFACE);
             // Saved networks out of range use the full signal icon, dimmed.
@@ -433,7 +431,7 @@ impl Egui {
                 if e.joining() && net.ssid == e.selected.ssid {
                     self.connecting_indicator(p, pos2(status_x - 22., y));
                 }
-                continue;
+                return;
             }
             self.image(p, &signal_icon, icon_x, y - 12.);
             label(
@@ -451,7 +449,7 @@ impl Egui {
             } else if net.connected {
                 self.image(p, "checked", status_x - 32., y - 12.);
             }
-        }
+        });
         self.fade_under_header(p, list.top(), scroll);
         if e.setup.is_some() && e.limit() > 0. {
             self.fade_above_footer(p, list.bottom(), e.limit() - scroll);

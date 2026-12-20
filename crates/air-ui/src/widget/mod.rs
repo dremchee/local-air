@@ -18,7 +18,7 @@ pub use header::Header;
 pub use keycap::Keycap;
 pub use list::List;
 pub use reading::Reading;
-pub use row::{OptionRow, PlainRow, SwitchRow, Trailing};
+pub use row::{OptionRow, PickRow, PlainRow, SwitchRow, Trailing};
 pub use scroll::Scroll;
 pub use spinner::Spinner;
 pub use switch::Switch;

@@ -1,7 +1,7 @@
 //! A settings page as a list of lines. The page describes its lines once,
 //! and the same description paints the page and answers taps, so a row can
 //! never be painted in one place and handled in another.
-use super::{Button, OptionRow, SwitchRow, Trailing};
+use super::{Button, OptionRow, PickRow, SwitchRow, Trailing};
 use crate::{container::Grid, icon::Icon, label::fit_label, layout, widget::Switch};
 use egui::{Align2, Color32, Painter, Pos2, Rect};
 
@@ -24,6 +24,13 @@ pub enum Line<'a> {
         detail: &'a str,
         chosen: bool,
     },
+    /// One choice in a long list with a value on the right. The chosen row
+    /// is filled.
+    Pick {
+        name: String,
+        detail: String,
+        picked: bool,
+    },
     /// Text without a background, such as a status or a section title.
     Note { text: String, color: Color32 },
     /// A text action across the row.
@@ -31,6 +38,9 @@ pub enum Line<'a> {
     /// A row the page paints itself, such as a slider. The list leaves it
     /// empty and does not answer taps on it.
     Blank,
+    /// A row the page paints itself in `paint_with`, such as a Wi-Fi
+    /// network, that answers taps anywhere in the row.
+    Custom,
 }
 
 /// A line and what a tap on it does.
@@ -186,8 +196,18 @@ impl<'a, A> List<'a, A> {
                     *color,
                     row.width() - 2. * layout::INSET,
                 ),
+                Line::Pick {
+                    name,
+                    detail,
+                    picked,
+                } => PickRow {
+                    name,
+                    detail,
+                    picked: *picked,
+                }
+                .paint(p, row),
                 &Line::Button { text, kind } => kind.paint(p, row, text, true),
-                Line::Blank => {}
+                Line::Blank | Line::Custom => {}
             }
             after(index, row);
         }
@@ -205,7 +225,11 @@ impl<'a, A> List<'a, A> {
                 Line::Switch { available, .. } => {
                     available && Switch::hit(self.row(index), start, end)
                 }
-                Line::Link { .. } | Line::Choice { .. } | Line::Button { .. } => true,
+                Line::Link { .. }
+                | Line::Choice { .. }
+                | Line::Pick { .. }
+                | Line::Button { .. }
+                | Line::Custom => true,
                 Line::Note { .. } | Line::Blank => false,
             };
             return hit.then_some(item.action.as_ref()).flatten();
@@ -214,9 +238,11 @@ impl<'a, A> List<'a, A> {
             let row = self.grid.cell(index);
             let hit = match item.line {
                 Line::Switch { available, .. } => available && Switch::hit(row, start, end),
-                Line::Link { .. } | Line::Choice { .. } | Line::Button { .. } => {
-                    row.contains(start) && row.contains(end)
-                }
+                Line::Link { .. }
+                | Line::Choice { .. }
+                | Line::Pick { .. }
+                | Line::Button { .. }
+                | Line::Custom => row.contains(start) && row.contains(end),
                 Line::Note { .. } | Line::Blank => false,
             };
             hit.then_some(item.action.as_ref()).flatten()
