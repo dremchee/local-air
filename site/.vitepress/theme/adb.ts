@@ -7,6 +7,10 @@ export type AdbTransport = {
 const VERSION = 0x01000000
 const MAX_PACKET = 4096
 const MAX_FILE = 64 * 1024
+const UPLOAD_NAMES = new Set([
+  'original', 'local-air', 'air-display', 'appliance-guard.sh', 'manifest', 'launcher',
+  'dispatcher', 'watch', 'public.key',
+])
 const encode = (text: string) => new TextEncoder().encode(text)
 const tag = (name: string) => new DataView(encode(name).buffer).getUint32(0, true)
 const checksum = (data: Uint8Array) => data.reduce((sum, byte) => sum + byte, 0)
@@ -205,10 +209,11 @@ export async function connectAdb(device: AdbTransport, input: number, output: nu
 
   async function upload(tmp: string, files: Map<string, Uint8Array>, progress: (bytes: number) => void) {
     check(/^\/tmp\/air-usb\.[a-zA-Z0-9]{6}$/.test(tmp))
+    const entries = [...files]
+    check(entries.every(([name]) => UPLOAD_NAMES.has(name)))
     await open('sync:', 240)
     let sent = 0
-    for (const [name, data] of files) {
-      check(['original', 'local-air', 'air-display', 'appliance-guard.sh', 'manifest', 'launcher'].includes(name))
+    for (const [name, data] of entries) {
       await writeRecord('SEND', encode(tmp + '/' + name + ',33152'))
       // Leave one byte free so full chunks end in a short USB packet.
       for (let offset = 0; offset < data.length;) {

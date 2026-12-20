@@ -173,6 +173,35 @@ test('upload to the private RAM directory, fragment the reply, then verify the n
   assert.equal(await adb.checked('echo ok'), 'ok')
 })
 
+test('OTA sends both scripts and the public key in one USB sync stream', async () => {
+  const files = new Map([
+    ['dispatcher', Buffer.alloc(10882, 1)],
+    ['watch', Buffer.alloc(12249, 2)],
+    ['public.key', Buffer.alloc(32, 3)],
+  ])
+  const stream = [...hello, ...ready]
+  for (const data of files.values()) {
+    stream.push(...ready) // SEND
+    for (let i = 0; i < data.length; i += 4087) stream.push(...ready)
+    stream.push(...ready, ...incoming(record('OKAY')))
+  }
+  const device = usb([...stream, ...finish])
+  const adb = await connectAdb(device, 1, 2)
+  await adb.upload('/tmp/air-usb.123abc', files, () => {})
+  const paths = device.written.filter(b => b.toString('ascii', 0, 4) === 'SEND')
+  assert.deepEqual(paths, [...files.keys()].map(name => record('SEND', '/tmp/air-usb.123abc/' + name + ',33152')))
+  assert.deepEqual(device.written.slice(-3), close)
+})
+
+test('unrecognized upload names are rejected before opening a stream', async () => {
+  const device = usb([...hello, ...ready])
+  const adb = await connectAdb(device, 1, 2)
+  for (const name of ['../dispatcher', 'watch/other', 'private.key']) {
+    await assert.rejects(adb.upload('/tmp/air-usb.123abc', new Map([[name, Buffer.alloc(1)]]), () => {}), /ADB_PROTOCOL/)
+  }
+  assert.deepEqual(device.written, connect.slice(0, 2))
+})
+
 test('the CGS1 adbd closes a finished shell stream with local-id 0', async () => {
   const device = usb([...hello, ...packet('OKAY', 5, 1), ...packet('WRTE', 5, 1, 'abc\r\n'),
     ...packet('WRTE', 5, 1, '\r\nVERIFIED\r\n'), ...packet('CLSE', 0, 1)])
