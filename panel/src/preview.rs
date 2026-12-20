@@ -702,6 +702,11 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
         }
         if i == 0 {
             ui.nav.wifi_reply(Event::Error(Failure::Timeout));
+            ui.nav.tick_ui(ui.nav.motion.now + Duration::from_secs(1));
+            if !matches!(ui.nav.wifi.take_request(), Some(Command::Scan)) {
+                return Err("expected Wi-Fi retry after timeout".into());
+            }
+            ui.nav.wifi_reply(Event::Error(Failure::Timeout));
             shot(&mut ui, "offline")?;
             tap(&mut ui, 60, 60)?;
             if ui.nav.page != Page::Language {

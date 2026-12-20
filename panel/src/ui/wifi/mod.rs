@@ -220,7 +220,7 @@ impl Editor {
         };
         let retry = match event {
             Event::Networks(rows) => rows.iter().all(|n| n.away),
-            Event::Error(Failure::Unavailable) => true,
+            Event::Error(Failure::Unavailable | Failure::Timeout) => true,
             _ => false,
         };
         if !retry {
@@ -230,7 +230,13 @@ impl Editor {
         let Some((&delay, rest)) = setup.delays.split_first() else {
             return false;
         };
-        setup.delays = rest;
+        // A scan can already have waited 12 seconds for the radio. Allow
+        // one more attempt after a timeout, without stacking long waits.
+        setup.delays = if matches!(event, Event::Error(Failure::Timeout)) {
+            &[]
+        } else {
+            rest
+        };
         setup.ready_at = self.motion.now + Duration::from_secs(delay);
         self.send(Command::Scan);
         true

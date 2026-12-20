@@ -419,6 +419,13 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     check(&mut ui, settings::FOOTER, TILE, true);
     ui.nav
         .wifi_reply(crate::wifi::Event::Error(crate::wifi::Failure::Timeout));
+    ui.nav.tick_ui(std::time::Duration::from_secs(1));
+    assert!(matches!(
+        ui.nav.wifi.take_request(),
+        Some(crate::wifi::Command::Scan)
+    ));
+    ui.nav
+        .wifi_reply(crate::wifi::Event::Error(crate::wifi::Failure::Timeout));
     check(&mut ui, settings::FOOTER, BLUE, true);
     check(&mut ui, settings::row(4), TILE, true);
     ui.nav.open_wifi();

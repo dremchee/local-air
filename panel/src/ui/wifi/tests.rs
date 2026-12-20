@@ -581,6 +581,36 @@ fn setup_keeps_the_footer_out_of_the_scrollable_networks() {
 }
 
 #[test]
+fn setup_scan_timeout_retries_once_and_can_be_skipped() {
+    for skip in [true, false] {
+        let mut nav = Navigation::co2();
+        nav.begin_guide();
+        nav.open_wifi();
+        assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+        nav.wifi_reply(Event::Error(Failure::Timeout));
+        assert!(nav.wifi.scanning());
+        assert!(nav.wifi.take_request().is_none());
+        if skip {
+            tap(&mut nav, 360., 660.);
+            nav.tick_ui(Duration::from_secs(2));
+            assert_eq!(nav.page, Page::Sensors);
+            assert!(nav.wifi.take_request().is_none());
+            continue;
+        }
+        nav.tick_ui(Duration::from_secs(1));
+        assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+        nav.wifi_reply(Event::Error(Failure::Timeout));
+        assert!(nav.wifi.failed_scan());
+        assert!(!nav.wifi.busy());
+        tap(&mut nav, 360., 560.);
+        assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+        nav.wifi_reply(Event::Networks(vec![network()]));
+        assert!(!nav.wifi.failed_scan());
+        assert_eq!(nav.wifi.networks.len(), 1);
+    }
+}
+
+#[test]
 fn setup_retries_a_cold_radio_until_nearby_networks_arrive() {
     let mut nav = Navigation::co2();
     nav.begin_guide();
