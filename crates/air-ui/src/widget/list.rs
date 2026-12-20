@@ -1,7 +1,7 @@
 //! A settings page as a list of lines. The page describes its lines once,
 //! and the same description paints the page and answers taps, so a row can
 //! never be painted in one place and handled in another.
-use super::{OptionRow, SwitchRow, Trailing};
+use super::{Button, OptionRow, SwitchRow, Trailing};
 use crate::{container::Grid, icon::Icon, label::fit_label, layout, widget::Switch};
 use egui::{Align2, Color32, Painter, Pos2};
 
@@ -21,7 +21,10 @@ pub enum Line<'a> {
     Choice { name: String, chosen: bool },
     /// Text without a background, such as a status or a section title.
     Note { text: String, color: Color32 },
-    /// An empty row.
+    /// A text action across the row.
+    Button { text: &'a str, kind: Button },
+    /// A row the page paints itself, such as a slider. The list leaves it
+    /// empty and does not answer taps on it.
     Blank,
 }
 
@@ -103,6 +106,7 @@ impl<A> List<'_, A> {
                     *color,
                     row.width() - 2. * layout::INSET,
                 ),
+                &Line::Button { text, kind } => kind.paint(p, row, text, true),
                 Line::Blank => {}
             }
         }
@@ -114,7 +118,9 @@ impl<A> List<'_, A> {
             let row = self.grid.cell(index);
             let hit = match item.line {
                 Line::Switch { available, .. } => available && Switch::hit(row, start, end),
-                Line::Link { .. } | Line::Choice { .. } => row.contains(start) && row.contains(end),
+                Line::Link { .. } | Line::Choice { .. } | Line::Button { .. } => {
+                    row.contains(start) && row.contains(end)
+                }
                 Line::Note { .. } | Line::Blank => false,
             };
             hit.then_some(item.action.as_ref()).flatten()

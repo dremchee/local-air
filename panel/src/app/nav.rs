@@ -1,5 +1,5 @@
 use crate::about::Diagnostic;
-use crate::screen::{Mode, Screen, EFFECTS, OFF_DELAYS, SAVERS, SAVER_DELAYS};
+use crate::screen::{Mode, Screen};
 use crate::settings;
 use crate::touch::Pointer;
 use crate::ui::segments::Segments;

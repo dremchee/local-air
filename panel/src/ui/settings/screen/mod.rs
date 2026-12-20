@@ -1,5 +1,6 @@
 //! Local display policy. Sensor collection always runs, even in Off mode.
 pub mod auto_light;
+pub mod pages;
 mod view;
 use crate::Result;
 use serde::{Deserialize, Serialize};

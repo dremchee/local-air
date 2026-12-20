@@ -1,21 +1,16 @@
 use crate::locale::Key;
-use crate::screen::{Effect, EFFECTS, OFF_DELAYS, SAVERS, SAVER_DELAYS};
 use crate::settings::{self, MUTED};
 use crate::ui::segments::Segments;
-use crate::ui::widgets::{fit_label, interval, label, rect, Button};
+use crate::ui::widgets::{fit_label, rect};
 use crate::ui::*;
 #[cfg(test)]
-use crate::{locale::Locale, screen::NEVER};
+use crate::{
+    locale::Locale,
+    screen::{NEVER, SAVER_DELAYS},
+    ui::widgets::interval,
+};
 
 const WHITE: Color32 = Color32::WHITE;
-
-fn effect_name(effect: Effect) -> Key {
-    match effect {
-        Effect::Slide => Key::EffectSlide,
-        Effect::Cover => Key::EffectCover,
-        Effect::Parallax => Key::EffectParallax,
-    }
-}
 
 impl Egui {
     fn pm25_status(&self) -> Key {
@@ -170,15 +165,6 @@ impl Egui {
             _ => return false,
         };
         self.page_header(p, locale.text(title));
-        let clock = |m: u16| {
-            prefs
-                .clock
-                .localized_time(locale, (m / 60) as u8, (m % 60) as u8)
-        };
-        let row = |i, name: Key, value: &str| {
-            self.option(p, settings::top(i), locale.text(name), value, None)
-        };
-        let select = |y, name: &str, chosen| self.option(p, y, name, "", Some(chosen));
         let status = if page == Page::Pm25 {
             self.pm25_status_text()
         } else {
@@ -188,96 +174,14 @@ impl Egui {
             list.paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
             return true;
         }
+        // Rows the list leaves blank.
         match page {
-            Page::Screen => {
-                self.light_controls(p, false, 0.);
-                row(2, Key::ScreenSaver, "");
-                row(3, Key::AutoScreenOff, "");
-                self.switch_row(
-                    p,
-                    4,
-                    locale.text(Key::ShowBatteryPercent),
-                    prefs.percent,
-                    true,
-                );
-            }
-            Page::Navigation => {
-                self.switch_row(p, 0, locale.text(Key::WrapAround), prefs.wrap, true);
-                label(
-                    p,
-                    60.,
-                    260.,
-                    Align2::LEFT_CENTER,
-                    locale.text(Key::TurnEffect),
-                    MUTED,
-                );
-                for (j, effect) in EFFECTS.into_iter().enumerate() {
-                    select(
-                        settings::top(j + 2),
-                        locale.text(effect_name(effect)),
-                        prefs.effect == effect,
-                    );
-                }
-            }
-            Page::AutoOff => {
-                let period = if prefs.night {
-                    format!("{} - {}", clock(prefs.from), clock(prefs.to))
-                } else {
-                    String::new()
-                };
-                row(0, Key::AtNight, &period);
-                row(1, Key::PluggedIn, &interval(locale, prefs.adapter_min));
-                row(2, Key::OnBattery, &interval(locale, prefs.battery_min));
-            }
-            Page::Night => {
-                self.switch_row(p, 0, locale.text(Key::AutoScreenOff), prefs.night, true);
-                if prefs.night {
-                    row(1, Key::NightFrom, &clock(prefs.from));
-                    row(2, Key::NightUntil, &clock(prefs.to));
-                }
-            }
-            Page::OffTimer(adapter) => {
-                self.segments(p, Segments::Power, !adapter, 0.);
-                for (j, t) in OFF_DELAYS.into_iter().enumerate() {
-                    select(
-                        settings::top(j + 1),
-                        &interval(locale, t),
-                        t == if adapter {
-                            prefs.adapter_min
-                        } else {
-                            prefs.battery_min
-                        },
-                    );
-                }
-            }
-            Page::Saver => {
-                row(0, Key::StartAfter, &interval(locale, prefs.saver_min));
-                label(
-                    p,
-                    60.,
-                    260.,
-                    Align2::LEFT_CENTER,
-                    locale.text(Key::ScreenSaver),
-                    MUTED,
-                );
-                for (j, idx) in SAVERS.into_iter().enumerate() {
-                    select(
-                        settings::top(j + 2),
-                        locale.text(
-                            [Key::AnalogClock, Key::FlipClock, Key::FlipClockWithReadings]
-                                [idx as usize],
-                        ),
-                        prefs.saver == idx,
-                    );
-                }
-                Button::Secondary.paint(p, settings::row(5), locale.text(Key::Preview), true);
-            }
-            Page::SaverTimer => {
-                for (j, t) in SAVER_DELAYS.into_iter().enumerate() {
-                    select(settings::top(j), &interval(locale, t), t == prefs.saver_min);
-                }
-            }
-            _ => (),
+            Page::Screen => self.light_controls(p, false, 0.),
+            Page::OffTimer(adapter) => self.segments(p, Segments::Power, !adapter, 0.),
+            _ => {}
+        }
+        if let Some(list) = super::pages::list(page, &prefs) {
+            list.paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
         }
         true
     }

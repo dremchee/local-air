@@ -3,6 +3,32 @@ use super::*;
 use crate::web::installation::{Phase, ENTRY, PRIMARY};
 
 impl Navigation {
+    fn screen_action(&mut self, action: crate::screen::pages::Action) {
+        use crate::screen::pages::Action;
+        let p = &mut self.screen.prefs;
+        match action {
+            Action::Open(page) => self.page = page,
+            Action::Percent => p.percent = !p.percent,
+            Action::Wrap => p.wrap = !p.wrap,
+            Action::Effect(effect) => p.effect = effect,
+            Action::Night => p.night = !p.night,
+            Action::EditNight { from } => {
+                self.datetime.begin_night(if from { p.from } else { p.to });
+                self.page = Page::NightTime(from);
+            }
+            Action::OffDelay { adapter, minutes } => {
+                if adapter {
+                    p.adapter_min = minutes
+                } else {
+                    p.battery_min = minutes
+                }
+            }
+            Action::Saver(saver) => p.saver = saver,
+            Action::SaverDelay(minutes) => p.saver_min = minutes,
+            Action::PreviewSaver => self.screen.mode = Mode::Saver,
+        }
+    }
+
     fn pm25_action(&mut self, action: crate::settings::pm25::Action) {
         use crate::settings::pm25::{self, Action};
         let p = &mut self.screen.prefs;
@@ -254,20 +280,6 @@ impl Navigation {
             }
             Page::Units(view) => return self.units_input(view, start, pos),
             Page::Screen if settings::switch_hit(0, start, pos) => p.automatic = !p.automatic,
-            Page::Screen if row(2) => self.page = Page::Saver,
-            Page::Screen if row(3) => self.page = Page::AutoOff,
-            Page::Screen if settings::switch_hit(4, start, pos) => p.percent = !p.percent,
-            Page::Navigation if settings::switch_hit(0, start, pos) => p.wrap = !p.wrap,
-            Page::Navigation if pos.y >= settings::top(2) => {
-                let i = ((pos.y - settings::top(2)) / settings::PITCH) as usize;
-                if i >= EFFECTS.len() || !row(i + 2) {
-                    return false;
-                }
-                p.effect = EFFECTS[i];
-            }
-            Page::AutoOff if row(0) => self.page = Page::Night,
-            Page::AutoOff if row(1) => self.page = Page::OffTimer(true),
-            Page::AutoOff if row(2) => self.page = Page::OffTimer(false),
             Page::OffTimer(adapter) if row(0) => {
                 let Some(right) = Segments::Power.pick(start, pos) else {
                     return false;
@@ -277,38 +289,19 @@ impl Navigation {
                 }
                 self.page = Page::OffTimer(!right);
             }
-            Page::OffTimer(adapter) if pos.y >= settings::top(1) => {
-                let i = ((pos.y - settings::top(1)) / settings::PITCH) as usize;
-                if i >= OFF_DELAYS.len() || !row(i + 1) {
+            Page::Screen
+            | Page::Navigation
+            | Page::AutoOff
+            | Page::Night
+            | Page::OffTimer(_)
+            | Page::Saver
+            | Page::SaverTimer => {
+                let Some(action) = crate::screen::pages::list(self.page, p)
+                    .and_then(|list| list.tap(start, pos).copied())
+                else {
                     return false;
-                }
-                if adapter {
-                    p.adapter_min = OFF_DELAYS[i]
-                } else {
-                    p.battery_min = OFF_DELAYS[i]
-                }
-            }
-            Page::Night if settings::switch_hit(0, start, pos) => p.night = !p.night,
-            Page::Night if p.night && (row(1) || row(2)) => {
-                let from = pos.y < 310.;
-                self.datetime.begin_night(if from { p.from } else { p.to });
-                self.page = Page::NightTime(from);
-            }
-            Page::Saver if row(0) => self.page = Page::SaverTimer,
-            Page::Saver if row(5) => self.screen.mode = Mode::Saver,
-            Page::Saver if pos.y >= settings::top(2) => {
-                let i = ((pos.y - settings::top(2)) / settings::PITCH) as usize;
-                if i >= SAVERS.len() || !row(i + 2) {
-                    return false;
-                }
-                p.saver = SAVERS[i];
-            }
-            Page::SaverTimer if pos.y >= settings::top(0) => {
-                let i = ((pos.y - settings::top(0)) / settings::PITCH) as usize;
-                if i >= SAVER_DELAYS.len() || !row(i) {
-                    return false;
-                }
-                p.saver_min = SAVER_DELAYS[i];
+                };
+                self.screen_action(action);
             }
             Page::History if hit(600., 0., 120., 120.) => self.open_legend(),
             Page::Legend

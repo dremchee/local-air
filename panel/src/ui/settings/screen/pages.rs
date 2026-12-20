@@ -1,0 +1,206 @@
+//! The lines of the screen settings pages. The same list paints a page and
+//! answers its taps. Rows the page paints itself, such as the brightness
+//! slider and the power segments, stay blank here.
+use super::{Effect, Preferences, EFFECTS, OFF_DELAYS, SAVERS, SAVER_DELAYS};
+use crate::locale::Key;
+use crate::nav::Page;
+use crate::settings::MUTED;
+use crate::ui::widgets::interval;
+use air_ui::widget::{
+    list::{Item, Line, List},
+    Button,
+};
+
+/// What a tap on a line of the screen pages does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Open another page.
+    Open(Page),
+    /// Show the battery level in percent.
+    Percent,
+    /// Wrap around when turning past the last reading.
+    Wrap,
+    Effect(Effect),
+    /// Turn the screen off at night.
+    Night,
+    /// Edit the start or the end of the night window.
+    EditNight {
+        from: bool,
+    },
+    /// The screen-off delay on external power or on battery.
+    OffDelay {
+        adapter: bool,
+        minutes: u32,
+    },
+    Saver(u8),
+    SaverDelay(u32),
+    /// Show the chosen screensaver now.
+    PreviewSaver,
+}
+
+pub fn effect_name(effect: Effect) -> Key {
+    match effect {
+        Effect::Slide => Key::EffectSlide,
+        Effect::Cover => Key::EffectCover,
+        Effect::Parallax => Key::EffectParallax,
+    }
+}
+
+fn saver_name(saver: u8) -> Key {
+    [Key::AnalogClock, Key::FlipClock, Key::FlipClockWithReadings][saver as usize]
+}
+
+/// The lines of a screen settings page, or `None` for other pages.
+pub fn list(page: Page, prefs: &Preferences) -> Option<List<'static, Action>> {
+    let locale = prefs.locale;
+    let clock = |m: u16| {
+        prefs
+            .clock
+            .localized_time(locale, (m / 60) as u8, (m % 60) as u8)
+    };
+    let link = |name: Key, value: String, action| {
+        Item::new(
+            Line::Link {
+                name: locale.text(name),
+                value,
+            },
+            action,
+        )
+    };
+    let switch = |name: Key, on, action| {
+        Item::new(
+            Line::Switch {
+                name: locale.text(name),
+                on,
+                available: true,
+            },
+            action,
+        )
+    };
+    let choice = |name: String, chosen, action| Item::new(Line::Choice { name, chosen }, action);
+    let note = |name: Key| {
+        Item::still(Line::Note {
+            text: locale.text(name).into(),
+            color: MUTED,
+        })
+    };
+    let blank = || Item::still(Line::Blank);
+    let mut items = Vec::new();
+    match page {
+        Page::Screen => {
+            // The brightness switch and slider.
+            items.extend([blank(), blank()]);
+            items.push(link(
+                Key::ScreenSaver,
+                String::new(),
+                Action::Open(Page::Saver),
+            ));
+            items.push(link(
+                Key::AutoScreenOff,
+                String::new(),
+                Action::Open(Page::AutoOff),
+            ));
+            items.push(switch(
+                Key::ShowBatteryPercent,
+                prefs.percent,
+                Action::Percent,
+            ));
+        }
+        Page::Navigation => {
+            items.push(switch(Key::WrapAround, prefs.wrap, Action::Wrap));
+            items.push(note(Key::TurnEffect));
+            for effect in EFFECTS {
+                items.push(choice(
+                    locale.text(effect_name(effect)).into(),
+                    prefs.effect == effect,
+                    Action::Effect(effect),
+                ));
+            }
+        }
+        Page::AutoOff => {
+            let period = if prefs.night {
+                format!("{} - {}", clock(prefs.from), clock(prefs.to))
+            } else {
+                String::new()
+            };
+            items.push(link(Key::AtNight, period, Action::Open(Page::Night)));
+            items.push(link(
+                Key::PluggedIn,
+                interval(locale, prefs.adapter_min),
+                Action::Open(Page::OffTimer(true)),
+            ));
+            items.push(link(
+                Key::OnBattery,
+                interval(locale, prefs.battery_min),
+                Action::Open(Page::OffTimer(false)),
+            ));
+        }
+        Page::Night => {
+            items.push(switch(Key::AutoScreenOff, prefs.night, Action::Night));
+            if prefs.night {
+                items.push(link(
+                    Key::NightFrom,
+                    clock(prefs.from),
+                    Action::EditNight { from: true },
+                ));
+                items.push(link(
+                    Key::NightUntil,
+                    clock(prefs.to),
+                    Action::EditNight { from: false },
+                ));
+            }
+        }
+        Page::OffTimer(adapter) => {
+            // The power source segments.
+            items.push(blank());
+            let current = if adapter {
+                prefs.adapter_min
+            } else {
+                prefs.battery_min
+            };
+            for minutes in OFF_DELAYS {
+                items.push(choice(
+                    interval(locale, minutes),
+                    minutes == current,
+                    Action::OffDelay { adapter, minutes },
+                ));
+            }
+        }
+        Page::Saver => {
+            items.push(link(
+                Key::StartAfter,
+                interval(locale, prefs.saver_min),
+                Action::Open(Page::SaverTimer),
+            ));
+            items.push(note(Key::ScreenSaver));
+            for saver in SAVERS {
+                items.push(choice(
+                    locale.text(saver_name(saver)).into(),
+                    prefs.saver == saver,
+                    Action::Saver(saver),
+                ));
+            }
+            items.push(Item::new(
+                Line::Button {
+                    text: locale.text(Key::Preview),
+                    kind: Button::Secondary,
+                },
+                Action::PreviewSaver,
+            ));
+        }
+        Page::SaverTimer => {
+            for minutes in SAVER_DELAYS {
+                items.push(choice(
+                    interval(locale, minutes),
+                    minutes == prefs.saver_min,
+                    Action::SaverDelay(minutes),
+                ));
+            }
+        }
+        _ => return None,
+    }
+    Some(List {
+        grid: crate::settings::LIST_ROWS,
+        items,
+    })
+}

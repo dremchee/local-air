@@ -99,8 +99,8 @@ Each step keeps the pixels the same. Check it with the existing tests and with s
    - The quick panel tiles come with the quick panel redesign for extension packages. Screen-specific drawing, such as charts, the forecast and screensavers, stays in the panel until those screens move to containers.
 3. **Layout.** Move simple screens to containers first, starting with settings pages, then the menu, quick panel and the remaining screens.
    - Done: `Grid`, `Column` and `Row` with `fixed` and `fill` lengths, justify and align, covered by unit tests. `Grid` also finds the cell under a touch. The settings list rows and cells and the menu tile grid, both for painting and for taps, now come from `Grid`.
-   - A settings page can now be a [`List`](../../crates/air-ui/src/widget/list.rs) of lines: switches, links, choices and notes, each with the action of a tap. The page builds the list once from its settings, and the same list paints the page and answers taps, so rows cannot drift between painting and touch. The PM2.5 pages use it, built in [pm25.rs](../src/ui/settings/pm25.rs). Extension settings pages will use the same list.
-   - Next: the other settings pages, then the quick panel and other screens one by one.
+   - A settings page can now be a [`List`](../../crates/air-ui/src/widget/list.rs) of lines: switches, links, choices and notes, each with the action of a tap. The page builds the list once from its settings, and the same list paints the page and answers taps, so rows cannot drift between painting and touch. The PM2.5 pages use it, built in [pm25.rs](../src/ui/settings/pm25.rs), and so do the screen pages, built in [pages.rs](../src/ui/settings/screen/pages.rs). A row the page paints itself, such as the brightness slider or the power segments, is a blank line in the list. Extension settings pages will use the same list.
+   - Next: the remaining settings pages, then the quick panel and other screens one by one.
 4. **Packages.** Parse package JSON into the same component tree.
 
 Steps 1–3 are useful without extensions: styles live in one place and screens become easier to change.
