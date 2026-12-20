@@ -17,8 +17,8 @@ const { text, href } = usePromo()
       <div class="side-notes">
         <p>
           <svg viewBox="0 0 52 52" aria-hidden="true">
-            <ellipse cx="26" cy="10" rx="19" ry="7" />
-            <path d="M7 10v31a19 7 0 0 0 38 0V10M7 25a19 7 0 0 0 38 0" />
+            <rect x="3" y="8" width="46" height="36" rx="4" />
+            <path d="M3 17h46M9 12.5h1m4 0h1m4 0h1M14 36l8-8 6 5 10-11" />
           </svg>
           <strong>{{ text.privacy.storage }}</strong>{{ text.privacy.storageDetail }}
         </p>
