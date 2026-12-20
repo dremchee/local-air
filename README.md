@@ -8,6 +8,7 @@ Local Air replaces the stock software on the first-generation Qingping CGS1 air 
 
 ## Why replace the stock firmware
 
+- It is written from scratch in Rust, with a new interface that renders on the GPU at 60 fps. All of Local Air takes about 33–38 MiB of memory, against about 50 MiB for the stock app alone.
 - It needs no Qingping or Mi Home account. During a 10-minute traffic capture, the monitor talked only to the local MQTT broker.
 - It keeps 15-minute readings for 31 days instead of 24 hours. You can see them on the touchscreen or in a browser and export them as JSON.
 - It publishes to your own MQTT broker, and Home Assistant Discovery adds all five readings with separate availability. Existing setups can keep the Qingping message format.

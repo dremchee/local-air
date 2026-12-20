@@ -34,6 +34,16 @@ This comparison covers the first-revision CGS1 with a Senseair S8 and stock firm
 | Backup | History stays inside the stock app. | [Export settings and history](./backup) as JSON and restore them on the device. |
 | Updates | The manufacturer decides what to ship and when. | [Signed updates over Wi-Fi](./ota) after a [trial boot](./install). A failed update rolls back on its own. |
 
+## Written from scratch in Rust {#rust}
+
+Local Air uses none of the stock code. The sensor service, the supervisor and the display app are new Rust programs. The interface on the display was redrawn from scratch and renders on the Mali-400 GPU. The stock Qt app stays on the device, untouched, for rollback.
+
+| | Measured on the CGS1 |
+| --- | --- |
+| Smooth display | Swipes, chart scrolling and the brightness slider run at 60 fps. The slowest frame across all three took 17 ms. [Display measurements](https://github.com/dremchee/local-air/blob/main/panel/docs/GPU.md#lcd-measurements) |
+| Less memory | About 33–38 MiB for all of Local Air, display included, against about 50 MiB for SnowApp alone. [Memory](https://github.com/dremchee/local-air/blob/main/panel/docs/COMPARE.md#memory-snapshots-with-the-lcd-active-december-15-2026) |
+| Light background work | The sensor service and the supervisor together use about 2% of one CPU core. [Load](https://github.com/dremchee/local-air/blob/main/panel/docs/COMPARE.md#standalone-mode-on-the-first-generation-cgs1) |
+
 ## Checked on a real CGS1 {#evidence}
 
 | | Result |
