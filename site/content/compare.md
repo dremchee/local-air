@@ -70,4 +70,4 @@ HTTP and MQTT are unencrypted, so use a trusted network and keep the ports priva
 
 - Accuracy is the same as on the stock firmware: the sensors and their processing do not change.
 - MQTT publishes readings but does not accept settings.
-- Local Air is still in development. A first install on an untouched monitor and an interrupted Wi-Fi update on the device have not been tested yet. [Back up](./backup) before installing.
+- Local Air is still in development. A first install on an untouched monitor and an interrupted Wi-Fi update on the device have not been tested yet. The installer saves the stock startup script first, so [you can always go back](./install#startup).
