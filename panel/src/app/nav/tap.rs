@@ -3,6 +3,30 @@ use super::*;
 use crate::web::installation::{Phase, ENTRY, PRIMARY};
 
 impl Navigation {
+    fn pm25_action(&mut self, action: crate::settings::pm25::Action) {
+        use crate::settings::pm25::{self, Action};
+        let p = &mut self.screen.prefs;
+        match action {
+            Action::Sensor => {
+                p.pm25_enabled = !p.pm25_enabled;
+                if p.pm25_enabled {
+                    p.pm25_run = p.pm25_run.wrapping_add(1);
+                }
+            }
+            Action::Night => pm25::toggle(p),
+            Action::OpenInterval => self.page = Page::Pm25Interval,
+            Action::OpenWindow => self.page = Page::Pm25Window,
+            Action::OwnWindow => p.pm25_own_night = !p.pm25_own_night,
+            Action::ScreenNight => self.go_to(Page::Night),
+            Action::Edit { from } => {
+                self.datetime
+                    .begin_night(if from { p.pm25_from } else { p.pm25_to });
+                self.page = Page::Pm25Time(from);
+            }
+            Action::Choose(row) => pm25::choose(p, row),
+        }
+    }
+
     /// The arrow and a completed swipe share the same action. Dialogs
     /// without an arrow only respond to their own buttons.
     pub(super) fn back(&mut self) -> bool {
@@ -219,35 +243,14 @@ impl Navigation {
                 p.locale = locale;
             }
             Page::Offset(view) => return self.offset_input(view, start, pos),
-            Page::Pm25
-                if settings::switch_hit(0, start, pos) && (self.can_pm25 || p.pm25_enabled) =>
-            {
-                p.pm25_enabled = !p.pm25_enabled;
-                if p.pm25_enabled {
-                    p.pm25_run = p.pm25_run.wrapping_add(1);
-                }
-            }
-            Page::Pm25 if settings::switch_hit(2, start, pos) => crate::settings::pm25::toggle(p),
-            Page::Pm25 if crate::settings::pm25::measuring(p) && row(3) => {
-                self.page = Page::Pm25Interval
-            }
-            Page::Pm25 if row(crate::settings::pm25::window_row(p)) => self.page = Page::Pm25Window,
-            Page::Pm25Window if settings::switch_hit(0, start, pos) => {
-                p.pm25_own_night = !p.pm25_own_night
-            }
-            Page::Pm25Window if !p.pm25_own_night && row(1) => self.go_to(Page::Night),
-            Page::Pm25Window if p.pm25_own_night && (row(1) || row(2)) => {
-                let from = row(1);
-                self.datetime
-                    .begin_night(if from { p.pm25_from } else { p.pm25_to });
-                self.page = Page::Pm25Time(from);
-            }
-            Page::Pm25Interval if pos.y >= settings::top(0) => {
-                let i = ((pos.y - settings::top(0)) / settings::PITCH) as usize;
-                if i >= crate::settings::pm25::CHOICES.len() || !row(i) {
+            Page::Pm25 | Page::Pm25Window | Page::Pm25Interval => {
+                let empty = (String::new(), egui::Color32::TRANSPARENT);
+                let Some(action) = crate::settings::pm25::list(self.page, p, self.can_pm25, empty)
+                    .and_then(|list| list.tap(start, pos).copied())
+                else {
                     return false;
-                }
-                crate::settings::pm25::choose(p, i);
+                };
+                self.pm25_action(action);
             }
             Page::Units(view) => return self.units_input(view, start, pos),
             Page::Screen if settings::switch_hit(0, start, pos) => p.automatic = !p.automatic,

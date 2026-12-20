@@ -5,6 +5,7 @@
 mod button;
 mod header;
 mod keycap;
+pub mod list;
 pub mod reading;
 mod row;
 mod scroll;
@@ -15,6 +16,7 @@ pub mod tile;
 pub use button::Button;
 pub use header::Header;
 pub use keycap::Keycap;
+pub use list::List;
 pub use reading::Reading;
 pub use row::{OptionRow, PlainRow, SwitchRow, Trailing};
 pub use scroll::Scroll;

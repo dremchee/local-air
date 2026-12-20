@@ -179,77 +179,16 @@ impl Egui {
             self.option(p, settings::top(i), locale.text(name), value, None)
         };
         let select = |y, name: &str, chosen| self.option(p, y, name, "", Some(chosen));
+        let status = if page == Page::Pm25 {
+            self.pm25_status_text()
+        } else {
+            (String::new(), MUTED)
+        };
+        if let Some(list) = settings::pm25::list(page, &prefs, self.nav.can_pm25, status) {
+            list.paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
+            return true;
+        }
         match page {
-            Page::Pm25 => {
-                self.switch_row(
-                    p,
-                    0,
-                    locale.text(Key::EnablePm25),
-                    prefs.pm25_enabled,
-                    self.nav.can_pm25 || prefs.pm25_enabled,
-                );
-                let (status, ink) = self.pm25_status_text();
-                fit_label(
-                    p,
-                    60.,
-                    settings::row(1).center().y,
-                    Align2::LEFT_CENTER,
-                    &status,
-                    ink,
-                    600.,
-                );
-                let night = crate::settings::pm25::measuring(&prefs);
-                self.switch_row(p, 2, locale.text(Key::Pm25MeasureAtNight), night, true);
-                if night {
-                    let interval = crate::settings::pm25::interval(&prefs);
-                    let value =
-                        crate::settings::pm25::name(interval, prefs.pm25_night_minutes, locale);
-                    row(3, Key::Pm25NightInterval, &value);
-                }
-                let (from, to) = crate::settings::pm25::window(&prefs);
-                let window = format!("{} - {}", clock(from), clock(to));
-                row(
-                    crate::settings::pm25::window_row(&prefs),
-                    Key::AtNight,
-                    &window,
-                );
-            }
-            Page::Pm25Window => {
-                self.switch_row(
-                    p,
-                    0,
-                    locale.text(Key::Pm25ScreenNight),
-                    !prefs.pm25_own_night,
-                    true,
-                );
-                if prefs.pm25_own_night {
-                    row(1, Key::NightFrom, &clock(prefs.pm25_from));
-                    row(2, Key::NightUntil, &clock(prefs.pm25_to));
-                } else {
-                    let window = format!("{} - {}", clock(prefs.from), clock(prefs.to));
-                    row(1, Key::AutoScreenOff, &window);
-                    if !prefs.night {
-                        fit_label(
-                            p,
-                            60.,
-                            settings::row(2).center().y,
-                            Align2::LEFT_CENTER,
-                            locale.text(Key::Pm25ScreenNightOff),
-                            MUTED,
-                            600.,
-                        );
-                    }
-                }
-            }
-            Page::Pm25Interval => {
-                for (j, (night, m)) in crate::settings::pm25::CHOICES.into_iter().enumerate() {
-                    select(
-                        settings::top(j),
-                        &crate::settings::pm25::name(night, m, locale),
-                        crate::settings::pm25::chosen(&prefs, j),
-                    );
-                }
-            }
             Page::Screen => {
                 self.light_controls(p, false, 0.);
                 row(2, Key::ScreenSaver, "");

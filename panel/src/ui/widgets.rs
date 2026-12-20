@@ -6,7 +6,7 @@ use crate::{
     settings::{self, SURFACE},
 };
 use air_ui::widget::{
-    Header, Keycap, OptionRow, PlainRow, Scroll, Spinner, Switch, SwitchRow, Trailing,
+    list::Marks, Header, Keycap, OptionRow, PlainRow, Scroll, Spinner, Switch, SwitchRow, Trailing,
 };
 const WHITE: Color32 = Color32::WHITE;
 const FADE_HEIGHT: usize = 156;
@@ -238,6 +238,14 @@ impl Egui {
             available,
         }
         .paint(p, row);
+    }
+
+    /// The icons settings lists draw at the end of rows.
+    pub(in crate::ui) fn marks(&self) -> Marks {
+        Marks {
+            check: self.icon("checked"),
+            enter: self.icon("enter"),
+        }
     }
 
     pub(super) fn plain_row(&self, p: &Painter, index: usize, name: &str, detail: &str) {

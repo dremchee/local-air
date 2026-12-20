@@ -1,8 +1,12 @@
 //! What the PM2.5 fan does in the screen's night window. The station applies
 //! the schedule with the same guarded power-off as a user stop. The page shows
 //! a switch for measuring at night and an interval chosen on its own page.
+use super::MUTED;
 use crate::locale::{Key, Locale};
+use crate::nav::Page;
 use crate::screen::Preferences;
+use air_ui::widget::list::{Item, Line, List};
+use egui::Color32;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -68,15 +72,6 @@ pub fn window(prefs: &Preferences) -> (u16, u16) {
     }
 }
 
-/// The window row follows the interval row, shown only while measuring.
-pub fn window_row(prefs: &Preferences) -> usize {
-    if measuring(prefs) {
-        4
-    } else {
-        3
-    }
-}
-
 pub fn chosen(prefs: &Preferences, row: usize) -> bool {
     let (night, m) = CHOICES[row];
     interval(prefs) == night
@@ -99,6 +94,129 @@ pub fn name(night: Night, saved_minutes: u16, locale: Locale) -> String {
             .replace("{n}", &minutes(saved_minutes).to_string()),
         _ => locale.text(Key::Pm25NightContinuous).into(),
     }
+}
+
+/// What a tap on a line of the PM2.5 pages does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Turn the PM2.5 sensor on or off.
+    Sensor,
+    /// Measure at night or pause for the night window.
+    Night,
+    OpenInterval,
+    OpenWindow,
+    /// Follow the screen's night window or use an own one.
+    OwnWindow,
+    /// Open the screen's night settings.
+    ScreenNight,
+    /// Edit the start or the end of the own window.
+    Edit {
+        from: bool,
+    },
+    /// Pick the interval of the row.
+    Choose(usize),
+}
+
+/// The lines of a PM2.5 page, or `None` for other pages. `status` is the
+/// note under the sensor switch. Taps do not need it and pass an empty one.
+pub fn list(
+    page: Page,
+    prefs: &Preferences,
+    can_pm25: bool,
+    status: (String, Color32),
+) -> Option<List<'static, Action>> {
+    let locale = prefs.locale;
+    let clock = |m: u16| {
+        prefs
+            .clock
+            .localized_time(locale, (m / 60) as u8, (m % 60) as u8)
+    };
+    let link = |name: Key, value: String, action| {
+        Item::new(
+            Line::Link {
+                name: locale.text(name),
+                value,
+            },
+            action,
+        )
+    };
+    let switch = |name: Key, on, available, action| {
+        Item::new(
+            Line::Switch {
+                name: locale.text(name),
+                on,
+                available,
+            },
+            action,
+        )
+    };
+    let mut items = Vec::new();
+    match page {
+        Page::Pm25 => {
+            items.push(switch(
+                Key::EnablePm25,
+                prefs.pm25_enabled,
+                can_pm25 || prefs.pm25_enabled,
+                Action::Sensor,
+            ));
+            let (text, color) = status;
+            items.push(Item::still(Line::Note { text, color }));
+            let night = measuring(prefs);
+            items.push(switch(Key::Pm25MeasureAtNight, night, true, Action::Night));
+            if night {
+                let value = name(interval(prefs), prefs.pm25_night_minutes, locale);
+                items.push(link(Key::Pm25NightInterval, value, Action::OpenInterval));
+            }
+            let (from, to) = window(prefs);
+            let value = format!("{} - {}", clock(from), clock(to));
+            items.push(link(Key::AtNight, value, Action::OpenWindow));
+        }
+        Page::Pm25Window => {
+            items.push(switch(
+                Key::Pm25ScreenNight,
+                !prefs.pm25_own_night,
+                true,
+                Action::OwnWindow,
+            ));
+            if prefs.pm25_own_night {
+                items.push(link(
+                    Key::NightFrom,
+                    clock(prefs.pm25_from),
+                    Action::Edit { from: true },
+                ));
+                items.push(link(
+                    Key::NightUntil,
+                    clock(prefs.pm25_to),
+                    Action::Edit { from: false },
+                ));
+            } else {
+                let value = format!("{} - {}", clock(prefs.from), clock(prefs.to));
+                items.push(link(Key::AutoScreenOff, value, Action::ScreenNight));
+                if !prefs.night {
+                    items.push(Item::still(Line::Note {
+                        text: locale.text(Key::Pm25ScreenNightOff).into(),
+                        color: MUTED,
+                    }));
+                }
+            }
+        }
+        Page::Pm25Interval => {
+            for (row, (night, m)) in CHOICES.into_iter().enumerate() {
+                items.push(Item::new(
+                    Line::Choice {
+                        name: name(night, m, locale),
+                        chosen: chosen(prefs, row),
+                    },
+                    Action::Choose(row),
+                ));
+            }
+        }
+        _ => return None,
+    }
+    Some(List {
+        grid: super::LIST_ROWS,
+        items,
+    })
 }
 
 #[cfg(test)]
@@ -143,7 +261,9 @@ mod tests {
         tap(&mut nav, 600., crate::settings::row(2).center().y);
         assert_eq!(p(&nav).pm25_night, Night::Paused);
         // While paused the window row moves up into the interval's place.
-        assert_eq!(window_row(&p(&nav)), 3);
+        let lines = list(Page::Pm25, &p(&nav), true, (String::new(), MUTED)).unwrap();
+        assert_eq!(lines.items.len(), 4);
+        assert_eq!(lines.items[3].action, Some(Action::OpenWindow));
         tap(&mut nav, 360., crate::settings::row(3).center().y);
         assert_eq!(nav.page, Page::Pm25Window);
         tap(&mut nav, 60., 60.);
