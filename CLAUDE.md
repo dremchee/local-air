@@ -20,6 +20,6 @@ sh scripts/arm-cargo.sh check --offline --locked --features device-assets --all-
 
 ARM builds require Zig. See [README.md](README.md) for details.
 
-Keep a short list of open tasks in [PLAN.md](PLAN.md). Record detailed test results in the relevant component documentation. [docs/HISTORY.md](docs/HISTORY.md) lists tasks completed before December 17.
+Keep a short list of open tasks in [PLAN.md](PLAN.md). Record test results in the relevant component documentation as a short summary of what was verified and how to repeat it. Keep dated session logs, process IDs, build hashes and free-space figures out of the documentation: they belong in commit messages. The documentation should show what Local Air does and how it differs from the stock firmware. [docs/HISTORY.md](docs/HISTORY.md) lists tasks completed before December 17.
 
 Write documentation, code comments and commit messages in English. Keep `README.ru.md` in sync with `README.md` and the Russian pages in `site/content/ru/` in sync with the English pages in `site/content/`.
