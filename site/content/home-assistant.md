@@ -1,7 +1,7 @@
 ---
 layout: false
 title: Local Air for Home Assistant
-description: Connect five sensors with MQTT Discovery and handle missing readings.
+description: Add all five readings with MQTT Discovery and handle missing readings.
 ---
 
 <script setup>

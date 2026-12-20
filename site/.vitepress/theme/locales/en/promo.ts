@@ -71,7 +71,7 @@ export default {
   mqtt: {
     caption: 'Example readings from five independent channels',
     stock: 'Use Private Access with a compatible integration or map MQTT messages to sensors yourself.',
-    local: 'Discovery adds five sensors in Local mode. While CO₂ warms up, the other four can keep reporting.',
+    local: 'Discovery adds all five readings in Local mode. While CO₂ warms up, the other four can keep reporting.',
   },
   usb: {
     title: 'Easy setup',
@@ -91,7 +91,7 @@ export default {
     },
     automation: {
       stock: 'Private Access supports MQTT. Use a compatible integration or configure the sensors manually.',
-      local: 'Set your broker on the display. In Local mode, MQTT Discovery adds five sensors and tracks availability separately for each.',
+      local: 'Set your broker on the display. In Local mode, MQTT Discovery adds all five readings and tracks availability separately for each.',
       task: 'Home Assistant',
     },
     data: {

@@ -23,7 +23,7 @@
 
 <div class="screens">
 
-[![Веб-панель на английском языке с показаниями пяти датчиков и меню настроек](/screens/web-overview.png)](/screens/web-overview.png)
+[![Веб-панель на английском языке с пятью показаниями и меню настроек](/screens/web-overview.png)](/screens/web-overview.png)
 *Веб-панель · Сводка*
 
 [![История CO₂ в браузере с выделенным измерением в 03:00 и пропуском утром](/screens/web-history.png)](/screens/web-history.png)

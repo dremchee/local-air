@@ -1,7 +1,7 @@
 export default {
   automation: {
-    title: 'Five sensors in Home Assistant.',
-    intro: 'Connect Local Air and the Home Assistant MQTT integration to the same broker. Select Local format and turn on Discovery. All five sensors appear under one device.',
+    title: 'Five readings in Home Assistant.',
+    intro: 'Connect Local Air and the Home Assistant MQTT integration to the same broker. Select Local format and turn on Discovery. All five readings appear under one device.',
     setup: 'Set up Discovery',
     warming: 'CO₂ warming up',
     ready: 'CO₂ ready',

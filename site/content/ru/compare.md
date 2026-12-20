@@ -16,7 +16,7 @@ description: Чем отличаются работа в домашней сет
 [![На дисплее CGS1 крупно показан CO₂ 761 ppm и ещё четыре карточки датчиков](/screens/cgs1-indoor.png)](/screens/cgs1-indoor.png)
 *CGS1 · Воздух в помещении*
 
-[![Веб-панель на английском языке с показаниями пяти датчиков и меню настроек](/screens/web-overview.png)](/screens/web-overview.png)
+[![Веб-панель на английском языке с пятью показаниями и меню настроек](/screens/web-overview.png)](/screens/web-overview.png)
 *Веб-панель · Сводка*
 
 </div>

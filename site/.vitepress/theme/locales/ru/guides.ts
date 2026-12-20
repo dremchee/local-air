@@ -1,6 +1,6 @@
 export default {
   automation: {
-    title: 'Пять датчиков в Home Assistant',
+    title: 'Пять показаний в Home Assistant',
     intro: 'Подключите Local Air и интеграцию MQTT в Home Assistant к одному брокеру. Выберите формат Local и включите Discovery. Все пять датчиков появятся у одного устройства.',
     setup: 'Настроить Discovery',
     warming: 'Прогрев CO₂',

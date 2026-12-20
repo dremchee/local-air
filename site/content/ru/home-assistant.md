@@ -1,7 +1,7 @@
 ---
 layout: false
 title: Local Air и Home Assistant
-description: Подключите пять датчиков по MQTT Discovery и настройте обработку пропусков.
+description: Добавьте все пять показаний через MQTT Discovery и настройте обработку пропусков.
 ---
 
 <script setup>
