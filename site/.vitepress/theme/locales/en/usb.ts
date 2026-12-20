@@ -74,7 +74,7 @@ export default {
   steps: ['Connect', 'Backup', 'Install', 'Restart', 'Verify'],
   save: 'Save startup backup',
   confirmInstall: 'I saved the backup and agree to install Local Air and restart the monitor.',
-  confirmKeep: 'I saved the backup and tested the screen and sensors. The monitor may restart.',
+  confirmKeep: 'The screen and sensors work. Enable automatic startup and restart the monitor.',
   reset: 'Start over',
   reconnect: 'Reconnect to check startup before restarting or retrying.',
 }

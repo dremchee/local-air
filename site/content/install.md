@@ -32,7 +32,7 @@ The download is a copy of the `start.sh` startup script, about 2 KB. The origina
 1. Choose **Connect CGS1** and select Rockchip. Choose **Save startup backup**. Check that `cgs1-start-….sh` actually appears in Downloads. Keep its original name. **Do not run the file.**
 2. Confirm you saved the backup and select **Install Local Air**. Keep the tab open and the cable connected. Local Air runs once until you confirm automatic startup. The wizard requests a restart on supported packages. Restart manually only if prompted.
 3. [Complete setup](./guide). Check the clock, touch response and fresh readings. To return to the previous interface, restart again without confirming the trial. If **Return to Qingping** appears after reconnecting, you can also end the trial in the wizard. Confirming this action deletes Local Air settings and history.
-4. To keep Local Air, select **Reconnect after restart**. Save the backup again if prompted. Confirm you tested touch and readings, select **Verify and keep Local Air** and wait for **Automatic startup enabled**. The wizard may request another restart after enabling Wi-Fi updates.
+4. To keep Local Air, select **Reconnect after restart**. In the same tab, you can continue without another download. If you reopened the wizard, save the backup when prompted. Confirm you tested touch and readings, select **Verify and keep Local Air** and wait for **Automatic startup enabled**. The wizard may request another restart after enabling Wi-Fi updates.
 
 If USB drops, reconnect in the wizard **before restarting** to check the state. If the wizard cannot identify it, stop and save the error message. Avoid repeating a write until you know what completed.
 

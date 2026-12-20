@@ -143,7 +143,7 @@ async function run() {
     </div>
     <progress v-if="stage" max="100" :value="stage === 'upload' ? percent : undefined" />
     <template v-if="!stage && selection && actionable && !returning">
-      <button class="save" type="button" @click="save">↓ {{ copy.save }}</button>
+      <button v-if="state === 'ready' || !downloaded" class="save" type="button" @click="save">↓ {{ copy.save }}</button>
       <label v-if="downloaded">
         <input v-model="confirmed" type="checkbox">
         {{ state === 'trial' ? copy.confirmKeep : copy.confirmInstall }}
