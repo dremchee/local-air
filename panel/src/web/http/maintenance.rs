@@ -92,7 +92,8 @@ impl Site {
         }
         let mut body = vec![0; req.len];
         upload.read_exact(&mut body).map_err(status)?;
-        backups::validate(&body)?;
+        let backup = backups::parse(&body)?;
+        drop(body);
         if ota::updating(&self.dir) {
             return Err(503);
         }
@@ -103,9 +104,13 @@ impl Site {
         if ota::updating(&self.dir) {
             return Err(503);
         }
-        let (profile, inserted) = backups::restore(&self.dir, &body)?;
-        self.request(permit, "backup.apply".into(), profile)
-            .map_err(|_| 409u16)?;
+        let inserted = backups::restore(&self.dir, backup, |route, profile| {
+            let reply = self.request(permit.clone(), route.into(), profile.to_vec())?;
+            if route == "backup.check" && (!permit.valid(Instant::now()) || !self.live()) {
+                return Err(401);
+            }
+            Ok(reply)
+        })?;
         Ok(json!({"ok":true,"inserted":inserted}))
     }
     pub(super) fn maintenance(&self, req: Input, peer: String, permit: Permit) -> Reply {

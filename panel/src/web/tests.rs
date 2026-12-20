@@ -227,6 +227,8 @@ fn never_leak_or_redirect_mqtt_credentials_or_overwrite_a_newer_edit() {
 #[test]
 fn http_requires_origin_login_and_panel_approval() {
     let dir = Temp::new();
+    #[cfg(feature = "reset-sim")]
+    let _archive = air_service::archive::Archive::open(&dir.0.join("history.sqlite3")).unwrap();
     let mut nav = Navigation::co2();
     nav.cjk = true;
     nav.screen.prefs.web_enabled = true;
@@ -363,8 +365,21 @@ fn http_requires_origin_login_and_panel_approval() {
         assert!(upload("ota/upload", "", "bad").starts_with("HTTP/1.1 401"));
         assert!(upload("ota/upload", token, "bad").starts_with("HTTP/1.1 409"));
         assert!(upload("restore", token, "{}").starts_with("HTTP/1.1 422"));
-        let restored = upload("restore", token, data);
+        let mut file: Value = serde_json::from_str(data).unwrap();
+        if cfg!(feature = "reset-sim") {
+            // Exercise the HTTP worker and LCD queue against a real station schema.
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            let slot = (now / 900 - 1) * 900_000;
+            file["quarters"] = json!([[slot, slot, [790, 21, 40, 120, 7], null]]);
+        }
+        let restored = upload("restore", token, &file.to_string());
         assert!(restored.starts_with("HTTP/1.1 200"), "{restored}");
+        let result: Value =
+            serde_json::from_str(restored.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(result["inserted"], usize::from(cfg!(feature = "reset-sim")));
         // Two live views must leave capacity for a settings read and reject
         // another stream without emitting credentials or the list of networks.
         let events = |topic: &str| {
@@ -431,6 +446,7 @@ fn http_requires_origin_login_and_panel_approval() {
     }
     tester.join().unwrap();
     assert_eq!(approvals, 3);
+    assert!(!dir.0.join(device_paths::RESTORE_MARKER).exists());
     assert!(server.finished());
     assert!(
         !crate::screen::Preferences::load(&dir.0, "")

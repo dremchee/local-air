@@ -184,7 +184,7 @@ impl Site {
         Locale::ALL[self.locale.load(Ordering::Relaxed) as usize]
     }
     pub fn live(&self) -> bool {
-        self.active.load(Ordering::Acquire)
+        self.active.load(Ordering::Acquire) && !super::restore_requires_restart()
     }
     pub fn serve(&self, socket: TcpStream) -> io::Result<()> {
         let peer = socket.peer_addr()?.ip().to_string();

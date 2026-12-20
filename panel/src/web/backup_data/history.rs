@@ -4,12 +4,14 @@ use rusqlite::{params, Connection, ErrorCode, OpenFlags, TransactionBehavior};
 use serde::{de, Deserialize, Serialize};
 use std::{
     fmt,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 const STEP: u64 = 900_000;
 const LIMIT: usize = 31 * 96;
+const MAX_RECORD: usize = 4096;
 const CLOCK: std::ops::Range<u64> = 1_577_836_800_000..4_102_444_800_000;
 
 // UTC slot, observation, raw channels and sparse corrected values.
@@ -95,7 +97,8 @@ fn sql(e: rusqlite::Error) -> u16 {
 }
 
 fn open(path: &Path, mode: OpenFlags) -> Result<Connection, u16> {
-    if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+    let m = path.symlink_metadata().map_err(|_| 500u16)?;
+    if !m.is_file() || m.nlink() != 1 || m.uid() != rustix::process::geteuid().as_raw() {
         return Err(500);
     }
     // macOS /tmp is itself a symlink. Resolve only the parent.
@@ -110,6 +113,12 @@ fn open(path: &Path, mode: OpenFlags) -> Result<Connection, u16> {
     db.busy_timeout(Duration::from_millis(500)).map_err(sql)?;
     db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA cache_size=-256;")
         .map_err(sql)?;
+    if mode == OpenFlags::SQLITE_OPEN_READ_WRITE {
+        // Persist deletion of the rollback journal before the display writer
+        // can observe a successful commit, even if its directory is separate.
+        db.execute_batch("PRAGMA synchronous=EXTRA; PRAGMA max_page_count=512;")
+            .map_err(sql)?;
+    }
     let id: u32 = db
         .query_row("PRAGMA application_id", [], |r| r.get(0))
         .map_err(sql)?;
@@ -177,9 +186,59 @@ pub(super) fn read(dir: &Path) -> Result<Vec<Quarter>, u16> {
     Ok(samples)
 }
 
-pub(super) fn merge(dir: &Path, rows: &[Quarter]) -> Result<usize, u16> {
-    if rows.is_empty() {
-        return Ok(0);
+pub(super) fn pending(dir: &Path) -> Result<Option<Vec<u8>>, u16> {
+    // The panel may be the first opener after a crash. SQLite needs write
+    // access to roll back a hot journal before we inspect the schema.
+    let db = open(&path(dir), OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let exists: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='panel_restore')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(sql)?;
+    if !exists {
+        return Ok(None);
+    }
+    // Reject malformed records instead of treating them as absent. Bound
+    // the payload in SQLite before copying any bytes into panel memory.
+    let mut statement = db
+        .prepare(
+            "SELECT CASE WHEN id=1 AND length(profile) BETWEEN 1 AND ? THEN profile END
+             FROM panel_restore LIMIT 2",
+        )
+        .map_err(sql)?;
+    let mut rows = statement.query([MAX_RECORD]).map_err(sql)?;
+    let Some(row) = rows.next().map_err(sql)? else {
+        return Ok(None);
+    };
+    let record = row.get(0).map_err(sql)?;
+    if rows.next().map_err(sql)?.is_some() {
+        return Err(500);
+    }
+    Ok(Some(record))
+}
+
+pub(super) fn finish(dir: &Path, record: &[u8]) -> Result<(), u16> {
+    if !(1..=MAX_RECORD).contains(&record.len()) {
+        return Err(500);
+    }
+    let db = open(&path(dir), OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let deleted = db
+        .execute(
+            "DELETE FROM panel_restore WHERE id=1 AND profile=?",
+            [record],
+        )
+        .map_err(sql)?;
+    if deleted != 1 {
+        return Err(409);
+    }
+    Ok(())
+}
+
+pub(super) fn merge_pending(dir: &Path, rows: &[Quarter], record: &[u8]) -> Result<usize, u16> {
+    if rows.is_empty() || !(1..=MAX_RECORD).contains(&record.len()) {
+        return Err(500);
     }
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -191,11 +250,28 @@ pub(super) fn merge(dir: &Path, rows: &[Quarter]) -> Result<usize, u16> {
     }
     let cutoff = now / STEP * STEP - STEP * (LIMIT as u64 - 1);
     let mut db = open(&path(dir), OpenFlags::SQLITE_OPEN_READ_WRITE)?;
-    db.execute_batch("PRAGMA synchronous=FULL; PRAGMA max_page_count=512;")
-        .map_err(sql)?;
     let tx = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(sql)?;
+    // Even when every slot already exists, the confirmed profile must
+    // survive a crash between this commit and the panel settings save.
+    tx.execute_batch(&format!(
+        "CREATE TABLE IF NOT EXISTS panel_restore(
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            profile BLOB NOT NULL CHECK(length(profile) BETWEEN 1 AND {MAX_RECORD})
+         ) STRICT, WITHOUT ROWID;"
+    ))
+    .map_err(sql)?;
+    let inserted = tx
+        .execute(
+            "INSERT INTO panel_restore(id,profile)
+             SELECT 1,? WHERE NOT EXISTS(SELECT 1 FROM panel_restore)",
+            [record],
+        )
+        .map_err(sql)?;
+    if inserted != 1 {
+        return Err(409);
+    }
     let mut added = 0;
     {
         // Treat each acquisition as indivisible. Even a stale companion row
@@ -236,6 +312,15 @@ pub(super) fn merge(dir: &Path, rows: &[Quarter]) -> Result<usize, u16> {
             added += 1;
         }
     }
+    #[cfg(test)]
+    {
+        // Force dirty pages to disk so the crash test exercises rollback.
+        tx.cache_flush().map_err(sql)?;
+        super::tests::power::checkpoint("before-commit");
+    }
     tx.commit().map_err(sql)?;
     Ok(added)
 }
+
+#[cfg(test)]
+mod tests;

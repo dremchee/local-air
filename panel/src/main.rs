@@ -296,6 +296,7 @@ fn main() -> Result<()> {
     #[cfg(target_os = "linux")]
     if args == ["--recover-settings"] {
         device::station_panel::check_recovery()?;
+        air_display::web::recover_backup()?;
         return air_display::wifi_driver::recover_settings();
     }
     if let [flag, folder] = args.as_slice() {

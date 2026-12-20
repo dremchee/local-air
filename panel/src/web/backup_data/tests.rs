@@ -7,7 +7,7 @@ use std::{
 };
 
 const STEP: u64 = 900_000;
-fn recent() -> u64 {
+pub(super) fn recent() -> u64 {
     (SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -17,9 +17,9 @@ fn recent() -> u64 {
         * STEP
 }
 
-struct Temp(PathBuf);
+pub(super) struct Temp(pub(super) PathBuf);
 impl Temp {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = std::env::temp_dir().join(format!(
             "air-backup-{}",
             crate::web::hex(&crate::web::random::<8>().unwrap())
@@ -27,10 +27,10 @@ impl Temp {
         fs::create_dir(&dir).unwrap();
         Self(dir)
     }
-    fn path(&self) -> PathBuf {
+    pub(super) fn path(&self) -> PathBuf {
         self.0.join("history.sqlite3")
     }
-    fn archive(&self) -> Connection {
+    pub(super) fn archive(&self) -> Connection {
         let db = Connection::open(self.path()).unwrap();
         db.execute_batch("PRAGMA application_id=0x4c414831; PRAGMA user_version=1;
             CREATE TABLE readings(slot_ms INTEGER,is_quarter INTEGER,observed_ms INTEGER,
@@ -48,6 +48,17 @@ impl Drop for Temp {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.0).unwrap();
     }
+}
+
+fn import(dir: &Path, bytes: &[u8]) -> Result<usize, u16> {
+    let mut nav = Navigation::co2();
+    nav.page = Page::Web;
+    nav.can_pm25 = true;
+    restore(dir, parse(bytes)?, |route, data| match route {
+        "backup.check" => check(&nav, data),
+        "backup.apply" => apply(&mut nav, data, &mut |n| n.screen.prefs.save(dir).is_ok()),
+        _ => panic!("unexpected LCD request"),
+    })
 }
 
 fn settings() -> Value {
@@ -94,7 +105,13 @@ fn empty_preview_round_trip_preserves_private_settings_and_counters() {
     ] {
         assert!(!text.contains(key));
     }
-    let (profile, count) = restore(&tmp.0, &bytes).unwrap();
+    let mut profile = Vec::new();
+    let count = restore(&tmp.0, parse(&bytes).unwrap(), |route, data| {
+        assert_eq!(route, "backup.apply");
+        profile = data.to_vec();
+        Ok(Value::Null)
+    })
+    .unwrap();
     assert_eq!(count, 0);
     assert!(!tmp.path().exists());
     let mut nav = Navigation::co2();
@@ -133,8 +150,8 @@ fn quarters_move_as_one_group_and_existing_rows_win() {
             params![t, t],
         )
         .unwrap();
-    assert_eq!(restore(&dst.0, &body).unwrap().1, 1);
-    assert_eq!(restore(&dst.0, &body).unwrap().1, 0);
+    assert_eq!(import(&dst.0, &body).unwrap(), 1);
+    assert_eq!(import(&dst.0, &body).unwrap(), 0);
     let merged: Value = serde_json::from_slice(&export(&dst.0, &settings()).unwrap()).unwrap();
     assert_eq!(
         merged["quarters"][0],
@@ -159,7 +176,7 @@ fn a_failed_companion_write_rolls_back_every_insert() {
         ))
         .unwrap();
     assert_eq!(
-        restore(&dst.0, &export(&src.0, &settings()).unwrap()),
+        import(&dst.0, &export(&src.0, &settings()).unwrap()),
         Err(500)
     );
     for table in ["readings", "particles", "display_changes"] {
@@ -175,6 +192,7 @@ fn a_failed_companion_write_rolls_back_every_insert() {
 
 #[test]
 fn untrusted_files_are_rejected_before_any_write() {
+    let validate = |body: &[u8]| parse(body).map(drop);
     let dir = Temp::new();
     let t = recent();
     sample(&dir.archive(), t, 700);
@@ -245,7 +263,7 @@ fn actual_station_archive_round_trip_includes_display_corrections() {
     let body = export(&src.0, &settings()).unwrap();
     let dst = Temp::new();
     let new = Archive::open(&dst.path()).unwrap();
-    assert_eq!(restore(&dst.0, &body).unwrap().1, 1);
+    assert_eq!(import(&dst.0, &body).unwrap(), 1);
     for window in [Window::Day, Window::Month] {
         assert_eq!(
             archive.history(t, window).unwrap(),
@@ -259,3 +277,24 @@ fn actual_station_archive_round_trip_includes_display_corrections() {
         );
     }
 }
+
+#[test]
+fn backup_keeps_opt_in_while_the_station_masks_the_switch() {
+    let mut nav = Navigation::co2();
+    let saved = nav.screen.prefs;
+    nav.sync_pm25(false, &saved);
+    assert!(!nav.screen.prefs.pm25_enabled);
+    let mut data = snapshot(&nav).unwrap();
+    assert_eq!(data["pm25_enabled"], true);
+    apply(&mut nav, &serde_json::to_vec(&data).unwrap(), &mut |_| true).unwrap();
+    assert!(!nav.screen.prefs.pm25_enabled);
+    assert_eq!(nav.screen.prefs.pm25_run, saved.pm25_run);
+    data["pm25_enabled"] = json!(false);
+    assert_eq!(
+        apply(&mut nav, &serde_json::to_vec(&data).unwrap(), &mut |_| true),
+        Err(409)
+    );
+}
+
+pub(super) mod power;
+mod recovery_cases;

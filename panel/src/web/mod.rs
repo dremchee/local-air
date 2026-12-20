@@ -4,6 +4,7 @@ mod archive;
 mod auth;
 mod backup_data;
 use backup_data as backups;
+pub use backup_data::{recover_backup, restore_requires_restart};
 mod diagnostics;
 mod http;
 mod i18n;
@@ -81,6 +82,9 @@ impl Access {
     pub(crate) fn begin_reset(&self, dir: &Path) -> Result<Option<Slot<'static>>> {
         if self.active.is_none() && dir != Path::new(device_paths::CONFIG) {
             return Ok(None);
+        }
+        if restore_requires_restart() {
+            return Err(io::Error::from(io::ErrorKind::WouldBlock).into());
         }
         Slot::claim(&ota::BUSY)
             .map(Some)

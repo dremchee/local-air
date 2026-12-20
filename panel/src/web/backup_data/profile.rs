@@ -77,7 +77,17 @@ impl Settings {
             .ok_or(422)
     }
 
-    pub(super) fn patch(&self, mut p: Preferences) -> Preferences {
+    /// Derive the run ID from the local switch. Reapplying an already saved
+    /// profile cannot start a second PM2.5 run.
+    pub(super) fn restored(&self, current: Preferences) -> Preferences {
+        let mut next = self.patch(current);
+        if next.pm25_enabled && !current.pm25_enabled {
+            next.pm25_run = current.pm25_run.wrapping_add(1);
+        }
+        next
+    }
+
+    fn patch(&self, mut p: Preferences) -> Preferences {
         p.automatic = self.automatic;
         p.manual = self.manual;
         p.percent = self.percent;

@@ -46,6 +46,7 @@ impl Drop for Session {
 
 /// Check queued work on the LCD thread without passing it the cookie or
 /// taking the authentication lock. A reused session index has a new flag.
+#[derive(Clone)]
 pub(super) struct Permit {
     active: Arc<AtomicBool>,
     until: Instant,
