@@ -34,16 +34,6 @@ This comparison covers the first-revision CGS1 with a Senseair S8 and stock firm
 | Backup | History stays inside the stock app. | [Export settings and history](./backup) as JSON and restore them on the device. |
 | Updates | The manufacturer decides what to ship and when. | [Signed updates over Wi-Fi](./ota) after a [trial boot](./install). A failed update rolls back on its own. |
 
-## Example — a ventilation automation {#example}
-
-Suppose the CO₂ sensor is warming up while temperature and humidity are already available. In [Local mode](./mqtt), Home Assistant can keep displaying those two readings and mark CO₂ unavailable. Set your automation to act only on a fresh numeric CO₂ value. An old retained MQTT message or a missing value should never count as a fresh low reading.
-
-## What happened a week ago? {#archive}
-
-Say you opened a window at 19:00 last Tuesday. The 30-day chart on either firmware shows how high and low CO₂ went that day. It cannot tell you what changed after 19:00.
-
-On the CGS1 we checked, the stock SQLite database `/data/etc/Snow.db` kept individual 15-minute readings for the last day. Local Air leaves that file untouched and records its own history in `/data/.local-air/history.sqlite3`. Open **System → Settings and history** and [download a backup](./backup#download-a-copy) to compare the samples at 19:00, 19:15 and 19:30. This works even if the broker was offline, provided the monitor was recording. MQTT resumes live readings after reconnecting.
-
 ## What we measured on a real CGS1 {#evidence}
 
 Every claim on this page was checked on a first-revision CGS1 over USB. The details and the commands to repeat each check are in the repository.

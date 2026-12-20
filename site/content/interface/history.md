@@ -35,4 +35,4 @@ Stock CGS1 firmware already offers both periods. In Local Air you can explore ea
 
 You can select an empty slot to see when a reading was missed. Its value appears as `--`. A completely empty period displays a message. Even during warm-up you can review previous readings.
 
-Leave the cursor on the rightmost interval to follow new data. Select an older point and it stays selected while it remains within the time window. Updates wait until your gesture and scrolling finish. The [local archive](../compare#archive) keeps 15-minute samples for up to 31 days.
+Leave the cursor on the rightmost interval to follow new data. Select an older point and it stays selected while it remains within the time window. Updates wait until your gesture and scrolling finish. The [local archive](../compare#daily-use) keeps 15-minute samples for up to 31 days.
