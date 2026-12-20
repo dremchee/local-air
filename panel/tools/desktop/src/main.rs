@@ -20,6 +20,7 @@ use winit::{
 };
 
 mod stand;
+mod tour;
 mod usb;
 
 enum Source {
@@ -78,6 +79,12 @@ impl Demo {
     }
 
     fn new(dir: &Path) -> Result<Self> {
+        let (state, day, month) = Self::load(dir)?;
+        Self::from_data(state, day, month)
+    }
+
+    /// The simulated day with the weather example moved to its end.
+    fn load(dir: &Path) -> Result<(Value, Value, Value)> {
         let read = |name: &str| -> Result<Value> {
             Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
         };
@@ -100,6 +107,10 @@ impl Demo {
             }
         }
         state["forecast"] = forecast;
+        Ok((state, read("24h.json")?, read("30d.json")?))
+    }
+
+    fn from_data(state: Value, day: Value, month: Value) -> Result<Self> {
         let mut ui = Egui::new()?;
         ui.battery = Some(83);
         ui.supply = Some(Supply::Charging);
@@ -109,10 +120,7 @@ impl Demo {
         Ok(Self {
             ui,
             weather: Default::default(),
-            source: Source::Offline {
-                day: read("24h.json")?,
-                month: read("30d.json")?,
-            },
+            source: Source::Offline { day, month },
             pixels: vec![[0; 4]; SIDE * SIDE],
         })
     }
@@ -404,6 +412,15 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let backend = match args.next().as_deref() {
         Some("--usb") => Backend::Local(Box::new(Demo::usb()?)),
+        Some("--tour") => {
+            let mut path = || {
+                args.next()
+                    .map(std::path::PathBuf::from)
+                    .ok_or("usage: --tour DATA SCRIPT OUT [SCENE]")
+            };
+            let (data, script, out) = (path()?, path()?, path()?);
+            return tour::run(&data, &script, &out, args.next().as_deref());
+        }
         Some("--stand") => Backend::Stand(stand::Stand::connect(
             &args.next().ok_or("missing container ID")?,
         )?),

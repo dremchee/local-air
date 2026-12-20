@@ -1,0 +1,179 @@
+# Screens for the touchscreen tour, rendered on the Mac from the offline demo.
+#
+#   sh panel/scripts/preview-mac.sh --tour          # every scene
+#   sh panel/scripts/preview-mac.sh --tour history  # scenes whose name contains "history"
+#
+# Output goes to site/content/public/screens as cgs1-NAME.png, .mp4 and .gif.
+# Coordinates are LCD pixels, 720 × 720 from the top left. The step list is
+# documented at the top of panel/tools/desktop/src/tour.rs.
+
+[demo]
+# Times are chart times. CO₂ builds up overnight, the window opens at 07:30
+# and dinner at 19:00 raises tVOC and PM2.5.
+gaps = ["06:15"]
+
+# Home pages
+
+[[scene]]
+name = "home"
+steps = [
+  { wait = 1 }, { snap = "indoor" },
+  { swipe = "left" }, { wait = 1 }, { snap = "quick" },
+  { tap = [366, 356] }, { wait = 1 }, { snap = "light" },
+  "home", { swipe = "right" }, { wait = 1 }, { snap = "weather" },
+]
+
+[[scene]]
+name = "cards"
+steps = [
+  { wait = 1 },
+  { record = "cards" },
+  # CO₂ moves to the lower right card once temperature is the main reading.
+  { wait = 0.5 }, { tap = [180, 643] }, { wait = 1.5 }, { tap = [525, 643] }, { wait = 1.5 },
+  "stop",
+]
+
+[[scene]]
+name = "swipe"
+steps = [
+  { effect = "parallax" }, { wait = 1 }, { snap = "swipe" },
+  { record = "swipe" },
+  { wait = 0.5 }, { drag = [620, 350, 100, 350, 500] }, { wait = 1.2 },
+  { drag = [100, 350, 620, 350, 500] }, { wait = 1.2 },
+  "stop",
+]
+
+# History and reading details
+
+[[scene]]
+name = "history"
+steps = [
+  "history", { wait = 1 }, { snap = "co2-24h" },
+  { record = "history" },
+  { wait = 0.5 }, { tap = [522, 660] }, { wait = 1.5 }, { tap = [198, 660] }, { wait = 1.5 },
+  "stop",
+  { tap = [522, 660] }, { wait = 1 }, { snap = "co2-30d" },
+  { tap = [198, 660] }, { wait = 1 }, { tap = [360, 420] }, { wait = 1 }, { snap = "gap" },
+  { tap = [664, 60] }, { wait = 1 }, { snap = "co2-legend" },
+]
+
+[[scene]]
+name = "explain"
+steps = [
+  "history", { wait = 1 },
+  { tap = [440, 420] }, { wait = 1 }, { snap = "picked" },
+  { record = "explain" },
+  { wait = 0.5 }, { tap = [664, 60] }, { wait = 1.5 }, { tap = [60, 60] }, { wait = 1.5 },
+  "stop",
+]
+
+# Each legend starts fresh: choosing a main reading reorders the cards.
+# Fresh layout: humidity and tVOC on the upper row, temperature and PM2.5 below.
+
+[[scene]]
+name = "legend-poa"
+steps = [{ tap = [625, 293] }, { wait = 1 }, { tap = [664, 60] }, { wait = 1 }, { snap = "poa" }]
+
+[[scene]]
+name = "legend-pmv"
+steps = [
+  { tap = [180, 643] }, { wait = 1 }, { tap = [625, 293] }, { wait = 1 },
+  { tap = [664, 60] }, { wait = 1 }, { snap = "pmv" },
+  "home", "history", { wait = 1 }, { tap = [664, 60] }, { wait = 1 }, { snap = "temperature-legend" },
+]
+
+[[scene]]
+name = "legend-tvoc"
+steps = [
+  { tap = [525, 493] }, { wait = 1 }, "history", { wait = 1 },
+  { tap = [664, 60] }, { wait = 1 }, { snap = "tvoc-legend" },
+]
+
+[[scene]]
+name = "legend-pm25"
+steps = [
+  { tap = [525, 643] }, { wait = 1 }, "history", { wait = 1 },
+  { tap = [664, 60] }, { wait = 1 }, { snap = "pm25-legend" },
+  # The standard switch sits below the description.
+  { drag = [360, 650, 360, 150, 400] }, { wait = 1.5 }, { tap = [110, 692] }, { wait = 1 },
+  { tap = [180, 160] }, { wait = 0.5 }, { tap = [60, 60] }, { wait = 1 },
+  { drag = [360, 150, 360, 690, 400] }, { wait = 1.5 }, { snap = "pm25-alt-standard" },
+]
+
+# Weather
+
+[[scene]]
+name = "weather"
+steps = [
+  { swipe = "right" }, { wait = 1 },
+  { tap = [156, 590] }, { wait = 1 }, { snap = "aqi-hours" },
+  { tap = [60, 60] }, { wait = 1 }, { tap = [360, 430] }, { wait = 1 },
+  { tap = [522, 660] }, { wait = 1 }, { snap = "weather-days" },
+]
+
+# Settings
+
+[[scene]]
+name = "menu"
+steps = [
+  { swipe = "left" }, { wait = 0.5 }, { tap = [562, 356] }, { wait = 1 }, { snap = "menu" },
+  { drag = [360, 600, 360, 100, 400] }, { wait = 1.5 }, { snap = "bottom" },
+]
+
+[[scene]]
+name = "effects"
+steps = [
+  { effect = "slide" }, { menu = "Navigation" }, { tap = [60, 60] }, { wait = 1 },
+  { record = "slide" }, { wait = 0.5 }, { tap = [180, 170] }, { wait = 1.2 }, { tap = [60, 60] }, { wait = 1.2 }, "stop",
+  { effect = "cover" },
+  { record = "cover" }, { wait = 0.5 }, { tap = [180, 170] }, { wait = 1.2 }, { tap = [60, 60] }, { wait = 1.2 }, "stop",
+  { effect = "parallax" },
+  { record = "parallax" }, { wait = 0.5 }, { tap = [180, 170] }, { wait = 1.2 }, { tap = [60, 60] }, { wait = 1.2 }, "stop",
+  { wrap = true }, { menu = "Navigation" }, { wait = 1 }, { snap = "navigation" },
+]
+
+[[scene]]
+name = "display"
+steps = [
+  { menu = "Screen" }, { wait = 1 }, { snap = "display" },
+  { tap = [360, 459] }, { wait = 1 }, { snap = "auto-off" },
+  { tap = [60, 60] }, { wait = 1 }, { tap = [360, 357] }, { wait = 1 }, { snap = "saver" },
+  { tap = [360, 360] }, { wait = 0.5 }, { tap = [360, 660] }, { wait = 1.5 }, { snap = "analog" },
+]
+
+[[scene]]
+name = "flip"
+steps = [
+  { menu = "Screen" }, { wait = 1 }, { tap = [360, 357] }, { wait = 1 },
+  { tap = [360, 460] }, { wait = 0.5 }, { tap = [360, 660] }, { wait = 1.5 }, { clock = 50 }, { wait = 0.5 },
+  { snap = "flip" },
+  { record = "flip" }, { wait = 1 }, { clock = 10 }, { wait = 2.5 }, "stop",
+]
+
+[[scene]]
+name = "settings"
+steps = [
+  { menu = "Language" }, { wait = 1 }, { snap = "languages" },
+  { menu = "DateTime" }, { wait = 1 }, { snap = "datetime" },
+  { menu = "Pm25" }, { wait = 1 }, { snap = "pm25-night" },
+  { tap = [360, 460] }, { wait = 1 }, { snap = "pm25-interval" },
+  { menu = "Offset" }, { wait = 1 }, { snap = "offsets" },
+  { tap = [360, 560] }, { wait = 1 },
+  # Subtract 0.5 °C on the number pad, then fold the pad away.
+  { tap = [525, 160] }, { tap = [360, 260] }, { wait = 1 },
+  { tap = [640, 652] }, { tap = [360, 652] }, { tap = [136, 652] }, { tap = [360, 472] },
+  { tap = [60, 60] }, { wait = 1 }, { snap = "offset-edit" },
+  { menu = "About" }, { wait = 1 }, { tap = [360, 660] }, { wait = 1 }, { snap = "diagnostics" },
+  { tap = [360, 160] }, { wait = 1 }, { snap = "diagnostics-co2" },
+]
+
+[[scene]]
+name = "keyboard"
+steps = [
+  { swipe = "left" }, { wait = 0.5 }, { tap = [164, 356] }, { wait = 1 },
+  { tap = [180, 360] }, { wait = 1 }, { snap = "keyboard" },
+  { menu = "Language" }, { wait = 0.5 }, { tap = [190, 160] }, { wait = 1 },
+  "home", { swipe = "left" }, { wait = 0.5 }, { tap = [164, 356] }, { wait = 1 },
+  { tap = [180, 360] }, { wait = 1 }, { snap = "keyboard-ru" },
+  { tap = [165, 666] }, { wait = 1 }, { snap = "keyboard-ru-en" },
+]

@@ -1,5 +1,6 @@
 #!/bin/sh
 # The default is offline. Only --usb polls the CGS1 over ADB.
+# --tour [SCENE] replays ../site/screens.toml and rewrites the site screens.
 set -eu
 cd "$(dirname "$0")/.."
 test "$(uname -s)" = Darwin || { echo "macOS required" >&2; exit 1; }
@@ -11,8 +12,8 @@ case "$*" in
         exec cargo test --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline -- --ignored --exact tests::replay_usb ;;
     "--usb")
         exec cargo run --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline -- --usb ;;
-    ""|"--check") ;;
-    *) echo "usage: $0 [--check] [--usb]" >&2; exit 2 ;;
+    ""|"--check"|"--tour"|"--tour "*) ;;
+    *) echo "usage: $0 [--check] [--usb] [--tour [SCENE]]" >&2; exit 2 ;;
 esac
 build=$(mktemp -d "$target/demo.XXXXXX")
 trap 'rm -rf "$build"' EXIT
@@ -24,6 +25,11 @@ bin=../station/target/release
 for window in 24h 30d; do
     "$bin/air-service" --simulate --db "$build/demo.db" --history "$window" >"$build/$window.json"
 done
+if [ "${1:-}" = --tour ]; then
+    command -v ffmpeg >/dev/null || { echo "ffmpeg required" >&2; exit 1; }
+    "$target/release/local-air-preview" --tour "$build" ../site/screens.toml ../site/content/public/screens ${2:+"$2"}
+    exit 0
+fi
 if [ "${1:-}" = --check ]; then
     DEMO_DATA="$build" cargo test --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline
     exit 0

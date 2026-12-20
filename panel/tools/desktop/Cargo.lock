@@ -1051,6 +1051,7 @@ dependencies = [
  "egui",
  "serde_json",
  "softbuffer",
+ "toml",
  "winit",
 ]
 

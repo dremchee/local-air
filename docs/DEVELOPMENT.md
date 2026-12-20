@@ -55,6 +55,20 @@ Run `make stand-calibrate` to compare six quotas against [measurements from the 
 
 In the first run on an M1 Pro with OrbStack, a quota of 0.70 gave the closest match. Scrolling matched the device more closely than the clocks did. Run `make stand-perf` to see the difference for each scenario. A negative value means the virtual panel rendered the frame faster. The simulation omits RK3128 clock speeds, NAND performance, background firmware services and DRM output to the physical LCD. To evaluate smoothness on the device, use the [CGS1 measurements](../panel/docs/COMPARE.md).
 
+### Screens for the site
+
+The touchscreen tour on the site uses stills and clips rendered on the Mac. To refresh them after an interface change, run:
+
+```sh
+sh panel/scripts/preview-mac.sh --tour
+```
+
+The script builds the offline demo and replays the scenes in [screens.toml](../site/screens.toml). It writes `cgs1-NAME.png` for each `snap` step, and `cgs1-NAME.mp4` and `cgs1-NAME.gif` for each `record` … `stop` section, to `site/content/public/screens`. A full run takes under a minute and needs ffmpeg. To render only some scenes, add part of their name, for example `--tour legend`.
+
+Each scene starts from a fresh demo. A step taps, swipes, drags, waits, opens a settings tile by name, changes the transition effect or moves the clock. The full list is at the top of [tour.rs](../panel/tools/desktop/src/tour.rs). The `[demo]` table replaces the flat simulated readings with a daily cycle and can leave gaps in the 24-hour chart. Captions that quote values or times on the pages need updating when these change.
+
+To add a screen, add a scene or a `snap` step, run the tour with the scene's name and check the result in `site/content/public/screens`. To find coordinates, snap the page first: the images are 720 × 720 LCD pixels.
+
 ## Paths on the CGS1
 
 Run `make paths` to list the directories from [device.toml](../device.toml). Cargo and the Mac scripts use a [shared loader](../crates/device-paths/layout.rs). Rust reads the configuration at build time. The programs and startup scripts on the CGS1 already contain the paths.
