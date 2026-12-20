@@ -1,7 +1,7 @@
 //! A settings page as a list of lines. The page describes its lines once,
 //! and the same description paints the page and answers taps, so a row can
 //! never be painted in one place and handled in another.
-use super::{Button, OptionRow, PickRow, SwitchRow, Trailing};
+use super::{Button, OptionRow, PickRow, PlainRow, SwitchRow, Trailing};
 use crate::{container::Grid, icon::Icon, label::fit_label, layout, widget::Switch};
 use egui::{Align2, Color32, Painter, Pos2, Rect};
 
@@ -15,6 +15,8 @@ pub enum Line<'a> {
         on: bool,
         available: bool,
     },
+    /// A name and a value without a background, that taps do not change.
+    Plain { name: &'a str, value: String },
     /// A tile that opens another page, with the current value.
     Link { name: &'a str, value: String },
     /// One choice of several, marked when chosen. A choice with a detail
@@ -165,6 +167,11 @@ impl<'a, A> List<'a, A> {
                     available,
                 }
                 .paint(p, row),
+                Line::Plain { name, value } => PlainRow {
+                    name,
+                    detail: value,
+                }
+                .paint(p, row),
                 Line::Link { name, value } => OptionRow {
                     name,
                     detail: value,
@@ -230,7 +237,7 @@ impl<'a, A> List<'a, A> {
                 | Line::Pick { .. }
                 | Line::Button { .. }
                 | Line::Custom => true,
-                Line::Note { .. } | Line::Blank => false,
+                Line::Plain { .. } | Line::Note { .. } | Line::Blank => false,
             };
             return hit.then_some(item.action.as_ref()).flatten();
         }
@@ -243,7 +250,7 @@ impl<'a, A> List<'a, A> {
                 | Line::Pick { .. }
                 | Line::Button { .. }
                 | Line::Custom => row.contains(start) && row.contains(end),
-                Line::Note { .. } | Line::Blank => false,
+                Line::Plain { .. } | Line::Note { .. } | Line::Blank => false,
             };
             hit.then_some(item.action.as_ref()).flatten()
         })

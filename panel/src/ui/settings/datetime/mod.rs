@@ -116,6 +116,93 @@ zones! {
     ("Pacific/Tongatapu", Key::CityTonga, 780),
 }
 
+/// What a tap on a line of the main date and time page does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MainAction {
+    H24,
+    Automatic,
+    Zone,
+    /// Set the clock from the last known time after it was lost.
+    Restore,
+    /// Open the date or the time picker.
+    Pick(View),
+}
+
+/// The main date and time page. `unix` is `None` while the clock is
+/// unavailable, and `restore` offers to set it from the last known time.
+fn main_list(
+    clock: &Clock,
+    locale: Locale,
+    unix: Option<i64>,
+    restore: bool,
+) -> List<'static, MainAction> {
+    let link = |name: Key, value: String, action| {
+        Item::new(
+            Line::Link {
+                name: locale.text(name),
+                value,
+            },
+            action,
+        )
+    };
+    let plain = |name: Key, value: &str| {
+        Item::still(Line::Plain {
+            name: locale.text(name),
+            value: value.into(),
+        })
+    };
+    let switch = |name: Key, on, action| {
+        Item::new(
+            Line::Switch {
+                name: locale.text(name),
+                on,
+                available: true,
+            },
+            action,
+        )
+    };
+    let mut items = vec![
+        switch(Key::TimeFormat24, clock.h24, MainAction::H24),
+        switch(
+            Key::SetAutomatically,
+            clock.automatic,
+            MainAction::Automatic,
+        ),
+    ];
+    let (_, city, _) = ZONES[clock.zone as usize];
+    let minutes = calendar::minutes(clock.zone as usize, unix);
+    let zone = format!("{} {}", locale.text(city), gmt(minutes));
+    if restore {
+        items.push(link(
+            Key::TimeZone,
+            locale.text(city).into(),
+            MainAction::Zone,
+        ));
+        items.push(link(Key::RestoreClock, String::new(), MainAction::Restore));
+    } else if clock.automatic {
+        items.push(plain(Key::TimeZone, &zone));
+    } else {
+        items.push(link(Key::TimeZone, zone, MainAction::Zone));
+        match unix {
+            None => {
+                items.push(plain(Key::Date, "--"));
+                items.push(plain(Key::Time, NO_CLOCK));
+            }
+            Some(unix) => {
+                let d = clock.local(unix);
+                let time = clock.localized_time(locale, d.hour(), d.minute());
+                items.push(link(
+                    Key::Date,
+                    locale.date(d, true),
+                    MainAction::Pick(View::Date),
+                ));
+                items.push(link(Key::Time, time, MainAction::Pick(View::Time)));
+            }
+        }
+    }
+    List::new(settings::LIST_ROWS, items)
+}
+
 /// The time zone list scrolled by `offset`. A row picks its zone. The
 /// offsets follow daylight saving time at `unix`.
 fn zones(zone: u8, locale: Locale, unix: Option<i64>, offset: f32) -> List<'static, usize> {
@@ -692,39 +779,36 @@ impl Navigation {
         if view != View::Main {
             return false;
         }
-        if settings::switch_hit(0, start, pos) {
-            clock.h24 = !clock.h24;
-        } else if settings::switch_hit(1, start, pos) {
-            clock.automatic = !clock.automatic;
-        } else if restore && settings::hit(3, start, pos) && e.begin_recovery(*clock) {
-            self.page = Page::DateTime(View::Date);
-        } else if clock.automatic && !restore {
+        let locale = self.screen.prefs.locale;
+        let Some(action) = main_list(clock, locale, unix, restore)
+            .tap(start, pos)
+            .copied()
+        else {
             return false;
-        } else if settings::hit(2, start, pos) {
-            self.open_zone_picker();
-        } else if !self.screen.clock_unavailable {
-            let picker = if settings::hit(3, start, pos) {
-                View::Date
-            } else if settings::hit(4, start, pos) {
-                View::Time
-            } else {
-                return false;
-            };
-            e.draft = Draft::from_local(clock.local(self.screen.unix));
-            if picker == View::Date && !(2000..=2099).contains(&e.draft.date.year()) {
-                e.draft.date = e
-                    .draft
-                    .date
-                    .replace_year(2000)
-                    .expect("2000 is a leap year");
+        };
+        match action {
+            MainAction::H24 => clock.h24 = !clock.h24,
+            MainAction::Automatic => clock.automatic = !clock.automatic,
+            MainAction::Restore if e.begin_recovery(*clock) => {
+                self.page = Page::DateTime(View::Date)
             }
-            e.second_occurrence = matches!(
-                e.draft.choice(picker, *clock, self.screen.unix),
-                Some(Choice::Fold { second, .. }) if clock.offset_seconds(second) == clock.offset_seconds(self.screen.unix)
-            );
-            self.page = Page::DateTime(picker);
-        } else {
-            return false;
+            MainAction::Restore => return false,
+            MainAction::Zone => self.open_zone_picker(),
+            MainAction::Pick(picker) => {
+                e.draft = Draft::from_local(clock.local(self.screen.unix));
+                if picker == View::Date && !(2000..=2099).contains(&e.draft.date.year()) {
+                    e.draft.date = e
+                        .draft
+                        .date
+                        .replace_year(2000)
+                        .expect("2000 is a leap year");
+                }
+                e.second_occurrence = matches!(
+                    e.draft.choice(picker, *clock, self.screen.unix),
+                    Some(Choice::Fold { second, .. }) if clock.offset_seconds(second) == clock.offset_seconds(self.screen.unix)
+                );
+                self.page = Page::DateTime(picker);
+            }
         }
         true
     }

@@ -1,5 +1,5 @@
-use super::{calendar, recovery::Phase, Choice, Segments};
-use crate::datetime::{columns, gmt, Field, View, NO_CLOCK, ZONES};
+use super::{recovery::Phase, Choice, Segments};
+use crate::datetime::{columns, gmt, Field, View, ZONES};
 use crate::locale::Key;
 use crate::settings::{self, INSET, LIST, MUTED};
 use crate::ui::widgets::{fit_font, fit_label, label, Button};
@@ -51,55 +51,14 @@ impl Egui {
         );
         match view {
             View::Main => {
-                self.switch_row(p, 0, locale.text(Key::TimeFormat24), clock.h24, true);
-                self.switch_row(
-                    p,
-                    1,
-                    locale.text(Key::SetAutomatically),
-                    clock.automatic,
-                    true,
-                );
-                let (_, city, _) = ZONES[clock.zone as usize];
-                let minutes = calendar::minutes(clock.zone as usize, unix);
-                let zone_label = locale.text(Key::TimeZone);
-                let detail = format!("{} {}", locale.text(city), gmt(minutes));
-                let notice_row = if unix.is_none() && editor.recovery.min_ms.is_some() {
-                    self.option(p, settings::top(2), zone_label, locale.text(city), None);
-                    self.option(
-                        p,
-                        settings::top(3),
-                        locale.text(Key::RestoreClock),
-                        "",
-                        None,
-                    );
-                    4
-                } else if clock.automatic {
-                    self.plain_row(p, 2, zone_label, &detail);
-                    3
-                } else {
-                    self.option(p, settings::top(2), zone_label, &detail, None);
-                    if self.nav.screen.clock_unavailable {
-                        self.plain_row(p, 3, locale.text(Key::Date), "--");
-                        self.plain_row(p, 4, locale.text(Key::Time), NO_CLOCK);
-                        return true;
-                    }
-                    let d = clock.local(self.nav.screen.unix);
-                    self.option(
-                        p,
-                        settings::top(3),
-                        locale.text(Key::Date),
-                        &locale.date(d, true),
-                        None,
-                    );
-                    self.option(
-                        p,
-                        settings::top(4),
-                        locale.text(Key::Time),
-                        &clock.localized_time(locale, d.hour(), d.minute()),
-                        None,
-                    );
-                    5
-                };
+                let restore = unix.is_none() && editor.recovery.min_ms.is_some();
+                let list = super::main_list(&clock, locale, unix, restore);
+                list.paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
+                // Without a clock the manual page has no room for a notice.
+                if unix.is_none() && !restore && !clock.automatic {
+                    return true;
+                }
+                let notice_row = list.items.len();
                 if let Some(key) = self.nav.clock_notice() {
                     let hint = locale.text(key);
                     let row = settings::row(notice_row);
