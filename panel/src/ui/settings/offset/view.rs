@@ -1,5 +1,4 @@
 use super::sensor_reset::Sensor;
-use super::Describe;
 use crate::locale::Key;
 use crate::offset::{key_rect, View, KEYS as NUMBERS};
 use crate::settings::{self, INSET, MUTED};
@@ -75,29 +74,23 @@ impl Egui {
             subscript(p, header.right() + 1., 60.)
         }
         match view {
-            View::Main => {
-                for (i, name) in NAMES.into_iter().enumerate() {
-                    let row = settings::row(i);
-                    self.option(
-                        p,
-                        row.top(),
-                        locale.text(name),
-                        &prefs.offsets.describe(i, prefs.units, locale),
-                        None,
-                    );
-                    if i == 2 {
-                        subscript(p, row.left() + INSET + 42., row.center().y);
-                    }
+            View::Main | View::Reset => {
+                // CO2 is the third sensor on the offsets page and the second
+                // on the reset page.
+                let co2 = if view == View::Main { 2 } else { 1 };
+                if let Some(list) = self.nav.offset_list(view) {
+                    let switch = |y, on| self.nav.motion.switch(y, on);
+                    list.paint_with(p, self.marks(), switch, |i, row| {
+                        if i == co2 {
+                            subscript(p, row.left() + INSET + 42., row.center().y);
+                        }
+                    });
                 }
-            }
-            View::Reset => {
-                self.option(p, settings::top(0), "tVOC", "", None);
-                let co2 = settings::row(1);
-                self.option(p, co2.top(), "CO", "", None);
-                subscript(p, co2.left() + INSET + 42., co2.center().y);
-                typography::NOTE
-                    .layout(p, locale.text(Key::NoOtherSensorReset), 600., MUTED)
-                    .paint(p, pos2(60., 320.));
+                if view == View::Reset {
+                    typography::NOTE
+                        .layout(p, locale.text(Key::NoOtherSensorReset), 600., MUTED)
+                        .paint(p, pos2(60., 320.));
+                }
             }
             View::ResetCo2 | View::ResetTvoc => {
                 let co2 = view == View::ResetCo2;

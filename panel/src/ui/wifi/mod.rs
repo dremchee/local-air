@@ -320,6 +320,27 @@ impl Editor {
         List::new(settings::LIST_ROWS, items).scrolled(area, offset)
     }
 
+    /// The security choices. Modes the panel cannot join are rows the page
+    /// draws faded, and taps on them do nothing.
+    pub(crate) fn security_list(&self, locale: Locale) -> List<'static, Security> {
+        let items = OPTIONS
+            .iter()
+            .map(|&mode| {
+                if mode.supported() {
+                    let line = Line::Choice {
+                        name: mode.label(locale).into(),
+                        detail: "",
+                        chosen: mode == self.selected.security,
+                    };
+                    Item::new(line, mode)
+                } else {
+                    Item::still(Line::Blank)
+                }
+            })
+            .collect();
+        List::new(settings::LIST_ROWS, items)
+    }
+
     pub(crate) fn row(&self, index: usize) -> Option<Row> {
         let near = self.nearby();
         if index < near {
@@ -556,10 +577,8 @@ impl Editor {
             }
             View::Name | View::Password => return self.keyboard_tap(view, start, end, motion),
             View::Security => {
-                for (i, mode) in OPTIONS.iter().enumerate() {
-                    if settings::hit(i, start, end) && mode.supported() {
-                        self.selected.security = *mode
-                    }
+                if let Some(&mode) = self.security_list(Locale::En).tap(start, end) {
+                    self.selected.security = mode;
                 }
                 if hit(settings::FOOTER) {
                     return if self.selected.security == Security::Open {

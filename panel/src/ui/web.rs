@@ -1,4 +1,6 @@
 use super::*;
+use crate::nav::Navigation;
+use air_ui::widget::list::{Item, Line, List};
 use egui::{ColorImage, Id, TextureOptions};
 use qrcodegen::{QrCode, QrCodeEcc, QrSegment, Version};
 use widgets::{fit_label, Button};
@@ -46,6 +48,19 @@ fn qr_image(qr: &QrCode) -> ColorImage {
     image
 }
 
+impl Navigation {
+    /// The web access page: one switch that starts the web interface. The
+    /// address, the QR code and approvals are drawn below it.
+    pub(crate) fn web_list(&self) -> List<'static, ()> {
+        let line = Line::Switch {
+            name: self.screen.prefs.locale.text(Key::WebStart),
+            on: self.screen.prefs.web_enabled,
+            available: true,
+        };
+        List::new(settings::LIST_ROWS, vec![Item::new(line, ())])
+    }
+}
+
 impl Egui {
     /// Draws the QR for the address and returns false when it does not fit.
     /// The texture is kept in egui memory and rebuilt only for a new address.
@@ -86,7 +101,9 @@ impl Egui {
         let muted = color::variant::MUTED_WEB;
         self.page_header(p, t(Key::WebAccess));
         let enabled = self.nav.screen.prefs.web_enabled;
-        self.switch_row(p, 0, t(Key::WebStart), enabled, true);
+        self.nav
+            .web_list()
+            .paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
         let label =
             |y, s: &str, color| fit_label(p, 360., y, Align2::CENTER_CENTER, s, color, 620.);
         if let Some(req) = &web.pending {

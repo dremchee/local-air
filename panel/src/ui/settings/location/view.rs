@@ -1,8 +1,60 @@
 use crate::locale::Key;
 use crate::location::View;
+use crate::nav::Navigation;
 use crate::settings::{self, HEIGHT, PITCH};
 use crate::ui::widgets::fit_label;
 use crate::ui::*;
+use air_ui::widget::list::{Item, Line, List};
+
+/// What a tap on the main location page does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LocationAction {
+    Places,
+    Weather,
+    Clear,
+}
+
+impl Navigation {
+    /// The main location page: the place, the weather provider and, once a
+    /// place is chosen, a button that clears it.
+    pub(crate) fn location_list(&self) -> List<'static, LocationAction> {
+        let prefs = &self.screen.prefs;
+        let locale = prefs.locale;
+        let place = if prefs.location.key().is_none() {
+            locale.text(Key::LocationFind)
+        } else {
+            prefs.location.label(locale)
+        };
+        let link = |key, value: &str, action| {
+            Item::new(
+                Line::Link {
+                    name: locale.text(key),
+                    value: value.into(),
+                },
+                action,
+            )
+        };
+        let mut items = vec![
+            link(Key::LocationPlace, place, LocationAction::Places),
+            link(
+                Key::WeatherProvider,
+                self.weather.source_label(locale),
+                LocationAction::Weather,
+            ),
+        ];
+        if prefs.location.key().is_some() {
+            items.push(Item::new(
+                Line::Button {
+                    text: locale.text(Key::LocationClear),
+                    kind: air_ui::widget::Button::Secondary,
+                    enabled: true,
+                },
+                LocationAction::Clear,
+            ));
+        }
+        List::new(settings::LIST_ROWS, items)
+    }
+}
 
 impl Egui {
     pub(in crate::ui) fn city_row(&self, row: usize) -> Option<(&str, bool)> {
@@ -146,32 +198,9 @@ impl Egui {
         }
         match view {
             View::Main => {
-                self.option(
-                    p,
-                    settings::top(0),
-                    locale.text(Key::LocationPlace),
-                    if selected.is_none() {
-                        locale.text(Key::LocationFind)
-                    } else {
-                        prefs.location.label(locale)
-                    },
-                    None,
-                );
-                self.option(
-                    p,
-                    settings::top(1),
-                    locale.text(Key::WeatherProvider),
-                    self.nav.weather.source_label(locale),
-                    None,
-                );
-                if selected.is_some() {
-                    widgets::Button::Secondary.paint(
-                        p,
-                        settings::row(2),
-                        locale.text(Key::LocationClear),
-                        true,
-                    );
-                }
+                self.nav
+                    .location_list()
+                    .paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
             }
             View::Search => {
                 let search = &self.nav.location.search;

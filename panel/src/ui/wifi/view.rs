@@ -222,12 +222,14 @@ impl Egui {
                     }),
                     true,
                 );
-                for (i, mode) in OPTIONS.iter().enumerate() {
-                    let name = mode.label(locale);
-                    let row = settings::row(i);
-                    if mode.supported() {
-                        self.option(p, row.top(), name, "", Some(*mode == e.selected.security));
-                    } else {
+                let switch = |y, on| self.nav.motion.switch(y, on);
+                e.security_list(locale)
+                    .paint_with(p, self.marks(), switch, |i, row| {
+                        let mode = OPTIONS[i];
+                        if mode.supported() {
+                            return;
+                        }
+                        let name = mode.label(locale);
                         p.rect_filled(row, RADIUS, SURFACE);
                         let detail = locale.text(Key::Unavailable);
                         let detail_width = p
@@ -256,8 +258,7 @@ impl Egui {
                             detail,
                             MUTED,
                         );
-                    }
-                }
+                    });
             }
             View::Name | View::Password => self.wifi_keyboard(p, view == View::Password),
             View::Details => self.wifi_details(p),

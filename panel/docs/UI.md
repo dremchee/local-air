@@ -104,7 +104,9 @@ Each step keeps the pixels the same. Check it with the existing tests and with s
    - The main date and time page is a list too: which rows it shows and which open pickers depends on the clock state, and the list answers taps for exactly the rows it painted.
    - The MQTT broker, format and sign-in pages are lists too. A page that draws a title or a status first paints its list after them, so the draw order and the pixels stay as before.
    - [`Table`](../../crates/air-ui/src/widget/table.rs) paints names and values in two columns with dividers, as on the About page. A value that wraps grows its row. Package screens can use it to show device data.
-   - Next: the other screens one by one.
+   - The private cloud page, the MQTT details, the location page, web access, the Wi-Fi security choice and the sensor offsets are lists too. A list button can be dimmed and still report taps, so the page decides whether its action runs now.
+   - Every settings list now reads its taps from the list it paints. Footer buttons (Next on the language page, Diagnostics, the update buttons) and the language tiles keep their own hit areas.
+   - Next: the package loader for the Mac preview, then the city list once its row cache can sit under a viewport.
 4. **Packages.** Parse package JSON into the same component tree.
 
 Steps 1–3 are useful without extensions: styles live in one place and screens become easier to change.

@@ -18,6 +18,7 @@ use egui::pos2;
 use egui::{Pos2, Rect};
 use search::Search;
 use std::time::Duration;
+use view::LocationAction;
 
 mod selection;
 pub use selection::Selection;
@@ -336,19 +337,25 @@ impl Navigation {
                     return false;
                 }
             }
-            View::Main if settings::hit(0, start, point) => {
-                e.from_weather = false;
-                e.open(prefs);
-                self.page = Page::Location(View::List);
+            View::Main => {
+                let Some(action) = self.location_list().tap(start, point).copied() else {
+                    return false;
+                };
+                let (e, prefs) = (&mut self.location, &mut self.screen.prefs);
+                match action {
+                    LocationAction::Places => {
+                        e.from_weather = false;
+                        e.open(prefs);
+                        self.page = Page::Location(View::List);
+                    }
+                    LocationAction::Weather => self.open_weather(),
+                    LocationAction::Clear => prefs.location = Selection::default(),
+                }
             }
             View::List if settings::hit(0, start, point) => {
                 e.show_saved_city = false;
                 e.search = Search::new(prefs.locale, self.english_input);
                 self.page = Page::Location(View::Search);
-            }
-            View::Main if settings::hit(1, start, point) => self.open_weather(),
-            View::Main if prefs.location.key().is_some() && settings::hit(2, start, point) => {
-                prefs.location = Selection::default();
             }
             View::Search if e.search.keyboard.place_cursor(start, point) => return true,
             View::Search => match e.search.keyboard.hit(start, point) {
@@ -406,7 +413,6 @@ impl Navigation {
                     self.step_back(Page::Location(View::Main));
                 }
             }
-            _ => return false,
         }
         true
     }

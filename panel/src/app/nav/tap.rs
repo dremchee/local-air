@@ -134,6 +134,7 @@ impl Navigation {
             };
             return true;
         }
+        let web_switch = self.page == Page::Web && self.web_list().tap(start, pos).is_some();
         let p = &mut self.screen.prefs;
         let row = |index| settings::hit(index, start, pos);
         let hit = |x, y, w, h| in_box(pos, x, y, w, h) && in_box(start, x, y, w, h);
@@ -222,7 +223,7 @@ impl Navigation {
             Page::Forecast => return self.forecast_input(start, pos),
             Page::Update => return self.update_input(start, pos),
             Page::Broker(view) => return self.broker_input(view, start, pos),
-            Page::Web if crate::settings::switch_hit(0, start, pos) => {
+            Page::Web if web_switch => {
                 self.screen.prefs.web_enabled = !self.screen.prefs.web_enabled;
                 self.web.failed = false;
                 self.motion.switched(
@@ -239,20 +240,29 @@ impl Navigation {
                 };
                 self.web.approve(allow);
             }
-            Page::PrivateCloud if row(3) => {
-                self.open_mqtt_settings();
-                self.page = Page::Broker(crate::mqtt_settings::View::Main);
+            Page::PrivateCloud | Page::MqttInfo => {
+                use crate::ui::mqtt::CloudAction;
+                let detail = self.page == Page::MqttInfo;
+                let Some(action) = self.cloud_list(detail).tap(start, pos).copied() else {
+                    return false;
+                };
+                match action {
+                    CloudAction::LocalMqtt => {
+                        self.open_mqtt_settings();
+                        self.page = Page::Broker(crate::mqtt_settings::View::Main);
+                    }
+                    CloudAction::Details => {
+                        self.page = Page::MqttInfo;
+                        self.mqtt_refresh = true;
+                    }
+                    CloudAction::Refresh if detail => self.mqtt_refresh = true,
+                    CloudAction::Refresh => {
+                        self.mqtt_refresh = true;
+                        self.wifi_reconnect.submit();
+                    }
+                    CloudAction::Report => return self.mqtt_report.submit(),
+                }
             }
-            Page::PrivateCloud if row(4) => {
-                self.page = Page::MqttInfo;
-                self.mqtt_refresh = true;
-            }
-            Page::PrivateCloud if row(1) => {
-                self.mqtt_refresh = true;
-                self.wifi_reconnect.submit();
-            }
-            Page::PrivateCloud if row(5) => return self.mqtt_report.submit(),
-            Page::MqttInfo if row(0) => self.mqtt_refresh = true,
             Page::Reset(view) => return self.reset_input(view, start, pos),
             Page::Language if p.setup_pending && row(5) => self.open_wifi(),
             Page::About if row(5) => {

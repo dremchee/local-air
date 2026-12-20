@@ -15,6 +15,7 @@ use crate::{
 };
 pub use air_offsets::Offsets;
 use air_offsets::{Adjustment, MAX, TVOC};
+use air_ui::widget::list::{Item, Line, List};
 use egui::{pos2, vec2, Pos2, Rect};
 use std::time::Duration;
 
@@ -353,6 +354,44 @@ impl Editor {
     }
 }
 
+/// What a tap on the offsets page or the reset page opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OffsetAction {
+    Edit(usize),
+    Reset(View),
+}
+
+impl Navigation {
+    /// The rows of the offsets page or the reset page. The page draws the
+    /// subscript of CO2 over its row.
+    pub(crate) fn offset_list(&self, view: View) -> Option<List<'static, OffsetAction>> {
+        let prefs = &self.screen.prefs;
+        let locale = prefs.locale;
+        let link = |name: &'static str, value: String, action| {
+            Item::new(Line::Link { name, value }, action)
+        };
+        let items = match view {
+            View::Main => crate::ui::NAMES
+                .into_iter()
+                .enumerate()
+                .map(|(i, name)| {
+                    link(
+                        locale.text(name),
+                        prefs.offsets.describe(i, prefs.units, locale),
+                        OffsetAction::Edit(i),
+                    )
+                })
+                .collect(),
+            View::Reset => vec![
+                link("tVOC", String::new(), OffsetAction::Reset(View::ResetTvoc)),
+                link("CO", String::new(), OffsetAction::Reset(View::ResetCo2)),
+            ],
+            _ => return None,
+        };
+        Some(List::new(settings::LIST_ROWS, items))
+    }
+}
+
 impl Navigation {
     pub(crate) fn offset_back(&mut self, view: View) -> bool {
         #[cfg(feature = "reset-sim")]
@@ -413,12 +452,19 @@ impl Navigation {
         let now = self.motion.now;
         let units = prefs.units;
         match view {
-            View::Main => {
-                let Some(i) = (0..crate::KEYS.len()).find(|&i| settings::hit(i, start, end)) else {
-                    return false;
-                };
-                *e = Editor::new(i, prefs.offsets.0[i], units);
-                self.page = Page::Offset(View::Edit);
+            View::Main | View::Reset => {
+                let action = self
+                    .offset_list(view)
+                    .and_then(|l| l.tap(start, end).copied());
+                match action {
+                    Some(OffsetAction::Edit(i)) => {
+                        let prefs = &self.screen.prefs;
+                        self.offset = Editor::new(i, prefs.offsets.0[i], units);
+                        self.page = Page::Offset(View::Edit);
+                    }
+                    Some(OffsetAction::Reset(next)) => self.page = Page::Offset(next),
+                    None => return false,
+                }
             }
             View::Edit => {
                 let current = &mut prefs.offsets.0[e.sensor];
@@ -459,10 +505,6 @@ impl Navigation {
                 e.key(k);
                 self.motion.key_tapped(end);
             }
-            View::Reset if settings::hit(0, start, end) => {
-                self.page = Page::Offset(View::ResetTvoc)
-            }
-            View::Reset if settings::hit(1, start, end) => self.page = Page::Offset(View::ResetCo2),
             _ => return false,
         }
         true

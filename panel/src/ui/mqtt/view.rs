@@ -1,8 +1,99 @@
 use crate::mqtt_panel::Status;
+use crate::nav::Navigation;
 use crate::settings;
 use crate::ui::widgets::{fit_label, Button};
 use crate::ui::*;
+use air_ui::widget::list::{Item, Line, List};
 use mqtt_profile::Format;
+
+/// What a tap on the private cloud page or the MQTT details does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CloudAction {
+    /// Check the connection again, or reconnect Wi-Fi when it is lost.
+    Refresh,
+    LocalMqtt,
+    Details,
+    Report,
+}
+
+impl Navigation {
+    /// The rows of the private cloud page, or of the MQTT details when
+    /// `detail` is set. The details draw their values themselves.
+    pub(crate) fn cloud_list(&self, detail: bool) -> List<'static, CloudAction> {
+        let locale = self.screen.prefs.locale;
+        let text = |k| locale.text(k);
+        let refresh = if self.mqtt_refresh {
+            Key::MqttChecking
+        } else if detail {
+            Key::MqttRefreshInfo
+        } else {
+            Key::MqttRefresh
+        };
+        let button = |key, enabled, action| {
+            Item::new(
+                Line::Button {
+                    text: text(key),
+                    kind: Button::Secondary,
+                    enabled,
+                },
+                action,
+            )
+        };
+        if detail {
+            return List::new(
+                settings::LIST_ROWS,
+                vec![button(refresh, true, CloudAction::Refresh)],
+            );
+        }
+        let reconnect = self.wifi_reconnect.label();
+        let action = reconnect.unwrap_or(refresh);
+        let status = match &self.mqtt {
+            Status::Configured { connected, .. } => Item::still(Line::Plain {
+                name: text(Key::MqttPublish),
+                value: text(if *connected {
+                    Key::MqttEnabled
+                } else {
+                    Key::MqttDisconnected
+                })
+                .into(),
+            }),
+            _ => match self.mqtt_hint() {
+                Some(hint) => Item::still(Line::Note {
+                    text: text(hint).into(),
+                    color: color::variant::MUTED_MQTT_LIST,
+                }),
+                None => Item::still(Line::Blank),
+            },
+        };
+        let link = |key, action| {
+            Item::new(
+                Line::Link {
+                    name: text(key),
+                    value: String::new(),
+                },
+                action,
+            )
+        };
+        let mut items = vec![
+            Item::still(Line::Plain {
+                name: text(Key::MqttStatus),
+                value: text(self.mqtt_status_key()).into(),
+            }),
+            button(
+                action,
+                reconnect.is_none() || action == Key::WifiReconnect,
+                CloudAction::Refresh,
+            ),
+            status,
+            link(Key::LocalMqtt, CloudAction::LocalMqtt),
+            link(Key::MqttSettings, CloudAction::Details),
+        ];
+        if let Some(label) = self.mqtt_report.label() {
+            items.push(button(label, label == Key::MqttReport, CloudAction::Report));
+        }
+        List::new(settings::LIST_ROWS, items)
+    }
+}
 
 impl Egui {
     pub(in crate::ui) fn mqtt_page(&self, p: &Painter) -> bool {
@@ -27,32 +118,19 @@ impl Egui {
                 Key::PrivateCloud
             }),
         );
-        let state = self.nav.mqtt_status_key();
-        let refresh = if self.nav.mqtt_refresh {
-            Key::MqttChecking
-        } else if detail {
-            Key::MqttRefreshInfo
-        } else {
-            Key::MqttRefresh
-        };
+        let mut list = self.nav.cloud_list(detail);
+        let switch = |y, on| self.nav.motion.switch(y, on);
         if !detail {
-            self.plain_row(p, 0, text(Key::MqttStatus), text(state));
-            let reconnect = self.nav.wifi_reconnect.label();
-            let action = reconnect.unwrap_or(refresh);
-            Button::Secondary.paint(
-                p,
-                settings::row(1),
-                text(action),
-                reconnect.is_none() || action == Key::WifiReconnect,
-            );
-            self.option(p, settings::top(3), text(Key::LocalMqtt), "", None);
-            self.option(p, settings::top(4), text(Key::MqttSettings), "", None);
-            if let Some(label) = self.nav.mqtt_report.label() {
-                Button::Secondary.paint(p, settings::row(5), text(label), label == Key::MqttReport);
-            }
-        } else {
-            Button::Secondary.paint(p, settings::row(0), text(refresh), true);
+            // The status line goes last, after the buttons, as on the stock
+            // page, so the text batches and the pixels stay the same.
+            let status = std::mem::replace(&mut list.items[2], Item::still(Line::Blank));
+            list.paint(p, self.marks(), switch);
+            let blank = || Item::still(Line::Blank);
+            List::new(settings::LIST_ROWS, vec![blank(), blank(), status])
+                .paint(p, self.marks(), switch);
+            return true;
         }
+        list.paint(p, self.marks(), switch);
         let hint = match &self.nav.mqtt {
             _ if detail && self.nav.mqtt_applying() => Key::MqttApplying,
             Status::Unknown | Status::ProfileError | Status::Pending | Status::Disabled => {
@@ -118,24 +196,12 @@ impl Egui {
                 );
                 return true;
             }
-            Status::Configured { connected, .. } => {
-                self.plain_row(
-                    p,
-                    2,
-                    text(Key::MqttPublish),
-                    text(if *connected {
-                        Key::MqttEnabled
-                    } else {
-                        Key::MqttDisconnected
-                    }),
-                );
-                return true;
-            }
+            Status::Configured { .. } => return true,
         };
         fit_label(
             p,
             60.,
-            settings::row(if detail { 1 } else { 2 }).center().y,
+            settings::row(1).center().y,
             Align2::LEFT_CENTER,
             text(hint),
             muted,

@@ -124,6 +124,7 @@ pub(crate) fn lines(view: View, config: &Profile, locale: Locale) -> Option<List
                     Line::Button {
                         text: text(Key::MqttClearAuth),
                         kind: Button::Secondary,
+                        enabled: true,
                     },
                     Action::ClearAuth,
                 ),

@@ -193,6 +193,7 @@ pub fn list(page: Page, prefs: &Preferences) -> Option<List<'static, Action>> {
                 Line::Button {
                     text: locale.text(Key::Preview),
                     kind: Button::Secondary,
+                    enabled: true,
                 },
                 Action::PreviewSaver,
             ));

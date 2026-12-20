@@ -35,8 +35,13 @@ pub enum Line<'a> {
     },
     /// Text without a background, such as a status or a section title.
     Note { text: String, color: Color32 },
-    /// A text action across the row.
-    Button { text: &'a str, kind: Button },
+    /// A text action across the row. A dimmed button still reports taps:
+    /// the page decides whether the action can run now.
+    Button {
+        text: &'a str,
+        kind: Button,
+        enabled: bool,
+    },
     /// A row the page paints itself, such as a slider. The list leaves it
     /// empty and does not answer taps on it.
     Blank,
@@ -213,7 +218,11 @@ impl<'a, A> List<'a, A> {
                     picked: *picked,
                 }
                 .paint(p, row),
-                &Line::Button { text, kind } => kind.paint(p, row, text, true),
+                &Line::Button {
+                    text,
+                    kind,
+                    enabled,
+                } => kind.paint(p, row, text, enabled),
                 Line::Blank | Line::Custom => {}
             }
             after(index, row);
