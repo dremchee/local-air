@@ -115,7 +115,7 @@ export default {
     },
     processor: {
       title: 'Two programs',
-      detail: 'Display and sensors run apart: a frozen screen restarts in 12 s, recording goes on',
+      detail: 'Sensors and display run as separate services, so measurements never depend on the interface',
     },
     usb: {
       title: 'Install from a browser',
