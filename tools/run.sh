@@ -4,13 +4,6 @@ set -eu
 tools=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 case "${1:-}" in
-    check_panel) shift; set -- check-forecast "$@";;
-    serve_device) shift; set -- serve-device "$@";;
-    appliance_logs) shift; set -- appliance-logs "$@";;
-    appliance_metrics) shift; set -- appliance-metrics "$@";;
-esac
-
-case "${1:-}" in
     test|fetch)
         action=$1
         shift

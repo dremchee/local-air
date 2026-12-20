@@ -104,7 +104,9 @@ On December 16 at 09:50, the inactive staged copy from `recordings/paired-AK1EgZ
 
 ### One-time replacement of the inactive bundle
 
-`check-refresh` and `refresh` are designed only for the original inactive `upgrade-03` with manifest `bee143d1` and base pair `c5eb1ea2`. The full hashes of the staged copy and the copy on the Mac are checked. The new bundle is first transferred and verified in tmpfs. Only then, under a lock shared with `arm`, is the previous staged copy moved out of the working path and the space of the two verified executables freed. The new directory is published after a second verification on flash memory. If interrupted during copying to flash memory, `.incoming` and `.retired` directories may remain. The boot selection stays unchanged in that case. The command does not replace running programs, does not change the boot, and is not repeated on top of the new bundle.
+This record describes the December 16 tools. For the current procedure, see [checking a pair](#checking-a-pair-without-the-device).
+
+At that time, `check-refresh` and `refresh` worked only with the original inactive `upgrade-03` with manifest `bee143d1` and base pair `c5eb1ea2`. The full hashes of the staged copy and the copy on the Mac are checked. The new bundle is first transferred and verified in tmpfs. Only then, under a lock shared with `arm`, is the previous staged copy moved out of the working path and the space of the two verified executables freed. The new directory is published after a second verification on flash memory. If interrupted during copying to flash memory, `.incoming` and `.retired` directories may remain. The boot selection stays unchanged in that case. The command does not replace running programs, does not change the boot, and is not repeated on top of the new bundle.
 
 The saved `mqtt.json` stays next to the history. The installer verifies the file's type, permissions, owner, size, and inode number, and uses `/health` to check that the collector accepted the profile. The check does not require a connection to the broker. The password is not sent to the Mac. If the profile changes during the check, the assignment must be repeated after the settings are applied. On the next start, an enabled profile resumes connection attempts.
 
@@ -138,11 +140,10 @@ On the Mac, the [transfer check](../../tools/appliance/src/tests/staging.rs) rep
 
 ### Checking a pair without the device
 
-From the `station` directory, you can check a previous snapshot, build a new one from two specified ARM files, and check it. The `build` and `inspect` commands run on the Mac without ADB. A new snapshot needs a free path. The `--station` and `--display` parameters are specified together.
+Run `make firmware` at the project root. From the `station` directory, you can build and check a new snapshot from two ARM files and a saved startup script. The `build` and `inspect` commands run on the Mac without ADB. A new snapshot needs a free path. The `--station` and `--display` parameters are specified together.
 
 ```sh
 old=recordings/paired-AK1EgZ/bundle
-sh ../tools/run.sh appliance-upgrade inspect --bundle "$old"
 dir=$(mktemp -d "$PWD/target/recovery-pair.XXXXXX")
 sh ../tools/run.sh appliance-upgrade build --bundle "$dir/bundle" --original "$old/original" \
   --station target/pm-publish-arm/local-air \
@@ -150,7 +151,7 @@ sh ../tools/run.sh appliance-upgrade build --bundle "$dir/bundle" --original "$o
 sh ../tools/run.sh appliance-upgrade inspect --bundle "$dir/bundle"
 ```
 
-For the previously prepared `upgrade-03`, the SHA-256 hashes of the manifest, the `launcher` launch file, and the `switch` switcher are saved. Only if all three match are the previous versions of the supervisor script and the launcher with built-in Wi-Fi selection allowed for `inspect`, `verify`, and `arm`. The check rebuilds the manifest from the contents of both programs, the original, and the supervisor script, checks the launch file syntax, and regenerates the switcher with its checksum. For a new transfer via `stage`, the files must match the current scripts. The [temporary file system check](../../tools/appliance/src/tests/staging.rs) includes tampering with each component and refusing to transfer an old build as a new one.
+Only bundles built with the current startup scripts and program names pass inspection. The [temporary file system check](../../tools/appliance/src/tests/staging.rs) includes tampering with each component and refusing to transfer an old build as a new one.
 
 The December 16 bundle takes up 7,128,293 bytes including the switcher. It includes a shared profile check at startup and polling, rounding of readings per Qt rules, timers on small cards, address verification after Wi-Fi recovery, preserving position on both history tabs, and MQTT profile states. The collector saves readings and heating in a single transaction. If the DHCP-provided server returns conflicting responses, it checks the [next time source](STATION.md#automatic-time-sync). The panel checks the age of readings and uses shared drums for time selection and the night schedule. A manual date shift preserves access to the summary. The panel retries the forecast request after checking the city, time, and values. Both programs account for the PM2.5 launch number. Before serving an HTTP and MQTT snapshot, the collector verifies it against the saved profile. The frame age includes waiting for other sensors. Manifest SHA-256 `995fe156a30af2bd7e43601a29305b5f5e29eb1d682674270dfa3719d4ff1578`. It was verified on the Mac and on the CGS1. The panel was built without the `reset-sim` function. Physical sensor reset remains unavailable. A copy of the original staged bundle is saved on the Mac.
 
@@ -274,7 +275,7 @@ Three minutes later, `make verify` passed in full, including RK816. Wi-Fi connec
 
 The supervised collector stop check at 13:01 returned the device to SnowApp as intended: the launch script removed `keep` and restored the original `start.sh`. The result of the check itself is recorded in [LIVE.md](LIVE.md). The files of the `0b03586b` and `7218a129` pair and the history stayed in place.
 
-There were no standard commands for this case. `appliance-upgrade recover` is designed for a dropout during switchover, `appliance trial` refuses when the base directory exists, and `appliance keep` at the time built the manifest from builds in `target/armv7-unknown-linux-musleabihf/release`. If other builds are there (here, the debug collector `8fe58e84` and the trial panel `86084c42`), the manifest check fails and nothing is written to the device. So the pair was restored manually:
+There were no standard commands for this case. `appliance-upgrade recover` is designed for a dropout during switchover, the retired `appliance trial` command refused to run when the base directory existed, and `appliance keep` at the time built the manifest from builds in `target/armv7-unknown-linux-musleabihf/release`. If other builds are there (here, the debug collector `8fe58e84` and the trial panel `86084c42`), the manifest check fails and nothing is written to the device. So the pair was restored manually:
 
 1. Checked the hashes of `original`, `manifest`, and `launcher` against [pins.txt](../../tools/appliance/pins.txt), verified `sha256sum -c manifest` and the original `start.sh`, then assigned `launcher` for a single boot using `ln` and `mv`.
 2. Rebooted over USB with `sync && /sbin/reboot`. The pair started, and by the 25th cycle `session=ready`.
@@ -539,7 +540,7 @@ A profile without this field is read as number 0. The first number after install
 
 ## Build and first installation
 
-Follow [the USB installation guide](../../INSTALL.md) for a stock device. It covers the browser wizard, building the CLI with `make installer`, a one-boot trial, confirmation and rollback. The legacy development commands `appliance check` and `appliance trial` require a specific dashboard-modified SnowApp and startup script. Do not modify a stock monitor to match those checks.
+Follow [the USB installation guide](../../INSTALL.md) for a stock device. It covers the browser wizard, building the CLI with `make installer`, a one-boot trial, confirmation and rollback.
 
 ## On-device verification
 

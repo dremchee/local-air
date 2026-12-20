@@ -2,13 +2,6 @@
 use super::releases::{CURRENT, PREVIOUS};
 use super::*;
 
-// Archived upgrade-03 bundles can only be inspected offline.
-const OLD_LAUNCHER: &str = "379ee215a449476f4ed7214e4ce76b597f2eefee15c12f59250e89c154f8c208";
-const OLD_MANIFEST: &str = "c5eb1ea2d2c14aab46f3f7863e835c4e4b6f5c272ef6a6f2fcd0701852189f8c";
-// Only this archived release can use its historical guard and launcher.
-const STAGED_LAUNCHER: &str = "7a91322c9f554c2ac818c5ec0c94f086816a40261992b341116abd7e4b33029d";
-const STAGED_MANIFEST: &str = "bee143d1e2dc4582ead3de80c995df52cc34c14644bec52ef3c596834b594025";
-const STAGED_SWITCH: &str = "6755a4d937de08420c4f731a9689bb60c61ed7974925616d4ceb80295e3d8191";
 const SCRATCH: &str = "/tmp/pair-refresh";
 pub fn destination() -> String {
     CURRENT.pair()
@@ -164,26 +157,13 @@ fn release(out: &Path, inspect: bool) -> Result<Bundle> {
             ],
         ],
     )?;
-    let previous = inspect
-        && sha(manifest)? == STAGED_MANIFEST
-        && sha(launcher)? == STAGED_LAUNCHER
-        && sha(&hook)? == STAGED_SWITCH;
     ensure!(
-        previous || checked.hashes[2] == digest(template("appliance-guard.sh")?.as_bytes()),
+        checked.hashes[2] == digest(template("appliance-guard.sh")?.as_bytes()),
         "guard has changed since build"
     );
     let tmp = tempfile::tempdir()?;
     let dest = tmp.path();
     generate_for(dest, original, checked, ORIGINAL)?;
-    if previous {
-        let archived = dest.join("launcher");
-        fs::copy(launcher, &archived)?;
-        ensure!(
-            sha(&archived)? == STAGED_LAUNCHER,
-            "inconsistent release: launcher"
-        );
-        syntax(&archived)?;
-    }
     for expected in [manifest, launcher] {
         ensure!(
             sha(expected)? == sha(dest.join(expected.file_name().unwrap()))?,
@@ -208,9 +188,6 @@ pub(super) fn validate_switch(dest: &Path, hook: &Path, inspect: bool) -> Result
             if matches(&base.pair(), base.manifest, base.launcher)? {
                 return Ok(());
             }
-        }
-        if matches(&format!("{UPDATES}/upgrade-03"), OLD_MANIFEST, OLD_LAUNCHER)? {
-            return Ok(());
         }
     }
     bail!("inconsistent release: {}", hook.display())

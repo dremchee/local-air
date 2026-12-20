@@ -228,7 +228,6 @@ pub fn settle<T>(result: Result<T>, cleanup: Result<String>, leftover: &str) -> 
 
 pub fn run(action: &str) -> Result<()> {
     match action {
-        "check" | "trial" => stage(action == "trial"),
         "status" => status(),
         "verify" => verify().map(drop),
         "keep" => keep(),

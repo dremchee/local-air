@@ -4,7 +4,7 @@ use cgs1_appliance::{panel, promote, upgrade};
 use std::{env, path::PathBuf};
 
 const HELP: &str = "CGS1 USB administration (never reboots)
-  appliance [check|trial|status|verify|keep|restore]                 default: check
+  appliance [status|verify|keep|restore]                            default: status
   appliance-panel [check|try|dev|base] [--display PATH]             default: check
   appliance-promote [status|check|stage|arm|cancel|check-refresh|refresh]
                     [--display PATH] [--previous PATH]              default: status
@@ -69,7 +69,7 @@ fn main() -> Result<()> {
     }
     ensure!(key.is_none(), "--public-key requires ota-enable");
     match tool.as_str() {
-        "appliance" => cgs1_appliance::run(a.unwrap_or("check")),
+        "appliance" => cgs1_appliance::run(a.unwrap_or("status")),
         "appliance-panel" => panel::run(a.unwrap_or("check"), display),
         "appliance-promote" => promote::run(a.unwrap_or("status"), display, previous),
         "appliance-upgrade" => upgrade::run(

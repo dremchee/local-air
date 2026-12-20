@@ -568,10 +568,10 @@ fn archived_switches_are_only_valid_for_offline_inspect() -> Result<()> {
 }
 
 /// The OEM file is a private backup and is intentionally absent in fresh checkouts.
-/// When it exists, verify the exact archived pins and rebuild from two independent
-/// dummy ARM images. Only the 'inspect' and 'build' paths are exercised here.
+/// Rebuild with two independent dummy ARM images. The old development bundle
+/// must not pass today's installer checks. No device is involved.
 #[test]
-fn archived_pair_and_local_build() -> Result<()> {
+fn local_build_replaces_obsolete_development_bundle() -> Result<()> {
     let archive = root().join("station/recordings/paired-AK1EgZ/bundle");
     if !archive.exists()
         || BASE != "/data/.local-air"
@@ -582,7 +582,7 @@ fn archived_pair_and_local_build() -> Result<()> {
     }
     let inspect =
         |dir: &Path| upgrade::run("inspect", Some(dir.to_owned()), None, None, None, None);
-    inspect(&archive)?;
+    assert!(inspect(&archive).is_err());
     let tmp = tempfile::tempdir()?;
     let original = archive.join("original");
     let out = tmp.path().join("release");

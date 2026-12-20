@@ -197,32 +197,6 @@ pub(super) fn make_switch(
     syntax(&hook)?;
     Ok(hook)
 }
-pub(super) fn preflight(space: u64) -> String {
-    format!(
-        r###"
-test ! -L {START}
-test "$(sha256sum {START} | awk '{{print $1}}')" = {ORIGINAL}
-test "$(sha256sum /data/bin/SnowApp | awk '{{print $1}}')" = 11a35e073b2fb13d459743d0f57c51d21dabcea45d47e2111430dac215fe9598
-test "$(sha256sum /data/bin/watchdog.sh | awk '{{print $1}}')" = 07b61bb67ff58a97e0f92de5b8bf0a94ca106e27ba3afa50f322817b8896dad7
-test ! -e {BOOT}
-test ! -e {ROOT} && test ! -L {ROOT} || exit 1
-test ! -e {CONTROL}
-test -f /data/etc/serial_flag
-test -f /data/etc/adb_flag
-test -f /data/etc/arm_passed.txt
-test -f {HISTORY}
-test ! -L {BASE}
-ls -ldn {BASE} | awk '$1=="drwx------" && $3==0 {{ok=1}} END{{exit !ok}}'
-grep -q '^/dev/rknand_data /data ext4 rw,' /proc/mounts
-grep -qx co2_type=2 /data/etc/setting.ini
-test ! -e {MQTT}
-test ! -L {MQTT}
-grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status
-test "$(cat /sys/class/power_supply/battery/capacity)" -ge 50
-df -k /data | awk 'NR==2 {{ok=($4>{space})}} END{{exit !ok}}'
-"###
-    )
-}
 pub(super) fn size(files: &[PathBuf]) -> Result<u64> {
     files
         .iter()

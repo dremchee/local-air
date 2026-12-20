@@ -432,21 +432,23 @@ fn live_sensors_pm_warmup_and_freshness() -> Result<()> {
 fn receipt_must_match_configured_upgrade_destination() -> Result<()> {
     let stage = upgrade::destination();
     for path in [&stage, &upgrade::previous_destination()] {
-        let prior = json!({"version":2,"destination":path});
+        let prior = receipt::upgrade_snapshot(
+            path,
+            &json!(["a".repeat(64), "b".repeat(64)]),
+            "00000000-0000-4000-8000-000000000001",
+            &json!(["c".repeat(64), "d".repeat(64)]),
+            None,
+            || Ok(json!({"display.json":"e".repeat(64)})),
+        )?;
+        let mut invalid = prior.clone();
+        invalid["destination"] = json!(format!("{path}/previous"));
+        assert!(receipt::destination(&invalid).is_err());
         assert!(
             matches!(receipt::Mode::from_prior(&prior)?, receipt::Mode::Upgrade(dir) if &dir == path)
         );
     }
-    assert!(receipt::destination(&json!({"version":1}))
-        .unwrap_err()
-        .to_string()
-        .contains("upgrade-03"));
-    for prior in [
-        json!({"version":2}),
-        json!({"version":2,"destination":format!("{stage}/previous")}),
-        json!({"version":3,"destination":stage}),
-    ] {
-        assert!(receipt::destination(&prior).is_err());
+    for version in [1, 2, 3] {
+        assert!(receipt::destination(&json!({"version":version,"destination":stage})).is_err());
     }
     Ok(())
 }
@@ -466,7 +468,7 @@ fn upgrade_uses_new_boot_and_retained_release() -> Result<()> {
     Ok(())
 }
 #[test]
-fn upgrade_profiles_are_saved_and_required_equal_in_v4_only() -> Result<()> {
+fn upgrade_profiles_are_saved_and_required_equal() -> Result<()> {
     use receipt::{parse_profiles, upgrade_snapshot, Mode};
     let first = "00000000-0000-4000-8000-000000000001";
     let next = "00000000-0000-4000-8000-000000000002";
@@ -499,20 +501,11 @@ fn upgrade_profiles_are_saved_and_required_equal_in_v4_only() -> Result<()> {
     assert!(check(first, profiles.clone()).is_err());
     assert!(upgrade_snapshot(&stage, &new, next, &new, Some(&v4), || bail!("device")).is_err());
 
-    // Legacy v2 without profiles still works and never reads the device.
-    let v2 = json!({"version":2,"destination":stage,"boot":first});
-    let after = upgrade_snapshot(&stage, &new, next, &new, Some(&v2), || {
-        panic!("profile read")
-    })?;
-    assert_eq!(after["version"], 2);
-    assert!(after.get("profiles").is_none());
-    assert!(matches!(Mode::from_prior(&v2)?, Mode::Upgrade(_)));
-
-    // v2 carrying profiles is invalid, never skipped.
-    let mut bad = v2.clone();
-    bad["profiles"] = profiles.clone();
-    assert!(Mode::from_prior(&bad).is_err());
-
+    let mut old = v4;
+    old["version"] = json!(2);
+    assert!(Mode::from_prior(&old).is_err());
+    old.as_object_mut().unwrap().remove("profiles");
+    assert!(Mode::from_prior(&old).is_err());
     Ok(())
 }
 
