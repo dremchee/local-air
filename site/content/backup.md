@@ -40,6 +40,8 @@ Existing quarters win. For example, if the device already has 10:00 and the file
 
 ## If restoration is interrupted {#if-restoration-is-interrupted}
 
-The device merges history in one database transaction, then saves the settings separately. A warning can mean the readings were merged while the settings still need attention. Check the current settings, return to the home screen, and retry with the same file. Retrying cannot duplicate an existing quarter.
+In the new build, if power fails while importing a backup with history, wait for Local Air to start and check the settings and chart. If the monitor had already saved the new readings, it will finish applying the settings automatically. Otherwise the previous data stays in place. You can upload the same file and confirm again on the monitor. Existing readings will stay intact.
+
+For a file without history, the monitor saves all settings in one operation. After a restart you will see either the previous or the restored settings. Automatic recovery requires the updated Local Air software. Version 0.2.8 and the stock firmware do not support it.
 
 If the file is rejected, check its extension, size, format and device time. Keep the original file intact. See [Troubleshooting](./troubleshooting) if the problem persists.

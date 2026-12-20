@@ -30,7 +30,7 @@ The table lists implemented features. Acceptance on a real device is tracked sep
 | 1b | Browser installer enables OTA right after keep with the pinned release key. Pages always serves the latest release and rebuilds after each one | Keep from the site at 50% charge or more, then check that the dispatcher starts after restart. A monitor kept without OTA still needs `ota-enable` over USB |
 | 2 | Launch manager and automatic rollback, tests for interruptions during directory switches | Cut power on the test rig CGS1 and compare both versions, sensor state, and SQLite |
 | 3 | Diagnostics in the "System" section — uptime, memory, storage, battery, renderer, and polling loop | Compare readings with the system under Mali and CPU, including without external power |
-| 4 | Backup of settings and history to JSON, import that preserves existing quarter-hours | Test a full month, interrupted restore, and repeated import on the test rig device |
+| 4 | Backup of settings and history to JSON, import that preserves existing quarter-hours | [Host tests](docs/OTA.md#backup) cover a full month and interrupted imports. Verify power loss, replay and a repeated import on a test CGS1 |
 | 5 | [Interrupted settings reset](panel/README.md#interrupted-settings-reset) from the LCD or web panel | Cut power on a test CGS1 during reset and recovery. Verify initial setup, forgotten Wi-Fi, sensor run counters and unchanged history |
 
 ## Open tasks

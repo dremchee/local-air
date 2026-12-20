@@ -27,7 +27,7 @@ Use the current HTTP address from **Settings → Web interface**. Check that Wi-
 
 ## Update or restore did not finish {#recovery}
 
-Read **System** before uploading anything again. If an update is pending, in a trial or rolled back, check the [update state](./ota#recovery). For a JSON restore warning, check both settings and [history](./backup). The device may already have merged some quarters.
+Read **System** before uploading anything again. If an update is pending, in a trial or rolled back, check the [update state](./ota#recovery). If a JSON restore was interrupted, wait for Local Air to start and [check settings and history](./backup#if-restoration-is-interrupted) before retrying.
 
 ## What to include in a report {#report}
 

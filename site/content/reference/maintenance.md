@@ -30,7 +30,7 @@ When an update is available, `online.offer` includes `sequence`, `version` and `
 
 Diagnostics expose `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging`, `renderer`, `displayHeld` and `cycles`. Missing numeric or Boolean data is null. On the stock kernel memory is derived from MemFree. The charging flag means external supply is available, including full battery. The renderer is Mali or a dash if unknown. When `displayHeld` is true the LCD has stopped updating. The `cycles` counter tracks measurements.
 
-The [backup](../backup.md) is a private local history and settings file, without stored credentials, network configuration or signing keys. A restore merges missing history quarters and then applies supported settings. If settings fail after merging, the server reports a conflict. Check current settings before retrying. Repeated imports do not duplicate existing quarters.
+The [backup](../backup.md) contains local history and settings. Credentials, network configuration and signing keys stay on the monitor. In the new build, missing quarter-hours and the settings to apply are committed together. After a power loss, Local Air completes a committed restore on startup. Check settings and history before retrying. Repeated imports keep existing quarters.
 
 ## Other commands {#other-commands}
 
@@ -49,7 +49,7 @@ JSON errors usually have an empty object as body. Interpret the HTTP status code
 | 403 | LCD confirmation was declined/timed out, or current password was rejected |
 | 404 | Unknown route or unsupported method/path combination |
 | 408 | Maintenance upload timed out |
-| 409 | Conflict, outdated profile/sequence, unavailable operation, insufficient power, or partial restore |
+| 409 | Conflict, outdated profile/sequence, unavailable operation, insufficient power, or pending restore |
 | 422 | Unsupported values, malformed backup or invalid update package |
 | 429 | Login attempt limit or existing confirmation request |
 | 500 | Internal error, including failed writes |
