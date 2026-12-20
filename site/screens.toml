@@ -20,7 +20,7 @@ steps = [
   { wait = 1 }, { snap = "indoor" },
   { swipe = "left" }, { wait = 1 }, { snap = "quick" },
   { tap = [366, 356] }, { wait = 1 }, { snap = "light" },
-  "home", { swipe = "right" }, { wait = 1 }, { snap = "weather" },
+  "outdoor", "home", { swipe = "right" }, { wait = 1 }, { snap = "weather" },
 ]
 
 [[scene]]
@@ -105,7 +105,8 @@ steps = [
 [[scene]]
 name = "weather"
 steps = [
-  { swipe = "right" }, { wait = 1 },
+  # A station feed, unlike the demo forecast, carries no Demo badge.
+  "outdoor", { swipe = "right" }, { wait = 1 },
   { tap = [156, 590] }, { wait = 1 }, { snap = "aqi-hours" },
   { tap = [60, 60] }, { wait = 1 }, { tap = [360, 430] }, { wait = 1 },
   { tap = [522, 660] }, { wait = 1 }, { snap = "weather-days" },

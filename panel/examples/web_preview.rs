@@ -132,7 +132,8 @@ fn main() -> air_display::Result<()> {
         if last_sample != Some(tick) {
             last_sample = Some(tick);
             let mut sensors = serde_json::Map::new();
-            let values = [7., 128., 782. + (tick as f64 * 0.2).sin() * 24., 46.5, 23.8];
+            // The same readings as the touchscreen tour on the site.
+            let values = [6., 93., 460., 40.9, 22.2];
             for (key, value) in air_display::KEYS.into_iter().zip(values) {
                 let mut sample = serde_json::json!({"status":"collecting","value":value,
                     "raw":value,"age_ms":100,"polls":tick+1,"failures":0});
