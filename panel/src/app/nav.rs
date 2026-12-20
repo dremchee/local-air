@@ -454,6 +454,7 @@ impl Navigation {
     }
     pub fn touching(&self) -> bool {
         self.contact.is_some()
+            || self.installation.press.is_some()
             || self.datetime.touching()
             || self.wifi.touching()
             || self.location.touching()
@@ -542,7 +543,8 @@ impl Navigation {
             self.mqtt_report = Default::default();
             self.wifi_reconnect = Default::default();
         }
-        if !matches!(self.page, Page::History | Page::Legend) {
+        // The installation dialog returns to the same chart or legend.
+        if !matches!(self.page, Page::History | Page::Legend | Page::Installation) {
             self.history_index = None;
         }
         if now.is_zero() && !matches!(event, Pointer::Down(_)) {
@@ -604,6 +606,9 @@ impl Navigation {
     fn handle(&mut self, event: Pointer, now: Duration) -> bool {
         if event != Pointer::Cancel {
             self.screen.touch(now);
+        }
+        if self.installation_input(event, now) {
+            return true;
         }
         if let Page::Wifi(view) = self.page {
             if self.power == Power::Closed {

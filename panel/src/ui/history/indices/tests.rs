@@ -157,3 +157,19 @@ fn index_legends_render_in_all_locales_and_are_live_during_history() {
         tap(&mut ui, 60., 60.);
     }
 }
+
+#[test]
+fn returning_from_the_usb_offer_keeps_the_selected_index() {
+    use crate::web::installation::{Phase, ENTRY};
+
+    let mut ui = Egui::new().unwrap();
+    ui.update(&state()).unwrap();
+    ui.nav.installation.phase = Phase::Offer;
+    tap(&mut ui, 630., 293.);
+    assert_eq!(ui.nav.history_metric(), Metric::Index(Index::Poa));
+    tap(&mut ui, ENTRY.center().x, ENTRY.center().y);
+    assert_eq!(ui.nav.page, Page::Installation);
+    tap(&mut ui, 60., 60.);
+    assert_eq!(ui.nav.page, Page::History);
+    assert_eq!(ui.nav.history_metric(), Metric::Index(Index::Poa));
+}

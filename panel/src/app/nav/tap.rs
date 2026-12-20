@@ -1,6 +1,6 @@
 //! Back actions and taps on pages that share the main touch handler.
 use super::*;
-use crate::web::installation::{Phase, ENTRY, OVERLAY_TOP, PRIMARY};
+use crate::web::installation::{Phase, ENTRY, PRIMARY};
 
 impl Navigation {
     /// The arrow and a completed swipe share the same action. Dialogs
@@ -10,7 +10,7 @@ impl Navigation {
             Page::Installation => match self.installation.phase {
                 Phase::Confirm => {
                     self.installation.phase = Phase::Offer;
-                    self.step_back(Page::Sensors);
+                    self.go_back(Page::Sensors);
                 }
                 Phase::Restore | Phase::Failed | Phase::Power | Phase::RestoreFailed => {
                     self.installation.phase = Phase::Confirm
@@ -65,14 +65,6 @@ impl Navigation {
     }
 
     pub(super) fn tap(&mut self, start: Pos2, pos: Pos2, scroll: f32) -> bool {
-        if self.installation_visible() && (start.y >= OVERLAY_TOP || pos.y >= OVERLAY_TOP) {
-            if ENTRY.contains(start) && ENTRY.contains(pos) {
-                self.page = Page::Installation;
-                self.installation.phase = Phase::Confirm;
-                return true;
-            }
-            return false;
-        }
         if self.page == Page::Installation {
             let top = PRIMARY.contains(start) && PRIMARY.contains(pos);
             let bottom = ENTRY.contains(start) && ENTRY.contains(pos);

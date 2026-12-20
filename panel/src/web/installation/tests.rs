@@ -175,3 +175,122 @@ fn restart_dialog_fits_above_button_and_remains_in_update_settings() {
         );
     }
 }
+
+fn dismiss(nav: &mut Navigation, now: Duration) {
+    let point = ENTRY.center();
+    nav.input_at(Pointer::Down(point), now);
+    nav.input_at(Pointer::Move(pos2(point.x, 680.)), now);
+    assert_eq!(nav.installation.drag, 35.);
+    nav.input_at(Pointer::Up(pos2(point.x, 710.)), now);
+    assert!(!nav.installation_visible());
+    assert!(!nav.touching());
+}
+
+#[test]
+fn preview_button_stays_above_pages_and_returns_to_the_same_editor() {
+    let mut ui = Egui::new().unwrap();
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    ui.nav.installation.phase = Phase::Offer;
+    ui.render(&mut frame).unwrap();
+    let row = 640 * SIDE + 50..640 * SIDE + 670;
+    let button = frame[row.clone()].to_vec();
+    for page in [
+        Page::Menu,
+        Page::Quick,
+        Page::Wifi(crate::wifi::View::Name),
+        Page::Reset(crate::reset::View::Confirm),
+    ] {
+        ui.nav.page = page;
+        ui.render(&mut frame).unwrap();
+        assert!(frame[row.clone()] == button, "{page:?}");
+        for rect in [ENTRY, crate::nav::BACK] {
+            ui.nav.input(Pointer::Down(rect.center()));
+            ui.nav.input(Pointer::Up(rect.center()));
+            if rect == ENTRY {
+                assert_eq!(ui.nav.page, Page::Installation);
+                assert_eq!(ui.nav.installation.phase, Phase::Confirm);
+            }
+        }
+        assert_eq!(ui.nav.page, page);
+        assert!(!ui.nav.reset_pending);
+    }
+    ui.nav.motion.now = Duration::from_secs(1);
+    ui.nav.motion.page(ui.nav.page, Page::Menu, true);
+    ui.nav.page = Page::Menu;
+    for t in [1000, 1120, 1400] {
+        ui.nav.tick_ui(Duration::from_millis(t));
+        ui.render(&mut frame).unwrap();
+        assert!(frame[row.clone()] == button, "slide at {t} ms");
+    }
+    ui.nav.begin_guide();
+    assert!(!ui.nav.installation_visible());
+}
+
+#[test]
+fn preview_swipe_frees_the_footer_until_navigation_or_eight_idle_seconds() {
+    let mut nav = Navigation::default();
+    let sec = Duration::from_secs;
+    nav.installation.phase = Phase::Offer;
+    nav.page = Page::Reset(crate::reset::View::Main);
+    dismiss(&mut nav, sec(1));
+    let p = pos2(525., 660.);
+    nav.input_at(Pointer::Down(p), sec(3));
+    nav.input_at(Pointer::Up(p), sec(3));
+    assert_eq!(nav.page, Page::Reset(crate::reset::View::Confirm));
+    assert!(nav.installation_visible());
+    assert!(!nav.reset_pending);
+    dismiss(&mut nav, sec(4));
+    let top = pos2(360., 160.);
+    nav.input_at(Pointer::Down(top), sec(10));
+    nav.poll_installation(sec(20), |_| unreachable!());
+    assert!(!nav.installation_visible());
+    nav.input_at(Pointer::Up(top), sec(21));
+    nav.poll_installation(sec(28), |_| unreachable!());
+    assert!(!nav.installation_visible());
+    assert!(nav.poll_installation(sec(29), |_| unreachable!()));
+    assert!(nav.installation_visible());
+    nav.input_at(Pointer::Down(p), sec(30));
+    nav.input_at(Pointer::Cancel, sec(30));
+    nav.input_at(Pointer::Up(p), sec(30));
+    assert!(nav.installation_visible());
+    assert!(!nav.reset_pending);
+}
+
+#[test]
+fn preview_waits_for_the_wifi_reply_and_leaves_web_approval_buttons_reachable() {
+    use crate::{
+        web::{Approval, Purpose},
+        wifi::{Command, Event, Network},
+    };
+    use std::{sync::mpsc, time::Instant};
+
+    let mut nav = Navigation::co2();
+    nav.installation.phase = Phase::Offer;
+    nav.open_wifi();
+    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(!nav.installation_visible());
+    let network = Network {
+        ssid: "lab".into(),
+        ..Default::default()
+    };
+    assert!(nav.wifi_reply(Event::Networks(vec![network])));
+    assert!(nav.installation_visible());
+    assert_eq!(nav.wifi.networks[0].ssid, "lab");
+
+    let (reply, result) = mpsc::channel();
+    nav.screen.prefs.web_enabled = true;
+    nav.web.initial = true;
+    assert!(nav.open_web_approval(Approval {
+        purpose: Purpose::Login,
+        peer: "local".into(),
+        until: Instant::now() + Duration::from_secs(30),
+        reply,
+    }));
+    assert!(!nav.installation_visible());
+    let allow = crate::settings::dialog_buttons().1.center();
+    nav.input(Pointer::Down(allow));
+    nav.input(Pointer::Up(allow));
+    assert_eq!(result.try_recv(), Ok(true));
+    assert_eq!(nav.page, Page::Web);
+    assert!(nav.installation_visible());
+}

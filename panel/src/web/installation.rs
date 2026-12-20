@@ -1,9 +1,10 @@
 //! The LCD is the sole confirmation surface for a signed USB first boot.
 use super::{diagnostics, ota::BUSY, Slot};
 use crate::{
-    nav::{Navigation, Page},
+    nav::{Contact, Navigation, Page},
     screen::Mode,
     system::{self, Power},
+    touch::Pointer,
     Result,
 };
 use egui::{pos2, Rect};
@@ -18,6 +19,7 @@ use std::{
 
 const SCRIPT: &str = "/tmp/air-appliance/install.sh";
 const READY: &str = "/tmp/air-appliance/ready";
+const HIDE_FOR: Duration = Duration::from_secs(8);
 pub(crate) const OVERLAY_TOP: f32 = 562.;
 pub(crate) const ENTRY: Rect = Rect::from_min_max(pos2(30., 600.), pos2(690., 690.));
 pub(crate) const PRIMARY: Rect = Rect::from_min_max(pos2(30., 494.), pos2(690., 584.));
@@ -47,6 +49,9 @@ pub struct Installation {
     pub phase: Phase,
     pub stock: bool,
     pub(crate) pulse: u8,
+    pub(crate) press: Option<Contact>,
+    pub(crate) drag: f32,
+    hidden: Option<(Page, Duration)>,
     job: Option<thread::JoinHandle<Phase>>,
     restart: Option<(Duration, Slot<'static>)>,
 }
@@ -137,21 +142,81 @@ impl Navigation {
 
     pub fn installation_visible(&self) -> bool {
         self.installation.phase == Phase::Offer
-            && self.page == Page::Sensors
+            && !self.screen.prefs.setup_pending
+            // Leave approval buttons reachable. A pending editor also needs
+            // its own page to receive the result of a scan or a save.
+            && self.web.pending.is_none()
+            && !(matches!(self.page, Page::Wifi(_)) && self.wifi.busy())
+            && !(matches!(self.page, Page::Weather(_)) && self.weather.busy())
+            && self.page != Page::Installation
+            && !self
+                .installation
+                .hidden
+                .is_some_and(|(page, _)| page == self.page)
             && self.power == Power::Closed
             && self.screen.mode == Mode::Active
-            && !self.tvoc_modal()
+    }
+
+    // Capture the entire contact before any editor can handle a key underneath.
+    pub(crate) fn installation_input(&mut self, event: Pointer, now: Duration) -> bool {
+        if let Some((_, deadline)) = &mut self.installation.hidden {
+            *deadline = now + HIDE_FOR;
+        }
+        let visible = self.installation_visible();
+        let offer = &mut self.installation;
+        match event {
+            Pointer::Down(p) if visible && p.y >= OVERLAY_TOP => {
+                offer.press = Some(Contact::new(p, 0., false));
+            }
+            Pointer::Down(_) => return false,
+            Pointer::Cancel => {
+                if offer.press.take().is_none() {
+                    return false;
+                }
+                offer.drag = 0.;
+            }
+            Pointer::Move(p) | Pointer::Up(p) => {
+                let Some(mut press) = offer.press.take() else {
+                    return false;
+                };
+                press.track(p, true, 12.);
+                let dy = (p.y - press.start.y).max(0.);
+                if matches!(event, Pointer::Move(_)) {
+                    offer.drag = if press.scrolling { dy } else { 0. };
+                    offer.press = Some(press);
+                } else {
+                    offer.drag = 0.;
+                    if visible && press.scrolling && (dy >= 40. || p.y >= 712.) {
+                        offer.hidden = Some((self.page, now + HIDE_FOR));
+                    } else if visible
+                        && !press.dragged
+                        && ENTRY.contains(press.start)
+                        && ENTRY.contains(p)
+                    {
+                        offer.phase = Phase::Confirm;
+                        self.go_to(Page::Installation);
+                    }
+                }
+            }
+        }
+        true
     }
 
     pub fn poll_installation(&mut self, now: Duration, get: fn(&str) -> Result<Value>) -> bool {
         use Phase::*;
+        let reveal = self.installation.hidden.is_some_and(|(page, deadline)| {
+            page != self.page || (now >= deadline && !self.touching())
+        });
+        if reveal {
+            self.installation.hidden = None;
+        }
         let visible = self.installation_visible();
         let install = &mut self.installation;
         if visible {
             let frame = ((now.as_millis() / 100) % 18) as u8;
             let changed = frame != install.pulse;
             install.pulse = frame;
-            return changed;
+            return reveal || changed;
         }
         if install.job.as_ref().is_some_and(|job| job.is_finished()) {
             install.phase = install.job.take().unwrap().join().unwrap_or(Failed);

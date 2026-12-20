@@ -14,6 +14,7 @@ const MAX_DELAY: Duration = Duration::from_millis(100);
 #[derive(Default)]
 pub(super) struct Frame {
     pixels: Vec<Pixel>,
+    under_offer: Vec<Pixel>,
     start: Option<Duration>,
     next: Vec<Pixel>,
     next_key: Option<Key>,
@@ -31,6 +32,19 @@ struct Key {
 }
 
 impl Egui {
+    // Paint after composing the pages. Keep the covered strip for the next
+    // slide so the old frame never carries a second copy of the button.
+    pub(super) fn paint_offer(&mut self, pixels: &mut [Pixel]) {
+        self.transition.under_offer.clear();
+        if self.nav.installation_visible() {
+            let first = crate::web::installation::OVERLAY_TOP as usize * SIDE;
+            self.transition
+                .under_offer
+                .extend_from_slice(&pixels[first..]);
+            self.raster_strip(pixels, Self::installation_entry);
+        }
+    }
+
     /// Keeps the frame still on screen when a new slide begins.
     pub(super) fn capture_transition(&mut self, pixels: &[Pixel]) {
         let Some((_, start, _)) = self.nav.motion.transition() else {
@@ -42,7 +56,11 @@ impl Egui {
             self.transition.start = Some(start);
             self.transition.next_key = None;
             self.transition.pixels.clear();
-            self.transition.pixels.extend_from_slice(pixels);
+            let split = pixels.len() - self.transition.under_offer.len();
+            self.transition.pixels.extend_from_slice(&pixels[..split]);
+            self.transition
+                .pixels
+                .extend_from_slice(&self.transition.under_offer);
         }
     }
 

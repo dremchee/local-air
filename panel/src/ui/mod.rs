@@ -393,6 +393,7 @@ impl Egui {
         if !self.gpu_active() {
             self.capture_transition(pixels);
             if self.reuse_transition(pixels) {
+                self.paint_offer(pixels);
                 return Ok(());
             }
             self.background(pixels);
@@ -419,6 +420,12 @@ impl Egui {
                     }
                     self.saver(p, self.nav.screen.prefs.saver);
                     return;
+                }
+                if self.gpu_active() && self.nav.installation_visible() {
+                    self.installation_entry(&self.ctx.layer_painter(egui::LayerId::new(
+                        egui::Order::Tooltip,
+                        egui::Id::new("installation"),
+                    )));
                 }
                 if self.nav.screen.save_error {
                     let fg = self.ctx.layer_painter(egui::LayerId::new(
@@ -468,7 +475,6 @@ impl Egui {
                 }
                 if self.gpu_active() {
                     self.gpu_home(p);
-                    self.installation_entry(p);
                     return;
                 }
                 self.header(p);
@@ -492,7 +498,6 @@ impl Egui {
                     }
                 }
                 self.tvoc_warning(p);
-                self.installation_entry(p);
             },
         );
         let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
@@ -511,6 +516,7 @@ impl Egui {
         self.shade_history(pixels);
         self.compose_transition(pixels, began);
         self.compose_saver_motion(pixels);
+        self.paint_offer(pixels);
         Ok(())
     }
 }
