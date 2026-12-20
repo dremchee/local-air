@@ -26,15 +26,16 @@ fn offline_setup_can_resume_skip_and_restart_without_network() {
     fs::create_dir(&dir).unwrap();
     let mut nav = station(&dir);
     assert_eq!(nav.page, Page::Language);
+    assert_eq!(nav.screen.prefs.locale, Locale::En);
     assert!(nav.wifi.take_request().is_none());
     tap(&mut nav, 60., 60.);
     assert_eq!(nav.page, Page::Language);
-    tap(&mut nav, 500., 160.);
-    assert_eq!(nav.screen.prefs.locale, Locale::En);
+    tap(&mut nav, 180., 160.);
+    assert_eq!(nav.screen.prefs.locale, Locale::Ru);
     nav.screen.prefs.save(&dir).unwrap();
     let mut nav = station(&dir);
     assert_eq!(nav.page, Page::Language);
-    assert_eq!(nav.screen.prefs.locale, Locale::En);
+    assert_eq!(nav.screen.prefs.locale, Locale::Ru);
     tap(&mut nav, 630., 60.);
     assert_eq!(nav.page, Page::Language);
     assert!(nav.wifi.take_request().is_none());
@@ -50,12 +51,15 @@ fn offline_setup_can_resume_skip_and_restart_without_network() {
     nav.wifi_reply(Event::Error(Failure::Unavailable));
     assert_eq!(nav.page, Page::Wifi(View::List));
     tap(&mut nav, 360., 660.);
+    assert_eq!(nav.page, Page::Location(crate::location::View::Main));
+    assert!(nav.screen.prefs.setup_pending);
+    tap(&mut nav, 360., 660.);
     assert_eq!(nav.page, Page::Sensors);
     assert!(nav.wifi.take_request().is_none());
     nav.screen.prefs.save(&dir).unwrap();
     let nav = station(&dir);
     assert_eq!(nav.page, Page::Sensors);
-    assert_eq!(nav.screen.prefs.locale, Locale::En);
+    assert_eq!(nav.screen.prefs.locale, Locale::Ru);
     assert_eq!(nav.screen.prefs.manual, 343);
     fs::remove_dir_all(dir).unwrap();
 }
@@ -78,6 +82,8 @@ fn offline_guide_survives_reused_pid_after_power_loss() {
     assert_eq!(resumed.screen.prefs.locale, Locale::En);
     assert_eq!(resumed.page, Page::Language);
     tap(&mut resumed, 360., 660.);
+    tap(&mut resumed, 360., 660.);
+    assert_eq!(resumed.page, Page::Location(crate::location::View::Main));
     tap(&mut resumed, 360., 660.);
     resumed.screen.prefs.save(&dir).unwrap();
     let done = station(&dir);
@@ -112,7 +118,7 @@ fn offline_retry_cannot_select_a_hidden_network_or_swallow_skip() {
     nav.input(Pointer::button(510., 660., true));
     nav.wifi_reply(Event::Networks(vec![]));
     nav.input(Pointer::button(510., 660., false));
-    assert_eq!(nav.page, Page::Sensors);
+    assert_eq!(nav.page, Page::Location(crate::location::View::Main));
 }
 
 #[test]
@@ -141,15 +147,15 @@ fn existing_or_invalid_profile_never_triggers_fresh_setup() {
 }
 
 #[test]
-fn skip_works_during_scan_and_only_join_confirmation_finishes_setup() {
+fn skip_during_scan_and_confirmed_join_both_advance_to_location() {
     let mut nav = Navigation::co2();
     nav.begin_guide();
     tap(&mut nav, 360., 660.);
     assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
     tap(&mut nav, 360., 660.);
-    assert_eq!(nav.page, Page::Sensors);
+    assert_eq!(nav.page, Page::Location(crate::location::View::Main));
     assert!(!nav.wifi_reply(Event::Networks(vec![])));
-    assert_eq!(nav.page, Page::Sensors);
+    assert_eq!(nav.page, Page::Location(crate::location::View::Main));
 
     nav.begin_guide();
     tap(&mut nav, 360., 660.);
@@ -174,7 +180,61 @@ fn skip_works_during_scan_and_only_join_confirmation_finishes_setup() {
         Some(Command::Connect { .. })
     ));
     nav.wifi_reply(Event::Connected);
+    assert_eq!(nav.page, Page::Location(crate::location::View::Main));
+    assert!(nav.screen.prefs.setup_pending);
+    tap(&mut nav, 360., 660.);
     assert_eq!(nav.page, Page::Sensors);
     assert!(!nav.screen.prefs.setup_pending);
     assert!(nav.wifi.take_request().is_none());
+}
+
+#[test]
+fn saved_city_and_independent_clock_survive_back_completion_and_restart() {
+    use crate::{datetime::ZONES, location::Selection};
+    let dir = std::env::temp_dir().join(format!("guide-saved-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut nav = station(&dir);
+    let city = Selection::named("Europe/Moscow", 500096, "Ryazan")
+        .unwrap()
+        .with_coordinates(54.62, 39.74)
+        .unwrap();
+    nav.screen.prefs.location = city;
+    nav.screen
+        .prefs
+        .clock
+        .select(ZONES.iter().position(|z| z.0 == "Europe/London").unwrap());
+    let clock = nav.screen.prefs.clock;
+    nav.screen.prefs.save(&dir).unwrap();
+    let mut nav = station(&dir);
+    let stock = "[location]\nis_auto=false\ncity_name_us=Moscow\ntimezone=Europe/Moscow";
+    nav.prefill_guide_city(stock);
+    for back in [true, false] {
+        tap(&mut nav, 360., 660.);
+        assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+        nav.wifi_reply(Event::Networks(vec![Network {
+            ssid: "Home".into(),
+            saved: true,
+            connected: true,
+            ..Default::default()
+        }]));
+        tap(&mut nav, 360., 660.);
+        assert_eq!(nav.page, Page::Location(crate::location::View::Main));
+        assert_eq!(nav.screen.prefs.location, city);
+        assert_eq!(nav.screen.prefs.clock, clock);
+        assert!(nav.wifi.take_request().is_none());
+        if back {
+            tap(&mut nav, 60., 60.);
+            assert_eq!(nav.page, Page::Wifi(View::List));
+            tap(&mut nav, 60., 60.);
+            assert_eq!(nav.page, Page::Language);
+        }
+    }
+    tap(&mut nav, 360., 660.);
+    nav.screen.prefs.save(&dir).unwrap();
+    let mut restarted = station(&dir);
+    restarted.prefill_guide_city(stock);
+    assert_eq!(restarted.page, Page::Sensors);
+    assert_eq!(restarted.screen.prefs.location, city);
+    assert_eq!(restarted.screen.prefs.clock, clock);
+    fs::remove_dir_all(dir).unwrap();
 }

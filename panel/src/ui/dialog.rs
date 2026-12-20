@@ -7,6 +7,8 @@ pub(super) enum Dialog {
     Reset,
     Warning,
     Air,
+    Install,
+    Success,
     Sensor,
     Power,
 }
@@ -18,9 +20,11 @@ impl Dialog {
         match self {
             Self::Wifi => ("dialog-wifi", amber),
             Self::Timeout => ("dialog-clock", amber),
-            Self::Reset => ("dialog-reset", Color32::from_rgb(125, 150, 255)),
+            Self::Reset => ("dialog-reset", ACCENT),
             Self::Warning => ("dialog-warning", coral),
-            Self::Air => ("dialog-air", Color32::from_rgb(64, 214, 249)),
+            Self::Install => ("dialog-install", ACCENT),
+            Self::Success => ("dialog-success", ACCENT),
+            Self::Air => ("dialog-air", ACCENT),
             Self::Sensor => ("dialog-sensor", coral),
             Self::Power => ("dialog-power", amber),
         }
@@ -29,15 +33,19 @@ impl Dialog {
 
 impl Egui {
     pub(super) fn dialog_message(&self, p: &Painter, kind: Dialog, title: &str, body: &str) {
+        self.dialog_at(p, kind, title, body, 330.);
+    }
+
+    pub(super) fn dialog_at(&self, p: &Painter, kind: Dialog, title: &str, body: &str, mid: f32) {
         const WIDTH: f32 = 600.;
-        const INK: Color32 = Color32::from_rgb(194, 198, 218);
+        const INK: Color32 = Color32::from_gray(202);
         let font = widgets::fit_font(p, title, 42., WIDTH);
         let heading = p.layout_no_wrap(title.into(), font, Color32::WHITE);
         let message = typography::BODY.centered(p, body, WIDTH, INK);
         // Centre the group above the footer, including long sensor warnings.
         let diameter = 144.;
         let height = diameter + 36. + heading.size().y + typography::GAP + message.height;
-        let top = (330. - height / 2.).round();
+        let top = (mid - height / 2.).round();
         let center = pos2(360., top + diameter / 2.);
         let (icon, tint) = kind.artwork();
         p.circle_filled(center, diameter / 2., tint.gamma_multiply(0.13));

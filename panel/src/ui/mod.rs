@@ -1,4 +1,5 @@
 //! Rendering and touch screens. Shared controls are in widgets.
+mod boot;
 mod cards;
 mod dialog;
 mod effect;
@@ -7,6 +8,7 @@ pub mod gpu;
 mod gpu_home;
 pub mod history;
 mod icons;
+mod installation;
 mod layers;
 mod menu;
 pub mod mqtt;
@@ -37,8 +39,12 @@ use serde_json::Value;
 use settings::offset::sensor_reset::{Sensor, SensorReset};
 use std::io;
 
-pub use layers::render_boot;
-pub const BOOT_DURATION: std::time::Duration = std::time::Duration::from_secs(1);
+pub use boot::{render_boot, BootLogo, BOOT_DURATION};
+
+// Shared by the software renderer, the GPU and cached page transitions.
+pub const BACKGROUND: Color32 = Color32::from_rgb(19, 21, 22);
+pub const PANEL_BACKGROUND: Pixel = [BACKGROUND.b(), BACKGROUND.g(), BACKGROUND.r(), 255];
+const ACCENT: Color32 = Color32::WHITE;
 
 const NAMES: [Key; 5] = [
     Key::Pm25,
@@ -260,7 +266,11 @@ impl Egui {
             icon.id(),
             Rect::from_min_size(pos2(x, y), icon.size_vec2()),
             Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-            Color32::WHITE,
+            match key {
+                "checked" => ACCENT,
+                "key_upper" => BACKGROUND,
+                _ => Color32::WHITE,
+            },
         );
     }
 
@@ -429,6 +439,7 @@ impl Egui {
                     );
                 }
                 if self.power_page(p)
+                    || self.installation_page(p)
                     || self.forecast_page(p)
                     || self.tvoc_page(p)
                     || self.offset_page(p)
@@ -457,6 +468,7 @@ impl Egui {
                 }
                 if self.gpu_active() {
                     self.gpu_home(p);
+                    self.installation_entry(p);
                     return;
                 }
                 self.header(p);
@@ -480,6 +492,7 @@ impl Egui {
                     }
                 }
                 self.tvoc_warning(p);
+                self.installation_entry(p);
             },
         );
         let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);

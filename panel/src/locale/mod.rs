@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum Locale {
-    #[default]
     #[serde(rename = "ru")]
     Ru,
+    #[default]
     #[serde(rename = "en")]
     En,
     #[serde(rename = "de")]

@@ -1,5 +1,8 @@
-//! First start of a standalone panel. Keep language and Wi-Fi settings reusable.
-use crate::nav::{Navigation, Page};
+//! First start of a standalone panel. Reuse the regular settings editors.
+use crate::{
+    location,
+    nav::{Navigation, Page},
+};
 
 impl Navigation {
     pub fn begin_guide(&mut self) {
@@ -13,8 +16,14 @@ impl Navigation {
         }
     }
 
-    pub(crate) fn finish_guide(&mut self) {
+    pub(crate) fn guide_location(&mut self) {
+        // Leave the Wi-Fi page before draining its scan so close_wifi does
+        // not navigate back to the language selection.
+        self.page = Page::Location(location::View::Main);
         self.close_wifi();
+    }
+
+    pub(crate) fn finish_guide(&mut self) {
         self.screen.prefs.setup_pending = false;
         self.page = Page::Sensors;
     }

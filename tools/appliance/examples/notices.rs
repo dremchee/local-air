@@ -92,6 +92,11 @@ fn main() -> Result<()> {
         &extra.join("vue-router/LICENSE"),
     )?;
     add(&mut texts, "Vue 3.5.48".into(), &extra.join("vue/LICENSE"))?;
+    add(
+        &mut texts,
+        "Lucide 1.94.0".into(),
+        &extra.join("lucide/LICENSE"),
+    )?;
     add(&mut texts, "musl".into(), &extra.join("musl-COPYRIGHT"))?;
     let mut lines = inventory.lines();
     ensure!(

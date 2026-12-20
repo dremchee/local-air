@@ -1,4 +1,4 @@
-# Shared by the signed USB plan and the local touch panel. Run with sh -e.
+# Shared by first boot and Diagnostics on the touch panel. Run with sh -e.
 # The supervisor owns the hand-off to SnowApp. Never run two UIs together.
 base=@CGS_ROOT@
 root=@CGS_BIN@
@@ -34,6 +34,7 @@ case "$stock_hash/$(hash /data/bin/SnowApp)" in
 esac
 test ! -L "$base/ota"
 for f in "$base/ota/install" "$base/ota/trial" "$base/ota/previous" "$ctrl/returned" "$ctrl/result" return.request shutdown.request usb.restart station.stop panel.stop; do absent "$f"; done
+if test "${1:-}" = --end-trial; then absent "$root/keep"; fi
 if regular "$root/keep"; then
     if regular "$base/ota/dispatcher" && test "$base/ota/dispatcher" -ef "$start"; then
         regular "$base/ota/original"
@@ -62,5 +63,10 @@ fi
 cmp -s "$root/original" "$start"
 rm -f "$root/keep" "$ctrl/ota"
 sync
-ln restore-stock.v1 return.request
-if test "${1:-}" = --uninstall; then uninstall_after_return; fi
+if test "${1:-}" = --uninstall; then
+    ln restore-stock.v1 return.request
+    uninstall_after_return
+else
+    # A plain stop request never authorizes clearing the local profile.
+    (set -C; : >return.request)
+fi

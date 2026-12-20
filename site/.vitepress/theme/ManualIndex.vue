@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useData, withBase, type DefaultTheme } from 'vitepress'
 import { useDocsCopy } from './locales/docs'
-import drawing from '../../../assets/plates/cgs1.png'
+import drawing from '@assets/plates/cgs1.png'
 
 const { theme, localeIndex, frontmatter } = useData<DefaultTheme.Config>()
 const copy = useDocsCopy()

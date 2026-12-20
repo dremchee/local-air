@@ -161,7 +161,7 @@ fn reusing_the_neighbor_surface_preserves_every_moving_pixel() {
         let at = y * SIDE;
         assert!(moved[at..at + extra]
             .iter()
-            .all(|p| *p == [37, 17, 15, 255]));
+            .all(|p| *p == crate::ui::PANEL_BACKGROUND));
         assert!(moved[at + extra..at + SIDE] == summary[at..at + SIDE - extra]);
     }
 }

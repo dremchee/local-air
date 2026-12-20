@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Lucide: loader -->
+  <path d="M12 2v4" opacity="1"/>
+  <path d="m16.2 7.8 2.9-2.9" opacity="0.25"/>
+  <path d="M18 12h4" opacity="0.3"/>
+  <path d="m16.2 16.2 2.9 2.9" opacity="0.4"/>
+  <path d="M12 18v4" opacity="0.5"/>
+  <path d="m4.9 19.1 2.9-2.9" opacity="0.6"/>
+  <path d="M2 12h4" opacity="0.75"/>
+  <path d="m4.9 4.9 2.9 2.9" opacity="0.9"/>
+</svg>

@@ -3,16 +3,18 @@ import { key } from './usb-pin.ts'
 
 type Session = Awaited<ReturnType<typeof connectAdb>>
 type Variant = Record<'original' | 'manifest' | 'launcher' | 'fresh' | 'reuse' | 'publish' |
-  'temporary' | 'arm' | 'activate' | 'verify', string> & {
+  'temporary' | 'arm' | 'verify', string> & {
+  activate?: string
   restart?: string
   restartKept?: string
   restore?: string | null
-  ota: Record<'dispatcher' | 'watch' | 'bootstrap' | 'commit', string> | null
+  ota?: Record<'dispatcher' | 'watch' | 'bootstrap' | 'commit', string> | null
 }
 type Plan = {
+  on_device?: boolean
   version: string
   key: string | null
-  ota_cleanup: string
+  ota_cleanup?: string
   variants: Record<string, Variant>
   assets: { name: string; hash: string; size: number }[]
   reserve: number
@@ -23,9 +25,9 @@ type Plan = {
   ram: string
   allocate: string
   cleanup: string
-  sample: string
-  history: string
-  reports: string[]
+  sample?: string
+  history?: string
+  reports?: string[]
 }
 const encode = (s: string) => new TextEncoder().encode(s)
 const decode = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(bytes)
@@ -45,7 +47,9 @@ export async function verifyPlan(bytes: Uint8Array, signature: Uint8Array): Prom
   signed.set(new TextEncoder().encode('LAIRUSB1'))
   signed.set(bytes, 8)
   requireCheck(await crypto.subtle.verify('Ed25519', pub, new Uint8Array(signature), signed), 'SIGNATURE')
-  return JSON.parse(decode(bytes))
+  const plan: Plan = JSON.parse(decode(bytes))
+  if (plan.on_device && plan.key !== null) requireCheck(plan.key === pinnedKey(), 'SIGNATURE')
+  return plan
 }
 
 export type Stage = 'checking' | 'download' | 'upload' | 'publish' | 'arm' | 'verify' | 'activate' | 'ota' | 'restart' | 'restore'
@@ -96,7 +100,7 @@ export async function inspect(adb: Session, plan: Plan) {
   } else {
     await adb.checked(render(profile.verify))
   }
-  return { state, profile, original, manifest, launcher, render, size, hash, work, co2Type }
+  return { state, onDevice: plan.on_device === true, profile, original, manifest, launcher, render, size, hash, work, co2Type }
 }
 export type Inspection = Awaited<ReturnType<typeof inspect>>
 
@@ -145,7 +149,7 @@ export async function restart(adb: Session, current: Inspection, progress: Progr
 }
 
 export async function restoreTrial(adb: Session, current: Inspection, progress: Progress) {
-  requireCheck(current.state === 'trial' && current.work && current.profile.restore)
+  requireCheck(!current.onDevice && current.state === 'trial' && current.work && current.profile.restore)
   progress('restore')
   await adb.checked(current.render(current.profile.restore))
 }
@@ -158,7 +162,8 @@ function sample(text: string) {
 
 export async function keep(adb: Session, plan: Plan, current: Inspection, progress: Progress) {
   const { render, profile, state } = current
-  requireCheck(state === 'trial')
+  requireCheck(!plan.on_device && !current.onDevice && state === 'trial')
+  requireCheck(plan.sample && plan.reports?.length === 4 && plan.history && profile.activate)
   progress('verify')
   const first = sample(await adb.checked(render(plan.sample)))
   await new Promise(resolve => setTimeout(resolve, 7000))
@@ -188,6 +193,10 @@ export async function keep(adb: Session, plan: Plan, current: Inspection, progre
   return enableOta(adb, plan, current, progress)
 }
 
+function pinnedKey() {
+  return Array.from(binary(key).slice(12), b => b.toString(16).padStart(2, '0')).join('')
+}
+
 // Trust the release key for signed online updates, the same step as
 // `ota-enable` over USB. Local Air is already kept, so a failure here only
 // leaves OTA off. The caller requests a clean restart only on success.
@@ -195,8 +204,8 @@ async function enableOta(adb: Session, plan: Plan, current: Inspection, progress
   const { render, profile } = current
   const ota = profile.ota
   // Only the key that signed this plan, as pinned in the site code.
-  const pinned = Array.from(binary(key).slice(12), b => b.toString(16).padStart(2, '0')).join('')
-  if (!ota || plan.key !== pinned) return false
+  const pinned = pinnedKey()
+  if (!ota || !plan.ota_cleanup || plan.key !== pinned) return false
   try {
     progress('ota')
     const tmp = await adb.checked(plan.allocate)

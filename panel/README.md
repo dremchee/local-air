@@ -6,7 +6,7 @@ The CGS1 touchscreen uses the [Mali-400 renderer on OpenGL ES 2.0](docs/GPU.md).
 
 ## Boot screen
 
-When the standalone panel starts, after it receives station data and display access, a white LOCAL AIR label appears on the background of the main display `#0F1125`. The panel rasterizes the [SVG from FigCraft](assets/local-air.svg) once at 204 × 48 and centers it on the 720 × 720 display. The logo is drawn before the fonts load and stays on the display for at least one second. The panel confirms readiness only after it shows the working display or the setup wizard.
+When the standalone panel starts, after it receives station data and display access, a white LOCAL AIR label appears on the background of the main display `#131516`. The panel rasterizes the [SVG from FigCraft](assets/local-air.svg) once at 204 × 48 and centers it on the 720 × 720 display. The compact logo appears before the fonts load. It holds for 640 ms, spreads over 1.04 seconds, then stays centered for 1.32 seconds. If initialization runs long, the first hold extends to preserve the motion. The LCD and desktop preview use the same [animation](src/ui/boot.rs) and reuse a single alpha mask. The panel confirms readiness only after it shows the working display or the setup wizard.
 
 `make preview` shows the transition to the readings. To get only the `boot.png` frame, run `cargo run --release --locked --offline --bin air-display -- --boot-preview <new directory>` from the `panel` directory.
 
@@ -72,7 +72,7 @@ A nested screen slides in from the right and exits to the right on return. This 
 
 ### Action buttons
 
-[Button](src/ui/widgets.rs) draws the label centered in the tap area. In dialogs with two buttons, the primary action is always on the right, and cancel or the secondary action is on the left. The primary action (Primary) is blue, and the secondary action (Secondary) uses the settings row background. Reset (Destructive) is highlighted in coral. An unavailable action has gray text on a dark background. The screen handler determines availability and checks the press.
+[Button](src/ui/widgets.rs) draws the label centered in the tap area. In dialogs with two buttons, the primary action is always on the right, and cancel or the secondary action is on the left. The primary action (Primary) uses graphite text on white, and the secondary action (Secondary) uses the settings row background. Reset (Destructive) is highlighted in coral. An unavailable action has gray text on a dark background. The screen handler determines availability and checks the press.
 
 | Screen | Primary | Secondary |
 | --- | --- | --- |
@@ -380,7 +380,7 @@ To preview the MQTT displays on a Mac, save the `/health` response to `health.js
 
 ### Local settings
 
-The names and icons are taken from the stock `SettingMenu.qml`. The Qingping cloud items ("Qingping+," "Qingping IoT," "Automation") are removed because the device works without it. Local history opens from the readings display, the forecast from the summary, and MQTT is configured in "Private Cloud."
+The menu follows the stock `SettingMenu.qml` and uses embedded Lucide icons. The Qingping cloud items ("Qingping+," "Qingping IoT," "Automation") are removed because the device works without it. Local history opens from the readings display, the forecast from the summary, and MQTT is configured in "Private Cloud."
 
 | Item | Action |
 | --- | --- |
@@ -425,11 +425,13 @@ To check without a device, run `cargo test --release --locked --offline --lib di
 
 ### First boot
 
-On the first launch of the standalone panel without `/data/.local-air/display.json`, the [language selection](src/app/guide.rs) opens. It is based on the display order of `Guide/GuidePage.qml` in 4.1.8_0287. The "Next" button opens the regular [network list](src/ui/wifi/mod.rs). The arrow returns to the languages. The same languages as in settings are available. On the stock system with the Chinese font, there are nine.
+The standalone panel opens the [setup wizard](src/app/guide.rs) when it has no `/data/.local-air/display.json`. Three dots indicate progress.
 
-To work without a network, tap "Skip." You can do this right away, including during scanning or after an error. "Retry" requests a new scan. After connecting starts, the wizard waits for the driver's response. A confirmed connection opens the readings. An error leaves retry and cancel available. In read-only mode, connecting is unavailable, and you can proceed to the readings without it. No account is needed.
+1. **Language** opens with English selected by default. All nine display languages are available with the stock Chinese font. Tap **Next** to continue.
+2. **Wi-Fi** uses the regular [network list](src/ui/wifi/mod.rs). The active network appears first with a check mark. Tap **Next** to keep it. Other saved networks in range appear above new networks and reuse their credentials when selected. A successful connection advances to location. **Skip** works during scanning, in read-only mode and after a scan error. Once a connection attempt begins, wait for the result. A failed connection can be retried or cancelled.
+3. **Location** keeps an existing Local Air city and clock zone. A manually selected Qingping city is preselected only when its English name and zone match the offline catalogue. Otherwise its name is prefilled for search. The device never treats a Qingping identifier as a GeoNames identifier. Choosing a different city selects its time zone when the clock supports it. Check or change the zone and tap **Done**, or tap **Skip** without a city. Automatic weather requests wait until setup finishes.
 
-The panel [saves](src/device/preferences.rs) the selected language and wizard state in the profile. Until completion, it contains `setup_pending: true`. If the panel restarts at this point, it opens the languages with the saved selection. On completion, the field is removed. An existing version 1 profile without the field is considered configured, including a profile after a display settings reset. File corruption triggers a warning and disables overwriting. If saving fails, access to the readings remains, and after a restart the last successfully written profile is applied. The stock `setting.ini` is not changed.
+The panel [saves](src/device/preferences.rs) the language, city, clock and wizard state in the display profile. Wi-Fi credentials stay in the system network profiles. Until completion, the display profile contains `setup_pending: true`. A restart opens the language page with the saved choices. Completing setup removes the flag and opens indoor readings. Installation and subsequent restarts reuse the profile. A version 1 profile without the flag is considered configured. File corruption triggers a warning and disables overwriting. If saving fails, the readings remain available and a restart loads the last successfully written profile. The stock `setting.ini` is unchanged.
 
 If writing is temporarily unavailable, the panel retries it without a new tap. The first delay is 5 seconds, and subsequent ones double up to 5 minutes. The latest changes after the finger is lifted are saved. When the stock shutdown is requested, the panel tries to save them immediately. If a settings reset fails, the panel waits for the user to confirm again. When the collector reports PM2.5 readiness with a delay, the panel restores the saved value to the toggle.
 
@@ -442,11 +444,11 @@ cargo test --release --locked --offline --lib app::guide
 sh scripts/check-arm.sh "$state" 100 offline --guide
 ```
 
-8 base frames and 19 wizard frames were compared. For nine languages, selection, the network list, and proceeding to the readings were tested. Scan errors and the return were tested separately. All 19 wizard PNG pairs matched byte for byte.
+The comparison expects 8 base frames and 30 wizard frames. The wizard covers the three steps in nine languages, a failed scan and two screens with saved settings.
 
 ### Language
 
-Swipe left → gear → scroll down → "Language" (globe). Each language's name is always written in that language. Tapping immediately switches the labels, date format, and weekday abbreviations. The arrow returns to the same position in the menu. Russian is the default, including for an old profile without the `locale` key.
+Swipe left → gear → scroll down → "Language" (globe). Each language's name is always written in that language. Tapping immediately switches the labels, date format, and weekday abbreviations. The arrow returns to the same position in the menu. English is the default, including for an old profile without the `locale` key.
 
 [Typed keys](src/locale/mod.rs) and the [catalog](src/locale/catalog.rs) support `ru`, `en`, `de`, `fr`, `es`, `pt`, `it`, `zh-Hans`, `zh-Hant`. The profile stores the code. SSIDs, passwords, API data, SQLite, and MQTT are not translated. Units and the 12/24-hour format are chosen independently. The Chinese UI uses the stock file `/usr/lib/fonts/SourceHanSansCN-Regular.otf`. To render all languages on a Mac, copy it to `private/` with `adb -d pull /usr/lib/fonts/SourceHanSansCN-Regular.otf private/`. Without this file, the two Chinese variants are hidden. The file is not embedded in the program.
 
@@ -454,9 +456,9 @@ When adding a label, set its name and translation array in `src/locale/catalog.r
 
 ### Keyboard
 
-The [shared key background](src/ui/widgets.rs) for Wi-Fi, city search, MQTT, and corrections matches the settings row background (`#27293B`, 6-pixel key radius). The delete key uses the same background and icon. A disabled confirm button dims only its label. The `keyboard_faces_share_the_settings_tile_color` test compares colors on rendered pages, including the numeric keypad with and without the decimal point.
+The [shared key background](src/ui/widgets.rs) for Wi-Fi, city search, MQTT, and corrections matches the settings row background (`#292C2E`, 6-pixel key radius). The delete key uses the same background and icon. A disabled confirm button dims only its label. The `keyboard_faces_share_the_settings_tile_color` test compares colors on rendered pages, including the numeric keypad with and without the decimal point.
 
-A held key lights up blue. After release the highlight fades over 130 ms, even on a quick tap. For text keys, a large character appears above it. On the numeric keypad and with a hidden password, only the highlight remains. The character is entered on release over the same key. If the finger lands in a gap, the highlight turns off. You can return to the original key while the offset on each axis is less than 20 pixels. A larger offset or reaching the threshold cancels input. While the corrections keyboard slides in or closes, new touches do not reach hidden elements.
+A held key lights up gray. Active Shift and accent keys use dark glyphs on white. After release the highlight fades over 130 ms, even on a quick tap. For text keys, a large character appears above it. On the numeric keypad and with a hidden password, only the highlight remains. The character is entered on release over the same key. If the finger lands in a gap, the highlight turns off. You can return to the original key while the offset on each axis is less than 20 pixels. A larger offset or reaching the threshold cancels input. While the corrections keyboard slides in or closes, new touches do not reach hidden elements.
 
 The power button cancels the current touch and hides a revealed password. When the display is off, the first touch only wakes the device. [Tests on Mac](src/ui/widgets.rs) check frames during hold, moving past the key edge, returning, cancel, and release.
 
@@ -581,11 +583,13 @@ The first command replays transitions into settings and saves 14 frames. The sec
 
 Comparison with Qt 5 OpenGL showed that in the original, the power tabs have a border and the first row of timers starts at a height of 212 pixels. The new version uses a [shared segmented control](src/ui/segments.rs). The timer row stays on the shared grid with a top coordinate of 220.
 
-Local Air's own icons are stored in [assets](assets) as SVG. "Navigation" and "Web interface" are 56 × 56, and the thermometer and droplet are 32 × 32. On first access, the [loader](src/ui/icons.rs) rasterizes the SVG via resvg at the size specified in the file itself. The cache keeps one texture per icon until the panel closes. Color can be changed at draw time. Four fully loaded icons take 32.5 KiB of RGBA pixel data. A separate copy of the logo is not needed after startup.
+The display embeds editable SVGs from [assets](assets). Most icons are adapted from Lucide 1.94.0. The comment in each adapted SVG names its source icon. The [license notice](../tools/notices/lucide/LICENSE) is included in the release notices. The battery frame, chart markers, slider and key backgrounds use custom geometry. The [loader](src/ui/icons.rs) rasterizes each SVG at its native size on first use and caches a single texture. The painter can tint that texture.
+
+The [USB walkthrough](../site/.vitepress/theme/promo/SetupScreen.vue) shares the panel's quick controls, status icons, history button, arrows and installation icons. Keep filenames, dimensions and transparent padding when redrawing. The charge level and touch highlights are drawn separately. The network list and status bar share the open Wi-Fi icons. Locked networks have their own variants.
 
 To add an icon, set pixel dimensions and `viewBox` in the SVG and convert text to outlines. Register the name via `svg!` in [icons.rs](src/ui/icons.rs), specify the expected size in the test, and add the file to the [export list](../tools/source.sh). The panel embeds the SVG in the executable. Preparing PNGs is not required.
 
-Large digits are set in DIN Condensed Regular, and labels in Roboto Regular. [Asset preparation](../tools/display/src/assets.rs) uses a local backup. During local development, stock icons, DIN, and Roboto are stored in private and embedded at build time. The [USB installer](../INSTALL.md) uses the `device-assets` feature. The loader reads assets from the verified SnowApp file and fonts from the device file system without launching SnowApp. Before publishing source code or binaries, the rights to the icons, background, and fonts must be sorted out separately, or they must be replaced. LINEAR texture filtering eliminates pixel shifts in the battery, history, and Wi-Fi icons. A test in src/ui/mod.rs compares the color of each pixel with the source PNG, accounting for transparency.
+Large digits are set in DIN Condensed Regular, and labels in Roboto Regular. [Asset preparation](../tools/display/src/assets.rs) uses a local backup. Local builds embed the fonts and [remaining PNGs](../crates/device-assets/src/assets.txt) from `panel/private/`. The [USB installer](../INSTALL.md) uses the `device-assets` feature. The loader reads the chart background and screensaver graphics from the verified SnowApp file and fonts from the device file system without launching SnowApp. Keep those private resources out of releases. LINEAR texture filtering eliminates pixel shifts in the battery, history, and Wi-Fi icons. A [rendering test](src/ui/tests.rs) compares each pixel against the rasterized SVG, accounting for transparency.
 
 ## Rust in VS Code
 

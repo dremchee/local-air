@@ -2,7 +2,7 @@ use super::{calendar, recovery::Phase, Choice, Segments};
 use crate::datetime::{columns, gmt, Field, View, NO_CLOCK, ZONES};
 use crate::locale::Key;
 use crate::settings::{self, INSET, LIST, MUTED, RADIUS, TILE};
-use crate::ui::widgets::{fit_font, fit_label, label, Button, BLUE};
+use crate::ui::widgets::{fit_font, fit_label, label, Button};
 use crate::ui::*;
 
 const WHITE: Color32 = Color32::WHITE;
@@ -125,12 +125,9 @@ impl Egui {
                     if row.bottom() <= 0. || row.top() >= LIST.bottom() {
                         continue;
                     }
-                    p.rect_filled(row, RADIUS, TILE);
-                    let color = if i == clock.zone as usize {
-                        BLUE
-                    } else {
-                        WHITE
-                    };
+                    let selected = i == clock.zone as usize;
+                    p.rect_filled(row, RADIUS, if selected { ACCENT } else { TILE });
+                    let color = if selected { BACKGROUND } else { WHITE };
                     let offset = gmt(calendar::minutes(i, unix));
                     let detail_width = p
                         .layout_no_wrap(offset.clone(), FontId::proportional(30.), color)

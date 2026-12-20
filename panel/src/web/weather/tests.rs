@@ -224,7 +224,7 @@ fn a_verified_key_is_saved_with_the_other_profiles_and_never_returned() {
     assert!(!reply.to_string().contains("secret") && !reply.to_string().contains("hidden"));
     assert_eq!(reply["weather"]["kind"], "weather_api");
     assert_eq!(reply["weather"]["saved"], json!(["local", "weather_api"]));
-    assert_eq!(reply["weather"]["city"], "Москва");
+    assert_eq!(reply["weather"]["city"], "Moscow");
     assert!(nav.weather.current() == &key);
     let (active, profiles) = Config::load_all(&dir).unwrap();
     assert!(active == key);

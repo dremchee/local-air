@@ -4,7 +4,7 @@
 use super::{Metric, Series, Window};
 use crate::{ui::quality, Pixel, SIDE};
 
-const BACKGROUND: Pixel = [37, 17, 15, 255];
+const BACKGROUND: Pixel = crate::ui::PANEL_BACKGROUND;
 const DIM: Pixel = [102, 88, 86, 255];
 const INNER: Pixel = [63, 45, 43, 255];
 const WHITE: Pixel = [255; 4];

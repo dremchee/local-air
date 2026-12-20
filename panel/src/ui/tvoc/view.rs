@@ -95,7 +95,7 @@ impl Egui {
             return;
         }
         let locale = self.nav.screen.prefs.locale;
-        p.rect_filled(p.clip_rect(), 0., Color32::from_rgb(15, 17, 37));
+        p.rect_filled(p.clip_rect(), 0., crate::ui::BACKGROUND);
         self.dialog_message(
             p,
             Dialog::Power,

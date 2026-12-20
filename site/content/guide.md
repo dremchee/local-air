@@ -1,15 +1,20 @@
 # First start and daily use
 
-For a trial boot, [reconnect in the USB wizard](./install#browser) after setup to enable automatic startup. Completing the language wizard alone leaves the next boot unchanged.
+After first setup, check touch and readings. On the CGS1 home screen, tap **Installation → Install**. Wait for **Installation complete** and tap **Done**. If the Installation button is missing, check the instructions for your version in the [USB wizard](./install#browser).
 
 See the [touchscreen tour](./interface) for examples of gestures, page transitions and screen savers.
 
 ## Get the first readings {#get-the-first-readings}
 
-1. On a fresh installation, choose the display language and tap **Next** in the upper right. If you already see indoor readings, the device has a saved profile.
-2. Select a Wi-Fi network and enter its password. A successful connection takes you to the sensor cards. To start offline, tap **Skip** on the network list. Indoor measurements work without an account or an internet connection.
-3. Give each card time to leave its startup state. A countdown belongs to that sensor. You can use the other cards while it runs.
-4. Check the time at the top. If it is missing or incorrect, see [Set the clock](#clock) before checking history.
+The setup wizard runs once. If you see the sensor cards straight away, Local Air has already loaded your saved profile.
+
+1. Choose a language and tap **Next**. English is selected by default.
+2. If your Wi-Fi network has a check mark, tap **Next**. Otherwise, tap a saved network or choose a new one and enter its password if needed. Tap **Skip** to start offline.
+3. Check the city and time zone. Tap **City** to change the selection or confirm a suggested name from Qingping. Selecting a new city sets its time zone when available. Tap **Done** to keep your choices. To continue without a city, tap **Skip**.
+4. Give each card time to leave its startup state. A countdown belongs to that sensor. You can use the other cards while it runs.
+5. Check the time at the top. If it is missing or incorrect, see [Set the clock](#clock) before checking history.
+
+Local Air keeps your choices after installation and restart. You can change them in **Settings**. Indoor measurements work offline. For details about location data, see [outdoor weather](#weather).
 
 <div class="screens">
 

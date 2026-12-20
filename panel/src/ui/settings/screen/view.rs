@@ -105,9 +105,9 @@ impl Egui {
             8.,
             4.,
             if auto {
-                Color32::from_rgb(21, 22, 47)
+                Color32::from_rgb(40, 43, 45)
             } else {
-                Color32::from_rgb(28, 27, 57)
+                Color32::from_rgb(64, 68, 70)
             },
         );
         if knob > left {
@@ -131,9 +131,9 @@ impl Egui {
         self.image(
             p,
             if self.nav.screen.prefs.automatic {
-                "button_lightOn"
+                "quick-brightness-auto"
             } else {
-                "button_lightOff"
+                "quick-brightness"
             },
             dx + (326. - 6. * position).round(),
             (316. - 147. * position).round(),

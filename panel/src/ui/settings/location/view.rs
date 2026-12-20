@@ -53,12 +53,77 @@ impl Egui {
         }
     }
 
+    fn guide_city(&self, p: &Painter) {
+        let prefs = &self.nav.screen.prefs;
+        let locale = prefs.locale;
+        let editor = &self.nav.location;
+        self.guide_header(p, locale.text(Key::Location), 3);
+        let pin = pos2(360., 224.);
+        p.circle_filled(pin, 72., ACCENT.gamma_multiply(0.13));
+        p.image(
+            self.icons["location"].id(),
+            Rect::from_center_size(pin, vec2(72., 72.)),
+            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+            ACCENT,
+        );
+        let hint = if editor.stock_city.is_some() {
+            Key::GuideCheckCity
+        } else if editor.check_zone {
+            Key::GuideCheckZone
+        } else {
+            Key::GuideCity
+        };
+        fit_label(
+            p,
+            360.,
+            350.,
+            Align2::CENTER_CENTER,
+            locale.text(hint),
+            Color32::from_gray(200),
+            settings::WIDTH,
+        );
+        let selected = prefs.location.key().is_some();
+        let city = if selected {
+            prefs.location.label(locale)
+        } else {
+            editor
+                .stock_city
+                .as_deref()
+                .unwrap_or(locale.text(Key::LocationFind))
+        };
+        self.option(
+            p,
+            settings::top(3),
+            locale.text(Key::LocationPlace),
+            city,
+            None,
+        );
+        let zone = crate::datetime::ZONES[prefs.clock.zone as usize].1;
+        self.option(
+            p,
+            settings::top(4),
+            locale.text(Key::TimeZone),
+            locale.text(zone),
+            None,
+        );
+        let (button, key) = if selected {
+            (widgets::Button::Primary, Key::Done)
+        } else {
+            (widgets::Button::Secondary, Key::Skip)
+        };
+        button.paint(p, settings::FOOTER, locale.text(key), true);
+    }
+
     pub(in crate::ui) fn location_page(&self, p: &Painter) -> bool {
         let Page::Location(view) = self.nav.page else {
             return false;
         };
         let prefs = self.nav.screen.prefs;
         let locale = prefs.locale;
+        if view == View::Main && prefs.setup_pending {
+            self.guide_city(p);
+            return true;
+        }
         let selected = prefs.location.key();
         let status = self
             .nav

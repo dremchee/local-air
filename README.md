@@ -31,7 +31,7 @@ Use `make firmware` for the two ARM programs, `make source` for the source archi
 
 New USB installations use `air-service` and `air-display`. Wi-Fi updates keep the filenames required by the installed launcher. On devices provisioned through v0.2.5 these are `local-air` and `air-display`. The desktop USB installer is still called `local-air`.
 
-To build from a fresh clone, follow the [installer build instructions](INSTALL.md#building-from-source). In this mode, the panel reads fonts and icons from the CGS1. The Mac preview requires local assets in `panel/private/`. The repository excludes backups, device recordings and the separate Home Assistant QML dashboard (`dashboard/`).
+To build from a fresh clone, follow the [installer build instructions](INSTALL.md#building-from-source). In this mode, the panel reads fonts, screensaver graphics and the chart background from the CGS1. The Mac preview requires local assets in `panel/private/`. The repository excludes backups, device recordings and the separate Home Assistant QML dashboard (`dashboard/`).
 
 ## Working on a Mac
 

@@ -53,6 +53,8 @@ pub struct Editor {
     online_enabled: bool,
     order: Vec<usize>,
     show_saved_city: bool,
+    stock_city: Option<String>,
+    pub(crate) check_zone: bool,
     from_weather: bool,
     search: Search,
     contact: Option<Contact>,
@@ -175,6 +177,43 @@ impl Editor {
 }
 
 impl Navigation {
+    /// Only a manually chosen Qingping city is a preference. Its numeric
+    /// ID is not a GeoNames ID. Never infer a city from a clock zone alone.
+    pub fn prefill_guide_city(&mut self, ini: &str) {
+        let prefs = &mut self.screen.prefs;
+        if !prefs.setup_pending || prefs.location.key().is_some() {
+            return;
+        }
+        let (mut location, mut manual, mut name, mut zone) = (false, false, "", "");
+        for line in ini.lines().map(str::trim) {
+            if line.starts_with('[') {
+                location = line == "[location]";
+            } else if location {
+                if let Some((key, value)) = line.split_once('=') {
+                    match key.trim() {
+                        "is_auto" => manual = matches!(value.trim(), "false" | "0"),
+                        "city_name_us" => name = value.trim(),
+                        "timezone" => zone = value.trim(),
+                        _ => (),
+                    }
+                }
+            }
+        }
+        if !manual || !selection::valid_name(name) {
+            return;
+        }
+        let city = search::folded(name);
+        if catalogue().any(|i| {
+            let (id, label, _) = ZONES[i];
+            id == zone && search::folded(Locale::En.text(label)) == city
+        }) {
+            prefs.location = Selection::from_key(zone);
+        } else {
+            // Preserve the name for explicit search without sending it on boot.
+            self.location.stock_city = Some(name.to_owned());
+        }
+    }
+
     pub(crate) fn pick_weather_city(&mut self) {
         self.location.from_weather = true;
         self.location.open(&self.screen.prefs);
@@ -238,6 +277,11 @@ impl Navigation {
         if contact.back(self.page, point) {
             e.cancel();
             let page = match view {
+                View::Main if self.screen.prefs.setup_pending => {
+                    self.open_wifi();
+                    self.step_back(self.page);
+                    return true;
+                }
                 View::Main => {
                     self.go_back(Page::Menu);
                     return true;
@@ -265,6 +309,25 @@ impl Navigation {
         }
         let prefs = &mut self.screen.prefs;
         match view {
+            View::Main if prefs.setup_pending => {
+                if settings::hit(3, start, point) {
+                    e.from_weather = false;
+                    e.open(prefs);
+                    if let Some(name) = e.stock_city.as_deref() {
+                        e.search = Search::new(prefs.locale, self.english_input);
+                        e.search.keyboard.preset(name, 64);
+                        self.page = Page::Location(View::Search);
+                    } else {
+                        self.page = Page::Location(View::List);
+                    }
+                } else if settings::hit(4, start, point) {
+                    self.open_zone_picker();
+                } else if settings::hit(5, start, point) {
+                    self.finish_guide();
+                } else {
+                    return false;
+                }
+            }
             View::Main if settings::hit(0, start, point) => {
                 e.from_weather = false;
                 e.open(prefs);
@@ -309,6 +372,7 @@ impl Navigation {
                 else {
                     return false;
                 };
+                let previous = prefs.location;
                 prefs.location = if e.show_saved_city && row == 0 {
                     prefs.location
                 } else if let Some(place) = e.online_at(row) {
@@ -319,6 +383,14 @@ impl Navigation {
                     };
                     Selection::from_key(key)
                 };
+                if prefs.setup_pending && previous != prefs.location {
+                    e.stock_city = None;
+                    let zone = ZONES.iter().position(|z| Some(z.0) == prefs.location.key());
+                    e.check_zone = zone.is_none();
+                    if let Some(index) = zone {
+                        prefs.clock.select(index);
+                    }
+                }
                 e.search = Search::default();
                 if std::mem::take(&mut e.from_weather) {
                     self.finish_weather_city(true);

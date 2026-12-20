@@ -1,7 +1,7 @@
 //! Reuse the fixed header and a bounded set of city rows while dragging.
 use super::*;
 
-const BG: Pixel = [37, 17, 15, 255];
+const BG: Pixel = crate::ui::PANEL_BACKGROUND;
 const PITCH: usize = settings::PITCH as usize;
 const TOP: usize = settings::TOP as usize + PITCH;
 const CLIP: usize = TOP - nav::MENU_TOP as usize;

@@ -70,6 +70,8 @@ fn guide_persists_all_languages_after_skip_and_after_a_confirmed_join() {
                 tap(&mut nav, 360., 660.);
                 assert!(!nav.wifi_reply(Event::Connected));
             }
+            assert_eq!(nav.page, Page::Location(air_display::location::View::Main));
+            tap(&mut nav, 360., 660.);
             assert_eq!(nav.page, Page::Sensors);
             assert!(writer.flush(&mut nav, &dir, at(3)));
             let resumed = load(&dir);
@@ -90,11 +92,13 @@ fn guide_retries_after_storage_returns_without_another_touch() {
     nav.screen.prefs = Preferences::load_station(&dir, "").unwrap();
     nav.resume_guide();
     let mut writer = Writer::new(nav.screen.prefs, true, true);
-    tap(&mut nav, 500., 160.);
+    tap(&mut nav, 180., 160.);
     assert!(writer.flush(&mut nav, &dir, at(0)));
     let away = root.0.join("away");
     fs::rename(&dir, &away).unwrap();
     tap(&mut nav, 360., 660.);
+    tap(&mut nav, 360., 660.);
+    assert_eq!(nav.page, Page::Location(air_display::location::View::Main));
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.page, Page::Sensors);
     assert!(writer.flush(&mut nav, &dir, at(1)));
@@ -110,7 +114,7 @@ fn guide_retries_after_storage_returns_without_another_touch() {
     restarted.screen.prefs = Preferences::load_station(&dir, "").unwrap();
     restarted.resume_guide();
     assert_eq!(restarted.page, Page::Sensors);
-    assert_eq!(restarted.screen.prefs.locale, Locale::En);
+    assert_eq!(restarted.screen.prefs.locale, Locale::Ru);
     assert!(!writer.flush(&mut nav, &dir, at(60)));
 }
 
@@ -123,7 +127,7 @@ fn backoff_uses_only_the_latest_released_edit_and_keeps_pm25() {
     let mut writer = Writer::new(nav.screen.prefs, true, true);
     nav.screen.prefs.pm25_enabled = false;
     assert!(writer.is_saved(&nav));
-    nav.screen.prefs.locale = Locale::En;
+    nav.screen.prefs.locale = Locale::Ru;
     for (now, due) in [
         (0, 5),
         (5, 15),
@@ -193,7 +197,7 @@ fn a_failed_explicit_reset_or_invalid_profile_is_never_replayed() {
     fs::write(dir.join("display.json"), b"{").unwrap();
     let mut locked = Writer::new(nav.screen.prefs, false, true);
     nav.screen.save_error = true;
-    nav.screen.prefs.locale = Locale::En;
+    nav.screen.prefs.locale = Locale::Ru;
     assert!(!locked.flush(&mut nav, &dir, at(7200)));
     assert_eq!(fs::read(dir.join("display.json")).unwrap(), b"{");
 }

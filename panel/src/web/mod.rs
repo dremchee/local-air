@@ -7,6 +7,7 @@ use backup_data as backups;
 mod diagnostics;
 mod http;
 mod i18n;
+pub mod installation;
 mod online;
 pub(crate) use online::lcd::Phase;
 pub use online::{lcd::Firmware, Channel};

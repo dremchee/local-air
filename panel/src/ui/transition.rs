@@ -4,7 +4,7 @@
 use super::{Egui, SIDE};
 
 /// What a shrunk page leaves uncovered.
-const BACKGROUND: Pixel = [37, 17, 15, 255];
+const BACKGROUND: Pixel = crate::ui::PANEL_BACKGROUND;
 use crate::{nav::Page, screen::Effect, Pixel};
 use std::time::{Duration, Instant};
 

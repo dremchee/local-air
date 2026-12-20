@@ -34,8 +34,8 @@ export default {
   labels: {
     start: 'Connect CGS1',
     ready: 'Install Local Air',
-    armed: 'Reconnect after restart',
-    trial: 'Verify and keep Local Air',
+    armed: 'Select Rockchip manually',
+    trial: 'Everything works, keep Local Air',
     kept: 'Automatic startup enabled',
     select: 'Select Rockchip in the browser',
     checking: 'Checking compatibility',
@@ -54,7 +54,11 @@ export default {
   restoreAsk: 'End the trial and restore the original interface? Local Air settings and history will be permanently deleted.',
   restoreConfirm: 'Delete Local Air data and restore Qingping',
   cancel: 'Cancel',
-  afterRestart: 'When Local Air opens, check that the screen responds to touch and readings update. Then reconnect here and choose Rockchip. Without confirmation, the next restart restores the previous interface.',
+  next: 'Continue',
+  waitForLaunch: 'Wait for Local Air to start. Complete setup on the CGS1 and tap Installation on its screen. Keep the cable connected.',
+  onDevice: 'Check touch and readings. In the “Install Local Air?” dialog, tap Install, then Done. Keep power connected.',
+  legacy: 'This older release requires browser confirmation. After restart, select the same Rockchip device again.',
+  afterRestart: 'Once Local Air starts, select the same Rockchip device. Do not repeat the write.',
   restartHint: {
     requested: 'Restart requested. Keep USB connected and do not restart the monitor again.',
     unknown: 'Write completed but the restart was not acknowledged. Wait for startup and check the state in the wizard. Do not repeat the write.',
@@ -62,9 +66,9 @@ export default {
   hints: {
     restored: 'Wait for the original Qingping interface.',
     start: 'Use a USB data cable. Select Rockchip in the browser prompt. This step only reads the monitor.',
-    ready: 'The wizard will save the original startup script on the monitor. Local Air will run once. To enable automatic startup, reconnect the monitor here after it restarts.',
-    armed: 'Restart the CGS1 once with its power button. Keep USB connected.',
-    trial: 'Check that the screen responds to touch and readings update. The wizard will then check the display, sensor data, clock and history. This takes at least 15 seconds. If the checks pass, Local Air will start automatically at power on.',
+    ready: 'The wizard saves the original startup file and restarts the CGS1. Confirm installation on its screen.',
+    armed: 'Restart the CGS1 once with its power button. Keep the cable connected.',
+    trial: 'Test touch and readings. After confirmation the wizard checks the sensors, clock and history, enables automatic startup and may restart the monitor. Checks take at least 15 seconds.',
     kept: 'Local Air will start at power on.',
   },
   ota: {
@@ -74,8 +78,6 @@ export default {
   title: 'Browser installation',
   steps: ['Connect', 'Confirm', 'Install', 'Restart', 'Verify'],
   save: 'Download start.sh backup (optional)',
-  confirmInstall: 'I agree to install Local Air and restart the monitor.',
-  confirmKeep: 'The screen and sensors work. Enable automatic startup and restart the monitor.',
   reset: 'Start over',
   reconnect: 'Reconnect to check startup before restarting or retrying.',
 }

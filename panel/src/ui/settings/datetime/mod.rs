@@ -448,6 +448,12 @@ impl Navigation {
         }
     }
 
+    pub(crate) fn open_zone_picker(&mut self) {
+        let zone = f32::from(self.screen.prefs.clock.zone);
+        self.datetime.scroll = ((zone - 3.) * settings::PITCH).clamp(0., MAX_SCROLL);
+        self.page = Page::DateTime(View::Zone);
+    }
+
     pub fn datetime_tick(&mut self, now: Duration) -> bool {
         let editor = &mut self.datetime;
         if self.page == Page::DateTime(View::Zone) {
@@ -562,6 +568,10 @@ impl Navigation {
         };
         if self.page.swipes_back(start, pos) || (!contact.dragged && hit(0., 0., 120., 120.)) {
             e.cancel();
+            if view == View::Zone && self.screen.prefs.setup_pending {
+                self.step_back(Page::Location(crate::location::View::Main));
+                return true;
+            }
             let back = e.back(view);
             self.go_back(if night { parent } else { back });
             return true;
@@ -643,13 +653,20 @@ impl Navigation {
                 return true;
             }
         }
-        if view == View::Zone && !contact.stopped && (!clock.automatic || restore) {
+        if view == View::Zone
+            && !contact.stopped
+            && (!clock.automatic || restore || self.screen.prefs.setup_pending)
+        {
             let Some(index) = settings::list_index(start, e.scroll).filter(|&index| {
                 index < ZONES.len() && settings::list_index(pos, e.scroll) == Some(index)
             }) else {
                 return false;
             };
             clock.select(index);
+            if self.screen.prefs.setup_pending {
+                self.location.check_zone = false;
+                self.step_back(Page::Location(crate::location::View::Main));
+            }
             return true;
         }
         if view != View::Main {
@@ -664,8 +681,7 @@ impl Navigation {
         } else if clock.automatic && !restore {
             return false;
         } else if settings::hit(2, start, pos) {
-            e.scroll = ((f32::from(clock.zone) - 3.) * settings::PITCH).clamp(0., MAX_SCROLL);
-            self.page = Page::DateTime(View::Zone);
+            self.open_zone_picker();
         } else if !self.screen.clock_unavailable {
             let picker = if settings::hit(3, start, pos) {
                 View::Date

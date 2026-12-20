@@ -187,6 +187,7 @@ fn shift_applies_to_one_character_and_a_second_tap_cancels_it() {
 #[test]
 fn localized_ssid_keeps_text_and_password_remains_ascii() {
     let mut nav = list(vec![]);
+    nav.screen.prefs.locale = Locale::Ru;
     tap(&mut nav, 300., 160.);
     for key in [
         KeyboardKey::Char('ё'),
@@ -238,6 +239,7 @@ fn utf8_boundaries_and_accent_page_do_not_split_letters() {
 #[test]
 fn hidden_network_security_selection_and_reusable_keys() {
     let mut nav = list(vec![]);
+    nav.screen.prefs.locale = Locale::Ru;
     tap(&mut nav, 300., 160.);
     assert_eq!(nav.page, Page::Wifi(View::Name));
     for key in [
@@ -576,7 +578,7 @@ fn setup_keeps_the_footer_out_of_the_scrollable_networks() {
     assert_eq!(nav.page, Page::Wifi(View::Name));
     tap(&mut nav, 60., 60.);
     tap(&mut nav, 300., 660.);
-    assert_eq!(nav.page, Page::Sensors);
+    assert_eq!(nav.page, Page::Location(crate::location::View::Main));
     assert!(nav.wifi.take_request().is_none());
 }
 
@@ -593,7 +595,7 @@ fn setup_scan_timeout_retries_once_and_can_be_skipped() {
         if skip {
             tap(&mut nav, 360., 660.);
             nav.tick_ui(Duration::from_secs(2));
-            assert_eq!(nav.page, Page::Sensors);
+            assert_eq!(nav.page, Page::Location(crate::location::View::Main));
             assert!(nav.wifi.take_request().is_none());
             continue;
         }
@@ -741,4 +743,46 @@ fn long_masked_values_can_be_edited_at_both_ends() {
         }
         assert_eq!(ui.nav.wifi.keyboard.cursor, target);
     }
+}
+
+#[test]
+fn setup_keeps_current_network_first_and_reuses_saved_credentials() {
+    let mut nav = Navigation::co2();
+    nav.begin_guide();
+    nav.open_wifi();
+    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    nav.wifi_reply(Event::Networks(vec![
+        network(),
+        Network {
+            ssid: "away".into(),
+            saved: true,
+            away: true,
+            ..network()
+        },
+        Network {
+            ssid: "office".into(),
+            saved: true,
+            ..network()
+        },
+        Network {
+            ssid: "home".into(),
+            saved: true,
+            connected: true,
+            ..network()
+        },
+    ]));
+    assert_eq!(
+        nav.wifi
+            .networks
+            .iter()
+            .map(|n| n.ssid.as_str())
+            .collect::<Vec<_>>(),
+        ["home", "office", "test", "away"]
+    );
+    assert!(nav.wifi.take_request().is_none());
+    tap(&mut nav, 250., 260.);
+    assert!(matches!(
+        nav.wifi.take_request(),
+        Some(Command::Saved { .. })
+    ));
 }

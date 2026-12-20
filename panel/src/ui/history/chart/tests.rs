@@ -303,7 +303,10 @@ fn live_and_selected_bar_use_same_grade_and_disabled_is_grey() {
     ui.render(&mut pixels).unwrap();
     let x = ui.nav.window.center(95, ui.nav.scroll) as usize;
     assert_eq!(&pixels[400 * SIDE + x][..3], &[0, 214, 255]);
-    assert_eq!(&pixels[400 * SIDE + x - 26][..3], &[37, 17, 15]);
+    assert_eq!(
+        &pixels[400 * SIDE + x - 26][..3],
+        &crate::ui::PANEL_BACKGROUND[..3]
+    );
 }
 #[test]
 fn sparse_history_keeps_both_empty_ends_scrollable_and_selectable() {
@@ -353,7 +356,7 @@ fn sparse_history_keeps_both_empty_ends_scrollable_and_selectable() {
         ui.render(&mut pixels).unwrap();
         assert!(pixels[500 * SIDE..522 * SIDE]
             .iter()
-            .all(|p| *p == [37, 17, 15, 255]));
+            .all(|p| *p == crate::ui::PANEL_BACKGROUND));
     }
 }
 
@@ -370,7 +373,7 @@ fn history_layer_tracks_metric_language_and_switch_animation() {
     ui.render(&mut pixels).unwrap();
     assert!(pixels[..100 * SIDE] != day[..100 * SIDE]);
     let pm = pixels.clone();
-    ui.nav.screen.prefs.locale = Locale::En;
+    ui.nav.screen.prefs.locale = Locale::Ru;
     ui.render(&mut pixels).unwrap();
     assert!(pixels[..100 * SIDE] != pm[..100 * SIDE]);
     assert!(pixels[620 * SIDE..] != pm[620 * SIDE..]);

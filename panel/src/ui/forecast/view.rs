@@ -434,7 +434,7 @@ impl Egui {
             View::Weather | View::Aqi => {
                 if panel.view == View::Aqi {
                     p.circle_filled(pos2(665., 60.), 20., WHITE);
-                    p.circle_filled(pos2(665., 60.), 17., Color32::from_rgb(15, 17, 37));
+                    p.circle_filled(pos2(665., 60.), 17., crate::ui::BACKGROUND);
                     text(p, 665., 60., 28., 26., "i", WHITE);
                 }
                 if self.gpu_active() || self.forecast_strip.is_none() {

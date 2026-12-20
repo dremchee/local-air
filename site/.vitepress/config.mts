@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig, type DefaultTheme } from 'vitepress'
 import { chapters } from './chapters'
 import { repository } from './repository'
@@ -47,6 +48,14 @@ export default defineConfig({
   base,
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'favicon.svg?v=3' }]],
   srcDir: 'content',
+  vite: {
+    resolve: {
+      alias: {
+        '@panel': fileURLToPath(new URL('../../panel', import.meta.url)),
+        '@assets': fileURLToPath(new URL('../../assets', import.meta.url)),
+      },
+    },
+  },
   cleanUrls: true,
   markdown: {
     config(md) {

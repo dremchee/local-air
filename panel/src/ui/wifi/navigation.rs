@@ -135,7 +135,11 @@ impl Navigation {
                 networks.retain(|n| {
                     (1..=32).contains(&n.ssid.len()) && !n.ssid.chars().any(char::is_control)
                 });
-                networks.sort_by_key(|n| n.away);
+                if e.setup.is_some() {
+                    networks.sort_by_key(|n| (n.away, !n.connected, !n.saved));
+                } else {
+                    networks.sort_by_key(|n| n.away);
+                }
                 e.networks = networks;
                 if let Some(mut pull) = pull {
                     pull.finish(self.motion.now.max(e.motion.now));
@@ -155,7 +159,7 @@ impl Navigation {
                 });
             }
             (Pending::Join, Event::Connected) if self.screen.prefs.setup_pending => {
-                self.finish_guide();
+                self.guide_location();
             }
             (Pending::Scan, Event::Error(f)) if self.screen.prefs.setup_pending => {
                 // A failed scan must leave Skip accessible even with no adapter.
@@ -285,7 +289,7 @@ impl Navigation {
                 && settings::FOOTER.contains(start)
                 && settings::FOOTER.contains(pos)
             {
-                self.finish_guide();
+                self.guide_location();
                 return true;
             }
             if e.failed_scan() {

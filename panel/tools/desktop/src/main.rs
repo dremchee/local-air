@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+use air_display::ui::{BootLogo, BOOT_DURATION};
 use air_display::{history, nav::Page, system::Supply, touch::Pointer, Egui, Pixel, Result, SIDE};
 use egui::{pos2, Pos2};
 use serde_json::Value;
@@ -143,7 +144,7 @@ enum Backend {
 struct App {
     backend: Backend,
     start: Instant,
-    boot_until: Option<Instant>,
+    boot: Option<(Instant, BootLogo)>,
     window: Option<Rc<Window>>,
     surface: Option<Surface<Rc<Window>, Rc<Window>>>,
     cursor: Option<Pos2>,
@@ -158,7 +159,7 @@ impl App {
         };
         let pixels = match &mut self.backend {
             Backend::Local(demo) => {
-                if self.boot_until.is_none() {
+                if self.boot.is_none() {
                     demo.render()?;
                 }
                 &demo.pixels
@@ -177,7 +178,7 @@ impl App {
             }
         }
         buffer.present()?;
-        if self.boot_until.is_some() {
+        if self.boot.is_some() {
             return Ok(());
         }
         let Backend::Local(demo) = &self.backend else {
@@ -219,8 +220,8 @@ impl ApplicationHandler for App {
         let context = Context::new(window.clone()).expect("window context");
         self.surface = Some(Surface::new(&context, window.clone()).expect("display surface"));
         if let Backend::Local(demo) = &mut self.backend {
-            air_display::ui::render_boot(&mut demo.pixels).expect("boot logo");
-            self.boot_until = Some(Instant::now() + air_display::ui::BOOT_DURATION);
+            let logo = BootLogo::new(&mut demo.pixels).expect("boot logo");
+            self.boot = Some((Instant::now(), logo));
         }
         window.request_redraw();
         self.window = Some(window);
@@ -242,7 +243,7 @@ impl ApplicationHandler for App {
                 }
                 return;
             }
-            _ if self.boot_until.is_some() => return,
+            _ if self.boot.is_some() => return,
             WindowEvent::CursorMoved { position, .. } => {
                 let size = window.inner_size();
                 let point = pos2(
@@ -325,12 +326,18 @@ impl ApplicationHandler for App {
         }
     }
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
-        if let Some(until) = self.boot_until {
-            if Instant::now() < until {
-                el.set_control_flow(ControlFlow::WaitUntil(until));
+        if let (Some((start, logo)), Backend::Local(demo)) = (&mut self.boot, &mut self.backend) {
+            let elapsed = start.elapsed();
+            if elapsed < BOOT_DURATION {
+                if logo.advance(&mut demo.pixels, elapsed).expect("boot frame") {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                }
+                el.set_control_flow(ControlFlow::WaitUntil(*start + logo.next_frame()));
                 return;
             }
-            self.boot_until = None;
+            self.boot = None;
             if let Some(window) = &self.window {
                 window.request_redraw();
             }
@@ -405,7 +412,7 @@ fn main() -> Result<()> {
     let mut app = App {
         backend,
         start: Instant::now(),
-        boot_until: None,
+        boot: None,
         window: None,
         surface: None,
         cursor: None,

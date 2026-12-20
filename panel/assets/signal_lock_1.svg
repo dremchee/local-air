@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="34" height="24" viewBox="-.5 3 25 19" fill="none" stroke="#fff" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Lucide: wifi-lock -->
+  <path d="M2 8.82a15 15 0 0 1 20 0" opacity="0.3"/>
+  <path d="M20 16v-2a2 2 0 0 0-4 0v2"/>
+  <path d="M5 12.859a10 10 0 0 1 8.436-2.756" opacity="0.3"/>
+  <path d="M8.5 16.429a5 5 0 0 1 1.794-1.13" opacity="0.3"/>
+  <rect x="14" y="16" width="8" height="5" rx="1"/>
+  <path d="M12 20h.01"/>
+</svg>

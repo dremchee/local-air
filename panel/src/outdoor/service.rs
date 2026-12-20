@@ -223,8 +223,12 @@ impl Service {
             }
             redraw = true;
         }
-        if let Some(outdoor) = &mut self.outdoor {
-            redraw |= outdoor.update(nav, now);
+        // An imported city is still a suggestion during first setup.
+        // Explicit searches above remain available before confirmation.
+        if !nav.screen.prefs.setup_pending {
+            if let Some(outdoor) = &mut self.outdoor {
+                redraw |= outdoor.update(nav, now);
+            }
         }
         redraw
     }

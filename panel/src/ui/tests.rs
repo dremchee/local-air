@@ -9,7 +9,7 @@ fn boot_wordmark_is_centered_on_an_opaque_background() {
     let mut bounds = [SIDE, SIDE, 0, 0];
     for (i, &pixel) in pixels.iter().enumerate() {
         assert_eq!(pixel[3], 255);
-        if pixel != [37, 17, 15, 255] {
+        if pixel != crate::ui::PANEL_BACKGROUND {
             let (x, y) = (i % SIDE, i / SIDE);
             bounds = [
                 bounds[0].min(x),
@@ -101,7 +101,7 @@ fn header_distinguishes_unavailable_empty_charging_and_full() {
         ui.render(&mut pixels).unwrap();
         [654, 668, 682].map(|x| pixels[36 * SIDE + x])
     };
-    let bg = [37, 17, 15, 255];
+    let bg = crate::ui::PANEL_BACKGROUND;
     let white = [255; 4];
     assert_eq!(icon(None, None), [bg, white, bg]);
     assert_eq!(icon(Some(0), Some(system::Supply::Battery)), [bg; 3]);
@@ -141,34 +141,37 @@ fn icons_keep_their_source_pixels_at_native_size() {
     for (name, bytes, x, y) in [
         (
             "history",
-            include_bytes!("../../private/button_history.png").as_slice(),
+            include_bytes!("../../assets/button_history.svg").as_slice(),
             610,
             220,
         ),
         (
             "battery",
-            include_bytes!("../../private/battery_background.png").as_slice(),
+            include_bytes!("../../assets/battery-frame.svg").as_slice(),
             643,
             24,
         ),
         (
             "wifi",
-            include_bytes!("../../private/wifi_signal4.png").as_slice(),
+            include_bytes!("../../assets/wifi_signal4.svg").as_slice(),
             24,
             24,
         ),
     ] {
-        let mut reader = png::Decoder::new(io::Cursor::new(bytes))
-            .read_info()
-            .unwrap();
-        let mut raw = vec![0; reader.output_buffer_size().unwrap()];
-        let width = reader.next_frame(&mut raw).unwrap().width as usize;
+        let source = icons::rasterize(bytes).unwrap();
+        let width = source.width() as usize;
         let mut largest = 0;
         let mut bad = 0;
-        for (i, col) in raw.as_chunks::<4>().0.iter().enumerate() {
+        for (i, color) in source.pixels().iter().enumerate() {
+            let color = color.demultiply();
+            let col = [color.red(), color.green(), color.blue(), color.alpha()];
             let pixel = pixels[(y + i / width) * SIDE + x + i % width];
             let alpha = u32::from(col[3]);
-            for (channel, bg) in [15u32, 17, 37].into_iter().enumerate() {
+            for (channel, bg) in [BACKGROUND.r(), BACKGROUND.g(), BACKGROUND.b()]
+                .map(u32::from)
+                .into_iter()
+                .enumerate()
+            {
                 let exact = (u32::from(col[channel]) * alpha + bg * (255 - alpha) + 127) / 255;
                 let delta = (exact as u8).abs_diff(pixel[2 - channel]);
                 largest = largest.max(delta);
@@ -288,7 +291,7 @@ fn header_tracks_signal_and_the_two_reachable_pages() {
         assert!(!icons.contains(&icon), "{link:?}");
         icons.push(icon);
     }
-    let bg = [37, 17, 15, 255];
+    let bg = crate::ui::PANEL_BACKGROUND;
     for (page, active, other) in [(Page::Sensors, 351, 369), (Page::Quick, 369, 351)] {
         ui.nav.page = page;
         ui.render(&mut frame).unwrap();
@@ -437,10 +440,10 @@ fn flick_bounces_both_ways_without_wrapping_or_moving_the_header() {
             let mut expected = settled[r..r + SIDE].to_vec();
             if quick {
                 expected.copy_within(8.., 0);
-                expected[SIDE - 8..].fill([37, 17, 15, 255]);
+                expected[SIDE - 8..].fill(crate::ui::PANEL_BACKGROUND);
             } else {
                 expected.copy_within(..SIDE - 8, 8);
-                expected[..8].fill([37, 17, 15, 255]);
+                expected[..8].fill(crate::ui::PANEL_BACKGROUND);
             }
             assert!(pixels[r..r + SIDE] == expected, "{target:?}: row {row}");
         }

@@ -42,11 +42,71 @@ impl Icons {
                 );
             };
         }
+        svg!("quick-wifi");
+        svg!("quick-wifi-alert");
+        svg!("quick-settings");
+        svg!("quick-brightness");
+        svg!("quick-brightness-auto");
+        svg!("back");
+        svg!("battery-frame");
+        svg!("about");
+        svg!("backlight_max");
+        svg!("backlight_min");
+        svg!("battery");
+        svg!("battery_charging");
+        svg!("button_history");
+        svg!("calibration");
+        svg!("checked");
+        svg!("confirm");
+        svg!("datetime");
+        svg!("delete");
+        svg!("dropdown");
+        svg!("echomode_normal");
+        svg!("echomode_passwd");
+        svg!("enlarge_left");
+        svg!("enlarge_mid");
+        svg!("enlarge_right");
+        svg!("enter");
+        svg!("icon_area");
+        svg!("key_delete");
+        svg!("key_lower");
+        svg!("key_upper");
+        svg!("language");
+        svg!("loading");
+        svg!("loading_small");
+        svg!("location");
+        svg!("offset");
+        svg!("point");
+        svg!("poweroff");
+        svg!("private");
+        svg!("refresh");
+        svg!("reset");
+        svg!("screen");
+        svg!("sensor");
+        svg!("signal_lock_1");
+        svg!("signal_lock_2");
+        svg!("signal_lock_3");
+        svg!("signal_lock_4");
+        svg!("slider");
+        svg!("standard");
+        svg!("state_connecting");
+        svg!("state_unusable");
+        svg!("tvoc_about");
+        svg!("unit");
+        svg!("upgrade");
+        svg!("wifi_disconnected");
+        svg!("wifi_signal1");
+        svg!("wifi_signal2");
+        svg!("wifi_signal3");
+        svg!("wifi_signal4");
+        svg!("wifi_unusable");
         svg!("navigation");
         svg!("web");
         svg!("temperature");
         svg!("humidity");
         svg!("dialog-air");
+        svg!("dialog-install");
+        svg!("dialog-success");
         svg!("dialog-clock");
         svg!("dialog-power");
         svg!("dialog-reset");
@@ -116,15 +176,60 @@ mod tests {
                 .find(|(key, _)| *key == id)
                 .unwrap();
             let egui::ImageData::Color(image) = &delta.image;
-            let side = match *name {
-                "temperature" | "humidity" => 32,
-                "web" | "navigation" => 56,
-                n if n.starts_with("dialog-") => 88,
+            let size = match *name {
+                "quick-wifi" => [78, 58],
+                "quick-wifi-alert" => [72, 54],
+                "quick-settings" => [65, 74],
+                "quick-brightness" | "quick-brightness-auto" => [80, 80],
+                "back" => [60, 60],
+                "battery-frame" => [53, 24],
+                "state_unusable" => [4, 28],
+                "enter" => [15, 26],
+                "icon_area" | "point" => [16, 16],
+                "battery_charging" => [16, 23],
+                "refresh" => [20, 20],
+                "dropdown" => [26, 30],
+                "key_lower" | "key_upper" => [27, 24],
+                "checked" => [32, 23],
+                "key_delete" => [32, 24],
+                "echomode_normal" | "echomode_passwd" => [33, 33],
+                "signal_lock_1" | "signal_lock_2" | "signal_lock_3" | "signal_lock_4"
+                | "wifi_disconnected" | "wifi_signal1" | "wifi_signal2" | "wifi_signal3"
+                | "wifi_signal4" | "wifi_unusable" => [34, 24],
+                "delete" => [34, 36],
+                "tvoc_about" => [36, 36],
+                "backlight_max" | "backlight_min" => [42, 42],
+                "loading_small" | "state_connecting" => [44, 44],
+                "sensor" => [50, 50],
+                "about" | "battery" | "calibration" | "datetime" | "language" | "location"
+                | "offset" | "private" | "reset" | "screen" | "standard" | "unit" | "upgrade" => {
+                    [56, 56]
+                }
+                "confirm" => [60, 60],
+                "slider" => [64, 64],
+                "button_history" | "poweroff" => [80, 80],
+                "enlarge_left" | "enlarge_mid" | "enlarge_right" => [92, 202],
+                "loading" => [100, 100],
+                "temperature" | "humidity" => [32, 32],
+                "web" | "navigation" => [56, 56],
+                n if n.starts_with("dialog-") => [88, 88],
                 _ => panic!("missing size check for {name}"),
             };
-            assert_eq!(image.size, [side, side]);
-            assert!(image.pixels.contains(&Color32::WHITE));
-            assert!(image.pixels.contains(&Color32::TRANSPARENT));
+            assert_eq!(image.size, size, "{name}");
+            let expected = match *name {
+                "icon_area" | "point" => Color32::from_rgb(35, 166, 222),
+                "button_history" | "refresh" => Color32::from_gray(245),
+                "enlarge_left" | "enlarge_mid" | "enlarge_right" => Color32::from_rgb(87, 89, 103),
+                _ => Color32::WHITE,
+            };
+            assert!(
+                image.pixels.contains(&expected),
+                "{name} missing foreground"
+            );
+            assert!(
+                image.pixels.contains(&Color32::TRANSPARENT),
+                "{name} missing transparency"
+            );
             let next = frame();
             assert_eq!(icons[name].id(), id);
             assert!(next.textures_delta.set.iter().all(|(key, _)| *key != id));

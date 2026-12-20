@@ -727,6 +727,11 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
         }
         shot(&mut ui, &format!("wifi-{i}"))?;
         tap(&mut ui, 360, 660)?;
+        if ui.nav.page != Page::Location(air_display::location::View::Main) {
+            return Err("expected first-run location".into());
+        }
+        shot(&mut ui, &format!("location-{i}"))?;
+        tap(&mut ui, 360, 660)?;
         if ui.nav.page != Page::Sensors
             || ui.nav.wifi.take_request().is_some()
             || ui.nav.screen.prefs.locale != locale
@@ -734,8 +739,38 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
             return Err("offline first-run path failed".into());
         }
     }
+    ui.nav.screen.prefs.locale = Locale::En;
+    ui.nav.begin_guide();
+    ui.nav.prefill_guide_city(
+        "[location]\nis_auto=false\ncity_name_us=Moscow\ntimezone=Europe/Moscow",
+    );
+    tap(&mut ui, 360, 660)?;
+    if !matches!(ui.nav.wifi.take_request(), Some(Command::Scan)) {
+        return Err("expected Wi-Fi scan with saved settings".into());
+    }
+    ui.nav.wifi_reply(Event::Networks(vec![
+        Network {
+            ssid: "Guest".into(),
+            signal: 2,
+            ..Default::default()
+        },
+        Network {
+            ssid: "Home Wi-Fi".into(),
+            saved: true,
+            connected: true,
+            signal: 4,
+            ..Default::default()
+        },
+    ]));
+    shot(&mut ui, "wifi-saved")?;
+    tap(&mut ui, 360, 660)?;
+    shot(&mut ui, "location-saved")?;
+    tap(&mut ui, 360, 660)?;
+    if ui.nav.page != Page::Sensors || ui.nav.screen.prefs.location.key() != Some("Europe/Moscow") {
+        return Err("first-run saved settings lost".into());
+    }
     println!(
-        "PASS first run in {} languages, offline skip and back",
+        "PASS first run in {} languages, offline skip, back and saved settings",
         Locale::ALL.len()
     );
     Ok(())

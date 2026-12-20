@@ -173,7 +173,7 @@ fn tvoc_baseline_error_renders_with_unavailable_reading_in_every_language() {
     for locale in Locale::ALL {
         ui.nav.screen.prefs.locale = locale;
         ui.render(&mut pixels).unwrap();
-        assert_eq!(pixels[360 * SIDE + 650], [255, 155, 135, 255]);
+        assert_eq!(pixels[360 * SIDE + 650], [255; 4]);
         assert!(pixels[487 * SIDE..575 * SIDE]
             .iter()
             .any(|pixel| pixel[2] == 255 && pixel[1] == 164));

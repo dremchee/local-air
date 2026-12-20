@@ -1,11 +1,26 @@
 //! Back actions and taps on pages that share the main touch handler.
 use super::*;
+use crate::web::installation::{Phase, ENTRY, OVERLAY_TOP, PRIMARY};
 
 impl Navigation {
     /// The arrow and a completed swipe share the same action. Dialogs
     /// without an arrow only respond to their own buttons.
     pub(super) fn back(&mut self) -> bool {
         match self.page {
+            Page::Installation => match self.installation.phase {
+                Phase::Confirm => {
+                    self.installation.phase = Phase::Offer;
+                    self.step_back(Page::Sensors);
+                }
+                Phase::Restore | Phase::Failed | Phase::Power | Phase::RestoreFailed => {
+                    self.installation.phase = Phase::Confirm
+                }
+                Phase::Done | Phase::Offline => {
+                    self.installation.phase = Phase::Hidden;
+                    self.step_back(Page::Sensors);
+                }
+                _ => return false,
+            },
             Page::Menu => self.step_back(Page::Quick),
             Page::TvocHelp => self.step_back(Page::Sensors),
             Page::History => self.go_back(Page::Sensors),
@@ -50,6 +65,36 @@ impl Navigation {
     }
 
     pub(super) fn tap(&mut self, start: Pos2, pos: Pos2, scroll: f32) -> bool {
+        if self.installation_visible() && (start.y >= OVERLAY_TOP || pos.y >= OVERLAY_TOP) {
+            if ENTRY.contains(start) && ENTRY.contains(pos) {
+                self.page = Page::Installation;
+                self.installation.phase = Phase::Confirm;
+                return true;
+            }
+            return false;
+        }
+        if self.page == Page::Installation {
+            let top = PRIMARY.contains(start) && PRIMARY.contains(pos);
+            let bottom = ENTRY.contains(start) && ENTRY.contains(pos);
+            self.installation.phase = match self.installation.phase {
+                Phase::Confirm if top => Phase::Installing,
+                Phase::Confirm if bottom && self.installation.stock => Phase::Restore,
+                Phase::Confirm if bottom => return self.back(),
+                Phase::Restore if bottom => Phase::Confirm,
+                Phase::Restore if top => Phase::Returning,
+                Phase::Done
+                | Phase::Offline
+                | Phase::Failed
+                | Phase::Power
+                | Phase::RestoreFailed
+                    if bottom =>
+                {
+                    return self.back()
+                }
+                _ => return false,
+            };
+            return true;
+        }
         let p = &mut self.screen.prefs;
         let row = |index| settings::hit(index, start, pos);
         let hit = |x, y, w, h| in_box(pos, x, y, w, h) && in_box(start, x, y, w, h);

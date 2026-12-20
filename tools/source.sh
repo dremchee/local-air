@@ -22,10 +22,30 @@ find panel/web \( -name '.*' -o -name node_modules \) -prune -o -type f \( -name
 printf '%s\n' INSTALL.md HARDWARE.md docs/OTA.md rust-toolchain.toml device.toml \
     station/.cargo/config.toml panel/.cargo/config.toml panel/build.rs \
     panel/assets/local-air.svg panel/assets/navigation.svg panel/assets/web.svg \
+    panel/assets/quick-wifi.svg panel/assets/quick-wifi-alert.svg panel/assets/quick-settings.svg \
+    panel/assets/quick-brightness.svg panel/assets/quick-brightness-auto.svg \
+    panel/assets/back.svg panel/assets/battery-frame.svg \
+    panel/assets/about.svg panel/assets/backlight_max.svg panel/assets/backlight_min.svg \
+    panel/assets/battery.svg panel/assets/battery_charging.svg panel/assets/button_history.svg \
+    panel/assets/calibration.svg panel/assets/checked.svg panel/assets/confirm.svg \
+    panel/assets/datetime.svg panel/assets/delete.svg panel/assets/dropdown.svg \
+    panel/assets/echomode_normal.svg panel/assets/echomode_passwd.svg panel/assets/enlarge_left.svg \
+    panel/assets/enlarge_mid.svg panel/assets/enlarge_right.svg panel/assets/enter.svg \
+    panel/assets/icon_area.svg panel/assets/key_delete.svg panel/assets/key_lower.svg \
+    panel/assets/key_upper.svg panel/assets/language.svg panel/assets/loading.svg \
+    panel/assets/loading_small.svg panel/assets/location.svg panel/assets/offset.svg \
+    panel/assets/point.svg panel/assets/poweroff.svg panel/assets/private.svg \
+    panel/assets/refresh.svg panel/assets/reset.svg panel/assets/screen.svg \
+    panel/assets/sensor.svg panel/assets/signal_lock_1.svg panel/assets/signal_lock_2.svg \
+    panel/assets/signal_lock_3.svg panel/assets/signal_lock_4.svg panel/assets/slider.svg \
+    panel/assets/standard.svg panel/assets/state_connecting.svg panel/assets/state_unusable.svg \
+    panel/assets/tvoc_about.svg panel/assets/unit.svg panel/assets/upgrade.svg \
+    panel/assets/wifi_disconnected.svg panel/assets/wifi_signal1.svg panel/assets/wifi_signal2.svg \
+    panel/assets/wifi_signal3.svg panel/assets/wifi_signal4.svg panel/assets/wifi_unusable.svg \
     panel/assets/temperature.svg panel/assets/humidity.svg \
     panel/assets/dialog-air.svg panel/assets/dialog-clock.svg panel/assets/dialog-power.svg \
     panel/assets/dialog-reset.svg panel/assets/dialog-sensor.svg panel/assets/dialog-warning.svg \
-    panel/assets/dialog-wifi.svg \
+    panel/assets/dialog-wifi.svg panel/assets/dialog-install.svg panel/assets/dialog-success.svg \
     station/scripts/arm-cargo.sh panel/scripts/arm-cargo.sh \
     station/scripts/appliance/appliance-guard.sh station/scripts/appliance/appliance-wifi.sh \
     station/scripts/appliance/appliance-ota-common.sh station/scripts/appliance/appliance-ota.sh.in \

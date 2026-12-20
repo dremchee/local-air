@@ -138,7 +138,10 @@ fn check(sh: &str, mode: &str, case: &str) -> Result<()> {
         let mut command = cmd(sh, &work);
         command.env("fixture", &dir).env("scenario", case);
         if case == "usb" {
-            command.args(["-ec", &format!("{HANDOFF}\n{script}")]);
+            command.args(["-ec", &format!("{HANDOFF}\n{script}"), "restore-stock"]);
+            if mode == "trial" {
+                command.arg("--end-trial");
+            }
         } else {
             command.args([
                 "-ec",
@@ -192,6 +195,13 @@ fn check(sh: &str, mode: &str, case: &str) -> Result<()> {
     }
     assert_eq!(read(&shared), "shared");
     if matches!(case, "lcd" | "mounted" | "wrong_ticket") {
+        return Ok(());
+    }
+    if case == "usb" {
+        assert_ne!(
+            fs::metadata(work.join("return.request"))?.ino(),
+            fs::metadata(work.join("restore-stock.v1"))?.ino()
+        );
         return Ok(());
     }
     assert_eq!(

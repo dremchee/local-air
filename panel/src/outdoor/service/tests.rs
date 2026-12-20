@@ -21,8 +21,11 @@ fn reconnect_queues_one_refresh_in_the_background() {
         outdoor: Some(panel),
         ..Service::default()
     };
-    nav.page = Page::Sensors;
+    nav.begin_guide();
     service.network_restored();
+    service.update(&mut nav, now);
+    assert!(service.outdoor.as_ref().unwrap().feed.request.is_none());
+    nav.finish_guide();
     // The home page shows no weather, but the report is refreshed anyway.
     service.update(&mut nav, now);
     assert!(service.outdoor.as_ref().unwrap().feed.request.is_some());

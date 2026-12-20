@@ -12,7 +12,12 @@ fn fade_color(y: usize, height: usize) -> Color32 {
     let t = y as f32 / (height - 1) as f32;
     let t = t * t;
     let opacity = 1. - t * t * (3. - 2. * t);
-    Color32::from_rgba_unmultiplied(15, 17, 37, (255. * opacity).round() as u8)
+    Color32::from_rgba_unmultiplied(
+        BACKGROUND.r(),
+        BACKGROUND.g(),
+        BACKGROUND.b(),
+        (255. * opacity).round() as u8,
+    )
 }
 
 // The cached lists contain mostly solid tiles. Blend their two common
@@ -23,7 +28,7 @@ pub(super) fn fade_rows(frame: &mut [Pixel], top: usize, scroll: usize) {
     }
     let start = top - nav::MENU_TOP as usize;
     let height = (nav::MENU_TOP as usize + scroll).min(FADE_HEIGHT);
-    let bg = [37, 17, 15, 255];
+    let bg = crate::ui::PANEL_BACKGROUND;
     let tile = [TILE.b(), TILE.g(), TILE.r(), 255];
     let lines = frame.as_chunks_mut::<SIDE>().0;
     for (y, line) in lines[start..start + height].iter_mut().enumerate() {
@@ -53,8 +58,6 @@ pub(super) fn fade_rows(frame: &mut [Pixel], top: usize, scroll: usize) {
     }
 }
 
-pub(super) const BLUE: Color32 = Color32::from_rgb(49, 78, 253);
-
 /// Text actions share their hit rectangle with the painter. Lists and
 /// keyboard keys keep their own selection and press feedback.
 #[derive(Clone, Copy)]
@@ -67,7 +70,7 @@ pub(super) enum Button {
 impl Button {
     pub(super) fn paint(self, p: &Painter, rect: Rect, text: &str, enabled: bool) {
         let fill = match (self, enabled) {
-            (Self::Primary, true) => BLUE,
+            (Self::Primary, true) => ACCENT,
             (Self::Destructive, true) => Color32::from_rgb(73, 35, 54),
             _ => TILE,
         };
@@ -81,6 +84,7 @@ impl Button {
             text,
             match (self, enabled) {
                 (_, false) => MUTED,
+                (Self::Primary, true) => BACKGROUND,
                 (Self::Destructive, true) => Color32::from_rgb(255, 151, 155),
                 _ => WHITE,
             },
@@ -92,7 +96,7 @@ impl Button {
 /// Text and numeric keyboards share one surface, including Backspace.
 impl Egui {
     pub(super) fn keycap(&self, p: &Painter, rect: Rect, pressed: bool, selected: bool) {
-        let idle = if selected { BLUE } else { TILE };
+        let idle = if selected { ACCENT } else { TILE };
         let amount = if pressed {
             1.
         } else {
@@ -101,7 +105,7 @@ impl Egui {
         p.rect_filled(
             rect,
             6.,
-            idle.lerp_to_gamma(Color32::from_rgb(74, 101, 255), amount),
+            idle.lerp_to_gamma(Color32::from_gray(if selected { 195 } else { 96 }), amount),
         );
     }
 }
@@ -163,10 +167,33 @@ fn scroll_thumb(p: &Painter, track: Rect, offset: f32, limit: f32, color: Color3
 
 pub(super) fn list_scrollbar(p: &Painter, bounds: Rect, offset: f32, limit: f32) {
     let track = Rect::from_min_size(pos2(701., bounds.top()), vec2(5., bounds.height()));
-    scroll_thumb(p, track, offset, limit, Color32::from_rgb(94, 95, 114));
+    scroll_thumb(p, track, offset, limit, Color32::from_rgb(99, 104, 106));
 }
 
 impl Egui {
+    pub(super) fn guide_header(&self, p: &Painter, title: &str, step: usize) {
+        let x = if step == 1 { settings::LEFT } else { 120. };
+        let y = settings::TOP / 2.;
+        if step != 1 {
+            self.back(p, 30., false);
+        }
+        p.text(
+            pos2(x, y),
+            Align2::LEFT_CENTER,
+            title,
+            fit_font(p, title, 40., 585. - x),
+            WHITE,
+        );
+        for i in 1..=3 {
+            let color = if step == i {
+                WHITE
+            } else {
+                Color32::from_white_alpha(70)
+            };
+            p.circle_filled(pos2(612. + (i - 1) as f32 * 32., y), 7., color);
+        }
+    }
+
     pub(super) fn page_header(&self, p: &Painter, title: &str) {
         self.image(p, "back", settings::LEFT, settings::LEFT);
         fit_label(
@@ -278,15 +305,15 @@ impl Egui {
             60.,
             30.,
             if enabled {
-                BLUE
+                ACCENT
             } else {
-                Color32::from_rgb(52, 45, 95)
+                Color32::from_rgb(66, 71, 74)
             },
         );
         p.circle_filled(
             pos2(x + 30. + 48. * self.nav.motion.switch(y, enabled), y),
             24.,
-            WHITE,
+            if enabled { BACKGROUND } else { WHITE },
         );
     }
 
@@ -404,7 +431,8 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
         assert_eq!(at(right, center), fill);
         // Measure the rendered label independently of the rounded corners.
         let mut ink = (left..right).filter(|&x| {
-            (center - 21..center + 21).any(|y| at(x, y).r() > if enabled { 220 } else { 110 })
+            (center - 21..center + 21)
+                .any(|y| at(x, y).r().abs_diff(fill.r()) > if enabled { 160 } else { 75 })
         });
         let first = ink.next().unwrap();
         let last = ink.next_back().unwrap();
@@ -414,7 +442,7 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
         }
     };
     ui.nav.begin_guide();
-    check(&mut ui, settings::row(5), BLUE, true);
+    check(&mut ui, settings::row(5), ACCENT, true);
     ui.nav.open_wifi();
     check(&mut ui, settings::FOOTER, TILE, true);
     ui.nav
@@ -426,7 +454,7 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     ));
     ui.nav
         .wifi_reply(crate::wifi::Event::Error(crate::wifi::Failure::Timeout));
-    check(&mut ui, settings::FOOTER, BLUE, true);
+    check(&mut ui, settings::FOOTER, ACCENT, true);
     check(&mut ui, settings::row(4), TILE, true);
     ui.nav.open_wifi();
     ui.nav
@@ -435,18 +463,18 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
             connected: true,
             ..Default::default()
         }]));
-    check(&mut ui, settings::FOOTER, BLUE, true);
+    check(&mut ui, settings::FOOTER, ACCENT, true);
     ui.nav.page = Page::Wifi(crate::wifi::View::Security);
-    check(&mut ui, settings::FOOTER, BLUE, true);
+    check(&mut ui, settings::FOOTER, ACCENT, true);
     ui.nav.wifi.selected.security = crate::wifi::Security::Open;
-    check(&mut ui, settings::FOOTER, BLUE, true);
+    check(&mut ui, settings::FOOTER, ACCENT, true);
     ui.nav.finish_guide();
     ui.nav.page = Page::Location(location::View::Main);
     check(&mut ui, settings::row(2), TILE, true);
     ui.nav.page = Page::Reset(reset::View::Main);
     let (cancel, proceed) = settings::dialog_buttons();
     check(&mut ui, cancel, TILE, true);
-    check(&mut ui, proceed, BLUE, true);
+    check(&mut ui, proceed, ACCENT, true);
     ui.nav.page = Page::Update;
     check(&mut ui, settings::row(5), TILE, false);
     #[cfg(not(target_arch = "arm"))]
@@ -458,7 +486,7 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
             check(&mut ui, settings::row(5), TILE, true);
         }
         ui.nav.firmware.phase = Phase::Ready;
-        check(&mut ui, settings::row(5), BLUE, true);
+        check(&mut ui, settings::row(5), ACCENT, true);
     }
 }
 
@@ -610,15 +638,15 @@ fn quick_key_taps_leave_a_highlight_until_the_last_animation_frame() {
         let point = pos2(x as f32, y as f32);
         ui.nav.input_at(Pointer::Down(point), ms(10));
         ui.nav.input_at(Pointer::Up(point), ms(18));
-        let mut blue = |time| {
+        let mut brightness = |time| {
             ui.nav.tick_ui(ms(time));
             ui.render(&mut pixels).unwrap();
             pixels[sample][0]
         };
-        let peak = blue(22);
-        let fading = blue(90);
+        let peak = brightness(22);
+        let fading = brightness(90);
         assert!(peak > fading && fading > TILE.b(), "{page:?}");
-        assert_eq!(blue(220), TILE.b());
+        assert_eq!(brightness(220), TILE.b());
         assert!(!ui.nav.motion.animating());
     }
 }

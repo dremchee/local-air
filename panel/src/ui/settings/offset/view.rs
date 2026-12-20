@@ -4,7 +4,7 @@ use crate::locale::Key;
 use crate::offset::{key_rect, View, KEYS as NUMBERS};
 use crate::settings::{self, INSET, MUTED};
 use crate::ui::segments::Segments;
-use crate::ui::widgets::{interval, label, Button, BLUE};
+use crate::ui::widgets::{interval, label, Button};
 use crate::ui::*;
 
 const WHITE: Color32 = Color32::WHITE;
@@ -210,7 +210,7 @@ impl Egui {
             FontId::proportional(34.),
             WHITE,
         );
-        p.rect_filled(area(field.right() + 1., y + 166., 2., 38.), 1., BLUE);
+        p.rect_filled(area(field.right() + 1., y + 166., 2., 38.), 1., ACCENT);
         p.rect_filled(
             area(60., y + 225., 600., 2.),
             1.,

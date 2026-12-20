@@ -8,7 +8,7 @@ use crate::{
     system::Power,
 };
 
-pub(super) const PANEL_BACKGROUND: Pixel = [37, 17, 15, 255];
+pub(super) use super::PANEL_BACKGROUND;
 
 /// Rows of the history title, back and help buttons.
 const HISTORY_HEADER: usize = 110;
@@ -91,23 +91,6 @@ impl Bitmap {
             }
         }
     }
-}
-
-/// Draw before loading the device fonts or building the egui context.
-pub fn render_boot(pixels: &mut [Pixel]) -> Result<()> {
-    if pixels.len() != SIDE * SIDE {
-        return Err("invalid BGRA buffer".into());
-    }
-    // One shot before egui starts. Bitmap::draw expects straight alpha.
-    let pixels_svg = icons::rasterize(include_bytes!("../../assets/local-air.svg"))?;
-    let height = pixels_svg.height() as usize;
-    let logo = Bitmap {
-        w: pixels_svg.width() as usize,
-        data: pixels_svg.take_demultiplied(),
-    };
-    pixels.fill(PANEL_BACKGROUND);
-    logo.draw(pixels, (SIDE - logo.w) / 2, (SIDE - height) / 2);
-    Ok(())
 }
 
 impl Egui {

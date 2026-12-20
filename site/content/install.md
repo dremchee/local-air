@@ -36,9 +36,11 @@ The wizard automatically saves the original `start.sh` startup script on the mon
 <UsbInstaller />
 
 1. Choose **Connect CGS1**, select Rockchip and wait for the compatibility check.
-2. Check the box to allow installation and a restart, then select **Install Local Air**. Keep the tab open and the cable connected. Local Air runs once until you confirm automatic startup. Restart manually only if prompted.
-3. [Complete setup](./guide). Check the clock, touch response and fresh readings. To return to the previous interface, restart again without confirming the trial. If **Return to Qingping** appears after reconnecting, you can also end the trial in the wizard. Confirming this action deletes Local Air settings and history.
-4. To keep Local Air, select **Reconnect after restart**. Confirm you tested touch and readings, select **Verify and keep Local Air** and wait for **Automatic startup enabled**. The wizard may request another restart after enabling Wi-Fi updates.
+2. Select **Install Local Air**. Wait for the transfer to finish. Keep power connected. Restart the CGS1 manually only if prompted.
+3. [Complete setup](./guide) on the CGS1. Check the clock, touch response and fresh readings. Until you confirm installation, another restart restores the previous interface.
+4. On the CGS1 home screen tap **Installation → Install**. Wait for **Installation complete** and tap **Done**. Checks take at least 15 seconds. You can close the browser after the transfer.
+
+For older releases without the Installation button, the wizard provides separate instructions for browser confirmation.
 
 If USB drops, reconnect in the wizard **before restarting** to check the state. If the wizard cannot identify it, stop and save the error message. Avoid repeating a write until you know what completed.
 
@@ -60,7 +62,7 @@ The `start.sh` backup restores application startup only. It excludes the flash i
 
 - For maintenance or recovery after permanent activation, [build the optional CLI](./build#renderer) with `make installer`. Keep that version for the entire trial.
 - Make sure `adb` is available in your terminal. Connect one CGS1 with a USB data cable. The battery must be charging or full and at least **50%** charged.
-- Keep SnowApp and the stock fonts on the monitor. Local Air reads icons and fonts from these files. SnowApp also provides the recovery interface.
+- Keep SnowApp and the stock fonts on the monitor. Local Air uses them for screensavers, the chart background and text. SnowApp also provides the recovery interface.
 
 Open a terminal in `tools/target/release`.
 
@@ -152,7 +154,7 @@ If power failed during a write, check startup and data integrity first. If the I
 
 **Returning from Diagnostics removes Local Air, including its settings, measurement history and update files.** [Download a backup](./backup) first if you need your data. The monitor clears your Local Air settings and history, then removes the remaining files once it detects Qingping running. If it cannot verify the launch within a minute, it leaves the program files in place.
 
-Confirming a return in the USB trial wizard clears only Local Air settings and history. Qingping settings, including shared Wi-Fi networks, stay on the monitor. Automatic recovery and restarting an unconfirmed trial preserve Local Air data.
+Before confirmation, **Installation → Return to Qingping** preserves Local Air settings and history. Older releases with a return button in the browser clear these data after explicit confirmation. Restarting without confirming preserves them.
 
 **Over USB.** Terminal rollback requires a verified copy on your computer. If you downloaded the script in the browser, [import it first](#optional-browser-download). If you skipped the download, [run `./local-air backup`](#usb-backup). The utility can save the original if it is still accessible on the monitor and passes verification. Then run the commands below.
 

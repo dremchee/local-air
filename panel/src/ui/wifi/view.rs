@@ -1,6 +1,6 @@
 use crate::locale::{Key, Locale};
 use crate::settings::{self, INSET, MUTED, RADIUS, TILE};
-use crate::ui::widgets::{fit_label, label, Button, BLUE};
+use crate::ui::widgets::{fit_label, label, Button};
 use crate::ui::*;
 use crate::wifi::{Keyboard, KeyboardKey, Row, Security, View, OPTIONS};
 
@@ -144,7 +144,7 @@ fn input_field(p: &Painter, k: &Keyboard, secret: bool, placeholder: &str, show_
         field.rect_filled(
             bounds((left + cursor_x).round() - 1., 147., 3., 38.),
             1.,
-            BLUE,
+            ACCENT,
         );
     }
 }
@@ -175,16 +175,10 @@ impl Egui {
             }
         };
         let header = &self.fixed_header();
-        self.back(header, 30., self.nav.page.keyboard());
         if matches!(view, View::List | View::Security) && e.setup.is_some() {
-            header.text(
-                pos2(120., 60.),
-                Align2::LEFT_CENTER,
-                &title,
-                crate::ui::widgets::fit_font(header, &title, 40., 490.),
-                WHITE,
-            );
+            self.guide_header(header, &title, 2);
         } else {
+            self.back(header, 30., self.nav.page.keyboard());
             label(header, 130., 60., Align2::LEFT_CENTER, &title, WHITE);
         }
         match view {
@@ -337,7 +331,7 @@ impl Egui {
             return;
         }
         let hidden = e.joining() && e.hidden;
-        if hidden || (e.scanning() && e.pull.is_none()) {
+        if e.setup.is_none() && (hidden || (e.scanning() && e.pull.is_none())) {
             self.connecting_indicator(&self.fixed_header(), pos2(650., 60.))
         }
         let list = e.list_bounds();
@@ -399,14 +393,15 @@ impl Egui {
                 None => break,
             };
             p.rect_filled(row, RADIUS, TILE);
+            // Saved networks out of range use the full signal icon, dimmed.
+            let level = if net.away { 4 } else { net.signal.clamp(1, 4) };
+            let signal_icon = if net.security == Security::Open {
+                format!("wifi_signal{level}")
+            } else {
+                format!("signal_lock_{level}")
+            };
             if net.away {
-                // Known but not heard: the full icon, dimmed.
-                let lock = if net.security == Security::Open {
-                    "unlock"
-                } else {
-                    "lock"
-                };
-                let icon = &self.icons[&format!("signal_{lock}_4")];
+                let icon = &self.icons[&signal_icon];
                 p.image(
                     icon.id(),
                     Rect::from_min_size(pos2(icon_x, y - 12.), icon.size_vec2()),
@@ -426,17 +421,7 @@ impl Egui {
                 }
                 continue;
             }
-            let state = if net.security == Security::Open {
-                "unlock"
-            } else {
-                "lock"
-            };
-            self.image(
-                p,
-                &format!("signal_{state}_{}", net.signal.clamp(1, 4)),
-                icon_x,
-                y - 12.,
-            );
+            self.image(p, &signal_icon, icon_x, y - 12.);
             label(
                 p,
                 name_x,
@@ -450,7 +435,7 @@ impl Egui {
             } else if net.connected && net.no_address {
                 self.image(p, "state_unusable", status_x - 4., y - 14.);
             } else if net.connected {
-                self.image(p, "state_connected", status_x - 32., y - 12.);
+                self.image(p, "checked", status_x - 32., y - 12.);
             }
         }
         self.fade_under_header(p, list.top(), e.scroll);
@@ -570,9 +555,13 @@ impl Egui {
                     c.y - 12.,
                 ),
                 KeyboardKey::Language => key_label(p, c, r.width(), k.language.code(), WHITE),
-                KeyboardKey::Accent => {
-                    key_label(p, c, r.width(), if k.accents { "abc" } else { "áé" }, WHITE)
-                }
+                KeyboardKey::Accent => key_label(
+                    p,
+                    c,
+                    r.width(),
+                    if k.accents { "abc" } else { "áé" },
+                    if bright { BACKGROUND } else { WHITE },
+                ),
                 KeyboardKey::Symbols => key_label(
                     p,
                     c,

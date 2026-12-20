@@ -6,7 +6,7 @@ This is a preview build for CGS1 with factory version 4.1.8_0287 and either a Se
 
 The installer changes how the app starts in `/data/etc/init.d/start.sh`. The kernel, bootloader, partition table, and SnowApp executable stay in place. For a running Local Air installation with OTA enabled, follow the [update instructions](docs/OTA.md#owner-steps). The `install` command does not replace a running version.
 
-**Leave SnowApp and the stock fonts on the device.** During normal operation of our firmware, the SnowApp process does not run. On startup, the [panel](panel/src/ui/mod.rs) built with `device-assets` reads icons from `/data/bin/SnowApp` and loads fonts from `/usr/lib/fonts/Roboto-Regular.ttf` and `/data/lib/DNC57.OTF`. Deleting these files will prevent the panel from starting next time. SnowApp itself is also needed for emergency recovery. The `rollback` command restores only the startup script of the version that was in place before installation, including the dashboard variant.
+**Leave SnowApp and the stock fonts on the device.** During normal operation of our firmware, the SnowApp process does not run. On startup, the [panel](panel/src/ui/mod.rs) built with `device-assets` reads screensaver graphics and the chart background from `/data/bin/SnowApp` and loads fonts from `/usr/lib/fonts/Roboto-Regular.ttf` and `/data/lib/DNC57.OTF`. Deleting these files will prevent the panel from starting next time. SnowApp itself is also needed for emergency recovery. The `rollback` command restores only the startup script of the version that was in place before installation, including the dashboard variant.
 
 ## Install from the browser
 
@@ -14,11 +14,11 @@ Open [USB installation](https://dremchee.github.io/local-air/install#browser) ov
 
 The wizard automatically saves the original startup script on the monitor. You can also download `cgs1-start-….sh` for [USB recovery](#usb-rollback). This download is optional. If you save a copy, keep its original name and never run it.
 
-Leave the tab open and cable connected. The wizard requests a restart on supported builds. Restart manually only when prompted. Test touch and fresh readings, then reconnect and confirm only if both work. To leave the trial, restart again without confirming it. If USB drops, reconnect in the wizard to read the current state before retrying.
+Leave the tab open through the transfer and restart request. Keep power connected. After setup, check touch and fresh readings on the CGS1. Tap **Installation → Install** on its home screen. Wait for **Installation complete** and tap **Done**. No USB reconnection is needed. A restart before confirmation restores the previous interface. Older signed packages without the LCD action still require confirmation in the browser. If USB drops during transfer, check the state in the wizard before retrying.
 
 **Returning to Qingping** from Settings → About → Diagnostics removes Local Air, including its settings, history and OTA files. Back up your data first. Use external power with at least 50% battery. The monitor restores the verified startup script and clears the profile. It waits up to 60 seconds for SnowApp to start before removing the installation directory. If it cannot verify the hand-off, the program files stay on the monitor.
 
-The USB trial wizard clears settings and history when you confirm a return. Automatic recovery and command-line rollback keep the installation and data.
+Returning to Qingping from **Installation** preserves Local Air settings and history. Earlier signed packages with a browser return action clear these data after explicit confirmation.
 
 ## How startup is protected
 
@@ -130,7 +130,7 @@ cd tools/target/release
 
 The display uses the CGS1 system glibc and loads `/usr/lib/libMali.so` for Mali-400 acceleration after the boot screen. A failed first frame cannot confirm a trial. If rendering stops later, the LCD can show stale readings. Check System → Diagnostics in the web panel before running `keep`. The sensor collector uses musl and runs independently.
 
-The desktop installer `tools/target/release/local-air` embeds both ARM programs. A new USB installation writes `/data/.local-air/appliance/air-service` and `/data/.local-air/appliance/air-display`. Running it requires a system shell and ADB. In a build with `device-assets`, the panel loads icons and fonts from the CGS1 itself. The original startup script is read over USB from the specific device. The `backups`, `station/recordings`, and `panel/private` folders are not required for this build. Do not include them in a release.
+The desktop installer `tools/target/release/local-air` embeds both ARM programs. A new USB installation writes `/data/.local-air/appliance/air-service` and `/data/.local-air/appliance/air-display`. Running it requires a system shell and ADB. In a build with `device-assets`, the panel loads screensaver graphics, the chart background and fonts from the CGS1 itself. The original startup script is read over USB from the specific device. The `backups`, `station/recordings`, and `panel/private` folders are not required for this build. Do not include them in a release.
 
 
 ## Third-Party components

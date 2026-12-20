@@ -14,14 +14,7 @@ impl Egui {
         }
         let current = self.nav.screen.prefs.locale;
         if self.nav.screen.prefs.setup_pending {
-            let title = current.text(Key::ChooseLanguage);
-            p.text(
-                pos2(settings::LEFT, settings::TOP / 2.),
-                Align2::LEFT_CENTER,
-                title,
-                widgets::fit_font(p, title, 40., settings::WIDTH),
-                Color32::WHITE,
-            );
+            self.guide_header(p, current.text(Key::ChooseLanguage), 1);
             widgets::Button::Primary.paint(p, settings::FOOTER, current.text(Key::Next), true);
         } else {
             self.page_header(p, current.text(crate::locale::Key::Language));
@@ -61,25 +54,25 @@ mod tests {
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         ui.nav.page = Page::Menu;
         ui.render(&mut pixels).unwrap();
-        let ru = pixels[120 * SIDE..].to_vec();
+        let en = pixels[120 * SIDE..].to_vec();
         ui.nav.page = Page::Language;
-        let en = Locale::En.slot().center();
-        ui.nav.input(Pointer::Down(en));
-        ui.nav.input(Pointer::Up(en + vec2(50., 0.)));
-        assert_eq!(ui.nav.screen.prefs.locale, Locale::Ru);
-        ui.nav.input(Pointer::Down(en));
-        ui.nav.input(Pointer::Up(en));
+        let ru = Locale::Ru.slot().center();
+        ui.nav.input(Pointer::Down(ru));
+        ui.nav.input(Pointer::Up(ru + vec2(50., 0.)));
         assert_eq!(ui.nav.screen.prefs.locale, Locale::En);
+        ui.nav.input(Pointer::Down(ru));
+        ui.nav.input(Pointer::Up(ru));
+        assert_eq!(ui.nav.screen.prefs.locale, Locale::Ru);
         ui.nav.page = Page::Menu;
         ui.render(&mut pixels).unwrap();
-        assert_ne!(&pixels[120 * SIDE..], ru.as_slice());
+        assert_ne!(&pixels[120 * SIDE..], en.as_slice());
     }
     #[test]
-    fn all_languages_roundtrip_and_old_profile_keeps_russian() {
+    fn all_languages_roundtrip_and_missing_locale_defaults_to_english() {
         let mut profile = serde_json::to_value(Preferences::default()).unwrap();
         profile.as_object_mut().unwrap().remove("locale");
         let mut prefs: Preferences = serde_json::from_value(profile).unwrap();
-        assert_eq!(prefs.locale, Locale::Ru);
+        assert_eq!(prefs.locale, Locale::En);
         for l in Locale::ALL {
             prefs.locale = l;
             let stored = serde_json::to_value(prefs).unwrap();

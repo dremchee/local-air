@@ -233,3 +233,28 @@ test('restoring an active trial never arms or keeps the installation', async () 
     assert.ok(!log.some(cmd => /activate|arm$/.test(cmd)))
   }
 })
+
+test('LCD confirmation ends browser writes at restart, including after a lost reply', async () => {
+  for (const lost of [false, true]) {
+    const { plan, adb, log, file, responses } = await fixture()
+    plan.on_device = true
+    plan.variants.app.restart = 'restart'
+    const checked = adb.checked
+    adb.checked = async command => {
+      const result = await checked(command)
+      if (lost && command === 'restart') throw new Error('USB_LOST')
+      return result
+    }
+    const current = await inspect(adb, plan)
+    assert.equal(current.onDevice, true)
+    assert.equal(await install(adb, plan, current, () => file, () => {}), lost ? 'unknown' : 'requested')
+    assert.deepEqual(log.slice(-2), ['arm', 'restart'])
+    responses.state = '/tmp/air-station.123456'
+    plan.variants.app.restore = 'restore'
+    const trial = await inspect(adb, plan)
+    const before = log.length
+    await assert.rejects(keep(adb, plan, trial, assert.fail), /CHECK/)
+    await assert.rejects(restoreTrial(adb, trial, assert.fail), /CHECK/)
+    assert.equal(log.length, before)
+  }
+})

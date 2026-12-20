@@ -178,7 +178,7 @@ impl Egui {
                 let filled = track.width() * done;
                 if filled >= 1. {
                     let bar = Rect::from_min_size(track.min, vec2(filled, track.height()));
-                    p.rect_filled(bar, 3.5, Color32::from_rgb(135, 155, 255));
+                    p.rect_filled(bar, 3.5, ACCENT);
                 }
                 let heading = if matches!(state, Shown::Waiting(_)) {
                     Key::Co2CalibrationIn

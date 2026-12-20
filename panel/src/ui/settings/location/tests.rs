@@ -191,3 +191,52 @@ fn list_rejects_gaps_and_non_tap_gestures() {
     assert_eq!(nav.screen.prefs.location.key(), None);
     assert_eq!(nav.page, Page::Location(View::List));
 }
+
+#[test]
+fn guide_imports_only_matching_manual_cities_and_prefills_unknown_names() {
+    let mut nav = Navigation::co2();
+    let stock = "[location]\nis_auto=false\ncity_name_us=Moscow\ntimezone=Europe/Moscow";
+    nav.prefill_guide_city(stock);
+    assert!(nav.screen.prefs.location.key().is_none());
+    nav.begin_guide();
+    nav.prefill_guide_city(&stock.replace("false", "true"));
+    assert!(nav.screen.prefs.location.key().is_none());
+    assert!(nav.location.stock_city.is_none());
+    nav.prefill_guide_city(stock);
+    assert_eq!(
+        nav.screen.prefs.location,
+        Selection::from_key("Europe/Moscow")
+    );
+
+    let mut nav = Navigation::co2();
+    nav.begin_guide();
+    nav.prefill_guide_city(&stock.replace("city_name_us=Moscow", "city_name_us=Ryazan"));
+    nav.guide_location();
+    assert!(nav.screen.prefs.location.key().is_none());
+    assert!(tap(&mut nav, settings::row(3).center()));
+    assert_eq!(nav.page, Page::Location(View::Search));
+    assert_eq!(nav.location.search.keyboard.text(), "Ryazan");
+    assert!(nav.location.take_query().is_none());
+}
+
+#[test]
+fn guide_updates_the_zone_on_city_change_and_accepts_a_manual_override() {
+    let mut nav = Navigation::co2();
+    nav.begin_guide();
+    nav.guide_location();
+    assert!(tap(&mut nav, settings::row(3).center()));
+    assert_eq!(nav.page, Page::Location(View::List));
+    let city = nav.location.place_at(1).unwrap().0;
+    assert!(tap(&mut nav, settings::row(2).center()));
+    assert_eq!(nav.page, Page::Location(View::Main));
+    assert_eq!(nav.screen.prefs.location.key(), Some(city));
+    let clock = nav.screen.prefs.clock;
+    assert_eq!(ZONES[clock.zone as usize].0, city);
+    assert!(tap(&mut nav, settings::row(4).center()));
+    assert_eq!(nav.page, Page::DateTime(crate::datetime::View::Zone));
+    assert!(tap(&mut nav, settings::row(0).center()));
+    assert_eq!(nav.page, Page::Location(View::Main));
+    assert_ne!(nav.screen.prefs.clock.zone, clock.zone);
+    assert_eq!(nav.screen.prefs.clock.automatic, clock.automatic);
+    assert_eq!(nav.screen.prefs.location.key(), Some(city));
+}

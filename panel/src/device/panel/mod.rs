@@ -9,6 +9,7 @@ use air_display::{
     },
     nav::Navigation,
     screen::Mode,
+    ui::{BootLogo, BOOT_DURATION},
     wifi::{Event as WifiEvent, Failure as WifiFailure},
     wifi_driver::{Link, Observation, WifiDriver},
 };
@@ -121,11 +122,10 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let mut storage = [None, None];
     let mut output = Panel::open(&mut storage, true)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    // This static splash also provides the DRM handoff buffer on shutdown.
-    air_display::ui::render_boot(&mut pixels)?;
+    let mut logo = BootLogo::new(&mut pixels)?;
     output.present(&pixels)?;
     output.present(&pixels)?;
-    let boot_until = station.map(|_| Instant::now() + air_display::ui::BOOT_DURATION);
+    let boot_start = Instant::now();
     let mut ui = display::gpu::attach(&output, configured_ui()?)?;
     let mut lcd = air_display::ui::gpu::Lcd::default();
     let mut outdoor = station
@@ -138,6 +138,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let mut link_since = link_next;
     if station.is_some() {
         ui.nav.update = air_display::update::Checker::device();
+        ui.nav.installation.detect();
     }
     let generation = std::env::var("AIR_DISPLAY_GENERATION")
         .ok()
@@ -148,15 +149,30 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     } else {
         None
     };
-    if let (Some(until), Some(session)) = (boot_until, station) {
-        while let Some(left) = until.checked_duration_since(Instant::now()) {
-            if let Some(reason) = session.stop_reason()? {
-                boot_end(reason, 0, 0, begin);
-                return Ok(());
+    if let Some(session) = station {
+        // Count initialization towards the first hold, but never skip the motion.
+        let start = boot_start + boot_start.elapsed().saturating_sub(logo.next_frame());
+        let mut check = Duration::ZERO;
+        while start.elapsed() < BOOT_DURATION {
+            // Keep the existing supervisor polling interval independent of frame rate.
+            if start.elapsed() >= check {
+                if let Some(reason) = session.stop_reason()? {
+                    boot_end(reason, 0, 0, begin);
+                    return Ok(());
+                }
+                check = start.elapsed() + Duration::from_millis(100);
             }
-            sleep(left.min(Duration::from_millis(100)));
+            if logo.advance(&mut pixels, start.elapsed())? {
+                output.present(&pixels)?;
+                if logo.next_frame() == BOOT_DURATION {
+                    // GPU shutdown can restore either of the two DRM buffers.
+                    output.present(&pixels)?;
+                }
+            }
+            sleep(logo.next_frame().min(check).saturating_sub(start.elapsed()));
         }
     }
+    drop(logo);
     // Touches on the logo must not activate controls on the next screen.
     let mut raw = touch::input()?;
     let mut touch = touch::Touch::default();
@@ -350,6 +366,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             redraw |= ui.nav.broker_io(dir);
             channel.poll(dir, now);
             redraw |= ui.nav.poll_firmware(dir, now);
+            redraw |= ui.nav.poll_installation(start.elapsed(), get);
             if let Some(c) = &mut controls {
                 redraw |= web.poll(&mut ui, dir, mqtt_status, get, |nav| {
                     c.web_save(nav, start.elapsed())
@@ -652,6 +669,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             // Evdev wakes the same thread for either input. Check panel.stop
             // and the collector at least once per existing 400 ms interval.
             let mut deadline = next.min(next_heartbeat);
+            if ui.nav.installation_visible() {
+                deadline = deadline.min(Instant::now() + Duration::from_millis(100));
+            }
             if let Some(blink) = ui.nav.next_caret_blink() {
                 deadline = deadline.min(start + blink);
             }

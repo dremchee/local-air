@@ -132,7 +132,7 @@ impl Egui {
             let filled = track.width() * reset.progress(sensor);
             if filled >= 1. {
                 let progress = Rect::from_min_size(track.min, vec2(filled, track.height()));
-                p.rect_filled(progress, 3.5, Color32::from_rgb(135, 155, 255));
+                p.rect_filled(progress, 3.5, ACCENT);
             }
             (Key::SensorResetTimeLeft, reset.countdown())
         } else {

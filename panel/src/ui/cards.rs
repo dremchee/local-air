@@ -16,7 +16,7 @@ impl Egui {
         } else {
             self.image(p, self.wifi_icon, 24., 24.);
         }
-        self.image(p, "battery_background", 643., 24.);
+        self.image(p, "battery-frame", 643., 24.);
         let mut right = 633.;
         if self.supply == Some(system::Supply::Charging) {
             self.image(p, "battery_charging", 617., 25.);
@@ -98,12 +98,12 @@ impl Egui {
     }
     pub(super) fn quick_buttons(&self, p: &Painter, dx: f32) {
         let icon = if self.link == Link::NoAddress {
-            "button_wifiAbnormal"
+            "quick-wifi-alert"
         } else {
-            "button_wifiNormal"
+            "quick-wifi"
         };
         self.image(p, icon, 124. + dx, 327.);
-        self.image(p, "button_setting", 529. + dx, 319.);
+        self.image(p, "quick-settings", 529. + dx, 319.);
         self.quick_light(p, dx, false);
     }
     pub(super) fn preparing_spinner(&self, i: usize) -> bool {
@@ -147,7 +147,7 @@ impl Egui {
             }
         }
         let white = Color32::WHITE;
-        let grey = Color32::from_rgb(135, 136, 151);
+        let grey = Color32::from_rgb(161, 166, 168);
         let normal = FontFamily::Proportional;
         // The history button stays still while the readings change.
         let still = painter;

@@ -52,8 +52,10 @@ fn compare_arm(dir: &Path, mode: &str) -> Result<()> {
     ensure!(images.len() == 8, "missing preview");
     if mode == "--guide" {
         images.push("guide/offline.png".into());
+        images.push("guide/wifi-saved.png".into());
+        images.push("guide/location-saved.png".into());
         for i in 0..9 {
-            for page in ["language", "wifi"] {
+            for page in ["language", "wifi", "location"] {
                 images.push(format!("guide/{page}-{i}.png").into());
             }
         }

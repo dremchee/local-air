@@ -1,0 +1,261 @@
+//! The LCD is the sole confirmation surface for a signed USB first boot.
+use super::{diagnostics, ota::BUSY, Slot};
+use crate::{
+    nav::{Navigation, Page},
+    screen::Mode,
+    system::Power,
+    Result,
+};
+use egui::{pos2, Rect};
+use serde_json::Value;
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Stdio},
+    thread,
+    time::Duration,
+};
+
+const SCRIPT: &str = "/tmp/air-appliance/install.sh";
+const READY: &str = "/tmp/air-appliance/ready";
+pub(crate) const OVERLAY_TOP: f32 = 562.;
+pub(crate) const ENTRY: Rect = Rect::from_min_max(pos2(30., 600.), pos2(690., 690.));
+pub(crate) const PRIMARY: Rect = Rect::from_min_max(pos2(30., 494.), pos2(690., 584.));
+#[derive(Default, Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Phase {
+    #[default]
+    Hidden,
+    Offer,
+    Confirm,
+    Restore,
+    Installing,
+    Returning,
+    Restoring,
+    Failed,
+    RestoreFailed,
+    Power,
+    Done,
+    Offline,
+}
+
+#[derive(Default)]
+pub struct Installation {
+    pub phase: Phase,
+    pub stock: bool,
+    pub(crate) pulse: u8,
+    job: Option<thread::JoinHandle<Phase>>,
+}
+
+impl Installation {
+    pub fn detect(&mut self) {
+        use std::os::unix::fs::MetadataExt;
+        // The boot launcher creates this private directory before the guard.
+        let private = fs::symlink_metadata("/tmp/air-appliance")
+            .is_ok_and(|m| m.is_dir() && m.uid() == 0 && m.mode() & 0o077 == 0);
+        if !private
+            || !fs::symlink_metadata(SCRIPT)
+                .is_ok_and(|m| m.is_file() && m.uid() == 0 && m.mode() & 0o077 == 0)
+            || Path::new(device_paths::BIN).join("keep").exists()
+            || fs::read_to_string("/tmp/air-appliance/session")
+                .ok()
+                .is_none_or(|s| {
+                    std::env::current_dir().ok().as_deref() != Some(Path::new(s.trim()))
+                })
+        {
+            return;
+        }
+        let Ok(profile) = fs::read_to_string("/tmp/air-appliance/install.profile") else {
+            return;
+        };
+        self.stock = match profile.trim() {
+            "stock" => true,
+            "custom" => false,
+            _ => return,
+        };
+        self.phase = Phase::Offer;
+    }
+}
+
+impl Navigation {
+    pub fn installation_visible(&self) -> bool {
+        self.installation.phase == Phase::Offer
+            && self.page == Page::Sensors
+            && self.power == Power::Closed
+            && self.screen.mode == Mode::Active
+            && !self.tvoc_modal()
+    }
+
+    pub fn poll_installation(&mut self, now: Duration, get: fn(&str) -> Result<Value>) -> bool {
+        use Phase::*;
+        let visible = self.installation_visible();
+        let install = &mut self.installation;
+        if visible {
+            let frame = ((now.as_millis() / 100) % 18) as u8;
+            let changed = frame != install.pulse;
+            install.pulse = frame;
+            return changed;
+        }
+        if install.job.as_ref().is_some_and(|job| job.is_finished()) {
+            install.phase = install.job.take().unwrap().join().unwrap_or(Failed);
+            return true;
+        }
+        if install.job.is_none() && matches!(install.phase, Installing | Returning) {
+            let restore = install.phase == Returning;
+            match thread::Builder::new()
+                .name("usb-confirm".into())
+                .spawn(move || run(restore, get))
+            {
+                Ok(job) => install.job = Some(job),
+                Err(_) => install.phase = Failed,
+            }
+            return true;
+        }
+        false
+    }
+}
+
+fn shell() -> Command {
+    let mut cmd = Command::new("/bin/sh");
+    cmd.env_clear()
+        .env("PATH", "/sbin:/bin:/usr/sbin:/usr/bin")
+        .stdin(Stdio::null());
+    cmd
+}
+
+fn run(restore: bool, get: fn(&str) -> Result<Value>) -> Phase {
+    let Some(_slot) = Slot::claim(&BUSY) else {
+        return Phase::Failed;
+    };
+    for _ in 0..100 {
+        if Path::new(READY).is_file() {
+            break;
+        }
+        if Path::new("return.request").exists() || Path::new("shutdown.request").exists() {
+            return Phase::Failed;
+        }
+        thread::sleep(Duration::from_secs(1));
+    }
+    if !diagnostics::powered() {
+        return Phase::Power;
+    }
+    if !Path::new(READY).is_file() {
+        return Phase::Failed;
+    }
+    if restore {
+        let script = device_paths::render(include_str!(
+            "../../../station/scripts/appliance/restore-stock.sh"
+        ));
+        if shell()
+            .args(["-ec", &script, "restore-stock", "--end-trial"])
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            // The supervisor now owns the hand-off. Do not schedule another job.
+            return Phase::Restoring;
+        }
+        return Phase::RestoreFailed;
+    }
+    // Execute the same verified bytes for both samples and activation. No
+    // path lookup after verification, including during the observation delay.
+    let Ok(script) = fs::read_to_string(SCRIPT) else {
+        return Phase::Failed;
+    };
+    if !fs::read_to_string("/tmp/air-appliance/install.sha256")
+        .is_ok_and(|hash| hash.trim() == super::package::sha(script.as_bytes()))
+        || verify(get, &script).is_err()
+    {
+        return Phase::Failed;
+    }
+    let ok = shell()
+        .args(["-ec", &script, "install.sh", "install"])
+        .status()
+        .is_ok_and(|s| s.success());
+    if !Path::new(device_paths::BIN).join("keep").is_file() {
+        Phase::Failed
+    } else if ok {
+        Phase::Done
+    } else {
+        Phase::Offline
+    }
+}
+
+fn sample(script: &str) -> Result<(String, u64, u64)> {
+    let out = shell()
+        .args(["-ec", script, "install.sh", "sample"])
+        .output()?;
+    if !out.status.success() {
+        return Err("invalid session".into());
+    }
+    parse(std::str::from_utf8(&out.stdout)?)
+}
+
+fn parse(s: &str) -> Result<(String, u64, u64)> {
+    let (pids, pair) = s.trim().split_once('\n').ok_or("missing heartbeat")?;
+    let (cycle, displayed) = pair
+        .strip_prefix("cycle=")
+        .and_then(|v| v.split_once(" displayed="))
+        .ok_or("invalid heartbeat")?;
+    if pids.split(' ').count() != 3
+        || !pids
+            .split(' ')
+            .all(|pid| pid.parse::<u32>().is_ok_and(|n| n > 0))
+    {
+        return Err("invalid processes".into());
+    }
+    Ok((pids.to_owned(), cycle.parse()?, displayed.parse()?))
+}
+
+fn verify(get: fn(&str) -> Result<Value>, script: &str) -> Result<()> {
+    let (pids, cycle, shown) = sample(script)?;
+    thread::sleep(Duration::from_secs(7));
+    let (last, n, d) = sample(script)?;
+    if pids != last || cycle == 0 || shown == 0 || n <= cycle || d <= shown || d < 20 {
+        return Err("stalled session".into());
+    }
+    reports(get, n)?;
+    let history = Command::new(device_paths::Programs::CURRENT.service_path())
+        .arg("--device-history")
+        .output()?;
+    if !history.status.success()
+        || serde_json::from_slice::<Value>(&history.stdout)?["integrity"] != "ok"
+    {
+        return Err("history integrity".into());
+    }
+    Ok(())
+}
+
+fn reports(get: impl Fn(&str) -> Result<Value>, cycle: u64) -> Result<()> {
+    let health = get("health")?;
+    let state = get("v1/state")?;
+    let sensors = state["sensors"].as_object().ok_or("no readings")?;
+    let co2 = &state["sensors"]["co2"];
+    if health["simulated"] != false
+        || state["simulated"] != false
+        || state["source"] != "direct"
+        || state["clock_available"] == false
+        || !health["polls"]
+            .as_u64()
+            .is_some_and(|p| p >= cycle && p - cycle <= 4)
+        || co2["status"] != "collecting"
+        || !co2["value"].is_number()
+    {
+        return Err("invalid readings".into());
+    }
+    for (window, count) in [("24h", 96), ("30d", 30)] {
+        let data = get(&format!("v1/history/{window}"))?;
+        if data["simulated"] != false
+            || data["window"] != window
+            || !sensors.keys().all(|k| {
+                data["sensors"][k]
+                    .as_array()
+                    .is_some_and(|a| a.len() == count)
+            })
+        {
+            return Err("invalid history".into());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

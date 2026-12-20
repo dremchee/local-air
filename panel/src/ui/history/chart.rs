@@ -263,7 +263,7 @@ impl Egui {
             return;
         }
         p.circle_filled(pos2(665., 60.), 20., WHITE);
-        p.circle_filled(pos2(665., 60.), 17., Color32::from_rgb(15, 17, 37));
+        p.circle_filled(pos2(665., 60.), 17., crate::ui::BACKGROUND);
         center(p, 665., 60., 28., "i", WHITE);
         let win = self.nav.window;
         self.segments(p, Segments::History, win == Window::Month, 0.);

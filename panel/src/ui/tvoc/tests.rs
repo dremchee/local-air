@@ -190,6 +190,7 @@ fn help_button_and_scroll_work_in_each_language_without_leaking_into_history() {
 #[test]
 fn warning_is_live_above_card_cache_and_help_has_bounded_inertia() {
     let mut ui = Egui::new().unwrap();
+    let initial_locale = ui.nav.screen.prefs.locale;
     ui.nav.selected = 1;
     sample(&mut ui, "initializing", 14_400_000);
     let mut frame = vec![[0; 4]; SIDE * SIDE];
@@ -206,9 +207,9 @@ fn warning_is_live_above_card_cache_and_help_has_bounded_inertia() {
         assert!(frame[100 * SIDE..330 * SIDE].contains(&[83, 187, 255, 255]));
         assert!(frame[540 * SIDE..567 * SIDE].iter().all(|px| *px == bg));
         let [b, g, r, _] = frame[610 * SIDE + 108];
-        assert_eq!(egui::Color32::from_rgb(r, g, b), crate::ui::widgets::BLUE);
+        assert_eq!(egui::Color32::from_rgb(r, g, b), crate::ui::ACCENT);
     }
-    ui.nav.screen.prefs.locale = Locale::Ru;
+    ui.nav.screen.prefs.locale = initial_locale;
     tap(&mut ui, 360., 603.);
     ui.render(&mut frame).unwrap();
     assert!(plain == frame);
@@ -302,6 +303,8 @@ fn reset_countdown_survives_switching_from_tvoc_to_co2() {
 #[test]
 fn preparing_icon_tracks_the_card_and_only_wakes_visible_sensors() {
     let mut ui = Egui::new().unwrap();
+    // The pixel bounds below depend on the width of the Russian label.
+    ui.nav.screen.prefs.locale = Locale::Ru;
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let data = json!({"version":1,"now_ms":0,"sensors":{
         "tvoc":{"status":"initializing","remaining_ms":720_000},

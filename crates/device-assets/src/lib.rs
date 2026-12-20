@@ -141,8 +141,6 @@ fn visit(
         };
         let prefix = if path.starts_with("/screensaver/flip/small/") {
             "small_"
-        } else if path == "/main/label/about.png" {
-            "tvoc_"
         } else {
             ""
         };

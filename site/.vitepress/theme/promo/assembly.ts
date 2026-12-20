@@ -1,6 +1,6 @@
 import {
   EdgesGeometry, LineBasicMaterial, LineSegments, MeshBasicMaterial, CanvasTexture, SRGBColorSpace,
-  Scene, WebGLRenderer, PerspectiveCamera,
+  Scene, WebGLRenderer, PerspectiveCamera, Matrix4,
   Mesh, MeshStandardMaterial, Group, Box3, MathUtils, Vector3, Texture, Material, BufferGeometry,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -18,7 +18,7 @@ const layers = [
   ['Glass', 130, .30, .94],
 ] as const
 
-export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
+export async function createAssembly(canvas: HTMLCanvasElement, url: string, cable?: Group) {
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true })
   if (!context) throw new Error('WebGL2 unavailable')
   const { scene: model } = await new GLTFLoader().loadAsync(url)
@@ -56,9 +56,11 @@ export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
     resources.add(texture)
     return texture
   }
-  const main = makeDisplay()
-  const clocks = new Map<ClockFace, CanvasTexture>([['analog', makeDisplay('analog')]])
-  const display = new MeshBasicMaterial({ map: main, transparent: true })
+  // Only the product tour uses textures. The setup wizard has a live HTML screen.
+  let main: CanvasTexture | undefined
+  const clocks = new Map<ClockFace, CanvasTexture>()
+  const display = new MeshBasicMaterial({ transparent: true })
+  let lcd!: Mesh
   resources.add(display)
   const ink = new LineBasicMaterial({ color: 0xcacaca, transparent: true, depthWrite: false })
   const ground = new MeshBasicMaterial({ color: 0x0d0d0d, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 })
@@ -73,11 +75,50 @@ export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
     resources.add(edges)
     resources.add(node.geometry)
     resources.add(material)
-    node.material = material.emissiveMap ? display : ground
-    if (material.emissiveMap) resources.add(material.emissiveMap)
+    node.material = material.emissiveMap && !cable ? display : ground
+    if (material.emissiveMap) {
+      lcd = node
+      resources.add(material.emissiveMap)
+    }
   })
 
-  let guide: CanvasTexture | undefined
+  const socket = new Vector3()
+  if (cable) {
+    // The recess mesh also includes the vent. The contact is centred in USB-C.
+    new Box3().setFromObject(model.getObjectByName('Contact')!, true).getCenter(socket)
+    model.worldToLocal(socket)
+    cable.traverse(part => {
+      if (part instanceof Mesh || part instanceof LineSegments) {
+        resources.add(part.geometry)
+        resources.add(part.material)
+      }
+    })
+    model.add(cable)
+  }
+  // The LCD is a planar quad in local XY. Map its top-left corner and
+  // downward CSS y axis through the same perspective projection as the glass.
+  lcd.geometry.computeBoundingBox()
+  const { min, max } = lcd.geometry.boundingBox!
+  const pixels = new Matrix4().makeScale((max.x - min.x) / 720, (min.y - max.y) / 720, 1)
+  pixels.setPosition(min.x, max.y, min.z)
+  const viewport = new Matrix4()
+  const transform = new Matrix4()
+  const eye = new Vector3()
+  function placeScreen(screen: HTMLElement) {
+    if (lcd.worldToLocal(eye.copy(camera.position)).z <= max.z) {
+      screen.style.visibility = 'hidden'
+      return
+    }
+    transform.copy(viewport).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse)
+      .multiply(lcd.matrixWorld).multiply(pixels)
+    // Keep x, y and homogeneous w, flatten depth into the canvas stacking plane.
+    const m = transform.elements
+    m[2] = m[6] = m[8] = m[9] = m[11] = m[14] = 0
+    m[10] = 1
+    screen.style.transform = 'matrix3d(' + m.join(',') + ')'
+    screen.style.visibility = 'visible'
+  }
+
   // The camera moves from the front glass to the USB socket, all in one coordinate system.
   const poses = [
     [-.93, .16, .329], [-.40, .12, .252], [0, .21, .235],
@@ -104,26 +145,25 @@ export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
       renderer.setSize(width, height, false)
       camera.aspect = width / Math.max(1, height)
       camera.updateProjectionMatrix()
+      viewport.makeScale(width / 2, -height / 2, 1).setPosition(width / 2, height / 2, 0)
     },
     // A continuous path around the assembled monitor. Pull back as the
     // broader side profile crosses the view between the LCD and the port.
-    renderSetup(position: number, lcd?: HTMLCanvasElement, changed = false) {
-      if (lcd && !guide) {
-        guide = new CanvasTexture(lcd)
-        guide.flipY = main.flipY
-        guide.colorSpace = main.colorSpace
-        guide.anisotropy = main.anisotropy
-        resources.add(guide)
-      }
-      if (guide && changed) guide.needsUpdate = true
-      display.map = position > .45 && guide ? guide : main
+    renderSetup(position: number, gap: number, screen: HTMLElement) {
       const front = Math.min(position, 1)
       const rear = Math.max(position - 1, 0)
       const side = Math.sin(rear * Math.PI)
+      if (cable) {
+        cable.visible = position === 2 || gap === 0
+        cable.position.copy(socket)
+        cable.position.z -= gap * .001
+      }
+      pivot.position.x = .021 * rear * rear
       model.position.set(0, -.042 + .005 * front + .004 * rear, .035)
-      pivot.rotation.set(.12 + .09 * front - .06 * rear, -.4 * (1 - front) + (Math.PI - .24) * rear, 0, 'XYZ')
-      camera.position.z = (.252 - .032 * front + .035 * rear + .055 * side) * Math.max(1, 1 / camera.aspect)
+      pivot.rotation.set(.12 + .09 * front - .09 * rear, -.4 * (1 - front) + (Math.PI - .66) * rear, 0, 'XYZ')
+      camera.position.z = (.252 - .032 * front + .047 * rear + .055 * side) * Math.max(1, 1 / camera.aspect)
       renderer.render(scene, camera)
+      placeScreen(screen)
     },
     render(progress: number, chapter: number, lensOffset: number, orbit: number, preview: { face: ClockFace, brightness: number }, focus?: ReadonlyMap<string, number>) {
       const turn = MathUtils.smootherstep(progress, .23, .94)
@@ -148,6 +188,7 @@ export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
       }
       const customize = chapter >= 1.5 && chapter < 2.5
       if (customize && !clocks.has(preview.face)) clocks.set(preview.face, makeDisplay(preview.face))
+      main ??= makeDisplay()
       display.map = customize ? clocks.get(preview.face)! : main
       display.color.setScalar(customize ? preview.brightness / 100 : 1)
       const distance = Math.min(Math.abs(chapter - 1.5), Math.abs(chapter - 2.5))

@@ -5,7 +5,7 @@ import type { ClockFace } from './display'
 import ModelLoader from './ModelLoader.vue'
 import { hardwareFacts } from './facts'
 import { createCallouts } from './callouts'
-import drawing from '../../../../assets/plates/cgs1.png'
+import drawing from '@assets/plates/cgs1.png'
 import { usePromo } from './usePromo'
 
 const props = defineProps<{ face: ClockFace, brightness: number }>()

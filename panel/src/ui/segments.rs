@@ -1,6 +1,6 @@
 //! Two mutually exclusive choices on one settings tile. The editor can
 //! show two of these simultaneously, each with its own moving selection.
-use super::{layers::PANEL_BACKGROUND, widgets, Egui, SIDE};
+use super::{layers::PANEL_BACKGROUND, widgets, Egui, ACCENT, BACKGROUND, SIDE};
 use crate::{
     locale::{Key, Locale},
     settings, Pixel,
@@ -130,7 +130,7 @@ impl Egui {
         let width = track.width() * 0.5;
         p.rect_filled(bounds, settings::RADIUS, settings::TILE);
         if on {
-            p.rect_filled(track, settings::RADIUS - PAD, widgets::BLUE);
+            p.rect_filled(track, settings::RADIUS - PAD, ACCENT);
         }
         let locale = self.nav.screen.prefs.locale;
         let labels = pair.labels().map(|k| locale.text(k));
@@ -144,7 +144,11 @@ impl Egui {
                 Align2::CENTER_CENTER,
                 label,
                 egui::FontId::proportional(size),
-                Color32::from_gray(if on { 255 } else { 190 }),
+                if on {
+                    BACKGROUND
+                } else {
+                    Color32::from_gray(190)
+                },
             );
         }
     }
@@ -159,7 +163,7 @@ impl Egui {
             vec2(width, track.height()),
         );
         p.rect_filled(bounds, settings::RADIUS, settings::TILE);
-        p.rect_filled(selected, settings::RADIUS - PAD, widgets::BLUE);
+        p.rect_filled(selected, settings::RADIUS - PAD, ACCENT);
 
         let locale = self.nav.screen.prefs.locale;
         let labels = pair.labels().map(|k| locale.text(k));
@@ -168,14 +172,29 @@ impl Egui {
         });
         for (i, label) in labels.into_iter().enumerate() {
             let x = track.left() + (i as f32 + 0.5) * width;
-            let weight = if i == 0 { 1. - progress } else { progress };
-            p.text(
-                pos2(x, track.center().y - 1.),
+            // Keep each part of the text legible as the white selection slides over it.
+            let center = pos2(x, track.center().y - 1.);
+            let font = egui::FontId::proportional(size);
+            let edge = if i == 0 {
+                selected.left()
+            } else {
+                selected.right()
+            };
+            let mut off = track;
+            if i == 0 {
+                off.max.x = edge;
+            } else {
+                off.min.x = edge;
+            }
+            p.with_clip_rect(off).text(
+                center,
                 Align2::CENTER_CENTER,
                 label,
-                egui::FontId::proportional(size),
-                Color32::from_gray((190. + 65. * weight).round() as u8),
+                font.clone(),
+                Color32::from_gray(190),
             );
+            p.with_clip_rect(selected)
+                .text(center, Align2::CENTER_CENTER, label, font, BACKGROUND);
         }
     }
 }
@@ -206,7 +225,7 @@ mod tests {
             })
         };
         let tile = settings::TILE;
-        let chip = widgets::BLUE;
+        let chip = ACCENT;
         assert_eq!(colors(&mut ui), [tile, chip, chip, tile, tile, tile]);
         tap(&mut ui, 535., 160., 100);
         assert_eq!(ui.nav.page, Page::OffTimer(false));

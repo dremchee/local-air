@@ -144,7 +144,7 @@ impl Live {
             Effect::Slide => self.blit(left, -o, 0., S, 1.),
             Effect::Parallax => self.blit(left, -(o / 3.).floor(), 0., S, tint),
             Effect::Cover => {
-                self.clear([37, 17, 15, 255], tint);
+                self.clear(air_display::ui::PANEL_BACKGROUND, tint);
                 let pad = 0.05 * o;
                 self.blit(left, pad, pad, S - 2. * pad, tint);
             }

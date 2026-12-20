@@ -20,6 +20,9 @@ pub(super) const MENU: [(Key, &str); 15] = [
 ];
 const _: () = assert!(MENU.len().div_ceil(2) == ROWS);
 
+const ICON_X: f32 = 27.;
+const ICON_SIZE: f32 = 40.;
+const LABEL_X: f32 = ICON_X + ICON_SIZE + 19.;
 const LABEL_WIDTH: f32 = 222.;
 
 const LABEL_FONT: f32 = 30.;
@@ -97,8 +100,16 @@ impl Egui {
                 continue;
             }
 
-            p.rect_filled(tile, 24., Color32::from_rgb(39, 41, 59));
-            self.image(p, key, x + 27., y + 22.);
+            p.rect_filled(tile, 24., settings::TILE);
+            p.image(
+                self.icons[key].id(),
+                Rect::from_min_size(
+                    pos2(x + ICON_X, tile.center().y - ICON_SIZE / 2.),
+                    vec2(ICON_SIZE, ICON_SIZE),
+                ),
+                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                Color32::WHITE,
+            );
             let title = self.nav.screen.prefs.locale.text(title);
             let label = p.layout_no_wrap(
                 tile_label(p, title),
@@ -106,7 +117,7 @@ impl Egui {
                 Color32::WHITE,
             );
             p.galley(
-                pos2(x + 98., y + 50. - label.size().y / 2.),
+                pos2(x + LABEL_X, tile.center().y - label.size().y / 2.),
                 label,
                 Color32::WHITE,
             );

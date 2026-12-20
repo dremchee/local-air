@@ -57,6 +57,7 @@ pub fn menu_tap(page: Page) -> Option<(f32, Pos2)> {
 pub enum Page {
     #[default]
     Sensors,
+    Installation,
     Summary,
     Quick,
     Menu,
@@ -198,6 +199,7 @@ pub struct Navigation {
     pub cjk: bool,
     pub about: crate::about::About,
     pub update: crate::update::Checker,
+    pub installation: crate::web::installation::Installation,
     pub firmware: crate::web::Firmware,
     pub location: crate::location::Editor,
     pub weather: crate::settings::weather::Editor,

@@ -6,11 +6,18 @@ import { choose, deviceId, saveStartup, withDevice, type Device, type USB } from
 import { readPlan, inspect, install, keep, restart, restoreTrial, requireCheck, type Inspection, type Stage } from './usb-install'
 import { errorMessage, useUsbCopy, type UsbError } from './usb-copy'
 
-const emit = defineEmits<{ busy: [active: boolean], restartWizard: [] }>()
+type InstallerState = 'start' | 'ready' | 'armed' | 'trial' | 'kept' | 'restored'
+const props = defineProps<{ demoStep?: InstallerState }>()
+// Fixed for the lifetime of this instance. Switching modes remounts it.
+const demo = import.meta.env.DEV && !!props.demoStep
+const emit = defineEmits<{ confirmation: [local: boolean], busy: [active: boolean], restartWizard: [], step: [value: InstallerState] }>()
 const copy = useUsbCopy()
 const usb = shallowRef<USB>()
-const selection = shallowRef<{ device: Device; id: string; info: Inspection }>()
-const state = shallowRef<'start' | 'ready' | 'armed' | 'trial' | 'kept' | 'restored'>('start')
+const selection = shallowRef<{ id: string, info: Inspection }>()
+const onDevice = computed(() => demo || !!selection.value?.info.onDevice)
+const handoff = computed(() => onDevice.value && ['armed', 'trial'].includes(state.value))
+const state = shallowRef<InstallerState>(demo ? props.demoStep! : 'start')
+const selected = computed(() => demo ? state.value !== 'start' : !!selection.value)
 const stage = shallowRef<Stage | 'select'>()
 const error = shallowRef<{ code: UsbError; reconnect: boolean }>()
 const percent = shallowRef(0)
@@ -19,11 +26,14 @@ const version = shallowRef('')
 const ota = shallowRef<boolean>()
 const restarting = shallowRef<'manual' | 'requested' | 'unknown'>()
 const returning = shallowRef(false)
-const confirmed = shallowRef(false)
-const actionable = computed(() => state.value === 'ready' || state.value === 'trial')
+let proceed: ((write: boolean) => void) | undefined
+const actionable = computed(() => state.value === 'ready' || (!onDevice.value && state.value === 'trial'))
+const hint = computed(() => state.value === 'ready' && !onDevice.value ? copy.value.legacy : copy.value.hints[state.value])
 const step = computed(() => stage.value && ['upload', 'publish', 'arm', 'download'].includes(stage.value)
   ? 2 : ({ start: 0, ready: 1, armed: 3, trial: 4, kept: 5, restored: 5 })[state.value])
 
+watch(onDevice, value => emit('confirmation', value))
+watch(state, value => emit('step', value))
 watch(() => !!stage.value, busy => emit('busy', busy))
 
 let disposed = false
@@ -32,6 +42,10 @@ function guard(e: BeforeUnloadEvent) {
   if (stage.value) { e.preventDefault(); e.returnValue = true }
 }
 onMounted(() => {
+  if (demo) {
+    if (state.value === 'armed') restarting.value = 'requested'
+    return
+  }
   if (window.isSecureContext) usb.value = (navigator as Navigator & {usb?: USB}).usb
   window.addEventListener('beforeunload', guard)
   void readPlan(load)
@@ -40,15 +54,16 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   disposed = true
+  proceed?.(false)
   window.removeEventListener('beforeunload', guard)
   void active?.close().catch(() => {})
 })
 function reset() {
+  proceed?.(false)
   selection.value = undefined
   returning.value = false
   restarting.value = undefined
   ota.value = undefined
-  confirmed.value = false
   error.value = undefined
   state.value = 'start'
 }
@@ -63,15 +78,33 @@ function progress(next: Stage, count = 0) {
   percent.value = count
 }
 async function run() {
-  if (stage.value || !usb.value || state.value === 'kept' || state.value === 'restored') return
+  if (stage.value || handoff.value || state.value === 'kept' || state.value === 'restored') return
+  if (import.meta.env.DEV && demo) {
+    const { preview } = await import('./promo/setup-demo')
+    if (disposed || stage.value) return
+    for (const [phase, duration, amount] of preview(state.value)) {
+      progress(phase, amount)
+      await new Promise(resolve => setTimeout(resolve, duration))
+      if (disposed) return
+    }
+    state.value = state.value === 'start' ? 'ready' : 'armed'
+    if (state.value === 'armed') restarting.value = 'requested'
+    stage.value = undefined
+    return
+  }
+  if (!usb.value) return
+  if (proceed) {
+    stage.value = 'checking'
+    proceed(true)
+    return
+  }
+  if (actionable.value) return
   const previous = selection.value
-  const restore = returning.value && state.value === 'trial'
-  const commit = actionable.value
-  if (commit && (!previous || (!restore && !confirmed.value))) return
   stage.value = 'select'
   error.value = undefined
+  let writing = false
   try {
-    const device = commit && previous ? previous.device : await choose(usb.value)
+    const device = await choose(usb.value)
     progress('checking')
     const id = await deviceId(device)
     requireCheck(!previous || id === previous.id, 'CHANGED')
@@ -81,32 +114,44 @@ async function run() {
     await withDevice(device, async (input, output) => {
       const adb = await connectAdb(device, input, output)
       const info = await inspect(adb, plan)
-      if (previous) requireCheck(previous.info.hash === info.hash, 'CHANGED')
-      if (commit && previous) {
-        requireCheck(previous.info.state === info.state && previous.info.work === info.work &&
-          previous.info.co2Type === info.co2Type, 'CHANGED')
-        if (restore) {
-          await restoreTrial(adb, info, progress)
-          state.value = 'restored'
-          returning.value = false
-        } else if (info.state === 'trial') {
-          ota.value = await keep(adb, plan, info, progress)
-          state.value = 'kept'
-          if (ota.value) restarting.value = await restart(adb, info, progress)
-        } else {
-          restarting.value = await install(adb, plan, info, load, progress)
-          state.value = 'armed'
-        }
-      } else {
-        restarting.value = undefined
-        state.value = info.state === 'fresh' || info.state === 'reuse' ? 'ready' : info.state
+      requireCheck(!disposed)
+      if (previous) requireCheck(previous.info.hash === info.hash &&
+        (info.state === 'trial' || info.state === 'kept'), 'CHANGED')
+      selection.value = { id, info }
+      restarting.value = undefined
+      state.value = info.state === 'fresh' || info.state === 'reuse' ? 'ready' : info.state
+      if (!actionable.value) return
+
+      // Retain the same interface while the user reviews the optional backup.
+      stage.value = undefined
+      const accepted = await new Promise<boolean>(resolve => { proceed = resolve })
+      proceed = undefined
+      if (!accepted || disposed) return
+      const current = await inspect(adb, plan)
+      requireCheck(!disposed && current.hash === info.hash && current.state === info.state &&
+        current.work === info.work && current.co2Type === info.co2Type, 'CHANGED')
+      writing = true
+      if (current.state !== 'trial') {
+        restarting.value = await install(adb, plan, current, load, progress)
+        state.value = 'armed'
+        return
       }
-      selection.value = { device, id, info }
-      confirmed.value = false
+      // Compatibility only for previously signed packages without the LCD flow.
+      requireCheck(!current.onDevice)
+      if (returning.value) {
+        await restoreTrial(adb, current, progress)
+        state.value = 'restored'
+        returning.value = false
+      } else {
+        ota.value = await keep(adb, plan, current, progress)
+        state.value = 'kept'
+        if (ota.value) restarting.value = await restart(adb, current, progress)
+      }
     })
   } catch (e) {
-    reset()
-    error.value = { code: errorMessage(e), reconnect: commit }
+    if (disposed) return
+    if (state.value !== 'armed') reset()
+    error.value = { code: errorMessage(e), reconnect: writing }
   } finally {
     active = undefined
     stage.value = undefined
@@ -116,52 +161,55 @@ async function run() {
 
 <template>
   <section class="usb-install" :aria-label="copy.title">
-    <slot name="heading" :state="state" :stage="stage" :version="version" :returning="returning">
+    <slot name="heading" :state="state" :stage="stage" :version="version" :returning="returning" :on-device="onDevice">
       <header><span>CGS1 / USB</span><span v-if="version">{{ version }}</span></header>
       <ol aria-hidden="true">
         <li v-for="(label, i) of copy.steps" :key="label" :class="{ current: i === step, done: i < step }">{{ label }}</li>
       </ol>
     </slot>
     <div role="status" aria-live="polite">
-      <p v-if="stage">{{ copy.labels[stage] }}<span v-if="stage === 'upload'"> · {{ percent }}%</span>…</p>
-      <p v-else-if="!usb">{{ copy.unavailable }}</p>
+      <template v-if="state === 'armed' && !stage">
+        <p v-if="!restarting || restarting === 'manual'">{{ copy.hints.armed }}</p>
+        <p v-else-if="restarting === 'unknown'">{{ copy.restartHint.unknown }}</p>
+      </template>
+      <slot v-if="stage" name="progress" :label="copy.labels[stage]" :percent="stage === 'upload' ? percent : undefined">
+        <p>{{ copy.labels[stage] }}<span v-if="stage === 'upload'"> · {{ percent }}%</span>…</p>
+        <progress max="100" :value="stage === 'upload' ? percent : undefined" :aria-label="copy.labels[stage]" />
+      </slot>
+      <p v-else-if="!usb && !demo">{{ copy.unavailable }}</p>
+      <p v-else-if="handoff">{{ state === 'armed' ? copy.waitForLaunch : copy.onDevice }}</p>
       <p v-else-if="returning">{{ copy.restoreAsk }}</p>
-      <p v-else-if="state === 'armed' && restarting && restarting !== 'manual'">{{ copy.restartHint[restarting] }}</p>
-      <slot v-else name="hint" :state="state" :hint="copy.hints[state]" :error="error">
-        <p>{{ copy.hints[state] }}</p>
+      <p v-else-if="state === 'armed'">{{ copy.afterRestart }}</p>
+      <slot v-else name="hint" :state="state" :hint="hint" :on-device="onDevice" :error="error">
+        <p>{{ hint }}</p>
       </slot>
       <p v-if="!stage && state === 'ready' && selection?.info.co2Type === 1">{{ copy.scd30 }}</p>
-      <p v-if="!stage && state === 'armed' && restarting !== 'unknown'">{{ copy.afterRestart }}</p>
       <p v-if="!stage && state === 'kept' && restarting && restarting !== 'manual'">{{ copy.restartHint[restarting] }}</p>
       <p v-if="!stage && state === 'kept' && ota !== undefined">{{ ota ? copy.ota.on : copy.ota.off }}</p>
       <p v-if="error" class="failure">{{ copy.errors[error.code] }} <template v-if="error.reconnect">{{ copy.reconnect }}</template></p>
     </div>
-    <progress v-if="stage" max="100" :value="stage === 'upload' ? percent : undefined" />
-    <template v-if="!stage && selection && actionable && !returning">
-      <button class="save" type="button" @click="save">↓ {{ copy.save }}</button>
-      <label>
-        <input v-model="confirmed" type="checkbox">
-        {{ state === 'trial' ? copy.confirmKeep : copy.confirmInstall }}
-      </label>
+    <template v-if="!stage && selected && actionable && !returning">
+      <button class="save" type="button" :disabled="demo" @click="save">↓ {{ copy.save }}</button>
     </template>
     <div v-if="!stage && returning" class="buttons">
       <button class="primary" type="button" @click="run">{{ copy.restoreConfirm }}</button>
       <button type="button" @click="returning = false">{{ copy.cancel }}</button>
     </div>
-    <div v-else-if="!stage && usb" class="buttons">
-      <button v-if="state !== 'kept' && state !== 'restored'" class="primary" type="button" :disabled="actionable && !confirmed" @click="run">{{ copy.labels[state] }} →</button>
-      <strong v-else>✓ {{ copy.labels[state] }}</strong>
-      <button v-if="state === 'trial' && selection?.info.profile.restore" type="button" @click="returning = true; confirmed = false">{{ copy.restore }}</button>
-      <button v-if="selection" type="button" @click="reset(); emit('restartWizard')">{{ copy.reset }}</button>
-      <slot name="actions" :state="state" />
+    <div v-else-if="!stage && (usb || demo)" class="buttons">
+      <button v-if="handoff && state === 'armed'" class="primary" type="button" @click="state = 'trial'">{{ copy.next }} →</button>
+      <button v-else-if="!handoff && state !== 'kept' && state !== 'restored'" class="primary" type="button" @click="run">{{ copy.labels[state] }} →</button>
+      <strong v-else-if="!handoff">✓ {{ copy.labels[state] }}</strong>
+      <button v-if="state === 'trial' && !onDevice && selection?.info.profile.restore" type="button" @click="returning = true">{{ copy.restore }}</button>
+      <button v-if="selected && !handoff" type="button" @click="reset(); emit('restartWizard')">{{ copy.reset }}</button>
+      <slot name="actions" :state="state" :handoff="handoff" />
     </div>
-    <slot v-else-if="!stage && !usb" name="unsupported" />
+    <slot v-else-if="!stage && !usb && !demo" name="unsupported" />
   </section>
 </template>
 
 <style scoped>
 .usb-install { margin: 20px 0; padding: clamp(14px, 3vw, 26px); border: 1px solid var(--vp-c-divider); }
-header, .buttons, label { display: flex; align-items: center; gap: 12px; }
+header, .buttons { display: flex; align-items: center; gap: 12px; }
 header { justify-content: space-between; font: 12px var(--vp-font-family-mono); letter-spacing: .05em; }
 .usb-install ol { margin: 24px 0 16px; padding: 0; display: flex; gap: 4px; list-style: none; }
 .usb-install li { flex: 1; margin: 0; padding: 6px 0 0; color: var(--vp-c-text-2); border-top: 2px solid var(--vp-c-divider); font: clamp(10px, 2.7vw, 13px) var(--vp-font-family-mono); }
@@ -171,9 +219,7 @@ header { justify-content: space-between; font: 12px var(--vp-font-family-mono); 
 progress { width: 100%; accent-color: var(--vp-c-text-1); }
 .buttons { flex-wrap: wrap; margin-top: 16px; }
 .primary { padding: 10px 18px; border-radius: 3px; background: var(--vp-button-brand-bg); color: var(--vp-button-brand-text); font-weight: 550; }
-.primary:disabled { opacity: .5; cursor: default; }
+.save:disabled { opacity: .55; cursor: default; }
 .save { text-decoration: underline; text-underline-offset: 4px; }
-label { margin-top: 12px; font-size: 15px; line-height: 1.4; }
-input { flex: none; width: 18px; height: 18px; accent-color: var(--vp-c-text-1); }
 .failure { border-left: 2px solid var(--vp-c-danger-1); padding-left: 12px; }
 </style>
