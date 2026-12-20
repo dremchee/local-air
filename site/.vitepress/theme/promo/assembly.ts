@@ -98,9 +98,9 @@ export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
         project: () => projected.copy(center).applyMatrix4(mesh.matrixWorld).project(camera),
       }
     },
-    resize() {
+    resize(minRatio = 1) {
       const { clientWidth: width, clientHeight: height } = canvas
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+      renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio, minRatio), 2))
       renderer.setSize(width, height, false)
       camera.aspect = width / Math.max(1, height)
       camera.updateProjectionMatrix()
@@ -120,9 +120,9 @@ export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
       const front = Math.min(position, 1)
       const rear = Math.max(position - 1, 0)
       const side = Math.sin(rear * Math.PI)
-      model.position.set(0, -.042, .035)
+      model.position.set(0, -.042 + .005 * front + .004 * rear, .035)
       pivot.rotation.set(.12 + .09 * front - .06 * rear, -.4 * (1 - front) + (Math.PI - .24) * rear, 0, 'XYZ')
-      camera.position.z = (.252 - .038 * front + .036 * rear + .055 * side) * Math.max(1, 1 / camera.aspect)
+      camera.position.z = (.252 - .032 * front + .035 * rear + .055 * side) * Math.max(1, 1 / camera.aspect)
       renderer.render(scene, camera)
     },
     render(progress: number, chapter: number, lensOffset: number, orbit: number, preview: { face: ClockFace, brightness: number }, focus?: ReadonlyMap<string, number>) {

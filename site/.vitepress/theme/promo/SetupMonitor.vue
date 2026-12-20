@@ -28,7 +28,7 @@ onMounted(async () => {
   }
   if (disposed) return scene.dispose()
   const model = scene
-  const socket = model.anchor('Port_recess')
+  const socket = model.anchor('Contact')
   let position = destination()
   let frame = 0
   let from = position
@@ -68,7 +68,7 @@ onMounted(async () => {
     tick(started)
   })
   function resize() {
-    model.resize()
+    model.resize(2)
     paint()
   }
   const observer = new ResizeObserver(resize)
@@ -112,7 +112,7 @@ onUnmounted(() => {
 .front canvas { width: 86%; }
 .socket {
   position: absolute;
-  width: 14%;
+  width: 12.5%;
   aspect-ratio: 1;
   border-radius: 50%;
   border: 2px solid white;

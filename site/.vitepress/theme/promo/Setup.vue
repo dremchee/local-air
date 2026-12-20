@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from 'vue'
+import { computed, onMounted, shallowRef } from 'vue'
 import UsbInstaller from '../UsbInstaller.vue'
 import { useCopy } from '../locales'
 import en from '../locales/en/setup'
@@ -15,11 +15,12 @@ const copy = useCopy(en, ruCopy)
 const busy = shallowRef(false)
 const step = shallowRef<'model' | 'debug' | 'usb'>('model')
 const action = shallowRef(0)
+const instructions = computed(() => [copy.value.gear, copy.value.about, copy.value.tap, copy.value.enable])
 function next() {
   if (step.value === 'model') {
     action.value = 0
     step.value = 'debug'
-  } else if (action.value < 3) action.value++
+  } else if (action.value < instructions.value.length - 1) action.value++
   else step.value = 'usb'
 }
 function back() {
@@ -49,11 +50,11 @@ onMounted(() => { mounted.value = true })
           <div><dt>{{ copy.firmware }}</dt><dd>4.1.8_0287</dd></div>
         </dl>
         <div v-else class="instructions">
-          <button v-for="(label, i) of [copy.gear, copy.about, copy.tap, copy.enable]" :key="label"
+          <button v-for="(label, i) of instructions" :key="label"
             type="button" :aria-current="i === action ? 'step' : undefined" @click="action = i">
             {{ label }}
           </button>
-          <span class="sr-only" aria-live="polite">{{ [copy.gear, copy.about, copy.tap, copy.enable][action] }}</span>
+          <span class="sr-only" aria-live="polite">{{ instructions[action] }}</span>
         </div>
         <div class="controls">
           <button type="button" class="primary" @click="next">{{ copy.next }} →</button>
