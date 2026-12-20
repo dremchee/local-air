@@ -144,7 +144,9 @@ If power failed during a write, check startup and data integrity first. If the I
 
 **On the monitor.** Connect external power and charge to at least 50%. Open **Settings → About → Diagnostics**, swipe up and tap **Restore original firmware**. Confirm with **Restore Qingping**. The monitor verifies the original files and restores Qingping startup. Restoration is unavailable during an update.
 
-**Confirming a return on the monitor or in the browser wizard deletes Local Air settings and measurement history.** [Download a backup](./backup) first if you need them. Qingping settings, including the shared Wi-Fi configuration, stay on the monitor. Automatic recovery and restarting an unconfirmed trial preserve Local Air data.
+**Returning from Diagnostics removes Local Air, including its settings, measurement history and update files.** [Download a backup](./backup) first if you need your data. The monitor clears your Local Air settings and history, then removes the remaining files once it detects Qingping running. If it cannot verify the launch within a minute, it leaves the program files in place.
+
+Confirming a return in the USB trial wizard clears only Local Air settings and history. Qingping settings, including shared Wi-Fi networks, stay on the monitor. Automatic recovery and restarting an unconfirmed trial preserve Local Air data.
 
 **Over USB.** Connect this CGS1 to the computer that holds its verified backup. If you only have the browser download, [import it first](#optional-browser-download).
 

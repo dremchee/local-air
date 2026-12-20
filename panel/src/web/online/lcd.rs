@@ -41,12 +41,15 @@ fn restore() -> Phase {
     if !diagnostics::powered() {
         return Phase::Power;
     }
-    let script = device_paths::render(include_str!(
-        "../../../../station/scripts/appliance/restore-stock.sh"
+    let script = device_paths::render(concat!(
+        include_str!("../../../../station/scripts/appliance/uninstall.sh"),
+        "\n",
+        include_str!("../../../../station/scripts/appliance/restore-stock.sh")
     ));
     let status = std::process::Command::new("/bin/sh")
         .arg("-ec")
         .arg(script)
+        .args(["restore-stock", "--uninstall"])
         .env_clear()
         .env("PATH", "/sbin:/bin:/usr/sbin:/usr/bin")
         .stdin(std::process::Stdio::null())

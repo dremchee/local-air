@@ -18,8 +18,8 @@ test "$work" -ef .
 test -s "$ctrl/ready"
 regular restore-stock.v1
 regular "$root/launcher"
+exec 8<"$root/launcher"
 if command -v flock >/dev/null; then
-    exec 8<"$root/launcher"
     flock -n 8
 fi
 regular "$root/original"
@@ -27,7 +27,8 @@ regular "$start"
 regular /data/bin/SnowApp
 regular /data/bin/watchdog.sh
 test "$(hash /data/bin/watchdog.sh)" = 07b61bb67ff58a97e0f92de5b8bf0a94ca106e27ba3afa50f322817b8896dad7
-case "$(hash "$root/original")/$(hash /data/bin/SnowApp)" in
+stock_hash=$(hash "$root/original")
+case "$stock_hash/$(hash /data/bin/SnowApp)" in
     c38d532b44f02922aa850c247f0ddd227265c7873a35a20e9ac71ac21b9627e6/a39016531620a874668ee322f0e976f48e47943742c54c8a7291b9e830c91abb) ;;
     *) exit 1;;
 esac
@@ -44,6 +45,7 @@ else
     absent "$root/keep"
     cmp -s "$root/original" "$start"
 fi
+if test "${1:-}" = --uninstall; then private_install || exit 1; fi
 sh -n "$root/original"
 grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status
 test "$(cat /sys/class/power_supply/battery/capacity)" -ge 50
@@ -61,3 +63,4 @@ cmp -s "$root/original" "$start"
 rm -f "$root/keep" "$ctrl/ota"
 sync
 ln restore-stock.v1 return.request
+if test "${1:-}" = --uninstall; then uninstall_after_return; fi

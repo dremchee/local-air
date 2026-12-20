@@ -30,6 +30,7 @@ printf '%s\n' INSTALL.md HARDWARE.md docs/OTA.md rust-toolchain.toml device.toml
     station/scripts/appliance/appliance-guard.sh station/scripts/appliance/appliance-wifi.sh \
     station/scripts/appliance/appliance-ota-common.sh station/scripts/appliance/appliance-ota.sh.in \
     station/scripts/appliance/appliance-ota-watch.sh.in station/scripts/appliance/restore-stock.sh \
+    station/scripts/appliance/uninstall.sh \
     station/scripts/appliance/appliance-start.sh.in station/scripts/appliance/appliance-upgrade.sh.in \
     station/tests/qml/tst_simulation.qml \
     panel/package.json panel/package-lock.json panel/vite.config.ts panel/tsconfig.json \

@@ -14,7 +14,9 @@ Before scheduling the trial, confirm that `cgs1-start-….sh` exists in Download
 
 Leave the tab open and cable connected. The wizard requests a restart on supported builds. Restart manually only when prompted. Test touch and fresh readings, then reconnect and confirm only if both work. To leave the trial, restart again without confirming it. If USB drops, reconnect in the wizard to read the current state before retrying.
 
-**Returning to Qingping** from the trial wizard or Settings → About → Diagnostics (swipe up) deletes Local Air settings and history after confirmation. Back up the data first. Use external power with at least 50% battery. Automatic recovery and command-line rollback keep the data.
+**Returning to Qingping** from Settings → About → Diagnostics removes Local Air, including its settings, history and OTA files. Back up your data first. Use external power with at least 50% battery. The monitor restores the verified startup script and clears the profile. It waits up to 60 seconds for SnowApp to start before removing the installation directory. If it cannot verify the hand-off, the program files stay on the monitor.
+
+The USB trial wizard clears settings and history when you confirm a return. Automatic recovery and command-line rollback keep the installation and data.
 
 ## How startup is protected
 
