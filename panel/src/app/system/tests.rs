@@ -96,6 +96,7 @@ fn no_stale_or_overwritten_shutdown_request() {
     assert!(request_shutdown(&dir).is_err());
     fs::write(&token, "bad").unwrap();
     assert!(!supported(&dir));
+    assert!(request_usb_restart(&dir).is_err());
     use std::os::unix::fs::PermissionsExt;
     fs::write(&token, id).unwrap();
     fs::set_permissions(&token, fs::Permissions::from_mode(0o600)).unwrap();
@@ -104,10 +105,19 @@ fn no_stale_or_overwritten_shutdown_request() {
     for marker in ["station.stop", "return.request", "dev.stop", "panel.stop"] {
         fs::write(dir.join(marker), []).unwrap();
         assert!(request_shutdown(&dir).is_err());
+        assert!(request_usb_restart(&dir).is_err());
         fs::remove_file(dir.join(marker)).unwrap();
     }
+    request_usb_restart(&dir).unwrap();
+    assert!(dir.join("usb.restart").is_file());
+    assert!(request_usb_restart(&dir).is_err());
+    assert!(!shutdown_pending(&dir));
+    assert!(usb_restart_timed_out(&dir));
+    assert!(!dir.join("usb.restart").exists());
     request_shutdown(&dir).unwrap();
+    assert!(request_usb_restart(&dir).is_err());
     assert!(shutdown_pending(&dir));
+    assert!(!usb_restart_timed_out(&dir));
     let req = dir.join("shutdown.request");
     fs::hard_link(&req, dir.join("shutdown.tmp")).unwrap();
     assert!(!shutdown_pending(&dir));
@@ -123,6 +133,9 @@ fn no_stale_or_overwritten_shutdown_request() {
     assert!(request_shutdown(&dir).is_err());
     fs::write(dir.join("shutdown.request"), id.replace('a', "c")).unwrap();
     assert!(!shutdown_pending(&dir));
+    fs::remove_file(token).unwrap();
+    fs::remove_file(req).unwrap();
+    assert!(!usb_restart_timed_out(&dir));
     fs::remove_dir_all(dir).unwrap();
 }
 #[test]

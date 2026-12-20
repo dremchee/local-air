@@ -32,7 +32,7 @@ Connect external power and charge to at least 50%. If you see **You have the lat
 
 Skip this section if **System → System update** already offers a signed firmware file picker.
 
-The [browser installer](./install) does this step itself. Right after it keeps Local Air, it installs the public key of the project's releases, the same key that signs the installer files, and reports whether online updates are on. After successful setup the wizard may request a restart. Wait for the monitor to boot. For older packages, restart once when prompted. If it reports that updates are off, usually because the battery was below 50%, use the steps below.
+The [browser installer](./install) sets up Wi-Fi updates when you confirm installation on the CGS1. After **Installation complete**, tap **Restart**. If you see **Done** instead of **Restart**, tap **Done** and restart the CGS1 manually. If **Settings → System update** still says Wi-Fi updates are unavailable after the restart, follow the steps below.
 
 1. Complete the [USB trial and activation](./install#keep) using an installer that supports `ota-enable`. Keep the same installer, the backup and the monitor together.
 2. Obtain the release publisher's **32-byte Ed25519 public key**. Verify its fingerprint through a trusted channel before installing it. Anyone holding the matching private key can sign programs for your monitor. If you maintain your own releases, see [signing packages](./signing).

@@ -15,7 +15,7 @@ impl Navigation {
                 Phase::Restore | Phase::Failed | Phase::Power | Phase::RestoreFailed => {
                     self.installation.phase = Phase::Confirm
                 }
-                Phase::Done | Phase::Offline => {
+                Phase::Offline => {
                     self.installation.phase = Phase::Hidden;
                     self.step_back(Page::Sensors);
                 }
@@ -82,13 +82,10 @@ impl Navigation {
                 Phase::Confirm if bottom => return self.back(),
                 Phase::Restore if bottom => Phase::Confirm,
                 Phase::Restore if top => Phase::Returning,
-                Phase::Done
-                | Phase::Offline
-                | Phase::Failed
-                | Phase::Power
-                | Phase::RestoreFailed
-                    if bottom =>
-                {
+                Phase::Done | Phase::RestartFailed | Phase::RestartPower if bottom => {
+                    Phase::RestartRequested
+                }
+                Phase::Offline | Phase::Failed | Phase::Power | Phase::RestoreFailed if bottom => {
                     return self.back()
                 }
                 _ => return false,

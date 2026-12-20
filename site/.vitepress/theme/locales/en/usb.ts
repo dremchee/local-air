@@ -56,7 +56,7 @@ export default {
   cancel: 'Cancel',
   next: 'Continue',
   waitForLaunch: 'Wait for Local Air to start. Complete setup on the CGS1 and tap Installation on its screen. Keep the cable connected.',
-  onDevice: 'Check touch and readings. In the “Install Local Air?” dialog, tap Install, then Done. Keep power connected.',
+  onDevice: 'Check touch and readings. Tap Install. When installation is complete, tap Restart. Keep power connected.',
   legacy: 'This older release requires browser confirmation. After restart, select the same Rockchip device again.',
   afterRestart: 'Once Local Air starts, select the same Rockchip device. Do not repeat the write.',
   restartHint: {

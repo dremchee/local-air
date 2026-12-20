@@ -313,6 +313,7 @@ impl Controls {
 
     pub fn persist(&mut self, nav: &mut Navigation, now: Duration) -> bool {
         let mut redraw = self.profile.flush(nav, Path::new(DIR), now);
+        redraw |= nav.commit_install_restart(self.profile.is_saved(nav), now);
         if nav.power == Power::Requested {
             nav.power =
                 if self.profile.is_saved(nav) && system::request_shutdown(Path::new(".")).is_ok() {

@@ -222,6 +222,21 @@ pub fn shutdown_pending(dir: &Path) -> bool {
         .is_some_and(|id| ticket(dir, "shutdown.token").as_ref() == Some(&id) && !stopping(dir))
 }
 
+pub(crate) fn request_usb_restart(dir: &Path) -> Result<()> {
+    if !supported(dir) || stopping(dir) || dir.join("shutdown.request").try_exists()? {
+        return Err("USB restart unavailable".into());
+    }
+    fs::File::create_new(dir.join("usb.restart"))?;
+    Ok(())
+}
+
+pub(crate) fn usb_restart_timed_out(dir: &Path) -> bool {
+    let _ = fs::remove_file(dir.join("usb.restart"));
+    // The supervisor consumes the token before removing shutdown.request.
+    // Once accepted, even a slow history flush must not offer a second restart.
+    !shutdown_pending(dir) && supported(dir)
+}
+
 pub fn request_shutdown(dir: &Path) -> Result<()> {
     use std::{io::Write, os::unix::fs::OpenOptionsExt};
     let id = ticket(dir, "shutdown.token").ok_or("shutdown unavailable")?;

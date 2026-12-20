@@ -18,7 +18,11 @@ const labels = copy.confirmation
 const phase = shallowRef<'shutdown' | 'black' | 'logo' | 'home' | 'offer' | 'confirm' | 'installing' | 'done'>('home')
 const ask = computed(() => phase.value === 'confirm')
 const done = computed(() => phase.value === 'done')
-const lines = computed(() => ask.value ? labels.check : done.value ? [labels.ready] : labels.pending)
+const dialog = computed(() => {
+  if (ask.value) return { title: labels.ask, lines: labels.check, icon: installIcon, primary: labels.install, secondary: labels.restore }
+  if (done.value) return { title: labels.finished, lines: labels.ready, icon: successIcon, primary: labels.restart }
+  return { title: copy.steps.ready, lines: labels.pending, icon: installIcon }
+})
 let timer: number
 
 // The parent keys the screen by step and replay. No timers survive a step change.
@@ -36,7 +40,10 @@ onMounted(() => {
     advance()
   }
   if (props.face === 'confirm') {
-    play([['confirm', 3000], ['installing', 1500], ['done', 2500], ['home', 2800]], !reduce)
+    play([
+      ['confirm', 3000], ['installing', 1500], ['done', 3000],
+      ['black', 1000], ['logo', 2300], ['home', 2800],
+    ], !reduce)
   } else if (props.face === 'launch' || props.face === 'restart') {
     const restart = props.face === 'restart'
     const frames: Frame[] = restart ? [['shutdown', 320], ['black', 700]] : []
@@ -78,22 +85,22 @@ onUnmounted(() => clearTimeout(timer))
       </g>
       <g v-else text-anchor="middle" :key="phase">
         <image v-if="ask" :href="back" x="24" y="36" width="78" height="78" />
-        <text x="360" y="78" font-size="50" fill="#eee">{{ ask ? labels.ask : done ? labels.finished : copy.steps.ready }}</text>
-        <g :transform="ask ? 'translate(360 225)' : 'translate(360 298)'">
-          <image :href="done ? successIcon : installIcon" x="-54" y="-54" width="108" height="108" />
-          <text v-for="(line, i) in lines" :key="line" :y="103 + i * 49" fill="#aaa" font-size="38">{{ line }}</text>
+        <text x="360" y="78" font-size="50" fill="#eee">{{ dialog.title }}</text>
+        <g :transform="dialog.secondary ? 'translate(360 225)' : 'translate(360 298)'">
+          <image :href="dialog.icon" x="-54" y="-54" width="108" height="108" />
+          <text v-for="(line, i) in dialog.lines" :key="line" :y="103 + i * 49" fill="#aaa" font-size="38">{{ line }}</text>
         </g>
-        <g v-if="ask">
+        <g v-if="dialog.secondary">
           <rect x="30" y="600" width="660" height="90" rx="18" fill="#252525" />
-          <text x="360" y="645" font-size="38" fill="#aaa">{{ labels.restore }}</text>
+          <text x="360" y="645" font-size="38" fill="#aaa">{{ dialog.secondary }}</text>
         </g>
-        <g v-if="ask || done" :transform="ask ? 'translate(0 539)' : 'translate(0 645)'">
+        <g v-if="dialog.primary" :transform="dialog.secondary ? 'translate(0 539)' : 'translate(0 645)'">
           <rect x="30" y="-45" width="660" height="90" rx="18" fill="#eee" />
-          <text x="360" font-size="42" fill="#111">{{ ask ? labels.install : labels.done }}</text>
+          <text x="360" font-size="42" fill="#111">{{ dialog.primary }}</text>
         </g>
       </g>
-      <g v-if="ask || done || phase === 'offer'" :key="'tap-' + phase"
-        :transform="ask ? 'translate(576 539)' : 'translate(576 645)'"
+      <g v-if="dialog.primary || phase === 'offer'" :key="'tap-' + phase"
+        :transform="dialog.secondary ? 'translate(576 539)' : 'translate(576 645)'"
         :class="['tap', phase]" color="#111">
         <circle r="11" fill="currentColor" />
         <circle r="32" fill="none" stroke="currentColor" stroke-width="5" />
@@ -110,10 +117,8 @@ onUnmounted(() => clearTimeout(timer))
   .brand path { animation: spread 1.04s cubic-bezier(.38, 0, .14, 1) .64s both; }
   .dot { animation: blink 1.8s ease-in-out infinite; }
   .tap { animation: tap 1s linear 2s both; }
-  .tap.done { animation-delay: 1.5s; }
   .tap.offer { animation: offer 3.6s linear infinite; }
   .tap circle + circle { animation: grow 1s ease-out 2s both; }
-  .done circle + circle { animation-delay: 1.5s; }
   .offer circle + circle { animation: grow-offer 3.6s ease-out infinite; }
   @keyframes fade { from { opacity: 0; } }
   @keyframes spread { from { transform: translateX(0); } to { transform: translateX(var(--shift)); } }

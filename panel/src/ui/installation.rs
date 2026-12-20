@@ -97,16 +97,26 @@ impl Egui {
                 t(Key::StockReturning),
                 t(Key::OtaRequirements),
             ),
-            Phase::Done | Phase::Offline => {
+            Phase::Done | Phase::RestartPower | Phase::RestartFailed => {
+                let (icon, title, body) = match phase {
+                    Phase::RestartPower => (Dialog::Power, Key::RestartAsk, Key::OtaPower),
+                    Phase::RestartFailed => {
+                        (Dialog::Warning, Key::RestartFailed, Key::OtaRequirements)
+                    }
+                    _ => (Dialog::Success, Key::InstallFinished, Key::InstallRestart),
+                };
+                self.dialog_message(p, icon, t(title), t(body));
+                Button::Primary.paint(p, ENTRY, t(Key::Restart), true);
+            }
+            Phase::RestartRequested | Phase::Restarting => {
+                self.spinner(p, pos2(360., 360.), "loading", 100., 1000)
+            }
+            Phase::Offline => {
                 self.dialog_message(
                     p,
                     Dialog::Success,
                     t(Key::InstallFinished),
-                    t(if phase == Phase::Done {
-                        Key::InstallReady
-                    } else {
-                        Key::LocalUpdate
-                    }),
+                    t(Key::LocalUpdate),
                 );
                 Button::Primary.paint(p, ENTRY, t(Key::Done), true);
             }

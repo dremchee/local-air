@@ -1,6 +1,6 @@
 # First start and daily use
 
-After first setup, check touch and readings. On the CGS1 home screen, tap **Installation → Install**. Wait for **Installation complete** and tap **Done**. If the Installation button is missing, check the instructions for your version in the [USB wizard](./install#browser).
+After first setup, check touch and readings. On the CGS1 home screen, tap **Installation → Install**. Wait for **Installation complete** and tap **Restart**. If the Installation button is missing, check the instructions for your version in the [USB wizard](./install#browser).
 
 See the [touchscreen tour](./interface) for examples of gestures, page transitions and screen savers.
 

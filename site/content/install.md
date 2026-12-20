@@ -38,7 +38,10 @@ The wizard automatically saves the original `start.sh` startup script on the mon
 1. Choose **Connect CGS1**, select Rockchip and wait for the compatibility check.
 2. Select **Install Local Air**. Wait for the transfer to finish. Keep power connected. Restart the CGS1 manually only if prompted.
 3. [Complete setup](./guide) on the CGS1. Check the clock, touch response and fresh readings. Until you confirm installation, another restart restores the previous interface.
-4. On the CGS1 home screen tap **Installation → Install**. Wait for **Installation complete** and tap **Done**. Checks take at least 15 seconds. You can close the browser after the transfer.
+4. On the CGS1 home screen tap **Installation → Install**. Wait for **Installation complete**. Checks take at least 15 seconds.
+5. Tap **Restart** to use all Local Air features. Keep power connected. If you see **Done** instead of **Restart**, tap **Done** and restart the CGS1 manually.
+
+You can close the browser after the transfer.
 
 For older releases without the Installation button, the wizard provides separate instructions for browser confirmation.
 

@@ -5,10 +5,14 @@ use crate::ui::*;
 const WHITE: Color32 = Color32::WHITE;
 const MUTED: Color32 = Color32::from_rgb(161, 163, 177);
 
-use crate::web::Phase;
+use crate::web::{installation::Phase as InstallPhase, Phase};
 use std::time::Instant;
 
 impl Navigation {
+    fn needs_install_restart(&self) -> bool {
+        self.firmware.phase == Phase::Disabled && self.installation.phase == InstallPhase::Done
+    }
+
     pub(crate) fn update_input(&mut self, start: Pos2, end: Pos2) -> bool {
         let row = |i| settings::hit(i, start, end);
         let phase = self.firmware.phase;
@@ -19,6 +23,10 @@ impl Navigation {
             return row(4) && self.firmware.approve(Instant::now());
         }
         if row(5) {
+            if self.needs_install_restart() {
+                self.go_to(Page::Installation);
+                return true;
+            }
             return if phase == Phase::Ready {
                 self.firmware.review(Instant::now())
             } else {
@@ -64,6 +72,7 @@ impl Egui {
         let version = format!("Local Air {}", env!("CARGO_PKG_VERSION"));
         let green = Color32::from_rgb(87, 220, 166);
         let ready = phase == Phase::Ready && !restore;
+        let restart = !restore && self.nav.needs_install_restart();
         if !restore
             && matches!(
                 phase,
@@ -125,6 +134,7 @@ impl Egui {
         }
         let status = match phase {
             Phase::Idle | Phase::Checking | Phase::Current | Phase::Network | Phase::Ready => None,
+            Phase::Disabled if restart => Some(Key::InstallRestart),
             Phase::Disabled => Some(Key::LocalUpdate),
             Phase::Confirm => Some(Key::OtaAsk),
             Phase::ConfirmStock => Some(Key::StockQuestion),
@@ -178,7 +188,7 @@ impl Egui {
             button.paint(p, settings::row(4), t(key), true);
             Button::Secondary.paint(p, settings::FOOTER, t(Key::Cancel), true);
         } else if !restore {
-            let button = if ready {
+            let button = if ready || restart {
                 Button::Primary
             } else {
                 Button::Secondary
@@ -186,14 +196,16 @@ impl Egui {
             button.paint(
                 p,
                 settings::FOOTER,
-                t(if ready {
+                t(if restart {
+                    Key::Restart
+                } else if ready {
                     Key::OtaInstall
                 } else if phase == Phase::Network {
                     Key::Retry
                 } else {
                     Key::OtaCheck
                 }),
-                ready || fw.can_check(),
+                ready || restart || fw.can_check(),
             );
         }
     }

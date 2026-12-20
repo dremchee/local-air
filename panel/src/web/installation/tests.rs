@@ -3,7 +3,7 @@ use crate::{touch::Pointer, Egui, SIDE};
 use serde_json::json;
 
 #[test]
-fn confirmation_requires_touch_and_finishes_on_the_readings() {
+fn successful_installation_only_accepts_restart() {
     let mut nav = Navigation::default();
     let tap = |nav: &mut Navigation, rect: Rect| {
         nav.input(Pointer::Down(rect.center()));
@@ -26,9 +26,30 @@ fn confirmation_requires_touch_and_finishes_on_the_readings() {
     assert_eq!(nav.installation.phase, Phase::Installing);
     tap(&mut nav, crate::nav::BACK);
     assert_eq!(nav.page, Page::Installation);
+    for phase in [Phase::Done, Phase::RestartFailed, Phase::RestartPower] {
+        nav.installation.phase = phase;
+        tap(&mut nav, crate::nav::BACK);
+        tap(&mut nav, PRIMARY);
+        assert_eq!(nav.page, Page::Installation);
+        assert_eq!(nav.installation.phase, phase);
+        tap(&mut nav, ENTRY);
+        assert_eq!(nav.installation.phase, Phase::RestartRequested);
+        tap(&mut nav, ENTRY);
+        assert_eq!(nav.installation.phase, Phase::RestartRequested);
+        assert!(nav.commit_install_restart(false, Duration::ZERO));
+        assert_eq!(nav.installation.phase, Phase::RestartFailed);
+        assert_eq!(nav.power, Power::Closed);
+    }
+
+    // The display can be relaunched in the same USB session.
     nav.installation.phase = Phase::Done;
+    nav.page = Page::Update;
+    tap(&mut nav, crate::settings::FOOTER);
+    assert_eq!(nav.page, Page::Installation);
+    assert_eq!(nav.installation.phase, Phase::Done);
+
+    nav.installation.phase = Phase::Offline;
     tap(&mut nav, ENTRY);
-    assert_eq!(nav.page, Page::Sensors);
     assert_eq!(nav.installation.phase, Phase::Hidden);
 }
 
@@ -121,4 +142,36 @@ fn first_boot_covers_only_the_last_row_and_blocks_taps_underneath() {
     ui.nav.installation.phase = Phase::Hidden;
     ui.render(&mut overlay).unwrap();
     assert!(normal == overlay);
+}
+
+#[test]
+fn restart_dialog_fits_above_button_and_remains_in_update_settings() {
+    let mut ui = Egui::new().unwrap();
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    let mut offline = frame.clone();
+    for locale in crate::locale::Locale::ALL {
+        ui.nav.screen.prefs.locale = locale;
+        ui.nav.page = Page::Installation;
+        for phase in [Phase::Done, Phase::RestartFailed, Phase::RestartPower] {
+            ui.nav.installation.phase = phase;
+            ui.render(&mut frame).unwrap();
+            let top = ENTRY.top() as usize;
+            assert!(
+                frame[(top - 15) * SIDE..top * SIDE]
+                    .iter()
+                    .all(|&px| px == frame[0]),
+                "{locale:?} {phase:?}"
+            );
+        }
+
+        ui.nav.page = Page::Update;
+        ui.nav.installation.phase = Phase::Hidden;
+        ui.render(&mut offline).unwrap();
+        ui.nav.installation.phase = Phase::Done;
+        ui.render(&mut frame).unwrap();
+        assert!(
+            frame[200 * SIDE..500 * SIDE] != offline[200 * SIDE..500 * SIDE],
+            "{locale:?}"
+        );
+    }
 }

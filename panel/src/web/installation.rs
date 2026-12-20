@@ -3,7 +3,7 @@ use super::{diagnostics, ota::BUSY, Slot};
 use crate::{
     nav::{Navigation, Page},
     screen::Mode,
-    system::Power,
+    system::{self, Power},
     Result,
 };
 use egui::{pos2, Rect};
@@ -35,6 +35,10 @@ pub enum Phase {
     RestoreFailed,
     Power,
     Done,
+    RestartRequested,
+    Restarting,
+    RestartPower,
+    RestartFailed,
     Offline,
 }
 
@@ -44,6 +48,7 @@ pub struct Installation {
     pub stock: bool,
     pub(crate) pulse: u8,
     job: Option<thread::JoinHandle<Phase>>,
+    restart: Option<(Duration, Slot<'static>)>,
 }
 
 impl Installation {
@@ -55,7 +60,6 @@ impl Installation {
         if !private
             || !fs::symlink_metadata(SCRIPT)
                 .is_ok_and(|m| m.is_file() && m.uid() == 0 && m.mode() & 0o077 == 0)
-            || Path::new(device_paths::BIN).join("keep").exists()
             || fs::read_to_string("/tmp/air-appliance/session")
                 .ok()
                 .is_none_or(|s| {
@@ -72,11 +76,65 @@ impl Installation {
             "custom" => false,
             _ => return,
         };
-        self.phase = Phase::Offer;
+        // A display process can restart within the same USB boot. Never
+        // offer installation again once it has been confirmed.
+        self.phase = if !Path::new(device_paths::BIN).join("keep").exists() {
+            Phase::Offer
+        } else if dispatcher_installed() {
+            Phase::Done
+        } else {
+            Phase::Hidden
+        };
     }
 }
 
 impl Navigation {
+    // Called after the display preferences have been flushed. The existing
+    // USB guard, not the LCD, stops the pair and verifies history before reboot.
+    pub fn commit_install_restart(&mut self, saved: bool, now: Duration) -> bool {
+        let dir = Path::new(".");
+        if self.installation.phase == Phase::RestartRequested {
+            let ready = saved
+                && self.can_shutdown
+                && self.power == Power::Closed
+                && self.page == Page::Installation
+                && self.screen.mode == Mode::Active
+                && dispatcher_installed()
+                && Path::new(READY).is_file();
+            self.installation.phase = if !ready {
+                Phase::RestartFailed
+            } else if !diagnostics::powered() {
+                Phase::RestartPower
+            } else if let Some(slot) =
+                Slot::claim(&BUSY).filter(|_| system::request_usb_restart(dir).is_ok())
+            {
+                self.installation.restart = Some((now + Duration::from_secs(10), slot));
+                self.power = Power::Waiting;
+                Phase::Restarting
+            } else {
+                Phase::RestartFailed
+            };
+            return true;
+        }
+
+        // The guard polls every two seconds. Withdraw an unclaimed request
+        // if the cable was unplugged, so reconnecting cannot trigger it later.
+        if self
+            .installation
+            .restart
+            .as_ref()
+            .is_some_and(|(deadline, _)| now >= *deadline)
+        {
+            self.installation.restart = None;
+            if system::usb_restart_timed_out(dir) {
+                self.power = Power::Closed;
+                self.installation.phase = Phase::RestartFailed;
+                return true;
+            }
+        }
+        false
+    }
+
     pub fn installation_visible(&self) -> bool {
         self.installation.phase == Phase::Offer
             && self.page == Page::Sensors
@@ -112,6 +170,17 @@ impl Navigation {
         }
         false
     }
+}
+
+fn dispatcher_installed() -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let ota = Path::new(device_paths::ROOT).join("ota");
+    let Ok(start) = fs::symlink_metadata("/data/etc/init.d/start.sh") else {
+        return false;
+    };
+    ota.join("public.key").is_file()
+        && fs::symlink_metadata(ota.join("dispatcher"))
+            .is_ok_and(|d| d.is_file() && d.dev() == start.dev() && d.ino() == start.ino())
 }
 
 fn shell() -> Command {
@@ -172,7 +241,7 @@ fn run(restore: bool, get: fn(&str) -> Result<Value>) -> Phase {
         .is_ok_and(|s| s.success());
     if !Path::new(device_paths::BIN).join("keep").is_file() {
         Phase::Failed
-    } else if ok {
+    } else if ok && dispatcher_installed() {
         Phase::Done
     } else {
         Phase::Offline
