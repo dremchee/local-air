@@ -11,7 +11,7 @@ git diff --stat
 git diff --cached --stat
 ```
 
-The previous session made local commits on `main`. No release, push or device installation was performed. There are separate uncommitted changes to touchscreen scrolling, the installation overlay, web styling, USB installation and the documentation site. Inspect those diffs before working in any overlapping file. Stage only the intended paths or hunks. The user wants small, verified commits and different subagent models by task complexity, excluding Astra 6.2.
+The previous session made local commits on `main`. No release, push or device installation was performed. The touchscreen, web panel and website changes are now committed separately below. Inspect any new working-tree changes before editing overlapping files. Stage only the intended paths or hunks. The user wants small, verified commits and different subagent models by task complexity, excluding Astra 6.2.
 
 ## Completed work
 
@@ -22,6 +22,12 @@ The previous session made local commits on `main`. No release, push or device in
 | `8c5cccd` | Reset API and operator documentation |
 | `da44cf9` | Supervisor gate for interrupted backup imports and conflicting markers |
 | `15fd4c3` | SQLite import, settings recovery, HTTP integration and interruption tests |
+| `c2b2d13` | Restore documentation and initial handoff |
+| `05451d4` | Inertial scrolling and elastic edges on the LCD |
+| `d5ea925` | Dismissible installation prompt and navigation tests |
+| `536b6b8` | Graphite web panel and Lucide icons |
+| `835b385` | USB updates skip the first-install LCD confirmation prompt |
+| `dd512b1` | Landing page and installer headings in both languages |
 
 **Reset and restore have different commit points.** A [reset](../panel/README.md#interrupted-settings-reset) rolls forward from a valid `.reset-v1` intent. A [backup restore](OTA.md#backup) with history needs a committed SQLite row. Its `.restore-v1` marker alone never authorizes a settings write. A settings-only import uses the existing atomic display writer.
 
@@ -53,7 +59,7 @@ The full working-tree check passed with 1168 Rust tests and three ignored. All 3
 1. **Validate on an authorized test CGS1.** Use a matched service and display pair with a known recovery path, a separate backup and disposable test data. Follow [appliance procedures](../station/docs/APPLIANCE.md). Record the baseline settings, sensor counters and a few overlapping and missing UTC quarter-hours. Verify the reset and restore cases below before marking them complete in [PLAN.md](../PLAN.md). Keep the production monitor untouched unless the user explicitly requests deployment.
 2. **Review OTA interruption and rollback.** Trace [installation and trial state](OTA.md), the [OTA launcher](../station/scripts/appliance/appliance-ota.sh.in), and a fallback to an older pair or stock firmware. Confirm an update cannot start during an import and that an unsupported supervisor rejects a history restore. Prioritize a reproducible failing test before changing code.
 3. **Review concurrent operations.** Exercise listener loss, session expiry, SQLite contention, low free space, a pending reset and a panel restart during restore. Check that the HTTP worker cannot overwrite later edits and that the collector keeps polling. Then review Wi-Fi and MQTT reconnection and measure CPU, RAM and flash writes on the test rig.
-4. **Review the separate UI changes.** Keep motion, web design and USB installer changes in separate commits. Verify the exact staged snapshot when there are overlapping edits.
+4. **Verify the UI on hardware and in the browser.** Check scrolling at both edges, swiping away the installation prompt, small-screen navigation, and the difference between first installation and update. The site build passed with a size warning for the Three.js chunk. Measure its effect on initial page load before considering changes.
 
 ### Device acceptance matrix
 
