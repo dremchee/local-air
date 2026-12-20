@@ -66,10 +66,8 @@ Indoor measurements, history and on-device controls work without internet access
 
 HTTP and MQTT are unencrypted, so use a trusted network and keep the ports private.
 
-## What still needs field testing {#limits}
+## Limitations {#limits}
 
-The automated tests cover signature rejection, interrupted switching, rollback and history import. The browser backup flow has been tested with simulated USB transfers and a real startup file. A complete first install on an untouched unit, direct browser USB transfers and an interrupted OTA cycle still need hands-on validation. You can download the original startup file from the device through this website. Use the [USB installer](./install) for the first installation.
-
-The project changes the programs that start on the CGS1. It leaves the bootloader, kernel and sensors in place. A new interface cannot establish an improvement in physical sensor accuracy. MQTT publishes readings but does not accept settings yet.
-
-The full list of stock features and their Local Air status is in the [feature matrix](https://github.com/dremchee/local-air/blob/main/station/docs/MATRIX.md).
+- Accuracy is the same as on the stock firmware: the sensors and their processing do not change.
+- MQTT publishes readings but does not accept settings.
+- Local Air is still in development. A first install on an untouched monitor and an interrupted Wi-Fi update on the device have not been tested yet. [Back up](./backup) before installing.
