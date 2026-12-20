@@ -131,7 +131,7 @@ export default {
     },
     storage: {
       title: '31 days of history',
-      detail: '2,976 quarter-hour readings kept on the device',
+      detail: 'Month-long charts in 15-minute steps, on the screen and in a browser',
     },
   },
   hardware: {
