@@ -5,6 +5,7 @@
 mod button;
 mod header;
 mod keycap;
+pub mod reading;
 mod row;
 mod scroll;
 mod spinner;
@@ -14,6 +15,7 @@ pub mod tile;
 pub use button::Button;
 pub use header::Header;
 pub use keycap::Keycap;
+pub use reading::Reading;
 pub use row::{OptionRow, PlainRow, SwitchRow, Trailing};
 pub use scroll::Scroll;
 pub use spinner::Spinner;

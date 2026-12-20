@@ -1,5 +1,6 @@
 //! Status header, quick buttons and the five sensor cards.
 use super::*;
+use air_ui::widget::{reading::Size, Reading};
 
 impl Egui {
     pub(super) fn header(&self, p: &Painter) {
@@ -148,7 +149,6 @@ impl Egui {
         }
         let white = Color32::WHITE;
         let grey = color::MUTED;
-        let normal = FontFamily::Proportional;
         // The history button stays still while the readings change.
         let still = painter;
         for (offset, i, x, y, shift, opacity, blend, current) in cards {
@@ -169,15 +169,6 @@ impl Egui {
             }
             let (x, bar_y, y) = (x + dx, y, y + shift);
             let p = &painter;
-            let text = |x, y, size, font, s: &str, color| {
-                p.text(
-                    pos2(x, y),
-                    Align2::LEFT_CENTER,
-                    s,
-                    FontId::new(size, font),
-                    color,
-                )
-            };
             let locale = self.nav.screen.prefs.locale;
             let name = locale.text(NAMES[i]);
             let unit = self.nav.screen.prefs.units.localized_label(i, locale);
@@ -195,14 +186,16 @@ impl Egui {
             } else {
                 "--"
             };
-            let label = text(
-                x + 4.,
-                y + if big { 20. } else { 15. },
-                if big { 36. } else { 30. },
-                normal.clone(),
+            let placed = Reading {
+                size: if big { Size::Large } else { Size::Small },
                 name,
-                white,
-            );
+                subscript: (i == 2).then_some("2"),
+                value: val,
+                unit,
+                active,
+            }
+            .paint(p, x, y);
+            let (label, digits, unit_rect) = (placed.name, placed.value, placed.unit);
             if !big {
                 let left = label.right() + if i == 2 { 34. } else { 20. };
                 if let Some(ms) = value.remaining_ms {
@@ -218,32 +211,6 @@ impl Egui {
                     spinners.push(pos2(left + 10., y + 15.));
                 }
             }
-            if i == 2 {
-                text(label.right() + 1., y + 27., 22., normal.clone(), "2", white);
-            }
-            let size = if !big {
-                60.
-            } else if val.len() > 4 {
-                164.
-            } else {
-                200.
-            };
-            let digits = text(
-                x + if big { -9. } else { 4. },
-                y + if big { 143. } else { 63. },
-                size,
-                din(),
-                val,
-                if active { white } else { grey },
-            );
-            let unit_rect = text(
-                digits.right() + if big { 20. } else { 15. },
-                y + if big { 191. } else { 71. },
-                if big { 36. } else { 30. },
-                normal.clone(),
-                unit,
-                grey,
-            );
             if big {
                 if progress >= 1. && current {
                     let bounds = Rect::from_min_max(
@@ -290,12 +257,11 @@ impl Egui {
                     }
                 }
             }
-            bar_painter.rect_filled(
-                Rect::from_min_size(
-                    pos2(x, bar_y + if big { 294. } else { 98. }),
-                    vec2(if big { 660. } else { 315. }, 6.),
-                ),
-                3.,
+            Reading::bar(
+                &bar_painter,
+                if big { Size::Large } else { Size::Small },
+                x,
+                bar_y,
                 bar,
             );
         }

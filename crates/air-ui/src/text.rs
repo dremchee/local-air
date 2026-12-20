@@ -22,3 +22,9 @@ pub const NOTE: Style = Style {
 pub const LABEL: f32 = 30.;
 /// The gap a blank line puts between paragraphs.
 pub const PARAGRAPH_GAP: f32 = 20.;
+
+/// The DIN typeface of readings, the clock and screensavers. The panel
+/// registers it under this name.
+pub fn digits() -> egui::FontFamily {
+    egui::FontFamily::Name("din".into())
+}

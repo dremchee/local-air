@@ -152,7 +152,7 @@ fn rgba(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>)> {
 }
 
 fn din() -> FontFamily {
-    FontFamily::Name("din".into())
+    air_ui::text::digits()
 }
 
 impl Egui {
