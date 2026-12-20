@@ -136,7 +136,7 @@ onMounted(() => {
     </header>
     <div ref="workspace" class="workspace" :class="{ reverse: previousPage && page < previousPage }">
       <SetupMonitor ref="monitor" class="monitor" :step="monitorStep" :action="action"
-        :on-device="demo || localConfirmation" :can-replay="!busy" />
+        :on-device="installerStep === 'armed' && (demo || localConfirmation)" :can-replay="!busy" />
       <section v-if="step !== 'usb'" class="prepare">
         <SetupHeading :step="step" :page="page" :previous="previousPage" :focus-on-mount="mounted" />
         <dl v-if="step === 'model'">

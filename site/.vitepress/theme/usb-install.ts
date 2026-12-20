@@ -102,7 +102,9 @@ export async function inspect(adb: Session, plan: Plan, loadScripts?: () => Retu
     await adb.checked(render(profile.verify))
   }
   const detected: State | 'update' = update ? 'update' : state
-  return { state: detected, update, onDevice: plan.on_device === true, profile, original, manifest, launcher, render, size, hash, work, co2Type }
+  // Only a first installation needs confirmation on the LCD after restart.
+  const onDevice = !update && plan.on_device === true
+  return { state: detected, update, onDevice, profile, original, manifest, launcher, render, size, hash, work, co2Type }
 }
 async function checkUpdate(adb: Session, script: string) {
   try {

@@ -70,6 +70,8 @@ test('published USB pair matches the signed OTA header and fits legacy ADB', {
       },
     }
     const current = await inspect(adb, plan, commands)
+    assert.equal(current.state, 'update')
+    assert.equal(current.onDevice, false)
     const result = install(adb, plan, current, name => name === 'header' && fault === 'header' ? bytes : load(name), () => {})
     if (fault === 'header') await assert.rejects(result, /SIGNATURE/)
     else if (fault === 'upload') await assert.rejects(result, /USB_LOST/)
