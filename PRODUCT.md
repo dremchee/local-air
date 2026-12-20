@@ -20,4 +20,4 @@ The preview targets first-generation CGS1 units on 4.1.8_0287. Early boards with
 
 ## Evidence on Hand
 
-The English and Russian guides in site/, docs/LOCAL_AIR.md and station/docs/MATRIX.md document the comparison. Product renders use the Local Air preview with simulated readings. The independent project makes no claim of better measurement accuracy.
+The comparison lives in site/content/compare.md and its Russian translation, backed by station/docs/MATRIX.md. Product renders use the Local Air preview with simulated readings. The independent project makes no claim of better measurement accuracy.

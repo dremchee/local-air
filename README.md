@@ -6,7 +6,7 @@
 
 The [documentation site](site/README.md) uses VitePress. English is the default language. The [Russian site](https://dremchee.github.io/local-air/ru/) is also available. To run the site locally, run `npm ci --prefix site` followed by `npm run dev --prefix site`.
 
-[Local Air and the stock firmware](docs/LOCAL_AIR.md) · What changes for CGS1 owners, test results from the device and known limitations.
+[Local Air vs. the stock firmware](https://dremchee.github.io/local-air/compare) · What changes for CGS1 owners, what was measured on the device and known limitations.
 
 [Updates and backups](docs/OTA.md) · Package signing, installation through the web panel, automatic rollback and history retention.
 

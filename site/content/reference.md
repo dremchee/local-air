@@ -34,5 +34,4 @@ The following paths are relative to the source repository root.
 | `panel/docs/GPU.md` | GPU tests and renderer |
 | `station/docs/MQTT.md` | MQTT protocol and Home Assistant |
 | `station/docs/APPLIANCE.md` | Startup, supervision and servicing |
-| `docs/LOCAL_AIR.md` | Local Air and stock firmware comparison |
 | `PLAN.md` | Development tasks and pending tests |

@@ -34,5 +34,4 @@ description: Локальный HTTP API сборщика, веб-API, обсл�
 | `panel/docs/GPU.md` | GPU-рендерер и его испытания |
 | `station/docs/MQTT.md` | MQTT, диагностика и Home Assistant |
 | `station/docs/APPLIANCE.md` | Запуск, надзор и обслуживание прошивки |
-| `docs/LOCAL_AIR.md` | Local Air и штатная прошивка |
 | `PLAN.md` | Оставшиеся задачи и проверки |

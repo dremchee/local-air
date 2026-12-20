@@ -51,6 +51,19 @@ Say you opened a window at 19:00 last Tuesday. The 30-day chart on either firmwa
 
 On the CGS1 we checked, the stock SQLite database `/data/etc/Snow.db` kept individual 15-minute readings for the last day. Local Air leaves that file untouched and records its own history in `/data/.local-air/history.sqlite3`. Open **System → Settings and history** and [download a backup](./backup#download-a-copy) to compare the samples at 19:00, 19:15 and 19:30. This works even if the broker was offline, provided the monitor was recording. MQTT resumes live readings after reconnecting.
 
+## What we measured on a real CGS1 {#evidence}
+
+Every claim on this page was checked on a first-revision CGS1 over USB. The details and the commands to repeat each check are in the repository.
+
+| Claim | What the device showed |
+| --- | --- |
+| No traffic to the vendor | With Local Air running, SnowApp, MiIO and the Qingping services are not in the process list. A 10-minute capture of outgoing Wi-Fi traffic found packets only to the local MQTT broker: no DNS lookups, no time servers, no external addresses. [Network check](https://github.com/dremchee/local-air/blob/main/station/docs/NETWORK.md#no-connections-to-the-manufacturer) |
+| Same readings as stock | Local Air reproduces the stock processing for every sensor, including the temperature self-heating correction and the TVOC curve. Over the same quarter-hour, CO₂, temperature, humidity and TVOC matched SnowApp exactly. [Reading comparison](https://github.com/dremchee/local-air/blob/main/station/docs/LIVE.md#readings-match-snowapp) |
+| One value everywhere | The display, the local API, Home Assistant over MQTT and the saved history showed the same numbers at every checked quarter-hour. [Cross-check](https://github.com/dremchee/local-air/blob/main/station/docs/LIVE.md#results-on-the-device) |
+| History survives | After each update, reboot, shutdown from the display and a hard power loss, every saved 15-minute reading stayed identical. [Device checks](https://github.com/dremchee/local-air/blob/main/station/docs/APPLIANCE.md#verified-on-the-device) |
+| Recovers on its own | A frozen screen is restarted within about 12 s while the sensors keep recording. If the sensor service fails, the monitor returns to the stock SnowApp by itself. After a broker restart, MQTT reconnects in about 8 s. [Supervision](https://github.com/dremchee/local-air/blob/main/station/docs/APPLIANCE.md#how-the-protection-works) |
+| Uses less memory | 34–38 MiB for the whole of Local Air (display, sensors and supervisor) against 52 MiB for SnowApp alone. These are snapshots taken at different moments, not a controlled benchmark. [Memory snapshots](https://github.com/dremchee/local-air/blob/main/panel/docs/COMPARE.md#memory-snapshots-with-the-lcd-active-december-15-2026) |
+
 ## What stays local {#network}
 
 Indoor measurements, history and on-device controls work without internet access. The web panel and a local broker need a LAN. Weather, city search and public time servers can still generate internet traffic. Choose local services where available and disable features you do not use.
@@ -61,6 +74,6 @@ HTTP and MQTT are unencrypted, so use a trusted network and keep the ports priva
 
 The automated tests cover signature rejection, interrupted switching, rollback and history import. The browser backup flow has been tested with simulated USB transfers and a real startup file. A complete first install on an untouched unit, direct browser USB transfers and an interrupted OTA cycle still need hands-on validation. You can download the original startup file from the device through this website. Use the [USB installer](./install) for the first installation.
 
-The project changes the programs that start on the CGS1. It leaves the bootloader, kernel and sensors in place. A new interface cannot establish an improvement in physical sensor accuracy.
+The project changes the programs that start on the CGS1. It leaves the bootloader, kernel and sensors in place. A new interface cannot establish an improvement in physical sensor accuracy. MQTT publishes readings but does not accept settings yet.
 
-The repository includes a stock feature matrix in `station/docs/MATRIX.md` and a network test log in `station/docs/NETWORK.md`.
+The full list of stock features and their Local Air status is in the [feature matrix](https://github.com/dremchee/local-air/blob/main/station/docs/MATRIX.md).
