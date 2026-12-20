@@ -54,11 +54,12 @@
   display: grid;
   grid-template-columns: 58.33cqw 1fr;
   position: absolute;
-  inset: 77.25% 3% auto 4%;
-  row-gap: 2.69cqw;
+  inset: 74% 3% auto 4%;
+  row-gap: 3.6cqw;
 }
+.air .directory p { max-width: 46cqw; margin: 0; line-height: 1.5; }
 .air .directory h2 {
-  margin: 0 0 .15cqw;
+  margin: 0 0 .75cqw;
   font: 560 1.94cqw/1.1 var(--vp-font-family-base);
   color: #d3d3d3;
   letter-spacing: .015em;
