@@ -4,17 +4,42 @@ fn event(n: &mut Navigation, t: u64, x: f32, y: f32, down: bool) {
     n.input_at(Pointer::button(x, y, down), Duration::from_millis(t));
 }
 #[test]
-fn reset_replaces_only_the_private_display_profile() {
+fn reset_clears_all_settings_and_reopens_setup_without_touching_history() {
     use crate::{locale::Locale, reset::View};
     let root = std::env::temp_dir().join(format!("air-reset-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
-    let other = ["wifi.json", "history.sqlite3", "setting.ini"];
+    let other = [
+        "history.sqlite3",
+        "history.sqlite3-wal",
+        "history.sqlite3-shm",
+        "history.sqlite3-journal",
+        "setting.ini",
+        "ota/public.key",
+        "ota/active",
+    ];
+    fs::create_dir(root.join("ota")).unwrap();
+    let cleared = [
+        "wifi.json",
+        "mqtt.json",
+        "time.json",
+        "weather.json",
+        "web-login.v1",
+        "forecast.addr",
+        "ota/online",
+    ];
+    for name in cleared {
+        fs::write(root.join(name), b"saved").unwrap();
+    }
     for file in other {
         fs::write(root.join(file), b"keep").unwrap();
     }
     let mut nav = Navigation::co2();
     nav.screen.prefs.locale = Locale::It;
     nav.screen.prefs.pm25_enabled = true;
+    nav.screen.prefs.web_enabled = true;
+    nav.screen.prefs.tvoc_reset_run = 8;
+    nav.screen.prefs.co2_calibration_run = 9;
+    nav.screen.prefs.co2_abc = Some(true);
     nav.screen.prefs.percent = true;
     nav.screen.prefs.save(&root).unwrap();
     let tap = |nav: &mut Navigation, x, y| {
@@ -36,9 +61,15 @@ fn reset_replaces_only_the_private_display_profile() {
     event(&mut nav, 500, 525., 660., true);
     event(&mut nav, 550, 525., 660., false);
     assert!(nav.commit_reset(&root).unwrap());
-    assert_eq!(nav.page, Page::Menu);
+    assert_eq!(nav.page, Page::Language);
+    for name in cleared {
+        assert!(!root.join(name).exists(), "{name}");
+    }
     let mut factory = Preferences::default();
-    factory.pm25_enabled = true;
+    factory.setup_pending = true;
+    factory.tvoc_reset_run = 8;
+    factory.co2_calibration_run = 9;
+    assert!(nav.weather.current() == &crate::weather_provider::Config::initial());
     assert_eq!(nav.screen.prefs, factory);
     assert_eq!(Preferences::load(&root, "").unwrap(), factory);
     assert!(!nav.commit_reset(&root).unwrap());
@@ -213,4 +244,23 @@ fn manual_clock_and_legacy_display_profile_survive_reload() {
     n.sync_display_time(Some(raw + 2));
     assert_eq!(n.screen.unix, raw + 2);
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn rejected_reset_restores_profiles_and_leaves_history_alone() {
+    let dir = std::env::temp_dir().join(format!("air-reset-rollback-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    for file in ["mqtt.json", "weather.json", "history.sqlite3"] {
+        fs::write(dir.join(file), b"prior").unwrap();
+    }
+    let mut nav = Navigation::co2();
+    nav.screen.prefs.web_enabled = true;
+    let before = nav.screen.prefs;
+    assert!(nav.reset_settings(&dir, |_| Err("failed".into())).is_err());
+    assert_eq!(nav.screen.prefs, before);
+    assert!(!nav.reset_pending);
+    for file in ["mqtt.json", "weather.json", "history.sqlite3"] {
+        assert_eq!(fs::read(dir.join(file)).unwrap(), b"prior");
+    }
+    fs::remove_dir_all(&dir).unwrap();
 }

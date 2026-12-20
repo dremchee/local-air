@@ -38,7 +38,7 @@ use std::{
 };
 
 /// A non-blocking reservation shared by HTTP and LCD operations.
-struct Slot<'a>(&'a AtomicBool);
+pub(crate) struct Slot<'a>(&'a AtomicBool);
 impl<'a> Slot<'a> {
     fn claim(flag: &'a AtomicBool) -> Option<Self> {
         flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -54,6 +54,7 @@ impl Drop for Slot<'_> {
 
 #[derive(Default)]
 pub struct Access {
+    active: Option<Arc<AtomicBool>>,
     weather: Option<weather::Check>,
     weather_salt: [u8; 32],
     pub failed: bool,
@@ -75,6 +76,23 @@ pub struct Approval {
     pub reply: mpsc::Sender<bool>,
 }
 impl Access {
+    /// Serialize the reset with direct HTTP writes and ongoing maintenance.
+    /// Offline previews without a listener have independent settings directories.
+    pub(crate) fn begin_reset(&self, dir: &Path) -> Result<Option<Slot<'static>>> {
+        if self.active.is_none() && dir != Path::new(device_paths::CONFIG) {
+            return Ok(None);
+        }
+        Slot::claim(&ota::BUSY)
+            .map(Some)
+            .ok_or_else(|| io::Error::from(io::ErrorKind::WouldBlock).into())
+    }
+
+    pub(crate) fn close(&self) {
+        if let Some(active) = &self.active {
+            active.store(false, Ordering::Release);
+        }
+    }
+
     pub fn approve(&mut self, yes: bool) {
         if let Some(p) = self.pending.take() {
             let _ = p.reply.send(yes && Instant::now() < p.until);
@@ -181,6 +199,7 @@ impl Server {
             site.active.store(false,Ordering::Release);
         })?;
         nav.web = Access {
+            active: Some(active.clone()),
             weather: None,
             weather_salt,
             initial,

@@ -114,6 +114,42 @@ impl Station {
         fs::rename(temp, self.dir.join("wifi.dhcp")).map_err(failure)
     }
 
+    /// Block concurrent joins and boot restoration only for the file commit.
+    /// The existing recovery worker disconnects after the web response.
+    pub(super) fn reset(
+        &self,
+        path: &Path,
+        dir: &Path,
+        defaults: &crate::screen::Preferences,
+        save: impl FnOnce() -> crate::Result<()>,
+    ) -> crate::Result<()> {
+        let guard = self.file().map_err(|_| "Wi-Fi session unavailable")?;
+        guard.try_lock().map_err(io::Error::from)?;
+        self.check(&AtomicBool::new(false))
+            .map_err(|_| "Wi-Fi stopping")?;
+        self.begin("reset").map_err(|_| "Wi-Fi recovery pending")?;
+        if let Err(e) = crate::app::reset::execute(dir, Some(path), defaults, save) {
+            if !crate::app::reset::requires_restart(dir, e.as_ref()) {
+                self.finish().map_err(|_| "Wi-Fi cancellation failed")?;
+            }
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    pub(super) fn recover_reset(&self, dir: &Path, path: &Path) -> crate::Result<()> {
+        let _guard = self
+            .lock(&AtomicBool::new(false))
+            .map_err(|_| "Wi-Fi session unavailable")?;
+        // The volatile intent precedes publication and survives panel restarts.
+        // Leave it for the radio worker after the disk state is consistent.
+        if fs::read(self.pending())? != b"reset" {
+            return Err("conflicting Wi-Fi recovery".into());
+        }
+        crate::app::reset::recover(dir, Some(path))?;
+        Ok(())
+    }
+
     // A crash may leave an enabled but uncommitted entry, even with the
     // same SSID as the previous network. Rebuild only our tagged entries.
     pub(super) fn recover(&self, ctrl: &Control, path: &Path) -> Result<()> {
@@ -121,6 +157,16 @@ impl Station {
             return Ok(());
         }
         let intent = fs::read_to_string(self.pending()).map_err(failure)?;
+        if intent == "reset" {
+            // The marker can precede the disk commit if the panel was interrupted.
+            if store::empty(path, self.uid)? {
+                ctrl.ok("REMOVE_NETWORK all")?;
+                self.clear_active()?;
+                fs::write(self.attempted(), []).map_err(failure)?;
+                self.receipt("renew")?;
+            }
+            return self.finish();
+        }
         // Forget deletes exactly one entry by atomic rename. Under wifi.lock
         // the size distinguishes a committed deletion from an interrupted
         // write, without putting a network name or key into the journal.
@@ -142,10 +188,7 @@ impl Station {
         ctrl.ok("REASSOCIATE")?;
         if intent == "first" && profiles(path, self.uid)?.is_empty() {
             // The first trial did not commit. Leave OEM recovery eligible.
-            let marker = self.dir.join(ACTIVE);
-            if marker.try_exists().map_err(failure)? {
-                fs::remove_file(marker).map_err(failure)?;
-            }
+            self.clear_active()?;
         }
         self.finish()
     }
@@ -208,16 +251,21 @@ impl Station {
         Err(last_error)
     }
 
-    // An exec keeps the supplicant and our committed entry. A restarted
-    // supplicant reloaded the configuration, which already holds it.
-    fn release(&self, ctrl: &Control) -> Result<()> {
+    fn clear_active(&self) -> Result<()> {
         let marker = self.dir.join(ACTIVE);
-        if !ctrl.owned()?.is_empty() {
-            return self.mark_local();
-        }
         if marker.try_exists().map_err(failure)? {
             fs::remove_file(marker).map_err(failure)?;
         }
+        Ok(())
+    }
+
+    // An exec keeps the supplicant and our committed entry. A restarted
+    // supplicant reloaded the configuration, which already holds it.
+    fn release(&self, ctrl: &Control) -> Result<()> {
+        if !ctrl.owned()?.is_empty() {
+            return self.mark_local();
+        }
+        self.clear_active()?;
         fs::write(self.attempted(), []).map_err(failure)
     }
 

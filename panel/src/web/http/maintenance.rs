@@ -143,7 +143,7 @@ impl Site {
                 enabled: bool,
             }
             let form: Online = serde_json::from_slice(&req.body).map_err(|_| 422u16)?;
-            let _slot = Slot::claim(&BUSY).ok_or(503u16)?;
+            let _slot = self.reserve_write()?;
             ota::Store::open(&self.dir)
                 .map_err(|_| 409u16)?
                 .set_online(form.enabled)

@@ -7,3 +7,4 @@ pub mod update;
 
 mod guide;
 pub(crate) mod profile;
+pub(crate) mod reset;

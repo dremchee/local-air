@@ -70,8 +70,8 @@ impl Controls {
         nav.can_pm25 = Path::new("pm25.ready").is_file();
         nav.can_shutdown = air_display::system::supported(Path::new("."));
         nav.screen.save_error = !writable;
-        if station && !nav.can_pm25 {
-            nav.screen.prefs.pm25_enabled = false;
+        if station {
+            nav.sync_pm25(nav.can_pm25, &prefs);
         }
         let original = if station {
             applied

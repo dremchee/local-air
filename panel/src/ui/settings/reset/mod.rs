@@ -1,4 +1,4 @@
-//! Reset just the local display profile. The navigation layer never writes
+//! Confirm a full settings reset. The navigation layer never writes
 //! preferences or changes the live profile before the save succeeds.
 mod view;
 use crate::nav::{Navigation, Page};
@@ -9,6 +9,7 @@ pub enum View {
     #[default]
     Main,
     Confirm,
+    Busy,
 }
 
 impl Navigation {
@@ -21,12 +22,12 @@ impl Navigation {
         };
         if !confirm {
             self.go_back(match view {
-                View::Main => Page::Menu,
+                View::Main | View::Busy => Page::Menu,
                 View::Confirm => Page::Reset(View::Main),
             });
         } else if !self.screen.save_error {
             match view {
-                View::Main => {
+                View::Main | View::Busy => {
                     // Both actions occupy the same space. Ignore a second
                     // contact begun during the double-tap interval.
                     self.reset_ready_at = self.motion.now + std::time::Duration::from_millis(400);

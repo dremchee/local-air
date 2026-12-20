@@ -30,16 +30,17 @@ impl Writer {
         if !self.writable || !nav.reset_pending {
             return false;
         }
+        let page = nav.page;
         match nav.commit_reset(dir) {
             Ok(true) => {
                 self.saved = nav.screen.prefs;
                 self.failed = None;
                 // Keep the stored opt-in, but grey the switch until the worker is ready.
                 if self.station && !nav.can_pm25 {
-                    nav.screen.prefs.pm25_enabled = false;
+                    self.pm25_ready(nav, false);
                 }
             }
-            Ok(false) => return false,
+            Ok(false) => return nav.page != page,
             Err(error) => {
                 self.failed = Some(Failure {
                     profile: self.target(nav),
@@ -54,21 +55,13 @@ impl Writer {
     /// The panel can start before the worker publishes its session marker.
     /// Never commit the temporary, greyed-out switch when it reappears.
     pub fn pm25_ready(&self, nav: &mut Navigation, ready: bool) -> bool {
-        let changed = nav.can_pm25 != ready;
-        nav.can_pm25 = ready;
-        if changed || !ready {
-            let previous = nav.screen.prefs.pm25_enabled;
-            nav.screen.prefs.pm25_enabled = ready && self.saved.pm25_enabled;
-            nav.screen.prefs.pm25_run = self.saved.pm25_run;
-            return changed || previous != nav.screen.prefs.pm25_enabled;
-        }
-        false
+        nav.sync_pm25(ready, &self.saved)
     }
 
     fn target(&self, nav: &Navigation) -> Preferences {
         let mut p = nav.screen.prefs;
         // A temporary loss of hardware must not erase the stored opt-in.
-        if self.station && !nav.can_pm25 {
+        if self.station && !nav.can_pm25 && !nav.reset_pending {
             p.pm25_enabled = self.saved.pm25_enabled;
             p.pm25_run = self.saved.pm25_run;
         }

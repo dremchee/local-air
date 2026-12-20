@@ -220,11 +220,13 @@ pub struct Navigation {
     pub(crate) mqtt_pending_revision: Option<u64>,
     pub(crate) mqtt_unsynced_revision: Option<u64>,
     pub reset_pending: bool,
+    pub reset_recovery_required: bool,
     pub(crate) reset_ready_at: Duration,
     #[cfg(feature = "reset-sim")]
     pub(crate) reset_demo: Option<Box<crate::offset::demo::Session>>,
     pub can_shutdown: bool,
     pub can_pm25: bool,
+    pm25_masked: bool,
     pub offset: crate::offset::Editor,
     held_level: u16,
     pub page: Page,
@@ -248,6 +250,26 @@ fn in_box(pos: Pos2, x: f32, y: f32, w: f32, h: f32) -> bool {
 }
 
 impl Navigation {
+    /// Keep the operator's choice available to resets and backups while
+    /// the station temporarily greys out the PM2.5 switch.
+    pub fn sync_pm25(&mut self, ready: bool, saved: &crate::screen::Preferences) -> bool {
+        let changed = self.can_pm25 != ready;
+        self.can_pm25 = ready;
+        self.pm25_masked = !ready && saved.pm25_enabled;
+        if !changed && ready {
+            return false;
+        }
+        let p = &mut self.screen.prefs;
+        let previous = p.pm25_enabled;
+        p.pm25_enabled = ready && saved.pm25_enabled;
+        p.pm25_run = saved.pm25_run;
+        changed || previous != p.pm25_enabled
+    }
+
+    pub(crate) fn pm25_opt_in(&self) -> bool {
+        self.screen.prefs.pm25_enabled || self.pm25_masked
+    }
+
     pub(crate) fn sync_tvoc_warning(&mut self) -> bool {
         let changed = self
             .tvoc
@@ -292,6 +314,13 @@ impl Navigation {
                 .returns
                 .last()
                 .is_some_and(|r| r.page == Page::Summary && r.to == Page::Forecast)
+    }
+
+    pub(crate) fn clear_navigation_history(&mut self) {
+        self.returns.clear();
+        self.history_index = None;
+        self.other_history_position = None;
+        self.scroll = 0.;
     }
 
     /// Remembers where to return when `to` is opened from `page`.

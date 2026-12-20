@@ -170,6 +170,16 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
 }
 
 impl Site {
+    // A worker may have finished verifying a password after the LCD reset
+    // the profiles. Recheck the listener while holding the same reservation.
+    fn reserve_write(&self) -> Result<Slot<'static>, u16> {
+        let slot = Slot::claim(&super::ota::BUSY).ok_or(503u16)?;
+        if !self.live() {
+            return Err(401);
+        }
+        Ok(slot)
+    }
+
     fn locale(&self) -> Locale {
         Locale::ALL[self.locale.load(Ordering::Relaxed) as usize]
     }
@@ -213,7 +223,7 @@ impl Site {
                 return respond(&mut stream, 200, kind, content, "");
             }
         }
-        let stop = req.post && req.route == "/api/stop";
+        let stop = req.post && matches!(req.route.as_str(), "/api/stop" | "/api/reset");
         let mut cookie = String::new();
         let reply = if req.post && matches!(req.route.as_str(), "/api/ota/upload" | "/api/restore")
         {
@@ -357,6 +367,7 @@ impl Site {
                 auth.settle(&peer, &record, ok, Instant::now())
                     .map_err(|e| if e == 401 { 403 } else { e })?;
                 auth.session(&req.token).ok_or(401u16)?;
+                let _write = self.reserve_write()?;
                 let changed = match staged {
                     Some(Ok(staged)) => auth.commit(&self.dir, &record, staged),
                     _ => Err(500),

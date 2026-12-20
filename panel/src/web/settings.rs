@@ -191,6 +191,6 @@ fn handle(
             super::panel::commit(nav, p, save)?;
             Ok(json!({"display":Display::from(p)}))
         }
-        _ => super::panel::handle(route, body, nav, save),
+        _ => super::panel::handle(route, body, nav, dir, save),
     }
 }

@@ -589,13 +589,33 @@ fn web_display_and_sensors_preserve_other_settings_and_validate_ranges() {
         Err(422)
     );
     reset["confirm"] = json!(true);
+    // Stale pages predate the warning about deleting shared Wi-Fi profiles.
+    assert_eq!(
+        apply(&mut nav, &dir.0, "/api/reset", reset.clone()),
+        Err(422)
+    );
+    reset["forgetWifi"] = json!(true);
     nav.screen.prefs.percent = !p.percent;
     assert_eq!(
         apply(&mut nav, &dir.0, "/api/reset", reset.clone()),
         Err(409)
     );
     nav.screen.prefs = p;
+    nav.screen.prefs.web_enabled = true;
+    nav.screen.prefs.tvoc_reset_run = 13;
+    nav.screen.prefs.co2_calibration_run = 4;
+    for name in ["history.sqlite3", "time.json", "mqtt.json", "weather.json"] {
+        fs::write(dir.0.join(name), b"stored").unwrap();
+    }
     apply(&mut nav, &dir.0, "/api/reset", reset).unwrap();
+    assert_eq!(nav.page, crate::nav::Page::Language);
+    assert!(!nav.screen.prefs.web_enabled);
+    assert_eq!(nav.screen.prefs.co2_calibration_run, 4);
+    assert_eq!(nav.screen.prefs.tvoc_reset_run, 13);
+    assert_eq!(fs::read(dir.0.join("history.sqlite3")).unwrap(), b"stored");
+    for name in ["time.json", "mqtt.json", "weather.json"] {
+        assert!(!dir.0.join(name).exists());
+    }
     assert_eq!(nav.screen.prefs.pm25_run, 1);
     assert!(nav.screen.prefs.pm25_enabled);
     assert_eq!(nav.screen.prefs.offsets, Default::default());
@@ -897,4 +917,37 @@ fn approval_requires_a_fresh_tap_and_cannot_be_replaced() {
     nav.input(Pointer::button(525., 660., true));
     nav.input(Pointer::button(525., 660., false));
     assert!(result.try_recv().unwrap());
+}
+
+#[test]
+fn reset_conflicts_are_retryable_and_only_success_closes_the_listener() {
+    use crate::{nav::Page, reset::View, touch::Pointer};
+    let dir = Temp::new();
+    let mut nav = Navigation::co2();
+    nav.screen.prefs.web_enabled = true;
+    let active = Arc::new(AtomicBool::new(true));
+    nav.web.active = Some(active.clone());
+    let mut reset = apply(&mut nav, &dir.0, "/api/settings", Value::Null).unwrap();
+    reset["confirm"] = json!(true);
+    reset["forgetWifi"] = json!(true);
+    let operation = Slot::claim(&ota::BUSY).unwrap();
+    assert_eq!(apply(&mut nav, &dir.0, "/api/reset", reset), Err(503));
+    nav.page = Page::Reset(View::Confirm);
+    nav.reset_pending = true;
+    assert!(!nav.commit_reset(&dir.0).unwrap());
+    assert_eq!(nav.page, Page::Reset(View::Busy));
+    assert!(!nav.screen.save_error && !nav.reset_pending);
+    assert!(active.load(Ordering::Acquire));
+    drop(operation);
+    nav.input(Pointer::button(525., 660., true));
+    nav.input(Pointer::button(525., 660., false));
+    assert_eq!(nav.page, Page::Reset(View::Confirm));
+    assert!(!nav.reset_pending);
+    assert!(nav
+        .reset_settings(&dir.0, |_| Err("failure".into()))
+        .is_err());
+    assert!(active.load(Ordering::Acquire));
+    nav.reset_pending = true;
+    assert!(nav.commit_reset(&dir.0).unwrap());
+    assert!(!active.load(Ordering::Acquire));
 }

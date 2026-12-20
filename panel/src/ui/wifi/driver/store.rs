@@ -304,5 +304,59 @@ pub(super) fn migrate(legacy: &Path, path: &Path, uid: u32) -> Result<()> {
     fs::remove_file(legacy).map_err(failure)
 }
 
+fn network_value(code: &str) -> Option<&str> {
+    let (key, value) = code.split_once('=')?;
+    (key.trim() == "network").then(|| value.trim())
+}
+
+/// Reset removes even hidden, disabled and unsupported networks. Keep global
+/// radio settings and unrelated vendor options in the companion file.
+pub(crate) fn clear(path: &Path, changes: &mut crate::app::reset::Changes) -> crate::Result<()> {
+    changes.change(path.with_file_name("wifi.conf"), |bytes| {
+        let mut data = String::new();
+        for line in std::str::from_utf8(bytes)?.split_inclusive('\n') {
+            if !line
+                .split_once('=')
+                .is_some_and(|(key, _)| key.trim() == "ssid")
+            {
+                data.push_str(line);
+            }
+        }
+        Ok(Some(data.into_bytes()))
+    })?;
+    changes.change(path.to_owned(), |bytes| {
+        let mut data = String::new();
+        let mut network = false;
+        for line in std::str::from_utf8(bytes)?.split_inclusive('\n') {
+            let code = line.split('#').next().unwrap_or("").trim();
+            if let Some(value) = network_value(code) {
+                if network || value != "{" {
+                    return Err("invalid Wi-Fi profile".into());
+                }
+                network = true;
+            } else if network {
+                if code == "}" {
+                    network = false;
+                }
+            } else {
+                data.push_str(line);
+            }
+        }
+        if network {
+            return Err("incomplete Wi-Fi profile".into());
+        }
+        // Recovery must be able to read the remaining global options.
+        if data.len() as u64 > MAX_SIZE {
+            return Err("Wi-Fi configuration too large".into());
+        }
+        Ok(Some(data.into_bytes()))
+    })
+}
+
+pub(super) fn empty(path: &Path, uid: u32) -> Result<bool> {
+    Ok(read(path, uid, MAX_SIZE)?
+        .is_none_or(|text| !text.lines().any(|line| network_value(line).is_some())))
+}
+
 #[cfg(test)]
 mod tests;

@@ -52,24 +52,15 @@ impl Navigation {
         {
             return Ok(false);
         }
-        let mut prefs = crate::screen::Preferences::default();
-        // Factory state measures PM2.5. A sensor that was off starts a new run,
-        // so a value from the run before the reset is never shown again.
-        prefs.pm25_run = self.screen.prefs.pm25_run + u64::from(!self.screen.prefs.pm25_enabled);
-        prefs.web_enabled = self.screen.prefs.web_enabled;
-        // The station ignores a calibration run it has already handled.
-        prefs.co2_calibration_run = self.screen.prefs.co2_calibration_run;
-        prefs.tvoc_reset_run = self.screen.prefs.tvoc_reset_run;
-        if let Err(e) = prefs.save(dir) {
+        if let Err(e) = self.reset_settings(dir, |nav| nav.screen.prefs.save(dir)) {
+            if crate::app::reset::busy(e.as_ref()) {
+                // A retry must pass through the destructive confirmation again.
+                self.page = Page::Reset(crate::reset::View::Busy);
+                return Ok(false);
+            }
             self.screen.save_error = true;
             return Err(e);
         }
-        self.screen.prefs = prefs;
-        self.selected = prefs.card;
-        self.datetime = Default::default();
-        self.location = Default::default();
-        self.offset = Default::default();
-        self.reply_page(Page::Menu, true);
         Ok(true)
     }
     pub fn hold_power(&mut self, now: Duration) -> bool {

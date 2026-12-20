@@ -177,18 +177,15 @@ function createStation(initialLanguage: Language) {
       kind,
       confirm: () =>
         perform(kind, async () => {
-          if (kind === 'stop') {
-            await request('stop', { confirm: true });
-            stopped.value = true;
-            signOut('WebStopped');
-            return;
-          }
+          if (kind === 'reload') return load();
           if (kind === 'reset') {
             const { display, sensors, regional } = saved.value;
-            await request('reset', { confirm: true, display, sensors, regional });
+            await request('reset', { confirm: true, forgetWifi: true, display, sensors, regional });
+          } else {
+            await request('stop', { confirm: true });
           }
-          await load();
-          if (kind === 'reset') toast.success('SettingsSaved');
+          stopped.value = true;
+          signOut('WebStopped');
         }),
     };
   }

@@ -63,6 +63,16 @@ struct Edit<T> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Reset {
+    confirm: bool,
+    forget_wifi: bool,
+    display: super::settings::Display,
+    regional: Regional,
+    sensors: Sensors,
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RegionEdit {
     before: Regional,
@@ -189,6 +199,7 @@ pub(super) fn handle(
     route: &str,
     body: &[u8],
     nav: &mut Navigation,
+    dir: &std::path::Path,
     save: &mut impl FnMut(&mut Navigation) -> bool,
 ) -> Reply {
     if route == "/api/info" {
@@ -323,8 +334,8 @@ pub(super) fn handle(
             Ok(info(nav))
         }
         "/api/reset" => {
-            let input: Value = serde_json::from_slice(body).map_err(|_| 422u16)?;
-            if input["confirm"] != true {
+            let input: Reset = serde_json::from_slice(body).map_err(|_| 422u16)?;
+            if !input.confirm || !input.forget_wifi {
                 return Err(422);
             }
             if !(nav.page.is_home()
@@ -334,24 +345,26 @@ pub(super) fn handle(
                 ))
                 || nav.web.pending.is_some()
                 || nav.wifi.busy()
-                || input["display"] != json!(super::settings::Display::from(p))
-                || input["regional"] != json!(Regional::from(p))
-                || input["sensors"] != json!(Sensors::from(p))
+                || input.display != super::settings::Display::from(p)
+                || input.regional != Regional::from(p)
+                || input.sensors != Sensors::from(p)
             {
                 return Err(409);
             }
-            let mut defaults = Preferences::default();
-            // As on the LCD: PM2.5 comes back on, and a sensor that was off
-            // starts a new run so no value from before the reset shows.
-            defaults.pm25_run = p.pm25_run + u64::from(!p.pm25_enabled);
-            defaults.web_enabled = p.web_enabled;
-            let raw = nav.screen.source_utc();
-            commit(nav, defaults, save)?;
-            nav.selected = defaults.card;
-            nav.datetime = Default::default();
-            nav.location = Default::default();
-            nav.offset = Default::default();
-            nav.sync_display_time(raw);
+            nav.reset_settings(dir, |nav| {
+                if save(nav) {
+                    Ok(())
+                } else {
+                    Err("settings save failed".into())
+                }
+            })
+            .map_err(|e| {
+                if crate::app::reset::busy(e.as_ref()) {
+                    503u16
+                } else {
+                    500
+                }
+            })?;
             Ok(json!({}))
         }
         "/api/wifi" => wifi(body, nav),

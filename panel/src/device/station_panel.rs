@@ -76,6 +76,62 @@ pub struct Session {
     directory: PathBuf,
 }
 
+fn root_identity(status: &str) -> bool {
+    status.lines().any(|line| {
+        line.strip_prefix("Uid:")
+            .is_some_and(|ids| ids.split_whitespace().eq(["0", "0", "0", "0"]))
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn check_launch(exe: &Path, args: &[&[u8]], directory: &Path) -> Result<()> {
+    if fs::read_link("/proc/self/exe")?.as_os_str() != exe.as_os_str()
+        || !exact_command(&fs::read("/proc/self/cmdline")?, exe, args)
+        || !private_station_directory(directory)?
+        || !root_identity(&fs::read_to_string("/proc/self/status")?)
+    {
+        return Err("invalid station panel launch".into());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn check_supervisor(proc: &Path, directory: &Path) -> Result<()> {
+    let exe = fs::read_link(proc.join("exe"))?;
+    let cwd = fs::read_link(proc.join("cwd"))?;
+    let cmdline = fs::read(proc.join("cmdline"))?;
+    if exe != device_paths::Programs::running().service_path()
+        || cwd != directory
+        || !private_station_directory(directory)?
+        || !exact_command(&cmdline, &exe, &[b"--appliance"])
+    {
+        return Err("unexpected panel supervisor command, executable or directory".into());
+    }
+    Ok(())
+}
+
+/// Before the worker exists only the base display may perform recovery.
+#[cfg(target_os = "linux")]
+pub(crate) fn check_recovery() -> Result<()> {
+    rustix::process::set_parent_process_death_signal(Some(rustix::process::Signal::KILL))?;
+    let directory = std::env::current_dir()?;
+    check_launch(
+        &station_panel_exe(None)?,
+        &[b"--recover-settings"],
+        &directory,
+    )?;
+    let parent = Stat::parse(&fs::read_to_string("/proc/self/stat")?)?.parent;
+    if parent <= 1 || std::env::var_os("LOCAL_AIR_PANEL_SHA256").is_some() {
+        return Err("invalid settings recovery launch".into());
+    }
+    let proc = Path::new("/proc").join(parent.to_string());
+    check_supervisor(&proc, &directory)?;
+    if !root_identity(&fs::read_to_string(proc.join("status"))?) {
+        return Err("invalid recovery supervisor".into());
+    }
+    check_vendor_absent(true)
+}
+
 impl Session {
     #[cfg(target_os = "linux")]
     pub fn station(ids: &[String]) -> Result<Self> {
@@ -88,18 +144,8 @@ impl Session {
         let exe = station_panel_exe(std::env::var_os("LOCAL_AIR_PANEL_SHA256").as_deref())?;
         let mut args = vec![b"--station-panel".as_slice()];
         args.extend(ids.iter().map(|s| s.as_bytes()));
-        if guard.pid == worker.pid
-            || worker.start < guard.start
-            || fs::read_link("/proc/self/exe")?.as_os_str() != exe.as_os_str()
-            || !exact_command(&fs::read("/proc/self/cmdline")?, &exe, &args)
-            || !private_station_directory(&directory)?
-            || !fs::read_to_string("/proc/self/status")?
-                .lines()
-                .any(|line| {
-                    line.strip_prefix("Uid:")
-                        .is_some_and(|ids| ids.split_whitespace().eq(["0", "0", "0", "0"]))
-                })
-        {
+        check_launch(&exe, &args, &directory)?;
+        if guard.pid == worker.pid || worker.start < guard.start {
             return Err("invalid station panel launch".into());
         }
         let session = Self {
@@ -130,17 +176,7 @@ impl Session {
         {
             return Err("panel supervisor identity changed".into());
         }
-        let exe = fs::read_link(proc.join("exe"))?;
-        let cwd = fs::read_link(proc.join("cwd"))?;
-        let cmdline = fs::read(proc.join("cmdline"))?;
-        let valid = exe == device_paths::Programs::running().service_path()
-            && cwd == self.directory
-            && private_station_directory(&self.directory)?
-            && exact_command(&cmdline, &exe, &[b"--appliance"]);
-        if !valid {
-            return Err("unexpected panel supervisor command, executable or directory".into());
-        }
-        Ok(())
+        check_supervisor(proc, &self.directory)
     }
 
     #[cfg(target_os = "linux")]
@@ -265,6 +301,19 @@ fn check_vendor_absent(station: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recovery_requires_root_and_the_base_panel_command() {
+        assert!(root_identity("Name: air-display\nUid:\t0\t0\t0\t0\n"));
+        assert!(!root_identity("Uid: 0 0 1 0"));
+        assert!(!root_identity("Uid: 0 0 0"));
+        let exe = station_panel_exe(None).unwrap();
+        let command = format!("{}\0--recover-settings\0", exe.display());
+        let args: &[&[u8]] = &[b"--recover-settings"];
+        assert!(exact_command(command.as_bytes(), &exe, args));
+        let extra = format!("{command}extra\0");
+        assert!(!exact_command(extra.as_bytes(), &exe, args));
+    }
 
     #[test]
     fn stat_is_parsed_after_the_entire_comm() {

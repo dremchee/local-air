@@ -9,7 +9,7 @@ mod preferences;
 #[cfg(any(target_os = "linux", test))]
 mod recovery;
 #[cfg(any(target_os = "linux", test))]
-mod station_panel;
+pub(crate) mod station_panel;
 #[cfg(all(test, not(target_os = "linux")))]
 #[path = "panel/station_poll.rs"]
 mod station_poll;

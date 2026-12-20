@@ -84,6 +84,7 @@ fn messages_fit_above_the_actions_in_every_language() {
             (Page::Wifi(wifi::View::Error), Some(Failure::Timeout)),
             (Page::Reset(reset::View::Main), None),
             (Page::Reset(reset::View::Confirm), None),
+            (Page::Reset(reset::View::Busy), None),
             (Page::Offset(offset::View::Co2Confirm), None),
             (Page::Offset(offset::View::TvocConfirm), None),
             (Page::Wifi(wifi::View::Confirm), None),

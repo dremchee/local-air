@@ -67,6 +67,7 @@ pub fn run(ids: &[String], dev: bool) -> Result<()> {
 
 pub fn run_station(ids: &[String]) -> Result<()> {
     let session = station_panel::Session::station(ids)?;
+    air_display::wifi_driver::recover_session_settings()?;
     #[cfg(all(feature = "gpu-lcd", target_env = "gnu", target_arch = "arm"))]
     display::gpu::lcd::trial(&session);
     run_panel(&[], false, Some(&session))
@@ -405,6 +406,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         let update = Instant::now();
         if let Some(c) = &mut controls {
             redraw |= c.update(&mut ui, start, &station_time)?;
+        }
+        if ui.nav.reset_recovery_required {
+            return Err("settings recovery required".into());
         }
         if sample_updated {
             // Compare the rendered clock and sensor colors after controls have

@@ -189,9 +189,9 @@ fn a_failed_explicit_reset_or_invalid_profile_is_never_replayed() {
     // Without a ready worker the switch stays grey, but the stored opt-in is on.
     let stored = Preferences::load_station(&dir, "").unwrap();
     assert_eq!((stored.pm25_enabled, stored.pm25_run), (true, 1));
-    let mut grey = Preferences::default();
+    let mut grey = stored;
+    assert_eq!(nav.page, Page::Language);
     grey.pm25_enabled = false;
-    grey.pm25_run = 1;
     assert_eq!(nav.screen.prefs, grey);
     assert!(writer.is_saved(&nav));
     fs::write(dir.join("display.json"), b"{").unwrap();
@@ -280,5 +280,29 @@ fn late_station_readiness_restores_only_the_saved_switch_without_an_extra_write(
         nav.screen.prefs.pm25_enabled = !enabled;
         assert!(!writer.pm25_ready(&mut nav, true));
         assert_eq!(nav.screen.prefs.pm25_enabled, !enabled);
+    }
+}
+
+#[test]
+fn reset_while_worker_is_unavailable_only_restarts_an_opted_out_sensor_once() {
+    let root = Temp::new("reset-particles");
+    for enabled in [true, false] {
+        let mut nav = Navigation::co2();
+        nav.screen.prefs.pm25_enabled = enabled;
+        nav.screen.prefs.pm25_run = 17;
+        let mut writer = Writer::new(nav.screen.prefs, true, true);
+        writer.pm25_ready(&mut nav, false);
+        for _ in 0..2 {
+            nav.page = Page::Reset(air_display::reset::View::Confirm);
+            nav.reset_pending = true;
+            assert!(writer.commit_reset(&mut nav, &root.0));
+            let stored = Preferences::load_station(&root.0, "").unwrap();
+            assert!(stored.pm25_enabled);
+            assert_eq!(stored.pm25_run, if enabled { 17 } else { 18 });
+            assert!(!nav.screen.prefs.pm25_enabled);
+        }
+        assert!(writer.pm25_ready(&mut nav, true));
+        assert!(nav.screen.prefs.pm25_enabled);
+        assert!(writer.is_saved(&nav));
     }
 }

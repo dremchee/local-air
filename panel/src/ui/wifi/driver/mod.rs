@@ -33,6 +33,7 @@ mod profiles;
 pub use profiles::observed;
 use profiles::*;
 mod store;
+pub(crate) use store::clear as clear_for_reset;
 use store::*;
 
 type Result<T> = std::result::Result<T, Failure>;
@@ -294,6 +295,56 @@ fn dispatch(
         |c| save_if_active(path, &entries, Some(&selected), || c.running()),
     )?;
     Ok(Event::Connected)
+}
+
+/// Only the live panel uses the shared supplicant files. Simulators and
+/// previews operate entirely inside their supplied settings directory.
+pub(crate) fn reset_networks(
+    dir: &Path,
+    defaults: &crate::screen::Preferences,
+    save: impl FnOnce() -> crate::Result<()>,
+) -> crate::Result<()> {
+    if dir == Path::new(ROOT) {
+        // A hot-loaded panel can be newer than its supervisor. An unconfirmed
+        // OTA pair can still revert to a version without boot recovery.
+        check_reset_support(
+            std::env::var_os("LOCAL_AIR_RESET_MARKER").as_deref(),
+            &Path::new(device_paths::ROOT).join("ota"),
+        )?;
+        let session = Station::detect(Path::new("."), 0).ok_or("Wi-Fi session unavailable")?;
+        return session.reset(Path::new(CONF), dir, defaults, save);
+    }
+    crate::app::reset::execute(dir, None, defaults, save)
+}
+
+fn check_reset_support(marker: Option<&std::ffi::OsStr>, ota: &Path) -> io::Result<()> {
+    if marker != Some(device_paths::RESET_MARKER.as_ref())
+        || ota.join("install").try_exists()?
+        || ota.join("trial").try_exists()?
+    {
+        return Err(io::ErrorKind::WouldBlock.into());
+    }
+    Ok(())
+}
+
+/// Called by the supervisor before the session lock and workers exist.
+pub fn recover_settings() -> crate::Result<()> {
+    crate::app::reset::recover(Path::new(ROOT), Some(Path::new(CONF)))?;
+    Ok(())
+}
+
+/// A restarted panel must complete an interrupted commit under the same
+/// session lock as the original writer, before loading any preferences.
+pub fn recover_session_settings() -> crate::Result<()> {
+    let dir = Path::new(ROOT);
+    if crate::app::reset::pending(dir)? {
+        let session = Station::detect(Path::new("."), 0).ok_or("Wi-Fi session unavailable")?;
+        session.recover_reset(dir, Path::new(CONF))?;
+    } else if Path::new("wifi.pending").try_exists()? {
+        // A previous panel could have died just after unlinking the journal.
+        File::open(dir)?.sync_all()?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

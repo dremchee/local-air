@@ -15,6 +15,7 @@ impl Egui {
         } else {
             match view {
                 View::Main => (Key::ResetSettings, Key::ResetScope),
+                View::Busy => (Key::ResetUnavailable, Key::WebBusy),
                 View::Confirm => (Key::ResetQuestion, Key::ResetPreserved),
             }
         };
@@ -28,7 +29,7 @@ impl Egui {
 
         let (cancel, action) = settings::dialog_buttons();
         let (style, next) = match view {
-            View::Main => (Button::Primary, Key::Continue),
+            View::Main | View::Busy => (Button::Primary, Key::Continue),
             View::Confirm => (Button::Destructive, Key::Reset),
         };
         Button::Secondary.paint(p, cancel, locale.text(Key::Cancel), !self.nav.reset_pending);

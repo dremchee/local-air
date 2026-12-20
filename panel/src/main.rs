@@ -293,6 +293,11 @@ fn main() -> Result<()> {
         println!("{}", device_paths::LAYOUT);
         return Ok(());
     }
+    #[cfg(target_os = "linux")]
+    if args == ["--recover-settings"] {
+        device::station_panel::check_recovery()?;
+        return air_display::wifi_driver::recover_settings();
+    }
     if let [flag, folder] = args.as_slice() {
         if flag == "--boot-preview" {
             let mut pixels = vec![[0; 4]; SIDE * SIDE];
