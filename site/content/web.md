@@ -66,9 +66,15 @@ For a stuck card, compare the raw reading, age in milliseconds, polls and errors
 
 On the CGS1 itself, open **Settings → About** and tap **Diagnostics** at the bottom of the screen.
 
-## Reset display settings {#reset-display-settings}
+## Reset settings {#reset-display-settings}
 
-Save a [backup](./backup) first. Close open editors on the CGS1 and wait for Wi-Fi operations to finish. Open **System → Reset settings**, read the confirmation and proceed only if you want the defaults. The display switches to the default language, selects CO₂ and enables PM2.5. Wi-Fi profiles, history, web access and the web password remain in place. To change the language on the device, open **Settings → Language**.
+Save a [backup](./backup), close open editors on the CGS1 and wait for Wi-Fi operations to finish. Open **System → Reset settings** and read the warning.
+
+In the new build, resetting restores all Local Air defaults. The monitor forgets **all Wi-Fi networks**, removes the web panel password and turns off web access. Initial setup opens on the monitor. Measurement history and sensor calibration are preserved.
+
+If power fails during the reset, check the monitor after Local Air restarts. Once the monitor has recorded your confirmation, it finishes the reset automatically. Complete initial setup on the monitor before turning web access back on.
+
+In version 0.2.8, resetting only restores display settings. Wi-Fi profiles and web access stay in place.
 
 ## End access {#end-access}
 

@@ -45,6 +45,8 @@ The settings list scrolls beneath a fixed heading. Returning from a section rest
 
 Dialogs use consistent placement for actions. The main action is on the right, and cancellation or a secondary action is on the left. Destructive actions have a separate colour. When resetting settings, the monitor ignores taps on Reset for the first 400 ms after Continue. This prevents a double tap from confirming the reset.
 
+In the new build, if power fails after the monitor records your confirmation, Local Air completes the reset the next time it starts. Wait for initial setup to appear before reconnecting to Wi-Fi.
+
 ### Adjust a reading {#offsets}
 
 Open **Settings → Offsets → Temperature**. Choose **Subtract**, enter 0.5 °C and confirm with the check mark. If the sensor reads 23.8 °C, the card now shows 23.3 °C. This adjustment leaves the sensor calibration and earlier history intact.

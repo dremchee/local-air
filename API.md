@@ -274,8 +274,10 @@ The SSID is 1–32 bytes. With `hidden:false`, the name and security type must m
 | --- | --- | --- |
 | `/api/verify` | `{}` | Starts a check of local files, response `info`. Check `canCheck`, `checking`, `check` |
 | `/api/preview` | `{}` | Shows the saved screensaver on the LCD, response `info` |
-| `/api/reset` | `confirm:true` and the full current `display`, `regional`, `sensors` objects at the top level | Resets display and region settings and user offsets. Keeps history, Wi-Fi, MQTT, and web access. Response `{}` |
+| `/api/reset` | `confirm:true`, `forgetWifi:true` and the full current `display`, `regional`, `sensors` objects at the top level | Restores Local Air defaults, forgets all Wi-Fi networks, clears MQTT and web credentials, disables web access and opens setup. Keeps measurement history and sensor calibration. Response `{}` |
 | `/api/stop` | `{"confirm":true}` | Disables web access and ends all sessions. Response `{}`. Re-enable on the LCD |
+
+The new reset contract requires explicit consent to forget Wi-Fi. A client using the earlier display-only request receives HTTP 422. Reset returns HTTP 503 when the Wi-Fi lock is busy, an update is being installed or tested, or the supervisor lacks recovery support. If the connection drops, check the device screen. A [recorded reset](panel/README.md#interrupted-settings-reset) can finish at the next Local Air startup.
 
 ### Web panel errors
 
