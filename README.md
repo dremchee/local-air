@@ -16,7 +16,7 @@ Local Air replaces the stock software on the first-generation Qingping CGS1 air 
 - It reproduces the stock processing for every sensor. Over the same quarter-hour, its values matched SnowApp exactly.
 - Nothing is permanent until you confirm a trial boot. Updates over Wi-Fi are signed and roll back on failure, and if Local Air itself fails, the monitor returns to the stock app.
 
-[Full comparison and device measurements](https://dremchee.github.io/local-air/compare#evidence)
+[Full comparison with the stock firmware](https://dremchee.github.io/local-air/compare)
 
 ## Install
 

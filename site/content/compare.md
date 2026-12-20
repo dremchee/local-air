@@ -44,14 +44,21 @@ Local Air uses none of the stock code. The sensor service, the supervisor and th
 | Less memory | About 33–38 MiB for all of Local Air, display included, against about 50 MiB for SnowApp alone. [Memory](https://github.com/dremchee/local-air/blob/main/panel/docs/COMPARE.md#memory-snapshots-with-the-lcd-active-december-15-2026) |
 | Light background work | The sensor service and the supervisor together use about 2% of one CPU core. [Load](https://github.com/dremchee/local-air/blob/main/panel/docs/COMPARE.md#standalone-mode-on-the-first-generation-cgs1) |
 
-## Checked on a real CGS1 {#evidence}
+## What is fixed and added {#changes}
 
-| | Result |
-| --- | --- |
-| No traffic to the manufacturer | In 10 minutes of capture, every packet went to the local MQTT broker. No DNS, no time servers, no outside addresses. [Network check](https://github.com/dremchee/local-air/blob/main/station/docs/NETWORK.md#no-connections-to-the-manufacturer) |
-| Same readings as stock | Over the same quarter-hour, CO₂, temperature, humidity and tVOC matched SnowApp exactly. [Readings check](https://github.com/dremchee/local-air/blob/main/station/docs/LIVE.md#readings-match-snowapp) |
-| History survives power loss | Updates, restarts and pulling the power left every saved reading in place. [Device checks](https://github.com/dremchee/local-air/blob/main/station/docs/APPLIANCE.md#verified-on-the-device) |
-| Recovers on its own | A frozen display restarts in about 12 s while the sensors keep recording. If the sensor service fails, the monitor returns to the stock app. [Supervision](https://github.com/dremchee/local-air/blob/main/station/docs/APPLIANCE.md#how-the-protection-works) |
+**Fixed**
+
+- **A frozen screen no longer stops the monitor.** In the stock firmware, the screen and the sensors live in one app, SnowApp, and the watchdog script only checks that its process exists, so it does not notice a hung app. In Local Air the display and the sensor service are separate programs. A frozen display restarts in about 12 s while the sensors keep recording.
+- **Each history point is consistent.** SnowApp built a 15-minute record from values of different ages, 0.4 to 1.4 s apart. Local Air takes each reading's latest sample at the quarter-hour boundary.
+
+**Added**
+
+- [Weather forecast](./interface) on the display, from a provider you choose, and screensavers including a flip clock.
+- [Three page transition effects](./interface/navigation#navigation), wrap-around swiping and a choice of the main reading.
+- A [settings menu of 15 tiles](./interface/settings#settings).
+- A [PM2.5 standard switch](./interface/readings#details) and a shared temperature and humidity diagram.
+- A diagnostics page: sensor status, battery, memory, storage and a file integrity check.
+- The [web panel](./web), [JSON backup](./backup), [Home Assistant Discovery](./mqtt/home-assistant), your own time servers and [signed updates over Wi-Fi](./ota).
 
 ## What stays local {#network}
 
