@@ -6,6 +6,12 @@ import LcdClip from "../../.vitepress/theme/LcdClip.vue"
 
 # Home and gestures {#home}
 
+**Compared with the stock firmware**
+
+- The weather page moved to the left of the readings. In the stock firmware it sat between the readings and the menu, so settings took two swipes. Now one swipe left opens them.
+- Three page transition effects and wrap-around swiping. The stock firmware has one transition and stops at the last page.
+- You choose the main reading, and the choice stays after a restart.
+
 <div class="screens">
 
 <LcdClip clip="cards" caption="Switch from CO₂ to temperature and back." />

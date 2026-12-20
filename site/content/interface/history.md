@@ -8,6 +8,11 @@ import LcdClip from "../../.vitepress/theme/LcdClip.vue"
 
 Stock CGS1 firmware already offers both periods. In Local Air you can explore each one independently. Tap the chart icon on the large card. The first time you open each tab, the monitor selects the latest available reading.
 
+**Compared with the stock firmware**
+
+- Each tab keeps its own scroll position and selected bar, also after a visit to the help screen.
+- Each 15-minute point holds readings taken at the same moment. The stock app mixed values of different ages.
+
 <div class="screens">
 
 <LcdClip clip="history" caption="Switch tabs to see the same sensor at two time scales." />

@@ -1,20 +1,18 @@
 # First start and daily use
 
-After first setup, check touch and readings. On the CGS1 home screen, tap **Installation → Install**. Wait for **Installation complete** and tap **Restart**. If the Installation button is missing, check the instructions for your version in the [USB wizard](./install#browser).
+This page covers the first minutes after [installation](./install) and the everyday controls. The [touchscreen tour](./interface) shows each screen.
 
-See the [touchscreen tour](./interface) for examples of gestures, page transitions and screen savers.
+## First setup {#get-the-first-readings}
 
-## Get the first readings {#get-the-first-readings}
+The setup wizard runs once. If the sensor cards appear straight away, Local Air has loaded a saved profile.
 
-The setup wizard runs once. If you see the sensor cards straight away, Local Air has already loaded your saved profile.
+1. Choose a language and tap **Next**.
+2. Pick your Wi-Fi network and enter its password, or tap **Skip** to start offline.
+3. Check the city and time zone. A new city sets its time zone. Tap **Done**, or **Skip** to continue without a city.
+4. Wait for the cards to leave their startup state. A countdown belongs to that sensor only, and the other cards work meanwhile.
+5. Check the time at the top. If it is missing or wrong, [set the clock](#clock) before you look at history.
 
-1. Choose a language and tap **Next**. English is selected by default.
-2. If your Wi-Fi network has a check mark, tap **Next**. Otherwise, tap a saved network or choose a new one and enter its password if needed. Tap **Skip** to start offline.
-3. Check the city and time zone. Tap **City** to change the selection or confirm a suggested name from Qingping. Selecting a new city sets its time zone when available. Tap **Done** to keep your choices. To continue without a city, tap **Skip**.
-4. Give each card time to leave its startup state. A countdown belongs to that sensor. You can use the other cards while it runs.
-5. Check the time at the top. If it is missing or incorrect, see [Set the clock](#clock) before checking history.
-
-Local Air keeps your choices after installation and restart. You can change them in **Settings**. Indoor measurements work offline. For details about location data, see [outdoor weather](#weather).
+Then confirm the install: on the home screen tap **Installation → Install**, wait for **Installation complete** and tap **Restart**.
 
 <div class="screens">
 
@@ -26,21 +24,19 @@ Local Air keeps your choices after installation and restart. You can change them
 
 </div>
 
-## Find your way around {#find-your-way-around}
+## Gestures {#find-your-way-around}
 
-Start each gesture below on the indoor readings page. The dots at the top show your position.
+Start on the indoor readings page. The dots at the top show where you are.
 
 | Action | Result |
 | --- | --- |
-| Tap a small card | That reading moves to the large card. The choice is saved. |
-| Tap the large number or its unit | **About this reading** explains the colour scale. |
-| Tap the chart icon on the large card | [History](./sensors#history) opens for that sensor. |
-| Swipe left | Quick controls appear. Tap Wi-Fi, the light in the middle, or the settings icon on the right. |
-| Swipe right | The clock and outdoor summary appear when the device has a usable time source. |
+| Tap a small card | It becomes the main reading. The choice is saved. |
+| Tap the large number | **About this reading** explains the colour scale. |
+| Tap the chart icon | [History](./sensors#history) of that reading. |
+| Swipe left | Quick controls: Wi-Fi, brightness and settings. |
+| Swipe right | Clock and outdoor weather, once the clock is set. |
 
-In **Settings**, swipe vertically to see more tiles. Use the back arrow to leave a page. Most settings pages also accept a rightward swipe. On a keyboard, use its own back or close control.
-
-Under **Settings → Navigation**, try **Slide**, **Cover** or **Parallax**. Enable **Wrap around** to continue from the last home page to the first.
+In **Settings**, swipe up and down for more tiles. The back arrow leaves a page, and on most pages so does a swipe to the right. **Settings → Navigation** has three transition effects and **Wrap around**, which continues from the last home page to the first.
 
 <div class="screens">
 
@@ -54,28 +50,27 @@ Under **Settings → Navigation**, try **Slide**, **Cover** or **Parallax**. Ena
 
 ## Set the clock {#clock}
 
-1. Open **Settings → Date and time**. Choose the local time zone and 12- or 24-hour display.
-2. For automatic time, connect Wi-Fi and allow the device to reach a time server. You can configure a local NTP server in [Language & region](./web#regional).
-3. After loss of power the device may ask you to recover the date. Confirm the time zone first, then enter the correct local date and time. Review the proposed time on the CGS1 before accepting.
+1. Open **Settings → Date and time** and choose the time zone and 12- or 24-hour display.
+2. For automatic time, connect Wi-Fi. A local NTP server can be set in the [web panel](./web#regional).
+3. After a power loss the CGS1 may ask for the date. Confirm the time zone first, then enter the local date and time.
 
-Check that the header shows local time. History uses the time zone for day boundaries. A missing clock can hide the summary even while live readings continue.
+History uses the time zone for day boundaries. Without a clock, the weather page stays hidden, but live readings continue.
 
-## Add outdoor weather {#weather}
+## Outdoor weather {#weather}
 
-1. Open **Settings → Location** and choose a city. Check the name, especially if several places share it.
-2. Open **Weather source**. For a quick test, choose **Open-Meteo** with Wi-Fi connected. The device checks the source. External providers need internet access and receive the location used for the request.
-3. Return to the indoor readings and swipe right. Tap the outdoor temperature or air quality area to open a chart when the source supplies forecast data.
+1. Open **Settings → Location** and choose a city. Check the name if several places share it.
+2. Open **Weather source** and choose **Open-Meteo** for a quick start. External providers need internet access and receive the location of the request.
+3. Swipe right on the indoor readings. Tap the temperature or air quality to open the forecast.
 
-For an API key or a local JSON server, use [Location in the web panel](./web#weather). A source marked **Current conditions only** can show a current reading without a forecast. Outdoor air quality and the indoor PM2.5 card come from different sources.
+API keys and a local JSON server are set up in the [web panel](./web#weather). A source marked **Current conditions only** shows the current weather without a forecast. Outdoor AQI and the indoor PM2.5 card come from different sources.
 
-## Adjust the screen {#adjust-the-screen}
+## Screen {#adjust-the-screen}
 
-Swipe left and tap the middle light control. Turn off **Auto-brightness** to move the brightness slider yourself. Tap the light again to close the panel.
+- Swipe left and tap the light in the middle for brightness. Turn off **Auto-brightness** to set it yourself.
+- **Settings → Display → Screen saver** offers an analogue clock, a flip clock and a flip clock with readings, after a delay you choose.
+- **Auto screen off** has separate delays on power and on battery. Make the saver delay shorter to see the clock before the screen goes dark.
+- A short press of the power button turns the display off or on. Measurements continue while it is dark. The PM2.5 fan follows its own [night schedule](./sensors#night).
 
-- **Settings → Display → Screen saver** lets you choose an analogue clock, a flip clock or a flip clock with readings. Set the start delay.
-- **Auto screen off** has separate delays for external power and battery operation. To see the clock before the display goes dark, choose a shorter saver delay than the screen-off delay.
-- A short press of the power button switches the display off or wakes it. The collector continues running while the display is dark. The [PM2.5 night schedule](./sensors#night) controls the fan separately.
+## Other devices {#connect-other-devices}
 
-## Connect other devices {#connect-other-devices}
-
-Use the [web panel](./web) to review history on a larger screen or [MQTT](./mqtt) to send readings to Home Assistant. Before changing several settings, save a [settings and history backup](./backup). If a screen or reading is missing, start with [Troubleshooting](./troubleshooting).
+The [web panel](./web) shows history on a larger screen, and [MQTT](./mqtt) sends readings to Home Assistant. Save a [backup](./backup) before you change many settings at once. If something is missing, see [Troubleshooting](./troubleshooting).

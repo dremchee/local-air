@@ -8,6 +8,12 @@ import LcdClip from "../../.vitepress/theme/LcdClip.vue"
 
 Tap the large number or its unit on the home page, or the **i** button on a chart. The information screen explains the **current** reading. It shows the unit, rating, coloured scale, threshold labels and a pointer. The same thresholds determine the colours on cards and charts before rounding.
 
+**Compared with the stock firmware**
+
+- Help shows the full Qingping description of each reading and scrolls.
+- The PM2.5 standard, US or Chinese, switches right from the help screen.
+- Temperature and humidity share one comfort diagram. A contradictory label for dry air at 26.5–28 °C was fixed.
+
 <div class="screens">
 
 <LcdClip clip="explain" caption="Open the explanation and return to the selected 07:00 sample." />

@@ -10,7 +10,7 @@ On the stock firmware, the manufacturer controls the update process. Local Air i
 Upload a signed **`.lair`** file from a computer on the same network, or let the monitor check the release channel once a day. Each package contains the sensor service and the display application with its web interface.
 
 ::: warning Preview feature
-This procedure targets the first-generation CGS1 with system version 4.1.8_0287. Recovery after interrupted updates still needs testing on physical hardware. Keep the USB installer and [original startup backup](./cli#usb-backup) available throughout the update.
+This procedure targets the first-generation CGS1 with system version 4.1.8_0287. Keep the USB installer and [original startup backup](./cli#usb-backup) available throughout the update.
 :::
 
 ## Check on the CGS1 {#on-device}

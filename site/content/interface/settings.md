@@ -8,6 +8,12 @@ import LcdClip from "../../.vitepress/theme/LcdClip.vue"
 
 Swipe left from the readings to open the quick-control page. Three large targets give access to Wi-Fi, brightness and the complete settings menu.
 
+**Compared with the stock firmware**
+
+- The menu has 15 tiles grouped by purpose. The Qingping cloud items (Qingping+, Qingping IoT, Automation) are gone, because Local Air works without the cloud.
+- Offsets keep fractions. The stock firmware drops the fractional part in some cases.
+- The PM2.5 fan can pause at night or run every 15, 30 or 60 minutes.
+
 <div class="screens">
 
 <LcdClip clip="swipe" caption="Swipe between the readings and quick controls with Parallax." />
@@ -53,7 +59,7 @@ If power fails after the monitor records your confirmation, Local Air completes 
 
 ### Adjust a reading {#offsets}
 
-Open **Settings → Offsets → Temperature**. Choose **Subtract**, enter 0.5 °C and confirm with the check mark. If the sensor reads 23.8 °C, the card now shows 23.3 °C. This adjustment leaves the sensor calibration and earlier history intact.
+Open **Settings → Offsets → Temperature**. Choose **Subtract**, enter 0.5 °C and confirm with the check mark. If the sensor reads 22.2 °C, the card now shows 21.7 °C. This adjustment leaves the sensor calibration and earlier history intact.
 
 <div class="screens">
 
