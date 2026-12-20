@@ -13,7 +13,7 @@ const { text, href } = usePromo()
       <p>{{ text.footer.requirements }}</p>
     </div>
     <div>
-      <a class="action" :href="href('install')">{{ text.footer.action }} <Arrow /></a>
+      <a class="action" :href="href('setup')">{{ text.footer.action }} <Arrow /></a>
       <p>{{ text.footer.trial }}</p>
     </div>
     <nav class="row">

@@ -131,7 +131,7 @@ const { text, href } = usePromo()
           <p>{{ text.usb.instructions }}</p>
         </div>
         <div>
-          <h3><a :href="href('install')">{{ text.usb.action }} <Arrow /></a></h3>
+          <h3><a :href="href('setup')">{{ text.usb.action }} <Arrow /></a></h3>
           <p>{{ text.usb.confirm }}</p>
         </div>
       </div>

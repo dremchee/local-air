@@ -45,7 +45,7 @@ const { text, ru, href, alternate } = usePromo()
               <div>
                 <h2><a :href="href('docs')">{{ text.nav.documentation }} <Arrow /></a></h2>
                 <div class="row">
-                  <a :href="href('install')">{{ text.nav.install }}</a>
+                  <a :href="href('setup')">{{ text.nav.install }}</a>
                   <nav :aria-label="text.nav.language">
                     <a :href="alternate(false)" lang="en" :aria-current="!ru ? 'page' : undefined">EN</a> /
                     <a :href="alternate(true)" lang="ru" :aria-current="ru ? 'page' : undefined">RU</a>

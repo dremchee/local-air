@@ -77,6 +77,7 @@ export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
     if (material.emissiveMap) resources.add(material.emissiveMap)
   })
 
+  let guide: CanvasTexture | undefined
   // The camera moves from the front glass to the USB socket, all in one coordinate system.
   const poses = [
     [-.93, .16, .329], [-.40, .12, .252], [0, .21, .235],
@@ -103,6 +104,26 @@ export async function createAssembly(canvas: HTMLCanvasElement, url: string) {
       renderer.setSize(width, height, false)
       camera.aspect = width / Math.max(1, height)
       camera.updateProjectionMatrix()
+    },
+    // A continuous path around the assembled monitor. Pull back as the
+    // broader side profile crosses the view between the LCD and the port.
+    renderSetup(position: number, lcd?: HTMLCanvasElement, changed = false) {
+      if (lcd && !guide) {
+        guide = new CanvasTexture(lcd)
+        guide.flipY = main.flipY
+        guide.colorSpace = main.colorSpace
+        guide.anisotropy = main.anisotropy
+        resources.add(guide)
+      }
+      if (guide && changed) guide.needsUpdate = true
+      display.map = position > .45 && guide ? guide : main
+      const front = Math.min(position, 1)
+      const rear = Math.max(position - 1, 0)
+      const side = Math.sin(rear * Math.PI)
+      model.position.set(0, -.042, .035)
+      pivot.rotation.set(.12 + .09 * front - .06 * rear, -.4 * (1 - front) + (Math.PI - .24) * rear, 0, 'XYZ')
+      camera.position.z = (.252 - .038 * front + .036 * rear + .055 * side) * Math.max(1, 1 / camera.aspect)
+      renderer.render(scene, camera)
     },
     render(progress: number, chapter: number, lensOffset: number, orbit: number, preview: { face: ClockFace, brightness: number }, focus?: ReadonlyMap<string, number>) {
       const turn = MathUtils.smootherstep(progress, .23, .94)
