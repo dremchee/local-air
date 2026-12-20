@@ -35,6 +35,8 @@ To build from a fresh clone, follow the [installer build instructions](INSTALL.m
 
 Run `make help` from the root of `Qingping CGS1`. Before committing, run `make check`. It tests all Cargo projects, builds both applications for ARM, checks the web code and lists any failed steps at the end. You can run it offline without a device. Use `make check STAND=1` to include the Docker test environment. Run `make preview` to open the panel preview and `make web-preview` to start the local test web server. Before building the panel for the first time, install its dependencies by running `npm ci` in `panel`. Run `make web-check` from the repository root to check formatting and lint the web code.
 
+After a successful `make check`, if local Cargo `target/debug` directories total more than 10 GiB, Cargo clears those debug builds. The next check rebuilds them. Release builds, cross-compilation tools and backups stay in place.
+
 ### Virtual CGS1 in Docker
 
 Run `make stand` to open a 720 × 720 window on your Mac. A single ARMv7 container runs `local-air --simulate`, SQLite and a [virtual panel](panel/examples/stand.rs) that uses the same egui renderer as the device. The Mac displays rendered frames and sends touch events. Click and drag to swipe. Press Space to open the flip clock with sensor readings and Esc to return to the home screen. When you close the window, the script removes the container and its history. The container has no access to USB or external networks.

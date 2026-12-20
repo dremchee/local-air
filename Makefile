@@ -32,6 +32,7 @@ help:
 
 check:
 	@STAND=$(STAND) sh tools/check.sh
+	@node tools/clean-debug.mjs
 
 tools-check:
 	@sh tools/run.sh test
