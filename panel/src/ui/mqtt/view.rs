@@ -196,8 +196,13 @@ impl Egui {
             );
             return;
         }
-        let row =
-            |i, label, value: &str| self.option(p, settings::top(i), text(label), value, None);
+        // The rows go after the title, so the page paints them where the
+        // title is done.
+        let rows = || {
+            if let Some(list) = crate::mqtt_settings::lines(view, config, n.screen.prefs.locale) {
+                list.paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
+            }
+        };
         match view {
             View::Main => {
                 let message = match e.message {
@@ -231,42 +236,13 @@ impl Egui {
                 if e.changed() || n.broker_needs_sync() {
                     self.image(p, "confirm", 630., 30.);
                 }
-                self.switch_row(p, 0, "MQTT", config.enabled, true);
-                row(1, Key::MqttBroker, &config.host.to_string());
-                row(2, Key::MqttPort, &config.port.to_string());
-                row(3, Key::MqttSuffix, &config.suffix);
-                row(
-                    4,
-                    Key::MqttAuth,
-                    text(if !config.valid_auth() {
-                        Key::MqttInvalidAuth
-                    } else if config.username.is_empty() {
-                        Key::MqttAnonymous
-                    } else {
-                        Key::MqttEnabled
-                    }),
-                );
-                let local_ha;
-                row(
-                    5,
-                    Key::MqttFormat,
-                    match config.format {
-                        Format::LocalAir if config.discovery => {
-                            local_ha = format!("{} + HA", text(Key::MqttLocal));
-                            &local_ha
-                        }
-                        Format::LocalAir => text(Key::MqttLocal),
-                        Format::Qingping => "Qingping",
-                    },
-                );
+                rows();
             }
             View::Format => {
                 header(60.);
+                rows();
                 let native = config.format == Format::LocalAir;
-                self.option(p, settings::top(0), text(Key::MqttLocal), "", Some(native));
-                self.option(p, settings::top(1), "Qingping", "", Some(!native));
                 if native {
-                    self.switch_row(p, 2, "Home Assistant Discovery", config.discovery, true);
                     hint(
                         456.,
                         &format!("local-air/device/local_air_{}/…", config.suffix),
@@ -279,23 +255,7 @@ impl Egui {
             }
             View::Auth => {
                 header(60.);
-                let name = &config.username;
-                let visible = if name.chars().count() > 16 {
-                    format!("{}…", name.chars().take(15).collect::<String>())
-                } else {
-                    name.clone()
-                };
-                row(0, Key::MqttUsername, &visible);
-                row(
-                    1,
-                    Key::Password,
-                    if config.password.is_empty() {
-                        ""
-                    } else {
-                        "••••••••"
-                    },
-                );
-                Button::Secondary.paint(p, settings::row(2), text(Key::MqttClearAuth), true);
+                rows();
                 hint(465., text(Key::MqttPlain));
                 if !config.valid_auth() {
                     hint(530., text(Key::MqttInvalidAuth));

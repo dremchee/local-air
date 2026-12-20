@@ -2,15 +2,137 @@
 //! an enabled publisher also requires a separate confirmation of the endpoint.
 use crate::settings;
 use crate::{
-    locale::Key,
+    locale::{Key, Locale},
     nav::{Navigation, Page},
     screen::Mode,
     system::Power,
     wifi::{Keyboard, KeyboardKey},
 };
+use air_ui::widget::{
+    list::{Item, Line, List},
+    Button,
+};
 use egui::{pos2, vec2, Pos2, Rect};
 use mqtt_profile::{Format, Profile};
 use std::{net::Ipv4Addr, path::Path};
+
+/// What a tap on a line of the broker pages does.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Action {
+    Enable,
+    Open(Field),
+    Page(View),
+    Format(Format),
+    Discovery,
+    ClearAuth,
+}
+
+/// The lines of the main, format and sign-in pages, or `None` for others.
+pub(crate) fn lines(view: View, config: &Profile, locale: Locale) -> Option<List<'static, Action>> {
+    let text = |key| locale.text(key);
+    let link = |name: Key, value: &str, action| {
+        Item::new(
+            Line::Link {
+                name: text(name),
+                value: value.into(),
+            },
+            action,
+        )
+    };
+    let switch = |name, on, action| {
+        Item::new(
+            Line::Switch {
+                name,
+                on,
+                available: true,
+            },
+            action,
+        )
+    };
+    let items = match view {
+        View::Main => {
+            let auth = text(if !config.valid_auth() {
+                Key::MqttInvalidAuth
+            } else if config.username.is_empty() {
+                Key::MqttAnonymous
+            } else {
+                Key::MqttEnabled
+            });
+            let format = match config.format {
+                Format::LocalAir if config.discovery => format!("{} + HA", text(Key::MqttLocal)),
+                Format::LocalAir => text(Key::MqttLocal).into(),
+                Format::Qingping => "Qingping".into(),
+            };
+            vec![
+                switch("MQTT", config.enabled, Action::Enable),
+                link(
+                    Key::MqttBroker,
+                    &config.host.to_string(),
+                    Action::Open(Field::Host),
+                ),
+                link(
+                    Key::MqttPort,
+                    &config.port.to_string(),
+                    Action::Open(Field::Port),
+                ),
+                link(Key::MqttSuffix, &config.suffix, Action::Open(Field::Suffix)),
+                link(Key::MqttAuth, auth, Action::Page(View::Auth)),
+                link(Key::MqttFormat, &format, Action::Page(View::Format)),
+            ]
+        }
+        View::Format => {
+            let native = config.format == Format::LocalAir;
+            let choice = |name: &str, chosen, format| {
+                Item::new(
+                    Line::Choice {
+                        name: name.into(),
+                        detail: "",
+                        chosen,
+                    },
+                    Action::Format(format),
+                )
+            };
+            let mut items = vec![
+                choice(text(Key::MqttLocal), native, Format::LocalAir),
+                choice("Qingping", !native, Format::Qingping),
+            ];
+            if native {
+                items.push(switch(
+                    "Home Assistant Discovery",
+                    config.discovery,
+                    Action::Discovery,
+                ));
+            }
+            items
+        }
+        View::Auth => {
+            let name = &config.username;
+            let visible = if name.chars().count() > 16 {
+                format!("{}…", name.chars().take(15).collect::<String>())
+            } else {
+                name.clone()
+            };
+            let password = if config.password.is_empty() {
+                ""
+            } else {
+                "••••••••"
+            };
+            vec![
+                link(Key::MqttUsername, &visible, Action::Open(Field::Username)),
+                link(Key::Password, password, Action::Open(Field::Password)),
+                Item::new(
+                    Line::Button {
+                        text: text(Key::MqttClearAuth),
+                        kind: Button::Secondary,
+                    },
+                    Action::ClearAuth,
+                ),
+            ]
+        }
+        _ => return None,
+    };
+    Some(List::new(settings::LIST_ROWS, items))
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum View {
@@ -183,7 +305,7 @@ impl Navigation {
             let r = Rect::from_min_size(pos2(x, y), vec2(w, h));
             r.contains(start) && r.contains(end)
         };
-        let row = |i| settings::hit(i, start, end);
+        let locale = self.screen.prefs.locale;
         if self.broker_unavailable() {
             return false;
         }
@@ -213,38 +335,36 @@ impl Navigation {
                     View::Main
                 }
             }
-            View::Main if settings::switch_hit(0, start, end) => {
-                e.draft.enabled = !e.draft.enabled;
-                self.motion
-                    .switched(settings::row(0).center().y, e.draft.enabled);
-                View::Main
-            }
-            View::Main if row(1) => e.open(Field::Host),
-            View::Main if row(2) => e.open(Field::Port),
-            View::Main if row(3) => e.open(Field::Suffix),
-            View::Main if row(4) => View::Auth,
-            View::Main if row(5) => View::Format,
-            View::Format if row(0) || row(1) => {
-                e.draft.format = if row(0) {
-                    Format::LocalAir
-                } else {
-                    Format::Qingping
+            View::Main | View::Format | View::Auth => {
+                let Some(action) =
+                    lines(view, &e.draft, locale).and_then(|l| l.tap(start, end).copied())
+                else {
+                    return false;
                 };
-                View::Format
-            }
-            View::Format
-                if e.draft.format == Format::LocalAir && settings::switch_hit(2, start, end) =>
-            {
-                e.draft.discovery = !e.draft.discovery;
-                self.motion
-                    .switched(settings::row(2).center().y, e.draft.discovery);
-                View::Format
-            }
-            View::Auth if row(0) => e.open(Field::Username),
-            View::Auth if row(1) => e.open(Field::Password),
-            View::Auth if row(2) => {
-                e.clear_auth();
-                View::Auth
+                match action {
+                    Action::Enable => {
+                        e.draft.enabled = !e.draft.enabled;
+                        self.motion
+                            .switched(settings::row(0).center().y, e.draft.enabled);
+                        view
+                    }
+                    Action::Open(field) => e.open(field),
+                    Action::Page(page) => page,
+                    Action::Format(format) => {
+                        e.draft.format = format;
+                        view
+                    }
+                    Action::Discovery => {
+                        e.draft.discovery = !e.draft.discovery;
+                        self.motion
+                            .switched(settings::row(2).center().y, e.draft.discovery);
+                        view
+                    }
+                    Action::ClearAuth => {
+                        e.clear_auth();
+                        view
+                    }
+                }
             }
             View::Confirm => match settings::dialog_choice(start, end) {
                 Some(false) => View::Main,
@@ -278,7 +398,6 @@ impl Navigation {
                     }
                 }
             }
-            _ => return false,
         };
         if next != view && matches!(next, View::Input(Field::Username | Field::Password)) {
             e.keyboard
