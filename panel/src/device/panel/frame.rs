@@ -1,6 +1,6 @@
 //! Frame pacing and the deadlines for waking an idle display.
 use crate::{Egui, Pixel, Result};
-use air_display::{screen::Mode, ui::gpu::Lcd};
+use air_display::{app::App, screen::Mode, ui::gpu::Lcd};
 use std::{
     thread::sleep,
     time::{Duration, Instant},
@@ -59,9 +59,9 @@ impl FrameClock {
         }))
     }
 
-    pub fn pace(&mut self, ui: &Egui, started: Instant) {
+    pub fn pace(&mut self, app: &App, started: Instant) {
         // Cap the continuous saver at 30 Hz. Short transitions are paced by DRM.
-        self.next = if ui.app.screen.mode == Mode::Saver && ui.app.screen.prefs.eyes {
+        self.next = if app.screen.mode == Mode::Saver && app.screen.prefs.eyes {
             started + Duration::from_micros(33_333)
         } else {
             Instant::now()
@@ -98,21 +98,21 @@ impl FrameClock {
     pub fn idle_deadline(
         &self,
         mut deadline: Instant,
-        ui: &Egui,
+        app: &App,
         start: Instant,
         deadlines: [Option<Instant>; 4],
         workers_busy: bool,
     ) -> Instant {
-        if ui.app.installation_visible() {
+        if app.installation_visible() {
             deadline = deadline.min(Instant::now() + Duration::from_millis(100));
         }
-        if let Some(blink) = ui.app.next_caret_blink() {
+        if let Some(blink) = app.next_caret_blink() {
             deadline = deadline.min(start + blink);
         }
         for at in deadlines.into_iter().flatten().chain(self.preparation) {
             deadline = deadline.min(at);
         }
-        if ui.app.history.loading && !ui.app.touching() {
+        if app.history.loading && !app.touching() {
             deadline = deadline.min(Instant::now() + Duration::from_millis(16));
         }
         if workers_busy {

@@ -1,7 +1,10 @@
 //! Accept independent collector replies and apply the visible sample when due.
 use super::{station_api::state, station_poll::StationPoll, StationTime};
-use crate::{fs, Egui, Result};
-use air_display::{app::live::Live, wifi_driver::Link};
+use crate::{fs, Result};
+use air_display::{
+    app::{live::Live, App},
+    wifi_driver::Link,
+};
 use air_sensors::state::StationState;
 use std::time::{Duration, Instant};
 
@@ -33,7 +36,7 @@ impl Samples {
         self.poll.start();
     }
 
-    pub fn receive(&mut self, ui: &Egui, installed: bool) -> Result<Option<Duration>> {
+    pub fn receive(&mut self, app: &App, installed: bool) -> Result<Option<Duration>> {
         let Some(reply) = self.poll.take() else {
             return Ok(None);
         };
@@ -41,7 +44,7 @@ impl Samples {
             Ok(s) => {
                 let received = reply.started + reply.elapsed;
                 self.time = StationTime::from_state(&s, received);
-                let countdown = installed && ui.app.countdown_changed_state(&s);
+                let countdown = installed && app.countdown_changed_state(&s);
                 self.dirty |= self.live.receive(s, reply.started, countdown);
             }
             // Installed panels keep polling and let stale readings expire.
@@ -53,22 +56,22 @@ impl Samples {
         Ok(Some(reply.elapsed))
     }
 
-    pub fn apply(&mut self, ui: &mut Egui, settled: bool, installed: bool) -> SampleUpdate {
+    pub fn apply(&mut self, app: &mut App, settled: bool, installed: bool) -> SampleUpdate {
         // Channel expiration bypasses gesture settling without extending last_ok.
         let changed = self
             .live
-            .apply(Instant::now(), settled || !ui.app.navigation.page.is_home());
+            .apply(Instant::now(), settled || !app.navigation.page.is_home());
         let mut clock_changed = false;
         if changed {
-            let clock_unavailable = ui.app.screen.clock_unavailable;
-            ui.app.observe_state(&self.live.snapshot);
-            clock_changed = clock_unavailable != ui.app.screen.clock_unavailable;
+            let clock_unavailable = app.screen.clock_unavailable;
+            app.observe_state(&self.live.snapshot);
+            clock_changed = clock_unavailable != app.screen.clock_unavailable;
             self.display_polls = self.live.snapshot.station_cycle().unwrap_or(0);
-            ui.app.battery = fs::read_to_string("/sys/class/power_supply/battery/capacity")
+            app.battery = fs::read_to_string("/sys/class/power_supply/battery/capacity")
                 .ok()
                 .and_then(|raw| crate::device::battery::capacity(&raw));
             if !installed {
-                ui.app.set_link(Link::from_kernel(), Duration::ZERO);
+                app.set_link(Link::from_kernel(), Duration::ZERO);
             }
         }
         SampleUpdate {

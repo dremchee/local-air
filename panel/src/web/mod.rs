@@ -196,8 +196,8 @@ impl Server {
     }
 
     /// Publish metadata only. The bounded HTTP worker performs the actual read.
-    pub fn sync_history(&self, ui: &crate::Egui, get: fn(&str) -> Result<Value>) {
-        self.archive.update(ui, get);
+    pub fn sync_history(&self, app: &App, get: fn(&str) -> Result<Value>) {
+        self.archive.update(app, get);
     }
 
     pub fn finished(&self) -> bool {

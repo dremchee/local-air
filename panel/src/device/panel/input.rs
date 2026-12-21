@@ -2,8 +2,9 @@
 use crate::{
     io,
     touch::{self, Pointer},
-    Egui, Result, KEYS,
+    Result, KEYS,
 };
+use air_display::app::App;
 use evdev::raw_stream::RawDevice;
 use std::time::{Duration, Instant};
 
@@ -36,7 +37,7 @@ impl TouchInput {
 
     pub fn poll(
         &mut self,
-        ui: &mut Egui,
+        app: &mut App,
         held: bool,
         start: Instant,
         full: bool,
@@ -60,15 +61,15 @@ impl TouchInput {
                             Duration::ZERO
                         };
                         self.last_input = self.last_input.max(start.elapsed().saturating_sub(age));
-                        redraw |= ui.app.touch_at(event, self.last_input);
+                        redraw |= app.touch_at(event, self.last_input);
                         if matches!(event.primary, Some(Pointer::Up(_))) {
                             self.releases += 1;
                             if !full {
                                 println!(
                                     "touch={} selected={} page={:?}",
                                     self.releases,
-                                    KEYS[ui.app.navigation.selected],
-                                    ui.app.navigation.page
+                                    KEYS[app.navigation.selected],
+                                    app.navigation.page
                                 );
                             }
                         }
@@ -80,7 +81,7 @@ impl TouchInput {
         }
         // A sample may arrive during a swipe. Keep polling and publishing
         // health, but coalesce raster updates until the page has settled.
-        if !held && (ui.app.touching() || ui.app.navigation.motion.animating() || new_touch) {
+        if !held && (app.touching() || app.navigation.motion.animating() || new_touch) {
             self.last_interaction = Some(Instant::now());
         }
         let idle = self.last_interaction.is_none_or(|t| t.elapsed() >= SETTLE);

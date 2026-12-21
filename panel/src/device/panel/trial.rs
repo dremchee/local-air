@@ -7,7 +7,7 @@ use super::{
     system::System,
     Panel,
 };
-use crate::{fs, save, Egui, Page, Pixel, Result, KEYS};
+use crate::{fs, save, Page, Pixel, Result, KEYS};
 use air_display::{
     app::{preferences::Preferences, App},
     history::Window,
@@ -80,14 +80,14 @@ impl Trial {
 
     pub fn frame(
         &mut self,
-        ui: &Egui,
+        app: &App,
         frames: u64,
         before: Instant,
         render: Duration,
         animate: bool,
         new_touch: bool,
     ) {
-        if !self.installed && (animate || ui.app.touching()) {
+        if !self.installed && (animate || app.touching()) {
             let t = Instant::now();
             // Exclude a stationary finger or a pause between gestures.
             if let Some(prev) = self
@@ -114,7 +114,7 @@ impl Trial {
     pub fn capture(
         &mut self,
         output: &Panel<'_>,
-        ui: &Egui,
+        app: &App,
         pixels: &mut [Pixel],
         frames: u64,
         snapshot: &StationState,
@@ -122,14 +122,14 @@ impl Trial {
         if frames == 1
             && !self.installed
             && self.generation == 0
-            && ui.app.navigation.page == Page::Sensors
+            && app.navigation.page == Page::Sensors
         {
             output.read_front(pixels)?;
             save(Path::new("."), "first", pixels)?;
         }
         if !self.ready
             && snapshot.sensors.temperature.status == Some(Status::Collecting)
-            && ui.app.navigation.page == Page::Sensors
+            && app.navigation.page == Page::Sensors
         {
             if !self.installed && self.generation == 0 {
                 output.read_front(pixels)?;
@@ -140,8 +140,8 @@ impl Trial {
         Ok(())
     }
 
-    pub fn settle(&mut self, ui: &Egui, frames: u64, redraw: bool, animate: bool) {
-        self.previous_continuous = animate || (redraw && ui.app.touching());
+    pub fn settle(&mut self, app: &App, frames: u64, redraw: bool, animate: bool) {
+        self.previous_continuous = animate || (redraw && app.touching());
         if self
             .last_motion
             .is_some_and(|t| t.elapsed() > Duration::from_millis(120))
@@ -152,7 +152,7 @@ impl Trial {
                 let n = self.intervals.len();
                 println!(
                     "timing page={:?} n={n} median_us={} p95_us={} longest_us={} flips={} render_max_us={max_render_us} poll_max_us={max_state_us} controls_max_us={max_update_us}",
-                    ui.app.navigation.page,
+                    app.navigation.page,
                     self.intervals[n / 2],
                     self.intervals[(n - 1) * 95 / 100],
                     self.intervals[n - 1],
@@ -171,7 +171,7 @@ impl Trial {
     pub fn report(
         &self,
         output: &Panel<'_>,
-        ui: &Egui,
+        app: &App,
         lcd: &mut Lcd,
         system: Option<&System>,
         samples: &mut Samples,
@@ -199,8 +199,8 @@ impl Trial {
                 let held = u8::from(lcd.held());
                 let health = format!(
                     "{sample} frames={frames} touches={actions} page={:?} selected={} window={} slot={} fb={fb} renderer=mali held={held} readbacks={readbacks} mode={:?} light={} auto={} lux={:?} key={} save_error={} power={:?} charge={} percent={} clock={} motion_frames={motion_frames} motion_us={motion_us} render_us={render_us} flips={} generation={generation}\n",
-                    ui.app.navigation.page, KEYS[ui.app.navigation.selected], ui.app.history.window.name(), ui.app.history.cursor,
-                    ui.app.screen.mode,c.actual,ui.app.screen.prefs.automatic,c.lux,system.short_presses,ui.app.screen.save_error,ui.app.power,ui.app.supply == Some(air_display::system::Supply::Charging),ui.app.screen.prefs.percent,ui.app.screen.unix,frames.saturating_sub(1),
+                    app.navigation.page, KEYS[app.navigation.selected], app.history.window.name(), app.history.cursor,
+                    app.screen.mode,c.actual,app.screen.prefs.automatic,c.lux,system.short_presses,app.screen.save_error,app.power,app.supply == Some(air_display::system::Supply::Charging),app.screen.prefs.percent,app.screen.unix,frames.saturating_sub(1),
                     readbacks=self.readbacks, motion_frames=self.motion_frames, motion_us=self.motion_us, render_us=self.render_us, generation=self.generation
                 );
                 fs::write("panel.next", health)?;
@@ -215,14 +215,14 @@ impl Trial {
     pub fn check_scanout(
         &mut self,
         output: &Panel<'_>,
-        ui: &Egui,
+        app: &App,
         pixels: &mut [Pixel],
     ) -> Result<()> {
         let view = (
-            ui.app.navigation.page,
-            ui.app.navigation.selected,
-            ui.app.history.window,
-            ui.app.screen.mode,
+            app.navigation.page,
+            app.navigation.selected,
+            app.history.window,
+            app.screen.mode,
         );
         if self.checked_view != Some(view) || self.last_check.elapsed() >= Duration::from_secs(15) {
             output.read_front(pixels)?;

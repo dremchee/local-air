@@ -3,10 +3,11 @@ use air_display::{
     app::{
         history_loader::Loader,
         live::{Live, StationState, Status},
+        App,
     },
     wifi::{Command as Wifi, Event, Failure, Network},
     wifi_driver::observed,
-    Egui, Result, Sensor,
+    Result, Sensor,
 };
 use serde_json::Value;
 use std::{
@@ -176,7 +177,7 @@ impl Connection {
         }
     }
 
-    pub fn poll(&mut self, ui: &mut Egui, now: Instant) -> bool {
+    pub fn poll(&mut self, app: &mut App, now: Instant) -> bool {
         let previous = self.label;
         if self
             .request
@@ -184,7 +185,7 @@ impl Connection {
             .is_some_and(|(_, job)| job.is_finished())
         {
             let (started, job) = self.request.take().unwrap();
-            self.receive(ui, job.join().ok().flatten(), started);
+            self.receive(app, job.join().ok().flatten(), started);
         }
         if self.request.is_none() && now >= self.next {
             // Keep the cadence independent of rendering and skip missed ticks after sleep.
@@ -201,25 +202,25 @@ impl Connection {
                 self.label = "Нет связи по USB";
             }
         }
-        let wifi = self.wifi(ui);
-        let updated = self.apply(ui, now) || wifi;
-        let history = self.live.is_some() && self.history.poll(&mut ui.app, now, get);
+        let wifi = self.wifi(app);
+        let updated = self.apply(app, now) || wifi;
+        let history = self.live.is_some() && self.history.poll(app, now, get);
         updated || history || self.label != previous
     }
 
     // The preview only reads: joining or forgetting reports Wi-Fi unavailable.
-    fn wifi(&mut self, ui: &mut Egui) -> bool {
-        match ui.app.connectivity.wifi.take_request() {
+    fn wifi(&mut self, app: &mut App) -> bool {
+        match app.connectivity.wifi.take_request() {
             Some(Wifi::Scan) if self.wifi.is_none() => {
                 self.wifi = thread::Builder::new()
                     .name("usb-wifi".into())
                     .spawn(|| networks().ok())
                     .ok();
                 if self.wifi.is_none() {
-                    return ui.app.wifi_reply(Event::Error(Failure::Unavailable));
+                    return app.wifi_reply(Event::Error(Failure::Unavailable));
                 }
             }
-            Some(_) => return ui.app.wifi_reply(Event::Error(Failure::Unavailable)),
+            Some(_) => return app.wifi_reply(Event::Error(Failure::Unavailable)),
             None => {}
         }
         if !self.wifi.as_ref().is_some_and(|job| job.is_finished()) {
@@ -229,35 +230,34 @@ impl Connection {
             Ok(Some(networks)) => Event::Networks(networks),
             _ => Event::Error(Failure::Unavailable),
         };
-        ui.app.wifi_reply(event)
+        app.wifi_reply(event)
     }
 
-    fn receive(&mut self, ui: &Egui, packet: Option<StationState>, observed: Instant) {
+    fn receive(&mut self, app: &App, packet: Option<StationState>, observed: Instant) {
         let Some(packet) = packet else {
             self.label = "Нет связи по USB";
             return;
         };
         self.label = "USB · онлайн";
         if let Some(live) = &mut self.live {
-            let countdown = ui.app.countdown_changed_state(&packet);
+            let countdown = app.countdown_changed_state(&packet);
             live.receive(packet, observed, countdown);
         } else {
             self.live = Some(Live::new(packet, observed));
         }
     }
 
-    fn apply(&mut self, ui: &mut Egui, now: Instant) -> bool {
+    fn apply(&mut self, app: &mut App, now: Instant) -> bool {
         let Some(live) = &mut self.live else {
             return false;
         };
-        let settled = !ui.app.navigation.page.is_home()
-            || !(ui.app.touching() || ui.app.navigation.motion.animating());
+        let settled = !app.navigation.page.is_home()
+            || !(app.touching() || app.navigation.motion.animating());
         if !live.apply(now, settled) {
             return false;
         }
-        ui.app.observe_state(&live.snapshot);
-        ui.app.screen.prefs.pm25.enabled =
-            live.snapshot.sensors.pm25.status != Some(Status::Disabled);
+        app.observe_state(&live.snapshot);
+        app.screen.prefs.pm25.enabled = live.snapshot.sensors.pm25.status != Some(Status::Disabled);
         true
     }
 }
@@ -277,7 +277,7 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use air_display::KEYS;
+    use air_display::{Egui, KEYS};
 
     #[test]
     #[ignore = "needs a CGS1 on USB with archived CO2 readings"]
@@ -342,22 +342,22 @@ mod tests {
         ui.render(&mut pixels)?;
         let mut usb = Connection::new();
         let now = Instant::now();
-        usb.receive(&ui, Some(validate(&sample(1, 770))?), now);
-        assert!(usb.apply(&mut ui, now));
+        usb.receive(&ui.app, Some(validate(&sample(1, 770))?), now);
+        assert!(usb.apply(&mut ui.app, now));
         ui.render(&mut pixels)?;
         let before = pixels.clone();
-        usb.receive(&ui, Some(validate(&sample(2, 1200))?), now + PERIOD);
+        usb.receive(&ui.app, Some(validate(&sample(2, 1200))?), now + PERIOD);
         assert_eq!(usb.sequence("co2"), None);
-        assert!(usb.apply(&mut ui, now + PERIOD));
+        assert!(usb.apply(&mut ui.app, now + PERIOD));
         assert_eq!(usb.sequence("co2"), Some(2));
         assert_eq!(usb.sequence("temperature"), None);
         ui.render(&mut pixels)?;
         assert!(before != pixels);
         let fresh = pixels.clone();
-        usb.receive(&ui, None, now + PERIOD * 2);
+        usb.receive(&ui.app, None, now + PERIOD * 2);
         assert_eq!(usb.label, "Нет связи по USB");
-        assert!(!usb.apply(&mut ui, now + Duration::from_millis(7499)));
-        assert!(usb.apply(&mut ui, now + Duration::from_millis(7500)));
+        assert!(!usb.apply(&mut ui.app, now + Duration::from_millis(7499)));
+        assert!(usb.apply(&mut ui.app, now + Duration::from_millis(7500)));
         ui.render(&mut pixels)?;
         assert!(fresh != pixels);
         assert_eq!(usb.sequence("co2"), None);
@@ -366,8 +366,8 @@ mod tests {
             Some(Status::Stale)
         );
         ui.app.navigation.page = Page::Quick;
-        usb.receive(&ui, Some(validate(&sample(3, 780))?), now + PERIOD * 4);
-        assert!(usb.apply(&mut ui, now + PERIOD * 4));
+        usb.receive(&ui.app, Some(validate(&sample(3, 780))?), now + PERIOD * 4);
+        assert!(usb.apply(&mut ui.app, now + PERIOD * 4));
         assert_eq!(usb.label, "USB · онлайн");
         assert_eq!(ui.app.navigation.page, Page::Quick);
         assert_eq!(usb.sequence("co2"), Some(3));

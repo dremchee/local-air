@@ -7,7 +7,11 @@ use super::{
 };
 use crate::{Egui, Page, Result};
 use air_display::{
-    app::history_loader::Loader, outdoor, screen::Mode, services::online::Channel, web,
+    app::{history_loader::Loader, App},
+    outdoor,
+    screen::Mode,
+    services::online::Channel,
+    web,
 };
 use serde_json::Value;
 use std::{
@@ -106,7 +110,7 @@ impl Background {
     /// time. Persist a finished setup before presenting the first home frame.
     pub fn environment(
         &mut self,
-        ui: &mut Egui,
+        app: &mut App,
         wifi: &mut PanelWifi<'_>,
         system: Option<&mut System>,
         installed: bool,
@@ -114,17 +118,17 @@ impl Background {
     ) -> Result<(bool, Option<Instant>, Instant)> {
         let mut redraw = false;
         if let Some(feed) = &mut self.outdoor {
-            redraw |= feed.update(&mut ui.app, Instant::now());
+            redraw |= feed.update(app, Instant::now());
         }
-        redraw |= wifi.update(&mut ui.app)?;
+        redraw |= wifi.update(app)?;
         if let Some(system) = system {
-            redraw |= system.persist(&mut ui.app, start.elapsed());
+            redraw |= system.persist(app, start.elapsed());
         }
         let (link_redraw, link_frame, now) =
             self.link
-                .poll(ui, wifi, &mut self.outdoor, installed, self.mqtt_visible);
+                .poll(app, wifi, &mut self.outdoor, installed, self.mqtt_visible);
         redraw |= link_redraw;
-        redraw |= self.history.poll(&mut ui.app, Instant::now(), get);
+        redraw |= self.history.poll(app, Instant::now(), get);
         Ok((redraw, link_frame, now))
     }
 
@@ -132,12 +136,12 @@ impl Background {
         self.mqtt_job.is_some()
     }
 
-    pub fn work_pending(&self, ui: &Egui, wifi: &PanelWifi<'_>) -> bool {
+    pub fn work_pending(&self, app: &App, wifi: &PanelWifi<'_>) -> bool {
         self.mqtt_busy()
-            || ui.app.connectivity.mqtt.report.busy()
-            || (matches!(ui.app.navigation.page, Page::Wifi(_)) && wifi.busy())
-            || (ui.app.navigation.page == Page::Update
-                && ui.app.maintenance.update.state() == air_display::update::State::Checking)
+            || app.connectivity.mqtt.report.busy()
+            || (matches!(app.navigation.page, Page::Wifi(_)) && wifi.busy())
+            || (app.navigation.page == Page::Update
+                && app.maintenance.update.state() == air_display::update::State::Checking)
     }
 
     pub fn mqtt_deadline(&self) -> Option<Instant> {

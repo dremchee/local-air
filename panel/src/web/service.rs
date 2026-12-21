@@ -29,7 +29,7 @@ impl Service {
         let check = ui.package_check();
         let redraw = self.listener.as_ref().is_some_and(|(_, s)| {
             let redraw = s.poll(&mut ui.app, dir, save, &check);
-            s.sync_history(ui, get);
+            s.sync_history(&ui.app, get);
             redraw
         });
         changed || redraw

@@ -149,7 +149,7 @@ fn main() -> air_display::Result<()> {
                 "sensors":sensors}),
             )?;
         }
-        server.sync_history(&ui, demo_history);
+        server.sync_history(&ui.app, demo_history);
         ui.reload_packages();
         let check = ui.package_check();
         let nav = &mut ui.app;

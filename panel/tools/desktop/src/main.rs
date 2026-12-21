@@ -86,7 +86,7 @@ impl Demo {
                 demo_wifi(nav)
             }
             Source::Usb(connection) => {
-                let updated = connection.poll(&mut self.ui, now);
+                let updated = connection.poll(&mut self.ui.app, now);
                 self.weather.update(&mut self.ui.app, now) || updated
             }
         }

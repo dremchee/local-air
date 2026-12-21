@@ -176,9 +176,9 @@ pub(super) struct WifiStatus {
 }
 
 impl WifiStatus {
-    pub fn new(ui: &mut Egui) -> Self {
+    pub fn new(app: &mut App) -> Self {
         let link = Link::from_kernel();
-        ui.app.set_link(link, Duration::ZERO);
+        app.set_link(link, Duration::ZERO);
         let next = Instant::now();
         Self {
             link,
@@ -191,7 +191,7 @@ impl WifiStatus {
 
     pub fn poll(
         &mut self,
-        ui: &mut Egui,
+        app: &mut App,
         wifi: &PanelWifi<'_>,
         outdoor: &mut Option<air_display::outdoor::Service>,
         installed: bool,
@@ -199,14 +199,14 @@ impl WifiStatus {
     ) -> (bool, Option<Instant>, Instant) {
         let mut redraw = false;
         let header_visible = installed
-            && ui.app.navigation.page.is_home()
-            && ui.app.screen.mode == Mode::Active
-            && ui.app.power == air_display::system::Power::Closed;
+            && app.navigation.page.is_home()
+            && app.screen.mode == Mode::Active
+            && app.power == air_display::system::Power::Closed;
         let list_visible = installed
-            && ui.app.wifi_status_visible()
-            && ui.app.screen.mode == Mode::Active
-            && ui.app.power == air_display::system::Power::Closed;
-        let cloud_visible = mqtt_visible && wifi.cloud_visible(&ui.app);
+            && app.wifi_status_visible()
+            && app.screen.mode == Mode::Active
+            && app.power == air_display::system::Power::Closed;
+        let cloud_visible = mqtt_visible && wifi.cloud_visible(app);
         let now = Instant::now();
         // Ignore observations started in another screen or before a
         // scan replaced the list with a more recent STATUS snapshot.
@@ -214,11 +214,11 @@ impl WifiStatus {
         if self.job.as_ref().is_some_and(|job| job.is_finished()) {
             let observation = self.job.take().unwrap().join().unwrap_or_default();
             if self.sampled_for_list {
-                redraw |= ui.app.update_wifi_status(&observation);
+                redraw |= app.update_wifi_status(&observation);
             }
             let sample = observation.link;
             if cloud_visible && !wifi.busy() {
-                redraw |= ui.app.connectivity.wifi_reconnect.observe(sample);
+                redraw |= app.connectivity.wifi_reconnect.observe(sample);
             }
             if sample != self.link {
                 if !matches!(self.link, Link::Online(_)) && matches!(sample, Link::Online(_)) {
@@ -246,7 +246,7 @@ impl WifiStatus {
         }
         if header_visible {
             let elapsed = now.duration_since(self.since);
-            redraw |= ui.app.set_link(self.link, elapsed);
+            redraw |= app.set_link(self.link, elapsed);
             if self.link == Link::Joining {
                 link_frame =
                     Some(now + Duration::from_millis(500 - (elapsed.as_millis() % 500) as u64));

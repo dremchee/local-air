@@ -3,9 +3,9 @@
 use super::settings::Reply;
 use crate::SENSORS;
 use crate::{
-    app::history::Query,
+    app::{history::Query, App},
     history::{Metric, Window},
-    quality, Egui, Result, KEYS,
+    quality, Result, KEYS,
 };
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -19,10 +19,10 @@ pub(super) struct Source {
 }
 
 impl Source {
-    pub fn update(&self, ui: &Egui, get: Fetch) {
+    pub fn update(&self, app: &App, get: Fetch) {
         // Never block a frame on the web worker.
         if let Ok(mut current) = self.current.try_lock() {
-            *current = (!ui.app.screen.clock_unavailable).then(|| (ui.app.archive_query(), get));
+            *current = (!app.screen.clock_unavailable).then(|| (app.archive_query(), get));
         }
     }
 
@@ -109,20 +109,19 @@ mod tests {
     use super::*;
     const NOW: i64 = 1_797_379_200_000;
 
-    fn device() -> Egui {
-        let mut ui = Egui::new().unwrap();
-        ui.app
-            .observe(&json!({"version":1,"now_ms":NOW,"history_display":true,
+    fn device() -> App {
+        let mut app = App::co2();
+        app.observe(&json!({"version":1,"now_ms":NOW,"history_display":true,
             "history_day_starts":true,"sensors":{}}))
             .unwrap();
-        ui
+        app
     }
 
     #[test]
     fn only_known_sensor_windows_reach_the_station() {
         let source = Source::default();
-        let mut ui = device();
-        source.update(&ui, |_| panic!("unexpected fetch"));
+        let mut app = device();
+        source.update(&app, |_| panic!("unexpected fetch"));
         for path in [
             "/api/history/7d/co2",
             "/api/history/24h/health",
@@ -134,18 +133,18 @@ mod tests {
         let _busy = source.reading.lock().unwrap();
         assert_eq!(source.load("/api/history/24h/co2"), Err(503));
         drop(_busy);
-        ui.app.screen.clock_unavailable = true;
-        source.update(&ui, |_| panic!("clock unavailable"));
+        app.screen.clock_unavailable = true;
+        source.update(&app, |_| panic!("clock unavailable"));
         assert_eq!(source.load("/api/history/24h/co2"), Err(503));
     }
 
     #[test]
     fn day_preserves_gaps_and_applies_display_units_once() {
         let source = Source::default();
-        let mut ui = device();
-        ui.app.screen.prefs.offsets.0[4].milli = 3000;
-        ui.app.screen.prefs.units.fahrenheit = true;
-        source.update(&ui, |path| {
+        let mut app = device();
+        app.screen.prefs.offsets.0[4].milli = 3000;
+        app.screen.prefs.units.fahrenheit = true;
+        source.update(&app, |path| {
             assert_eq!(path, "v1/history/display/24h");
             let mut values = vec![Value::Null; 96];
             values[1] = json!(20.);
@@ -163,7 +162,7 @@ mod tests {
         assert_eq!(slots[1][2][1], 0);
         assert_eq!(slots[95][2][1], 1000);
         assert!(!result.to_string().contains("private"));
-        source.update(&ui, |_| Ok(json!({"history_pending":true})));
+        source.update(&app, |_| Ok(json!({"history_pending":true})));
         assert_eq!(
             source.load("/api/history/24h/temperature"),
             Ok(json!({"pending":true}))
@@ -173,10 +172,10 @@ mod tests {
     #[test]
     fn month_uses_the_same_calendar_and_extrema_as_the_lcd() {
         let source = Source::default();
-        let mut ui = device();
-        ui.app.screen.prefs.clock =
+        let mut app = device();
+        app.screen.prefs.clock =
             crate::datetime::Clock::from_vendor("[datetime]\ntimezone=Europe/Amsterdam");
-        source.update(&ui, |path| {
+        source.update(&app, |path| {
             let days = path
                 .strip_prefix("v1/history/display/30d?day_starts_s=")
                 .unwrap();
