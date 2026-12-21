@@ -33,6 +33,23 @@ impl Drop for Slot<'_> {
     }
 }
 
+/// Where the installed pair and the next one stand. The names are part of the
+/// web API. The boot manager alone moves an update past `Pending`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Stage {
+    /// No update was ever tried.
+    Idle,
+    /// A verified pair waits for the owner's confirmation.
+    Ready,
+    /// Confirmed. The next boot tries it.
+    Pending,
+    /// The running session tries the new pair.
+    Trial,
+    Installed,
+    Rollback,
+}
+
 /// One maintenance operation at a time: web uploads, installs, backups and
 /// the online channel all share it, even across a Wi-Fi address change.
 pub(crate) static BUSY: AtomicBool = AtomicBool::new(false);
@@ -183,16 +200,16 @@ impl Store {
             _ => Ok(()),
         }
     }
-    fn last(&self) -> io::Result<(&'static str, u32)> {
+    fn last(&self) -> io::Result<(Stage, u32)> {
         let file = self.dir.join("result");
         if !file.try_exists()? {
-            return Ok(("idle", 0));
+            return Ok((Stage::Idle, 0));
         }
         let data = text(&file)?;
         let (state, number) = data.trim_end().split_once(' ').ok_or_else(invalid)?;
         let state = match state {
-            "installed" => "installed",
-            "rolled_back" => "rollback",
+            "installed" => Stage::Installed,
+            "rolled_back" => Stage::Rollback,
             _ => return Err(invalid()),
         };
         let sequence: u32 = number.parse().map_err(|_| invalid())?;
@@ -217,23 +234,23 @@ impl Store {
         }
         Ok(release)
     }
-    pub(crate) fn snapshot(&self) -> io::Result<(&'static str, u32, Option<Release>)> {
+    pub(crate) fn snapshot(&self) -> io::Result<(Stage, u32, Option<Release>)> {
         let (mut state, mut sequence) = self.last()?;
         let release = self.signed().ok();
         if let Some(r) = &release {
             if r.sequence > sequence && self.dir.join("ready").is_dir() {
-                state = "ready";
+                state = Stage::Ready;
                 sequence = r.sequence;
             }
         }
-        for (name, phase) in [("install", "pending"), ("trial", "trial")] {
+        for (name, phase) in [("install", Stage::Pending), ("trial", Stage::Trial)] {
             let path = self.dir.join(name);
             if path.try_exists()? {
                 state = phase;
                 sequence = text(&path)?.trim().parse().map_err(|_| invalid())?;
             }
         }
-        let current = release.filter(|r| r.sequence == sequence && state != "rollback");
+        let current = release.filter(|r| r.sequence == sequence && state != Stage::Rollback);
         Ok((state, sequence, current))
     }
     pub(crate) fn status(&self) -> io::Result<Value> {

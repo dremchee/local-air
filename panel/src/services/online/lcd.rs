@@ -283,10 +283,13 @@ impl Firmware {
         };
         self.release = release;
         match state {
-            "pending" => Phase::Pending,
-            "trial" => Phase::Trial,
-            "ready" if self.release.is_some() => Phase::Ready,
-            _ => self.online_phase(STATE.lock().unwrap().last.as_ref(), state == "rollback"),
+            Stage::Pending => Phase::Pending,
+            Stage::Trial => Phase::Trial,
+            Stage::Ready if self.release.is_some() => Phase::Ready,
+            _ => self.online_phase(
+                STATE.lock().unwrap().last.as_ref(),
+                state == Stage::Rollback,
+            ),
         }
     }
 

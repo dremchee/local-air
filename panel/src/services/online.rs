@@ -2,7 +2,7 @@
 //! A download requires a separate request. Installation still requires LCD approval.
 pub(crate) mod lcd;
 use super::{
-    ota::{Fetched, Slot, Store, BUSY},
+    ota::{Fetched, Slot, Stage, Store, BUSY},
     package::{self, Release},
 };
 pub use lcd::Firmware;

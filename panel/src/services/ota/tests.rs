@@ -297,3 +297,46 @@ fn webusb_updates_only_the_boot_check_across_successive_releases() {
     assert!(update_launcher(&staged, active, "next").is_err());
     assert!(update_launcher(&launcher, active, active).is_err());
 }
+
+#[test]
+fn an_attempt_keeps_one_outcome_and_blocks_every_other_change() {
+    let f = fixture();
+    let s = &f.0;
+    let stage = || s.snapshot().unwrap();
+    assert_eq!(stage(), (Stage::Idle, 0, None));
+    let data = pack(&f.1, 17);
+    let newer = pack(&f.1, 18);
+    s.upload(&mut data.as_slice(), data.len()).unwrap();
+    let release = s.review(17).unwrap();
+    assert_eq!(stage(), (Stage::Ready, 17, Some(release.clone())));
+
+    // The power can go away between the candidate and the request.
+    assert!(s.install(&release, || false).is_err());
+    assert_eq!(stage().0, Stage::Ready);
+    s.install(&release, || true).unwrap();
+    let files =
+        || ["install", "trial", "candidate", "signed"].map(|name| fs::read(s.dir.join(name)).ok());
+    for expected in [Stage::Pending, Stage::Trial] {
+        let before = files();
+        assert_eq!(stage(), (expected, 17, Some(release.clone())));
+        assert!(s.review(17).is_err());
+        assert!(s.install(&release, || true).is_err());
+        assert!(s.upload(&mut newer.as_slice(), newer.len()).is_err());
+        assert!(s.fetch(&mut newer.as_slice(), None).is_err());
+        assert_eq!(files(), before);
+        if expected == Stage::Pending {
+            fs::rename(s.dir.join("install"), s.dir.join("trial")).unwrap();
+        }
+    }
+
+    // The manager records the result before it removes the marker.
+    fs::write(s.dir.join("result"), "installed 17\n").unwrap();
+    assert_eq!(stage().0, Stage::Trial);
+    fs::remove_file(s.dir.join("trial")).unwrap();
+    fs::remove_dir_all(s.dir.join("ready")).unwrap();
+    assert_eq!(stage(), (Stage::Installed, 17, Some(release.clone())));
+    assert!(s.install(&release, || true).is_err());
+    assert!(s.upload(&mut data.as_slice(), data.len()).is_err());
+    s.upload(&mut newer.as_slice(), newer.len()).unwrap();
+    assert_eq!(stage().0, Stage::Ready);
+}
