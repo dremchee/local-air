@@ -1,7 +1,7 @@
-//! Add-on screens: the checked tree of a screen laid out with the air-ui
-//! containers and painted with the stock text styles, readings and icons.
-//! Every frame measures the visible nodes, then places them. Nodes hidden by
-//! a setting take no space.
+//! Add-on screens: the checked tree of a screen laid out as an air-ui
+//! [`tree`], like the settings pages, and painted with the stock text styles,
+//! readings and icons. Every frame measures the visible nodes, then places
+//! them. Nodes hidden by a setting take no space.
 //!
 //! The panel and the SDK preview share this code, so a preview shows what
 //! the CGS1 draws. Each of them supplies the readings and the icon textures
@@ -10,13 +10,15 @@ mod canvas;
 
 pub use canvas::{hit, Region};
 
-use air_package::screen::{self, Element, Node, Size, TextStyle};
+use air_package::screen::{self, Element, Node, TextStyle};
 use air_package::{Package, Value};
 use air_ui::color;
-use air_ui::container::{Align, Child, Column, Justify, Row};
+use air_ui::container::{Align, Column, Justify, Row};
+use air_ui::geometry::{offset, Offset};
 use air_ui::text::Style;
+use air_ui::tree::{self, Body, Size};
 use air_ui::widget::{reading::Size as ReadingSize, Reading};
-use egui::{pos2, vec2, Color32, FontId, Painter, Pos2, Rect, TextureId, Vec2};
+use egui::{pos2, vec2, Color32, FontId, Painter, Pos2, Rect, TextureId};
 
 /// Where a screen body goes: below the header, inside the side margins.
 pub const BODY: Rect = Rect::from_min_max(pos2(30., 130.), pos2(690., 700.));
@@ -85,15 +87,6 @@ fn align(align: screen::Align) -> Align {
     }
 }
 
-/// The size of a reading, its bar included.
-fn reading_size(large: bool) -> Vec2 {
-    if large {
-        vec2(660., 300.)
-    } else {
-        vec2(315., 104.)
-    }
-}
-
 impl View<'_> {
     /// Paint the body of screen `screen` in `area`. The areas of its
     /// drawings that take a tap come back in the order they were painted.
@@ -106,20 +99,65 @@ impl View<'_> {
         if !screen.body.shown(self.values) {
             return regions;
         }
-        let size = self.measure(&body, &screen.body, area.width());
-        let area = match screen.body.element {
-            Element::Column(_) | Element::Row(_) | Element::Grid { .. } => area,
-            _ => Rect::from_min_size(area.min, vec2(area.width(), size.y)),
+        let measure = |element: &&Element, width| self.measure(&body, element, width);
+        let tree = self.tree(&screen.body);
+        let area = match tree.body {
+            Body::Leaf(element) => {
+                let height = measure(&element, area.width()).y;
+                Rect::from_min_size(area.min, vec2(area.width(), height))
+            }
+            _ => area,
         };
-        self.paint(&body, &screen.body, area, &mut regions);
+        for (element, place) in tree.place(area.into(), &measure) {
+            self.paint(&body, element, place.into(), &mut regions);
+        }
         regions
     }
 
-    fn visible<'n>(&self, children: &'n [Node]) -> Vec<&'n Node> {
-        children
-            .iter()
-            .filter(|child| child.shown(self.values))
-            .collect()
+    /// The nodes that show for the current settings, with the elements as
+    /// the leaves.
+    fn tree<'n>(&self, node: &'n Node) -> tree::Node<&'n Element> {
+        let children = |nodes: &'n [Node]| {
+            let shown = nodes.iter().filter(|child| child.shown(self.values));
+            shown.map(|child| self.tree(child)).collect()
+        };
+        let body = match &node.element {
+            Element::Column(c) => Body::Column(
+                Column {
+                    gap: c.gap,
+                    justify: justify(c.justify),
+                    align: align(c.align),
+                },
+                children(&c.children),
+            ),
+            Element::Row(c) => Body::Row(
+                Row {
+                    gap: c.gap,
+                    justify: justify(c.justify),
+                    align: align(c.align),
+                },
+                children(&c.children),
+            ),
+            Element::Grid {
+                columns,
+                gap,
+                children: nodes,
+            } => Body::Grid {
+                columns: *columns,
+                gap: *gap,
+                children: children(nodes),
+            },
+            Element::Text { .. }
+            | Element::Reading { .. }
+            | Element::Icon { .. }
+            | Element::Canvas(_) => Body::Leaf(&node.element),
+        };
+        let size = match node.size {
+            screen::Size::Fit => Size::Fit,
+            screen::Size::Fixed(length) => Size::Fixed(length),
+            screen::Size::Fill(weight) => Size::Fill(weight),
+        };
+        tree::Node { size, body }
     }
 
     /// A text with its `{id}` replaced by the values of the settings.
@@ -133,9 +171,9 @@ impl View<'_> {
         })
     }
 
-    /// The size a node takes when it fits its content within `width`.
-    fn measure(&self, p: &Painter, node: &Node, width: f32) -> Vec2 {
-        match &node.element {
+    /// The size an element takes when it fits its content within `width`.
+    fn measure(&self, p: &Painter, element: &Element, width: f32) -> Offset {
+        match element {
             Element::Text { text, style: s, .. } => {
                 let text = self.text(text);
                 let s = style(*s);
@@ -144,143 +182,23 @@ impl View<'_> {
                     .size()
                     .x;
                 let block = s.layout(p, &text, width, Color32::WHITE);
-                vec2(line.min(width).ceil(), block.height)
+                offset(line.min(width).ceil(), block.height)
             }
-            Element::Reading { large, .. } => reading_size(*large),
-            Element::Icon { size, .. } => vec2(*size, *size),
+            Element::Reading { large: true, .. } => offset(660., 300.),
+            Element::Reading { large: false, .. } => offset(315., 104.),
+            Element::Icon { size, .. } => offset(*size, *size),
             Element::Canvas(canvas) => {
-                let size = vec2(canvas.width, canvas.height);
-                size * (width / size.x).min(1.)
+                let scale = (width / canvas.width).min(1.);
+                offset(canvas.width * scale, canvas.height * scale)
             }
-            Element::Column(c) => {
-                let children = self.visible(&c.children);
-                let sizes: Vec<_> = children.iter().map(|n| self.measure(p, n, width)).collect();
-                let gaps = c.gap * children.len().saturating_sub(1) as f32;
-                let height = children
-                    .iter()
-                    .zip(&sizes)
-                    .map(|(n, size)| match n.size {
-                        Size::Fit => size.y,
-                        Size::Fixed(length) => length,
-                        Size::Fill(_) => 0.,
-                    })
-                    .sum::<f32>();
-                let wide = sizes.iter().map(|s| s.x).fold(0., f32::max);
-                vec2(wide, height + gaps)
-            }
-            Element::Row(c) => {
-                let children = self.visible(&c.children);
-                let sizes: Vec<_> = children.iter().map(|n| self.measure(p, n, width)).collect();
-                let gaps = c.gap * children.len().saturating_sub(1) as f32;
-                let wide = children
-                    .iter()
-                    .zip(&sizes)
-                    .map(|(n, size)| match n.size {
-                        Size::Fit => size.x,
-                        Size::Fixed(length) => length,
-                        Size::Fill(_) => 0.,
-                    })
-                    .sum::<f32>();
-                let high = sizes.iter().map(|s| s.y).fold(0., f32::max);
-                vec2((wide + gaps).min(width), high)
-            }
-            Element::Grid {
-                columns,
-                gap,
-                children,
-            } => {
-                let heights = self.grid_rows(p, *columns, *gap, children, width);
-                let gaps = gap * heights.len().saturating_sub(1) as f32;
-                vec2(width, heights.iter().sum::<f32>() + gaps)
-            }
+            // The tree measures containers from their leaves.
+            Element::Column(_) | Element::Row(_) | Element::Grid { .. } => offset(0., 0.),
         }
     }
 
-    /// The height of each row of a grid.
-    fn grid_rows(
-        &self,
-        p: &Painter,
-        columns: usize,
-        gap: f32,
-        children: &[Node],
-        width: f32,
-    ) -> Vec<f32> {
-        let cell = (width - gap * (columns - 1) as f32) / columns as f32;
-        self.visible(children)
-            .chunks(columns)
-            .map(|row| {
-                row.iter()
-                    .map(|n| self.measure(p, n, cell).y)
-                    .fold(0., f32::max)
-            })
-            .collect()
-    }
-
-    /// The children of a column or row as container children.
-    fn children(&self, p: &Painter, nodes: &[&Node], width: f32, horizontal: bool) -> Vec<Child> {
-        nodes
-            .iter()
-            .map(|node| {
-                let size = self.measure(p, node, width);
-                let (main, cross) = if horizontal {
-                    (size.x, size.y)
-                } else {
-                    (size.y, size.x)
-                };
-                let child = match node.size {
-                    Size::Fit => Child::fixed(main),
-                    Size::Fixed(length) => Child::fixed(length),
-                    Size::Fill(weight) => Child::fill(weight),
-                };
-                child.cross(cross)
-            })
-            .collect()
-    }
-
-    fn paint(&self, p: &Painter, node: &Node, area: Rect, regions: &mut Vec<Region>) {
-        match &node.element {
-            Element::Column(c) => {
-                let nodes = self.visible(&c.children);
-                let children = self.children(p, &nodes, area.width(), false);
-                let column = Column {
-                    gap: c.gap,
-                    justify: justify(c.justify),
-                    align: align(c.align),
-                };
-                for (node, place) in nodes.iter().zip(column.place(area, &children)) {
-                    self.paint(p, node, place.into(), regions);
-                }
-            }
-            Element::Row(c) => {
-                let nodes = self.visible(&c.children);
-                let children = self.children(p, &nodes, area.width(), true);
-                let row = Row {
-                    gap: c.gap,
-                    justify: justify(c.justify),
-                    align: align(c.align),
-                };
-                for (node, place) in nodes.iter().zip(row.place(area, &children)) {
-                    self.paint(p, node, place.into(), regions);
-                }
-            }
-            Element::Grid {
-                columns,
-                gap,
-                children,
-            } => {
-                let heights = self.grid_rows(p, *columns, *gap, children, area.width());
-                let cell = (area.width() - gap * (columns - 1) as f32) / *columns as f32;
-                let mut top = area.top();
-                for (row, height) in self.visible(children).chunks(*columns).zip(heights) {
-                    for (column, node) in row.iter().enumerate() {
-                        let left = area.left() + column as f32 * (cell + gap);
-                        let rect = Rect::from_min_size(pos2(left, top), vec2(cell, height));
-                        let rect = Rect::from_min_max(rect.min.round(), rect.max.round());
-                        self.paint(p, node, rect, regions);
-                    }
-                    top += height + gap;
-                }
-            }
+    fn paint(&self, p: &Painter, element: &Element, area: Rect, regions: &mut Vec<Region>) {
+        match element {
+            Element::Column(_) | Element::Row(_) | Element::Grid { .. } => {}
             Element::Text {
                 text,
                 style: s,

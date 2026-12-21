@@ -130,6 +130,14 @@ impl Child {
     pub const fn cross(self, cross: f32) -> Self {
         Self { cross, ..self }
     }
+
+    /// The length the child needs before the spare space is shared out.
+    pub(crate) const fn fixed_length(&self) -> f32 {
+        match self.length {
+            Length::Fixed(size) => size,
+            Length::Fill(_) => 0.,
+        }
+    }
 }
 
 /// Children one under another.
@@ -190,13 +198,7 @@ fn place(
         (area.height(), area.width())
     };
     let gaps = gap * children.len().saturating_sub(1) as f32;
-    let fixed: f32 = children
-        .iter()
-        .map(|c| match c.length {
-            Length::Fixed(size) => size,
-            Length::Fill(_) => 0.,
-        })
-        .sum();
+    let fixed: f32 = children.iter().map(Child::fixed_length).sum();
     let weights: f32 = children
         .iter()
         .map(|c| match c.length {

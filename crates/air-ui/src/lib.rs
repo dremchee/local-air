@@ -8,4 +8,5 @@ pub mod label;
 pub mod layout;
 pub mod motion;
 pub mod text;
+pub mod tree;
 pub mod widget;

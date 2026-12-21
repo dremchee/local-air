@@ -1,24 +1,22 @@
-//! A page as a tree of lines in columns. A line can have any height, a
+//! A page as a [`tree`](crate::tree) of lines. A line can have any height, a
 //! column that holds nothing takes no space, and the page names no
 //! coordinates. The tree is laid out into a `List`, which paints it, scrolls
 //! it, answers its taps and, through `Rows`, moves it.
 use super::{Item, Line, List, Tone};
 use crate::{
-    container::Grid,
-    geometry::{Area, Point},
+    container::{Column, Grid},
+    geometry::{offset, Area, Point},
     layout, text,
+    tree::{self, Body},
 };
 
-pub enum Node<'a, A> {
-    Line {
-        item: Item<'a, A>,
-        height: f32,
-    },
-    Column {
-        gap: f32,
-        children: Vec<Node<'a, A>>,
-    },
+/// A line of a page and its height. The line is as wide as its place.
+pub struct Leaf<'a, A> {
+    item: Item<'a, A>,
+    height: f32,
 }
+
+pub type Node<'a, A> = tree::Node<Leaf<'a, A>>;
 
 /// A line one settings row high.
 impl<'a, A> From<Item<'a, A>> for Node<'a, A> {
@@ -28,16 +26,19 @@ impl<'a, A> From<Item<'a, A>> for Node<'a, A> {
 }
 
 impl<'a, A> Node<'a, A> {
-    pub const fn line(item: Item<'a, A>, height: f32) -> Self {
-        Self::Line { item, height }
+    pub fn line(item: Item<'a, A>, height: f32) -> Self {
+        Body::Leaf(Leaf { item, height }).into()
     }
 
-    /// Children one under another with the usual gap.
-    pub const fn column(children: Vec<Self>) -> Self {
-        Self::Column {
+    /// Children one under another with the usual gap. Empty columns are left
+    /// out, so they add no gap.
+    pub fn column(mut children: Vec<Self>) -> Self {
+        children.retain(|c| !matches!(&c.body, Body::Column(_, inner) if inner.is_empty()));
+        let column = Column {
             gap: layout::GAP,
-            children,
-        }
+            ..Column::default()
+        };
+        Body::Column(column, children).into()
     }
 
     /// A wrapped note with room for `lines`. Touch handling has no fonts to
@@ -49,29 +50,15 @@ impl<'a, A> Node<'a, A> {
         )
     }
 
-    fn height(&self) -> f32 {
-        match self {
-            Self::Line { height, .. } => *height,
-            Self::Column { gap, children } => children
-                .iter()
-                .map(Self::height)
-                .filter(|height| *height > 0.)
-                .reduce(|sum, height| sum + gap + height)
-                .unwrap_or(0.),
-        }
-    }
-
     /// Lay the tree out from its top left corner.
     pub fn list(self, origin: Point, width: f32) -> List<'a, A> {
-        let mut items = Vec::new();
-        let mut places = Vec::new();
-        self.place(
-            Area::new(origin.x, origin.y, width, 0.),
-            &mut |item, area| {
-                items.push(item);
-                places.push(area);
-            },
-        );
+        let measure = |leaf: &Leaf<'a, A>, width| offset(width, leaf.height);
+        let height = self.measure(width, &measure).y;
+        let (items, places) = self
+            .place(Area::new(origin.x, origin.y, width, height), &measure)
+            .into_iter()
+            .map(|(leaf, area)| (leaf.item, area))
+            .unzip();
         let grid = Grid::new(
             (origin.x, origin.y),
             1,
@@ -81,24 +68,6 @@ impl<'a, A> Node<'a, A> {
         List {
             places: Some(places),
             ..List::new(grid, items)
-        }
-    }
-
-    fn place(self, at: Area, out: &mut impl FnMut(Item<'a, A>, Area)) {
-        match self {
-            Self::Line { item, height } => {
-                out(item, Area::new(at.min.x, at.min.y, at.width(), height));
-            }
-            Self::Column { gap, children } => {
-                let mut top = 0.;
-                for child in children {
-                    let height = child.height();
-                    if height > 0. {
-                        child.place(at.lowered(top), out);
-                        top += height + gap;
-                    }
-                }
-            }
         }
     }
 }
