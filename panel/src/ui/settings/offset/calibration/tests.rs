@@ -6,7 +6,7 @@ fn state(service: Value) -> Value {
     json!({"co2_service": service})
 }
 
-fn tap(nav: &mut Navigation, x: f32, y: f32) {
+fn tap(nav: &mut App, x: f32, y: f32) {
     for down in [true, false] {
         nav.input(Pointer::button(x, y, down));
     }
@@ -41,28 +41,28 @@ fn reports_parse_and_map_to_the_latest_request() {
 
 #[test]
 fn calibration_requires_confirmation_and_can_be_cancelled() {
-    let mut nav = Navigation::default();
-    nav.page = Page::Offset(View::ResetCo2);
+    let mut nav = App::default();
+    nav.navigation.page = Page::Offset(View::ResetCo2);
     // Without a station report the page stays informational.
     tap(&mut nav, 360., 660.);
-    assert_eq!(nav.page, Page::Offset(View::ResetCo2));
+    assert_eq!(nav.navigation.page, Page::Offset(View::ResetCo2));
     nav.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":180})));
     tap(&mut nav, 360., 660.);
-    assert_eq!(nav.page, Page::Offset(View::Co2Confirm));
+    assert_eq!(nav.navigation.page, Page::Offset(View::Co2Confirm));
     assert!(
         !nav.screen.prefs.co2_calibrate,
         "nothing saved before confirming"
     );
     let (cancel, confirm) = crate::settings::dialog_buttons();
     tap(&mut nav, cancel.center().x, cancel.center().y);
-    assert_eq!(nav.page, Page::Offset(View::ResetCo2));
+    assert_eq!(nav.navigation.page, Page::Offset(View::ResetCo2));
     assert!(!nav.screen.prefs.co2_calibrate);
     tap(&mut nav, 360., 660.);
     tap(&mut nav, confirm.center().x, confirm.center().y);
     let prefs = nav.screen.prefs;
     assert!(prefs.co2_calibrate);
     assert_eq!(prefs.co2_calibration_run, 1);
-    assert_eq!(nav.page, Page::Offset(View::ResetCo2));
+    assert_eq!(nav.navigation.page, Page::Offset(View::ResetCo2));
     // Starting: the button cancels.
     tap(&mut nav, 360., 660.);
     assert!(!nav.screen.prefs.co2_calibrate);
@@ -71,8 +71,8 @@ fn calibration_requires_confirmation_and_can_be_cancelled() {
 
 #[test]
 fn abc_switch_needs_a_known_sensor_state() {
-    let mut nav = Navigation::default();
-    nav.page = Page::Offset(View::ResetCo2);
+    let mut nav = App::default();
+    nav.navigation.page = Page::Offset(View::ResetCo2);
     let row = settings::row(0);
     let switch = (row.right() - settings::INSET - 54., row.center().y);
     nav.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":null})));
@@ -87,8 +87,8 @@ fn abc_switch_needs_a_known_sensor_state() {
 
 #[test]
 fn applying_cannot_be_cancelled_or_restarted() {
-    let mut nav = Navigation::default();
-    nav.page = Page::Offset(View::ResetCo2);
+    let mut nav = App::default();
+    nav.navigation.page = Page::Offset(View::ResetCo2);
     nav.screen.prefs.co2_calibrate = true;
     nav.screen.prefs.co2_calibration_run = 4;
     nav.offset.co2 = Service::parse(&state(json!({
@@ -96,7 +96,7 @@ fn applying_cannot_be_cancelled_or_restarted() {
     })));
     tap(&mut nav, 360., 660.);
     assert!(nav.screen.prefs.co2_calibrate);
-    assert_eq!(nav.page, Page::Offset(View::ResetCo2));
+    assert_eq!(nav.navigation.page, Page::Offset(View::ResetCo2));
 }
 
 #[test]
@@ -119,8 +119,8 @@ fn scd30_uses_405_ppm_in_every_language_and_never_toggles_s8_abc() {
         }
     }
     assert!(Service::parse(&state(json!({"phase":"idle","reference_ppm":410}))).is_none());
-    let mut nav = Navigation::default();
-    nav.page = Page::Offset(View::ResetCo2);
+    let mut nav = App::default();
+    nav.navigation.page = Page::Offset(View::ResetCo2);
     nav.offset.co2 = Some(report);
     let row = settings::row(0);
     tap(
@@ -130,7 +130,7 @@ fn scd30_uses_405_ppm_in_every_language_and_never_toggles_s8_abc() {
     );
     assert_eq!(nav.screen.prefs.co2_abc, None);
     tap(&mut nav, 360., 660.);
-    assert_eq!(nav.page, Page::Offset(View::Co2Confirm));
+    assert_eq!(nav.navigation.page, Page::Offset(View::Co2Confirm));
     let (_, confirm) = crate::settings::dialog_buttons();
     tap(&mut nav, confirm.center().x, confirm.center().y);
     assert!(nav.screen.prefs.co2_calibrate);

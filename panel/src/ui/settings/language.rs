@@ -1,5 +1,5 @@
+use crate::app::App;
 use crate::locale::Locale;
-use crate::nav::Navigation;
 use crate::settings;
 use crate::ui::*;
 use air_ui::widget::list::{Item, Line, List};
@@ -11,7 +11,7 @@ impl Locale {
     }
 }
 
-impl Navigation {
+impl App {
     /// The languages in two columns, the current one marked. Chinese needs
     /// the CJK font and comes last, so without it the list just ends early.
     pub(crate) fn language_list(&self) -> List<'static, Locale> {
@@ -33,11 +33,11 @@ impl Navigation {
 }
 impl Egui {
     pub(in crate::ui) fn language_page(&self, p: &Painter) -> bool {
-        if self.nav.page != Page::Language {
+        if self.app.navigation.page != Page::Language {
             return false;
         }
-        let current = self.nav.screen.prefs.locale;
-        if self.nav.screen.prefs.setup_pending {
+        let current = self.app.screen.prefs.locale;
+        if self.app.screen.prefs.setup_pending {
             self.guide_header(p, current.text(Key::ChooseLanguage), 1);
             air_ui::widget::footer::Action {
                 text: current.text(Key::Next),
@@ -48,7 +48,7 @@ impl Egui {
         } else {
             self.page_header(p, current.text(crate::locale::Key::Language));
         }
-        self.nav.language_list().paint(p, self.marks(), |_, _| 0.);
+        self.app.language_list().paint(p, self.marks(), |_, _| 0.);
         true
     }
 }
@@ -61,24 +61,24 @@ mod tests {
     fn language_changes_only_on_tap_and_rebuilds_grid() {
         let mut ui = Egui::new().unwrap();
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
-        ui.nav.page = Page::Menu;
+        ui.app.navigation.page = Page::Menu;
         ui.render(&mut pixels).unwrap();
         let en = pixels[120 * SIDE..].to_vec();
-        ui.nav.page = Page::Language;
+        ui.app.navigation.page = Page::Language;
         let ru = Locale::Ru.slot().center();
-        ui.nav.input(Pointer::Down(ru));
-        ui.nav.input(Pointer::Up(ru + vec2(50., 0.)));
-        assert_eq!(ui.nav.screen.prefs.locale, Locale::En);
-        ui.nav.input(Pointer::Down(ru));
-        ui.nav.input(Pointer::Up(ru));
-        assert_eq!(ui.nav.screen.prefs.locale, Locale::Ru);
-        ui.nav.page = Page::Menu;
+        ui.app.input(Pointer::Down(ru));
+        ui.app.input(Pointer::Up(ru + vec2(50., 0.)));
+        assert_eq!(ui.app.screen.prefs.locale, Locale::En);
+        ui.app.input(Pointer::Down(ru));
+        ui.app.input(Pointer::Up(ru));
+        assert_eq!(ui.app.screen.prefs.locale, Locale::Ru);
+        ui.app.navigation.page = Page::Menu;
         ui.render(&mut pixels).unwrap();
         assert_ne!(&pixels[120 * SIDE..], en.as_slice());
     }
     #[test]
     fn each_language_sits_in_its_slot() {
-        let mut nav = Navigation::default();
+        let mut nav = App::default();
         for cjk in [false, true] {
             nav.cjk = cjk;
             let list = nav.language_list();
@@ -126,7 +126,7 @@ mod tests {
             .into_iter()
             .flat_map(str::chars)
             .filter(|c| {
-                !c.is_ascii() && (ui.nav.cjk || (*c as u32) < 0x3000) && !f.has_glyph(&font, *c)
+                !c.is_ascii() && (ui.app.cjk || (*c as u32) < 0x3000) && !f.has_glyph(&font, *c)
             })
             .collect();
             assert!(missing.is_empty(), "{missing:?}");

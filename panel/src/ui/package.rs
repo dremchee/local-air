@@ -69,7 +69,7 @@ fn max_scroll(rows: usize) -> f32 {
     (rows as f32 * settings::PITCH - settings::LIST.height()).max(0.)
 }
 
-impl Navigation {
+impl App {
     /// Package text has English and Russian. Other languages show English.
     fn russian(&self) -> bool {
         self.screen.prefs.locale == crate::locale::Locale::Ru
@@ -195,20 +195,21 @@ impl Navigation {
 
     /// A tap on a package page. `None`: not a package page.
     pub(crate) fn package_tap(&mut self, start: Pos2, end: Pos2) -> Option<bool> {
-        match self.page {
+        match self.navigation.page {
             Page::Addons => {
                 // Inside the section: back returns to the list at its top,
                 // and from there to the menu where it was.
-                self.page = match self.addons_list(self.scroll).tap(start, end) {
-                    Some(&AddonRow::Package(index)) => Page::PackageSettings(index),
-                    Some(&AddonRow::HomeScreens) => Page::HomeScreens,
-                    None => return Some(false),
-                };
-                self.scroll = 0.;
+                self.navigation.page =
+                    match self.addons_list(self.navigation.scroll).tap(start, end) {
+                        Some(&AddonRow::Package(index)) => Page::PackageSettings(index),
+                        Some(&AddonRow::HomeScreens) => Page::HomeScreens,
+                        None => return Some(false),
+                    };
+                self.navigation.scroll = 0.;
                 Some(true)
             }
             Page::HomeScreens => {
-                let list = self.home_screens_list(self.scroll);
+                let list = self.home_screens_list(self.navigation.scroll);
                 let Some(&at) = list.tap(start, end) else {
                     return Some(false);
                 };
@@ -218,7 +219,7 @@ impl Navigation {
                 if !self.packages.show_screen(at, on) {
                     return Some(false);
                 }
-                self.motion.switched(y, on);
+                self.navigation.motion.switched(y, on);
                 Some(true)
             }
             Page::PackageSettings(index) => {
@@ -228,14 +229,14 @@ impl Navigation {
                     &installed.package,
                     &installed.values,
                     self.russian(),
-                    self.scroll,
+                    self.navigation.scroll,
                 );
                 let screens = installed.package.screens.len();
                 let setting = match list.tap(start, end) {
                     Some(&PackageRow::Setting(setting)) => setting,
                     Some(&PackageRow::Screen(screen)) => {
                         self.go_to(Page::PackageScreen(index as u8, screen as u8));
-                        self.scroll = 0.;
+                        self.navigation.scroll = 0.;
                         return Some(true);
                     }
                     None => return Some(false),
@@ -266,26 +267,26 @@ impl Navigation {
                     _ => None,
                 };
                 if let Some(page) = editor {
-                    self.page = page;
-                    self.scroll = 0.;
+                    self.navigation.page = page;
+                    self.navigation.scroll = 0.;
                     return Some(true);
                 }
                 if !self.packages.toggle(index, setting) {
                     return Some(false);
                 }
                 let on = self.packages.installed[index].values[setting] == Setting::Toggle(true);
-                self.motion.switched(y, on);
+                self.navigation.motion.switched(y, on);
                 Some(true)
             }
             Page::PackageChoice(package, setting) => {
-                let list = self.choice_list(package, setting, self.scroll)?;
+                let list = self.choice_list(package, setting, self.navigation.scroll)?;
                 let Some(&option) = list.tap(start, end) else {
                     return Some(false);
                 };
                 self.packages
                     .choose(usize::from(package), usize::from(setting), option);
-                self.step_back(Page::PackageSettings(package));
-                self.scroll = 0.;
+                self.navigation.step_back(Page::PackageSettings(package));
+                self.navigation.scroll = 0.;
                 Some(true)
             }
             Page::Quick => {
@@ -293,10 +294,10 @@ impl Navigation {
                 let index = quick::button_at(centers.len(), start, end);
                 match index {
                     Some(0) => self.open_wifi(),
-                    Some(1) => self.page = Page::Light,
+                    Some(1) => self.navigation.page = Page::Light,
                     Some(2) => {
-                        self.page = Page::Menu;
-                        self.scroll = 0.;
+                        self.navigation.page = Page::Menu;
+                        self.navigation.scroll = 0.;
                     }
                     Some(index) => {
                         let button = self.packages.quick_buttons()[index - 3];
@@ -329,8 +330,8 @@ impl Navigation {
                         return Some(false);
                     }
                     self.package_keyboard = Default::default();
-                    self.step_back(Page::PackageSettings(package));
-                    self.scroll = 0.;
+                    self.navigation.step_back(Page::PackageSettings(package));
+                    self.navigation.scroll = 0.;
                     return Some(true);
                 }
                 // The schema counts characters, the keyboard counts bytes.
@@ -338,7 +339,7 @@ impl Navigation {
                 if full && matches!(key, KeyboardKey::Char(_) | KeyboardKey::Space) {
                     return Some(false);
                 }
-                self.motion.key_tapped(end);
+                self.navigation.motion.key_tapped(end);
                 keyboard.press(key, text_limit(max));
                 if key == KeyboardKey::Language {
                     self.english_input = keyboard.language == crate::keyboard::Layout::En;
@@ -380,7 +381,7 @@ impl Navigation {
 
     /// The label of the setting on a time page.
     pub(crate) fn package_time_title(&self) -> Option<&str> {
-        let Page::PackageTime(package, setting) = self.page else {
+        let Page::PackageTime(package, setting) = self.navigation.page else {
             return None;
         };
         let installed = self.packages.installed.get(usize::from(package))?;
@@ -455,10 +456,10 @@ impl Egui {
     /// Scan the packages again when they changed. Pages of a package
     /// return to the Add-ons page, since its place in the list may move.
     pub fn reload_packages(&mut self) -> bool {
-        if !std::mem::take(&mut self.nav.packages.reload) {
+        if !std::mem::take(&mut self.app.packages.reload) {
             return false;
         }
-        let Some(registry) = self.nav.packages.rescan() else {
+        let Some(registry) = self.app.packages.rescan() else {
             return false;
         };
         self.replace_packages(registry);
@@ -469,7 +470,7 @@ impl Egui {
     /// or an add-on edited in the desktop emulator.
     pub fn replace_packages(&mut self, registry: crate::app::packages::Registry) {
         if matches!(
-            self.nav.page,
+            self.app.navigation.page,
             Page::PackageSettings(_)
                 | Page::PackageChoice(..)
                 | Page::PackageNumber(..)
@@ -478,12 +479,12 @@ impl Egui {
                 | Page::PackageScreen(..)
                 | Page::HomeScreens
         ) {
-            self.nav.page = Page::Addons;
-            self.nav.scroll = 0.;
+            self.app.navigation.page = Page::Addons;
+            self.app.navigation.scroll = 0.;
         }
         self.set_packages(registry);
-        if self.nav.page == Page::Addons && self.nav.packages.is_empty() {
-            self.nav.page = Page::Menu;
+        if self.app.navigation.page == Page::Addons && self.app.packages.is_empty() {
+            self.app.navigation.page = Page::Menu;
         }
     }
 
@@ -517,13 +518,13 @@ impl Egui {
                 })
             })
             .collect();
-        self.nav.packages = registry;
+        self.app.packages = registry;
         self.load_screen_icons();
         // A carousel screen that is gone leaves for the readings.
-        if let Page::Carousel(place) = self.nav.page {
-            if place >= self.nav.packages.carousel_len() {
-                self.nav.page = Page::Sensors;
-                self.nav.motion.cancel();
+        if let Page::Carousel(place) = self.app.navigation.page {
+            if place >= self.app.packages.carousel_len() {
+                self.app.navigation.page = Page::Sensors;
+                self.app.navigation.motion.cancel();
             }
         }
     }
@@ -531,7 +532,7 @@ impl Egui {
     /// The quick panel with package buttons: Wi-Fi, brightness and
     /// Settings first, then the package switches, on the air-ui grid.
     pub(in crate::ui) fn package_quick_buttons(&self, p: &Painter, dx: f32) -> bool {
-        let Some(centers) = self.nav.quick_centers() else {
+        let Some(centers) = self.app.quick_centers() else {
             return false;
         };
         let wifi = if self.link == Link::NoAddress {
@@ -545,11 +546,11 @@ impl Egui {
             self.image(p, name, at.x.round(), at.y.round());
         }
         self.quick_light(p, dx, false);
-        let buttons = self.nav.packages.quick_buttons();
+        let buttons = self.app.packages.quick_buttons();
         for ((button, center), textures) in
             buttons.iter().zip(&centers[3..]).zip(&self.package_icons)
         {
-            let on = self.nav.packages.quick_on(*button);
+            let on = self.app.packages.quick_on(*button);
             let texture = &textures[usize::from(on)];
             quick::QuickButton {
                 icon: air_ui::icon::Icon {
@@ -557,7 +558,7 @@ impl Egui {
                     size: texture.size_vec2(),
                     tint: Color32::WHITE,
                 },
-                on: self.nav.packages.quick_switch(*button).then_some(on),
+                on: self.app.packages.quick_switch(*button).then_some(on),
             }
             .paint(p, *center + vec2(dx, 0.));
         }
@@ -565,56 +566,56 @@ impl Egui {
     }
 
     pub(in crate::ui) fn package_page(&self, p: &Painter) -> bool {
-        let scroll = self.nav.visual_scroll();
-        match self.nav.page {
+        let scroll = self.app.visual_scroll();
+        match self.app.navigation.page {
             Page::Addons => self.list_page(
                 p,
-                self.nav.screen.prefs.locale.text(Key::Addons),
-                self.nav.addons_list(scroll),
-                self.nav.addons_max_scroll(),
+                self.app.screen.prefs.locale.text(Key::Addons),
+                self.app.addons_list(scroll),
+                self.app.addons_max_scroll(),
             ),
             Page::HomeScreens => self.list_page(
                 p,
-                self.nav.screen.prefs.locale.text(Key::HomeScreens),
-                self.nav.home_screens_list(scroll),
-                self.nav.home_screens_max_scroll(),
+                self.app.screen.prefs.locale.text(Key::HomeScreens),
+                self.app.home_screens_list(scroll),
+                self.app.home_screens_max_scroll(),
             ),
             Page::PackageSettings(index) => {
-                let Some(installed) = self.nav.packages.installed.get(usize::from(index)) else {
+                let Some(installed) = self.app.packages.installed.get(usize::from(index)) else {
                     return false;
                 };
-                let russian = self.nav.russian();
+                let russian = self.app.russian();
                 self.list_page(
                     p,
                     installed.package.manifest.name.get(russian),
                     settings_list(&installed.package, &installed.values, russian, scroll),
-                    self.nav.package_max_scroll(index),
+                    self.app.package_max_scroll(index),
                 );
             }
             Page::PackageChoice(package, setting) => {
-                let Some(list) = self.nav.choice_list(package, setting, scroll) else {
+                let Some(list) = self.app.choice_list(package, setting, scroll) else {
                     return false;
                 };
-                let installed = &self.nav.packages.installed[usize::from(package)];
+                let installed = &self.app.packages.installed[usize::from(package)];
                 let label = &installed.package.settings.items[usize::from(setting)].label;
                 self.list_page(
                     p,
-                    label.get(self.nav.russian()),
+                    label.get(self.app.russian()),
                     list,
-                    self.nav.choice_max_scroll(package, setting),
+                    self.app.choice_max_scroll(package, setting),
                 );
             }
             Page::PackageScreen(package, screen) => {
                 return self.package_screen(p, usize::from(package), usize::from(screen));
             }
             Page::PackageText(package, setting) => {
-                let Some(schema) = self.nav.text_setting(package, setting) else {
+                let Some(schema) = self.app.text_setting(package, setting) else {
                     return false;
                 };
                 self.text_page(p, schema);
             }
             Page::PackageNumber(package, setting) => {
-                let Some((schema, value)) = self.nav.number_setting(package, setting) else {
+                let Some((schema, value)) = self.app.number_setting(package, setting) else {
                     return false;
                 };
                 self.number_page(p, schema, value);
@@ -630,12 +631,12 @@ impl Egui {
         let Kind::Text { max, .. } = schema.kind else {
             return;
         };
-        let locale = self.nav.screen.prefs.locale;
-        let label = schema.label.get(self.nav.russian());
+        let locale = self.app.screen.prefs.locale;
+        let label = schema.label.get(self.app.russian());
         air_ui::widget::Header::new(label, self.icon("back"))
             .width(458.)
             .paint(p);
-        let keyboard = &self.nav.package_keyboard;
+        let keyboard = &self.app.package_keyboard;
         let count = keyboard.text().chars().count();
         self.input_keyboard(
             p,
@@ -660,7 +661,7 @@ impl Egui {
         let Kind::Number { min, max, unit, .. } = &schema.kind else {
             return;
         };
-        let russian = self.nav.russian();
+        let russian = self.app.russian();
         self.page_header(p, schema.label.get(russian));
         let text = schema.number(value).unwrap_or_default();
         let center = STEPPERS[0].1.y;
@@ -712,11 +713,13 @@ impl Egui {
         let header = &self.fixed_header();
         self.page_header(header, title);
         let body = self.scrolling_body(p, settings::LIST);
-        list.paint(&body, self.marks(), |y, on| self.nav.motion.switch(y, on));
-        let scroll = self.nav.visual_scroll();
+        list.paint(&body, self.marks(), |y, on| {
+            self.app.navigation.motion.switch(y, on)
+        });
+        let scroll = self.app.visual_scroll();
         self.fade_under_header(&body, settings::TOP, scroll);
         if max > 0. {
-            widgets::list_scrollbar(p, settings::LIST, self.nav.scroll, max);
+            widgets::list_scrollbar(p, settings::LIST, self.app.navigation.scroll, max);
         }
     }
 
@@ -790,8 +793,8 @@ mod tests {
     }
 
     fn tap(ui: &mut Egui, at: Pos2) {
-        ui.nav.input(Pointer::Down(at));
-        ui.nav.input(Pointer::Up(at));
+        ui.app.input(Pointer::Down(at));
+        ui.app.input(Pointer::Up(at));
     }
 
     #[test]
@@ -840,95 +843,95 @@ mod tests {
     fn the_menu_opens_a_package_and_its_switch_flips() {
         let mut ui = Egui::new().unwrap();
         ui.set_packages(Registry::load([rooms().dir]));
-        ui.nav.page = Page::Menu;
+        ui.app.navigation.page = Page::Menu;
         let (scroll, at) = menu_tap(Page::Addons).unwrap();
-        ui.nav.scroll = scroll;
+        ui.app.navigation.scroll = scroll;
         tap(&mut ui, at);
-        assert_eq!(ui.nav.page, Page::Addons);
-        assert_eq!(ui.nav.scroll, 0.);
+        assert_eq!(ui.app.navigation.page, Page::Addons);
+        assert_eq!(ui.app.navigation.scroll, 0.);
         // The home screens come first, then the package.
         tap(&mut ui, settings::row(1).center());
-        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
         // The screen comes first, then the settings.
         let setting = |index: usize| settings::row(index + 1);
         tap(&mut ui, settings::row(0).center());
-        assert_eq!(ui.nav.page, Page::PackageScreen(0, 0));
+        assert_eq!(ui.app.navigation.page, Page::PackageScreen(0, 0));
         tap(&mut ui, crate::nav::BACK.center());
-        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
         let switch = setting(0).right_center() - vec2(60., 0.);
         tap(&mut ui, switch);
         assert_eq!(
-            ui.nav.packages.installed[0].values[0],
+            ui.app.packages.installed[0].values[0],
             Setting::Toggle(true)
         );
         // A choice opens its options, and picking one returns.
         tap(&mut ui, setting(1).center());
-        assert_eq!(ui.nav.page, Page::PackageChoice(0, 1));
+        assert_eq!(ui.app.navigation.page, Page::PackageChoice(0, 1));
         tap(&mut ui, settings::row(2).center());
-        assert_eq!(ui.nav.page, Page::PackageSettings(0));
-        assert_eq!(ui.nav.packages.installed[0].values[1], Setting::Choice(2));
+        assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
+        assert_eq!(ui.app.packages.installed[0].values[1], Setting::Choice(2));
         tap(&mut ui, setting(1).center());
         tap(&mut ui, crate::nav::BACK.center());
-        assert_eq!(ui.nav.page, Page::PackageSettings(0));
-        assert_eq!(ui.nav.packages.installed[0].values[1], Setting::Choice(2));
+        assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
+        assert_eq!(ui.app.packages.installed[0].values[1], Setting::Choice(2));
         // A number opens its page, where minus and plus step it.
         tap(&mut ui, setting(2).center());
-        assert_eq!(ui.nav.page, Page::PackageNumber(0, 2));
+        assert_eq!(ui.app.navigation.page, Page::PackageNumber(0, 2));
         let [(_, minus), (_, plus)] = STEPPERS;
         tap(&mut ui, plus);
         tap(&mut ui, plus);
         tap(&mut ui, minus);
         assert_eq!(
-            ui.nav.packages.installed[0].values[2],
+            ui.app.packages.installed[0].values[2],
             Setting::Number(1050.)
         );
         // Between the buttons nothing happens.
         tap(&mut ui, pos2(360., 330.));
         assert_eq!(
-            ui.nav.packages.installed[0].values[2],
+            ui.app.packages.installed[0].values[2],
             Setting::Number(1050.)
         );
         tap(&mut ui, crate::nav::BACK.center());
-        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
         // A time opens the stock wheels at its value. Confirming stores
         // the wheels' time, back leaves it.
         tap(&mut ui, setting(3).center());
-        assert_eq!(ui.nav.page, Page::PackageTime(0, 3));
-        assert_eq!(ui.nav.datetime.night_minutes(), 7 * 60 + 30);
-        assert_eq!(ui.nav.package_time_title(), Some("Airing reminder"));
-        ui.nav.datetime.begin_night(21 * 60 + 5);
+        assert_eq!(ui.app.navigation.page, Page::PackageTime(0, 3));
+        assert_eq!(ui.app.datetime.night_minutes(), 7 * 60 + 30);
+        assert_eq!(ui.app.package_time_title(), Some("Airing reminder"));
+        ui.app.datetime.begin_night(21 * 60 + 5);
         tap(&mut ui, crate::nav::BACK.center());
-        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
         assert_eq!(
-            ui.nav.packages.installed[0].values[3],
+            ui.app.packages.installed[0].values[3],
             Setting::Time(7 * 60 + 30)
         );
         tap(&mut ui, setting(3).center());
-        ui.nav.datetime.begin_night(21 * 60 + 5);
+        ui.app.datetime.begin_night(21 * 60 + 5);
         tap(&mut ui, pos2(660., 60.));
-        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
         assert_eq!(
-            ui.nav.packages.installed[0].values[3],
+            ui.app.packages.installed[0].values[3],
             Setting::Time(21 * 60 + 5)
         );
         // Text opens the keyboard with the current text. OK stores it.
         tap(&mut ui, setting(4).center());
-        assert_eq!(ui.nav.page, Page::PackageText(0, 4));
-        assert!(ui.nav.page.keyboard());
-        assert_eq!(ui.nav.package_keyboard.text(), "Office");
+        assert_eq!(ui.app.navigation.page, Page::PackageText(0, 4));
+        assert!(ui.app.navigation.page.keyboard());
+        assert_eq!(ui.app.package_keyboard.text(), "Office");
         let mut keys = Vec::new();
-        ui.nav
+        ui.app
             .package_keyboard
             .layout(|key, rect| keys.push((key, rect.center())));
         let at = |wanted: KeyboardKey| keys.iter().find(|(key, _)| *key == wanted).unwrap().1;
         tap(&mut ui, at(KeyboardKey::Delete));
         tap(&mut ui, at(KeyboardKey::Space));
         tap(&mut ui, at(KeyboardKey::Char('q')));
-        assert_eq!(ui.nav.package_keyboard.text(), "Offic q");
+        assert_eq!(ui.app.package_keyboard.text(), "Offic q");
         tap(&mut ui, at(KeyboardKey::Submit));
-        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
         assert_eq!(
-            ui.nav.packages.installed[0].values[4],
+            ui.app.packages.installed[0].values[4],
             Setting::Text("Offic q".into())
         );
         // The limit counts characters: 24 for this setting.
@@ -936,28 +939,28 @@ mod tests {
         for _ in 0..30 {
             tap(&mut ui, at(KeyboardKey::Char('q')));
         }
-        assert_eq!(ui.nav.package_keyboard.text().chars().count(), 24);
+        assert_eq!(ui.app.package_keyboard.text().chars().count(), 24);
         tap(&mut ui, crate::nav::BACK.center());
-        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
         assert_eq!(
-            ui.nav.packages.installed[0].values[4],
+            ui.app.packages.installed[0].values[4],
             Setting::Text("Offic q".into())
         );
         tap(&mut ui, crate::nav::BACK.center());
-        assert_eq!(ui.nav.page, Page::Addons);
+        assert_eq!(ui.app.navigation.page, Page::Addons);
         tap(&mut ui, crate::nav::BACK.center());
-        assert_eq!(ui.nav.page, Page::Menu);
-        assert_eq!(ui.nav.scroll, scroll);
+        assert_eq!(ui.app.navigation.page, Page::Menu);
+        assert_eq!(ui.app.navigation.scroll, scroll);
     }
 
     #[test]
     fn package_buttons_join_the_quick_panel_grid() {
         let mut ui = Egui::new().unwrap();
-        ui.nav.page = Page::Quick;
-        assert_eq!(ui.nav.quick_centers(), None);
-        assert_eq!(ui.nav.light_icon(), crate::nav::QUICK_LIGHT.icon);
+        ui.app.navigation.page = Page::Quick;
+        assert_eq!(ui.app.quick_centers(), None);
+        assert_eq!(ui.app.light_icon(), crate::nav::QUICK_LIGHT.icon);
         ui.set_packages(Registry::load([rooms().dir]));
-        let centers = ui.nav.quick_centers().unwrap();
+        let centers = ui.app.quick_centers().unwrap();
         // Five buttons: a row of three and a row of two.
         assert_eq!(centers.len(), 5);
         assert_eq!(centers[0].y, centers[2].y);
@@ -972,9 +975,9 @@ mod tests {
         ui.render(&mut pixels).unwrap();
         assert!(!lit(&pixels, centers[4]));
         tap(&mut ui, centers[4]);
-        assert_eq!(ui.nav.page, Page::Quick);
+        assert_eq!(ui.app.navigation.page, Page::Quick);
         assert_eq!(
-            ui.nav.packages.installed[0].values[0],
+            ui.app.packages.installed[0].values[0],
             Setting::Toggle(true)
         );
         // The filled circle of a switch that is on, in a fresh frame.
@@ -982,39 +985,39 @@ mod tests {
         assert!(lit(&pixels, centers[4]));
         // The shortcut opens the screen, and back returns to the panel.
         tap(&mut ui, centers[3]);
-        assert_eq!(ui.nav.page, Page::PackageScreen(0, 0));
+        assert_eq!(ui.app.navigation.page, Page::PackageScreen(0, 0));
         tap(&mut ui, crate::nav::BACK.center());
-        assert_eq!(ui.nav.page, Page::Quick);
+        assert_eq!(ui.app.navigation.page, Page::Quick);
         tap(&mut ui, centers[1]);
-        assert_eq!(ui.nav.page, Page::Light);
-        ui.nav.page = Page::Quick;
+        assert_eq!(ui.app.navigation.page, Page::Light);
+        ui.app.navigation.page = Page::Quick;
         tap(&mut ui, centers[2]);
-        assert_eq!(ui.nav.page, Page::Menu);
+        assert_eq!(ui.app.navigation.page, Page::Menu);
     }
 
     #[test]
     fn package_screens_follow_the_quick_panel_in_the_home_row() {
         let mut ui = Egui::new().unwrap();
         ui.set_packages(Registry::load([rooms().dir]));
-        assert_eq!(ui.nav.packages.carousel_len(), 1);
+        assert_eq!(ui.app.packages.carousel_len(), 1);
         let mut ms: u64 = 1_000;
         let mut swipe = |ui: &mut Egui| {
             ms += 1_000;
             let at = |x: f32| pos2(x, 400.);
             let time = |extra| std::time::Duration::from_millis(ms + extra);
-            ui.nav.input_at(Pointer::Down(at(620.)), time(0));
-            ui.nav.input_at(Pointer::Move(at(80.)), time(100));
-            ui.nav.input_at(Pointer::Up(at(80.)), time(150));
-            ui.nav.tick_ui(time(2_000));
+            ui.app.input_at(Pointer::Down(at(620.)), time(0));
+            ui.app.input_at(Pointer::Move(at(80.)), time(100));
+            ui.app.input_at(Pointer::Up(at(80.)), time(150));
+            ui.app.tick_ui(time(2_000));
         };
-        ui.nav.page = Page::Sensors;
+        ui.app.navigation.page = Page::Sensors;
         swipe(&mut ui);
-        assert_eq!(ui.nav.page, Page::Quick);
+        assert_eq!(ui.app.navigation.page, Page::Quick);
         swipe(&mut ui);
-        assert_eq!(ui.nav.page, Page::Carousel(0));
+        assert_eq!(ui.app.navigation.page, Page::Carousel(0));
         // The last page stays put without wrap-around.
         swipe(&mut ui);
-        assert_eq!(ui.nav.page, Page::Carousel(0));
+        assert_eq!(ui.app.navigation.page, Page::Carousel(0));
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         ui.render(&mut pixels).unwrap();
         // The title of the screen is left to its own page: the room name
@@ -1026,21 +1029,21 @@ mod tests {
         // Three dots, the last one current.
         let dot = |pixels: &[[u8; 4]], x: usize| pixels[36 * SIDE + x][1];
         assert!(dot(&pixels, 378) > dot(&pixels, 342));
-        ui.nav.screen.prefs.wrap = true;
+        ui.app.screen.prefs.wrap = true;
         swipe(&mut ui);
-        assert_eq!(ui.nav.page, Page::Sensors);
+        assert_eq!(ui.app.navigation.page, Page::Sensors);
         // Without the package the carousel page is gone.
-        ui.nav.page = Page::Carousel(0);
+        ui.app.navigation.page = Page::Carousel(0);
         ui.set_packages(Registry::default());
-        assert_eq!(ui.nav.page, Page::Sensors);
+        assert_eq!(ui.app.navigation.page, Page::Sensors);
     }
 
     #[test]
     fn the_home_screens_page_switches_screens_in_and_out_of_the_row() {
         let mut ui = Egui::new().unwrap();
         ui.set_packages(Registry::load([rooms().dir]));
-        ui.nav.page = Page::Addons;
-        let list = ui.nav.addons_list(0.);
+        ui.app.navigation.page = Page::Addons;
+        let list = ui.app.addons_list(0.);
         assert_eq!(
             list.items[0].line,
             Line::Link {
@@ -1049,8 +1052,8 @@ mod tests {
             }
         );
         tap(&mut ui, settings::row(0).center());
-        assert_eq!(ui.nav.page, Page::HomeScreens);
-        let list = ui.nav.home_screens_list(0.);
+        assert_eq!(ui.app.navigation.page, Page::HomeScreens);
+        let list = ui.app.home_screens_list(0.);
         assert_eq!(
             list.items[0].line,
             Line::Switch {
@@ -1061,11 +1064,11 @@ mod tests {
         );
         let switch = settings::row(0).right_center() - vec2(60., 0.);
         tap(&mut ui, switch);
-        assert_eq!(ui.nav.packages.carousel_len(), 0);
+        assert_eq!(ui.app.packages.carousel_len(), 0);
         tap(&mut ui, switch);
-        assert_eq!(ui.nav.packages.carousel_len(), 1);
+        assert_eq!(ui.app.packages.carousel_len(), 1);
         tap(&mut ui, crate::nav::BACK.center());
-        assert_eq!(ui.nav.page, Page::Addons);
+        assert_eq!(ui.app.navigation.page, Page::Addons);
     }
 
     /// A copy of the rooms package in `root`.
@@ -1094,23 +1097,23 @@ mod tests {
         copy_rooms(&root, ".incoming");
         let mut ui = Egui::new().unwrap();
         ui.install_packages(&root, &store);
-        assert_eq!(ui.nav.packages.installed.len(), 1);
-        assert!(ui.nav.packages.failed.is_empty());
-        ui.nav.packages.toggle(0, 0);
+        assert_eq!(ui.app.packages.installed.len(), 1);
+        assert!(ui.app.packages.failed.is_empty());
+        ui.app.packages.toggle(0, 0);
         // Nothing happens until a change is reported.
         assert!(!ui.reload_packages());
-        ui.nav.page = Page::PackageSettings(0);
+        ui.app.navigation.page = Page::PackageSettings(0);
         std::fs::remove_dir_all(root.join("home.rooms")).unwrap();
-        ui.nav.packages.reload = true;
+        ui.app.packages.reload = true;
         assert!(ui.reload_packages());
-        assert!(ui.nav.packages.is_empty());
-        assert_eq!(ui.nav.page, Page::Menu);
+        assert!(ui.app.packages.is_empty());
+        assert_eq!(ui.app.navigation.page, Page::Menu);
         // Installed again, the package keeps its stored values.
         copy_rooms(&root, "home.rooms");
-        ui.nav.packages.reload = true;
+        ui.app.packages.reload = true;
         assert!(ui.reload_packages());
         assert_eq!(
-            ui.nav.packages.installed[0].values[0],
+            ui.app.packages.installed[0].values[0],
             Setting::Toggle(true)
         );
         std::fs::remove_dir_all(&dir).unwrap();
@@ -1119,11 +1122,11 @@ mod tests {
     #[test]
     fn without_packages_the_free_cell_stays_empty() {
         let mut ui = Egui::new().unwrap();
-        ui.nav.page = Page::Menu;
+        ui.app.navigation.page = Page::Menu;
         let (scroll, at) = menu_tap(Page::Addons).unwrap();
-        ui.nav.scroll = scroll;
+        ui.app.navigation.scroll = scroll;
         tap(&mut ui, at);
-        assert_eq!(ui.nav.page, Page::Menu);
+        assert_eq!(ui.app.navigation.page, Page::Menu);
     }
 
     #[test]
@@ -1139,8 +1142,8 @@ mod tests {
         let mut registry = Registry::load([rooms().dir]);
         registry.fail(0, problems);
         ui.set_packages(registry);
-        ui.nav.page = Page::Addons;
-        let list = ui.nav.addons_list(0.);
+        ui.app.navigation.page = Page::Addons;
+        let list = ui.app.addons_list(0.);
         assert_eq!(
             list.items[0].line,
             Line::Info {
@@ -1150,7 +1153,7 @@ mod tests {
             }
         );
         tap(&mut ui, settings::row(0).center());
-        assert_eq!(ui.nav.page, Page::Addons);
+        assert_eq!(ui.app.navigation.page, Page::Addons);
     }
 
     #[test]
@@ -1172,7 +1175,7 @@ mod tests {
                 ui.package_glyphs(&rooms());
             }
             ui.set_packages(Registry::load([rooms().dir]));
-            ui.nav.page = Page::PackageSettings(0);
+            ui.app.navigation.page = Page::PackageSettings(0);
             let mut pixels = vec![[0; 4]; SIDE * SIDE];
             ui.render(&mut pixels).unwrap();
             pixels

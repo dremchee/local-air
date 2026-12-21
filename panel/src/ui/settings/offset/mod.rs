@@ -9,8 +9,9 @@ pub(in crate::ui) mod sensor_reset;
 pub(crate) mod tvoc_reset;
 mod view;
 use crate::{
+    app::App,
     locale::{Key, Locale},
-    nav::{Navigation, Page},
+    nav::Page,
     settings,
     ui::segments::Segments,
     units::{Units, VocUnit},
@@ -367,7 +368,7 @@ pub(crate) enum OffsetAction {
     Reset(View),
 }
 
-impl Navigation {
+impl App {
     /// The rows of the offsets page or the reset page. The page draws the
     /// subscript of CO2 over its row.
     pub(crate) fn offset_list(&self, view: View) -> Option<List<'static, OffsetAction>> {
@@ -399,7 +400,7 @@ impl Navigation {
     }
 }
 
-impl Navigation {
+impl App {
     pub(crate) fn offset_back(&mut self, view: View) -> bool {
         #[cfg(feature = "reset-sim")]
         if self
@@ -413,11 +414,11 @@ impl Navigation {
             View::Co2Confirm | View::TvocConfirm => return false,
             View::Keyboard => {
                 let e = &mut self.offset;
-                let now = self.motion.now;
+                let now = self.navigation.motion.now;
                 if e.adjustment(self.screen.prefs.offsets.0[e.sensor])
                     .is_some()
                 {
-                    self.page = Page::Offset(View::Edit);
+                    self.navigation.page = Page::Offset(View::Edit);
                     e.transition(now, false);
                 } else {
                     e.error = true;
@@ -435,7 +436,7 @@ impl Navigation {
             tvoc_warming: self.offset.tvoc_warming,
             ..Editor::default()
         };
-        self.go_back(parent);
+        self.navigation.go_back(parent);
         true
     }
 
@@ -456,7 +457,7 @@ impl Navigation {
         }
         let e = &mut self.offset;
         let prefs = &mut self.screen.prefs;
-        let now = self.motion.now;
+        let now = self.navigation.motion.now;
         let units = prefs.units;
         match view {
             View::Main | View::Reset => {
@@ -467,9 +468,9 @@ impl Navigation {
                     Some(OffsetAction::Edit(i)) => {
                         let prefs = &self.screen.prefs;
                         self.offset = Editor::new(i, prefs.offsets.0[i], units);
-                        self.page = Page::Offset(View::Edit);
+                        self.navigation.page = Page::Offset(View::Edit);
                     }
-                    Some(OffsetAction::Reset(next)) => self.page = Page::Offset(next),
+                    Some(OffsetAction::Reset(next)) => self.navigation.page = Page::Offset(next),
                     None => return false,
                 }
             }
@@ -480,16 +481,18 @@ impl Navigation {
                         return false;
                     };
                     *current = next;
-                    self.step_back(Page::Offset(View::Main));
+                    self.navigation.step_back(Page::Offset(View::Main));
                 } else if current.milli != 0 && tap(540., 30., 60., 60.) {
                     *current = Adjustment::default();
-                    self.step_back(Page::Offset(View::Main));
+                    self.navigation.step_back(Page::Offset(View::Main));
                 } else if hit(e.input_rect()) {
                     e.transition(now, true);
-                    self.page = Page::Offset(View::Keyboard);
+                    self.navigation.page = Page::Offset(View::Keyboard);
                 } else if let Some(negative) = Segments::Sign.pick(start, end) {
                     if e.negative != negative {
-                        self.motion.select_segment(Segments::Sign, negative);
+                        self.navigation
+                            .motion
+                            .select_segment(Segments::Sign, negative);
                         e.negative = negative;
                     }
                 } else if !e.single() {
@@ -497,7 +500,9 @@ impl Navigation {
                         return false;
                     };
                     if e.percent != percent {
-                        self.motion.select_segment(Segments::Amount, percent);
+                        self.navigation
+                            .motion
+                            .select_segment(Segments::Amount, percent);
                         e.percent = percent;
                         e.text = "0".into();
                     }
@@ -510,7 +515,7 @@ impl Navigation {
                     return false;
                 };
                 e.key(k);
-                self.motion.key_tapped(end);
+                self.navigation.motion.key_tapped(end);
             }
             _ => return false,
         }

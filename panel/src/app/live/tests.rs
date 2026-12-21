@@ -149,17 +149,17 @@ fn expiry_preserves_the_saved_chart_and_cursor() {
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     assert!(live.apply(t, true));
     ui.update(&live.snapshot).unwrap();
-    ui.nav.open_history(crate::history::Window::Day);
+    ui.app.open_history(crate::history::Window::Day);
     ui.set_history(&json!({"window":"24h","now_ms":90000000,"end_ms":90000000,
             "simulated":false,"step_ms":900000,"sensors":{"co2":vec![600.;96]}}))
         .unwrap();
     ui.render(&mut frame).unwrap();
-    let cursor = ui.nav.cursor;
+    let cursor = ui.app.history.cursor;
     let before = frame.clone();
     assert!(live.apply(t + MS(6000), false));
     ui.update(&live.snapshot).unwrap();
     assert_eq!(ui.history_request(), None);
-    assert_eq!(ui.nav.cursor, cursor);
+    assert_eq!(ui.app.history.cursor, cursor);
     ui.render(&mut frame).unwrap();
     assert!(frame == before);
 }
@@ -173,8 +173,8 @@ fn expiry_refreshes_the_saver_without_waking_a_dark_screen() {
     for mode in [Mode::Saver, Mode::Off] {
         let mut live = Live::new(state(1, 0), t);
         assert!(live.apply(t, true));
-        ui.nav.screen.mode = mode;
-        ui.nav.screen.prefs.saver = 1;
+        ui.app.screen.mode = mode;
+        ui.app.screen.prefs.saver = 1;
         ui.update(&live.snapshot).unwrap();
         if mode == Mode::Saver {
             ui.render(&mut frame).unwrap();
@@ -182,7 +182,7 @@ fn expiry_refreshes_the_saver_without_waking_a_dark_screen() {
         assert!(!ui.sample_needs_frame());
         assert!(live.apply(t + MS(6000), false));
         ui.update(&live.snapshot).unwrap();
-        assert_eq!(ui.nav.screen.mode, mode);
+        assert_eq!(ui.app.screen.mode, mode);
         assert_eq!(ui.sample_needs_frame(), mode == Mode::Saver);
     }
 }
@@ -197,9 +197,9 @@ fn status_change_clears_a_cached_card_and_its_index_during_a_hold() {
     ui.update(&live.snapshot).unwrap();
     ui.render(&mut frame).unwrap();
     let prior = frame.clone();
-    ui.nav
+    ui.app
         .input(crate::touch::Pointer::button(350., 410., true));
-    assert!(ui.nav.touching());
+    assert!(ui.app.touching());
     let mut lost = state(4, 300);
     lost["sensors"]["co2"] = json!({"status":"stale","polls":4});
     assert!(live.receive(lost.clone(), t + MS(300), false));
@@ -207,7 +207,7 @@ fn status_change_clears_a_cached_card_and_its_index_during_a_hold() {
     ui.update(&live.snapshot).unwrap();
     ui.render(&mut frame).unwrap();
     assert!(frame != prior);
-    assert!(ui.nav.touching());
+    assert!(ui.app.touching());
     lost["indices"]["poa"] = Value::Null;
     ui.update(&lost).unwrap();
     let mut expected = vec![[0; 4]; SIDE * SIDE];

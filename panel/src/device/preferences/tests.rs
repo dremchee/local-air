@@ -15,7 +15,7 @@ impl Drop for Temp {
         fs::remove_dir_all(&self.0).unwrap();
     }
 }
-fn tap(nav: &mut Navigation, x: f32, y: f32) {
+fn tap(nav: &mut App, x: f32, y: f32) {
     nav.input(Pointer::button(x, y, true));
     nav.input(Pointer::button(x, y, false));
 }
@@ -28,7 +28,7 @@ fn guide_persists_all_languages_after_skip_and_after_a_confirmed_join() {
     use air_display::wifi::{Command, Event, Network, Security};
     let root = Temp::new("guide-roundtrip");
     let load = |dir: &Path| {
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         nav.cjk = true;
         nav.screen.prefs = Preferences::load_station(dir, "brightness_value=343").unwrap();
         nav.resume_guide();
@@ -47,7 +47,7 @@ fn guide_persists_all_languages_after_skip_and_after_a_confirmed_join() {
             );
             writer.flush(&mut nav, &dir, at(1));
             let mut nav = load(&dir);
-            assert_eq!(nav.page, Page::Language);
+            assert_eq!(nav.navigation.page, Page::Language);
             assert_eq!(nav.screen.prefs.locale, language);
             let mut writer = Writer::new(nav.screen.prefs, true, true);
             tap(&mut nav, 360., 660.);
@@ -64,18 +64,21 @@ fn guide_persists_all_languages_after_skip_and_after_a_confirmed_join() {
                     Some(Command::Connect { .. })
                 ));
                 assert!(!writer.flush(&mut nav, &dir, at(2)));
-                assert_eq!(load(&dir).page, Page::Language);
+                assert_eq!(load(&dir).navigation.page, Page::Language);
                 nav.wifi_reply(Event::Connected);
             } else {
                 tap(&mut nav, 360., 660.);
                 assert!(!nav.wifi_reply(Event::Connected));
             }
-            assert_eq!(nav.page, Page::Location(air_display::location::View::Main));
+            assert_eq!(
+                nav.navigation.page,
+                Page::Location(air_display::location::View::Main)
+            );
             tap(&mut nav, 360., 660.);
-            assert_eq!(nav.page, Page::Sensors);
+            assert_eq!(nav.navigation.page, Page::Sensors);
             assert!(writer.flush(&mut nav, &dir, at(3)));
             let resumed = load(&dir);
-            assert_eq!(resumed.page, Page::Sensors);
+            assert_eq!(resumed.navigation.page, Page::Sensors);
             assert_eq!(resumed.screen.prefs.locale, language);
             assert_eq!(resumed.screen.prefs.manual, 343);
             assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
@@ -88,7 +91,7 @@ fn guide_retries_after_storage_returns_without_another_touch() {
     let root = Temp::new("guide");
     let dir = root.0.join("settings");
     fs::create_dir(&dir).unwrap();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs = Preferences::load_station(&dir, "").unwrap();
     nav.resume_guide();
     let mut writer = Writer::new(nav.screen.prefs, true, true);
@@ -98,9 +101,12 @@ fn guide_retries_after_storage_returns_without_another_touch() {
     fs::rename(&dir, &away).unwrap();
     tap(&mut nav, 360., 660.);
     tap(&mut nav, 360., 660.);
-    assert_eq!(nav.page, Page::Location(air_display::location::View::Main));
+    assert_eq!(
+        nav.navigation.page,
+        Page::Location(air_display::location::View::Main)
+    );
     tap(&mut nav, 360., 660.);
-    assert_eq!(nav.page, Page::Sensors);
+    assert_eq!(nav.navigation.page, Page::Sensors);
     assert!(writer.flush(&mut nav, &dir, at(1)));
     assert!(nav.screen.save_error);
     fs::rename(&away, &dir).unwrap();
@@ -110,10 +116,10 @@ fn guide_retries_after_storage_returns_without_another_touch() {
     }
     assert!(writer.flush(&mut nav, &dir, at(6)));
     assert!(!nav.screen.save_error);
-    let mut restarted = Navigation::co2();
+    let mut restarted = App::co2();
     restarted.screen.prefs = Preferences::load_station(&dir, "").unwrap();
     restarted.resume_guide();
-    assert_eq!(restarted.page, Page::Sensors);
+    assert_eq!(restarted.navigation.page, Page::Sensors);
     assert_eq!(restarted.screen.prefs.locale, Locale::Ru);
     assert!(!writer.flush(&mut nav, &dir, at(60)));
 }
@@ -122,7 +128,7 @@ fn guide_retries_after_storage_returns_without_another_touch() {
 fn backoff_uses_only_the_latest_released_edit_and_keeps_pm25() {
     let root = Temp::new("deferred");
     let dir = root.0.join("settings");
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.pm25.enabled = true;
     let mut writer = Writer::new(nav.screen.prefs, true, true);
     nav.screen.prefs.pm25.enabled = false;
@@ -164,12 +170,12 @@ fn a_failed_explicit_reset_or_invalid_profile_is_never_replayed() {
     use air_display::reset::View;
     let root = Temp::new("reset");
     let dir = root.0.join("settings");
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.locale = Locale::Fr;
     // The owner had switched PM2.5 off: the reset turns it back on.
     nav.screen.prefs.pm25.enabled = false;
     let mut writer = Writer::new(nav.screen.prefs, true, true);
-    nav.page = Page::Reset(View::Confirm);
+    nav.navigation.page = Page::Reset(View::Confirm);
     nav.reset_pending = true;
     assert!(writer.commit_reset(&mut nav, &dir));
     assert!(nav.screen.save_error);
@@ -190,7 +196,7 @@ fn a_failed_explicit_reset_or_invalid_profile_is_never_replayed() {
     let stored = Preferences::load_station(&dir, "").unwrap();
     assert_eq!((stored.pm25.enabled, stored.pm25.run), (true, 1));
     let mut grey = stored;
-    assert_eq!(nav.page, Page::Language);
+    assert_eq!(nav.navigation.page, Page::Language);
     grey.pm25.enabled = false;
     assert_eq!(nav.screen.prefs, grey);
     assert!(writer.is_saved(&nav));
@@ -206,7 +212,7 @@ fn a_failed_explicit_reset_or_invalid_profile_is_never_replayed() {
 fn a_normal_shutdown_request_retries_an_unsaved_edit_immediately() {
     let root = Temp::new("power");
     let dir = root.0.join("settings");
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     let mut writer = Writer::new(nav.screen.prefs, true, true);
     nav.screen.prefs.locale = Locale::De;
     assert!(writer.flush(&mut nav, &dir, at(0)));
@@ -224,8 +230,8 @@ fn a_normal_shutdown_request_retries_an_unsaved_edit_immediately() {
 #[test]
 fn only_a_new_start_changes_the_persisted_pm25_run() {
     let root = Temp::new("particles-run");
-    let mut nav = Navigation::co2();
-    nav.page = Page::Pm25;
+    let mut nav = App::co2();
+    nav.navigation.page = Page::Pm25;
     nav.can_pm25 = true;
     nav.screen.prefs.pm25.enabled = false;
     let mut writer = Writer::new(nav.screen.prefs, true, true);
@@ -242,21 +248,21 @@ fn only_a_new_start_changes_the_persisted_pm25_run() {
     assert!(writer.pm25_ready(&mut nav, true));
     assert_eq!(nav.screen.prefs.pm25.run, 2);
     assert!(nav.screen.prefs.pm25.enabled);
-    nav.page = Page::Reset(air_display::reset::View::Confirm);
+    nav.navigation.page = Page::Reset(air_display::reset::View::Confirm);
     nav.reset_pending = true;
     assert!(writer.commit_reset(&mut nav, &root.0));
     // A running sensor keeps its run across a reset to factory state.
     let reset = Preferences::load_station(&root.0, "").unwrap();
     assert_eq!((reset.pm25.enabled, reset.pm25.run), (true, 2));
     assert!(nav.screen.prefs.pm25.enabled);
-    nav.page = Page::Pm25;
+    nav.navigation.page = Page::Pm25;
     tap(&mut nav, 600., 160.);
     assert_eq!(nav.screen.prefs.pm25.run, 2);
     tap(&mut nav, 600., 160.);
     assert_eq!(nav.screen.prefs.pm25.run, 3);
     // An idle sensor gets a new run when the reset turns it on.
     nav.screen.prefs.pm25.enabled = false;
-    nav.page = Page::Reset(air_display::reset::View::Confirm);
+    nav.navigation.page = Page::Reset(air_display::reset::View::Confirm);
     nav.reset_pending = true;
     assert!(writer.commit_reset(&mut nav, &root.0));
     let reset = Preferences::load_station(&root.0, "").unwrap();
@@ -267,7 +273,7 @@ fn only_a_new_start_changes_the_persisted_pm25_run() {
 fn late_station_readiness_restores_only_the_saved_switch_without_an_extra_write() {
     let root = Temp::new("late-particles");
     for enabled in [true, false] {
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         nav.screen.prefs.pm25.enabled = enabled;
         let mut writer = Writer::new(nav.screen.prefs, true, true);
         assert_eq!(writer.pm25_ready(&mut nav, false), enabled);
@@ -287,13 +293,13 @@ fn late_station_readiness_restores_only_the_saved_switch_without_an_extra_write(
 fn reset_while_worker_is_unavailable_only_restarts_an_opted_out_sensor_once() {
     let root = Temp::new("reset-particles");
     for enabled in [true, false] {
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         nav.screen.prefs.pm25.enabled = enabled;
         nav.screen.prefs.pm25.run = 17;
         let mut writer = Writer::new(nav.screen.prefs, true, true);
         writer.pm25_ready(&mut nav, false);
         for _ in 0..2 {
-            nav.page = Page::Reset(air_display::reset::View::Confirm);
+            nav.navigation.page = Page::Reset(air_display::reset::View::Confirm);
             nav.reset_pending = true;
             assert!(writer.commit_reset(&mut nav, &root.0));
             let stored = Preferences::load_station(&root.0, "").unwrap();

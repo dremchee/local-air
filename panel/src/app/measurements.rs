@@ -33,7 +33,7 @@ impl Readings {
         }
     }
 
-    pub fn adjust(&self, nav: &crate::nav::Navigation, i: usize, raw: f64) -> f64 {
+    pub fn adjust(&self, nav: &crate::app::App, i: usize, raw: f64) -> f64 {
         if self.offsets_applied {
             raw
         } else {
@@ -41,15 +41,11 @@ impl Readings {
         }
     }
 
-    pub fn paused(&self, nav: &crate::nav::Navigation) -> bool {
+    pub fn paused(&self, nav: &crate::app::App) -> bool {
         self.pm25_paused && self.pm25_run == Some(nav.screen.prefs.pm25.run)
     }
 
-    pub fn pm25_override(
-        &self,
-        nav: &crate::nav::Navigation,
-        disabled: bool,
-    ) -> Option<&'static str> {
+    pub fn pm25_override(&self, nav: &crate::app::App, disabled: bool) -> Option<&'static str> {
         if self.simulated || !nav.can_pm25 || nav.screen.save_error {
             return None;
         }

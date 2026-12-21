@@ -17,8 +17,8 @@ fn state() -> Value {
 }
 
 fn tap(ui: &mut Egui, x: f32, y: f32) {
-    ui.nav.input(Pointer::Down(pos2(x, y)));
-    ui.nav.input(Pointer::Up(pos2(x, y)));
+    ui.app.input(Pointer::Down(pos2(x, y)));
+    ui.app.input(Pointer::Up(pos2(x, y)));
 }
 
 #[test]
@@ -29,24 +29,24 @@ fn both_pmv_shortcuts_and_poa_preserve_parent_and_chart_selection() {
     for i in [2, 3, 4] {
         offsets[i]["milli"] = json!(1000);
     }
-    ui.nav.screen.prefs.offsets = serde_json::from_value(json!(offsets)).unwrap();
-    ui.nav.screen.prefs.units.fahrenheit = true;
+    ui.app.screen.prefs.offsets = serde_json::from_value(json!(offsets)).unwrap();
+    ui.app.screen.prefs.units.fahrenheit = true;
     for (i, index, value) in [
         (2, Index::Poa, 85.),
         (3, Index::Pmv, -1.),
         (4, Index::Pmv, -1.),
     ] {
-        ui.nav.selected = i;
+        ui.app.navigation.selected = i;
         tap(&mut ui, 630., 293.);
         let metric = Metric::Index(index);
-        assert_eq!(ui.nav.history_metric(), metric);
+        assert_eq!(ui.app.history_metric(), metric);
         assert_eq!(ui.history_request(), Some(Window::Day));
         let mut d = json!({"simulated":false,"now_ms":90000000,"end_ms":90000000,
                 "step_ms":900000,"window":"24h","sensors":{},"indices":{}});
         d["indices"][index.key()] = json!(vec![Value::Null; 96]);
         d["indices"][index.key()][88] = json!(value);
         ui.set_history(&d).unwrap();
-        assert_eq!(ui.nav.cursor, 88);
+        assert_eq!(ui.app.history.cursor, 88);
         assert_eq!(
             ui.visible_series().unwrap().bounds,
             Some(Range {
@@ -57,27 +57,34 @@ fn both_pmv_shortcuts_and_poa_preserve_parent_and_chart_selection() {
         assert_eq!(ui.history_request(), None);
         tap(&mut ui, 520., 650.);
         assert_eq!(ui.history_request(), Some(Window::Month));
-        assert_eq!(ui.nav.history_metric(), metric);
+        assert_eq!(ui.app.history_metric(), metric);
         let mut m = json!({"simulated":false,"now_ms":90000000,"end_ms":75600000,
                 "step_ms":86400000,"window":"30d","sensors":{},"indices":{}});
         m["indices"][index.key()] = json!(vec![Value::Null; 30]);
         m["indices"][index.key()][26] = json!({"min":value,"max":value+1.});
         ui.set_history(&m).unwrap();
-        assert_eq!(ui.nav.cursor, 26);
-        let scroll = ui.nav.scroll;
+        assert_eq!(ui.app.history.cursor, 26);
+        let scroll = ui.app.navigation.scroll;
         tap(&mut ui, 665., 60.);
-        assert_eq!(ui.nav.page, Page::Legend);
-        assert_eq!(ui.nav.history_metric(), metric);
+        assert_eq!(ui.app.navigation.page, Page::Legend);
+        assert_eq!(ui.app.history_metric(), metric);
         tap(&mut ui, 60., 60.);
         assert_eq!(
-            (ui.nav.page, ui.nav.cursor, ui.nav.scroll),
+            (
+                ui.app.navigation.page,
+                ui.app.history.cursor,
+                ui.app.navigation.scroll
+            ),
             (Page::History, 26, scroll)
         );
         assert_eq!(ui.history_request(), None);
         tap(&mut ui, 60., 60.);
-        assert_eq!((ui.nav.page, ui.nav.selected), (Page::Sensors, i));
+        assert_eq!(
+            (ui.app.navigation.page, ui.app.navigation.selected),
+            (Page::Sensors, i)
+        );
         tap(&mut ui, 650., 180.);
-        assert_eq!(ui.nav.history_metric(), Metric::Sensor(crate::SENSORS[i]));
+        assert_eq!(ui.app.history_metric(), Metric::Sensor(crate::SENSORS[i]));
         assert_eq!(ui.history_request(), Some(Window::Day));
         tap(&mut ui, 60., 60.);
     }
@@ -90,17 +97,17 @@ fn older_collector_has_no_link_and_expired_inputs_mask_only_their_index() {
     old.as_object_mut().unwrap().remove("indices");
     ui.update(&old).unwrap();
     tap(&mut ui, 636., 180.);
-    assert_eq!(ui.nav.page, Page::Sensors);
+    assert_eq!(ui.app.navigation.page, Page::Sensors);
     // Without a secondary metric, the history button moves down.
     tap(&mut ui, 636., 260.);
-    assert_eq!(ui.nav.page, Page::History);
-    assert_eq!(ui.nav.history_metric(), Metric::Sensor(crate::Sensor::Co2));
+    assert_eq!(ui.app.navigation.page, Page::History);
+    assert_eq!(ui.app.history_metric(), Metric::Sensor(crate::Sensor::Co2));
     tap(&mut ui, 60., 60.);
     for key in ["co2", "temperature", "humidity"] {
         let mut s = state();
         s["sensors"][key]["status"] = json!("stale");
         ui.update(&s).unwrap();
-        let indices = ui.nav.indices.unwrap();
+        let indices = ui.app.indices.unwrap();
         assert_eq!(indices.poa.is_none(), key == "co2");
         assert_eq!(indices.pmv.is_none(), key != "co2");
     }
@@ -108,7 +115,7 @@ fn older_collector_has_no_link_and_expired_inputs_mask_only_their_index() {
     s["indices"] = json!({"poa": null, "pmv":null});
     ui.update(&s).unwrap();
     tap(&mut ui, 636., 289.);
-    assert_eq!(ui.nav.history_metric(), Metric::Index(Index::Poa));
+    assert_eq!(ui.app.history_metric(), Metric::Index(Index::Poa));
     assert_eq!(ui.history_request(), Some(Window::Day));
 }
 
@@ -138,11 +145,11 @@ fn index_legends_render_in_all_locales_and_are_live_during_history() {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     for (i, index) in [(2, Index::Poa), (4, Index::Pmv)] {
         ui.update(&state()).unwrap();
-        ui.nav.selected = i;
+        ui.app.navigation.selected = i;
         tap(&mut ui, 620., 290.);
         tap(&mut ui, 660., 60.);
         for locale in Locale::ALL {
-            ui.nav.screen.prefs.locale = locale;
+            ui.app.screen.prefs.locale = locale;
             ui.render(&mut pixels).unwrap();
         }
         let previous = pixels.clone();
@@ -164,12 +171,12 @@ fn returning_from_the_usb_offer_keeps_the_selected_index() {
 
     let mut ui = Egui::new().unwrap();
     ui.update(&state()).unwrap();
-    ui.nav.installation.phase = Phase::Offer;
+    ui.app.installation.phase = Phase::Offer;
     tap(&mut ui, 630., 293.);
-    assert_eq!(ui.nav.history_metric(), Metric::Index(Index::Poa));
+    assert_eq!(ui.app.history_metric(), Metric::Index(Index::Poa));
     tap(&mut ui, ENTRY.center().x, ENTRY.center().y);
-    assert_eq!(ui.nav.page, Page::Installation);
+    assert_eq!(ui.app.navigation.page, Page::Installation);
     tap(&mut ui, 60., 60.);
-    assert_eq!(ui.nav.page, Page::History);
-    assert_eq!(ui.nav.history_metric(), Metric::Index(Index::Poa));
+    assert_eq!(ui.app.navigation.page, Page::History);
+    assert_eq!(ui.app.history_metric(), Metric::Index(Index::Poa));
 }

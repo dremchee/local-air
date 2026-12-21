@@ -5,7 +5,8 @@
 //! device.
 use super::{hex, random, settings::Reply};
 use crate::{
-    nav::{Navigation, Page},
+    app::App,
+    nav::Page,
     weather_provider::{Config, Fields, Kind},
 };
 use serde::Deserialize;
@@ -53,14 +54,14 @@ struct Poll {
     ticket: String,
 }
 
-fn revision(nav: &Navigation) -> String {
+fn revision(nav: &App) -> String {
     // Bind revisions to this server instance without exposing an API-key hash.
     let bytes = serde_json::to_vec(&(nav.weather.current(), nav.weather.profiles())).unwrap();
     let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &nav.web.weather_salt);
     hex(ring::hmac::sign(&key, &bytes).as_ref())
 }
 
-pub(super) fn public(nav: &Navigation) -> Value {
+pub(super) fn public(nav: &App) -> Value {
     let custom = nav.weather.custom();
     // Blank paths mean the panel's own forecast format.
     let fields = custom.map_or_else(
@@ -88,7 +89,7 @@ pub(super) fn public(nav: &Navigation) -> Value {
 
 // A missing URL or key reuses the stored one for the same source only.
 // Both custom formats share one stored URL.
-fn draft(nav: &Navigation, edit: Edit) -> Result<Config, u16> {
+fn draft(nav: &App, edit: Edit) -> Result<Config, u16> {
     let stored = if edit.kind.custom() {
         nav.weather
             .profile(Kind::Json)
@@ -135,16 +136,16 @@ fn draft(nav: &Navigation, edit: Edit) -> Result<Config, u16> {
     Ok(profile)
 }
 
-fn available(nav: &Navigation) -> Result<(), u16> {
+fn available(nav: &App) -> Result<(), u16> {
     super::panel::ready(nav)?;
-    if let Page::Weather(view) = nav.page {
+    if let Page::Weather(view) = nav.navigation.page {
         use crate::settings::weather::View;
         if view != View::Kind && !(view == View::Main && nav.weather.can_apply_web()) {
             return Err(409);
         }
     }
     if matches!(
-        nav.page,
+        nav.navigation.page,
         Page::Location(crate::location::View::Search | crate::location::View::Results)
     ) {
         return Err(409);
@@ -152,7 +153,7 @@ fn available(nav: &Navigation) -> Result<(), u16> {
     Ok(())
 }
 
-pub(super) fn start(nav: &mut Navigation, body: &[u8]) -> Reply {
+pub(super) fn start(nav: &mut App, body: &[u8]) -> Reply {
     available(nav)?;
     let edit: Edit = serde_json::from_slice(body).map_err(|_| 422u16)?;
     if revision(nav) != edit.revision {
@@ -182,7 +183,7 @@ pub(super) fn start(nav: &mut Navigation, body: &[u8]) -> Reply {
         Some(worker)
     } else {
         // Do not swap the source under an open LCD editor.
-        if nav.page == Page::Weather(crate::settings::weather::View::Main) {
+        if nav.navigation.page == Page::Weather(crate::settings::weather::View::Main) {
             return Err(409);
         }
         nav.weather.web_choose(profile.kind);
@@ -199,7 +200,7 @@ pub(super) fn start(nav: &mut Navigation, body: &[u8]) -> Reply {
     Ok(json!({"ticket":ticket}))
 }
 
-pub(super) fn result(nav: &mut Navigation, dir: &Path, body: &[u8]) -> Reply {
+pub(super) fn result(nav: &mut App, dir: &Path, body: &[u8]) -> Reply {
     let poll: Poll = serde_json::from_slice(body).map_err(|_| 422u16)?;
     let check = nav.web.weather.as_ref().ok_or(409u16)?;
     if check.ticket != poll.ticket || check.expired() {

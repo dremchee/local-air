@@ -6,10 +6,11 @@ mod view;
 use crate::nav::BACK;
 use crate::wifi::KeyboardKey;
 use crate::{
+    app::App,
     datetime::ZONES,
     locale::{Key, Locale},
     motion::Motion,
-    nav::{Contact, Navigation, Page},
+    nav::{Contact, Page},
     settings::{self, LIST, PITCH},
     touch::Pointer,
 };
@@ -174,7 +175,7 @@ impl Editor {
     }
 }
 
-impl Navigation {
+impl App {
     /// Only a manually chosen Qingping city is a preference. Its numeric
     /// ID is not a GeoNames ID. Never infer a city from a clock zone alone.
     pub fn prefill_guide_city(&mut self, ini: &str) {
@@ -215,11 +216,11 @@ impl Navigation {
     pub(crate) fn pick_weather_city(&mut self) {
         self.location.from_weather = true;
         self.location.open(&self.screen.prefs);
-        self.page = Page::Location(View::List);
+        self.navigation.page = Page::Location(View::List);
     }
 
     pub fn location_tick(&mut self, now: Duration) -> bool {
-        let Page::Location(view @ (View::List | View::Results)) = self.page else {
+        let Page::Location(view @ (View::List | View::Results)) = self.navigation.page else {
             return false;
         };
         self.location.tick(view, now) || (view == View::Results && self.location.searching())
@@ -276,16 +277,16 @@ impl Navigation {
         if !released {
             return preview_changed;
         }
-        if contact.back(self.page, point) {
+        if contact.back(self.navigation.page, point) {
             e.cancel();
             let page = match view {
                 View::Main if self.screen.prefs.setup_pending => {
                     self.open_wifi();
-                    self.step_back(self.page);
+                    self.navigation.step_back(self.navigation.page);
                     return true;
                 }
                 View::Main => {
-                    self.go_back(Page::Menu);
+                    self.navigation.go_back(Page::Menu);
                     return true;
                 }
                 View::List if std::mem::take(&mut e.from_weather) => {
@@ -303,7 +304,7 @@ impl Navigation {
                     Page::Location(View::List)
                 }
             };
-            self.step_back(page);
+            self.navigation.step_back(page);
             return true;
         }
         if contact.dragged || contact.stopped {
@@ -318,9 +319,9 @@ impl Navigation {
                     if let Some(name) = e.stock_city.as_deref() {
                         e.search = Search::new(prefs.locale, self.english_input);
                         e.search.keyboard.preset(name, 64);
-                        self.page = Page::Location(View::Search);
+                        self.navigation.page = Page::Location(View::Search);
                     } else {
-                        self.page = Page::Location(View::List);
+                        self.navigation.page = Page::Location(View::List);
                     }
                 } else if settings::hit(4, start, point) {
                     self.open_zone_picker();
@@ -339,7 +340,7 @@ impl Navigation {
                     LocationAction::Places => {
                         e.from_weather = false;
                         e.open(prefs);
-                        self.page = Page::Location(View::List);
+                        self.navigation.page = Page::Location(View::List);
                     }
                     LocationAction::Weather => self.open_weather(),
                     LocationAction::Clear => prefs.location = Selection::default(),
@@ -348,7 +349,7 @@ impl Navigation {
             View::List if settings::hit(0, start, point) => {
                 e.show_saved_city = false;
                 e.search = Search::new(prefs.locale, self.english_input);
-                self.page = Page::Location(View::Search);
+                self.navigation.page = Page::Location(View::Search);
             }
             View::Search if e.search.keyboard.place_cursor(start, point) => return true,
             View::Search => match e.search.keyboard.hit(start, point) {
@@ -364,11 +365,11 @@ impl Navigation {
                             e.search.empty = false;
                             e.submit_query(prefs.locale);
                         }
-                        self.page = Page::Location(View::Results);
+                        self.navigation.page = Page::Location(View::Results);
                     }
                 }
                 Some(key) => {
-                    self.motion.key_tapped(point);
+                    self.navigation.motion.key_tapped(point);
                     e.search.input(key, &mut self.english_input);
                 }
                 None => return preview_changed,
@@ -402,7 +403,7 @@ impl Navigation {
                 if std::mem::take(&mut e.from_weather) {
                     self.finish_weather_city(true);
                 } else {
-                    self.step_back(Page::Location(View::Main));
+                    self.navigation.step_back(Page::Location(View::Main));
                 }
             }
         }
@@ -415,10 +416,10 @@ mod tests;
 
 #[test]
 fn opening_a_named_city_never_highlights_its_zone_capital() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     let city = Selection::named("Europe/Moscow", 500096, "Рязань").unwrap();
     nav.screen.prefs.location = city;
-    nav.page = Page::Location(View::Main);
+    nav.navigation.page = Page::Location(View::Main);
     for row in [0, 1] {
         let point = settings::row(row).center();
         nav.input(Pointer::Down(point));
@@ -430,6 +431,6 @@ fn opening_a_named_city_never_highlights_its_zone_capital() {
             assert!(nav.location.place_at(1).is_some());
         }
     }
-    assert_eq!(nav.page, Page::Location(View::Main));
+    assert_eq!(nav.navigation.page, Page::Location(View::Main));
     assert_eq!(nav.screen.prefs.location, city);
 }

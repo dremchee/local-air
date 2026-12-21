@@ -44,13 +44,13 @@ const DASH: Color32 = Color32::from_rgba_premultiplied(51, 51, 51, 51);
 
 impl Egui {
     pub(super) fn comfort_page(&self, p: &Painter, header: &Painter) {
-        let prefs = &self.nav.screen.prefs;
+        let prefs = &self.app.screen.prefs;
         let tr = |key| prefs.locale.text(key);
         let title = tr(Key::TempRhTitle);
         air_ui::widget::Header::new(title, self.icon("back"))
             .large()
             .paint(header);
-        let scroll = self.nav.visual_scroll();
+        let scroll = self.app.visual_scroll();
         let text = |x, y, align, s: &str, size, width, color| {
             p.text(
                 pos2(x, y - scroll),
@@ -281,38 +281,42 @@ mod tests {
             "humidity":{"status":"collecting","value":50.}
         }});
         let mut frame = vec![[0; 4]; SIDE * SIDE];
-        let tap = |nav: &mut Navigation, x, y| {
+        let tap = |nav: &mut App, x, y| {
             nav.input(Pointer::Down(pos2(x, y)));
             nav.input(Pointer::Up(pos2(x, y)));
         };
         ui.update(&state).unwrap();
         let mut reference = None;
         for i in [3, 4] {
-            ui.nav.selected = i;
-            tap(&mut ui.nav, 650., 260.);
-            tap(&mut ui.nav, 510., 659.);
-            tap(&mut ui.nav, 665., 60.);
-            assert_eq!(ui.nav.page, Page::Legend);
+            ui.app.navigation.selected = i;
+            tap(&mut ui.app, 650., 260.);
+            tap(&mut ui.app, 510., 659.);
+            tap(&mut ui.app, 665., 60.);
+            assert_eq!(ui.app.navigation.page, Page::Legend);
             ui.render(&mut frame).unwrap();
             assert!(&frame == reference.get_or_insert_with(|| frame.clone()));
-            let limit = ui.nav.vertical_limit();
+            let limit = ui.app.vertical_limit();
             assert!(limit > 0.);
-            ui.nav.input(Pointer::Down(pos2(360., 650.)));
-            ui.nav.input(Pointer::Up(pos2(360., 180.)));
-            assert!(ui.nav.scroll > 0. && ui.nav.scroll <= limit);
-            tap(&mut ui.nav, 55., 60.);
+            ui.app.input(Pointer::Down(pos2(360., 650.)));
+            ui.app.input(Pointer::Up(pos2(360., 180.)));
+            assert!(ui.app.navigation.scroll > 0. && ui.app.navigation.scroll <= limit);
+            tap(&mut ui.app, 55., 60.);
             assert_eq!(
-                (ui.nav.page, ui.nav.window, ui.nav.selected),
+                (
+                    ui.app.navigation.page,
+                    ui.app.history.window,
+                    ui.app.navigation.selected
+                ),
                 (Page::History, history::Window::Month, i)
             );
-            tap(&mut ui.nav, 55., 60.);
-            assert_eq!(ui.nav.page, Page::Sensors);
+            tap(&mut ui.app, 55., 60.);
+            assert_eq!(ui.app.navigation.page, Page::Sensors);
         }
-        ui.nav.page = Page::Legend;
-        ui.nav.scroll = 0.;
+        ui.app.navigation.page = Page::Legend;
+        ui.app.navigation.scroll = 0.;
         let dot = (180 + 131) * SIDE + 106 + 280;
         let lit = frame[dot];
-        ui.nav.screen.prefs.units.fahrenheit = true;
+        ui.app.screen.prefs.units.fahrenheit = true;
         ui.render(&mut frame).unwrap();
         assert_eq!(frame[dot], lit);
         for key in ["humidity", "temperature"] {
@@ -327,19 +331,19 @@ mod tests {
     #[test]
     fn both_seasonal_columns_remain_visible_at_the_end_of_the_article() {
         let mut ui = Egui::new().unwrap();
-        ui.nav.page = Page::Legend;
-        ui.nav.selected = 4;
+        ui.app.navigation.page = Page::Legend;
+        ui.app.navigation.selected = 4;
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         for locale in Locale::ALL {
-            if locale.chinese() && !ui.nav.cjk {
+            if locale.chinese() && !ui.app.cjk {
                 continue;
             }
-            ui.nav.screen.prefs.locale = locale;
+            ui.app.screen.prefs.locale = locale;
             for fahrenheit in [false, true] {
-                ui.nav.screen.prefs.units.fahrenheit = fahrenheit;
-                ui.nav.scroll = 0.;
+                ui.app.screen.prefs.units.fahrenheit = fahrenheit;
+                ui.app.navigation.scroll = 0.;
                 ui.render(&mut pixels).unwrap();
-                ui.nav.scroll = ui.nav.vertical_limit();
+                ui.app.navigation.scroll = ui.app.vertical_limit();
                 ui.render(&mut pixels).unwrap();
                 for x in [36, 380] {
                     for y in [604, 634] {
@@ -358,11 +362,11 @@ mod tests {
     #[test]
     fn translated_advice_and_seasonal_ranges_scroll_in_every_language() {
         let mut ui = Egui::new().unwrap();
-        ui.nav.page = Page::Legend;
-        ui.nav.selected = 4;
+        ui.app.navigation.page = Page::Legend;
+        ui.app.navigation.selected = 4;
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         for locale in Locale::ALL {
-            ui.nav.screen.prefs.locale = locale;
+            ui.app.screen.prefs.locale = locale;
             for (temp, humidity) in [
                 (-20., 100.),
                 (28., 85.),
@@ -382,7 +386,7 @@ mod tests {
                 ui.originals[4] = Some(temp);
                 ui.originals[3] = Some(humidity);
                 ui.render(&mut pixels).unwrap();
-                assert!(ui.nav.vertical_limit() > 0.);
+                assert!(ui.app.vertical_limit() > 0.);
             }
         }
     }

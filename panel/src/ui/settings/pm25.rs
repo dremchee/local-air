@@ -162,9 +162,9 @@ pub fn list(
 mod tests {
     use super::*;
     use crate::input::touch::Pointer;
-    use crate::nav::{Navigation, Page};
+    use crate::{app::App, nav::Page};
 
-    fn tap(nav: &mut Navigation, x: f32, y: f32) {
+    fn tap(nav: &mut App, x: f32, y: f32) {
         for down in [true, false] {
             nav.input(Pointer::button(x, y, down));
         }
@@ -228,19 +228,19 @@ mod tests {
 
     #[test]
     fn the_switch_pauses_and_restores_the_chosen_interval() {
-        let mut nav = Navigation::default();
-        nav.page = Page::Pm25;
-        let p = |nav: &Navigation| nav.screen.prefs;
+        let mut nav = App::default();
+        nav.navigation.page = Page::Pm25;
+        let p = |nav: &App| nav.screen.prefs;
         assert!(p(&nav).pm25.measuring_at_night());
         // The interval row opens its own page.
         tap(&mut nav, 360., crate::settings::row(3).center().y);
-        assert_eq!(nav.page, Page::Pm25Interval);
+        assert_eq!(nav.navigation.page, Page::Pm25Interval);
         tap(&mut nav, 360., crate::settings::row(2).center().y);
         assert_eq!(p(&nav).pm25.night, Night::Quarterly);
         assert_eq!(p(&nav).pm25.night_minutes, 30);
         assert!(chosen(&p(&nav), 2) && !chosen(&p(&nav), 1));
         tap(&mut nav, 60., 60.);
-        assert_eq!(nav.page, Page::Pm25);
+        assert_eq!(nav.navigation.page, Page::Pm25);
         tap(&mut nav, 600., crate::settings::row(2).center().y);
         assert_eq!(p(&nav).pm25.night, Night::Paused);
         // While paused the window row moves up into the interval's place.
@@ -248,9 +248,9 @@ mod tests {
         assert_eq!(lines.items.len(), 4);
         assert_eq!(lines.items[3].action, Some(Action::OpenWindow));
         tap(&mut nav, 360., crate::settings::row(3).center().y);
-        assert_eq!(nav.page, Page::Pm25Window);
+        assert_eq!(nav.navigation.page, Page::Pm25Window);
         tap(&mut nav, 60., 60.);
-        assert_eq!(nav.page, Page::Pm25);
+        assert_eq!(nav.navigation.page, Page::Pm25);
         tap(&mut nav, 600., crate::settings::row(2).center().y);
         assert_eq!(p(&nav).pm25.night, Night::Quarterly);
         assert_eq!(p(&nav).pm25.night_minutes, 30);
@@ -260,25 +260,25 @@ mod tests {
 
     #[test]
     fn own_window_uses_the_night_time_picker() {
-        let mut nav = Navigation::default();
-        nav.page = Page::Pm25Window;
-        let p = |nav: &Navigation| nav.screen.prefs;
+        let mut nav = App::default();
+        nav.navigation.page = Page::Pm25Window;
+        let p = |nav: &App| nav.screen.prefs;
         assert_eq!(p(&nav).pm25.window((p(&nav).from, p(&nav).to)), (1380, 420));
         // The time rows are hidden while the screen's window is used.
         tap(&mut nav, 360., crate::settings::row(2).center().y);
-        assert_eq!(nav.page, Page::Pm25Window);
+        assert_eq!(nav.navigation.page, Page::Pm25Window);
         tap(&mut nav, 600., crate::settings::row(0).center().y);
         assert!(p(&nav).pm25.own_night);
         tap(&mut nav, 360., crate::settings::row(2).center().y);
-        assert_eq!(nav.page, Page::Pm25Time(false));
+        assert_eq!(nav.navigation.page, Page::Pm25Time(false));
         // Back leaves the value unchanged.
         tap(&mut nav, 60., 60.);
-        assert_eq!(nav.page, Page::Pm25Window);
+        assert_eq!(nav.navigation.page, Page::Pm25Window);
         tap(&mut nav, 360., crate::settings::row(1).center().y);
-        assert_eq!(nav.page, Page::Pm25Time(true));
+        assert_eq!(nav.navigation.page, Page::Pm25Time(true));
         nav.datetime.begin_night(90);
         tap(&mut nav, 660., 60.);
-        assert_eq!(nav.page, Page::Pm25Window);
+        assert_eq!(nav.navigation.page, Page::Pm25Window);
         assert_eq!((p(&nav).pm25.from, p(&nav).pm25.to), (90, 420));
         assert_eq!((p(&nav).from, p(&nav).to), (1380, 420), "screen untouched");
         assert_eq!(p(&nav).pm25.window((p(&nav).from, p(&nav).to)), (90, 420));
@@ -286,9 +286,9 @@ mod tests {
         assert_eq!(p(&nav).pm25.window((p(&nav).from, p(&nav).to)), (1380, 420));
         // The screen's window opens from here and Back returns here.
         tap(&mut nav, 360., crate::settings::row(1).center().y);
-        assert_eq!(nav.page, Page::Night);
+        assert_eq!(nav.navigation.page, Page::Night);
         tap(&mut nav, 60., 60.);
-        assert_eq!(nav.page, Page::Pm25Window);
+        assert_eq!(nav.navigation.page, Page::Pm25Window);
     }
 
     #[test]

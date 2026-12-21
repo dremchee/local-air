@@ -40,12 +40,12 @@ impl Scene {
     }
 
     pub(super) fn prepare(self, ui: &mut Egui) -> Result<()> {
-        ui.nav.motion.cancel();
-        ui.nav.scroll = 0.;
+        ui.app.navigation.motion.cancel();
+        ui.app.navigation.scroll = 0.;
         let now = 30_i64 * 86_400_000;
         ui.update(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))?;
-        ui.nav.screen.prefs.automatic = false;
-        ui.nav.page = match self {
+        ui.app.screen.prefs.automatic = false;
+        ui.app.navigation.page = match self {
             Self::Screen => Page::Screen,
             Self::Light => Page::Light,
             Self::Swipe => Page::Sensors,
@@ -58,7 +58,7 @@ impl Scene {
                         }
                     })
                     .collect();
-                ui.nav.open_history(window);
+                ui.app.open_history(window);
                 ui.set_history(
                     &json!({"simulated":true,"window":window.name(),"now_ms":now,
                     "end_ms":now,"step_ms":window.step(),"sensors":{"co2":values}}),
@@ -71,10 +71,10 @@ impl Scene {
     pub(super) fn step(self, ui: &mut Egui, i: usize) {
         let t = i as f32 / 40.;
         match self {
-            Self::Screen => ui.nav.screen.prefs.percent = i.is_multiple_of(2),
-            Self::Light => ui.nav.screen.prefs.manual = 20 + (980. * t) as u16,
-            Self::Swipe => ui.nav.motion.drag = Some(t),
-            Self::History(_) => ui.nav.scroll = 15. * i as f32,
+            Self::Screen => ui.app.screen.prefs.percent = i.is_multiple_of(2),
+            Self::Light => ui.app.screen.prefs.manual = 20 + (980. * t) as u16,
+            Self::Swipe => ui.app.navigation.motion.drag = Some(t),
+            Self::History(_) => ui.app.navigation.scroll = 15. * i as f32,
         }
     }
 }

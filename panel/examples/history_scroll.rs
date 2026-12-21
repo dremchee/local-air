@@ -12,7 +12,7 @@ fn main() -> Result<()> {
     for win in [Window::Day, Window::Month] {
         for sparse in [false, true] {
             ui.clear_history();
-            ui.nav.open_history(win);
+            ui.app.open_history(win);
             let col: Vec<Value> = (0..win.count())
                 .map(|i| {
                     let v = 550 + (i * 73 % 1750);
@@ -39,18 +39,18 @@ fn main() -> Result<()> {
                         645. - step as f32 * 15.
                     }
                 };
-                ui.nav.input_at(Pointer::Down(egui::pos2(x(0), 407.)), t);
+                ui.app.input_at(Pointer::Down(egui::pos2(x(0), 407.)), t);
                 for i in 1..=40 {
                     t += Duration::from_micros(16667);
-                    ui.nav.input_at(Pointer::Move(egui::pos2(x(i), 407.)), t);
-                    ui.nav.tick_ui(t);
+                    ui.app.input_at(Pointer::Move(egui::pos2(x(i), 407.)), t);
+                    ui.app.tick_ui(t);
                     let before = Instant::now();
                     ui.render(&mut pixels)?;
                     times.push(before.elapsed().as_micros());
                     std::hint::black_box(&pixels);
                 }
-                ui.nav.input_at(Pointer::Up(egui::pos2(x(40), 407.)), t);
-                ui.nav.motion.cancel();
+                ui.app.input_at(Pointer::Up(egui::pos2(x(40), 407.)), t);
+                ui.app.navigation.motion.cancel();
                 t += Duration::from_secs(1);
             }
             times.sort_unstable();

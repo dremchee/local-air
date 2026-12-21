@@ -1,5 +1,5 @@
 use super::*;
-use crate::nav::Navigation;
+use crate::app::App;
 use air_ui::widget::list::{Item, Line, List};
 use egui::{ColorImage, Id, TextureOptions};
 use qrcodegen::{QrCode, QrCodeEcc, QrSegment, Version};
@@ -48,7 +48,7 @@ fn qr_image(qr: &QrCode) -> ColorImage {
     image
 }
 
-impl Navigation {
+impl App {
     /// The web access page: one switch that starts the web interface. The
     /// address, the QR code and approvals are drawn below it.
     pub(crate) fn web_list(&self) -> List<'static, ()> {
@@ -92,18 +92,18 @@ impl Egui {
     }
 
     pub(super) fn web_page(&self, p: &Painter) -> bool {
-        if self.nav.page != Page::Web {
+        if self.app.navigation.page != Page::Web {
             return false;
         }
-        let web = &self.nav.web;
-        let t = |k| self.nav.screen.prefs.locale.text(k);
+        let web = &self.app.web;
+        let t = |k| self.app.screen.prefs.locale.text(k);
         let white = Color32::WHITE;
         let muted = color::variant::MUTED_WEB;
         self.page_header(p, t(Key::WebAccess));
-        let enabled = self.nav.screen.prefs.web_enabled;
-        self.nav
-            .web_list()
-            .paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
+        let enabled = self.app.screen.prefs.web_enabled;
+        self.app.web_list().paint(p, self.marks(), |y, on| {
+            self.app.navigation.motion.switch(y, on)
+        });
         let label =
             |y, s: &str, color| fit_label(p, 360., y, Align2::CENTER_CENTER, s, color, 620.);
         if let Some(req) = &web.pending {
@@ -126,7 +126,7 @@ impl Egui {
                 action_enabled: true,
             }
             .paint(p, settings::FOOTER);
-        } else if self.nav.screen.save_error {
+        } else if self.app.screen.save_error {
             label(342., t(Key::SaveError), muted);
         } else if web.failed {
             label(342., t(Key::WebError), muted);

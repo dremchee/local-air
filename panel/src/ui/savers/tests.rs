@@ -23,11 +23,11 @@ fn cached_flip_matches_fresh_face_through_midnight_and_live_samples() {
             });
             for ui in [&mut cached, &mut fresh] {
                 ui.update(&sample).unwrap();
-                ui.nav.screen.mode = screen::Mode::Saver;
-                ui.nav.screen.prefs.saver = kind;
-                ui.nav.screen.prefs.clock.offset_min = 0;
-                ui.nav.screen.seconds = if ms == 0 { 86399 } else { 0 };
-                ui.nav.motion.now = D::from_millis(ms);
+                ui.app.screen.mode = screen::Mode::Saver;
+                ui.app.screen.prefs.saver = kind;
+                ui.app.screen.prefs.clock.offset_min = 0;
+                ui.app.screen.seconds = if ms == 0 { 86399 } else { 0 };
+                ui.app.navigation.motion.now = D::from_millis(ms);
             }
             fresh.layer = None;
             cached.render(&mut frame).unwrap();
@@ -56,13 +56,13 @@ fn cold_state_shows_readings_without_a_clock_and_recovers() {
     assert_eq!(ui.header_clock(), crate::datetime::NO_CLOCK);
     assert_eq!(ui.values[2].display, "812");
     assert!(ui.display_time().is_none());
-    ui.nav.page = Page::History;
+    ui.app.navigation.page = Page::History;
     assert!(ui.history_request().is_none());
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
-    ui.nav.screen.mode = screen::Mode::Saver;
+    ui.app.screen.mode = screen::Mode::Saver;
     for saver in [0, 1, 2] {
-        ui.nav.screen.prefs.saver = saver;
+        ui.app.screen.prefs.saver = saver;
         ui.render(&mut pixels).unwrap();
         assert!(ui.saver_motion.date.is_none());
     }
@@ -85,8 +85,8 @@ fn sample_scheduling_tracks_corrected_color_and_actual_clock_mode() {
             "sensors":{"co2":{"status":status,"value":ppm}}
         })
     };
-    ui.nav.screen.mode = screen::Mode::Saver;
-    ui.nav.screen.prefs.saver = 1;
+    ui.app.screen.mode = screen::Mode::Saver;
+    ui.app.screen.prefs.saver = 1;
     ui.update(&sample(998., "collecting", false)).unwrap();
     assert!(ui.sample_needs_frame());
     ui.render(&mut frame).unwrap();
@@ -95,9 +95,9 @@ fn sample_scheduling_tracks_corrected_color_and_actual_clock_mode() {
     let stable = frame.clone();
     ui.render(&mut frame).unwrap();
     assert!(stable == frame);
-    let mut offsets = serde_json::to_value(ui.nav.screen.prefs.offsets).unwrap();
+    let mut offsets = serde_json::to_value(ui.app.screen.prefs.offsets).unwrap();
     offsets[2]["milli"] = serde_json::json!(1000);
-    ui.nav.screen.prefs.offsets = serde_json::from_value(offsets).unwrap();
+    ui.app.screen.prefs.offsets = serde_json::from_value(offsets).unwrap();
     assert!(ui.sample_needs_frame());
     ui.render(&mut frame).unwrap();
     assert!(ui.saver_animating());
@@ -110,16 +110,16 @@ fn sample_scheduling_tracks_corrected_color_and_actual_clock_mode() {
     ui.update(&sample(1001., "collecting", false)).unwrap();
     assert!(ui.sample_needs_frame());
     ui.render(&mut frame).unwrap();
-    ui.nav.screen.unix += 86400;
+    ui.app.screen.unix += 86400;
     assert!(ui.sample_needs_frame());
-    ui.nav.screen.unix -= 86400;
+    ui.app.screen.unix -= 86400;
     for kind in [0, 2] {
-        ui.nav.screen.prefs.saver = kind;
+        ui.app.screen.prefs.saver = kind;
         assert!(ui.sample_needs_frame());
     }
-    ui.nav.screen.mode = screen::Mode::Off;
+    ui.app.screen.mode = screen::Mode::Off;
     assert!(!ui.sample_needs_frame());
-    ui.nav.screen.wake(D::from_secs(10));
+    ui.app.screen.wake(D::from_secs(10));
     assert!(ui.sample_needs_frame());
 }
 #[test]
@@ -142,24 +142,24 @@ fn clock_demo_matches_a_live_frame_without_relabeling_history_or_requesting_a_fe
             "is_24h=false\n[datetime]\nis_automatically=0\ntimezone={zone}"
         ));
         for ui in [&mut demo, &mut live] {
-            ui.nav.screen.prefs.clock = clock;
-            ui.nav.screen.prefs.correction = correction;
-            ui.nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
+            ui.app.screen.prefs.clock = clock;
+            ui.app.screen.prefs.correction = correction;
+            ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
         }
         demo.update(&json!({"version":1,"simulated":true,"now_ms":elapsed * 1000,
                 "sensors":{},"forecast":{"source":"moscow_demo_v1","clock_s":stamp,"status":"offline"}})).unwrap();
         live.update(&json!({"version":1,"simulated":false,"now_ms":stamp * 1000,"sensors":{}}))
             .unwrap();
-        live.nav.screen.seconds = clock.seconds_since_midnight(stamp + correction);
+        live.app.screen.seconds = clock.seconds_since_midnight(stamp + correction);
         assert_eq!(demo.header_clock(), time);
         assert_eq!(demo.header_clock(), live.header_clock());
         assert_eq!(demo.display_time(), live.display_time());
         assert_eq!(demo.history_quarter(), elapsed / 900);
-        assert!(demo.nav.outdoor_key().is_none());
+        assert!(demo.app.outdoor_key().is_none());
         for kind in [0, 1, 2] {
             for ui in [&mut demo, &mut live] {
-                ui.nav.screen.mode = screen::Mode::Saver;
-                ui.nav.screen.prefs.saver = kind;
+                ui.app.screen.mode = screen::Mode::Saver;
+                ui.app.screen.prefs.saver = kind;
             }
             demo.render(&mut pixels).unwrap();
             live.render(&mut reference).unwrap();
@@ -172,21 +172,21 @@ fn clock_demo_matches_a_live_frame_without_relabeling_history_or_requesting_a_fe
 fn clock_replay_keeps_minute_deadlines_and_discarded_dates_off_the_face() {
     let mut ui = Egui::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    ui.nav.screen.mode = screen::Mode::Saver;
-    ui.nav.screen.prefs.saver = 1;
-    ui.nav.screen.prefs.night = false;
+    ui.app.screen.mode = screen::Mode::Saver;
+    ui.app.screen.prefs.saver = 1;
+    ui.app.screen.prefs.night = false;
     let mut sample = json!({"version":1,"simulated":true,"sensors":{},"now_ms":58_000,
             "forecast":{"source":"moscow_demo_v1","clock_s":1_797_411_658,"status":"offline"}});
     for sec in [58, 59, 60] {
         sample["now_ms"] = (sec * 1000).into();
         sample["forecast"]["clock_s"] = (1_797_411_600 + sec).into();
         ui.update(&sample).unwrap();
-        let s = &mut ui.nav.screen;
+        let s = &mut ui.app.screen;
         let tick = D::from_secs(sec as u64);
         let seconds = s.prefs.clock.seconds_since_midnight(s.unix);
         let due = s.tick(tick, seconds, true);
         assert_eq!(due || ui.sample_needs_frame(), sec != 59);
-        ui.nav.motion.now = tick;
+        ui.app.navigation.motion.now = tick;
         ui.render(&mut pixels).unwrap();
     }
     assert!(ui.saver_animating());
@@ -197,11 +197,11 @@ fn clock_replay_keeps_minute_deadlines_and_discarded_dates_off_the_face() {
     assert!(!ui.saver_animating());
     assert!(ui.display_time().is_none());
     assert_eq!(ui.header_clock(), crate::datetime::NO_CLOCK);
-    assert!(!ui.nav.has_summary());
+    assert!(!ui.app.has_summary());
     sample["clock_available"] = true.into();
     sample["forecast"]["clock_s"] = 1_797_411_599.into();
     ui.update(&sample).unwrap();
-    assert!(!ui.nav.has_summary());
+    assert!(!ui.app.has_summary());
     assert_eq!(ui.header_clock(), "00:01");
     assert_eq!(ui.saver_seconds(), 60);
 }
@@ -217,13 +217,13 @@ fn hour_format_and_rollover() {
 #[test]
 fn date_uses_user_offset_and_simulation_uses_utc() {
     let mut ui = Egui::new().unwrap();
-    ui.nav.screen.unix = 23 * 3600;
-    ui.nav.screen.prefs.clock.offset_min = 90;
+    ui.app.screen.unix = 23 * 3600;
+    ui.app.screen.prefs.clock.offset_min = 90;
     ui.now_ms = 23 * 3600 * 1000;
     assert_eq!(ui.display_time().unwrap().day(), 2);
-    ui.nav.screen.prefs.clock.offset_min = 0;
+    ui.app.screen.prefs.clock.offset_min = 0;
     assert_eq!(ui.display_time().unwrap().day(), 1);
-    ui.nav.screen.prefs.clock.offset_min = 90;
+    ui.app.screen.prefs.clock.offset_min = 90;
     ui.simulated = true;
     assert_eq!(ui.display_time().unwrap().day(), 1);
 }

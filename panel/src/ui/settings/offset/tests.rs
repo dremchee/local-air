@@ -45,12 +45,12 @@ fn localized_humidity_hints_distinguish_points_and_percent() {
     }
 }
 
-fn tap(nav: &mut Navigation, x: f32, y: f32) -> bool {
+fn tap(nav: &mut App, x: f32, y: f32) -> bool {
     nav.input(crate::touch::Pointer::Down(pos2(x, y)));
     nav.input(crate::touch::Pointer::Up(pos2(x, y)))
 }
 
-fn key(nav: &mut Navigation, k: usize) {
+fn key(nav: &mut App, k: usize) {
     let center = key_rect(k).center();
     assert!(tap(nav, center.x, center.y));
 }
@@ -141,8 +141,8 @@ fn delta_conversion_has_no_fahrenheit_intercept_or_mg_floor() {
 #[test]
 fn small_fixed_tvoc_offset_is_visible_and_can_be_cleared_by_typing_zero() {
     for tvoc in [VocUnit::Ppm, VocUnit::MgM3] {
-        let mut nav = Navigation::co2();
-        nav.page = Page::Offset(View::Main);
+        let mut nav = App::co2();
+        nav.navigation.page = Page::Offset(View::Main);
         nav.screen.prefs.units.tvoc = tvoc;
         let old = Adjustment {
             milli: -75,
@@ -186,8 +186,8 @@ fn legacy_tvoc_editor_keeps_its_unit_through_cancel_sign_and_profile_reload() {
         (VocUnit::MgM3, 218, "0.218", "ppb"),
         (VocUnit::MgM3, 219, "0.001", "mg/m³"),
     ] {
-        let mut nav = Navigation::co2();
-        nav.page = Page::Offset(View::Main);
+        let mut nav = App::co2();
+        nav.navigation.page = Page::Offset(View::Main);
         nav.screen.prefs.units.tvoc = tvoc;
         nav.screen.prefs.offsets.0[TVOC].milli = milli;
         let initial = nav.screen.prefs;
@@ -217,8 +217,8 @@ fn legacy_tvoc_editor_keeps_its_unit_through_cancel_sign_and_profile_reload() {
 
 #[test]
 fn tvoc_uses_percent_after_clearing_a_legacy_absolute_offset() {
-    let mut nav = Navigation::co2();
-    nav.page = Page::Offset(View::Main);
+    let mut nav = App::co2();
+    nav.navigation.page = Page::Offset(View::Main);
     nav.screen.prefs.units.tvoc = VocUnit::Ppm;
     let old = Adjustment {
         milli: -20_000,
@@ -255,33 +255,33 @@ fn tvoc_uses_percent_after_clearing_a_legacy_absolute_offset() {
 #[test]
 fn touch_during_slide_cannot_type_or_save_on_release() {
     use crate::touch::Pointer;
-    let mut n = Navigation::co2();
-    n.page = Page::Offset(View::Main);
+    let mut n = App::co2();
+    n.navigation.page = Page::Offset(View::Main);
     let row = settings::row(2).center();
     assert!(tap(&mut n, row.x, row.y));
     let ms = Duration::from_millis;
-    let touch = |n: &mut Navigation, p, down, up| {
+    let touch = |n: &mut App, p, down, up| {
         n.input_at(Pointer::Down(p), ms(down));
         n.input_at(Pointer::Up(p), ms(up));
     };
     touch(&mut n, row, 1, 15);
-    assert_eq!(n.page, Page::Offset(View::Keyboard));
+    assert_eq!(n.navigation.page, Page::Offset(View::Keyboard));
     let key = key_rect(0).center();
     touch(&mut n, key, 40, 350);
     assert_eq!(n.offset.text, "0");
     touch(&mut n, key, 351, 390);
     assert_eq!(n.offset.text, "1");
     touch(&mut n, pos2(60., 60.), 410, 440);
-    assert_eq!(n.page, Page::Offset(View::Edit));
+    assert_eq!(n.navigation.page, Page::Offset(View::Edit));
     touch(&mut n, pos2(660., 60.), 455, 820);
-    assert_eq!(n.page, Page::Offset(View::Edit));
+    assert_eq!(n.navigation.page, Page::Offset(View::Edit));
     assert_eq!(n.screen.prefs.offsets, Offsets::default());
 }
 
 #[test]
 fn numeric_keyboard_confirms_to_draft_then_saves_or_discards() {
-    let mut nav = Navigation::co2();
-    nav.page = Page::Offset(View::Main);
+    let mut nav = App::co2();
+    nav.navigation.page = Page::Offset(View::Main);
     let co2 = settings::row(2).center();
     assert!(!tap(&mut nav, co2.x, settings::top(2) - settings::GAP / 2.));
     assert!(tap(&mut nav, co2.x, co2.y));
@@ -294,11 +294,11 @@ fn numeric_keyboard_confirms_to_draft_then_saves_or_discards() {
     assert_eq!(nav.offset.text, "101");
     assert!(tap(&mut nav, 60., 60.));
     assert!(nav.offset.error);
-    assert_eq!(nav.page, Page::Offset(View::Keyboard));
+    assert_eq!(nav.navigation.page, Page::Offset(View::Keyboard));
     key(&mut nav, 11);
     assert!(!nav.offset.error);
     assert!(tap(&mut nav, 60., 60.));
-    assert_eq!(nav.page, Page::Offset(View::Edit));
+    assert_eq!(nav.navigation.page, Page::Offset(View::Edit));
     assert_eq!(nav.screen.prefs.offsets, Offsets::default());
     assert!(tap(&mut nav, 660., 60.));
     assert_eq!(nav.screen.prefs.offsets.apply(2, 700.), 630.);
@@ -332,14 +332,14 @@ fn vertical_slide_and_invalid_hint_stop_requesting_frames() {
 
 #[test]
 fn reset_information_has_no_command_or_settings_side_effects() {
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     let prefs = n.screen.prefs;
-    n.page = Page::Offset(View::Reset);
+    n.navigation.page = Page::Offset(View::Reset);
     for (y, view) in [(160., View::ResetTvoc), (260., View::ResetCo2)] {
         assert!(tap(&mut n, 320., y));
-        assert_eq!(n.page, Page::Offset(view));
+        assert_eq!(n.navigation.page, Page::Offset(view));
         assert!(!tap(&mut n, 360., 660.));
-        assert_eq!(n.page, Page::Offset(view));
+        assert_eq!(n.navigation.page, Page::Offset(view));
         assert_eq!(n.screen.prefs, prefs);
         assert!(tap(&mut n, 60., 60.));
     }

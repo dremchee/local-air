@@ -5,11 +5,11 @@ use crate::units::View;
 
 impl Egui {
     pub(in crate::ui) fn units_page(&self, p: &Painter) -> bool {
-        let Page::Units(view) = self.nav.page else {
+        let Page::Units(view) = self.app.navigation.page else {
             return false;
         };
-        let units = self.nav.screen.prefs.units;
-        let locale = self.nav.screen.prefs.locale;
+        let units = self.app.screen.prefs.units;
+        let locale = self.app.screen.prefs.locale;
         let title = match view {
             View::Main => Key::Units,
             View::Standard | View::HistoryStandard => Key::AirStandard,
@@ -17,8 +17,9 @@ impl Egui {
             View::Tvoc => Key::Tvoc,
         };
         self.page_header(p, locale.text(title));
-        crate::units::list(view, &units, locale)
-            .paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
+        crate::units::list(view, &units, locale).paint(p, self.marks(), |y, on| {
+            self.app.navigation.motion.switch(y, on)
+        });
         if matches!(view, View::Standard | View::HistoryStandard) {
             typography::NOTE
                 .layout(

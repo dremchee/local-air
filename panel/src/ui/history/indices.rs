@@ -104,7 +104,7 @@ impl Egui {
         index: Index,
         value: Option<f64>,
     ) {
-        let locale = self.nav.screen.prefs.locale;
+        let locale = self.app.screen.prefs.locale;
         let (number, color) = index.display(value);
         let right = x + 635.;
         let label = locale.text(index.label());

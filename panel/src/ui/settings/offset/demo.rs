@@ -22,11 +22,11 @@ impl Egui {
     /// Render inputs are the same JSON fields as for a recorded snapshot.
     /// Call after a touch and before painting. Only virtual time advances.
     pub fn reset_demo_at(&mut self, now_ms: u64) -> Result<Snapshot> {
-        let mut session = self.nav.reset_demo.take().unwrap_or_default();
+        let mut session = self.app.reset_demo.take().unwrap_or_default();
         let state = session.sim.advance_to(now_ms);
         self.update(&serde_json::to_value(state)?)?;
         session.displayed = state.reset;
-        self.nav.reset_demo = Some(session);
+        self.app.reset_demo = Some(session);
         Ok(state)
     }
 }
@@ -89,7 +89,7 @@ impl Session {
         {
             return false;
         }
-        let locale = ui.nav.screen.prefs.locale;
+        let locale = ui.app.screen.prefs.locale;
         ui.dialog_message(
             p,
             crate::ui::Dialog::Sensor,

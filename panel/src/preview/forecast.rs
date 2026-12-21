@@ -18,30 +18,30 @@ pub fn run(source: &Path, dir: &Path) -> Result<()> {
         ("ready", "home-12h"),
     ] {
         read(&mut ui, state)?;
-        ui.nav.screen.prefs.clock.h24 = name != "home-12h";
-        if ui.nav.page != Page::Summary {
+        ui.app.screen.prefs.clock.h24 = name != "home-12h";
+        if ui.app.navigation.page != Page::Summary {
             return Err("home summary missing".into());
         }
         ui.render(&mut pixels)?;
         save(dir, name, &pixels)?;
     }
-    ui.nav.screen.prefs.clock.h24 = true;
+    ui.app.screen.prefs.clock.h24 = true;
     for (x, y) in [(360, 430), (155, 580)] {
         gesture(&mut ui, x, y, x, y)?;
-        if ui.nav.page != Page::Forecast {
+        if ui.app.navigation.page != Page::Forecast {
             return Err("forecast not reached from home".into());
         }
         gesture(&mut ui, 60, 60, 60, 60)?;
-        if ui.nav.page != Page::Summary {
+        if ui.app.navigation.page != Page::Summary {
             return Err("lost summary after closing chart".into());
         }
     }
     gesture(&mut ui, 630, 360, 120, 360)?;
-    if ui.nav.page != Page::Sensors {
+    if ui.app.navigation.page != Page::Sensors {
         return Err("failed to return to readings".into());
     }
     let mut shot = |ui: &mut Egui, name: &str| -> Result<()> {
-        if ui.nav.page != Page::Forecast {
+        if ui.app.navigation.page != Page::Forecast {
             return Err(format!("forecast unavailable at {name}").into());
         }
         ui.render(&mut pixels)?;
@@ -61,15 +61,15 @@ pub fn run(source: &Path, dir: &Path) -> Result<()> {
             for _ in 0..times {
                 gesture(&mut ui, 610, 350, 110, 350)?;
             }
-            if ui.nav.scroll <= 0. {
+            if ui.app.navigation.scroll <= 0. {
                 return Err(format!("failed to scroll {key}").into());
             }
             shot(&mut ui, &format!("{key}-end"))?;
-            positions.push(ui.nav.scroll);
+            positions.push(ui.app.navigation.scroll);
         }
         for (x, expected) in [180, 520].into_iter().zip(positions) {
             tap(&mut ui, x, 660)?;
-            if ui.nav.scroll != expected {
+            if ui.app.navigation.scroll != expected {
                 return Err(format!("lost {name} position after switching periods").into());
             }
         }
@@ -83,7 +83,7 @@ pub fn run(source: &Path, dir: &Path) -> Result<()> {
             }
         }
         tap(&mut ui, 60, 60)?;
-        if ui.nav.page != Page::Summary {
+        if ui.app.navigation.page != Page::Summary {
             return Err(format!("lost summary after closing {name}").into());
         }
     }
@@ -99,22 +99,22 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
     use std::time::{SystemTime, UNIX_EPOCH};
     let mut ui = Egui::new()?;
     let mut feed = if endpoint.is_dir() {
-        Service::load(endpoint, &mut ui.nav)
+        Service::load(endpoint, &mut ui.app)
     } else {
-        Service::legacy(endpoint, &mut ui.nav).ok_or("invalid LAN endpoint")?
+        Service::legacy(endpoint, &mut ui.app).ok_or("invalid LAN endpoint")?
     };
-    ui.nav.screen.prefs.location =
+    ui.app.screen.prefs.location =
         serde_json::from_value(serde_json::Value::String(city.to_owned()))?;
-    if ui.nav.screen.prefs.location.key().is_none() {
+    if ui.app.screen.prefs.location.key().is_none() {
         return Err("unknown city".into());
     }
     let start = Instant::now();
     loop {
-        ui.nav.sync_display_time(Some(
+        ui.app.sync_display_time(Some(
             SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() as i64,
         ));
-        feed.update(&mut ui.nav, Instant::now());
-        if ui.nav.outdoor_ready() {
+        feed.update(&mut ui.app, Instant::now());
+        if ui.app.outdoor_ready() {
             break;
         }
         if start.elapsed() >= Duration::from_secs(22) {
@@ -124,9 +124,9 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
     }
     fs::create_dir(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    let current_only = ui.nav.weather.current().kind.current_only();
+    let current_only = ui.app.weather.current().kind.current_only();
     gesture(&mut ui, 100, 450, 640, 450)?;
-    if ui.nav.page != Page::Summary {
+    if ui.app.navigation.page != Page::Summary {
         return Err("home summary missing".into());
     }
     ui.render(&mut pixels)?;
@@ -148,7 +148,7 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
         } else {
             Page::Forecast
         };
-        if ui.nav.page != page {
+        if ui.app.navigation.page != page {
             return Err(format!("cannot reach {name}").into());
         }
         if name != "back" {
@@ -156,32 +156,32 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
             save(dir, name, &pixels)?;
         }
     }
-    ui.nav.screen.mode = Mode::Saver;
-    ui.nav.screen.seconds = ui
-        .nav
+    ui.app.screen.mode = Mode::Saver;
+    ui.app.screen.seconds = ui
+        .app
         .screen
         .prefs
         .clock
-        .seconds_since_midnight(ui.nav.screen.unix);
+        .seconds_since_midnight(ui.app.screen.unix);
     for kind in 0..=2 {
-        ui.nav.screen.prefs.saver = kind;
+        ui.app.screen.prefs.saver = kind;
         ui.render(&mut pixels)?;
         save(dir, &format!("saver-{kind}"), &pixels)?;
     }
     if current_only {
-        ui.nav.screen.mode = Mode::Active;
-        ui.nav.page = Page::Menu;
-        ui.nav.scroll = air_display::nav::MAX_SCROLL;
+        ui.app.screen.mode = Mode::Active;
+        ui.app.navigation.page = Page::Menu;
+        ui.app.navigation.scroll = air_display::nav::MAX_SCROLL;
         ui.render(&mut pixels)?;
         save(dir, "menu", &pixels)?;
         gesture(&mut ui, 190, 296, 190, 296)?;
-        if ui.nav.page != Page::Location(air_display::location::View::Main) {
+        if ui.app.navigation.page != Page::Location(air_display::location::View::Main) {
             return Err("location settings not reached".into());
         }
         ui.render(&mut pixels)?;
         save(dir, "location", &pixels)?;
         gesture(&mut ui, 360, 260, 360, 260)?;
-        if ui.nav.page != Page::Weather(air_display::settings::weather::View::Kind) {
+        if ui.app.navigation.page != Page::Weather(air_display::settings::weather::View::Kind) {
             return Err("weather provider list not reached".into());
         }
         ui.render(&mut pixels)?;
@@ -192,7 +192,7 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
         gesture(&mut ui, 60, 60, 60, 60)?;
         gesture(&mut ui, 360, 670, 360, 150)?;
         for step in 1..=60 {
-            ui.nav.tick_ui(Duration::from_millis(500 + step * 17));
+            ui.app.tick_ui(Duration::from_millis(500 + step * 17));
         }
         ui.render(&mut pixels)?;
         save(dir, "providers-end", &pixels)?;
@@ -201,7 +201,7 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
         ui.render(&mut pixels)?;
         save(dir, "cities", &pixels)?;
         gesture(&mut ui, 360, 160, 360, 160)?;
-        if ui.nav.page != Page::Location(air_display::location::View::Search) {
+        if ui.app.navigation.page != Page::Location(air_display::location::View::Search) {
             return Err("shared city search not reached".into());
         }
         ui.render(&mut pixels)?;
@@ -220,38 +220,38 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
             gesture(&mut ui, x, y, x, y)?;
         }
         let (ticket, _, _) = ui
-            .nav
+            .app
             .location
             .take_query()
             .ok_or("city search not pending")?;
         for (name, ms) in [("search-loading", 2000), ("search-turn", 2300)] {
-            if !ui.nav.tick_ui(Duration::from_millis(ms)) {
+            if !ui.app.tick_ui(Duration::from_millis(ms)) {
                 return Err("city search indicator stopped".into());
             }
             ui.render(&mut pixels)?;
             save(dir, name, &pixels)?;
         }
-        ui.nav
+        ui.app
             .location
             .finish_query(ticket, Some(&serde_json::json!({"places":[]})));
         ui.render(&mut pixels)?;
         save(dir, "search-empty", &pixels)?;
     }
     let mut frames = if current_only { 17 } else { 10 };
-    if ui.nav.weather.current().kind == air_display::weather_provider::Kind::OpenMeteoDirect {
-        ui.nav.screen.mode = Mode::Active;
-        ui.nav.open_weather();
+    if ui.app.weather.current().kind == air_display::weather_provider::Kind::OpenMeteoDirect {
+        ui.app.screen.mode = Mode::Active;
+        ui.app.open_weather();
         ui.render(&mut pixels)?;
         save(dir, "providers", &pixels)?;
         // Exercise the list feedback without a second request to a public provider.
         gesture(&mut ui, 360, 360, 360, 360)?;
-        if ui.nav.page != Page::Weather(air_display::settings::weather::View::Kind) {
+        if ui.app.navigation.page != Page::Weather(air_display::settings::weather::View::Kind) {
             return Err("unexpected setup screen for a keyless provider".into());
         }
-        let (ticket, _) = ui.nav.weather.take_check().ok_or("no provider check")?;
+        let (ticket, _) = ui.app.weather.take_check().ok_or("no provider check")?;
         ui.render(&mut pixels)?;
         save(dir, "checking", &pixels)?;
-        ui.nav.weather.checked(ticket, false);
+        ui.app.weather.checked(ticket, false);
         ui.render(&mut pixels)?;
         save(dir, "failed", &pixels)?;
         frames += 3;

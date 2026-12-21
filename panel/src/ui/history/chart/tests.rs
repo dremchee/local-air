@@ -6,9 +6,9 @@ fn history_negotiates_sample_corrections_and_never_reapplies_them() {
     let mut state = json!({"version":1,"now_ms":90000000,"sensors":{}});
     let mut data = json!({"window":"24h","now_ms":90000000,"end_ms":90000000,"simulated":false,"step_ms":900000,"sensors":{"co2":vec![600.;96]}});
     ui.update(&state).unwrap();
-    ui.nav.open_history(Window::Day);
+    ui.app.open_history(Window::Day);
     ui.set_history(&data).unwrap();
-    ui.nav.screen.prefs.offsets.0[2].milli = 50_000;
+    ui.app.screen.prefs.offsets.0[2].milli = 50_000;
     assert_eq!(ui.history_request(), Some(Window::Day));
     ui.set_history(&data).unwrap();
     assert_eq!(ui.visible_series().unwrap().bounds.unwrap().min, 650.);
@@ -20,7 +20,7 @@ fn history_negotiates_sample_corrections_and_never_reapplies_them() {
     assert!(ui.set_history(&data).is_err());
     data["offsets_applied"] = json!(true);
     ui.set_history(&data).unwrap();
-    ui.nav.screen.prefs.offsets.0[2].milli = -40_000;
+    ui.app.screen.prefs.offsets.0[2].milli = -40_000;
     assert_eq!(ui.history_request(), None);
     assert_eq!(ui.visible_series().unwrap().bounds.unwrap().min, 600.);
     state["history_display"] = json!(false);
@@ -45,14 +45,14 @@ fn quarter_rollover_preserves_visible_position_and_keeps_empty_slots() {
         (95, Window::Day.max_scroll()),
     ] {
         ui.clear_history();
-        ui.nav.open_history(Window::Day);
+        ui.app.open_history(Window::Day);
         ui.update(&state(90_000_000)).unwrap();
         let mut first = data(90_000_000);
         first["sensors"]["co2"][95] = json!(750);
         ui.set_history(&first).unwrap();
-        ui.nav.scroll = scroll;
-        ui.nav.focus_slot(index);
-        let x = Window::Day.center(index, ui.nav.scroll);
+        ui.app.navigation.scroll = scroll;
+        ui.app.focus_slot(index);
+        let x = Window::Day.center(index, ui.app.navigation.scroll);
         let stamp = ui.visible_series().unwrap().time(index);
         ui.update(&state(90_900_000)).unwrap();
         let mut next = data(90_900_000);
@@ -60,12 +60,15 @@ fn quarter_rollover_preserves_visible_position_and_keeps_empty_slots() {
         ui.set_history(&next).unwrap();
         let series = ui.visible_series().unwrap();
         assert_eq!(series.slots.len(), 96);
-        assert_eq!(Window::Day.center(ui.nav.cursor, ui.nav.scroll), x);
-        assert!(series.slots[ui.nav.cursor].is_none());
+        assert_eq!(
+            Window::Day.center(ui.app.history.cursor, ui.app.navigation.scroll),
+            x
+        );
+        assert!(series.slots[ui.app.history.cursor].is_none());
         if index == 95 || index == 0 {
-            assert_eq!(ui.nav.cursor, index);
+            assert_eq!(ui.app.history.cursor, index);
         } else {
-            assert_eq!(series.time(ui.nav.cursor), stamp);
+            assert_eq!(series.time(ui.app.history.cursor), stamp);
         }
     }
 }
@@ -75,11 +78,11 @@ fn history_caches_per_quarter_and_preserves_selected_time() {
     let mut ui = Egui::new().unwrap();
     let mut state = json!({"version":1,"now_ms":90000000,"sensors":{}});
     ui.update(&state).unwrap();
-    ui.nav.open_history(Window::Day);
+    ui.app.open_history(Window::Day);
     let mut data = json!({"window":"24h","now_ms":90000000,"end_ms":90000000,"simulated":false,"step_ms":900000,"sensors":{"co2":vec![Value::Null;96]}});
     data["sensors"]["co2"][82] = json!(1060);
     ui.set_history(&data).unwrap();
-    assert_eq!(ui.nav.cursor, 82);
+    assert_eq!(ui.app.history.cursor, 82);
     assert_eq!(ui.history_request(), None);
     state["now_ms"] = json!(90900000);
     ui.update(&state).unwrap();
@@ -88,10 +91,10 @@ fn history_caches_per_quarter_and_preserves_selected_time() {
     data["end_ms"] = state["now_ms"].clone();
     data["sensors"]["co2"][81] = json!(1060);
     ui.set_history(&data).unwrap();
-    assert_eq!(ui.nav.cursor, 81);
-    ui.nav.open_history(Window::Month);
+    assert_eq!(ui.app.history.cursor, 81);
+    ui.app.open_history(Window::Month);
     assert_eq!(ui.history_request(), Some(Window::Month));
-    ui.nav.page = Page::Sensors;
+    ui.app.navigation.page = Page::Sensors;
     assert_eq!(ui.history_request(), None);
 }
 #[test]
@@ -100,8 +103,8 @@ fn month_matches_panel_dates_and_reloads_when_local_midnight_is_between_slots() 
     let midnight = 20_000_i64 * 86_400_000 - 20_700_000;
     let mut state = json!({"version":1,"now_ms":midnight,"sensors":{}});
     ui.update(&state).unwrap();
-    ui.nav.open_history(Window::Month);
-    ui.nav.screen.prefs.clock.offset_min = 345;
+    ui.app.open_history(Window::Month);
+    ui.app.screen.prefs.clock.offset_min = 345;
     assert_eq!(ui.history_path(Window::Month), "v1/history/30d");
     state["history_day_offset"] = json!(true);
     ui.update(&state).unwrap();
@@ -118,10 +121,10 @@ fn month_matches_panel_dates_and_reloads_when_local_midnight_is_between_slots() 
     let t = ui
         .visible_series()
         .unwrap()
-        .label_time(29, &ui.nav.screen.prefs, false);
+        .label_time(29, &ui.app.screen.prefs, false);
     assert_eq!(t.to_hms(), (0, 0, 0));
     assert_eq!(ui.history_request(), None);
-    ui.nav.screen.prefs.clock.offset_min = -480;
+    ui.app.screen.prefs.clock.offset_min = -480;
     assert_eq!(ui.history_request(), Some(Window::Month));
     assert!(ui.set_history(&month).is_err());
     assert_eq!(
@@ -129,9 +132,9 @@ fn month_matches_panel_dates_and_reloads_when_local_midnight_is_between_slots() 
         "v1/history/30d?day_offset_s=-28800"
     );
     // Correct the date by a day plus one minute. Only the minute changes the boundary.
-    ui.nav.screen.prefs.clock.offset_min = 345;
-    ui.nav.screen.prefs.clock.automatic = false;
-    ui.nav.screen.prefs.correction = 86460;
+    ui.app.screen.prefs.clock.offset_min = 345;
+    ui.app.screen.prefs.clock.automatic = false;
+    ui.app.screen.prefs.correction = 86460;
     assert_eq!(
         ui.history_path(Window::Month),
         "v1/history/30d?day_offset_s=20760"
@@ -152,7 +155,7 @@ fn month_matches_panel_dates_and_reloads_when_local_midnight_is_between_slots() 
     let today = ui
         .visible_series()
         .unwrap()
-        .label_time(29, &ui.nav.screen.prefs, false);
+        .label_time(29, &ui.app.screen.prefs, false);
     assert_eq!(today.date(), t.date().next_day().unwrap());
     assert_eq!(today.to_hms(), (0, 0, 0));
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
@@ -183,7 +186,7 @@ fn explicit_month_offsets_reject_unexpected_echoes_and_bad_utc_boundaries() {
 fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
     use time::{Date, Month};
     let mut ui = Egui::new().unwrap();
-    ui.nav.screen.prefs.clock =
+    ui.app.screen.prefs.clock =
         crate::datetime::Clock::from_vendor("[datetime]\ntimezone=Europe/Amsterdam");
     let state = |now| json!({"version":1,"now_ms":now,"sensors":{},"history_day_offset":true,"history_day_starts":true});
     let response = |starts: [i64; 31], now| {
@@ -200,7 +203,7 @@ fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
             .assume_utc()
             .unix_timestamp();
         ui.update(&state(noon * 1000)).unwrap();
-        ui.nav.open_history(Window::Month);
+        ui.app.open_history(Window::Month);
         let request = ui.history_path(Window::Month);
         ui.history_display = true;
         assert_eq!(
@@ -219,8 +222,8 @@ fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
         assert_eq!(starts[30] - starts[29], hours * 3600);
         let data = response(starts, noon * 1000);
         ui.set_history(&data).unwrap();
-        ui.nav.scroll = Window::Month.center(18, 0.) - 360.;
-        ui.nav.focus_slot(18);
+        ui.app.navigation.scroll = Window::Month.center(18, 0.) - 360.;
+        ui.app.focus_slot(18);
         let selected = ui.visible_series().unwrap().time(18);
         assert_eq!(ui.history_request(), None);
         let next = starts[30] * 1000;
@@ -232,9 +235,15 @@ fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
         wrong[16] += 60;
         assert!(ui.set_history(&response(wrong, next)).is_err());
         ui.set_history(&response(tomorrow, next)).unwrap();
-        assert_eq!(ui.nav.cursor, 17);
-        assert_eq!(Window::Month.center(ui.nav.cursor, ui.nav.scroll), 360.);
-        assert_eq!(ui.visible_series().unwrap().time(ui.nav.cursor), selected);
+        assert_eq!(ui.app.history.cursor, 17);
+        assert_eq!(
+            Window::Month.center(ui.app.history.cursor, ui.app.navigation.scroll),
+            360.
+        );
+        assert_eq!(
+            ui.visible_series().unwrap().time(ui.app.history.cursor),
+            selected
+        );
         assert_eq!(ui.history_request(), None);
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         ui.render(&mut pixels).unwrap();
@@ -245,7 +254,7 @@ fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
 fn half_unit_offset_matches_integer_reference_on_card_legend_and_both_charts() {
     fn panel(raw: u32, milli: i32) -> Egui {
         let mut ui = Egui::new().unwrap();
-        ui.nav.screen.prefs.offsets.0[2].milli = milli;
+        ui.app.screen.prefs.offsets.0[2].milli = milli;
         ui.update(
             &json!({"version":1,"now_ms":90000000,"history_display":true,
                 "sensors":{"co2":{"status":"collecting","value":raw}}}),
@@ -258,8 +267,8 @@ fn half_unit_offset_matches_integer_reference_on_card_legend_and_both_charts() {
     let mut left = vec![[0; 4]; SIDE * SIDE];
     let mut right = left.clone();
     for page in [Page::Sensors, Page::Legend] {
-        corrected.nav.page = page;
-        reference.nav.page = page;
+        corrected.app.navigation.page = page;
+        reference.app.navigation.page = page;
         corrected.render(&mut left).unwrap();
         reference.render(&mut right).unwrap();
         assert!(left == right, "{page:?}");
@@ -269,7 +278,7 @@ fn half_unit_offset_matches_integer_reference_on_card_legend_and_both_charts() {
     }
     for window in [Window::Day, Window::Month] {
         for (ui, value) in [(&mut corrected, 800.5), (&mut reference, 801.)] {
-            ui.nav.open_history(window);
+            ui.app.open_history(window);
             let mut column = vec![Value::Null; window.count()];
             let (end, point) = match window {
                 Window::Day => (90_000_000, json!(value)),
@@ -296,12 +305,12 @@ fn live_and_selected_bar_use_same_grade_and_disabled_is_grey() {
     ui.render(&mut pixels).unwrap();
     assert_eq!(&pixels[397 * SIDE + 300][..3], &[0, 214, 255]);
     assert_eq!(&pixels[684 * SIDE + 500][..3], &[121, 105, 102]);
-    ui.nav.open_history(Window::Day);
+    ui.app.open_history(Window::Day);
     let mut data = json!({"window":"24h","now_ms":90000000,"end_ms":90000000,"simulated":false,"step_ms":900000,"sensors":{"co2":vec![Value::Null;96]}});
     data["sensors"]["co2"][95] = json!(1055);
     ui.set_history(&data).unwrap();
     ui.render(&mut pixels).unwrap();
-    let x = ui.nav.window.center(95, ui.nav.scroll) as usize;
+    let x = ui.app.history.window.center(95, ui.app.navigation.scroll) as usize;
     assert_eq!(&pixels[400 * SIDE + x][..3], &[0, 214, 255]);
     assert_eq!(
         &pixels[400 * SIDE + x - 26][..3],
@@ -317,7 +326,7 @@ fn sparse_history_keeps_both_empty_ends_scrollable_and_selectable() {
     ui.update(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))
         .unwrap();
     for win in [Window::Day, Window::Month] {
-        ui.nav.open_history(win);
+        ui.app.open_history(win);
         let mut slots = vec![Value::Null; win.count()];
         slots[win.count() / 2] = match win {
             Window::Day => json!(800),
@@ -334,15 +343,15 @@ fn sparse_history_keeps_both_empty_ends_scrollable_and_selectable() {
             (680., 40., win.max_scroll(), win.count() - 1),
         ] {
             for _ in 0..5 {
-                ui.nav.input(Pointer::Down(pos2(from, 407.)));
-                ui.nav.input(Pointer::Move(pos2(to, 407.)));
-                ui.nav.input(Pointer::Up(pos2(to, 407.)));
+                ui.app.input(Pointer::Down(pos2(from, 407.)));
+                ui.app.input(Pointer::Move(pos2(to, 407.)));
+                ui.app.input(Pointer::Up(pos2(to, 407.)));
             }
-            assert_eq!(ui.nav.scroll, edge);
+            assert_eq!(ui.app.navigation.scroll, edge);
             let x = win.center(slot, edge);
-            ui.nav.input(Pointer::Down(pos2(x, 511.)));
-            ui.nav.input(Pointer::Up(pos2(x, 511.)));
-            assert_eq!(ui.nav.cursor, slot);
+            ui.app.input(Pointer::Down(pos2(x, 511.)));
+            ui.app.input(Pointer::Up(pos2(x, 511.)));
+            assert_eq!(ui.app.history.cursor, slot);
             ui.render(&mut pixels).unwrap();
             assert_eq!(pixels[511 * SIDE + x as usize], [255; 4]);
             assert_eq!(
@@ -366,21 +375,24 @@ fn history_layer_tracks_metric_language_and_switch_animation() {
     use std::time::Duration;
     let mut ui = Egui::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    ui.nav.open_history(Window::Day);
+    ui.app.open_history(Window::Day);
     ui.render(&mut pixels).unwrap();
     let day = pixels.clone();
-    ui.nav.selected = 0;
+    ui.app.navigation.selected = 0;
     ui.render(&mut pixels).unwrap();
     assert!(pixels[..100 * SIDE] != day[..100 * SIDE]);
     let pm = pixels.clone();
-    ui.nav.screen.prefs.locale = Locale::Ru;
+    ui.app.screen.prefs.locale = Locale::Ru;
     ui.render(&mut pixels).unwrap();
     assert!(pixels[..100 * SIDE] != pm[..100 * SIDE]);
     assert!(pixels[620 * SIDE..] != pm[620 * SIDE..]);
     let day = pixels[650 * SIDE + 65];
-    ui.nav.motion.select_segment(Segments::History, true);
-    ui.nav.open_history(Window::Month);
-    ui.nav.tick_ui(Duration::from_millis(70));
+    ui.app
+        .navigation
+        .motion
+        .select_segment(Segments::History, true);
+    ui.app.open_history(Window::Month);
+    ui.app.tick_ui(Duration::from_millis(70));
     ui.render(&mut pixels).unwrap();
     assert!(!ui.use_history_controls());
     assert_eq!(pixels[650 * SIDE + 350], day);
@@ -407,7 +419,7 @@ fn history_layer_tracks_metric_language_and_switch_animation() {
             "{y}: {a:?} {b:?}"
         );
     }
-    ui.nav.tick_ui(Duration::from_millis(250));
+    ui.app.tick_ui(Duration::from_millis(250));
     ui.render(&mut pixels).unwrap();
     assert!(ui.use_history_controls());
     assert_ne!(pixels[650 * SIDE + 350], day);
@@ -420,14 +432,14 @@ fn full_and_flat_months_render_on_both_ends() {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.update(&json!({"version":1,"now_ms":90000000,"sensors":{}}))
         .unwrap();
-    ui.nav.open_history(Window::Month);
+    ui.app.open_history(Window::Month);
     for (min, max) in [(800, 800), (800, 2150)] {
         let data = json!({"window":"30d","now_ms":90000000,"end_ms":75600000,"simulated":false,"step_ms":86400000,"sensors":{"co2":vec![json!({"min":min,"max":max});30]}});
         ui.set_history(&data).unwrap();
         for n in [0, 15, 29] {
-            ui.nav.focus_slot(n);
+            ui.app.focus_slot(n);
             ui.render(&mut pixels).unwrap();
-            let x = ui.nav.window.center(n, ui.nav.scroll) as usize;
+            let x = ui.app.history.window.center(n, ui.app.navigation.scroll) as usize;
             let top = if min == max { [0, 228, 0] } else { [0, 0, 255] };
             assert_eq!(pixels[333 * SIDE + x][..3], top);
             let y = if min == max { 337 } else { 513 };
@@ -444,7 +456,7 @@ fn monthly_taps_move_only_the_outline_and_keep_seven_days_in_view() {
     let now = 30 * 86_400_000_i64;
     ui.update(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))
         .unwrap();
-    ui.nav.open_history(Window::Month);
+    ui.app.open_history(Window::Month);
     ui.set_history(&json!({
         "window":"30d", "now_ms":now, "end_ms":now, "step_ms":86400000, "simulated":true,
         "sensors":{"co2":vec![json!({"min":460,"max":1269});30]},
@@ -453,9 +465,9 @@ fn monthly_taps_move_only_the_outline_and_keep_seven_days_in_view() {
     .unwrap();
     for cursor in [29, 26, 23] {
         let x = 84. + 92. * (cursor - 23) as f32;
-        ui.nav.input(Pointer::Down(pos2(x, 415.)));
-        ui.nav.input(Pointer::Up(pos2(x, 415.)));
-        assert_eq!(ui.nav.cursor, cursor);
+        ui.app.input(Pointer::Down(pos2(x, 415.)));
+        ui.app.input(Pointer::Up(pos2(x, 415.)));
+        assert_eq!(ui.app.history.cursor, cursor);
         ui.render(&mut pixels).unwrap();
         for day in 23..30 {
             let x = 84 + 92 * (day - 23);
@@ -476,7 +488,7 @@ fn pinch_renders_every_slot_at_fit_and_selected_capsule_at_max_zoom() {
     ui.update(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))
         .unwrap();
     for w in [Window::Day, Window::Month] {
-        ui.nav.open_history(w);
+        ui.app.open_history(w);
         let column = match w {
             Window::Day => json!(vec![500; 96]),
             Window::Month => json!(vec![json!({"min":460,"max":1269}); 30]),
@@ -487,16 +499,16 @@ fn pinch_renders_every_slot_at_fit_and_selected_capsule_at_max_zoom() {
         }))
         .unwrap();
         for factor in [0.1, 25.] {
-            assert!(ui.nav.begin_pinch(pos2(360., 410.), 1., Duration::ZERO));
-            assert!(ui.nav.pinch_to(360., factor, Duration::ZERO));
-            ui.nav.end_pinch();
-            let layout = ui.nav.history_layout();
-            ui.nav.focus_slot(w.count() / 2);
+            assert!(ui.app.begin_pinch(pos2(360., 410.), 1., Duration::ZERO));
+            assert!(ui.app.pinch_to(360., factor, Duration::ZERO));
+            ui.app.end_pinch();
+            let layout = ui.app.history_layout();
+            ui.app.focus_slot(w.count() / 2);
             ui.render(&mut pixels).unwrap();
             let row = &pixels[370 * SIDE..371 * SIDE];
             let mut visible = 0;
             for i in 0..w.count() {
-                let x = layout.center(i, ui.nav.visual_scroll()).round();
+                let x = layout.center(i, ui.app.visual_scroll()).round();
                 if (0.0..720.).contains(&x) {
                     visible += 1;
                     assert_ne!(row[x as usize], PANEL_BACKGROUND);

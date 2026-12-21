@@ -132,7 +132,7 @@ impl Query {
 impl Egui {
     pub(crate) fn archive_query(&self) -> Query {
         Query {
-            prefs: self.nav.screen.prefs,
+            prefs: self.app.screen.prefs,
             now_ms: self.now_ms,
             history_display: self.history_display,
             history_day_offset: self.history_day_offset,
@@ -147,7 +147,7 @@ impl Egui {
 
     /// Both tabs derive from 15-minute archive slots, including today's range.
     pub fn history_request(&self) -> Option<Window> {
-        if self.nav.page != Page::History || self.nav.screen.clock_unavailable {
+        if self.app.navigation.page != Page::History || self.app.screen.clock_unavailable {
             return None;
         }
         let query = self.archive_query();
@@ -165,7 +165,7 @@ impl Egui {
         }) {
             return None;
         }
-        Some(self.nav.window)
+        Some(self.app.history.window)
     }
 
     /// The station and panel identify the same UTC quarter, regardless of zone.
@@ -174,12 +174,14 @@ impl Egui {
     }
 
     pub fn set_history(&mut self, data: &Value) -> Result<()> {
-        let metric = self.nav.history_metric();
-        let series = self.archive_query().series(data, self.nav.window, metric)?;
-        if self.series_session != self.nav.history_session() {
+        let metric = self.app.history_metric();
+        let series = self
+            .archive_query()
+            .series(data, self.app.history.window, metric)?;
+        if self.series_session != self.app.history_session() {
             self.clear_history();
         }
-        let current = &mut self.series[self.nav.window as usize];
+        let current = &mut self.series[self.app.history.window as usize];
         if let Some(prev) = current.as_ref().filter(|s| {
             s.window == series.window
                 && s.metric == series.metric
@@ -187,27 +189,28 @@ impl Egui {
                 && s.calendar == series.calendar
         }) {
             // Retain the physical timestamp under the user's finger across a slot change.
-            if self.nav.cursor + 1 < series.slots.len() {
-                let index =
-                    if let (Some(new), Some(old)) = (&series.day_starts_s, &prev.day_starts_s) {
-                        new[..30]
-                            .partition_point(|&start| start <= old[self.nav.cursor])
-                            .saturating_sub(1) as i64
-                    } else {
-                        let shift = (series.end - prev.end) / series.window.step();
-                        (self.nav.cursor as i64 - shift).clamp(0, series.slots.len() as i64 - 1)
-                    };
+            if self.app.history.cursor + 1 < series.slots.len() {
+                let index = if let (Some(new), Some(old)) =
+                    (&series.day_starts_s, &prev.day_starts_s)
+                {
+                    new[..30]
+                        .partition_point(|&start| start <= old[self.app.history.cursor])
+                        .saturating_sub(1) as i64
+                } else {
+                    let shift = (series.end - prev.end) / series.window.step();
+                    (self.app.history.cursor as i64 - shift).clamp(0, series.slots.len() as i64 - 1)
+                };
                 // Keep the selected instant at its screen X as slots age out.
                 // The device applies updates between gestures, so neither the
                 // finger origin nor a running coast can undo this translation.
-                let shift = index as f32 - self.nav.cursor as f32;
-                let layout = self.nav.history_layout();
-                self.nav.scroll =
-                    (self.nav.scroll + shift * layout.width).clamp(0., layout.max_scroll());
-                self.nav.focus_slot(index as usize);
+                let shift = index as f32 - self.app.history.cursor as f32;
+                let layout = self.app.history_layout();
+                self.app.navigation.scroll = (self.app.navigation.scroll + shift * layout.width)
+                    .clamp(0., layout.max_scroll());
+                self.app.focus_slot(index as usize);
             }
         } else if let Some(last) = series.slots.iter().rposition(Option::is_some) {
-            self.nav.focus_slot(last);
+            self.app.focus_slot(last);
         }
         *current = Some(series);
         Ok(())
@@ -215,30 +218,32 @@ impl Egui {
 
     pub fn clear_history(&mut self) {
         self.series = [None, None];
-        self.series_session = self.nav.history_session();
+        self.series_session = self.app.history_session();
     }
 
     pub fn clear_history_window(&mut self) {
-        self.series[self.nav.window as usize] = None;
+        self.series[self.app.history.window as usize] = None;
     }
 
     pub(in crate::ui) fn visible_series(&self) -> Option<&Series> {
-        if self.series_session != self.nav.history_session() {
+        if self.series_session != self.app.history_session() {
             return None;
         }
-        self.series[self.nav.window as usize].as_ref().filter(|s| {
-            s.metric == self.nav.history_metric()
-                && s.window == self.nav.window
-                && s.legacy_offsets
-                    .is_none_or(|o| o == self.nav.screen.prefs.offsets)
-        })
+        self.series[self.app.history.window as usize]
+            .as_ref()
+            .filter(|s| {
+                s.metric == self.app.history_metric()
+                    && s.window == self.app.history.window
+                    && s.legacy_offsets
+                        .is_none_or(|o| o == self.app.screen.prefs.offsets)
+            })
     }
 
     pub(in crate::ui) fn history_controls(&self, p: &Painter) {
-        let metric = self.nav.history_metric();
-        let locale = self.nav.screen.prefs.locale;
-        let legend = self.nav.page == Page::Legend;
-        let units = self.nav.screen.prefs.units;
+        let metric = self.app.history_metric();
+        let locale = self.app.screen.prefs.locale;
+        let legend = self.app.navigation.page == Page::Legend;
+        let units = self.app.screen.prefs.units;
         let header = if legend { &self.fixed_header() } else { p };
         if legend
             && matches!(
@@ -281,7 +286,7 @@ impl Egui {
             return;
         }
         air_ui::widget::InfoButton::paint(p);
-        let win = self.nav.window;
+        let win = self.app.history.window;
         self.segments(p, Segments::History, win == Window::Month, 0.);
     }
 
@@ -291,15 +296,15 @@ impl Egui {
         if self.engine.gpu_history() {
             return;
         }
-        if self.nav.page != Page::History
-            || self.nav.window == Window::Month
-            || self.nav.screen.mode != crate::screen::Mode::Active
-            || self.nav.power != crate::system::Power::Closed
+        if self.app.navigation.page != Page::History
+            || self.app.history.window == Window::Month
+            || self.app.screen.mode != crate::screen::Mode::Active
+            || self.app.power != crate::system::Power::Closed
             || self.visible_series().is_none_or(|s| s.bounds.is_none())
         {
             return;
         }
-        let strength = self.nav.visual_scroll() / crate::ui::strip::SHADE as f32;
+        let strength = self.app.visual_scroll() / crate::ui::strip::SHADE as f32;
         crate::ui::strip::shade_left_edge(
             frame,
             SHADE_TOP,
@@ -314,10 +319,10 @@ impl Egui {
         if self.gpu_active() || (self.history_header().is_none() && !self.use_history_controls()) {
             self.history_controls(p);
         }
-        if self.nav.page == Page::Legend {
+        if self.app.navigation.page == Page::Legend {
             return;
         }
-        let prefs = &self.nav.screen.prefs;
+        let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
         let Some(s) = self.visible_series() else {
             center(
@@ -345,12 +350,12 @@ impl Egui {
             );
             return;
         };
-        let layout = self.nav.history_layout();
+        let layout = self.app.history_layout();
         if self.gpu_history() {
             s.column_parts(
                 layout,
-                self.nav.visual_scroll(),
-                self.nav.cursor,
+                self.app.visual_scroll(),
+                self.app.history.cursor,
                 prefs.units,
                 |x, top, bottom, radius, corner, [b, g, r, _]| {
                     pill(
@@ -365,7 +370,7 @@ impl Egui {
                 },
             );
         }
-        let current = self.nav.cursor;
+        let current = self.app.history.cursor;
         let win = s.window;
         let metric = s.metric;
         let key = metric.key().expect("verified history metric");
@@ -417,7 +422,7 @@ impl Egui {
                 );
             }
         }
-        let scroll = self.nav.visual_scroll();
+        let scroll = self.app.visual_scroll();
         // Leave room for translated dates, the selected day and 12-hour labels.
         let day_stride = (90. / layout.width).ceil() as usize;
         let hour_stride = [1, 2, 3, 4]

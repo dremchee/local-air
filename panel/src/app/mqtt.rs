@@ -2,13 +2,7 @@
 pub mod report;
 pub mod status;
 
-use crate::{
-    locale::Key,
-    mqtt_settings::View,
-    nav::{Navigation, Page},
-    screen::Mode,
-    system::Power,
-};
+use crate::{app::App, locale::Key, mqtt_settings::View, nav::Page, screen::Mode, system::Power};
 use mqtt_profile::{Committed, Profile};
 use std::{io, path::Path};
 
@@ -32,7 +26,7 @@ pub(crate) fn validate(profile: &Profile) -> Result<(), SaveError> {
     Ok(())
 }
 
-impl Navigation {
+impl App {
     /// Both editors work from a saved profile. Publish a new revision only
     /// after checking that the original still matches the file.
     pub(crate) fn save_mqtt_profile(
@@ -78,7 +72,7 @@ impl Navigation {
     }
 }
 
-impl Navigation {
+impl App {
     // Only the supervised display invokes this function with the device path.
     pub fn broker_io(&mut self, dir: &Path) -> bool {
         self.broker_io_with(dir, Profile::save_if_unchanged)
@@ -91,7 +85,7 @@ impl Navigation {
     ) -> bool {
         let touching = self.touching();
         let e = &mut self.broker;
-        if !matches!(self.page, Page::Broker(_)) {
+        if !matches!(self.navigation.page, Page::Broker(_)) {
             return false;
         }
         if self.screen.mode != Mode::Active || self.power != Power::Closed {

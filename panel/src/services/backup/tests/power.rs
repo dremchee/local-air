@@ -1,11 +1,7 @@
 use super::super::{history, parse, recovery::recover, restore, RestoreStep};
 use super::{export, params, recent, sample, settings, snapshot, Connection, Temp, Value, STEP};
 use crate::web::backup_data::{apply, check};
-use crate::{
-    app::preferences::Preferences,
-    locale::Locale,
-    nav::{Navigation, Page},
-};
+use crate::{app::preferences::Preferences, app::App, locale::Locale, nav::Page};
 use std::{env, fs, os::unix::fs::MetadataExt, path::Path, process::Command};
 
 const CHECKPOINT: &str = "CGS1_TEST_RESTORE_EXIT_AT";
@@ -51,7 +47,7 @@ impl Setup {
             .unwrap();
         drop(db);
 
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         nav.can_pm25 = true;
         nav.screen.prefs.manual = 750;
         nav.screen.prefs.automatic = false;
@@ -218,9 +214,9 @@ impl Setup {
 }
 
 fn run_restore(dir: &Path) -> Result<usize, u16> {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.can_pm25 = true;
-    nav.page = Page::Web;
+    nav.navigation.page = Page::Web;
     nav.screen.prefs = Preferences::load_station(dir, "").unwrap();
     let backup = parse(&fs::read(dir.join("backup.json")).unwrap())?;
     restore(dir, backup, |request, profile| match request {

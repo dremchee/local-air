@@ -27,12 +27,12 @@ use air_ui::widget::MenuTile;
 
 impl Egui {
     pub(super) fn menu_header(&self, p: &Painter) {
-        self.page_header(p, self.nav.screen.prefs.locale.text(Key::Settings));
+        self.page_header(p, self.app.screen.prefs.locale.text(Key::Settings));
     }
 
     pub(super) fn menu(&self, p: &Painter) {
         if self.gpu_active() {
-            let scroll = self.nav.visual_scroll();
+            let scroll = self.app.visual_scroll();
             self.menu_grid_at(p, MENU_TOP - scroll);
             self.fade_under_header(p, MENU_TOP, scroll);
             self.menu_header(p);
@@ -45,7 +45,7 @@ impl Egui {
 
     fn menu_grid_at(&self, p: &Painter, offset: f32) {
         // Add-ons fill the free cell while a package is installed.
-        let addons = (!self.nav.packages.is_empty()).then_some((Key::Addons, "addons"));
+        let addons = (!self.app.packages.is_empty()).then_some((Key::Addons, "addons"));
         for (index, (title, key)) in MENU.into_iter().chain(addons).enumerate() {
             let tile = Grid {
                 origin: pos2(MENU_GRID.origin.x, offset),
@@ -57,7 +57,7 @@ impl Egui {
             }
 
             MenuTile {
-                title: self.nav.screen.prefs.locale.text(title),
+                title: self.app.screen.prefs.locale.text(title),
                 icon: self.icon(key),
             }
             .paint(p, tile);
@@ -97,7 +97,7 @@ mod tests {
                     label
                 };
                 for locale in crate::locale::Locale::ALL {
-                    if locale.chinese() && !ui.nav.cjk {
+                    if locale.chinese() && !ui.app.cjk {
                         continue;
                     }
                     for (title, _) in MENU {
@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn grid_slides_under_the_title_and_reaches_the_last_pixel() {
         let mut ui = Egui::new().unwrap();
-        ui.nav.page = Page::Menu;
+        ui.app.navigation.page = Page::Menu;
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         ui.render(&mut pixels).unwrap();
         let initial = pixels.clone();
@@ -127,7 +127,7 @@ mod tests {
 
         // At this offset the first row starts above the old clip at 120,
         // and the sixth row is visible through the bottom of the screen.
-        ui.nav.scroll = 38.;
+        ui.app.navigation.scroll = 38.;
         ui.render(&mut pixels).unwrap();
         let red = |y: usize| pixels[y * SIDE + 300][2];
         assert!(bg[2] < red(100) && red(100) < red(120));
@@ -137,30 +137,30 @@ mod tests {
         ui.render(&mut pixels).unwrap();
         assert!(pixels == still);
 
-        ui.nav.scroll = nav::MAX_SCROLL;
+        ui.app.navigation.scroll = nav::MAX_SCROLL;
         ui.render(&mut pixels).unwrap();
         let end = SIDE - settings::GAP as usize;
         assert_eq!(pixels[(end - 1) * SIDE + 300], tile);
         assert!(pixels[end * SIDE..].iter().all(|&pixel| pixel == bg));
-        ui.nav.scroll = 0.;
+        ui.app.navigation.scroll = 0.;
         ui.render(&mut pixels).unwrap();
         assert!(pixels == initial);
     }
 
     #[test]
     fn only_a_visible_tile_accepts_taps_in_the_last_twenty_pixels() {
-        let mut n = Navigation::co2();
-        n.page = Page::Menu;
-        let tap = |n: &mut Navigation| {
+        let mut n = App::co2();
+        n.navigation.page = Page::Menu;
+        let tap = |n: &mut App| {
             n.input(Pointer::button(150., 710., true));
             n.input(Pointer::button(150., 710., false));
         };
-        n.scroll = nav::MAX_SCROLL;
+        n.navigation.scroll = nav::MAX_SCROLL;
         tap(&mut n);
-        assert_eq!(n.page, Page::Menu);
-        n.scroll = 38.;
+        assert_eq!(n.navigation.page, Page::Menu);
+        n.navigation.scroll = 38.;
         tap(&mut n);
-        assert_eq!(n.page, Page::Web);
+        assert_eq!(n.navigation.page, Page::Web);
     }
 
     #[test]
@@ -183,36 +183,40 @@ mod tests {
             (Key::About, Page::About),
         ];
         assert_eq!(MENU.len(), cases.len());
-        let mut n = Navigation::co2();
+        let mut n = App::co2();
         let prefs = n.screen.prefs;
-        let tap = |n: &mut Navigation, x, y| {
+        let tap = |n: &mut App, x, y| {
             n.input(Pointer::button(x, y, true));
             n.input(Pointer::button(x, y, false));
         };
-        n.page = Page::Quick;
+        n.navigation.page = Page::Quick;
         tap(&mut n, 550., 345.);
         for (index, ((key, _), (title, page))) in MENU.iter().zip(cases).enumerate() {
             assert_eq!(*key, title);
             let top = crate::nav::ROW_HEIGHT * (index / 2) as f32;
             let scroll = top.min(crate::nav::MAX_SCROLL);
-            n.scroll = scroll;
+            n.navigation.scroll = scroll;
             tap(
                 &mut n,
                 180. + (index % 2) as f32 * 351.,
                 MENU_TOP + top - scroll + 50.,
             );
-            assert_eq!(n.page, page);
+            assert_eq!(n.navigation.page, page);
             // The reset dialog has no back arrow, only Cancel.
             if matches!(page, Page::Reset(_)) {
                 tap(&mut n, 195., 660.);
             } else {
                 tap(&mut n, 60., 60.);
             }
-            assert_eq!((n.page, n.scroll), (Page::Menu, scroll), "{page:?}");
+            assert_eq!(
+                (n.navigation.page, n.navigation.scroll),
+                (Page::Menu, scroll),
+                "{page:?}"
+            );
             assert_eq!(n.screen.prefs, prefs);
             assert!(!n.reset_pending);
         }
         tap(&mut n, 60., 60.);
-        assert_eq!(n.page, Page::Quick);
+        assert_eq!(n.navigation.page, Page::Quick);
     }
 }

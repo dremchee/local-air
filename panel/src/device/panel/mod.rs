@@ -3,11 +3,11 @@ use super::clock::StationTime;
 use super::station_panel;
 use crate::*;
 use air_display::{
+    app::App,
     app::{
         history_loader::Loader,
         live::{station_cycle, Live},
     },
-    nav::Navigation,
     screen::Mode,
     ui::{BootLogo, BOOT_DURATION},
     wifi::{Event as WifiEvent, Failure as WifiFailure},
@@ -131,7 +131,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let mut ui = display::gpu::attach(&output, configured_ui()?)?;
     let mut lcd = air_display::ui::gpu::Lcd::default();
     let mut outdoor = station
-        .map(|_| air_display::outdoor::Service::load(Path::new(device_paths::CONFIG), &mut ui.nav));
+        .map(|_| air_display::outdoor::Service::load(Path::new(device_paths::CONFIG), &mut ui.app));
     let mut link = Link::from_kernel();
     ui.set_link(link, Duration::ZERO);
     let mut link_job: Option<std::thread::JoinHandle<Observation>> = None;
@@ -139,8 +139,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let mut link_next = Instant::now();
     let mut link_since = link_next;
     if station.is_some() {
-        ui.nav.update = air_display::update::Checker::device();
-        ui.nav.installation.detect();
+        ui.app.update = air_display::update::Checker::device();
+        ui.app.installation.detect();
         let config = Path::new(device_paths::CONFIG);
         ui.install_packages(
             &config.join(air_display::app::packages::ROOT),
@@ -152,7 +152,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or(0);
     let mut controls = if full {
-        Some(backlight::Controls::open(&mut ui.nav, station.is_some())?)
+        Some(backlight::Controls::open(&mut ui.app, station.is_some())?)
     } else {
         None
     };
@@ -227,7 +227,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         reconnecting: false,
         expired: false,
     };
-    ui.nav.wifi.read_only = wifi.driver.as_ref().is_some_and(WifiDriver::read_only);
+    ui.app.wifi.read_only = wifi.driver.as_ref().is_some_and(WifiDriver::read_only);
     while full || begin.elapsed() < limit {
         let frames = lcd.frames();
         if Path::new("panel.stop").exists() {
@@ -246,8 +246,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             }
             if let Some(c) = controls.as_mut().filter(|_| dev) {
                 if Path::new("screen.check").is_file() && fs::remove_file("screen.check").is_ok() {
-                    let report = if ui.nav.touching()
-                        || ui.nav.screen.mode != air_display::screen::Mode::Active
+                    let report = if ui.app.touching()
+                        || ui.app.screen.mode != air_display::screen::Mode::Active
                     {
                         "BUSY wake the screen and release your finger".to_owned()
                     } else {
@@ -260,9 +260,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             // exec keeps the PID and start time checked by the independent monitor.
             // The host publishes a verified binary with an atomic rename.
             if dev
-                && !ui.nav.touching()
+                && !ui.app.touching()
                 && !wifi.busy()
-                && ui.nav.power == air_display::system::Power::Closed
+                && ui.app.power == air_display::system::Power::Closed
                 && Path::new("panel.reload").is_file()
                 && !Path::new("dev.stop").exists()
             {
@@ -327,13 +327,13 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                             Duration::ZERO
                         };
                         last_input = last_input.max(start.elapsed().saturating_sub(age));
-                        redraw |= ui.nav.touch_at(event, last_input);
+                        redraw |= ui.app.touch_at(event, last_input);
                         if matches!(event.primary, Some(Pointer::Up(_))) {
                             actions += 1;
                             if !full {
                                 println!(
                                     "touch={actions} selected={} page={:?}",
-                                    KEYS[ui.nav.selected], ui.nav.page
+                                    KEYS[ui.app.navigation.selected], ui.app.navigation.page
                                 );
                             }
                         }
@@ -345,7 +345,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         }
         // A sample may arrive during a swipe. Keep polling and publishing
         // health, but coalesce raster updates until the page has settled.
-        if !lcd.held() && (ui.nav.touching() || ui.nav.motion.animating() || new_touch) {
+        if !lcd.held() && (ui.app.touching() || ui.app.navigation.motion.animating() || new_touch) {
             last_interaction = Some(Instant::now());
         }
         let idle = last_interaction.is_none_or(|t| t.elapsed() >= SETTLE);
@@ -353,13 +353,13 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         // without incrementing the worker's poll sequence or extending last_ok.
         let sample_updated = live.apply(
             Instant::now(),
-            frames == 0 || idle || !ui.nav.page.is_home(),
+            frames == 0 || idle || !ui.app.navigation.page.is_home(),
         );
         let snapshot = &live.snapshot;
         if sample_updated {
-            let clock_unavailable = ui.nav.screen.clock_unavailable;
+            let clock_unavailable = ui.app.screen.clock_unavailable;
             ui.update(snapshot)?;
-            redraw |= clock_unavailable != ui.nav.screen.clock_unavailable;
+            redraw |= clock_unavailable != ui.app.screen.clock_unavailable;
             display_polls = station_cycle(snapshot).unwrap_or(0);
             ui.battery = fs::read_to_string("/sys/class/power_supply/battery/capacity")
                 .ok()
@@ -370,43 +370,43 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         }
         if full {
             let dir = Path::new(mqtt_profile::DIR);
-            redraw |= ui.nav.broker_io(dir);
+            redraw |= ui.app.broker_io(dir);
             channel.poll(dir, now);
-            redraw |= ui.nav.poll_firmware(dir, now);
-            redraw |= ui.nav.poll_installation(start.elapsed(), get);
+            redraw |= ui.app.poll_firmware(dir, now);
+            redraw |= ui.app.poll_installation(start.elapsed(), get);
             if let Some(c) = &mut controls {
                 redraw |= web.poll(&mut ui, dir, mqtt_status, get, |nav| {
                     c.web_save(nav, start.elapsed())
                 });
             }
             redraw |= ui.reload_packages();
-            if ui.nav.page == Page::Update {
-                redraw |= ui.nav.update.poll();
+            if ui.app.navigation.page == Page::Update {
+                redraw |= ui.app.update.poll();
             }
         }
         let mqtt_visible = matches!(
-            ui.nav.page,
+            ui.app.navigation.page,
             Page::PrivateCloud | Page::MqttInfo | Page::Broker(_)
-        ) && ui.nav.screen.mode == Mode::Active;
+        ) && ui.app.screen.mode == Mode::Active;
         if let Some(dir) = &report_dir {
-            redraw |= ui.nav.mqtt_report.poll(dir, now);
+            redraw |= ui.app.mqtt_report.poll(dir, now);
         }
         if mqtt_query.as_ref().is_some_and(|job| job.is_finished()) {
             let status = mqtt_query.take().unwrap().join().unwrap_or_default();
             if mqtt_visible {
-                redraw |= ui.nav.update_mqtt(&status);
-                ui.nav.mqtt_refresh = false;
+                redraw |= ui.app.update_mqtt(&status);
+                ui.app.mqtt_refresh = false;
             }
         }
-        if mqtt_visible && mqtt_query.is_none() && (ui.nav.mqtt_refresh || now >= mqtt_next) {
+        if mqtt_visible && mqtt_query.is_none() && (ui.app.mqtt_refresh || now >= mqtt_next) {
             mqtt_query = std::thread::Builder::new()
                 .name("mqtt-health".into())
                 .spawn(mqtt_status)
                 .ok();
             mqtt_next = now + Duration::from_secs(2);
             if mqtt_query.is_none() {
-                ui.nav.update_mqtt(&Value::Null);
-                ui.nav.mqtt_refresh = false;
+                ui.app.update_mqtt(&Value::Null);
+                ui.app.mqtt_refresh = false;
                 redraw = true;
             }
         }
@@ -414,7 +414,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         if let Some(c) = &mut controls {
             redraw |= c.update(&mut ui, start, &station_time)?;
         }
-        if ui.nav.reset_recovery_required
+        if ui.app.reset_recovery_required
             || air_display::services::backup::restore_requires_restart()
         {
             return Err("settings recovery required".into());
@@ -425,23 +425,23 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             redraw |= station.is_none() || frames == 0 || ui.sample_needs_frame();
         }
         if let Some(feed) = &mut outdoor {
-            redraw |= feed.update(&mut ui.nav, Instant::now());
+            redraw |= feed.update(&mut ui.app, Instant::now());
         }
-        redraw |= wifi.update(&mut ui.nav)?;
+        redraw |= wifi.update(&mut ui.app)?;
         // A successful Wi-Fi reply can finish setup. Commit it before the
         // first home frame, including when there are no further touches.
         if let Some(c) = &mut controls {
-            redraw |= c.persist(&mut ui.nav, start.elapsed());
+            redraw |= c.persist(&mut ui.app, start.elapsed());
         }
         let header_visible = station.is_some()
-            && ui.nav.page.is_home()
-            && ui.nav.screen.mode == Mode::Active
-            && ui.nav.power == air_display::system::Power::Closed;
+            && ui.app.navigation.page.is_home()
+            && ui.app.screen.mode == Mode::Active
+            && ui.app.power == air_display::system::Power::Closed;
         let list_visible = station.is_some()
-            && ui.nav.wifi_status_visible()
-            && ui.nav.screen.mode == Mode::Active
-            && ui.nav.power == air_display::system::Power::Closed;
-        let cloud_visible = mqtt_visible && wifi.cloud_visible(&ui.nav);
+            && ui.app.wifi_status_visible()
+            && ui.app.screen.mode == Mode::Active
+            && ui.app.power == air_display::system::Power::Closed;
+        let cloud_visible = mqtt_visible && wifi.cloud_visible(&ui.app);
         let now = Instant::now();
         // Ignore observations started in another screen or before a
         // scan replaced the list with a more recent STATUS snapshot.
@@ -449,11 +449,11 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         if link_job.as_ref().is_some_and(|job| job.is_finished()) {
             let observation = link_job.take().unwrap().join().unwrap_or_default();
             if sampled_for_list {
-                redraw |= ui.nav.update_wifi_status(&observation);
+                redraw |= ui.app.update_wifi_status(&observation);
             }
             let sample = observation.link;
             if cloud_visible && !wifi.busy() {
-                redraw |= ui.nav.wifi_reconnect.observe(sample);
+                redraw |= ui.app.wifi_reconnect.observe(sample);
             }
             if sample != link {
                 if !matches!(link, Link::Online(_)) && matches!(sample, Link::Online(_)) {
@@ -491,7 +491,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         max_update_us = max_update_us.max(update.elapsed().as_micros());
         let due = station.is_some() && controls.as_ref().is_some_and(|c| c.due(start.elapsed()));
         let animate = if !lcd.held() && (redraw || due || Instant::now() >= next_frame) {
-            ui.nav.tick_ui(start.elapsed()) || ui.saver_animating()
+            ui.app.tick_ui(start.elapsed()) || ui.saver_animating()
         } else {
             false
         };
@@ -513,15 +513,15 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 }
             }
             if let Some(trace) = &mut trace {
-                trace.record(&ui.nav, start);
+                trace.record(&ui.app, start);
             }
             // Cap the continuous saver at 30 Hz. Short transitions are paced by DRM.
-            next_frame = if ui.nav.screen.mode == Mode::Saver && ui.nav.screen.prefs.eyes {
+            next_frame = if ui.app.screen.mode == Mode::Saver && ui.app.screen.prefs.eyes {
                 before + Duration::from_micros(33_333)
             } else {
                 Instant::now()
             };
-            if station.is_none() && (animate || ui.nav.touching()) {
+            if station.is_none() && (animate || ui.app.touching()) {
                 let t = Instant::now();
                 // Exclude a stationary finger or a pause between gestures.
                 if let Some(prev) = last_motion
@@ -563,14 +563,14 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                     guard(ids)?;
                     wifi.resume();
                 }
-                if session.is_none() && generation == 0 && ui.nav.page == Page::Sensors {
+                if session.is_none() && generation == 0 && ui.app.navigation.page == Page::Sensors {
                     output.read_front(&mut pixels)?;
                     save(Path::new("."), "first", &pixels)?;
                 }
             }
             if !ready
                 && snapshot["sensors"]["temperature"]["status"] == "collecting"
-                && ui.nav.page == Page::Sensors
+                && ui.app.navigation.page == Page::Sensors
             {
                 if session.is_none() && generation == 0 {
                     output.read_front(&mut pixels)?;
@@ -596,7 +596,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 // The supervisor clears the local receipt only on a fresh
                 // supplicant. Also retry interrupted or late startup jobs
                 // when the user has left the Wi-Fi page, even with LCD off.
-                if !matches!(ui.nav.page, Page::Wifi(_))
+                if !matches!(ui.app.navigation.page, Page::Wifi(_))
                     && wifi.driver.as_ref().is_some_and(WifiDriver::needs_resume)
                 {
                     wifi.resume();
@@ -604,7 +604,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             }
         }
         let frames = lcd.frames();
-        previous_continuous = animate || (redraw && ui.nav.touching());
+        previous_continuous = animate || (redraw && ui.app.touching());
         if last_motion.is_some_and(|t| t.elapsed() > Duration::from_millis(120))
             || intervals.len() >= 120
         {
@@ -613,7 +613,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 let n = intervals.len();
                 println!(
                     "timing page={:?} n={n} median_us={} p95_us={} longest_us={} flips={} render_max_us={max_render_us} poll_max_us={max_state_us} controls_max_us={max_update_us}",
-                    ui.nav.page,
+                    ui.app.navigation.page,
                     intervals[n / 2],
                     intervals[(n - 1) * 95 / 100],
                     intervals[n - 1],
@@ -644,8 +644,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 let held = u8::from(lcd.held());
                 let health = format!(
                     "{sample} frames={frames} touches={actions} page={:?} selected={} window={} slot={} fb={fb} renderer=mali held={held} readbacks={readbacks} mode={:?} light={} auto={} lux={:?} key={} save_error={} power={:?} charge={} percent={} clock={} motion_frames={motion_frames} motion_us={motion_us} render_us={render_us} flips={} generation={generation}\n",
-                    ui.nav.page, KEYS[ui.nav.selected], ui.nav.window.name(), ui.nav.cursor,
-                    ui.nav.screen.mode,c.actual,ui.nav.screen.prefs.automatic,c.lux,c.short_presses,ui.nav.screen.save_error,ui.nav.power,ui.supply == Some(air_display::system::Supply::Charging),ui.nav.screen.prefs.percent,ui.nav.screen.unix,frames.saturating_sub(1)
+                    ui.app.navigation.page, KEYS[ui.app.navigation.selected], ui.app.history.window.name(), ui.app.history.cursor,
+                    ui.app.screen.mode,c.actual,ui.app.screen.prefs.automatic,c.lux,c.short_presses,ui.app.screen.save_error,ui.app.power,ui.supply == Some(air_display::system::Supply::Charging),ui.app.screen.prefs.percent,ui.app.screen.unix,frames.saturating_sub(1)
                 );
                 fs::write("panel.next", health)?;
                 fs::rename("panel.next", "panel.health")?;
@@ -654,12 +654,12 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             }
         }
         dirty = false;
-        if dev && !lcd.held() && idle && !redraw && !animate && !ui.nav.touching() {
+        if dev && !lcd.held() && idle && !redraw && !animate && !ui.app.touching() {
             let view = (
-                ui.nav.page,
-                ui.nav.selected,
-                ui.nav.window,
-                ui.nav.screen.mode,
+                ui.app.navigation.page,
+                ui.app.navigation.selected,
+                ui.app.history.window,
+                ui.app.screen.mode,
             );
             if checked_view != Some(view) || last_check.elapsed() >= Duration::from_secs(15) {
                 output.read_front(&mut pixels)?;
@@ -676,8 +676,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         }
         // A saver transition can begin inside render(). Never sleep through
         // its first frame, even when tick_ui had no previous motion.
-        let moving = station.is_some() && (ui.saver_animating() || ui.nav.motion.animating());
-        if moving || (animate || ui.nav.touching()) && (redraw || animate) {
+        let moving =
+            station.is_some() && (ui.saver_animating() || ui.app.navigation.motion.animating());
+        if moving || (animate || ui.app.touching()) && (redraw || animate) {
             let remaining = next_frame.saturating_duration_since(Instant::now());
             if !remaining.is_zero() {
                 sleep(remaining);
@@ -686,10 +687,10 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             // Evdev wakes the same thread for either input. Check panel.stop
             // and the collector at least once per existing 400 ms interval.
             let mut deadline = next.min(next_heartbeat);
-            if ui.nav.installation_visible() {
+            if ui.app.installation_visible() {
                 deadline = deadline.min(Instant::now() + Duration::from_millis(100));
             }
-            if let Some(blink) = ui.nav.next_caret_blink() {
+            if let Some(blink) = ui.app.next_caret_blink() {
                 deadline = deadline.min(start + blink);
             }
             if let Some(expiry) = live.deadline {
@@ -701,27 +702,27 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             if let Some(frame) = link_frame {
                 deadline = deadline.min(frame);
             }
-            if let Some(t) = last_interaction.filter(|_| live.pending && !ui.nav.touching()) {
+            if let Some(t) = last_interaction.filter(|_| live.pending && !ui.app.touching()) {
                 deadline = deadline.min(t + SETTLE);
             }
             if mqtt_visible && mqtt_query.is_none() {
                 deadline = deadline.min(mqtt_next);
             }
-            if ui.history_loading && !ui.nav.touching() {
+            if ui.history_loading && !ui.app.touching() {
                 deadline = deadline.min(Instant::now() + Duration::from_millis(16));
             }
             if mqtt_query.is_some()
                 || station_poll.busy()
-                || ui.nav.mqtt_report.busy()
-                || (matches!(ui.nav.page, Page::Wifi(_)) && wifi.busy())
-                || (ui.nav.page == Page::Update
-                    && ui.nav.update.state() == air_display::update::State::Checking)
+                || ui.app.mqtt_report.busy()
+                || (matches!(ui.app.navigation.page, Page::Wifi(_)) && wifi.busy())
+                || (ui.app.navigation.page == Page::Update
+                    && ui.app.update.state() == air_display::update::State::Checking)
             {
                 deadline = deadline.min(Instant::now() + Duration::from_millis(30));
             }
             c.wait_input(&raw, web.wake(), start, deadline)?;
         } else {
-            sleep(Duration::from_millis(if ui.nav.touching() { 2 } else { 8 }));
+            sleep(Duration::from_millis(if ui.app.touching() { 2 } else { 8 }));
         }
     }
     let frames = lcd.frames();
@@ -759,7 +760,7 @@ fn station_heartbeat(
     lcd: &mut air_display::ui::gpu::Lcd,
     sample: u64,
 ) -> Result<()> {
-    let nav = &ui.nav;
+    let nav = &ui.app;
     let frames = lcd.frames();
     let fb = lcd.framebuffer(|| output.verify_scanout())?;
     let held = u8::from(lcd.held());
@@ -770,7 +771,7 @@ fn station_heartbeat(
         });
     let health = format!(
         "cycle={cycle} sample={sample} frames={frames} page={:?} mode={:?} fb={fb} renderer=mali held={held}{light}\n",
-        nav.page, nav.screen.mode
+        nav.navigation.page, nav.screen.mode
     );
     fs::write("panel.next", health)?;
     fs::rename("panel.next", "panel.health")?;

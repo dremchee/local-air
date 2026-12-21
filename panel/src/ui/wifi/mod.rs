@@ -8,9 +8,10 @@ mod navigation;
 mod view;
 use crate::keyboard::Layout;
 use crate::{
+    app::App,
     locale::{Key, Locale},
     motion::{Motion, Tween},
-    nav::{Contact, Navigation, Page},
+    nav::{Contact, Page},
     settings,
     touch::Pointer,
 };

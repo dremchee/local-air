@@ -25,14 +25,14 @@ fn subscript(p: &Painter, x: f32, y: f32) {
 
 impl Egui {
     pub(in crate::ui) fn offset_page(&self, p: &Painter) -> bool {
-        let Page::Offset(view) = self.nav.page else {
+        let Page::Offset(view) = self.app.navigation.page else {
             return false;
         };
-        let prefs = &self.nav.screen.prefs;
+        let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
-        let e = &self.nav.offset;
+        let e = &self.app.offset;
         #[cfg(feature = "reset-sim")]
-        if let Some(session) = &self.nav.reset_demo {
+        if let Some(session) = &self.app.reset_demo {
             if session.confirmation(view, p, self) {
                 return true;
             }
@@ -51,8 +51,9 @@ impl Egui {
                 return true;
             }
             View::Edit | View::Keyboard => {
-                let shift =
-                    (720. * e.progress(self.nav.motion.now, view == View::Keyboard)).round();
+                let shift = (720.
+                    * e.progress(self.app.navigation.motion.now, view == View::Keyboard))
+                .round();
                 if shift < 720. {
                     self.offset_edit(p, -shift)
                 }
@@ -71,8 +72,8 @@ impl Egui {
                 // CO2 is the third sensor on the offsets page and the second
                 // on the reset page.
                 let co2 = if view == View::Main { 2 } else { 1 };
-                if let Some(list) = self.nav.offset_list(view) {
-                    let switch = |y, on| self.nav.motion.switch(y, on);
+                if let Some(list) = self.app.offset_list(view) {
+                    let switch = |y, on| self.app.navigation.motion.switch(y, on);
                     list.paint_with(p, self.marks(), switch, |i, row| {
                         if i == co2 {
                             subscript(p, row.left() + INSET + 42., row.center().y);
@@ -93,7 +94,7 @@ impl Egui {
                     ResetSensor::Tvoc
                 };
                 #[cfg(feature = "reset-sim")]
-                if let Some(session) = &self.nav.reset_demo {
+                if let Some(session) = &self.app.reset_demo {
                     session.page(view, p, locale);
                     return true;
                 }
@@ -141,11 +142,11 @@ impl Egui {
     }
 
     fn offset_title(&self, p: &Painter, y: f32) {
-        let e = &self.nav.offset;
+        let e = &self.app.offset;
         let rect = p.text(
             pos2(130., y + 59.),
             Align2::LEFT_CENTER,
-            self.nav
+            self.app
                 .screen
                 .prefs
                 .locale
@@ -159,9 +160,9 @@ impl Egui {
     }
 
     fn offset_edit(&self, p: &Painter, y: f32) {
-        let prefs = &self.nav.screen.prefs;
+        let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
-        let e = &self.nav.offset;
+        let e = &self.app.offset;
         self.image(p, "back", 30., y + 30.);
         self.offset_title(p, y);
         self.image(p, "confirm", 630., y + 30.);
@@ -183,9 +184,9 @@ impl Egui {
     }
 
     fn offset_keyboard(&self, p: &Painter, y: f32) {
-        let e = &self.nav.offset;
-        let locale = self.nav.screen.prefs.locale;
-        let now = self.nav.motion.now;
+        let e = &self.app.offset;
+        let locale = self.app.screen.prefs.locale;
+        let now = self.app.navigation.motion.now;
         self.back(p, y + 30., true);
         self.offset_title(p, y);
         label(

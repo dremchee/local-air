@@ -41,9 +41,9 @@ fn marker(bands: &[(f64, u32, Key)], value: f64) -> f32 {
 
 impl Egui {
     pub(super) fn finish_legend(&self, p: &Painter, bottom: f32, end: f32) {
-        let scroll = self.nav.visual_scroll();
+        let scroll = self.app.visual_scroll();
         let limit = (bottom + scroll - end).max(0.);
-        self.nav.legend_limit.set(limit);
+        self.app.navigation.legend_limit.set(limit);
         self.fade_under_header(p, nav::MENU_TOP, scroll);
         self.scroll_indicator(p, end);
     }
@@ -51,15 +51,15 @@ impl Egui {
     // Keep the live value and scale above, with the selected date clearly
     // separated from them. The standard link must remain the last row.
     pub(super) fn month_details(&self, p: &Painter, mut y: f32) -> f32 {
-        if !self.nav.month_legend() {
+        if !self.app.month_legend() {
             return y;
         }
         let Some(s) = self.visible_series() else {
             return y;
         };
-        let prefs = &self.nav.screen.prefs;
+        let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
-        let day = self.nav.cursor;
+        let day = self.app.history.cursor;
         let mut line = locale.date(s.label_time(day, prefs, self.simulated), true);
         let count = s.shares(day, prefs.units.china).total;
         if count > 0 {
@@ -114,11 +114,11 @@ impl Egui {
     }
 
     pub(super) fn metric_legend(&self, p: &Painter, metric: Metric, key: &str, unit: &str) {
-        let locale = self.nav.screen.prefs.locale;
-        let units = self.nav.screen.prefs.units;
+        let locale = self.app.screen.prefs.locale;
+        let units = self.app.screen.prefs.units;
         let (number, value) = match metric {
             Metric::Index(index) => {
-                let value = self.nav.indices.and_then(|v| v.get(index));
+                let value = self.app.indices.and_then(|v| v.get(index));
                 (index.display(value).0, value)
             }
             Metric::Sensor(sensor) => {
@@ -135,7 +135,7 @@ impl Egui {
             None => (Color32::GRAY, Key::NoData),
         };
 
-        let scroll = self.nav.visual_scroll();
+        let scroll = self.app.visual_scroll();
         // Reading: large value with its unit on the same baseline, level on the right.
         let base = 252. - scroll;
         let bar_y = BAR_Y - scroll;
@@ -236,7 +236,7 @@ mod tests {
     };
     use serde_json::json;
 
-    fn tap(nav: &mut Navigation, x: f32, y: f32) {
+    fn tap(nav: &mut App, x: f32, y: f32) {
         nav.input(Pointer::Down(pos2(x, y)));
         nav.input(Pointer::Up(pos2(x, y)));
     }
@@ -257,12 +257,12 @@ mod tests {
     fn poa_scale_and_reference_scroll_with_the_full_explanation() {
         let mut ui = Egui::new().unwrap();
         ui.update(&json!({"version":1,"now_ms":90000000,"indices":{"pmv":-1,"poa":85},"sensors":{"co2":{"status":"collecting","value":750}}})).unwrap();
-        ui.nav.page = Page::Sensors;
-        ui.nav.selected = 2;
-        ui.nav.screen.prefs.locale = Locale::Ru;
-        tap(&mut ui.nav, 630., 293.);
-        tap(&mut ui.nav, 665., 60.);
-        assert_eq!(ui.nav.history_metric(), Metric::Index(Index::Poa));
+        ui.app.navigation.page = Page::Sensors;
+        ui.app.navigation.selected = 2;
+        ui.app.screen.prefs.locale = Locale::Ru;
+        tap(&mut ui.app, 630., 293.);
+        tap(&mut ui.app, 665., 60.);
+        assert_eq!(ui.app.history_metric(), Metric::Index(Index::Poa));
         let mut frame = vec![[0; 4]; SIDE * SIDE];
         ui.render(&mut frame).unwrap();
         let bg = frame[0];
@@ -270,45 +270,53 @@ mod tests {
             assert_ne!(frame[393 * SIDE + x], bg);
             assert_eq!(frame[410 * SIDE + x], bg);
         }
-        let limit = ui.nav.vertical_limit();
+        let limit = ui.app.vertical_limit();
         assert!(limit > 100.);
-        ui.nav.scroll = limit;
+        ui.app.navigation.scroll = limit;
         ui.render(&mut frame).unwrap();
         let reference = frame[650 * SIDE..686 * SIDE].to_vec();
         assert!(reference.iter().any(|pixel| *pixel != bg));
-        ui.nav.input(Pointer::Down(pos2(350., 400.)));
-        ui.nav.input(Pointer::Up(pos2(350., 420.)));
+        ui.app.input(Pointer::Down(pos2(350., 400.)));
+        ui.app.input(Pointer::Up(pos2(350., 420.)));
         ui.render(&mut frame).unwrap();
         assert!(reference == frame[670 * SIDE..706 * SIDE]);
     }
 
     #[test]
     fn changing_pm_standard_preserves_history_and_selected_time() {
-        let mut n = Navigation::co2();
-        n.selected = 0;
+        let mut n = App::co2();
+        n.navigation.selected = 0;
         n.open_history(Window::Month);
-        assert_eq!((n.page, n.window), (Page::History, Window::Month));
+        assert_eq!(
+            (n.navigation.page, n.history.window),
+            (Page::History, Window::Month)
+        );
         n.focus_slot(8);
-        let at = n.scroll;
+        let at = n.navigation.scroll;
         tap(&mut n, 665., 60.);
-        assert_eq!(n.page, Page::Legend);
-        n.legend_limit.set(600.);
+        assert_eq!(n.navigation.page, Page::Legend);
+        n.navigation.legend_limit.set(600.);
         n.input(Pointer::Down(pos2(300., 600.)));
         n.input(Pointer::Up(pos2(300., 450.)));
-        assert_eq!(n.scroll, 150.);
+        assert_eq!(n.navigation.scroll, 150.);
         tap(&mut n, 180., STANDARD_Y);
-        assert_eq!(n.page, Page::Legend);
+        assert_eq!(n.navigation.page, Page::Legend);
         n.input(Pointer::Down(pos2(300., 650.)));
         n.input(Pointer::Up(pos2(300., 200.)));
-        assert_eq!(n.scroll, 600.);
+        assert_eq!(n.navigation.scroll, 600.);
         tap(&mut n, 180., STANDARD_Y);
-        assert_eq!(n.page, Page::Units(View::HistoryStandard));
+        assert_eq!(n.navigation.page, Page::Units(View::HistoryStandard));
         tap(&mut n, 300., 160.);
         assert!(n.screen.prefs.units.china);
         for page in [Page::Legend, Page::History] {
             tap(&mut n, 60., 60.);
             assert_eq!(
-                (n.page, n.scroll, n.cursor, n.window),
+                (
+                    n.navigation.page,
+                    n.navigation.scroll,
+                    n.history.cursor,
+                    n.history.window
+                ),
                 (
                     page,
                     if page == Page::History { at } else { 600. },
@@ -318,7 +326,10 @@ mod tests {
             );
         }
         tap(&mut n, 60., 60.);
-        assert_eq!((n.page, n.selected), (Page::Sensors, 0));
+        assert_eq!(
+            (n.navigation.page, n.navigation.selected),
+            (Page::Sensors, 0)
+        );
         assert!(n.screen.prefs.units.china);
     }
 
@@ -332,9 +343,9 @@ mod tests {
         }}))
         .unwrap();
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
-        ui.nav.page = Page::Legend;
+        ui.app.navigation.page = Page::Legend;
         for locale in Locale::ALL {
-            ui.nav.screen.prefs.locale = locale;
+            ui.app.screen.prefs.locale = locale;
             for (sensor, china, unit) in [
                 (0, false, VocUnit::Ppb),
                 (0, true, VocUnit::Ppb),
@@ -343,19 +354,19 @@ mod tests {
                 (1, false, VocUnit::MgM3),
                 (2, false, VocUnit::Ppb),
             ] {
-                ui.nav.selected = sensor;
-                ui.nav.screen.prefs.units.china = china;
-                ui.nav.screen.prefs.units.tvoc = unit;
-                ui.nav.scroll = 0.;
+                ui.app.navigation.selected = sensor;
+                ui.app.screen.prefs.units.china = china;
+                ui.app.screen.prefs.units.tvoc = unit;
+                ui.app.navigation.scroll = 0.;
                 ui.render(&mut pixels).unwrap();
-                let limit = ui.nav.vertical_limit();
+                let limit = ui.app.vertical_limit();
                 assert!(limit > 0., "{locale:?} {sensor}");
-                ui.nav.scroll = limit;
+                ui.app.navigation.scroll = limit;
                 ui.render(&mut pixels).unwrap();
-                assert!((ui.nav.vertical_limit() - limit).abs() < 1.);
+                assert!((ui.app.vertical_limit() - limit).abs() < 1.);
                 if sensor != 0 {
-                    tap(&mut ui.nav, 160., STANDARD_Y);
-                    assert_eq!(ui.nav.page, Page::Legend);
+                    tap(&mut ui.app, 160., STANDARD_Y);
+                    assert_eq!(ui.app.navigation.page, Page::Legend);
                 }
             }
         }

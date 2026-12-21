@@ -1,6 +1,6 @@
 use super::*;
 use crate::{app::preferences::Preferences, nav::MAX_SCROLL};
-fn event(n: &mut Navigation, t: u64, x: f32, y: f32, down: bool) {
+fn event(n: &mut App, t: u64, x: f32, y: f32, down: bool) {
     n.input_at(Pointer::button(x, y, down), Duration::from_millis(t));
 }
 #[test]
@@ -33,7 +33,7 @@ fn reset_clears_all_settings_and_reopens_setup_without_touching_history() {
     for file in other {
         fs::write(root.join(file), b"keep").unwrap();
     }
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.locale = Locale::It;
     nav.screen.prefs.pm25.enabled = true;
     nav.screen.prefs.web_enabled = true;
@@ -42,26 +42,26 @@ fn reset_clears_all_settings_and_reopens_setup_without_touching_history() {
     nav.screen.prefs.co2_abc = Some(true);
     nav.screen.prefs.percent = true;
     nav.screen.prefs.save(&root).unwrap();
-    let tap = |nav: &mut Navigation, x, y| {
+    let tap = |nav: &mut App, x, y| {
         nav.input(Pointer::button(x, y, true));
         nav.input(Pointer::button(x, y, false));
     };
-    nav.page = Page::Menu;
-    nav.scroll = 300.;
+    nav.navigation.page = Page::Menu;
+    nav.navigation.scroll = 300.;
     tap(&mut nav, 190., 686.);
-    assert_eq!(nav.page, Page::About);
+    assert_eq!(nav.navigation.page, Page::About);
     tap(&mut nav, 55., 55.);
-    assert_eq!(nav.page, Page::Menu);
+    assert_eq!(nav.navigation.page, Page::Menu);
     tap(&mut nav, 490., 578.);
-    assert_eq!(nav.page, Page::Reset(View::Main));
+    assert_eq!(nav.navigation.page, Page::Reset(View::Main));
     tap(&mut nav, 525., 660.);
-    assert_eq!(nav.page, Page::Reset(View::Confirm));
+    assert_eq!(nav.navigation.page, Page::Reset(View::Confirm));
     assert!(!nav.commit_reset(&root).unwrap());
     assert_eq!(Preferences::load(&root, "").unwrap(), nav.screen.prefs);
     event(&mut nav, 500, 525., 660., true);
     event(&mut nav, 550, 525., 660., false);
     assert!(nav.commit_reset(&root).unwrap());
-    assert_eq!(nav.page, Page::Language);
+    assert_eq!(nav.navigation.page, Page::Language);
     for name in cleared {
         assert!(!root.join(name).exists(), "{name}");
     }
@@ -80,13 +80,13 @@ fn reset_clears_all_settings_and_reopens_setup_without_touching_history() {
 }
 #[test]
 fn failed_or_stale_reset_never_replaces_live_settings() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.percent = true;
     let old = nav.screen.prefs;
     nav.reset_pending = true;
     let root = std::env::temp_dir().join(format!("air-reset-missing-{}", std::process::id()));
     assert!(!nav.commit_reset(&root).unwrap());
-    nav.page = Page::Reset(crate::reset::View::Confirm);
+    nav.navigation.page = Page::Reset(crate::reset::View::Confirm);
     assert!(!nav.commit_reset(&root).unwrap());
     nav.reset_pending = true;
     assert!(nav.commit_reset(&root).is_err());
@@ -96,9 +96,9 @@ fn failed_or_stale_reset_never_replaces_live_settings() {
 }
 #[test]
 fn held_once_cancel_and_confirm_do_not_activate_underlying_page() {
-    let mut n = Navigation::co2();
-    n.page = Page::Menu;
-    n.scroll = 96.;
+    let mut n = App::co2();
+    n.navigation.page = Page::Menu;
+    n.navigation.scroll = 96.;
     n.power_key(true, Duration::ZERO);
     assert!(!n.tick_ui(Duration::from_millis(1499)));
     assert!(n.tick_ui(Duration::from_millis(1500)));
@@ -107,7 +107,7 @@ fn held_once_cancel_and_confirm_do_not_activate_underlying_page() {
     event(&mut n, 2200, 130., 310., true);
     event(&mut n, 2300, 130., 310., false);
     assert_eq!(
-        (n.power, n.page, n.scroll),
+        (n.power, n.navigation.page, n.navigation.scroll),
         (Power::Closed, Page::Menu, 96.)
     );
     for (can, expected) in [(false, Power::Unavailable), (true, Power::Requested)] {
@@ -171,61 +171,64 @@ fn no_stale_or_overwritten_shutdown_request() {
 }
 #[test]
 fn flick_coasts_and_interrupting_touch_does_not_open_row() {
-    let mut n = Navigation::co2();
-    n.page = Page::Menu;
+    let mut n = App::co2();
+    n.navigation.page = Page::Menu;
     event(&mut n, 100, 150., 560., true);
     n.input_at(
         Pointer::Move(egui::pos2(150., 470.)),
         Duration::from_millis(155),
     );
     event(&mut n, 160, 150., 470., false);
-    assert_eq!(n.scroll, 90.);
+    assert_eq!(n.navigation.scroll, 90.);
     assert!(n.tick_ui(Duration::from_millis(240)));
-    assert!((90.0..MAX_SCROLL).contains(&n.scroll));
-    let frozen = n.scroll;
+    assert!((90.0..MAX_SCROLL).contains(&n.navigation.scroll));
+    let frozen = n.navigation.scroll;
     let y = 514. - frozen;
     event(&mut n, 245, 140., y, true);
     event(&mut n, 270, 140., y, false);
     n.tick_ui(Duration::from_millis(800));
-    assert_eq!((n.page, n.scroll), (Page::Menu, frozen));
+    assert_eq!(
+        (n.navigation.page, n.navigation.scroll),
+        (Page::Menu, frozen)
+    );
     assert!(!n.tick_ui(Duration::from_millis(900)));
     event(&mut n, 945, 140., y, true);
     event(&mut n, 970, 140., y, false);
-    assert_eq!(n.page, Page::Units(crate::units::View::Standard));
+    assert_eq!(n.navigation.page, Page::Units(crate::units::View::Standard));
 }
 #[test]
 fn drag_follows_finger_and_uses_original_animation_times() {
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     event(&mut n, 20, 600., 400., true);
     n.input_at(
         Pointer::Move(egui::pos2(240., 400.)),
         Duration::from_millis(60),
     );
-    assert_eq!(n.motion.position(false), 0.5);
+    assert_eq!(n.navigation.motion.position(false), 0.5);
     event(&mut n, 70, 240., 400., false);
-    assert_eq!(n.page, Page::Quick);
+    assert_eq!(n.navigation.page, Page::Quick);
     n.tick_ui(Duration::from_millis(370));
-    assert_eq!(n.motion.position(true), 1.);
+    assert_eq!(n.navigation.motion.position(true), 1.);
     event(&mut n, 400, 355., 350., true);
     event(&mut n, 420, 355., 350., false);
     n.tick_ui(Duration::from_millis(670));
-    assert!(n.motion.light(true).0 > 1.);
-    assert_eq!(n.motion.light(true).1, 0.5);
+    assert!(n.navigation.motion.light(true).0 > 1.);
+    assert_eq!(n.navigation.motion.light(true).1, 0.5);
     n.tick_ui(Duration::from_millis(920));
-    assert_eq!(n.motion.light(true), (1., 1.));
+    assert_eq!(n.navigation.motion.light(true), (1., 1.));
     event(&mut n, 950, 550., 380., true);
     event(&mut n, 960, 550., 380., false);
     n.tick_ui(Duration::from_millis(1060));
-    assert_eq!(n.motion.switch(379., false), 0.5);
+    assert_eq!(n.navigation.motion.switch(379., false), 0.5);
     n.tick_ui(Duration::from_millis(1160));
-    assert_eq!(n.motion.switch(379., false), 0.);
+    assert_eq!(n.navigation.motion.switch(379., false), 0.);
 }
 #[test]
 fn manual_clock_and_legacy_display_profile_survive_reload() {
     let dir = std::env::temp_dir().join(format!("test-profile-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     fs::write(dir.join("display.json"),r#"{"version":1,"automatic":true,"manual":640,"saver":1,"saver_min":5,"adapter_min":99999,"battery_min":5,"night":true,"from":1380,"to":420}"#).unwrap();
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     n.screen.prefs = Preferences::load(
         &dir,
         "is_show_battery_precentage=true\n[datetime]\ntimezone=Europe/Minsk\nis_automatically=0",
@@ -253,7 +256,7 @@ fn rejected_reset_restores_profiles_and_leaves_history_alone() {
     for file in ["mqtt.json", "weather.json", "history.sqlite3"] {
         fs::write(dir.join(file), b"prior").unwrap();
     }
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.web_enabled = true;
     let before = nav.screen.prefs;
     assert!(nav.reset_settings(&dir, |_| Err("failed".into())).is_err());

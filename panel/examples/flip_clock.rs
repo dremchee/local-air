@@ -5,25 +5,25 @@ use std::time::{Duration, Instant};
 fn main() -> Result<()> {
     let mut ui = Egui::new()?;
     let mut frame = vec![[0; 4]; SIDE * SIDE];
-    ui.nav.screen.prefs.clock.offset_min = 0;
+    ui.app.screen.prefs.clock.offset_min = 0;
     let mut now = Duration::ZERO;
     for kind in [1, 2] {
         for (name, seconds) in [("minute", 17 * 3600 + 41 * 60), ("midnight", 86400)] {
             let mut times = Vec::new();
             for _ in 0..4 {
-                ui.nav.screen.mode = Mode::Off;
+                ui.app.screen.mode = Mode::Off;
                 ui.render(&mut frame)?;
-                ui.nav.screen.mode = Mode::Saver;
-                ui.nav.screen.prefs.saver = kind;
-                ui.nav.screen.seconds = seconds - 1;
-                ui.nav.screen.unix = i64::from(seconds - 1);
-                ui.nav.motion.now = now;
+                ui.app.screen.mode = Mode::Saver;
+                ui.app.screen.prefs.saver = kind;
+                ui.app.screen.seconds = seconds - 1;
+                ui.app.screen.unix = i64::from(seconds - 1);
+                ui.app.navigation.motion.now = now;
                 ui.render(&mut frame)?;
-                ui.nav.screen.seconds = seconds % 86400;
-                ui.nav.screen.unix += 1;
+                ui.app.screen.seconds = seconds % 86400;
+                ui.app.screen.unix += 1;
                 for tick in 0..=25 {
                     now += Duration::from_micros(16667);
-                    ui.nav.motion.now = now;
+                    ui.app.navigation.motion.now = now;
                     let before = Instant::now();
                     ui.render(&mut frame)?;
                     times.push(before.elapsed().as_micros());

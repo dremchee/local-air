@@ -1,8 +1,5 @@
 use crate::{
-    app::mqtt::SaveError,
-    app::preferences::Preferences,
-    nav::{Navigation, Page},
-    units::Units,
+    app::mqtt::SaveError, app::preferences::Preferences, app::App, nav::Page, units::Units,
 };
 use mqtt_profile::{Format, Profile};
 use serde::{Deserialize, Serialize};
@@ -78,9 +75,9 @@ pub(super) struct Request {
 impl Request {
     pub(super) fn apply(
         self,
-        nav: &mut Navigation,
+        nav: &mut App,
         dir: &Path,
-        save: &mut impl FnMut(&mut Navigation) -> bool,
+        save: &mut impl FnMut(&mut App) -> bool,
         check: &super::addons::Check<'_>,
     ) -> bool {
         let now = Instant::now();
@@ -109,9 +106,9 @@ impl Request {
 fn handle(
     route: &str,
     body: &[u8],
-    nav: &mut Navigation,
+    nav: &mut App,
     dir: &Path,
-    save: &mut impl FnMut(&mut Navigation) -> bool,
+    save: &mut impl FnMut(&mut App) -> bool,
     check: &super::addons::Check<'_>,
 ) -> Reply {
     match route {
@@ -152,7 +149,7 @@ fn handle(
             )
         }
         "/api/mqtt" => {
-            if matches!(nav.page, Page::Broker(_)) || nav.mqtt_cli {
+            if matches!(nav.navigation.page, Page::Broker(_)) || nav.mqtt_cli {
                 return Err(409);
             }
             let b: Broker = serde_json::from_slice(body).map_err(|_| 422u16)?;
@@ -194,7 +191,7 @@ fn handle(
             let edit: Edit = serde_json::from_slice(body).map_err(|_| 422u16)?;
             super::panel::ready(nav)?;
             if matches!(
-                nav.page,
+                nav.navigation.page,
                 Page::NightTime(_) | Page::Pm25Time(_) | Page::Offset(_) | Page::Units(_)
             ) || edit.before != Display::from(nav.screen.prefs)
             {

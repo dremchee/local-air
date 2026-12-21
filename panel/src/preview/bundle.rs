@@ -7,34 +7,34 @@ use air_display::{
 
 pub fn run(root: &Path, dir: &Path) -> Result<()> {
     let mut ui = Egui::new()?;
-    ui.nav.update = Checker::preview(root);
+    ui.app.update = Checker::preview(root);
     fs::create_dir_all(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    ui.nav.page = Page::Update;
-    ui.nav.update.start();
-    if ui.nav.update.state() != State::Checking {
+    ui.app.navigation.page = Page::Update;
+    ui.app.update.start();
+    if ui.app.update.state() != State::Checking {
         return Err("file check did not start".into());
     }
-    while !ui.nav.update.poll() {
+    while !ui.app.update.poll() {
         std::thread::sleep(Duration::from_millis(10));
     }
     let mut count = 0;
     for locale in Locale::ALL {
-        if locale.chinese() && !ui.nav.cjk {
+        if locale.chinese() && !ui.app.cjk {
             continue;
         }
-        ui.nav.screen.prefs.locale = locale;
+        ui.app.screen.prefs.locale = locale;
         for (page, name) in [(Page::About, "About"), (Page::Update, "Update")] {
-            ui.nav.page = page;
+            ui.app.navigation.page = page;
             ui.render(&mut pixels)?;
             save(dir, &format!("{locale:?}-{name}"), &pixels)?;
             count += 1;
         }
     }
-    if ui.nav.update.state() != State::Passed {
+    if ui.app.update.state() != State::Passed {
         return Err("bundle check failed".into());
     }
-    let (station, panel) = ui.nav.update.ids().ok_or("missing build IDs")?;
+    let (station, panel) = ui.app.update.ids().ok_or("missing build IDs")?;
     println!("PASS {count} frames, air-service {station}, air-display {panel}");
     Ok(())
 }

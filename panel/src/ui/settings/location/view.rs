@@ -1,6 +1,6 @@
+use crate::app::App;
 use crate::locale::Key;
 use crate::location::View;
-use crate::nav::Navigation;
 use crate::settings::{self, HEIGHT, PITCH};
 use crate::ui::widgets::fit_label;
 use crate::ui::*;
@@ -14,7 +14,7 @@ pub(crate) enum LocationAction {
     Clear,
 }
 
-impl Navigation {
+impl App {
     /// The main location page: the place, the weather provider and, once a
     /// place is chosen, a button that clears it.
     pub(crate) fn location_list(&self) -> List<'static, LocationAction> {
@@ -65,7 +65,7 @@ pub(in crate::ui) fn city_line(name: &str, chosen: bool) -> Line<'static> {
     }
 }
 
-impl Navigation {
+impl App {
     /// The name of a place row and whether it is the chosen place.
     pub(in crate::ui) fn city_row(&self, row: usize) -> Option<(&str, bool)> {
         let prefs = &self.screen.prefs;
@@ -129,14 +129,14 @@ impl Egui {
         status: bool,
         searching: bool,
     ) {
-        let locale = self.nav.screen.prefs.locale;
+        let locale = self.app.screen.prefs.locale;
         let title = match view {
             View::Main => locale.text(Key::Location),
             View::Search => locale.text(Key::LocationFind),
             View::List => locale.text(Key::LocationChoose),
-            View::Results => self.nav.location.search.keyboard.text().trim(),
+            View::Results => self.app.location.search.keyboard.text().trim(),
         };
-        self.back(header, 30., self.nav.page.keyboard());
+        self.back(header, 30., self.app.navigation.page.keyboard());
         fit_label(
             header,
             130.,
@@ -158,9 +158,9 @@ impl Egui {
     }
 
     fn guide_city(&self, p: &Painter) {
-        let prefs = &self.nav.screen.prefs;
+        let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
-        let editor = &self.nav.location;
+        let editor = &self.app.location;
         self.guide_header(p, locale.text(Key::Location), 3);
         let pin = pos2(360., 224.);
         p.circle_filled(pin, 72., ACCENT.gamma_multiply(0.13));
@@ -224,10 +224,10 @@ impl Egui {
     }
 
     pub(in crate::ui) fn location_page(&self, p: &Painter) -> bool {
-        let Page::Location(view) = self.nav.page else {
+        let Page::Location(view) = self.app.navigation.page else {
             return false;
         };
-        let prefs = self.nav.screen.prefs;
+        let prefs = self.app.screen.prefs;
         let locale = prefs.locale;
         if view == View::Main && prefs.setup_pending {
             self.guide_city(p);
@@ -235,13 +235,13 @@ impl Egui {
         }
         let selected = prefs.location.key();
         let status = self
-            .nav
+            .app
             .location
             .search
             .online
             .as_ref()
             .and_then(|lookup| lookup.status);
-        let editor = &self.nav.location;
+        let editor = &self.app.location;
         let searching = view == View::Results && editor.searching();
         let has_local = !editor.order.is_empty();
         let header = &self.fixed_header();
@@ -255,12 +255,12 @@ impl Egui {
         }
         match view {
             View::Main => {
-                self.nav
-                    .location_list()
-                    .paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
+                self.app.location_list().paint(p, self.marks(), |y, on| {
+                    self.app.navigation.motion.switch(y, on)
+                });
             }
             View::Search => {
-                let search = &self.nav.location.search;
+                let search = &self.app.location.search;
                 self.input_keyboard(
                     p,
                     &search.keyboard,
@@ -271,7 +271,7 @@ impl Egui {
                 );
                 let hint = match (
                     search.empty,
-                    self.nav.location.online_enabled,
+                    self.app.location.online_enabled,
                     locale.chinese(),
                 ) {
                     (true, _, _) => locale.text(Key::LocationNoResults).to_owned(),
@@ -299,7 +299,7 @@ impl Egui {
                     let bounds = view.list();
                     let list = self.scrolling_body(p, bounds);
                     let scroll = editor.visual_scroll();
-                    self.nav
+                    self.app
                         .city_list(view, scroll)
                         .paint(&list, self.marks(), |_, _| 0.);
                     self.fade_under_header(&list, bounds.top(), scroll);
@@ -340,7 +340,7 @@ impl Egui {
                     );
                 }
                 let scroll = editor.visual_scroll();
-                let rows = self.nav.city_list(view, scroll);
+                let rows = self.app.city_list(view, scroll);
                 let online = |index: usize, rect: Rect| {
                     let Some(&row) = rows.items[index].action.as_ref() else {
                         return;

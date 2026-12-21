@@ -1,10 +1,10 @@
 //! Open and close the Wi-Fi page, apply driver replies and route its touches.
 use super::*;
 
-impl Navigation {
+impl App {
     pub fn open_wifi(&mut self) {
         self.close_wifi();
-        self.page = Page::Wifi(View::List);
+        self.navigation.page = Page::Wifi(View::List);
         if self.screen.prefs.setup_pending {
             self.wifi.setup = Some(SetupScan {
                 delays: &[1, 3, 6],
@@ -30,17 +30,17 @@ impl Navigation {
         if sent {
             self.wifi.pending = Some(Pending::Discard)
         }
-        if matches!(self.page, Page::Wifi(_)) {
+        if matches!(self.navigation.page, Page::Wifi(_)) {
             if self.screen.prefs.setup_pending {
-                self.step_back(Page::Language);
+                self.navigation.step_back(Page::Language);
             } else {
-                self.go_back(Page::Quick);
+                self.navigation.go_back(Page::Quick);
             }
         }
     }
 
     pub fn wifi_status_visible(&self) -> bool {
-        matches!(self.page, Page::Wifi(View::List | View::Details))
+        matches!(self.navigation.page, Page::Wifi(View::List | View::Details))
             && !self.wifi.busy()
             && !self.wifi.networks.is_empty()
     }
@@ -66,7 +66,7 @@ impl Navigation {
             if connected != network.connected {
                 // A row that previously opened Details might now start a
                 // connection. Do not change the meaning of an active press.
-                if self.page == Page::Wifi(View::List) {
+                if self.navigation.page == Page::Wifi(View::List) {
                     if let Some(c) = e
                         .contact
                         .as_mut()
@@ -88,7 +88,7 @@ impl Navigation {
                 changed = true;
             }
         }
-        if self.page == Page::Wifi(View::Details) {
+        if self.navigation.page == Page::Wifi(View::Details) {
             let connected = Some(&e.selected.ssid) == ssid;
             changed |= e.selected.connected != connected
                 || e.selected.no_address != (connected && missing);
@@ -110,7 +110,7 @@ impl Navigation {
         };
         e.queued = None;
         let background = pending == Pending::WebScan;
-        if !background && !matches!(self.page, Page::Wifi(_)) {
+        if !background && !matches!(self.navigation.page, Page::Wifi(_)) {
             return false;
         }
         // A press on the fixed footer may span a scan reply, unlike a
@@ -142,7 +142,7 @@ impl Navigation {
                 }
                 e.networks = networks;
                 if let Some(mut pull) = pull {
-                    pull.finish(self.motion.now.max(e.motion.now));
+                    pull.finish(self.navigation.motion.now.max(e.motion.now));
                     e.pull = Some(pull);
                     e.scroll = scroll;
                 } else {
@@ -190,7 +190,7 @@ impl Navigation {
                 self.reply_page(Page::Wifi(View::Error), false);
             }
         }
-        matches!(self.page, Page::Wifi(_))
+        matches!(self.navigation.page, Page::Wifi(_))
     }
 
     fn wifi_back(&mut self, view: View) -> bool {
@@ -215,7 +215,7 @@ impl Navigation {
             e.keyboard
                 .configure(self.screen.prefs.locale, self.english_input);
         }
-        self.step_back(Page::Wifi(parent));
+        self.navigation.step_back(Page::Wifi(parent));
         true
     }
 
@@ -250,7 +250,7 @@ impl Navigation {
         contact.track(pos, list, 20.);
         if !release {
             e.contact = Some(contact);
-        } else if contact.back(self.page, pos) {
+        } else if contact.back(self.navigation.page, pos) {
             return self.wifi_back(view);
         }
         let key = matches!(view, View::Name | View::Password);
@@ -299,7 +299,7 @@ impl Navigation {
             }
         }
         let old_language = e.keyboard.language;
-        let next = e.tap(view, start, pos, &mut self.motion);
+        let next = e.tap(view, start, pos, &mut self.navigation.motion);
         if next == View::Name && next != view {
             e.keyboard
                 .configure(self.screen.prefs.locale, self.english_input);
@@ -313,9 +313,9 @@ impl Navigation {
         // OK, Cancel and Retry can all dismiss a dialog. Opening a
         // confirmation from either Details or Error is a forward step.
         if next == View::List || view == View::Confirm {
-            self.step_back(Page::Wifi(next));
+            self.navigation.step_back(Page::Wifi(next));
         } else {
-            self.page = Page::Wifi(next);
+            self.navigation.page = Page::Wifi(next);
         }
         true
     }

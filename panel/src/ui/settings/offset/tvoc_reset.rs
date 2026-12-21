@@ -4,10 +4,10 @@
 //! `tvoc_reset_run`. Its four-hour countdown is the regular TVOC startup page.
 use super::View;
 use crate::locale::Key;
-use crate::nav::{Navigation, Page};
 use crate::screen::Preferences;
 use crate::ui::widgets::Button;
 use crate::ui::*;
+use crate::{app::App, nav::Page};
 
 /// The run the station acted on. None when it offers no reset.
 pub(crate) fn parse(state: &Value) -> Option<u64> {
@@ -22,10 +22,10 @@ pub(crate) fn starting(prefs: &Preferences, applied: u64) -> bool {
 impl Egui {
     /// The real TVOC page. False when the station offers no reset.
     pub(super) fn tvoc_reset_page(&self, p: &Painter) -> bool {
-        let Some(applied) = self.nav.offset.tvoc else {
+        let Some(applied) = self.app.offset.tvoc else {
             return false;
         };
-        let prefs = &self.nav.screen.prefs;
+        let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
         let info = locale
             .text(Key::SensorResetDuration)
@@ -44,7 +44,7 @@ impl Egui {
             air_ui::widget::footer::Action {
                 text: locale.text(Key::Reset),
                 kind: Button::Primary,
-                enabled: !self.nav.screen.save_error,
+                enabled: !self.app.screen.save_error,
             }
             .paint(p, crate::settings::FOOTER);
         }
@@ -53,7 +53,7 @@ impl Egui {
 
     /// The confirmation with the four-hour warning.
     pub(super) fn tvoc_confirm_page(&self, p: &Painter) {
-        let locale = self.nav.screen.prefs.locale;
+        let locale = self.app.screen.prefs.locale;
         self.dialog_message(
             p,
             Dialog::Sensor,
@@ -71,7 +71,7 @@ impl Egui {
     }
 }
 
-impl Navigation {
+impl App {
     /// None: not a reset tap, the caller continues.
     pub(super) fn tvoc_input(&mut self, view: View, start: Pos2, end: Pos2) -> Option<bool> {
         let applied = self.offset.tvoc?;
@@ -86,7 +86,7 @@ impl Navigation {
                 {
                     return Some(false);
                 }
-                self.page = Page::Offset(View::TvocConfirm);
+                self.navigation.page = Page::Offset(View::TvocConfirm);
                 Some(true)
             }
             View::TvocConfirm => {
@@ -99,7 +99,7 @@ impl Navigation {
                     Some(false) => {}
                     None => return Some(false),
                 }
-                self.step_back(Page::Offset(View::ResetTvoc));
+                self.navigation.step_back(Page::Offset(View::ResetTvoc));
                 Some(true)
             }
             _ => None,

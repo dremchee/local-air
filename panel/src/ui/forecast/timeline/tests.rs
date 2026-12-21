@@ -1,5 +1,5 @@
 use super::*;
-use crate::{nav::Navigation, weather_provider::Config};
+use crate::{app::App, weather_provider::Config};
 use serde_json::json;
 
 const START: i64 = 1_797_411_600; // 12:00 Moscow
@@ -47,7 +47,7 @@ fn keyed_forecasts_drive_the_existing_charts_and_do_not_poll_for_missing_aqi() {
         (Kind::PirateWeather, pirate(), 8),
         (Kind::VisualCrossing, visual(), 15),
     ] {
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         nav.screen.prefs.location = moscow();
         nav.sync_display_time(Some(START + 10));
         let config = Config {

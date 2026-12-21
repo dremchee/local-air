@@ -21,7 +21,7 @@ impl Source {
     pub fn update(&self, ui: &Egui, get: Fetch) {
         // Never block a frame on the web worker.
         if let Ok(mut current) = self.current.try_lock() {
-            *current = (!ui.nav.screen.clock_unavailable).then(|| (ui.archive_query(), get));
+            *current = (!ui.app.screen.clock_unavailable).then(|| (ui.archive_query(), get));
         }
     }
 
@@ -132,7 +132,7 @@ mod tests {
         let _busy = source.reading.lock().unwrap();
         assert_eq!(source.load("/api/history/24h/co2"), Err(503));
         drop(_busy);
-        ui.nav.screen.clock_unavailable = true;
+        ui.app.screen.clock_unavailable = true;
         source.update(&ui, |_| panic!("clock unavailable"));
         assert_eq!(source.load("/api/history/24h/co2"), Err(503));
     }
@@ -141,8 +141,8 @@ mod tests {
     fn day_preserves_gaps_and_applies_display_units_once() {
         let source = Source::default();
         let mut ui = device();
-        ui.nav.screen.prefs.offsets.0[4].milli = 3000;
-        ui.nav.screen.prefs.units.fahrenheit = true;
+        ui.app.screen.prefs.offsets.0[4].milli = 3000;
+        ui.app.screen.prefs.units.fahrenheit = true;
         source.update(&ui, |path| {
             assert_eq!(path, "v1/history/display/24h");
             let mut values = vec![Value::Null; 96];
@@ -172,7 +172,7 @@ mod tests {
     fn month_uses_the_same_calendar_and_extrema_as_the_lcd() {
         let source = Source::default();
         let mut ui = device();
-        ui.nav.screen.prefs.clock =
+        ui.app.screen.prefs.clock =
             crate::datetime::Clock::from_vendor("[datetime]\ntimezone=Europe/Amsterdam");
         source.update(&ui, |path| {
             let days = path

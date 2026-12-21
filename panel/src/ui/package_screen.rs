@@ -35,7 +35,7 @@ impl Egui {
     /// Rasterize the icons of every screen of the installed packages.
     pub(super) fn load_screen_icons(&mut self) {
         let mut loaded = ScreenIcons::new();
-        for (index, installed) in self.nav.packages.installed.iter().enumerate() {
+        for (index, installed) in self.app.packages.installed.iter().enumerate() {
             for screen in &installed.package.screens {
                 for (file, size, _) in air_addon_ui::icons(&screen.body) {
                     let key = (index, file, size as u32);
@@ -63,13 +63,13 @@ impl Egui {
 
     /// A package screen under the stock header with its title.
     pub(super) fn package_screen(&self, p: &Painter, package: usize, screen: usize) -> bool {
-        let Some(installed) = self.nav.packages.installed.get(package) else {
+        let Some(installed) = self.app.packages.installed.get(package) else {
             return false;
         };
         let Some(title) = installed.package.screens.get(screen).map(|s| &s.title) else {
             return false;
         };
-        let russian = self.nav.screen.prefs.locale == crate::locale::Locale::Ru;
+        let russian = self.app.screen.prefs.locale == crate::locale::Locale::Ru;
         self.page_header(p, title.get(russian));
         self.screen_body(p, package, screen, BODY);
         true
@@ -77,19 +77,19 @@ impl Egui {
 
     /// A package screen of the home carousel, without its title.
     pub(super) fn carousel_screen(&self, p: &Painter, place: usize) {
-        if let Some(at) = self.nav.packages.carousel().get(place) {
+        if let Some(at) = self.app.packages.carousel().get(place) {
             self.screen_body(p, at.package, at.screen, CAROUSEL_BODY);
         }
     }
 
     fn screen_body(&self, p: &Painter, package: usize, screen: usize, area: Rect) {
-        let Some(installed) = self.nav.packages.installed.get(package) else {
+        let Some(installed) = self.app.packages.installed.get(package) else {
             return;
         };
         View {
             package: &installed.package,
             values: &installed.values,
-            russian: self.nav.screen.prefs.locale == crate::locale::Locale::Ru,
+            russian: self.app.screen.prefs.locale == crate::locale::Locale::Ru,
             host: &PanelHost { ui: self, package },
         }
         .paint_screen(p, screen, area);
@@ -105,7 +105,7 @@ struct PanelHost<'a> {
 impl Host for PanelHost<'_> {
     fn reading(&self, key: &str) -> Option<Shown> {
         let i = crate::KEYS.iter().position(|k| *k == key)?;
-        let prefs = &self.ui.nav.screen.prefs;
+        let prefs = &self.ui.app.screen.prefs;
         let locale = prefs.locale;
         let value = &self.ui.values[i];
         let bar = value

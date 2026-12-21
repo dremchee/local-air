@@ -27,8 +27,8 @@ fn boot_wordmark_is_centered_on_an_opaque_background() {
 fn charge_mode_hint_follows_external_supply_even_at_full_capacity() {
     use system::{Power, Supply};
     let mut ui = Egui::new().unwrap();
-    ui.nav.power = Power::Menu;
-    ui.nav.can_shutdown = true;
+    ui.app.power = Power::Menu;
+    ui.app.can_shutdown = true;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut hint = |supply| {
         ui.supply = supply;
@@ -49,7 +49,7 @@ fn night_supply_changes_and_battery_wake_survive_missing_status() {
     use system::Supply;
     let mut ui = Egui::new().unwrap();
     let sec = Duration::from_secs;
-    ui.nav.screen.prefs.saver_min = 1;
+    ui.app.screen.prefs.saver_min = 1;
     ui.battery = Some(51);
     assert!(!ui.update_supply("Unknown"));
     assert_eq!(ui.supply, None);
@@ -64,10 +64,10 @@ fn night_supply_changes_and_battery_wake_survive_missing_status() {
     let tick = |ui: &mut Egui, t, status| {
         ui.update_supply(status);
         let wall = (23 * 3600 - 120 + t) % 86400;
-        ui.nav
+        ui.app
             .screen
             .tick_with_supply(sec(t), wall as u32, ui.supply.map(Supply::external));
-        ui.nav.screen.mode
+        ui.app.screen.mode
     };
     assert_eq!(tick(&mut ui, 0, "Charging"), Mode::Active);
     assert_eq!(tick(&mut ui, 60, "Full"), Mode::Saver);
@@ -83,10 +83,10 @@ fn night_supply_changes_and_battery_wake_survive_missing_status() {
     assert_eq!(tick(&mut ui, dawn + 60, ""), Mode::Saver);
     assert_eq!(tick(&mut ui, dawn + 300, "Discharging"), Mode::Off);
     let graph = pos2(650., 170.);
-    ui.nav.input_at(Pointer::Down(graph), sec(dawn + 301));
-    ui.nav.input_at(Pointer::Up(graph), sec(dawn + 302));
-    assert_eq!(ui.nav.screen.mode, Mode::Active);
-    assert_eq!(ui.nav.page, Page::Sensors);
+    ui.app.input_at(Pointer::Down(graph), sec(dawn + 301));
+    ui.app.input_at(Pointer::Up(graph), sec(dawn + 302));
+    assert_eq!(ui.app.screen.mode, Mode::Active);
+    assert_eq!(ui.app.navigation.page, Page::Sensors);
     assert_eq!(tick(&mut ui, dawn + 362, "Discharging"), Mode::Saver);
     assert_eq!(tick(&mut ui, dawn + 363, "Charging"), Mode::Active);
 }
@@ -190,7 +190,7 @@ fn countdown_refresh_only_when_a_visible_second_changes() {
     ui.update(&snapshot).unwrap();
     snapshot["sensors"]["tvoc"]["remaining_ms"] = json!(15000);
     assert!(ui.countdown_changed(&snapshot)); // CO₂ is large, tVOC still has a timer.
-    ui.nav.selected = 1;
+    ui.app.navigation.selected = 1;
     assert!(ui.countdown_changed(&snapshot));
     ui.update(&snapshot).unwrap();
     snapshot["sensors"]["tvoc"]["remaining_ms"] = json!(14001);
@@ -198,18 +198,18 @@ fn countdown_refresh_only_when_a_visible_second_changes() {
     snapshot["sensors"]["tvoc"]["remaining_ms"] = json!(14000);
     assert!(ui.countdown_changed(&snapshot));
     for page in [Page::Quick, Page::Menu, Page::Legend] {
-        ui.nav.page = page;
+        ui.app.navigation.page = page;
         assert!(!ui.countdown_changed(&snapshot));
     }
-    ui.nav.page = Page::Sensors;
-    ui.nav.power = system::Power::Menu;
+    ui.app.navigation.page = Page::Sensors;
+    ui.app.power = system::Power::Menu;
     assert!(!ui.countdown_changed(&snapshot));
-    ui.nav.power = system::Power::Closed;
+    ui.app.power = system::Power::Closed;
     for mode in [screen::Mode::Off, screen::Mode::Saver] {
-        ui.nav.screen.mode = mode;
+        ui.app.screen.mode = mode;
         assert!(!ui.countdown_changed(&snapshot));
     }
-    ui.nav.screen.mode = screen::Mode::Active;
+    ui.app.screen.mode = screen::Mode::Active;
     snapshot["sensors"]["tvoc"] = json!({"status":"collecting","value":12});
     assert!(ui.countdown_changed(&snapshot));
     ui.update(&snapshot).unwrap();
@@ -228,39 +228,45 @@ fn tapping_the_live_number_or_unit_returns_directly_to_its_card() {
     }
     ui.update(&data).unwrap();
     let tap = |ui: &mut Egui, x, y| {
-        ui.nav.input(touch::Pointer::button(x, y, true));
-        ui.nav.input(touch::Pointer::button(x, y, false));
+        ui.app.input(touch::Pointer::button(x, y, true));
+        ui.app.input(touch::Pointer::button(x, y, false));
     };
     for i in 0..KEYS.len() {
-        ui.nav.selected = i;
+        ui.app.navigation.selected = i;
         ui.render(&mut frame).unwrap();
-        let (_, bounds) = ui.nav.reading_bounds.get().unwrap();
+        let (_, bounds) = ui.app.navigation.reading_bounds.get().unwrap();
         assert!(bounds.width() > 80.);
         tap(&mut ui, bounds.right() + 5., 244.);
-        assert_eq!(ui.nav.page, Page::Sensors);
+        assert_eq!(ui.app.navigation.page, Page::Sensors);
         for x in [60., bounds.right() - 3.] {
             tap(&mut ui, x, 250.);
-            assert_eq!(ui.nav.page, Page::Legend);
+            assert_eq!(ui.app.navigation.page, Page::Legend);
             assert_eq!(ui.history_request(), None);
             assert_eq!(
-                ui.nav.history_metric(),
+                ui.app.history_metric(),
                 history::Metric::Sensor(crate::SENSORS[i])
             );
             ui.render(&mut frame).unwrap();
             if i == 0 {
-                ui.nav.scroll = ui.nav.vertical_limit();
+                ui.app.navigation.scroll = ui.app.vertical_limit();
                 tap(&mut ui, 160., history::legend::STANDARD_Y);
-                assert_eq!(ui.nav.page, Page::Units(units::View::HistoryStandard));
+                assert_eq!(
+                    ui.app.navigation.page,
+                    Page::Units(units::View::HistoryStandard)
+                );
                 tap(&mut ui, 60., 60.);
-                assert_eq!(ui.nav.page, Page::Legend);
+                assert_eq!(ui.app.navigation.page, Page::Legend);
             }
             if x == 60. {
                 tap(&mut ui, 60., 60.);
             } else {
-                ui.nav.input(touch::Pointer::button(120., 300., true));
-                ui.nav.input(touch::Pointer::button(340., 300., false));
+                ui.app.input(touch::Pointer::button(120., 300., true));
+                ui.app.input(touch::Pointer::button(340., 300., false));
             }
-            assert_eq!((ui.nav.page, ui.nav.selected), (Page::Sensors, i));
+            assert_eq!(
+                (ui.app.navigation.page, ui.app.navigation.selected),
+                (Page::Sensors, i)
+            );
         }
     }
 }
@@ -296,7 +302,7 @@ fn header_tracks_signal_and_the_two_reachable_pages() {
     }
     let bg = crate::ui::PANEL_BACKGROUND;
     for (page, active, other) in [(Page::Sensors, 351, 369), (Page::Quick, 369, 351)] {
-        ui.nav.page = page;
+        ui.app.navigation.page = page;
         ui.render(&mut frame).unwrap();
         let row = &frame[36 * SIDE..37 * SIDE];
         assert_eq!(row[333], bg);
@@ -322,7 +328,7 @@ fn repeated_rendering_never_compounds_an_offset() {
     let mut state = json!({"version":1,"now_ms":1797340186700_i64,"sensors":{"co2":{"status":"collecting","value":750}}});
     let mut offsets = vec![json!({"milli":0,"percent":false}); 5];
     offsets[2] = json!({"milli":10000,"percent":true});
-    ui.nav.screen.prefs.offsets = serde_json::from_value(json!(offsets)).unwrap();
+    ui.app.screen.prefs.offsets = serde_json::from_value(json!(offsets)).unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     for (applied, expected) in [(false, 825.), (true, 750.)] {
         state["offsets_applied"] = json!(applied);
@@ -342,7 +348,7 @@ fn swipe_translates_the_cached_cards_and_refreshes_new_samples() {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     let initial = pixels.clone();
-    ui.nav.motion.drag = Some(0.25);
+    ui.app.navigation.motion.drag = Some(0.25);
     ui.render(&mut pixels).unwrap();
     for row in 80..SIDE {
         let at = row * SIDE;
@@ -351,7 +357,7 @@ fn swipe_translates_the_cached_cards_and_refreshes_new_samples() {
             "row {row}"
         );
     }
-    ui.nav.motion.drag = None;
+    ui.app.navigation.motion.drag = None;
     ui.render(&mut pixels).unwrap();
     assert!(pixels == initial);
     state["sensors"]["co2"]["value"] = json!(1800);
@@ -366,21 +372,21 @@ fn expanded_light_and_sensor_columns_move_together_without_shortcuts_underneath(
     use touch::Pointer;
     for automatic in [false, true] {
         let mut ui = Egui::new().unwrap();
-        ui.nav.screen.prefs.automatic = automatic;
-        ui.nav.screen.prefs.manual = 510;
-        ui.nav.page = Page::Sensors;
+        ui.app.screen.prefs.automatic = automatic;
+        ui.app.screen.prefs.manual = 510;
+        ui.app.navigation.page = Page::Sensors;
         let mut cards = vec![[0; 4]; SIDE * SIDE];
         ui.render(&mut cards).unwrap();
-        ui.nav.page = Page::Light;
+        ui.app.navigation.page = Page::Light;
         let mut light = cards.clone();
         ui.render(&mut light).unwrap();
         let mut frame = light.clone();
-        ui.nav
+        ui.app
             .input_at(Pointer::Down(pos2(40., 240.)), Duration::from_millis(10));
         for dx in [60_usize, 180, 360, 540, 180] {
-            ui.nav.input_at(
+            ui.app.input_at(
                 Pointer::Move(pos2(40. + dx as f32, 240.)),
-                ui.nav.motion.now + Duration::from_millis(20),
+                ui.app.navigation.motion.now + Duration::from_millis(20),
             );
             ui.render(&mut frame).unwrap();
             assert!(frame[..72 * SIDE] == light[..72 * SIDE]);
@@ -396,12 +402,12 @@ fn expanded_light_and_sensor_columns_move_together_without_shortcuts_underneath(
                 );
             }
         }
-        ui.nav
+        ui.app
             .input_at(Pointer::Up(pos2(220., 240.)), Duration::from_millis(120));
         let released = frame.clone();
         ui.render(&mut frame).unwrap();
         assert!(released == frame);
-        ui.nav.tick_ui(Duration::from_secs(1));
+        ui.app.tick_ui(Duration::from_secs(1));
         ui.render(&mut frame).unwrap();
         assert!(cards == frame);
     }
@@ -416,24 +422,26 @@ fn flick_bounces_both_ways_without_wrapping_or_moving_the_header() {
     ] {
         let mut ui = Egui::new().unwrap();
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
-        ui.nav.page = target;
+        ui.app.navigation.page = target;
         ui.render(&mut pixels).unwrap();
         let settled = pixels.clone();
-        ui.nav.page = page;
-        ui.nav.input_at(
+        ui.app.navigation.page = page;
+        ui.app.input_at(
             touch::Pointer::button(355., 350., true),
             Duration::from_millis(50),
         );
-        ui.nav.input_at(
+        ui.app.input_at(
             touch::Pointer::button(355. - sign * 240., 350., false),
             Duration::from_millis(130),
         );
-        assert_eq!(ui.nav.page, target);
+        assert_eq!(ui.app.navigation.page, target);
         let quick = target == Page::Quick;
         let peak = (130..450)
             .find(|t| {
-                ui.nav.tick_ui(Duration::from_millis(*t));
-                ((ui.nav.motion.position(quick) - f32::from(quick)) * sign * 720.).round() == 8.
+                ui.app.tick_ui(Duration::from_millis(*t));
+                ((ui.app.navigation.motion.position(quick) - f32::from(quick)) * sign * 720.)
+                    .round()
+                    == 8.
             })
             .expect("fast flick should overshoot by 8 px");
         ui.render(&mut pixels).unwrap();
@@ -451,20 +459,20 @@ fn flick_bounces_both_ways_without_wrapping_or_moving_the_header() {
             assert!(pixels[r..r + SIDE] == expected, "{target:?}: row {row}");
         }
         let at_peak = pixels.clone();
-        ui.nav.input_at(
+        ui.app.input_at(
             touch::Pointer::button(355., 350., true),
             Duration::from_millis(peak),
         );
-        ui.nav.tick_ui(Duration::from_millis(peak + 300));
+        ui.app.tick_ui(Duration::from_millis(peak + 300));
         ui.render(&mut pixels).unwrap();
         assert!(pixels == at_peak);
-        ui.nav.input_at(
+        ui.app.input_at(
             touch::Pointer::button(355., 350., false),
             Duration::from_millis(peak + 400),
         );
-        ui.nav.tick_ui(Duration::from_millis(peak + 600));
+        ui.app.tick_ui(Duration::from_millis(peak + 600));
         ui.render(&mut pixels).unwrap();
-        assert_eq!(ui.nav.page, target);
+        assert_eq!(ui.app.navigation.page, target);
         assert!(pixels == settled);
     }
 }
@@ -482,18 +490,18 @@ fn prewarm_restores_visible_pixels_and_live_selection() {
     ui.render(&mut pixels).unwrap();
     let initial = pixels.clone();
     ui.prepare_cards(&mut pixels).unwrap();
-    assert_eq!(ui.nav.selected, 2);
+    assert_eq!(ui.app.navigation.selected, 2);
     assert!(pixels == initial);
-    ui.nav.input(touch::Pointer::button(132., 620., true));
-    ui.nav.input(touch::Pointer::button(132., 620., false));
-    assert_eq!(ui.nav.selected, 4);
+    ui.app.input(touch::Pointer::button(132., 620., true));
+    ui.app.input(touch::Pointer::button(132., 620., false));
+    assert_eq!(ui.app.navigation.selected, 4);
     ui.render(&mut pixels).unwrap();
     let previous = pixels.clone();
     state["sensors"]["temperature"]["value"] = json!(26.);
     ui.update(&state).unwrap();
     ui.render(&mut pixels).unwrap();
     assert!(pixels != previous);
-    assert_eq!(ui.nav.selected, 4);
+    assert_eq!(ui.app.navigation.selected, 4);
 }
 
 #[test]
@@ -501,23 +509,23 @@ fn home_comes_back_from_the_menu_as_it_was_or_as_it_changed() {
     let mut ui = Egui::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut menu = frame.clone();
-    ui.nav.page = Page::Quick;
+    ui.app.navigation.page = Page::Quick;
     ui.render(&mut frame).unwrap();
     let home = frame.clone();
-    ui.nav.page = Page::Menu;
+    ui.app.navigation.page = Page::Menu;
     ui.render(&mut menu).unwrap();
-    ui.nav.page = Page::Quick;
+    ui.app.navigation.page = Page::Quick;
     ui.render(&mut frame).unwrap();
     assert!(frame == home);
-    ui.nav.page = Page::Menu;
+    ui.app.navigation.page = Page::Menu;
     ui.render(&mut frame).unwrap();
     assert!(frame == menu);
     ui.set_link(Link::NoAddress, std::time::Duration::ZERO);
-    ui.nav.page = Page::Quick;
+    ui.app.navigation.page = Page::Quick;
     ui.render(&mut frame).unwrap();
     let mut fresh = Egui::new().unwrap();
     fresh.set_link(Link::NoAddress, std::time::Duration::ZERO);
-    fresh.nav.page = Page::Quick;
+    fresh.app.navigation.page = Page::Quick;
     let mut expected = home.clone();
     fresh.render(&mut expected).unwrap();
     assert!(expected != home);

@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
-    nav::{Navigation, Page},
+    app::App,
+    nav::Page,
     web::backup_data::{apply, check, snapshot},
 };
 use rusqlite::{params, Connection};
@@ -56,8 +57,8 @@ impl Drop for Temp {
 }
 
 fn import(dir: &Path, bytes: &[u8]) -> Result<usize, u16> {
-    let mut nav = Navigation::co2();
-    nav.page = Page::Web;
+    let mut nav = App::co2();
+    nav.navigation.page = Page::Web;
     nav.can_pm25 = true;
     restore(dir, parse(bytes)?, |route, data| match route {
         RestoreStep::Check => check(&nav, data).map(drop),
@@ -68,7 +69,7 @@ fn import(dir: &Path, bytes: &[u8]) -> Result<usize, u16> {
 }
 
 fn settings() -> Value {
-    snapshot(&Navigation::co2()).unwrap()
+    snapshot(&App::co2()).unwrap()
 }
 
 fn sample(db: &Connection, t: u64, n: u32) {
@@ -92,7 +93,7 @@ fn sample(db: &Connection, t: u64, n: u32) {
 #[test]
 fn empty_preview_round_trip_preserves_private_settings_and_counters() {
     let tmp = Temp::new();
-    let mut source = Navigation::co2();
+    let mut source = App::co2();
     source.screen.prefs.web_enabled = true;
     source.screen.prefs.tvoc_reset_run = 127;
     source.screen.prefs.pm25.run = 19;
@@ -120,7 +121,7 @@ fn empty_preview_round_trip_preserves_private_settings_and_counters() {
     .unwrap();
     assert_eq!(count, 0);
     assert!(!tmp.path().exists());
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     let before = nav.screen.prefs;
     assert_eq!(apply(&mut nav, &profile, &mut |_| false), Err(500));
     assert_eq!(nav.screen.prefs, before);
@@ -286,7 +287,7 @@ fn actual_station_archive_round_trip_includes_display_corrections() {
 
 #[test]
 fn backup_keeps_opt_in_while_the_station_masks_the_switch() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     let saved = nav.screen.prefs;
     nav.sync_pm25(false, &saved);
     assert!(!nav.screen.prefs.pm25.enabled);

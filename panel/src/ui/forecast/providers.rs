@@ -1,6 +1,6 @@
 use super::{
     data::{valid_place_name, Hour, Report, Sky, State},
-    Navigation, Source,
+    App, Source,
 };
 use crate::{
     location::Selection,
@@ -96,7 +96,7 @@ impl Report {
     }
 }
 
-impl Navigation {
+impl App {
     pub fn clear_weather(&mut self) {
         self.forecast.source = Source::Unconfigured;
         self.set_forecast(None);
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn named_provider_uses_the_selected_city_label() {
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         nav.sync_display_time(Some(1_797_411_600));
         let city = Selection::from_key("America/New_York");
         for (kind, data) in [

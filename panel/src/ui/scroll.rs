@@ -45,8 +45,8 @@ impl Egui {
     }
 
     pub(super) fn draw_scroll(&mut self, frame: &mut [Pixel]) {
-        let page = self.nav.page;
-        let locale = self.nav.screen.prefs.locale;
+        let page = self.app.navigation.page;
+        let locale = self.app.screen.prefs.locale;
         let menu = page == Page::Menu;
         let top = if menu { nav::MENU_TOP as usize } else { TOP };
         let mut cache = self
@@ -70,9 +70,9 @@ impl Egui {
                 }
             });
         let offset = if menu {
-            self.nav.visual_scroll().max(0.) as usize
+            self.app.visual_scroll().max(0.) as usize
         } else {
-            let offset = self.nav.location.visual_scroll();
+            let offset = self.app.location.visual_scroll();
             self.draw_city_rows(frame, &mut cache.rows, offset);
             offset.max(0.) as usize
         };
@@ -103,7 +103,7 @@ impl Egui {
         let mut filled = top.saturating_sub(offset).max(CLIP);
         frame[..filled * SIDE].fill(BG);
         for row in first..end {
-            let Some((name, checked)) = self.nav.city_row(row) else {
+            let Some((name, checked)) = self.app.city_row(row) else {
                 break;
             };
             let slot = &mut rows[row % SLOTS];
@@ -139,18 +139,18 @@ mod tests {
     #[test]
     fn city_rows_survive_slot_reuse_and_selection_changes() {
         let mut ui = Egui::new().unwrap();
-        ui.nav.page = Page::Location(View::Main);
-        ui.nav.screen.prefs.location = Selection::named("Europe/Moscow", 500096, "Рязань").unwrap();
+        ui.app.navigation.page = Page::Location(View::Main);
+        ui.app.screen.prefs.location = Selection::named("Europe/Moscow", 500096, "Рязань").unwrap();
         let pos = settings::row(0).center();
-        ui.nav.input(Pointer::Down(pos));
-        ui.nav.input(Pointer::Up(pos));
-        assert_eq!(ui.nav.page, Page::Location(View::List));
+        ui.app.input(Pointer::Down(pos));
+        ui.app.input(Pointer::Up(pos));
+        assert_eq!(ui.app.navigation.page, Page::Location(View::List));
         let mut frame = vec![[0; 4]; SIDE * SIDE];
         ui.render(&mut frame).unwrap();
         let initial = frame.clone();
-        let original = ui.nav.screen.prefs.location;
+        let original = ui.app.screen.prefs.location;
         for offset in [1, 119, 120, 121, 555, 899, 1600, 340, 0] {
-            ui.nav.location.scroll = offset as f32;
+            ui.app.location.scroll = offset as f32;
             frame.fill([0; 4]);
             ui.render(&mut frame).unwrap();
             let warm = frame.clone();
@@ -161,10 +161,10 @@ mod tests {
                 assert!(frame == initial);
             }
         }
-        ui.nav.screen.prefs.location = Selection::named("Europe/Moscow", 123, "Тула").unwrap();
+        ui.app.screen.prefs.location = Selection::named("Europe/Moscow", 123, "Тула").unwrap();
         ui.render(&mut frame).unwrap();
         assert!(frame != initial);
-        ui.nav.screen.prefs.location = original;
+        ui.app.screen.prefs.location = original;
         ui.render(&mut frame).unwrap();
         assert!(frame == initial);
     }

@@ -29,6 +29,10 @@ mod widgets;
 pub mod wifi;
 
 use super::*;
+use crate::{
+    app::App,
+    nav::{Page, CARDS},
+};
 use crate::{locale::Key, wifi_driver::Link};
 use dialog::Dialog;
 use egui::{
@@ -36,7 +40,6 @@ use egui::{
     Pos2, RawInput, Rect, TextureHandle,
 };
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
-use nav::{Navigation, Page, CARDS};
 use serde_json::Value;
 use settings::offset::sensor_reset::{ResetSensor, SensorReset};
 use std::io;
@@ -112,7 +115,7 @@ pub struct Egui {
     digits: Vec<layers::Bitmap>,
     hands: [savers::Hand; 3],
     axis: layers::Bitmap,
-    pub nav: Navigation,
+    pub app: App,
     pub battery: Option<u8>,
     pub supply: Option<system::Supply>,
     saver_motion: savers::SaverMotion,
@@ -181,13 +184,13 @@ impl Egui {
     /// Compare the visible timers on all five cards. The collector already subtracts time
     /// since the last sample, including when the wall clock is unavailable.
     pub fn countdown_changed(&self, state: &Value) -> bool {
-        if self.nav.screen.mode != screen::Mode::Active || self.nav.power != system::Power::Closed {
+        if self.app.screen.mode != screen::Mode::Active || self.app.power != system::Power::Closed {
             return false;
         }
-        if self.nav.page == Page::Offset(offset::View::ResetTvoc) {
+        if self.app.navigation.page == Page::Offset(offset::View::ResetTvoc) {
             return self.tvoc_startup != tvoc::Startup::read(state);
         }
-        if self.nav.page != Page::Sensors {
+        if self.app.navigation.page != Page::Sensors {
             return false;
         }
         let seconds = |ms: u64| ms.div_ceil(1000);
@@ -202,14 +205,14 @@ impl Egui {
         // when replaying a scripted reset with a confirmation on screen.
         #[cfg(feature = "reset-sim")]
         {
-            self.nav.reset_demo = None;
+            self.app.reset_demo = None;
         }
         self.values = decode(s)?;
-        self.nav.offset.co2 = settings::offset::calibration::Service::parse(s);
-        self.nav.about.observe(s);
-        let had_summary = self.nav.has_summary();
-        self.nav.forecast_update(s);
-        self.nav
+        self.app.offset.co2 = settings::offset::calibration::Service::parse(s);
+        self.app.about.observe(s);
+        let had_summary = self.app.has_summary();
+        self.app.forecast_update(s);
+        self.app
             .update_time_sync(s["time_sync"].as_str(), s["time_sync_error"].as_str());
         self.sensor_resets = [None; 2];
         if s["simulated"] == true && s["scenario"] == "reset" {
@@ -227,18 +230,18 @@ impl Egui {
             }
         }
         self.tvoc_startup = tvoc::Startup::read(s);
-        self.nav.offset.tvoc = settings::offset::tvoc_reset::parse(s);
-        self.nav.offset.tvoc_warming = self.tvoc_startup.is_some();
-        self.nav.tvoc.observe(&self.values[1]);
-        self.nav.sync_tvoc_warning();
-        self.nav.indices = history::Indices::read(s, &self.values);
+        self.app.offset.tvoc = settings::offset::tvoc_reset::parse(s);
+        self.app.offset.tvoc_warming = self.tvoc_startup.is_some();
+        self.app.tvoc.observe(&self.values[1]);
+        self.app.sync_tvoc_warning();
+        self.app.indices = history::Indices::read(s, &self.values);
         self.invalidate_cards();
         self.originals = self.values.each_ref().map(|m| m.value);
         self.now_ms = s["now_ms"].as_i64().unwrap_or_default();
         self.simulated = s["simulated"] == true;
-        self.nav.about.readings = app::measurements::Readings::new(s, &self.values);
-        if self.nav.tvoc.initializing {
-            self.nav.about.readings.states[1] = Some(Key::SensorResetRunning);
+        self.app.about.readings = app::measurements::Readings::new(s, &self.values);
+        if self.app.tvoc.initializing {
+            self.app.about.readings.states[1] = Some(Key::SensorResetRunning);
         }
         let display = !self.simulated && s["history_display"] == true;
         if display != self.history_display {
@@ -248,18 +251,18 @@ impl Egui {
         self.history_day_offset = !self.simulated && s["history_day_offset"] == true;
         self.history_day_starts = !self.simulated && s["history_day_starts"] == true;
         if s["clock_available"] == false {
-            self.nav.sync_display_time(None);
+            self.app.sync_display_time(None);
             self.clear_history();
         } else {
-            let screen = &mut self.nav.screen;
+            let screen = &mut self.app.screen;
             screen.clock_unavailable = false;
             // Demo packets carry elapsed sensor time plus a checked civil
             // clock. Keep now_ms relative for the indoor history cursor.
-            let demo = self.nav.forecast.demo_clock();
+            let demo = self.app.forecast.demo_clock();
             screen.unix = demo.unwrap_or(self.now_ms / 1000) + screen.prefs.correction;
         }
         if had_summary {
-            self.nav.reconcile_summary();
+            self.app.reconcile_summary();
         }
         Ok(())
     }
@@ -307,8 +310,8 @@ impl Egui {
             return false;
         };
         let changed = self.supply.replace(supply) != Some(supply);
-        self.nav.tvoc.battery = supply == system::Supply::Battery;
-        self.nav.sync_tvoc_warning() || (changed && self.nav.screen.mode == screen::Mode::Active)
+        self.app.tvoc.battery = supply == system::Supply::Battery;
+        self.app.sync_tvoc_warning() || (changed && self.app.screen.mode == screen::Mode::Active)
     }
 
     /// The header is live, but the quick menu shares the cached swipe surface.
@@ -332,28 +335,28 @@ impl Egui {
         if self.gpu_active() {
             return Ok(());
         }
-        let selected = self.nav.selected;
+        let selected = self.app.navigation.selected;
         for index in 1..KEYS.len() {
-            self.nav.selected = (selected + index) % KEYS.len();
+            self.app.navigation.selected = (selected + index) % KEYS.len();
             let frame = self.render(pixels);
-            self.nav.selected = selected;
+            self.app.navigation.selected = selected;
             frame?;
         }
         self.render(pixels)
     }
 
     fn adjusted_value(&self, i: usize) -> Option<f64> {
-        self.originals[i].map(|raw| self.nav.about.readings.adjust(&self.nav, i, raw))
+        self.originals[i].map(|raw| self.app.about.readings.adjust(&self.app, i, raw))
     }
 
     // The local switch is immediate. Old snapshots may still be in flight
     // for several seconds, even after the worker has stopped the previous run.
     fn sync_pm25_card(&mut self) {
         let Some(state) = self
-            .nav
+            .app
             .about
             .readings
-            .pm25_override(&self.nav, self.values[0].state == "disabled")
+            .pm25_override(&self.app, self.values[0].state == "disabled")
         else {
             return;
         };
@@ -393,22 +396,25 @@ impl Egui {
         for (i, sensor) in SENSORS.into_iter().enumerate() {
             if let Some(n) = self.adjusted_value(i) {
                 self.values[i].value = Some(n);
-                self.values[i].display = self.nav.screen.prefs.units.format(sensor, n);
+                self.values[i].display = self.app.screen.prefs.units.format(sensor, n);
             }
         }
-        let mode = self.nav.screen.mode;
-        let (visible, level) = self.nav.screen.visible_frame(self.nav.motion.now);
+        let mode = self.app.screen.mode;
+        let (visible, level) = self
+            .app
+            .screen
+            .visible_frame(self.app.navigation.motion.now);
         // Keep input, deadlines and the backlight on the logical mode even
         // when drawing the outgoing page or recovering from a failed flip.
-        self.nav.screen.mode = visible;
+        self.app.screen.mode = visible;
         let result = self.render_frame(pixels, level);
-        self.nav.screen.mode = mode;
+        self.app.screen.mode = mode;
         result
     }
 
     fn render_frame(&mut self, pixels: &mut [Pixel], level: f32) -> Result<()> {
         self.update_saver_motion();
-        let eyes = self.nav.screen.mode == screen::Mode::Saver && self.nav.screen.prefs.eyes;
+        let eyes = self.app.screen.mode == screen::Mode::Saver && self.app.screen.prefs.eyes;
         let shade = if eyes {
             0
         } else {
@@ -442,29 +448,29 @@ impl Egui {
                         ))
                         .rect_filled(rect, 0., Color32::from_black_alpha(shade));
                 }
-                if self.nav.screen.mode == screen::Mode::Off {
+                if self.app.screen.mode == screen::Mode::Off {
                     return;
                 }
 
-                if self.nav.screen.mode == screen::Mode::Saver {
+                if self.app.screen.mode == screen::Mode::Saver {
                     if eyes {
                         self.paint_eyes(p, level);
                         return;
                     }
                     if self.gpu_active() {
-                        self.gpu_saver(p, self.nav.screen.prefs.saver);
+                        self.gpu_saver(p, self.app.screen.prefs.saver);
                         return;
                     }
-                    self.saver(p, self.nav.screen.prefs.saver);
+                    self.saver(p, self.app.screen.prefs.saver);
                     return;
                 }
-                if self.gpu_active() && self.nav.installation_visible() {
+                if self.gpu_active() && self.app.installation_visible() {
                     self.installation_entry(&self.ctx.layer_painter(egui::LayerId::new(
                         egui::Order::Tooltip,
                         egui::Id::new("installation"),
                     )));
                 }
-                if self.nav.screen.save_error {
+                if self.app.screen.save_error {
                     let fg = self.ctx.layer_painter(egui::LayerId::new(
                         egui::Order::Foreground,
                         egui::Id::new("save error"),
@@ -477,7 +483,7 @@ impl Egui {
                     fg.text(
                         pos2(360., 24.),
                         Align2::CENTER_CENTER,
-                        self.nav.screen.prefs.locale.text(Key::SaveError),
+                        self.app.screen.prefs.locale.text(Key::SaveError),
                         FontId::proportional(24.),
                         Color32::WHITE,
                     );
@@ -503,20 +509,24 @@ impl Egui {
                 {
                     return;
                 }
-                if matches!(self.nav.page, Page::History | Page::Legend) {
+                if matches!(self.app.navigation.page, Page::History | Page::Legend) {
                     self.history_page(p);
                     return;
                 }
-                if self.nav.page == Page::Menu {
+                if self.app.navigation.page == Page::Menu {
                     self.menu(p);
                     return;
                 }
-                if self.gpu_active() || self.nav.packages.carousel_len() > 0 {
+                if self.gpu_active() || self.app.packages.carousel_len() > 0 {
                     self.gpu_home(p);
                     return;
                 }
                 self.header(p);
-                let pos = self.nav.motion.position(self.nav.page.home_index());
+                let pos = self
+                    .app
+                    .navigation
+                    .motion
+                    .position(self.app.navigation.page.home_index());
                 let x = (-720. * pos).round();
                 let cached = self.use_cards();
                 if cached {
@@ -529,7 +539,7 @@ impl Egui {
                     self.preparing_icons(p, &centers, 0.);
                 }
                 if !cached && pos > 0. {
-                    if self.nav.motion.sliding_light() {
+                    if self.app.navigation.motion.sliding_light() {
                         self.quick_light(p, x + 720., true);
                     } else {
                         self.quick_buttons(p, x + 720.);

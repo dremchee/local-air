@@ -4,8 +4,8 @@
 //! then puts the add-on in place of the installed one. See `EXTENSIONS.md`.
 use super::settings::Reply;
 use crate::app::{
-    nav::Navigation,
     packages::{MAX_PACKAGES, ROOT},
+    App,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -174,7 +174,7 @@ pub(super) fn remove(root: &Path, body: &[u8]) -> Reply {
 
 /// The installed packages and the ones that failed, as the Add-ons page
 /// of the panel lists them.
-pub(super) fn list(nav: &Navigation) -> Value {
+pub(super) fn list(nav: &App) -> Value {
     let russian = nav.screen.prefs.locale == crate::locale::Locale::Ru;
     let registry = &nav.packages;
     let installed: Vec<_> = registry

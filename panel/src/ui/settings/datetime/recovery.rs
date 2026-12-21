@@ -1,6 +1,6 @@
 //! Only a station that booted without a calendar can offer this operation.
 //! Ordinary manual corrections remain local to the panel.
-use super::{Choice, Clock, Draft, Editor, Navigation, Page, View};
+use super::{App, Choice, Clock, Draft, Editor, Page, View};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,7 +103,7 @@ impl Editor {
     }
 }
 
-impl Navigation {
+impl App {
     /// Called only by the installed panel's controls, with a session-local transport.
     /// No state in an HTTP response or preview can authorize a write to the clock.
     pub fn clock_recovery(
@@ -119,7 +119,7 @@ impl Navigation {
         let recovery = &mut editor.recovery;
         recovery.min_ms = minimum;
         if !matches!(
-            self.page,
+            self.navigation.page,
             Page::DateTime(View::Date | View::Time | View::Review)
         ) && !matches!(recovery.phase, Phase::Waiting { .. })
         {
@@ -167,7 +167,7 @@ impl Navigation {
         let close = available
             && recovery.phase != Phase::Idle
             && matches!(
-                self.page,
+                self.navigation.page,
                 Page::DateTime(View::Date | View::Time | View::Review)
             );
         if available {

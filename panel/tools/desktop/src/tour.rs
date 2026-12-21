@@ -70,7 +70,7 @@ impl Run {
         live["now_ms"] = (clock * 1000).into();
         self.demo.ui.update(&live)?;
         // A station feed is accepted only for the city it was fetched for.
-        let nav = &mut self.demo.ui.nav;
+        let nav = &mut self.demo.ui.app;
         // Outside the demo the savers read the device's local clock.
         let local = nav.screen.prefs.clock.local(nav.screen.unix);
         nav.screen.seconds = u32::from(local.hour()) * 3600
@@ -97,7 +97,7 @@ impl Run {
     /// Advance the clock by one frame, draw it and keep it if recording.
     fn frame(&mut self) -> Result<()> {
         self.now += FRAME;
-        self.demo.ui.nav.tick_ui(self.now);
+        self.demo.ui.app.tick_ui(self.now);
         self.demo.poll(Instant::now());
         self.demo.render()?;
         if let Some((_, frames)) = &mut self.clip {
@@ -107,7 +107,7 @@ impl Run {
     }
 
     fn input(&mut self, event: Pointer) -> Result<()> {
-        self.demo.ui.nav.input_at(event, self.now);
+        self.demo.ui.app.input_at(event, self.now);
         self.frame()
     }
 
@@ -136,12 +136,12 @@ impl Run {
         if let Some(word) = step.as_str() {
             return match word {
                 "home" => {
-                    let nav = &mut self.demo.ui.nav;
+                    let nav = &mut self.demo.ui.app;
                     nav.screen.wake(self.now);
                     nav.input_at(Pointer::Cancel, self.now);
-                    nav.motion.cancel();
-                    nav.page = Page::Sensors;
-                    nav.scroll = 0.;
+                    nav.navigation.motion.cancel();
+                    nav.navigation.page = Page::Sensors;
+                    nav.navigation.scroll = 0.;
                     self.frame()
                 }
                 "stop" => self.stop(),
@@ -189,7 +189,7 @@ impl Run {
             },
             "history" => {
                 // The button sits lower for readings without an index line.
-                let y = self.demo.ui.nav.history_button_y() + 40.;
+                let y = self.demo.ui.app.history_button_y() + 40.;
                 self.input(Pointer::button(655., y, true))?;
                 self.input(Pointer::button(655., y, false))
             }
@@ -228,10 +228,10 @@ impl Run {
                     .find(|p| format!("{p:?}").trim_end_matches("(Main)") == name)
                     .ok_or_else(|| format!("no settings tile {name:?}"))?;
                 let (scroll, at) = menu_tap(page).ok_or("tile outside the menu")?;
-                let nav = &mut self.demo.ui.nav;
-                nav.motion.cancel();
-                nav.page = Page::Menu;
-                nav.scroll = scroll;
+                let nav = &mut self.demo.ui.app;
+                nav.navigation.motion.cancel();
+                nav.navigation.page = Page::Menu;
+                nav.navigation.scroll = scroll;
                 self.frame()?;
                 self.input(Pointer::button(at.x, at.y, true))?;
                 self.input(Pointer::button(at.x, at.y, false))
@@ -251,14 +251,14 @@ impl Run {
             }
             "effect" => {
                 let name = text()?;
-                self.demo.ui.nav.screen.prefs.effect = EFFECTS
+                self.demo.ui.app.screen.prefs.effect = EFFECTS
                     .into_iter()
                     .find(|e| format!("{e:?}").eq_ignore_ascii_case(name))
                     .ok_or_else(|| format!("unknown effect {name:?}"))?;
                 Ok(())
             }
             "wrap" => {
-                self.demo.ui.nav.screen.prefs.wrap =
+                self.demo.ui.app.screen.prefs.wrap =
                     value.as_bool().ok_or("wrap needs true or false")?;
                 Ok(())
             }

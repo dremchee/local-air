@@ -133,35 +133,36 @@ impl Egui {
         } else {
             self.layer.as_ref().is_some_and(|l| !l.preparing.is_empty())
         };
-        (self.nav.screen.mode == Mode::Active
-            && self.nav.page == Page::Sensors
-            && !self.nav.tvoc_modal()
+        (self.app.screen.mode == Mode::Active
+            && self.app.navigation.page == Page::Sensors
+            && !self.app.tvoc_modal()
             && self.use_cards()
             && preparing)
             .then_some(std::time::Duration::from_millis(50))
     }
 
     pub(super) fn use_cards(&self) -> bool {
-        (matches!(self.nav.page, Page::Sensors | Page::Quick | Page::Summary)
-            || self.nav.motion.sliding_light())
-            && self.nav.power == Power::Closed
-            && self.nav.motion.card() >= 1.
-            && self.nav.motion.light(false).1 == 0.
+        (matches!(self.app.navigation.page, Page::Sensors | Page::Quick | Page::Summary)
+            || self.app.navigation.motion.sliding_light())
+            && self.app.power == Power::Closed
+            && self.app.navigation.motion.card() >= 1.
+            && self.app.navigation.motion.light(false).1 == 0.
             // Package screens are painted directly: the cached layer holds
             // only the stock home pages.
-            && self.nav.packages.carousel_len() == 0
+            && self.app.packages.carousel_len() == 0
     }
 
     pub(super) fn use_history_controls(&self) -> bool {
         if self.gpu_history() {
             return false;
         }
-        let right = self.nav.window == history::Window::Month;
-        self.nav.page == Page::History
-            && self.nav.screen.mode == Mode::Active
-            && self.nav.power == Power::Closed
+        let right = self.app.history.window == history::Window::Month;
+        self.app.navigation.page == Page::History
+            && self.app.screen.mode == Mode::Active
+            && self.app.power == Power::Closed
             && self
-                .nav
+                .app
+                .navigation
                 .motion
                 .segment_position(segments::Segments::History, right)
                 == f32::from(right)
@@ -170,12 +171,12 @@ impl Egui {
     /// While the period switch moves, the header comes from the history
     /// layer of either period and egui draws only the switch.
     pub(super) fn history_header(&self) -> Option<&[Pixel]> {
-        let animating = self.nav.page == Page::History
-            && self.nav.screen.mode == Mode::Active
-            && self.nav.power == Power::Closed
+        let animating = self.app.navigation.page == Page::History
+            && self.app.screen.mode == Mode::Active
+            && self.app.power == Power::Closed
             && !self.use_history_controls();
-        let metric = self.nav.history_metric();
-        let locale = self.nav.screen.prefs.locale;
+        let metric = self.app.history_metric();
+        let locale = self.app.screen.prefs.locale;
         [&self.layer, &self.previous_layer]
             .into_iter()
             .flatten()
@@ -185,20 +186,20 @@ impl Egui {
     }
 
     pub(super) fn background(&mut self, frame: &mut [Pixel]) {
-        let scrolling = self.nav.screen.mode == Mode::Active && self.nav.power == Power::Closed;
+        let scrolling = self.app.screen.mode == Mode::Active && self.app.power == Power::Closed;
         #[cfg(feature = "gpu-bench")]
-        if scrolling && self.nav.page == Page::History {
+        if scrolling && self.app.navigation.page == Page::History {
             self.engine.begin_history(PANEL_BACKGROUND);
             if self.engine.gpu_history() {
                 return;
             }
         }
-        if scrolling && self.nav.page == Page::Location(crate::location::View::List) {
+        if scrolling && self.app.navigation.page == Page::Location(crate::location::View::List) {
             self.draw_scroll(frame);
             return;
         }
         self.draw_layer(frame);
-        if scrolling && self.nav.page == Page::Menu {
+        if scrolling && self.app.navigation.page == Page::Menu {
             self.draw_scroll(frame);
         } else {
             self.scroll_cache = None;
@@ -207,17 +208,17 @@ impl Egui {
             self.forecast_strip = None;
             self.forecast_chrome = None;
         }
-        if self.nav.page == Page::History
-            && self.nav.screen.mode == Mode::Active
-            && self.nav.power == Power::Closed
+        if self.app.navigation.page == Page::History
+            && self.app.screen.mode == Mode::Active
+            && self.app.power == Power::Closed
         {
             if let Some(s) = self.visible_series() {
                 s.draw_columns(
                     frame,
-                    self.nav.history_layout(),
-                    self.nav.visual_scroll(),
-                    self.nav.cursor,
-                    self.nav.screen.prefs.units,
+                    self.app.history_layout(),
+                    self.app.visual_scroll(),
+                    self.app.history.cursor,
+                    self.app.screen.prefs.units,
                 );
             }
         }
@@ -228,17 +229,18 @@ impl Egui {
     // the output frame as scratch space, keeping a single two-page cache.
     fn swap_neighbor(&mut self, frame: &mut [Pixel], summary: bool) {
         let neighbor = if summary {
-            let (minute, revision, valid) = self.nav.forecast.home_key(&self.nav.screen);
+            let (minute, revision, valid) = self.app.forecast.home_key(&self.app.screen);
             Neighbor::Summary(minute, revision, valid)
-        } else if self.nav.motion.sliding_light() {
+        } else if self.app.navigation.motion.sliding_light() {
             Neighbor::Light(
-                self.nav.screen.brightness(),
-                self.nav
+                self.app.screen.brightness(),
+                self.app
+                    .navigation
                     .motion
-                    .switch(379., self.nav.screen.prefs.automatic),
+                    .switch(379., self.app.screen.prefs.automatic),
             )
         } else {
-            Neighbor::Quick(self.nav.packages.quick_key())
+            Neighbor::Quick(self.app.packages.quick_key())
         };
         if self.layer.as_ref().unwrap().neighbor == neighbor {
             return;
@@ -258,7 +260,7 @@ impl Egui {
 
     /// Keeps the summary in the spare buffer for a wrap-around swipe.
     fn far_summary(&mut self, frame: &mut [Pixel]) {
-        let (minute, revision, valid) = self.nav.forecast.home_key(&self.nav.screen);
+        let (minute, revision, valid) = self.app.forecast.home_key(&self.app.screen);
         let key = Neighbor::Summary(minute, revision, valid);
         if self.layer.as_ref().unwrap().far_key == Some(key) {
             return;
@@ -293,38 +295,38 @@ impl Egui {
     }
 
     fn draw_layer(&mut self, frame: &mut [Pixel]) {
-        let kind = match self.nav.screen.mode {
+        let kind = match self.app.screen.mode {
             Mode::Off => {
                 frame.fill([0, 0, 0, 255]);
                 return;
             }
             Mode::Active if self.use_cards() => {
-                Kind::Cards(self.nav.selected, self.nav.packages.quick_key())
+                Kind::Cards(self.app.navigation.selected, self.app.packages.quick_key())
             }
             Mode::Active if self.use_history_controls() => Kind::History(
-                self.nav.history_metric(),
-                self.nav.window,
-                self.nav.screen.prefs.locale,
+                self.app.history_metric(),
+                self.app.history.window,
+                self.app.screen.prefs.locale,
             ),
             Mode::Active => {
-                if self.nav.page != Page::Menu || self.nav.power != Power::Closed {
+                if self.app.navigation.page != Page::Menu || self.app.power != Power::Closed {
                     let Some(header) = self.history_header() else {
                         frame.fill(PANEL_BACKGROUND);
                         return;
                     };
                     frame[..header.len()].copy_from_slice(header);
                     frame[header.len()..].fill(PANEL_BACKGROUND);
-                    let right = self.nav.window == history::Window::Month;
+                    let right = self.app.history.window == history::Window::Month;
                     self.draw_segments(frame, segments::Segments::History, right);
                     return;
                 }
-                Kind::Menu(self.nav.screen.prefs.locale, !self.nav.packages.is_empty())
+                Kind::Menu(self.app.screen.prefs.locale, !self.app.packages.is_empty())
             }
-            Mode::Saver if self.nav.screen.prefs.eyes => {
+            Mode::Saver if self.app.screen.prefs.eyes => {
                 frame.fill([0, 0, 0, 255]);
                 return;
             }
-            Mode::Saver if self.nav.screen.prefs.saver == 0 => Kind::Dial,
+            Mode::Saver if self.app.screen.prefs.saver == 0 => Kind::Dial,
             Mode::Saver => Kind::Flip,
         };
         let height = if matches!(kind, Kind::Menu(..)) {
@@ -333,7 +335,7 @@ impl Egui {
             SIDE
         };
         let flip_face = (kind == Kind::Flip).then(|| self.flip_face());
-        let card_prefs = matches!(kind, Kind::Cards(..)).then_some(&self.nav.screen.prefs);
+        let card_prefs = matches!(kind, Kind::Cards(..)).then_some(&self.app.screen.prefs);
         let stale = |l: &Layer| {
             l.kind != kind || l.card_prefs.as_ref() != card_prefs || l.flip_face != flip_face
         };
@@ -428,17 +430,21 @@ impl Egui {
                 card_prefs: card_prefs.copied(),
                 flip_face,
                 pixels,
-                neighbor: Neighbor::Quick(self.nav.packages.quick_key()),
+                neighbor: Neighbor::Quick(self.app.packages.quick_key()),
                 far: Vec::new(),
                 far_key: None,
                 preparing,
             });
         }
-        let pos = self.nav.motion.position(self.nav.page.home_index());
-        let has_summary = self.nav.has_summary();
+        let pos = self
+            .app
+            .navigation
+            .motion
+            .position(self.app.navigation.page.home_index());
+        let has_summary = self.app.has_summary();
         let first = if has_summary { -1. } else { 0. };
-        let effect = self.nav.screen.prefs.effect;
-        let wrap = self.nav.screen.prefs.wrap;
+        let effect = self.app.screen.prefs.effect;
+        let wrap = self.app.screen.prefs.wrap;
         let cards = matches!(kind, Kind::Cards(..));
         // The page a wrap-around index stands for.
         let page = |v: f32| -> i8 {
@@ -452,7 +458,7 @@ impl Egui {
             }
         };
         if cards && matches!(effect, Effect::Cover | Effect::Parallax) {
-            if let Some((from, to)) = self.nav.motion.slide_ends() {
+            if let Some((from, to)) = self.app.navigation.motion.slide_ends() {
                 if (pos - to) * (to - from) > 0. {
                     // The bounce moves only the page on the right, which lies
                     // on top. Going back it has slid off, and the page left
@@ -589,9 +595,10 @@ impl Egui {
             // The grid slides behind the fixed header. Fade only the copied
             // frame, so repeated renders never darken the cached pixels.
             let offset = self
-                .nav
+                .app
+                .navigation
                 .motion
-                .visual(self.nav.scroll.clamp(0., MAX_SCROLL))
+                .visual(self.app.navigation.scroll.clamp(0., MAX_SCROLL))
                 .round()
                 - MENU_TOP;
             let from = offset.max(0.) as usize * SIDE;

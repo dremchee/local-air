@@ -7,7 +7,7 @@ use crate::device::{
 use air_display::system::{self, Power, Supply};
 use air_display::{
     app::preferences::Preferences,
-    nav::Navigation,
+    app::App,
     screen::{Mode, Screen},
 };
 use evdev::raw_stream::RawDevice;
@@ -37,7 +37,7 @@ pub(super) struct Controls {
 }
 
 impl Controls {
-    pub fn open(nav: &mut Navigation, station: bool) -> Result<Self> {
+    pub fn open(nav: &mut App, station: bool) -> Result<Self> {
         let meta = fs::symlink_metadata(DIR)?;
         if !meta.is_dir()
             || meta.uid() != 0
@@ -65,7 +65,7 @@ impl Controls {
         };
         let applied = number(LIGHT)?;
         nav.screen = Screen::new(prefs, applied);
-        nav.selected = prefs.card;
+        nav.navigation.selected = prefs.card;
         nav.resume_guide();
         nav.prefill_guide_city(&ini);
         nav.can_pm25 = Path::new("pm25.ready").is_file();
@@ -137,10 +137,10 @@ impl Controls {
     // Only the existing LCD owner may run this explicit USB check. Exercise the
     // normal controls with isolated preferences, then restore the previous level.
     pub fn verify(&mut self) -> Result<String> {
-        let mut trial = Navigation::co2();
+        let mut trial = App::co2();
         trial.screen = Screen::new(self.profile.saved, self.applied);
-        trial.page = Page::Light;
-        let tap = |nav: &mut Navigation, x, y| {
+        trial.navigation.page = Page::Light;
+        let tap = |nav: &mut App, x, y| {
             nav.input(Pointer::button(x, y, true));
             nav.input(Pointer::button(x, y, false));
         };
@@ -202,7 +202,7 @@ impl Controls {
             std::cell::LazyCell::new(|| fs::read_to_string(LUX).ok()?.trim().parse::<u32>().ok());
         let read_lux = || *lux;
         ui.poll_eyes_light(now, read_lux);
-        let nav = &mut ui.nav;
+        let nav = &mut ui.app;
         let mut redraw = false;
         match self.key.fetch_events() {
             Ok(events) => {
@@ -264,7 +264,7 @@ impl Controls {
             self.last_read = Some(now);
             let status = fs::read_to_string(POWER).unwrap_or_default();
             redraw |= ui.update_supply(&status);
-            let nav = &mut ui.nav;
+            let nav = &mut ui.app;
             if self.station
                 && nav.can_shutdown
                 && nav.power != Power::Waiting
@@ -282,7 +282,7 @@ impl Controls {
             }
             self.actual = number(ACTUAL)?;
         }
-        let nav = &mut ui.nav;
+        let nav = &mut ui.app;
         let s = &mut nav.screen;
         let seconds = utc.map_or(0, |_| s.prefs.clock.seconds_since_midnight(s.unix));
         let minute = s.seconds / 60;
@@ -297,7 +297,7 @@ impl Controls {
             || (s.mode == Mode::Active
                 && minute != s.seconds / 60
                 && matches!(
-                    nav.page,
+                    nav.navigation.page,
                     Page::Sensors
                         | Page::Quick
                         | Page::Light
@@ -305,8 +305,9 @@ impl Controls {
                         | Page::Carousel(_)
                         | Page::DateTime(_)
                 ));
-        redraw |=
-            changed && (s.mode != Mode::Active || matches!(nav.page, Page::Screen | Page::Light));
+        redraw |= changed
+            && (s.mode != Mode::Active
+                || matches!(nav.navigation.page, Page::Screen | Page::Light));
         // Repaint on wake even when returning to a page with no slider.
         if self.applied == 5 && s.mode != Mode::Off {
             redraw = true;
@@ -315,12 +316,12 @@ impl Controls {
         Ok(redraw)
     }
 
-    pub fn web_save(&mut self, nav: &mut Navigation, now: Duration) -> bool {
+    pub fn web_save(&mut self, nav: &mut App, now: Duration) -> bool {
         self.profile.flush(nav, Path::new(DIR), now);
         self.profile.is_saved(nav)
     }
 
-    pub fn persist(&mut self, nav: &mut Navigation, now: Duration) -> bool {
+    pub fn persist(&mut self, nav: &mut App, now: Duration) -> bool {
         let mut redraw = self.profile.flush(nav, Path::new(DIR), now);
         redraw |= nav.commit_install_restart(self.profile.is_saved(nav), now);
         if nav.power == Power::Requested {

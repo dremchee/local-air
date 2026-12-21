@@ -116,11 +116,7 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        nav::{Navigation, Page},
-        touch::Pointer,
-        Egui, SIDE,
-    };
+    use crate::{app::App, nav::Page, touch::Pointer, Egui, SIDE};
     use mqtt_profile::report::Endpoint;
     use serde_json::json;
     use std::{fs, os::unix::fs::DirBuilderExt};
@@ -131,15 +127,15 @@ mod tests {
                 "connected":true,"ha_discovery":false,"report_token":token}})
     }
 
-    fn tap(n: &mut Navigation) {
+    fn tap(n: &mut App) {
         n.input(Pointer::button(215., 660., true));
         n.input(Pointer::button(215., 660., false));
     }
 
     #[test]
     fn offline_cli_simulation_legacy_and_changed_connections_cannot_submit() {
-        let mut n = Navigation::co2();
-        n.page = Page::PrivateCloud;
+        let mut n = App::co2();
+        n.navigation.page = Page::PrivateCloud;
         for field in [
             "disabled",
             "disconnected",
@@ -181,7 +177,7 @@ mod tests {
         tap(&mut n);
         n.input(Pointer::button(60., 60., true));
         n.input(Pointer::button(60., 60., false));
-        assert_eq!(n.page, Page::Menu);
+        assert_eq!(n.navigation.page, Page::Menu);
         assert!(!n.mqtt_report.busy());
     }
 
@@ -192,9 +188,9 @@ mod tests {
         let server = Endpoint::bind(&dir).unwrap();
         let mut ui = Egui::new().unwrap();
         let mut frame = vec![[0; 4]; SIDE * SIDE];
-        ui.nav.page = Page::PrivateCloud;
-        let prefs = ui.nav.screen.prefs;
-        ui.nav.update_mqtt(&health(server.token()));
+        ui.app.navigation.page = Page::PrivateCloud;
+        let prefs = ui.app.screen.prefs;
+        ui.app.update_mqtt(&health(server.token()));
         ui.render(&mut frame).unwrap();
         let bg = frame[0];
         assert_ne!(frame[660 * SIDE + 42], bg);
@@ -204,7 +200,7 @@ mod tests {
             (Outcome::Empty, Key::MqttNoSamples),
             (Outcome::Unconfirmed, Key::MqttUnconfirmed),
         ] {
-            let n = &mut ui.nav;
+            let n = &mut ui.app;
             assert_eq!(n.mqtt_report.label(), Some(Key::MqttReport));
             tap(n);
             tap(n);

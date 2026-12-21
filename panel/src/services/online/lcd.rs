@@ -374,8 +374,8 @@ fn check_offer_download_and_review_are_distinct_actions() {
 fn long_notes_stay_clear_of_the_download_button() {
     use crate::{locale::Locale, nav::Page, Egui, SIDE};
     let mut ui = Egui::new().unwrap();
-    ui.nav.page = Page::Update;
-    ui.nav.firmware.phase = Phase::Available;
+    ui.app.navigation.page = Page::Update;
+    ui.app.firmware.phase = Phase::Available;
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let image = || package::Image {
         bytes: 100,
@@ -386,7 +386,7 @@ fn long_notes_stay_clear_of_the_download_button() {
         "a".repeat(2048),
         "A release note\n".repeat(120),
     ] {
-        ui.nav.firmware.release = Some(Release {
+        ui.app.firmware.release = Some(Release {
             target: package::TARGET.into(),
             layout: device_paths::LAYOUT.into(),
             sequence: 17,
@@ -396,10 +396,10 @@ fn long_notes_stay_clear_of_the_download_button() {
             panel: image(),
         });
         for locale in Locale::ALL {
-            if locale.chinese() && !ui.nav.cjk {
+            if locale.chinese() && !ui.app.cjk {
                 continue;
             }
-            ui.nav.screen.prefs.locale = locale;
+            ui.app.screen.prefs.locale = locale;
             ui.render(&mut frame).unwrap();
             assert!(frame[580 * SIDE..615 * SIDE]
                 .iter()

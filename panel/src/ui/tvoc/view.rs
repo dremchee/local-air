@@ -42,14 +42,14 @@ fn table(p: &Painter, mut y: f32, rows: &[(&str, &str)]) -> f32 {
 
 impl Egui {
     pub(in crate::ui) fn tvoc_page(&self, p: &Painter) -> bool {
-        if self.nav.page != Page::TvocHelp {
+        if self.app.navigation.page != Page::TvocHelp {
             return false;
         }
-        let locale = self.nav.screen.prefs.locale;
+        let locale = self.app.screen.prefs.locale;
         let t = |key| locale.text(key);
         let clip = Rect::from_min_size(pos2(0., MENU_TOP), vec2(720., SIDE as f32 - MENU_TOP));
         let body = &self.scrolling_body(p, clip);
-        let scroll = self.nav.visual_scroll();
+        let scroll = self.app.visual_scroll();
         let top = MENU_TOP - scroll;
         let mut y = paragraph(body, top, t(Key::TvocIntro));
         let full = t(Key::Minutes).replace("{n}", "240");
@@ -83,7 +83,7 @@ impl Egui {
         );
         y = paragraph(body, y + 20., t(Key::TvocMinimum));
         let height = y - top;
-        self.nav.tvoc.max_scroll.set((height - HEIGHT).max(0.));
+        self.app.tvoc.max_scroll.set((height - HEIGHT).max(0.));
         self.fade_under_header(body, MENU_TOP, scroll);
         self.scroll_indicator(body, MENU_TOP + HEIGHT);
         let header = &self.fixed_header();
@@ -92,10 +92,10 @@ impl Egui {
     }
 
     pub(in crate::ui) fn tvoc_warning(&self, p: &Painter) {
-        if !self.nav.tvoc_modal() {
+        if !self.app.tvoc_modal() {
             return;
         }
-        let locale = self.nav.screen.prefs.locale;
+        let locale = self.app.screen.prefs.locale;
         p.rect_filled(p.clip_rect(), 0., crate::ui::BACKGROUND);
         self.dialog_message(
             p,
@@ -105,7 +105,7 @@ impl Egui {
         );
         let r = super::ok();
         let mut button = p.clone();
-        if self.nav.tvoc.pressed {
+        if self.app.tvoc.pressed {
             button.multiply_opacity(0.5);
         }
         Button::Primary.paint(&button, r, locale.text(Key::Ok), true);

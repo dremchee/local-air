@@ -101,7 +101,7 @@ impl Status {
     }
 }
 
-impl crate::nav::Navigation {
+impl crate::app::App {
     pub(crate) fn mqtt_applying(&self) -> bool {
         self.mqtt == Status::Pending
             || (self.mqtt_pending_revision.is_some()
@@ -151,8 +151,8 @@ impl crate::nav::Navigation {
                 next = Status::Unknown;
             }
         }
-        let manual_changed =
-            self.page == crate::nav::Page::PrivateCloud && self.mqtt_report.update(&next, v);
+        let manual_changed = self.navigation.page == crate::nav::Page::PrivateCloud
+            && self.mqtt_report.update(&next, v);
         let redraw = (was_pending != self.mqtt_pending_revision.is_some())
             || manual_changed
             || self.mqtt != next

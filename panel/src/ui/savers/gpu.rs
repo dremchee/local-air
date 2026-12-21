@@ -43,11 +43,11 @@ impl Clock {
 
 impl Egui {
     pub(in crate::ui) fn update_gpu_saver(&mut self) {
-        let screen = &self.nav.screen;
+        let screen = &self.app.screen;
         if screen.clock_unavailable || !matches!(self.saver_motion.kind, Some(1 | 2)) {
             return;
         }
-        let now = self.nav.motion.now;
+        let now = self.app.navigation.motion.now;
         let [hour, minute] = flip_values(self.saver_seconds(), screen.prefs.clock.h24);
         let date = self.display_time();
         let turns = &mut self.saver_motion.direct.turns;
@@ -80,7 +80,7 @@ impl Egui {
         self.flip_background(p, &face);
         self.flip_sensors(p, &face);
         self.saver(p, kind);
-        if self.nav.screen.clock_unavailable {
+        if self.app.screen.clock_unavailable {
             return;
         }
         let turns = &self.saver_motion.direct.turns;
@@ -104,8 +104,14 @@ impl Egui {
             let (Some(start), Some(old)) = (turn.start, turn.old) else {
                 continue;
             };
-            let phase =
-                self.nav.motion.now.saturating_sub(start).as_secs_f32() / flip::TURN_SECONDS;
+            let phase = self
+                .app
+                .navigation
+                .motion
+                .now
+                .saturating_sub(start)
+                .as_secs_f32()
+                / flip::TURN_SECONDS;
             if phase >= 1. {
                 continue;
             }
@@ -135,7 +141,7 @@ impl Egui {
             );
             if surface.top {
                 let day = self
-                    .nav
+                    .app
                     .screen
                     .prefs
                     .locale

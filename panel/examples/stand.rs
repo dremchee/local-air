@@ -45,15 +45,15 @@ fn apply(ui: &mut Egui, v: &Value, now: Duration) -> Result<()> {
     ui.update(v)?;
     let charging = v["device"]["charging"] == true;
     ui.update_supply(if charging { "Charging" } else { "Discharging" });
-    ui.nav.screen.prefs.pm25.enabled = v["sensors"]["pm25"]["status"] != "disabled";
-    ui.nav
+    ui.app.screen.prefs.pm25.enabled = v["sensors"]["pm25"]["status"] != "disabled";
+    ui.app
         .screen
-        .tick(now, (ui.nav.screen.unix % 86400) as u32, charging);
+        .tick(now, (ui.app.screen.unix % 86400) as u32, charging);
     Ok(())
 }
 
 fn input(ui: &mut Egui, line: &str, now: Duration) -> Result<()> {
-    let nav = &mut ui.nav;
+    let nav = &mut ui.app;
     let mut parts = line.split_whitespace();
     let event = match parts.next() {
         Some(action @ ("down" | "move" | "up")) => {
@@ -70,9 +70,9 @@ fn input(ui: &mut Egui, line: &str, now: Duration) -> Result<()> {
         Some("home" | "flip") => {
             nav.input_at(Pointer::Cancel, now);
             nav.screen.wake(now);
-            nav.motion.cancel();
-            nav.page = Page::Sensors;
-            nav.scroll = 0.;
+            nav.navigation.motion.cancel();
+            nav.navigation.page = Page::Sensors;
+            nav.navigation.scroll = 0.;
             if line == "flip" {
                 nav.screen.prefs.saver = 2;
                 nav.screen.mode = Mode::Saver;
@@ -99,12 +99,12 @@ fn main() -> Result<()> {
         for line in ["down 620 350", "move 100 350", "up 100 350"] {
             input(&mut ui, line, start.elapsed())?;
         }
-        ui.nav.tick_ui(start.elapsed() + Duration::from_secs(1));
+        ui.app.tick_ui(start.elapsed() + Duration::from_secs(1));
         ui.render(&mut pixels)?;
-        assert_eq!(ui.nav.page, Page::Quick);
+        assert_eq!(ui.app.navigation.page, Page::Quick);
         input(&mut ui, "home", start.elapsed())?;
         for window in [Window::Day, Window::Month] {
-            ui.nav.open_history(window);
+            ui.app.open_history(window);
             ui.set_history(&get(&ui.history_path(window))?)?;
             assert!(ui.history_request().is_none());
             ui.render(&mut pixels)?;
@@ -161,16 +161,17 @@ fn main() -> Result<()> {
             let minute = packet["now_ms"].as_u64().unwrap_or_default() / 60_000;
             let clock_tick = minute
                 != live.snapshot["now_ms"].as_u64().unwrap_or_default() / 60_000
-                || (ui.nav.screen.mode == Mode::Saver && ui.nav.screen.prefs.saver == 0);
+                || (ui.app.screen.mode == Mode::Saver && ui.app.screen.prefs.saver == 0);
             live.receive(packet, observed, countdown || clock_tick);
         }
-        let settled = !ui.nav.page.is_home() || !(ui.nav.touching() || ui.nav.motion.animating());
+        let settled = !ui.app.navigation.page.is_home()
+            || !(ui.app.touching() || ui.app.navigation.motion.animating());
         if live.apply(tick, settled) {
             apply(&mut ui, &live.snapshot, start.elapsed())?;
             dirty = true;
         }
         dirty |= preparation.is_some_and(|at| tick >= at);
-        dirty |= ui.nav.tick_ui(start.elapsed()) || ui.saver_animating();
+        dirty |= ui.app.tick_ui(start.elapsed()) || ui.saver_animating();
         dirty |= history.poll(&mut ui, tick, get);
         if dirty {
             ui.render(&mut pixels)?;

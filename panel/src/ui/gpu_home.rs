@@ -88,15 +88,17 @@ fn slices(
 
 impl Egui {
     pub(super) fn gpu_home(&self, p: &Painter) {
-        let nav = &self.nav;
+        let nav = &self.app;
         let effect = nav.screen.prefs.effect;
         let visible = slices(
-            nav.motion.position(nav.page.home_index()),
+            nav.navigation
+                .motion
+                .position(nav.navigation.page.home_index()),
             if nav.has_summary() { -1 } else { 0 },
             1 + i32::from(nav.packages.carousel_len()),
             nav.screen.prefs.wrap,
             effect,
-            nav.motion.slide_ends(),
+            nav.navigation.motion.slide_ends(),
         );
         for slice in visible.into_iter().flatten() {
             if slice.end > slice.start {
@@ -130,7 +132,7 @@ impl Egui {
                 let centers = self.sensors(layer, dx);
                 self.preparing_icons(layer, &centers, 0.);
             }
-            _ if self.nav.motion.sliding_light() => self.quick_light(layer, dx, true),
+            _ if self.app.navigation.motion.sliding_light() => self.quick_light(layer, dx, true),
             _ => self.quick_buttons(layer, dx),
         };
         if transform {
@@ -158,7 +160,7 @@ impl Egui {
     // The software path records these spinner positions in its bitmap
     // cache. A direct frame has no cache, so query the live readings.
     pub(super) fn gpu_preparing(&self) -> bool {
-        (0..KEYS.len()).any(|i| i != self.nav.selected && self.preparing_spinner(i))
+        (0..KEYS.len()).any(|i| i != self.app.navigation.selected && self.preparing_spinner(i))
     }
 }
 

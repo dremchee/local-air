@@ -7,8 +7,8 @@ const NOON: i64 = 1_797_411_600;
 
 fn forecast_ui() -> Egui {
     let mut ui = Egui::new().unwrap();
-    ui.nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    ui.nav.sync_display_time(Some(NOON));
+    ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
+    ui.app.sync_display_time(Some(NOON));
     let skies = [
         "sun",
         "partly_cloudy",
@@ -32,8 +32,8 @@ fn forecast_ui() -> Egui {
         .collect();
     let report = json!({"status":"ready", "city":"Europe/Moscow", "source":"open_meteo_v1",
         "issued_s":NOON, "hourly":hourly, "uv":1, "daily":daily});
-    ui.nav.outdoor_update(Some(Ok(&report)));
-    assert!(ui.nav.outdoor_ready());
+    ui.app.outdoor_update(Some(Ok(&report)));
+    assert!(ui.app.outdoor_ready());
     ui
 }
 
@@ -59,11 +59,11 @@ fn cached_chart_tiles_match_the_direct_renderer_at_every_offset() {
     let mut ui = forecast_ui();
     for aqi in [false, true] {
         for daily in [false, true] {
-            ui.nav.open_forecast_chart(aqi, daily);
+            ui.app.open_forecast_chart(aqi, daily);
             // Offsets cross tile edges, labels cut by either screen edge and
             // a drag that reverses into an evicted tile.
             for offset in [0, 1, 61, 62, 124, 359, 600, 719, 720, 1500, 3, 0] {
-                ui.nav.scroll = offset as f32;
+                ui.app.navigation.scroll = offset as f32;
                 let cached = frame(&mut ui, false);
                 assert!(ui.forecast_strip.is_some());
                 let direct = frame(&mut ui, true);
@@ -86,10 +86,10 @@ fn cached_chart_tiles_match_the_direct_renderer_at_every_offset() {
 #[test]
 fn a_new_report_or_unit_replaces_the_cached_tiles() {
     let mut ui = forecast_ui();
-    ui.nav.open_forecast_chart(false, false);
-    ui.nav.scroll = 200.;
+    ui.app.open_forecast_chart(false, false);
+    ui.app.navigation.scroll = 200.;
     let celsius = frame(&mut ui, false);
-    ui.nav.screen.prefs.units.fahrenheit = true;
+    ui.app.screen.prefs.units.fahrenheit = true;
     let fahrenheit = frame(&mut ui, false);
     assert!(celsius != fahrenheit);
     let direct = frame(&mut ui, true);
@@ -101,20 +101,23 @@ fn elastic_forecast_keeps_the_strip_at_both_edges() {
     let mut ui = forecast_ui();
     use std::time::Duration;
     for (aqi, daily) in [(false, false), (true, false), (false, true), (true, true)] {
-        ui.nav.open_forecast_chart(aqi, daily);
-        let limit = ui.nav.horizontal_limit();
+        ui.app.open_forecast_chart(aqi, daily);
+        let limit = ui.app.horizontal_limit();
         for (edge, direction) in [(0., -1.), (limit, 1.)] {
-            ui.nav.scroll = edge;
+            ui.app.navigation.scroll = edge;
             frame(&mut ui, false);
-            ui.nav.motion.down(Duration::from_millis(10), edge);
-            ui.nav.scroll = ui.nav.motion.scroll_list(
+            ui.app
+                .navigation
+                .motion
+                .down(Duration::from_millis(10), edge);
+            ui.app.navigation.scroll = ui.app.navigation.motion.scroll_list(
                 Duration::from_millis(50),
                 edge + direction * 128.,
                 limit,
                 false,
                 false,
             );
-            assert_eq!(ui.nav.scroll, edge);
+            assert_eq!(ui.app.navigation.scroll, edge);
             let cached = frame(&mut ui, false);
             assert!(ui.forecast_strip.is_some());
             let direct = frame(&mut ui, true);
@@ -123,7 +126,7 @@ fn elastic_forecast_keeps_the_strip_at_both_edges() {
                 diff < 300,
                 "aqi={aqi} daily={daily} edge={edge} diff={diff}"
             );
-            ui.nav.motion.cancel();
+            ui.app.navigation.motion.cancel();
         }
     }
 }

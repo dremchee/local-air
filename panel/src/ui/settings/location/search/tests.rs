@@ -1,12 +1,12 @@
 use super::*;
 use crate::{touch::Pointer, wifi::KeyboardKey::*};
 
-fn tap(n: &mut Navigation, p: Pos2) {
+fn tap(n: &mut App, p: Pos2) {
     n.input(Pointer::Down(p));
     n.input(Pointer::Up(p));
 }
 
-fn key(n: &Navigation, target: KeyboardKey) -> Pos2 {
+fn key(n: &App, target: KeyboardKey) -> Pos2 {
     let mut center = None;
     n.location.search.keyboard.layout(|k, r| {
         if k == target {
@@ -16,20 +16,20 @@ fn key(n: &Navigation, target: KeyboardKey) -> Pos2 {
     center.expect("key missing")
 }
 
-fn type_key(n: &mut Navigation, target: KeyboardKey) {
+fn type_key(n: &mut App, target: KeyboardKey) {
     let p = key(n, target);
     tap(n, p);
 }
 
-fn panel(locale: Locale) -> Navigation {
-    let mut n = Navigation::co2();
+fn panel(locale: Locale) -> App {
+    let mut n = App::co2();
     n.screen.prefs.locale = locale;
     n.screen.prefs.location = Selection::from_key("Australia/Adelaide");
-    n.page = Page::Location(View::Main);
+    n.navigation.page = Page::Location(View::Main);
     tap(&mut n, settings::row(0).center());
-    assert_eq!(n.page, Page::Location(View::List));
+    assert_eq!(n.navigation.page, Page::Location(View::List));
     tap(&mut n, settings::row(0).center());
-    assert_eq!(n.page, Page::Location(View::Search));
+    assert_eq!(n.navigation.page, Page::Location(View::Search));
     n
 }
 
@@ -42,15 +42,15 @@ fn search_selects_one_saved_key_without_changing_time_zone() {
     }
     assert_eq!(n.location.search.keyboard.text(), "моск");
     type_key(&mut n, Submit);
-    assert_eq!(n.page, Page::Location(View::Results));
+    assert_eq!(n.navigation.page, Page::Location(View::Results));
     assert_eq!(n.location.max_scroll(View::Results), 0.);
     assert_eq!(n.location.place_at(0).unwrap().0, "Europe/Moscow");
     assert_eq!(n.location.place_at(1), None);
     tap(&mut n, settings::row(1).center());
-    assert_eq!(n.page, Page::Location(View::Results));
+    assert_eq!(n.navigation.page, Page::Location(View::Results));
     assert_eq!(old.location, n.screen.prefs.location);
     tap(&mut n, settings::row(0).center());
-    assert_eq!(n.page, Page::Location(View::Main));
+    assert_eq!(n.navigation.page, Page::Location(View::Main));
     assert!(n.location.search.keyboard.text().is_empty());
     assert_eq!(n.screen.prefs.location.key(), Some("Europe/Moscow"));
     assert_eq!(n.screen.prefs.clock, old.clock);
@@ -83,24 +83,24 @@ fn no_results_edit_back_and_cancel_leave_selection_untouched() {
     n.input(Pointer::Down(p));
     n.input(Pointer::Move(pos2(680., p.y)));
     n.input(Pointer::Up(pos2(680., p.y)));
-    assert_eq!(n.page, Page::Location(View::Search));
+    assert_eq!(n.navigation.page, Page::Location(View::Search));
     assert_eq!(n.location.search.keyboard.text(), " ");
     for c in "mosx".chars() {
         type_key(&mut n, Char(c));
     }
     type_key(&mut n, Submit);
-    assert_eq!(n.page, Page::Location(View::Search));
+    assert_eq!(n.navigation.page, Page::Location(View::Search));
     assert!(n.location.search.empty);
     type_key(&mut n, Delete);
     assert!(!n.location.search.empty);
     type_key(&mut n, Submit);
-    assert_eq!(n.page, Page::Location(View::Results));
+    assert_eq!(n.navigation.page, Page::Location(View::Results));
     tap(&mut n, BACK.center());
     assert_eq!(n.location.search.keyboard.text(), " mos");
     tap(&mut n, BACK.center());
-    assert_eq!(n.page, Page::Location(View::List));
+    assert_eq!(n.navigation.page, Page::Location(View::List));
     tap(&mut n, BACK.center());
-    assert_eq!(n.page, Page::Location(View::Main));
+    assert_eq!(n.navigation.page, Page::Location(View::Main));
     assert!(n.location.search.keyboard.text().is_empty());
     assert_eq!(n.screen.prefs.location, old);
     tap(&mut n, settings::row(0).center());
@@ -153,12 +153,12 @@ fn filtered_scroll_is_bounded_and_back_keeps_keyboard_without_momentum() {
     assert_eq!(n.location.scroll, 0.);
 }
 
-fn online_panel() -> Navigation {
+fn online_panel() -> App {
     let mut n = panel(Locale::Ru);
     tap(&mut n, BACK.center());
     n.location.enable_online(true);
     tap(&mut n, settings::row(0).center());
-    assert_eq!(n.page, Page::Location(View::Search));
+    assert_eq!(n.navigation.page, Page::Location(View::Search));
     type_key(&mut n, Space);
     type_key(&mut n, Submit);
     assert!(n.location.take_query().is_none());
@@ -176,15 +176,15 @@ fn loader_animates_until_response_and_never_covers_local_results() {
     let mut first = vec![[0; 4]; SIDE * SIDE];
     let mut second = first.clone();
     for local in [false, true] {
-        ui.nav = online_panel();
+        ui.app = online_panel();
         if local {
-            ui.nav.location.search.keyboard.preset("Москва", 64);
+            ui.app.location.search.keyboard.preset("Москва", 64);
         }
-        type_key(&mut ui.nav, Submit);
-        let ticket = ui.nav.location.take_query().unwrap().0;
-        assert!(ui.nav.tick_ui(Duration::from_millis(100)));
+        type_key(&mut ui.app, Submit);
+        let ticket = ui.app.location.take_query().unwrap().0;
+        assert!(ui.app.tick_ui(Duration::from_millis(100)));
         ui.render(&mut first).unwrap();
-        assert!(ui.nav.tick_ui(Duration::from_millis(340)));
+        assert!(ui.app.tick_ui(Duration::from_millis(340)));
         ui.render(&mut second).unwrap();
         let mut changed = 0;
         for (i, (a, b)) in first.iter().zip(&second).enumerate() {
@@ -203,22 +203,22 @@ fn loader_animates_until_response_and_never_covers_local_results() {
         }
         assert!(changed > 100);
         if local {
-            tap(&mut ui.nav, settings::row(0).center());
-            assert_eq!(ui.nav.screen.prefs.location.key(), Some("Europe/Moscow"));
-            assert!(!ui.nav.location.finish_query(ticket, None));
+            tap(&mut ui.app, settings::row(0).center());
+            assert_eq!(ui.app.screen.prefs.location.key(), Some("Europe/Moscow"));
+            assert!(!ui.app.location.finish_query(ticket, None));
         } else {
             assert!(ui
-                .nav
+                .app
                 .location
                 .finish_query(ticket, Some(&serde_json::json!({"places":[]}))));
-            assert!(!ui.nav.tick_ui(Duration::from_millis(480)));
-            tap(&mut ui.nav, BACK.center());
-            assert_eq!(ui.nav.page, Page::Location(View::Search));
-            assert_eq!(ui.nav.location.search.keyboard.text().trim(), "рязань");
+            assert!(!ui.app.tick_ui(Duration::from_millis(480)));
+            tap(&mut ui.app, BACK.center());
+            assert_eq!(ui.app.navigation.page, Page::Location(View::Search));
+            assert_eq!(ui.app.location.search.keyboard.text().trim(), "рязань");
         }
         // The text caret blinks on the editor after leaving empty results.
-        assert_eq!(ui.nav.tick_ui(Duration::from_millis(600)), !local);
-        assert!(!ui.nav.tick_ui(Duration::from_millis(650)));
+        assert_eq!(ui.app.tick_ui(Duration::from_millis(600)), !local);
+        assert!(!ui.app.tick_ui(Duration::from_millis(650)));
     }
 }
 
@@ -227,7 +227,7 @@ fn online_submit_select_restore_and_clear() {
     let mut n = online_panel();
     let clock = n.screen.prefs.clock;
     type_key(&mut n, Submit);
-    assert_eq!(n.page, Page::Location(View::Results));
+    assert_eq!(n.navigation.page, Page::Location(View::Results));
     let (ticket, name, lang) = n.location.take_query().unwrap();
     assert_eq!((name.as_str(), lang), ("рязань", "ru"));
     assert!(n.location.take_query().is_none());
@@ -240,13 +240,13 @@ fn online_submit_select_restore_and_clear() {
     n.input(Pointer::Down(row));
     assert!(n.location.finish_query(ticket, Some(&results)));
     n.input(Pointer::Up(row));
-    assert_eq!(n.page, Page::Location(View::Results));
+    assert_eq!(n.navigation.page, Page::Location(View::Results));
     assert!(!n.location.finish_query(ticket, None));
     let rows = &n.location.search.online.as_ref().unwrap().results;
     assert_eq!(rows[0].detail, "RU");
     assert_eq!(rows[1].detail, "Рязанская область, RU");
     tap(&mut n, row);
-    assert_eq!(n.page, Page::Location(View::Main));
+    assert_eq!(n.navigation.page, Page::Location(View::Main));
     let city = n.screen.prefs.location;
     assert_eq!(city.key(), Some("Europe/Moscow"));
     assert_eq!(city.place_id(), Some(500096));
@@ -341,7 +341,7 @@ fn merge_catalogue_and_remote_preserves_coordinates_and_rejects_stale_tap() {
     n.input(Pointer::Down(row));
     assert!(n.location.finish_query(ticket, Some(&results)));
     n.input(Pointer::Up(row));
-    assert_eq!(n.page, Page::Location(View::Results));
+    assert_eq!(n.navigation.page, Page::Location(View::Results));
     assert_eq!(n.location.online_at(1).unwrap().city.place_id(), Some(2));
     assert!(n.location.online_at(2).is_none());
     tap(&mut n, row);

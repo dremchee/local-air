@@ -42,8 +42,8 @@ struct Demo {
 impl Demo {
     fn usb() -> Result<Self> {
         let mut ui = Egui::new()?;
-        ui.nav.sync_display_time(None);
-        ui.nav
+        ui.app.sync_display_time(None);
+        ui.app
             .weather
             .load(air_display::weather_provider::Config::initial());
         Ok(Self {
@@ -74,7 +74,7 @@ impl Demo {
                     return true;
                 }
                 // Fixtures stay offline even when the editor is exercised.
-                let nav = &mut self.ui.nav;
+                let nav = &mut self.ui.app;
                 if let Some((ticket, _)) = nav.weather.take_check() {
                     return nav.weather.checked(ticket, false);
                 }
@@ -86,7 +86,7 @@ impl Demo {
             }
             Source::Usb(connection) => {
                 let updated = connection.poll(&mut self.ui, now);
-                self.weather.update(&mut self.ui.nav, now) || updated
+                self.weather.update(&mut self.ui.app, now) || updated
             }
         }
     }
@@ -131,8 +131,8 @@ impl Demo {
         let mut ui = Egui::new()?;
         ui.battery = Some(83);
         ui.supply = Some(Supply::Charging);
-        ui.nav.screen.prefs.pm25.enabled = true;
-        ui.nav.load_broker_profile(Default::default());
+        ui.app.screen.prefs.pm25.enabled = true;
+        ui.app.load_broker_profile(Default::default());
         ui.update(&state)?;
         Ok(Self {
             ui,
@@ -164,7 +164,7 @@ impl Demo {
     }
     fn swipe(&mut self, right: bool, now: Duration) {
         let (from, to) = if right { (100., 620.) } else { (620., 100.) };
-        let nav = &mut self.ui.nav;
+        let nav = &mut self.ui.app;
         nav.input_at(Pointer::button(from, 350., true), now);
         nav.input_at(Pointer::Move(pos2(to, 350.)), now);
         nav.input_at(Pointer::button(to, 350., false), now);
@@ -220,7 +220,7 @@ impl App {
         let Backend::Local(demo) = &self.backend else {
             return Ok(());
         };
-        let page = demo.ui.nav.page;
+        let page = demo.ui.app.navigation.page;
         let full = if let Some(addon) = &demo.addon {
             format!(
                 "Local Air emulator   /   {}     —     {}   ·   1–5 reading, ↑↓ value, 0 no data, Esc home",
@@ -302,7 +302,7 @@ impl ApplicationHandler for App {
                 let Backend::Local(demo) = &mut self.backend else {
                     return;
                 };
-                let nav = &mut demo.ui.nav;
+                let nav = &mut demo.ui.app;
                 if phase == TouchPhase::Started {
                     let Some(point) = self.cursor else { return };
                     self.pinch = nav.begin_pinch(point, 1., now).then_some((point.x, 1.));
@@ -358,15 +358,15 @@ impl ApplicationHandler for App {
                 };
                 match event.logical_key {
                     Key::Named(NamedKey::Escape) => {
-                        let nav = &mut demo.ui.nav;
+                        let nav = &mut demo.ui.app;
                         nav.screen.wake(now);
                         nav.input_at(Pointer::Cancel, now);
-                        nav.motion.cancel();
-                        nav.page = Page::Sensors;
-                        nav.scroll = 0.;
+                        nav.navigation.motion.cancel();
+                        nav.navigation.page = Page::Sensors;
+                        nav.navigation.scroll = 0.;
                     }
                     Key::Named(dir @ (NamedKey::ArrowRight | NamedKey::ArrowLeft))
-                        if demo.ui.nav.page.is_home() =>
+                        if demo.ui.app.navigation.page.is_home() =>
                     {
                         demo.swipe(dir == NamedKey::ArrowRight, now);
                     }
@@ -393,7 +393,7 @@ impl ApplicationHandler for App {
         };
         match &mut self.backend {
             Backend::Local(demo) => {
-                demo.ui.nav.input_at(input, now);
+                demo.ui.app.input_at(input, now);
                 window.request_redraw();
             }
             Backend::Stand(lcd) => {
@@ -423,7 +423,7 @@ impl ApplicationHandler for App {
         }
         let (redraw, interval) = match &mut self.backend {
             Backend::Local(demo) => {
-                let active = demo.ui.nav.tick_ui(self.start.elapsed())
+                let active = demo.ui.app.tick_ui(self.start.elapsed())
                     || demo.ui.saver_animating()
                     || self.down;
                 (
@@ -452,7 +452,7 @@ impl ApplicationHandler for App {
 }
 
 // Sample networks for the offline demo; joining or forgetting is unavailable.
-fn demo_wifi(nav: &mut air_display::nav::Navigation) -> bool {
+fn demo_wifi(nav: &mut air_display::app::App) -> bool {
     use air_display::wifi::{Command, Event, Failure, Network, Security};
     let event = match nav.wifi.take_request() {
         None => return false,
@@ -487,8 +487,8 @@ fn main() -> Result<()> {
         Some("--usb") => {
             let mut demo = Demo::usb()?;
             if args.next().as_deref() == Some("--month") {
-                demo.ui.nav.selected = 2;
-                demo.ui.nav.open_history(history::Window::Month);
+                demo.ui.app.navigation.selected = 2;
+                demo.ui.app.open_history(history::Window::Month);
             }
             Backend::Local(Box::new(demo))
         }
@@ -572,7 +572,7 @@ mod tests {
     fn tap(demo: &mut Demo, now: &mut Duration, x: f32, y: f32) -> Result<()> {
         for down in [true, false] {
             *now += Duration::from_millis(32);
-            demo.ui.nav.input_at(Pointer::button(x, y, down), *now);
+            demo.ui.app.input_at(Pointer::button(x, y, down), *now);
         }
         demo.render()
     }
@@ -580,12 +580,12 @@ mod tests {
     fn replay(mut demo: Demo) -> Result<()> {
         let mut now = Duration::from_secs(1);
         demo.render()?;
-        assert_eq!(demo.ui.nav.page, Page::Sensors);
+        assert_eq!(demo.ui.app.navigation.page, Page::Sensors);
         tap(&mut demo, &mut now, 180., 635.)?;
         now += Duration::from_secs(1);
-        demo.ui.nav.tick_ui(now);
+        demo.ui.app.tick_ui(now);
         demo.render()?;
-        assert_eq!(air_display::KEYS[demo.ui.nav.selected], "temperature");
+        assert_eq!(air_display::KEYS[demo.ui.app.navigation.selected], "temperature");
         for (right, expected) in [
             (true, Page::Summary),
             (false, Page::Sensors),
@@ -594,47 +594,47 @@ mod tests {
         ] {
             demo.swipe(right, now);
             now += Duration::from_secs(1);
-            demo.ui.nav.tick_ui(now);
+            demo.ui.app.tick_ui(now);
             demo.render()?;
-            assert_eq!(demo.ui.nav.page, expected);
+            assert_eq!(demo.ui.app.navigation.page, expected);
             if expected == Page::Summary {
                 tap(&mut demo, &mut now, 360., 430.)?;
-                assert_eq!(demo.ui.nav.page, Page::Forecast);
+                assert_eq!(demo.ui.app.navigation.page, Page::Forecast);
                 // A fresh device sample must not dismiss the weather screen,
                 // even if there is no configured forecast server.
                 if matches!(demo.source, Source::Usb(_)) {
                     let before = cycle(&demo).expect("first device sample");
                     wait_until(&mut demo, |d| cycle(d).is_some_and(|seq| seq > before))?;
                     demo.render()?;
-                    assert_eq!(demo.ui.nav.page, Page::Forecast);
+                    assert_eq!(demo.ui.app.navigation.page, Page::Forecast);
                 }
                 tap(&mut demo, &mut now, 60., 60.)?;
-                assert_eq!(demo.ui.nav.page, Page::Summary);
+                assert_eq!(demo.ui.app.navigation.page, Page::Summary);
             }
-            assert_eq!(air_display::KEYS[demo.ui.nav.selected], "temperature");
+            assert_eq!(air_display::KEYS[demo.ui.app.navigation.selected], "temperature");
         }
-        let y = demo.ui.nav.history_button_y() + 40.;
+        let y = demo.ui.app.history_button_y() + 40.;
         for (x, y, period) in [
             (655., y, history::Window::Day),
             (530., 655., history::Window::Month),
             (170., 655., history::Window::Day),
         ] {
             tap(&mut demo, &mut now, x, y)?;
-            assert_eq!(demo.ui.nav.page, Page::History);
-            assert_eq!(demo.ui.nav.window, period);
+            assert_eq!(demo.ui.app.navigation.page, Page::History);
+            assert_eq!(demo.ui.app.history.window, period);
             if matches!(demo.source, Source::Usb(_)) {
                 wait_until(&mut demo, |d| d.ui.history_request().is_none())?;
                 demo.render()?;
             }
             assert_eq!(demo.ui.history_request(), None);
-            assert!(demo.ui.nav.begin_pinch(pos2(360., 410.), 1., now));
-            assert!(demo.ui.nav.pinch_to(360., 0.1, now));
+            assert!(demo.ui.app.begin_pinch(pos2(360., 410.), 1., now));
+            assert!(demo.ui.app.pinch_to(360., 0.1, now));
             demo.render()?;
-            assert_eq!(demo.ui.nav.scroll, 0.);
-            assert!(demo.ui.nav.pinch_to(360., 1., now));
+            assert_eq!(demo.ui.app.navigation.scroll, 0.);
+            assert!(demo.ui.app.pinch_to(360., 1., now));
             demo.render()?;
-            assert!(demo.ui.nav.scroll > 0.);
-            assert!(demo.ui.nav.end_pinch());
+            assert!(demo.ui.app.navigation.scroll > 0.);
+            assert!(demo.ui.app.end_pinch());
             assert_eq!(demo.ui.history_request(), None);
         }
         Ok(())

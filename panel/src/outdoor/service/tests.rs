@@ -2,11 +2,14 @@ use super::*;
 use crate::{nav::Page, settings, touch::Pointer};
 use std::time::Duration;
 
-fn choose(nav: &mut Navigation, index: usize) {
+fn choose(nav: &mut App, index: usize) {
     let p = settings::row(index).center();
     nav.input(Pointer::Down(p));
     assert!(nav.input(Pointer::Up(p)));
-    assert_eq!(nav.page, Page::Weather(settings::weather::View::Kind));
+    assert_eq!(
+        nav.navigation.page,
+        Page::Weather(settings::weather::View::Kind)
+    );
 }
 
 #[test]
@@ -53,7 +56,7 @@ fn successful_selection_reuses_the_checked_forecast_until_refresh() {
     assert!(service.update(&mut nav, now));
     assert_eq!(nav.weather.current().kind, Kind::OpenMeteoDirect);
     assert!(nav.outdoor_ready());
-    nav.page = Page::Summary;
+    nav.navigation.page = Page::Summary;
     service.update(&mut nav, now + Duration::from_secs(1));
     let feed = &service.outdoor.as_ref().unwrap().feed;
     assert!(feed.request.is_none());
@@ -88,7 +91,7 @@ fn profile_change_waits_for_the_previous_request() {
         url: "http://127.0.0.1:1/weather".into(),
         ..Config::default()
     });
-    nav.page = Page::Summary;
+    nav.navigation.page = Page::Summary;
     let now = Instant::now();
     service.update(&mut nav, now);
     assert_eq!(service.active.kind, Kind::Local);
@@ -134,7 +137,7 @@ fn feed_idle(service: &Service) -> bool {
 fn first_launch_waits_for_city_and_respects_saved_off() {
     let dir = std::env::temp_dir().join(format!("weather-initial-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     let mut service = Service::load(&dir, &mut nav);
     assert_eq!(nav.weather.current().kind, Kind::OpenMeteoDirect);
     service.update(&mut nav, Instant::now());
@@ -177,7 +180,7 @@ fn direct_forecast_after_one_tap_and_restart() {
     prefs.location = Selection::named("Europe/Moscow", 500096, "Рязань").unwrap();
     prefs.save(&dir).unwrap();
     for first in [true, false] {
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         nav.screen.prefs = Preferences::load_station(&dir, "").unwrap();
         assert_eq!(nav.screen.prefs.location, prefs.location);
         assert_eq!(nav.screen.prefs.clock, prefs.clock);
@@ -189,7 +192,7 @@ fn direct_forecast_after_one_tap_and_restart() {
             choose(&mut nav, 1);
         } else {
             assert_eq!(nav.weather.current().kind, Kind::OpenMeteoDirect);
-            nav.page = Page::Summary;
+            nav.navigation.page = Page::Summary;
         }
         let deadline = Instant::now() + Duration::from_secs(24);
         while !nav.outdoor_ready() {

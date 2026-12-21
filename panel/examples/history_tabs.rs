@@ -9,7 +9,7 @@ fn main() -> Result<()> {
     let mut t = Duration::from_secs(1);
     let at = 30_i64 * 86_400_000;
     ui.update(&json!({"version":1,"simulated":true,"now_ms":at,"sensors":{}}))?;
-    ui.nav.open_history(Window::Day);
+    ui.app.open_history(Window::Day);
     for win in [Window::Month, Window::Day] {
         let col: Vec<Value> = (0..win.count())
             .map(|i| {
@@ -21,11 +21,11 @@ fn main() -> Result<()> {
                 }
             })
             .collect();
-        ui.nav.window = win;
+        ui.app.history.window = win;
         ui.set_history(&json!({"simulated":true,"window":win.name(),"now_ms":at,
             "end_ms":at,"step_ms":win.step(),"sensors":{"co2":col}}))?;
     }
-    ui.nav.tick_ui(t);
+    ui.app.tick_ui(t);
     ui.render(&mut pixels)?;
     for to in [Window::Month, Window::Day] {
         let x = if to == Window::Month { 520. } else { 200. };
@@ -34,14 +34,14 @@ fn main() -> Result<()> {
         for _ in 0..4 {
             for (target, x) in [(to, x), (other(to), 720. - x)] {
                 t += Duration::from_secs(1);
-                ui.nav.tick_ui(t);
+                ui.app.tick_ui(t);
                 ui.render(&mut pixels)?;
-                ui.nav.input_at(Pointer::Down(egui::pos2(x, 660.)), t);
-                ui.nav.input_at(Pointer::Up(egui::pos2(x, 660.)), t);
-                assert_eq!(ui.nav.window, target);
+                ui.app.input_at(Pointer::Down(egui::pos2(x, 660.)), t);
+                ui.app.input_at(Pointer::Up(egui::pos2(x, 660.)), t);
+                assert_eq!(ui.app.history.window, target);
                 let mut frame = 0;
-                while frame == 0 || ui.nav.motion.animating() {
-                    ui.nav.tick_ui(t);
+                while frame == 0 || ui.app.navigation.motion.animating() {
+                    ui.app.tick_ui(t);
                     let before = Instant::now();
                     ui.render(&mut pixels)?;
                     let us = before.elapsed().as_micros();

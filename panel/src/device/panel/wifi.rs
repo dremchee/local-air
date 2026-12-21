@@ -53,16 +53,16 @@ impl PanelWifi<'_> {
         Ok(())
     }
 
-    pub(super) fn cloud_visible(&self, nav: &Navigation) -> bool {
+    pub(super) fn cloud_visible(&self, nav: &App) -> bool {
         self.station.is_some()
-            && nav.page == Page::PrivateCloud
+            && nav.navigation.page == Page::PrivateCloud
             && nav.screen.mode == Mode::Active
             && nav.power == air_display::system::Power::Closed
             && !nav.wifi.read_only
     }
 
-    pub(super) fn update(&mut self, nav: &mut Navigation) -> Result<bool> {
-        let on_wifi = matches!(nav.page, Page::Wifi(_));
+    pub(super) fn update(&mut self, nav: &mut App) -> Result<bool> {
+        let on_wifi = matches!(nav.navigation.page, Page::Wifi(_));
         let visible = on_wifi && nav.screen.mode == Mode::Active;
         let cloud = self.cloud_visible(nav);
         let mut redraw = on_wifi && !visible;

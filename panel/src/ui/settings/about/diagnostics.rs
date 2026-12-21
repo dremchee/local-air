@@ -58,7 +58,7 @@ impl About {
     }
 }
 
-impl Navigation {
+impl App {
     /// The diagnostics overview: each sensor with `value` of it, the screen
     /// test and the return to the stock firmware. It scrolls by `offset`.
     pub(crate) fn overview_list(
@@ -118,7 +118,7 @@ impl Navigation {
 
     pub fn poll_firmware(&mut self, dir: &std::path::Path, now: std::time::Instant) -> bool {
         let on_page = matches!(
-            self.page,
+            self.navigation.page,
             Page::Update | Page::Diagnostics(Diagnostic::Overview | Diagnostic::Restore)
         );
         let active = self.screen.mode == crate::screen::Mode::Active
@@ -127,7 +127,7 @@ impl Navigation {
             self.about.journal.poll(now);
         }
         let changed = self.firmware.poll(dir, now, on_page && active);
-        if self.page == Page::Diagnostics(Diagnostic::Restore)
+        if self.navigation.page == Page::Diagnostics(Diagnostic::Restore)
             && !matches!(
                 self.firmware.phase,
                 Phase::ConfirmStock
@@ -137,7 +137,8 @@ impl Navigation {
                     | Phase::Failed
             )
         {
-            self.step_back(Page::Diagnostics(Diagnostic::Overview));
+            self.navigation
+                .step_back(Page::Diagnostics(Diagnostic::Overview));
             return true;
         }
         changed
@@ -150,7 +151,8 @@ impl Navigation {
             }
             if settings::footer_tapped(start, end) {
                 self.firmware.cancel();
-                self.step_back(Page::Diagnostics(Diagnostic::Overview));
+                self.navigation
+                    .step_back(Page::Diagnostics(Diagnostic::Overview));
                 return true;
             }
             return settings::hit(4, start, end)
@@ -159,7 +161,7 @@ impl Navigation {
         if view != Diagnostic::Overview {
             return false;
         }
-        let list = self.overview_list(self.scroll.round(), |_| String::new());
+        let list = self.overview_list(self.navigation.scroll.round(), |_| String::new());
         let Some(&next) = list.tap(start, end) else {
             return false;
         };
@@ -176,7 +178,7 @@ impl Navigation {
         {
             return false;
         }
-        self.page = Page::Diagnostics(next);
+        self.navigation.page = Page::Diagnostics(next);
         true
     }
 }
@@ -202,7 +204,7 @@ fn number(n: Option<f64>, unit: &str) -> String {
 impl Egui {
     fn diagnostic_details(&self, i: usize, locale: Locale) -> Option<[(Key, String); 6]> {
         let t = |k| locale.text(k);
-        let sample = self.nav.about.samples.get(i)?;
+        let sample = self.app.about.samples.get(i)?;
         // Both values refer to the same snapshot in the driver's native
         // units, before applying the panel's preferences for the cards.
         let unit = units::Units::default().localized_label(crate::SENSORS[i], locale);
@@ -230,7 +232,7 @@ impl Egui {
         if view == Diagnostic::Restore {
             return self.firmware_view(p, true);
         }
-        let prefs = self.nav.screen.prefs;
+        let prefs = self.app.screen.prefs;
         let locale = prefs.locale;
         let t = |k| locale.text(k);
         let title = match view {
@@ -249,7 +251,7 @@ impl Egui {
         }
         match view {
             Diagnostic::Overview => {
-                let scroll = self.nav.visual_scroll();
+                let scroll = self.app.visual_scroll();
                 let p = &self.scrolling_body(p, settings::LIST);
                 let value = |i: usize| {
                     let m = &self.values[i];
@@ -263,8 +265,8 @@ impl Egui {
                         status(m, locale).into()
                     }
                 };
-                let switch = |y, on| self.nav.motion.switch(y, on);
-                let mut list = self.nav.overview_list(scroll, value);
+                let switch = |y, on| self.app.navigation.motion.switch(y, on);
+                let mut list = self.app.overview_list(scroll, value);
                 // The stock page laid out every row, the hidden ones too.
                 list.paint_hidden = true;
                 list.paint_with(p, self.marks(), switch, |row, rect| {
@@ -288,7 +290,7 @@ impl Egui {
             Diagnostic::Restore | Diagnostic::Journal | Diagnostic::ClearJournal => {
                 unreachable!()
             }
-            Diagnostic::Screen => test_pattern(p, self.nav.about.crosshair, locale),
+            Diagnostic::Screen => test_pattern(p, self.app.about.crosshair, locale),
         }
     }
 }

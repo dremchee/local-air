@@ -1,8 +1,5 @@
 //! Best-effort LCD transitions in the private directory validated by Session::station.
-use air_display::{
-    nav::{Navigation, Page},
-    screen::Mode,
-};
+use air_display::{app::App, nav::Page, screen::Mode};
 use std::{
     collections::VecDeque,
     fs,
@@ -44,11 +41,11 @@ impl Trace {
         })
     }
 
-    pub(super) fn record(&mut self, nav: &Navigation, start: Instant) {
-        let metric = if matches!(nav.page, Page::History | Page::Legend) {
+    pub(super) fn record(&mut self, nav: &App, start: Instant) {
+        let metric = if matches!(nav.navigation.page, Page::History | Page::Legend) {
             nav.history_metric().key()
         } else {
-            air_display::KEYS.get(nav.selected).copied()
+            air_display::KEYS.get(nav.navigation.selected).copied()
         };
         let web = if nav.web.failed {
             "failed"
@@ -60,10 +57,10 @@ impl Trace {
             "enabled"
         };
         let view = View(
-            nav.page,
+            nav.navigation.page,
             nav.screen.mode,
             metric.unwrap_or("unknown"),
-            nav.window.name(),
+            nav.history.window.name(),
             nav.screen.save_error,
             web,
         );
@@ -118,16 +115,16 @@ mod tests {
         let file = directory.join("panel.events");
         let hash = "ab".repeat(32);
         let mut trace = Trace::new(&directory, &hash).unwrap();
-        let mut nav = Navigation::default();
+        let mut nav = App::default();
         let start = Instant::now();
         trace.record(&nav, start);
         fs::remove_file(&file).unwrap();
         trace.record(&nav, start);
         assert!(!file.exists());
 
-        nav.page = Page::Wifi(air_display::wifi::View::Password);
-        nav.selected = 2;
-        nav.window = air_display::history::Window::Month;
+        nav.navigation.page = Page::Wifi(air_display::wifi::View::Password);
+        nav.navigation.selected = 2;
+        nav.history.window = air_display::history::Window::Month;
         nav.screen.prefs.web_enabled = true;
         nav.web.address = "must not appear in debug output".into();
         for _ in 0..25 {

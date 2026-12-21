@@ -4,12 +4,12 @@ use std::time::Duration;
 
 const UTC: i64 = 1_797_411_600;
 
-fn swipe(n: &mut Navigation, from: f32, to: f32) {
+fn swipe(n: &mut App, from: f32, to: f32) {
     n.input(Pointer::button(from, 400., true));
     assert!(n.input(Pointer::button(to, 400., false)));
 }
 
-fn tap(n: &mut Navigation, x: f32, y: f32) {
+fn tap(n: &mut App, x: f32, y: f32) {
     n.input(Pointer::button(x, y, true));
     assert!(n.input(Pointer::button(x, y, false)));
 }
@@ -22,10 +22,10 @@ fn render(ui: &mut Egui) -> Vec<Pixel> {
 
 #[test]
 fn initialized_time_adds_one_page_without_moving_quick_or_requiring_network() {
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     n.sync_display_time(None);
     swipe(&mut n, 80., 620.);
-    assert_eq!(n.page, Page::Sensors);
+    assert_eq!(n.navigation.page, Page::Sensors);
     n.sync_display_time(Some(UTC));
     assert!(n.has_summary());
     for (a, b, expected) in [
@@ -36,8 +36,8 @@ fn initialized_time_adds_one_page_without_moving_quick_or_requiring_network() {
         (620., 80., Page::Sensors),
     ] {
         swipe(&mut n, a, b);
-        assert_eq!(n.page, expected);
-        assert_eq!(n.selected, 2);
+        assert_eq!(n.navigation.page, expected);
+        assert_eq!(n.navigation.selected, 2);
     }
     assert!(n.wifi.take_request().is_none());
     assert!(!n.mqtt_refresh);
@@ -48,16 +48,16 @@ fn initialized_time_adds_one_page_without_moving_quick_or_requiring_network() {
 fn direct_weather_and_aqi_return_to_summary_with_the_same_card() {
     let mut ui = Egui::new().unwrap();
     ui.update(&tests::state()).unwrap();
-    let n = &mut ui.nav;
-    n.selected = 4;
-    n.scroll = 193.;
+    let n = &mut ui.app;
+    n.navigation.selected = 4;
+    n.navigation.scroll = 193.;
     swipe(n, 60., 630.);
-    assert_eq!(n.page, Page::Summary);
+    assert_eq!(n.navigation.page, Page::Summary);
     for (x, y, view) in [(360., 430., View::Weather), (156., 580., View::Aqi)] {
         tap(n, x, y);
-        assert_eq!(n.page, Page::Forecast);
+        assert_eq!(n.navigation.page, Page::Forecast);
         assert_eq!(n.forecast.view, view);
-        assert_eq!(n.scroll, 0.);
+        assert_eq!(n.navigation.scroll, 0.);
         tap(n, 520., 660.);
         if view == View::Aqi {
             tap(n, 660., 60.);
@@ -66,46 +66,46 @@ fn direct_weather_and_aqi_return_to_summary_with_the_same_card() {
             assert_eq!(n.forecast.view, View::Aqi);
         }
         tap(n, 60., 60.);
-        assert_eq!(n.page, Page::Summary);
-        assert_eq!(n.scroll, 193.);
-        assert_eq!(n.selected, 4);
+        assert_eq!(n.navigation.page, Page::Summary);
+        assert_eq!(n.navigation.scroll, 193.);
+        assert_eq!(n.navigation.selected, 4);
         assert!(!n.is_summary_chart());
     }
     swipe(n, 630., 60.);
-    assert_eq!(n.page, Page::Sensors);
-    assert_eq!(n.selected, 4);
+    assert_eq!(n.navigation.page, Page::Sensors);
+    assert_eq!(n.navigation.selected, 4);
 }
 
 #[test]
 fn lost_time_closes_the_chart_and_invalidates_an_in_progress_drag() {
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     n.sync_display_time(Some(UTC));
     n.forecast_update(&data::tests::snapshot());
     swipe(&mut n, 60., 640.);
     tap(&mut n, 156., 580.);
-    assert_eq!(n.page, Page::Forecast);
+    assert_eq!(n.navigation.page, Page::Forecast);
     n.sync_display_time(None);
-    assert_eq!(n.page, Page::Sensors);
+    assert_eq!(n.navigation.page, Page::Sensors);
     assert!(!n.is_summary_chart());
     n.sync_display_time(Some(UTC));
     n.input_at(Pointer::Down(pos2(40., 380.)), Duration::from_secs(2));
     n.input_at(Pointer::Move(pos2(380., 380.)), Duration::from_millis(2100));
-    assert!(n.motion.position(0_i8) < 0.);
+    assert!(n.navigation.motion.position(0_i8) < 0.);
     n.sync_display_time(None);
-    assert_eq!(n.motion.position(0_i8), 0.);
+    assert_eq!(n.navigation.motion.position(0_i8), 0.);
     assert!(!n.touching());
     n.input_at(Pointer::Up(pos2(620., 380.)), Duration::from_millis(2120));
-    assert_eq!(n.page, Page::Sensors);
+    assert_eq!(n.navigation.page, Page::Sensors);
 }
 
 #[test]
 fn reusing_the_neighbor_surface_preserves_every_moving_pixel() {
     let mut ui = Egui::new().unwrap();
-    ui.nav.sync_display_time(Some(UTC));
+    ui.app.sync_display_time(Some(UTC));
     let sensors = render(&mut ui);
-    ui.nav.page = Page::Quick;
+    ui.app.navigation.page = Page::Quick;
     let quick = render(&mut ui);
-    ui.nav.page = Page::Summary;
+    ui.app.navigation.page = Page::Summary;
     let summary = render(&mut ui);
     assert_ne!(quick, summary);
     for (frame, x) in [(&sensors, 360), (&quick, 378), (&summary, 342)] {
@@ -117,14 +117,14 @@ fn reusing_the_neighbor_surface_preserves_every_moving_pixel() {
             }
         }
     }
-    ui.nav.page = Page::Sensors;
-    ui.nav
+    ui.app.navigation.page = Page::Sensors;
+    ui.app
         .input_at(Pointer::Down(pos2(360., 350.)), Duration::from_secs(1));
     for (i, dx) in [300_i32, -300, 70, -190, 10, -10, 0]
         .into_iter()
         .enumerate()
     {
-        ui.nav.input_at(
+        ui.app.input_at(
             Pointer::Move(pos2((360 + dx) as f32, 350.)),
             Duration::from_millis(1020 + i as u64 * 40),
         );
@@ -148,14 +148,14 @@ fn reusing_the_neighbor_surface_preserves_every_moving_pixel() {
             }
         }
     }
-    ui.nav.input(Pointer::Cancel);
-    ui.nav.page = Page::Summary;
-    ui.nav
+    ui.app.input(Pointer::Cancel);
+    ui.app.navigation.page = Page::Summary;
+    ui.app
         .input_at(Pointer::Down(pos2(60., 350.)), Duration::from_secs(3));
-    ui.nav
+    ui.app
         .input_at(Pointer::Move(pos2(600., 350.)), Duration::from_millis(3080));
     let moved = render(&mut ui);
-    let extra = (-720. * ui.nav.motion.position(-1_i8)).round() as usize - SIDE;
+    let extra = (-720. * ui.app.navigation.motion.position(-1_i8)).round() as usize - SIDE;
     assert!((1..540).contains(&extra));
     for y in 80..SIDE {
         let at = y * SIDE;
@@ -169,105 +169,105 @@ fn reusing_the_neighbor_surface_preserves_every_moving_pixel() {
 #[test]
 fn clock_manual_year_changes_neither_summary_access_nor_the_outdoor_bulletin() {
     let mut ui = Egui::new().unwrap();
-    ui.nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    ui.nav.screen.prefs.clock.automatic = false;
-    ui.nav.sync_display_time(Some(UTC));
-    ui.nav.page = Page::Summary;
-    let key = ui.nav.outdoor_key().unwrap();
+    ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
+    ui.app.screen.prefs.clock.automatic = false;
+    ui.app.sync_display_time(Some(UTC));
+    ui.app.navigation.page = Page::Summary;
+    let key = ui.app.outdoor_key().unwrap();
     let f = tests::live();
-    assert!(ui.nav.outdoor_update(Some(Ok(&f))));
+    assert!(ui.app.outdoor_update(Some(Ok(&f))));
     let original = render(&mut ui);
     for (date, zone, year) in [
         (946_684_800, "America/New_York", 1999),
         (1_546_300_800, "Europe/Moscow", 2019),
         (4_102_441_200, "Asia/Tokyo", 2100),
     ] {
-        ui.nav.screen.prefs.clock = crate::datetime::Clock::from_vendor(&format!(
+        ui.app.screen.prefs.clock = crate::datetime::Clock::from_vendor(&format!(
             "[datetime]\nis_automatically=0\ntimezone={zone}"
         ));
-        ui.nav.datetime.pending = Some(date);
-        ui.nav.sync_display_time(Some(UTC));
-        let screen = &ui.nav.screen;
+        ui.app.datetime.pending = Some(date);
+        ui.app.sync_display_time(Some(UTC));
+        let screen = &ui.app.screen;
         assert_eq!(screen.prefs.clock.local(screen.unix).year(), year);
-        assert_eq!(ui.nav.page, Page::Summary);
-        assert_eq!(ui.nav.outdoor_key(), Some(key));
+        assert_eq!(ui.app.navigation.page, Page::Summary);
+        assert_eq!(ui.app.outdoor_key(), Some(key));
         let adjusted = render(&mut ui);
         assert!(adjusted[350 * SIDE..] == original[350 * SIDE..], "{year}");
         assert!(adjusted[100 * SIDE..350 * SIDE] != original[100 * SIDE..350 * SIDE]);
-        swipe(&mut ui.nav, 630., 60.);
-        swipe(&mut ui.nav, 60., 630.);
-        assert_eq!(ui.nav.page, Page::Summary);
+        swipe(&mut ui.app, 630., 60.);
+        swipe(&mut ui.app, 60., 630.);
+        assert_eq!(ui.app.navigation.page, Page::Summary);
     }
-    ui.nav.sync_display_time(None);
-    assert_eq!(ui.nav.page, Page::Sensors);
-    assert_eq!(ui.nav.outdoor_key(), None);
+    ui.app.sync_display_time(None);
+    assert_eq!(ui.app.navigation.page, Page::Sensors);
+    assert_eq!(ui.app.outdoor_key(), None);
 }
 
 #[test]
 fn clock_display_correction_cannot_create_a_real_date_at_startup() {
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     n.screen.prefs.clock.automatic = false;
     n.screen.prefs.correction = UTC;
     n.sync_display_time(Some(0));
     assert!(!n.has_summary());
     swipe(&mut n, 80., 620.);
-    assert_eq!(n.page, Page::Sensors);
+    assert_eq!(n.navigation.page, Page::Sensors);
     assert!(n.outdoor_key().is_none());
 }
 
 #[test]
 fn summary_cache_expires_by_minute_and_drops_stale_data_even_before_poll() {
     let mut ui = Egui::new().unwrap();
-    ui.nav.page = Page::Summary;
-    ui.nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    ui.nav.sync_display_time(Some(UTC));
+    ui.app.navigation.page = Page::Summary;
+    ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
+    ui.app.sync_display_time(Some(UTC));
     let blank = render(&mut ui);
     let f = tests::live();
-    assert!(ui.nav.outdoor_update(Some(Ok(&f))));
+    assert!(ui.app.outdoor_update(Some(Ok(&f))));
     let fresh = render(&mut ui);
     assert!(fresh[350 * SIDE..] != blank[350 * SIDE..]);
-    ui.nav.sync_display_time(Some(UTC + 55));
+    ui.app.sync_display_time(Some(UTC + 55));
     assert_eq!(render(&mut ui), fresh);
-    ui.nav.sync_display_time(Some(UTC + 60));
+    ui.app.sync_display_time(Some(UTC + 60));
     let next = render(&mut ui);
     assert!(next[..350 * SIDE] != fresh[..350 * SIDE]);
     assert!(next[350 * SIDE..] == fresh[350 * SIDE..]);
-    ui.nav.sync_display_time(Some(UTC + 3600));
+    ui.app.sync_display_time(Some(UTC + 3600));
     let stale = render(&mut ui);
     assert!(stale[350 * SIDE..] == blank[350 * SIDE..]);
     assert!(!ui
-        .nav
+        .app
         .open_summary_chart(pos2(156., 580.), pos2(156., 580.)));
 }
 
 #[test]
 fn custom_place_replaces_only_the_name_when_the_report_changes() {
     let mut ui = Egui::new().unwrap();
-    ui.nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    ui.nav.screen.prefs.clock =
+    ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
+    ui.app.screen.prefs.clock =
         crate::datetime::Clock::from_vendor("[datetime]\ntimezone=Asia/Tokyo");
-    let clock = ui.nav.screen.prefs.clock;
-    ui.nav.sync_display_time(Some(UTC));
-    ui.nav.page = Page::Summary;
+    let clock = ui.app.screen.prefs.clock;
+    ui.app.sync_display_time(Some(UTC));
+    ui.app.navigation.page = Page::Summary;
     let mut feed = tests::live();
-    assert!(ui.nav.outdoor_update(Some(Ok(&feed))));
+    assert!(ui.app.outdoor_update(Some(Ok(&feed))));
     let standard = render(&mut ui);
     feed["source"] = "open_meteo_place_v1".into();
     feed["place_name"] = "Рязань".into();
-    assert!(ui.nav.outdoor_update(Some(Ok(&feed))));
-    assert!(ui.nav.outdoor_ready());
+    assert!(ui.app.outdoor_update(Some(Ok(&feed))));
+    assert!(ui.app.outdoor_ready());
     let ryazan = render(&mut ui);
     assert!(standard[..375 * SIDE] == ryazan[..375 * SIDE]);
     assert!(standard[375 * SIDE..430 * SIDE] != ryazan[375 * SIDE..430 * SIDE]);
     assert!(standard[430 * SIDE..] == ryazan[430 * SIDE..]);
     feed["place_name"] = "Касимов".into();
-    assert!(ui.nav.outdoor_update(Some(Ok(&feed))));
+    assert!(ui.app.outdoor_update(Some(Ok(&feed))));
     assert!(render(&mut ui) != ryazan);
-    assert_eq!(ui.nav.screen.prefs.clock, clock);
-    ui.nav.screen.prefs.location = Selection::from_key("Asia/Tokyo");
-    assert!(ui.nav.forecast.home_report(&ui.nav.screen).is_none());
-    assert!(ui.nav.outdoor_update(Some(Ok(&feed))));
-    assert_eq!(ui.nav.forecast.state, Some(State::Unsupported));
+    assert_eq!(ui.app.screen.prefs.clock, clock);
+    ui.app.screen.prefs.location = Selection::from_key("Asia/Tokyo");
+    assert!(ui.app.forecast.home_report(&ui.app.screen).is_none());
+    assert!(ui.app.outdoor_update(Some(Ok(&feed))));
+    assert_eq!(ui.app.forecast.state, Some(State::Unsupported));
 }
 
 #[test]
@@ -278,24 +278,27 @@ fn returning_from_weather_shows_the_new_temperature_on_the_first_frame() {
         "sensors": {"temperature": {"status": "collecting", "value": 21.0}}
     });
     ui.update(&state).unwrap();
-    tap(&mut ui.nav, 180., 635.);
+    tap(&mut ui.app, 180., 635.);
     let old = render(&mut ui);
-    swipe(&mut ui.nav, 80., 630.);
-    tap(&mut ui.nav, 360., 430.);
-    assert_eq!(ui.nav.page, Page::Forecast);
+    swipe(&mut ui.app, 80., 630.);
+    tap(&mut ui.app, 360., 430.);
+    assert_eq!(ui.app.navigation.page, Page::Forecast);
     state["now_ms"] = ((UTC + 2) * 1000).into();
     state["sensors"]["temperature"]["value"] = 24.5.into();
     ui.update(&state).unwrap();
-    tap(&mut ui.nav, 60., 60.);
-    assert_eq!(ui.nav.page, Page::Summary);
-    swipe(&mut ui.nav, 630., 80.);
-    assert_eq!((ui.nav.page, ui.nav.selected), (Page::Sensors, 4));
+    tap(&mut ui.app, 60., 60.);
+    assert_eq!(ui.app.navigation.page, Page::Summary);
+    swipe(&mut ui.app, 630., 80.);
+    assert_eq!(
+        (ui.app.navigation.page, ui.app.navigation.selected),
+        (Page::Sensors, 4)
+    );
     let first = render(&mut ui);
 
     // Compare the main reading with a fresh panel that never saw the old sample.
     let mut fresh = Egui::new().unwrap();
     fresh.update(&state).unwrap();
-    tap(&mut fresh.nav, 180., 635.);
+    tap(&mut fresh.app, 180., 635.);
     let expected = render(&mut fresh);
     let reading = 160 * SIDE..330 * SIDE;
     assert!(old[reading.clone()] != expected[reading.clone()]);
@@ -316,18 +319,18 @@ fn an_unconfigured_station_explains_empty_weather_without_starting_a_feed() {
     s["simulated"] = serde_json::json!(false);
     s["now_ms"] = serde_json::json!(UTC * 1000);
     ui.update(&s).unwrap();
-    swipe(&mut ui.nav, 80., 630.);
-    assert_eq!(ui.nav.page, Page::Summary);
+    swipe(&mut ui.app, 80., 630.);
+    assert_eq!(ui.app.navigation.page, Page::Summary);
     let no_feed = render(&mut ui);
     for (x, y) in [(564., 430.), (156., 580.)] {
-        tap(&mut ui.nav, x, y);
-        assert!(ui.nav.is_summary_chart());
+        tap(&mut ui.app, x, y);
+        assert!(ui.app.is_summary_chart());
         assert!(render(&mut ui) != no_feed);
-        assert!(!ui.nav.forecast.live() && !ui.nav.forecast.available());
-        ui.nav.input(Pointer::Down(pos2(60., 60.)));
+        assert!(!ui.app.forecast.live() && !ui.app.forecast.available());
+        ui.app.input(Pointer::Down(pos2(60., 60.)));
         ui.update(&s).unwrap();
-        assert!(ui.nav.input(Pointer::Up(pos2(60., 60.))));
-        assert_eq!(ui.nav.page, Page::Summary);
+        assert!(ui.app.input(Pointer::Up(pos2(60., 60.))));
+        assert_eq!(ui.app.navigation.page, Page::Summary);
         assert_eq!(render(&mut ui), no_feed);
     }
 }
@@ -337,28 +340,28 @@ fn direct_rollover_shows_the_matching_hour_without_extending_the_issue_time() {
     use crate::weather_provider::{Config, Kind};
     use serde_json::json;
     let mut ui = Egui::new().unwrap();
-    ui.nav.page = Page::Summary;
-    ui.nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    ui.nav.weather.load(Config {
+    ui.app.navigation.page = Page::Summary;
+    ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
+    ui.app.weather.load(Config {
         kind: Kind::OpenMeteoDirect,
         ..Config::default()
     });
-    ui.nav.sync_display_time(Some(UTC + 3599));
+    ui.app.sync_display_time(Some(UTC + 3599));
     let mut forecast = tests::live();
     forecast["hourly"][1]["temp"] = json!(5);
     forecast["hourly"][1]["aqi"] = json!(82);
     forecast["hourly"][1]["sky"] = json!("rain");
     forecast["next_uv"] = json!(0);
-    assert!(ui.nav.outdoor_update(Some(Ok(&forecast))));
+    assert!(ui.app.outdoor_update(Some(Ok(&forecast))));
     let previous = render(&mut ui);
-    ui.nav.sync_display_time(Some(UTC + 3600));
+    ui.app.sync_display_time(Some(UTC + 3600));
     let blank = render(&mut ui);
-    assert!(ui.nav.retain_forecast());
+    assert!(ui.app.retain_forecast());
     let next = render(&mut ui);
     assert!(next[350 * SIDE..] != blank[350 * SIDE..]);
     assert!(next[350 * SIDE..] != previous[350 * SIDE..]);
-    assert!(ui.nav.retain_forecast());
-    let r = ui.nav.forecast.home_report(&ui.nav.screen).unwrap();
+    assert!(ui.app.retain_forecast());
+    let r = ui.app.forecast.home_report(&ui.app.screen).unwrap();
     assert_eq!(r.issued_s, UTC);
     assert_eq!(r.hourly.len(), 23);
     assert_eq!(r.hourly[0].at_s, UTC + 3600);
@@ -366,17 +369,17 @@ fn direct_rollover_shows_the_matching_hour_without_extending_the_issue_time() {
         (r.hourly[0].temp, r.hourly[0].aqi, r.hourly[0].sky, r.uv),
         (5, Some(82), data::Sky::Rain, Some(0))
     );
-    ui.nav.sync_display_time(Some(UTC + 7200));
-    assert!(!ui.nav.retain_forecast());
-    assert!(ui.nav.forecast.home_report(&ui.nav.screen).is_none());
+    ui.app.sync_display_time(Some(UTC + 7200));
+    assert!(!ui.app.retain_forecast());
+    assert!(ui.app.forecast.home_report(&ui.app.screen).is_none());
 }
 
 #[test]
 fn direct_rollover_respects_local_midnight_city_and_clock() {
     use crate::weather_provider::{Config, Kind};
     use serde_json::json;
-    let mut n = Navigation::co2();
-    n.page = Page::Summary;
+    let mut n = App::co2();
+    n.navigation.page = Page::Summary;
     n.screen.prefs.location = Selection::from_key("Europe/Moscow");
     n.weather.load(Config {
         kind: Kind::OpenMeteoDirect,
@@ -408,8 +411,8 @@ fn direct_rollover_respects_local_midnight_city_and_clock() {
 fn current_only_report_bridges_the_hour_within_the_refresh_interval() {
     use crate::weather_provider::{Config, Kind};
     use serde_json::json;
-    let mut n = Navigation::co2();
-    n.page = Page::Summary;
+    let mut n = App::co2();
+    n.navigation.page = Page::Summary;
     n.screen.prefs.location = Selection::from_key("Europe/Moscow");
     n.weather.load(Config {
         kind: Kind::Json,
@@ -436,8 +439,8 @@ fn current_only_report_bridges_the_hour_within_the_refresh_interval() {
 fn met_selects_the_new_utc_hour_from_the_same_response() {
     use crate::weather_provider::{Config, Kind};
     use serde_json::json;
-    let mut n = Navigation::co2();
-    n.page = Page::Summary;
+    let mut n = App::co2();
+    n.navigation.page = Page::Summary;
     n.screen.prefs.location = Selection::from_key("Europe/Moscow");
     n.weather.load(Config {
         kind: Kind::MetNorway,

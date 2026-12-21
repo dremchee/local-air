@@ -1,6 +1,6 @@
 //! The saved switch and the lifetime of a particular Wi-Fi address are independent.
 use super::{wlan_address, Access, Server};
-use crate::nav::Navigation;
+use crate::app::App;
 use serde_json::Value;
 use std::{
     net::SocketAddrV4,
@@ -21,14 +21,14 @@ impl Service {
         dir: &Path,
         health: fn() -> Value,
         get: fn(&str) -> crate::Result<Value>,
-        save: impl FnMut(&mut Navigation) -> bool,
+        save: impl FnMut(&mut App) -> bool,
     ) -> bool {
-        let changed = self.reconcile(&mut ui.nav, dir, health, Instant::now(), || {
+        let changed = self.reconcile(&mut ui.app, dir, health, Instant::now(), || {
             wlan_address().ok().map(|ip| SocketAddrV4::new(ip, 80))
         });
         let check = ui.package_check();
         let redraw = self.listener.as_ref().is_some_and(|(_, s)| {
-            let redraw = s.poll(&mut ui.nav, dir, save, &check);
+            let redraw = s.poll(&mut ui.app, dir, save, &check);
             s.sync_history(ui, get);
             redraw
         });
@@ -40,7 +40,7 @@ impl Service {
         self.listener.as_ref().map(|(_, server)| server.wake())
     }
 
-    fn close(&mut self, nav: &mut Navigation) {
+    fn close(&mut self, nav: &mut App) {
         self.listener = None;
         nav.web.approve(false);
         nav.web = Access::default();
@@ -48,7 +48,7 @@ impl Service {
 
     pub(super) fn reconcile(
         &mut self,
-        nav: &mut Navigation,
+        nav: &mut App,
         dir: &Path,
         health: fn() -> Value,
         now: Instant,

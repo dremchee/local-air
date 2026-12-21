@@ -210,17 +210,17 @@ impl Connection {
 
     // The preview only reads: joining or forgetting reports Wi-Fi unavailable.
     fn wifi(&mut self, ui: &mut Egui) -> bool {
-        match ui.nav.wifi.take_request() {
+        match ui.app.wifi.take_request() {
             Some(Wifi::Scan) if self.wifi.is_none() => {
                 self.wifi = thread::Builder::new()
                     .name("usb-wifi".into())
                     .spawn(|| networks().ok())
                     .ok();
                 if self.wifi.is_none() {
-                    return ui.nav.wifi_reply(Event::Error(Failure::Unavailable));
+                    return ui.app.wifi_reply(Event::Error(Failure::Unavailable));
                 }
             }
-            Some(_) => return ui.nav.wifi_reply(Event::Error(Failure::Unavailable)),
+            Some(_) => return ui.app.wifi_reply(Event::Error(Failure::Unavailable)),
             None => {}
         }
         if !self.wifi.as_ref().is_some_and(|job| job.is_finished()) {
@@ -230,7 +230,7 @@ impl Connection {
             Ok(Some(networks)) => Event::Networks(networks),
             _ => Event::Error(Failure::Unavailable),
         };
-        ui.nav.wifi_reply(event)
+        ui.app.wifi_reply(event)
     }
 
     fn receive(&mut self, ui: &Egui, packet: Option<Value>, observed: Instant) {
@@ -251,14 +251,14 @@ impl Connection {
         let Some(live) = &mut self.live else {
             return false;
         };
-        let settled = !ui.nav.page.is_home() || !(ui.nav.touching() || ui.nav.motion.animating());
+        let settled = !ui.app.navigation.page.is_home() || !(ui.app.touching() || ui.app.navigation.motion.animating());
         if !live.apply(now, settled) {
             return false;
         }
         if ui.update(&live.snapshot).is_err() {
             self.label = "Ошибка данных USB";
         } else {
-            ui.nav.screen.prefs.pm25.enabled =
+            ui.app.screen.prefs.pm25.enabled =
                 live.snapshot["sensors"]["pm25"]["status"] != "disabled";
         }
         true
@@ -339,7 +339,7 @@ mod tests {
     #[test]
     fn live_redraw_expiry_and_reconnect_preserve_navigation() -> Result<()> {
         let mut ui = Egui::new()?;
-        ui.nav.sync_display_time(None);
+        ui.app.sync_display_time(None);
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         ui.render(&mut pixels)?;
         let mut usb = Connection::new();
@@ -367,11 +367,11 @@ mod tests {
             usb.live.as_ref().unwrap().snapshot["sensors"]["co2"]["status"],
             "stale"
         );
-        ui.nav.page = Page::Quick;
+        ui.app.navigation.page = Page::Quick;
         usb.receive(&ui, Some(sample(3, 780)), now + PERIOD * 4);
         assert!(usb.apply(&mut ui, now + PERIOD * 4));
         assert_eq!(usb.label, "USB · онлайн");
-        assert_eq!(ui.nav.page, Page::Quick);
+        assert_eq!(ui.app.navigation.page, Page::Quick);
         assert_eq!(usb.sequence("co2"), Some(3));
         Ok(())
     }

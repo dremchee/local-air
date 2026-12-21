@@ -107,15 +107,15 @@ fn masks_only_the_initializing_sensor_and_clears_state_outside_the_scenario() {
 #[test]
 fn renders_progress_then_the_recovered_reading_with_the_same_timeout_message() {
     let mut ui = Egui::new().unwrap();
-    ui.nav.page = Page::Offset(View::Reset);
-    let prefs = ui.nav.screen.prefs;
+    ui.app.navigation.page = Page::Offset(View::Reset);
+    let prefs = ui.app.screen.prefs;
     let tap = |ui: &mut Egui, x, y| {
         let pos = pos2(x, y);
-        ui.nav.input(Pointer::Down(pos));
-        ui.nav.input(Pointer::Up(pos))
+        ui.app.input(Pointer::Down(pos));
+        ui.app.input(Pointer::Up(pos))
     };
     assert!(tap(&mut ui, 300., 260.));
-    assert_eq!(ui.nav.page, Page::Offset(View::ResetCo2));
+    assert_eq!(ui.app.navigation.page, Page::Offset(View::ResetCo2));
 
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut state = snapshot(
@@ -150,16 +150,16 @@ fn renders_progress_then_the_recovered_reading_with_the_same_timeout_message() {
         during[487 * SIDE..550 * SIDE]
     );
     assert!(!tap(&mut ui, 360., 500.));
-    assert_eq!(ui.nav.screen.prefs, prefs);
-    assert!(!ui.nav.reset_pending);
+    assert_eq!(ui.app.screen.prefs, prefs);
+    assert!(!ui.app.reset_pending);
     assert!(tap(&mut ui, 60., 60.));
-    assert_eq!(ui.nav.page, Page::Offset(View::Reset));
+    assert_eq!(ui.app.navigation.page, Page::Offset(View::Reset));
 }
 
 #[test]
 fn tvoc_baseline_error_renders_with_unavailable_reading_in_every_language() {
     let mut ui = Egui::new().unwrap();
-    ui.nav.page = Page::Offset(View::ResetTvoc);
+    ui.app.navigation.page = Page::Offset(View::ResetTvoc);
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut state = snapshot(
         status("idle", 0, None),
@@ -171,7 +171,7 @@ fn tvoc_baseline_error_renders_with_unavailable_reading_in_every_language() {
     assert!(reset.initializing(&ui.values[1]));
     assert_eq!(reset.countdown(), "00:00");
     for locale in Locale::ALL {
-        ui.nav.screen.prefs.locale = locale;
+        ui.app.screen.prefs.locale = locale;
         ui.render(&mut pixels).unwrap();
         assert_eq!(pixels[360 * SIDE + 650], [255; 4]);
         assert!(pixels[487 * SIDE..575 * SIDE]

@@ -9,8 +9,9 @@ mod view;
 mod wheel;
 use crate::ui::segments::Segments;
 use crate::{
+    app::App,
     locale::{Key, Locale},
-    nav::{Navigation, Page},
+    nav::Page,
     settings,
     touch::Pointer,
 };
@@ -527,7 +528,7 @@ impl Editor {
     }
 }
 
-impl Navigation {
+impl App {
     pub(crate) fn update_time_sync(&mut self, status: Option<&str>, error: Option<&str>) {
         self.datetime.time_sync = match status {
             Some("checking") => Some(Key::TimeSyncChecking),
@@ -557,14 +558,14 @@ impl Navigation {
     pub(crate) fn open_zone_picker(&mut self) {
         let zone = f32::from(self.screen.prefs.clock.zone);
         self.datetime.scroll = ((zone - 3.) * settings::PITCH).clamp(0., MAX_SCROLL);
-        self.page = Page::DateTime(View::Zone);
+        self.navigation.page = Page::DateTime(View::Zone);
     }
 
     pub fn datetime_tick(&mut self, now: Duration) -> bool {
         let editor = &mut self.datetime;
-        if self.page == Page::DateTime(View::Zone) {
-            self.motion.now = now;
-            let Some(scroll) = self.motion.coast(MAX_SCROLL) else {
+        if self.navigation.page == Page::DateTime(View::Zone) {
+            self.navigation.motion.now = now;
+            let Some(scroll) = self.navigation.motion.coast(MAX_SCROLL) else {
                 return false;
             };
             editor.scroll = scroll;
@@ -574,10 +575,10 @@ impl Navigation {
     }
     pub fn datetime_input(&mut self, view: View, event: Pointer, now: Duration) -> bool {
         let night = matches!(
-            self.page,
+            self.navigation.page,
             Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..)
         );
-        let parent = match self.page {
+        let parent = match self.navigation.page {
             Page::Pm25Time(_) => Page::Pm25Window,
             Page::PackageTime(package, _) => Page::PackageSettings(package),
             _ => Page::Night,
@@ -602,7 +603,7 @@ impl Navigation {
         };
         let pos = match event {
             Pointer::Cancel => {
-                self.motion.cancel();
+                self.navigation.motion.cancel();
                 e.cancel();
                 return true;
             }
@@ -610,9 +611,9 @@ impl Navigation {
                 // Capture the last visible row. A tap to stop a moving
                 // selector should not pick the row under the fingertip.
                 let stopped = if view == View::Zone {
-                    self.motion.down(now, e.scroll) && settings::LIST.contains(point)
+                    self.navigation.motion.down(now, e.scroll) && settings::LIST.contains(point)
                 } else if wheel_at(point).is_some() {
-                    self.motion.down(now, 0.);
+                    self.navigation.motion.down(now, 0.);
                     e.snap.is_some_and(|s| s.kinetic)
                 } else {
                     false
@@ -643,16 +644,20 @@ impl Navigation {
             e.contact = Some(contact);
         }
         if contact.scrolling && view == View::Zone {
-            e.scroll =
-                self.motion
-                    .scroll_list(now, contact.scroll - delta.y, MAX_SCROLL, released, false);
+            e.scroll = self.navigation.motion.scroll_list(
+                now,
+                contact.scroll - delta.y,
+                MAX_SCROLL,
+                released,
+                false,
+            );
             return true;
         }
         if let Some(field) = wheel {
             if contact.scrolling {
                 let dy = -delta.y;
                 let distance = dy - contact.shift;
-                let speed = self.motion.velocity(now, dy, released);
+                let speed = self.navigation.motion.velocity(now, dy, released);
                 e.position(contact.draft, field, distance);
                 if released {
                     e.release_wheel(contact.draft, field, distance, speed, now);
@@ -676,14 +681,17 @@ impl Navigation {
                 .iter()
                 .all(|p| (x..x + w).contains(&p.x) && (y..y + h).contains(&p.y))
         };
-        if self.page.swipes_back(start, pos) || (!contact.dragged && hit(0., 0., 120., 120.)) {
+        if self.navigation.page.swipes_back(start, pos)
+            || (!contact.dragged && hit(0., 0., 120., 120.))
+        {
             e.cancel();
             if view == View::Zone && self.screen.prefs.setup_pending {
-                self.step_back(Page::Location(crate::location::View::Main));
+                self.navigation
+                    .step_back(Page::Location(crate::location::View::Main));
                 return true;
             }
             let back = e.back(view);
-            self.go_back(if night { parent } else { back });
+            self.navigation.go_back(if night { parent } else { back });
             return true;
         }
         if contact.dragged {
@@ -691,7 +699,7 @@ impl Navigation {
         }
         // A schedule stores wall-clock minutes, independent of the current
         // date, DST gaps, clock recovery, and automatic time synchronisation.
-        if let Page::NightTime(from) = self.page {
+        if let Page::NightTime(from) = self.navigation.page {
             if !hit(600., 0., 120., 120.) {
                 return false;
             }
@@ -700,20 +708,20 @@ impl Navigation {
             } else {
                 self.screen.prefs.to = e.night_minutes();
             }
-            self.step_back(Page::Night);
+            self.navigation.step_back(Page::Night);
             return true;
         }
-        if let Page::PackageTime(package, setting) = self.page {
+        if let Page::PackageTime(package, setting) = self.navigation.page {
             if !hit(600., 0., 120., 120.) {
                 return false;
             }
             let minutes = e.night_minutes();
             self.packages
                 .set_time(usize::from(package), usize::from(setting), minutes);
-            self.step_back(parent);
+            self.navigation.step_back(parent);
             return true;
         }
-        if let Page::Pm25Time(from) = self.page {
+        if let Page::Pm25Time(from) = self.navigation.page {
             if !hit(600., 0., 120., 120.) {
                 return false;
             }
@@ -722,7 +730,7 @@ impl Navigation {
             } else {
                 self.screen.prefs.pm25.to = e.night_minutes();
             }
-            self.step_back(Page::Pm25Window);
+            self.navigation.step_back(Page::Pm25Window);
             return true;
         }
         if view == View::Review {
@@ -738,7 +746,7 @@ impl Navigation {
             && (e.recovering() || (!clock.automatic && !unavailable));
         if picker && hit(600., 0., 120., 120.) {
             if e.recovering() && view == View::Date {
-                self.page = Page::DateTime(View::Time);
+                self.navigation.page = Page::DateTime(View::Time);
                 return true;
             }
             let picked = match e.choice(view, *clock, unix) {
@@ -754,10 +762,10 @@ impl Navigation {
             };
             if e.recovering() {
                 e.recovery.phase = Phase::Review(picked);
-                self.page = Page::DateTime(View::Review);
+                self.navigation.page = Page::DateTime(View::Review);
             } else {
                 e.pending = Some(picked);
-                self.step_back(Page::DateTime(View::Main));
+                self.navigation.step_back(Page::DateTime(View::Main));
             }
             return true;
         }
@@ -768,7 +776,9 @@ impl Navigation {
             if let Some(second) = Segments::Occurrence.pick(start, pos) {
                 if e.second_occurrence != second {
                     e.second_occurrence = second;
-                    self.motion.select_segment(Segments::Occurrence, second);
+                    self.navigation
+                        .motion
+                        .select_segment(Segments::Occurrence, second);
                 }
                 return true;
             }
@@ -785,7 +795,8 @@ impl Navigation {
             clock.select(index);
             if self.screen.prefs.setup_pending {
                 self.location.check_zone = false;
-                self.step_back(Page::Location(crate::location::View::Main));
+                self.navigation
+                    .step_back(Page::Location(crate::location::View::Main));
             }
             return true;
         }
@@ -803,7 +814,7 @@ impl Navigation {
             MainAction::H24 => clock.h24 = !clock.h24,
             MainAction::Automatic => clock.automatic = !clock.automatic,
             MainAction::Restore if e.begin_recovery(*clock) => {
-                self.page = Page::DateTime(View::Date)
+                self.navigation.page = Page::DateTime(View::Date)
             }
             MainAction::Restore => return false,
             MainAction::Zone => self.open_zone_picker(),
@@ -820,7 +831,7 @@ impl Navigation {
                     e.draft.choice(picker, *clock, self.screen.unix),
                     Some(Choice::Fold { second, .. }) if clock.offset_seconds(second) == clock.offset_seconds(self.screen.unix)
                 );
-                self.page = Page::DateTime(picker);
+                self.navigation.page = Page::DateTime(picker);
             }
         }
         true

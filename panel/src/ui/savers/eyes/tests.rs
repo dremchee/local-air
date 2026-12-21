@@ -54,28 +54,28 @@ fn missing_samples_and_pauses_invalidate_the_baseline() {
 #[test]
 fn eyes_animate_without_wall_clock_and_stop_on_exit() {
     let mut ui = Egui::new().unwrap();
-    ui.nav.screen.prefs.select_saver(screen::EYES);
-    ui.nav.screen.prefs.automatic = false;
-    ui.nav.screen.clock_unavailable = true;
+    ui.app.screen.prefs.select_saver(screen::EYES);
+    ui.app.screen.prefs.automatic = false;
+    ui.app.screen.clock_unavailable = true;
     ui.poll_eyes_light(Duration::ZERO, || panic!("active"));
-    ui.nav.screen.mode = screen::Mode::Saver;
+    ui.app.screen.mode = screen::Mode::Saver;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     assert!(ui.saver_animating());
     let initial = pixels.clone();
     for (i, lux) in [7, 7, 7, 4, 4, 4].into_iter().enumerate() {
         let now = SAMPLE * i as u32;
-        ui.nav.tick_ui(now);
+        ui.app.tick_ui(now);
         ui.poll_eyes_light(now, || Some(lux));
     }
     assert_eq!(ui.saver_motion.eyes.greeting, Some(SAMPLE * 5));
     assert_eq!(ui.eyes_light_status(), Some((7, 0, 1)));
-    ui.nav.tick_ui(Duration::from_millis(1500));
+    ui.app.tick_ui(Duration::from_millis(1500));
     ui.render(&mut pixels).unwrap();
     assert_ne!(pixels, initial);
     assert!(pixels.iter().all(|p| p[0] == p[1] && p[1] == p[2]));
     assert!(pixels.iter().any(|p| p[0] == 255));
-    ui.nav.screen.mode = screen::Mode::Off;
+    ui.app.screen.mode = screen::Mode::Off;
     ui.poll_eyes_light(Duration::from_secs(2), || panic!("off"));
     ui.render(&mut pixels).unwrap();
     assert!(!ui.saver_animating());

@@ -1,5 +1,6 @@
 use super::*;
-fn at(n: &mut Navigation, ms: u64, event: Pointer) {
+use crate::screen::Screen;
+fn at(n: &mut App, ms: u64, event: Pointer) {
     n.input_at(event, Duration::from_millis(ms));
 }
 
@@ -11,22 +12,25 @@ fn short_swipe_switches_by_duration_and_bounces_by_velocity() {
         (38, 300, Page::Sensors, false),
         (400, 6, Page::Sensors, false),
     ] {
-        let mut n = Navigation::co2();
+        let mut n = App::co2();
         at(&mut n, 0, Pointer::Down(pos2(500., 380.)));
         at(&mut n, elapsed / 4, Pointer::Move(pos2(494., 380.)));
-        assert!((n.motion.position(false) * 720. - 6.).abs() < 0.001);
+        assert!((n.navigation.motion.position(false) * 720. - 6.).abs() < 0.001);
         at(&mut n, elapsed, Pointer::Move(pos2(452., 380.)));
         let release = elapsed + hold;
         at(&mut n, release, Pointer::Up(pos2(452., 380.)));
-        assert_eq!(n.page, target, "move {elapsed} ms, hold {hold} ms");
+        assert_eq!(
+            n.navigation.page, target,
+            "move {elapsed} ms, hold {hold} ms"
+        );
         let quick = target == Page::Quick;
-        let mut prev = n.motion.position(quick);
-        assert_eq!(n.motion.dot(quick), 0.);
+        let mut prev = n.navigation.motion.position(quick);
+        assert_eq!(n.navigation.motion.dot(quick), 0.);
         let mut peak = 0_f32;
         let mut returning = false;
         for ms in 1..=310 {
             n.tick_ui(Duration::from_millis(release + ms));
-            let x = n.motion.position(quick);
+            let x = n.navigation.motion.position(quick);
             if bounces {
                 if x < prev {
                     returning = true
@@ -39,7 +43,7 @@ fn short_swipe_switches_by_duration_and_bounces_by_velocity() {
                 assert!(x >= prev && x <= 1.);
             } else {
                 assert!(x >= 0. && x <= prev);
-                assert_eq!(n.motion.dot(false), 0.);
+                assert_eq!(n.navigation.motion.dot(false), 0.);
             }
             prev = x;
         }
@@ -47,7 +51,7 @@ fn short_swipe_switches_by_duration_and_bounces_by_velocity() {
             assert!((3.0..=8.01).contains(&peak));
         }
         assert_eq!(prev, f32::from(quick));
-        assert!(!n.motion.animating());
+        assert!(!n.navigation.motion.animating());
     }
 }
 
@@ -60,20 +64,23 @@ fn fast_swipe_requires_twelve_pixels_and_includes_three_hundred_ms() {
         let quick = page == Page::Quick;
         let origin = f32::from(quick);
         for (distance, elapsed, target) in [(11., 300, page), (12., 300, next), (12., 301, page)] {
-            let mut n = Navigation {
-                page,
-                ..Navigation::co2()
-            };
+            let mut n = App::co2();
+            n.navigation.page = page;
             let end = pos2(360. + direction * distance, 380.);
             at(&mut n, 10, Pointer::Down(pos2(360., 380.)));
             at(&mut n, 25, Pointer::Move(pos2(360. + direction * 5., 380.)));
-            assert_eq!(n.motion.position(quick), origin);
+            assert_eq!(n.navigation.motion.position(quick), origin);
             at(&mut n, 40, Pointer::Move(end));
             assert!(
-                ((n.motion.position(quick) - origin) * 720. + direction * distance).abs() < 0.001
+                ((n.navigation.motion.position(quick) - origin) * 720. + direction * distance)
+                    .abs()
+                    < 0.001
             );
             at(&mut n, 10 + elapsed, Pointer::Up(end));
-            assert_eq!(n.page, target, "{page:?}, {distance} px in {elapsed} ms");
+            assert_eq!(
+                n.navigation.page, target,
+                "{page:?}, {distance} px in {elapsed} ms"
+            );
         }
     }
 }
@@ -88,18 +95,18 @@ fn slow_swipe_switches_only_after_crossing_half_the_screen() {
         let origin = f32::from(quick);
         let start = pos2(360. - direction * 140., 380.);
         for (distance, target) in [(359., page), (361., next)] {
-            let mut n = Navigation {
-                page,
-                ..Navigation::co2()
-            };
+            let mut n = App::co2();
+            n.navigation.page = page;
             let end = pos2(start.x + direction * distance, start.y);
             at(&mut n, 10, Pointer::Down(start));
             at(&mut n, 410, Pointer::Move(end));
             assert!(
-                ((n.motion.position(quick) - origin) * 720. + direction * distance).abs() < 0.001
+                ((n.navigation.motion.position(quick) - origin) * 720. + direction * distance)
+                    .abs()
+                    < 0.001
             );
             at(&mut n, 510, Pointer::Up(end));
-            assert_eq!(n.page, target, "{page:?}, {distance} px");
+            assert_eq!(n.navigation.page, target, "{page:?}, {distance} px");
         }
     }
 }
@@ -109,29 +116,27 @@ fn pulling_past_either_edge_resists_and_returns_without_bouncing() {
     for (page, direction) in [(Page::Sensors, 1.), (Page::Quick, -1.)] {
         let quick = page == Page::Quick;
         let origin = f32::from(quick);
-        let mut n = Navigation {
-            page,
-            ..Navigation::co2()
-        };
+        let mut n = App::co2();
+        n.navigation.page = page;
         at(&mut n, 10, Pointer::Down(pos2(360., 380.)));
         let end = pos2(360. + direction * 120., 380.);
         at(&mut n, 40, Pointer::Move(end));
-        let pulled = n.motion.position(quick);
+        let pulled = n.navigation.motion.position(quick);
         let expected = 120_f32.powf(0.85) - 1.;
         assert!(((origin - pulled) * direction * 720. - expected).abs() < 0.001);
         at(&mut n, 45, Pointer::Up(end));
-        assert_eq!(n.page, page);
-        assert_eq!(n.motion.position(quick), pulled);
+        assert_eq!(n.navigation.page, page);
+        assert_eq!(n.navigation.motion.position(quick), pulled);
         let mut prev = expected + 0.001;
         for ms in 46..=355 {
             n.tick_ui(Duration::from_millis(ms));
-            let offset = (origin - n.motion.position(quick)) * direction * 720.;
+            let offset = (origin - n.navigation.motion.position(quick)) * direction * 720.;
             assert!(offset >= 0. && offset <= prev);
-            assert_eq!(n.motion.dot(quick), origin);
+            assert_eq!(n.navigation.motion.dot(quick), origin);
             prev = offset;
         }
-        assert_eq!(n.motion.position(quick), origin);
-        assert!(!n.motion.animating());
+        assert_eq!(n.navigation.motion.position(quick), origin);
+        assert!(!n.navigation.motion.animating());
     }
 }
 
@@ -140,73 +145,71 @@ fn grabbing_edge_return_keeps_the_current_offset() {
     for (page, direction) in [(Page::Sensors, 1.), (Page::Quick, -1.)] {
         let quick = page == Page::Quick;
         let origin = f32::from(quick);
-        let mut n = Navigation {
-            page,
-            ..Navigation::co2()
-        };
+        let mut n = App::co2();
+        n.navigation.page = page;
         let start = pos2(360., 380.);
         let end = pos2(start.x + direction * 120., start.y);
         at(&mut n, 10, Pointer::Down(start));
         at(&mut n, 40, Pointer::Move(end));
         at(&mut n, 45, Pointer::Up(end));
-        let pulled = n.motion.position(quick);
+        let pulled = n.navigation.motion.position(quick);
         n.tick_ui(Duration::from_millis(75));
-        let grab = n.motion.position(quick);
+        let grab = n.navigation.motion.position(quick);
         assert!((origin - grab) * direction > 0.);
         assert!((grab - pulled) * direction > 0.);
         at(&mut n, 75, Pointer::Down(end));
         at(&mut n, 100, Pointer::Move(end));
         n.tick_ui(Duration::from_millis(200));
-        assert_eq!(n.motion.position(quick), grab);
+        assert_eq!(n.navigation.motion.position(quick), grab);
         at(&mut n, 200, Pointer::Up(end));
-        assert_eq!(n.page, page);
-        assert_eq!(n.motion.position(quick), grab);
+        assert_eq!(n.navigation.page, page);
+        assert_eq!(n.navigation.motion.position(quick), grab);
         n.tick_ui(Duration::from_millis(510));
-        assert_eq!(n.motion.position(quick), origin);
-        assert!(!n.motion.animating());
+        assert_eq!(n.navigation.motion.position(quick), origin);
+        assert!(!n.navigation.motion.animating());
     }
 }
 
 #[test]
 fn grabbing_slide_keeps_offset_and_reverses_without_tapping_quick_controls() {
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     at(&mut n, 10, Pointer::Down(pos2(600., 350.)));
     at(&mut n, 86, Pointer::Up(pos2(360., 350.)));
-    assert_eq!(n.page, Page::Quick);
+    assert_eq!(n.navigation.page, Page::Quick);
     n.tick_ui(Duration::from_millis(154));
-    let x = n.motion.position(true);
+    let x = n.navigation.motion.position(true);
     assert!((0.5..1.).contains(&x));
     at(&mut n, 154, Pointer::Down(pos2(350., 350.)));
     n.tick_ui(Duration::from_millis(500));
-    assert_eq!(n.motion.position(true), x);
+    assert_eq!(n.navigation.motion.position(true), x);
     at(&mut n, 500, Pointer::Up(pos2(350., 350.)));
-    assert_eq!(n.page, Page::Quick);
-    assert_eq!(n.motion.position(true), x);
+    assert_eq!(n.navigation.page, Page::Quick);
+    assert_eq!(n.navigation.motion.position(true), x);
     n.tick_ui(Duration::from_millis(523));
-    let grab = n.motion.position(true);
+    let grab = n.navigation.motion.position(true);
     at(&mut n, 523, Pointer::Down(pos2(350., 350.)));
     at(&mut n, 550, Pointer::Move(pos2(394., 350.)));
-    let y = n.motion.position(true);
+    let y = n.navigation.motion.position(true);
     assert!(((grab - y) * 720. - 44.).abs() < 0.001);
     at(&mut n, 556, Pointer::Up(pos2(394., 350.)));
-    assert_eq!(n.page, Page::Sensors);
-    assert_eq!(n.motion.position(false), y);
+    assert_eq!(n.navigation.page, Page::Sensors);
+    assert_eq!(n.navigation.motion.position(false), y);
     n.tick_ui(Duration::from_millis(900));
-    assert_eq!(n.motion.position(false), 0.);
-    assert!(!n.motion.animating());
+    assert_eq!(n.navigation.motion.position(false), 0.);
+    assert!(!n.navigation.motion.animating());
 }
 
 #[test]
 fn menu_and_chart_flick_coast_only_after_a_fast_release() {
     for menu in [true, false] {
         for (elapsed, hold, coast) in [(32, 4, true), (32, 150, false), (400, 4, false)] {
-            let mut n = Navigation::co2();
+            let mut n = App::co2();
             if menu {
-                n.page = Page::Menu;
+                n.navigation.page = Page::Menu;
             } else {
                 n.open_history(Window::Day);
             }
-            let start = n.scroll;
+            let start = n.navigation.scroll;
             let end = if menu {
                 pos2(300., 376.)
             } else {
@@ -216,9 +219,9 @@ fn menu_and_chart_flick_coast_only_after_a_fast_release() {
             at(&mut n, 10 + elapsed, Pointer::Move(end));
             let release = 10 + elapsed + hold;
             at(&mut n, release, Pointer::Up(end));
-            assert_eq!((n.scroll - start).abs(), 24.);
+            assert_eq!((n.navigation.scroll - start).abs(), 24.);
             n.tick_ui(Duration::from_millis(release + 70));
-            let distance = (n.scroll - start).abs();
+            let distance = (n.navigation.scroll - start).abs();
             if coast {
                 assert!(distance > 50.);
             } else {
@@ -227,59 +230,62 @@ fn menu_and_chart_flick_coast_only_after_a_fast_release() {
             n.tick_ui(Duration::from_millis(release + 1500));
             // The menu scroll bar fades for 400 ms after coasting ends.
             n.tick_ui(Duration::from_millis(release + 2000));
-            assert!(!n.motion.animating());
+            assert!(!n.navigation.motion.animating());
         }
     }
 }
-fn drag(n: &mut Navigation, start: (f32, f32), end: (f32, f32)) {
+fn drag(n: &mut App, start: (f32, f32), end: (f32, f32)) {
     n.input(Pointer::Down(start.into()));
     n.input(Pointer::Move(end.into()));
     n.input(Pointer::Up(end.into()));
 }
 #[test]
 fn history_drag_tap_tabs_and_back() {
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     drag(&mut n, (648., 260.), (648., 260.));
-    assert_eq!((n.page, n.cursor), (Page::History, 95));
+    assert_eq!((n.navigation.page, n.history.cursor), (Page::History, 95));
     drag(&mut n, (465., 380.), (465., 380.));
-    assert_eq!(n.cursor, 88);
+    assert_eq!(n.history.cursor, 88);
     for _ in 0..4 {
         drag(&mut n, (45., 400.), (700., 400.));
     }
-    assert_eq!(n.scroll, 0.);
+    assert_eq!(n.navigation.scroll, 0.);
     drag(&mut n, (73., 430.), (73., 430.));
-    assert_eq!(n.cursor, 0);
+    assert_eq!(n.history.cursor, 0);
     drag(&mut n, (520., 650.), (520., 650.));
-    assert_eq!((n.window, n.cursor), (Window::Month, 29));
+    assert_eq!((n.history.window, n.history.cursor), (Window::Month, 29));
     for page in [Page::Legend, Page::History, Page::Sensors] {
         let x = if page == Page::Legend { 650. } else { 55. };
         drag(&mut n, (x, 50.), (x, 50.));
-        assert_eq!(n.page, page);
+        assert_eq!(n.navigation.page, page);
     }
-    assert_eq!(n.selected, 2);
+    assert_eq!(n.navigation.selected, 2);
 }
 #[test]
 fn a_long_swipe_right_goes_back_like_the_arrow() {
-    let mut n = Navigation::co2();
-    n.page = Page::Language;
+    let mut n = App::co2();
+    n.navigation.page = Page::Language;
     // Too steep, then too short: neither leaves the page.
     drag(&mut n, (200., 300.), (400., 400.));
     drag(&mut n, (200., 500.), (290., 500.));
-    assert_eq!(n.page, Page::Language);
+    assert_eq!(n.navigation.page, Page::Language);
     drag(&mut n, (200., 500.), (500., 520.));
-    assert_eq!(n.page, Page::Menu);
+    assert_eq!(n.navigation.page, Page::Menu);
     // The menu returns to the quick panel that opened it.
     drag(&mut n, (200., 500.), (500., 500.));
-    assert_eq!(n.page, Page::Quick);
+    assert_eq!(n.navigation.page, Page::Quick);
     // The brightness slider and keyboards keep sideways moves to themselves.
-    n.page = Page::Screen;
+    n.navigation.page = Page::Screen;
     drag(&mut n, (150., 260.), (500., 260.));
-    assert_eq!(n.page, Page::Screen);
+    assert_eq!(n.navigation.page, Page::Screen);
     drag(&mut n, (150., 500.), (500., 500.));
-    assert_eq!(n.page, Page::Menu);
-    n.page = Page::Offset(crate::offset::View::Keyboard);
+    assert_eq!(n.navigation.page, Page::Menu);
+    n.navigation.page = Page::Offset(crate::offset::View::Keyboard);
     drag(&mut n, (150., 600.), (500., 600.));
-    assert_eq!(n.page, Page::Offset(crate::offset::View::Keyboard));
+    assert_eq!(
+        n.navigation.page,
+        Page::Offset(crate::offset::View::Keyboard)
+    );
 }
 #[test]
 fn back_swipes_use_the_same_angle_on_charts_and_in_editors() {
@@ -296,21 +302,24 @@ fn back_swipes_use_the_same_angle_on_charts_and_in_editors() {
         ),
         (Page::Wifi(crate::wifi::View::List), Page::Quick),
     ] {
-        let mut n = Navigation::co2();
-        n.page = page;
+        let mut n = App::co2();
+        n.navigation.page = page;
         drag(&mut n, (200., 40.), (380., 101.));
-        assert_eq!(n.page, page, "{page:?}");
+        assert_eq!(n.navigation.page, page, "{page:?}");
         drag(&mut n, (200., 40.), (380., 100.));
-        assert_eq!(n.page, parent, "{page:?}");
+        assert_eq!(n.navigation.page, parent, "{page:?}");
     }
 }
 
 #[test]
 fn swiping_above_the_city_keyboard_keeps_the_search_open() {
-    let mut n = Navigation::co2();
-    n.page = Page::Location(crate::location::View::Search);
+    let mut n = App::co2();
+    n.navigation.page = Page::Location(crate::location::View::Search);
     drag(&mut n, (200., 140.), (500., 140.));
-    assert_eq!(n.page, Page::Location(crate::location::View::Search));
+    assert_eq!(
+        n.navigation.page,
+        Page::Location(crate::location::View::Search)
+    );
 }
 
 #[test]
@@ -326,19 +335,19 @@ fn a_vertical_scroll_keeps_the_contact_when_the_finger_turns_right() {
         Page::Weather(settings::weather::View::Kind),
         Page::DateTime(crate::datetime::View::Zone),
     ] {
-        let mut n = Navigation::co2();
-        n.page = page;
+        let mut n = App::co2();
+        n.navigation.page = page;
         n.input(Pointer::Down(pos2(200., 400.)));
         n.input(Pointer::Move(pos2(200., 360.)));
         n.input(Pointer::Up(pos2(500., 340.)));
-        assert_eq!(n.page, page);
+        assert_eq!(n.navigation.page, page);
         assert!(!n.touching());
     }
 }
 
 #[test]
 fn button_cancel_does_not_count_as_a_touch_before_night() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     let sec = Duration::from_secs;
     nav.screen.tick(sec(90), 23 * 3600 - 10, false);
     nav.power_key(true, sec(91));
@@ -353,7 +362,7 @@ fn button_cancel_does_not_count_as_a_touch_before_night() {
     let graph = pos2(650., 170.);
     nav.input_at(Pointer::Down(graph), sec(101));
     nav.input_at(Pointer::Up(graph), sec(102));
-    assert_eq!(nav.page, Page::Sensors);
+    assert_eq!(nav.navigation.page, Page::Sensors);
     nav.screen.tick(sec(161), 23 * 3600 + 61, false);
     assert_eq!(nav.screen.mode, Mode::Active);
     nav.screen.tick(sec(162), 23 * 3600 + 62, false);
@@ -362,49 +371,49 @@ fn button_cancel_does_not_count_as_a_touch_before_night() {
 
 #[test]
 fn wake_consumes_the_whole_touch_and_button_events() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     for mode in [Mode::Saver, Mode::Off] {
         nav.screen.mode = mode;
         drag(&mut nav, (650., 170.), (651., 171.));
         assert_eq!(nav.screen.mode, Mode::Active);
-        assert_eq!(nav.page, Page::Sensors);
+        assert_eq!(nav.navigation.page, Page::Sensors);
     }
     nav.input(Pointer::Down(pos2(650., 170.)));
     nav.power_key(true, Duration::from_secs(1));
     nav.power_key(false, Duration::from_millis(1180));
     nav.input(Pointer::Up(pos2(650., 170.)));
     assert_eq!(nav.screen.mode, Mode::Off);
-    assert_eq!(nav.page, Page::Sensors);
+    assert_eq!(nav.navigation.page, Page::Sensors);
 }
 #[test]
 fn regrab_light_on_the_way_out_and_return_without_activating_a_control() {
-    let mut n = Navigation::co2();
-    n.page = Page::Light;
+    let mut n = App::co2();
+    n.navigation.page = Page::Light;
     let prefs = n.screen.prefs;
     at(&mut n, 10, Pointer::Down(pos2(80., 290.)));
     at(&mut n, 90, Pointer::Up(pos2(320., 290.)));
-    assert_eq!(n.page, Page::Sensors);
+    assert_eq!(n.navigation.page, Page::Sensors);
     n.tick_ui(Duration::from_millis(100));
-    let current = n.motion.position(false);
-    assert!(n.motion.sliding_light());
+    let current = n.navigation.motion.position(false);
+    assert!(n.navigation.motion.sliding_light());
     at(&mut n, 100, Pointer::Down(pos2(550., 479.)));
-    assert_eq!(n.motion.position(false), current);
+    assert_eq!(n.navigation.motion.position(false), current);
     at(&mut n, 190, Pointer::Move(pos2(270., 479.)));
-    assert!(n.motion.sliding_light());
+    assert!(n.navigation.motion.sliding_light());
     at(&mut n, 194, Pointer::Up(pos2(270., 479.)));
     n.tick_ui(Duration::from_secs(1));
-    assert_eq!(n.page, Page::Light);
-    assert!(!n.motion.sliding_light());
+    assert_eq!(n.navigation.page, Page::Light);
+    assert!(!n.navigation.motion.sliding_light());
     assert_eq!(n.screen.prefs, prefs);
 }
 
 #[test]
 fn both_brightness_controls_share_one_persistent_preference() {
     use crate::app::preferences::Preferences;
-    let mut n = Navigation::co2();
-    n.page = Page::Quick;
+    let mut n = App::co2();
+    n.navigation.page = Page::Quick;
     n.screen.prefs.automatic = true;
-    let tap = |n: &mut Navigation, x, y| drag(n, (x, y), (x, y));
+    let tap = |n: &mut App, x, y| drag(n, (x, y), (x, y));
     tap(&mut n, 355., 350.);
     tap(&mut n, 545., 380.);
     tap(&mut n, 354., 479.);
@@ -412,7 +421,7 @@ fn both_brightness_controls_share_one_persistent_preference() {
     tap(&mut n, 360., 645.);
     tap(&mut n, 550., 340.);
     tap(&mut n, 150., 170.);
-    assert_eq!(n.page, Page::Screen);
+    assert_eq!(n.navigation.page, Page::Screen);
     assert_eq!(n.screen.brightness(), 510);
     tap(&mut n, 465., 260.);
     assert_eq!(n.screen.brightness(), 755);
@@ -421,13 +430,13 @@ fn both_brightness_controls_share_one_persistent_preference() {
     let dir = std::env::temp_dir().join(format!("quick-light-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     n.screen.prefs.save(&dir).unwrap();
-    let mut restored = Navigation::co2();
+    let mut restored = App::co2();
     restored.screen = Screen::new(Preferences::load_station(&dir, "").unwrap(), 90);
     std::fs::remove_file(dir.join("display.json")).unwrap();
     std::fs::remove_dir(dir).unwrap();
     drag(&mut restored, (640., 245.), (80., 245.));
     tap(&mut restored, 355., 350.);
-    assert_eq!(restored.page, Page::Light);
+    assert_eq!(restored.navigation.page, Page::Light);
     assert_eq!(restored.screen.brightness(), 90);
     tap(&mut restored, 545., 380.);
     assert_eq!(restored.screen.brightness(), 755);
@@ -436,57 +445,57 @@ fn both_brightness_controls_share_one_persistent_preference() {
 #[test]
 fn swipe_out_of_light_keeps_selection_and_does_not_move_the_slider() {
     for automatic in [false, true] {
-        let mut n = Navigation::co2();
-        n.page = Page::Light;
+        let mut n = App::co2();
+        n.navigation.page = Page::Light;
         n.screen.prefs.automatic = automatic;
         n.screen.prefs.manual = 470;
-        let selected = n.selected;
+        let selected = n.navigation.selected;
         let prefs = n.screen.prefs;
         at(&mut n, 10, Pointer::Down(pos2(90., 330.)));
         at(&mut n, 65, Pointer::Move(pos2(450., 330.)));
-        assert_eq!(n.page, Page::Light);
-        assert_eq!(n.motion.position(true), 0.5);
+        assert_eq!(n.navigation.page, Page::Light);
+        assert_eq!(n.navigation.motion.position(true), 0.5);
         at(&mut n, 72, Pointer::Up(pos2(450., 330.)));
-        assert_eq!(n.page, Page::Sensors);
-        assert_eq!(n.motion.position(false), 0.5);
+        assert_eq!(n.navigation.page, Page::Sensors);
+        assert_eq!(n.navigation.motion.position(false), 0.5);
         n.tick_ui(Duration::from_millis(700));
-        assert_eq!(n.motion.position(false), 0.);
-        assert_eq!(n.selected, selected);
+        assert_eq!(n.navigation.motion.position(false), 0.);
+        assert_eq!(n.navigation.selected, selected);
         assert_eq!(n.screen.prefs, prefs);
         drag(&mut n, (650., 300.), (100., 300.));
-        assert_eq!(n.page, Page::Quick);
-        assert_eq!(n.motion.light(false), (0., 0.));
+        assert_eq!(n.navigation.page, Page::Quick);
+        assert_eq!(n.navigation.motion.light(false), (0., 0.));
     }
 }
 
 #[test]
 fn light_drag_belongs_to_the_control_under_the_initial_touch() {
-    let mut n = Navigation::co2();
-    n.page = Page::Light;
+    let mut n = App::co2();
+    n.navigation.page = Page::Light;
     n.screen.prefs.automatic = false;
     n.screen.prefs.manual = 600;
     at(&mut n, 1, Pointer::Down(pos2(200., 479.)));
     at(&mut n, 81, Pointer::Move(pos2(620., 315.)));
     assert_eq!(n.screen.prefs.manual, 1000);
-    assert!(n.motion.drag.is_none());
+    assert!(n.navigation.motion.drag.is_none());
     at(&mut n, 82, Pointer::Cancel);
     assert_eq!(n.screen.prefs.manual, 600);
     at(&mut n, 120, Pointer::Down(pos2(100., 320.)));
     at(&mut n, 230, Pointer::Move(pos2(460., 479.)));
-    assert_eq!(n.motion.position(true), 0.5);
+    assert_eq!(n.navigation.motion.position(true), 0.5);
     at(&mut n, 240, Pointer::Cancel);
-    assert_eq!(n.page, Page::Light);
+    assert_eq!(n.navigation.page, Page::Light);
     assert_eq!(n.screen.prefs.manual, 600);
-    assert_eq!(n.motion.position(true), 1.);
+    assert_eq!(n.navigation.motion.position(true), 1.);
     assert!(!n.touching());
 }
 
 #[test]
 fn brightness_drag_is_bounded_and_cancel_does_not_save() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     drag(&mut nav, (620., 350.), (140., 350.));
     drag(&mut nav, (350., 350.), (350., 350.));
-    assert_eq!(nav.page, Page::Light);
+    assert_eq!(nav.navigation.page, Page::Light);
     drag(&mut nav, (170., 479.), (690., 479.));
     assert_eq!(nav.screen.prefs.manual, 20);
     drag(&mut nav, (540., 380.), (540., 380.));
@@ -502,9 +511,9 @@ fn brightness_drag_is_bounded_and_cancel_does_not_save() {
 }
 #[test]
 fn night_wheel_requires_confirmation_and_adaptor_has_own_timeout() {
-    let mut nav = Navigation::co2();
-    let tap = |n: &mut Navigation, x, y| drag(n, (x, y), (x, y));
-    nav.page = Page::AutoOff;
+    let mut nav = App::co2();
+    let tap = |n: &mut App, x, y| drag(n, (x, y), (x, y));
+    nav.navigation.page = Page::AutoOff;
     tap(&mut nav, 100., 160.);
     tap(&mut nav, 100., 260.);
     drag(&mut nav, (200., 450.), (200., 366.));
@@ -527,76 +536,79 @@ fn night_wheel_requires_confirmation_and_adaptor_has_own_timeout() {
 }
 #[test]
 fn navigate_and_scroll() {
-    let mut n = Navigation::default();
+    let mut n = App::default();
     drag(&mut n, (650., 300.), (100., 300.));
-    assert_eq!(n.page, Page::Quick);
+    assert_eq!(n.navigation.page, Page::Quick);
     drag(&mut n, (552., 340.), (554., 344.));
-    assert_eq!(n.page, Page::Menu);
+    assert_eq!(n.navigation.page, Page::Menu);
     drag(&mut n, (220., 680.), (220., 90.));
-    assert_eq!(n.scroll, MAX_SCROLL);
+    assert_eq!(n.navigation.scroll, MAX_SCROLL);
     drag(&mut n, (200., 125.), (200., 710.));
-    assert_eq!(n.scroll, 0.);
+    assert_eq!(n.navigation.scroll, 0.);
     drag(&mut n, (60., 62.), (60., 65.));
-    assert_eq!(n.page, Page::Quick);
+    assert_eq!(n.navigation.page, Page::Quick);
     drag(&mut n, (100., 300.), (650., 300.));
-    assert_eq!(n.page, Page::Sensors);
+    assert_eq!(n.navigation.page, Page::Sensors);
 }
 #[test]
 fn cancellation_and_gaps_do_not_switch_cards() {
-    let mut n = Navigation::default();
+    let mut n = App::default();
     n.input(Pointer::Down(pos2(125., 480.)));
     n.input(Pointer::Cancel);
     n.input(Pointer::Up(pos2(125., 480.)));
     drag(&mut n, (354., 470.), (355., 471.));
     drag(&mut n, (122., 445.), (122., 525.));
-    assert_eq!(n.selected, 0);
+    assert_eq!(n.navigation.selected, 0);
 }
 
 #[test]
 fn back_returns_to_the_screen_that_opened_a_section() {
     use crate::location::View as Place;
-    let mut n = Navigation::co2();
-    n.page = Page::Summary;
-    n.scroll = 40.;
-    n.remember(Page::Summary, 40., Page::Forecast);
+    let mut n = App::co2();
+    n.navigation.page = Page::Summary;
+    n.navigation.scroll = 40.;
+    n.navigation.remember(Page::Summary, 40., Page::Forecast);
     n.open_forecast_chart(false, false);
     n.go_to(Page::Location(Place::Main));
     // Moving inside the section never uses the return.
-    n.page = Page::Location(Place::List);
-    n.go_back(Page::Location(Place::Main));
-    assert_eq!(n.page, Page::Location(Place::Main));
-    n.go_back(Page::Menu);
-    assert_eq!(n.page, Page::Forecast);
+    n.navigation.page = Page::Location(Place::List);
+    n.navigation.go_back(Page::Location(Place::Main));
+    assert_eq!(n.navigation.page, Page::Location(Place::Main));
+    n.navigation.go_back(Page::Menu);
+    assert_eq!(n.navigation.page, Page::Forecast);
     n.forecast_back();
-    assert_eq!((n.page, n.scroll), (Page::Summary, 40.));
+    assert_eq!(
+        (n.navigation.page, n.navigation.scroll),
+        (Page::Summary, 40.)
+    );
     // Without a return the usual parent is used.
-    n.page = Page::Screen;
-    n.go_back(Page::Menu);
-    assert_eq!(n.page, Page::Menu);
+    n.navigation.page = Page::Screen;
+    n.navigation.go_back(Page::Menu);
+    assert_eq!(n.navigation.page, Page::Menu);
     // A return for another section is kept for it.
-    n.page = Page::About;
+    n.navigation.page = Page::About;
     n.go_to(Page::Web);
-    n.page = Page::Screen;
-    n.go_back(Page::Menu);
-    assert_eq!(n.page, Page::Menu);
-    n.page = Page::Web;
-    n.go_back(Page::Menu);
-    assert_eq!(n.page, Page::About);
+    n.navigation.page = Page::Screen;
+    n.navigation.go_back(Page::Menu);
+    assert_eq!(n.navigation.page, Page::Menu);
+    n.navigation.page = Page::Web;
+    n.navigation.go_back(Page::Menu);
+    assert_eq!(n.navigation.page, Page::About);
     // The stack is bounded and empties at home.
     for _ in 0..20 {
         n.go_to(Page::Web);
     }
-    assert_eq!(n.returns.len(), MAX_RETURNS);
-    n.page = Page::Sensors;
+    assert_eq!(n.navigation.returns.len(), MAX_RETURNS);
+    n.navigation.page = Page::Sensors;
     at(&mut n, 0, Pointer::Cancel);
-    assert!(n.returns.is_empty());
+    assert!(n.navigation.returns.is_empty());
 }
 
 #[test]
 fn wrap_around_follows_the_finger_past_either_end_only_when_enabled() {
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     let mut ms = 1_000;
-    let mut swipe = |n: &mut Navigation, from: f32, to: f32, release: bool| {
+    let mut swipe = |n: &mut App, from: f32, to: f32, release: bool| {
         ms += 1_000;
         let at = |x: f32| egui::pos2(x, 400.);
         n.input_at(Pointer::Down(at(from)), Duration::from_millis(ms));
@@ -607,32 +619,32 @@ fn wrap_around_follows_the_finger_past_either_end_only_when_enabled() {
         ms
     };
     swipe(&mut n, 80., 620., true);
-    assert_eq!(n.page, Page::Sensors);
+    assert_eq!(n.navigation.page, Page::Sensors);
     n.screen.prefs.wrap = true;
     // Dragging right on the first page brings the last one in from the left.
     let at = swipe(&mut n, 80., 440., false);
-    assert_eq!(n.motion.drag, Some(-0.5));
+    assert_eq!(n.navigation.motion.drag, Some(-0.5));
     n.input_at(
         Pointer::Up(egui::pos2(440., 400.)),
         Duration::from_millis(at + 150),
     );
-    assert_eq!(n.page, Page::Quick);
-    assert!(n.motion.transition().is_none());
+    assert_eq!(n.navigation.page, Page::Quick);
+    assert!(n.navigation.motion.transition().is_none());
     // And dragging left on the last page brings the first one in from the right.
     swipe(&mut n, 620., 80., true);
-    assert_eq!(n.page, Page::Sensors);
+    assert_eq!(n.navigation.page, Page::Sensors);
     swipe(&mut n, 620., 80., true);
-    assert_eq!(n.page, Page::Quick);
+    assert_eq!(n.navigation.page, Page::Quick);
 }
 
 #[test]
 fn page_turn_settings_live_under_navigation_and_old_profiles_keep_the_slide() {
     use crate::app::preferences::{Effect, Preferences, EFFECTS};
-    let mut n = Navigation::co2();
-    let tap = |n: &mut Navigation, x, y| drag(n, (x, y), (x, y));
-    n.page = Page::Menu;
+    let mut n = App::co2();
+    let tap = |n: &mut App, x, y| drag(n, (x, y), (x, y));
+    n.navigation.page = Page::Menu;
     tap(&mut n, 535., 170.);
-    assert_eq!(n.page, Page::Navigation);
+    assert_eq!(n.navigation.page, Page::Navigation);
     tap(&mut n, 600., 160.);
     assert!(n.screen.prefs.wrap);
     for (i, effect) in EFFECTS.into_iter().enumerate() {
@@ -640,7 +652,7 @@ fn page_turn_settings_live_under_navigation_and_old_profiles_keep_the_slide() {
         assert_eq!(n.screen.prefs.effect, effect);
     }
     tap(&mut n, 60., 60.);
-    assert_eq!(n.page, Page::Menu);
+    assert_eq!(n.navigation.page, Page::Menu);
     let stored = serde_json::to_value(n.screen.prefs).unwrap();
     assert_eq!(stored["effect"], "parallax");
     assert_eq!(
@@ -661,13 +673,13 @@ fn page_turn_settings_live_under_navigation_and_old_profiles_keep_the_slide() {
 
 #[test]
 fn battery_percent_switch_lives_under_screen() {
-    let mut n = Navigation::co2();
-    let tap = |n: &mut Navigation, x, y| drag(n, (x, y), (x, y));
-    n.page = Page::Screen;
+    let mut n = App::co2();
+    let tap = |n: &mut App, x, y| drag(n, (x, y), (x, y));
+    n.navigation.page = Page::Screen;
     assert!(!n.screen.prefs.percent);
     tap(&mut n, 600., 560.);
     assert!(n.screen.prefs.percent);
-    assert_eq!(n.page, Page::Screen);
+    assert_eq!(n.navigation.page, Page::Screen);
 }
 
 #[test]
@@ -723,24 +735,28 @@ fn every_back_button_slides_backwards() {
     ];
     let mut wrong = Vec::new();
     for (i, page) in pages.into_iter().enumerate() {
-        let mut n = Navigation::co2();
-        n.page = page;
+        let mut n = App::co2();
+        n.navigation.page = page;
         let t = Duration::from_secs(10 + i as u64);
         let p = egui::pos2(60., 60.);
         n.input_at(Pointer::Down(p), t);
         n.input_at(Pointer::Up(p), t + Duration::from_millis(50));
-        let back = n.motion.transition().map(|(_, _, back)| back);
-        if n.page == page || back != Some(true) {
-            wrong.push(format!("{page:?} -> {:?} back={back:?}", n.page));
+        let back = n.navigation.motion.transition().map(|(_, _, back)| back);
+        if n.navigation.page == page || back != Some(true) {
+            wrong.push(format!("{page:?} -> {:?} back={back:?}", n.navigation.page));
         }
         if !page.keyboard() && page != Page::Diagnostics(Diagnostic::Screen) {
-            let mut swipe = Navigation::co2();
-            swipe.page = page;
+            let mut swipe = App::co2();
+            swipe.navigation.page = page;
             swipe.input_at(Pointer::Down(pos2(180., 60.)), t);
             swipe.input_at(Pointer::Up(pos2(400., 60.)), t + Duration::from_millis(50));
-            assert_eq!(swipe.page, n.page, "{page:?}");
+            assert_eq!(swipe.navigation.page, n.navigation.page, "{page:?}");
             assert_eq!(
-                swipe.motion.transition().map(|(_, _, back)| back),
+                swipe
+                    .navigation
+                    .motion
+                    .transition()
+                    .map(|(_, _, back)| back),
                 back,
                 "{page:?}"
             );
@@ -752,15 +768,15 @@ fn every_back_button_slides_backwards() {
 #[test]
 fn the_large_card_is_kept_in_the_profile() {
     use crate::app::preferences::Preferences;
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     let (offset, x, y) = CARDS[0];
     drag(&mut n, (x + 100., y + 50.), (x + 100., y + 50.));
-    assert_eq!(n.selected, (2 + offset) % 5);
-    assert_eq!(n.screen.prefs.card, n.selected);
+    assert_eq!(n.navigation.selected, (2 + offset) % 5);
+    assert_eq!(n.screen.prefs.card, n.navigation.selected);
     let stored = serde_json::to_value(n.screen.prefs).unwrap();
     assert_eq!(
         serde_json::from_value::<Preferences>(stored).unwrap().card,
-        n.selected
+        n.navigation.selected
     );
     let mut old = serde_json::to_value(Preferences::default()).unwrap();
     old.as_object_mut().unwrap().remove("card");
@@ -770,14 +786,14 @@ fn the_large_card_is_kept_in_the_profile() {
     assert!(!broken.valid());
 }
 
-fn tap_page(n: &mut Navigation, x: f32, y: f32, expected: Page, back: bool) {
-    let old = n.page;
-    let now = n.motion.now + Duration::from_secs(1);
+fn tap_page(n: &mut App, x: f32, y: f32, expected: Page, back: bool) {
+    let old = n.navigation.page;
+    let now = n.navigation.motion.now + Duration::from_secs(1);
     n.input_at(Pointer::Down(pos2(x, y)), now);
     n.input_at(Pointer::Up(pos2(x, y)), now + Duration::from_millis(40));
-    assert_eq!(n.page, expected, "from {old:?}");
+    assert_eq!(n.navigation.page, expected, "from {old:?}");
     assert_eq!(
-        n.motion.transition().map(|t| t.2),
+        n.navigation.motion.transition().map(|t| t.2),
         Some(back),
         "{old:?} -> {expected:?}"
     );
@@ -792,22 +808,22 @@ fn closing_a_confirmation_reverses_the_slide_for_either_button() {
     };
     for (parent, dialog) in [(ResetCo2, Co2Confirm), (ResetTvoc, TvocConfirm)] {
         for x in [195., 525.] {
-            let mut n = Navigation::co2();
+            let mut n = App::co2();
             n.offset.co2 = offset::calibration::Service::parse(&serde_json::json!({
                 "co2_service":{"phase":"idle","abc_hours":180}
             }));
             n.offset.tvoc = Some(0);
-            n.page = Page::Offset(parent);
+            n.navigation.page = Page::Offset(parent);
             tap_page(&mut n, 360., 660., Page::Offset(dialog), false);
             tap_page(&mut n, x, 660., Page::Offset(parent), true);
         }
     }
-    let mut n = Navigation::co2();
-    n.page = Page::Reset(reset::View::Main);
+    let mut n = App::co2();
+    n.navigation.page = Page::Reset(reset::View::Main);
     tap_page(&mut n, 525., 660., Page::Reset(reset::View::Confirm), false);
     tap_page(&mut n, 195., 660., Page::Reset(reset::View::Main), true);
     tap_page(&mut n, 195., 660., Page::Menu, true);
-    n.page = Page::Broker(mqtt_settings::View::Confirm);
+    n.navigation.page = Page::Broker(mqtt_settings::View::Confirm);
     tap_page(
         &mut n,
         195.,
@@ -820,7 +836,7 @@ fn closing_a_confirmation_reverses_the_slide_for_either_button() {
 #[test]
 fn wifi_dialogs_return_to_their_opener_after_taps_and_replies() {
     use crate::wifi::{Command, Event, Failure, Network, Security, View::*};
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     n.open_wifi();
     assert!(matches!(n.wifi.take_request(), Some(Command::Scan)));
     n.wifi_reply(Event::Networks(vec![
@@ -837,17 +853,17 @@ fn wifi_dialogs_return_to_their_opener_after_taps_and_replies() {
     ]));
     tap_page(&mut n, 200., 160., Page::Wifi(Error), false);
     tap_page(&mut n, 360., 660., Page::Wifi(List), true);
-    let at = n.motion.now + Duration::from_secs(1);
+    let at = n.navigation.motion.now + Duration::from_secs(1);
     n.input_at(Pointer::Down(pos2(200., 260.)), at);
     n.input_at(Pointer::Up(pos2(200., 260.)), at);
     assert!(matches!(n.wifi.take_request(), Some(Command::Saved { .. })));
     n.wifi_reply(Event::Error(Failure::Timeout));
-    assert_eq!(n.page, Page::Wifi(Error));
-    assert!(n.motion.transition().is_some_and(|t| !t.2));
+    assert_eq!(n.navigation.page, Page::Wifi(Error));
+    assert!(n.navigation.motion.transition().is_some_and(|t| !t.2));
     tap_page(&mut n, 195., 660., Page::Wifi(Confirm), false);
     tap_page(&mut n, 195., 660., Page::Wifi(Error), true);
     tap_page(&mut n, 195., 660., Page::Wifi(Confirm), false);
-    let at = n.motion.now + Duration::from_secs(1);
+    let at = n.navigation.motion.now + Duration::from_secs(1);
     n.input_at(Pointer::Down(pos2(525., 660.)), at);
     n.input_at(Pointer::Up(pos2(525., 660.)), at);
     assert!(matches!(
@@ -855,20 +871,20 @@ fn wifi_dialogs_return_to_their_opener_after_taps_and_replies() {
         Some(Command::Forget { .. })
     ));
     n.wifi_reply(Event::Forgotten);
-    assert_eq!(n.page, Page::Wifi(List));
-    assert!(n.motion.transition().is_some_and(|t| t.2));
+    assert_eq!(n.navigation.page, Page::Wifi(List));
+    assert!(n.navigation.motion.transition().is_some_and(|t| t.2));
 }
 
 #[test]
 fn selecting_a_value_returns_but_opening_another_setting_advances() {
     use crate::location;
-    let mut n = Navigation::co2();
-    n.page = Page::Screen;
+    let mut n = App::co2();
+    n.navigation.page = Page::Screen;
     tap_page(&mut n, 180., 360., Page::Saver, false);
     tap_page(&mut n, 180., 160., Page::SaverTimer, false);
     tap_page(&mut n, 60., 60., Page::Saver, true);
     tap_page(&mut n, 60., 60., Page::Screen, true);
-    n.page = Page::Location(location::View::Main);
+    n.navigation.page = Page::Location(location::View::Main);
     tap_page(
         &mut n,
         180.,
@@ -883,7 +899,7 @@ fn selecting_a_value_returns_but_opening_another_setting_advances() {
         Page::Location(location::View::Main),
         true,
     );
-    n.page = Page::Night;
+    n.navigation.page = Page::Night;
     n.screen.prefs.night = true;
     tap_page(&mut n, 180., 260., Page::NightTime(true), false);
     tap_page(&mut n, 660., 60., Page::Night, true);
@@ -891,8 +907,8 @@ fn selecting_a_value_returns_but_opening_another_setting_advances() {
 
 #[test]
 fn second_finger_cannot_zoom_a_chart_during_saver_dismissal() {
-    let mut nav = Navigation::co2();
-    nav.page = Page::History;
+    let mut nav = App::co2();
+    nav.navigation.page = Page::History;
     nav.screen.mode = Mode::Saver;
     let center = pos2(360., 420.);
     at(&mut nav, 100, Pointer::Down(center));

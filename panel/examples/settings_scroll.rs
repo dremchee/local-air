@@ -9,13 +9,13 @@ fn main() -> Result<()> {
     let mut now = Duration::from_secs(1);
     for page in [Page::Menu, Page::Location(View::List)] {
         if page == Page::Menu {
-            ui.nav.page = page;
+            ui.app.navigation.page = page;
         } else {
-            ui.nav.page = Page::Location(View::Main);
-            ui.nav.input_at(Pointer::Down(pos2(300., 160.)), now);
-            ui.nav.input_at(Pointer::Up(pos2(300., 160.)), now);
+            ui.app.navigation.page = Page::Location(View::Main);
+            ui.app.input_at(Pointer::Down(pos2(300., 160.)), now);
+            ui.app.input_at(Pointer::Up(pos2(300., 160.)), now);
         }
-        assert_eq!(ui.nav.page, page);
+        assert_eq!(ui.app.navigation.page, page);
         ui.render(&mut frame)?;
         for down in [true, false] {
             let y = |i| {
@@ -27,18 +27,18 @@ fn main() -> Result<()> {
             };
             let mut times = Vec::new();
             now += Duration::from_secs(2);
-            ui.nav.input_at(Pointer::Down(pos2(310., y(0))), now);
+            ui.app.input_at(Pointer::Down(pos2(310., y(0))), now);
             for i in 1..=40 {
                 now += Duration::from_micros(16667);
                 let before = Instant::now();
-                ui.nav.input_at(Pointer::Move(pos2(310., y(i))), now);
-                ui.nav.tick_ui(now);
+                ui.app.input_at(Pointer::Move(pos2(310., y(i))), now);
+                ui.app.tick_ui(now);
                 ui.render(&mut frame)?;
                 times.push(before.elapsed().as_micros());
                 std::hint::black_box(&frame);
             }
-            ui.nav.input_at(Pointer::Up(pos2(310., y(40))), now);
-            assert_eq!(ui.nav.page, page);
+            ui.app.input_at(Pointer::Up(pos2(310., y(40))), now);
+            assert_eq!(ui.app.navigation.page, page);
             times.sort_unstable();
             println!(
                 "{page:?} down={down} us p50={} p95={} max={} over_16ms={}/40",

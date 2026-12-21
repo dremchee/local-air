@@ -80,7 +80,7 @@ fn main() -> air_display::Result<()> {
     let mut ui = Egui::new()?;
     // Packages installed from the Add-ons page live with the preview.
     ui.install_packages(&dir.join("packages"), &dir.join("package-values"));
-    let nav = &mut ui.nav;
+    let nav = &mut ui.app;
     nav.screen.prefs.web_enabled = true;
     nav.cjk = true;
     nav.can_pm25 = true;
@@ -126,7 +126,7 @@ fn main() -> air_display::Result<()> {
     while !server.finished() {
         if locale_file.is_some() && last_check.elapsed() >= Duration::from_millis(250) {
             if let Some(locale) = read_locale() {
-                ui.nav.screen.prefs.locale = locale;
+                ui.app.screen.prefs.locale = locale;
             }
             last_check = Instant::now();
         }
@@ -139,7 +139,7 @@ fn main() -> air_display::Result<()> {
             for (key, value) in air_display::KEYS.into_iter().zip(values) {
                 let mut sample = serde_json::json!({"status":"collecting","value":value,
                     "raw":value,"age_ms":100,"polls":tick+1,"failures":0});
-                if key == "pm25" && !ui.nav.screen.prefs.pm25.enabled {
+                if key == "pm25" && !ui.app.screen.prefs.pm25.enabled {
                     sample = serde_json::json!({"status":"disabled"});
                 }
                 sensors.insert(key.into(), sample);
@@ -152,7 +152,7 @@ fn main() -> air_display::Result<()> {
         server.sync_history(&ui, demo_history);
         ui.reload_packages();
         let check = ui.package_check();
-        let nav = &mut ui.nav;
+        let nav = &mut ui.app;
         server.poll(nav, &dir, |n| n.screen.prefs.save(&dir).is_ok(), &check);
         if let Some(cmd) = nav.wifi.take_request() {
             use air_display::wifi::{Command, Event, Network};

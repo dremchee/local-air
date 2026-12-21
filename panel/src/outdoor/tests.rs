@@ -1,8 +1,5 @@
 use super::*;
-use crate::{
-    location::Selection,
-    nav::{Navigation, Page},
-};
+use crate::{app::App, location::Selection, nav::Page};
 use serde_json::json;
 use std::net::TcpListener;
 
@@ -22,9 +19,9 @@ pub(super) fn report() -> Value {
     ]})
 }
 
-pub(super) fn station() -> (Navigation, Outdoor) {
-    let mut nav = Navigation::co2();
-    nav.page = Page::Summary;
+pub(super) fn station() -> (App, Outdoor) {
+    let mut nav = App::co2();
+    nav.navigation.page = Page::Summary;
     nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
     nav.sync_display_time(Some(NOON));
     let mut feed = Feed::new("127.0.0.1:1".parse().unwrap()).unwrap();
@@ -47,7 +44,7 @@ fn finish(feed: &Feed) {
     }
 }
 
-fn deliver(panel: &mut Outdoor, nav: &mut Navigation, now: Instant, response: Outcome) -> bool {
+fn deliver(panel: &mut Outdoor, nav: &mut App, now: Instant, response: Outcome) -> bool {
     assert!(panel.feed.request.is_none());
     panel.feed.request = Some(Request {
         worker: thread::spawn(move || response),
@@ -152,9 +149,9 @@ fn reopening_weather_hides_expired_observations_while_refreshing() {
     panel.update(&mut nav, now + Duration::from_secs(1));
     assert!(nav.outdoor_ready());
     assert!(panel.feed.request.is_none());
-    nav.page = Page::Sensors;
+    nav.navigation.page = Page::Sensors;
     panel.update(&mut nav, now + Duration::from_secs(2));
-    nav.page = Page::Summary;
+    nav.navigation.page = Page::Summary;
     nav.sync_display_time(Some(NOON + 3600 + 50 * 60));
     let reopened = now + Duration::from_secs(1 + 50 * 60);
     assert!(panel.update(&mut nav, reopened));
@@ -248,7 +245,7 @@ fn request_path(client: &mut std::net::TcpStream) -> String {
     path.to_owned()
 }
 
-pub(super) fn choose_paris(nav: &mut Navigation, service: &mut Service) {
+pub(super) fn choose_paris(nav: &mut App, service: &mut Service) {
     use crate::{
         locale::Locale,
         location::View,
@@ -258,18 +255,18 @@ pub(super) fn choose_paris(nav: &mut Navigation, service: &mut Service) {
     };
     let initial = nav.screen.prefs;
     assert_eq!(initial.locale, Locale::En);
-    let tap = |nav: &mut Navigation, point| {
+    let tap = |nav: &mut App, point| {
         nav.input(Pointer::Down(point));
         nav.input(Pointer::Up(point));
     };
-    nav.page = Page::Location(View::Main);
+    nav.navigation.page = Page::Location(View::Main);
     for _ in 0..2 {
         tap(nav, settings::row(0).center());
     }
-    assert_eq!(nav.page, Page::Location(View::Search));
+    assert_eq!(nav.navigation.page, Page::Location(View::Search));
     let mut keyboard = Keyboard::default();
     keyboard.configure(Locale::En, true);
-    let press = |nav: &mut Navigation, target| {
+    let press = |nav: &mut App, target| {
         let mut point = None;
         keyboard.layout(|key, rect| {
             if key == target {
@@ -283,7 +280,7 @@ pub(super) fn choose_paris(nav: &mut Navigation, service: &mut Service) {
     }
     for back in [true, false] {
         press(nav, KeyboardKey::Submit);
-        assert_eq!(nav.page, Page::Location(View::Results));
+        assert_eq!(nav.navigation.page, Page::Location(View::Results));
         let deadline = Instant::now() + DEADLINE;
         while !service.update(nav, Instant::now()) {
             assert!(Instant::now() < deadline);
@@ -291,12 +288,12 @@ pub(super) fn choose_paris(nav: &mut Navigation, service: &mut Service) {
         }
         if back {
             tap(nav, egui::pos2(60., 60.));
-            assert_eq!(nav.page, Page::Location(View::Search));
+            assert_eq!(nav.navigation.page, Page::Location(View::Search));
             assert_eq!(nav.screen.prefs, initial);
         }
     }
     tap(nav, settings::row(0).center());
-    assert_eq!(nav.page, Page::Location(View::Main));
+    assert_eq!(nav.navigation.page, Page::Location(View::Main));
     assert_eq!(nav.screen.prefs.location.place_id(), Some(2988507));
     assert_eq!(nav.screen.prefs.clock, initial.clock);
 }
@@ -359,14 +356,14 @@ fn named_city_round_trip_from_keyboard_through_reload_to_weather() {
     choose_paris(&mut nav, &mut service);
     nav.screen.prefs.save(&dir).unwrap();
     drop(service);
-    let mut restored = Navigation::co2();
+    let mut restored = App::co2();
     restored.screen.prefs = Preferences::load_station(&dir, "").unwrap();
     let city = restored.screen.prefs.location;
     assert_eq!(city.label(Locale::En), "Paris");
     assert_eq!(city.coordinates(), Some((48.85, 2.35)));
     assert_eq!(restored.screen.prefs.clock, initial.clock);
     restored.sync_display_time(Some(NOON));
-    restored.page = Page::Summary;
+    restored.navigation.page = Page::Summary;
     let mut service = Service::load(&dir, &mut restored);
     let mut now = Instant::now();
     let deadline = now + Duration::from_secs(4);
@@ -425,7 +422,7 @@ fn relay_recovery_and_disabled_profile_make_no_more_requests_after_reload() {
     }
     let listener = server.join().unwrap();
     listener.set_nonblocking(true).unwrap();
-    nav.page = Page::Location(crate::location::View::Main);
+    nav.navigation.page = Page::Location(crate::location::View::Main);
     for index in [1, 0] {
         let p = settings::row(index).center();
         nav.input(Pointer::Down(p));
@@ -437,7 +434,7 @@ fn relay_recovery_and_disabled_profile_make_no_more_requests_after_reload() {
     for _ in 0..2 {
         for page in [Page::Summary, Page::Forecast] {
             now += REFRESH;
-            nav.page = page;
+            nav.navigation.page = page;
             assert!(!service.update(&mut nav, now));
             assert_eq!(listener.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
         }
@@ -456,7 +453,7 @@ fn city_change_in_settings_discards_the_old_worker_and_asks_for_the_new_city() {
         obsolete: false,
     });
     finish(&panel.feed);
-    nav.page = Page::Menu;
+    nav.navigation.page = Page::Menu;
     nav.screen.prefs.location = Selection::from_key("America/New_York");
     panel.update(&mut nav, now);
     // The finished worker answered for the previous city, so its report is
@@ -532,8 +529,8 @@ fn replay_cannot_start_a_lan_query_or_change_its_clock_via_an_outdoor_refresh() 
         next_poll: None,
     };
     let mut ui = Egui::new().unwrap();
-    ui.nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    ui.nav.page = Page::Summary;
+    ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
+    ui.app.navigation.page = Page::Summary;
     let stamp = 1_797_411_600_i64;
     let mut tick = Instant::now();
     for sample in [
@@ -543,16 +540,16 @@ fn replay_cannot_start_a_lan_query_or_change_its_clock_via_an_outdoor_refresh() 
     ] {
         ui.update(&sample).unwrap();
         for _ in 0..3 {
-            assert!(ui.nav.outdoor_key().is_none());
-            assert!(!outdoor.update(&mut ui.nav, tick));
+            assert!(ui.app.outdoor_key().is_none());
+            assert!(!outdoor.update(&mut ui.app, tick));
             assert!(outdoor.feed.request.is_none());
             tick += Duration::from_secs(1);
         }
     }
     ui.update(&json!({"simulated":false,"version":1,"now_ms":stamp*1000,"sensors":{}}))
         .unwrap();
-    assert!(ui.nav.outdoor_key().is_some());
-    assert!(outdoor.update(&mut ui.nav, tick));
+    assert!(ui.app.outdoor_key().is_some());
+    assert!(outdoor.update(&mut ui.app, tick));
     let request = outdoor.feed.request.take().unwrap();
     assert_eq!(request.worker.join().unwrap().unwrap()["status"], "ready");
     server.join().unwrap();
@@ -776,7 +773,7 @@ fn profile_override_and_disable_survive_restarts_including_bad_files() {
             fs::write(&path, text).unwrap();
         }
         let mut service = Service::load(&dir, &mut nav);
-        nav.page = Page::Summary;
+        nav.navigation.page = Page::Summary;
         assert!(!service.update(&mut nav, Instant::now()));
         assert_eq!(nav.weather.current().kind, Kind::Off);
     }
@@ -866,7 +863,7 @@ fn direct_forecast_survives_the_hour_boundary_and_a_timeout_while_retrying() {
         kind: Kind::OpenMeteoDirect,
         ..Config::default()
     });
-    nav.page = Page::Summary;
+    nav.navigation.page = Page::Summary;
     let mut now = Instant::now();
     assert!(deliver(&mut panel, &mut nav, now, Ok(report())));
     nav.sync_display_time(Some(NOON + 3600));
@@ -904,7 +901,7 @@ fn a_full_forecast_keeps_its_half_hour_deadline_across_the_hour() {
         kind: Kind::OpenMeteoDirect,
         ..Config::default()
     });
-    nav.page = Page::Summary;
+    nav.navigation.page = Page::Summary;
     nav.sync_display_time(Some(NOON + 3599));
     let now = Instant::now();
     deliver(&mut panel, &mut nav, now, Ok(report()));
@@ -937,12 +934,12 @@ fn opening_direct_details_reuses_a_recent_reply_and_refreshes_only_on_entry() {
     let now = Instant::now();
     deliver(&mut panel, &mut nav, now, Ok(report()));
     let due = Some(now + REFRESH);
-    nav.page = Page::Forecast;
+    nav.navigation.page = Page::Forecast;
     panel.update(&mut nav, now + Duration::from_secs(10));
     panel.update(&mut nav, now + Duration::from_secs(70));
     assert_eq!(panel.feed.next, due);
     assert!(panel.feed.request.is_none());
-    nav.page = Page::Summary;
+    nav.navigation.page = Page::Summary;
     panel.update(&mut nav, now + Duration::from_secs(71));
     // Observe the requested deadline without issuing a real HTTPS request.
     let (tx, rx) = std::sync::mpsc::channel();
@@ -950,7 +947,7 @@ fn opening_direct_details_reuses_a_recent_reply_and_refreshes_only_on_entry() {
         worker: thread::spawn(move || rx.recv().unwrap()),
         obsolete: false,
     });
-    nav.page = Page::Forecast;
+    nav.navigation.page = Page::Forecast;
     panel.update(&mut nav, now + Duration::from_secs(72));
     assert_eq!(panel.feed.next, None);
     tx.send(Ok(report())).unwrap();

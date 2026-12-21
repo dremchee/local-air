@@ -1,7 +1,7 @@
 //! Confirm a full settings reset. The navigation layer never writes
 //! preferences or changes the live profile before the save succeeds.
 mod view;
-use crate::nav::{Navigation, Page};
+use crate::{app::App, nav::Page};
 use egui::Pos2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -12,16 +12,16 @@ pub enum View {
     Busy,
 }
 
-impl Navigation {
+impl App {
     pub(crate) fn reset_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
-        if self.page != Page::Reset(view) || self.reset_pending {
+        if self.navigation.page != Page::Reset(view) || self.reset_pending {
             return false;
         }
         let Some(confirm) = super::dialog_choice(start, end) else {
             return false;
         };
         if !confirm {
-            self.go_back(match view {
+            self.navigation.go_back(match view {
                 View::Main | View::Busy => Page::Menu,
                 View::Confirm => Page::Reset(View::Main),
             });
@@ -30,8 +30,9 @@ impl Navigation {
                 View::Main | View::Busy => {
                     // Both actions occupy the same space. Ignore a second
                     // contact begun during the double-tap interval.
-                    self.reset_ready_at = self.motion.now + std::time::Duration::from_millis(400);
-                    self.page = Page::Reset(View::Confirm);
+                    self.reset_ready_at =
+                        self.navigation.motion.now + std::time::Duration::from_millis(400);
+                    self.navigation.page = Page::Reset(View::Confirm);
                 }
                 View::Confirm => self.reset_pending = true,
             }
@@ -54,15 +55,15 @@ mod tests {
     const READY: Duration = Duration::from_millis(500);
     const BACK: Pos2 = pos2(60., 60.);
 
-    fn open() -> Navigation {
-        let mut nav = Navigation::default();
-        nav.page = Page::Reset(View::Main);
+    fn open() -> App {
+        let mut nav = App::default();
+        nav.navigation.page = Page::Reset(View::Main);
         nav.screen.prefs.pm25.enabled = true;
         nav.screen.prefs.locale = crate::locale::Locale::It;
         nav
     }
 
-    fn tap(nav: &mut Navigation, pos: Pos2) -> bool {
+    fn tap(nav: &mut App, pos: Pos2) -> bool {
         nav.input(Pointer::Down(pos));
         nav.input(Pointer::Up(pos))
     }
@@ -72,7 +73,7 @@ mod tests {
         let mut nav = open();
         let before = nav.screen.prefs;
         assert!(tap(&mut nav, ACTION));
-        assert_eq!(nav.page, Page::Reset(View::Confirm));
+        assert_eq!(nav.navigation.page, Page::Reset(View::Confirm));
         assert!(!nav.input_at(Pointer::Up(ACTION), READY));
         nav.input_at(Pointer::Down(ACTION), READY);
         assert!(!nav.reset_pending);
@@ -90,13 +91,13 @@ mod tests {
         assert!(tap(&mut nav, ACTION));
         nav.input_at(Pointer::Down(ACTION), Duration::from_millis(100));
         assert!(!nav.input_at(Pointer::Up(ACTION), READY));
-        assert_eq!(nav.page, Page::Reset(View::Confirm));
+        assert_eq!(nav.navigation.page, Page::Reset(View::Confirm));
         assert!(!nav.reset_pending);
         assert!(tap(&mut nav, CANCEL));
-        assert_eq!(nav.page, Page::Reset(View::Main));
+        assert_eq!(nav.navigation.page, Page::Reset(View::Main));
         assert!(!tap(&mut nav, BACK));
         assert!(tap(&mut nav, CANCEL));
-        assert_eq!(nav.page, Page::Menu);
+        assert_eq!(nav.navigation.page, Page::Menu);
         assert!(!nav.reset_pending);
         assert_eq!(nav.screen.prefs, before);
     }
@@ -114,7 +115,7 @@ mod tests {
         nav.input_at(Pointer::Down(ACTION), READY);
         nav.input_at(Pointer::Cancel, READY);
         assert!(!nav.input_at(Pointer::Up(ACTION), READY));
-        assert_eq!(nav.page, Page::Reset(View::Confirm));
+        assert_eq!(nav.navigation.page, Page::Reset(View::Confirm));
         assert!(!nav.reset_pending);
     }
 
@@ -129,7 +130,7 @@ mod tests {
         assert!(tap(&mut nav, CANCEL));
         assert!(!tap(&mut nav, ACTION));
         assert!(tap(&mut nav, CANCEL));
-        assert_eq!(nav.page, Page::Menu);
+        assert_eq!(nav.navigation.page, Page::Menu);
         assert!(!nav.reset_pending);
         assert_eq!(nav.screen.prefs, before);
     }

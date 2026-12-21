@@ -1,6 +1,6 @@
 //! Persist the most recent settled display preferences. Use the existing
 //! panel loop's monotonic clock, even when the station has no wall time.
-use air_display::{app::preferences::Preferences, nav::Navigation, system::Power};
+use air_display::{app::preferences::Preferences, app::App, system::Power};
 use std::{path::Path, time::Duration};
 
 struct Failure {
@@ -26,11 +26,11 @@ impl Writer {
         }
     }
 
-    pub fn commit_reset(&mut self, nav: &mut Navigation, dir: &Path) -> bool {
+    pub fn commit_reset(&mut self, nav: &mut App, dir: &Path) -> bool {
         if !self.writable || !nav.reset_pending {
             return false;
         }
-        let page = nav.page;
+        let page = nav.navigation.page;
         match nav.commit_reset(dir) {
             Ok(true) => {
                 self.saved = nav.screen.prefs;
@@ -40,7 +40,7 @@ impl Writer {
                     self.pm25_ready(nav, false);
                 }
             }
-            Ok(false) => return nav.page != page,
+            Ok(false) => return nav.navigation.page != page,
             Err(error) => {
                 self.failed = Some(Failure {
                     profile: self.target(nav),
@@ -54,11 +54,11 @@ impl Writer {
 
     /// The panel can start before the worker publishes its session marker.
     /// Never commit the temporary, greyed-out switch when it reappears.
-    pub fn pm25_ready(&self, nav: &mut Navigation, ready: bool) -> bool {
+    pub fn pm25_ready(&self, nav: &mut App, ready: bool) -> bool {
         nav.sync_pm25(ready, &self.saved)
     }
 
-    fn target(&self, nav: &Navigation) -> Preferences {
+    fn target(&self, nav: &App) -> Preferences {
         let mut p = nav.screen.prefs;
         // A temporary loss of hardware must not erase the stored opt-in.
         if self.station && !nav.can_pm25 && !nav.reset_pending {
@@ -68,11 +68,11 @@ impl Writer {
         p
     }
 
-    pub fn is_saved(&self, nav: &Navigation) -> bool {
+    pub fn is_saved(&self, nav: &App) -> bool {
         self.writable && !nav.screen.save_error && !nav.touching() && self.target(nav) == self.saved
     }
 
-    pub fn flush(&mut self, nav: &mut Navigation, dir: &Path, now: Duration) -> bool {
+    pub fn flush(&mut self, nav: &mut App, dir: &Path, now: Duration) -> bool {
         if !self.writable || nav.touching() {
             return false;
         }

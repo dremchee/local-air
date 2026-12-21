@@ -10,7 +10,7 @@ use crate::{
 };
 use std::time::Instant;
 
-impl Navigation {
+impl App {
     fn needs_install_restart(&self) -> bool {
         self.firmware.phase == Phase::Disabled && self.installation.phase == InstallPhase::Done
     }
@@ -43,7 +43,7 @@ impl Navigation {
 
 impl Egui {
     pub(in crate::ui) fn update_page(&self, p: &Painter) -> bool {
-        if self.nav.page != Page::Update {
+        if self.app.navigation.page != Page::Update {
             return false;
         }
         self.firmware_view(p, false);
@@ -51,13 +51,13 @@ impl Egui {
     }
 
     pub(in crate::ui) fn firmware_view(&self, p: &Painter, restore: bool) {
-        let t = |k| self.nav.screen.prefs.locale.text(k);
-        let fw = &self.nav.firmware;
+        let t = |k| self.app.screen.prefs.locale.text(k);
+        let fw = &self.app.firmware;
         let phase = fw.phase;
         let confirm = matches!(phase, Phase::Confirm | Phase::ConfirmStock);
 
         use widgets::Button;
-        if !restore && phase == Phase::Disabled && !self.nav.needs_install_restart() {
+        if !restore && phase == Phase::Disabled && !self.app.needs_install_restart() {
             // Without the update store nothing here works, so say how to
             // turn it on instead of showing a button that does nothing.
             self.back(p, 30., false);
@@ -162,7 +162,7 @@ impl Egui {
             .paint(p, settings::FOOTER);
             return;
         }
-        let restart = !restore && self.nav.needs_install_restart();
+        let restart = !restore && self.app.needs_install_restart();
         if !restore
             && matches!(
                 phase,

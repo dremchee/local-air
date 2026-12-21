@@ -1,10 +1,10 @@
 use crate::about::Diagnostic;
-use crate::screen::{Mode, Screen};
 use crate::settings;
 use crate::touch::Pointer;
 use crate::ui::segments::Segments;
+use crate::{app::App, screen::Mode};
 use crate::{
-    history::{Index, Indices, Metric, Window},
+    history::{Index, Metric, Window},
     system::Power,
 };
 use air_ui::{container::Grid, layout};
@@ -259,69 +259,32 @@ impl Contact {
     }
 }
 
+/// Current page, selection, scroll and gesture state.
 #[derive(Default)]
 pub struct Navigation {
-    pub screen: Screen,
-    pub datetime: crate::datetime::Editor,
-    pub motion: crate::motion::Motion,
-    pub power: Power,
-    // Remember the last text layout during this session without writing to flash.
-    pub(crate) english_input: bool,
-    pub wifi: crate::wifi::Editor,
-    pub cjk: bool,
-    /// Installed extension packages. The menu shows the Add-ons tile only
-    /// while there is one.
-    pub packages: crate::app::packages::Registry,
-    /// The keyboard of the package text page.
-    pub(crate) package_keyboard: crate::wifi::Keyboard,
-    pub about: crate::about::About,
-    pub update: crate::update::Checker,
-    pub installation: crate::app::installation::Installation,
-    pub firmware: crate::services::online::Firmware,
-    pub location: crate::location::Editor,
-    pub weather: crate::settings::weather::Editor,
-    pub(crate) forecast: crate::ui::forecast::Panel,
-    // Screens that opened another section directly, with their scroll offset.
-    // Back from the top of that section returns there.
-    returns: Vec<Return>,
-    // The handler knows whether a tap completes a page, regardless of where it landed.
-    went_back: bool,
-    pub web: crate::web::Access,
-    pub mqtt: crate::mqtt_panel::Status,
-    pub mqtt_refresh: bool,
-    pub wifi_reconnect: crate::wifi::reconnect::Reconnect,
-    pub mqtt_report: crate::app::mqtt::report::Report,
-    pub mqtt_cli: bool,
-    pub broker: crate::mqtt_settings::Editor,
-    pub mqtt_revision: Option<u64>,
-    pub(crate) mqtt_pending_revision: Option<u64>,
-    pub(crate) mqtt_unsynced_revision: Option<u64>,
-    pub reset_pending: bool,
-    pub reset_recovery_required: bool,
-    pub(crate) reset_ready_at: Duration,
-    #[cfg(feature = "reset-sim")]
-    pub(crate) reset_demo: Option<Box<crate::offset::demo::Session>>,
-    pub can_shutdown: bool,
-    pub can_pm25: bool,
-    pm25_masked: bool,
-    pub offset: crate::offset::Editor,
-    held_level: u16,
     pub page: Page,
     pub selected: usize,
-    pub(crate) indices: Option<Indices>,
-    pub(crate) tvoc: crate::ui::tvoc::Tvoc,
-    history_index: Option<Index>,
-    history_session: u64,
-    pinch: Option<pinch::Pinch>,
-    history_width: [Option<f32>; 2],
-    other_history_position: Option<(usize, f32)>,
+    pub scroll: f32,
+    pub motion: crate::motion::Motion,
+    returns: Vec<Return>,
+    went_back: bool,
+    contact: Option<Contact>,
+    held_level: u16,
     pub(crate) legend_limit: std::cell::Cell<f32>,
     // Layout knows the actual width in the current font, units and language.
     pub(crate) reading_bounds: std::cell::Cell<Option<(usize, Rect)>>,
-    pub scroll: f32,
+}
+
+/// The selected history period and its own zoom and selection.
+#[derive(Default)]
+pub struct HistoryView {
     pub window: Window,
     pub cursor: usize,
-    contact: Option<Contact>,
+    index: Option<Index>,
+    session: u64,
+    pinch: Option<pinch::Pinch>,
+    width: [Option<f32>; 2],
+    other_position: Option<(usize, f32)>,
 }
 
 fn in_box(pos: Pos2, x: f32, y: f32, w: f32, h: f32) -> bool {
@@ -329,6 +292,39 @@ fn in_box(pos: Pos2, x: f32, y: f32, w: f32, h: f32) -> bool {
 }
 
 impl Navigation {
+    /// Remembers where to return when `to` is opened from `page`.
+    pub(crate) fn remember(&mut self, page: Page, scroll: f32, to: Page) {
+        if self.returns.len() == MAX_RETURNS {
+            self.returns.remove(0);
+        }
+        self.returns.push(Return { page, scroll, to });
+    }
+
+    /// Moves to a page inside the same section with a backwards slide.
+    pub(crate) fn step_back(&mut self, page: Page) {
+        self.went_back = true;
+        self.page = page;
+    }
+    /// Return to the opener of the section, or to the usual parent.
+    pub(crate) fn go_back(&mut self, parent: Page) {
+        self.went_back = true;
+        let section = std::mem::discriminant(&self.page);
+        if std::mem::discriminant(&parent) == section {
+            self.page = parent;
+            return;
+        }
+        match self.returns.last() {
+            Some(r) if std::mem::discriminant(&r.to) == section => {
+                let r = self.returns.pop().unwrap();
+                self.page = r.page;
+                self.scroll = r.scroll;
+            }
+            _ => self.page = parent,
+        }
+    }
+}
+
+impl App {
     /// Keep the operator's choice available to resets and backups while
     /// the station temporarily greys out the PM2.5 switch.
     pub fn sync_pm25(&mut self, ready: bool, saved: &crate::app::preferences::Preferences) -> bool {
@@ -353,12 +349,12 @@ impl Navigation {
         let changed = self
             .tvoc
             .sync_warning(self.screen.prefs.tvoc_warning_dismissed);
-        if changed && self.page == Page::Sensors && self.power == Power::Closed {
+        if changed && self.navigation.page == Page::Sensors && self.power == Power::Closed {
             // A gesture begun before a modal change must not reach the other layer.
-            self.contact = None;
-            self.motion.cancel();
-            if self.screen.mode == Mode::Active && !self.motion.now.is_zero() {
-                self.motion.start_transition(!self.tvoc_modal());
+            self.navigation.contact = None;
+            self.navigation.motion.cancel();
+            if self.screen.mode == Mode::Active && !self.navigation.motion.now.is_zero() {
+                self.navigation.motion.start_transition(!self.tvoc_modal());
             }
             return self.screen.mode == Mode::Active;
         }
@@ -376,97 +372,77 @@ impl Navigation {
             return;
         }
         if self.is_summary_chart() {
-            self.go_back(Page::Sensors);
+            self.navigation.go_back(Page::Sensors);
         }
-        if self.page == Page::Summary
-            || (self.page.is_home() && self.motion.position(self.page.home_index()) < 0.)
+        if self.navigation.page == Page::Summary
+            || (self.navigation.page.is_home()
+                && self
+                    .navigation
+                    .motion
+                    .position(self.navigation.page.home_index())
+                    < 0.)
         {
-            self.page = Page::Sensors;
-            self.contact = None;
-            self.motion.cancel();
+            self.navigation.page = Page::Sensors;
+            self.navigation.contact = None;
+            self.navigation.motion.cancel();
         }
     }
 
     pub(crate) fn is_summary_chart(&self) -> bool {
-        self.page == Page::Forecast
+        self.navigation.page == Page::Forecast
             && self
+                .navigation
                 .returns
                 .last()
                 .is_some_and(|r| r.page == Page::Summary && r.to == Page::Forecast)
     }
 
     pub(crate) fn clear_navigation_history(&mut self) {
-        self.returns.clear();
-        self.history_index = None;
-        self.other_history_position = None;
-        self.history_width = [None; 2];
-        self.pinch = None;
-        self.scroll = 0.;
-    }
-
-    /// Remembers where to return when `to` is opened from `page`.
-    pub(crate) fn remember(&mut self, page: Page, scroll: f32, to: Page) {
-        if self.returns.len() == MAX_RETURNS {
-            self.returns.remove(0);
-        }
-        self.returns.push(Return { page, scroll, to });
+        self.navigation.returns.clear();
+        self.history.index = None;
+        self.history.other_position = None;
+        self.history.width = [None; 2];
+        self.history.pinch = None;
+        self.navigation.scroll = 0.;
     }
 
     /// Opens another section from the current screen, for example the
     /// setting a message asks for. Back from its top returns here.
     pub(crate) fn go_to(&mut self, page: Page) {
-        self.remember(self.page, self.scroll, page);
+        self.navigation
+            .remember(self.navigation.page, self.navigation.scroll, page);
         match page {
             Page::Wifi(_) => self.open_wifi(),
             Page::Weather(_) => self.open_weather(),
-            page => self.page = page,
+            page => self.navigation.page = page,
         }
     }
 
-    /// Moves to a page inside the same section with a backwards slide.
-    pub(crate) fn step_back(&mut self, page: Page) {
-        self.went_back = true;
-        self.page = page;
-    }
     /// Replies bypass input_at. Animate only actual page changes on a live display.
     pub(crate) fn reply_page(&mut self, page: Page, back: bool) {
-        if self.page != page
-            && !self.motion.now.is_zero()
+        if self.navigation.page != page
+            && !self.navigation.motion.now.is_zero()
             && self.screen.mode == Mode::Active
             && self.power == Power::Closed
         {
-            self.motion.page(self.page, page, back);
+            self.navigation
+                .motion
+                .page(self.navigation.page, page, back);
         }
-        self.page = page;
+        self.navigation.page = page;
     }
 
-    /// Return to the opener of the section, or to the usual parent.
-    pub(crate) fn go_back(&mut self, parent: Page) {
-        self.went_back = true;
-        let section = std::mem::discriminant(&self.page);
-        if std::mem::discriminant(&parent) == section {
-            self.page = parent;
-            return;
-        }
-        match self.returns.last() {
-            Some(r) if std::mem::discriminant(&r.to) == section => {
-                let r = self.returns.pop().unwrap();
-                self.page = r.page;
-                self.scroll = r.scroll;
-            }
-            _ => self.page = parent,
-        }
-    }
     pub fn history_button_y(&self) -> f32 {
-        if self.indices.is_some() && Index::for_card(self.selected).is_some() {
+        if self.indices.is_some() && Index::for_card(self.navigation.selected).is_some() {
             143.
         } else {
             220.
         }
     }
     pub(crate) fn month_legend(&self) -> bool {
-        self.window == Window::Month
+        self.history.window == Window::Month
             && self
+                .navigation
                 .returns
                 .last()
                 .is_some_and(|r| r.page == Page::History && r.to == Page::Legend)
@@ -475,46 +451,47 @@ impl Navigation {
     fn open_legend(&mut self) {
         // Save horizontal chart position separately from vertical reading progress.
         self.go_to(Page::Legend);
-        self.scroll = 0.;
-        self.legend_limit.set(0.);
+        self.navigation.scroll = 0.;
+        self.navigation.legend_limit.set(0.);
     }
     fn close_legend(&mut self) {
-        self.go_back(Page::History);
+        self.navigation.go_back(Page::History);
     }
     pub fn history_metric(&self) -> Metric {
-        self.history_index
-            .map_or(Metric::Sensor(crate::SENSORS[self.selected]), Metric::Index)
+        self.history.index.map_or(
+            Metric::Sensor(crate::SENSORS[self.navigation.selected]),
+            Metric::Index,
+        )
     }
     pub fn open_history(&mut self, window: Window) {
-        self.history_index = None;
+        self.history.index = None;
         self.start_history(window);
     }
     pub fn history_session(&self) -> u64 {
-        self.history_session
+        self.history.session
     }
     fn start_history(&mut self, window: Window) {
-        self.history_session = self.history_session.wrapping_add(1);
-        self.other_history_position = None;
-        self.history_width = [None; 2];
-        self.pinch = None;
-        self.page = Page::History;
-        self.window = window;
-        self.scroll = window.max_scroll();
-        self.cursor = window.count() - 1;
+        self.history.session = self.history.session.wrapping_add(1);
+        self.history.other_position = None;
+        self.history.width = [None; 2];
+        self.history.pinch = None;
+        self.navigation.page = Page::History;
+        self.history.window = window;
+        self.navigation.scroll = window.max_scroll();
+        self.history.cursor = window.count() - 1;
     }
     pub fn focus_slot(&mut self, index: usize) {
-        self.cursor = index;
+        self.history.cursor = index;
         let layout = self.history_layout();
-        let x = layout.center(index, self.scroll);
+        let x = layout.center(index, self.navigation.scroll);
         let margin = layout.inset();
-        self.scroll =
-            (self.scroll + x - x.clamp(margin, 720. - margin)).clamp(0., layout.max_scroll());
+        self.navigation.scroll = (self.navigation.scroll + x - x.clamp(margin, 720. - margin))
+            .clamp(0., layout.max_scroll());
     }
     pub fn co2() -> Self {
-        Self {
-            selected: 2,
-            ..Default::default()
-        }
+        let mut app = Self::default();
+        app.navigation.selected = 2;
+        app
     }
     pub fn input(&mut self, event: Pointer) -> bool {
         self.input_at(event, Duration::ZERO)
@@ -532,21 +509,21 @@ impl Navigation {
             return false;
         }
         // A finger already on the screen must never authorize the new request.
-        let now = self.motion.now;
+        let now = self.navigation.motion.now;
         self.input_at(Pointer::Cancel, now);
-        self.motion.cancel();
+        self.navigation.motion.cancel();
         self.screen.wake(now);
-        if self.page != Page::Web {
-            self.returns.clear();
-            self.scroll = MAX_SCROLL;
-            self.page = Page::Web;
+        if self.navigation.page != Page::Web {
+            self.navigation.returns.clear();
+            self.navigation.scroll = MAX_SCROLL;
+            self.navigation.page = Page::Web;
         }
         self.web.pending = Some(request);
         true
     }
     pub fn touching(&self) -> bool {
-        self.contact.is_some()
-            || self.pinch.is_some()
+        self.navigation.contact.is_some()
+            || self.history.pinch.is_some()
             || self.installation.press.is_some()
             || self.datetime.touching()
             || self.wifi.touching()
@@ -556,9 +533,9 @@ impl Navigation {
     // A scrollable page owns vertical gestures even before its first layout
     // measures the content, or when the entire translation fits.
     pub(super) fn vertical_range(&self) -> Option<f32> {
-        Some(match self.page {
+        Some(match self.navigation.page {
             Page::TvocHelp => self.tvoc.max_scroll.get(),
-            Page::Legend => self.legend_limit.get(),
+            Page::Legend => self.navigation.legend_limit.get(),
             // Nine rows: five sensors, the screen test, the debug log, its
             // clear button and the stock return.
             Page::Diagnostics(Diagnostic::Overview) => 3. * settings::PITCH,
@@ -578,51 +555,54 @@ impl Navigation {
 
     /// Settings may cover the forecast when a shorter report arrives.
     pub(crate) fn limit_forecast_scroll(&mut self, limit: f32) {
-        for entry in &mut self.returns {
+        for entry in &mut self.navigation.returns {
             if entry.page == Page::Forecast {
                 entry.scroll = entry.scroll.min(limit);
             }
         }
-        if self.page == Page::Forecast && self.scroll > limit {
-            self.scroll = limit;
+        if self.navigation.page == Page::Forecast && self.navigation.scroll > limit {
+            self.navigation.scroll = limit;
             self.cancel_forecast_contact();
         }
     }
 
     pub(crate) fn cancel_forecast_contact(&mut self) {
-        self.contact = None;
-        self.motion.cancel();
+        self.navigation.contact = None;
+        self.navigation.motion.cancel();
     }
     pub(crate) fn horizontal_limit(&self) -> f32 {
-        if self.page == Page::Forecast {
+        if self.navigation.page == Page::Forecast {
             self.forecast.max_scroll()
         } else {
             self.history_layout().max_scroll()
         }
     }
     pub(crate) fn visual_scroll(&self) -> f32 {
-        self.motion.visual(self.scroll).round()
+        self.navigation
+            .motion
+            .visual(self.navigation.scroll)
+            .round()
     }
 
     pub(crate) fn move_list(&mut self, x: f32) {
-        self.scroll = x;
-        if self.page == Page::History {
+        self.navigation.scroll = x;
+        if self.navigation.page == Page::History {
             let w = self.history_layout();
-            let x = w.center(self.cursor, self.scroll);
+            let x = w.center(self.history.cursor, self.navigation.scroll);
             let margin = w.inset();
-            self.cursor = w.index(x.clamp(margin, 720. - margin), self.scroll);
+            self.history.cursor = w.index(x.clamp(margin, 720. - margin), self.navigation.scroll);
         }
     }
     pub fn input_at(&mut self, event: Pointer, now: Duration) -> bool {
         self.end_pinch();
-        self.motion.now = now;
+        self.navigation.motion.now = now;
         // Nothing is left to return to once the user is home by any route.
-        if self.page.is_home() {
-            self.returns.clear();
+        if self.navigation.page.is_home() {
+            self.navigation.returns.clear();
         }
-        let page = self.page;
+        let page = self.navigation.page;
         let before = self.screen.prefs;
-        self.went_back = false;
+        self.navigation.went_back = false;
         // The power button can change the mode before delivering Cancel.
         // Route cancellation to the editor that still owns the old contact.
         let asleep = self.screen.mode != Mode::Active;
@@ -632,7 +612,7 @@ impl Navigation {
             event
         };
         if matches!(routed, Pointer::Down(_) | Pointer::Cancel) {
-            self.motion.clear_key_flash();
+            self.navigation.motion.clear_key_flash();
         }
         let mut changed = self.handle(routed, now);
         if asleep {
@@ -642,22 +622,29 @@ impl Navigation {
             }
         }
         changed |= self.preview_keys(page, routed);
-        if self.page != page && (self.page == Page::PrivateCloud || page == Page::PrivateCloud) {
+        if self.navigation.page != page
+            && (self.navigation.page == Page::PrivateCloud || page == Page::PrivateCloud)
+        {
             self.mqtt_report = Default::default();
             self.wifi_reconnect = Default::default();
         }
         // The installation dialog returns to the same chart or legend.
-        if !matches!(self.page, Page::History | Page::Legend | Page::Installation) {
-            self.history_index = None;
+        if !matches!(
+            self.navigation.page,
+            Page::History | Page::Legend | Page::Installation
+        ) {
+            self.history.index = None;
         }
         if now.is_zero() && !matches!(event, Pointer::Down(_)) {
-            self.motion.cancel();
-        } else if page != self.page {
+            self.navigation.motion.cancel();
+        } else if page != self.navigation.page {
             if !(page.is_home()
-                && self.page.is_home()
-                && page.home_index() != self.page.home_index())
+                && self.navigation.page.is_home()
+                && page.home_index() != self.navigation.page.home_index())
             {
-                self.motion.page(page, self.page, self.went_back);
+                self.navigation
+                    .motion
+                    .page(page, self.navigation.page, self.navigation.went_back);
             }
         } else {
             let p = self.screen.prefs;
@@ -675,12 +662,12 @@ impl Navigation {
                 (260., before.clock.automatic, p.clock.automatic),
             ] {
                 if old != new {
-                    self.motion.switched(y, new);
+                    self.navigation.motion.switched(y, new);
                 }
             }
         }
-        if self.page.keyboard() {
-            self.motion.restart_caret();
+        if self.navigation.page.keyboard() {
+            self.navigation.motion.restart_caret();
         }
         changed
     }
@@ -688,7 +675,7 @@ impl Navigation {
     // Wi-Fi and city search have independent scroll and contact handling.
     // These two editors use the main tap recognizer and its drag threshold.
     fn preview_keys(&mut self, page: Page, event: Pointer) -> bool {
-        let contact = match (self.contact, event) {
+        let contact = match (self.navigation.contact, event) {
             (Some(c), Pointer::Down(p) | Pointer::Move(p)) => {
                 (!c.dragged && self.power == Power::Closed).then_some((c.start, p))
             }
@@ -714,23 +701,23 @@ impl Navigation {
         if self.installation_input(event, now) {
             return true;
         }
-        if let Page::Wifi(view) = self.page {
+        if let Page::Wifi(view) = self.navigation.page {
             if self.power == Power::Closed {
                 return self.wifi_input(view, event, now);
             }
         }
-        if let Page::Location(view) = self.page {
+        if let Page::Location(view) = self.navigation.page {
             if self.power == Power::Closed {
                 return self.location_input(view, event, now);
             }
         }
-        if let Page::Weather(view) = self.page {
+        if let Page::Weather(view) = self.navigation.page {
             if self.power == Power::Closed || event == Pointer::Cancel {
                 return self.weather_input(view, event, now);
             }
         }
         if self.power == Power::Closed {
-            match self.page {
+            match self.navigation.page {
                 Page::DateTime(view) => return self.datetime_input(view, event, now),
                 Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..) => {
                     return self.datetime_input(crate::datetime::View::Time, event, now)
@@ -742,49 +729,50 @@ impl Navigation {
             Pointer::Cancel => {
                 self.tvoc.pressed = false;
                 self.about.crosshair = None;
-                self.motion.cancel();
-                if self.contact.is_some() {
-                    self.screen.prefs.manual = self.held_level;
+                self.navigation.motion.cancel();
+                if self.navigation.contact.is_some() {
+                    self.screen.prefs.manual = self.navigation.held_level;
                 }
-                self.contact = None;
+                self.navigation.contact = None;
                 return true;
             }
             Pointer::Down(pos) => {
-                if self.power == Power::Closed && self.page == Page::PrivateCloud {
+                if self.power == Power::Closed && self.navigation.page == Page::PrivateCloud {
                     self.mqtt_report.begin();
                     self.wifi_reconnect.begin();
                 }
                 if self.power == Power::Closed
-                    && self.page == Page::Reset(crate::reset::View::Confirm)
+                    && self.navigation.page == Page::Reset(crate::reset::View::Confirm)
                     && now < self.reset_ready_at
                     && settings::dialog_buttons().1.contains(pos)
                 {
-                    self.contact = None;
+                    self.navigation.contact = None;
                     return false;
                 }
                 // Never start a tap on a key (or a row behind it) that has
                 // not yet arrived at its final hit rectangle.
                 if self.power == Power::Closed
-                    && matches!(self.page, Page::Offset(_))
+                    && matches!(self.navigation.page, Page::Offset(_))
                     && self.offset.sliding(now)
                 {
-                    self.contact = None;
+                    self.navigation.contact = None;
                     return false;
                 }
-                self.held_level = self.screen.prefs.manual;
-                let home = self.power == Power::Closed && self.page.is_home();
-                let footer = self.page == Page::About && settings::FOOTER.contains(pos);
-                let stopped = !home && !footer && self.motion.down(now, self.scroll);
-                self.contact = Some(Contact::new(pos, self.scroll, stopped));
+                self.navigation.held_level = self.screen.prefs.manual;
+                let home = self.power == Power::Closed && self.navigation.page.is_home();
+                let footer = self.navigation.page == Page::About && settings::FOOTER.contains(pos);
+                let stopped =
+                    !home && !footer && self.navigation.motion.down(now, self.navigation.scroll);
+                self.navigation.contact = Some(Contact::new(pos, self.navigation.scroll, stopped));
                 if self.tvoc_modal() {
                     self.tvoc.pressed = crate::ui::tvoc::ok().contains(pos);
                     return self.tvoc.pressed;
                 }
                 if home {
-                    return self.motion.grab_page(self.page);
+                    return self.navigation.motion.grab_page(self.navigation.page);
                 }
                 if self.power == Power::Closed
-                    && self.page == Page::Diagnostics(Diagnostic::Screen)
+                    && self.navigation.page == Page::Diagnostics(Diagnostic::Screen)
                     && !in_box(pos, 0., 0., 120., 120.)
                 {
                     self.about.crosshair = Some(pos);
@@ -794,7 +782,7 @@ impl Navigation {
             }
             Pointer::Move(pos) | Pointer::Up(pos) => pos,
         };
-        let Some(mut contact) = self.contact.take() else {
+        let Some(mut contact) = self.navigation.contact.take() else {
             return false;
         };
         let start = contact.start;
@@ -804,17 +792,17 @@ impl Navigation {
         let active = self.power == Power::Closed;
         let vertical = active
             && start.y >= MENU_TOP
-            && (self.page != Page::About || start.y < settings::FOOTER_EDGE)
+            && (self.navigation.page != Page::About || start.y < settings::FOOTER_EDGE)
             && self.vertical_range().is_some();
         let chart = active
-            && ((self.page == Page::History && Self::on_plot(start))
-                || (self.page == Page::Forecast
+            && ((self.navigation.page == Page::History && Self::on_plot(start))
+                || (self.navigation.page == Page::Forecast
                     && self.forecast.max_scroll() > 0.
                     && (120.0..610.).contains(&start.y)));
         contact.track(pos, vertical, 8.);
         contact.dragged |= chart && delta.x.abs() >= 8.;
         if !released {
-            self.contact = Some(contact);
+            self.navigation.contact = Some(contact);
         }
         if self.power != Power::Closed {
             if !released
@@ -838,7 +826,8 @@ impl Navigation {
             };
             return true;
         }
-        if self.page == Page::Diagnostics(Diagnostic::Screen) && !in_box(start, 0., 0., 120., 120.)
+        if self.navigation.page == Page::Diagnostics(Diagnostic::Screen)
+            && !in_box(start, 0., 0., 120., 120.)
         {
             self.about.crosshair = Some(pos);
             return true;
@@ -856,7 +845,7 @@ impl Navigation {
         let horizontal = delta.x.abs() > delta.y.abs() && delta.x.abs() >= 6.;
         // A gesture belongs to the slider if it started on its handle or
         // track, even when the finger subsequently leaves the row.
-        let slider = match self.page {
+        let slider = match self.navigation.page {
             Page::Light => Some((162., 479.)),
             Page::Screen => Some((132., 260.)),
             _ => None,
@@ -865,21 +854,28 @@ impl Navigation {
             let span = 720. - 2. * x - 12.;
             in_box(start, x - 32., y - 40., span + 64., 80.).then_some((x, span))
         });
-        if self.page.is_home() && (self.motion.drag.is_some() || (horizontal && slider.is_none())) {
+        if self.navigation.page.is_home()
+            && (self.navigation.motion.drag.is_some() || (horizontal && slider.is_none()))
+        {
             let summary = self.has_summary();
             let wrap = self.screen.prefs.wrap;
             let carousel = self.packages.carousel_len();
-            let target = self
-                .motion
-                .swipe(delta.x, self.page, summary, carousel, wrap, released);
+            let target = self.navigation.motion.swipe(
+                delta.x,
+                self.navigation.page,
+                summary,
+                carousel,
+                wrap,
+                released,
+            );
             if released {
-                self.page = target;
+                self.navigation.page = target;
             }
             return true;
         }
         if contact.stopped && !contact.dragged {
             if released {
-                self.motion.hide_bar();
+                self.navigation.motion.hide_bar();
             }
             return true;
         }
@@ -890,7 +886,7 @@ impl Navigation {
                 return true;
             }
         }
-        if released && !chart && slider.is_none() && contact.back(self.page, pos) {
+        if released && !chart && slider.is_none() && contact.back(self.navigation.page, pos) {
             return self.back();
         }
         if contact.scrolling || (contact.dragged && chart) {
@@ -899,7 +895,10 @@ impl Navigation {
             } else {
                 (scroll - delta.x, self.horizontal_limit())
             };
-            let next = self.motion.scroll_list(now, raw, limit, released, vertical);
+            let next = self
+                .navigation
+                .motion
+                .scroll_list(now, raw, limit, released, vertical);
             self.move_list(next);
             return true;
         }

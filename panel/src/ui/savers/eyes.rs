@@ -195,8 +195,8 @@ fn dots(p: &Painter, center: Pos2, extent: f32, scale: f32, distance: impl Fn(eg
 
 impl Egui {
     pub fn poll_eyes_light(&mut self, now: Duration, read: impl FnOnce() -> Option<u32>) {
-        if self.nav.screen.mode == screen::Mode::Saver
-            && self.nav.screen.prefs.eyes
+        if self.app.screen.mode == screen::Mode::Saver
+            && self.app.screen.prefs.eyes
             && self.saver_motion.kind == Some(screen::EYES)
         {
             self.saver_motion.eyes.poll_light(now, read);
@@ -206,7 +206,7 @@ impl Egui {
     /// Session counters for the existing RAM heartbeat. CO₂ greetings are excluded.
     pub fn eyes_light_status(&self) -> Option<(u32, u32, u32)> {
         let face = &self.saver_motion.eyes;
-        if self.nav.screen.mode != screen::Mode::Saver || !self.nav.screen.prefs.eyes {
+        if self.app.screen.mode != screen::Mode::Saver || !self.app.screen.prefs.eyes {
             return None;
         }
         Some((face.shadow.baseline?, face.light_focuses, face.light_winks))

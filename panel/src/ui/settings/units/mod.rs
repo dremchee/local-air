@@ -2,8 +2,8 @@
 use crate::Sensor;
 mod view;
 use crate::locale::{Key, Locale};
-use crate::nav::{Navigation, Page};
 use crate::settings;
+use crate::{app::App, nav::Page};
 use air_ui::widget::list::{Item, Line, List};
 use egui::Pos2;
 use serde::{Deserialize, Serialize};
@@ -141,9 +141,9 @@ impl Units {
     }
 }
 
-impl Navigation {
+impl App {
     pub(crate) fn units_back(&mut self, view: View) {
-        self.go_back(match view {
+        self.navigation.go_back(match view {
             View::Main | View::Standard => Page::Menu,
             View::HistoryStandard => Page::Legend,
             View::Temperature | View::Tvoc => Page::Units(View::Main),
@@ -160,7 +160,7 @@ impl Navigation {
         };
         let units = &mut self.screen.prefs.units;
         match action {
-            Action::Open(view) => self.page = Page::Units(view),
+            Action::Open(view) => self.navigation.page = Page::Units(view),
             Action::China(china) => units.china = china,
             Action::Fahrenheit(fahrenheit) => units.fahrenheit = fahrenheit,
             Action::Tvoc(unit) => units.tvoc = unit,
@@ -329,28 +329,28 @@ mod tests {
 
     #[test]
     fn choices_persist_when_returning_and_gaps_are_inert() {
-        fn tap(nav: &mut Navigation, x: f32, y: f32) -> bool {
+        fn tap(nav: &mut App, x: f32, y: f32) -> bool {
             nav.input(crate::touch::Pointer::Down(pos2(x, y)));
             nav.input(crate::touch::Pointer::Up(pos2(x, y)))
         }
-        let mut nav = Navigation::co2();
-        nav.page = Page::Units(View::Main);
+        let mut nav = App::co2();
+        nav.navigation.page = Page::Units(View::Main);
         assert!(!tap(&mut nav, 300., 210.));
         assert!(!nav.units_input(View::Main, pos2(300., 199.), pos2(300., 202.)));
         assert!(tap(&mut nav, 300., 160.));
         assert!(tap(&mut nav, 300., 260.));
-        assert_eq!(nav.page, Page::Units(View::Temperature));
+        assert_eq!(nav.navigation.page, Page::Units(View::Temperature));
         assert!(tap(&mut nav, 60., 60.));
         assert!(tap(&mut nav, 300., 260.));
         assert!(tap(&mut nav, 300., 360.));
-        assert_eq!(nav.page, Page::Units(View::Tvoc));
+        assert_eq!(nav.navigation.page, Page::Units(View::Tvoc));
         assert!(tap(&mut nav, 60., 60.));
         assert!(tap(&mut nav, 60., 60.));
-        assert_eq!(nav.page, Page::Menu);
-        nav.page = Page::Units(View::Standard);
+        assert_eq!(nav.navigation.page, Page::Menu);
+        nav.navigation.page = Page::Units(View::Standard);
         assert!(tap(&mut nav, 300., 160.));
         assert!(tap(&mut nav, 60., 60.));
-        assert_eq!(nav.page, Page::Menu);
+        assert_eq!(nav.navigation.page, Page::Menu);
         assert_eq!(
             nav.screen.prefs.units,
             Units {

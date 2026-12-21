@@ -4,13 +4,13 @@ use crate::{locale::Locale, touch::Pointer};
 const UTC: i64 = 1_792_888_200; // 2026-10-25 00:30 UTC, first 02:30 in Amsterdam
 const MIN: u64 = UTC as u64 * 1000;
 
-fn tap(n: &mut Navigation, x: f32, y: f32) {
+fn tap(n: &mut App, x: f32, y: f32) {
     for down in [true, false] {
         n.input(Pointer::button(x, y, down));
     }
 }
 
-fn poll(n: &mut Navigation, seconds: u64, min: Option<u64>, available: bool) {
+fn poll(n: &mut App, seconds: u64, min: Option<u64>, available: bool) {
     n.clock_recovery(
         Duration::from_secs(seconds),
         available,
@@ -20,24 +20,24 @@ fn poll(n: &mut Navigation, seconds: u64, min: Option<u64>, available: bool) {
     );
 }
 
-fn cold(min: u64) -> Navigation {
-    let mut n = Navigation::co2();
+fn cold(min: u64) -> App {
+    let mut n = App::co2();
     n.screen.prefs.clock = Clock::from_vendor("[datetime]\ntimezone=Europe/Amsterdam");
     n.sync_display_time(None);
-    n.page = Page::DateTime(View::Main);
+    n.navigation.page = Page::DateTime(View::Main);
     poll(&mut n, 0, Some(min), false);
     n
 }
 
-fn to_time(n: &mut Navigation) {
+fn to_time(n: &mut App) {
     tap(n, 260., 460.);
     n.sync_display_time(None);
-    assert_eq!(n.page, Page::DateTime(View::Date));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Date));
     tap(n, 650., 60.);
-    assert_eq!(n.page, Page::DateTime(View::Time));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Time));
 }
 
-fn queued() -> Navigation {
+fn queued() -> App {
     let mut n = cold(MIN);
     to_time(&mut n);
     tap(&mut n, 650., 60.);
@@ -56,10 +56,10 @@ fn time_sync_is_read_only_and_keeps_cold_recovery_accessible() {
         Some(crate::locale::Key::TimeServerUnavailable)
     );
     tap(&mut n, 260., 560.);
-    assert_eq!(n.page, Page::DateTime(View::Main));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Main));
     to_time(&mut n);
     n.update_time_sync(Some("checking"), None);
-    assert_eq!(n.page, Page::DateTime(View::Time));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Time));
     assert_eq!(n.datetime.recovery.phase, Phase::Editing);
 }
 
@@ -77,7 +77,7 @@ fn auto_mode_allows_recovery_but_requires_explicit_review_and_confirmation() {
         assert_eq!(n.datetime.recovery.phase, Phase::Review(UTC));
         for view in [View::Time, View::Date, View::Main] {
             tap(&mut n, 60., 60.);
-            assert_eq!(n.page, Page::DateTime(view));
+            assert_eq!(n.navigation.page, Page::DateTime(view));
         }
         assert!(!n.datetime.recovering());
         assert!(n.datetime.pending.is_none());
@@ -103,7 +103,7 @@ fn fold_is_explicit_and_never_admits_an_earlier_instant_or_skipped_time() {
     to_time(&mut n);
     tap(&mut n, 210., 504.);
     tap(&mut n, 650., 60.);
-    assert_eq!(n.page, Page::DateTime(View::Time));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Time));
     assert_eq!(n.datetime.recovery.phase, Phase::Editing);
 }
 
@@ -120,7 +120,7 @@ fn queue_rechecks_the_offer_and_external_clock_wins() {
     poll(&mut n, 1, None, true);
     n.sync_display_time(Some(UTC + 5));
     assert_eq!(n.screen.unix, UTC + 50);
-    assert_eq!(n.page, Page::DateTime(View::Main));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Main));
     assert!(!n.datetime.recovering());
 }
 
@@ -154,13 +154,13 @@ fn one_submission_waits_for_dated_feed_and_resets_the_old_display_correction() {
         },
     );
     n.sync_display_time(None);
-    assert_eq!(n.page, Page::DateTime(View::Review));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Review));
     poll(&mut n, 4, None, true);
     n.sync_display_time(Some(UTC + 3));
     assert_eq!(n.screen.unix, UTC + 3);
     assert!(!n.datetime.rtc_unconfirmed);
     assert!(!n.screen.prefs.clock.automatic);
-    assert_eq!(n.page, Page::DateTime(View::Main));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Main));
     assert!(!n.datetime.recovering());
 }
 
@@ -182,7 +182,7 @@ fn unconfirmed_rtc_still_restores_time_and_warns_after_the_feed_recovers() {
         n.sync_display_time(Some(UTC + 2));
         assert_eq!(n.screen.unix, UTC + 2);
         assert_eq!(n.screen.prefs.correction, 0);
-        assert_eq!(n.page, Page::DateTime(View::Main));
+        assert_eq!(n.navigation.page, Page::DateTime(View::Main));
         assert!(!n.datetime.recovering());
         assert!(n.datetime.rtc_unconfirmed);
     }
@@ -211,7 +211,7 @@ fn response_at_timeout_wins_and_allows_time_for_the_first_dated_sample() {
         poll(&mut n, second + 2, None, true);
         n.sync_display_time(Some(UTC + 2));
         assert_eq!(n.screen.unix, UTC + 2);
-        assert_eq!(n.page, Page::DateTime(View::Main));
+        assert_eq!(n.navigation.page, Page::DateTime(View::Main));
         assert!(n.datetime.rtc_unconfirmed);
     }
 }
@@ -233,7 +233,7 @@ fn missing_dated_feed_after_ack_is_bounded_and_never_resends() {
     assert_eq!(n.datetime.recovery.phase, Phase::Failed(UTC));
     assert!(n.datetime.rtc_unconfirmed);
     tap(&mut n, 60., 60.);
-    assert_eq!(n.page, Page::DateTime(View::Time));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Time));
 }
 
 #[test]

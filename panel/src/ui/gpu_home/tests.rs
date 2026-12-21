@@ -32,10 +32,10 @@ fn direct_home_tracks_swipes_and_updates_without_bitmaps() {
         });
         for renderer in [&mut ui, &mut reference] {
             renderer.update(&state).unwrap();
-            renderer.nav.sync_display_time(Some(1_797_411_600));
-            renderer.nav.screen.prefs.effect = effect;
-            renderer.nav.screen.prefs.wrap = true;
-            renderer.nav.motion.drag = Some(pos);
+            renderer.app.sync_display_time(Some(1_797_411_600));
+            renderer.app.screen.prefs.effect = effect;
+            renderer.app.screen.prefs.wrap = true;
+            renderer.app.navigation.motion.drag = Some(pos);
         }
         reference.render(&mut frame).unwrap();
         ui.render(&mut scratch).unwrap();
@@ -75,9 +75,9 @@ fn live_readings_refresh_both_card_sizes_mid_swipe() {
     let updated = sample(1_797_340_187_700, 1800, 115);
     ui.update(&sample(1_797_340_186_700, 750, 7)).unwrap();
     for renderer in [&mut ui, &mut reference] {
-        renderer.nav.selected = 2;
-        renderer.nav.screen.prefs.effect = Effect::Slide;
-        renderer.nav.motion.drag = Some(0.25);
+        renderer.app.navigation.selected = 2;
+        renderer.app.screen.prefs.effect = Effect::Slide;
+        renderer.app.navigation.motion.drag = Some(0.25);
     }
     ui.render(&mut scratch).unwrap();
     let before = pixels.borrow().clone();
@@ -86,7 +86,7 @@ fn live_readings_refresh_both_card_sizes_mid_swipe() {
     ui.update(&updated).unwrap();
     ui.render(&mut scratch).unwrap();
     assert!(ui.gpu_active() && ui.layer.is_none());
-    assert_eq!(ui.nav.motion.drag, Some(0.25));
+    assert_eq!(ui.app.navigation.motion.drag, Some(0.25));
     let after = pixels.borrow();
     for rows in [150..345, 615..675] {
         let span = rows.start * SIDE..rows.end * SIDE;
@@ -118,17 +118,17 @@ fn card_animation_and_expanded_light_move_on_the_mesh_path() {
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut scratch = frame.clone();
     for renderer in [&mut ui, &mut reference] {
-        renderer.nav.selected = 3;
-        renderer.nav.motion.select(1);
+        renderer.app.navigation.selected = 3;
+        renderer.app.navigation.motion.select(1);
     }
     for ms in [50, 180, 240, 260] {
         for renderer in [&mut ui, &mut reference] {
-            renderer.nav.motion.now = Duration::from_millis(ms);
+            renderer.app.navigation.motion.now = Duration::from_millis(ms);
             if ms == 260 {
-                renderer.nav.page = Page::Light;
-                renderer.nav.motion.grab_page(Page::Light);
-                renderer.nav.motion.drag = Some(0.5);
-                assert!(renderer.nav.motion.sliding_light());
+                renderer.app.navigation.page = Page::Light;
+                renderer.app.navigation.motion.grab_page(Page::Light);
+                renderer.app.navigation.motion.drag = Some(0.5);
+                assert!(renderer.app.navigation.motion.sliding_light());
             }
         }
         reference.render(&mut frame).unwrap();

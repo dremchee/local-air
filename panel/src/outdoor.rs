@@ -33,7 +33,7 @@ struct Outdoor {
 }
 
 impl Outdoor {
-    fn accept(&mut self, nav: &mut crate::nav::Navigation, now: Instant, result: Outcome) -> bool {
+    fn accept(&mut self, nav: &mut crate::app::App, now: Instant, result: Outcome) -> bool {
         if result.is_err() && nav.retain_forecast() {
             self.feed.schedule_retry(now);
             return true;
@@ -55,11 +55,11 @@ impl Outdoor {
         redraw
     }
 
-    fn update(&mut self, nav: &mut crate::nav::Navigation, now: Instant) -> bool {
+    fn update(&mut self, nav: &mut crate::app::App, now: Instant) -> bool {
         use crate::{nav::Page, screen::Mode};
         // Poll in the background so the summary, the saver and the forecast
         // open with a current report instead of waiting for the first request.
-        let details = nav.screen.mode == Mode::Active && nav.page == Page::Forecast;
+        let details = nav.screen.mode == Mode::Active && nav.navigation.page == Page::Forecast;
         if details
             && !self.feed.details
             && matches!(self.feed.endpoint, Endpoint::OpenMeteo(_))

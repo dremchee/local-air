@@ -9,7 +9,7 @@ pub(super) fn state() -> Value {
     s["sensors"] = json!({"pm25":{"status":"collecting","value":255}});
     s
 }
-fn touch(n: &mut Navigation, x: f32, y: f32) {
+fn touch(n: &mut App, x: f32, y: f32) {
     let pt = pos2(x, y);
     n.input(Pointer::Down(pt));
     assert!(n.input(Pointer::Up(pt)));
@@ -17,66 +17,66 @@ fn touch(n: &mut Navigation, x: f32, y: f32) {
 
 #[test]
 fn forecast_scroll_and_legend_return_preserve_summary_and_indoor_selection() {
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     let prefs = n.screen.prefs;
     n.forecast_update(&state());
     for view in [View::Weather, View::Aqi] {
-        n.page = Page::Summary;
-        n.remember(Page::Summary, 0., Page::Forecast);
+        n.navigation.page = Page::Summary;
+        n.navigation.remember(Page::Summary, 0., Page::Forecast);
         n.open_forecast(view);
-        assert_eq!(n.page, Page::Forecast);
+        assert_eq!(n.navigation.page, Page::Forecast);
         assert_eq!(n.forecast.view, view);
-        assert_eq!(n.scroll, 0.);
+        assert_eq!(n.navigation.scroll, 0.);
         assert!(!n.forecast.daily);
         assert_eq!(n.horizontal_limit(), 2314.);
         n.input_at(Pointer::Down(pos2(500., 337.)), Duration::from_millis(100));
         n.input_at(Pointer::Move(pos2(300., 337.)), Duration::from_millis(165));
         n.input_at(Pointer::Up(pos2(240., 337.)), Duration::from_millis(185));
-        assert_eq!(n.scroll, 260.);
+        assert_eq!(n.navigation.scroll, 260.);
         n.tick_ui(Duration::from_millis(265));
-        assert!(n.scroll > 260.);
+        assert!(n.navigation.scroll > 260.);
         n.tick_ui(Duration::from_secs(2));
-        let hours = n.scroll;
+        let hours = n.navigation.scroll;
         touch(&mut n, 490., 660.);
         assert!(n.forecast.daily);
-        assert_eq!(n.scroll, 0.);
+        assert_eq!(n.navigation.scroll, 0.);
         assert_eq!(n.horizontal_limit(), 1198.);
         for _ in 0..3 {
             n.input(Pointer::Down(pos2(630., 340.)));
             n.input(Pointer::Up(pos2(90., 340.)));
         }
-        assert_eq!(n.scroll, 1198.);
+        assert_eq!(n.navigation.scroll, 1198.);
         if view == View::Aqi {
             touch(&mut n, 665., 60.);
             assert_eq!(n.forecast.view, View::About);
             touch(&mut n, 60., 60.);
             assert_eq!(n.forecast.view, View::Aqi);
             assert!(n.forecast.daily);
-            assert_eq!(n.scroll, 1198.);
+            assert_eq!(n.navigation.scroll, 1198.);
         }
         touch(&mut n, 180., 660.);
-        assert_eq!(n.scroll, hours);
+        assert_eq!(n.navigation.scroll, hours);
         touch(&mut n, 490., 660.);
-        assert_eq!(n.scroll, 1198.);
+        assert_eq!(n.navigation.scroll, 1198.);
         touch(&mut n, 60., 60.);
-        assert_eq!(n.page, Page::Summary);
+        assert_eq!(n.navigation.page, Page::Summary);
     }
     assert_eq!(n.screen.prefs, prefs);
-    assert_eq!(n.selected, 2);
+    assert_eq!(n.navigation.selected, 2);
 }
 
 #[test]
 fn short_forecast_clamps_daily_position_even_under_legend_or_other_segment() {
     for behind_legend in [false, true] {
-        let mut n = Navigation::co2();
+        let mut n = App::co2();
         let mut f = live();
         n.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
         n.sync_display_time(f["issued_s"].as_i64());
         n.outdoor_update(Some(Ok(&f)));
         n.open_forecast(View::Aqi);
-        n.scroll = 500.;
+        n.navigation.scroll = 500.;
         touch(&mut n, 490., 660.);
-        n.scroll = 1198.;
+        n.navigation.scroll = 1198.;
         if behind_legend {
             touch(&mut n, 665., 60.);
         } else {
@@ -91,49 +91,49 @@ fn short_forecast_clamps_daily_position_even_under_legend_or_other_segment() {
             touch(&mut n, 490., 660.);
         }
         assert_eq!(n.forecast.view, View::Aqi);
-        assert_eq!(n.scroll, 206.);
+        assert_eq!(n.navigation.scroll, 206.);
         touch(&mut n, 180., 660.);
-        assert_eq!(n.scroll, 500.);
+        assert_eq!(n.navigation.scroll, 500.);
         n.outdoor_update(Some(Err(())));
         n.outdoor_update(Some(Ok(&f)));
-        assert_eq!(n.scroll, 0.);
+        assert_eq!(n.navigation.scroll, 0.);
         touch(&mut n, 490., 660.);
-        assert_eq!(n.scroll, 0.);
+        assert_eq!(n.navigation.scroll, 0.);
     }
 }
 
 #[test]
 fn losing_the_chart_during_a_drag_does_not_turn_it_into_back() {
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     n.forecast_update(&state());
     n.open_forecast(View::Weather);
     n.input(Pointer::Down(pos2(150., 330.)));
     n.set_forecast(Some(State::Offline));
     assert!(!n.touching());
     n.input(Pointer::Up(pos2(500., 330.)));
-    assert_eq!(n.page, Page::Forecast);
+    assert_eq!(n.navigation.page, Page::Forecast);
 }
 
 #[test]
 fn a_shorter_forecast_while_in_settings_clamps_both_periods_on_return() {
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     let mut f = live();
     n.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
     n.sync_display_time(f["issued_s"].as_i64());
     n.outdoor_update(Some(Ok(&f)));
     n.open_forecast(View::Weather);
-    n.scroll = 500.;
+    n.navigation.scroll = 500.;
     touch(&mut n, 490., 660.);
-    n.scroll = 1198.;
+    n.navigation.scroll = 1198.;
     touch(&mut n, 600., 50.);
-    assert!(matches!(n.page, Page::Weather(_)));
+    assert!(matches!(n.navigation.page, Page::Weather(_)));
     f["daily"].as_array_mut().unwrap().truncate(7);
     n.outdoor_update(Some(Ok(&f)));
     touch(&mut n, 60., 60.);
-    assert_eq!(n.page, Page::Forecast);
-    assert_eq!(n.scroll, 206.);
+    assert_eq!(n.navigation.page, Page::Forecast);
+    assert_eq!(n.navigation.scroll, 206.);
     touch(&mut n, 180., 660.);
-    assert_eq!(n.scroll, 500.);
+    assert_eq!(n.navigation.scroll, 500.);
 }
 
 #[test]
@@ -141,22 +141,22 @@ fn losing_a_bulletin_discards_data_and_cancels_the_active_gesture() {
     let mut ui = Egui::new().unwrap();
     let mut s = state();
     ui.update(&s).unwrap();
-    ui.nav.open_forecast(View::Aqi);
-    ui.nav.input(Pointer::Down(pos2(490., 660.)));
+    ui.app.open_forecast(View::Aqi);
+    ui.app.input(Pointer::Down(pos2(490., 660.)));
     s["forecast"]["status"] = json!("offline");
     ui.update(&s).unwrap();
-    assert_eq!(ui.nav.forecast.state, Some(State::Offline));
-    assert!(!ui.nav.touching());
-    assert_eq!(ui.nav.horizontal_limit(), 0.);
+    assert_eq!(ui.app.forecast.state, Some(State::Offline));
+    assert!(!ui.app.touching());
+    assert_eq!(ui.app.horizontal_limit(), 0.);
     s["forecast"]["status"] = json!("ready");
     ui.update(&s).unwrap();
-    assert!(!ui.nav.input(Pointer::Up(pos2(490., 660.))));
-    assert!(!ui.nav.forecast.daily);
-    assert_eq!(ui.nav.forecast.view, View::Aqi);
+    assert!(!ui.app.input(Pointer::Up(pos2(490., 660.))));
+    assert!(!ui.app.forecast.daily);
+    assert_eq!(ui.app.forecast.view, View::Aqi);
     s["simulated"] = json!(false);
     ui.update(&s).unwrap();
-    assert_eq!(ui.nav.page, Page::Sensors);
-    assert!(!ui.nav.forecast.available());
+    assert_eq!(ui.app.navigation.page, Page::Sensors);
+    assert!(!ui.app.forecast.available());
     assert_eq!(ui.values[0].value, Some(255.));
 }
 
@@ -165,22 +165,22 @@ fn outdoor_pixels_do_not_depend_on_the_indoor_pm_value_or_clock_zone() {
     let mut ui = Egui::new().unwrap();
     let mut s = state();
     ui.update(&s).unwrap();
-    ui.nav.open_forecast(View::Weather);
+    ui.app.open_forecast(View::Weather);
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut frame).unwrap();
     let before = frame.clone();
     s["sensors"]["pm25"]["value"] = json!(1);
     ui.update(&s).unwrap();
-    ui.nav.screen.prefs.clock =
+    ui.app.screen.prefs.clock =
         crate::datetime::Clock::from_vendor("[datetime]\ntimezone=Europe/Amsterdam");
     ui.render(&mut frame).unwrap();
     assert_eq!(frame.iter().zip(&before).filter(|(a, b)| a != b).count(), 0);
     for locale in Locale::ALL {
-        ui.nav.screen.prefs.locale = locale;
-        ui.nav.screen.prefs.clock.h24 = false;
-        ui.nav.screen.prefs.units.fahrenheit = true;
+        ui.app.screen.prefs.locale = locale;
+        ui.app.screen.prefs.clock.h24 = false;
+        ui.app.screen.prefs.units.fahrenheit = true;
         for view in [View::Aqi, View::Weather, View::About] {
-            ui.nav.forecast.view = view;
+            ui.app.forecast.view = view;
             ui.render(&mut frame).unwrap();
         }
     }
@@ -236,8 +236,8 @@ fn only_named_place_reports_can_override_the_city_label() {
 #[test]
 fn outdoor_feed_is_opt_in_and_tracks_selected_city_not_station_zone() {
     use crate::location::Selection;
-    let mut nav = Navigation::co2();
-    nav.page = Page::Summary;
+    let mut nav = App::co2();
+    nav.navigation.page = Page::Summary;
     let f = live();
     let t = f["issued_s"].as_i64().unwrap();
     nav.forecast_update(&json!({"simulated":false,"forecast":f}));
@@ -263,13 +263,13 @@ fn outdoor_feed_is_opt_in_and_tracks_selected_city_not_station_zone() {
     nav.forecast_update(&json!({"simulated":false}));
     assert!(nav.outdoor_ready());
     nav.open_forecast(View::Aqi);
-    nav.scroll = 500.;
+    nav.navigation.scroll = 500.;
     let prior = nav.outdoor_key();
     nav.screen.prefs.location = Selection::from_key("America/New_York");
     assert_ne!(nav.outdoor_key(), prior);
     nav.outdoor_update(Some(Ok(&f)));
     assert_eq!(nav.forecast.state, Some(State::Unsupported));
-    assert_eq!(nav.scroll, 0.);
+    assert_eq!(nav.navigation.scroll, 0.);
     nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
     nav.outdoor_update(Some(Err(())));
     assert_eq!(nav.forecast.state, Some(State::Offline));
@@ -321,7 +321,7 @@ fn missing_indices_are_distinct_from_zero_and_invalid_ranges_are_rejected() {
 
 #[test]
 fn date_change_in_a_fractional_zone_retires_the_same_utc_hour() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.location = crate::location::Selection::from_key("Asia/Katmandu");
     let mut f = live();
     f["city"] = json!("Asia/Katmandu");
@@ -346,18 +346,18 @@ fn date_change_in_a_fractional_zone_retires_the_same_utc_hour() {
 fn savers_remove_outdoor_values_on_loss_of_time_or_feed() {
     use crate::{location::Selection, screen::Mode};
     let mut ui = Egui::new().unwrap();
-    ui.nav.screen.mode = Mode::Saver;
-    ui.nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
+    ui.app.screen.mode = Mode::Saver;
+    ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
     let f = live();
     let t = f["issued_s"].as_i64().unwrap();
-    ui.nav.sync_display_time(Some(t));
+    ui.app.sync_display_time(Some(t));
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     for kind in 0..=2 {
-        ui.nav.screen.prefs.saver = kind;
-        ui.nav.outdoor_update(None);
+        ui.app.screen.prefs.saver = kind;
+        ui.app.outdoor_update(None);
         ui.render(&mut pixels).unwrap();
         let original = pixels.clone();
-        assert!(ui.nav.outdoor_update(Some(Ok(&f))));
+        assert!(ui.app.outdoor_update(Some(Ok(&f))));
         ui.render(&mut pixels).unwrap();
         let changes = |start: usize, end: usize| {
             pixels[start * SIDE..end * SIDE]
@@ -370,14 +370,14 @@ fn savers_remove_outdoor_values_on_loss_of_time_or_feed() {
         if kind != 0 {
             assert_eq!(changes(180, SIDE), 0);
         }
-        assert!(ui.nav.outdoor_update(Some(Err(()))));
+        assert!(ui.app.outdoor_update(Some(Err(()))));
         ui.render(&mut pixels).unwrap();
         assert!(pixels == original);
-        ui.nav.outdoor_update(Some(Ok(&f)));
-        ui.nav.sync_display_time(None);
-        ui.nav.outdoor_update(Some(Ok(&f)));
-        assert!(!ui.nav.outdoor_ready());
-        ui.nav.sync_display_time(Some(t));
+        ui.app.outdoor_update(Some(Ok(&f)));
+        ui.app.sync_display_time(None);
+        ui.app.outdoor_update(Some(Ok(&f)));
+        assert!(!ui.app.outdoor_ready());
+        ui.app.sync_display_time(Some(t));
     }
 }
 
@@ -421,33 +421,33 @@ fn outdoor_forecast_uses_exact_display_keys_and_adelaide_dst() {
 fn daily_chart_handles_a_missing_day_or_night_but_rejects_broken_payloads() {
     use crate::location::Selection;
     let mut ui = Egui::new().unwrap();
-    ui.nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    ui.nav.page = Page::Forecast;
-    ui.nav.forecast.view = View::Weather;
-    ui.nav.forecast.daily = true;
+    ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
+    ui.app.navigation.page = Page::Forecast;
+    ui.app.forecast.view = View::Weather;
+    ui.app.forecast.daily = true;
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut f = live();
-    ui.nav.sync_display_time(f["issued_s"].as_i64());
+    ui.app.sync_display_time(f["issued_s"].as_i64());
     for absent in ["day", "night"] {
         f = live();
         f["daily"][0][absent] = Value::Null;
-        ui.nav.outdoor_update(Some(Ok(&f)));
-        assert!(ui.nav.outdoor_ready());
+        ui.app.outdoor_update(Some(Ok(&f)));
+        assert!(ui.app.outdoor_ready());
         ui.render(&mut frame).unwrap();
     }
     f["daily"][0]["day"] = Value::Null;
-    ui.nav.outdoor_update(Some(Ok(&f)));
-    assert_eq!(ui.nav.forecast.state, Some(State::Error));
+    ui.app.outdoor_update(Some(Ok(&f)));
+    assert_eq!(ui.app.forecast.state, Some(State::Error));
     f = live();
     f["daily"][0].as_object_mut().unwrap().remove("night");
-    ui.nav.outdoor_update(Some(Ok(&f)));
-    assert_eq!(ui.nav.forecast.state, Some(State::Error));
+    ui.app.outdoor_update(Some(Ok(&f)));
+    assert_eq!(ui.app.forecast.state, Some(State::Error));
 }
 
 #[test]
 fn online_city_zone_uses_local_noons_across_dst_without_changing_the_station() {
     use crate::location::Selection;
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     let station_clock = nav.screen.prefs.clock;
     let zone = "Europe/Paris";
     assert_eq!(Selection::from_key(zone), Selection::default());
@@ -485,13 +485,13 @@ fn online_city_zone_uses_local_noons_across_dst_without_changing_the_station() {
 
 #[test]
 fn an_empty_forecast_opens_the_missing_setting_and_back_returns() {
-    let tap = |nav: &mut Navigation, p: Pos2| {
+    let tap = |nav: &mut App, p: Pos2| {
         nav.input(Pointer::Down(p));
         nav.input(Pointer::Up(p))
     };
-    let mut nav = Navigation::co2();
-    nav.page = Page::Summary;
-    nav.remember(Page::Summary, 0., Page::Forecast);
+    let mut nav = App::co2();
+    nav.navigation.page = Page::Summary;
+    nav.navigation.remember(Page::Summary, 0., Page::Forecast);
     nav.open_forecast(View::Weather);
     for (state, page) in [
         (None, Page::Weather(crate::settings::weather::View::Kind)),
@@ -503,37 +503,40 @@ fn an_empty_forecast_opens_the_missing_setting_and_back_returns() {
     ] {
         nav.forecast.state = state;
         assert!(tap(&mut nav, FIX.center()));
-        assert_eq!(nav.page, page);
+        assert_eq!(nav.navigation.page, page);
         assert!(tap(&mut nav, pos2(60., 60.)));
-        assert_eq!(nav.page, Page::Forecast);
+        assert_eq!(nav.navigation.page, Page::Forecast);
     }
     nav.forecast.state = Some(State::Loading);
     assert!(nav.forecast_fix().is_none());
     assert!(!tap(&mut nav, FIX.center()));
     // The forecast still returns to the page that opened it.
     assert!(tap(&mut nav, pos2(60., 60.)));
-    assert_eq!(nav.page, Page::Summary);
+    assert_eq!(nav.navigation.page, Page::Summary);
 }
 
 #[test]
 fn the_source_in_the_header_opens_its_settings_and_back_returns() {
-    let mut n = Navigation::co2();
+    let mut n = App::co2();
     let f = live();
     n.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
     n.sync_display_time(f["issued_s"].as_i64());
     n.outdoor_update(Some(Ok(&f)));
     for view in [View::Weather, View::Aqi] {
-        n.page = Page::Summary;
-        n.remember(Page::Summary, 0., Page::Forecast);
+        n.navigation.page = Page::Summary;
+        n.navigation.remember(Page::Summary, 0., Page::Forecast);
         n.open_forecast(view);
         assert!(n.forecast.live());
         touch(&mut n, 600., 50.);
-        assert!(matches!(n.page, Page::Weather(_)), "{view:?}");
+        assert!(matches!(n.navigation.page, Page::Weather(_)), "{view:?}");
         touch(&mut n, 60., 60.);
-        assert_eq!(n.page, Page::Forecast);
+        assert_eq!(n.navigation.page, Page::Forecast);
         assert_eq!(n.forecast.view, view);
     }
     // The AQI help button keeps its own corner.
     touch(&mut n, 665., 60.);
-    assert_eq!((n.page, n.forecast.view), (Page::Forecast, View::About));
+    assert_eq!(
+        (n.navigation.page, n.forecast.view),
+        (Page::Forecast, View::About)
+    );
 }

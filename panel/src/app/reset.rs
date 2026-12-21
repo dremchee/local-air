@@ -2,7 +2,7 @@
 //! preferences participate. Never enumerate the data directory or reset sensors.
 mod journal;
 
-use crate::{app::preferences::Preferences, nav::Navigation, weather_provider::Config, Result};
+use crate::{app::preferences::Preferences, app::App, weather_provider::Config, Result};
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
@@ -253,7 +253,7 @@ pub(crate) fn recover(dir: &Path, wifi: Option<&Path>) -> Result<bool> {
     Ok(true)
 }
 
-impl Navigation {
+impl App {
     pub(crate) fn reset_settings(
         &mut self,
         dir: &Path,
@@ -291,7 +291,7 @@ impl Navigation {
             return Err(error);
         }
 
-        self.selected = defaults.card;
+        self.navigation.selected = defaults.card;
         self.english_input = false;
         self.datetime = Default::default();
         self.location = Default::default();
@@ -314,8 +314,8 @@ impl Navigation {
         self.mqtt_refresh = true;
         self.mqtt_report = Default::default();
         self.sync_display_time(raw);
-        self.screen.wake(self.motion.now);
-        self.motion.cancel();
+        self.screen.wake(self.navigation.motion.now);
+        self.navigation.motion.cancel();
         self.clear_navigation_history();
         self.begin_guide();
         Ok(())

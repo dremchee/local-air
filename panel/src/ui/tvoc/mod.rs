@@ -1,9 +1,5 @@
 //! UI-only policy. An alert never resets the sensor or changes its timer.
-use crate::{
-    nav::{Navigation, Page},
-    system::Power,
-    Measurement,
-};
+use crate::{app::App, nav::Page, system::Power, Measurement};
 use egui::{pos2, vec2, Pos2, Rect};
 use std::cell::Cell;
 mod startup;
@@ -60,8 +56,8 @@ impl Tvoc {
     }
 }
 
-impl Navigation {
+impl App {
     pub(crate) fn tvoc_modal(&self) -> bool {
-        self.tvoc.warning && self.page == Page::Sensors && self.power == Power::Closed
+        self.tvoc.warning && self.navigation.page == Page::Sensors && self.power == Power::Closed
     }
 }

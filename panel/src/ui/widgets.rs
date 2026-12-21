@@ -68,7 +68,7 @@ impl Egui {
         let flash = if pressed {
             1.
         } else {
-            self.nav.motion.key_flash(rect)
+            self.app.navigation.motion.key_flash(rect)
         };
         Keycap { selected, flash }.paint(p, rect);
     }
@@ -167,10 +167,10 @@ impl Egui {
 
     pub(super) fn scroll_indicator(&self, p: &Painter, end: f32) {
         Scroll {
-            offset: self.nav.scroll.round(),
-            limit: self.nav.vertical_limit(),
+            offset: self.app.navigation.scroll.round(),
+            limit: self.app.vertical_limit(),
         }
-        .page_bar(p, end, self.nav.motion.bar_opacity());
+        .page_bar(p, end, self.app.navigation.motion.bar_opacity());
     }
 
     pub(super) fn loading_indicator(&self, p: &Painter) {
@@ -185,7 +185,7 @@ impl Egui {
         Spinner {
             icon: self.icon(name),
             size,
-            angle: Spinner::angle_at(self.nav.motion.now.as_millis(), period),
+            angle: Spinner::angle_at(self.app.navigation.motion.now.as_millis(), period),
         }
         .paint(p, center);
     }
@@ -202,7 +202,7 @@ impl Egui {
     fn switch(&self, y: f32, on: bool) -> Switch {
         Switch {
             on,
-            position: self.nav.motion.switch(y, on),
+            position: self.app.navigation.motion.switch(y, on),
         }
     }
 
@@ -264,8 +264,8 @@ impl Egui {
 fn text_actions_are_centered_and_keep_their_enabled_style() {
     use crate::{location, reset, SIDE};
     let mut ui = Egui::new().unwrap();
-    ui.nav.screen.prefs.locale = Locale::Ru;
-    ui.nav.screen.prefs.location = location::Selection::from_key("Europe/Moscow");
+    ui.app.screen.prefs.locale = Locale::Ru;
+    ui.app.screen.prefs.location = location::Selection::from_key("Europe/Moscow");
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut check = |ui: &mut Egui, rect: Rect, fill: Color32, enabled: bool| {
         ui.render(&mut pixels).unwrap();
@@ -290,50 +290,50 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
             assert!((left..right).all(|x| at(x, center).r() <= color::MUTED.r()));
         }
     };
-    ui.nav.begin_guide();
+    ui.app.begin_guide();
     check(&mut ui, settings::row(5), ACCENT, true);
-    ui.nav.open_wifi();
+    ui.app.open_wifi();
     check(&mut ui, settings::FOOTER, SURFACE, true);
-    ui.nav
+    ui.app
         .wifi_reply(crate::wifi::Event::Error(crate::wifi::Failure::Timeout));
-    ui.nav.tick_ui(std::time::Duration::from_secs(1));
+    ui.app.tick_ui(std::time::Duration::from_secs(1));
     assert!(matches!(
-        ui.nav.wifi.take_request(),
+        ui.app.wifi.take_request(),
         Some(crate::wifi::Command::Scan)
     ));
-    ui.nav
+    ui.app
         .wifi_reply(crate::wifi::Event::Error(crate::wifi::Failure::Timeout));
     check(&mut ui, settings::FOOTER, ACCENT, true);
     check(&mut ui, settings::row(4), SURFACE, true);
-    ui.nav.open_wifi();
-    ui.nav
+    ui.app.open_wifi();
+    ui.app
         .wifi_reply(crate::wifi::Event::Networks(vec![crate::wifi::Network {
             ssid: "Home".into(),
             connected: true,
             ..Default::default()
         }]));
     check(&mut ui, settings::FOOTER, ACCENT, true);
-    ui.nav.page = Page::Wifi(crate::wifi::View::Security);
+    ui.app.navigation.page = Page::Wifi(crate::wifi::View::Security);
     check(&mut ui, settings::FOOTER, ACCENT, true);
-    ui.nav.wifi.selected.security = crate::wifi::Security::Open;
+    ui.app.wifi.selected.security = crate::wifi::Security::Open;
     check(&mut ui, settings::FOOTER, ACCENT, true);
-    ui.nav.finish_guide();
-    ui.nav.page = Page::Location(location::View::Main);
+    ui.app.finish_guide();
+    ui.app.navigation.page = Page::Location(location::View::Main);
     check(&mut ui, settings::row(2), SURFACE, true);
-    ui.nav.page = Page::Reset(reset::View::Main);
+    ui.app.navigation.page = Page::Reset(reset::View::Main);
     let (cancel, proceed) = settings::dialog_buttons();
     check(&mut ui, cancel, SURFACE, true);
     check(&mut ui, proceed, ACCENT, true);
-    ui.nav.page = Page::Update;
+    ui.app.navigation.page = Page::Update;
     #[cfg(not(target_arch = "arm"))]
     {
-        ui.nav.update = crate::update::Checker::preview(std::path::Path::new("missing-bundle"));
+        ui.app.update = crate::update::Checker::preview(std::path::Path::new("missing-bundle"));
         use crate::services::online::lcd::Phase;
         for phase in [Phase::Idle, Phase::Current] {
-            ui.nav.firmware.phase = phase;
+            ui.app.firmware.phase = phase;
             check(&mut ui, settings::row(5), SURFACE, true);
         }
-        ui.nav.firmware.phase = Phase::Ready;
+        ui.app.firmware.phase = Phase::Ready;
         check(&mut ui, settings::row(5), ACCENT, true);
     }
 }
@@ -356,14 +356,14 @@ fn keyboard_faces_share_the_settings_tile_color() {
                 Color32::from_rgb(r, g, b),
                 SURFACE,
                 "{:?} at {x},{y}",
-                ui.nav.page
+                ui.app.navigation.page
             );
         }
     };
     for view in [wifi::View::Name, wifi::View::Password] {
-        ui.nav.page = Page::Wifi(view);
+        ui.app.navigation.page = Page::Wifi(view);
         let mut keys = Vec::new();
-        ui.nav.wifi.keyboard.layout(|_, rect| keys.push(rect));
+        ui.app.wifi.keyboard.layout(|_, rect| keys.push(rect));
         check(&mut ui, &keys);
     }
     for (field, pad) in [
@@ -371,13 +371,13 @@ fn keyboard_faces_share_the_settings_tile_color() {
         (Field::Port, Some(false)),
         (Field::Password, None),
     ] {
-        ui.nav.page = Page::Broker(View::Input(field));
-        ui.nav.broker.keyboard.number_pad = pad;
+        ui.app.navigation.page = Page::Broker(View::Input(field));
+        ui.app.broker.keyboard.number_pad = pad;
         let mut keys = Vec::new();
-        ui.nav.broker.keyboard.layout(|_, rect| keys.push(rect));
+        ui.app.broker.keyboard.layout(|_, rect| keys.push(rect));
         check(&mut ui, &keys);
     }
-    ui.nav.page = Page::Offset(offset::View::Keyboard);
+    ui.app.navigation.page = Page::Offset(offset::View::Keyboard);
     let keys = (0..offset::KEYS.len())
         .map(offset::key_rect)
         .collect::<Vec<_>>();
@@ -415,13 +415,13 @@ fn keyboard_feedback_follows_the_original_key_and_clears_on_cancel() {
         (Page::Wifi(wifi::View::Name), None, 76., 314.),
         (Page::Location(location::View::Search), None, 76., 314.),
     ] {
-        ui.nav.page = page;
-        ui.nav.broker.keyboard.number_pad = pad;
+        ui.app.navigation.page = page;
+        ui.app.broker.keyboard.number_pad = pad;
         let inside = pos2(edge - 2., y);
         let gap = pos2(edge + 3., y);
         ui.render(&mut frame).unwrap();
         let idle = frame.clone();
-        assert!(ui.nav.input(Pointer::Down(inside)), "{page:?}");
+        assert!(ui.app.input(Pointer::Down(inside)), "{page:?}");
         ui.render(&mut frame).unwrap();
         let pressed = frame.clone();
         let sample = (y as usize - 30) * SIDE + edge as usize - 10;
@@ -435,30 +435,30 @@ fn keyboard_feedback_follows_the_original_key_and_clears_on_cancel() {
             (Pointer::Move(inside), &pressed),
             (Pointer::Cancel, &idle),
         ] {
-            assert!(ui.nav.input(event), "{page:?}");
+            assert!(ui.app.input(event), "{page:?}");
             ui.render(&mut frame).unwrap();
             assert!(frame == *expected, "{page:?} {event:?}");
         }
-        ui.nav.input(Pointer::Up(inside));
+        ui.app.input(Pointer::Up(inside));
         ui.render(&mut frame).unwrap();
         assert!(frame == idle, "{page:?}");
         // Lifting in the gap or returning after a drag must not type.
         for (movement, up) in [(gap, gap), (inside + vec2(25., 0.), inside)] {
-            ui.nav.input(Pointer::Down(inside));
-            ui.nav.input(Pointer::Move(movement));
-            ui.nav.input(Pointer::Up(up));
+            ui.app.input(Pointer::Down(inside));
+            ui.app.input(Pointer::Move(movement));
+            ui.app.input(Pointer::Up(up));
             ui.render(&mut frame).unwrap();
             assert!(frame == idle, "{page:?}");
         }
-        ui.nav.input(Pointer::Down(inside));
-        ui.nav.input(Pointer::Move(gap));
-        ui.nav.input(Pointer::Move(inside));
-        assert!(ui.nav.input(Pointer::Up(inside)));
+        ui.app.input(Pointer::Down(inside));
+        ui.app.input(Pointer::Move(gap));
+        ui.app.input(Pointer::Move(inside));
+        assert!(ui.app.input(Pointer::Up(inside)));
         ui.render(&mut frame).unwrap();
         assert_eq!(frame[sample], idle[sample], "{page:?}");
         assert!(frame[..274 * SIDE] != idle[..274 * SIDE], "{page:?}");
         // Restore the shared broker editor before testing the next field.
-        ui.nav.broker.keyboard = Default::default();
+        ui.app.broker.keyboard = Default::default();
     }
 }
 
@@ -481,13 +481,13 @@ fn quick_key_taps_leave_a_highlight_until_the_last_animation_frame() {
     ] {
         let mut ui = Egui::new().unwrap();
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
-        ui.nav.page = page;
+        ui.app.navigation.page = page;
         let sample = (y - 28) * SIDE + x;
         let point = pos2(x as f32, y as f32);
-        ui.nav.input_at(Pointer::Down(point), ms(10));
-        ui.nav.input_at(Pointer::Up(point), ms(18));
+        ui.app.input_at(Pointer::Down(point), ms(10));
+        ui.app.input_at(Pointer::Up(point), ms(18));
         let mut brightness = |time| {
-            ui.nav.tick_ui(ms(time));
+            ui.app.tick_ui(ms(time));
             ui.render(&mut pixels).unwrap();
             pixels[sample][0]
         };
@@ -495,7 +495,7 @@ fn quick_key_taps_leave_a_highlight_until_the_last_animation_frame() {
         let fading = brightness(90);
         assert!(peak > fading && fading > SURFACE.b(), "{page:?}");
         assert_eq!(brightness(220), SURFACE.b());
-        assert!(!ui.nav.motion.animating());
+        assert!(!ui.app.navigation.motion.animating());
     }
 }
 
@@ -512,8 +512,8 @@ fn power_off_drops_a_held_key_and_hides_passwords_before_wake() {
         Page::Wifi(wifi::View::Password),
         Page::Broker(View::Input(Field::Password)),
     ] {
-        let mut n = Navigation::co2();
-        n.page = page;
+        let mut n = App::co2();
+        n.navigation.page = page;
         let point = pos2(45., 314.);
         let eye = pos2(615., 170.);
         n.input(Pointer::Down(eye));

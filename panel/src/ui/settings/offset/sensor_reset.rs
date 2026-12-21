@@ -115,7 +115,7 @@ impl Egui {
         sensor: ResetSensor,
         reset: SensorReset,
     ) {
-        let prefs = &self.nav.screen.prefs;
+        let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
         let white = Color32::WHITE;
         let i = sensor.measurement_index();

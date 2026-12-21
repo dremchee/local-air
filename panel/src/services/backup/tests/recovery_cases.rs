@@ -12,7 +12,7 @@ fn archive() -> Vec<u8> {
 
 fn interrupt(dst: &Temp) {
     drop(dst.archive());
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.manual = 150;
     nav.screen.prefs.web_enabled = true;
     nav.screen.prefs.save(&dst.0).unwrap();
@@ -32,7 +32,7 @@ fn interrupt(dst: &Temp) {
 fn rejected_preflight_never_modifies_history_or_publishes_intent() {
     let dir = Temp::new();
     drop(dir.archive());
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.save_error = true;
     let result = restore(&dir.0, parse(&archive()).unwrap(), |route, body| {
         assert_eq!(route, RestoreStep::Check);

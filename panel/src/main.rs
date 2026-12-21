@@ -44,7 +44,7 @@ fn gesture(ui: &mut Egui, x: i32, y: i32, end_x: i32, end_y: i32) -> Result<()> 
         (0, 0, 0),
     ] {
         if let Some(event) = touch.event(kind, code, value) {
-            changed |= ui.nav.input(event);
+            changed |= ui.app.input(event);
         }
     }
     if !changed {
@@ -68,13 +68,13 @@ fn preview_history(
     }
     let count = charts.len();
     for (i, key) in charts {
-        ui.nav.selected = i;
+        ui.app.navigation.selected = i;
         ui.render(&mut pixels)?;
         let y = if key != KEYS[i] {
             293
         } else {
             save(dir, key, &pixels)?;
-            ui.nav.history_button_y() as i32 + 40
+            ui.app.history_button_y() as i32 + 40
         };
         gesture(&mut ui, 650, y, 650, y)?;
         let mut positions = Vec::new();
@@ -82,7 +82,7 @@ fn preview_history(
             if win == Window::Month {
                 gesture(&mut ui, 510, 659, 510, 659)?;
             }
-            if ui.history_request() != Some(win) || ui.nav.history_metric().key() != Some(key) {
+            if ui.history_request() != Some(win) || ui.app.history_metric().key() != Some(key) {
                 return Err(format!("wrong chart requested for {key}").into());
             }
             ui.set_history(data)?;
@@ -91,37 +91,45 @@ fn preview_history(
             gesture(&mut ui, 50, 415, 550, 415)?;
             gesture(&mut ui, 550, 415, 50, 415)?;
             gesture(&mut ui, 635, 370, 635, 370)?;
-            positions.push((win, ui.nav.cursor, ui.nav.scroll, ui.history_request()));
+            positions.push((
+                win,
+                ui.app.history.cursor,
+                ui.app.navigation.scroll,
+                ui.history_request(),
+            ));
         }
         gesture(&mut ui, 665, 60, 665, 60)?;
-        if ui.nav.page != Page::Legend || ui.nav.history_metric().key() != Some(key) {
+        if ui.app.navigation.page != Page::Legend || ui.app.history_metric().key() != Some(key) {
             return Err(format!("wrong legend for {key}").into());
         }
         ui.render(&mut pixels)?;
         save(dir, &format!("{key}-legend"), &pixels)?;
-        let cursor = ui.nav.cursor;
+        let cursor = ui.app.history.cursor;
         if key == "pm25" {
             // The standard selector follows the full, localized description.
             loop {
-                let previous = ui.nav.scroll;
+                let previous = ui.app.navigation.scroll;
                 gesture(&mut ui, 350, 670, 350, 135)?;
-                if ui.nav.scroll == previous {
+                if ui.app.navigation.scroll == previous {
                     break;
                 }
             }
             ui.render(&mut pixels)?;
             save(dir, "pm25-standard", &pixels)?;
             // Operate on this preview's in-memory preferences only.
-            let initial = ui.nav.screen.prefs.units.china;
+            let initial = ui.app.screen.prefs.units.china;
             for china in [!initial, initial] {
                 gesture(&mut ui, 180, 668, 180, 668)?;
-                if ui.nav.page != Page::Units(air_display::units::View::HistoryStandard) {
+                if ui.app.navigation.page != Page::Units(air_display::units::View::HistoryStandard)
+                {
                     return Err("PM standard unavailable from legend".into());
                 }
                 let y = if china { 160 } else { 260 };
                 gesture(&mut ui, 300, y, 300, y)?;
                 gesture(&mut ui, 55, 60, 55, 60)?;
-                if ui.nav.page != Page::Legend || ui.nav.screen.prefs.units.china != china {
+                if ui.app.navigation.page != Page::Legend
+                    || ui.app.screen.prefs.units.china != china
+                {
                     return Err("PM standard did not return to legend".into());
                 }
                 if china != initial {
@@ -131,10 +139,10 @@ fn preview_history(
             }
         }
         gesture(&mut ui, 55, 60, 55, 60)?;
-        if ui.nav.page != Page::History
-            || ui.nav.window != Window::Month
-            || ui.nav.cursor != cursor
-            || ui.nav.history_metric().key() != Some(key)
+        if ui.app.navigation.page != Page::History
+            || ui.app.history.window != Window::Month
+            || ui.app.history.cursor != cursor
+            || ui.app.history_metric().key() != Some(key)
         {
             return Err(format!("chart selection lost for {key}").into());
         }
@@ -142,9 +150,9 @@ fn preview_history(
             let x = if win == Window::Day { 180 } else { 525 };
             gesture(&mut ui, x, 660, x, 660)?;
             if (
-                ui.nav.window,
-                ui.nav.cursor,
-                ui.nav.scroll,
+                ui.app.history.window,
+                ui.app.history.cursor,
+                ui.app.navigation.scroll,
                 ui.history_request(),
             ) != (win, cursor, scroll, request)
             {
@@ -152,7 +160,7 @@ fn preview_history(
             }
         }
         gesture(&mut ui, 55, 60, 55, 60)?;
-        if ui.nav.page != Page::Sensors || ui.nav.selected != i {
+        if ui.app.navigation.page != Page::Sensors || ui.app.navigation.selected != i {
             return Err("chart return failed".into());
         }
         ui.clear_history();
@@ -170,7 +178,7 @@ fn preview(mut ui: Egui, dir: &Path) -> Result<()> {
             gesture(&mut ui, 135, 471, 135, 471)?;
         }
         let i = (2 + n) % 5;
-        if ui.nav.selected != i {
+        if ui.app.navigation.selected != i {
             return Err("sensor tap failed".into());
         }
         let now = Instant::now();
@@ -186,7 +194,7 @@ fn preview(mut ui: Egui, dir: &Path) -> Result<()> {
         (120, 340, 600, 340, Page::Sensors, ""),
     ] {
         gesture(&mut ui, x, y, xx, yy)?;
-        if ui.nav.page != page {
+        if ui.app.navigation.page != page {
             return Err("wrong page".into());
         }
         ui.render(&mut pixels)?;
@@ -211,9 +219,11 @@ fn profile(mut ui: Egui, warm: bool) -> Result<()> {
     let mut times = Vec::new();
     for i in 1..=10 {
         std::thread::sleep(std::time::Duration::from_millis(200));
-        ui.nav.input(Pointer::button(132., 620., true));
+        ui.app.input(Pointer::button(132., 620., true));
         let start = Instant::now();
-        if !ui.nav.input(Pointer::button(132., 620., false)) || ui.nav.selected != (2 + 2 * i) % 5 {
+        if !ui.app.input(Pointer::button(132., 620., false))
+            || ui.app.navigation.selected != (2 + 2 * i) % 5
+        {
             return Err("wrong selection".into());
         }
         ui.render(&mut pixels)?;
@@ -234,9 +244,9 @@ fn preview_settings(mut ui: Egui, dir: &Path) -> Result<()> {
     };
     let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
     ui.battery = Some(80);
-    ui.nav.screen.level = 510;
-    ui.nav.screen.prefs.manual = 510;
-    ui.nav.screen.seconds = 18 * 3600 + 41 * 60 + 25;
+    ui.app.screen.level = 510;
+    ui.app.screen.prefs.manual = 510;
+    ui.app.screen.seconds = 18 * 3600 + 41 * 60 + 25;
     gesture(&mut ui, 650, 350, 120, 350)?;
     tap(&mut ui, 360, 356)?;
     shot(&mut ui, "LightAdjust-auto")?;
@@ -274,12 +284,12 @@ fn preview_settings(mut ui: Egui, dir: &Path) -> Result<()> {
             air_display::settings::row(j + 1).center().y as i32,
         )?;
         tap(&mut ui, 250, 660)?;
-        if ui.nav.screen.mode != Mode::Saver || ui.nav.screen.prefs.saver_kind() != kind {
+        if ui.app.screen.mode != Mode::Saver || ui.app.screen.prefs.saver_kind() != kind {
             return Err("preview failed".into());
         }
         shot(&mut ui, &format!("Saver-{kind}"))?;
         tap(&mut ui, 60, 60)?;
-        if ui.nav.page != Page::Saver || ui.nav.screen.mode != Mode::Active {
+        if ui.app.navigation.page != Page::Saver || ui.app.screen.mode != Mode::Active {
             return Err("wake leaked a tap".into());
         }
     }

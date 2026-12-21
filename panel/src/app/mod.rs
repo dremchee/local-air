@@ -12,3 +12,6 @@ mod guide;
 pub(crate) mod mqtt;
 pub(crate) mod profile;
 pub(crate) mod reset;
+
+mod state;
+pub use state::App;

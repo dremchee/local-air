@@ -19,8 +19,8 @@ pub use service::Service;
 mod settings;
 mod time;
 mod weather;
+use crate::{app::App, input::idle::Wake, Result};
 use crate::{hex, random};
-use crate::{input::idle::Wake, nav::Navigation, Result};
 use serde_json::Value;
 use settings::Request;
 use std::{
@@ -106,7 +106,7 @@ impl Drop for Server {
 
 impl Server {
     pub fn start(
-        nav: &mut Navigation,
+        nav: &mut App,
         bind: SocketAddrV4,
         dir: &Path,
         health: fn() -> Value,
@@ -206,9 +206,9 @@ impl Server {
 
     pub fn poll(
         &self,
-        nav: &mut Navigation,
+        nav: &mut App,
         dir: &Path,
-        mut save: impl FnMut(&mut Navigation) -> bool,
+        mut save: impl FnMut(&mut App) -> bool,
         check: &addons::Check<'_>,
     ) -> bool {
         // Clear before reading the queue, so a later request leaves a wake-up.
@@ -357,7 +357,7 @@ mod queue_tests {
             use std::os::unix::fs::DirBuilderExt;
             std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
         }
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         nav.screen.prefs.web_enabled = true;
         let bind = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0);
         let mut server = Server::start(&mut nav, bind, &dir, || Value::Null).unwrap();

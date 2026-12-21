@@ -2,9 +2,10 @@
 use super::settings::Reply;
 use crate::{
     app::preferences::Preferences,
+    app::App,
     datetime::{Choice, ZONES},
     locale::{Key, Locale},
-    nav::{Navigation, Page},
+    nav::Page,
     system::Power,
     update::State,
     wifi::{Command, Failure, Security},
@@ -113,7 +114,7 @@ fn instant(
     (1_577_836_800..4_102_444_800).contains(&utc).then_some(utc)
 }
 
-pub(super) fn ready(nav: &Navigation) -> Result<(), u16> {
+pub(super) fn ready(nav: &App) -> Result<(), u16> {
     if nav.touching()
         || nav.reset_pending
         || nav.screen.save_error
@@ -121,7 +122,7 @@ pub(super) fn ready(nav: &Navigation) -> Result<(), u16> {
         || nav.power != Power::Closed
         || nav.datetime.recovering()
         || nav.datetime.pending.is_some()
-        || matches!(nav.page, Page::Reset(_))
+        || matches!(nav.navigation.page, Page::Reset(_))
     {
         Err(409)
     } else {
@@ -130,9 +131,9 @@ pub(super) fn ready(nav: &Navigation) -> Result<(), u16> {
 }
 
 pub(super) fn commit(
-    nav: &mut Navigation,
+    nav: &mut App,
     p: Preferences,
-    save: &mut impl FnMut(&mut Navigation) -> bool,
+    save: &mut impl FnMut(&mut App) -> bool,
 ) -> Result<(), u16> {
     if !p.valid() {
         return Err(422);
@@ -149,7 +150,7 @@ pub(super) fn commit(
     Ok(())
 }
 
-pub(super) fn info(nav: &Navigation) -> Value {
+pub(super) fn info(nav: &App) -> Value {
     let p = nav.screen.prefs;
     let locale = p.locale;
     let t = |key| locale.text(key);
@@ -198,9 +199,9 @@ pub(super) fn info(nav: &Navigation) -> Value {
 pub(super) fn handle(
     route: &str,
     body: &[u8],
-    nav: &mut Navigation,
+    nav: &mut App,
     dir: &std::path::Path,
-    save: &mut impl FnMut(&mut Navigation) -> bool,
+    save: &mut impl FnMut(&mut App) -> bool,
 ) -> Reply {
     if route == "/api/info" {
         nav.update.poll();
@@ -220,7 +221,9 @@ pub(super) fn handle(
         }
         "/api/sensors" => {
             let edit: Edit<Sensors> = serde_json::from_slice(body).map_err(|_| 422u16)?;
-            if edit.before != Sensors::from(p) || matches!(nav.page, Page::Offset(_) | Page::Pm25) {
+            if edit.before != Sensors::from(p)
+                || matches!(nav.navigation.page, Page::Offset(_) | Page::Pm25)
+            {
                 return Err(409);
             }
             let after = edit.after;
@@ -236,7 +239,7 @@ pub(super) fn handle(
             let edit: RegionEdit = serde_json::from_slice(body).map_err(|_| 422u16)?;
             if edit.before != Regional::from(p)
                 || matches!(
-                    nav.page,
+                    nav.navigation.page,
                     Page::DateTime(_)
                         | Page::Location(_)
                         | Page::Weather(_)
@@ -279,7 +282,8 @@ pub(super) fn handle(
                     if nav.web.pending.is_some()
                         || !nav.screen.clock_unavailable
                         || p != nav.screen.prefs
-                        || !(nav.page.is_home() || matches!(nav.page, Page::Menu | Page::Web))
+                        || !(nav.navigation.page.is_home()
+                            || matches!(nav.navigation.page, Page::Menu | Page::Web))
                     {
                         return Err(409);
                     }
@@ -287,8 +291,8 @@ pub(super) fn handle(
                     if !nav.datetime.review_recovery(p.clock, utc) {
                         return Err(422);
                     }
-                    nav.screen.wake(nav.motion.now);
-                    nav.page = Page::DateTime(crate::datetime::View::Review);
+                    nav.screen.wake(nav.navigation.motion.now);
+                    nav.navigation.page = Page::DateTime(crate::datetime::View::Review);
                     return Ok(json!({"regional":Regional::from(p),"review":true}));
                 }
                 if p.clock.automatic {
@@ -334,9 +338,9 @@ pub(super) fn handle(
             if !input.confirm || !input.forget_wifi {
                 return Err(422);
             }
-            if !(nav.page.is_home()
+            if !(nav.navigation.page.is_home()
                 || matches!(
-                    nav.page,
+                    nav.navigation.page,
                     Page::Web | Page::Menu | Page::Wifi(crate::wifi::View::List)
                 ))
                 || nav.web.pending.is_some()
@@ -382,13 +386,13 @@ struct WifiEdit {
     hidden: bool,
 }
 
-fn wifi(body: &[u8], nav: &mut Navigation) -> Reply {
+fn wifi(body: &[u8], nav: &mut App) -> Reply {
     let e: WifiEdit = serde_json::from_slice(body).map_err(|_| 422u16)?;
     if nav.wifi.busy()
         || nav.web.pending.is_some()
-        || !(nav.page.is_home()
+        || !(nav.navigation.page.is_home()
             || matches!(
-                nav.page,
+                nav.navigation.page,
                 Page::Web
                     | Page::Menu
                     | Page::Wifi(crate::wifi::View::List | crate::wifi::View::Error)
@@ -441,8 +445,8 @@ fn wifi(body: &[u8], nav: &mut Navigation) -> Reply {
     if matches!(cmd, Command::Scan) {
         nav.wifi.scan_for_web();
     } else {
-        nav.screen.wake(nav.motion.now);
-        nav.page = Page::Wifi(crate::wifi::View::List);
+        nav.screen.wake(nav.navigation.motion.now);
+        nav.navigation.page = Page::Wifi(crate::wifi::View::List);
         nav.wifi.send(cmd);
     }
     Ok(info(nav))

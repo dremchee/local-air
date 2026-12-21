@@ -3,11 +3,11 @@
 //! writes and reports `co2_service` in its state.
 use super::View;
 use crate::locale::Key;
-use crate::nav::{Navigation, Page};
 use crate::screen::Preferences;
 use crate::settings::{self, MUTED, SURFACE};
 use crate::ui::widgets::{fit_label, Button};
 use crate::ui::*;
+use crate::{app::App, nav::Page};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Phase {
@@ -132,10 +132,10 @@ pub(crate) fn shown(prefs: &Preferences, service: Service) -> Shown {
 impl Egui {
     /// The real CO2 page. False when the station offers no calibration.
     pub(super) fn co2_calibration_page(&self, p: &Painter) -> bool {
-        let Some(service) = self.nav.offset.co2 else {
+        let Some(service) = self.app.offset.co2 else {
             return false;
         };
-        let prefs = &self.nav.screen.prefs;
+        let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
         let white = Color32::WHITE;
         let hint = if service.reference_ppm == 405 {
@@ -239,7 +239,7 @@ impl Egui {
             _ => air_ui::widget::footer::Action {
                 text: &service.label(locale, Key::Co2Calibrate),
                 kind: Button::Primary,
-                enabled: !self.nav.screen.save_error,
+                enabled: !self.app.screen.save_error,
             }
             .paint(p, crate::settings::FOOTER),
         }
@@ -248,13 +248,13 @@ impl Egui {
 
     /// The confirmation with the fresh-air warning.
     pub(super) fn co2_confirm_page(&self, p: &Painter) {
-        let locale = self.nav.screen.prefs.locale;
+        let locale = self.app.screen.prefs.locale;
         self.dialog_message(
             p,
             Dialog::Air,
             locale.text(Key::Co2CalibrateAsk),
             &self
-                .nav
+                .app
                 .offset
                 .co2
                 .map(|s| s.label(locale, Key::Co2CalibrateWarning))
@@ -265,13 +265,13 @@ impl Egui {
             action: locale.text(Key::Co2CalibrateStart),
             kind: Button::Primary,
             cancel_enabled: true,
-            action_enabled: self.nav.offset.co2.is_some(),
+            action_enabled: self.app.offset.co2.is_some(),
         }
         .paint(p, crate::settings::FOOTER);
     }
 }
 
-impl Navigation {
+impl App {
     /// None: not a calibration tap, the caller continues.
     pub(super) fn co2_input(&mut self, view: View, start: Pos2, end: Pos2) -> Option<bool> {
         let service = self.offset.co2?;
@@ -293,7 +293,7 @@ impl Navigation {
                     Shown::Starting | Shown::Waiting(_) => prefs.co2_calibrate = false,
                     Shown::Applying(_) => return Some(false),
                     _ if save_error => return Some(false),
-                    _ => self.page = Page::Offset(View::Co2Confirm),
+                    _ => self.navigation.page = Page::Offset(View::Co2Confirm),
                 }
                 Some(true)
             }
@@ -306,7 +306,7 @@ impl Navigation {
                     Some(false) => {}
                     None => return Some(false),
                 }
-                self.step_back(Page::Offset(View::ResetCo2));
+                self.navigation.step_back(Page::Offset(View::ResetCo2));
                 Some(true)
             }
             _ => None,

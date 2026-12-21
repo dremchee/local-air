@@ -235,7 +235,7 @@ impl FlipFace {
 
 impl Egui {
     pub(super) fn flip_face(&self) -> FlipFace {
-        let prefs = &self.nav.screen.prefs;
+        let prefs = &self.app.screen.prefs;
         FlipFace {
             outside: self.outside(),
             locale: prefs.locale,
@@ -253,20 +253,20 @@ impl Egui {
                 u32::from(d.hour()) * 3600 + u32::from(d.minute()) * 60 + u32::from(d.second())
             })
         } else {
-            self.nav.screen.seconds
+            self.app.screen.seconds
         }
     }
 
     fn sensor_color(&self, i: usize) -> Color32 {
         self.adjusted_value(i)
-            .map(|v| quality::grade(KEYS[i], v, self.nav.screen.prefs.units.china).0)
+            .map(|v| quality::grade(KEYS[i], v, self.app.screen.prefs.units.china).0)
             .unwrap_or(color::READING_INACTIVE)
     }
 
     /// Only determines whether a sensor update requires its own frame.
     /// Input, clock changes, transitions, power and animations still schedule frames.
     pub fn sample_needs_frame(&self) -> bool {
-        let screen = &self.nav.screen;
+        let screen = &self.app.screen;
         match screen.mode {
             screen::Mode::Off => false,
             screen::Mode::Saver if screen.prefs.saver_kind() == 1 => {
@@ -284,7 +284,7 @@ impl Egui {
     }
 
     pub(super) fn update_saver_motion(&mut self) {
-        let screen = &self.nav.screen;
+        let screen = &self.app.screen;
         if screen.mode != screen::Mode::Saver {
             if self.saver_motion.kind.is_some() {
                 self.saver_motion = SaverMotion::default();
@@ -292,7 +292,7 @@ impl Egui {
             return;
         }
         let kind = screen.prefs.saver_kind();
-        let now = self.nav.motion.now;
+        let now = self.app.navigation.motion.now;
         let initial = self.saver_motion.kind != Some(kind);
         if initial {
             self.saver_motion = SaverMotion {
@@ -326,12 +326,12 @@ impl Egui {
     }
 
     pub fn saver_animating(&self) -> bool {
-        if self.nav.screen.fading() {
+        if self.app.screen.fading() {
             return true;
         }
         let state = &self.saver_motion;
         if state.kind == Some(screen::EYES) {
-            return self.nav.screen.mode == screen::Mode::Saver && self.nav.screen.prefs.eyes;
+            return self.app.screen.mode == screen::Mode::Saver && self.app.screen.prefs.eyes;
         }
         if state.direct.moving() {
             return true;
@@ -343,11 +343,11 @@ impl Egui {
 
     pub(super) fn compose_saver_motion(&mut self, pixels: &mut [Pixel]) {
         self.saver_motion.direct.reset();
-        if self.nav.screen.clock_unavailable || !matches!(self.saver_motion.kind, Some(1 | 2)) {
+        if self.app.screen.clock_unavailable || !matches!(self.saver_motion.kind, Some(1 | 2)) {
             return;
         }
-        let now = self.nav.motion.now;
-        let screen = &self.nav.screen;
+        let now = self.app.navigation.motion.now;
+        let screen = &self.app.screen;
         let [hour, minute] = flip_values(self.saver_seconds(), screen.prefs.clock.h24);
         self.saver_motion.flaps[0].draw(now, hour, Card::HOUR, pixels);
         self.saver_motion.flaps[1].draw(now, minute, Card::MINUTE, pixels);
@@ -363,13 +363,13 @@ impl Egui {
         if analog {
             self.analog_clock(p);
         }
-        if self.nav.screen.clock_unavailable {
+        if self.app.screen.clock_unavailable {
             let size = if analog { 32. } else { 96. };
             text(p, pos2(360., 360.), crate::datetime::NO_CLOCK, size, WHITE);
         }
         if let Some(date) = self.display_time() {
             let day = self
-                .nav
+                .app
                 .screen
                 .prefs
                 .locale
@@ -401,7 +401,7 @@ impl Egui {
         if value.value.is_some() {
             &value.display
         } else if i == 1 && matches!(value.state.as_str(), "initializing" | "preparing") {
-            self.nav.screen.prefs.locale.text(Key::WarmingUp)
+            self.app.screen.prefs.locale.text(Key::WarmingUp)
         } else {
             "--"
         }
@@ -445,7 +445,7 @@ impl Egui {
             (2, pos2(505., 360.)),
         ] {
             ticks(p, center, self.light_color(i), None);
-            sensor_label(self.nav.screen.prefs.locale, p, center - vec2(0., 17.), i);
+            sensor_label(self.app.screen.prefs.locale, p, center - vec2(0., 17.), i);
             let value = self.saver_reading(i);
             let size = if value.len() > 5 || value.chars().any(char::is_alphabetic) {
                 22.
@@ -475,7 +475,7 @@ impl Egui {
             WHITE,
         );
 
-        if !self.nav.screen.clock_unavailable {
+        if !self.app.screen.clock_unavailable {
             for (hand, turns) in self.hands.iter().zip(self.saver_motion.hands.turns) {
                 hand.paint(p, turns);
             }
@@ -518,7 +518,7 @@ impl Egui {
         self.flip_weather(p, face);
     }
     pub(super) fn flip_digits(&self, frame: &mut [Pixel]) {
-        let screen = &self.nav.screen;
+        let screen = &self.app.screen;
         if screen.clock_unavailable {
             return;
         }

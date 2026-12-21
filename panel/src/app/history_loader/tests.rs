@@ -16,7 +16,7 @@ fn day(now: i64, slot: usize) -> Value {
 fn frame() -> Egui {
     let mut ui = Egui::new().unwrap();
     ui.update(&state(T)).unwrap();
-    ui.nav.open_history(Window::Day);
+    ui.app.open_history(Window::Day);
     ui
 }
 fn unexpected(_: &str) -> Result<Value> {
@@ -55,14 +55,14 @@ fn pending_quarter_is_retried_without_caching_a_temporary_gap() {
     done(&loader);
     loader.poll(&mut ui, now + Duration::from_secs(2), unexpected);
     assert_eq!(ui.history_request(), None);
-    assert_eq!(ui.nav.cursor, 95);
+    assert_eq!(ui.app.history.cursor, 95);
     assert!(!ui.history_loading);
 }
 
 #[test]
 fn pending_month_retries_but_a_confirmed_gap_is_cached() {
     let mut ui = frame();
-    ui.nav.open_history(Window::Month);
+    ui.app.open_history(Window::Month);
     let mut loader = Loader::default();
     let now = Instant::now();
     let mut response = json!({"window":"30d","now_ms":T,"end_ms":75_600_000,
@@ -86,44 +86,47 @@ fn tab_roundtrip_preserves_both_positions_and_refreshes_the_hidden_quarter() {
     let mut ui = frame();
     let tap = |ui: &mut Egui, x, y| {
         for down in [true, false] {
-            ui.nav.input(Pointer::button(x, y, down));
+            ui.app.input(Pointer::button(x, y, down));
         }
     };
     ui.set_history(&day(T, 83)).unwrap();
-    ui.nav.scroll = 680.5;
+    ui.app.navigation.scroll = 680.5;
     tap(&mut ui, 302., 415.);
-    let selected = (ui.nav.cursor, ui.nav.scroll);
+    let selected = (ui.app.history.cursor, ui.app.navigation.scroll);
     assert_eq!(selected.0, 35); // Intentionally select a gap.
     tap(&mut ui, 525., 660.);
     assert_eq!(ui.history_request(), Some(Window::Month));
     ui.set_history(&json!({"window":"30d","now_ms":T,"end_ms":75_600_000,
             "step_ms":86_400_000,"simulated":false,"sensors":{"co2":vec![Value::Null;30]}}))
         .unwrap();
-    ui.nav.scroll = 1100.25;
+    ui.app.navigation.scroll = 1100.25;
     tap(&mut ui, 330., 415.);
-    let monthly = (ui.nav.cursor, ui.nav.scroll);
+    let monthly = (ui.app.history.cursor, ui.app.navigation.scroll);
     tap(&mut ui, 660., 60.);
-    assert_eq!(ui.nav.page, Page::Legend);
+    assert_eq!(ui.app.navigation.page, Page::Legend);
     tap(&mut ui, 60., 60.);
     tap(&mut ui, 180., 660.);
-    assert_eq!((ui.nav.cursor, ui.nav.scroll), selected);
+    assert_eq!((ui.app.history.cursor, ui.app.navigation.scroll), selected);
     assert_eq!(ui.history_request(), None);
     tap(&mut ui, 525., 660.);
-    assert_eq!((ui.nav.cursor, ui.nav.scroll), monthly);
+    assert_eq!((ui.app.history.cursor, ui.app.navigation.scroll), monthly);
     assert_eq!(ui.history_request(), None);
     ui.update(&state(T + 900_000)).unwrap();
     tap(&mut ui, 180., 660.);
     assert_eq!(ui.history_request(), Some(Window::Day));
     ui.set_history(&day(T + 900_000, 82)).unwrap();
-    assert_eq!((ui.nav.cursor, ui.nav.scroll), (34, 654.5));
+    assert_eq!(
+        (ui.app.history.cursor, ui.app.navigation.scroll),
+        (34, 654.5)
+    );
     tap(&mut ui, 60., 60.);
-    ui.nav.open_history(Window::Day);
+    ui.app.open_history(Window::Day);
     assert_eq!(ui.history_request(), Some(Window::Day));
     ui.set_history(&day(T + 900_000, 82)).unwrap();
-    assert_eq!(ui.nav.cursor, 82);
+    assert_eq!(ui.app.history.cursor, 82);
     tap(&mut ui, 525., 660.);
     assert_eq!(
-        (ui.nav.cursor, ui.nav.scroll),
+        (ui.app.history.cursor, ui.app.navigation.scroll),
         (29, Window::Month.max_scroll())
     );
 }
@@ -135,12 +138,12 @@ fn reopening_the_same_metric_before_polling_rejects_the_previous_session() {
     let now = Instant::now();
     loader.poll(&mut ui, now, |_| Ok(day(T, 83)));
     done(&loader);
-    ui.nav.open_history(Window::Day);
+    ui.app.open_history(Window::Day);
     loader.poll(&mut ui, now, |_| Ok(day(T, 71)));
-    assert_eq!(ui.nav.cursor, 95);
+    assert_eq!(ui.app.history.cursor, 95);
     done(&loader);
     loader.poll(&mut ui, now, unexpected);
-    assert_eq!(ui.nav.cursor, 71);
+    assert_eq!(ui.app.history.cursor, 71);
 }
 
 #[test]
@@ -150,16 +153,16 @@ fn failed_month_request_leaves_the_day_intact() {
     let now = Instant::now();
     ui.set_history(&day(T, 70)).unwrap();
     for down in [true, false] {
-        ui.nav.input(Pointer::button(525., 660., down));
+        ui.app.input(Pointer::button(525., 660., down));
     }
     loader.poll(&mut ui, now, |_| Err("offline".into()));
     done(&loader);
     assert!(loader.poll(&mut ui, now, unexpected));
     for down in [true, false] {
-        ui.nav.input(Pointer::button(180., 660., down));
+        ui.app.input(Pointer::button(180., 660., down));
     }
     assert_eq!(ui.history_request(), None);
-    assert_eq!(ui.nav.cursor, 70);
+    assert_eq!(ui.app.history.cursor, 70);
 }
 
 #[test]
@@ -176,21 +179,21 @@ fn slow_archive_does_not_block_touch_and_old_reply_cannot_win_a_tab_roundtrip() 
     let mut pixels = vec![[0; 4]; crate::SIDE * crate::SIDE];
     for (x, expected) in [(525., Window::Month), (180., Window::Day)] {
         for down in [true, false] {
-            ui.nav.input(Pointer::button(x, 660., down));
+            ui.app.input(Pointer::button(x, 660., down));
         }
         loader.poll(&mut ui, now, unexpected);
         ui.render(&mut pixels).unwrap();
         assert!(ui.history_loading);
         assert_eq!(ui.history_request(), Some(expected));
-        assert_eq!(ui.nav.cursor, expected.count() - 1);
+        assert_eq!(ui.app.history.cursor, expected.count() - 1);
     }
     send.send(()).unwrap();
     done(&loader);
     loader.poll(&mut ui, now, |_| Ok(day(T, 87)));
-    assert_eq!(ui.nav.cursor, 95);
+    assert_eq!(ui.app.history.cursor, 95);
     done(&loader);
     assert!(loader.poll(&mut ui, now, unexpected));
-    assert_eq!(ui.nav.cursor, 87);
+    assert_eq!(ui.app.history.cursor, 87);
     assert!(!ui.history_loading);
     assert_eq!(ui.history_request(), None);
     assert!(!loader.poll(&mut ui, now, unexpected));
@@ -205,22 +208,25 @@ fn received_quarter_waits_for_both_finger_and_coast_to_stop() {
     let now = Instant::now();
     loader.poll(&mut ui, now, |_| Ok(day(T + 900_000, 87)));
     done(&loader);
-    ui.nav
+    ui.app
         .input_at(Pointer::button(290., 340., true), Duration::from_millis(10));
     assert!(!loader.poll(&mut ui, now, unexpected));
-    ui.nav.input_at(
+    ui.app.input_at(
         Pointer::button(365., 340., false),
         Duration::from_millis(110),
     );
-    assert!(ui.nav.motion.coasting());
+    assert!(ui.app.navigation.motion.coasting());
     assert!(!loader.poll(&mut ui, now, unexpected));
-    ui.nav.tick_ui(Duration::from_millis(1500));
-    assert!(!ui.nav.motion.coasting());
-    let index = ui.nav.cursor;
-    let x = Window::Day.center(index, ui.nav.scroll);
+    ui.app.tick_ui(Duration::from_millis(1500));
+    assert!(!ui.app.navigation.motion.coasting());
+    let index = ui.app.history.cursor;
+    let x = Window::Day.center(index, ui.app.navigation.scroll);
     assert!(loader.poll(&mut ui, now, unexpected));
-    assert_eq!(ui.nav.cursor, index - 1);
-    assert_eq!(Window::Day.center(ui.nav.cursor, ui.nav.scroll), x);
+    assert_eq!(ui.app.history.cursor, index - 1);
+    assert_eq!(
+        Window::Day.center(ui.app.history.cursor, ui.app.navigation.scroll),
+        x
+    );
     assert_eq!(ui.history_request(), None);
 }
 
@@ -239,15 +245,15 @@ fn failure_has_a_backoff_and_closing_or_losing_time_discards_the_reply() {
         assert!(loader.poll(&mut ui, next, |_| Ok(day(T, 82))));
         done(&loader);
         if exit {
-            ui.nav.page = Page::Sensors;
+            ui.app.navigation.page = Page::Sensors;
         } else {
-            ui.nav.sync_display_time(None);
+            ui.app.sync_display_time(None);
         }
         assert!(loader.poll(&mut ui, next, unexpected));
         assert!(!ui.history_loading);
-        assert_eq!(ui.nav.cursor, 95);
+        assert_eq!(ui.app.history.cursor, 95);
         ui.update(&state(T)).unwrap();
-        ui.nav.open_history(Window::Day);
+        ui.app.open_history(Window::Day);
         assert_eq!(ui.history_request(), Some(Window::Day));
     }
 }
@@ -262,13 +268,13 @@ fn a_changed_calendar_and_quarter_invalidate_pending_requests() {
     ui.update(&state(T + 900_000)).unwrap();
     loader.poll(&mut ui, now, |_| Ok(day(T + 900_000, 85)));
     done(&loader);
-    assert_eq!(ui.nav.cursor, 95);
+    assert_eq!(ui.app.history.cursor, 95);
     loader.poll(&mut ui, now, unexpected);
-    assert_eq!(ui.nav.cursor, 85);
-    ui.nav.open_history(Window::Month);
+    assert_eq!(ui.app.history.cursor, 85);
+    ui.app.open_history(Window::Month);
     loader.poll(&mut ui, now, |_| Err("old zone".into()));
     done(&loader);
-    ui.nav.screen.prefs.clock.offset_min = 345;
+    ui.app.screen.prefs.clock.offset_min = 345;
     loader.poll(&mut ui, now, |path| {
         assert_eq!(path, "v1/history/30d?day_offset_s=20700");
         Ok(

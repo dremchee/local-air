@@ -74,7 +74,7 @@ impl Addon {
         let mut registry = Registry::load([self.dir.clone()]);
         registry.store_in(&self.store);
         ui.replace_packages(registry);
-        let packages = &ui.nav.packages;
+        let packages = &ui.app.packages;
         self.status = if let Some(installed) = packages.installed.first() {
             let manifest = &installed.package.manifest;
             eprintln!(
@@ -168,14 +168,14 @@ mod tests {
         let start = Instant::now();
         assert!(addon.poll(&mut ui, start));
         assert_eq!(addon.status, "home.rooms 1.0.0");
-        assert_eq!(ui.nav.packages.installed.len(), 1);
+        assert_eq!(ui.app.packages.installed.len(), 1);
         // Nothing changed: no reload, and none sooner than the check interval.
         assert!(!addon.poll(&mut ui, start + CHECK));
         fs::write(dir.join("settings.json"), "{").unwrap();
         assert!(!addon.poll(&mut ui, start + CHECK / 2));
         assert!(addon.poll(&mut ui, start + CHECK * 3));
         assert_eq!(addon.status, "problems: 1");
-        assert!(ui.nav.packages.installed.is_empty());
+        assert!(ui.app.packages.installed.is_empty());
         fs::remove_dir_all(&dir).unwrap();
     }
 

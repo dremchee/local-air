@@ -9,20 +9,20 @@ use std::{
 };
 
 fn tap(ui: &mut Egui, x: f32, y: f32) {
-    ui.nav.input(Pointer::button(x, y, true));
-    ui.nav.input(Pointer::button(x, y, false));
+    ui.app.input(Pointer::button(x, y, true));
+    ui.app.input(Pointer::button(x, y, false));
 }
 
 fn open(locale: Locale) -> Result<Egui> {
     let mut ui = Egui::new()?;
-    ui.nav.screen.prefs.locale = locale;
+    ui.app.screen.prefs.locale = locale;
     ui.reset_demo_at(0)?;
-    ui.nav.input(Pointer::Down((630., 360.).into()));
-    ui.nav.input(Pointer::Move((120., 360.).into()));
-    ui.nav.input(Pointer::Up((120., 360.).into()));
+    ui.app.input(Pointer::Down((630., 360.).into()));
+    ui.app.input(Pointer::Move((120., 360.).into()));
+    ui.app.input(Pointer::Up((120., 360.).into()));
     tap(&mut ui, 550., 350.);
     tap(&mut ui, 550., 642.);
-    if ui.nav.page != Page::Offset(View::Reset) {
+    if ui.app.navigation.page != Page::Offset(View::Reset) {
         return Err("sensor menu unreachable".into());
     }
     Ok(ui)
@@ -106,7 +106,7 @@ mod tests {
     #[test]
     fn both_dialogs_allow_cancellation_while_all_channels_continue() -> Result<()> {
         let mut ui = open(Locale::Ru)?;
-        let prefs = ui.nav.screen.prefs;
+        let prefs = ui.app.screen.prefs;
         let mut warm = Simulation::new(Scenario::Warm, true);
         let mut now = 0;
         for (row, view) in [(160., View::ResetTvoc), (260., View::ResetCo2)] {
@@ -121,17 +121,17 @@ mod tests {
                 report.co2.phase
             };
             assert_eq!(phase, Phase::Confirm);
-            assert_eq!(ui.nav.page, Page::Offset(view));
+            assert_eq!(ui.app.navigation.page, Page::Offset(view));
             // No activation under a drag, a tap in the gap or a covered back arrow.
-            ui.nav.input(Pointer::Down((195., 660.).into()));
-            ui.nav.input(Pointer::Up((525., 660.).into()));
+            ui.app.input(Pointer::Down((195., 660.).into()));
+            ui.app.input(Pointer::Up((525., 660.).into()));
             tap(&mut ui, 360., 660.);
             tap(&mut ui, 60., 60.);
             now += 350_000;
             let still = ui.reset_demo_at(now)?;
             assert_eq!(still.reset, Some(report));
             assert_eq!(still.sensors, warm.advance_to(now).sensors);
-            assert_eq!(ui.nav.page, Page::Offset(view));
+            assert_eq!(ui.app.navigation.page, Page::Offset(view));
             let s = step(&mut ui, now, "tap 195 660")?;
             let result = s.reset.unwrap();
             assert_eq!(
@@ -144,10 +144,10 @@ mod tests {
             );
             assert_eq!(s.sensors, still.sensors);
             tap(&mut ui, 60., 60.);
-            assert_eq!(ui.nav.page, Page::Offset(View::Reset));
+            assert_eq!(ui.app.navigation.page, Page::Offset(View::Reset));
         }
-        assert_eq!(prefs, ui.nav.screen.prefs);
-        assert!(!ui.nav.reset_pending);
+        assert_eq!(prefs, ui.app.screen.prefs);
+        assert!(!ui.app.reset_pending);
         Ok(())
     }
 
@@ -186,11 +186,11 @@ mod tests {
         step(&mut ui, 320_000, "tap 60 60")?;
         let again = step(&mut ui, 320_000, "tap 300 160")?;
         assert_eq!(again.sensors.tvoc.remaining_ms, 14_080_000);
-        assert_eq!(ui.nav.page, Page::Offset(View::ResetTvoc));
+        assert_eq!(ui.app.navigation.page, Page::Offset(View::ResetTvoc));
         let end = step(&mut ui, 320_000, "wait 14080000")?;
         assert_eq!(end.sensors.tvoc.sampled_ms, Some(14_400_000));
         assert_eq!(end.reset.unwrap().tvoc.phase, Phase::Finished);
-        assert!(!ui.nav.reset_pending);
+        assert!(!ui.app.reset_pending);
         Ok(())
     }
 
@@ -206,8 +206,8 @@ mod tests {
             ui.update(&snapshot)?;
             tap(&mut ui, 525., 570.);
             tap(&mut ui, 360., 660.);
-            assert_eq!(ui.nav.page, Page::Offset(View::ResetCo2));
-            assert!(!ui.nav.reset_pending);
+            assert_eq!(ui.app.navigation.page, Page::Offset(View::ResetCo2));
+            assert!(!ui.app.reset_pending);
             assert_eq!(ui.reset_demo_at(0)?.reset.unwrap().co2.phase, Phase::Idle);
         }
         Ok(())

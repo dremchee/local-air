@@ -29,13 +29,13 @@ fn main() -> air_display::Result<()> {
         let mut clock = false;
         for ui in [&mut full, &mut station] {
             ui.update(&data)?;
-            let s = &mut ui.nav.screen;
+            let s = &mut ui.app.screen;
             s.mode = Mode::Saver;
             s.prefs.saver = 1;
             s.prefs.night = false;
             let seconds = s.prefs.clock.seconds_since_midnight(s.unix);
             clock |= s.tick(elapsed, seconds, true);
-            ui.nav.motion.now = elapsed;
+            ui.app.navigation.motion.now = elapsed;
         }
         samples += 1;
         full.render(&mut reference)?;
@@ -55,8 +55,8 @@ fn main() -> air_display::Result<()> {
                 break;
             }
             let now = elapsed + Duration::from_micros(16667 * tick);
-            station.nav.motion.now = now;
-            full.nav.motion.now = now;
+            station.app.navigation.motion.now = now;
+            full.app.navigation.motion.now = now;
             full.render(&mut reference)?;
             station.render(&mut frame)?;
             if frame != reference {

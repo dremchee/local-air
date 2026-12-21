@@ -58,18 +58,26 @@ impl Check {
 
     fn turn(&mut self, name: &str, page: Page, back: bool, effect: Effect) -> Result<()> {
         self.frame(&format!("{name}-start"), |ui| {
-            ui.nav.screen.prefs.effect = effect;
-            ui.nav.motion.page(ui.nav.page, page, back);
-            ui.nav.page = page;
-            ui.nav.scroll = 0.;
+            ui.app.screen.prefs.effect = effect;
+            ui.app
+                .navigation
+                .motion
+                .page(ui.app.navigation.page, page, back);
+            ui.app.navigation.page = page;
+            ui.app.navigation.scroll = 0.;
             Ok(())
         })?;
         // Software postpones the first animation tick by its render time.
         // Sample each clock relative to its own actual transition start.
         for ms in [50, 250] {
             self.frame(&format!("{name}-{ms}ms"), |ui| {
-                let (_, start, _) = ui.nav.motion.transition().ok_or("missing transition")?;
-                ui.nav.motion.now = start + Duration::from_millis(ms);
+                let (_, start, _) = ui
+                    .app
+                    .navigation
+                    .motion
+                    .transition()
+                    .ok_or("missing transition")?;
+                ui.app.navigation.motion.now = start + Duration::from_millis(ms);
                 Ok(())
             })?;
         }
@@ -105,7 +113,7 @@ pub(super) fn run(charts: bool) -> Result<()> {
 
 fn pages(check: &mut Check, now: i64) -> Result<()> {
     check.frame("cards", |ui| {
-        ui.nav.selected = 2;
+        ui.app.navigation.selected = 2;
         ui.update(
             &json!({"version":1,"simulated":true,"now_ms":now,"sensors":{
                 "co2":{"status":"collecting","value":750},
@@ -117,9 +125,9 @@ fn pages(check: &mut Check, now: i64) -> Result<()> {
         )
     })?;
     check.frame("card-change", |ui| {
-        ui.nav.motion.select(1);
-        ui.nav.selected = 3;
-        ui.nav.motion.now = Duration::from_millis(150);
+        ui.app.navigation.motion.select(1);
+        ui.app.navigation.selected = 3;
+        ui.app.navigation.motion.now = Duration::from_millis(150);
         Ok(())
     })?;
     for (effect, pos) in [
@@ -130,18 +138,18 @@ fn pages(check: &mut Check, now: i64) -> Result<()> {
         (Effect::Slide, 1.5),
     ] {
         check.frame(&format!("swipe-{effect:?}-{pos}"), |ui| {
-            ui.nav.sync_display_time(Some(1_797_411_600));
-            ui.nav.motion.now = Duration::from_secs(1);
-            ui.nav.screen.prefs.wrap = true;
-            ui.nav.screen.prefs.effect = effect;
-            ui.nav.motion.drag = Some(pos);
+            ui.app.sync_display_time(Some(1_797_411_600));
+            ui.app.navigation.motion.now = Duration::from_secs(1);
+            ui.app.screen.prefs.wrap = true;
+            ui.app.screen.prefs.effect = effect;
+            ui.app.navigation.motion.drag = Some(pos);
             Ok(())
         })?;
     }
     check.frame("menu", |ui| {
-        ui.nav.motion.cancel();
-        ui.nav.page = Page::Menu;
-        ui.nav.scroll = 153.;
+        ui.app.navigation.motion.cancel();
+        ui.app.navigation.page = Page::Menu;
+        ui.app.navigation.scroll = 153.;
         Ok(())
     })?;
     check.turn("screen", Page::Screen, false, Effect::Slide)?;
@@ -166,18 +174,21 @@ fn pages(check: &mut Check, now: i64) -> Result<()> {
     // turn must start with exactly the composite that was on screen.
     check.frame("dialog-opening", |ui| {
         let dialog = Page::Reset(air_display::reset::View::Main);
-        ui.nav.screen.prefs.effect = Effect::Cover;
-        ui.nav.motion.page(ui.nav.page, dialog, false);
-        ui.nav.page = dialog;
+        ui.app.screen.prefs.effect = Effect::Cover;
+        ui.app
+            .navigation
+            .motion
+            .page(ui.app.navigation.page, dialog, false);
+        ui.app.navigation.page = dialog;
         Ok(())
     })?;
     check.frame("dialog-midway", |ui| {
         let (_, start, _) = ui
-            .nav
+            .app
             .motion
             .transition()
             .ok_or("missing dialog transition")?;
-        ui.nav.motion.now = start + Duration::from_millis(60);
+        ui.app.navigation.motion.now = start + Duration::from_millis(60);
         Ok(())
     })?;
     check.turn("dialog-interrupted", Page::Menu, true, Effect::Cover)?;
@@ -202,11 +213,12 @@ fn charts_and_clocks(check: &mut Check, now: i64) -> Result<()> {
         let data = json!({"simulated":true,"window":window.name(),"now_ms":now,
             "end_ms":now,"step_ms":window.step(),"sensors":{"co2":values}});
         check.frame(&format!("history-{window:?}"), |ui| {
-            ui.nav.selected = 2;
-            ui.nav.open_history(window);
+            ui.app.navigation.selected = 2;
+            ui.app.open_history(window);
             ui.set_history(&data)?;
-            ui.nav.scroll = 150.;
-            ui.nav.focus_slot(window.index(360., ui.nav.scroll));
+            ui.app.navigation.scroll = 150.;
+            ui.app
+                .focus_slot(window.index(360., ui.app.navigation.scroll));
             Ok(())
         })?;
     }
@@ -214,7 +226,7 @@ fn charts_and_clocks(check: &mut Check, now: i64) -> Result<()> {
         for aqi in [false, true] {
             check.frame(&format!("forecast-daily-{daily}-aqi-{aqi}"), |ui| {
                 ui.gpu_sample_forecast(daily, aqi);
-                ui.nav.scroll = 253.;
+                ui.app.navigation.scroll = 253.;
                 Ok(())
             })?;
         }
@@ -224,9 +236,9 @@ fn charts_and_clocks(check: &mut Check, now: i64) -> Result<()> {
             check.frame(&format!("clock-{kind}-{ms}ms"), |ui| {
                 let sec = if ms == 0 { 86_399 } else { 86_400 };
                 ui.update(&json!({"version":1,"simulated":true,"now_ms":sec*1000,"sensors":{}}))?;
-                ui.nav.screen.mode = Mode::Saver;
-                ui.nav.screen.prefs.saver = kind;
-                ui.nav.motion.now = Duration::from_millis(ms);
+                ui.app.screen.mode = Mode::Saver;
+                ui.app.screen.prefs.saver = kind;
+                ui.app.navigation.motion.now = Duration::from_millis(ms);
                 Ok(())
             })?;
         }

@@ -56,7 +56,7 @@ pub(super) struct Strips {
 impl Egui {
     /// Draws a switch with a moving selection by copying prepared rows.
     pub(super) fn draw_segments(&mut self, frame: &mut [Pixel], pair: Segments, right: bool) {
-        let locale = self.nav.screen.prefs.locale;
+        let locale = self.app.screen.prefs.locale;
         let bounds = pair.bounds();
         let (top, rows) = (bounds.top() as usize, bounds.height() as usize);
         if !self
@@ -80,14 +80,14 @@ impl Egui {
         }
         let strips = self.segment_strips.as_ref().unwrap();
         let area = &mut frame[top * SIDE..(top + rows) * SIDE];
-        let progress = self.nav.motion.segment_position(pair, right);
+        let progress = self.app.navigation.motion.segment_position(pair, right);
         self.segmented(pair, 0.)
             .compose::<SIDE>(area, &strips.off, &strips.on, progress);
     }
 
     /// The tile of `pair` in the current language, moved down by `dy`.
     fn segmented(&self, pair: Segments, dy: f32) -> Segmented<'static> {
-        let locale = self.nav.screen.prefs.locale;
+        let locale = self.app.screen.prefs.locale;
         Segmented {
             bounds: pair.bounds().translate(vec2(0., dy)),
             labels: pair.labels().map(|k| locale.text(k)),
@@ -99,7 +99,7 @@ impl Egui {
     }
 
     pub(super) fn segments(&self, p: &Painter, pair: Segments, right: bool, dy: f32) {
-        let progress = self.nav.motion.segment_position(pair, right);
+        let progress = self.app.navigation.motion.segment_position(pair, right);
         self.segmented(pair, dy).paint(p, progress);
     }
 }
@@ -114,15 +114,15 @@ mod tests {
 
     fn tap(ui: &mut Egui, x: f32, y: f32, ms: u64) {
         let p = pos2(x, y);
-        ui.nav
+        ui.app
             .input_at(Pointer::Down(p), Duration::from_millis(ms - 1));
-        ui.nav.input_at(Pointer::Up(p), Duration::from_millis(ms));
+        ui.app.input_at(Pointer::Up(p), Duration::from_millis(ms));
     }
 
     #[test]
     fn both_halves_share_one_track_and_reverse_from_the_current_position() {
         let mut ui = Egui::new().unwrap();
-        ui.nav.page = Page::OffTimer(true);
+        ui.app.navigation.page = Page::OffTimer(true);
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         let mut colors = |ui: &mut Egui| {
             ui.render(&mut pixels).unwrap();
@@ -135,51 +135,70 @@ mod tests {
         let chip = ACCENT;
         assert_eq!(colors(&mut ui), [tile, chip, chip, tile, tile, tile]);
         tap(&mut ui, 535., 160., 100);
-        assert_eq!(ui.nav.page, Page::OffTimer(false));
-        ui.nav.tick_ui(Duration::from_millis(190));
+        assert_eq!(ui.app.navigation.page, Page::OffTimer(false));
+        ui.app.tick_ui(Duration::from_millis(190));
         assert_eq!(colors(&mut ui), [tile, tile, chip, chip, tile, tile]);
-        let before = ui.nav.motion.segment_position(Segments::Power, true);
+        let before = ui
+            .app
+            .navigation
+            .motion
+            .segment_position(Segments::Power, true);
         assert!((before - 0.5).abs() < 0.001);
         tap(&mut ui, 138., 160., 191);
-        let after = ui.nav.motion.segment_position(Segments::Power, false);
+        let after = ui
+            .app
+            .navigation
+            .motion
+            .segment_position(Segments::Power, false);
         assert!((before - after).abs() < 0.015);
-        ui.nav.tick_ui(Duration::from_millis(400));
+        ui.app.tick_ui(Duration::from_millis(400));
         assert_eq!(colors(&mut ui), [tile, chip, chip, tile, tile, tile]);
-        assert!(!ui.nav.motion.animating());
+        assert!(!ui.app.navigation.motion.animating());
         tap(&mut ui, 535., 160., 500);
-        ui.nav.tick_ui(Duration::from_millis(690));
+        ui.app.tick_ui(Duration::from_millis(690));
         assert_eq!(colors(&mut ui), [tile, tile, tile, chip, chip, tile]);
         tap(&mut ui, 535., 160., 700);
-        assert!(!ui.nav.motion.animating());
+        assert!(!ui.app.navigation.motion.animating());
     }
 
     #[test]
     fn separate_offset_choices_and_history_follow_their_own_taps() {
         let mut ui = Egui::new().unwrap();
-        ui.nav.page = Page::Offset(offset::View::Main);
+        ui.app.navigation.page = Page::Offset(offset::View::Main);
         tap(&mut ui, 150., 360., 10);
         tap(&mut ui, 510., 160., 20);
         tap(&mut ui, 510., 260., 80);
-        assert!(ui.nav.offset.negative && ui.nav.offset.percent);
-        ui.nav.tick_ui(Duration::from_millis(110));
+        assert!(ui.app.offset.negative && ui.app.offset.percent);
+        ui.app.tick_ui(Duration::from_millis(110));
         assert!(
-            ui.nav.motion.segment_position(Segments::Sign, true)
-                > ui.nav.motion.segment_position(Segments::Amount, true)
+            ui.app
+                .navigation
+                .motion
+                .segment_position(Segments::Sign, true)
+                > ui.app
+                    .navigation
+                    .motion
+                    .segment_position(Segments::Amount, true)
         );
         tap(&mut ui, 60., 60., 125);
         // Leaving stops the choice motion; only the back slide runs.
-        assert!(ui.nav.motion.transition().is_some_and(|(_, _, back)| back));
-        ui.nav.motion.now = Duration::from_millis(125 + 220);
-        assert!(!ui.nav.motion.animating());
-        assert_eq!(ui.nav.screen.prefs.offsets, offset::Offsets::default());
-        ui.nav.open_history(Window::Day);
+        assert!(ui
+            .app
+            .navigation
+            .motion
+            .transition()
+            .is_some_and(|(_, _, back)| back));
+        ui.app.navigation.motion.now = Duration::from_millis(125 + 220);
+        assert!(!ui.app.navigation.motion.animating());
+        assert_eq!(ui.app.screen.prefs.offsets, offset::Offsets::default());
+        ui.app.open_history(Window::Day);
         tap(&mut ui, 677., 656., 300);
-        assert_eq!(ui.nav.window, Window::Month);
-        assert!(ui.nav.motion.animating());
-        ui.nav.tick_ui(Duration::from_millis(500));
-        assert!(!ui.nav.motion.animating());
+        assert_eq!(ui.app.history.window, Window::Month);
+        assert!(ui.app.navigation.motion.animating());
+        ui.app.tick_ui(Duration::from_millis(500));
+        assert!(!ui.app.navigation.motion.animating());
         tap(&mut ui, 47., 660., 600);
-        assert_eq!(ui.nav.window, Window::Day);
+        assert_eq!(ui.app.history.window, Window::Day);
     }
 
     #[test]

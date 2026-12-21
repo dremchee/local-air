@@ -39,15 +39,15 @@ impl Loader {
         now: Instant,
         get: impl FnOnce(&str) -> Result<Value> + Send + 'static,
     ) -> bool {
-        if ui.nav.page == Page::Sensors {
+        if ui.app.navigation.page == Page::Sensors {
             ui.clear_history();
         }
         let wanted = ui
             .history_request()
-            .filter(|_| ui.nav.screen.mode == Mode::Active && ui.nav.power == Power::Closed)
+            .filter(|_| ui.app.screen.mode == Mode::Active && ui.app.power == Power::Closed)
             .map(|window| Query {
-                session: ui.nav.history_session(),
-                metric: ui.nav.history_metric(),
+                session: ui.app.history_session(),
+                metric: ui.app.history_metric(),
                 window,
                 quarter: ui.history_quarter(),
             });
@@ -60,7 +60,8 @@ impl Loader {
                 job.query = None;
             }
             if !job.worker.is_finished()
-                || (job.query.is_some() && (ui.nav.touching() || ui.nav.motion.coasting()))
+                || (job.query.is_some()
+                    && (ui.app.touching() || ui.app.navigation.motion.coasting()))
             {
                 return changed;
             }

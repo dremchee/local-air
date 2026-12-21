@@ -10,8 +10,8 @@ fn main() -> Result<()> {
     let mut ui = Egui::new()?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut t = Duration::from_secs(1);
-    ui.nav.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    ui.nav.sync_display_time(Some(NOON));
+    ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
+    ui.app.sync_display_time(Some(NOON));
     let skies = [
         "sun",
         "partly_cloudy",
@@ -30,11 +30,11 @@ fn main() -> Result<()> {
         .collect();
     let report = json!({"status":"ready", "city":"Europe/Moscow", "source":"open_meteo_v1",
         "issued_s":NOON, "hourly":hourly, "uv":1, "daily":daily});
-    ui.nav.outdoor_update(Some(Ok(&report)));
-    assert!(ui.nav.outdoor_ready(), "the benchmark report was rejected");
+    ui.app.outdoor_update(Some(Ok(&report)));
+    assert!(ui.app.outdoor_ready(), "the benchmark report was rejected");
     for aqi in [false, true] {
         for daily in [false, true] {
-            ui.nav.open_forecast_chart(aqi, daily);
+            ui.app.open_forecast_chart(aqi, daily);
             let start = Instant::now();
             ui.render(&mut pixels)?;
             let initial = start.elapsed().as_micros();
@@ -48,19 +48,19 @@ fn main() -> Result<()> {
                         45. + step as f32 * 15.
                     }
                 };
-                ui.nav.input_at(Pointer::Down(egui::pos2(x(0), 360.)), t);
+                ui.app.input_at(Pointer::Down(egui::pos2(x(0), 360.)), t);
                 for i in 1..=40 {
                     t += Duration::from_micros(16667);
-                    ui.nav.input_at(Pointer::Move(egui::pos2(x(i), 360.)), t);
-                    ui.nav.tick_ui(t);
+                    ui.app.input_at(Pointer::Move(egui::pos2(x(i), 360.)), t);
+                    ui.app.tick_ui(t);
                     let before = Instant::now();
                     ui.render(&mut pixels)?;
                     times.push(before.elapsed().as_micros());
-                    reach = reach.max(ui.nav.scroll);
+                    reach = reach.max(ui.app.navigation.scroll);
                     std::hint::black_box(&pixels);
                 }
-                ui.nav.input_at(Pointer::Up(egui::pos2(x(40), 360.)), t);
-                ui.nav.motion.cancel();
+                ui.app.input_at(Pointer::Up(egui::pos2(x(40), 360.)), t);
+                ui.app.navigation.motion.cancel();
                 t += Duration::from_secs(1);
             }
             times.sort_unstable();

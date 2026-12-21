@@ -59,9 +59,9 @@ fn messages_fit_above_the_actions_in_every_language() {
     };
     let mut ui = Egui::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
-    ui.nav.wifi.selected.ssid = "Connect".into();
+    ui.app.wifi.selected.ssid = "Connect".into();
     for locale in Locale::ALL {
-        ui.nav.screen.prefs.locale = locale;
+        ui.app.screen.prefs.locale = locale;
         for (page, failure) in [
             (Page::Wifi(wifi::View::Error), Some(Failure::Unsupported)),
             (Page::Wifi(wifi::View::Error), Some(Failure::Timeout)),
@@ -72,8 +72,8 @@ fn messages_fit_above_the_actions_in_every_language() {
             (Page::Offset(offset::View::TvocConfirm), None),
             (Page::Wifi(wifi::View::Confirm), None),
         ] {
-            ui.nav.page = page;
-            ui.nav.wifi.failure = failure;
+            ui.app.navigation.page = page;
+            ui.app.wifi.failure = failure;
             ui.render(&mut frame).unwrap();
             let bg = layers::PANEL_BACKGROUND;
             let rows = frame.as_chunks::<SIDE>().0;

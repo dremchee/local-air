@@ -148,13 +148,13 @@ mod tests {
 
     #[test]
     fn holdover_keeps_the_manual_offset_and_night_boundary() {
-        use air_display::{nav::Navigation, screen::Mode};
+        use air_display::{app::App, screen::Mode};
 
         let start = Instant::now();
         let ms = Duration::from_millis;
         let state = StationTime::from_state(&json!({"now_ms": UTC, "clock_trusted": false}), start);
         let mut clock = PanelClock::default();
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         let prefs = &mut nav.screen.prefs;
         prefs.clock.automatic = false;
         prefs.night = true;
@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn cold_start_disables_night_until_the_station_has_time() {
-        use air_display::{nav::Navigation, screen::Mode};
+        use air_display::{app::App, screen::Mode};
 
         let start = Instant::now();
         let ms = Duration::from_millis;
@@ -188,7 +188,7 @@ mod tests {
             start,
         );
         let mut clock = PanelClock::default();
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         nav.screen.prefs.night = true;
         nav.screen.prefs.from = 23 * 60;
         nav.screen.prefs.to = 7 * 60;

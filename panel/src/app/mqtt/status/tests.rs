@@ -16,12 +16,9 @@ fn health(simulated: bool, id: &str) -> Value {
 
 #[test]
 fn first_read_is_distinct_from_disabled_even_with_zero_revision() {
-    use crate::{
-        locale::Key,
-        nav::{Navigation, Page},
-    };
-    let mut nav = Navigation::co2();
-    nav.page = Page::PrivateCloud;
+    use crate::{app::App, locale::Key, nav::Page};
+    let mut nav = App::co2();
+    nav.navigation.page = Page::PrivateCloud;
     let mut response = json!({"simulated":false,"mqtt_source":"profile",
             "mqtt_revision":0,"mqtt_profile_pending":true,"mqtt_profile_error":false,"mqtt":null});
     assert!(nav.update_mqtt(&response));
@@ -45,12 +42,9 @@ fn first_read_is_distinct_from_disabled_even_with_zero_revision() {
 
 #[test]
 fn rejected_profile_is_never_an_explicit_disable_or_a_working_link() {
-    use crate::{
-        locale::Key,
-        nav::{Navigation, Page},
-    };
-    let mut nav = Navigation::co2();
-    nav.page = Page::PrivateCloud;
+    use crate::{app::App, locale::Key, nav::Page};
+    let mut nav = App::co2();
+    nav.navigation.page = Page::PrivateCloud;
     let mut rejected = json!({"simulated":false,"mqtt_source":"profile",
             "mqtt_revision":0,"mqtt_profile_error":true,"mqtt":null});
     assert!(nav.update_mqtt(&rejected));
@@ -76,8 +70,8 @@ fn rejected_profile_is_never_an_explicit_disable_or_a_working_link() {
 
 #[test]
 fn invalid_error_flag_cannot_confirm_a_pending_profile() {
-    use crate::nav::Navigation;
-    let mut nav = Navigation::co2();
+    use crate::app::App;
+    let mut nav = App::co2();
     nav.mqtt_pending_revision = Some(3);
     let mut response = json!({"simulated":false,"mqtt_source":"profile",
             "mqtt_revision":3,"mqtt_profile_error":"false","mqtt":null});

@@ -176,30 +176,30 @@ mod tests {
         ui.update(&frame("initializing", 1001, 14_400_000)).unwrap();
         let next = frame("initializing", 1000, 14_400_000);
         assert!(ui.countdown_changed(&next)); // Compact tVOC alongside the main CO₂ card.
-        ui.nav.page = Page::Quick;
+        ui.app.navigation.page = Page::Quick;
         assert!(!ui.countdown_changed(&next));
-        ui.nav.page = Page::Offset(View::ResetTvoc);
+        ui.app.navigation.page = Page::Offset(View::ResetTvoc);
         assert!(ui.countdown_changed(&next));
         ui.update(&next).unwrap();
         assert!(!ui.countdown_changed(&frame("initializing", 1, 14_400_000)));
         let last = frame("initializing", 0, 14_400_000);
         assert!(ui.countdown_changed(&last));
         for mode in [Mode::Saver, Mode::Off] {
-            ui.nav.screen.mode = mode;
+            ui.app.screen.mode = mode;
             assert!(!ui.countdown_changed(&last));
         }
-        ui.nav.screen.mode = Mode::Active;
-        ui.nav.page = Page::Offset(View::ResetCo2);
+        ui.app.screen.mode = Mode::Active;
+        ui.app.navigation.page = Page::Offset(View::ResetCo2);
         assert!(!ui.countdown_changed(&last));
     }
 
     #[test]
     fn warmup_and_pending_baseline_render_on_the_active_page_without_enabling_reset() {
         let mut ui = Egui::new().unwrap();
-        ui.nav.page = Page::Offset(View::ResetTvoc);
+        ui.app.navigation.page = Page::Offset(View::ResetTvoc);
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         for locale in Locale::ALL {
-            ui.nav.screen.prefs.locale = locale;
+            ui.app.screen.prefs.locale = locale;
             for (status, left, total) in [
                 ("preparing", 360_000, 720_000),
                 ("initializing", 7_200_000, 14_400_000),
@@ -216,13 +216,13 @@ mod tests {
                 assert_eq!(ui.values[2].value, Some(750.));
             }
         }
-        let before = ui.nav.screen.prefs;
+        let before = ui.app.screen.prefs;
         for down in [true, false] {
-            ui.nav.input(Pointer::button(360., 660., down));
+            ui.app.input(Pointer::button(360., 660., down));
         }
-        assert_eq!(ui.nav.screen.prefs, before);
-        assert!(!ui.nav.reset_pending);
-        assert_eq!(ui.nav.page, Page::Offset(View::ResetTvoc));
+        assert_eq!(ui.app.screen.prefs, before);
+        assert!(!ui.app.reset_pending);
+        assert_eq!(ui.app.navigation.page, Page::Offset(View::ResetTvoc));
         let mut ready = frame("collecting", 0, 720_000);
         ready["sensors"]["tvoc"]["value"] = json!(231.);
         ui.update(&ready).unwrap();

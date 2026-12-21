@@ -36,23 +36,24 @@ impl Egui {
         delta: &egui::TexturesDelta,
         scale: f32,
     ) -> Result<()> {
-        let background = match self.nav.screen.mode {
+        let background = match self.app.screen.mode {
             screen::Mode::Off => [0, 0, 0, 255],
-            screen::Mode::Saver if self.nav.screen.prefs.eyes => [0, 0, 0, 255],
-            screen::Mode::Saver if self.nav.screen.prefs.saver == 0 => [14, 14, 14, 255],
+            screen::Mode::Saver if self.app.screen.prefs.eyes => [0, 0, 0, 255],
+            screen::Mode::Saver if self.app.screen.prefs.saver == 0 => [14, 14, 14, 255],
             screen::Mode::Saver => [26, 26, 26, 255],
             _ => layers::PANEL_BACKGROUND,
         };
         let turn = self
-            .nav
+            .app
+            .navigation
             .motion
             .transition()
             .map(|(progress, start, back)| Turn {
                 progress,
                 start,
                 back,
-                rise: self.nav.motion.transition_rise(),
-                effect: self.nav.screen.prefs.effect,
+                rise: self.app.navigation.motion.transition_rise(),
+                effect: self.app.screen.prefs.effect,
             });
         self.gpu.as_mut().expect("active GPU").present(Frame {
             background,

@@ -7,9 +7,10 @@ mod view;
 #[cfg(test)]
 use crate::nav::BACK;
 use crate::{
+    app::App,
     locale::{Key, Locale},
     motion::Motion,
-    nav::{Contact, Navigation, Page},
+    nav::{Contact, Page},
     settings::{self, LIST},
     touch::Pointer,
     weather_provider::{source, Config, Kind, BUILTIN},
@@ -379,11 +380,11 @@ impl Editor {
     }
 }
 
-impl Navigation {
+impl App {
     pub fn open_weather(&mut self) {
         self.weather.reset();
         self.weather.scroll = 0.;
-        self.page = Page::Weather(View::Kind);
+        self.navigation.page = Page::Weather(View::Kind);
     }
 
     pub(crate) fn finish_weather_city(&mut self, selected: bool) {
@@ -401,7 +402,7 @@ impl Navigation {
         } else {
             View::Main
         };
-        self.step_back(Page::Weather(next));
+        self.navigation.step_back(Page::Weather(next));
     }
 
     pub fn weather_saved(&mut self, ok: bool) {
@@ -412,7 +413,7 @@ impl Navigation {
         if ok {
             let (draft, web) = (e.draft.clone(), e.web);
             e.load(draft);
-            if !web || matches!(self.page, Page::Weather(_)) {
+            if !web || matches!(self.navigation.page, Page::Weather(_)) {
                 self.reply_page(Page::Weather(View::Kind), true);
             }
         } else {
@@ -421,7 +422,7 @@ impl Navigation {
     }
 
     pub fn weather_tick(&mut self, now: Duration) -> bool {
-        self.page == Page::Weather(View::Kind)
+        self.navigation.page == Page::Weather(View::Kind)
             && (self.weather.tick(now) || matches!(self.weather.state, State::Checking(_)))
     }
 
@@ -464,7 +465,7 @@ impl Navigation {
         if !released {
             return false;
         }
-        if contact.back(self.page, point) {
+        if contact.back(self.navigation.page, point) {
             let page = match view {
                 View::Main => {
                     e.reset();
@@ -472,11 +473,12 @@ impl Navigation {
                 }
                 View::Kind => {
                     e.reset();
-                    self.go_back(Page::Location(crate::location::View::Main));
+                    self.navigation
+                        .go_back(Page::Location(crate::location::View::Main));
                     return true;
                 }
             };
-            self.step_back(page);
+            self.navigation.step_back(page);
             return true;
         }
         if !contact.dragged && !contact.stopped {
@@ -498,7 +500,7 @@ impl Navigation {
                 {
                     self.pick_weather_city();
                 } else {
-                    self.page = Page::Weather(next);
+                    self.navigation.page = Page::Weather(next);
                 }
                 return true;
             }

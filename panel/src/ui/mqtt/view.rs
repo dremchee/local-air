@@ -1,5 +1,5 @@
+use crate::app::App;
 use crate::mqtt_panel::Status;
-use crate::nav::Navigation;
 use crate::settings;
 use crate::ui::widgets::{fit_label, Button};
 use crate::ui::*;
@@ -16,7 +16,7 @@ pub(crate) enum CloudAction {
     Report,
 }
 
-impl Navigation {
+impl App {
     /// The rows of the private cloud page, or of the MQTT details when
     /// `detail` is set. The details draw their values themselves.
     pub(crate) fn cloud_list(&self, detail: bool) -> List<'static, CloudAction> {
@@ -97,7 +97,7 @@ impl Navigation {
 
 impl Egui {
     pub(in crate::ui) fn mqtt_page(&self, p: &Painter) -> bool {
-        let detail = match self.nav.page {
+        let detail = match self.app.navigation.page {
             Page::Broker(view) => {
                 self.broker_page(p, view);
                 return true;
@@ -106,7 +106,7 @@ impl Egui {
             Page::MqttInfo => true,
             _ => return false,
         };
-        let locale = self.nav.screen.prefs.locale;
+        let locale = self.app.screen.prefs.locale;
         let text = |k| locale.text(k);
         let white = Color32::WHITE;
         let muted = color::variant::MUTED_MQTT_LIST;
@@ -118,8 +118,8 @@ impl Egui {
                 Key::PrivateCloud
             }),
         );
-        let mut list = self.nav.cloud_list(detail);
-        let switch = |y, on| self.nav.motion.switch(y, on);
+        let mut list = self.app.cloud_list(detail);
+        let switch = |y, on| self.app.navigation.motion.switch(y, on);
         if !detail {
             // The status line goes last, after the buttons, as on the stock
             // page, so the text batches and the pixels stay the same.
@@ -134,10 +134,10 @@ impl Egui {
             return true;
         }
         list.paint(p, self.marks(), switch);
-        let hint = match &self.nav.mqtt {
-            _ if detail && self.nav.mqtt_applying() => Key::MqttApplying,
+        let hint = match &self.app.mqtt {
+            _ if detail && self.app.mqtt_applying() => Key::MqttApplying,
             Status::Unknown | Status::ProfileError | Status::Pending | Status::Disabled => {
-                let Some(hint) = self.nav.mqtt_hint() else {
+                let Some(hint) = self.app.mqtt_hint() else {
                     return true;
                 };
                 hint
@@ -218,7 +218,7 @@ use crate::mqtt_settings::{Field, View};
 
 impl Egui {
     fn broker_page(&self, p: &Painter, view: View) {
-        let n = &self.nav;
+        let n = &self.app;
         let e = &n.broker;
         let config = &e.draft;
         let text = |key| n.screen.prefs.locale.text(key);
@@ -230,7 +230,7 @@ impl Egui {
             View::Input(f) => f.label(),
             _ => Key::LocalMqtt,
         };
-        self.back(p, 30., n.page.keyboard());
+        self.back(p, 30., n.navigation.page.keyboard());
         let header = |center| {
             fit_label(
                 p,
@@ -269,7 +269,9 @@ impl Egui {
         // title is done.
         let rows = || {
             if let Some(list) = crate::mqtt_settings::lines(view, config, n.screen.prefs.locale) {
-                list.paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
+                list.paint(p, self.marks(), |y, on| {
+                    self.app.navigation.motion.switch(y, on)
+                });
             }
         };
         match view {
@@ -390,7 +392,7 @@ impl Egui {
 fn shared_settings_tiles_and_transparent_switches() {
     let mut ui = Egui::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
-    ui.nav.load_broker_profile(Default::default());
+    ui.app.load_broker_profile(Default::default());
     for (page, filled) in [
         (
             Page::Broker(View::Main),
@@ -405,7 +407,7 @@ fn shared_settings_tiles_and_transparent_switches() {
         (Page::Navigation, [false, false, true, true, true, false]),
         (Page::AutoOff, [true, true, true, false, false, false]),
     ] {
-        ui.nav.page = page;
+        ui.app.navigation.page = page;
         ui.render(&mut frame).unwrap();
         let bg = frame[0];
         for (i, expected) in filled.into_iter().enumerate() {

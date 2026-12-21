@@ -3,8 +3,9 @@
 use crate::app::mqtt::{self, SaveError};
 use crate::settings;
 use crate::{
+    app::App,
     locale::{Key, Locale},
-    nav::{Navigation, Page},
+    nav::Page,
     wifi::{Keyboard, KeyboardKey},
 };
 use air_ui::widget::{
@@ -266,7 +267,7 @@ impl Editor {
     }
 }
 
-impl Navigation {
+impl App {
     pub(crate) fn open_mqtt_settings(&mut self) {
         self.broker = Editor {
             load: true,
@@ -286,7 +287,7 @@ impl Navigation {
     pub(crate) fn broker_back(&mut self, view: View) {
         if view == View::Main || self.broker_unavailable() {
             self.broker = Editor::default();
-            self.step_back(Page::PrivateCloud);
+            self.navigation.step_back(Page::PrivateCloud);
             self.mqtt_refresh = true;
             return;
         }
@@ -297,7 +298,7 @@ impl Navigation {
         } else {
             View::Main
         };
-        self.step_back(Page::Broker(parent));
+        self.navigation.step_back(Page::Broker(parent));
     }
 
     pub(crate) fn broker_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
@@ -343,7 +344,8 @@ impl Navigation {
                 match action {
                     Action::Enable => {
                         e.draft.enabled = !e.draft.enabled;
-                        self.motion
+                        self.navigation
+                            .motion
                             .switched(settings::row(0).center().y, e.draft.enabled);
                         view
                     }
@@ -355,7 +357,8 @@ impl Navigation {
                     }
                     Action::Discovery => {
                         e.draft.discovery = !e.draft.discovery;
-                        self.motion
+                        self.navigation
+                            .motion
                             .switched(settings::row(2).center().y, e.draft.discovery);
                         view
                     }
@@ -388,7 +391,7 @@ impl Navigation {
                     Some(KeyboardKey::Submit) if e.submit(f) => f.parent(),
                     Some(KeyboardKey::Submit) | None => return false,
                     Some(key) => {
-                        self.motion.key_tapped(end);
+                        self.navigation.motion.key_tapped(end);
                         e.keyboard.press(key, f.limit());
                         if key == KeyboardKey::Language {
                             self.english_input = e.keyboard.language == crate::keyboard::Layout::En;
@@ -403,9 +406,9 @@ impl Navigation {
                 .configure(self.screen.prefs.locale, self.english_input);
         }
         if next != view && matches!(view, View::Confirm | View::Input(_)) {
-            self.step_back(Page::Broker(next));
+            self.navigation.step_back(Page::Broker(next));
         } else {
-            self.page = Page::Broker(next);
+            self.navigation.page = Page::Broker(next);
         }
         true
     }

@@ -5,7 +5,8 @@ use crate::services::{
     package,
 };
 use crate::{
-    nav::{Contact, Navigation, Page},
+    app::App,
+    nav::{Contact, Page},
     screen::Mode,
     system::{self, Power},
     touch::Pointer,
@@ -97,7 +98,7 @@ impl Installation {
     }
 }
 
-impl Navigation {
+impl App {
     // Called after the display preferences have been flushed. The existing
     // USB guard, not the LCD, stops the pair and verifies history before reboot.
     pub fn commit_install_restart(&mut self, saved: bool, now: Duration) -> bool {
@@ -106,7 +107,7 @@ impl Navigation {
             let ready = saved
                 && self.can_shutdown
                 && self.power == Power::Closed
-                && self.page == Page::Installation
+                && self.navigation.page == Page::Installation
                 && self.screen.mode == Mode::Active
                 && dispatcher_installed()
                 && Path::new(READY).is_file();
@@ -150,13 +151,13 @@ impl Navigation {
             // Leave approval buttons reachable. A pending editor also needs
             // its own page to receive the result of a scan or a save.
             && self.web.pending.is_none()
-            && !(matches!(self.page, Page::Wifi(_)) && self.wifi.busy())
-            && !(matches!(self.page, Page::Weather(_)) && self.weather.busy())
-            && self.page != Page::Installation
+            && !(matches!(self.navigation.page, Page::Wifi(_)) && self.wifi.busy())
+            && !(matches!(self.navigation.page, Page::Weather(_)) && self.weather.busy())
+            && self.navigation.page != Page::Installation
             && !self
                 .installation
                 .hidden
-                .is_some_and(|(page, _)| page == self.page)
+                .is_some_and(|(page, _)| page == self.navigation.page)
             && self.power == Power::Closed
             && self.screen.mode == Mode::Active
     }
@@ -191,7 +192,7 @@ impl Navigation {
                 } else {
                     offer.drag = 0.;
                     if visible && press.scrolling && (dy >= 40. || p.y >= 712.) {
-                        offer.hidden = Some((self.page, now + HIDE_FOR));
+                        offer.hidden = Some((self.navigation.page, now + HIDE_FOR));
                     } else if visible
                         && !press.dragged
                         && ENTRY.contains(press.start)
@@ -209,7 +210,7 @@ impl Navigation {
     pub fn poll_installation(&mut self, now: Duration, get: fn(&str) -> Result<Value>) -> bool {
         use Phase::*;
         let reveal = self.installation.hidden.is_some_and(|(page, deadline)| {
-            page != self.page || (now >= deadline && !self.touching())
+            page != self.navigation.page || (now >= deadline && !self.touching())
         });
         if reveal {
             self.installation.hidden = None;

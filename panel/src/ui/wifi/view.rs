@@ -157,11 +157,11 @@ fn input_field(p: &Painter, k: &Keyboard, secret: bool, placeholder: &str, show_
 
 impl Egui {
     pub(in crate::ui) fn wifi_page(&self, p: &Painter) -> bool {
-        let Page::Wifi(view) = self.nav.page else {
+        let Page::Wifi(view) = self.app.navigation.page else {
             return false;
         };
-        let e = &self.nav.wifi;
-        let locale = self.nav.screen.prefs.locale;
+        let e = &self.app.wifi;
+        let locale = self.app.screen.prefs.locale;
         let title = match view {
             View::List if e.setup.is_some() => locale.text(Key::ChooseWifi).into(),
             View::List => "Wi-Fi".into(),
@@ -188,7 +188,7 @@ impl Egui {
         if matches!(view, View::List | View::Security) && e.setup.is_some() {
             self.guide_header(header, &title, 2);
         } else {
-            self.back(header, 30., self.nav.page.keyboard());
+            self.back(header, 30., self.app.navigation.page.keyboard());
             label(header, 130., 60., Align2::LEFT_CENTER, &title, WHITE);
         }
         match view {
@@ -223,8 +223,9 @@ impl Egui {
                     enabled: true,
                 }
                 .paint(p, settings::FOOTER);
-                e.security_list(locale)
-                    .paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
+                e.security_list(locale).paint(p, self.marks(), |y, on| {
+                    self.app.navigation.motion.switch(y, on)
+                });
             }
             View::Name | View::Password => self.wifi_keyboard(p, view == View::Password),
             View::Details => self.wifi_details(p),
@@ -236,9 +237,9 @@ impl Egui {
     // The network the panel is on: state, address, signal and security,
     // with Forget at the bottom when the network is saved.
     fn wifi_details(&self, p: &Painter) {
-        let e = &self.nav.wifi;
+        let e = &self.app.wifi;
         let net = &e.selected;
-        let locale = self.nav.screen.prefs.locale;
+        let locale = self.app.screen.prefs.locale;
         let address = net.address.map(|ip| ip.to_string());
         let rows = [
             (
@@ -259,8 +260,9 @@ impl Egui {
                 })
             })
             .collect();
-        List::<()>::new(settings::LIST_ROWS, items)
-            .paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
+        List::<()>::new(settings::LIST_ROWS, items).paint(p, self.marks(), |y, on| {
+            self.app.navigation.motion.switch(y, on)
+        });
         if net.saved && !e.read_only {
             air_ui::widget::footer::Action {
                 text: locale.text(Key::ForgetNetwork),
@@ -272,8 +274,8 @@ impl Egui {
     }
 
     fn wifi_list(&self, p: &Painter) {
-        let e = &self.nav.wifi;
-        let locale = self.nav.screen.prefs.locale;
+        let e = &self.app.wifi;
+        let locale = self.app.screen.prefs.locale;
         if e.scanning() && e.networks.is_empty() && e.pull.is_none() {
             if e.setup.is_some() {
                 self.spinner(p, pos2(360., 324.), "loading", 72., 2000);
@@ -321,7 +323,7 @@ impl Egui {
             );
         }
         let rows = e.networks_list(list, scroll);
-        let switch = |y, on| self.nav.motion.switch(y, on);
+        let switch = |y, on| self.app.navigation.motion.switch(y, on);
         rows.paint_with(p, self.marks(), switch, |i, row| {
             let y = row.center().y;
             let icon_x = row.left() + INSET;
@@ -415,8 +417,8 @@ impl Egui {
     }
 
     fn wifi_dialog(&self, p: &Painter, view: View) {
-        let e = &self.nav.wifi;
-        let locale = self.nav.screen.prefs.locale;
+        let e = &self.app.wifi;
+        let locale = self.app.screen.prefs.locale;
         let title = if e.selected.ssid.is_empty() {
             "Wi-Fi"
         } else {
@@ -450,8 +452,8 @@ impl Egui {
     }
 
     fn wifi_keyboard(&self, p: &Painter, secret: bool) {
-        let e = &self.nav.wifi;
-        let locale = self.nav.screen.prefs.locale;
+        let e = &self.app.wifi;
+        let locale = self.app.screen.prefs.locale;
         let k = &e.keyboard;
         let valid = k.valid(secret);
         self.input_keyboard(
@@ -486,8 +488,14 @@ impl Egui {
         submit: &str,
         valid: bool,
     ) {
-        let locale = self.nav.screen.prefs.locale;
-        input_field(p, k, secret, placeholder, self.nav.motion.caret_visible());
+        let locale = self.app.screen.prefs.locale;
+        input_field(
+            p,
+            k,
+            secret,
+            placeholder,
+            self.app.navigation.motion.caret_visible(),
+        );
         p.rect_filled(bounds(160., 197., 400., 2.), 1., color::UNDERLINE);
         if secret {
             self.image(

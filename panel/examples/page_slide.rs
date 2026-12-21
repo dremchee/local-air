@@ -20,7 +20,7 @@ fn main() -> Result<()> {
         (Page::History, Page::Sensors, true),
     ];
     for effect in [Effect::Slide, Effect::Cover, Effect::Parallax] {
-        ui.nav.screen.prefs.effect = effect;
+        ui.app.screen.prefs.effect = effect;
         println!("effect={effect:?}");
         slide_pages(&mut ui, &mut pixels, &mut now, &slides)?;
         swipe_home(&mut ui, &mut pixels, &mut now)?;
@@ -48,31 +48,31 @@ fn swipe_home(ui: &mut Egui, pixels: &mut [air_display::Pixel], now: &mut Durati
         ("swipe sensors->quick", false, 0., 1.),
         ("swipe wrap quick->sensors", true, 1., 2.),
     ] {
-        ui.nav.screen.prefs.wrap = wrap;
+        ui.app.screen.prefs.wrap = wrap;
         let mut times = Vec::new();
         for _ in 0..4 {
-            ui.nav.page = if from < 1. {
+            ui.app.navigation.page = if from < 1. {
                 Page::Sensors
             } else {
                 Page::Quick
             };
-            ui.nav.motion.cancel();
-            ui.nav.tick_ui(*now);
+            ui.app.navigation.motion.cancel();
+            ui.app.tick_ui(*now);
             ui.render(pixels)?;
             for step in 1..40 {
-                ui.nav.motion.drag = Some(from + (to - from) * step as f32 / 40.);
+                ui.app.navigation.motion.drag = Some(from + (to - from) * step as f32 / 40.);
                 let before = Instant::now();
                 ui.render(pixels)?;
                 times.push(before.elapsed().as_micros());
                 std::hint::black_box(&pixels);
                 *now += FRAME;
-                ui.nav.tick_ui(*now);
+                ui.app.tick_ui(*now);
             }
-            ui.nav.motion.drag = None;
+            ui.app.navigation.motion.drag = None;
         }
         report(name, times);
     }
-    ui.nav.screen.prefs.wrap = false;
+    ui.app.screen.prefs.wrap = false;
     Ok(())
 }
 
@@ -86,17 +86,17 @@ fn slide_pages(
         let mut times = Vec::new();
         let mut first = Vec::new();
         for _ in 0..4 {
-            ui.nav.page = from;
-            ui.nav.scroll = 0.;
-            ui.nav.motion.cancel();
-            ui.nav.tick_ui(*now);
+            ui.app.navigation.page = from;
+            ui.app.navigation.scroll = 0.;
+            ui.app.navigation.motion.cancel();
+            ui.app.tick_ui(*now);
             ui.render(pixels)?;
             *now += Duration::from_secs(1);
-            ui.nav.tick_ui(*now);
-            ui.nav.motion.page(from, to, back);
-            ui.nav.page = to;
+            ui.app.tick_ui(*now);
+            ui.app.navigation.motion.page(from, to, back);
+            ui.app.navigation.page = to;
             let mut frame = 0;
-            while frame == 0 || ui.nav.motion.transition().is_some() {
+            while frame == 0 || ui.app.navigation.motion.transition().is_some() {
                 let before = Instant::now();
                 ui.render(pixels)?;
                 let us = before.elapsed().as_micros();
@@ -108,7 +108,7 @@ fn slide_pages(
                 std::hint::black_box(&pixels);
                 frame += 1;
                 *now += FRAME;
-                ui.nav.tick_ui(*now);
+                ui.app.tick_ui(*now);
             }
         }
         times.sort_unstable();

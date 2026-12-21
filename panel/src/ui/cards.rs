@@ -22,16 +22,20 @@ impl Egui {
             bolt: self.icon("battery_charging"),
             level: self.battery,
             charging: self.supply == Some(system::Supply::Charging),
-            percent: self.nav.screen.prefs.percent,
+            percent: self.app.screen.prefs.percent,
         }
         .paint(p);
         air_ui::widget::PageDots {
-            first: if self.nav.has_summary() { -1 } else { 0 },
-            last: 1 + self.nav.packages.carousel_len() as i8,
-            selected: self.nav.motion.dot(self.nav.page.home_index()),
+            first: if self.app.has_summary() { -1 } else { 0 },
+            last: 1 + self.app.packages.carousel_len() as i8,
+            selected: self
+                .app
+                .navigation
+                .motion
+                .dot(self.app.navigation.page.home_index()),
         }
         .paint(p);
-        if self.nav.page == Page::Summary {
+        if self.app.navigation.page == Page::Summary {
             return;
         }
         p.text(
@@ -44,11 +48,11 @@ impl Egui {
     }
 
     pub(super) fn display_time(&self) -> Option<time::OffsetDateTime> {
-        let screen = &self.nav.screen;
+        let screen = &self.app.screen;
         if screen.clock_unavailable {
             return None;
         }
-        if self.simulated && self.nav.forecast.demo_clock().is_none() {
+        if self.simulated && self.app.forecast.demo_clock().is_none() {
             time::OffsetDateTime::from_unix_timestamp(self.now_ms.div_euclid(1000)).ok()
         } else {
             Some(screen.prefs.clock.local(screen.unix))
@@ -59,7 +63,7 @@ impl Egui {
         let Some(local) = self.display_time() else {
             return crate::datetime::NO_CLOCK.into();
         };
-        let prefs = &self.nav.screen.prefs;
+        let prefs = &self.app.screen.prefs;
         prefs
             .clock
             .localized_time(prefs.locale, local.hour(), local.minute())
@@ -82,12 +86,12 @@ impl Egui {
         let value = &self.values[i];
         value.remaining_ms.is_none()
             && value.state == "preparing"
-            && !(SENSORS[i] == Sensor::Tvoc && self.nav.tvoc.initializing)
+            && !(SENSORS[i] == Sensor::Tvoc && self.app.tvoc.initializing)
     }
 
     pub(super) fn sensors(&self, painter: &Painter, dx: f32) -> Vec<Pos2> {
         let mut spinners = Vec::new();
-        let progress = self.nav.motion.card();
+        let progress = self.app.navigation.motion.card();
         // A tap swaps readings in place: the old one lifts and fades out,
         // then the new one rises into its place. Bars blend their colors.
         let ease = |t: f32| {
@@ -96,10 +100,11 @@ impl Egui {
         };
         let out = ease(progress / 0.45);
         let into = ease((progress - 0.4) / 0.6);
-        let before = (self.nav.selected as i32 - self.nav.motion.card_step).rem_euclid(5) as usize;
+        let before = (self.app.navigation.selected as i32 - self.app.navigation.motion.card_step)
+            .rem_euclid(5) as usize;
         let mut cards = Vec::new();
         for (offset, x, y) in std::iter::once((0, 30., 100.)).chain(CARDS) {
-            let i = (self.nav.selected + offset) % 5;
+            let i = (self.app.navigation.selected + offset) % 5;
             let old = (before + offset) % 5;
             let lift = if offset == 0 { 12. } else { 6. };
             if progress < 1. && old != i {
@@ -140,10 +145,10 @@ impl Egui {
             }
             let (x, bar_y, y) = (x + dx, y, y + shift);
             let p = &painter;
-            let locale = self.nav.screen.prefs.locale;
+            let locale = self.app.screen.prefs.locale;
             let name = locale.text(crate::sensor::name(crate::SENSORS[i]));
             let unit = self
-                .nav
+                .app
                 .screen
                 .prefs
                 .units
@@ -151,10 +156,10 @@ impl Egui {
             let value = &self.values[i];
             let (bar, message) = value
                 .value
-                .map(|v| quality::grade(KEYS[i], v, self.nav.screen.prefs.units.china))
+                .map(|v| quality::grade(KEYS[i], v, self.app.screen.prefs.units.china))
                 .unwrap_or((color::READING_INACTIVE, value.message()));
             let active = !value.display.is_empty();
-            let tvoc_init = SENSORS[i] == Sensor::Tvoc && self.nav.tvoc.initializing;
+            let tvoc_init = SENSORS[i] == Sensor::Tvoc && self.app.tvoc.initializing;
             let val = if active {
                 value.display.as_str()
             } else if !tvoc_init && value.state == "preparing" {
@@ -198,18 +203,18 @@ impl Egui {
                         pos2(digits.left() - dx, 172.),
                         pos2((unit_rect.right() - dx).min(585.), 313.),
                     );
-                    self.nav.reading_bounds.set(Some((i, bounds)));
+                    self.app.navigation.reading_bounds.set(Some((i, bounds)));
                 }
                 if current {
                     self.image(
                         still,
                         "button_history",
                         x + 580.,
-                        self.nav.history_button_y(),
+                        self.app.history_button_y(),
                     );
                 }
                 if let (Some(indices), Some(index)) =
-                    (self.nav.indices, history::Index::for_card(i))
+                    (self.app.indices, history::Index::for_card(i))
                 {
                     self.secondary_reading(p, x, index, indices.get(index));
                 }
@@ -232,7 +237,7 @@ impl Egui {
                     let left = bounds.right().round() + 20.;
                     self.image(p, "tvoc_about", left, 341.);
                     if progress >= 1. && current {
-                        self.nav.tvoc.help.set(Some(
+                        self.app.tvoc.help.set(Some(
                             Rect::from_min_size(pos2(left - dx, 341.), vec2(36., 36.)).expand(20.),
                         ));
                     }

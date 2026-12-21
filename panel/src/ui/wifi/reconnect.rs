@@ -89,19 +89,15 @@ impl Reconnect {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        nav::{Navigation, Page},
-        touch::Pointer,
-        wifi::Failure,
-    };
+    use crate::{app::App, nav::Page, touch::Pointer, wifi::Failure};
 
-    fn panel() -> Navigation {
-        let mut nav = Navigation::co2();
-        nav.page = Page::PrivateCloud;
+    fn panel() -> App {
+        let mut nav = App::co2();
+        nav.navigation.page = Page::PrivateCloud;
         nav
     }
 
-    fn tap(nav: &mut Navigation) {
+    fn tap(nav: &mut App) {
         for down in [true, false] {
             nav.input(Pointer::button(210., 260., down));
         }
@@ -202,7 +198,7 @@ mod tests {
         for down in [true, false] {
             n.input(Pointer::button(60., 60., down));
         }
-        assert_eq!(n.page, Page::Menu);
+        assert_eq!(n.navigation.page, Page::Menu);
         n.wifi_reconnect
             .finish(Some(Event::Connected), Instant::now());
         assert!(!n.wifi_reconnect.waiting());

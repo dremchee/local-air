@@ -86,9 +86,9 @@ fn band_label(sensor: Sensor, units: Units, tint: Color32) -> String {
 
 impl Egui {
     pub(super) fn month_chart(&self, p: &Painter, s: &Series, date: &str) {
-        let prefs = &self.nav.screen.prefs;
+        let prefs = &self.app.screen.prefs;
         let (units, locale) = (prefs.units, prefs.locale);
-        let day = self.nav.cursor;
+        let day = self.app.history.cursor;
         center(p, 360., 128., 26., date, MUTED);
         if s.metric.uses_shares() {
             if let Metric::Sensor(sensor) = s.metric {
@@ -284,8 +284,8 @@ impl Scale {
 
 impl Egui {
     fn climate_chart(&self, p: &Painter, s: &Series, units: Units) {
-        let layout = self.nav.history_layout();
-        let scroll = self.nav.visual_scroll();
+        let layout = self.app.history_layout();
+        let scroll = self.app.visual_scroll();
         let scale = Scale::new(s, units);
         // Keep the same centers for touch, ticks and bars at every zoom.
         let left = (layout.inset() - 0.24 * layout.width - 6.).min(60.);
@@ -305,7 +305,7 @@ impl Egui {
             if x < left - 22. || x > 742. {
                 continue;
             }
-            let selected = i == self.nav.cursor;
+            let selected = i == self.app.history.cursor;
             let average = s.average(i);
             let missing = || {
                 p.circle_filled(

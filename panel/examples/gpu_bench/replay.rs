@@ -46,7 +46,8 @@ fn replay(scene: Scene, mode: Mode, reference: Option<&[Vec<Pixel>]>) -> Result<
     for (index, &step) in checks.iter().enumerate() {
         scene.step(&mut ui, step);
         if index != 0 {
-            ui.nav.focus_slot(ui.nav.window.index(360., ui.nav.scroll));
+            ui.app
+                .focus_slot(ui.app.history.window.index(360., ui.app.navigation.scroll));
         }
         ui.render(&mut frame)?;
         let Some(reference) = reference.map(|samples| &samples[index]) else {

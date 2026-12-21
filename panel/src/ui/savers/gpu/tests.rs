@@ -6,9 +6,9 @@ fn set_clock(ui: &mut Egui, kind: u8, ms: u64) {
     let sec = if ms == 0 { 86_399 } else { 86_400 };
     ui.update(&json!({"version":1,"simulated":true,"now_ms":sec*1000,"sensors":{}}))
         .unwrap();
-    ui.nav.screen.mode = screen::Mode::Saver;
-    ui.nav.screen.prefs.select_saver(kind);
-    ui.nav.motion.now = Duration::from_millis(ms);
+    ui.app.screen.mode = screen::Mode::Saver;
+    ui.app.screen.prefs.select_saver(kind);
+    ui.app.navigation.motion.now = Duration::from_millis(ms);
 }
 
 #[test]
@@ -76,8 +76,8 @@ fn every_saver_fades_on_idle_and_touch_without_opening_the_row_underneath() {
     for (n, kind) in screen::SAVERS.into_iter().enumerate() {
         let start = 60_000 + n as u64 * 70_000;
         for ui in [&mut cpu, &mut direct] {
-            ui.nav.page = Page::Saver;
-            let screen = &mut ui.nav.screen;
+            ui.app.navigation.page = Page::Saver;
+            let screen = &mut ui.app.screen;
             screen.prefs.select_saver(kind);
             screen.prefs.saver_min = 1;
             screen.activity(ms(start - 60_000));
@@ -88,16 +88,16 @@ fn every_saver_fades_on_idle_and_touch_without_opening_the_row_underneath() {
             let at = ms(start + elapsed);
             for ui in [&mut cpu, &mut direct] {
                 if elapsed == 600 || elapsed == 690 {
-                    ui.nav.input_at(Pointer::button(250., 150., true), at);
-                    ui.nav.input_at(Pointer::button(250., 150., false), at);
+                    ui.app.input_at(Pointer::button(250., 150., true), at);
+                    ui.app.input_at(Pointer::button(250., 150., false), at);
                 }
-                ui.nav.tick_ui(at);
+                ui.app.tick_ui(at);
             }
             cpu.render(&mut frame).unwrap();
             direct.render(&mut scratch).unwrap();
-            assert_eq!(cpu.nav.page, Page::Saver);
+            assert_eq!(cpu.app.navigation.page, Page::Saver);
             assert_eq!(
-                cpu.nav.screen.mode,
+                cpu.app.screen.mode,
                 if elapsed < 600 {
                     Mode::Saver
                 } else {
@@ -105,7 +105,7 @@ fn every_saver_fades_on_idle_and_touch_without_opening_the_row_underneath() {
                 }
             );
             assert_eq!(
-                cpu.nav.screen.fading(),
+                cpu.app.screen.fading(),
                 elapsed < 480 || (600..910).contains(&elapsed)
             );
             let brightness = |f: &[Pixel]| f.iter().map(|p| u64::from(p[1])).sum::<u64>();

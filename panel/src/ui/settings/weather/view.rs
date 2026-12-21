@@ -22,13 +22,13 @@ impl super::Editor {
 
 impl Egui {
     pub(in crate::ui) fn weather_page(&self, p: &Painter) -> bool {
-        let Page::Weather(view) = self.nav.page else {
+        let Page::Weather(view) = self.app.navigation.page else {
             return false;
         };
-        let e = &self.nav.weather;
+        let e = &self.app.weather;
         let config = &e.draft;
         let kind = config.kind;
-        let locale = self.nav.screen.prefs.locale;
+        let locale = self.app.screen.prefs.locale;
         let text = |key| locale.text(key);
         let title = match view {
             View::Kind => text(Key::WeatherProvider),
@@ -60,7 +60,7 @@ impl Egui {
                         return true;
                     }
                 }
-                let city = self.nav.screen.prefs.location;
+                let city = self.app.screen.prefs.location;
                 if config.follows_city() {
                     let value = if city.coordinates().is_none() {
                         text(Key::WeatherInvalidPlace)
@@ -106,7 +106,7 @@ impl Egui {
                 let list = self.scrolling_body(p, LIST);
                 let scroll = e.motion.visual(e.scroll).round();
                 let kinds = e.kinds(locale, scroll);
-                let switch = |y, on| self.nav.motion.switch(y, on);
+                let switch = |y, on| self.app.navigation.motion.switch(y, on);
                 kinds.paint_with(&list, self.marks(), switch, |i, row| {
                     let Some(&k) = BUILTIN.get(i) else {
                         return;

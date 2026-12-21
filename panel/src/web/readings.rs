@@ -1,10 +1,10 @@
 //! Only send formatted panel values and public, localized display bands.
 use crate::SENSORS;
-use crate::{app::measurements::Readings, locale::Key, nav::Navigation, quality, KEYS};
+use crate::{app::measurements::Readings, app::App, locale::Key, quality, KEYS};
 use serde_json::{json, Value};
 
 impl Readings {
-    pub(super) fn public(&self, nav: &Navigation) -> Vec<Value> {
+    pub(super) fn public(&self, nav: &App) -> Vec<Value> {
         let prefs = &nav.screen.prefs;
         let (locale, units) = (prefs.locale, prefs.units);
         KEYS.iter()
@@ -62,7 +62,7 @@ mod tests {
             "pm25":{"status":"collecting","value":20}
         }});
         ui.update(&frame).unwrap();
-        let nav = &mut ui.nav;
+        let nav = &mut ui.app;
         nav.screen.prefs.offsets.0[4].milli = 1000;
         nav.screen.prefs.units.fahrenheit = true;
         nav.screen.prefs.units.tvoc = VocUnit::Ppm;
@@ -82,7 +82,7 @@ mod tests {
         nav.screen.prefs.units.china = true;
         frame["offsets_applied"] = true.into();
         ui.update(&frame).unwrap();
-        let data = ui.nav.about.readings.public(&ui.nav);
+        let data = ui.app.about.readings.public(&ui.app);
         assert_eq!(data[0]["active"], 0);
         assert_eq!(data[4]["display"], "73.4");
     }
@@ -90,8 +90,8 @@ mod tests {
     #[test]
     fn old_or_unavailable_values_have_no_active_band() {
         let mut ui = Egui::new().unwrap();
-        ui.nav.can_pm25 = true;
-        ui.nav.screen.prefs.locale = Locale::En;
+        ui.app.can_pm25 = true;
+        ui.app.screen.prefs.locale = Locale::En;
         ui.update(&json!({"version":1,"now_ms":10000,"sensors":{
             "pm25":{"status":"collecting","pm25_run":1,"value":13},
             "co2":{"status":"stale","raw":700,"value":700},
@@ -99,7 +99,7 @@ mod tests {
             "humidity":{"status":"abnormal","error":"private text"}
         }}))
         .unwrap();
-        let nav = &mut ui.nav;
+        let nav = &mut ui.app;
         nav.screen.prefs.pm25.run = 2;
         let data = nav.about.readings.public(nav);
         for item in &data {

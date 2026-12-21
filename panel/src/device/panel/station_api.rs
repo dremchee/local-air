@@ -35,8 +35,8 @@ pub(super) fn state() -> Result<Value> {
 
 pub(super) fn configured_ui() -> Result<Egui> {
     let mut ui = Egui::new()?;
-    ui.nav.about = air_display::about::About::device();
-    ui.nav.screen.prefs = air_display::app::preferences::Preferences::from_vendor(
+    ui.app.about = air_display::about::About::device();
+    ui.app.screen.prefs = air_display::app::preferences::Preferences::from_vendor(
         &fs::read_to_string("/data/etc/setting.ini")?,
     );
     Ok(ui)

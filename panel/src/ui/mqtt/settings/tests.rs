@@ -9,40 +9,46 @@ use std::{
 
 #[test]
 fn private_cloud_and_web_are_separate_and_preserve_scroll() {
-    let mut n = Navigation::co2();
-    n.page = Page::Menu;
-    n.scroll = MAX_SCROLL;
+    let mut n = App::co2();
+    n.navigation.page = Page::Menu;
+    n.navigation.scroll = MAX_SCROLL;
     tap(&mut n, 150., 400.);
-    assert_eq!(n.page, Page::Web);
+    assert_eq!(n.navigation.page, Page::Web);
     assert!(!n.screen.prefs.web_enabled);
     tap(&mut n, 600., 160.);
     assert!(n.screen.prefs.web_enabled);
     tap(&mut n, 600., 160.);
     assert!(!n.screen.prefs.web_enabled);
     tap(&mut n, 60., 60.);
-    assert_eq!((n.page, n.scroll), (Page::Menu, MAX_SCROLL));
+    assert_eq!(
+        (n.navigation.page, n.navigation.scroll),
+        (Page::Menu, MAX_SCROLL)
+    );
     assert!(!n.broker.load);
     assert!(!n.mqtt_refresh);
     tap(&mut n, 550., 400.);
-    assert_eq!(n.page, Page::PrivateCloud);
+    assert_eq!(n.navigation.page, Page::PrivateCloud);
     assert!(n.mqtt_refresh);
     tap(&mut n, 250., 570.);
-    assert_eq!(n.page, Page::MqttInfo);
+    assert_eq!(n.navigation.page, Page::MqttInfo);
     assert!(!n.broker.load);
     tap(&mut n, 60., 60.);
-    assert_eq!(n.page, Page::PrivateCloud);
+    assert_eq!(n.navigation.page, Page::PrivateCloud);
     tap(&mut n, 250., 470.);
-    assert_eq!(n.page, Page::Broker(View::Main));
+    assert_eq!(n.navigation.page, Page::Broker(View::Main));
     assert!(n.broker.load);
     // Cancel before profile I/O, then close the parent.
     tap(&mut n, 60., 60.);
-    assert_eq!(n.page, Page::PrivateCloud);
+    assert_eq!(n.navigation.page, Page::PrivateCloud);
     assert!(!n.broker.load);
     tap(&mut n, 60., 60.);
-    assert_eq!((n.page, n.scroll), (Page::Menu, MAX_SCROLL));
+    assert_eq!(
+        (n.navigation.page, n.navigation.scroll),
+        (Page::Menu, MAX_SCROLL)
+    );
 }
 
-fn fixture(action: impl FnOnce(&mut Navigation, &Path)) {
+fn fixture(action: impl FnOnce(&mut App, &Path)) {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
         "air-mqtt-editor-{}-{}",
@@ -50,23 +56,23 @@ fn fixture(action: impl FnOnce(&mut Navigation, &Path)) {
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.locale = crate::locale::Locale::En;
-    nav.page = Page::Menu;
-    nav.scroll = MAX_SCROLL;
+    nav.navigation.page = Page::Menu;
+    nav.navigation.scroll = MAX_SCROLL;
     tap(&mut nav, 550., 400.);
-    assert_eq!(nav.page, Page::PrivateCloud);
+    assert_eq!(nav.navigation.page, Page::PrivateCloud);
     tap(&mut nav, 270., 470.);
-    assert_eq!(nav.page, Page::Broker(View::Main));
+    assert_eq!(nav.navigation.page, Page::Broker(View::Main));
     assert!(nav.broker_io(&dir));
     action(&mut nav, &dir);
     fs::remove_dir_all(dir).unwrap();
 }
-fn tap(n: &mut Navigation, x: f32, y: f32) {
+fn tap(n: &mut App, x: f32, y: f32) {
     n.input(Pointer::Down(pos2(x, y)));
     n.input(Pointer::Up(pos2(x, y)));
 }
-fn key(n: &mut Navigation, wanted: KeyboardKey) {
+fn key(n: &mut App, wanted: KeyboardKey) {
     let mut point = None;
     n.broker.keyboard.layout(|k, r| {
         if k == wanted {
@@ -76,7 +82,7 @@ fn key(n: &mut Navigation, wanted: KeyboardKey) {
     let p = point.unwrap();
     tap(n, p.x, p.y);
 }
-fn enter(n: &mut Navigation, s: &str) {
+fn enter(n: &mut App, s: &str) {
     while !n.broker.keyboard.text().is_empty() {
         key(n, KeyboardKey::Delete);
     }
@@ -126,9 +132,9 @@ fn localized_credentials_roundtrip_and_restricted_fields_keep_their_keyboards() 
     });
 }
 
-fn toggle_discovery(n: &mut Navigation) {
+fn toggle_discovery(n: &mut App) {
     tap(n, 600., 660.);
-    assert_eq!(n.page, Page::Broker(View::Format));
+    assert_eq!(n.navigation.page, Page::Broker(View::Format));
     tap(n, 600., 360.);
     tap(n, 60., 60.);
 }
@@ -145,7 +151,7 @@ fn qingping_requires_confirmation_and_preserves_local_air_preferences() {
         assert!(n.broker.draft.discovery);
         tap(n, 60., 60.);
         tap(n, 660., 60.);
-        assert_eq!(n.page, Page::Broker(View::Confirm));
+        assert_eq!(n.navigation.page, Page::Broker(View::Confirm));
         assert!(!d.join("mqtt.json").exists());
         tap(n, 555., 660.);
         assert!(n.broker_io(d));
@@ -166,7 +172,7 @@ fn mqtt_switches_animate_only_on_control_taps() {
         tap(n, 150., 160.);
         assert!(!n.broker.draft.enabled);
         tap(n, 200., 310.);
-        assert_eq!(n.page, Page::Broker(View::Main));
+        assert_eq!(n.navigation.page, Page::Broker(View::Main));
         for (i, y) in [160., 360.].into_iter().enumerate() {
             if i == 1 {
                 tap(n, 300., 660.);
@@ -175,11 +181,11 @@ fn mqtt_switches_animate_only_on_control_taps() {
             let p = pos2(605., y);
             n.input_at(Pointer::Down(p), t);
             assert!(n.input_at(Pointer::Up(p), t));
-            assert_eq!(n.motion.switch(y, true), 0.);
-            n.motion.now = t + Duration::from_millis(100);
-            assert!((n.motion.switch(y, true) - 0.5).abs() < 0.01);
-            n.motion.now = t + Duration::from_millis(200);
-            assert_eq!(n.motion.switch(y, true), 1.);
+            assert_eq!(n.navigation.motion.switch(y, true), 0.);
+            n.navigation.motion.now = t + Duration::from_millis(100);
+            assert!((n.navigation.motion.switch(y, true) - 0.5).abs() < 0.01);
+            n.navigation.motion.now = t + Duration::from_millis(200);
+            assert_eq!(n.navigation.motion.switch(y, true), 1.);
         }
     });
 }
@@ -203,7 +209,7 @@ fn touch_route_confirms_saves_reopens_and_stops_publishing() {
         toggle_discovery(n);
         tap(n, 600., 160.);
         tap(n, 660., 60.);
-        assert_eq!(n.page, Page::Broker(View::Confirm));
+        assert_eq!(n.navigation.page, Page::Broker(View::Confirm));
         assert!(!n.broker_io(d));
         tap(n, 120., 660.);
         assert!(!d.join("mqtt.json").exists());
@@ -218,7 +224,7 @@ fn touch_route_confirms_saves_reopens_and_stops_publishing() {
         assert!(saved.username == "room" && saved.password == "only_a_test");
         assert_eq!(saved.revision, 1);
         tap(n, 52., 65.);
-        assert_eq!(n.page, Page::PrivateCloud);
+        assert_eq!(n.navigation.page, Page::PrivateCloud);
         assert!(n.broker.draft.password.is_empty());
         tap(n, 500., 470.);
         assert!(n.broker_io(d));
@@ -257,12 +263,12 @@ fn retry_after_rename_flushes_only_the_directory_even_after_reopening() {
         // Editing an enabled broker still requires endpoint confirmation.
         toggle_discovery(n);
         tap(n, 660., 60.);
-        assert_eq!(n.page, Page::Broker(View::Confirm));
+        assert_eq!(n.navigation.page, Page::Broker(View::Confirm));
         tap(n, 120., 660.);
         toggle_discovery(n);
         assert!(n.broker_needs_sync());
         tap(n, 660., 60.);
-        assert_eq!(n.page, Page::Broker(View::Main));
+        assert_eq!(n.navigation.page, Page::Broker(View::Main));
         assert!(n.broker_io_with(d, |_, _, _| panic!("retry must not replace mqtt.json")));
         assert!(!n.broker_needs_sync());
         assert_eq!(n.broker.message, Some(Key::SettingsSaved));
@@ -311,12 +317,12 @@ fn mqtt_saved_profile_hides_old_connection_until_health_applies_it() {
                         "connected": true, "ha_discovery": false, "report_token": token}})
         };
         let old = connected(0, 10);
-        n.page = Page::PrivateCloud;
+        n.navigation.page = Page::PrivateCloud;
         n.update_mqtt(&old);
         assert_eq!(n.mqtt.label(), Key::MqttConnected);
         assert_eq!(n.mqtt_report.label(), Some(Key::MqttReport));
 
-        n.page = Page::Broker(View::Main);
+        n.navigation.page = Page::Broker(View::Main);
         n.broker.draft.enabled = true;
         n.broker.commit = true;
         assert!(n.broker_io(d));
@@ -404,9 +410,12 @@ fn language_switch_then_sleep_and_cancel_keeps_stored_profile() {
         assert_eq!(n.screen.mode, Mode::Off);
         tap(n, 60., 60.);
         assert_eq!(n.screen.mode, Mode::Active);
-        assert_eq!(n.page, Page::Broker(View::Input(Field::Username)));
+        assert_eq!(
+            n.navigation.page,
+            Page::Broker(View::Input(Field::Username))
+        );
         tap(n, 60., 60.);
-        assert_eq!(n.page, Page::Broker(View::Auth));
+        assert_eq!(n.navigation.page, Page::Broker(View::Auth));
         tap(n, 200., 160.);
         assert_eq!(n.broker.keyboard.language, Layout::En);
         assert_eq!(n.broker.keyboard.text(), "lab");
@@ -430,7 +439,7 @@ fn changing_broker_drops_credentials_and_back_discards_draft() {
         n.broker_io(d);
         tap(n, 300., 260.);
         enter(n, "8.8.8.8");
-        assert_eq!(n.page, Page::Broker(View::Input(Field::Host)));
+        assert_eq!(n.navigation.page, Page::Broker(View::Input(Field::Host)));
         enter(n, "10.0.0.8");
         assert!(n.broker.draft.password.is_empty() && n.broker.draft.username.is_empty());
         tap(n, 60., 60.);
@@ -451,7 +460,7 @@ fn local_http_ports_are_allowed_only_while_mqtt_is_disabled() {
         tap(n, 600., 160.);
         tap(n, 660., 60.);
         assert_eq!(n.broker.message, Some(Key::MqttInvalid));
-        assert_eq!(n.page, Page::Broker(View::Main));
+        assert_eq!(n.navigation.page, Page::Broker(View::Main));
         assert!(!n.broker_io(d));
         assert!(Profile::load(d).unwrap() == saved);
     });

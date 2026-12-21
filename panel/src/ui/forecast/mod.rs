@@ -48,7 +48,7 @@ pub(crate) struct Panel {
     revision: u64,
     view: View,
     daily: bool,
-    // The active period uses Navigation::scroll for dragging and inertia.
+    // The active period uses App::scroll for dragging and inertia.
     other_scroll: f32,
 }
 
@@ -127,7 +127,7 @@ impl Panel {
     }
 }
 
-impl Navigation {
+impl App {
     pub(super) fn forecast_update(&mut self, snapshot: &Value) {
         self.forecast.source = if snapshot["simulated"] == true {
             Source::Replay(State::demo_time(&snapshot["forecast"], &snapshot["now_ms"]))
@@ -314,7 +314,7 @@ impl Navigation {
         }
         changed
             && (self.screen.mode == crate::screen::Mode::Saver
-                || matches!(self.page, Page::Forecast | Page::Summary))
+                || matches!(self.navigation.page, Page::Forecast | Page::Summary))
     }
 
     fn set_forecast(&mut self, state: Option<State>) {
@@ -329,7 +329,7 @@ impl Navigation {
             .other_scroll
             .min(self.forecast.period_limit(!daily));
         self.limit_forecast_scroll(self.forecast.period_limit(daily));
-        if self.page != Page::Forecast {
+        if self.navigation.page != Page::Forecast {
             return;
         }
         let close = !self.forecast.available() && !self.is_summary_chart();
@@ -337,7 +337,7 @@ impl Navigation {
             self.cancel_forecast_contact();
         }
         if close {
-            self.go_back(Page::Sensors);
+            self.navigation.go_back(Page::Sensors);
         }
     }
 
@@ -349,18 +349,18 @@ impl Navigation {
     }
 
     pub(crate) fn open_forecast(&mut self, view: View) {
-        self.page = Page::Forecast;
+        self.navigation.page = Page::Forecast;
         self.forecast.view = view;
         self.forecast.reset_periods();
-        self.scroll = 0.;
+        self.navigation.scroll = 0.;
     }
 
     pub(crate) fn forecast_back(&mut self) {
         match self.forecast.view {
-            View::Weather | View::Aqi => self.go_back(Page::Sensors),
+            View::Weather | View::Aqi => self.navigation.go_back(Page::Sensors),
             View::About => self.forecast.view = View::Aqi,
         }
-        self.motion.cancel();
+        self.navigation.motion.cancel();
     }
 
     pub(crate) fn open_summary_chart(&mut self, start: Pos2, end: Pos2) -> bool {
@@ -434,9 +434,11 @@ impl Navigation {
                 if daily == self.forecast.daily {
                     return false;
                 }
-                self.motion.select_segment(Segments::Forecast, daily);
+                self.navigation
+                    .motion
+                    .select_segment(Segments::Forecast, daily);
                 self.forecast.daily = daily;
-                std::mem::swap(&mut self.scroll, &mut self.forecast.other_scroll);
+                std::mem::swap(&mut self.navigation.scroll, &mut self.forecast.other_scroll);
             }
             View::About => return false,
         }

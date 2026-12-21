@@ -36,7 +36,7 @@ impl Egui {
     // slide so the old frame never carries a second copy of the button.
     pub(super) fn paint_offer(&mut self, pixels: &mut [Pixel]) {
         self.transition.under_offer.clear();
-        if self.nav.installation_visible() {
+        if self.app.installation_visible() {
             let first = crate::web::installation::OVERLAY_TOP as usize * SIDE;
             self.transition
                 .under_offer
@@ -47,7 +47,7 @@ impl Egui {
 
     /// Keeps the frame still on screen when a new slide begins.
     pub(super) fn capture_transition(&mut self, pixels: &[Pixel]) {
-        let Some((_, start, _)) = self.nav.motion.transition() else {
+        let Some((_, start, _)) = self.app.navigation.motion.transition() else {
             self.transition.start = None;
             self.transition.next_key = None;
             return;
@@ -68,30 +68,30 @@ impl Egui {
         let start = self.transition.start?;
         Some(Key {
             start,
-            page: self.nav.page,
-            scroll: self.nav.scroll,
-            mode: self.nav.screen.mode,
-            power: self.nav.power,
-            save_error: self.nav.screen.save_error,
+            page: self.app.navigation.page,
+            scroll: self.app.navigation.scroll,
+            mode: self.app.screen.mode,
+            power: self.app.power,
+            save_error: self.app.screen.save_error,
         })
     }
 
     /// Composes the slide from the kept new page, without drawing it again.
     pub(super) fn reuse_transition(&self, pixels: &mut [Pixel]) -> bool {
-        let Some((t, _, back)) = self.nav.motion.transition() else {
+        let Some((t, _, back)) = self.app.navigation.motion.transition() else {
             return false;
         };
         if self.transition.next_key.is_none() || self.transition.next_key != self.transition_key() {
             return false;
         }
         slide(
-            self.nav.screen.prefs.effect,
+            self.app.screen.prefs.effect,
             pixels,
             &self.transition.next,
             &self.transition.pixels,
             t,
             back,
-            self.nav.motion.transition_rise(),
+            self.app.navigation.motion.transition_rise(),
         );
         true
     }
@@ -114,22 +114,22 @@ impl Egui {
         let mut key = key;
         if first {
             let delay = began.elapsed().min(MAX_DELAY);
-            self.nav.motion.delay_transition(delay);
+            self.app.navigation.motion.delay_transition(delay);
             key.start += delay;
             self.transition.start = Some(key.start);
         }
         self.transition.next_key = Some(key);
-        let Some((t, _, back)) = self.nav.motion.transition() else {
+        let Some((t, _, back)) = self.app.navigation.motion.transition() else {
             return;
         };
         slide(
-            self.nav.screen.prefs.effect,
+            self.app.screen.prefs.effect,
             pixels,
             &self.transition.next,
             &self.transition.pixels,
             t,
             back,
-            self.nav.motion.transition_rise(),
+            self.app.navigation.motion.transition_rise(),
         );
     }
 }
@@ -263,24 +263,28 @@ mod tests {
             Page::Sensors,
         ];
         let mut shown = vec![[0; 4]; SIDE * SIDE];
-        ui.nav.page = pages[0];
+        ui.app.navigation.page = pages[0];
         ui.render(&mut shown).unwrap();
         let mut now = Duration::from_secs(1);
         for pair in pages.windows(2) {
             let old = shown.clone();
-            ui.nav.motion.now = now;
-            ui.nav.motion.page(pair[0], pair[1], false);
-            ui.nav.page = pair[1];
+            ui.app.navigation.motion.now = now;
+            ui.app.navigation.motion.page(pair[0], pair[1], false);
+            ui.app.navigation.page = pair[1];
             ui.render(&mut shown).unwrap();
-            assert!(ui.nav.motion.transition().is_some(), "{:?}", pair[1]);
+            assert!(
+                ui.app.navigation.motion.transition().is_some(),
+                "{:?}",
+                pair[1]
+            );
             assert!(shown == old, "{:?}", pair[1]);
-            let (_, start, _) = ui.nav.motion.transition().unwrap();
-            ui.nav.motion.now = start + Duration::from_millis(90);
+            let (_, start, _) = ui.app.navigation.motion.transition().unwrap();
+            ui.app.navigation.motion.now = start + Duration::from_millis(90);
             let mut middle = vec![[0; 4]; SIDE * SIDE];
             ui.render(&mut middle).unwrap();
-            let (t, _, back) = ui.nav.motion.transition().unwrap();
+            let (t, _, back) = ui.app.navigation.motion.transition().unwrap();
             now = start + Duration::from_millis(400);
-            ui.nav.motion.now = now;
+            ui.app.navigation.motion.now = now;
             ui.render(&mut shown).unwrap();
             let mut fresh = vec![[0; 4]; SIDE * SIDE];
             ui.render(&mut fresh).unwrap();

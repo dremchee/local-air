@@ -1,10 +1,5 @@
 //! Power is modal: cancellation must preserve the page, its cursor and its draft.
-use crate::{
-    nav::{Navigation, Page},
-    screen::Mode,
-    touch::Pointer,
-    Result,
-};
+use crate::{app::App, nav::Page, screen::Mode, touch::Pointer, Result};
 use std::{fs, path::Path, time::Duration};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -40,11 +35,11 @@ pub enum Power {
     Failed,
 }
 
-impl Navigation {
+impl App {
     /// Consume the one-shot UI action. Only a committed file becomes live.
     pub fn commit_reset(&mut self, dir: &Path) -> Result<bool> {
         if !std::mem::take(&mut self.reset_pending)
-            || self.page != Page::Reset(crate::reset::View::Confirm)
+            || self.navigation.page != Page::Reset(crate::reset::View::Confirm)
             || self.screen.mode != Mode::Active
             || self.power != Power::Closed
             || self.touching()
@@ -55,7 +50,7 @@ impl Navigation {
         if let Err(e) = self.reset_settings(dir, |nav| nav.screen.prefs.save(dir)) {
             if crate::app::reset::busy(e.as_ref()) {
                 // A retry must pass through the destructive confirmation again.
-                self.page = Page::Reset(crate::reset::View::Busy);
+                self.navigation.page = Page::Reset(crate::reset::View::Busy);
                 return Ok(false);
             }
             self.screen.save_error = true;
@@ -69,7 +64,7 @@ impl Navigation {
         }
         self.input_at(Pointer::Cancel, now);
         self.screen.wake(now);
-        self.motion.cancel();
+        self.navigation.motion.cancel();
         self.power = Power::Menu;
         true
     }
@@ -82,7 +77,7 @@ impl Navigation {
         }
         if self.screen.power_key(down, now) {
             self.input_at(Pointer::Cancel, now);
-            self.motion.cancel();
+            self.navigation.motion.cancel();
             if self.power != Power::Closed {
                 self.power = Power::Closed;
                 self.screen.wake(now);
@@ -101,7 +96,7 @@ impl Navigation {
         let Some(raw) = raw else {
             if !self.datetime.recovering()
                 && matches!(
-                    self.page,
+                    self.navigation.page,
                     Page::DateTime(crate::datetime::View::Date | crate::datetime::View::Time)
                 )
             {
@@ -126,28 +121,29 @@ impl Navigation {
         }
     }
     pub fn next_caret_blink(&self) -> Option<Duration> {
-        (self.page.keyboard()
-            && !matches!(self.page, Page::Offset(_))
+        (self.navigation.page.keyboard()
+            && !matches!(self.navigation.page, Page::Offset(_))
             && self.screen.mode == Mode::Active
             && self.power == Power::Closed)
-            .then(|| self.motion.next_blink())
+            .then(|| self.navigation.motion.next_blink())
     }
 
     pub fn tick_ui(&mut self, now: Duration) -> bool {
-        let moving = self.motion.animating() || self.next_caret_blink().is_some_and(|at| now >= at);
-        self.motion.now = now;
+        let moving = self.navigation.motion.animating()
+            || self.next_caret_blink().is_some_and(|at| now >= at);
+        self.navigation.motion.now = now;
         if self.hold_power(now) {
             return true;
         }
         if self.screen.mode != Mode::Active {
-            self.motion.cancel();
+            self.navigation.motion.cancel();
             return false;
         }
         if self.power != Power::Closed {
             self.screen.activity(now);
             return self.power == Power::Waiting;
         }
-        match self.page {
+        match self.navigation.page {
             Page::DateTime(_) | Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..) => {
                 self.datetime_tick(now) || moving
             }
@@ -156,14 +152,14 @@ impl Navigation {
             Page::Offset(_) => self.offset.tick(now) || moving,
             Page::Wifi(_) => self.wifi.tick(now) || moving,
             _ => {
-                let max = if matches!(self.page, Page::History | Page::Forecast) {
+                let max = if matches!(self.navigation.page, Page::History | Page::Forecast) {
                     self.horizontal_limit()
                 } else if let Some(limit) = self.vertical_range() {
                     limit
                 } else {
                     return moving;
                 };
-                if let Some(next) = self.motion.coast(max) {
+                if let Some(next) = self.navigation.motion.coast(max) {
                     self.move_list(next);
                 }
                 moving

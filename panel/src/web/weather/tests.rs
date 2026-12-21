@@ -3,7 +3,7 @@ use std::fs;
 
 const POLL: &[u8] = br#"{"ticket":"valid"}"#;
 
-fn checked(nav: &mut Navigation, data: Value) {
+fn checked(nav: &mut App, data: Value) {
     check(
         nav,
         data,
@@ -15,7 +15,7 @@ fn checked(nav: &mut Navigation, data: Value) {
     );
 }
 
-fn check(nav: &mut Navigation, data: Value, profile: Config) {
+fn check(nav: &mut App, data: Value, profile: Config) {
     let worker = thread::spawn(move || Ok(data));
     let until = Instant::now() + Duration::from_secs(5);
     while !worker.is_finished() {
@@ -34,7 +34,7 @@ fn check(nav: &mut Navigation, data: Value, profile: Config) {
 
 #[test]
 fn only_commit_valid_weather_if_the_panel_has_not_changed() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.sync_display_time(Some(1_797_411_600));
     let dir = std::env::temp_dir().join(format!("web-weather-{}", hex(&random::<8>().unwrap())));
     fs::create_dir(&dir).unwrap();
@@ -62,11 +62,11 @@ fn only_commit_valid_weather_if_the_panel_has_not_changed() {
     assert!(!dir.join("weather.json").exists());
 
     checked(&mut nav, json!({"temperature": -3}));
-    let page = nav.page;
-    nav.page = Page::Location(crate::location::View::Search);
+    let page = nav.navigation.page;
+    nav.navigation.page = Page::Location(crate::location::View::Search);
     assert_eq!(result(&mut nav, &dir, POLL), Err(409));
     assert!(nav.web.weather.is_some());
-    nav.page = page;
+    nav.navigation.page = page;
     let reply = result(&mut nav, &dir, POLL).unwrap();
     assert_eq!(reply["weather"]["active"], true);
     assert!(!reply.to_string().contains("secret"));
@@ -90,7 +90,7 @@ fn keyed(kind: Kind, key: &str) -> Config {
     }
 }
 
-fn edit(nav: &Navigation, body: Value) -> Result<Config, u16> {
+fn edit(nav: &App, body: Value) -> Result<Config, u16> {
     let mut body = body;
     body["revision"] = revision(nav).into();
     draft(nav, serde_json::from_value(body).map_err(|_| 400u16)?)
@@ -98,7 +98,7 @@ fn edit(nav: &Navigation, body: Value) -> Result<Config, u16> {
 
 #[test]
 fn forecast_profiles_keep_their_own_keys_and_fixed_targets() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     let city = crate::location::Selection::from_key("America/New_York");
     for (kind, id, key, prefix) in [
         (Kind::VisualCrossing, "visual_crossing", "visual-secret", "https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/40.71,-74.01?unitGroup=metric"),
@@ -128,7 +128,7 @@ fn forecast_profiles_keep_their_own_keys_and_fixed_targets() {
 
 #[test]
 fn stored_secrets_are_reused_only_for_their_own_source() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     assert_eq!(edit(&nav, json!({"kind":"weather_api"})).err(), Some(422));
     let key = edit(&nav, json!({"kind":"weather_api","api_key":"secret-1"})).unwrap();
     assert!(key == keyed(Kind::WeatherApi, "secret-1"));
@@ -173,9 +173,9 @@ fn stored_secrets_are_reused_only_for_their_own_source() {
 
 #[test]
 fn keyed_check_needs_a_city_and_the_lcd_must_allow_it() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.open_weather();
-    let body = |nav: &Navigation| {
+    let body = |nav: &App| {
         json!({"revision":revision(nav),"kind":"open_weather","api_key":"secret-1"}).to_string()
     };
     let b = body(&nav);
@@ -185,20 +185,20 @@ fn keyed_check_needs_a_city_and_the_lcd_must_allow_it() {
         (crate::settings::weather::View::Kind, true),
         (crate::settings::weather::View::Main, false),
     ] {
-        nav.page = Page::Weather(view);
+        nav.navigation.page = Page::Weather(view);
         assert_eq!(available(&nav).is_ok(), allowed);
     }
     // A web source open on the LCD can be configured from the browser.
     nav.weather
         .set_profiles(vec![keyed(Kind::OpenWeather, "old")]);
     nav.open_weather();
-    nav.page = Page::Weather(crate::settings::weather::View::Main);
+    nav.navigation.page = Page::Weather(crate::settings::weather::View::Main);
     assert!(available(&nav).is_err());
 }
 
 #[test]
 fn a_verified_key_is_saved_with_the_other_profiles_and_never_returned() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.sync_display_time(Some(1_797_411_600));
     nav.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
     let dir = temp_dir("web-weather-key");
@@ -234,14 +234,14 @@ fn a_verified_key_is_saved_with_the_other_profiles_and_never_returned() {
 
 #[test]
 fn keyless_sources_use_the_lcd_check_without_opening_its_page() {
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
-    let home = nav.page;
-    let choose = |nav: &mut Navigation, kind: &str| {
+    let home = nav.navigation.page;
+    let choose = |nav: &mut App, kind: &str| {
         let body = json!({"revision":revision(nav),"kind":kind}).to_string();
         start(nav, body.as_bytes()).map(|reply| reply["ticket"].as_str().unwrap().to_owned())
     };
-    let poll = |nav: &mut Navigation, ticket: &str| {
+    let poll = |nav: &mut App, ticket: &str| {
         let body = json!({"ticket":ticket}).to_string();
         result(nav, Path::new("/nonexistent"), body.as_bytes())
     };
@@ -256,7 +256,7 @@ fn keyless_sources_use_the_lcd_check_without_opening_its_page() {
     assert!(nav.weather.checked(serial, true));
     assert!(nav.weather.take_save().unwrap() == config);
     nav.weather_saved(true);
-    assert_eq!(nav.page, home);
+    assert_eq!(nav.navigation.page, home);
     let reply = poll(&mut nav, &ticket).unwrap();
     assert_eq!(reply["weather"]["kind"], "met_norway");
     assert_eq!(poll(&mut nav, &ticket), Err(409));
@@ -272,9 +272,9 @@ fn keyless_sources_use_the_lcd_check_without_opening_its_page() {
     assert_eq!(nav.weather.take_save().unwrap().kind, Kind::Off);
     nav.weather_saved(true);
     assert_eq!(poll(&mut nav, &ticket).unwrap()["weather"]["kind"], "off");
-    assert_eq!(nav.page, home);
+    assert_eq!(nav.navigation.page, home);
 
     nav.open_weather();
-    nav.page = Page::Weather(crate::settings::weather::View::Main);
+    nav.navigation.page = Page::Weather(crate::settings::weather::View::Main);
     assert_eq!(choose(&mut nav, "wttr"), Err(409));
 }

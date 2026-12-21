@@ -1,8 +1,8 @@
 //! Only a saved profile drives polling. Testing a draft never publishes its report.
 use super::{Endpoint, Feed, Outcome, Outdoor, Request};
 use crate::{
+    app::App,
     location::Selection,
-    nav::Navigation,
     weather_provider::{Config, Kind},
 };
 use std::{
@@ -43,7 +43,7 @@ impl Service {
         }
     }
 
-    pub fn load(dir: &Path, nav: &mut Navigation) -> Self {
+    pub fn load(dir: &Path, nav: &mut App) -> Self {
         let (config, profiles) = match fs::symlink_metadata(dir.join("weather.json")) {
             Err(e) if e.kind() == ErrorKind::NotFound => {
                 let path = dir.join("forecast.addr");
@@ -76,14 +76,14 @@ impl Service {
         })
     }
 
-    pub fn legacy(path: &Path, nav: &mut Navigation) -> Option<Self> {
+    pub fn legacy(path: &Path, nav: &mut App) -> Option<Self> {
         let mut service = Self::default();
         nav.weather.load(Self::legacy_config(path)?);
         service.apply(nav);
         Some(service)
     }
 
-    fn apply(&mut self, nav: &mut Navigation) {
+    fn apply(&mut self, nav: &mut App) {
         let config = nav.weather.current();
         self.active = config.clone();
         self.city = nav.screen.prefs.location;
@@ -113,11 +113,7 @@ impl Service {
         }
     }
 
-    fn update_location(
-        &mut self,
-        nav: &mut crate::nav::Navigation,
-        relay: Option<SocketAddrV4>,
-    ) -> bool {
+    fn update_location(&mut self, nav: &mut crate::app::App, relay: Option<SocketAddrV4>) -> bool {
         use crate::{location::View, nav::Page, screen::Mode};
         let mut redraw = false;
         if self
@@ -131,7 +127,7 @@ impl Service {
         }
         if self.lookup.is_none()
             && nav.screen.mode == Mode::Active
-            && nav.page == Page::Location(View::Results)
+            && nav.navigation.page == Page::Location(View::Results)
         {
             if let Some((ticket, name, language)) = nav.location.take_query() {
                 let deadline = Instant::now() + super::DEADLINE;
@@ -151,7 +147,7 @@ impl Service {
         redraw
     }
 
-    pub fn update(&mut self, nav: &mut Navigation, now: Instant) -> bool {
+    pub fn update(&mut self, nav: &mut App, now: Instant) -> bool {
         let mut redraw = false;
         // The authenticated web editor can commit a tested custom profile.
         if &self.active != nav.weather.current() || self.city != nav.screen.prefs.location {

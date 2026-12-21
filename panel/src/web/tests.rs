@@ -147,7 +147,7 @@ fn sessions_expire_when_idle_and_after_a_week() {
     assert!(a.session_at(&busy, t + auth::LIFETIME).is_none());
 }
 
-fn apply(nav: &mut Navigation, dir: &Path, path: &str, data: Value) -> settings::Reply {
+fn apply(nav: &mut App, dir: &Path, path: &str, data: Value) -> settings::Reply {
     let mut auth = auth::Auth::load(dir).unwrap();
     auth.issue().unwrap();
     let (reply, rx) = mpsc::channel();
@@ -167,7 +167,7 @@ fn apply(nav: &mut Navigation, dir: &Path, path: &str, data: Value) -> settings:
 #[test]
 fn logout_cancels_a_queued_change_even_if_the_session_slot_is_reused() {
     let tmp = Temp::new();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.web_enabled = true;
     let mut auth = auth::Auth::load(&tmp.0).unwrap();
     let token = auth.issue().unwrap();
@@ -193,8 +193,8 @@ fn web_mqtt_save_clears_the_old_report_and_retries_without_replacing_the_profile
     use crate::{locale::Key, mqtt_panel::Status, nav::Page};
 
     let tmp = Temp::new();
-    let mut nav = Navigation::co2();
-    nav.page = Page::PrivateCloud;
+    let mut nav = App::co2();
+    nav.navigation.page = Page::PrivateCloud;
     let old = Profile {
         enabled: true,
         revision: 4,
@@ -243,7 +243,7 @@ fn web_mqtt_save_clears_the_old_report_and_retries_without_replacing_the_profile
 #[test]
 fn never_leak_or_redirect_mqtt_credentials_or_overwrite_a_newer_edit() {
     let tmp = Temp::new();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     let p = Profile {
         username: "test".into(),
         password: "private-test-value".into(),
@@ -283,7 +283,7 @@ fn http_requires_origin_login_and_panel_approval() {
     let dir = Temp::new();
     #[cfg(feature = "reset-sim")]
     let _archive = air_service::archive::Archive::open(&dir.0.join("history.sqlite3")).unwrap();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.cjk = true;
     nav.screen.prefs.web_enabled = true;
     nav.screen.prefs.locale = crate::locale::Locale::De;
@@ -526,7 +526,7 @@ fn http_requires_origin_login_and_panel_approval() {
                 |n| n.screen.prefs.save(&dir.0).is_ok(),
                 &|_| Vec::new(),
             );
-            assert_eq!(nav.page, crate::nav::Page::Web);
+            assert_eq!(nav.navigation.page, crate::nav::Page::Web);
             assert_eq!(nav.screen.mode, crate::screen::Mode::Active);
             let x = if approvals == 1 { 195. } else { 525. };
             nav.input(crate::touch::Pointer::button(x, 660., true));
@@ -653,9 +653,9 @@ fn edit(data: &Value, key: &str) -> Value {
 #[test]
 fn web_display_and_sensors_preserve_other_settings_and_validate_ranges() {
     let dir = Temp::new();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.pm25.enabled = false;
-    let load = |nav: &mut Navigation| apply(nav, &dir.0, "/api/settings", Value::Null).unwrap();
+    let load = |nav: &mut App| apply(nav, &dir.0, "/api/settings", Value::Null).unwrap();
     let data = load(&mut nav);
     assert_eq!(data["info"]["panelVersion"], env!("CARGO_PKG_VERSION"));
     let mut screen = edit(&data, "display");
@@ -715,7 +715,7 @@ fn web_display_and_sensors_preserve_other_settings_and_validate_ranges() {
         fs::write(dir.0.join(name), b"stored").unwrap();
     }
     apply(&mut nav, &dir.0, "/api/reset", reset).unwrap();
-    assert_eq!(nav.page, crate::nav::Page::Language);
+    assert_eq!(nav.navigation.page, crate::nav::Page::Language);
     assert!(!nav.screen.prefs.web_enabled);
     assert_eq!(nav.screen.prefs.co2_calibration_run, 4);
     assert_eq!(nav.screen.prefs.tvoc_reset_run, 13);
@@ -731,7 +731,7 @@ fn web_display_and_sensors_preserve_other_settings_and_validate_ranges() {
 #[test]
 fn web_region_honors_zone_transitions_and_never_changes_station_utc() {
     let dir = Temp::new();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     let utc = 1_780_000_000;
     nav.sync_display_time(Some(utc));
     let data = apply(&mut nav, &dir.0, "/api/settings", Value::Null).unwrap();
@@ -740,7 +740,7 @@ fn web_region_honors_zone_transitions_and_never_changes_station_utc() {
     form["after"]["automatic"] = json!(false);
     form["after"]["zone"] = json!("Europe/London");
     form["after"]["location"] = json!("unknown");
-    let submit = |nav: &mut Navigation, b: &Value| apply(nav, &dir.0, "/api/regional", b.clone());
+    let submit = |nav: &mut App, b: &Value| apply(nav, &dir.0, "/api/regional", b.clone());
     assert_eq!(submit(&mut nav, &form), Err(422));
     form["after"]["location"] = json!("Europe/Moscow");
     form["local"] = json!([2026, 3, 29, 1, 30]);
@@ -772,14 +772,14 @@ fn web_scan_keeps_the_lcd_page_and_power_state() {
     };
     let dir = Temp::new();
     for mode in [Mode::Active, Mode::Saver, Mode::Off] {
-        let mut nav = Navigation::co2();
-        nav.page = Page::Menu;
+        let mut nav = App::co2();
+        nav.navigation.page = Page::Menu;
         nav.screen.mode = mode;
         for success in [true, false] {
             let start = apply(&mut nav, &dir.0, "/api/wifi", json!({"action":"scan"})).unwrap();
             assert_eq!(start["wifiBusy"], true);
             assert!(nav.wifi.web_scan_pending());
-            assert_eq!(nav.page, Page::Menu);
+            assert_eq!(nav.navigation.page, Page::Menu);
             assert_eq!(nav.screen.mode, mode);
             assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
             let event = if success {
@@ -791,7 +791,7 @@ fn web_scan_keeps_the_lcd_page_and_power_state() {
                 Event::Error(Failure::Timeout)
             };
             assert!(!nav.wifi_reply(event));
-            assert_eq!(nav.page, Page::Menu);
+            assert_eq!(nav.navigation.page, Page::Menu);
             assert_eq!(nav.screen.mode, mode);
             let result = panel::info(&nav);
             assert_eq!(result["wifiBusy"], false);
@@ -805,8 +805,8 @@ fn web_scan_keeps_the_lcd_page_and_power_state() {
 fn web_wifi_uses_panel_queue_and_never_returns_credentials() {
     use crate::wifi::{Command, Event, Network};
     let dir = Temp::new();
-    let mut nav = Navigation::co2();
-    let send = |nav: &mut Navigation, b| apply(nav, &dir.0, "/api/wifi", b);
+    let mut nav = App::co2();
+    let send = |nav: &mut App, b| apply(nav, &dir.0, "/api/wifi", b);
     nav.wifi.read_only = true;
     let cmd = json!({"action":"connect","ssid":"lab","password":"demo-password","security":"Wpa2"});
     assert_eq!(send(&mut nav, cmd.clone()), Err(409));
@@ -839,7 +839,7 @@ fn web_wifi_uses_panel_queue_and_never_returns_credentials() {
 #[test]
 fn web_report_only_queues_a_confirmed_connection_once() {
     let dir = Temp::new();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     let mut health = json!({"simulated":false,"mqtt_source":"profile","mqtt_revision":7,
             "mqtt_profile_error":false,"mqtt":{"id":"local_air_room","port":1883,
                 "connected":false,"ha_discovery":false,"report_token":1234}});
@@ -857,7 +857,7 @@ fn web_report_only_queues_a_confirmed_connection_once() {
 #[test]
 fn web_cold_clock_requires_lcd_approval_and_respects_archive_minimum() {
     let dir = Temp::new();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.sync_display_time(None);
     let minimum = 1_767_225_600_000;
     nav.clock_recovery(
@@ -878,7 +878,7 @@ fn web_cold_clock_requires_lcd_approval_and_respects_archive_minimum() {
     let response = apply(&mut nav, &dir.0, "/api/regional", edit).unwrap();
     assert_eq!(response["review"], true);
     assert_eq!(
-        nav.page,
+        nav.navigation.page,
         crate::nav::Page::DateTime(crate::datetime::View::Review)
     );
     nav.clock_recovery(
@@ -895,22 +895,22 @@ fn web_cold_clock_requires_lcd_approval_and_respects_archive_minimum() {
 fn web_switch_survives_reload_waits_for_dhcp_and_stops_retrying_when_off() {
     use crate::{app::preferences::Preferences, nav::Page, touch::Pointer};
     let tmp = Temp::new();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     let path = tmp.0.join("display.json");
     let mut legacy = json!(nav.screen.prefs);
     legacy.as_object_mut().unwrap().remove("web_enabled");
     fs::write(&path, legacy.to_string()).unwrap();
     nav.screen.prefs = Preferences::load(&tmp.0, "").unwrap();
     assert!(!nav.screen.prefs.web_enabled);
-    let switch = |nav: &mut Navigation| {
-        nav.page = Page::Web;
+    let switch = |nav: &mut App| {
+        nav.navigation.page = Page::Web;
         let pos = egui::pos2(600., 160.);
         nav.input(Pointer::Down(pos));
         nav.input(Pointer::Up(pos));
         nav.screen.prefs.save(&tmp.0).unwrap();
     };
     switch(&mut nav);
-    let mut restored = Navigation::co2();
+    let mut restored = App::co2();
     restored.screen.prefs = Preferences::load(&tmp.0, "").unwrap();
     assert!(restored.screen.prefs.web_enabled);
     let mut service = Service::default();
@@ -942,7 +942,7 @@ fn web_switch_survives_reload_waits_for_dhcp_and_stops_retrying_when_off() {
 #[test]
 fn named_city_outside_clock_menu_survives_a_web_edit_and_station_reload() {
     let dir = Temp::new();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.sync_display_time(Some(1_780_000_000));
     let clock = nav.screen.prefs.clock;
     let city = crate::location::Selection::named("Europe/Paris", 2988507, "Paris")
@@ -964,7 +964,7 @@ fn named_city_outside_clock_menu_survives_a_web_edit_and_station_reload() {
 #[test]
 fn named_city_survives_web_edits_and_can_be_replaced_by_its_zone_capital() {
     let dir = Temp::new();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.sync_display_time(Some(1_780_000_000));
     let city = crate::location::Selection::named("Europe/Moscow", 500096, "Рязань")
         .unwrap()
@@ -994,7 +994,7 @@ fn named_city_survives_web_edits_and_can_be_replaced_by_its_zone_capital() {
 #[test]
 fn approval_requires_a_fresh_tap_and_cannot_be_replaced() {
     use crate::touch::Pointer;
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.web_enabled = true;
     nav.web.initial = true;
     let request = |until| {
@@ -1030,7 +1030,7 @@ fn approval_requires_a_fresh_tap_and_cannot_be_replaced() {
 fn reset_conflicts_are_retryable_and_only_success_closes_the_listener() {
     use crate::{nav::Page, reset::View, touch::Pointer};
     let dir = Temp::new();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.web_enabled = true;
     let active = Arc::new(AtomicBool::new(true));
     nav.web.active = Some(active.clone());
@@ -1039,16 +1039,16 @@ fn reset_conflicts_are_retryable_and_only_success_closes_the_listener() {
     reset["forgetWifi"] = json!(true);
     let operation = Slot::claim(&ota::BUSY).unwrap();
     assert_eq!(apply(&mut nav, &dir.0, "/api/reset", reset), Err(503));
-    nav.page = Page::Reset(View::Confirm);
+    nav.navigation.page = Page::Reset(View::Confirm);
     nav.reset_pending = true;
     assert!(!nav.commit_reset(&dir.0).unwrap());
-    assert_eq!(nav.page, Page::Reset(View::Busy));
+    assert_eq!(nav.navigation.page, Page::Reset(View::Busy));
     assert!(!nav.screen.save_error && !nav.reset_pending);
     assert!(active.load(Ordering::Acquire));
     drop(operation);
     nav.input(Pointer::button(525., 660., true));
     nav.input(Pointer::button(525., 660., false));
-    assert_eq!(nav.page, Page::Reset(View::Confirm));
+    assert_eq!(nav.navigation.page, Page::Reset(View::Confirm));
     assert!(!nav.reset_pending);
     assert!(nav
         .reset_settings(&dir.0, |_| Err("failure".into()))
@@ -1063,7 +1063,7 @@ fn reset_conflicts_are_retryable_and_only_success_closes_the_listener() {
 fn eyes_round_trip_without_invalidating_legacy_station_offsets() {
     use crate::app::preferences::{Preferences, EYES};
     let dir = Temp::new();
-    let mut nav = Navigation::co2();
+    let mut nav = App::co2();
     nav.screen.prefs.offsets.0[air_offsets::CO2].milli = 37_000;
     for kind in [EYES, 0, EYES, 2, 1, 4] {
         let data = apply(&mut nav, &dir.0, "/api/settings", Value::Null).unwrap();

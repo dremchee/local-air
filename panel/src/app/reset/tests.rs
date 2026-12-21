@@ -13,7 +13,7 @@ fn fixture(name: &str, run: impl FnOnce(&Path)) {
 #[test]
 fn reset_removes_the_manual_display_shift_without_moving_source_utc() {
     fixture("utc", |dir| {
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         let raw = 1_780_000_000;
         nav.screen.prefs.clock.automatic = false;
         nav.screen.prefs.correction = 86_400;
@@ -32,7 +32,7 @@ fn error_after_display_rename_restores_the_original_snapshot_or_absence() {
         let display = dir.join("display.json");
         let mqtt = dir.join("mqtt.json");
         fs::write(&mqtt, b"saved").unwrap();
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         nav.screen.prefs.web_enabled = true;
         let old = nav.screen.prefs;
         for existing in [false, true] {
@@ -64,7 +64,7 @@ fn invalid_targets_leave_earlier_settings_and_linked_history_untouched() {
         for name in ["display.json", "weather.json", "ota"] {
             let path = dir.join(name);
             symlink(&history, &path).unwrap();
-            let mut nav = Navigation::co2();
+            let mut nav = App::co2();
             assert!(nav
                 .reset_settings(dir, |_| panic!("unexpected save"))
                 .is_err());
@@ -123,7 +123,7 @@ fn failed_rollback_blocks_writes_until_recovery_can_finish() {
     fixture("retry", |dir| {
         let mqtt = dir.join("mqtt.json");
         fs::write(&mqtt, "original").unwrap();
-        let mut nav = Navigation::co2();
+        let mut nav = App::co2();
         nav.screen.prefs.web_enabled = true;
         nav.screen.prefs.tvoc_reset_run = 42;
         assert!(nav

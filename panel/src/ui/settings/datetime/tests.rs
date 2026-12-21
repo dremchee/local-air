@@ -2,9 +2,9 @@ use super::*;
 use egui::pos2;
 use time::Month;
 
-fn editor() -> Navigation {
-    let mut nav = Navigation::co2();
-    nav.page = Page::DateTime(View::Main);
+fn editor() -> App {
+    let mut nav = App::co2();
+    nav.navigation.page = Page::DateTime(View::Main);
     nav.screen.unix = Date::from_calendar_date(2024, Month::January, 31)
         .unwrap()
         .with_hms(20, 59, 45)
@@ -13,8 +13,8 @@ fn editor() -> Navigation {
         .unix_timestamp();
     nav
 }
-fn tap(nav: &mut Navigation, x: f32, y: f32) {
-    let Page::DateTime(view) = nav.page else {
+fn tap(nav: &mut App, x: f32, y: f32) {
+    let Page::DateTime(view) = nav.navigation.page else {
         panic!("not in clock editor")
     };
     for down in [true, false] {
@@ -24,7 +24,7 @@ fn tap(nav: &mut Navigation, x: f32, y: f32) {
 #[test]
 fn sync_notice_follows_station_status_and_yields_to_the_rtc_warning() {
     let mut ui = crate::Egui::new().unwrap();
-    ui.nav.page = Page::DateTime(View::Main);
+    ui.app.navigation.page = Page::DateTime(View::Main);
     let mut state = serde_json::json!({"version":1,"sensors":{},"now_ms":1_792_888_200_000i64});
     for (status, expected) in [
         ("checking", Some(Key::TimeSyncChecking)),
@@ -37,7 +37,7 @@ fn sync_notice_follows_station_status_and_yields_to_the_rtc_warning() {
     ] {
         state["time_sync"] = status.into();
         ui.update(&state).unwrap();
-        assert_eq!(ui.nav.clock_notice(), expected);
+        assert_eq!(ui.app.clock_notice(), expected);
     }
     state["time_sync"] = "unavailable".into();
     for (error, expected) in [
@@ -50,22 +50,22 @@ fn sync_notice_follows_station_status_and_yields_to_the_rtc_warning() {
     ] {
         state["time_sync_error"] = error.into();
         ui.update(&state).unwrap();
-        assert_eq!(ui.nav.clock_notice(), Some(expected));
+        assert_eq!(ui.app.clock_notice(), Some(expected));
     }
     state["time_sync_error"] = "retry_wait".into();
     state["time_sync"] = "synced".into();
     ui.update(&state).unwrap();
-    assert_eq!(ui.nav.clock_notice(), Some(Key::TimeSynced));
-    tap(&mut ui.nav, 600., 260.);
-    assert_eq!(ui.nav.clock_notice(), None);
-    ui.nav.datetime.rtc_unconfirmed = true;
-    assert_eq!(ui.nav.clock_notice(), Some(Key::ClockMayReset));
-    tap(&mut ui.nav, 600., 260.);
-    assert_eq!(ui.nav.clock_notice(), Some(Key::ClockMayReset));
-    ui.nav.datetime.rtc_unconfirmed = false;
+    assert_eq!(ui.app.clock_notice(), Some(Key::TimeSynced));
+    tap(&mut ui.app, 600., 260.);
+    assert_eq!(ui.app.clock_notice(), None);
+    ui.app.datetime.rtc_unconfirmed = true;
+    assert_eq!(ui.app.clock_notice(), Some(Key::ClockMayReset));
+    tap(&mut ui.app, 600., 260.);
+    assert_eq!(ui.app.clock_notice(), Some(Key::ClockMayReset));
+    ui.app.datetime.rtc_unconfirmed = false;
     state.as_object_mut().unwrap().remove("time_sync");
     ui.update(&state).unwrap();
-    assert_eq!(ui.nav.clock_notice(), None);
+    assert_eq!(ui.app.clock_notice(), None);
 }
 
 #[test]
@@ -156,7 +156,7 @@ fn manual_input_rejects_missing_hour_and_offers_both_repeated_instants() {
     assert_eq!(n.datetime.draft.hour, 2);
     tap(&mut n, 655., 60.);
     assert!(n.datetime.pending.is_none());
-    assert_eq!(n.page, Page::DateTime(View::Time));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Time));
     tap(&mut n, 60., 60.);
     for (initial, choice) in [(0, 1), (1, 0)] {
         n.screen.unix = utc(Month::October, 25, initial);
@@ -176,7 +176,7 @@ fn auto_blocks_manual_fields_date_clamps_and_confirms_utc() {
     let mut n = editor();
     for y in [360., 460., 560.] {
         tap(&mut n, 200., y);
-        assert_eq!(n.page, Page::DateTime(View::Main));
+        assert_eq!(n.navigation.page, Page::DateTime(View::Main));
     }
     tap(&mut n, 600., 260.);
     tap(&mut n, 210., 460.);
@@ -219,7 +219,7 @@ fn a_lost_date_cancels_the_held_picker_before_exposing_the_automatic_switch() {
         n.input_at(Pointer::Down(held), Duration::from_millis(10));
         assert!(n.touching());
         n.sync_display_time(None);
-        assert_eq!(n.page, Page::DateTime(View::Main));
+        assert_eq!(n.navigation.page, Page::DateTime(View::Main));
         n.input_at(Pointer::Up(held), Duration::from_millis(50));
         assert!(!n.screen.prefs.clock.automatic);
         assert!(!n.touching());
@@ -232,19 +232,19 @@ fn missing_clock_blocks_pickers_and_keeps_saved_correction() {
     n.screen.prefs.clock.automatic = false;
     n.screen.prefs.correction = 480;
     n.datetime.pending = Some(n.screen.unix - 720);
-    n.page = Page::DateTime(View::Time);
+    n.navigation.page = Page::DateTime(View::Time);
     n.sync_display_time(None);
     assert!(n.datetime.pending.is_none());
     for y in [460., 560.] {
         tap(&mut n, 200., y);
-        assert_eq!(n.page, Page::DateTime(View::Main));
+        assert_eq!(n.navigation.page, Page::DateTime(View::Main));
     }
     let raw = n.screen.unix;
     n.sync_display_time(Some(raw));
     assert_eq!(n.screen.prefs.correction, 480);
     assert_eq!(n.screen.unix, raw + 480);
     tap(&mut n, 200., 560.);
-    assert_eq!(n.page, Page::DateTime(View::Time));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Time));
 }
 #[test]
 fn zone_flick_coasts_then_can_be_interrupted() {
@@ -282,7 +282,7 @@ fn zone_flick_coasts_then_can_be_interrupted() {
     assert!(n.datetime.pending.is_none());
 }
 
-fn coasting_zone_list() -> Navigation {
+fn coasting_zone_list() -> App {
     let mut n = editor();
     tap(&mut n, 600., 260.);
     tap(&mut n, 200., 360.);
@@ -326,17 +326,21 @@ fn zone_scroll_regrab_keeps_the_axis_and_back_still_works_during_motion() {
     ] {
         n.input_at(event, Duration::from_millis(t));
     }
-    assert_eq!(n.page, Page::DateTime(View::Zone));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Zone));
     assert_eq!(n.datetime.scroll, scroll - 80.);
     assert!(n.tick_ui(Duration::from_millis(310)));
     assert!(n.datetime.scroll < scroll - 80.);
     for down in [true, false] {
         n.input_at(Pointer::button(60., 60., down), Duration::from_millis(315));
     }
-    assert_eq!(n.page, Page::DateTime(View::Main));
+    assert_eq!(n.navigation.page, Page::DateTime(View::Main));
     assert_eq!(n.screen.prefs.clock, clock);
     assert!(n.tick_ui(Duration::from_millis(355)));
-    assert!(n.motion.transition().is_some_and(|(_, _, back)| back));
+    assert!(n
+        .navigation
+        .motion
+        .transition()
+        .is_some_and(|(_, _, back)| back));
     // tick_ui reports the motion seen before it advances the clock.
     n.tick_ui(Duration::from_millis(315 + 220));
     assert!(!n.tick_ui(Duration::from_millis(540)));
@@ -365,7 +369,7 @@ fn zone_selection_requires_press_and_release_inside_the_row() {
     assert_eq!(n.screen.prefs.clock.zone, 1);
 }
 
-fn flick(n: &mut Navigation, x: f32, delta: f32, duration: u64) {
+fn flick(n: &mut App, x: f32, delta: f32, duration: u64) {
     n.input_at(Pointer::Down(pos2(x, 420.)), Duration::from_millis(10));
     n.input_at(
         Pointer::Up(pos2(x, 420. - delta)),
@@ -460,7 +464,7 @@ fn reversing_direction_retains_the_column_and_holding_brakes_the_flick() {
         n.tick_ui(ms(700));
         assert_eq!(n.datetime.draft.hour, 23);
         assert_eq!(n.datetime.draft.minute, if hold { 0 } else { 59 });
-        assert_eq!(n.page, Page::DateTime(View::Time));
+        assert_eq!(n.navigation.page, Page::DateTime(View::Time));
     }
 }
 
@@ -469,7 +473,7 @@ fn power_cancel_during_night_drag_restores_the_original_draft() {
     let ms = Duration::from_millis;
     let mut n = editor();
     n.screen.prefs.night = true;
-    n.page = Page::Night;
+    n.navigation.page = Page::Night;
     let before = n.screen.prefs;
     for down in [true, false] {
         n.input(Pointer::button(140., 260., down));
@@ -484,7 +488,7 @@ fn power_cancel_during_night_drag_restores_the_original_draft() {
     n.tick_ui(ms(600));
     assert_eq!(n.datetime.night_minutes(), before.from);
     assert_eq!(n.screen.prefs, before);
-    assert_eq!(n.page, Page::NightTime(true));
+    assert_eq!(n.navigation.page, Page::NightTime(true));
     assert!(n.datetime.pending.is_none());
 }
 
@@ -500,19 +504,19 @@ fn night_picker_uses_localized_period_and_never_queues_clock_changes() {
             n.screen.prefs.to = 7 * 60;
             n.sync_display_time(None);
             let before = n.screen.prefs;
-            n.page = Page::Night;
-            let tap = |n: &mut Navigation, x, y| {
+            n.navigation.page = Page::Night;
+            let tap = |n: &mut App, x, y| {
                 for down in [true, false] {
                     n.input(Pointer::button(x, y, down));
                 }
             };
             for confirm in [false, true] {
                 tap(&mut n, 120., row);
-                assert_eq!(n.page, Page::NightTime(from));
+                assert_eq!(n.navigation.page, Page::NightTime(from));
                 tap(&mut n, 135., if from { 336. } else { 504. });
                 assert_eq!(n.screen.prefs, before);
                 tap(&mut n, if confirm { 655. } else { 60. }, 60.);
-                assert_eq!(n.page, Page::Night);
+                assert_eq!(n.navigation.page, Page::Night);
                 assert!(n.datetime.pending.is_none());
                 let mut after = before;
                 if confirm {
