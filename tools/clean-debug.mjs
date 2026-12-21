@@ -4,7 +4,7 @@ import { existsSync, readdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 const root = realpathSync(new URL('../', import.meta.url))
-const projects = ['panel', 'station', 'tools', 'panel/tools/desktop',
+const projects = ['panel', 'station', 'tools', 'sdk', 'panel/tools/desktop',
   ...readdirSync(join(root, 'crates')).map(name => join('crates', name))]
 const profiles = []
 let totalKiB = 0

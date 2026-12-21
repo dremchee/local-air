@@ -34,10 +34,10 @@ help:
 
 check:
 	@STAND=$(STAND) sh tools/check.sh
+	@node tools/clean-debug.mjs
 
 lair:
 	@cd sdk && cargo build --offline --locked --release
-	@node tools/clean-debug.mjs
 
 tools-check:
 	@sh tools/run.sh test
