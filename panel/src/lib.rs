@@ -14,14 +14,14 @@ pub mod web;
 // Stable imports for the Linux panel, preview tools and examples.
 pub use app::mqtt::settings as mqtt_settings;
 pub use app::mqtt::status as mqtt_panel;
-pub use app::settings::{about, reset, screen, screen::auto_light, units};
+pub use app::settings::{about, offset, reset, screen, screen::auto_light, units};
 pub use app::{
     measurements::{decode, reading, Measurement},
     nav, settings, system, update, wifi,
 };
 pub use input::{keyboard, motion, touch};
 pub use services::wifi as wifi_driver;
-pub use ui::settings::{datetime, location, offset};
+pub use ui::settings::{datetime, location};
 pub use ui::{self as eg, history, quality, Egui, Preview};
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;

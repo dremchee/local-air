@@ -1,37 +1,13 @@
-//! Optional in-memory pairing with the simulator. No command transport.
-use super::View;
-use crate::input::geometry::Point;
+//! Pages of the simulated sensor reset.
 use crate::{
     app::App,
     locale::{Key, Locale},
-    ui::settings,
-    ui::{tvoc, typography, widgets},
-    Egui, Result,
+    offset::{demo::Session, View},
+    ui::{settings, tvoc, typography, widgets},
+    Egui,
 };
-use air_service::simulation::{
-    reset::{Decision, Interactive, Phase, Progress, Report, Sensor},
-    Snapshot,
-};
+use air_service::simulation::reset::{Phase, Sensor};
 use egui::{pos2, Align2, Color32, Painter};
-
-#[derive(Default)]
-pub(crate) struct Session {
-    sim: Interactive,
-    displayed: Option<Report>,
-}
-
-impl Egui {
-    /// Render inputs are the same JSON fields as for a recorded snapshot.
-    /// Call after a touch and before painting. Only virtual time advances.
-    pub fn reset_demo_at(&mut self, app: &mut App, now_ms: u64) -> Result<Snapshot> {
-        let mut session = app.sensors.reset_demo.take().unwrap_or_default();
-        let state = session.sim.advance_to(now_ms);
-        app.observe(&serde_json::to_value(state)?)?;
-        session.displayed = state.reset;
-        app.sensors.reset_demo = Some(session);
-        Ok(state)
-    }
-}
 
 fn name(view: View) -> &'static str {
     if view == View::ResetCo2 {
@@ -42,47 +18,6 @@ fn name(view: View) -> &'static str {
 }
 
 impl Session {
-    fn channel(&self, view: View) -> Option<(Sensor, Progress)> {
-        let report = self.displayed?;
-        match view {
-            View::ResetCo2 => Some((Sensor::Co2, report.co2)),
-            View::ResetTvoc => Some((Sensor::Tvoc, report.tvoc)),
-            _ => None,
-        }
-    }
-
-    pub(super) fn blocks_back(&self, view: View) -> bool {
-        matches!(view, View::ResetCo2 | View::ResetTvoc)
-            && self
-                .channel(view)
-                .is_none_or(|(_, progress)| progress.phase == Phase::Confirm)
-    }
-
-    pub(super) fn input(&mut self, view: View, start: Point, end: Point) -> Option<bool> {
-        if !matches!(view, View::ResetCo2 | View::ResetTvoc) {
-            return None;
-        }
-        let Some((sensor, progress)) = self.channel(view) else {
-            return Some(false);
-        };
-        let choice = match progress.phase {
-            Phase::Confirm => match settings::dialog_choice(start, end) {
-                Some(false) => Decision::Cancel,
-                Some(true) => Decision::Confirm,
-                None => return Some(false),
-            },
-            Phase::Initializing => return None,
-            _ if settings::footer_tapped(start, end) => Decision::Open,
-            _ => return None,
-        };
-        let accepted = self.sim.decide(sensor, choice);
-        if accepted {
-            // Do not accept another action until the new controls are shown.
-            self.displayed = None;
-        }
-        Some(accepted)
-    }
-
     pub(super) fn confirmation(&self, app: &App, view: View, p: &Painter, ui: &Egui) -> bool {
         if !self
             .channel(view)

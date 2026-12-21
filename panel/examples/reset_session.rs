@@ -16,7 +16,7 @@ fn tap(ui: &mut Preview, x: f32, y: f32) {
 fn open(locale: Locale) -> Result<Preview> {
     let mut ui = Preview::new()?;
     ui.app.screen.prefs.locale = locale;
-    ui.egui.reset_demo_at(&mut ui.app, 0)?;
+    ui.app.reset_demo_at(0)?;
     ui.app.input(Pointer::Down((630., 360.).into()));
     ui.app.input(Pointer::Move((120., 360.).into()));
     ui.app.input(Pointer::Up((120., 360.).into()));
@@ -50,7 +50,7 @@ fn step(ui: &mut Preview, now: u64, command: &str) -> Result<Snapshot> {
         }
         _ => return Err("use tap X Y or wait MS".into()),
     }
-    ui.egui.reset_demo_at(&mut ui.app, at)
+    ui.app.reset_demo_at(at)
 }
 
 fn save(ui: &mut Preview, dir: &Path, i: usize, s: &Snapshot) -> Result<()> {
@@ -86,7 +86,7 @@ fn main() -> Result<()> {
     let dir = Path::new(&output);
     fs::create_dir_all(dir)?;
     let mut ui = open(locale)?;
-    let mut s = ui.egui.reset_demo_at(&mut ui.app, 0)?;
+    let mut s = ui.app.reset_demo_at(0)?;
     save(&mut ui, dir, 0, &s)?;
     for (i, line) in io::stdin().lock().lines().enumerate() {
         s = step(&mut ui, s.now_ms, &line?)?;

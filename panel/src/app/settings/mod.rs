@@ -2,6 +2,7 @@
 //! these areas, and the pages paint into the same ones.
 pub mod about;
 mod language;
+pub mod offset;
 pub mod pm25;
 pub mod reset;
 pub mod screen;
@@ -25,6 +26,7 @@ pub const WIDTH: f32 = layout::CONTENT_WIDTH;
 pub const HEIGHT: f32 = layout::ROW;
 pub const GAP: f32 = layout::GAP;
 pub const PITCH: f32 = HEIGHT + GAP;
+pub const INSET: f32 = layout::INSET;
 pub use air_ui::color::MUTED;
 pub const LIST: Area = Area::new(LEFT, TOP, WIDTH, crate::SIDE as f32 - TOP);
 /// The settings list: full-width rows one under another.

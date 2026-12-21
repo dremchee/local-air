@@ -74,7 +74,7 @@ fn abc_switch_needs_a_known_sensor_state() {
     let mut nav = App::default();
     nav.navigation.page = Page::Offset(View::ResetCo2);
     let row = settings::row(0);
-    let switch = (row.right() - settings::INSET - 54., row.center().y);
+    let switch = (row.max.x - settings::INSET - 54., row.center().y);
     nav.editors.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":null})));
     tap(&mut nav, switch.0, switch.1);
     assert_eq!(nav.screen.prefs.co2_abc, None);
@@ -123,11 +123,7 @@ fn scd30_uses_405_ppm_in_every_language_and_never_toggles_s8_abc() {
     nav.navigation.page = Page::Offset(View::ResetCo2);
     nav.editors.offset.co2 = Some(report);
     let row = settings::row(0);
-    tap(
-        &mut nav,
-        row.right() - settings::INSET - 54.,
-        row.center().y,
-    );
+    tap(&mut nav, row.max.x - settings::INSET - 54., row.center().y);
     assert_eq!(nav.screen.prefs.co2_abc, None);
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.navigation.page, Page::Offset(View::Co2Confirm));
