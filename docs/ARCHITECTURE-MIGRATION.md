@@ -384,11 +384,21 @@ Add a row to the table when a new boundary or regression needs a scenario. Radio
 
 **Already implemented.** [Workspace checks](../tools/check.sh), ARM checks, the virtual stand and [packaging targets](../tools/installer.mk) are available for combined validation.
 
+**Verified without a device.** Compared with the commit that introduced this plan:
+
+| Check | Before | After |
+| --- | --- | --- |
+| `air-display` firmware size, bytes | 7,659,324 | 7,669,676 |
+| `air-service` firmware size, bytes | 2,498,780 | 2,497,804 |
+| Peak memory in `make stand-check`, two runs, MB | 57.7 and 62.9 | 58.3 and 58.4 |
+
+The host and ARM suites, `make stand-check`, `make stand-runners` and `make installer` pass on the combined changes. The workspace and its tests compile from the source archive. Tests that read `station/scripts/dev` fail there, because the archive leaves the development scripts out.
+
 **Remaining work**
 
-- Run host and ARM suites for the combined changes. Exercise virtual-device tests for resource ownership, failure recovery, independent sensor polling and interface behavior.
-- Compare the combined firmware footprint, memory use, sensor cadence, display behavior and flash-write patterns with the reference from ARCH-01. Use the established performance and device measurement commands with a comparable workload.
-- Validate firmware, installer and source packaging when those paths change or before release. Follow the matching product-roadmap acceptance steps on the test CGS1 for any migrated hardware, network or recovery behavior.
+- On the test CGS1, compare memory, CPU load, sensor cadence, display behavior and flash writes with the [recorded measurements](../panel/docs/COMPARE.md#load-with-the-display-off), using a comparable workload. The stand cannot replace these figures.
+- Follow the matching product-roadmap acceptance steps on the device for the migrated update, backup, restart and Wi-Fi operations.
+- Repeat the installer and source packaging checks when those paths change and before a release.
 
 **Verification.** Run `make check-all` and relevant virtual scenarios at the combined boundary. For packaging changes or release validation run `make installer` (includes `make firmware`) and the applicable source/package checks in [RELEASE.md](RELEASE.md).
 
