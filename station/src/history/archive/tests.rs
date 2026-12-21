@@ -68,6 +68,10 @@ fn profile_is_sampled_only_for_eligible_observations() {
 fn first_boundary_is_fresh_last_sample_not_mean_or_next_cycle() {
     with_path("edge", |path| {
         let mut a = Archive::open(path).unwrap();
+        let mode: String =
+            a.db.query_row("PRAGMA journal_mode", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(mode, "delete");
         let mut next = V;
         next[0] = Some(930.);
         next[3] = Some(300.);
