@@ -83,7 +83,7 @@ fn run(session: &Session, log: &mut File) -> Result<()> {
         }
         if mode == Mode::Gbm {
             fault.set(true);
-            if ui.render(&mut pixels).is_ok() || fault.get() || !ui.gpu_active() {
+            if ui.render(&mut pixels).is_ok() || fault.get() || !ui.egui.gpu_active() {
                 return Err("expected a failed GPU flip".into());
             }
             drop(ui);

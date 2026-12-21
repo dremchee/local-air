@@ -34,7 +34,7 @@ fn process_ms() -> io::Result<u64> {
 
 fn draw(ui: &mut Preview, pixels: &mut [Pixel], mali: bool) -> Result<()> {
     ui.render(pixels)?;
-    if ui.gpu_active() != mali {
+    if ui.egui.gpu_active() != mali {
         return Err("renderer changed during battery replay".into());
     }
     Ok(())

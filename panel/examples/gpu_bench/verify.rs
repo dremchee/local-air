@@ -27,7 +27,7 @@ impl Check {
         self.cpu.render(&mut self.reference)?;
         self.capture.borrow_mut().fill([0; 4]);
         self.gpu.render(&mut self.scratch)?;
-        if !self.gpu.gpu_active() {
+        if !self.gpu.egui.gpu_active() {
             return Err(format!("GPU fallback during {scene}").into());
         }
         let pixels = self.capture.borrow();
@@ -99,8 +99,8 @@ pub(super) fn run(charts: bool) -> Result<()> {
     let now = 30_i64 * 86_400_000;
     if charts {
         let sample = json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}});
-        check.cpu.update(&sample)?;
-        check.gpu.update(&sample)?;
+        check.cpu.app.observe(&sample)?;
+        check.gpu.app.observe(&sample)?;
         charts_and_clocks(&mut check, now)?;
     } else {
         pages(&mut check, now)?;
@@ -114,7 +114,7 @@ pub(super) fn run(charts: bool) -> Result<()> {
 fn pages(check: &mut Check, now: i64) -> Result<()> {
     check.frame("cards", |ui| {
         ui.app.navigation.selected = 2;
-        ui.update(
+        ui.app.observe(
             &json!({"version":1,"simulated":true,"now_ms":now,"sensors":{
                 "co2":{"status":"collecting","value":750},
                 "pm25":{"status":"collecting","value":20},
@@ -185,6 +185,7 @@ fn pages(check: &mut Check, now: i64) -> Result<()> {
     check.frame("dialog-midway", |ui| {
         let (_, start, _) = ui
             .app
+            .navigation
             .motion
             .transition()
             .ok_or("missing dialog transition")?;
@@ -215,7 +216,7 @@ fn charts_and_clocks(check: &mut Check, now: i64) -> Result<()> {
         check.frame(&format!("history-{window:?}"), |ui| {
             ui.app.navigation.selected = 2;
             ui.app.open_history(window);
-            ui.set_history(&data)?;
+            ui.app.set_history(&data)?;
             ui.app.navigation.scroll = 150.;
             ui.app
                 .focus_slot(window.index(360., ui.app.navigation.scroll));
@@ -225,7 +226,7 @@ fn charts_and_clocks(check: &mut Check, now: i64) -> Result<()> {
     for daily in [false, true] {
         for aqi in [false, true] {
             check.frame(&format!("forecast-daily-{daily}-aqi-{aqi}"), |ui| {
-                ui.gpu_sample_forecast(daily, aqi);
+                ui.egui.gpu_sample_forecast(&mut ui.app, daily, aqi);
                 ui.app.navigation.scroll = 253.;
                 Ok(())
             })?;
@@ -235,7 +236,9 @@ fn charts_and_clocks(check: &mut Check, now: i64) -> Result<()> {
         for ms in [0, 10, 110, 310, 421] {
             check.frame(&format!("clock-{kind}-{ms}ms"), |ui| {
                 let sec = if ms == 0 { 86_399 } else { 86_400 };
-                ui.update(&json!({"version":1,"simulated":true,"now_ms":sec*1000,"sensors":{}}))?;
+                ui.app.observe(
+                    &json!({"version":1,"simulated":true,"now_ms":sec*1000,"sensors":{}}),
+                )?;
                 ui.app.screen.mode = Mode::Saver;
                 ui.app.screen.prefs.saver = kind;
                 ui.app.navigation.motion.now = Duration::from_millis(ms);

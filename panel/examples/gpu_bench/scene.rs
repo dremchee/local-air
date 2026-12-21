@@ -29,7 +29,7 @@ impl Scene {
     ) -> Result<Preview> {
         let mut ui = Preview::new()?;
         if mode != Mode::Cpu {
-            ui = ui.with_bench_renderer(Benchmark::new(
+            ui.egui = ui.egui.with_bench_renderer(Benchmark::new(
                 (mode == Mode::Gbm).then_some(capture),
                 self.solid(),
                 target,
@@ -43,7 +43,8 @@ impl Scene {
         ui.app.navigation.motion.cancel();
         ui.app.navigation.scroll = 0.;
         let now = 30_i64 * 86_400_000;
-        ui.update(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))?;
+        ui.app
+            .observe(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))?;
         ui.app.screen.prefs.automatic = false;
         ui.app.navigation.page = match self {
             Self::Screen => Page::Screen,
@@ -59,7 +60,7 @@ impl Scene {
                     })
                     .collect();
                 ui.app.open_history(window);
-                ui.set_history(
+                ui.app.set_history(
                     &json!({"simulated":true,"window":window.name(),"now_ms":now,
                     "end_ms":now,"step_ms":window.step(),"sensors":{"co2":values}}),
                 )?;
