@@ -180,7 +180,7 @@ A screen file has a `title` and a `body`, one node of the tree below. The packag
 
 Every node may also have `size` in pixels or `fill` with a weight along its container, and `when` or `unless` with the id of a toggle setting. A hidden node takes no space. A screen has at most 48 nodes, 6 levels deep. A mistake is reported with the JSON pointer of the node, and a `{id}` that names no setting with the pointer of the text. Charts, bars and tap actions on screens come later, as does ordering the screens in the row: they follow the order of the packages and of their screens.
 
-The panel on the CGS1 does not load packages yet.
+On the CGS1 the panel loads the packages in `/data/.local-air/packages`, one folder per package named by its id, and keeps the values of their settings and the hidden home screens in `/data/.local-air/package-values`. The **Add-ons** tab of the web panel lists them and the ones that failed with every problem, installs a package from a chosen folder and removes one after a second click. The browser sends the text of each file, up to 1 MiB in all. The panel writes them to a hidden folder, checks them like the preview does and only then moves the package in place of the installed version, so a package with problems leaves the installed one as it was. Removing a package keeps its values for a later installation. After each change the panel scans its packages again without a restart; a package page that is open returns to the Add-ons page. Packages are not part of backups yet, and a settings reset leaves them installed.
 
 ## SDK for users and AI agents
 

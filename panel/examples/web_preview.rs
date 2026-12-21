@@ -78,6 +78,8 @@ fn main() -> air_display::Result<()> {
     let dir = std::env::temp_dir().join(format!("cgs1-preview-{}", std::process::id()));
     fs::DirBuilder::new().mode(0o700).create(&dir)?;
     let mut ui = Egui::new()?;
+    // Packages installed from the Add-ons page live with the preview.
+    ui.install_packages(&dir.join("packages"), &dir.join("package-values"));
     let nav = &mut ui.nav;
     nav.screen.prefs.web_enabled = true;
     nav.cjk = true;
@@ -148,6 +150,7 @@ fn main() -> air_display::Result<()> {
             )?;
         }
         server.sync_history(&ui, demo_history);
+        ui.reload_packages();
         let nav = &mut ui.nav;
         server.poll(nav, &dir, |n| n.screen.prefs.save(&dir).is_ok());
         if let Some(cmd) = nav.wifi.take_request() {

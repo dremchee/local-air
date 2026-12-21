@@ -285,6 +285,7 @@ fn http_requires_origin_login_and_panel_approval() {
             "/regional",
             "/mqtt",
             "/system",
+            "/addons",
             "/account",
             "/wifi",
             "/wifi/?page=1",

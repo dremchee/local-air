@@ -58,6 +58,8 @@ web_keys! {
     WebWeatherName, WebWeatherNoCity, WebWeatherSky, WebWeatherUrlFailed,
     WeatherApiKey, WeatherCurrentOnly, WeatherProvider, Location, ForecastError,
     WebTooMany, WifiConnected, WifiScan, WifiSwitchHint,
+    Addons, AddonFailed, WebAddonsHint, WebAddonsFolder, WebAddonsInstall, WebAddonsInstalled,
+    WebAddonsRejected, WebAddonsRemove, WebAddonsRemoveConfirm, WebAddonsRemoved, WebAddonsEmpty,
 }
 
 pub(super) fn dictionary(locale: Locale) -> Value {

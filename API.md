@@ -370,6 +370,9 @@ All methods require an active session. File uploads need the same `Origin`, an e
 | POST `/api/ota/install` | JSON `{"sequence":17}` | After confirmation on the LCD, `{"ok":true}`. Installation is scheduled |
 | GET `/api/backup` | — | JSON file with settings and history, up to 512 KiB |
 | POST `/api/restore` | Binary upload of a JSON file up to 512 KiB | After confirmation on the LCD, `{"ok":true,"inserted":42}` and the number of 15-minute intervals added |
+| POST `/api/addons` | `{}` | `installed` packages with `name, id, title, version, screens, settings, quick`, and `failed` ones with `name` and `errors` |
+| POST `/api/addons/install` | Binary upload of `{"files":{"manifest.json":"…"}}` up to 1 MiB: the text of each file of a package folder by its path | `{"ok":true,"id":"home.rooms","version":"1.0.0"}`, or `{"ok":false,"errors":[…]}` with the file and JSON pointer of each problem |
+| POST `/api/addons/remove` | JSON `{"name":"home.rooms"}`, the package folder | `{"ok":true}`. The values of its settings are kept |
 
 Update states are `disabled`, `idle`, `ready`, `pending`, `trial`, `installed`, and `rollback`. The session is lost after a restart. Diagnostics return `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging` (external power present, including when fully charged), `renderer`, `displayHeld`, and `cycles`. When `displayHeld` is true the LCD has stopped updating, even if sensor cycles continue. Unavailable numbers are returned as `null`.
 

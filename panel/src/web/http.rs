@@ -30,7 +30,7 @@ fn asset(route: &str) -> Option<(&'static str, &'static str)> {
         "/app.js" => Some(("text/javascript", JS)),
         _ => match path.strip_suffix('/').unwrap_or(path) {
             "" | "/overview" | "/mqtt" | "/display" | "/sensors" | "/regional" | "/location"
-            | "/wifi" | "/system" | "/account" => Some(("text/html", INDEX)),
+            | "/wifi" | "/addons" | "/system" | "/account" => Some(("text/html", INDEX)),
             _ => None,
         },
     }

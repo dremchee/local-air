@@ -1,4 +1,4 @@
-import type { OtaStatus, Responses } from './types';
+import type { AddonInstall, OtaStatus, Responses } from './types';
 
 export const copy = <T>(obj: T): T => JSON.parse(JSON.stringify(obj));
 export const changed = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
@@ -55,8 +55,8 @@ export function chooseUpload(event: Event, kind: 'firmware' | 'backup', invalid:
 
 // Use XHR for binary uploads because Fetch does not expose upload progress.
 function sendFile<T>(
-  path: 'ota/upload' | 'restore',
-  file: File,
+  path: 'ota/upload' | 'restore' | 'addons/install',
+  file: Blob,
   progress: (sent: number, total: number) => void,
 ): Promise<T> {
   return enqueue(
@@ -66,7 +66,7 @@ function sendFile<T>(
         xhr.open('POST', `/api/${path}`);
         xhr.setRequestHeader('Content-Type', 'application/octet-stream');
         xhr.responseType = 'json';
-        xhr.timeout = path === 'restore' ? 60000 : 180000;
+        xhr.timeout = path === 'ota/upload' ? 180000 : 60000;
         xhr.upload.onprogress = (event) => progress(event.loaded, file.size);
         xhr.onload = () => {
           if (xhr.status < 200 || xhr.status >= 300) reject(xhr.status);
@@ -84,6 +84,29 @@ export const uploadFirmware = (file: File, progress: (sent: number, total: numbe
   sendFile<OtaStatus>('ota/upload', file, progress);
 export const restoreBackup = (file: File, progress: (sent: number, total: number) => void) =>
   sendFile<{ ok: true }>('restore', file, progress);
+
+// Keep in sync with addons::MAX_BYTES. A package is JSON and SVG text only.
+export const ADDON_MAX_BYTES = 1 << 20;
+
+/** The files of a package folder, by their path inside it. */
+export async function readPackage(files: FileList): Promise<Record<string, string> | null> {
+  const result: Record<string, string> = {};
+  let total = 0;
+  for (const file of Array.from(files)) {
+    // Drop the chosen folder itself: manifest.json sits at the top.
+    const path = (file.webkitRelativePath || file.name).split('/').slice(1).join('/') || file.name;
+    if (path.split('/').some((part) => part.startsWith('.'))) continue;
+    total += file.size;
+    if (total > ADDON_MAX_BYTES) return null;
+    result[path] = await file.text();
+  }
+  return 'manifest.json' in result ? result : null;
+}
+
+export const installPackage = (files: Record<string, string>) => {
+  const body = new Blob([JSON.stringify({ files })], { type: 'application/octet-stream' });
+  return sendFile<AddonInstall>('addons/install', body, () => {});
+};
 
 export function downloadBackup() {
   return enqueue(async () => {
