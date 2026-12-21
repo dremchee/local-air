@@ -17,54 +17,20 @@ impl Egui {
         } else {
             self.image(p, self.wifi_icon, 24., 24.);
         }
-        self.image(p, "battery-frame", 643., 24.);
-        let mut right = 633.;
-        if self.supply == Some(system::Supply::Charging) {
-            self.image(p, "battery_charging", 617., 25.);
-            right -= 26.;
+        air_ui::widget::Battery {
+            frame: self.icon("battery-frame"),
+            bolt: self.icon("battery_charging"),
+            level: self.battery,
+            charging: self.supply == Some(system::Supply::Charging),
+            percent: self.nav.screen.prefs.percent,
         }
-        if let Some(battery) = self.battery {
-            if self.nav.screen.prefs.percent {
-                p.text(
-                    pos2(right, 36.),
-                    Align2::RIGHT_CENTER,
-                    format!("{battery}%"),
-                    FontId::proportional(air_ui::text::LABEL),
-                    white,
-                );
-            }
-            if battery > 0 {
-                p.rect_filled(
-                    Rect::from_min_size(pos2(648., 29.), vec2(battery.min(100) as f32 * 0.4, 14.)),
-                    3.,
-                    if self.supply == Some(system::Supply::Charging) {
-                        color::CHARGING
-                    } else {
-                        white
-                    },
-                );
-            }
-        } else {
-            // Distinguish an unavailable reading from a measured 0%.
-            p.rect_filled(
-                Rect::from_center_size(pos2(668., 36.), vec2(16., 3.)),
-                1.,
-                white,
-            );
+        .paint(p);
+        air_ui::widget::PageDots {
+            first: if self.nav.has_summary() { -1 } else { 0 },
+            last: 1 + self.nav.packages.carousel_len() as i8,
+            selected: self.nav.motion.dot(self.nav.page.home_index()),
         }
-        let selected = self.nav.motion.dot(self.nav.page.home_index());
-        let first = if self.nav.has_summary() { -1 } else { 0 };
-        let last = 1 + self.nav.packages.carousel_len() as i8;
-        let middle = f32::from(first + last) / 2.;
-        for index in first..=last {
-            let x = 360. + 18. * (index as f32 - middle);
-            let weight = (1. - (index as f32 - selected).abs()).max(0.);
-            p.circle_filled(
-                pos2(x, 36.),
-                5.,
-                Color32::from_white_alpha((76. + 166. * weight) as u8),
-            );
-        }
+        .paint(p);
         if self.nav.page == Page::Summary {
             return;
         }
