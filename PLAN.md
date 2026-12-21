@@ -130,6 +130,13 @@ The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without r
 - [ ] Release the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents) with schemas, CLI, editor hints and examples. Test installation on one base build without firmware sources.
 - [ ] Evaluate the [visual builder](panel/docs/SCREENS.md#visual-editor), a [Nothing UI theme](panel/docs/LIUDON.md#first-display-in-nothing-ui-style) and separate permissions for controlling Home Assistant devices.
 
+### LCD UI kit
+
+- [ ] Measure the height of a paragraph from its text instead of naming the number of lines. Taps need the same height, so the measurement has to reach touch handling, which has no fonts.
+- [ ] Add one text field for Wi-Fi, MQTT and add-ons, with a cursor, selection and the on-screen keyboard, and one focused element per screen.
+- [ ] Add accessibility: larger text, higher contrast and a description of each element.
+- [ ] Move what a screen paints itself in a custom row together with the row. Until then only rows the kit paints can slide.
+
 ### 6. Custom Linux
 
 - [ ] Decide whether a custom Linux image is needed after releasing the version for the stock system.
