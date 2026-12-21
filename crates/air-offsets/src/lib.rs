@@ -6,12 +6,29 @@ pub mod profile;
 pub mod time;
 use serde::{Deserialize, Serialize};
 
+use air_sensors::Sensor;
+
+/// The sensor at each position of display.json's offsets. Stored profiles
+/// depend on this order, so it never follows `Sensor::ALL`.
+pub const ORDER: [Sensor; 5] = [
+    Sensor::Pm25,
+    Sensor::Tvoc,
+    Sensor::Co2,
+    Sensor::Humidity,
+    Sensor::Temperature,
+];
 pub const PM25: usize = 0;
 pub const TVOC: usize = 1;
 pub const CO2: usize = 2;
 pub const HUMIDITY: usize = 3;
 pub const TEMPERATURE: usize = 4;
-pub const MAX: [i32; 5] = [999, 2187, 9999, 100, 60];
+pub const MAX: [i32; 5] = [
+    ORDER[0].max_offset(),
+    ORDER[1].max_offset(),
+    ORDER[2].max_offset(),
+    ORDER[3].max_offset(),
+    ORDER[4].max_offset(),
+];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Adjustment {
@@ -25,7 +42,7 @@ impl Adjustment {
             return false;
         };
         if self.percent {
-            i != TEMPERATURE && self.milli.unsigned_abs() <= 100_000
+            ORDER[i].percent_offset() && self.milli.unsigned_abs() <= 100_000
         } else {
             // Fixed TVOC offsets in ppb are supported for existing v1 profiles.
             self.milli.unsigned_abs() <= (limit * 1000) as u32
@@ -128,6 +145,19 @@ impl Offsets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stored_positions_name_the_same_sensors_as_before() {
+        assert_eq!(
+            ORDER.map(air_sensors::Sensor::key),
+            ["pm25", "tvoc", "co2", "humidity", "temperature"]
+        );
+        assert_eq!(
+            [PM25, TVOC, CO2, HUMIDITY, TEMPERATURE].map(|i| ORDER[i].key()),
+            ORDER.map(air_sensors::Sensor::key)
+        );
+        assert_eq!(MAX, [999, 2187, 9999, 100, 60]);
+    }
 
     #[test]
     fn native_corrections_are_shared_by_the_panel_and_archive() {

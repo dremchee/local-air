@@ -1,15 +1,7 @@
-//! Inclusive upper bounds for the LCD grades in native sensor units.
-//! The last grade has no upper bound. PM2.5 has two selectable scales.
+//! Daily counts of the LCD grades. The limits themselves live in the
+//! sensor registry. PM2.5 is counted on both selectable scales.
+pub use air_sensors::bands::*;
 use std::collections::BTreeMap;
-
-pub const CO2: [f64; 3] = [1000., 2000., 3000.];
-pub const TEMPERATURE: [f64; 4] = [20., 23., 26.5, 28.];
-pub const HUMIDITY: [f64; 4] = [20., 40., 60., 85.];
-pub const TVOC: [f64; 4] = [65., 220., 660., 2000.];
-pub const PM25: [f64; 5] = [9., 35., 55., 125., 255.];
-pub const PM25_CN: [f64; 5] = [35., 75., 115., 150., 250.];
-pub const PMV: [f64; 6] = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
-pub const POA: [f64; 1] = [80.];
 
 pub type Counts = [u8; 7];
 

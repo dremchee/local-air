@@ -1,6 +1,6 @@
 # Sensor registry
 
-**Design proposal.** Nothing here is implemented yet. It describes one place that knows what a sensor is, so the collector, the panel, the web panel, MQTT and packages stop keeping their own copies.
+**In progress.** Step 1 of the [migration](#migration) is done: [air-sensors](../crates/air-sensors/src/lib.rs) holds the keys, formulas, stored units, limits, offset limits, Home Assistant names and TVOC conversion constants, and `air-offsets` takes its limits and offset bounds from it. The rest is a proposal. It describes one place that knows what a sensor is, so the collector, the panel, the web panel, MQTT and packages stop keeping their own copies.
 
 [Today](#today) · [Design](#design) · [Stored orders](#stored-orders) · [Presentation](#presentation) · [Migration](#migration) · [Adding a sensor](#adding-a-sensor)
 

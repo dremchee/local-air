@@ -21,10 +21,15 @@ dependencies = [
 name = "air-offsets"
 version = "0.1.0"
 dependencies = [
+ "air-sensors",
  "rustix",
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "air-sensors"
+version = "0.1.0"
 
 [[package]]
 name = "air-service"
