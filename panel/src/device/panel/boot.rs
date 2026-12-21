@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{Pixel, Result};
 use air_display::{
-    app::live::{station_cycle, Live},
+    app::live::Live,
     ui::{BootLogo, BOOT_DURATION},
 };
 use std::{
@@ -40,7 +40,7 @@ pub(super) fn wait_for_station(
         if valid {
             let observed = Instant::now();
             if let Ok(s) = state() {
-                if station_cycle(&s).is_some_and(|n| n != 0) {
+                if s.station_cycle().is_some_and(|n| n != 0) {
                     return Ok(ControlFlow::Continue(Live::new(s, observed)));
                 }
             }

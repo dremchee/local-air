@@ -9,12 +9,6 @@ use crate::ui::widgets::Button;
 use crate::ui::*;
 use crate::{app::App, nav::Page};
 
-/// The run the station acted on. None when it offers no reset.
-#[cfg(test)]
-pub(crate) fn parse(state: &Value) -> Option<u64> {
-    state.get("tvoc_reset_run")?.as_u64()
-}
-
 /// Saved, not yet acted on by the station.
 pub(crate) fn starting(prefs: &Preferences, applied: u64) -> bool {
     prefs.tvoc_reset_run > applied

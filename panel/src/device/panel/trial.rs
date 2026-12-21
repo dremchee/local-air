@@ -15,7 +15,8 @@ use air_display::{
     touch::Pointer,
     ui::gpu::Lcd,
 };
-use serde_json::Value;
+use air_sensors::state::{StationState, Status};
+use serde_json::json;
 use std::{
     path::Path,
     time::{Duration, Instant},
@@ -116,7 +117,7 @@ impl Trial {
         ui: &Egui,
         pixels: &mut [Pixel],
         frames: u64,
-        snapshot: &Value,
+        snapshot: &StationState,
     ) -> Result<()> {
         if frames == 1
             && !self.installed
@@ -127,7 +128,7 @@ impl Trial {
             save(Path::new("."), "first", pixels)?;
         }
         if !self.ready
-            && snapshot["sensors"]["temperature"]["status"] == "collecting"
+            && snapshot.sensors.temperature.status == Some(Status::Collecting)
             && ui.app.navigation.page == Page::Sensors
         {
             if !self.installed && self.generation == 0 {
@@ -180,15 +181,15 @@ impl Trial {
         if samples.take_dirty() && !self.installed {
             let snapshot = samples.snapshot();
             let actions = input.releases;
-            let s = &snapshot["sensors"];
+            let s = &snapshot.sensors;
             let sample = format!(
                 "sample={} at={} co2={} temperature={} humidity={} tvoc={} elapsed_ms={} {}",
-                snapshot["cycle"],
-                s["co2"]["sampled_ms"],
-                s["co2"]["value"],
-                s["temperature"]["value"],
-                s["humidity"]["value"],
-                s["tvoc"]["value"],
+                json!(snapshot.cycle),
+                json!(s.co2.sampled_ms),
+                json!(s.co2.value),
+                json!(s.temperature.value),
+                json!(s.humidity.value),
+                json!(s.tvoc.value),
                 self.start.elapsed().as_millis(),
                 metrics()?
             );

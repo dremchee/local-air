@@ -161,7 +161,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         }
         let touch = input.poll(&mut ui, lcd.held(), start, full)?;
         let mut redraw = touch.redraw;
-        let sample = samples.apply(&mut ui, frames == 0 || touch.idle, station.is_some())?;
+        let sample = samples.apply(&mut ui, frames == 0 || touch.idle, station.is_some());
         redraw |= sample.clock_changed;
         redraw |= background.maintenance(
             &mut ui,

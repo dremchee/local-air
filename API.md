@@ -28,6 +28,8 @@ adb -d shell "curl --noproxy '*' -fsS -m 3 'http://127.0.0.1:18787/v1/history/di
 
 A single snapshot of five channels. Abbreviated example with one sensor and placeholder values.
 
+Collector, simulator and panel share the [version 1 reading contract](crates/air-sensors/src/state.rs). The collector serializes complete readings. The panel decodes the JSON envelope once before the live cache and uses typed samples for display, diagnostics, timers and expiry. The version, numeric `now_ms` and `sensors` object identify a valid envelope. Missing channels and invalid optional metadata are treated as unavailable. Older packets may omit `cycle` (the panel falls back to the CO₂ poll count), startup duration or the history capability flags. Unknown sensor statuses are treated as abnormal.
+
 ```json
 {
   "version": 1, "simulated": false, "source": "direct", "cycle": 184,

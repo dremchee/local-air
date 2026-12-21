@@ -369,18 +369,19 @@ fn verify(get: fn(&str) -> Result<Value>, script: &str) -> Result<()> {
 
 fn reports(get: impl Fn(&str) -> Result<Value>, cycle: u64) -> Result<()> {
     let health = get("health")?;
-    let state = get("v1/state")?;
-    let sensors = state["sensors"].as_object().ok_or("no readings")?;
-    let co2 = &state["sensors"]["co2"];
+    let packet = get("v1/state")?;
+    let state = air_sensors::state::StationState::decode(&packet)?;
+    // Compare the history's exact channel keys with the collector's packet.
+    let sensors = packet["sensors"].as_object().ok_or("no readings")?;
+    let co2 = state.sensors.co2;
     if health["simulated"] != false
-        || state["simulated"] != false
-        || state["source"] != "direct"
-        || state["clock_available"] == false
+        || !state.direct()
+        || state.clock_available == Some(false)
         || !health["polls"]
             .as_u64()
             .is_some_and(|p| p >= cycle && p - cycle <= 4)
-        || co2["status"] != "collecting"
-        || !co2["value"].is_number()
+        || co2.status != Some(air_sensors::state::Status::Collecting)
+        || co2.value.is_none()
     {
         return Err("invalid readings".into());
     }

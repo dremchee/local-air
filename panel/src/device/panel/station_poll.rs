@@ -1,6 +1,6 @@
 //! Read the collector's loopback state off the input/render thread. One
 //! request is in flight at a time and the event loop chooses when to ask.
-use serde_json::Value;
+use air_sensors::state::StationState;
 use std::{
     sync::mpsc,
     thread,
@@ -13,7 +13,7 @@ pub(super) const OUTAGE: Duration = Duration::from_secs(3);
 pub(super) struct Reply {
     pub started: Instant,
     pub elapsed: Duration,
-    pub state: std::result::Result<Value, String>,
+    pub state: std::result::Result<StationState, String>,
 }
 
 pub(super) struct StationPoll {
@@ -26,7 +26,7 @@ pub(super) struct StationPoll {
 
 impl StationPoll {
     pub fn new(
-        fetch: impl Fn() -> std::result::Result<Value, String> + Send + 'static,
+        fetch: impl Fn() -> std::result::Result<StationState, String> + Send + 'static,
         now: Instant,
     ) -> std::io::Result<Self> {
         let (request, requests) = mpsc::sync_channel::<()>(1);
@@ -110,7 +110,6 @@ impl Drop for StationPoll {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
         Arc,
@@ -137,7 +136,10 @@ mod tests {
             move || {
                 let n = counted.fetch_add(1, Ordering::SeqCst);
                 open.recv().map_err(|e| e.to_string())?;
-                Ok(json!({ "n": n }))
+                Ok(StationState {
+                    cycle: Some(n as u64),
+                    ..Default::default()
+                })
             },
             t,
         )
@@ -152,13 +154,13 @@ mod tests {
         gate.send(()).unwrap();
         let reply = wait(&mut poll);
         assert!(reply.elapsed <= reply.started.elapsed());
-        assert_eq!(reply.state.unwrap()["n"], 0);
+        assert_eq!(reply.state.unwrap().cycle, Some(0));
         assert!(!poll.busy());
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert!(poll.last_ok >= t);
         poll.start();
         gate.send(()).unwrap();
-        assert_eq!(wait(&mut poll).state.unwrap()["n"], 1);
+        assert_eq!(wait(&mut poll).state.unwrap().cycle, Some(1));
     }
 
     #[test]
@@ -171,7 +173,7 @@ mod tests {
                 if flag.load(Ordering::SeqCst) == 1 {
                     Err("refused".into())
                 } else {
-                    Ok(json!({}))
+                    Ok(StationState::default())
                 }
             },
             t,

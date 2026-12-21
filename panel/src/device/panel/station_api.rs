@@ -1,6 +1,6 @@
 //! Local station HTTP state, display check and supervisor process guard.
 use super::*;
-use air_display::app::live::station_cycle;
+use air_sensors::state::StationState;
 
 pub(super) fn get(path: &str) -> Result<Value> {
     let timeout = Duration::from_millis(150);
@@ -26,9 +26,9 @@ pub(super) fn mqtt_status() -> Value {
         .unwrap_or_default()
 }
 
-pub(super) fn state() -> Result<Value> {
-    let v = get("v1/state")?;
-    if v["simulated"] != false || v["source"] != "direct" || station_cycle(&v).is_none() {
+pub(super) fn state() -> Result<StationState> {
+    let v = StationState::decode(&get("v1/state")?)?;
+    if !v.direct() || v.station_cycle().is_none() {
         return Err("expected live CGS1".into());
     }
     Ok(v)
@@ -46,7 +46,7 @@ pub(super) fn configured_ui() -> Result<Egui> {
 // Exercise the real loopback API and software renderer without opening DRM/input.
 pub fn check_display(dir: &Path) -> Result<()> {
     let mut ui = configured_ui()?;
-    ui.update(&state()?)?;
+    ui.update_state(&state()?);
     let day = get(&ui.history_path(air_display::history::Window::Day))?;
     let month = get(&ui.history_path(air_display::history::Window::Month))?;
     crate::preview_history(ui, dir, &day, &month)

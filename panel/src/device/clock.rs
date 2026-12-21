@@ -1,4 +1,4 @@
-use serde_json::Value;
+use air_sensors::state::StationState;
 use std::time::{Duration, Instant};
 
 const CLOCK_RANGE: std::ops::Range<u64> = 1_577_836_800..4_102_444_800;
@@ -23,15 +23,15 @@ pub(super) struct StationTime {
 }
 
 impl StationTime {
-    pub fn from_state(state: &Value, observed: Instant) -> Self {
+    pub fn from_state(state: &StationState, observed: Instant) -> Self {
         Self {
-            anchor: state["now_ms"]
-                .as_u64()
+            anchor: u64::try_from(state.now_ms)
+                .ok()
                 .map(Duration::from_millis)
                 .filter(|utc| CLOCK_RANGE.contains(&utc.as_secs()))
                 .map(|utc| Anchor { utc, observed }),
-            trusted: state["clock_trusted"] == true,
-            unavailable: state["clock_available"] == false,
+            trusted: state.clock_trusted,
+            unavailable: state.clock_available == Some(false),
         }
     }
 }
@@ -78,7 +78,13 @@ impl PanelClock {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{json, Value};
+
+    fn from_json(mut state: Value, observed: Instant) -> StationTime {
+        state["version"] = json!(1);
+        state["sensors"] = json!({});
+        StationTime::from_state(&StationState::decode(&state).unwrap(), observed)
+    }
 
     const UTC: u64 = 1_797_336_000_875;
 
@@ -86,16 +92,15 @@ mod tests {
     fn follows_realtime_until_a_jump_then_recovers() {
         let start = Instant::now();
         let ms = Duration::from_millis;
-        let state =
-            StationTime::from_state(&json!({"now_ms": UTC - 900, "clock_trusted": true}), start);
+        let state = from_json(json!({"now_ms": UTC - 900, "clock_trusted": true}), start);
         let mut clock = PanelClock::default();
         assert_eq!(clock.utc(Some(ms(UTC)), &state, start), Some(ms(UTC)));
         assert_eq!(
             clock.utc(Some(ms(UTC + 12_000)), &state, start + ms(124)),
             Some(ms(UTC + 124))
         );
-        let untrusted = StationTime::from_state(
-            &json!({"now_ms": UTC + 125, "clock_trusted": false}),
+        let untrusted = from_json(
+            json!({"now_ms": UTC + 125, "clock_trusted": false}),
             start + ms(125),
         );
         assert_eq!(
@@ -106,8 +111,8 @@ mod tests {
             clock.utc(Some(ms(UTC + 210)), &untrusted, start + ms(200)),
             Some(ms(UTC + 200))
         );
-        let recovered = StationTime::from_state(
-            &json!({"now_ms": UTC + 500, "clock_available": true, "clock_trusted": true}),
+        let recovered = from_json(
+            json!({"now_ms": UTC + 500, "clock_available": true, "clock_trusted": true}),
             start + ms(500),
         );
         assert_eq!(
@@ -120,8 +125,8 @@ mod tests {
     fn uses_station_time_if_the_panel_starts_after_a_reset() {
         let start = Instant::now();
         let ms = Duration::from_millis;
-        let state = StationTime::from_state(
-            &json!({"now_ms": UTC, "clock_available": true, "clock_trusted": false}),
+        let state = from_json(
+            json!({"now_ms": UTC, "clock_available": true, "clock_trusted": false}),
             start,
         );
         let mut clock = PanelClock::default();
@@ -138,7 +143,7 @@ mod tests {
     #[test]
     fn missing_trust_never_authorizes_wall_time() {
         let start = Instant::now();
-        let state = StationTime::from_state(&json!({"now_ms": 0}), start);
+        let state = from_json(json!({"now_ms": 0}), start);
         let mut clock = PanelClock::default();
         assert_eq!(
             clock.utc(Some(Duration::from_millis(UTC)), &state, start),
@@ -152,7 +157,7 @@ mod tests {
 
         let start = Instant::now();
         let ms = Duration::from_millis;
-        let state = StationTime::from_state(&json!({"now_ms": UTC, "clock_trusted": false}), start);
+        let state = from_json(json!({"now_ms": UTC, "clock_trusted": false}), start);
         let mut clock = PanelClock::default();
         let mut nav = App::co2();
         let prefs = &mut nav.screen.prefs;
@@ -183,8 +188,8 @@ mod tests {
 
         let start = Instant::now();
         let ms = Duration::from_millis;
-        let cold = StationTime::from_state(
-            &json!({"now_ms": 0, "clock_available": false, "clock_trusted": false}),
+        let cold = from_json(
+            json!({"now_ms": 0, "clock_available": false, "clock_trusted": false}),
             start,
         );
         let mut clock = PanelClock::default();
@@ -199,8 +204,8 @@ mod tests {
         nav.screen.tick(ms(90_000), 0, true);
         assert_eq!(nav.screen.mode, Mode::Active);
 
-        let recovered = StationTime::from_state(
-            &json!({"now_ms": UTC, "clock_available": true, "clock_trusted": true}),
+        let recovered = from_json(
+            json!({"now_ms": UTC, "clock_available": true, "clock_trusted": true}),
             start + ms(91_000),
         );
         let utc = clock.utc(Some(ms(UTC)), &recovered, start + ms(91_000));

@@ -307,6 +307,8 @@ pub struct StationState {
     pub tvoc_reset: Option<ResetProgress>,
     /// Desktop replay extension. Weather has its own data contract.
     pub forecast: Option<Value>,
+    /// Simulated power supply, used by the virtual LCD.
+    pub charging: bool,
 }
 
 impl StationState {
@@ -343,6 +345,7 @@ impl StationState {
             co2_reset: ResetProgress::decode(&state["reset"]["co2"]),
             tvoc_reset: ResetProgress::decode(&state["reset"]["tvoc"]),
             forecast: state.get("forecast").cloned(),
+            charging: state["device"]["charging"] == true,
         })
     }
 

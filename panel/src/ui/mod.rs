@@ -206,10 +206,15 @@ impl Egui {
     }
 
     pub fn update(&mut self, s: &Value) -> Result<()> {
-        self.update_state(&StationState::decode(s)?)
+        #[cfg(feature = "reset-sim")]
+        {
+            self.app.sensors.reset_demo = None;
+        }
+        self.update_state(&StationState::decode(s)?);
+        Ok(())
     }
 
-    pub fn update_state(&mut self, s: &StationState) -> Result<()> {
+    pub fn update_state(&mut self, s: &StationState) {
         // A regular snapshot never authorizes interactive simulation, even
         // when replaying a scripted reset with a confirmation on screen.
         #[cfg(feature = "reset-sim")]
@@ -281,7 +286,6 @@ impl Egui {
         if had_summary {
             self.app.reconcile_summary();
         }
-        Ok(())
     }
 
     fn image(&self, p: &Painter, key: &str, x: f32, y: f32) {

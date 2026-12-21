@@ -10,9 +10,16 @@ fn tap(nav: &mut App, x: f32, y: f32) {
 
 #[test]
 fn report_is_the_run_the_station_acted_on() {
-    assert_eq!(parse(&json!({})), None);
-    assert_eq!(parse(&json!({"tvoc_reset_run": "1"})), None);
-    assert_eq!(parse(&json!({"tvoc_reset_run": 4})), Some(4));
+    let run = |value| {
+        air_sensors::state::StationState::decode(
+            &json!({"version":1,"now_ms":0,"sensors":{},"tvoc_reset_run":value}),
+        )
+        .unwrap()
+        .tvoc_reset_run
+    };
+    assert_eq!(run(serde_json::Value::Null), None);
+    assert_eq!(run(json!("1")), None);
+    assert_eq!(run(json!(4)), Some(4));
     let mut prefs = Preferences::default();
     assert!(!starting(&prefs, 4), "lost preferences are not a request");
     prefs.tvoc_reset_run = 5;

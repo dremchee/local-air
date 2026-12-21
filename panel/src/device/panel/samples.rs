@@ -1,11 +1,8 @@
 //! Accept independent collector replies and apply the visible sample when due.
 use super::{station_api::state, station_poll::StationPoll, StationTime};
 use crate::{fs, Egui, Result};
-use air_display::{
-    app::live::{station_cycle, Live},
-    wifi_driver::Link,
-};
-use serde_json::Value;
+use air_display::{app::live::Live, wifi_driver::Link};
+use air_sensors::state::StationState;
 use std::time::{Duration, Instant};
 
 pub(super) struct Samples {
@@ -44,7 +41,7 @@ impl Samples {
             Ok(s) => {
                 let received = reply.started + reply.elapsed;
                 self.time = StationTime::from_state(&s, received);
-                let countdown = installed && ui.countdown_changed(&s);
+                let countdown = installed && ui.countdown_changed_state(&s);
                 self.dirty |= self.live.receive(s, reply.started, countdown);
             }
             // Installed panels keep polling and let stale readings expire.
@@ -56,7 +53,7 @@ impl Samples {
         Ok(Some(reply.elapsed))
     }
 
-    pub fn apply(&mut self, ui: &mut Egui, settled: bool, installed: bool) -> Result<SampleUpdate> {
+    pub fn apply(&mut self, ui: &mut Egui, settled: bool, installed: bool) -> SampleUpdate {
         // Channel expiration bypasses gesture settling without extending last_ok.
         let changed = self
             .live
@@ -64,9 +61,9 @@ impl Samples {
         let mut clock_changed = false;
         if changed {
             let clock_unavailable = ui.app.screen.clock_unavailable;
-            ui.update(&self.live.snapshot)?;
+            ui.update_state(&self.live.snapshot);
             clock_changed = clock_unavailable != ui.app.screen.clock_unavailable;
-            self.display_polls = station_cycle(&self.live.snapshot).unwrap_or(0);
+            self.display_polls = self.live.snapshot.station_cycle().unwrap_or(0);
             ui.battery = fs::read_to_string("/sys/class/power_supply/battery/capacity")
                 .ok()
                 .and_then(|raw| crate::device::battery::capacity(&raw));
@@ -74,17 +71,19 @@ impl Samples {
                 ui.set_link(Link::from_kernel(), Duration::ZERO);
             }
         }
-        Ok(SampleUpdate {
+        SampleUpdate {
             changed,
             clock_changed,
-        })
+        }
     }
 
-    pub fn snapshot(&self) -> &Value {
+    pub fn snapshot(&self) -> &StationState {
         &self.live.snapshot
     }
     pub fn cycle(&self) -> Result<u64> {
-        station_cycle(self.snapshot()).ok_or_else(|| "missing station poll".into())
+        self.snapshot()
+            .station_cycle()
+            .ok_or_else(|| "missing station poll".into())
     }
     pub fn deadline(&self) -> Option<Instant> {
         self.live.deadline

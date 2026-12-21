@@ -92,7 +92,7 @@ fn only_live_readings_and_both_history_windows_pass() {
                         json!({"simulated":bad=="simulated","polls":if bad=="stale"{38}else{31}})
                     }
                     "v1/state" => {
-                        json!({"source":"direct","simulated":false,"clock_available":bad!="clock","sensors":{"co2":{"status":"collecting","value":if bad=="co2"{None}else{Some(420)}}}})
+                        json!({"version":1,"now_ms":1,"source":"direct","simulated":false,"clock_available":bad!="clock","sensors":{"co2":{"status":"collecting","value":if bad=="co2"{None}else{Some(420)}}}})
                     }
                     "v1/history/24h" => {
                         json!({"simulated":false,"window":"24h","sensors":{"co2":vec![0; if bad=="day"{95}else{96}]}})

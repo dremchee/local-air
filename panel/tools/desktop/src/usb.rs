@@ -1,10 +1,12 @@
 //! Read-only transport for the Mac preview. Each worker owns at most one ADB client.
 use air_display::{
-    app::{history_loader::Loader, live::Live},
-    decode,
+    app::{
+        history_loader::Loader,
+        live::{Live, StationState, Status},
+    },
     wifi::{Command as Wifi, Event, Failure, Network},
     wifi_driver::observed,
-    Egui, Result, KEYS,
+    Egui, Result, Sensor,
 };
 use serde_json::Value;
 use std::{
@@ -135,30 +137,27 @@ fn adb(args: &[&str], limit: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn state() -> Result<Value> {
-    let packet = get("v1/state")?;
-    validate(&packet)?;
-    Ok(packet)
+fn state() -> Result<StationState> {
+    validate(&get("v1/state")?)
 }
 
-fn validate(packet: &Value) -> Result<()> {
-    if packet["source"] != "direct"
-        || packet["simulated"] != false
-        || packet["history_display"] != true
-        || !packet["sensors"]["co2"]["polls"].is_u64()
-        || !KEYS
+fn validate(packet: &Value) -> Result<StationState> {
+    let state = StationState::decode(packet)?;
+    if !state.direct()
+        || !state.history_display
+        || state.sensors.co2.polls.is_none()
+        || !Sensor::ALL
             .iter()
-            .all(|key| packet["sensors"][key]["status"].is_string())
+            .all(|&sensor| state.sensors.get(sensor).status.is_some())
     {
         return Err("expected direct CGS1 sensors".into());
     }
-    decode(packet)?;
-    Ok(())
+    Ok(state)
 }
 
 pub struct Connection {
     next: Instant,
-    request: Option<(Instant, JoinHandle<Option<Value>>)>,
+    request: Option<(Instant, JoinHandle<Option<StationState>>)>,
     live: Option<Live>,
     history: Loader,
     wifi: Option<JoinHandle<Option<Vec<Network>>>>,
@@ -233,14 +232,14 @@ impl Connection {
         ui.app.wifi_reply(event)
     }
 
-    fn receive(&mut self, ui: &Egui, packet: Option<Value>, observed: Instant) {
+    fn receive(&mut self, ui: &Egui, packet: Option<StationState>, observed: Instant) {
         let Some(packet) = packet else {
             self.label = "Нет связи по USB";
             return;
         };
         self.label = "USB · онлайн";
         if let Some(live) = &mut self.live {
-            let countdown = ui.countdown_changed(&packet);
+            let countdown = ui.countdown_changed_state(&packet);
             live.receive(packet, observed, countdown);
         } else {
             self.live = Some(Live::new(packet, observed));
@@ -256,12 +255,9 @@ impl Connection {
         if !live.apply(now, settled) {
             return false;
         }
-        if ui.update(&live.snapshot).is_err() {
-            self.label = "Ошибка данных USB";
-        } else {
-            ui.app.screen.prefs.pm25.enabled =
-                live.snapshot["sensors"]["pm25"]["status"] != "disabled";
-        }
+        ui.update_state(&live.snapshot);
+        ui.app.screen.prefs.pm25.enabled =
+            live.snapshot.sensors.pm25.status != Some(Status::Disabled);
         true
     }
 }
@@ -270,17 +266,18 @@ impl Connection {
 impl Connection {
     pub fn sequence(&self, key: &str) -> Option<u64> {
         let live = self.live.as_ref()?;
-        let sensor = &live.snapshot["sensors"][key];
-        if live.pending || sensor["status"] != "collecting" || !sensor["value"].is_number() {
+        let sensor = live.snapshot.sensors.get(Sensor::from_key(key)?);
+        if live.pending || sensor.status != Some(Status::Collecting) || sensor.value.is_none() {
             return None;
         }
-        sensor["polls"].as_u64()
+        sensor.polls
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use air_display::KEYS;
 
     #[test]
     #[ignore = "needs a CGS1 on USB with archived CO2 readings"]
@@ -345,11 +342,11 @@ mod tests {
         ui.render(&mut pixels)?;
         let mut usb = Connection::new();
         let now = Instant::now();
-        usb.receive(&ui, Some(sample(1, 770)), now);
+        usb.receive(&ui, Some(validate(&sample(1, 770))?), now);
         assert!(usb.apply(&mut ui, now));
         ui.render(&mut pixels)?;
         let before = pixels.clone();
-        usb.receive(&ui, Some(sample(2, 1200)), now + PERIOD);
+        usb.receive(&ui, Some(validate(&sample(2, 1200))?), now + PERIOD);
         assert_eq!(usb.sequence("co2"), None);
         assert!(usb.apply(&mut ui, now + PERIOD));
         assert_eq!(usb.sequence("co2"), Some(2));
@@ -365,11 +362,11 @@ mod tests {
         assert!(fresh != pixels);
         assert_eq!(usb.sequence("co2"), None);
         assert_eq!(
-            usb.live.as_ref().unwrap().snapshot["sensors"]["co2"]["status"],
-            "stale"
+            usb.live.as_ref().unwrap().snapshot.sensors.co2.status,
+            Some(Status::Stale)
         );
         ui.app.navigation.page = Page::Quick;
-        usb.receive(&ui, Some(sample(3, 780)), now + PERIOD * 4);
+        usb.receive(&ui, Some(validate(&sample(3, 780))?), now + PERIOD * 4);
         assert!(usb.apply(&mut ui, now + PERIOD * 4));
         assert_eq!(usb.label, "USB · онлайн");
         assert_eq!(ui.app.navigation.page, Page::Quick);

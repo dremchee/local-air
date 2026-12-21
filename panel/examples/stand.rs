@@ -1,11 +1,14 @@
 //! ARM virtual LCD. Only raw 720x720 BGRA frames go to stdout.
 use air_display::{
-    app::{history_loader::Loader, live::Live},
+    app::{
+        history_loader::Loader,
+        live::{Live, StationState, Status},
+    },
     history::Window,
     nav::Page,
     screen::Mode,
     touch::Pointer,
-    Egui, Result, KEYS, SIDE,
+    Egui, Result, Sensor, SIDE,
 };
 use egui::pos2;
 use serde_json::Value;
@@ -33,23 +36,26 @@ fn get(path: &str) -> Result<Value> {
     )?)
 }
 
-fn state() -> Result<Value> {
-    let v = get("v1/state")?;
-    if v["simulated"] != true || !KEYS.iter().all(|k| v["sensors"][k]["status"].is_string()) {
+fn state() -> Result<StationState> {
+    let v = StationState::decode(&get("v1/state")?)?;
+    if !v.simulated()
+        || !Sensor::ALL
+            .iter()
+            .all(|&sensor| v.sensors.get(sensor).status.is_some())
+    {
         return Err("expected simulated CGS1 sensors".into());
     }
     Ok(v)
 }
 
-fn apply(ui: &mut Egui, v: &Value, now: Duration) -> Result<()> {
-    ui.update(v)?;
-    let charging = v["device"]["charging"] == true;
+fn apply(ui: &mut Egui, v: &StationState, now: Duration) {
+    ui.update_state(v);
+    let charging = v.charging;
     ui.update_supply(if charging { "Charging" } else { "Discharging" });
-    ui.app.screen.prefs.pm25.enabled = v["sensors"]["pm25"]["status"] != "disabled";
+    ui.app.screen.prefs.pm25.enabled = v.sensors.pm25.status != Some(Status::Disabled);
     ui.app
         .screen
         .tick(now, (ui.app.screen.unix % 86400) as u32, charging);
-    Ok(())
 }
 
 fn input(ui: &mut Egui, line: &str, now: Duration) -> Result<()> {
@@ -91,7 +97,7 @@ fn main() -> Result<()> {
     let start = Instant::now();
     let mut live = Live::new(state()?, start);
     live.apply(Instant::now(), true);
-    apply(&mut ui, &live.snapshot, start.elapsed())?;
+    apply(&mut ui, &live.snapshot, start.elapsed());
     if std::env::args().nth(1).as_deref() == Some("--check") {
         let first = &live.snapshot;
         ui.render(&mut pixels)?;
@@ -112,10 +118,10 @@ fn main() -> Result<()> {
         input(&mut ui, "flip", start.elapsed())?;
         ui.render(&mut pixels)?;
         let next = state()?;
-        assert!(next["now_ms"].as_u64().unwrap() > first["now_ms"].as_u64().unwrap());
+        assert!(next.now_ms > first.now_ms);
         eprintln!(
             "PASS {} · sensors, LCD, touch, 24h/30d and flip clock",
-            first["scenario"]
+            serde_json::json!(first.scenario)
         );
         return Ok(());
     }
@@ -157,17 +163,17 @@ fn main() -> Result<()> {
         }
         if let Ok((packet, observed)) = readings.try_recv() {
             let packet = packet?;
-            let countdown = ui.countdown_changed(&packet);
-            let minute = packet["now_ms"].as_u64().unwrap_or_default() / 60_000;
+            let countdown = ui.countdown_changed_state(&packet);
+            let minute = u64::try_from(packet.now_ms).unwrap_or_default() / 60_000;
             let clock_tick = minute
-                != live.snapshot["now_ms"].as_u64().unwrap_or_default() / 60_000
+                != u64::try_from(live.snapshot.now_ms).unwrap_or_default() / 60_000
                 || (ui.app.screen.mode == Mode::Saver && ui.app.screen.prefs.saver == 0);
             live.receive(packet, observed, countdown || clock_tick);
         }
         let settled = !ui.app.navigation.page.is_home()
             || !(ui.app.touching() || ui.app.navigation.motion.animating());
         if live.apply(tick, settled) {
-            apply(&mut ui, &live.snapshot, start.elapsed())?;
+            apply(&mut ui, &live.snapshot, start.elapsed());
             dirty = true;
         }
         dirty |= preparation.is_some_and(|at| tick >= at);
