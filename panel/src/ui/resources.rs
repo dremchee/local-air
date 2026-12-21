@@ -59,6 +59,7 @@ impl Egui {
                 .push("han".into());
             cjk = true;
         }
+        let text = air_ui::text::Measure::new(ctx.clone(), fonts.clone());
         ctx.set_fonts(fonts);
         let mut icons = icons::Icons::new(&ctx);
         macro_rules! load_icons {
@@ -117,6 +118,7 @@ impl Egui {
             #[cfg(not(feature = "gpu-bench"))]
             engine,
             cjk,
+            text,
             home_revision: 0,
             saver_motion: Default::default(),
             transition: Default::default(),

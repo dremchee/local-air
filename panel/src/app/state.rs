@@ -35,6 +35,8 @@ pub struct App {
     /// Counts changes to what the home cards show. The renderer compares it
     /// with the count of its cached surfaces.
     pub(crate) home_revision: u64,
+    /// The height of wrapped text in the fonts of the display.
+    pub(crate) text: air_ui::text::Measure,
 }
 
 impl App {

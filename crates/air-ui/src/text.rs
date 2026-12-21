@@ -50,6 +50,25 @@ impl Style {
     }
 
     fn wrap(self, p: &Painter, text: &str, width: f32, color: Color32, align: Align) -> Block {
+        let (paragraphs, height) =
+            self.paragraphs(text, width, color, align, &mut |job| p.layout_job(job));
+        Block {
+            paragraphs,
+            height,
+            color,
+        }
+    }
+
+    /// The paragraphs of a block and its height. Painting and [`Measure`]
+    /// both come here, so they agree on the height.
+    fn paragraphs(
+        self,
+        text: &str,
+        width: f32,
+        color: Color32,
+        align: Align,
+        layout: &mut dyn FnMut(LayoutJob) -> Arc<Galley>,
+    ) -> (Vec<Arc<Galley>>, f32) {
         let font = FontId::proportional(self.size);
         let mut height = 0.;
         let mut paragraphs = Vec::new();
@@ -57,18 +76,14 @@ impl Style {
             let mut job = LayoutJob::simple(paragraph.into(), font.clone(), color, width);
             job.halign = align;
             job.sections[0].format.line_height = Some(self.leading);
-            let galley = p.layout_job(job);
+            let galley = layout(job);
             if !paragraphs.is_empty() {
                 height += PARAGRAPH_GAP;
             }
             height += galley.size().y.ceil();
             paragraphs.push(galley);
         }
-        Block {
-            paragraphs,
-            height,
-            color,
-        }
+        (paragraphs, height)
     }
 }
 
@@ -85,6 +100,9 @@ impl Block {
         bottom
     }
 }
+
+mod measure;
+pub use measure::Measure;
 
 /// The baseline of the first line, from the top of the galley.
 pub fn baseline(g: &Galley) -> f32 {

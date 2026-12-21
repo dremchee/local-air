@@ -19,7 +19,7 @@ fn page(manual: bool) -> List<'static, &'static str> {
     };
     Node::column(vec![
         link("first"),
-        Node::paragraph("Two lines".into(), Tone::Muted, 2),
+        Node::paragraph("Two\nlines".into(), Tone::Muted, &Measure::default()),
         Node::column(manual),
         Node::line(tall, 200.),
         link("last"),

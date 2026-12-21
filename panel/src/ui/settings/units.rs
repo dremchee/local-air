@@ -16,8 +16,11 @@ impl Egui {
             View::Tvoc => Key::Tvoc,
         };
         self.page_header(p, locale.text(title));
-        crate::units::list(view, &units, locale)
+        crate::units::list(view, &units, locale, &app.text)
             .paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
         true
     }
 }
+
+#[cfg(test)]
+mod tests;

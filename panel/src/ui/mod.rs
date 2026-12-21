@@ -117,6 +117,7 @@ pub struct Egui {
     axis: layers::Bitmap,
     /// The fonts cover Chinese city names and keyboard text.
     cjk: bool,
+    text: air_ui::text::Measure,
     /// `App::home_revision` of the cached home surfaces.
     home_revision: u64,
     saver_motion: savers::SaverMotion,
@@ -168,10 +169,12 @@ impl Egui {
         Self::with_resources(fonts)
     }
 
-    /// The initial state, with the keyboards these fonts can draw.
+    /// The initial state, with the keyboards these fonts can draw and the
+    /// height of texts in them.
     pub fn new_app(&self) -> App {
         let mut app = App::co2();
         app.editors.cjk = self.cjk;
+        app.text = self.text.clone();
         app
     }
 

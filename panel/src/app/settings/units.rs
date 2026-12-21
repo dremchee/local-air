@@ -4,6 +4,7 @@ use crate::locale::{Key, Locale};
 use crate::settings;
 use crate::Sensor;
 use crate::{app::App, nav::Page};
+use air_ui::text::Measure;
 use air_ui::widget::list::{Item, Line, List, Node, Tone};
 use serde::{Deserialize, Serialize};
 
@@ -151,7 +152,7 @@ impl App {
 
     pub(crate) fn units_input(&mut self, view: View, start: Point, end: Point) -> bool {
         let prefs = &self.screen.prefs;
-        let Some(action) = list(view, &prefs.units, prefs.locale)
+        let Some(action) = list(view, &prefs.units, prefs.locale, &self.text)
             .tap(start, end)
             .copied()
         else {
@@ -178,7 +179,7 @@ pub enum Action {
 }
 
 /// The lines of a units page.
-pub fn list(view: View, units: &Units, locale: Locale) -> List<'static, Action> {
+pub fn list(view: View, units: &Units, locale: Locale, text: &Measure) -> List<'static, Action> {
     let link = |name, value: &str, action| {
         Item::new(
             Line::Link {
@@ -231,7 +232,7 @@ pub fn list(view: View, units: &Units, locale: Locale) -> List<'static, Action> 
     let mut page: Vec<_> = items.into_iter().map(Node::from).collect();
     if matches!(view, View::Standard | View::HistoryStandard) {
         let note = locale.text(Key::AirStandardNote).into();
-        page.push(Node::paragraph(note, Tone::Muted, 6));
+        page.push(Node::paragraph(note, Tone::Muted, text));
     }
     Node::column(page).list(settings::LIST.min, settings::WIDTH)
 }
