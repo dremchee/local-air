@@ -5,12 +5,12 @@ use crate::{
         clock::{PanelClock, StationTime},
         preferences::Writer,
     },
-    fs, io, Page, Result,
+    fs, io, Result,
 };
 use air_display::{
     app::{preferences::Preferences, App},
     screen::{Mode, Screen},
-    system::{self, Power, Supply},
+    system::{self, Power},
     Egui,
 };
 use evdev::raw_stream::RawDevice;
@@ -212,31 +212,13 @@ impl System {
             }
             self.backlight.refresh_actual()?;
         }
-        let s = &mut nav.screen;
-        let seconds = utc.map_or(0, |_| s.prefs.clock.seconds_since_midnight(s.unix));
-        let minute = s.seconds / 60;
-        let old_mode = s.mode;
-        let changed = s.tick_with_supply(now, seconds, nav.supply.map(Supply::external));
+        redraw |= nav.tick_screen(now);
+        let s = &nav.screen;
         if self.station {
             let read_due = self.last_read.unwrap_or(now) + Duration::from_secs(1);
             self.next_update = read_due
                 .min(s.next_deadline(observed.duration_since(start), utc.unwrap_or_default()));
         }
-        redraw |= old_mode != s.mode
-            || (s.mode == Mode::Active
-                && minute != s.seconds / 60
-                && matches!(
-                    nav.navigation.page,
-                    Page::Sensors
-                        | Page::Quick
-                        | Page::Light
-                        | Page::Summary
-                        | Page::Carousel(_)
-                        | Page::DateTime(_)
-                ));
-        redraw |= changed
-            && (s.mode != Mode::Active
-                || matches!(nav.navigation.page, Page::Screen | Page::Light));
         // Repaint on wake even when returning to a page with no slider.
         if self.backlight.applied() == 5 && s.mode != Mode::Off {
             redraw = true;

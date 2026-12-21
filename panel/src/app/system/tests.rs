@@ -262,3 +262,38 @@ fn rejected_reset_restores_profiles_and_leaves_history_alone() {
     }
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn only_pages_that_show_the_time_or_brightness_repaint_as_the_screen_ticks() {
+    let sec = Duration::from_secs;
+    let mut app = App::co2();
+    app.screen.prefs.automatic = false;
+    let noon = 1_797_422_400;
+    let mut tick = |page, mode, at: u64, unix: i64| {
+        app.navigation.page = page;
+        app.screen.mode = mode;
+        app.screen.activity(sec(at));
+        app.sync_display_time(Some(unix));
+        app.tick_screen(sec(at))
+    };
+    tick(Page::Sensors, Mode::Active, 0, noon);
+    // Seconds alone change nothing on the readings, a new minute does.
+    assert!(!tick(Page::Sensors, Mode::Active, 1, noon + 1));
+    assert!(tick(Page::Sensors, Mode::Active, 60, noon + 60));
+    // The menu has no clock.
+    assert!(!tick(Page::Menu, Mode::Active, 120, noon + 120));
+    // Leaving an active page for the saver or a blank screen always repaints.
+    app.navigation.page = Page::Menu;
+    app.screen.prefs.saver_min = 1;
+    assert!(!app.tick_screen(sec(179)));
+    assert!(app.tick_screen(sec(180)));
+    assert_eq!(app.screen.mode, Mode::Saver);
+    // The brightness pages follow a level that changes under them.
+    app.screen.wake(sec(181));
+    app.tick_screen(sec(181));
+    for (page, repaints) in [(Page::Light, true), (Page::Menu, false)] {
+        app.navigation.page = page;
+        app.screen.prefs.manual += 10;
+        assert_eq!(app.tick_screen(sec(182)), repaints, "{page:?}");
+    }
+}

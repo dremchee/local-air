@@ -116,6 +116,38 @@ impl App {
             self.reconcile_summary();
         }
     }
+    /// Advance the screensaver, night mode and brightness to `now`. Call after
+    /// [`Self::sync_display_time`]. True when the visible page has to change.
+    pub fn tick_screen(&mut self, now: Duration) -> bool {
+        let screen = &mut self.screen;
+        let seconds = if screen.clock_unavailable {
+            0
+        } else {
+            screen.prefs.clock.seconds_since_midnight(screen.unix)
+        };
+        let minute = screen.seconds / 60;
+        let mode = screen.mode;
+        let changed = screen.tick_with_supply(now, seconds, self.supply.map(Supply::external));
+        if mode != screen.mode {
+            return true;
+        }
+        if screen.mode != Mode::Active {
+            return changed;
+        }
+        let page = self.navigation.page;
+        let shows_time = matches!(
+            page,
+            Page::Sensors
+                | Page::Quick
+                | Page::Light
+                | Page::Summary
+                | Page::Carousel(_)
+                | Page::DateTime(_)
+        );
+        shows_time && minute != screen.seconds / 60
+            || changed && matches!(page, Page::Screen | Page::Light)
+    }
+
     pub fn next_caret_blink(&self) -> Option<Duration> {
         (self.navigation.page.keyboard()
             && !matches!(self.navigation.page, Page::Offset(_))
