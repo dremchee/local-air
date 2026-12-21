@@ -837,6 +837,28 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             Page::PackageSettings(0),
             format!("switched-{suffix}"),
         )?;
+        // The first choice setting, if there is one: its options, then the
+        // page with the second option picked.
+        let choice = ui.nav.packages.installed[0]
+            .package
+            .settings
+            .items
+            .iter()
+            .position(|s| matches!(s.kind, air_package::Kind::Choice { .. }));
+        if let Some(index) = choice.filter(|&index| index < 6) {
+            tap(&mut ui, air_display::settings::row(index).center())?;
+            shot(
+                &mut ui,
+                Page::PackageChoice(0, index as u8),
+                format!("choice-{suffix}"),
+            )?;
+            tap(&mut ui, air_display::settings::row(1).center())?;
+            shot(
+                &mut ui,
+                Page::PackageSettings(0),
+                format!("chosen-{suffix}"),
+            )?;
+        }
     }
     let manifest = &ui.nav.packages.installed[0].package.manifest;
     println!(

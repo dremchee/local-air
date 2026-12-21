@@ -1,6 +1,6 @@
 //! Installed extension packages: the checked ones with the values of their
 //! settings, and the ones that failed with the reasons. See `EXTENSIONS.md`.
-use air_package::{Package, Problem, Value};
+use air_package::{Kind, Package, Problem, Value};
 use std::path::{Path, PathBuf};
 
 /// Packages one panel loads. Later ones are reported as failed.
@@ -114,6 +114,30 @@ impl Registry {
         self.failed.push(Failed { name, problems });
     }
 
+    /// Pick an option of a choice setting.
+    pub fn choose(&mut self, package: usize, setting: usize, option: usize) -> bool {
+        let Some(installed) = self.installed.get_mut(package) else {
+            return false;
+        };
+        let options = match installed
+            .package
+            .settings
+            .items
+            .get(setting)
+            .map(|s| &s.kind)
+        {
+            Some(Kind::Choice { options, .. }) => options.len(),
+            _ => return false,
+        };
+        match installed.values.get_mut(setting) {
+            Some(value @ Value::Choice(_)) if option < options => {
+                *value = Value::Choice(option);
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Flip a toggle setting. Other settings are left alone.
     pub fn toggle(&mut self, package: usize, setting: usize) -> bool {
         let Some(Value::Toggle(on)) = self
@@ -146,6 +170,10 @@ mod tests {
         assert_eq!(registry.installed[rooms].values[0], Value::Toggle(true));
         // The second setting is a choice, not a toggle.
         assert!(!registry.toggle(rooms, 1));
+        assert!(registry.choose(rooms, 1, 2));
+        assert_eq!(registry.installed[rooms].values[1], Value::Choice(2));
+        assert!(!registry.choose(rooms, 1, 3));
+        assert!(!registry.choose(rooms, 0, 0));
     }
 
     #[test]

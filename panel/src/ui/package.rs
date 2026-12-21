@@ -81,6 +81,49 @@ impl Navigation {
         max_scroll(self.packages.installed.len() + self.packages.failed.len())
     }
 
+    /// The options of a choice setting, the current one marked. A tap
+    /// gives the option's index.
+    pub(crate) fn choice_list(
+        &self,
+        package: u8,
+        setting: u8,
+        scroll: f32,
+    ) -> Option<List<'static, usize>> {
+        let installed = self.packages.installed.get(usize::from(package))?;
+        let setting = usize::from(setting);
+        let Kind::Choice { options, .. } = &installed.package.settings.items.get(setting)?.kind
+        else {
+            return None;
+        };
+        let current = installed.values.get(setting)?;
+        let russian = self.russian();
+        let items = options
+            .iter()
+            .enumerate()
+            .map(|(index, (_, label))| {
+                let line = Line::Choice {
+                    name: label.get(russian).to_owned(),
+                    detail: "",
+                    chosen: *current == Setting::Choice(index),
+                };
+                Item::new(line, index)
+            })
+            .collect();
+        Some(List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, scroll))
+    }
+
+    pub(crate) fn choice_max_scroll(&self, package: u8, setting: u8) -> f32 {
+        let options = self
+            .packages
+            .installed
+            .get(usize::from(package))
+            .and_then(|installed| installed.package.settings.items.get(usize::from(setting)));
+        match options.map(|s| &s.kind) {
+            Some(Kind::Choice { options, .. }) => max_scroll(options.len()),
+            _ => 0.,
+        }
+    }
+
     pub(crate) fn package_max_scroll(&self, index: u8) -> f32 {
         let installed = self.packages.installed.get(usize::from(index));
         max_scroll(installed.map_or(0, |installed| installed.values.len()))
@@ -112,12 +155,29 @@ impl Navigation {
                     return Some(false);
                 };
                 let y = list.row(setting).center().y;
+                let kind = &installed.package.settings.items[setting].kind;
+                if matches!(kind, Kind::Choice { .. }) {
+                    self.page = Page::PackageChoice(index as u8, setting as u8);
+                    self.scroll = 0.;
+                    return Some(true);
+                }
                 if !self.packages.toggle(index, setting) {
-                    // Editors for the other types come later.
+                    // Editors for numbers, times and text come later.
                     return Some(false);
                 }
                 let on = self.packages.installed[index].values[setting] == Setting::Toggle(true);
                 self.motion.switched(y, on);
+                Some(true)
+            }
+            Page::PackageChoice(package, setting) => {
+                let list = self.choice_list(package, setting, self.scroll)?;
+                let Some(&option) = list.tap(start, end) else {
+                    return Some(false);
+                };
+                self.packages
+                    .choose(usize::from(package), usize::from(setting), option);
+                self.step_back(Page::PackageSettings(package));
+                self.scroll = 0.;
                 Some(true)
             }
             _ => None,
@@ -164,6 +224,19 @@ impl Egui {
                     installed.package.manifest.name.get(russian),
                     settings_list(&installed.package, &installed.values, russian, scroll),
                     self.nav.package_max_scroll(index),
+                );
+            }
+            Page::PackageChoice(package, setting) => {
+                let Some(list) = self.nav.choice_list(package, setting, scroll) else {
+                    return false;
+                };
+                let installed = &self.nav.packages.installed[usize::from(package)];
+                let label = &installed.package.settings.items[usize::from(setting)].label;
+                self.list_page(
+                    p,
+                    label.get(self.nav.russian()),
+                    list,
+                    self.nav.choice_max_scroll(package, setting),
                 );
             }
             _ => return false,
@@ -282,8 +355,18 @@ mod tests {
             ui.nav.packages.installed[0].values[0],
             Setting::Toggle(true)
         );
-        // Rows of other types do nothing yet.
+        // A choice opens its options, and picking one returns.
         tap(&mut ui, settings::row(1).center());
+        assert_eq!(ui.nav.page, Page::PackageChoice(0, 1));
+        tap(&mut ui, settings::row(2).center());
+        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(ui.nav.packages.installed[0].values[1], Setting::Choice(2));
+        tap(&mut ui, settings::row(1).center());
+        tap(&mut ui, crate::nav::BACK.center());
+        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(ui.nav.packages.installed[0].values[1], Setting::Choice(2));
+        // Numbers, times and text do nothing yet.
+        tap(&mut ui, settings::row(2).center());
         assert_eq!(ui.nav.page, Page::PackageSettings(0));
         tap(&mut ui, crate::nav::BACK.center());
         assert_eq!(ui.nav.page, Page::Addons);

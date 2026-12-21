@@ -139,6 +139,8 @@ pub enum Page {
     Addons,
     /// The settings of the installed package with this index.
     PackageSettings(u8),
+    /// The options of a choice setting: the package and the setting.
+    PackageChoice(u8, u8),
 }
 
 impl Page {
@@ -534,6 +536,7 @@ impl Navigation {
             Page::About => self.about.max_scroll.get(),
             Page::Addons => self.addons_max_scroll(),
             Page::PackageSettings(index) => self.package_max_scroll(index),
+            Page::PackageChoice(package, setting) => self.choice_max_scroll(package, setting),
             Page::Menu => MAX_SCROLL,
             _ => return None,
         })

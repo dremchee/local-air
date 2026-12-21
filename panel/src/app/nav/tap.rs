@@ -111,6 +111,10 @@ impl Navigation {
                 self.step_back(Page::Addons);
                 self.scroll = 0.;
             }
+            Page::PackageChoice(package, _) => {
+                self.step_back(Page::PackageSettings(package));
+                self.scroll = 0.;
+            }
             Page::Units(view) => self.units_back(view),
             Page::Broker(view) => self.broker_back(view),
             Page::Offset(view) => return self.offset_back(view),
