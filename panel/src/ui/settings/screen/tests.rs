@@ -495,3 +495,22 @@ fn smoothing_deadband_and_short_press() {
     assert!(s.power_key(false, sec(11)));
     assert_eq!(s.brightness(), 29);
 }
+
+#[test]
+fn touch_reverses_an_incomplete_fade_and_power_cancels_it() {
+    let ms = D::from_millis;
+    let mut screen = Screen::default();
+    screen.show_saver();
+    assert_eq!(screen.visible_frame(ms(10)), (Mode::Active, 1.));
+    let before = screen.visible_frame(ms(310));
+    assert_eq!(before.0, Mode::Saver);
+    screen.wake_touch(ms(320));
+    assert_eq!(screen.visible_frame(ms(320)), before);
+    assert!(screen.visible_frame(ms(350)).1 < before.1);
+    screen.power_key(true, ms(360));
+    assert!(screen.power_key(false, ms(410)));
+    assert_eq!(screen.visible_frame(ms(420)), (Mode::Off, 1.));
+    assert!(!screen.fading());
+    screen.show_saver();
+    assert_eq!(screen.visible_frame(ms(430)), (Mode::Saver, 0.));
+}

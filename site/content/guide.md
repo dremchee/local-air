@@ -67,8 +67,8 @@ API keys and a local JSON server are set up in the [web panel](./web#weather). A
 ## Screen {#adjust-the-screen}
 
 - Swipe left and tap the light in the middle for brightness. Turn off **Auto-brightness** to set it yourself.
-- **Settings → Display → Screen saver** offers an analogue clock, a flip clock and a flip clock with readings, after a delay you choose.
-- **Auto screen off** has separate delays on power and on battery. Make the saver delay shorter to see the clock before the screen goes dark.
+- **Settings → Display → Screen saver** offers Eyes, an analogue clock and a flip clock with or without readings. You choose the delay.
+- **Auto screen off** has separate delays on power and on battery. Make the saver delay shorter to see the screen saver before the screen goes dark.
 - A short press of the power button turns the display off or on. Measurements continue while it is dark. The PM2.5 fan follows its own [night schedule](./sensors#night).
 
 ## Other devices {#connect-other-devices}

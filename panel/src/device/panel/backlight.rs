@@ -195,8 +195,13 @@ impl Controls {
         ))
     }
     pub fn update(&mut self, ui: &mut Egui, start: Instant, state: &StationTime) -> Result<bool> {
-        let nav = &mut ui.nav;
         let now = start.elapsed();
+        // Share a sample when auto-brightness and Eyes are due together.
+        let lux =
+            std::cell::LazyCell::new(|| fs::read_to_string(LUX).ok()?.trim().parse::<u32>().ok());
+        let read_lux = || *lux;
+        ui.poll_eyes_light(now, read_lux);
+        let nav = &mut ui.nav;
         let mut redraw = false;
         match self.key.fetch_events() {
             Ok(events) => {
@@ -269,9 +274,7 @@ impl Controls {
             }
             let s = &mut nav.screen;
             if s.prefs.automatic && s.mode != Mode::Off {
-                self.lux = fs::read_to_string(LUX)
-                    .ok()
-                    .and_then(|v| v.trim().parse().ok());
+                self.lux = read_lux();
                 if let Some(lux) = self.lux {
                     s.ambient(lux);
                 }

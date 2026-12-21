@@ -49,7 +49,7 @@ impl From<Preferences> for Settings {
             automatic: p.automatic,
             manual: p.manual,
             percent: p.percent,
-            saver: p.saver,
+            saver: p.saver_kind(),
             saver_min: p.saver_min,
             adapter_min: p.adapter_min,
             battery_min: p.battery_min,
@@ -91,7 +91,7 @@ impl Settings {
         p.automatic = self.automatic;
         p.manual = self.manual;
         p.percent = self.percent;
-        p.saver = self.saver;
+        p.select_saver(self.saver);
         p.saver_min = self.saver_min;
         p.adapter_min = self.adapter_min;
         p.battery_min = self.battery_min;

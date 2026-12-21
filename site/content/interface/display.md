@@ -31,16 +31,20 @@ The display section brings brightness, battery percentage, screen saver and disp
 | Control | Options |
 | --- | --- |
 | Brightness | Automatic or a manually selected level. |
-| Screen saver | Analogue clock, animated flip clock, or flip clock with readings. Start after 1, 5, 10, 15 or 30 minutes, or disable it. Preview the chosen clock directly from settings. |
+| Screen saver | Eyes, analogue clock, animated flip clock, or flip clock with readings. Start after 1, 5, 10, 15 or 30 minutes, or disable it. Preview the chosen screen saver directly from settings. |
 | Automatic screen off | Independent delays for external power and battery. |
 | Night hours | Choose the start and end with scrolling time selectors. Night settings can also be shared with the PM2.5 night schedule. |
+
+All four screen savers fade in through black. Touch the screen to return to the previous page. This first touch only dismisses the screen saver.
+
+**Eyes** blinks and looks around. The white dots change size as the eyelids droop with rising CO₂ or squint with rising PM2.5. Higher TVOC makes the eyes glance sideways. The eyes adapt to the last few seconds of ambient light, even at manual brightness. A lingering light shadow draws their gaze to the center. A deeper shadow prompts a wink and a smile with stars. The sensor cannot tell which side someone is on or how close they are. Shadows never wake a blank screen.
 
 The clocks share the same local time. The analogue second hand moves smoothly between positions, and flip-clock digits animate during a change. A short press of the power button blanks or wakes the display. A long press opens the power menu, where shutting down requires a separate confirmation.
 
 <div class="screens">
 
-[![Choose a clock and tap Preview.](/screens/cgs1-saver.png)](/screens/cgs1-saver.png)
-*Choose a clock and tap Preview.*
+[![Choose a screen saver and tap Preview.](/screens/cgs1-saver.png)](/screens/cgs1-saver.png)
+*Choose a screen saver and tap Preview.*
 
 <LcdClip clip="flip" caption="The minute turns while the sensor readings stay visible." />
 

@@ -7,7 +7,7 @@ fn set_clock(ui: &mut Egui, kind: u8, ms: u64) {
     ui.update(&json!({"version":1,"simulated":true,"now_ms":sec*1000,"sensors":{}}))
         .unwrap();
     ui.nav.screen.mode = screen::Mode::Saver;
-    ui.nav.screen.prefs.saver = kind;
+    ui.nav.screen.prefs.select_saver(kind);
     ui.nav.motion.now = Duration::from_millis(ms);
 }
 
@@ -17,7 +17,7 @@ fn gpu_savers_follow_the_reference_through_midnight() {
     let (mut direct, capture) = capture();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut scratch = frame.clone();
-    for kind in [0, 1, 2] {
+    for kind in [0, 1, 2, screen::EYES] {
         for ms in [0, 10, 60, 110, 210, 310, 410, 421] {
             set_clock(&mut cpu, kind, ms);
             set_clock(&mut direct, kind, ms);
@@ -34,7 +34,7 @@ fn gpu_savers_follow_the_reference_through_midnight() {
                 .filter(|(a, b)| diff(a, b) > 32)
                 .count();
             assert!(mismatches < 180, "kind={kind} ms={ms} pixels={mismatches}");
-            if kind != 0 {
+            if matches!(kind, 1 | 2) {
                 assert_eq!(
                     direct
                         .saver_motion
@@ -63,4 +63,64 @@ fn gpu_clock_finishes_a_turn_without_writing_the_software_buffer() {
     assert!(!direct.saver_animating());
     assert!(direct.gpu_active());
     assert!(frame.iter().all(|pixel| *pixel == [0; 4]));
+}
+
+#[test]
+fn every_saver_fades_on_idle_and_touch_without_opening_the_row_underneath() {
+    use crate::{nav::Page, screen::Mode, touch::Pointer};
+    let mut cpu = Egui::new().unwrap();
+    let (mut direct, capture) = capture();
+    let mut frame = vec![[0; 4]; SIDE * SIDE];
+    let mut scratch = frame.clone();
+    let ms = Duration::from_millis;
+    for (n, kind) in screen::SAVERS.into_iter().enumerate() {
+        let start = 60_000 + n as u64 * 70_000;
+        for ui in [&mut cpu, &mut direct] {
+            ui.nav.page = Page::Saver;
+            let screen = &mut ui.nav.screen;
+            screen.prefs.select_saver(kind);
+            screen.prefs.saver_min = 1;
+            screen.activity(ms(start - 60_000));
+            assert!(screen.tick(ms(start), 12 * 3600, true));
+        }
+        let mut light = Vec::new();
+        for elapsed in [0, 92, 184, 322, 480, 600, 690, 780, 840, 910] {
+            let at = ms(start + elapsed);
+            for ui in [&mut cpu, &mut direct] {
+                if elapsed == 600 || elapsed == 690 {
+                    ui.nav.input_at(Pointer::button(250., 150., true), at);
+                    ui.nav.input_at(Pointer::button(250., 150., false), at);
+                }
+                ui.nav.tick_ui(at);
+            }
+            cpu.render(&mut frame).unwrap();
+            direct.render(&mut scratch).unwrap();
+            assert_eq!(cpu.nav.page, Page::Saver);
+            assert_eq!(
+                cpu.nav.screen.mode,
+                if elapsed < 600 {
+                    Mode::Saver
+                } else {
+                    Mode::Active
+                }
+            );
+            assert_eq!(
+                cpu.nav.screen.fading(),
+                elapsed < 480 || (600..910).contains(&elapsed)
+            );
+            let brightness = |f: &[Pixel]| f.iter().map(|p| u64::from(p[1])).sum::<u64>();
+            let value = brightness(&frame);
+            let gpu = brightness(&capture.borrow());
+            assert!(
+                gpu.abs_diff(value) <= value / 20 + 100,
+                "kind={kind} ms={elapsed} gpu={gpu} cpu={value}"
+            );
+            light.push(value);
+        }
+        assert!(light[0] > light[1] && light[1] > light[2] && light[2] == 0);
+        assert!(light[3] > 0 && light[3] < light[4]);
+        assert!(light[5] > light[6] && light[6] > light[7] && light[7] == 0);
+        assert!(light[7] < light[8] && light[8] < light[9]);
+        assert!(!cpu.saver_animating() && !direct.saver_animating());
+    }
 }

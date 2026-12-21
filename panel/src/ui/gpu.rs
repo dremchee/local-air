@@ -38,6 +38,7 @@ impl Egui {
     ) -> Result<()> {
         let background = match self.nav.screen.mode {
             screen::Mode::Off => [0, 0, 0, 255],
+            screen::Mode::Saver if self.nav.screen.prefs.eyes => [0, 0, 0, 255],
             screen::Mode::Saver if self.nav.screen.prefs.saver == 0 => [14, 14, 14, 255],
             screen::Mode::Saver => [26, 26, 26, 255],
             _ => layers::PANEL_BACKGROUND,

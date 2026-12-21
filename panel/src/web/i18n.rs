@@ -15,7 +15,7 @@ web_keys! {
     Brightness, Cancel, ChangePassword, CheckFiles, ChinaStandard,
     ClockWait, ClockWarning, CurrentPassword, DateTime,
     DiagnosticAge, DiagnosticErrors, DiagnosticMs, DiagnosticPolls, DiagnosticRaw,
-    Diagnostics, Disabled, EnablePm25, FlipClock, FlipClockWithReadings,
+    Diagnostics, Disabled, EnablePm25, Eyes, FlipClock, FlipClockWithReadings,
     Forget, ForgetNetworkQuestion, HidePassword, Humidity, IncorrectPassword,
     History, HistoryLoading, HistoryUnavailable, DayRange, MonthRange, MetricHelp,
     NoMeasurements, NoData, TempRhNow, WebMin, WebMax,

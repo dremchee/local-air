@@ -271,10 +271,10 @@ fn preview_settings(mut ui: Egui, dir: &Path) -> Result<()> {
         tap(
             &mut ui,
             240,
-            air_display::settings::row(j + 2).center().y as i32,
+            air_display::settings::row(j + 1).center().y as i32,
         )?;
         tap(&mut ui, 250, 660)?;
-        if ui.nav.screen.mode != Mode::Saver || ui.nav.screen.prefs.saver != kind {
+        if ui.nav.screen.mode != Mode::Saver || ui.nav.screen.prefs.saver_kind() != kind {
             return Err("preview failed".into());
         }
         shot(&mut ui, &format!("Saver-{kind}"))?;

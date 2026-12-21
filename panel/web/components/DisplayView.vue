@@ -66,6 +66,7 @@ const previewSaver = () => run('preview', {});
     <fieldset :disabled="busy">
       <div class="saver-options">
         <select name="saver" :aria-label="words.ScreenSaver" v-model.number="display.saver">
+          <option value="3">{{ words.Eyes }}</option>
           <option value="0">{{ words.AnalogClock }}</option>
           <option value="2">{{ words.FlipClockWithReadings }}</option>
           <option value="1">{{ words.FlipClock }}</option>

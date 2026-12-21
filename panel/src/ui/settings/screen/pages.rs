@@ -47,7 +47,12 @@ pub fn effect_name(effect: Effect) -> Key {
 }
 
 fn saver_name(saver: u8) -> Key {
-    [Key::AnalogClock, Key::FlipClock, Key::FlipClockWithReadings][saver as usize]
+    [
+        Key::AnalogClock,
+        Key::FlipClock,
+        Key::FlipClockWithReadings,
+        Key::Eyes,
+    ][saver as usize]
 }
 
 /// The lines of a screen settings page, or `None` for other pages.
@@ -181,11 +186,10 @@ pub fn list(page: Page, prefs: &Preferences) -> Option<List<'static, Action>> {
                 interval(locale, prefs.saver_min),
                 Action::Open(Page::SaverTimer),
             ));
-            items.push(note(Key::ScreenSaver));
             for saver in SAVERS {
                 items.push(choice(
                     locale.text(saver_name(saver)).into(),
-                    prefs.saver == saver,
+                    prefs.saver_kind() == saver,
                     Action::Saver(saver),
                 ));
             }

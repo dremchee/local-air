@@ -381,7 +381,9 @@ impl ApplicationHandler for App {
         }
         let (redraw, interval) = match &mut self.backend {
             Backend::Local(demo) => {
-                let active = demo.ui.nav.tick_ui(self.start.elapsed()) || self.down;
+                let active = demo.ui.nav.tick_ui(self.start.elapsed())
+                    || demo.ui.saver_animating()
+                    || self.down;
                 (
                     demo.poll(Instant::now()) || active,
                     if active { 16 } else { 100 },

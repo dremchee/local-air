@@ -23,9 +23,9 @@ impl Navigation {
                     p.battery_min = minutes
                 }
             }
-            Action::Saver(saver) => p.saver = saver,
+            Action::Saver(saver) => p.select_saver(saver),
             Action::SaverDelay(minutes) => p.saver_min = minutes,
-            Action::PreviewSaver => self.screen.mode = Mode::Saver,
+            Action::PreviewSaver => self.screen.show_saver(),
         }
     }
 

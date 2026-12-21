@@ -507,8 +507,12 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             if let Some(trace) = &mut trace {
                 trace.record(&ui.nav, start);
             }
-            // A successful DRM flip already paced the frame.
-            next_frame = Instant::now();
+            // Cap the continuous saver at 30 Hz. Short transitions are paced by DRM.
+            next_frame = if ui.nav.screen.mode == Mode::Saver && ui.nav.screen.prefs.eyes {
+                before + Duration::from_micros(33_333)
+            } else {
+                Instant::now()
+            };
             if station.is_none() && (animate || ui.nav.touching()) {
                 let t = Instant::now();
                 // Exclude a stationary finger or a pause between gestures.
@@ -751,8 +755,13 @@ fn station_heartbeat(
     let frames = lcd.frames();
     let fb = lcd.framebuffer(|| output.verify_scanout())?;
     let held = u8::from(lcd.held());
+    let light = ui
+        .eyes_light_status()
+        .map_or_else(String::new, |(base, focus, winks)| {
+            format!(" eyes_base={base} eyes_focus={focus} eyes_winks={winks}")
+        });
     let health = format!(
-        "cycle={cycle} sample={sample} frames={frames} page={:?} mode={:?} fb={fb} renderer=mali held={held}\n",
+        "cycle={cycle} sample={sample} frames={frames} page={:?} mode={:?} fb={fb} renderer=mali held={held}{light}\n",
         nav.page, nav.screen.mode
     );
     fs::write("panel.next", health)?;

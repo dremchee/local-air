@@ -888,3 +888,15 @@ fn selecting_a_value_returns_but_opening_another_setting_advances() {
     tap_page(&mut n, 180., 260., Page::NightTime(true), false);
     tap_page(&mut n, 660., 60., Page::Night, true);
 }
+
+#[test]
+fn second_finger_cannot_zoom_a_chart_during_saver_dismissal() {
+    let mut nav = Navigation::co2();
+    nav.page = Page::History;
+    nav.screen.mode = Mode::Saver;
+    let center = pos2(360., 420.);
+    at(&mut nav, 100, Pointer::Down(center));
+    assert!(!nav.begin_pinch(center, 100., Duration::from_millis(150)));
+    nav.screen.visible_frame(Duration::from_millis(420));
+    assert!(nav.begin_pinch(center, 100., Duration::from_millis(450)));
+}

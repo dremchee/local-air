@@ -3,6 +3,7 @@ use super::*;
 use crate::locale::Key;
 use std::{f32::consts::TAU, time::Duration};
 
+mod eyes;
 mod flip;
 mod gpu;
 use flip::{Card, Flap};
@@ -67,6 +68,7 @@ pub(super) struct SaverMotion {
     hands: Hands,
     flaps: [Flap; 3],
     direct: gpu::Clock,
+    eyes: eyes::Face,
 }
 
 #[derive(Default)]
@@ -267,7 +269,7 @@ impl Egui {
         let screen = &self.nav.screen;
         match screen.mode {
             screen::Mode::Off => false,
-            screen::Mode::Saver if screen.prefs.saver == 1 => {
+            screen::Mode::Saver if screen.prefs.saver_kind() == 1 => {
                 self.saver_motion.kind != Some(1)
                     || self.saver_motion.date != self.display_time().map(|d| d.date())
                     || self
@@ -289,7 +291,7 @@ impl Egui {
             }
             return;
         }
-        let kind = screen.prefs.saver;
+        let kind = screen.prefs.saver_kind();
         let now = self.nav.motion.now;
         let initial = self.saver_motion.kind != Some(kind);
         if initial {
@@ -297,6 +299,13 @@ impl Egui {
                 kind: Some(kind),
                 ..Default::default()
             };
+        }
+        if kind == screen::EYES {
+            let readings = std::array::from_fn(|i| self.adjusted_value(i));
+            self.saver_motion
+                .eyes
+                .update(now, readings, screen.prefs.units.china);
+            return;
         }
         let date = self.display_time().map(|d| d.date());
         let clock_appeared = date.is_some() && self.saver_motion.date.is_none();
@@ -317,7 +326,13 @@ impl Egui {
     }
 
     pub fn saver_animating(&self) -> bool {
+        if self.nav.screen.fading() {
+            return true;
+        }
         let state = &self.saver_motion;
+        if state.kind == Some(screen::EYES) {
+            return self.nav.screen.mode == screen::Mode::Saver && self.nav.screen.prefs.eyes;
+        }
         if state.direct.moving() {
             return true;
         }

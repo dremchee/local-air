@@ -4,7 +4,7 @@ use crate::{
     datetime::{Choice, ZONES},
     locale::{Key, Locale},
     nav::{Navigation, Page},
-    screen::{Mode, Preferences},
+    screen::Preferences,
     system::Power,
     update::State,
     wifi::{Command, Failure, Security},
@@ -331,7 +331,7 @@ pub(super) fn handle(
             if nav.wifi.busy() || nav.web.pending.is_some() {
                 return Err(409);
             }
-            nav.screen.mode = Mode::Saver;
+            nav.screen.show_saver();
             Ok(info(nav))
         }
         "/api/reset" => {

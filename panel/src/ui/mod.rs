@@ -400,7 +400,24 @@ impl Egui {
                 self.values[i].display = self.nav.screen.prefs.units.format(i, n);
             }
         }
+        let mode = self.nav.screen.mode;
+        let (visible, level) = self.nav.screen.visible_frame(self.nav.motion.now);
+        // Keep input, deadlines and the backlight on the logical mode even
+        // when drawing the outgoing page or recovering from a failed flip.
+        self.nav.screen.mode = visible;
+        let result = self.render_frame(pixels, level);
+        self.nav.screen.mode = mode;
+        result
+    }
+
+    fn render_frame(&mut self, pixels: &mut [Pixel], level: f32) -> Result<()> {
         self.update_saver_motion();
+        let eyes = self.nav.screen.mode == screen::Mode::Saver && self.nav.screen.prefs.eyes;
+        let shade = if eyes {
+            0
+        } else {
+            ((1. - level) * 255.).round() as u8
+        };
         let began = std::time::Instant::now();
         if !self.gpu_active() {
             self.capture_transition(pixels);
@@ -421,11 +438,23 @@ impl Egui {
             },
             |ui| {
                 let p = ui.painter();
+                if self.gpu_active() && shade > 0 {
+                    self.ctx
+                        .layer_painter(egui::LayerId::new(
+                            egui::Order::Debug,
+                            egui::Id::new("saver fade"),
+                        ))
+                        .rect_filled(rect, 0., Color32::from_black_alpha(shade));
+                }
                 if self.nav.screen.mode == screen::Mode::Off {
                     return;
                 }
 
                 if self.nav.screen.mode == screen::Mode::Saver {
+                    if eyes {
+                        self.paint_eyes(p, level);
+                        return;
+                    }
                     if self.gpu_active() {
                         self.gpu_saver(p, self.nav.screen.prefs.saver);
                         return;
@@ -530,6 +559,12 @@ impl Egui {
         self.compose_transition(pixels, began);
         self.compose_saver_motion(pixels);
         self.paint_offer(pixels);
+        if shade > 0 {
+            let k = (256. * level).round() as u32;
+            for pixel in pixels {
+                *pixel = effect::dim(*pixel, k);
+            }
+        }
         Ok(())
     }
 }

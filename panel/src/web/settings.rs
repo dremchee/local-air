@@ -26,7 +26,7 @@ pub(super) struct Display {
 impl From<Preferences> for Display {
     fn from(p: Preferences) -> Self {
         Self {
-            saver: p.saver,
+            saver: p.saver_kind(),
             night: p.night,
             from: p.from,
             to: p.to,
@@ -178,7 +178,7 @@ fn handle(
             let prev = nav.screen.prefs;
             let mut p = prev;
             let d = edit.after;
-            p.saver = d.saver;
+            p.select_saver(d.saver);
             p.night = d.night;
             p.from = d.from;
             p.to = d.to;

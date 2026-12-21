@@ -612,7 +612,11 @@ impl Navigation {
         // The power button can change the mode before delivering Cancel.
         // Route cancellation to the editor that still owns the old contact.
         let asleep = self.screen.mode != Mode::Active;
-        let routed = if asleep { Pointer::Cancel } else { event };
+        let routed = if asleep || self.screen.fading() {
+            Pointer::Cancel
+        } else {
+            event
+        };
         if matches!(routed, Pointer::Down(_) | Pointer::Cancel) {
             self.motion.clear_key_flash();
         }
@@ -620,8 +624,7 @@ impl Navigation {
         if asleep {
             changed = matches!(event, Pointer::Down(_));
             if changed {
-                self.screen.touch(now);
-                self.screen.wake(now);
+                self.screen.wake_touch(now);
             }
         }
         changed |= self.preview_keys(page, routed);

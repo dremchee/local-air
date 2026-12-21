@@ -1,5 +1,6 @@
 //! Local display policy. Sensor collection always runs, even in Off mode.
 pub mod auto_light;
+mod fade;
 pub mod pages;
 mod view;
 use crate::Result;
@@ -7,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::Path, time::Duration};
 
 use air_offsets::profile;
-pub use air_offsets::profile::{NEVER, OFF_DELAYS, SAVERS, SAVER_DELAYS};
+pub use air_offsets::profile::{NEVER, OFF_DELAYS, SAVER_DELAYS};
 use std::os::unix::fs::MetadataExt;
 
 /// How one page replaces another during a swipe or a page change.
@@ -23,6 +24,9 @@ pub enum Effect {
     /// the speed.
     Parallax,
 }
+
+pub const EYES: u8 = 3;
+pub const SAVERS: [u8; 4] = [EYES, 0, 2, 1];
 
 pub const EFFECTS: [Effect; 3] = [Effect::Slide, Effect::Cover, Effect::Parallax];
 
@@ -117,7 +121,11 @@ pub struct Preferences {
     pub card: usize,
     pub automatic: bool,
     pub manual: u16,
+    // Keep a valid clock in the v1 field. Old collectors otherwise discard
+    // all sensor offsets when a newer panel saves an unknown saver ID.
     pub saver: u8,
+    #[serde(default)]
+    pub eyes: bool,
     pub saver_min: u32,
     pub adapter_min: u32,
     pub battery_min: u32,
@@ -164,6 +172,7 @@ impl Default for Preferences {
             automatic: true,
             manual: 20,
             saver: 1,
+            eyes: false,
             saver_min: 5,
             adapter_min: NEVER,
             battery_min: 5,
@@ -174,6 +183,19 @@ impl Default for Preferences {
     }
 }
 impl Preferences {
+    pub fn saver_kind(&self) -> u8 {
+        if self.eyes {
+            EYES
+        } else {
+            self.saver
+        }
+    }
+
+    pub fn select_saver(&mut self, kind: u8) {
+        self.eyes = kind == EYES;
+        self.saver = if self.eyes { 1 } else { kind };
+    }
+
     pub fn valid(&self) -> bool {
         let display = profile::Display {
             version: self.version,
@@ -350,6 +372,7 @@ pub struct Screen {
     last_input: Duration,
     last_touch: Duration,
     resume_saver: bool,
+    fade: Option<fade::Fade>,
     night_since: Option<Duration>,
     auto_target: Option<u16>,
     last_step: Duration,
@@ -406,6 +429,7 @@ impl Screen {
     pub fn wake(&mut self, now: Duration) {
         self.activity(now);
         self.resume_saver = false;
+        self.fade = None;
         self.mode = Mode::Active;
     }
     pub fn held(&mut self, now: Duration) -> bool {
@@ -433,6 +457,7 @@ impl Screen {
         }
         self.activity(now);
         self.resume_saver = false;
+        self.fade = None;
         self.mode = if self.mode == Mode::Off {
             Mode::Active
         } else {
@@ -445,7 +470,7 @@ impl Screen {
     pub fn next_deadline(&self, now: Duration, utc: Duration) -> Duration {
         let second = Duration::from_secs(1);
         let minute = second * 60;
-        let analog = self.mode == Mode::Saver && self.prefs.saver == 0;
+        let analog = self.mode == Mode::Saver && self.prefs.saver_kind() == 0;
         let seconds = if analog { 1 } else { 60 - self.seconds % 60 };
         let mut due = if self.clock_unavailable {
             now + minute
@@ -505,9 +530,12 @@ impl Screen {
             // Resume the page that was under the blank screen. Start a new
             // idle interval so an expired battery timeout cannot blank it again.
             let saver = self.resume_saver;
-            self.wake(now);
+            self.activity(now);
+            self.resume_saver = false;
             if saver {
-                self.mode = Mode::Saver;
+                self.show_saver();
+            } else {
+                self.mode = Mode::Active;
             }
         }
         let idle = now.saturating_sub(self.last_input);
@@ -529,13 +557,14 @@ impl Screen {
         {
             if self.mode != Mode::Off {
                 self.resume_saver = self.mode == Mode::Saver;
+                self.fade = None;
                 self.mode = Mode::Off;
             }
         } else if self.mode == Mode::Active
             && self.prefs.saver_min != NEVER
             && idle >= minute * self.prefs.saver_min
         {
-            self.mode = Mode::Saver;
+            self.show_saver();
         }
         if !self.prefs.automatic {
             self.level = self.prefs.manual;
@@ -550,7 +579,7 @@ impl Screen {
             }
         }
         self.mode != old.0
-            || (self.mode == Mode::Saver && self.prefs.saver == 0 && self.seconds != old.2)
+            || (self.mode == Mode::Saver && self.prefs.saver_kind() == 0 && self.seconds != old.2)
             || (self.mode != Mode::Off && self.seconds / 60 != old.2 / 60)
             || self.level != old.1
     }

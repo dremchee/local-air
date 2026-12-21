@@ -967,3 +967,31 @@ fn reset_conflicts_are_retryable_and_only_success_closes_the_listener() {
     assert!(nav.commit_reset(&dir.0).unwrap());
     assert!(!active.load(Ordering::Acquire));
 }
+
+#[test]
+fn eyes_round_trip_without_invalidating_legacy_station_offsets() {
+    use crate::screen::{Preferences, EYES};
+    let dir = Temp::new();
+    let mut nav = Navigation::co2();
+    nav.screen.prefs.offsets.0[air_offsets::CO2].milli = 37_000;
+    for kind in [EYES, 0, EYES, 2, 1, 4] {
+        let data = apply(&mut nav, &dir.0, "/api/settings", Value::Null).unwrap();
+        let mut screen = edit(&data, "display");
+        screen["after"]["saver"] = json!(kind);
+        let result = apply(&mut nav, &dir.0, "/api/display", screen);
+        if kind == 4 {
+            assert_eq!(result, Err(422));
+            break;
+        }
+        result.unwrap();
+        let saved = Preferences::load(&dir.0, "").unwrap();
+        assert_eq!(saved.saver_kind(), kind);
+        let raw = std::fs::read(dir.0.join("display.json")).unwrap();
+        assert_eq!(
+            air_offsets::profile::offsets(Some(&raw)),
+            nav.screen.prefs.offsets
+        );
+        let data = apply(&mut nav, &dir.0, "/api/settings", Value::Null).unwrap();
+        assert_eq!(data["display"]["saver"], kind);
+    }
+}

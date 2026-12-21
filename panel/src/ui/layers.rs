@@ -320,6 +320,10 @@ impl Egui {
                 }
                 Kind::Menu(self.nav.screen.prefs.locale, !self.nav.packages.is_empty())
             }
+            Mode::Saver if self.nav.screen.prefs.eyes => {
+                frame.fill([0, 0, 0, 255]);
+                return;
+            }
             Mode::Saver if self.nav.screen.prefs.saver == 0 => Kind::Dial,
             Mode::Saver => Kind::Flip,
         };

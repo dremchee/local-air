@@ -40,6 +40,7 @@ impl Navigation {
         self.page == Page::History
             && self.power == Power::Closed
             && self.screen.mode == Mode::Active
+            && !self.screen.fading()
     }
 
     pub fn begin_pinch(&mut self, center: Pos2, span: f32, now: Duration) -> bool {

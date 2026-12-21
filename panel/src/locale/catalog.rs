@@ -456,6 +456,7 @@ NightFrom => ["С", "From", "Von", "De", "Desde", "De", "Dalle", "开始", "開�
 NightUntil => ["До", "Until", "Bis", "À", "Hasta", "Até", "Alle", "结束", "結束"],
 HourShort => ["ч", "h", "Std.", "h", "h", "h", "h", "时", "時"],
 MinuteShort => ["мин", "min", "Min.", "min", "min", "min", "min", "分", "分"],
+Eyes => ["Глаза", "Eyes", "Augen", "Yeux", "Ojos", "Olhos", "Occhi", "眼睛", "眼睛"],
 AnalogClock => ["Стрелочные часы", "Analog clock", "Analoguhr", "Horloge analogique", "Reloj analógico", "Relógio analógico", "Orologio analogico", "指针时钟", "指針時鐘"],
 FlipClock => ["Перекидные часы", "Flip clock", "Klappzahlenuhr", "Horloge à volets", "Reloj de paletas", "Relógio de palhetas", "Orologio a palette", "翻页时钟", "翻頁時鐘"],
 FlipClockWithReadings => ["Перекидные часы с показаниями", "Flip clock with readings", "Klappzahlenuhr mit Messwerten", "Horloge à volets avec mesures", "Reloj de paletas con lecturas", "Relógio de palhetas com leituras", "Orologio a palette con misure", "翻页时钟和传感器读数", "翻頁時鐘和感測器讀數"],
