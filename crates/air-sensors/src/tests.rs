@@ -77,3 +77,14 @@ fn tvoc_constants_survive_the_collectors_f32_arithmetic() {
     assert_eq!(tvoc::MG_M3_MIN as f32, 0.005_f32);
     assert_eq!(tvoc::MG_M3_MAX as f32, 9.999_f32);
 }
+
+#[test]
+fn the_archive_format_never_changes_under_stored_files() {
+    use archive::*;
+    assert_eq!((ID, VERSION), (0x4c41_4831, 1));
+    assert_eq!((STEP, TOLERANCE, QUARTERS), (900_000, 6000, 2976));
+    assert_eq!(
+        ORDER.map(Sensor::key),
+        ["co2", "temperature", "humidity", "tvoc", "pm25"]
+    );
+}

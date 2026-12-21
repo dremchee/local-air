@@ -285,6 +285,56 @@ fn actual_station_archive_round_trip_includes_display_corrections() {
     }
 }
 
+/// The recorder keeps its connection open during an import. Its checkpoint
+/// and its own later samples win over the imported quarters.
+#[cfg(feature = "reset-sim")]
+#[test]
+fn an_import_never_disturbs_an_active_recorder() {
+    use air_service::archive::Archive;
+    let t = recent();
+    let src = Temp::new();
+    let db = src.archive();
+    for slot in 0..4 {
+        sample(&db, t + slot * STEP, 700 + slot as u32);
+    }
+    let body = export(&src.0, &settings()).unwrap();
+
+    let dst = Temp::new();
+    let mut recorder = Archive::open(&dst.path()).unwrap();
+    let own = |n: f32| [Some(n), Some(21.), Some(50.), Some(90.)];
+    recorder.accept(t + STEP, own(901.)).unwrap();
+    recorder.accept(t + 2 * STEP - 500, own(902.)).unwrap();
+    recorder.checkpoint().unwrap();
+    assert_eq!(import(&dst.0, &body).unwrap(), 3);
+
+    let read = |sql: &str| -> Vec<(u64, f64)> {
+        let db = Connection::open(dst.path()).unwrap();
+        let mut q = db.prepare(sql).unwrap();
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        rows.map(|r| r.unwrap()).collect()
+    };
+    let quarters = "SELECT slot_ms,co2 FROM readings WHERE is_quarter=1 ORDER BY slot_ms";
+    let slots = |values: [f64; 4]| -> Vec<_> { (0..4).map(|i| t + i * STEP).zip(values).collect() };
+    assert_eq!(read(quarters), slots([700., 901., 702., 703.]));
+    assert_eq!(
+        read("SELECT slot_ms,co2 FROM readings WHERE is_quarter=0"),
+        [(t + STEP, 902.)]
+    );
+    // The boundary cycle selects the recorder's sample, 500 ms old. It
+    // replaces the imported one together with its companion rows.
+    recorder.accept(t + 2 * STEP + 1500, own(903.)).unwrap();
+    assert_eq!(read(quarters), slots([700., 901., 902., 703.]));
+    let imported = [(t, 7.), (t + 3 * STEP, 7.)];
+    assert_eq!(
+        read("SELECT slot_ms,value FROM particles ORDER BY slot_ms"),
+        imported
+    );
+    assert_eq!(
+        read("SELECT slot_ms,pm25 FROM display_changes ORDER BY slot_ms"),
+        imported.map(|(slot, _)| (slot, 8.))
+    );
+}
+
 #[test]
 fn backup_keeps_opt_in_while_the_station_masks_the_switch() {
     let mut nav = App::co2();

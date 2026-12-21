@@ -5,15 +5,16 @@ use super::{
 };
 use crate::sensors::trh::Heat;
 use air_offsets::{Offsets, CO2, HUMIDITY, PM25, TEMPERATURE, TVOC};
-use air_sensors::Sensor;
+pub(crate) use air_sensors::archive::STEP;
+use air_sensors::{
+    archive::{CLOCK, ID, MAX_PAGES, ORDER, QUARTERS, TOLERANCE, VERSION},
+    Sensor,
+};
 use rusqlite::{params, Connection, OpenFlags};
 use serde_json::{json, Value};
 use std::{error::Error, path::Path, time::Duration};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const ID: u32 = u32::from_be_bytes(*b"LAH1");
-pub(crate) const STEP: u64 = 900_000;
-const TOLERANCE: u64 = 6000;
 
 /// Only these samples can ever become chart points. Checkpoints remain raw.
 pub(crate) fn quarter_candidate(at: u64) -> bool {
@@ -22,19 +23,14 @@ pub(crate) fn quarter_candidate(at: u64) -> bool {
 }
 
 const DAY: u64 = 96 * STEP;
-const RETENTION: u64 = 31 * DAY;
+const RETENTION: u64 = QUARTERS as u64 * STEP;
 /// Calendar days for requests without a zone: Europe/Moscow on this CGS1.
 /// The SQL view `daily` uses the same '+3 hours'. Stored slots are always UTC.
 pub const DEFAULT_DAY_OFFSET_S: u32 = 3 * 3600;
 const OFFSET: u64 = DEFAULT_DAY_OFFSET_S as u64 * 1000;
 /// The sensors of the archive columns, in their stored order. PM2.5 has
 /// its own table.
-pub const SENSORS: [Sensor; 4] = [
-    Sensor::Co2,
-    Sensor::Temperature,
-    Sensor::Humidity,
-    Sensor::Tvoc,
-];
+pub const SENSORS: [Sensor; 4] = [ORDER[0], ORDER[1], ORDER[2], ORDER[3]];
 pub const CHANNELS: [&str; 4] = [
     SENSORS[0].key(),
     SENSORS[1].key(),
@@ -148,9 +144,9 @@ impl Archive {
         if mode != "delete" {
             return Err("history requires DELETE journal mode".into());
         }
-        db.execute_batch(
-            "PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; PRAGMA max_page_count=512;",
-        )?;
+        db.execute_batch(&format!(
+            "PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; PRAGMA max_page_count={MAX_PAGES};",
+        ))?;
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let id: u32 = tx.query_row("PRAGMA application_id", [], |r| r.get(0))?;
         let version: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -173,7 +169,7 @@ impl Archive {
                 CREATE VIEW daily AS SELECT date(slot_ms/1000,'unixepoch','+3 hours') AS day,
                     sensor,min(value) AS low,max(value) AS high,count(value) AS samples
                     FROM channels WHERE value IS NOT NULL GROUP BY day,sensor;")?;
-        } else if id != ID || version != 1 {
+        } else if id != ID || version != VERSION {
             return Err("unexpected history format".into());
         }
         // Old binaries insert seven positional fields into readings. Keep that
@@ -232,7 +228,7 @@ impl Archive {
         db.busy_timeout(Duration::from_millis(500))?;
         db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;")?;
         if db.query_row("PRAGMA application_id", [], |r| r.get::<_, u32>(0))? != ID
-            || db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))? != 1
+            || db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))? != VERSION
         {
             return Err("unexpected history format".into());
         }
@@ -474,11 +470,11 @@ impl Archive {
     }
 
     pub(crate) fn clock_floor_ms(&self) -> u64 {
-        self.high.max(1_577_836_800_000)
+        self.high.max(CLOCK.start)
     }
 
     pub(crate) fn clock_valid(&self, at: u64) -> bool {
-        (self.clock_floor_ms()..4_102_444_800_000).contains(&at)
+        (self.clock_floor_ms()..CLOCK.end).contains(&at)
     }
 
     /// Only a fresh cycle at or before a boundary may represent that boundary.

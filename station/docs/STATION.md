@@ -280,6 +280,19 @@ SQLite copies before and after the reboot show a single TVOC baseline save time,
 
 The [archive](../src/history/archive.rs) uses Unix time in milliseconds. Transactions run with `synchronous=FULL`. The `readings` table stores the nearest valid cycle at or before the quarter-hour boundary and separate checkpoint records. A previous cycle counts only if it was no more than 6 s before the boundary, and a following cycle only if it was no later than 6 s after it. Missed intervals are not backfilled. Unreliable clocks or clocks running backward cause the write to be rejected.
 
+The [shared format](../../crates/air-sensors/src/archive.rs) holds the identifier, slot length, tolerance, retention, size limit, accepted dates and channel order for the collector and the panel. The [archive check on the Mac](../../tools/telemetry/src/history/archive.rs) keeps its own copy, so it can catch a mistake in the shared one. Each writer keeps its own durability settings.
+
+| Operation | Owner | SQLite access |
+| --- | --- | --- |
+| Quarter, checkpoint, expiry and correction | Collector, `accept_station` and `checkpoint` | Write, `synchronous=FULL` |
+| Heating estimate, TVOC baseline and accepted reset | Collector, the `state` table | Write, `synchronous=FULL` |
+| Chart | Collector HTTP worker, `history` and `display_history` | Read-only, its own connection |
+| Backup export | Panel, `history::read` | Read-only, one transaction |
+| Backup import | Panel, `merge_pending` | One immediate transaction, `synchronous=EXTRA` |
+| End of a restore | Panel, `finish` deletes `panel_restore` | Write, `synchronous=EXTRA` |
+
+An import adds missing quarters only and never touches `state` or checkpoints. If the collector then selects its own later sample for an imported slot, that sample replaces the reading, PM2.5 and corrections together. A test with an open recorder covers this order.
+
 - `quarters` contains only quarter-hours. `slot_ms` sets the boundary, and `observed_ms` is the actual time of the selected cycle.
 - `daily` computes minimums, maximums, and value counts from quarters, skipping empty channels.
 - `is_quarter=0` marks an interim save when the filter fills or the session ends. One such record is stored per interval. It does not affect daily extremes.

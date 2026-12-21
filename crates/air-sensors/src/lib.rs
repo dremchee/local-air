@@ -4,6 +4,7 @@
 //! panel. See `docs/SENSORS.md`.
 #![forbid(unsafe_code)]
 
+pub mod archive;
 pub mod state;
 
 /// A physical measurement of the CGS1.

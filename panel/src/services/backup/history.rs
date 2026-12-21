@@ -1,5 +1,6 @@
 //! LAH1 compatibility with station/src/history/archive.rs. Take only public
 //! quarter samples. Checkpoints and the state table belong to the recorder.
+use air_sensors::archive::{CLOCK, ID, MAX_PAGES, QUARTERS as LIMIT, STEP, TOLERANCE, VERSION};
 use rusqlite::{params, Connection, ErrorCode, OpenFlags, TransactionBehavior};
 use serde::{de, Deserialize, Serialize};
 use std::{
@@ -9,13 +10,10 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-const STEP: u64 = 900_000;
-const LIMIT: usize = 31 * 96;
 const MAX_RECORD: usize = 4096;
-const CLOCK: std::ops::Range<u64> = 1_577_836_800_000..4_102_444_800_000;
 
 // UTC slot, observation, raw channels and sparse corrected values.
-// Both arrays use LAH1 order: CO2, temperature, humidity, tVOC, PM2.5.
+// Both arrays use `air_sensors::archive::ORDER`.
 #[derive(Serialize, Deserialize)]
 pub(super) struct Quarter(u64, u64, [Option<f32>; 5], Option<[Option<f64>; 5]>);
 
@@ -48,7 +46,7 @@ pub(super) fn check(rows: &[Quarter]) -> Result<(), u16> {
             || !slot.is_multiple_of(STEP)
             || slot <= previous
             || at > slot
-            || slot - at > 6000
+            || slot - at > TOLERANCE
             || display.is_some_and(|d| d.iter().all(Option::is_none))
         {
             return Err(422);
@@ -119,7 +117,7 @@ fn open(path: &Path, mode: OpenFlags) -> Result<Connection, u16> {
     let version: u32 = db
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(sql)?;
-    if id != u32::from_be_bytes(*b"LAH1") || version != 1 {
+    if id != ID || version != VERSION {
         return Err(500);
     }
     if mode == OpenFlags::SQLITE_OPEN_READ_WRITE {
@@ -131,8 +129,10 @@ fn open(path: &Path, mode: OpenFlags) -> Result<Connection, u16> {
         }
         // Persist deletion of the rollback journal before the display writer
         // can observe a successful commit, even if its directory is separate.
-        db.execute_batch("PRAGMA synchronous=EXTRA; PRAGMA max_page_count=512;")
-            .map_err(sql)?;
+        db.execute_batch(&format!(
+            "PRAGMA synchronous=EXTRA; PRAGMA max_page_count={MAX_PAGES};"
+        ))
+        .map_err(sql)?;
     }
     Ok(db)
 }
