@@ -18,7 +18,9 @@ fn main() -> ExitCode {
                 None => {}
             }
             if task == "test" {
-                command.args(["--lib", "--bins", "--tests"]);
+                // Covers library and binary unit tests as well as tests/.
+                // An explicit --lib fails for packages with only a binary.
+                command.arg("--tests");
             }
             command.args(args);
             command
