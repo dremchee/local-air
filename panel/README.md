@@ -425,6 +425,14 @@ In "Display test," you can check colors and swipe across the grid. The position 
 
 To check without a device, run `cargo test --release --locked --offline --lib diagnostics`. The `--locale-preview` command from the build section also opens Diagnostics using the bottom button, all five cards, the display test, and the return. The output directory will contain eight `diagnostics-*.png` files per language.
 
+### Debug log
+
+Below "Display test" are the "Debug log" switch and the "Clear log" button. The stock firmware keeps writing about 2 MB of logs to flash every day, whatever its "Enable Debug Mode" switch says: in SnowApp that switch only stores a flag nothing reads. Local Air writes nothing until the log is turned on, and the switch stays on after a reboot. The [journal](../crates/air-journal/src/lib.rs) lives in `/data/.local-air/debug/`. The panel, the collector and the supervisor each write their own file (`panel.log`, `station.log`, `supervisor.log`). At 128 KiB a file replaces its single older copy, so the log never exceeds 768 KiB and the oldest records go first. Each record opens the file again, so "Clear log" works while the others keep writing. The switch keeps its state after clearing.
+
+A record has the UTC time, the process, the module and a message. The log gets everything the programs print to standard error, the steps of a Wi-Fi join with the command, its outcome and duration, wpa_supplicant commands that fail or time out, `wifi.lock` waits, the supervisor's view of `wlan0` and its actions, broker connections and the end of a broker session, and changes of the time sync status. Commands are logged without values, so network names, keys and passwords never reach the log. The web panel shows the size under Diagnostics and downloads the log merged by time from all files with `GET /api/debug-log`. Nothing is uploaded anywhere.
+
+Tests of the journal run from the repository root with `cargo test --offline --locked --manifest-path crates/air-journal/Cargo.toml`. They cover the time format, rotation within the limit, merging by time, clearing and the switch. On a Mac the switch is shown unavailable, because only the programs on the device have a journal directory. The `--locale-preview` command adds `diagnostics-bottom-*.png` with both rows.
+
 ### Interrupted settings reset
 
 The LCD and web panel share the [reset code](src/app/reset.rs). The supervisor and display must both support the same reset format. Reset is unavailable while an OTA installation or trial could replace that pair.
