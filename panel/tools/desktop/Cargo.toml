@@ -11,6 +11,7 @@ air-service = { path = "../../../station" }
 device-paths = { path = "../../../crates/device-paths" }
 rusqlite = { version = "0.40.2", features = ["serialize"] }
 egui = { version = "=0.34.3", default-features = false }
+egui_software_backend = { version = "=0.0.3", default-features = false, features = ["std"] }
 serde_json = "1"
 toml = "1"
 softbuffer = { version = "0.4.8", default-features = false }

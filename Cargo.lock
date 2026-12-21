@@ -1235,6 +1235,7 @@ dependencies = [
  "air-service",
  "device-paths",
  "egui",
+ "egui_software_backend",
  "rusqlite",
  "serde_json",
  "softbuffer",

@@ -16,6 +16,15 @@ bin/lair dev my-air
 | 0 | Take its data away or give it back |
 | Esc | Return to the home screen |
 
+The panel on the right sets what the device sees. Nothing there touches your network, files or a real CGS1.
+
+| Section | What it changes |
+| --- | --- |
+| Sensors | The value of each reading, or a warm-up, missing data, an error and a sensor that is off |
+| Network | Wi-Fi signal, scan and join results, MQTT, web access with its requests, and every step of an update |
+| Device | Power, battery, clock, language and a failure to save settings |
+| Show | The home screen, screen saver, screen off, power button, first setup and USB installation |
+
 Click to tap and drag to swipe. The add-on's screens are in the home row and its settings under **Settings → Add-ons**.
 
 When the add-on is ready, send it to a CGS1 on your network.

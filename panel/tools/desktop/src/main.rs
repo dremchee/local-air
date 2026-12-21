@@ -16,13 +16,15 @@ use std::{
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{ElementState, MouseButton, TouchPhase, WindowEvent},
+    event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, NamedKey},
     window::{Window, WindowId},
 };
 
 mod addon;
+mod controls;
+mod sidebar;
 mod stand;
 mod tour;
 mod usb;
@@ -37,6 +39,8 @@ struct Demo {
     /// The readings the demo shows, changed by keys in the add-on emulator.
     state: Value,
     addon: Option<addon::Addon>,
+    /// The simulated device of the side panel. The tour and tests have none.
+    controls: Option<controls::Controls>,
     weather: air_display::outdoor::Service,
     source: Source,
     pixels: Vec<Pixel>,
@@ -54,6 +58,7 @@ impl Demo {
             ui,
             state: Value::Null,
             addon: None,
+            controls: None,
             weather: Default::default(),
             source: Source::Usb(Box::new(usb::Connection::new())),
             pixels: vec![[0; 4]; SIDE * SIDE],
@@ -77,6 +82,11 @@ impl Demo {
                 if reloaded {
                     return true;
                 }
+                if let Some(controls) = &mut self.controls {
+                    if controls.tick(&mut self.ui.app, now) {
+                        return true;
+                    }
+                }
                 // Fixtures stay offline even when the editor is exercised.
                 let nav = &mut self.ui.app;
                 if let Some((ticket, _)) = nav.editors.weather.take_check() {
@@ -86,7 +96,7 @@ impl Demo {
                     nav.weather_saved(true);
                     return true;
                 }
-                demo_wifi(nav)
+                self.controls.is_none() && demo_wifi(nav)
             }
             Source::Usb(connection) => {
                 let updated = connection.poll(&mut self.ui.app, now);
@@ -103,6 +113,17 @@ impl Demo {
         demo.ui
             .egui
             .load_packages(&mut demo.ui.app, &dir.join("packages"));
+        Ok(demo)
+    }
+
+    /// The demo of the window, with the side panel.
+    fn with_controls(dir: &Path) -> Result<Self> {
+        let mut demo = Self::new(dir)?;
+        demo.controls = Some(controls::Controls::new(
+            &mut demo.ui.app,
+            &demo.state,
+            Instant::now(),
+        ));
         Ok(demo)
     }
 
@@ -144,6 +165,7 @@ impl Demo {
             ui,
             state,
             addon: None,
+            controls: None,
             weather: Default::default(),
             source: Source::Offline { day, month },
             pixels: vec![[0; 4]; SIDE * SIDE],
@@ -188,8 +210,12 @@ struct App {
     boot: Option<(Instant, BootLogo)>,
     window: Option<Rc<Window>>,
     surface: Option<Surface<Rc<Window>, Rc<Window>>>,
+    sidebar: Option<sidebar::Sidebar>,
     cursor: Option<Pos2>,
     down: bool,
+    /// The pointer is over the side panel, or a drag began there.
+    aside: bool,
+    aside_down: bool,
     pinch: Option<(f32, f32)>,
     last_title: Option<String>,
 }
@@ -199,6 +225,22 @@ impl App {
         let (Ok(w), Ok(h)) = (size.width.try_into(), size.height.try_into()) else {
             return Ok(());
         };
+        // The square display fills the height. The side panel takes the rest.
+        let side = if self.sidebar.is_some() {
+            size.height.min(size.width) as usize
+        } else {
+            size.width as usize
+        };
+        if let (Some(sidebar), Backend::Local(demo)) = (&mut self.sidebar, &mut self.backend) {
+            let panel = [size.width as usize - side, size.height as usize];
+            let stale = sidebar.pixels.len() != panel[0] * panel[1];
+            if let Some(controls) = &mut demo.controls {
+                if panel[0] > 0 && (stale || sidebar.pending(Instant::now())) {
+                    let scale = size.height as f32 / SIDE as f32;
+                    sidebar.draw(panel, scale, controls, &mut demo.ui.app, &mut demo.state);
+                }
+            }
+        }
         let pixels = match &mut self.backend {
             Backend::Local(demo) => {
                 if self.boot.is_none() {
@@ -214,9 +256,16 @@ impl App {
         let width = size.width as usize;
         for (y, row) in buffer.chunks_exact_mut(width).enumerate() {
             let start = y * SIDE / size.height as usize * SIDE;
-            for (x, pixel) in row.iter_mut().enumerate() {
-                let [b, g, r, _] = pixels[start + x * SIDE / width];
+            let (display, panel) = row.split_at_mut(side);
+            for (x, pixel) in display.iter_mut().enumerate() {
+                let [b, g, r, _] = pixels[start + x * SIDE / side];
                 *pixel = u32::from_le_bytes([b, g, r, 0]);
+            }
+            if let Some(sidebar) = &self.sidebar {
+                let from = y * (width - side);
+                for (pixel, [b, g, r, _]) in panel.iter_mut().zip(&sidebar.pixels[from..]) {
+                    *pixel = u32::from_le_bytes([*b, *g, *r, 0]);
+                }
             }
         }
         buffer.present()?;
@@ -250,10 +299,83 @@ impl App {
         Ok(())
     }
 }
+impl App {
+    /// Give the side panel the events over it. True when it took `event`.
+    fn sidebar_event(&mut self, window: &Window, event: &WindowEvent) -> bool {
+        let Some(sidebar) = &mut self.sidebar else {
+            return false;
+        };
+        let scale = window.inner_size().height.max(1) as f64 / SIDE as f64;
+        match event {
+            WindowEvent::CursorMoved { position, .. } => {
+                let at = pos2(
+                    (position.x / scale) as f32 - SIDE as f32,
+                    (position.y / scale) as f32,
+                );
+                let aside = self.aside_down || (at.x >= 0. && !self.down);
+                let left = self.aside && !aside;
+                self.aside = aside;
+                self.cursor = Some(pos2(at.x + SIDE as f32, at.y));
+                if left {
+                    sidebar.input(egui::Event::PointerGone);
+                    window.request_redraw();
+                }
+                if aside {
+                    sidebar.input(egui::Event::PointerMoved(at));
+                }
+                aside
+            }
+            WindowEvent::MouseInput {
+                button: MouseButton::Left,
+                state,
+                ..
+            } if self.aside => {
+                let Some(at) = self.cursor else { return true };
+                self.aside_down = *state == ElementState::Pressed;
+                sidebar.input(egui::Event::PointerButton {
+                    pos: pos2(at.x - SIDE as f32, at.y),
+                    button: egui::PointerButton::Primary,
+                    pressed: self.aside_down,
+                    modifiers: Default::default(),
+                });
+                true
+            }
+            WindowEvent::MouseWheel { delta, .. } if self.aside => {
+                let (unit, delta) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => {
+                        (egui::MouseWheelUnit::Line, egui::vec2(*x, *y))
+                    }
+                    MouseScrollDelta::PixelDelta(by) => (
+                        egui::MouseWheelUnit::Point,
+                        egui::vec2((by.x / scale) as f32, (by.y / scale) as f32),
+                    ),
+                };
+                sidebar.input(egui::Event::MouseWheel {
+                    unit,
+                    delta,
+                    phase: egui::TouchPhase::Move,
+                    modifiers: Default::default(),
+                });
+                true
+            }
+            WindowEvent::CursorLeft { .. } if self.aside && !self.aside_down => {
+                self.aside = false;
+                sidebar.input(egui::Event::PointerGone);
+                true
+            }
+            _ => false,
+        }
+    }
+}
 impl ApplicationHandler for App {
     fn resumed(&mut self, el: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
+        }
+        let mut width = SIDE as f32;
+        if matches!(&self.backend, Backend::Local(demo) if demo.controls.is_some()) {
+            self.sidebar = Some(sidebar::Sidebar::new());
+            width += sidebar::WIDTH;
         }
         let attrs = Window::default_attributes()
             .with_title(match &self.backend {
@@ -262,7 +384,7 @@ impl ApplicationHandler for App {
                     "CGS1  ·  Docker ARMv7     —     Пробел  ·  часы      Esc  ·  показания".into()
                 }
             })
-            .with_inner_size(LogicalSize::new(720., 720.))
+            .with_inner_size(LogicalSize::new(width, SIDE as f32))
             .with_resizable(false);
         let window = Rc::new(el.create_window(attrs).expect("preview window"));
         let context = Context::new(window.clone()).expect("window context");
@@ -278,6 +400,10 @@ impl ApplicationHandler for App {
         let Some(window) = self.window.clone() else {
             return;
         };
+        if self.boot.is_none() && self.sidebar_event(&window, &event) {
+            window.request_redraw();
+            return;
+        }
         let now = self.start.elapsed();
         let input = match event {
             WindowEvent::CloseRequested => {
@@ -295,7 +421,7 @@ impl ApplicationHandler for App {
             WindowEvent::CursorMoved { position, .. } => {
                 let size = window.inner_size();
                 let point = pos2(
-                    (position.x * SIDE as f64 / size.width.max(1) as f64) as f32,
+                    (position.x * SIDE as f64 / size.height.max(1) as f64) as f32,
                     (position.y * SIDE as f64 / size.height.max(1) as f64) as f32,
                 );
                 self.cursor = Some(point);
@@ -429,14 +555,18 @@ impl ApplicationHandler for App {
                 window.request_redraw();
             }
         }
+        let aside = self
+            .sidebar
+            .as_ref()
+            .is_some_and(|sidebar| sidebar.pending(Instant::now()));
         let (redraw, interval) = match &mut self.backend {
             Backend::Local(demo) => {
                 let active = demo.ui.app.tick_ui(self.start.elapsed())
                     || demo.ui.egui.saver_animating(&demo.ui.app)
                     || self.down;
                 (
-                    demo.poll(Instant::now()) || active,
-                    if active { 16 } else { 100 },
+                    demo.poll(Instant::now()) || active || aside,
+                    if active || aside { 16 } else { 100 },
                 )
             }
             Backend::Stand(lcd) => match lcd.poll() {
@@ -511,14 +641,14 @@ fn main() -> Result<()> {
         }
         Some("--addon") => {
             let folder = args.next().ok_or("usage: --addon DIR")?;
-            let mut demo = Demo::new(&dir)?;
+            let mut demo = Demo::with_controls(&dir)?;
             demo.addon = Some(addon::Addon::new(std::path::PathBuf::from(folder)));
             Backend::Local(Box::new(demo))
         }
         Some("--stand") => Backend::Stand(stand::Stand::connect(
             &args.next().ok_or("missing container ID")?,
         )?),
-        _ => Backend::Local(Box::new(Demo::new(&dir)?)),
+        _ => Backend::Local(Box::new(Demo::with_controls(&dir)?)),
     };
     let mut app = App {
         backend,
@@ -526,8 +656,11 @@ fn main() -> Result<()> {
         boot: None,
         window: None,
         surface: None,
+        sidebar: None,
         cursor: None,
         down: false,
+        aside: false,
+        aside_down: false,
         pinch: None,
         last_title: None,
     };
