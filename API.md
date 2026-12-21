@@ -263,7 +263,7 @@ Example of the first request for a server that returns `{"current":{"temperature
 }
 ```
 
-URL up to 512 bytes, HTTPS or HTTP to a private IPv4 or loopback address. The `{lat}` and `{lon}` substitution pair is allowed when a city is selected. Specify all five `fields` strings, up to 96 bytes each. Dot paths and JSON Pointer are supported. Temperature is required (−100…70 °C). The other paths can be left empty. When filled in, the expected values are US AQI 0–500, UV 0–30, a supported WMO weather code, and a location name. [Response parsing](panel/src/ui/forecast/providers.rs).
+URL up to 512 bytes, HTTPS or HTTP to a private IPv4 or loopback address. The `{lat}` and `{lon}` substitution pair is allowed when a city is selected. Specify all five `fields` strings, up to 96 bytes each. Dot paths and JSON Pointer are supported. Temperature is required (−100…70 °C). The other paths can be left empty. When filled in, the expected values are US AQI 0–500, UV 0–30, a supported WMO weather code, and a location name. [Response parsing](panel/src/app/forecast/providers.rs).
 
 ### Wi-Fi and system actions
 
