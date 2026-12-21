@@ -119,7 +119,11 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
         if *fields.get("host")? != host {
             return None;
         }
-        let binary = post && matches!(route.as_str(), "/api/ota/upload" | "/api/restore");
+        let binary = post
+            && matches!(
+                route.as_str(),
+                "/api/ota/upload" | "/api/restore" | "/api/addons/install"
+            );
         let mime = if binary {
             "application/octet-stream"
         } else {
@@ -139,6 +143,7 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
         let max = match route.as_str() {
             "/api/ota/upload" => super::package::MAX_BYTES,
             "/api/restore" => super::backups::MAX_BYTES,
+            "/api/addons/install" => super::addons::MAX_BYTES,
             _ => 4096,
         };
         if len > max || (binary && len == 0) || (!post && len != 0) || used > head + len {
@@ -225,8 +230,11 @@ impl Site {
         }
         let stop = req.post && matches!(req.route.as_str(), "/api/stop" | "/api/reset");
         let mut cookie = String::new();
-        let reply = if req.post && matches!(req.route.as_str(), "/api/ota/upload" | "/api/restore")
-        {
+        let reply = if req.post
+            && matches!(
+                req.route.as_str(),
+                "/api/ota/upload" | "/api/restore" | "/api/addons/install"
+            ) {
             self.binary(req, peer, &mut stream)
         } else {
             self.api(req, peer, &mut cookie)
@@ -410,6 +418,8 @@ impl Site {
                 | "/api/reset"
                 | "/api/preview"
                 | "/api/report"
+                | "/api/addons"
+                | "/api/addons/remove"
                 | "/api/stop",
             ) => {
                 let permit = auth.permit(session);

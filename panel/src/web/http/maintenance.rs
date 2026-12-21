@@ -1,5 +1,5 @@
 use super::*;
-use crate::web::{auth::Permit, backups, diagnostics, online, ota, ota::BUSY, Purpose};
+use crate::web::{addons, auth::Permit, backups, diagnostics, online, ota, ota::BUSY, Purpose};
 
 struct Upload<'a, R> {
     site: &'a Site,
@@ -92,6 +92,14 @@ impl Site {
         }
         let mut body = vec![0; req.len];
         upload.read_exact(&mut body).map_err(status)?;
+        if req.route == "/api/addons/install" {
+            let reply = addons::install(&addons::root(&self.dir), &body)?;
+            if reply["ok"] == true {
+                // The panel scans its packages again on its own thread.
+                self.request(permit, "addons.reload".into(), Vec::new())?;
+            }
+            return Ok(reply);
+        }
         let backup = backups::parse(&body)?;
         drop(body);
         if ota::updating(&self.dir) {

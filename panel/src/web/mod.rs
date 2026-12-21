@@ -1,5 +1,6 @@
 //! The LCD owns configuration. HTTP workers can only submit bounded requests
 //! while an operator has enabled pairing on the physical panel.
+mod addons;
 mod archive;
 mod auth;
 mod backup_data;

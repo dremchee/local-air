@@ -380,6 +380,32 @@ fn http_requires_origin_login_and_panel_approval() {
         let result: Value =
             serde_json::from_str(restored.split_once("\r\n\r\n").unwrap().1).unwrap();
         assert_eq!(result["inserted"], usize::from(cfg!(feature = "reset-sim")));
+        // A package goes through the same authenticated upload and is
+        // checked before it is put in place.
+        assert!(upload("addons/install", "", "{}").starts_with("HTTP/1.1 401"));
+        assert!(upload("addons/install", token, "{}").starts_with("HTTP/1.1 422"));
+        let rooms = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/rooms");
+        let files: serde_json::Map<String, Value> = [
+            "manifest.json",
+            "settings.json",
+            "screens/climate.json",
+            "assets/rooms.svg",
+            "assets/compact.svg",
+        ]
+        .into_iter()
+        .map(|f| {
+            (
+                f.to_owned(),
+                std::fs::read_to_string(rooms.join(f)).unwrap().into(),
+            )
+        })
+        .collect();
+        let installed = upload(
+            "addons/install",
+            token,
+            &json!({ "files": files }).to_string(),
+        );
+        assert!(installed.contains(r#""id":"home.rooms""#), "{installed}");
         // Two live views must leave capacity for a settings read and reject
         // another stream without emitting credentials or the list of networks.
         let events = |topic: &str| {
