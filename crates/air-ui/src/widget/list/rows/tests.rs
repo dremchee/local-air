@@ -1,0 +1,67 @@
+use super::*;
+use crate::{container::Grid, widget::list::Item};
+
+const MS: fn(u64) -> Duration = Duration::from_millis;
+
+fn list(keys: &[&'static str]) -> List<'static, ()> {
+    let items = keys.iter().map(|key| {
+        let line = Line::Plain {
+            name: key,
+            value: String::new(),
+        };
+        Item::still(line).key(key)
+    });
+    List::new(
+        Grid::new((30., 120.), 1, (660., 80.), (0., 20.)),
+        items.collect(),
+    )
+}
+
+#[test]
+fn rows_slide_fade_in_and_come_to_rest() {
+    let (short, long) = (list(&["auto", "zone"]), list(&["auto", "date", "zone"]));
+    let mut rows = Rows::default();
+    rows.change(&short, &long, MS(100));
+    // Nothing jumps on the frame of the change.
+    assert_eq!(rows.place(Some("zone"), MS(100)), (-100., 1.));
+    assert_eq!(rows.place(Some("date"), MS(100)), (0., 0.));
+    assert_eq!(rows.place(Some("auto"), MS(100)), (0., 1.));
+    let (shift, _) = rows.place(Some("zone"), MS(156));
+    assert!((-52. ..-48.).contains(&shift));
+    assert!(rows.moving(MS(156)));
+    assert!(!rows.moving(MS(400)));
+    assert_eq!(rows.place(Some("zone"), MS(400)), (0., 1.));
+}
+
+#[test]
+fn a_change_undone_halfway_continues_from_the_same_places() {
+    let (short, long) = (list(&["auto", "zone"]), list(&["auto", "date", "zone"]));
+    let mut rows = Rows::default();
+    rows.change(&short, &long, MS(0));
+    let shown = 220. + 100. + rows.place(Some("zone"), MS(50)).0;
+    let alpha = rows.place(Some("date"), MS(50)).1;
+    rows.change(&long, &short, MS(50));
+    assert_eq!(220. + rows.place(Some("zone"), MS(50)).0, shown);
+    assert!((rows.cleared(MS(50)) - (1. - alpha)).abs() < 1e-5);
+    // And once more, while the row is still fading out.
+    let alpha = 1. - rows.cleared(MS(80));
+    let shown = 220. + rows.place(Some("zone"), MS(80)).0;
+    rows.change(&short, &long, MS(80));
+    assert_eq!(320. + rows.place(Some("zone"), MS(80)).0, shown);
+    assert!((rows.place(Some("date"), MS(80)).1 - alpha).abs() < 1e-5);
+    assert_eq!(rows.rows.iter().filter(|r| r.key == "date").count(), 1);
+    assert_eq!(rows.cleared(MS(80)), 1.);
+    assert!(!rows.moving(MS(500)));
+}
+
+#[test]
+fn rows_without_a_key_and_equal_lists_do_not_move() {
+    let mut plain = list(&["a", "b"]);
+    for item in &mut plain.items {
+        item.key = None;
+    }
+    let mut rows = Rows::default();
+    rows.change(&plain, &list(&[]), MS(0));
+    rows.change(&list(&["a", "b"]), &list(&["a", "b"]), MS(0));
+    assert!(!rows.moving(MS(0)));
+}

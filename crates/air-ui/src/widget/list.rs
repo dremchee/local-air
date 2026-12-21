@@ -4,6 +4,7 @@
 //!
 //! This file names no egui types. Painting is in `paint`.
 mod paint;
+mod rows;
 
 use super::{Button, Switch};
 use crate::{
@@ -11,6 +12,7 @@ use crate::{
     geometry::{Area, Point},
 };
 pub use paint::Marks;
+pub use rows::Rows;
 
 /// The color of a note by its role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,6 +80,9 @@ pub enum Line<'a> {
 pub struct Item<'a, A> {
     pub line: Line<'a>,
     pub action: Option<A>,
+    /// The name of a row that `Rows` moves when the list changes. Keys are
+    /// unique within a list.
+    pub key: Option<&'static str>,
 }
 
 impl<'a, A> Item<'a, A> {
@@ -85,12 +90,24 @@ impl<'a, A> Item<'a, A> {
         Self {
             line,
             action: Some(action),
+            key: None,
         }
     }
 
     /// A line that does not react to taps.
     pub fn still(line: Line<'a>) -> Self {
-        Self { line, action: None }
+        Self {
+            line,
+            action: None,
+            key: None,
+        }
+    }
+
+    pub fn key(self, key: &'static str) -> Self {
+        Self {
+            key: Some(key),
+            ..self
+        }
     }
 }
 

@@ -1,5 +1,5 @@
 //! Painting of a list with egui.
-use super::{Line, List, Tone};
+use super::{Line, List, Rows, Tone};
 use crate::{
     color,
     icon::Icon,
@@ -8,6 +8,7 @@ use crate::{
     widget::{InfoRow, OptionRow, PickRow, PlainRow, Switch, SwitchRow, Trailing},
 };
 use egui::{Align2, Color32, Painter, Rect};
+use std::time::Duration;
 
 impl Tone {
     pub const fn color(self) -> Color32 {
@@ -130,18 +131,66 @@ impl<A> List<'_, A> {
     ) {
         for (index, item) in self.items.iter().enumerate() {
             let row = Rect::from(self.row(index));
-            // Rows that only touch the clip edge are skipped too.
-            let clip = p.clip_rect();
-            if !self.paint_hidden
-                && (row.top() >= clip.bottom()
-                    || row.bottom() <= clip.top()
-                    || row.left() >= clip.right()
-                    || row.right() <= clip.left())
-            {
+            if !self.shows(p, row) {
                 continue;
             }
             item.line.paint(p, row, marks, &switch);
             after(index, row);
         }
+    }
+
+    /// Paint the lines on their way to their places. Without motion this is
+    /// the same as `paint`.
+    pub fn paint_moving(
+        &self,
+        p: &Painter,
+        marks: Marks,
+        switch: impl Fn(f32, bool) -> f32,
+        rows: &Rows,
+        now: Duration,
+    ) {
+        if !rows.moving(now) {
+            return self.paint(p, marks, switch);
+        }
+        let faded = |alpha| {
+            let mut layer = p.clone();
+            layer.multiply_opacity(alpha);
+            layer
+        };
+        for (line, area, alpha) in rows.left(now) {
+            let row = Rect::from(area);
+            if self.shows(p, row) {
+                line.paint(&faded(alpha), row, marks, |_, on| f32::from(on));
+            }
+        }
+        // Rows that fade in stay below the solid rows sliding over them.
+        for fading in [true, false] {
+            for (index, item) in self.items.iter().enumerate() {
+                let (shift, alpha) = rows.place(item.key, now);
+                let place = self.row(index);
+                let row = Rect::from(place.lowered(shift));
+                if (alpha < 1.) != fading || !self.shows(p, row) {
+                    continue;
+                }
+                // The page knows a switch by the place of its row.
+                let knob = |_, on| switch(place.center().y, on);
+                if fading {
+                    item.line.paint(&faded(alpha), row, marks, knob);
+                } else {
+                    item.line.paint(p, row, marks, knob);
+                }
+            }
+        }
+    }
+
+    /// Whether to paint `row`. Rows that only touch the clip edge are
+    /// skipped too.
+    fn shows(&self, p: &Painter, row: Rect) -> bool {
+        let clip = p.clip_rect();
+        self.paint_hidden
+            || (row.top() < clip.bottom()
+                && row.bottom() > clip.top()
+                && row.left() < clip.right()
+                && row.right() > clip.left())
     }
 }

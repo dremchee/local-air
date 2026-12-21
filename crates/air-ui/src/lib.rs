@@ -6,5 +6,6 @@ pub mod geometry;
 pub mod icon;
 pub mod label;
 pub mod layout;
+pub mod motion;
 pub mod text;
 pub mod widget;
