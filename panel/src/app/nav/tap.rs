@@ -135,6 +135,9 @@ impl Navigation {
             return true;
         }
         let web_switch = self.page == Page::Web && self.web_list().tap(start, pos).is_some();
+        let language = (self.page == Page::Language)
+            .then(|| self.language_list().tap(start, pos).copied())
+            .flatten();
         let p = &mut self.screen.prefs;
         let row = |index| settings::hit(index, start, pos);
         let hit = |x, y, w, h| in_box(pos, x, y, w, h) && in_box(start, x, y, w, h);
@@ -273,10 +276,7 @@ impl Navigation {
             }
             Page::Diagnostics(view) => return self.diagnostic_input(view, start, pos),
             Page::Language => {
-                let Some(locale) = crate::locale::Locale::ALL.into_iter().find(|locale| {
-                    let slot = locale.slot();
-                    (self.cjk || !locale.chinese()) && slot.contains(start) && slot.contains(pos)
-                }) else {
+                let Some(locale) = language else {
                     return false;
                 };
                 if p.locale != locale {

@@ -1,10 +1,34 @@
 use crate::locale::Locale;
-use crate::settings::{self, GAP, INSET, RADIUS, SURFACE};
+use crate::nav::Navigation;
+use crate::settings;
 use crate::ui::*;
+use air_ui::widget::list::{Item, Line, List};
 
+#[cfg(test)]
 impl Locale {
     pub(crate) fn slot(self) -> Rect {
         settings::cell(self as usize)
+    }
+}
+
+impl Navigation {
+    /// The languages in two columns, the current one marked. Chinese needs
+    /// the CJK font and comes last, so without it the list just ends early.
+    pub(crate) fn language_list(&self) -> List<'static, Locale> {
+        let current = self.screen.prefs.locale;
+        let items = Locale::ALL
+            .into_iter()
+            .filter(|locale| self.cjk || !locale.chinese())
+            .map(|locale| {
+                let line = Line::Choice {
+                    name: locale.name().to_owned(),
+                    detail: "",
+                    chosen: locale == current,
+                };
+                Item::new(line, locale)
+            })
+            .collect();
+        List::new(settings::LIST_CELLS, items)
     }
 }
 impl Egui {
@@ -24,27 +48,7 @@ impl Egui {
         } else {
             self.page_header(p, current.text(crate::locale::Key::Language));
         }
-        for locale in Locale::ALL {
-            if locale.chinese() && !self.nav.cjk {
-                continue;
-            }
-            let tile = locale.slot();
-            p.rect_filled(tile, RADIUS, SURFACE);
-            let left = tile.left() + INSET;
-            let check_x = tile.right() - INSET - 32.;
-            widgets::fit_label(
-                p,
-                left,
-                tile.center().y,
-                Align2::LEFT_CENTER,
-                locale.name(),
-                Color32::WHITE,
-                check_x - GAP - left,
-            );
-            if current == locale {
-                self.image(p, "checked", check_x, tile.center().y - 11.);
-            }
-        }
+        self.nav.language_list().paint(p, self.marks(), |_, _| 0.);
         true
     }
 }
@@ -72,6 +76,22 @@ mod tests {
         ui.render(&mut pixels).unwrap();
         assert_ne!(&pixels[120 * SIDE..], en.as_slice());
     }
+    #[test]
+    fn each_language_sits_in_its_slot() {
+        let mut nav = Navigation::default();
+        for cjk in [false, true] {
+            nav.cjk = cjk;
+            let list = nav.language_list();
+            assert_eq!(list.items.len(), if cjk { 9 } else { 7 });
+            for (index, item) in list.items.iter().enumerate() {
+                let locale = item.action.unwrap();
+                assert_eq!(list.row(index), locale.slot());
+                let at = locale.slot().center();
+                assert_eq!(list.tap(at, at), Some(&locale));
+            }
+        }
+    }
+
     #[test]
     fn all_languages_roundtrip_and_missing_locale_defaults_to_english() {
         let mut profile = serde_json::to_value(Preferences::default()).unwrap();
