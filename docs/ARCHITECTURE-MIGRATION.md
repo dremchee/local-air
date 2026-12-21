@@ -303,7 +303,7 @@ If ARCH-11 moves the Wi-Fi profiles to the supervisor, it must keep this order a
 
 ## Phase 4 — Interface and Extensions
 
-### ARCH-15 [ ] Keep UI state and service adapters distinct
+### ARCH-15 [x] Keep UI state and service adapters distinct
 
 **Prerequisites.** Use ARCH-07 for snapshot consumers, ARCH-09 for sensor operations and ARCH-10 only for Wi-Fi clients. Adapt other clients as their service operations become available.
 
@@ -311,11 +311,11 @@ If ARCH-11 moves the Wi-Fi profiles to the supervisor, it must keep this order a
 
 PM2.5 start, CO₂ calibration and TVOC reset are each one operation in the [preferences](../panel/src/app/preferences.rs) and the shared [PM2.5 profile](../crates/air-offsets/src/profile/pm25.rs). The LCD, web editor, backup restore and settings reset use them instead of changing the run counters. Only PM2.5 has a web action. The other two need the LCD dialog.
 
-**Remaining work**
+The LCD, web and driver share the rules for [Wi-Fi names and passwords](../panel/src/services/wifi/contract.rs), and both clients share the manual clock correction and `Preferences::valid`. [Parity tests](../panel/src/web/tests/parity.rs) send the same input to both. Web edits add their own check that the page is current and that no editor is open on the LCD.
 
-- Give the other actions that both the LCD and the web offer one typed operation, starting with display and regional settings. Keep `display.json` and `/v1/state` compatible without introducing a new transport.
-- Reuse the same domain validation and completion status across clients. Maintain the existing authentication, origin checks, session behavior and physical confirmations for web requests.
-- Keep navigation, formatting and layout local. Move direct hardware access behind a verified Platform or Services boundary where that simplifies the UI.
+The [file check](../panel/src/services/update.rs) and the [installation worker](../panel/src/services/installation.rs) run programs from Services, on their own threads. `App` keeps the pages and the confirmation. Settings reset stays in `App` because it replaces its state together with the files.
+
+A new action offered by both clients needs one operation and a parity test.
 
 **Verification.** Run affected `air-display` tests with `cargo test --locked --offline -p air-display --lib app` or `cargo test --locked --offline -p air-display --lib web`, plus `make web-check` or `make preview-check` for the changed client. For sensor requests run `cargo test --locked --offline -p air-service --lib FILTER` with the matching filter below. Recheck counters after reset, restore and panel trials.
 
