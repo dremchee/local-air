@@ -148,49 +148,46 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 ## Phase 2 — Core
 
-### ARCH-06 [ ] Define shared domain observations and state transitions
+### ARCH-06 [x] Define shared domain observations and state transitions
 
 **Prerequisites.** ARCH-01 and the observation boundary from ARCH-04 for any physical reader changes.
 
-**Already implemented.** The [shared state module](../crates/air-sensors/src/state.rs) defines `Reading`, `Sensors`, `Status` and freshness checks. The [collector model](../station/src/model.rs) reuses these types in the [live feed](../station/src/live/feed.rs) and [simulation](../station/src/simulation/).
+**Already implemented.**
 
-**Remaining work**
+- The [shared state module](../crates/air-sensors/src/state.rs) defines `Reading`, `Sensors`, `Status` and the age limit. `Reading::expired` is the rule behind the [live feed](../station/src/live/feed.rs), the PM2.5 worker, quarter history and `fresh_value`. Units come from the sensor registry on both paths.
+- The [lifecycle rules](../station/src/lifecycle.rs) decide the TVOC start interval on both paths. The PM2.5 stream and the [simulation](../station/src/simulation/) share the channel monitor.
+- `State::snapshot` in the feed takes the time as an argument. The [parity tests](../station/src/live/feed/parity.rs) give the feed and a simulated channel the same attempts and compare value, raw value, age, sample time and counters every 100 ms. They cover success, failure, expiry, recovery, a reader that stops, warm-up and an untrusted clock. A PM2.5 test adds switching off.
+- Two status differences are intentional and described in [SIMULATION.md](../station/docs/SIMULATION.md): the number of misses before the first fault, and `abnormal` instead of `stale` after a failed read. Neither path shows a number in these states.
+- [Offsets](../crates/air-offsets/) never change a snapshot. The archive and the clients apply them to the published value, so they do not affect age or availability.
 
-- Compare the remaining [lifecycle rules](../station/src/lifecycle.rs) and [offsets](../crates/air-offsets/) on both paths. Reuse the registry for sensor keys, ranges and units.
-- Select one small domain behavior at a time for sharing, such as a measurement's availability or age calculation. Define inputs as explicit observations, timestamps and status, keeping device access outside that calculation.
-- Feed equivalent observations and timestamps into both paths. Compare availability, age and value through success, failure, disable, warm-up, expiry, missing timestamps and offset changes. Decoding two unrelated packets alone cannot establish parity.
-
-**Verification.** `cargo test --locked --offline -p air-sensors`, `cargo test --locked --offline -p air-offsets`, `cargo test --locked --offline -p air-service --test lifecycle`, `cargo test --locked --offline -p air-service --lib live::feed`, `cargo test --locked --offline -p air-service --test simulation`, and `cargo test --locked --offline -p air-service --test state_contract`.
+**Verification.** `cargo test --locked --offline -p air-sensors`, `cargo test --locked --offline -p air-offsets`, `cargo test --locked --offline -p air-service --test lifecycle`, `cargo test --locked --offline -p air-service --lib live::feed`, `cargo test --locked --offline -p air-service --lib live::particles`, `cargo test --locked --offline -p air-service --test simulation`, and `cargo test --locked --offline -p air-service --test state_contract`.
 
 **Acceptance.** Identical domain inputs produce equivalent results at the relevant live and simulation boundaries. Public sensor names, JSON fields, units, stock-formula corrections, and documented differences between the live and virtual APIs are preserved. Time-sensitive behavior can be checked using controlled timestamps.
 
-### ARCH-07 [ ] Stabilize the snapshot and client contracts
+### ARCH-07 [x] Stabilize the snapshot and client contracts
 
 **Prerequisite.** ARCH-06.
 
-**Already implemented.** [StationState](../crates/air-sensors/src/state.rs) decodes v1 snapshots before [panel caching](../panel/src/app/live.rs). [Contract tests](../station/tests/state_contract.rs) cover live, simulated and older packets, missing channels and unsupported versions.
+**Already implemented.**
 
-**Remaining work**
-
-- Check the remaining LCD, [web](../panel/src/web/readings.rs), MQTT and [add-on](../crates/air-package/) conversions against [API.md](../API.md). Keep transport-specific fields and ordering in their adapters.
-- Consolidate repeated parsing and conversion only where the actual formats and semantics match. Keep the existing transport adapters responsible for their documented keys and order.
-- Exercise mixed collector/display versions, including a trial display, and verify that new optional information is handled by clients across the compatibility boundary.
+- [StationState](../crates/air-sensors/src/state.rs) decodes v1 snapshots once, before [panel caching](../panel/src/app/live.rs). The LCD and the [web overview](../panel/src/web/readings.rs) use that decoded state.
+- MQTT publishes from the collector's typed readings through the same freshness rule. Its topics, Home Assistant fields and the Qingping packet stay in the [MQTT adapters](../station/src/mqtt/). [Add-on](../crates/air-package/) reading keys come from the sensor registry. No further parsing is worth merging.
+- [Contract tests](../station/tests/state_contract.rs) pin the v1 field names and cover live, simulated and older packets, missing channels and unsupported versions. A panel older than the collector ignores unknown fields and channels. A newer panel accepts a packet without any single optional field. Only `version`, `now_ms` and `sensors` are mandatory. The simulator scenarios never publish a number that is not powered, collecting and fresh.
 
 **Verification.** Run `cargo test --locked --offline -p air-service --test state_contract` and `cargo test --locked --offline -p air-display --lib app::live`. For HTTP changes run `cargo test --locked --offline -p air-service --bin air-service server::physical` for the [device routes](../station/src/server/physical/) and `cargo test --locked --offline -p air-service --test service` for the simulator. For web changes run `cargo test --locked --offline -p air-display --lib web` and `make web-check`.
 
-**Acceptance.** Existing `/v1` and web API clients, MQTT discovery and add-on reading keys remain compatible. Missing channels and stale or old snapshots fail safely. A panel-only trial retains normal sensor recording and the supported rollback path.
+**Acceptance.** Existing `/v1` and web API clients, MQTT discovery and add-on reading keys remain compatible. Missing channels and stale or old snapshots fail safely. A panel-only trial retains normal sensor recording and the supported rollback path. A trial of mixed versions on a device remains part of the hardware acceptance in [PLAN.md](../PLAN.md).
 
-### ARCH-08 [ ] Clarify the history and persistence boundary
+### ARCH-08 [x] Clarify the history and persistence boundary
 
 **Prerequisite.** ARCH-06.
 
-**Already implemented.** The [collector archive](../station/src/history/archive.rs) owns [LAH1 recording and crash recovery](../station/docs/STATION.md#verifying-recovery-after-an-interrupted-write). The [panel](../panel/src/services/backup/history.rs) imports missing quarters under the [backup protocol](OTA.md#backup). [Simulator storage](../station/docs/STORAGE.md) is a separate contract.
+**Already implemented.**
 
-**Remaining work**
-
-- Inventory steady-state archive writes, reads, backups, imports, checkpoints and their owners. Define the existing read and write operations at the owning boundary and share format constants where there is verified duplication.
-- Model import coordination and recovery before changing who executes any database transaction. Preserve the current SQLite durability settings, LAH1 format, cutoff and slot ordering, existing corrections, and crash recovery markers.
-- Keep the initial work focused on the shared archive contract. The change to service ownership of a history import is a separate task, ARCH-14.
+- The [collector archive](../station/src/history/archive.rs) owns [LAH1 recording and crash recovery](../station/docs/STATION.md#verifying-recovery-after-an-interrupted-write). The [panel](../panel/src/services/backup/history.rs) imports missing quarters under the [backup protocol](OTA.md#backup). The [operations table](../station/docs/STATION.md#history) names the owner and access mode of each read and write.
+- Both programs take the format from [air_sensors::archive](../crates/air-sensors/src/archive.rs): identifier, version, slot, tolerance, retention, size limit, accepted dates and channel order. Durability settings stay with each writer because they differ on purpose.
+- Import recovery has [interruption tests](../panel/src/services/backup/tests/power.rs) for every step. `an_import_never_disturbs_an_active_recorder` imports into an archive that the real recorder keeps open.
+- [Simulator storage](../station/docs/STORAGE.md) is a separate contract. Moving the import to the collector is ARCH-14.
 
 **Verification.** Run `cargo test --locked --offline -p air-service --test history`, `cargo test --locked --offline -p air-service --lib history` and `cargo test --locked --offline -p air-display --features reset-sim --lib services::backup`. Confirm that [the real archive round trip](../panel/src/services/backup/tests.rs) (`actual_station_archive_round_trip_includes_display_corrections`) ran. It compares raw and corrected day and month views and requires `reset-sim`.
 
