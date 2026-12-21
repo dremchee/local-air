@@ -519,7 +519,7 @@ impl Feed {
             pm25,
         };
         Snapshot {
-            version: 1,
+            version: air_sensors::state::VERSION,
             cycle: state.generation,
             simulated: false,
             source: "direct",
@@ -538,7 +538,7 @@ impl Feed {
             history_pending: state.clock_trusted
                 && state.history_quarter != Some(now / crate::archive::STEP),
             sensors,
-            indices: sensors.indices(),
+            indices: crate::model::indices(&sensors),
             co2_service: state.co2_service,
             tvoc_reset_run: state.tvoc_reset_run,
         }

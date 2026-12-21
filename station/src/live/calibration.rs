@@ -53,18 +53,7 @@ pub(super) fn request(snapshot: Option<&[u8]>) -> Request {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Phase {
-    #[default]
-    Idle,
-    /// Waiting for the device to settle in fresh air.
-    Waiting,
-    /// The command was accepted and the sensor is settling.
-    Applying,
-    Finished,
-    Failed,
-}
+pub use air_sensors::state::CalibrationPhase as Phase;
 
 /// Published as `co2_service` in /v1/state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]

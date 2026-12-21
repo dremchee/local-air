@@ -313,13 +313,13 @@ impl Simulation {
         };
         Snapshot {
             reset,
-            version: 1,
+            version: air_sensors::state::VERSION,
             simulated: true,
             scenario: self.scenario,
             now_ms: self.now,
             device: recording::device(self.scenario, now),
             sensors,
-            indices: sensors.indices(),
+            indices: crate::model::indices(&sensors),
         }
     }
 }

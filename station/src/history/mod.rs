@@ -25,7 +25,7 @@ pub enum State {
 }
 
 pub(crate) fn valid(value: f32) -> bool {
-    value.is_finite() && value != 99999.0
+    air_sensors::state::valid_reading(value)
 }
 
 impl State {

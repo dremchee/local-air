@@ -8,17 +8,7 @@ pub use interactive::{Decision, Interactive, Sensor};
 use serde::Serialize;
 use std::time::Duration;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Phase {
-    #[default]
-    Idle,
-    Confirm,
-    Cancelled,
-    Initializing,
-    Failed,
-    Finished,
-}
+pub use air_sensors::state::ResetPhase as Phase;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Progress {

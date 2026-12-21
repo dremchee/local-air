@@ -290,10 +290,10 @@ fn live_indices_follow_compensated_readings_without_requiring_an_rtc() {
     assert_eq!(s.indices.poa, Some(81));
     let mut mixed = s.sensors;
     mixed.humidity.age_ms = mixed.humidity.age_ms.map(|age| age + 1);
-    assert_eq!(mixed.indices().pmv, None);
+    assert_eq!(crate::model::indices(&mixed).pmv, None);
     mixed = s.sensors;
     mixed.humidity.sampled_ms = Some(10_000);
-    assert_eq!(mixed.indices().pmv, None);
+    assert_eq!(crate::model::indices(&mixed).pmv, None);
     feed.push(
         Stamp::confirmed(10_000),
         [Some(934.), None, None, None],

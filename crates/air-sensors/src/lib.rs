@@ -4,6 +4,8 @@
 //! panel. See `docs/SENSORS.md`.
 #![forbid(unsafe_code)]
 
+pub mod state;
+
 /// A physical measurement of the CGS1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Sensor {

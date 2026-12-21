@@ -112,6 +112,10 @@ dependencies = [
 [[package]]
 name = "air-sensors"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "air-service"
