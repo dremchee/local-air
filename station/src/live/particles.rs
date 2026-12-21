@@ -15,8 +15,8 @@ use super::{
 use crate::{
     history::State,
     lifecycle::Monitor,
+    model::{Reading, Status},
     sensors::{pm25, uart},
-    simulation::{Reading, Status},
 };
 use rustix::fs::{flock, open, FlockOperation, Mode, OFlags};
 use std::{

@@ -530,7 +530,7 @@ fn runners_publish_each_sensor_on_arrival_and_one_failure_blocks_no_other() {
             voc::{Humidity, Sensor},
             Feed,
         },
-        simulation::Status,
+        model::Status,
     };
     use runner::{Probe, Station};
     crate::supervisor::shutdown::fixture("runners", |_, dir| {
@@ -607,7 +607,7 @@ fn stand_independent_runners_delays_hangs_and_quarter_boundary() {
     use crate::{
         lifecycle::TvocStart,
         live::{station::HeatSeed, voc::Sensor, Feed},
-        simulation::Status,
+        model::Status,
     };
     use runner::{Probe, Runners, Station, RUNNERS_SILENCE};
     use std::sync::mpsc;
@@ -713,7 +713,7 @@ fn stand_independent_runners_delays_hangs_and_quarter_boundary() {
                 );
             assert_eq!(s.cycle, k + 1);
             assert_eq!(stalled, t == 32, "t={t}");
-            let collecting = |r: &crate::simulation::Reading| r.status == Status::Collecting;
+            let collecting = |r: &crate::model::Reading| r.status == Status::Collecting;
             match t {
                 2 | 4 => {
                     // S8 is late at start, the other channels do not wait.
@@ -839,7 +839,7 @@ fn cold_tvoc_waits_for_driver_retry_while_co2_keeps_its_quarters() {
     use crate::{
         lifecycle::TvocStart,
         live::{station::VOC, voc::Sensor, Feed},
-        simulation::Status,
+        model::Status,
     };
     crate::supervisor::shutdown::fixture("voc-retry", |_, dir| {
         const T: u64 = 1_797_336_000_000;
@@ -1008,7 +1008,7 @@ fn cold_clock_recovery_keeps_live_readings_and_resumes_only_with_new_samples() {
 #[test]
 fn clock_loss_keeps_live_readings_but_never_dates_a_gap_or_expires_history() {
     use crate::live::{clock::Clock, Feed};
-    use crate::simulation::Status;
+    use crate::model::Status;
     crate::supervisor::shutdown::fixture("station-clock", |_, dir| {
         const T: u64 = 1_797_336_000_000;
         let file = dir.join("history.sqlite3");

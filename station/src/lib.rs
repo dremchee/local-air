@@ -2,6 +2,7 @@
 pub mod history;
 pub mod lifecycle;
 pub mod live;
+pub mod model;
 pub mod mqtt;
 pub mod sensors;
 pub mod simulation;

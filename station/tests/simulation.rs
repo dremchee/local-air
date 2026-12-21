@@ -1,4 +1,7 @@
-use air_service::simulation::{Scenario, Simulation, Status};
+use air_service::{
+    model::Status,
+    simulation::{Scenario, Simulation},
+};
 
 #[test]
 fn warm_replay_uses_wire_frames_and_paired_sht3x() {

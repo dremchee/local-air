@@ -1,6 +1,7 @@
 use super::{binary, Server, STATE};
 use air_service::{
-    simulation::{Scenario, Simulation, Status},
+    model::Status,
+    simulation::{Scenario, Simulation},
     storage::{Database, Recorder, Settings, Window, STEP},
 };
 use rusqlite::Connection;

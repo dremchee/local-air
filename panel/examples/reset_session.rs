@@ -98,7 +98,10 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use air_service::simulation::{reset::Phase, Scenario, Simulation, Status};
+    use air_service::{
+        model::Status,
+        simulation::{reset::Phase, Scenario, Simulation},
+    };
 
     #[test]
     fn both_dialogs_allow_cancellation_while_all_channels_continue() -> Result<()> {

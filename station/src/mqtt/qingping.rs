@@ -110,10 +110,7 @@ impl Sent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        live::Feed,
-        simulation::{Scenario, Status},
-    };
+    use crate::{live::Feed, model::Status, simulation::Scenario};
 
     #[test]
     fn only_a_station_with_a_valid_unicast_address_can_use_qingping() {

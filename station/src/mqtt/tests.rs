@@ -1,5 +1,8 @@
 use super::*;
-use crate::simulation::{Scenario, Simulation, Status};
+use crate::{
+    model::Status,
+    simulation::{Scenario, Simulation},
+};
 
 fn collect(sent: &mut Sent, snapshot: Snapshot) -> Vec<(String, bool, String)> {
     let mut messages = Vec::new();

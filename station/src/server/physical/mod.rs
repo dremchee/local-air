@@ -8,8 +8,8 @@ use air_service::{
         Window,
     },
     live::{self, Feed},
+    model::{Sensors, Status},
     mqtt::Link,
-    simulation::{Sensors, Status},
 };
 use rustix::fs::{open, Mode, OFlags};
 use serde_json::json;

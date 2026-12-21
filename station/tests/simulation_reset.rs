@@ -1,5 +1,8 @@
 use air_service::simulation::reset::{Decision::*, Interactive, Sensor::*};
-use air_service::simulation::{reset::Phase, Reading, Scenario, Simulation, Status};
+use air_service::{
+    model::{Reading, Status},
+    simulation::{reset::Phase, Scenario, Simulation},
+};
 
 fn empty(r: Reading, remaining: u64) {
     assert_eq!(r.status, Status::Initializing);

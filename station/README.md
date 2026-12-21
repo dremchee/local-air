@@ -7,13 +7,14 @@ A Rust service and library for firmware 4.1.8_0287. The [s8](src/sensors/s8.rs) 
 | Task | Files |
 | --- | --- |
 | Parse sensor frames or check UART | [Sensors and protocols](src/sensors/) |
+| Change shared readings, sensor states, or freshness rules | [Measurement model](src/model.rs) |
 | Check polling and initialization on the CGS1 | [Working with hardware](src/live/), [channel states](src/lifecycle.rs) |
 | Change history recording and chart sampling | [Device archive](src/history/archive.rs), [history windows](src/history/mod.rs), [offsets](../crates/air-offsets/src/lib.rs) |
 | Replay readings without a device | [Scenarios](src/simulation/), [simulator database](src/simulation/storage.rs) |
 | Change HTTP, MQTT, or Discovery | [Server](src/server/), [publishing](src/mqtt/) |
 | Check startup and recovery | [Process supervision](src/supervisor/), [device control](scripts/appliance/) |
 
-Commands from the [documentation](docs/) run from the `station` directory unless another directory is specified explicitly. [examples](examples/) contains examples for `cargo run --example`. [scripts](scripts/) contains build, check, and maintenance utilities. Scenarios that access the device are marked in the corresponding guides. For local tests, `cargo test --release --locked --offline` with dependencies already downloaded is enough.
+Commands from the [documentation](docs/) run from the `station` directory unless another directory is specified explicitly. [examples](examples/) contains examples for `cargo run --example`. [scripts](scripts/) contains build, check, and maintenance utilities. Scenarios that access the device are marked in the corresponding guides. For local tests, `cargo test --release --locked --offline` with dependencies already downloaded is enough. The station tests cover the shared measurement model through live sampling, simulation, history and MQTT.
 
 ## Checking a running device
 

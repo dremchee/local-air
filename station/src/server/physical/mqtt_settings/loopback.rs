@@ -1,8 +1,9 @@
 use super::{tests, Monitor, POLL_INTERVAL};
 use air_service::{
     live::Feed,
+    model::Status,
     mqtt::Link,
-    simulation::{Scenario, Simulation, Status},
+    simulation::{Scenario, Simulation},
 };
 use bytes::BytesMut;
 use mqtt_profile::Profile;

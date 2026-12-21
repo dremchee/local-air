@@ -1,7 +1,8 @@
 //! Local-air simulation files only. The application id and schema version are
 //! checked before running any writes against an existing database.
-use super::{Reading, Scenario, Snapshot};
+use super::{Scenario, Snapshot};
 use crate::history::{self, database::open_file};
+use crate::model::Reading;
 use rusqlite::{params, Connection, TransactionBehavior};
 use serde::Serialize;
 use serde_json::{json, Value};

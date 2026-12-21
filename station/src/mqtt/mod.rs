@@ -1,5 +1,8 @@
 //! Bounded outbound MQTT sessions. Simulation and hardware have separate identities.
-use crate::simulation::{Reading, Snapshot};
+use crate::{
+    model::{Reading, Sensors},
+    simulation::Snapshot,
+};
 use air_sensors::Sensor;
 use failure::Failure;
 use mqtt_profile::report::{Endpoint, Outcome, Request};
@@ -165,7 +168,7 @@ fn sample(now: u64, r: Reading) -> Option<(u64, f32)> {
 
 pub struct Frame {
     pub now_ms: u64,
-    pub sensors: crate::simulation::Sensors,
+    pub sensors: Sensors,
     pub scenario: Option<crate::simulation::Scenario>,
 }
 impl From<Snapshot> for Frame {

@@ -6,9 +6,9 @@ use super::{
 };
 use crate::{
     history::archive::Values,
+    model::{Reading, Sensors, Status},
     mqtt::Frame,
     sensors::indices::Indices,
-    simulation::{Reading, Sensors, Status},
 };
 use serde::Serialize;
 use std::{

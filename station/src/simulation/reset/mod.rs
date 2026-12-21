@@ -2,7 +2,8 @@
 //! synthetic. The live station, settings, UART and sysfs are never accessed.
 mod interactive;
 mod s8;
-use super::{Channel, Reading, Simulation, Status};
+use super::{Channel, Simulation};
+use crate::model::{Reading, Status};
 pub use interactive::{Decision, Interactive, Sensor};
 use serde::Serialize;
 use std::time::Duration;

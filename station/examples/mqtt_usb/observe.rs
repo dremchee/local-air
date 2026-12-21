@@ -1,8 +1,8 @@
 //! Exercise the real publisher without taking ownership of the sensors or profile.
 use air_service::{
     live::Feed,
+    model::Status,
     mqtt::{Frame, Link},
-    simulation::Status,
 };
 use serde_json::Value;
 use std::{

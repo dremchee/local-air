@@ -739,7 +739,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
 struct Cycled {
     stamp: Stamp,
     observed: Instant,
-    particle: crate::simulation::Reading,
+    particle: crate::model::Reading,
     pm_value: Option<f32>,
     time_sync: Option<super::clock::SyncReport>,
 }
