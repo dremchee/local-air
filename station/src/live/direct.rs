@@ -1,5 +1,5 @@
 //! One transaction per physical sampling cycle. No polling of SnowApp or its database.
-use super::clock::{Boot, Recovery, Stamp};
+use super::clock::{Recovery, Stamp};
 use super::voc::Progress;
 use super::{
     battery, calibration,
@@ -9,15 +9,14 @@ use super::{
 use crate::{
     history::archive::{Archive, Values, CHANNELS},
     sensors::{s8, trh, tvoc, uart},
-    supervisor::shutdown::Session,
 };
 use rusqlite::{params, Connection};
 
 mod runner;
+mod session;
 use std::{
-    env, fmt, fs,
     io::{self, Write},
-    path::{Path, PathBuf},
+    path::Path,
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -387,75 +386,6 @@ pub fn record(
     Ok(())
 }
 
-fn parent_pid(proc_root: &Path) -> io::Result<u32> {
-    fs::read_to_string(proc_root.join("self/status"))?
-        .lines()
-        .find_map(|line| line.strip_prefix("PPid:"))
-        .and_then(|pid| pid.trim().parse().ok())
-        .ok_or_else(|| io::Error::other("missing parent PID"))
-}
-
-struct Appliance {
-    cwd: PathBuf,
-    parent: Option<u32>,
-}
-
-impl Appliance {
-    fn new(cwd: PathBuf, proc_root: &Path) -> io::Result<Self> {
-        let pid = parent_pid(proc_root)?;
-        let parent = proc_root.join(pid.to_string());
-        let identity = fs::read_link(parent.join("exe"))
-            .and_then(|exe| fs::read(parent.join("cmdline")).map(|cmdline| (exe, cmdline)));
-        let parent = match identity {
-            // The original parent can vanish between reading PPid and opening its files.
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e),
-            Ok((exe, cmdline)) => {
-                if cmdline.is_empty() || parent_pid(proc_root)? != pid {
-                    None
-                } else if exe == device_paths::Programs::running().service_path()
-                    && cmdline.split(|&b| b == 0).nth(1) == Some(b"--appliance")
-                {
-                    Some(pid)
-                } else if pid == 1 {
-                    None
-                } else {
-                    return Err(io::Error::other("unexpected appliance parent"));
-                }
-            }
-        };
-        Ok(Self { cwd, parent })
-    }
-
-    fn stopped(&self, proc_root: &Path) -> io::Result<bool> {
-        if self.cwd.join("station.stop").try_exists()? {
-            return Ok(true);
-        }
-        let Some(pid) = self.parent else {
-            return Ok(true);
-        };
-        // A reused PID cannot restore the kernel's original parent relationship.
-        Ok(parent_pid(proc_root)? != pid)
-    }
-}
-
-fn pipe_closed(written: io::Result<()>, appliance: bool) -> io::Result<bool> {
-    match written {
-        Ok(()) => Ok(false),
-        Err(e) if appliance && e.kind() == io::ErrorKind::BrokenPipe => Ok(true),
-        Err(e) => Err(e),
-    }
-}
-
-fn station_log(message: fmt::Arguments<'_>, appliance: bool) -> io::Result<bool> {
-    if appliance {
-        pipe_closed(writeln!(io::stdout().lock(), "{message}"), true)
-    } else {
-        println!("{message}");
-        Ok(false)
-    }
-}
-
 pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::Feed) -> Result<()> {
     use super::station as board;
     use rustix::fs::{flock, FlockOperation};
@@ -473,60 +403,25 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     let mut archive = board::if_installed()?.ok_or("run --setup-station first")?;
     let lock = std::fs::File::open(device_paths::ROOT)?;
     flock(&lock, FlockOperation::NonBlockingLockExclusive)?;
-    let supervised = env::var_os("LOCAL_AIR_SUPERVISED");
-    let appliance_child = owner.is_none()
-        && duration.is_none()
-        && supervised.as_deref().is_some_and(|v| v == "1")
-        && env::var_os("LOCAL_AIR_APPLIANCE").is_some_and(|v| v == "1");
-    let supervised = supervised.is_some();
-    let boot_trial = supervised && owner.is_none() && duration.is_some();
-    let session = if owner.is_none() && duration.is_none() {
-        Session::configured(supervised)?
-    } else {
-        None
-    };
-    let proc_root = Path::new("/proc");
-    let appliance = if appliance_child {
-        let cwd = env::current_dir()?;
-        if session.is_none()
-            || env::var_os("LOCAL_AIR_SHUTDOWN_DIR").as_deref() != Some(cwd.as_os_str())
-        {
-            return Err("appliance child requires its private shutdown working directory".into());
-        }
-        Some(Appliance::new(cwd, proc_root)?)
-    } else {
-        None
-    };
-    let stop_requested = || match &appliance {
-        Some(a) => a.stopped(proc_root),
-        None => Ok(false),
-    };
-    let mode = if appliance_child {
-        Boot::Appliance {
-            rtc_failed: env::var_os("LOCAL_AIR_RTC_FAILED").is_some(),
-        }
-    } else {
-        Boot::Strict
-    };
+    let mut session = session::RunSession::new(owner, dev, duration)?;
     let Some((seed, warm, mut clock, kind)) =
-        board::startup(&archive, owner, mode, stop_requested)?
+        board::startup(&archive, owner, session.boot_mode(), || {
+            session.stop_requested()
+        })?
     else {
         return archive.checkpoint();
     };
-    if station_log(
-        format_args!(
-            "sensor_power=enabled tvoc_prepare_s={} baseline_verified={}",
-            warm.delay().as_secs(),
-            matches!(warm, crate::lifecycle::TvocStart::Prepare(_))
-        ),
-        appliance_child,
-    )? || stop_requested()?
+    if session.log(format_args!(
+        "sensor_power=enabled tvoc_prepare_s={} baseline_verified={}",
+        warm.delay().as_secs(),
+        matches!(warm, crate::lifecycle::TvocStart::Prepare(_))
+    ))? || session.stop_requested()?
     {
         return archive.checkpoint();
     }
     archive.set_sampling(true)?;
     let sensor = co2::Sensor::acquire(kind, owner)?;
-    let mut pm = particles::Worker::start(owner, dev, appliance_child, clock.origin)?;
+    let mut pm = particles::Worker::start(owner, dev, session.appliance_child, clock.origin)?;
     let start = Instant::now();
     let until = duration.map(|s| start + Duration::from_secs(s));
     let mut next = start;
@@ -543,12 +438,12 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     let mut tvoc_resets = super::voc::ResetRuns::load(&archive)?;
     let (runners, probes) = runner::Runners::start(sensor, co2_control.clone(), bus, start)?;
     let mut runners_stalled = false;
-    let mut count = 0;
+    let mut count = 0u64;
     let mut valid = [0u64; 4];
-    let mut shutdown = None;
-    let mut appliance_stopped = false;
     let mut recovery = None::<Recovery>;
-    let display = appliance_child.then_some((Path::new(super::profile::DISPLAY), 0));
+    let display = session
+        .appliance_child
+        .then_some((Path::new(super::profile::DISPLAY), 0));
     // Keep ownership of the ports and archive here even if a dev check fails.
     // Errors inside the loop must not bypass the last checkpoint or PM stop.
     let outcome = (|| -> Result<()> {
@@ -560,33 +455,8 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             // Sensor results arrive on their own schedules and are published
             // at once. This cycle only reads the current values.
             air.pump(feed, &archive, &probes, &runners, wake);
-            if until.is_some_and(|end| Instant::now() >= end)
-                || (dev && Path::new("dev.stop").exists())
-                || (boot_trial && Path::new("station.stop").exists())
-            {
+            if session.should_stop(until, start, count, kind, trial.as_mut())? {
                 break;
-            }
-            if stop_requested()? {
-                appliance_stopped = true;
-                break;
-            }
-            if let Some(s) = &session {
-                if count > 0 && s.requested()? {
-                    shutdown = Some(s);
-                    break;
-                }
-            }
-            if let Some(h) = owner {
-                h.check(Path::new("/proc"))?;
-                if let Some(test) = &mut trial {
-                    if test.poll(start.elapsed())? {
-                        break;
-                    }
-                } else {
-                    battery::external_only()?;
-                }
-            } else if count % 15 == 0 {
-                co2::available(kind, None)?;
             }
             let observed = Instant::now();
             let tick = observed.duration_since(clock.origin).as_millis() as u64;
@@ -607,7 +477,9 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                     particles::requested(snapshot)
                 };
                 match &mut recovery {
-                    Some(panel) => panel.sample(&mut clock, &archive, snapshot, stop_requested),
+                    Some(panel) => {
+                        panel.sample(&mut clock, &archive, snapshot, || session.stop_requested())
+                    }
                     None => clock.sample(&archive, tick, now_ms().ok()),
                 }
             });
@@ -650,13 +522,8 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                 stamp.trusted,
                 (count == 20 && !boundary) || battery_save,
             )?;
-            if count == 1 {
-                if let Some(s) = &session {
-                    s.arm()?;
-                    if appliance_child {
-                        recovery = Recovery::start(&clock, &archive);
-                    }
-                }
+            if count == 1 && session.arm()? {
+                recovery = Recovery::start(&clock, &archive);
             }
             let stalled =
                 observed.saturating_duration_since(air.last_probe) >= runner::RUNNERS_SILENCE;
@@ -664,14 +531,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                 runners_stalled = stalled;
                 air_journal::report!("sensor runners stalled={stalled}");
             }
-            if supervised
-                && !stalled
-                && pipe_closed(
-                    writeln!(io::stdout().lock(), "heartbeat {count}"),
-                    appliance_child,
-                )?
-            {
-                appliance_stopped = true;
+            if session.heartbeat(count, stalled)? {
                 break;
             }
             if dev {
@@ -684,15 +544,12 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                 std::fs::write("worker.next", health)?;
                 std::fs::rename("worker.next", "worker.health")?;
             } else if (duration.is_some() || boundary)
-                && station_log(
-                    format_args!(
-                        "cycle={count} at={} values={values:?} errors={:?} clock_trusted={}",
-                        stamp.ms, air.failures, stamp.trusted
-                    ),
-                    appliance_child,
-                )?
+                && session.log(format_args!(
+                    "cycle={count} at={} values={values:?} errors={:?} clock_trusted={}",
+                    stamp.ms, air.failures, stamp.trusted
+                ))?
             {
-                appliance_stopped = true;
+                session.appliance_stopped = true;
                 break;
             }
             next += PERIOD;
@@ -711,12 +568,12 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     if outcome.is_err() {
         // Only previously accepted cycles may be checkpointed here. An error
         // must never acknowledge shutdown, even if a request is pending.
-        if let Err(e) = finish_station(archive, None, supervised) {
+        if let Err(e) = session.finish(archive, false) {
             air_journal::report!("last checkpoint failed: {e}");
         }
         return outcome;
     }
-    finish_station(archive, shutdown, supervised)?;
+    session.finish(archive, true)?;
     if let Some(test) = &trial {
         println!(
             "battery end={} checkpoint=ok station_s={} result={outcome:?}",
@@ -725,11 +582,8 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         );
     }
 
-    let _ = station_log(
-        format_args!("cycles={count} valid={valid:?}"),
-        appliance_child,
-    );
-    if !dev && !appliance_stopped && shutdown.is_none() && valid[..3].contains(&0) {
+    let _ = session.log(format_args!("cycles={count} valid={valid:?}"));
+    if session.check_coverage() && valid[..3].contains(&0) {
         return Err("incomplete station coverage".into());
     }
     Ok(())
@@ -777,23 +631,6 @@ fn soft_busy<T>(outcome: Result<T>, what: &str) -> Result<Option<T>> {
         }
         Err(e) => Err(e),
     }
-}
-
-fn finish_station(mut archive: Archive, session: Option<&Session>, supervised: bool) -> Result<()> {
-    archive.set_sampling(false)?;
-    archive.checkpoint()?;
-    if let Some(s) = session {
-        let integrity: String =
-            archive
-                .connection()
-                .query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
-        if integrity != "ok" {
-            return Err("invalid history during shutdown".into());
-        }
-        drop(archive);
-        s.saved(supervised)?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]
