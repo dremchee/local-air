@@ -5,6 +5,7 @@
 //!
 //! Every problem names its file and the JSON pointer of the failing value,
 //! so an author or an agent can fix the package without reading Rust.
+pub mod api2;
 mod json;
 pub mod manifest;
 pub mod screen;

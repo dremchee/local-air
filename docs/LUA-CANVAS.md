@@ -240,6 +240,8 @@ Keep the collector independent. The panel owns [layout and rendering](../panel/d
 
 ## Implementation plan
 
+The manifest, the capability check and the permission check of step 1 are in [api2](../crates/air-package/src/api2.rs). The choice of a Lua runtime is open.
+
 Each step has a demonstration or failure test. The authoring work can start on Mac while device recovery is developed separately. Device execution stays off until the isolation and recovery checks pass.
 
 | Step | Work | Acceptance |

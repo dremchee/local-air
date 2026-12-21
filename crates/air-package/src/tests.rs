@@ -470,3 +470,16 @@ fn readings_keep_their_keys_and_order() {
         ["co2", "pm25", "tvoc", "temperature", "humidity"]
     );
 }
+
+#[test]
+fn api_1_has_no_requirements_or_permissions() {
+    for field in ["requires", "permissions"] {
+        let dir = package(field, |dir| {
+            edit_json(dir, "manifest.json", |m| m[field] = serde_json::json!([]))
+        });
+        assert_eq!(
+            problems(&dir),
+            one("unknown_field", "manifest.json", &format!("/{field}"))
+        );
+    }
+}

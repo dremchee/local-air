@@ -5,7 +5,7 @@ use crate::{inside, Problem, Text, API, MAX_ICON};
 use std::fmt;
 use std::path::Path;
 
-const FILE: &str = "manifest.json";
+pub(crate) const FILE: &str = "manifest.json";
 /// Screens and quick panel buttons one package may add.
 pub const MAX_SCREENS: usize = 8;
 pub const MAX_QUICK: usize = 6;
@@ -28,6 +28,49 @@ impl Version {
         });
         let version = Self(parts.next()??, parts.next()??, parts.next()??);
         parts.next().is_none().then_some(version)
+    }
+
+    pub(crate) fn read(node: Node<'_>, problems: &mut Vec<Problem>) -> Option<Self> {
+        let version = Self::parse(node.str(problems)?);
+        if version.is_none() {
+            problems.push(node.problem("bad_version", "a version such as 1.0.0 is expected"));
+        }
+        version
+    }
+}
+
+/// Whether the package is written for `api`. One of another API may mean
+/// anything by its other fields, so they are not read.
+pub(crate) fn reads_api(node: &Node<'_>, api: u64, problems: &mut Vec<Problem>) -> bool {
+    let Some(map) = node.value.as_object() else {
+        problems.push(node.problem("bad_type", "an object is expected"));
+        return false;
+    };
+    required(node, map, "api", problems, |n, p| {
+        let same = n.value.as_u64() == Some(api);
+        if !same {
+            p.push(n.problem(
+                "unsupported_api",
+                format!("this panel reads packages of api {api}"),
+            ));
+        }
+        same.then_some(())
+    })
+    .is_some()
+}
+
+/// The ID of a package, the same rule in every API.
+pub(crate) fn package_id(node: Node<'_>, problems: &mut Vec<Problem>) -> Option<String> {
+    let id = node.str(problems)?;
+    let parts: Vec<_> = id.split('.').collect();
+    if id.len() <= 64 && parts.len() >= 2 && parts.iter().all(|part| valid_id(part)) {
+        Some(id.to_owned())
+    } else {
+        problems.push(node.problem(
+            "bad_id",
+            "a reverse domain name such as home.rooms is expected",
+        ));
+        None
     }
 }
 
@@ -64,6 +107,9 @@ pub struct Manifest {
 impl Manifest {
     pub(crate) fn parse(value: &serde_json::Value, problems: &mut Vec<Problem>) -> Option<Self> {
         let node = Node::root(FILE, value);
+        if !reads_api(&node, API, problems) {
+            return None;
+        }
         let map = node.object(
             &[
                 "id", "version", "api", "name", "icon", "screens", "settings", "quick",
@@ -71,40 +117,8 @@ impl Manifest {
             problems,
         )?;
         let before = problems.len();
-        let api = required(&node, map, "api", problems, |n, p| {
-            let api = n.value.as_u64();
-            if api != Some(API) {
-                p.push(n.problem(
-                    "unsupported_api",
-                    format!("this panel reads packages of api {API}"),
-                ));
-            }
-            api
-        });
-        // A package of another API may mean anything by its other fields.
-        if api != Some(API) {
-            return None;
-        }
-        let id = required(&node, map, "id", problems, |n, p| {
-            let id = n.str(p)?;
-            let parts: Vec<_> = id.split('.').collect();
-            if id.len() <= 64 && parts.len() >= 2 && parts.iter().all(|part| valid_id(part)) {
-                Some(id.to_owned())
-            } else {
-                p.push(n.problem(
-                    "bad_id",
-                    "a reverse domain name such as home.rooms is expected",
-                ));
-                None
-            }
-        });
-        let version = required(&node, map, "version", problems, |n, p| {
-            let version = Version::parse(n.str(p)?);
-            if version.is_none() {
-                p.push(n.problem("bad_version", "a version such as 1.0.0 is expected"));
-            }
-            version
-        });
+        let id = required(&node, map, "id", problems, package_id);
+        let version = required(&node, map, "version", problems, Version::read);
         let name = required(&node, map, "name", problems, |n, p| n.text(p));
         let icon = optional(&node, map, "icon", problems, |n, p| {
             n.str(p).map(str::to_owned)

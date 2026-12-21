@@ -327,17 +327,18 @@ A new action offered by both clients needs one operation and a parity test.
 
 **Acceptance.** Each migrated request satisfies its restart rule. Equivalent LCD and web operations return compatible results and errors. A slow operation cannot delay navigation or rendering. Device access and confirmation remain enforced by the operation owner.
 
-### ARCH-16 [ ] Define and enforce the extension host capabilities
+### ARCH-16 [x] Define and enforce the extension host capabilities
 
-**Prerequisites.** ARCH-07 and ARCH-09. Integrate with each migrated service contract as it becomes available.
+**Prerequisites.** ARCH-07 and ARCH-09.
 
-**Already implemented.** [API 1](../EXTENSIONS.md#contribution-points) provides declarative screens, settings and tiles. The [manifest parser](../crates/air-package/src/manifest.rs) rejects `requires` and `permissions`. The [SDK](../sdk/) and [panel](../crates/air-addon-ui/) share the package and UI contracts.
+**Already implemented.**
 
-**Remaining work**
+- [API 1](../EXTENSIONS.md#contribution-points) provides declarative screens, settings and tiles. Its [parser](../crates/air-package/src/manifest.rs) rejects `requires` and `permissions`, and reports only the version for a package of another API.
+- The [API 2 contract](../crates/air-package/src/api2.rs) is a separate manifest parser with [fixtures](../crates/air-package/fixtures/api2/). It keeps the features of the host apart from the access an add-on asks for and the access the owner grants. It needs no interpreter.
+- `Instance::check` decides on a whole batch of requests: allowed, undeclared, denied, stale or canceled. The host keeps this state, so a worker cannot widen its own access. Requests carry sensors and periods, never credentials or paths.
+- The panel, the simulator and the [SDK](../sdk/) load packages through one function and report the same problems. All of them refuse API 2 today.
 
-- Keep the strict API 1 schema and [Rooms](../sdk/examples/rooms/) behavior. Define capabilities and typed actions in a separate proposed [API 2 schema](LUA-CANVAS.md#implementation-plan) with version-specific fixtures. Keep the package parser independent of an interpreter.
-- Model declared requirements and granted permissions separately. Expose read-only snapshots and validated operations. Apply permission checks in the actual host or service that controls the resource. Ensure credentials and private configuration stay within their owning service.
-- Give the SDK and simulator the same manifest validation and capability errors as the device. Share the existing package and UI kit implementations.
+Execution belongs to ARCH-17. A new request type must be added to this check together with its tests.
 
 **Verification.** `cargo test --locked --offline -p air-package`, `cargo test --locked --offline -p air-addon-ui`, `cargo test --locked --offline -p lair`, and the panel package-loader and add-on preview tests.
 
