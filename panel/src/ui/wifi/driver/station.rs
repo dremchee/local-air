@@ -302,7 +302,8 @@ impl Station {
             self.finish()?;
             return Err(e);
         }
-        // Do not select any of the remaining entries after Forget.
+        // The panel retry selects none of the remaining entries after Forget.
+        // The supplicant itself may join another enabled saved network.
         fs::write(self.attempted(), []).map_err(failure)?;
         self.receipt("renew")?;
         ctrl.forget_loaded(ssid)?;

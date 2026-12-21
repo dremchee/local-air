@@ -218,6 +218,47 @@ impl Control {
     }
 
     pub(super) fn configure(&self, id: u32, p: &Profile) -> Result<()> {
+        self.mirror(id, p)?;
+        self.ok(&format!(
+            "SET_NETWORK {id} priority {}",
+            1_000_000 + id.min(1_000_000)
+        ))
+    }
+
+    /// Let the supplicant fall back to the other saved networks, for example
+    /// when the device moves to another building. Their entries take the keys
+    /// from the configuration: a copy loaded at startup can be out of date.
+    /// The committed selection keeps its own entry and higher priority.
+    pub(super) fn enable_saved(&self, entries: &[Profile], selected: &str) -> Result<()> {
+        let loaded = self.networks()?;
+        for p in entries.iter().filter(|p| p.ssid != selected) {
+            let mut ids: Vec<u32> = loaded
+                .iter()
+                .filter(|(_, name, tagged)| !tagged && name == &p.ssid)
+                .map(|(id, _, _)| *id)
+                .collect();
+            let added = ids.is_empty();
+            if added {
+                let id = self.request("ADD_NETWORK")?.trim().parse::<u32>();
+                ids.push(id.map_err(|_| Failure::Unavailable)?);
+            }
+            for &id in &ids {
+                let result = self
+                    .mirror(id, p)
+                    .and_then(|()| self.ok(&format!("SET_NETWORK {id} priority 0")))
+                    .and_then(|()| self.ok(&format!("ENABLE_NETWORK {id}")));
+                if let Err(e) = result {
+                    if added {
+                        let _ = self.ok(&format!("REMOVE_NETWORK {id}"));
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn mirror(&self, id: u32, p: &Profile) -> Result<()> {
         if !p.valid() {
             return Err(Failure::Unsupported);
         }
@@ -234,11 +275,10 @@ impl Control {
                     "WPA"
                 },
             )?;
-            set("psk", psk)?;
+            set("psk", psk)
         } else {
-            set("key_mgmt", "NONE")?;
+            set("key_mgmt", "NONE")
         }
-        set("priority", &(1_000_000 + id.min(1_000_000)).to_string())
     }
 
     pub(super) fn associate(&self, id: u32) -> Result<()> {

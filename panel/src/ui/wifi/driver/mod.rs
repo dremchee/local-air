@@ -294,6 +294,9 @@ fn dispatch(
         acquire,
         |c| save_if_active(path, &entries, Some(&selected), || c.running()),
     )?;
+    if station.is_some() && ctrl.enable_saved(&entries, &selected).is_err() {
+        eprintln!("wireless saved networks not enabled");
+    }
     Ok(Event::Connected)
 }
 

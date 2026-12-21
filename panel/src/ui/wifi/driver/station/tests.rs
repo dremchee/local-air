@@ -82,6 +82,7 @@ fn radio_with(
     let worker = thread::spawn(move || {
         let mut trace = Vec::new();
         let mut current = if old.is_some() { 2 } else { 1 };
+        let mut next = 3;
         loop {
             let mut buf = [0; 512];
             let (len, peer) = socket.recv_from(&mut buf).unwrap();
@@ -108,7 +109,10 @@ fn radio_with(
                         format!("wpa_state=COMPLETED\nid={current}\nip_address={ipv4}\n")
                     }
                 },
-                "ADD_NETWORK" => "3".into(),
+                "ADD_NETWORK" => {
+                    next += 1;
+                    (next - 1).to_string()
+                }
                 "ENABLE_NETWORK 3" => {
                     current = 3;
                     "OK".into()
@@ -131,7 +135,14 @@ fn radio_with(
                     "OK".into()
                 }
                 "REMOVE_NETWORK all" | "ATTACH" | "REASSOCIATE" => "OK\n".into(),
-                cmd if cmd.starts_with("SET_NETWORK 3 ") => "OK".into(),
+                // The fallback copies of other saved networks.
+                "ENABLE_NETWORK 1" | "ENABLE_NETWORK 4" => "OK".into(),
+                cmd if ["SET_NETWORK 1 ", "SET_NETWORK 3 ", "SET_NETWORK 4 "]
+                    .iter()
+                    .any(|prefix| cmd.starts_with(prefix)) =>
+                {
+                    "OK".into()
+                }
                 _ => panic!("unexpected radio command"),
             };
             trace.push(cmd.into());
@@ -284,6 +295,20 @@ fn switch_and_return_commit_only_after_matching_lease() {
             );
             assert!(s.lease_ready());
             assert!(trace.iter().any(|c| c == "ENABLE_NETWORK 3"));
+            // The previous network stays a fallback: the loaded copy of
+            // "test", or a new entry for "lab", which has none.
+            let fallback = if after == other { 1 } else { 4 };
+            let id = fallback.to_string();
+            let tail: Vec<_> = trace
+                .iter()
+                .skip_while(|c| *c != "ENABLE_NETWORK 3")
+                .filter(|c| c.split(' ').nth(1) == Some(&id))
+                .collect();
+            assert!(tail.contains(&&format!("SET_NETWORK {id} priority 0")));
+            assert_eq!(tail.last().unwrap(), &&format!("ENABLE_NETWORK {id}"));
+            let text = fs::read_to_string(&path).unwrap();
+            assert!(!text.contains("disabled"));
+            assert_eq!(text.matches("priority=1").count(), 1);
             let entries = profiles(&path, s.uid).ok().unwrap();
             assert_eq!(entries.len(), 2);
             assert_eq!(entries.last().unwrap().ssid, after);

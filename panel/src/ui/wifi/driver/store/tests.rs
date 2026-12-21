@@ -81,7 +81,7 @@ fn stock_networks_are_saved_and_the_enabled_one_is_last() {
 }
 
 #[test]
-fn selecting_a_network_disables_the_others_and_records_its_name() {
+fn selecting_a_network_keeps_saved_ones_as_fallbacks_and_records_its_name() {
     let dir = scratch("select");
     let path = dir.join("wpa_supplicant.conf");
     fs::write(&path, STOCK).unwrap();
@@ -96,7 +96,10 @@ fn selecting_a_network_disables_the_others_and_records_its_name() {
     // Untouched stock settings and the enterprise network survive.
     assert!(text.starts_with("ctrl_interface=/var/run/wpa_supplicant\ndisable_scan_offload=1\n"));
     assert!(text.contains("\tpsk=\"password\"\n\tkey_mgmt=WPA-PSK\n\tpriority=1\n}"));
-    assert!(text.contains("\tpairwise=CCMP\n\tdisabled=1\n}"));
+    // The supplicant can join Dacha when Home is out of range.
+    assert!(text.contains("\tpairwise=CCMP\n}"));
+    assert_eq!(text.matches("priority=1").count(), 1);
+    // Only networks this driver can use stay enabled.
     assert!(text.contains("\teap=PEAP\n\tidentity=\"user\"\n\tdisabled=1\n}"));
     assert_eq!(
         fs::read_to_string(dir.join("wifi.conf")).unwrap(),
@@ -141,9 +144,11 @@ fn forget_and_new_password_rewrite_only_that_network() {
     .is_ok());
     let text = fs::read_to_string(&path).unwrap();
     assert!(!text.contains("letmein123"));
-    assert!(text.contains(&format!("\tpsk={key}\n\tkey_mgmt=WPA-PSK\n\tproto=WPA\n}}")));
     assert!(text.contains(&format!(
-        "\tssid={}\n\tkey_mgmt=NONE\n\tdisabled=1\n}}",
+        "\tpsk={key}\n\tkey_mgmt=WPA-PSK\n\tproto=WPA\n\tpriority=1\n}}"
+    )));
+    assert!(text.contains(&format!(
+        "\tssid={}\n\tkey_mgmt=NONE\n}}",
         hex("Café \"1\"".as_bytes())
     )));
     assert_eq!(names(&path), ["Café \"1\"", "Dacha"]);
@@ -171,7 +176,7 @@ fn legacy_profiles_move_into_the_configuration_once() {
     assert_eq!(names(&path), ["Dacha", "Lab", "Home"]);
     assert!(fs::read_to_string(&path)
         .unwrap()
-        .contains("\tssid=\"Home\"\n\tkey_mgmt=NONE\n}"));
+        .contains("\tssid=\"Home\"\n\tkey_mgmt=NONE\n\tpriority=1\n}"));
 
     fs::write(&legacy, "not json").unwrap();
     assert!(migrate(&legacy, &path, uid(&dir)).is_err());

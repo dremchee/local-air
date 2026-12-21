@@ -120,6 +120,24 @@ fn set_enabled(lines: &mut Vec<String>, on: bool) {
     }
 }
 
+fn priority(lines: &[String]) -> i64 {
+    value(lines, "priority")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
+}
+
+fn set_priority(lines: &mut Vec<String>, preferred: bool) {
+    lines.retain(|line| {
+        line.trim()
+            .split_once('=')
+            .is_none_or(|(k, _)| k != "priority")
+    });
+    if preferred {
+        let end = lines.len().saturating_sub(1);
+        lines.insert(end, "\tpriority=1".into());
+    }
+}
+
 fn render(p: &Profile) -> Vec<String> {
     let printable = p
         .ssid
@@ -163,26 +181,30 @@ fn read(path: &Path, uid: u32, limit: u64) -> Result<Option<String>> {
         .map_err(|_| Failure::Unavailable)
 }
 
-/// Usable saved networks. The enabled ones come last, the newest selection
-/// written by this driver or by the stock firmware is the last of them.
+/// Usable saved networks. The enabled ones come last, and the newest
+/// selection, which has the highest priority, is the last of them. The stock
+/// firmware leaves only its selection enabled.
 pub(super) fn profiles(path: &Path, uid: u32) -> Result<Vec<Profile>> {
     let text = read(path, uid, MAX_SIZE)?.unwrap_or_default();
-    let mut found: Vec<(bool, Profile)> = Vec::new();
+    let mut found: Vec<((bool, i64), Profile)> = Vec::new();
     for item in parse(&text) {
         if let Item::Block(lines) = item {
             if let Some(p) = block_profile(&lines) {
                 if !found.iter().any(|(_, other)| other.ssid == p.ssid) {
-                    found.push((enabled(&lines), p));
+                    let on = enabled(&lines);
+                    found.push(((on, if on { priority(&lines) } else { 0 }), p));
                 }
             }
         }
     }
-    found.sort_by_key(|(on, _)| *on);
+    found.sort_by_key(|(rank, _)| *rank);
     Ok(found.into_iter().map(|(_, p)| p).collect())
 }
 
 /// Rewrite the configuration so it holds exactly `entries` among the usable
-/// networks. With `selected`, only that network stays enabled, as after
+/// networks. With `selected`, every saved network stays enabled, so the
+/// supplicant joins whichever is in range, and the selection gets the highest
+/// priority. Blocks this driver cannot use are disabled, as after
 /// SELECT_NETWORK and SAVE_CONFIG in the stock firmware.
 pub(super) fn save_if_active(
     path: &Path,
@@ -220,14 +242,20 @@ pub(super) fn save_if_active(
             }
         }
         if let Some(choice) = selected {
-            set_enabled(&mut lines, ssid.as_deref() == Some(choice));
+            let saved = ssid
+                .as_ref()
+                .is_some_and(|ssid| entries.iter().any(|p| &p.ssid == ssid));
+            set_enabled(&mut lines, saved);
+            if saved {
+                set_priority(&mut lines, ssid.as_deref() == Some(choice));
+            }
         }
         out.extend(lines);
     }
     for entry in entries.iter().filter(|p| !written.contains(&p.ssid)) {
         let mut lines = render(entry);
         if let Some(choice) = selected {
-            set_enabled(&mut lines, entry.ssid == choice);
+            set_priority(&mut lines, entry.ssid == choice);
         }
         out.push(String::new());
         out.extend(lines);

@@ -92,6 +92,7 @@ impl Station {
             return Err(Failure::Unavailable);
         }
         let mut ready = false;
+        let mut owned = false;
         for row in list.lines().skip(1) {
             let mut fields = row.split('\t');
             let id = fields
@@ -102,18 +103,24 @@ impl Station {
             let flags = fields.nth(1).ok_or(Failure::Unavailable)?;
             check()?;
             let tagged = ctrl.request(&format!("GET_NETWORK {id} id_str"))?.trim() == TAG;
-            if tagged && (preferred.is_none() || preferred != name.as_ref() || ready) {
+            if tagged && (preferred.is_none() || preferred != name.as_ref() || owned) {
                 return Err(Failure::Unavailable);
             }
+            owned |= tagged;
             if flags.contains("[DISABLED]") {
                 continue;
             }
             check()?;
+            let saved = name
+                .as_ref()
+                .is_some_and(|name| saved.iter().any(|p| &p.ssid == name));
+            // A loaded copy of the local selection can hold an older key.
+            let stale = !tagged && preferred.is_some() && preferred == name.as_ref();
             match ctrl.request(&format!("GET_NETWORK {id} disabled"))?.trim() {
-                "0" if !ready && tagged == preferred.is_some() => ready = true,
+                // RECONNECT is global. Every network it could select must
+                // be a saved one, and the state of each must be clear.
+                "0" if saved && !stale => ready |= tagged == preferred.is_some(),
                 "1" | "2" => (),
-                // RECONNECT is global. Never nudge it when a second enabled
-                // network could be selected, or if its state is ambiguous.
                 _ => return Err(Failure::Unavailable),
             }
         }

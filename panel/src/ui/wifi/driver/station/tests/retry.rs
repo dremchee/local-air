@@ -124,12 +124,12 @@ fn retry_waits_for_dhcp_without_mutations_and_supports_cancel_and_timeout() {
 fn retry_only_once_for_enabled_oem_or_committed_local_network() {
     fixture("retry-offline", |s| {
         fs::write(s.attempted(), []).unwrap();
+        save(&s.dir.join("wpa_supplicant.conf"), &[profile()])
+            .ok()
+            .unwrap();
         for tag in ["FAIL", TAG] {
             if tag == TAG {
                 fs::write(s.dir.join(ACTIVE), []).unwrap();
-                save(&s.dir.join("wpa_supplicant.conf"), &[profile()])
-                    .ok()
-                    .unwrap();
                 s.mark_local().ok().unwrap();
             }
             assert!(matches!(
@@ -157,6 +157,9 @@ fn retry_only_once_for_enabled_oem_or_committed_local_network() {
 fn retry_rechecks_state_and_rejects_disabled_or_uncommitted_entries() {
     fixture("retry-state", |s| {
         fs::write(s.attempted(), []).unwrap();
+        save(&s.dir.join("wpa_supplicant.conf"), &[profile()])
+            .ok()
+            .unwrap();
         let mut steps = vec![
             ("STATUS", DOWN),
             ("LIST_NETWORKS", LIST),
@@ -179,9 +182,11 @@ fn retry_rechecks_state_and_rejects_disabled_or_uncommitted_entries() {
 }
 
 #[test]
-fn retry_does_not_choose_between_enabled_networks() {
+fn retry_lets_the_supplicant_choose_only_between_saved_networks() {
     fixture("retry-multiple", |s| {
         fs::write(s.attempted(), []).unwrap();
+        let path = s.dir.join("wpa_supplicant.conf");
+        save(&path, &[profile()]).ok().unwrap();
         let list = format!("{LIST}2\tother\tany\t\n");
         let mut steps = vec![
             ("STATUS", DOWN),
@@ -191,12 +196,20 @@ fn retry_does_not_choose_between_enabled_networks() {
             ("GET_NETWORK 2 id_str", "FAIL"),
             ("GET_NETWORK 2 disabled", "0"),
         ];
+        // An enabled network that is not saved could be selected instead.
         assert!(matches!(
             retry(s, &steps, RESUME_WAIT),
             Event::Error(Failure::Unavailable)
         ));
         steps[5].1 = "1";
         steps.push(("STATUS", UP));
+        assert!(matches!(retry(s, &steps, RESUME_WAIT), Event::Connected));
+
+        let other = Profile::new("other".into(), String::new(), Security::Open, false)
+            .ok()
+            .unwrap();
+        save(&path, &[profile(), other]).ok().unwrap();
+        steps[5].1 = "0";
         assert!(matches!(retry(s, &steps, RESUME_WAIT), Event::Connected));
     });
 }
