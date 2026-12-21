@@ -1,8 +1,20 @@
 //! Trial-only screenshots and timing/health reports. Keep the existing wire
 //! format for the host tools and leave installed-device heartbeats separate.
-use super::{input::TouchInput, samples::Samples, system::System, Panel};
+use super::{
+    backlight::{self, Backlight},
+    input::TouchInput,
+    samples::Samples,
+    system::System,
+    Panel,
+};
 use crate::{fs, save, Egui, Page, Pixel, Result, KEYS};
-use air_display::{history::Window, screen::Mode, ui::gpu::Lcd};
+use air_display::{
+    app::{preferences::Preferences, App},
+    history::Window,
+    screen::{Mode, Screen},
+    touch::Pointer,
+    ui::gpu::Lcd,
+};
 use serde_json::Value;
 use std::{
     path::Path,
@@ -228,6 +240,68 @@ impl Trial {
         );
         Ok(())
     }
+}
+
+// Only the existing LCD owner may run this explicit USB check. Exercise the
+// normal controls with isolated preferences, then restore the previous level.
+pub(super) fn verify_backlight(backlight: &mut Backlight, saved: Preferences) -> Result<String> {
+    let mut trial = App::co2();
+    trial.screen = Screen::new(saved, backlight.applied());
+    trial.navigation.page = Page::Light;
+    let tap = |nav: &mut App, x, y| {
+        nav.input(Pointer::button(x, y, true));
+        nav.input(Pointer::button(x, y, false));
+    };
+    if trial.screen.prefs.automatic {
+        tap(&mut trial, 545., 379.);
+    }
+    tap(&mut trial, 174., 479.);
+    let manual = trial.screen.brightness();
+    if manual != 51 || trial.screen.prefs.automatic {
+        return Err("manual slider failed".into());
+    }
+    let dir = Path::new(device_paths::CONFIG).join(format!(".screen-test-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    let round_trip = trial
+        .screen
+        .prefs
+        .save(&dir)
+        .and_then(|_| Preferences::load(&dir, ""));
+    let _ = fs::remove_file(dir.join("display.json"));
+    fs::remove_dir(&dir)?;
+    if round_trip? != trial.screen.prefs {
+        return Err("profile round trip failed".into());
+    }
+    let before = backlight.applied();
+    let test = (|| -> Result<()> {
+        backlight.apply(manual)?;
+        if backlight::read_actual()? != manual {
+            return Err("manual readback failed".into());
+        }
+        trial.power_key(true, Duration::ZERO);
+        trial.power_key(false, Duration::from_millis(160));
+        backlight.apply(trial.screen.brightness())?;
+        if backlight::read_actual()? != 5 {
+            return Err("screen dimming failed".into());
+        }
+        tap(&mut trial, 545., 379.);
+        backlight.apply(trial.screen.brightness())?;
+        if backlight::read_actual()? != manual
+            || trial.screen.prefs.automatic
+            || trial.screen.mode != Mode::Active
+        {
+            return Err("touch wake failed".into());
+        }
+        Ok(())
+    })();
+    backlight.apply(before)?;
+    if backlight::read_actual()? != before {
+        return Err("initial brightness not restored".into());
+    }
+    test?;
+    Ok(format!(
+        "PASS profile=ok manual={manual} dim=5 wake={manual} restored={before}"
+    ))
 }
 
 fn metrics() -> Result<String> {

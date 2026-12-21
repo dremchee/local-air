@@ -1,5 +1,5 @@
 //! Coordinate system input, clock recovery, profile commits and screen timing.
-use super::backlight::{self, Controls};
+use super::backlight::{self, Backlight};
 use crate::{
     device::{
         clock::{PanelClock, StationTime},
@@ -23,8 +23,8 @@ const DIR: &str = device_paths::CONFIG;
 const POWER: &str = "/sys/class/power_supply/battery/status";
 
 pub(super) struct System {
-    pub backlight: Controls,
-    pub profile: Writer,
+    pub backlight: Backlight,
+    profile: Writer,
     key: RawDevice,
     pub short_presses: u32,
     last_read: Option<Duration>,
@@ -68,7 +68,7 @@ impl System {
         if station {
             nav.sync_pm25(nav.sensors.can_pm25, &prefs);
         }
-        let mut backlight = Controls::new(applied, station);
+        let mut backlight = Backlight::new(applied, station);
         // The splash is already on scanout, possibly with the LCD still dimmed.
         if station {
             backlight.apply(nav.screen.brightness())?;
@@ -198,7 +198,14 @@ impl System {
                 nav.power = Power::Waiting;
                 redraw |= nav.screen.mode == Mode::Active;
             }
-            self.backlight.sample(&mut nav.screen, read_lux)?;
+            let screen = &mut nav.screen;
+            if screen.prefs.automatic && screen.mode != Mode::Off {
+                self.backlight.lux = read_lux();
+                if let Some(lux) = self.backlight.lux {
+                    screen.ambient(lux);
+                }
+            }
+            self.backlight.refresh_actual()?;
         }
         let nav = &mut ui.app;
         let s = &mut nav.screen;
@@ -232,6 +239,10 @@ impl System {
         }
         self.backlight.apply(s.brightness())?;
         Ok(redraw)
+    }
+
+    pub fn saved_preferences(&self) -> Preferences {
+        self.profile.saved
     }
 
     pub fn save_settings(&mut self, nav: &mut App, now: Duration) -> bool {

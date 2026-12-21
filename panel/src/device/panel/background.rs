@@ -42,7 +42,7 @@ impl Background {
         }
     }
 
-    /// Apply browser and maintenance requests before backlight controls read
+    /// Apply browser and maintenance requests before system controls read
     /// the current preferences. The health query observes the resulting page.
     pub fn maintenance(
         &mut self,
@@ -102,7 +102,7 @@ impl Background {
         redraw
     }
 
-    /// Apply Wi-Fi and outdoor results after the controls have picked display
+    /// Apply Wi-Fi and outdoor results after the system has picked display
     /// time. Persist a finished setup before presenting the first home frame.
     pub fn environment(
         &mut self,

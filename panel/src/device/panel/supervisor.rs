@@ -1,7 +1,7 @@
 //! Stop/guard checks, trial reloads and the independently checked LCD heartbeat.
 use super::{
-    samples::Samples, station_api::guard, station_panel::Session, system::System, wifi::PanelWifi,
-    Panel,
+    samples::Samples, station_api::guard, station_panel::Session, system::System, trial,
+    wifi::PanelWifi, Panel,
 };
 use crate::{fs, io, Egui, Page, Result};
 use air_display::{screen::Mode, ui::gpu::Lcd, wifi_driver::WifiDriver};
@@ -63,9 +63,8 @@ impl<'a> Supervisor<'a> {
                     let report = if ui.app.touching() || ui.app.screen.mode != Mode::Active {
                         "BUSY wake the screen and release your finger".to_owned()
                     } else {
-                        system
-                            .backlight
-                            .verify(system.profile.saved)
+                        let saved = system.saved_preferences();
+                        trial::verify_backlight(&mut system.backlight, saved)
                             .unwrap_or_else(|e| format!("FAILED {e}"))
                     };
                     fs::write("screen.result.tmp", report)?;
