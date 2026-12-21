@@ -77,7 +77,7 @@ impl Run {
             + u32::from(local.minute()) * 60
             + u32::from(local.second());
         nav.screen.prefs.location =
-            air_display::ui::settings::location::Selection::from_key("Europe/Moscow");
+            air_display::location::Selection::from_key("Europe/Moscow");
         let mut feed = self.state["forecast"].clone();
         feed["source"] = "open_meteo_v1".into();
         feed["city"] = "Europe/Moscow".into();

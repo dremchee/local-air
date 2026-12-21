@@ -1,17 +1,17 @@
 //! Settings pages. The layout is shared with touch handling in `app`.
 mod about;
-pub mod datetime;
+mod datetime;
 mod language;
-pub mod location;
+mod location;
 mod offset;
 mod power;
 mod reset;
 mod screen;
 mod units;
 mod update;
-pub mod weather;
+mod weather;
 pub(crate) use crate::app::settings::{
-    top, FOOTER_EDGE, GAP, HEIGHT, INSET, LEFT, LIST_CELLS, LIST_ROWS, MUTED, PITCH, TOP, WIDTH,
+    top, FOOTER_EDGE, GAP, INSET, LEFT, LIST_CELLS, LIST_ROWS, MUTED, PITCH, TOP, WIDTH,
 };
 use crate::{app::settings as layout, ui::geometry::rect};
 pub use air_ui::color::SURFACE;

@@ -1,7 +1,7 @@
 //! Place selection backed by display.json.
+pub(crate) mod lists;
 mod online;
 mod search;
-mod view;
 use crate::input::geometry::Area;
 #[cfg(test)]
 use crate::nav::BACK;
@@ -15,12 +15,10 @@ use crate::{
     settings::{self, LIST, PITCH},
     touch::Pointer,
 };
-#[cfg(test)]
-use egui::{pos2, Pos2};
+pub(crate) use lists::city_line;
+use lists::LocationAction;
 use search::Search;
 use std::time::Duration;
-pub(in crate::ui) use view::city_line;
-use view::LocationAction;
 
 mod selection;
 pub use selection::Selection;
@@ -53,13 +51,13 @@ pub(crate) fn catalogue() -> impl Iterator<Item = usize> {
 #[derive(Default)]
 pub struct Editor {
     pub(crate) scroll: f32,
-    online_enabled: bool,
-    order: Vec<usize>,
+    pub(crate) online_enabled: bool,
+    pub(crate) order: Vec<usize>,
     show_saved_city: bool,
-    stock_city: Option<String>,
+    pub(crate) stock_city: Option<String>,
     pub(crate) check_zone: bool,
     from_weather: bool,
-    search: Search,
+    pub(crate) search: Search,
     contact: Option<Contact>,
     motion: Motion,
 }
@@ -144,7 +142,7 @@ impl Editor {
             .sort_by_cached_key(|&index| locale.text(ZONES[index].1).to_lowercase());
     }
 
-    fn max_scroll(&self, view: View) -> f32 {
+    pub(crate) fn max_scroll(&self, view: View) -> f32 {
         let rows = usize::from(self.show_saved_city)
             + self.order.len()
             + self

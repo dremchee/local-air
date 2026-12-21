@@ -2,11 +2,10 @@
 //! This layer only queues an absolute timestamp. The device layer decides
 //! whether the clock may safely be adjusted while measurements are active.
 mod calendar;
-mod recovery;
+pub(crate) mod recovery;
 use crate::input::geometry::Point;
 pub use recovery::RecoveryOutcome;
 use recovery::{Phase, Recovery};
-mod view;
 mod wheel;
 use crate::app::segments::Segments;
 use crate::{
@@ -119,7 +118,7 @@ zones! {
 
 /// What a tap on a line of the main date and time page does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MainAction {
+pub(crate) enum MainAction {
     H24,
     Automatic,
     Zone,
@@ -131,7 +130,7 @@ enum MainAction {
 
 /// The main date and time page. `unix` is `None` while the clock is
 /// unavailable, and `restore` offers to set it from the last known time.
-fn main_list(
+pub(crate) fn main_list(
     clock: &Clock,
     locale: Locale,
     unix: Option<i64>,
@@ -206,7 +205,12 @@ fn main_list(
 
 /// The time zone list scrolled by `offset`. A row picks its zone. The
 /// offsets follow daylight saving time at `unix`.
-fn zones(zone: u8, locale: Locale, unix: Option<i64>, offset: f32) -> List<'static, usize> {
+pub(crate) fn zones(
+    zone: u8,
+    locale: Locale,
+    unix: Option<i64>,
+    offset: f32,
+) -> List<'static, usize> {
     let items = ZONES
         .iter()
         .enumerate()
@@ -471,10 +475,10 @@ struct Contact {
 #[derive(Default)]
 pub struct Editor {
     pub pending: Option<i64>,
-    recovery: Recovery,
+    pub(crate) recovery: Recovery,
     rtc_unconfirmed: bool,
     time_sync: Option<Key>,
-    second_occurrence: bool,
+    pub(crate) second_occurrence: bool,
     pub(crate) scroll: f32,
     draft: Draft,
     contact: Option<Contact>,
@@ -545,7 +549,7 @@ impl App {
         };
     }
 
-    fn clock_notice(&self) -> Option<Key> {
+    pub(crate) fn clock_notice(&self) -> Option<Key> {
         if !self.screen.clock_unavailable && self.editors.datetime.rtc_unconfirmed {
             Some(Key::ClockMayReset)
         } else if self.screen.prefs.clock.automatic {

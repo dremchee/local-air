@@ -1,9 +1,8 @@
 use super::*;
-use crate::input::geometry::point;
+use crate::input::geometry::{point, Point};
 use settings::HEIGHT;
 
-fn tap(nav: &mut App, point: impl Into<crate::input::geometry::Point>) -> bool {
-    let point = point.into();
+fn tap(nav: &mut App, point: Point) -> bool {
     nav.input(Pointer::Down(point));
     nav.input(Pointer::Up(point))
 }
@@ -183,7 +182,7 @@ fn drag_flick_and_cancel_keep_scroll_bounded_and_do_not_select() {
         nav.editors.location.scroll,
         nav.editors.location.max_scroll(View::List)
     );
-    let bottom = pos2(300., LIST.max.y);
+    let bottom = point(300., LIST.max.y);
     assert!(nav
         .city_list(View::List, nav.editors.location.scroll)
         .tap(bottom, bottom)
@@ -200,10 +199,10 @@ fn a_touch_after_the_last_coast_frame_stops_without_selecting() {
     assert!(nav.location_tick(ms(90)));
     let visible = nav.editors.location.scroll;
     // The animation's time has expired, but no new frame has been shown.
-    let point = pos2(300., 380.);
-    assert!(nav.input_at(Pointer::Down(point.into()), ms(2500)));
+    let held = point(300., 380.);
+    assert!(nav.input_at(Pointer::Down(held), ms(2500)));
     assert_eq!(nav.editors.location.scroll, visible);
-    assert!(!nav.input_at(Pointer::Up(point.into()), ms(2530)));
+    assert!(!nav.input_at(Pointer::Up(held), ms(2530)));
     assert_eq!(nav.navigation.page, Page::Location(View::List));
     assert!(nav.screen.prefs.location.key().is_none());
 }
@@ -213,7 +212,7 @@ fn list_rejects_gaps_and_non_tap_gestures() {
     let mut nav = list();
     assert!(!tap(
         &mut nav,
-        pos2(250., LIST.min.y + HEIGHT + settings::GAP / 2.)
+        point(250., LIST.min.y + HEIGHT + settings::GAP / 2.)
     ));
     nav.input(Pointer::Down(point(28., 160.)));
     assert!(!nav.input(Pointer::Up(point(35., 160.))));

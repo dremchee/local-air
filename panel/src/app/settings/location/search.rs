@@ -7,7 +7,7 @@ use crate::{
 };
 
 #[derive(Default)]
-pub(super) struct Search {
+pub(crate) struct Search {
     pub keyboard: Keyboard,
     pub empty: bool,
     pub online: Option<online::Lookup>,

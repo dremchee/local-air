@@ -2,7 +2,6 @@
 //! URLs and API keys are entered in the web interface; the LCD only selects saved profiles.
 #[cfg(test)]
 mod tests;
-mod view;
 
 use crate::input::geometry::Point;
 use crate::{
@@ -19,7 +18,7 @@ use std::time::Duration;
 
 /// What a tap on the provider list picks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Pick {
+pub(crate) enum Pick {
     Source(Kind),
     Custom,
 }
@@ -32,7 +31,7 @@ pub enum View {
 
 // Legacy relay profiles keep running until the user saves a tested replacement.
 // Open-Meteo always opens the direct editor, including for an old profile.
-fn list_kind(kind: Kind) -> Kind {
+pub(crate) fn list_kind(kind: Kind) -> Kind {
     if kind == Kind::OpenMeteo {
         Kind::OpenMeteoDirect
     } else {
@@ -44,10 +43,10 @@ fn one_tap(kind: Kind) -> bool {
     matches!(kind, Kind::OpenMeteoDirect | Kind::MetNorway | Kind::Wttr)
 }
 
-const MAX_SCROLL: f32 = settings::top(BUILTIN.len() + 1) - LIST.max.y;
+pub(crate) const MAX_SCROLL: f32 = settings::top(BUILTIN.len() + 1) - LIST.max.y;
 
 #[derive(Default, PartialEq, Eq)]
-enum State {
+pub(crate) enum State {
     #[default]
     Idle,
     Checking(u64),
@@ -62,12 +61,12 @@ enum State {
 pub struct Editor {
     saved: Config,
     profiles: Vec<Config>,
-    draft: Config,
+    pub(crate) draft: Config,
     contact: Option<Contact>,
-    scroll: f32,
-    motion: Motion,
+    pub(crate) scroll: f32,
+    pub(crate) motion: Motion,
     serial: u64,
-    state: State,
+    pub(crate) state: State,
     check: Option<(u64, Config)>,
     save: Option<Config>,
     // The browser chose the draft: saving it must not open the LCD page.
@@ -75,6 +74,10 @@ pub struct Editor {
 }
 
 impl Editor {
+    pub(crate) fn source_label(&self, locale: crate::locale::Locale) -> &'static str {
+        crate::weather_provider::source(self.current().kind, locale)
+    }
+
     pub fn current(&self) -> &Config {
         &self.saved
     }
@@ -139,7 +142,7 @@ impl Editor {
 
     /// Whether a provider's row shows the check in progress, and the error
     /// it shows instead of its detail.
-    fn row_state(&self, k: Kind) -> (bool, Option<Key>) {
+    pub(crate) fn row_state(&self, k: Kind) -> (bool, Option<Key>) {
         let kind = self.draft.kind;
         let pending = k == kind && matches!(self.state, State::Checking(_) | State::Saving);
         let error = match self.state {
@@ -152,7 +155,7 @@ impl Editor {
 
     /// The provider list, scrolled by `offset`: the built-in providers, then
     /// the custom one.
-    fn kinds(&self, locale: Locale, offset: f32) -> List<'static, Pick> {
+    pub(crate) fn kinds(&self, locale: Locale, offset: f32) -> List<'static, Pick> {
         let mut items: Vec<_> = BUILTIN
             .into_iter()
             .map(|k| {
@@ -209,7 +212,7 @@ impl Editor {
         self.state = State::Idle;
     }
 
-    fn can_check(&self, city: crate::location::Selection) -> bool {
+    pub(crate) fn can_check(&self, city: crate::location::Selection) -> bool {
         self.draft.kind != Kind::Off
             && (!self.draft.follows_city() || city.coordinates().is_some())
             && (!self.draft.kind.web() || self.profile(self.draft.kind).is_some())
@@ -281,7 +284,7 @@ impl Editor {
         true
     }
 
-    fn can_save(&self) -> bool {
+    pub(crate) fn can_save(&self) -> bool {
         self.state != State::Saving
             && (self.draft.kind == Kind::Off
                 || matches!(self.state, State::Passed | State::SaveError))

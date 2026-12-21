@@ -1,5 +1,7 @@
-use super::{recovery::Phase, Choice, Segments};
-use crate::datetime::{columns, gmt, Field, View, ZONES};
+use crate::app::segments::Segments;
+use crate::datetime::{
+    columns, gmt, main_list, recovery::Phase, zones, Choice, Field, View, ZONES,
+};
 use crate::locale::Key;
 use crate::ui::settings::{self, INSET, LIST, MUTED};
 use crate::ui::widgets::{fit_font, fit_label, label, Button};
@@ -54,7 +56,7 @@ impl Egui {
         match view {
             View::Main => {
                 let restore = unix.is_none() && editor.recovery.min_ms.is_some();
-                let list = super::main_list(&clock, locale, unix, restore);
+                let list = main_list(&clock, locale, unix, restore);
                 list.paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
                 // Without a clock the manual page has no room for a notice.
                 if unix.is_none() && !restore && !clock.automatic {
@@ -82,7 +84,7 @@ impl Egui {
             View::Zone => {
                 let p = self.scrolling_body(p, LIST);
                 let scroll = app.navigation.motion.visual(editor.scroll).round();
-                super::zones(clock.zone, locale, unix, scroll).paint(&p, self.marks(), |y, on| {
+                zones(clock.zone, locale, unix, scroll).paint(&p, self.marks(), |y, on| {
                     app.navigation.motion.switch(y, on)
                 });
                 self.fade_under_header(&p, LIST.top(), scroll);

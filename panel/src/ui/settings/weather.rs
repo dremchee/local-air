@@ -1,9 +1,9 @@
-use super::{list_kind, Kind, State, View, BUILTIN, MAX_SCROLL};
-use crate::locale::{Key, Locale};
+use crate::locale::Key;
+use crate::settings::weather::{list_kind, State, View, MAX_SCROLL};
 use crate::ui::settings;
 use crate::ui::settings::LIST;
 use crate::ui::{widgets::Button, *};
-use crate::weather_provider::source;
+use crate::weather_provider::{source, Kind, BUILTIN};
 
 // Where to enter what the LCD cannot: a URL or an API key.
 fn web_hint(kind: Kind, configured: bool) -> Key {
@@ -12,12 +12,6 @@ fn web_hint(kind: Kind, configured: bool) -> Key {
         Kind::Local | Kind::Json => Key::WeatherCustomWeb,
         _ if configured => Key::WeatherApiKeySet,
         _ => Key::WeatherApiKeyWeb,
-    }
-}
-
-impl super::Editor {
-    pub(in crate::ui) fn source_label(&self, locale: Locale) -> &'static str {
-        source(self.current().kind, locale)
     }
 }
 

@@ -10,7 +10,7 @@ pub enum RecoveryOutcome {
 }
 
 #[derive(Default, Debug, Clone, Copy, PartialEq)]
-pub(super) enum Phase {
+pub(crate) enum Phase {
     #[default]
     Idle,
     Editing,
@@ -26,7 +26,7 @@ pub(super) enum Phase {
 }
 
 #[derive(Default)]
-pub(super) struct Recovery {
+pub(crate) struct Recovery {
     pub min_ms: Option<u64>,
     pub phase: Phase,
 }
@@ -80,7 +80,7 @@ impl Editor {
         clock.resolve(draft.date.with_hms(draft.hour, draft.minute, 0).ok()?)
     }
 
-    pub(super) fn choice(&self, view: View, clock: Clock, unix: Option<i64>) -> Option<Choice> {
+    pub(crate) fn choice(&self, view: View, clock: Clock, unix: Option<i64>) -> Option<Choice> {
         if self.recovering() {
             self.resolve_draft(clock)
         } else {

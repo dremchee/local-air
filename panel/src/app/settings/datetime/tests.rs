@@ -1,6 +1,5 @@
 use super::*;
 use crate::input::geometry::point;
-use egui::pos2;
 use time::Month;
 
 fn editor() -> App {
@@ -221,12 +220,12 @@ fn a_lost_date_cancels_the_held_picker_before_exposing_the_automatic_switch() {
         let mut n = editor();
         n.screen.prefs.clock.automatic = false;
         tap(&mut n, 200., y);
-        let held = pos2(605., 260.);
-        n.input_at(Pointer::Down(held.into()), Duration::from_millis(10));
+        let held = point(605., 260.);
+        n.input_at(Pointer::Down(held), Duration::from_millis(10));
         assert!(n.touching());
         n.sync_display_time(None);
         assert_eq!(n.navigation.page, Page::DateTime(View::Main));
-        n.input_at(Pointer::Up(held.into()), Duration::from_millis(50));
+        n.input_at(Pointer::Up(held), Duration::from_millis(50));
         assert!(!n.screen.prefs.clock.automatic);
         assert!(!n.touching());
     }

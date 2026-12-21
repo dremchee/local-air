@@ -6,7 +6,7 @@ use std::sync::Mutex;
 static NEXT_TICKET: Mutex<u64> = Mutex::new(0);
 
 #[derive(Default)]
-pub(super) struct Lookup {
+pub(crate) struct Lookup {
     pending: Option<u64>,
     language: Option<&'static str>,
     pub status: Option<Key>,
@@ -14,7 +14,7 @@ pub(super) struct Lookup {
     pub results: Vec<ResultRow>,
 }
 
-pub(super) struct ResultRow {
+pub(crate) struct ResultRow {
     row: usize,
     pub city: Selection,
     pub detail: String,
@@ -49,14 +49,14 @@ impl ResultRow {
 }
 
 impl Editor {
-    pub(super) fn searching(&self) -> bool {
+    pub(crate) fn searching(&self) -> bool {
         self.search
             .online
             .as_ref()
             .is_some_and(|lookup| lookup.pending.is_some())
     }
 
-    pub(super) fn online_at(&self, row: usize) -> Option<&ResultRow> {
+    pub(crate) fn online_at(&self, row: usize) -> Option<&ResultRow> {
         self.search
             .online
             .as_ref()?

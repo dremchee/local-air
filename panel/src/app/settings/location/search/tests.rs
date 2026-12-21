@@ -1,21 +1,20 @@
 use super::*;
-use crate::input::geometry::point;
+use crate::input::geometry::{point, Point};
 use crate::{touch::Pointer, wifi::KeyboardKey::*};
 
-fn tap(n: &mut App, p: impl Into<crate::input::geometry::Point>) {
-    let p = p.into();
+fn tap(n: &mut App, p: Point) {
     n.input(Pointer::Down(p));
     n.input(Pointer::Up(p));
 }
 
-fn key(n: &App, target: KeyboardKey) -> Pos2 {
+fn key(n: &App, target: KeyboardKey) -> Point {
     let mut center = None;
     n.editors.location.search.keyboard.layout(|k, r| {
         if k == target {
             center = Some(r.center());
         }
     });
-    center.expect("key missing").into()
+    center.expect("key missing")
 }
 
 fn type_key(n: &mut App, target: KeyboardKey) {
