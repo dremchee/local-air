@@ -310,9 +310,11 @@ If ARCH-11 moves the Wi-Fi profiles to the supervisor, it must keep this order a
 
 **Already implemented.** [Panel app state](../panel/src/app/), [LCD UI](../panel/src/ui/), [web API](../panel/src/web/) and [web frontend](../panel/web/) share existing service calls. The panel persists [sensor requests](../ARCHITECTURE.md#sensor-requests) in `display.json`. [Snapshot handling](../panel/src/app/station.rs), [archive queries](../panel/src/app/history.rs) and the [history loader](../panel/src/app/history_loader.rs) work on `App` and are tested without a renderer.
 
+PM2.5 start, CO₂ calibration and TVOC reset are each one operation in the [preferences](../panel/src/app/preferences.rs) and the shared [PM2.5 profile](../crates/air-offsets/src/profile/pm25.rs). The LCD, web editor, backup restore and settings reset use them instead of changing the run counters. Only PM2.5 has a web action. The other two need the LCD dialog.
+
 **Remaining work**
 
-- Route each supported LCD or web action through the same typed operation. Start with one sensor at a time. Reuse the [PM2.5 profile](../crates/air-offsets/src/profile/pm25.rs) and [panel preferences](../panel/src/app/preferences.rs). Keep `display.json` and `/v1/state` compatible without introducing a new transport.
+- Give the other actions that both the LCD and the web offer one typed operation, starting with display and regional settings. Keep `display.json` and `/v1/state` compatible without introducing a new transport.
 - Reuse the same domain validation and completion status across clients. Maintain the existing authentication, origin checks, session behavior and physical confirmations for web requests.
 - Keep navigation, formatting and layout local. Move direct hardware access behind a verified Platform or Services boundary where that simplifies the UI.
 

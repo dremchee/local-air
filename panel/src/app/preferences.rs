@@ -156,6 +156,30 @@ impl Preferences {
         self.saver = if self.eyes { 1 } else { kind };
     }
 
+    /// Number a confirmed fresh-air calibration for the station.
+    pub(crate) fn request_co2_calibration(&mut self) {
+        self.co2_calibrate = true;
+        self.co2_calibration_run = self.co2_calibration_run.wrapping_add(1);
+    }
+
+    /// Withdraw a calibration the station has not started to write.
+    pub(crate) fn withdraw_co2_calibration(&mut self) {
+        self.co2_calibrate = false;
+    }
+
+    /// Continue above the run `applied` by the station after lost preferences.
+    pub(crate) fn request_tvoc_reset(&mut self, applied: u64) {
+        self.tvoc_reset_run = self.tvoc_reset_run.max(applied) + 1;
+    }
+
+    /// Runs are protocol counters, not settings. Reusing an old one can
+    /// suppress a future request or show readings from the previous run.
+    pub(crate) fn carry_runs(&mut self, old: &Self) {
+        self.pm25.run = old.pm25.run;
+        self.co2_calibration_run = old.co2_calibration_run;
+        self.tvoc_reset_run = old.tvoc_reset_run;
+    }
+
     pub fn valid(&self) -> bool {
         let display = profile::Display {
             version: self.version,

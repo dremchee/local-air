@@ -30,11 +30,7 @@ impl App {
             }
             View::TvocConfirm => {
                 match settings::dialog_choice(start, end) {
-                    Some(true) => {
-                        let prefs = &mut self.screen.prefs;
-                        // Continue above the station's run after lost preferences.
-                        prefs.tvoc_reset_run = prefs.tvoc_reset_run.max(applied) + 1;
-                    }
+                    Some(true) => self.screen.prefs.request_tvoc_reset(applied),
                     Some(false) => {}
                     None => return Some(false),
                 }

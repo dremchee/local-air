@@ -185,3 +185,32 @@ city=Europe/Paris
     assert_eq!(restored.clock, clock);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn sensor_requests_keep_their_numbers_through_a_save_and_a_reset() {
+    let mut p = Preferences::default();
+    for enabled in [false, true, true, false, true] {
+        p.pm25.set_enabled(enabled);
+    }
+    p.request_co2_calibration();
+    p.withdraw_co2_calibration();
+    p.request_co2_calibration();
+    // The station has accepted runs that the lost profile did not know.
+    p.request_tvoc_reset(7);
+    p.request_tvoc_reset(7);
+    let runs = |p: &Preferences| (p.pm25.run, p.co2_calibration_run, p.tvoc_reset_run);
+    assert_eq!(runs(&p), (2, 2, 9));
+    assert!(p.co2_calibrate);
+
+    let dir = std::env::temp_dir().join(format!("sensor-requests-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    p.save(&dir).unwrap();
+    let loaded = Preferences::load_station(&dir, "");
+    fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(loaded.unwrap(), p);
+
+    let mut defaults = Preferences::default();
+    defaults.carry_runs(&p);
+    assert_eq!(runs(&defaults), runs(&p));
+    assert!(!defaults.co2_calibrate);
+}

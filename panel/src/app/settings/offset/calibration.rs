@@ -122,7 +122,7 @@ impl App {
                     return Some(false);
                 }
                 match shown(prefs, service) {
-                    Shown::Starting | Shown::Waiting(_) => prefs.co2_calibrate = false,
+                    Shown::Starting | Shown::Waiting(_) => prefs.withdraw_co2_calibration(),
                     Shown::Applying(_) => return Some(false),
                     _ if save_error => return Some(false),
                     _ => self.navigation.page = Page::Offset(View::Co2Confirm),
@@ -132,8 +132,7 @@ impl App {
             View::Co2Confirm => {
                 match settings::dialog_choice(start, end) {
                     Some(true) => {
-                        prefs.co2_calibrate = true;
-                        prefs.co2_calibration_run = prefs.co2_calibration_run.wrapping_add(1);
+                        prefs.request_co2_calibration();
                     }
                     Some(false) => {}
                     None => return Some(false),
