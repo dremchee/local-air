@@ -6,7 +6,7 @@ This is a preview build for CGS1 with factory version 4.1.8_0287 and either a Se
 
 The installer changes how the app starts in `/data/etc/init.d/start.sh`. The kernel, bootloader, partition table, and SnowApp executable stay in place. For a running Local Air installation with OTA enabled, follow the [update instructions](docs/OTA.md#owner-steps). The `install` command does not replace a running version.
 
-**Leave SnowApp and the stock fonts on the device.** During normal operation of our firmware, the SnowApp process does not run. On startup, the [panel](panel/src/ui/mod.rs) built with `device-assets` reads screensaver graphics and the chart background from `/data/bin/SnowApp` and loads fonts from `/usr/lib/fonts/Roboto-Regular.ttf` and `/data/lib/DNC57.OTF`. Deleting these files will prevent the panel from starting next time. SnowApp itself is also needed for emergency recovery. The `rollback` command restores only the startup script of the version that was in place before installation, including the dashboard variant.
+**Leave SnowApp and the stock fonts on the device.** During normal operation of our firmware, the SnowApp process does not run. On startup, the [panel](panel/src/ui/mod.rs) built with `device-assets` reads screensaver graphics and the chart background from `/data/bin/SnowApp` and loads the text font from `/usr/lib/fonts/Roboto-Regular.ttf`. The digits font, D-DIN Condensed under the SIL OFL, is built into the panel. Deleting these files will prevent the panel from starting next time. SnowApp itself is also needed for emergency recovery. The `rollback` command restores only the startup script of the version that was in place before installation, including the dashboard variant.
 
 ## Install from the browser
 

@@ -92,6 +92,7 @@ The features have already been tested on the Mac and still need confirmation on 
 - [ ] Weather: provider change, WeatherAPI.com and OpenWeather with keys, server loss, no requests when the feature is off, return to the request from search, and hour change without the screensaver.
 - [ ] Swipe outside the slider of expanded brightness and the same level in the "Display" section.
 - [ ] Icon quality, touch axes, and diagnostic grid coordinates.
+- [ ] Embedded D-DIN Condensed digits on the LCD: large readings, weather clock, screensavers and history legends.
 - [ ] Language selection and input in the MQTT draft with sleep and wake-up, exit without saving.
 - [ ] First boot without a network on a clean installation without deleting the working profile.
 - [ ] Frame intervals during swipes in boot mode, memory after long-term operation, and physical output latency.
