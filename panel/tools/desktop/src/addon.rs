@@ -160,7 +160,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("emulator-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         copy(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/rooms"),
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../sdk/examples/rooms"),
             &dir,
         );
         let mut ui = Egui::new().unwrap();

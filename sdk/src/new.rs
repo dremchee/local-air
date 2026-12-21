@@ -35,23 +35,23 @@ pub const TEMPLATES: &[Template] = &[
         files: &[
             (
                 "manifest.json",
-                include_str!("../../packages/rooms/manifest.json"),
+                include_str!("../examples/rooms/manifest.json"),
             ),
             (
                 "settings.json",
-                include_str!("../../packages/rooms/settings.json"),
+                include_str!("../examples/rooms/settings.json"),
             ),
             (
                 "screens/climate.json",
-                include_str!("../../packages/rooms/screens/climate.json"),
+                include_str!("../examples/rooms/screens/climate.json"),
             ),
             (
                 "assets/rooms.svg",
-                include_str!("../../packages/rooms/assets/rooms.svg"),
+                include_str!("../examples/rooms/assets/rooms.svg"),
             ),
             (
                 "assets/compact.svg",
-                include_str!("../../packages/rooms/assets/compact.svg"),
+                include_str!("../examples/rooms/assets/compact.svg"),
             ),
         ],
     },

@@ -786,7 +786,7 @@ mod tests {
     use std::path::Path;
 
     fn rooms() -> Package {
-        Package::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/rooms")).unwrap()
+        Package::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../sdk/examples/rooms")).unwrap()
     }
 
     fn tap(ui: &mut Egui, at: Pos2) {

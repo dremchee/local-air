@@ -42,7 +42,7 @@ fn the_basic_template_takes_the_name() {
 
 #[test]
 fn the_rooms_template_has_every_file_of_the_example() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/rooms");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/rooms");
     let mut found = Vec::new();
     let mut dirs = vec![root.clone()];
     while let Some(dir) = dirs.pop() {

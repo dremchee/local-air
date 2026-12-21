@@ -1,6 +1,6 @@
 # "Rooms" add-on for CGS1
 
-A test scenario for the [add-on system and SDK](../../EXTENSIONS.md). This two-room design uses future capabilities. The [working API 1 example](../../packages/rooms) uses local readings only. See the [Lua and Canvas proposal](../../docs/LUA-CANVAS.md) for programmable screens. [Current panel guide](../README.md).
+A test scenario for the [add-on system and SDK](../../EXTENSIONS.md). This two-room design uses future capabilities. The [working API 1 example](../../sdk/examples/rooms) uses local readings only. See the [Lua and Canvas proposal](../../docs/LUA-CANVAS.md) for programmable screens. [Current panel guide](../README.md).
 
 ## First "Rooms" project
 

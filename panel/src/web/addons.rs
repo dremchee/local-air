@@ -216,7 +216,7 @@ mod tests {
     use super::*;
 
     fn rooms() -> BTreeMap<String, String> {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/rooms");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../sdk/examples/rooms");
         [
             "manifest.json",
             "settings.json",

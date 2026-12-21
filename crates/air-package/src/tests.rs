@@ -2,7 +2,7 @@ use super::*;
 use std::fs;
 
 fn example() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/rooms")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk/examples/rooms")
 }
 
 /// A copy of the example package in a fresh directory, changed by `edit`.

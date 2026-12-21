@@ -450,7 +450,7 @@ mod tests {
     use super::*;
 
     fn packages() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages")
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../sdk/examples")
     }
 
     #[test]

@@ -45,7 +45,11 @@ mkdir -p "$app/Contents/MacOS" "$resources/forecast"
 cp "$build/forecast/ready.json" "$resources/forecast/"
 cp "$build/"*.json "$resources/"
 rm -rf "$resources/packages"
-cp -R ../packages "$resources/packages"
+cp -R ../sdk/examples "$resources/packages"
+# Add-ons from the local sandbox, next to the examples.
+for addon in ../packages/*/; do
+    [ -d "$addon" ] && cp -R "$addon" "$resources/packages/"
+done
 cp "$target/release/local-air-preview" "$build/preview"
 mv -f "$build/preview" "$app/Contents/MacOS/local-air-preview"
 cat > "$app/Contents/Info.plist" <<'PLIST'

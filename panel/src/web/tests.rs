@@ -387,7 +387,7 @@ fn http_requires_origin_login_and_panel_approval() {
         // checked before it is put in place.
         assert!(upload("addons/install", "", "{}").starts_with("HTTP/1.1 401"));
         assert!(upload("addons/install", token, "{}").starts_with("HTTP/1.1 422"));
-        let rooms = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/rooms");
+        let rooms = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sdk/examples/rooms");
         let files: serde_json::Map<String, Value> = [
             "manifest.json",
             "settings.json",

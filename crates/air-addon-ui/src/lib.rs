@@ -352,7 +352,7 @@ mod tests {
 
     #[test]
     fn icons_of_a_screen_come_with_their_size_and_pointer() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/rooms");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk/examples/rooms");
         let package = Package::load(&dir).unwrap();
         assert_eq!(
             icons(&package.screens[0].body),
