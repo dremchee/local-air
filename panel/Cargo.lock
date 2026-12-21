@@ -32,9 +32,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "air-addon-ui"
+version = "0.1.0"
+dependencies = [
+ "air-package",
+ "air-ui",
+ "egui",
+]
+
+[[package]]
 name = "air-display"
 version = "0.2.9"
 dependencies = [
+ "air-addon-ui",
  "air-offsets",
  "air-package",
  "air-service",

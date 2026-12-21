@@ -23,6 +23,7 @@ ring = "0.17"
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
 httparse = "1.10"
 air-offsets = { path = "../crates/air-offsets" }
+air-addon-ui = { path = "../crates/air-addon-ui" }
 air-package = { path = "../crates/air-package" }
 air-ui = { path = "../crates/air-ui" }
 rustix = { version = "1.1.6", features = ["event", "fs", "process"] }
