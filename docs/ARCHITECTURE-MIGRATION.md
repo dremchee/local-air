@@ -176,7 +176,7 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 **Verification.** Run `cargo test --locked --offline -p air-service --test state_contract` and `cargo test --locked --offline -p air-display --lib app::live`. For HTTP changes run `cargo test --locked --offline -p air-service --bin air-service server::physical` for the [device routes](../station/src/server/physical/) and `cargo test --locked --offline -p air-service --test service` for the simulator. For web changes run `cargo test --locked --offline -p air-display --lib web` and `make web-check`.
 
-**Acceptance.** Existing `/v1` and web API clients, MQTT discovery and add-on reading keys remain compatible. Missing channels and stale or old snapshots fail safely. A panel-only trial retains normal sensor recording and the supported rollback path. A trial of mixed versions on a device remains part of the hardware acceptance in [PLAN.md](../PLAN.md).
+**Acceptance.** Existing `/v1` and web API clients, MQTT discovery and add-on reading keys remain compatible. Missing channels and stale or old snapshots fail safely. A panel-only trial retains normal sensor recording and the supported rollback path. A trial of mixed versions on a device has not been run.
 
 ### ARCH-08 [x] Clarify the history and persistence boundary
 
@@ -195,31 +195,31 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 ## Phase 3 — Services
 
-### ARCH-09 [ ] Document service ownership and client operations
+### ARCH-09 [x] Document service ownership and client operations
 
-**Prerequisite.** ARCH-01. Begin here before introducing a transport or relocating a service.
+**Prerequisite.** ARCH-01.
 
-**Already implemented.** The [ownership table](../ARCHITECTURE.md#resource-ownership) maps the [supervisor](../station/src/supervisor/), [collector API](../station/src/server/physical/) and [panel services](../panel/src/services/).
+**Already implemented.**
 
-**Remaining work**
+- The [ownership table](../ARCHITECTURE.md#resource-ownership) maps the [supervisor](../station/src/supervisor/), [collector API](../station/src/server/physical/) and [panel services](../panel/src/services/).
+- [Wi-Fi operations](../station/docs/NETWORK.md#operations-and-owners) list the owner, lock, commit point, result and time limit of each operation, with its failures, cancellation and recovery.
+- [Sensor requests](../ARCHITECTURE.md#sensor-requests) list confirmation, status, cancellation and restart rules, and what reset, restore and a panel or collector of another version do.
 
-- Trace one operation at a time from client intent to commit, completion and recovery. Start with Wi-Fi. Extend the relevant service documentation only where the table leaves a decision open.
-- For [sensor requests](../ARCHITECTURE.md#sensor-requests), identify writers, confirmation rules, run counters in `display.json` and status in `/v1/state`. Include reset, restore and mixed-version panel trials. ARCH-15 adapts these calls.
-- For each affected operation, identify the owner and existing locks or durable markers. Specify the Rust request, result, failure, timeout, cancellation and status query before adding a transport.
+Other operations are documented by the task that changes them: ARCH-12 for MQTT, clock and power, ARCH-14 for backup and updates.
 
 **Acceptance.** The operation has one documented authority and an explicit handoff for current shared access. Its client task can proceed independently of unrelated service reviews.
 
-### ARCH-10 [ ] Introduce the Wi-Fi service contract and client adapter
+### ARCH-10 [x] Introduce the Wi-Fi service contract and client adapter
 
 **Prerequisite.** ARCH-09.
 
-**Already implemented.** The panel has [commands and events](../panel/src/services/wifi/mod.rs) and [profile storage](../panel/src/services/wifi/). The [supervisor](../station/src/supervisor/wifi.rs) manages supplicant and DHCP.
+**Already implemented.**
 
-**Remaining work**
+- The [contract](../panel/src/services/wifi/contract.rs) covers scan, connect, use saved, forget and reconnect. The client asks what the session supports. An operation is refused as busy or unsupported, or it ends in exactly one result. Status is the typed `Observation`.
+- The [panel](../panel/src/device/panel/wifi.rs) uses the contract for every user operation. The implementation still runs in the panel process, with the same lock and markers.
+- A client that goes away cancels its operation. Malformed names and passwords fail before any radio command.
 
-- Start with a typed status and operation contract for scan, connect, use saved profile, forget, reconnect and cancellation. Reuse existing command, failure, and event types as appropriate. Define bounded inputs, one terminal outcome per operation, and behavior when the client disappears.
-- First adapt the existing panel calls to the contract while keeping their current implementation. Cover the contract using the current mock supplicant and DHCP fixtures.
-- Keep this adapter in-process. When ARCH-11 introduces a supervisor client, negotiate supported operations through a restricted session endpoint. Bound messages, check identity and session lifetime, reject stale endpoints and protect credentials. Keep collector HTTP read-only and preserve web authentication and required device confirmation.
+The endpoint between processes belongs to ARCH-11: negotiation through a restricted session endpoint, bounded messages, checks of identity and session lifetime, and protected credentials. Collector HTTP stays read-only, and web authentication and device confirmation stay as they are.
 
 **Verification.** `cargo test --locked --offline -p air-display --lib services::wifi`, `cargo test --locked --offline -p air-service --lib supervisor::wifi`, and `cargo test --locked --offline -p cgs1-appliance --lib tests::wifi`.
 
@@ -243,18 +243,16 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 **Acceptance.** The supervisor is the single authority for live Wi-Fi mutations under the new negotiated contract. Scanning, association, cancellation, forgetting, reboot recovery, profile preservation and lease renewal retain their behavior. A disconnected or slow network cannot postpone the collector's independent polling. Legacy trial combinations retain their documented compatible behavior.
 
-### ARCH-12 [ ] Clarify MQTT, clock and power service contracts
+### ARCH-12 [x] Clarify MQTT, clock and power service contracts
 
-**Prerequisite.** ARCH-09. Coordinate with ARCH-11 when lease state or supplicant operations overlap.
+**Prerequisite.** ARCH-09.
 
-**Already implemented.** The collector applies [MQTT profiles](../crates/mqtt-profile/) to its [publisher](../station/src/mqtt/) and checks [clock trust](../station/src/live/clock.rs). Manual and low-battery [shutdown](../station/src/supervisor/shutdown.rs) share a session request.
+**Already implemented.**
 
-**Remaining work**
-
-- Keep MQTT runtime and status owned by its existing collector service. Define how clients request profile revisions and observe a reconnect, authentication failure, or broker outage.
-- Keep RTC access in Platform, [lease validity](../station/docs/NETWORK.md#dhcp-completion-and-clock-synchronization) in the network service and timestamp validation in the collector. Retain manual and automatic recovery after a cold start without a valid date.
-- Trace [manual confirmation](../panel/src/app/system.rs) separately from [automatic low-battery shutdown](../station/docs/APPLIANCE.md#low-battery-shutdown) in permanent mode. Verify the shared checkpoint and final launcher checks.
-- Implement each of these as its own focused task where the ownership review reveals duplicate or unclear responsibility. Reuse the transport and operation conventions of ARCH-10 only where the client/owner boundary requires them.
+- [Requests and status](../ARCHITECTURE.md#mqtt-clock-and-power-requests) for each operation name the side that writes, the side that applies and where the result appears. No operation changed its owner.
+- The collector applies [MQTT profiles](../crates/mqtt-profile/) to its [publisher](../station/src/mqtt/) and reports the applied revision apart from the connection. Rejected authentication and a broker outage have separate errors.
+- The collector validates the [clock](../station/src/live/clock.rs) and the network thread owns lease validity. RTC access stays with the collector and the launcher.
+- Manual and low-battery [shutdown](../station/src/supervisor/shutdown.rs) share one ticket. The panel and the collector take its format and the [session file names](../crates/device-paths/src/session.rs) from one place.
 
 **Verification.** For each affected row, append each test selection separately to `cargo test --locked --offline -p air-service`. Include relevant panel tests and ARM checks for device operations.
 

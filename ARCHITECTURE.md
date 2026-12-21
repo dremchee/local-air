@@ -105,6 +105,33 @@ The panel uses `display.json` for both preferences and durable sensor requests. 
 - The panel requests [CO₂ calibration](station/docs/APPLIANCE.md#co2-calibration-and-abc) with `co2_calibration_run` and `co2_calibrate`. The collector must never replay a calibration request found at startup.
 - For a [TVOC reset](station/docs/APPLIANCE.md#tvoc-reset), the collector compares `tvoc_reset_run` with the last accepted run in the archive. It removes the saved baseline before recording the run, so an interrupted reset ends in a full initialization. A restart must neither lose a pending reset nor repeat an accepted one.
 
+The panel is the only writer of these fields and the collector is the only one that acts on them. A request is committed when `display.json` is replaced. The collector reads the file on its next cycle, so no request needs a reply channel.
+
+| | PM2.5 | CO₂ calibration | TVOC reset |
+| --- | --- | --- | --- |
+| Confirmed by | The switch, on the LCD or in the web editor | LCD dialog | LCD dialog |
+| Status in `/v1/state` | `sensors.pm25.pm25_run` and its status | `co2_service`: run, phase, time left, error | `tvoc_reset_run`, then the TVOC startup countdown |
+| Cancel | Turn the switch off | Clear `co2_calibrate` before the write | Not possible after confirmation |
+| Collector restart | Starts the sensor again | The request is adopted and never run | A new run is carried out once |
+| Settings reset | Run increases, the sensor is on | Run kept, request cleared | Run kept |
+| Backup restore | Run increases if the sensor was off | Not included | Not included |
+| Panel without the field | Run 0 | No request | Run 0, which is only recorded |
+| Collector without the status | No restart check | The page is not offered | The page is not offered |
+
+After lost preferences, the panel numbers the next TVOC reset above the run the collector reports.
+
+### MQTT, clock and power requests
+
+| Operation | Request | Applied by | Status |
+| --- | --- | --- | --- |
+| Change the MQTT profile | Panel replaces `mqtt.json` with a new `revision` | Collector, within its 2 s check | `/health`: `mqtt_profile_pending`, `mqtt_profile_error`, `mqtt_revision` |
+| MQTT connection | None, the collector reconnects by itself | Collector | `/health`: `mqtt.connected` and the last [`mqtt.error`](station/docs/MQTT.md) |
+| Set the date by hand | Panel answers `clock.offer` with one `clock.request` | Collector, after checking the archive and the clock twice | `clock.result` |
+| Confirm a DHCP lease | None, the DHCP hook writes `clock.lease` | Supervisor's network thread | The marker is empty while the lease is unconfirmed |
+| Shut down | One `shutdown.request` with the ticket from `shutdown.token` | Collector saves a checkpoint, the launcher controls power | The ticket disappears once the request is accepted |
+
+The names, the ticket format and the clock file version come from [device_paths::session](crates/device-paths/src/session.rs). Each side keeps its own file checks and its own list of markers that end a session.
+
 ### Simulator coverage
 
 **Current.** The [collector simulator](API.md#collector-simulator) serves `/health`, `/v1/state`, `/v1/settings` and the basic 24-hour and 30-day history routes. It uses virtual time and reports `simulated: true`. Service fields differ. History requests using `/display/` or calendar parameters return HTTP 404. The web preview generates its own data.
