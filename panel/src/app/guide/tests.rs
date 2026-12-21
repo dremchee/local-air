@@ -1,7 +1,7 @@
 use crate::{
+    app::preferences::Preferences,
     locale::Locale,
     nav::{Navigation, Page},
-    screen::Preferences,
     touch::Pointer,
     wifi::{Command, Event, Failure, Network, Security, View},
 };

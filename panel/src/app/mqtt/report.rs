@@ -1,5 +1,5 @@
 //! Only an explicit tap in the current station session can start a report.
-use super::panel::Status;
+use super::status::Status;
 use crate::locale::Key;
 use mqtt_profile::report::{self, Outcome};
 use serde_json::Value;

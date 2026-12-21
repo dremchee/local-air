@@ -1,4 +1,7 @@
 //! Profile validation and commits shared by the LCD and web editors.
+pub mod report;
+pub mod status;
+
 use crate::nav::Navigation;
 use mqtt_profile::{Committed, Profile};
 use std::{io, path::Path};

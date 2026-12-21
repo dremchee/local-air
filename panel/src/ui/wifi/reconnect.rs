@@ -1,7 +1,7 @@
 //! The second Private Cloud row normally refreshes MQTT. Only offer a
 //! network retry after the appliance has actually observed a lost link.
-use super::{driver::Link, Event};
 use crate::locale::Key;
+use crate::services::wifi::{Event, Link};
 use std::time::{Duration, Instant};
 
 #[derive(Default)]

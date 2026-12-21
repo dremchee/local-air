@@ -1,5 +1,5 @@
 use super::*;
-use crate::{nav::MAX_SCROLL, screen::Preferences};
+use crate::{app::preferences::Preferences, nav::MAX_SCROLL};
 fn event(n: &mut Navigation, t: u64, x: f32, y: f32, down: bool) {
     n.input_at(Pointer::button(x, y, down), Duration::from_millis(t));
 }

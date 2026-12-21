@@ -408,7 +408,7 @@ fn late_reply_cannot_override_reopened_page() {
 
 #[test]
 fn passive_address_changes_follow_the_association_without_rerouting_a_tap() {
-    use driver::{Association, Link, Observation};
+    use crate::services::wifi::{Association, Link, Observation};
     let saved = Network {
         saved: true,
         connected: true,

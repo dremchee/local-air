@@ -5,8 +5,8 @@ mod profile;
 mod recovery;
 
 use super::{panel, settings::Reply};
+use crate::app::preferences::Preferences;
 use crate::nav::{Navigation, Page};
-use crate::screen::Preferences;
 use history::Quarter;
 use profile::Settings;
 use serde::{Deserialize, Serialize};

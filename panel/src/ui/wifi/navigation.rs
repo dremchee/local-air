@@ -46,11 +46,11 @@ impl Navigation {
     }
 
     /// Passive observations never initiate a scan, join, or address renewal.
-    pub fn update_wifi_status(&mut self, sample: &driver::Observation) -> bool {
+    pub fn update_wifi_status(&mut self, sample: &crate::services::wifi::Observation) -> bool {
         if !self.wifi_status_visible() {
             return false;
         }
-        use driver::{Association, Link};
+        use crate::services::wifi::{Association, Link};
         let (ssid, missing) = match (&sample.association, sample.link) {
             (Association::Connected(ssid), Link::NoAddress) => (Some(ssid), true),
             (Association::Connected(ssid), Link::Online(_)) => (Some(ssid), false),

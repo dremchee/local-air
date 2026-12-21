@@ -1,7 +1,7 @@
 //! The file tells the supervisor to check SQLite. Only a committed row
 //! authorizes a settings write. Never stage the uploaded archive on flash.
 use super::{history, Settings};
-use crate::{app::reset, screen::Preferences, Result};
+use crate::{app::preferences::Preferences, app::reset, Result};
 use device_paths::RESTORE_MARKER;
 use ring::digest;
 use serde::{Deserialize, Serialize};

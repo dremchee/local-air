@@ -1,6 +1,6 @@
 //! Persist the most recent settled display preferences. Use the existing
 //! panel loop's monotonic clock, even when the station has no wall time.
-use air_display::{nav::Navigation, screen::Preferences, system::Power};
+use air_display::{app::preferences::Preferences, nav::Navigation, system::Power};
 use std::{path::Path, time::Duration};
 
 struct Failure {

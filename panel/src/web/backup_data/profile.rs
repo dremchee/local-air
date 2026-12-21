@@ -1,8 +1,8 @@
 //! Keep this allowlist independent of the file profile. In particular, no
 //! web access, location, time correction, calibration or reset commands.
 use crate::{
+    app::preferences::{Effect, Preferences},
     locale::Locale,
-    screen::{Effect, Preferences},
     units::VocUnit,
 };
 use serde::{Deserialize, Serialize};

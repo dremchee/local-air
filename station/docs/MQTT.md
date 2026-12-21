@@ -63,7 +63,7 @@ In the new local build, with `mqtt.connected=false`, the `mqtt.error` field in `
 
 On a standalone station, open **Settings → Private Cloud → Send Readings**. The button appears when there is an active connection from the local profile. It is hidden when publishing is disabled, when running via CLI, after connection loss, or with an older service. "Refresh Status" only rereads the state. Both actions keep the Wi-Fi connection and the broker profile.
 
-After a tap, the [panel](../../panel/src/ui/mqtt/report.rs) sends one request over a [temporary socket](../../crates/mqtt-profile/src/report.rs) inside the private session directory. The address for this connection is determined by `mqtt.report_token` in the local `/health`. HTTP requests are still read-only. The address changes on reconnection. Old requests do not carry over to a new broker.
+After a tap, the [panel](../../panel/src/app/mqtt/report.rs) sends one request over a [temporary socket](../../crates/mqtt-profile/src/report.rs) inside the private session directory. The address for this connection is determined by `mqtt.report_token` in the local `/health`. HTTP requests are still read-only. The address changes on reconnection. Old requests do not carry over to a new broker.
 
 If the socket could not be created, automatic publishing continues. The service retries at most once every two seconds while the connection is acknowledged and the profile is valid. Until the socket opens successfully, the response contains no `report_token`. After recovery, the button appears on a status refresh without reconnecting to the broker.
 

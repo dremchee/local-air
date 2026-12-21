@@ -1,9 +1,9 @@
 use super::super::{apply, check, history, parse, recovery::recover, restore};
 use super::{export, params, recent, sample, settings, snapshot, Connection, Temp, Value, STEP};
 use crate::{
+    app::preferences::Preferences,
     locale::Locale,
     nav::{Navigation, Page},
-    screen::Preferences,
 };
 use std::{env, fs, os::unix::fs::MetadataExt, path::Path, process::Command};
 

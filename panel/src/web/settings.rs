@@ -1,7 +1,7 @@
 use crate::{
     app::mqtt::SaveError,
+    app::preferences::Preferences,
     nav::{Navigation, Page},
-    screen::Preferences,
     units::Units,
 };
 use mqtt_profile::{Format, Profile};

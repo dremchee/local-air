@@ -1,10 +1,10 @@
 //! Apply browser edits on the LCD thread, using the same profile and workers.
 use super::settings::Reply;
 use crate::{
+    app::preferences::Preferences,
     datetime::{Choice, ZONES},
     locale::{Key, Locale},
     nav::{Navigation, Page},
-    screen::Preferences,
     system::Power,
     update::State,
     wifi::{Command, Failure, Security},

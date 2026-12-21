@@ -122,7 +122,7 @@ impl Station {
         &self,
         path: &Path,
         dir: &Path,
-        defaults: &crate::screen::Preferences,
+        defaults: &crate::app::preferences::Preferences,
         save: impl FnOnce() -> crate::Result<()>,
     ) -> crate::Result<()> {
         let guard = self.file().map_err(|_| "Wi-Fi session unavailable")?;

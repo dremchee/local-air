@@ -1,5 +1,6 @@
 //! Panel and web Wi-Fi setup. No credentials in preferences, logs or previews.
-pub mod driver;
+pub use crate::services::wifi as driver;
+pub use crate::services::wifi::{Command, Event, Failure, Network, Security};
 mod keyboard;
 pub mod reconnect;
 pub(crate) use keyboard::{Keyboard, KeyboardKey};
@@ -16,67 +17,6 @@ use crate::{
 use air_ui::widget::list::{Item, Line, List};
 use egui::{pos2, vec2, Pos2, Rect};
 use std::time::Duration;
-
-// One terminal event per command. Password ownership moves directly to the driver.
-pub enum Command {
-    Scan,
-    Connect {
-        ssid: String,
-        password: String,
-        security: Security,
-        hidden: bool,
-    },
-    Saved {
-        ssid: String,
-    },
-    Forget {
-        ssid: String,
-    },
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-pub enum Security {
-    Open,
-    Wep,
-    Wpa,
-    #[default]
-    Wpa2,
-    Wpa3,
-    Unsupported,
-}
-
-#[derive(Clone, Default)]
-pub struct Network {
-    pub ssid: String,
-    pub signal: u8,
-    pub security: Security,
-    pub saved: bool,
-    pub connected: bool,
-    pub no_address: bool,
-    /// A saved network the last scan did not find.
-    pub away: bool,
-    /// IPv4 address of the current connection, once the lease arrives.
-    pub address: Option<std::net::Ipv4Addr>,
-    /// Strongest scanned level in dBm.
-    pub level: Option<i16>,
-}
-
-pub enum Event {
-    Networks(Vec<Network>),
-    Connected,
-    Forgotten,
-    Error(Failure),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Failure {
-    Password,
-    Timeout,
-    Unavailable,
-    Unsupported,
-    Forget,
-    Connection,
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum View {
@@ -108,10 +48,6 @@ impl Security {
             Self::Wpa3 => "WPA3",
             Self::Unsupported => locale.text(Key::Unavailable),
         }
-    }
-
-    pub(crate) fn supported(self) -> bool {
-        matches!(self, Self::Open | Self::Wpa | Self::Wpa2)
     }
 }
 

@@ -6,8 +6,9 @@ use crate::device::{
 };
 use air_display::system::{self, Power, Supply};
 use air_display::{
+    app::preferences::Preferences,
     nav::Navigation,
-    screen::{Mode, Preferences, Screen},
+    screen::{Mode, Screen},
 };
 use evdev::raw_stream::RawDevice;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};

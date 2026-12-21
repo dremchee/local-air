@@ -290,7 +290,7 @@ pub struct Navigation {
     pub mqtt: crate::mqtt_panel::Status,
     pub mqtt_refresh: bool,
     pub wifi_reconnect: crate::wifi::reconnect::Reconnect,
-    pub mqtt_report: crate::ui::mqtt::report::Report,
+    pub mqtt_report: crate::app::mqtt::report::Report,
     pub mqtt_cli: bool,
     pub broker: crate::mqtt_settings::Editor,
     pub mqtt_revision: Option<u64>,
@@ -331,7 +331,7 @@ fn in_box(pos: Pos2, x: f32, y: f32, w: f32, h: f32) -> bool {
 impl Navigation {
     /// Keep the operator's choice available to resets and backups while
     /// the station temporarily greys out the PM2.5 switch.
-    pub fn sync_pm25(&mut self, ready: bool, saved: &crate::screen::Preferences) -> bool {
+    pub fn sync_pm25(&mut self, ready: bool, saved: &crate::app::preferences::Preferences) -> bool {
         let changed = self.can_pm25 != ready;
         self.can_pm25 = ready;
         self.pm25_masked = !ready && saved.pm25.enabled;

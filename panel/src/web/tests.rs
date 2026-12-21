@@ -540,7 +540,7 @@ fn http_requires_origin_login_and_panel_approval() {
     assert!(!dir.0.join(device_paths::RESTORE_MARKER).exists());
     assert!(server.finished());
     assert!(
-        !crate::screen::Preferences::load(&dir.0, "")
+        !crate::app::preferences::Preferences::load(&dir.0, "")
             .unwrap()
             .web_enabled
     );
@@ -685,7 +685,7 @@ fn web_display_and_sensors_preserve_other_settings_and_validate_ranges() {
     sensors["after"]["offsets"][4]["percent"] = json!(false);
     apply(&mut nav, &dir.0, "/api/sensors", sensors.clone()).unwrap();
     assert_eq!(apply(&mut nav, &dir.0, "/api/sensors", sensors), Err(409));
-    let p = crate::screen::Preferences::load(&dir.0, "").unwrap();
+    let p = crate::app::preferences::Preferences::load(&dir.0, "").unwrap();
     assert_eq!(p, nav.screen.prefs);
     assert_eq!((p.pm25.run, p.saver, p.from), (1, 2, 1350));
     assert!(p.units.china && p.offsets.0[1].percent);
@@ -893,7 +893,7 @@ fn web_cold_clock_requires_lcd_approval_and_respects_archive_minimum() {
 
 #[test]
 fn web_switch_survives_reload_waits_for_dhcp_and_stops_retrying_when_off() {
-    use crate::{nav::Page, screen::Preferences, touch::Pointer};
+    use crate::{app::preferences::Preferences, nav::Page, touch::Pointer};
     let tmp = Temp::new();
     let mut nav = Navigation::co2();
     let path = tmp.0.join("display.json");
@@ -955,7 +955,7 @@ fn named_city_outside_clock_menu_survives_a_web_edit_and_station_reload() {
     let mut form = edit(&data, "regional");
     form["after"]["locale"] = json!("fr");
     apply(&mut nav, &dir.0, "/api/regional", form).unwrap();
-    let saved = crate::screen::Preferences::load_station(&dir.0, "").unwrap();
+    let saved = crate::app::preferences::Preferences::load_station(&dir.0, "").unwrap();
     assert_eq!(saved.location, city);
     assert_eq!(saved.clock, clock);
     assert_eq!(saved.locale, crate::locale::Locale::Fr);
@@ -1061,7 +1061,7 @@ fn reset_conflicts_are_retryable_and_only_success_closes_the_listener() {
 
 #[test]
 fn eyes_round_trip_without_invalidating_legacy_station_offsets() {
-    use crate::screen::{Preferences, EYES};
+    use crate::app::preferences::{Preferences, EYES};
     let dir = Temp::new();
     let mut nav = Navigation::co2();
     nav.screen.prefs.offsets.0[air_offsets::CO2].milli = 37_000;

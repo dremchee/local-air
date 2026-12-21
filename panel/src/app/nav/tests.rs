@@ -400,7 +400,7 @@ fn regrab_light_on_the_way_out_and_return_without_activating_a_control() {
 
 #[test]
 fn both_brightness_controls_share_one_persistent_preference() {
-    use crate::screen::Preferences;
+    use crate::app::preferences::Preferences;
     let mut n = Navigation::co2();
     n.page = Page::Quick;
     n.screen.prefs.automatic = true;
@@ -627,7 +627,7 @@ fn wrap_around_follows_the_finger_past_either_end_only_when_enabled() {
 
 #[test]
 fn page_turn_settings_live_under_navigation_and_old_profiles_keep_the_slide() {
-    use crate::screen::{Effect, Preferences, EFFECTS};
+    use crate::app::preferences::{Effect, Preferences, EFFECTS};
     let mut n = Navigation::co2();
     let tap = |n: &mut Navigation, x, y| drag(n, (x, y), (x, y));
     n.page = Page::Menu;
@@ -751,7 +751,7 @@ fn every_back_button_slides_backwards() {
 
 #[test]
 fn the_large_card_is_kept_in_the_profile() {
-    use crate::screen::Preferences;
+    use crate::app::preferences::Preferences;
     let mut n = Navigation::co2();
     let (offset, x, y) = CARDS[0];
     drag(&mut n, (x + 100., y + 50.), (x + 100., y + 50.));

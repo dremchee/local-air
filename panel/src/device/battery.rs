@@ -6,8 +6,11 @@ pub(super) fn capacity(value: &str) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use air_display::screen::{Mode, Preferences, Screen};
     use air_display::system::Supply;
+    use air_display::{
+        app::preferences::Preferences,
+        screen::{Mode, Screen},
+    };
     use std::time::Duration;
 
     #[test]

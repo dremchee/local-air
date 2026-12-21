@@ -1,6 +1,5 @@
 //! CGS1 only. No shell, credential arguments, diagnostic output or SAVE_CONFIG.
 //! All calls into the supplicant, DHCP and the filesystem run off the UI thread.
-use crate::wifi::{Command, Event, Failure, Network, Security};
 use serde::{Deserialize, Serialize};
 use std::{
     cell::{Cell, RefCell},
@@ -19,6 +18,73 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
+
+// One terminal event per command. Password ownership moves directly to the driver.
+pub enum Command {
+    Scan,
+    Connect {
+        ssid: String,
+        password: String,
+        security: Security,
+        hidden: bool,
+    },
+    Saved {
+        ssid: String,
+    },
+    Forget {
+        ssid: String,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum Security {
+    Open,
+    Wep,
+    Wpa,
+    #[default]
+    Wpa2,
+    Wpa3,
+    Unsupported,
+}
+
+#[derive(Clone, Default)]
+pub struct Network {
+    pub ssid: String,
+    pub signal: u8,
+    pub security: Security,
+    pub saved: bool,
+    pub connected: bool,
+    pub no_address: bool,
+    /// A saved network the last scan did not find.
+    pub away: bool,
+    /// IPv4 address of the current connection, once the lease arrives.
+    pub address: Option<std::net::Ipv4Addr>,
+    /// Strongest scanned level in dBm.
+    pub level: Option<i16>,
+}
+
+pub enum Event {
+    Networks(Vec<Network>),
+    Connected,
+    Forgotten,
+    Error(Failure),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Failure {
+    Password,
+    Timeout,
+    Unavailable,
+    Unsupported,
+    Forget,
+    Connection,
+}
+
+impl Security {
+    pub(crate) fn supported(self) -> bool {
+        matches!(self, Self::Open | Self::Wpa | Self::Wpa2)
+    }
+}
 
 mod link;
 use link::{bars, dbm};
@@ -327,7 +393,7 @@ fn dispatch(
 /// previews operate entirely inside their supplied settings directory.
 pub(crate) fn reset_networks(
     dir: &Path,
-    defaults: &crate::screen::Preferences,
+    defaults: &crate::app::preferences::Preferences,
     save: impl FnOnce() -> crate::Result<()>,
 ) -> crate::Result<()> {
     if dir == Path::new(ROOT) {

@@ -612,7 +612,7 @@ fn forget_of_an_idle_stock_network_leaves_the_connection() {
 #[test]
 fn reset_forgets_every_profile_and_disconnects_loaded_networks() {
     fixture("reset-all", |s| {
-        let mut defaults = crate::screen::Preferences::default();
+        let mut defaults = crate::app::preferences::Preferences::default();
         defaults.setup_pending = true;
         let path = s.dir.join("wpa_supplicant.conf");
         let selected = s.dir.join("wifi.conf");
@@ -654,7 +654,7 @@ fn reset_forgets_every_profile_and_disconnects_loaded_networks() {
 #[test]
 fn reset_refuses_unrecoverable_files_before_touching_the_selected_network() {
     fixture("invalid-reset", |s| {
-        let defaults = crate::screen::Preferences::default();
+        let defaults = crate::app::preferences::Preferences::default();
         let path = s.dir.join("wpa_supplicant.conf");
         let selected = s.dir.join("wifi.conf");
         fs::write(&selected, "ssid=first\n").unwrap();
@@ -702,7 +702,7 @@ fn panel_restart_finishes_reset_before_radio_cleanup() {
     fixture("warm-reset", |s| {
         let path = s.dir.join("wpa_supplicant.conf");
         fs::write(&path, "country=US\nnetwork={\nssid=\"saved\"\n}\n").unwrap();
-        let mut defaults = crate::screen::Preferences::default();
+        let mut defaults = crate::app::preferences::Preferences::default();
         defaults.setup_pending = true;
         defaults.co2_calibration_run = 27;
         let interrupted = std::panic::catch_unwind(|| {
@@ -718,7 +718,7 @@ fn panel_restart_finishes_reset_before_radio_cleanup() {
         s.recover_reset(&s.dir, &path).unwrap();
         assert!(!crate::app::reset::pending(&s.dir).unwrap());
         assert_eq!(
-            crate::screen::Preferences::load_station(&s.dir, "").unwrap(),
+            crate::app::preferences::Preferences::load_station(&s.dir, "").unwrap(),
             defaults
         );
         assert_eq!(fs::read(&path).unwrap(), b"country=US\n");

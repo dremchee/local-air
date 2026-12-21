@@ -2,7 +2,7 @@
 //! preferences participate. Never enumerate the data directory or reset sensors.
 mod journal;
 
-use crate::{nav::Navigation, screen::Preferences, weather_provider::Config, Result};
+use crate::{app::preferences::Preferences, nav::Navigation, weather_provider::Config, Result};
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
