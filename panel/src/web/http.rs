@@ -224,6 +224,22 @@ impl Site {
                     Err(code) => respond(&mut stream, code, "application/json", "{}", ""),
                 };
             }
+            if req.route == "/api/debug-log" {
+                let body: Result<String, u16> = self.permit(&req.token).and_then(|_| {
+                    let dir = air_journal::dir().ok_or(404u16)?;
+                    air_journal::read(dir).map_err(|_| 500u16)
+                });
+                return match body {
+                    Ok(text) => respond(
+                        &mut stream,
+                        200,
+                        "text/plain; charset=utf-8",
+                        &text,
+                        "Content-Disposition: attachment; filename=local-air-debug.log\r\n",
+                    ),
+                    Err(code) => respond(&mut stream, code, "application/json", "{}", ""),
+                };
+            }
             if let Some((kind, content)) = asset(&req.route) {
                 return respond(&mut stream, 200, kind, content, "");
             }

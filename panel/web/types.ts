@@ -173,6 +173,7 @@ export interface Diagnostics {
   renderer: string;
   displayHeld: boolean;
   cycles: number | null;
+  journalKiB: number | null;
 }
 export interface Maintenance {
   ota: OtaStatus;

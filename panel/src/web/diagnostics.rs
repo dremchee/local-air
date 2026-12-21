@@ -55,7 +55,8 @@ pub(super) fn report(dir: &Path) -> Value {
     json!({"uptimeSeconds":device.then_some(uptime),"freeKiB":device.then(||space(dir).map(|v|v.0)),
        "memoryKiB":device.then_some(memory),"batteryPercent":device.then_some(percent),
        "charging":device.then_some(supply.map(Supply::external)),"renderer":renderer,
-       "displayHeld":held,"cycles":cycles})
+       "displayHeld":held,"cycles":cycles,
+       "journalKiB":air_journal::dir().filter(|_|device).map(|d|air_journal::size(d).div_ceil(1024))})
 }
 
 fn display_status(heartbeat: &str) -> (&'static str, bool, Option<u64>) {

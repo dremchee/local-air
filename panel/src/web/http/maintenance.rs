@@ -56,7 +56,7 @@ impl Site {
         rx.recv_timeout(Duration::from_secs(5))
             .map_err(|_| 503u16)?
     }
-    fn permit(&self, token: &str) -> Result<Permit, u16> {
+    pub(super) fn permit(&self, token: &str) -> Result<Permit, u16> {
         let mut auth = self.auth.lock().map_err(|_| 503u16)?;
         let index = auth.session(token).ok_or(401u16)?;
         Ok(auth.permit(index))

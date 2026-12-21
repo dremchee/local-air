@@ -108,17 +108,20 @@ export const installPackage = (files: Record<string, string>) => {
   return sendFile<AddonInstall>('addons/install', body, () => {});
 };
 
-export function downloadBackup() {
+export const downloadBackup = () => download('/api/backup', 'local-air-backup.json');
+export const downloadJournal = () => download('/api/debug-log', 'local-air-debug.log');
+
+function download(path: string, name: string) {
   return enqueue(async () => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 60000);
     try {
-      const response = await fetch('/api/backup', { signal: controller.signal });
+      const response = await fetch(path, { signal: controller.signal });
       if (!response.ok) throw response.status;
       const url = URL.createObjectURL(await response.blob());
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = 'local-air-backup.json';
+      anchor.download = name;
       anchor.click();
       // Keep the object URL available while the browser starts saving.
       setTimeout(() => URL.revokeObjectURL(url), 1000);

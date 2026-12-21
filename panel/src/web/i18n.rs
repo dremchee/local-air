@@ -47,6 +47,7 @@ web_keys! {
     OtaReady, OtaDownload, OtaDownloading, OtaDownloadFailed, OtaChecking,
     WebOnlineDaily, WebOnlineHint, WebOnlineCheck, WebOnlineCurrent,
     WebOnlineDownloaded, WebOnlineFailed, WebOnlineInvalid, WebOnlineStorage,
+    DebugJournal, WebJournalDownload,
     WebBackup, WebBackupDownload, WebBackupRestore, WebBackupReview,
     WebBackupFile, WebBackupRestored, WebMaintenanceUnavailable, WebUptime,
     WebFreeStorage, WebMemory, WebCharge, WebBattery,

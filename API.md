@@ -369,6 +369,7 @@ All methods require an active session. File uploads need the same `Origin`, an e
 | POST `/api/ota/upload` | [Signed package](docs/OTA.md) up to 33,558,604 bytes | OTA status. `ready` on success |
 | POST `/api/ota/install` | JSON `{"sequence":17}` | After confirmation on the LCD, `{"ok":true}`. Installation is scheduled |
 | GET `/api/backup` | — | JSON file with settings and history, up to 512 KiB |
+| GET `/api/debug-log` | — | The debug log as `local-air-debug.log` text, all processes merged by time, up to 768 KiB. 404 off the device. `journalKiB` in the diagnostics of `/api/maintenance` gives its size |
 | POST `/api/restore` | Binary upload of a JSON file up to 512 KiB | After confirmation on the LCD, `{"ok":true,"inserted":42}` and the number of 15-minute intervals added |
 | POST `/api/addons` | `{}` | `installed` add-ons with `name, id, title, version, screens, settings, quick`, and `failed` ones with `name` and `errors` |
 | POST `/api/addons/install` | Binary upload of `{"files":{"manifest.json":"…"}}` up to 1 MiB: the text of each file of an add-on folder by its path | `{"ok":true,"id":"home.rooms","version":"1.0.0"}`, or `{"ok":false,"errors":[…]}` with the file and JSON pointer of each problem |

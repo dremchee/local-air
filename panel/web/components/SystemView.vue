@@ -1,14 +1,26 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, shallowRef } from 'vue';
 
-import { request } from '../api';
+import { downloadJournal, request } from '../api';
 import { useStation } from '../station';
 import type { Maintenance, OnlineStatus, OtaStatus, Sample } from '../types';
 import FirmwareUpdate from './FirmwareUpdate.vue';
 import MaintenanceBackup from './MaintenanceBackup.vue';
 
-const { words, busy, operation, info, ask, toggleDiagnostics, metric, sensor, failure, language, preview } =
-  useStation();
+const {
+  words,
+  busy,
+  operation,
+  info,
+  ask,
+  toggleDiagnostics,
+  metric,
+  sensor,
+  failure,
+  language,
+  preview,
+  perform,
+} = useStation();
 const maintenance = shallowRef<Maintenance | null>(null);
 const unavailable = shallowRef(false);
 const loading = shallowRef(false);
@@ -100,8 +112,10 @@ const diagnosticRows = computed(() => {
     ],
     [words.value.WebRenderer, diag.renderer || '—'],
     [words.value.WebCycles, number(diag.cycles)],
+    ...(diag.journalKiB == null ? [] : [[words.value.DebugJournal, number(diag.journalKiB) + ' KiB']]),
   ];
 });
+const journal = () => perform('journal-download', downloadJournal);
 function sampleLine(s: Sample, i: number) {
   const reading = s.raw == null ? '—' : s.raw + ' ' + (sensor(i)?.unit ?? '');
   return [
@@ -147,6 +161,16 @@ const confirmReset = () => ask('reset');
         <span>{{ item[0] }}</span>
         <strong>{{ item[1] }}</strong>
       </div>
+      <button
+        v-if="maintenance?.diagnostics.journalKiB"
+        type="button"
+        class="subtle"
+        :disabled="busy"
+        :aria-busy="operation === 'journal-download'"
+        @click="journal"
+      >
+        {{ words.WebJournalDownload }}
+      </button>
       <template v-for="(sample, index) in info.samples" :key="index">
         <div class="sample">
           <strong>{{ metric(index) }}</strong>
