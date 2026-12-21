@@ -83,9 +83,15 @@ pub fn default_id(dir: &Path) -> String {
 }
 
 /// Write `template` into `dir`, which must not exist or be empty, with
-/// its id and name.
+/// its id and name. Hidden files such as `.DS_Store` or `.git` do not
+/// count: the panel never reads them.
 pub fn write(template: &Template, dir: &Path, id: &str, name: &str) -> io::Result<()> {
-    if fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some()) {
+    let visible = |entries: fs::ReadDir| {
+        entries
+            .flatten()
+            .any(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+    };
+    if fs::read_dir(dir).is_ok_and(visible) {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
             format!("{} is not empty", dir.display()),

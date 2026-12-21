@@ -119,7 +119,8 @@ The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without r
 - [ ] Connect external JSON and Home Assistant through named read-only connections. Verify the two-room example with missing and stale inputs.
 - [x] Start the [`lair` SDK tool](EXTENSIONS.md#working-today) in `sdk` with `new` and `check`.
 - [x] Preview add-on screens in a browser with `lair dev`, sharing the panel's layout code through WebAssembly.
-- [ ] Add `lair install`, `list` and `remove` over the web panel routes.
+- [x] Install, list and remove add-ons with `lair` over the web panel routes.
+- [ ] Pack add-ons into `.lair` archives with checksums for delivery without the source folder.
 - [ ] Release the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents) with schemas, CLI, editor hints and examples. Test installation on one base build without firmware sources.
 - [ ] Evaluate the [visual builder](panel/docs/SCREENS.md#visual-editor), a [Nothing UI theme](panel/docs/LIUDON.md#first-display-in-nothing-ui-style) and separate permissions for controlling Home Assistant devices.
 

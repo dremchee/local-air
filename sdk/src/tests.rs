@@ -119,7 +119,10 @@ fn commands_report_their_result_in_the_exit_code() {
     fs::write(dir.join("manifest.json"), "{}").unwrap();
     assert_eq!(run(args(&format!("check {path}"))), Ok(ExitCode::FAILURE));
     // A second new into the same folder leaves it alone.
-    assert!(run(args(&format!("new {path}"))).is_err());
+    assert!(matches!(
+        run(args(&format!("new {path}"))),
+        Err(Failure::Error(_))
+    ));
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -133,7 +136,11 @@ fn bad_arguments_are_refused() {
         ("check --fast", "unknown option --fast"),
         ("check a b", "unexpected argument b"),
     ] {
-        assert_eq!(run(args(line)).err().as_deref(), Some(error), "{line}");
+        assert_eq!(
+            run(args(line)).err(),
+            Some(Failure::Usage(error.into())),
+            "{line}"
+        );
     }
 }
 
@@ -178,5 +185,188 @@ fn the_version_changes_with_the_files() {
     assert_eq!(dev::respond(&dir, "/version?t=1").body, before);
     fs::write(dir.join("notes.txt"), "new").unwrap();
     assert_ne!(dev::respond(&dir, "/version").body, before);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn addresses_follow_the_host_header_of_the_panel() {
+    let device = device::Device::parse("http://192.168.1.20/").unwrap();
+    assert_eq!(device.host, "192.168.1.20");
+    assert_eq!(device.addr.port(), 80);
+    assert_eq!(
+        device::Device::parse("127.0.0.1:18080").unwrap().host,
+        "127.0.0.1:18080"
+    );
+    assert!(device::Device::parse("8.8.8.8").is_err());
+    assert!(device::Device::parse("cgs1.local").is_err());
+}
+
+/// A stand-in for the web panel that refuses what the panel refuses: a
+/// wrong Host or Origin, a wrong content type or a missing session.
+fn panel() -> (String, std::thread::JoinHandle<Vec<(String, String)>>) {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let host = listener.local_addr().unwrap().to_string();
+    let expected = host.clone();
+    let worker = std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let mut headers = std::collections::HashMap::new();
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                let Some((name, value)) = header.trim_end().split_once(": ") else {
+                    break;
+                };
+                headers.insert(name.to_ascii_lowercase(), value.to_owned());
+            }
+            let len = headers
+                .get("content-length")
+                .map_or(0, |l| l.parse().unwrap());
+            let mut body = vec![0; len];
+            reader.read_exact(&mut body).unwrap();
+            let route = line.split_whitespace().nth(1).unwrap().to_owned();
+            let kind = if route == "/api/addons/install" {
+                "application/octet-stream"
+            } else {
+                "application/json"
+            };
+            let signed = headers.get("cookie").map(String::as_str) == Some("cgs1=abc");
+            let fair = headers["host"] == expected
+                && headers.get("origin") == Some(&format!("http://{expected}"))
+                && headers.get("content-type").map(String::as_str) == Some(kind);
+            let (status, cookie, reply) = match route.as_str() {
+                _ if !fair => (400, "", "{}".to_owned()),
+                "/api/login" if body == br#"{"password":"pw","username":"root"}"# => (
+                    200,
+                    "Set-Cookie: cgs1=abc; HttpOnly; SameSite=Strict; Path=/\r\n",
+                    r#"{"initial":false}"#.to_owned(),
+                ),
+                "/api/login" => (401, "", "{}".to_owned()),
+                _ if !signed => (401, "", "{}".to_owned()),
+                "/api/addons" => (
+                    200,
+                    "",
+                    r#"{"installed":[{"name":"home.a","id":"home.a","version":"0.1.0","title":"A"}],"failed":[]}"#.to_owned(),
+                ),
+                "/api/addons/install" => (200, "", r#"{"ok":true}"#.to_owned()),
+                "/api/addons/remove" => (200, "", r#"{"ok":true}"#.to_owned()),
+                "/api/logout" => (200, "", "{}".to_owned()),
+                _ => (404, "", "{}".to_owned()),
+            };
+            write!(
+                stream,
+                "HTTP/1.1 {status} X\r\n{cookie}Content-Length: {}\r\n\r\n{reply}",
+                reply.len()
+            )
+            .unwrap();
+            seen.push((route.clone(), String::from_utf8(body).unwrap()));
+            if route == "/api/logout" {
+                break;
+            }
+        }
+        seen
+    });
+    (host, worker)
+}
+
+#[test]
+fn lair_signs_in_installs_lists_and_removes_over_the_web_panel() {
+    let home = temp("home");
+    let dir = temp("install");
+    new::write(new::template("basic").unwrap(), &dir, "home.a", "A").unwrap();
+    // The only test that touches these variables.
+    std::env::set_var("LAIR_HOME", &home);
+    std::env::remove_var("LAIR_HOST");
+    let (host, worker) = panel();
+
+    std::env::set_var("LAIR_PASSWORD", "wrong");
+    assert!(matches!(
+        run(args(&format!("login {host}"))),
+        Err(Failure::Error(e)) if e.contains("password")
+    ));
+    assert!(matches!(
+        run(args("list")),
+        Err(Failure::Error(e)) if e.contains("lair login")
+    ));
+    std::env::set_var("LAIR_PASSWORD", "pw");
+    assert_eq!(run(args(&format!("login {host}"))), Ok(ExitCode::SUCCESS));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(home.join("session.json"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    assert_eq!(run(args("list")), Ok(ExitCode::SUCCESS));
+    let list = device::list(None).unwrap();
+    assert_eq!(device::list_text(&list), "home.a  home.a 0.1.0  A\n");
+    assert_eq!(
+        run(args(&format!("install {}", dir.display()))),
+        Ok(ExitCode::SUCCESS)
+    );
+    assert_eq!(run(args("remove home.a")), Ok(ExitCode::SUCCESS));
+    // A broken add-on never reaches the panel.
+    fs::write(dir.join("settings.json"), "{").unwrap();
+    assert_eq!(
+        run(args(&format!("install {}", dir.display()))),
+        Ok(ExitCode::FAILURE)
+    );
+    assert_eq!(run(args("logout")), Ok(ExitCode::SUCCESS));
+    assert!(!home.join("session.json").exists());
+
+    let seen = worker.join().unwrap();
+    let routes: Vec<_> = seen.iter().map(|(route, _)| route.as_str()).collect();
+    assert_eq!(
+        routes,
+        [
+            "/api/login",
+            "/api/login",
+            "/api/addons",
+            "/api/addons",
+            "/api/addons/install",
+            "/api/addons/remove",
+            "/api/logout"
+        ]
+    );
+    let upload: serde_json::Value = serde_json::from_str(&seen[4].1).unwrap();
+    let files: Vec<_> = upload["files"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect();
+    assert_eq!(
+        files,
+        [
+            "assets/icon.svg",
+            "manifest.json",
+            "screens/main.json",
+            "settings.json"
+        ]
+    );
+    assert_eq!(
+        upload["files"]["manifest.json"].as_str().unwrap(),
+        fs::read_to_string(dir.join("manifest.json")).unwrap()
+    );
+    assert_eq!(seen[5].1, r#"{"name":"home.a"}"#);
+    fs::remove_dir_all(&dir).unwrap();
+    fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn new_writes_next_to_hidden_files_only() {
+    let dir = temp("hidden");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(".DS_Store"), "finder").unwrap();
+    let basic = new::template("basic").unwrap();
+    new::write(basic, &dir, "home.a", "A").unwrap();
+    assert!(new::write(basic, &dir, "home.a", "A").is_err());
     fs::remove_dir_all(&dir).unwrap();
 }

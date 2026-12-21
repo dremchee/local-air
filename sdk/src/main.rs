@@ -1,8 +1,9 @@
 //! `lair`, the command-line tool of the Local Air SDK. It creates CGS1
-//! add-on projects and checks them without the firmware sources. See
-//! `EXTENSIONS.md`.
+//! add-on projects, checks and previews them without the firmware sources
+//! and installs them over the web panel. See `EXTENSIONS.md`.
 mod check;
 mod dev;
+mod device;
 mod new;
 
 use std::{
@@ -17,6 +18,11 @@ Usage:
   lair new DIR [--template basic|rooms] [--id ID] [--name NAME]
   lair check [DIR] [--json]
   lair dev [DIR] [--port PORT]
+  lair login ADDRESS
+  lair install [DIR] [--host ADDRESS] [--json]
+  lair list [--host ADDRESS] [--json]
+  lair remove NAME [--host ADDRESS]
+  lair logout
   lair help | --version
 
 new    writes an add-on project into DIR, which must not exist or be empty.
@@ -25,7 +31,47 @@ check  checks the project in DIR, the current folder by default, like the
        panel does before it installs it. --json prints the panel's answer.
 dev    opens a page on 127.0.0.1, port 7720 by default, that draws the
        add-on in DIR as the panel does and redraws it when a file changes.
+login  signs in to the web panel of the CGS1 at ADDRESS, such as
+       192.168.1.20, and keeps the session in ~/.config/lair. The password
+       is typed or taken from LAIR_PASSWORD.
+install  checks DIR and installs it on the CGS1, replacing the installed
+       version only when the panel accepts every file.
+list   lists the installed add-ons and the ones that failed to load.
+remove removes the add-on in folder NAME, as list shows it.
+logout ends the session. --host or LAIR_HOST picks another CGS1.
 ";
+
+/// Why a command failed: bad arguments show the usage, other errors do not.
+#[derive(Debug, PartialEq)]
+enum Failure {
+    Usage(String),
+    Error(String),
+}
+
+impl From<String> for Failure {
+    fn from(error: String) -> Self {
+        Self::Usage(error)
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(error: &str) -> Self {
+        Self::Usage(error.into())
+    }
+}
+
+/// An error of the work itself, not of the arguments.
+fn failed(error: impl ToString) -> Failure {
+    Failure::Error(error.to_string())
+}
+
+fn exit(ok: bool) -> ExitCode {
+    if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
 
 /// The arguments of a command: plain values and `--name value` options.
 struct Args {
@@ -84,7 +130,7 @@ impl Args {
     }
 }
 
-fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
+fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
     match args.next().as_deref() {
         Some("new") => {
             let args = Args::parse(args, &["template", "id", "name"], &[])?;
@@ -96,7 +142,7 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                 .option("id")
                 .map_or_else(|| new::default_id(&dir), str::to_owned);
             let title = args.option("name").unwrap_or("My add-on");
-            new::write(template, &dir, &id, title).map_err(|e| e.to_string())?;
+            new::write(template, &dir, &id, title).map_err(failed)?;
             // A new project must pass its own check.
             let result = check::check(&dir);
             if result.is_err() {
@@ -136,7 +182,67 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
                 Some(port) => port.parse().map_err(|_| format!("bad port {port}"))?,
                 None => 7720,
             };
-            dev::run(dir, port)?;
+            dev::run(dir, port).map_err(failed)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("login") => {
+            let args = Args::parse(args, &[], &[])?;
+            args.at_most(1)?;
+            let address = args.values.first().ok_or("lair login needs an address")?;
+            device::login(address).map_err(failed)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("logout") => {
+            Args::parse(args, &[], &[])?.at_most(0)?;
+            device::logout().map_err(failed)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("install") => {
+            let args = Args::parse(args, &["host"], &["json"])?;
+            args.at_most(1)?;
+            let dir = args.values.first().map_or(Path::new("."), Path::new);
+            // Problems the schema check finds never leave the computer.
+            let result = check::check(dir);
+            if result.is_err() {
+                if args.flag("json") {
+                    println!("{}", check::report(&result));
+                } else {
+                    eprint!("{}", check::text(&result));
+                }
+                return Ok(ExitCode::FAILURE);
+            }
+            let reply = device::install(args.option("host"), dir).map_err(failed)?;
+            let ok = reply["ok"] == true;
+            if args.flag("json") {
+                println!("{reply}");
+            } else if ok {
+                let manifest = result.map(|p| p.manifest).map_err(|_| failed("checked"))?;
+                println!("Installed {} {}.", manifest.id, manifest.version);
+            } else {
+                eprintln!("The CGS1 kept the installed version:");
+                for error in reply["errors"].as_array().into_iter().flatten() {
+                    eprintln!("  {}", device::problem(error));
+                }
+            }
+            Ok(exit(ok))
+        }
+        Some("list") => {
+            let args = Args::parse(args, &["host"], &["json"])?;
+            args.at_most(0)?;
+            let list = device::list(args.option("host")).map_err(failed)?;
+            if args.flag("json") {
+                println!("{list}");
+            } else {
+                print!("{}", device::list_text(&list));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("remove") => {
+            let args = Args::parse(args, &["host"], &[])?;
+            args.at_most(1)?;
+            let name = args.values.first().ok_or("lair remove needs a name")?;
+            device::remove(args.option("host"), name).map_err(failed)?;
+            println!("Removed {name}. Its setting values stay for a later installation.");
             Ok(ExitCode::SUCCESS)
         }
         Some("--version") => {
@@ -147,15 +253,22 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
             print!("{USAGE}");
             Ok(ExitCode::SUCCESS)
         }
-        Some(other) => Err(format!("unknown command {other}")),
+        Some(other) => Err(format!("unknown command {other}").into()),
     }
 }
 
 fn main() -> ExitCode {
-    run(std::env::args().skip(1)).unwrap_or_else(|error| {
-        eprintln!("lair: {error}\n\n{USAGE}");
-        ExitCode::from(2)
-    })
+    match run(std::env::args().skip(1)) {
+        Ok(code) => code,
+        Err(Failure::Usage(error)) => {
+            eprintln!("lair: {error}\n\n{USAGE}");
+            ExitCode::from(2)
+        }
+        Err(Failure::Error(error)) => {
+            eprintln!("lair: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 #[cfg(test)]
