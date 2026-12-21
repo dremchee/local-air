@@ -141,6 +141,11 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     if station.is_some() {
         ui.nav.update = air_display::update::Checker::device();
         ui.nav.installation.detect();
+        let config = Path::new(device_paths::CONFIG);
+        ui.install_packages(
+            &config.join(air_display::app::packages::ROOT),
+            &config.join(air_display::app::packages::VALUES),
+        );
     }
     let generation = std::env::var("AIR_DISPLAY_GENERATION")
         .ok()
@@ -374,6 +379,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                     c.web_save(nav, start.elapsed())
                 });
             }
+            redraw |= ui.reload_packages();
             if ui.nav.page == Page::Update {
                 redraw |= ui.nav.update.poll();
             }

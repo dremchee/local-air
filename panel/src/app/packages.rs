@@ -3,6 +3,12 @@
 use air_package::{Package, Problem, QuickKind, Value};
 use std::path::{Path, PathBuf};
 
+/// The folder of installed packages, inside the panel's settings folder.
+pub const ROOT: &str = "packages";
+/// The folder of the values of their settings, kept when a package is
+/// updated or removed.
+pub const VALUES: &str = "package-values";
+
 /// Packages one panel loads. Later ones are reported as failed.
 pub const MAX_PACKAGES: usize = 16;
 /// Package buttons in the quick panel, after the three stock ones, so the
@@ -47,6 +53,11 @@ pub struct Registry {
     /// Where values are stored. Without it they last until the panel
     /// restarts.
     store: Option<PathBuf>,
+    /// The folder the packages were scanned from.
+    root: Option<PathBuf>,
+    /// Set when the packages in `root` changed, such as after an
+    /// installation from the web panel. The panel then scans them again.
+    pub reload: bool,
 }
 
 fn problem(code: &'static str, message: impl Into<String>) -> Problem {
@@ -60,17 +71,31 @@ fn problem(code: &'static str, message: impl Into<String>) -> Problem {
 
 impl Registry {
     /// Every directory in `root` is a package, in name order. A missing
-    /// `root` means no packages.
+    /// `root` means no packages. Hidden directories, such as an
+    /// installation in progress, are skipped.
     pub fn scan(root: &Path) -> Self {
         let mut dirs: Vec<PathBuf> = std::fs::read_dir(root)
             .into_iter()
             .flatten()
             .flatten()
             .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+            .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
             .map(|entry| entry.path())
             .collect();
         dirs.sort();
-        Self::load(dirs)
+        let mut registry = Self::load(dirs);
+        registry.root = Some(root.to_owned());
+        registry
+    }
+
+    /// The packages scanned again from the same folder, with their values
+    /// read from the same store.
+    pub fn rescan(&self) -> Option<Self> {
+        let mut registry = Self::scan(self.root.as_ref()?);
+        if let Some(store) = &self.store {
+            registry.store_in(store);
+        }
+        Some(registry)
     }
 
     /// Load the packages in `dirs`, in order.

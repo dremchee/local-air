@@ -445,6 +445,42 @@ impl Egui {
         self.set_packages(crate::app::packages::Registry::scan(root));
     }
 
+    /// Load the packages in `root` with their values stored in `store`.
+    pub fn install_packages(&mut self, root: &std::path::Path, store: &std::path::Path) {
+        let mut registry = crate::app::packages::Registry::scan(root);
+        registry.store_in(store);
+        self.set_packages(registry);
+    }
+
+    /// Scan the packages again when they changed. Pages of a package
+    /// return to the Add-ons page, since its place in the list may move.
+    pub fn reload_packages(&mut self) -> bool {
+        if !std::mem::take(&mut self.nav.packages.reload) {
+            return false;
+        }
+        let Some(registry) = self.nav.packages.rescan() else {
+            return false;
+        };
+        if matches!(
+            self.nav.page,
+            Page::PackageSettings(_)
+                | Page::PackageChoice(..)
+                | Page::PackageNumber(..)
+                | Page::PackageTime(..)
+                | Page::PackageText(..)
+                | Page::PackageScreen(..)
+                | Page::HomeScreens
+        ) {
+            self.nav.page = Page::Addons;
+            self.nav.scroll = 0.;
+        }
+        self.set_packages(registry);
+        if self.nav.page == Page::Addons && self.nav.packages.is_empty() {
+            self.nav.page = Page::Menu;
+        }
+        true
+    }
+
     pub fn set_packages(&mut self, mut registry: crate::app::packages::Registry) {
         let mut index = 0;
         while index < registry.installed.len() {
@@ -1006,6 +1042,54 @@ mod tests {
         assert_eq!(ui.nav.packages.carousel_len(), 1);
         tap(&mut ui, crate::nav::BACK.center());
         assert_eq!(ui.nav.page, Page::Addons);
+    }
+
+    /// A copy of the rooms package in `root`.
+    fn copy_rooms(root: &Path, name: &str) {
+        let from = rooms().dir;
+        for file in [
+            "manifest.json",
+            "settings.json",
+            "screens/climate.json",
+            "assets/rooms.svg",
+            "assets/compact.svg",
+        ] {
+            let to = root.join(name).join(file);
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::copy(from.join(file), to).unwrap();
+        }
+    }
+
+    #[test]
+    fn installed_packages_reload_when_they_change() {
+        let dir = std::env::temp_dir().join(format!("air-reload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (root, store) = (dir.join("packages"), dir.join("values"));
+        copy_rooms(&root, "home.rooms");
+        // An installation in progress is hidden.
+        copy_rooms(&root, ".incoming");
+        let mut ui = Egui::new().unwrap();
+        ui.install_packages(&root, &store);
+        assert_eq!(ui.nav.packages.installed.len(), 1);
+        assert!(ui.nav.packages.failed.is_empty());
+        ui.nav.packages.toggle(0, 0);
+        // Nothing happens until a change is reported.
+        assert!(!ui.reload_packages());
+        ui.nav.page = Page::PackageSettings(0);
+        std::fs::remove_dir_all(root.join("home.rooms")).unwrap();
+        ui.nav.packages.reload = true;
+        assert!(ui.reload_packages());
+        assert!(ui.nav.packages.is_empty());
+        assert_eq!(ui.nav.page, Page::Menu);
+        // Installed again, the package keeps its stored values.
+        copy_rooms(&root, "home.rooms");
+        ui.nav.packages.reload = true;
+        assert!(ui.reload_packages());
+        assert_eq!(
+            ui.nav.packages.installed[0].values[0],
+            Setting::Toggle(true)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
