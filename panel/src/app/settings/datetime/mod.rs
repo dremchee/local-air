@@ -15,7 +15,7 @@ use crate::{
     settings,
     touch::Pointer,
 };
-use air_ui::widget::list::{Item, Line, List};
+use air_ui::widget::list::{Item, Line, List, Node, Tone};
 pub(crate) use calendar::Choice;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -135,6 +135,7 @@ pub(crate) fn main_list(
     locale: Locale,
     unix: Option<i64>,
     restore: bool,
+    notice: Option<Key>,
 ) -> List<'static, MainAction> {
     let link = |name: Key, value: String, action| {
         Item::new(
@@ -161,49 +162,66 @@ pub(crate) fn main_list(
             action,
         )
     };
-    let mut items = vec![
-        switch(Key::TimeFormat24, clock.h24, MainAction::H24),
-        switch(
-            Key::SetAutomatically,
-            clock.automatic,
-            MainAction::Automatic,
-        ),
-    ];
     let (_, city, _) = ZONES[clock.zone as usize];
     let minutes = calendar::minutes(clock.zone as usize, unix);
     let zone = format!("{} {}", locale.text(city), gmt(minutes));
-    if restore {
-        items.push(link(
-            Key::TimeZone,
-            locale.text(city).into(),
-            MainAction::Zone,
-        ));
-        items.push(link(Key::RestoreClock, String::new(), MainAction::Restore));
+    // Setting the clock by hand shows more rows. Without a clock they leave
+    // no room for a notice.
+    let mut manual = Vec::new();
+    let mut notice = notice;
+    let zone = if restore {
+        let restore = link(Key::RestoreClock, String::new(), MainAction::Restore);
+        manual.push(restore.into());
+        link(Key::TimeZone, locale.text(city).into(), MainAction::Zone)
     } else if clock.automatic {
-        items.push(plain(Key::TimeZone, &zone));
+        plain(Key::TimeZone, &zone)
     } else {
-        items.push(link(Key::TimeZone, zone, MainAction::Zone));
-        match unix {
+        let [date, time] = match unix {
             None => {
-                items.push(plain(Key::Date, "--").key("date"));
-                items.push(plain(Key::Time, NO_CLOCK).key("time"));
+                notice = None;
+                [plain(Key::Date, "--"), plain(Key::Time, NO_CLOCK)]
             }
             Some(unix) => {
                 let d = clock.local(unix);
                 let time = clock.localized_time(locale, d.hour(), d.minute());
-                items.push(
-                    link(
-                        Key::Date,
-                        locale.date(d, true),
-                        MainAction::Pick(View::Date),
-                    )
-                    .key("date"),
-                );
-                items.push(link(Key::Time, time, MainAction::Pick(View::Time)).key("time"));
+                let date = locale.date(d, true);
+                [
+                    link(Key::Date, date, MainAction::Pick(View::Date)),
+                    link(Key::Time, time, MainAction::Pick(View::Time)),
+                ]
             }
-        }
-    }
-    List::new(settings::LIST_ROWS, items)
+        };
+        manual.extend([date.key("date").into(), time.key("time").into()]);
+        link(Key::TimeZone, zone, MainAction::Zone)
+    };
+    let notice = notice.map(|key| {
+        let tone = match key {
+            Key::ClockMayReset | Key::ReviewClock | Key::TimeSyncFailed => Tone::Warning,
+            _ => Tone::Muted,
+        };
+        let text = locale.text(key).into();
+        // Two keys, so the notice fades over instead of sliding across the
+        // rows that appear.
+        let place = if clock.automatic {
+            "notice"
+        } else {
+            "manual notice"
+        };
+        Item::still(Line::Notice { text, tone }).key(place).into()
+    });
+    Node::column(vec![
+        switch(Key::TimeFormat24, clock.h24, MainAction::H24).into(),
+        switch(
+            Key::SetAutomatically,
+            clock.automatic,
+            MainAction::Automatic,
+        )
+        .into(),
+        zone.into(),
+        Node::column(manual),
+        Node::column(notice.into_iter().collect()),
+    ])
+    .list(settings::LIST.min, settings::WIDTH)
 }
 
 /// The time zone list scrolled by `offset`. A row picks its zone. The
@@ -553,9 +571,13 @@ impl App {
     }
 
     pub(crate) fn clock_notice(&self) -> Option<Key> {
+        self.notice_for(&self.screen.prefs.clock)
+    }
+
+    fn notice_for(&self, clock: &Clock) -> Option<Key> {
         if !self.screen.clock_unavailable && self.editors.datetime.rtc_unconfirmed {
             Some(Key::ClockMayReset)
-        } else if self.screen.prefs.clock.automatic {
+        } else if clock.automatic {
             self.editors.datetime.time_sync
         } else {
             None
@@ -567,8 +589,8 @@ impl App {
         let locale = self.screen.prefs.locale;
         let unix = (!self.screen.clock_unavailable).then_some(self.screen.unix);
         let restore = unix.is_none() && self.editors.datetime.recovery.min_ms.is_some();
-        let [before, after] =
-            [before, &self.screen.prefs.clock].map(|clock| main_list(clock, locale, unix, restore));
+        let [before, after] = [before, &self.screen.prefs.clock]
+            .map(|clock| main_list(clock, locale, unix, restore, self.notice_for(clock)));
         self.navigation.motion.rearrange(&before, &after);
     }
 
@@ -821,7 +843,7 @@ impl App {
             return false;
         }
         let locale = self.screen.prefs.locale;
-        let Some(action) = main_list(clock, locale, unix, restore)
+        let Some(action) = main_list(clock, locale, unix, restore, None)
             .tap(start, pos)
             .copied()
         else {

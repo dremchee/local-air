@@ -4,7 +4,7 @@ use crate::locale::{Key, Locale};
 use crate::settings;
 use crate::Sensor;
 use crate::{app::App, nav::Page};
-use air_ui::widget::list::{Item, Line, List};
+use air_ui::widget::list::{Item, Line, List, Node, Tone};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -177,7 +177,7 @@ pub enum Action {
     Tvoc(VocUnit),
 }
 
-/// The lines of a units page. The air standard page adds a note below them.
+/// The lines of a units page.
 pub fn list(view: View, units: &Units, locale: Locale) -> List<'static, Action> {
     let link = |name, value: &str, action| {
         Item::new(
@@ -228,7 +228,12 @@ pub fn list(view: View, units: &Units, locale: Locale) -> List<'static, Action> 
             .map(|&unit| choice(unit.label(), unit == units.tvoc, Action::Tvoc(unit)))
             .collect(),
     };
-    List::new(settings::LIST_ROWS, items)
+    let mut page: Vec<_> = items.into_iter().map(Node::from).collect();
+    if matches!(view, View::Standard | View::HistoryStandard) {
+        let note = locale.text(Key::AirStandardNote).into();
+        page.push(Node::paragraph(note, Tone::Muted, 6));
+    }
+    Node::column(page).list(settings::LIST.min, settings::WIDTH)
 }
 
 #[cfg(test)]

@@ -1,5 +1,4 @@
 use crate::locale::Key;
-use crate::ui::settings::{self, INSET, LEFT, MUTED, WIDTH};
 use crate::ui::*;
 use crate::units::View;
 
@@ -19,16 +18,6 @@ impl Egui {
         self.page_header(p, locale.text(title));
         crate::units::list(view, &units, locale)
             .paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
-        if matches!(view, View::Standard | View::HistoryStandard) {
-            typography::NOTE
-                .layout(
-                    p,
-                    locale.text(Key::AirStandardNote),
-                    WIDTH - 2. * INSET,
-                    MUTED,
-                )
-                .paint(p, pos2(LEFT + INSET, settings::top(2)));
-        }
         true
     }
 }

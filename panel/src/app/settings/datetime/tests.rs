@@ -589,10 +589,10 @@ fn date_and_time_rows_fade_when_the_automatic_switch_turns() {
     turn(&mut ui, 1000);
     assert!(!ui.app.screen.prefs.clock.automatic);
     assert_eq!(row(&mut ui, 460), empty);
-    ui.app.tick_ui(MS(1060));
+    ui.app.tick_ui(MS(1090));
     let half = row(&mut ui, 460);
     // Turned back halfway, the rows fade out from the same shade.
-    turn(&mut ui, 1060);
+    turn(&mut ui, 1090);
     assert_eq!(row(&mut ui, 460), half);
     assert!(half != empty);
     ui.app.tick_ui(MS(1500));
@@ -604,4 +604,22 @@ fn date_and_time_rows_fade_when_the_automatic_switch_turns() {
     let tile = row(&mut ui, 460);
     assert!(tile != half && tile != empty);
     assert_eq!(row(&mut ui, 560), tile);
+}
+
+#[test]
+fn the_notice_follows_the_rows_and_gives_way_without_a_clock() {
+    let clock = |automatic| Clock {
+        automatic,
+        ..Clock::default()
+    };
+    let last = |automatic, unix| {
+        let notice = Some(Key::ClockMayReset);
+        let list = main_list(&clock(automatic), Locale::En, unix, false, notice);
+        let index = list.items.len() - 1;
+        (list.items[index].key, list.row(index))
+    };
+    let unix = Some(1_797_349_260);
+    assert_eq!(last(true, unix), (Some("notice"), settings::row(3)));
+    assert_eq!(last(false, unix), (Some("manual notice"), settings::row(5)));
+    assert_eq!(last(false, None), (Some("time"), settings::row(4)));
 }

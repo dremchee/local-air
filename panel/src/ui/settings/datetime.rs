@@ -3,8 +3,8 @@ use crate::datetime::{
     columns, gmt, main_list, recovery::Phase, zones, Choice, Field, View, ZONES,
 };
 use crate::locale::Key;
-use crate::ui::settings::{self, INSET, LIST, MUTED};
-use crate::ui::widgets::{fit_font, fit_label, label, Button};
+use crate::ui::settings::{self, LIST, MUTED};
+use crate::ui::widgets::{fit_label, label, Button};
 use crate::ui::*;
 
 const WHITE: Color32 = Color32::WHITE;
@@ -56,7 +56,7 @@ impl Egui {
         match view {
             View::Main => {
                 let restore = unix.is_none() && editor.recovery.min_ms.is_some();
-                let list = main_list(&clock, locale, unix, restore);
+                let list = main_list(&clock, locale, unix, restore, app.clock_notice());
                 let motion = &app.navigation.motion;
                 list.paint_moving(
                     p,
@@ -65,31 +65,6 @@ impl Egui {
                     motion.rows(),
                     motion.now,
                 );
-                // Without a clock the manual page has no room for a notice.
-                if unix.is_none() && !restore && !clock.automatic {
-                    return true;
-                }
-                let notice_row = list.items.len();
-                if let Some(key) = app.clock_notice() {
-                    let hint = locale.text(key);
-                    let row = settings::row(notice_row);
-                    let color = match key {
-                        Key::ClockMayReset | Key::ReviewClock | Key::TimeSyncFailed => {
-                            color::WARNING
-                        }
-                        _ => MUTED,
-                    };
-                    // The date and time rows fade out in the same place.
-                    let mut layer = p.clone();
-                    layer.multiply_opacity(motion.rows().cleared(motion.now));
-                    layer.text(
-                        row.center(),
-                        Align2::CENTER_CENTER,
-                        hint,
-                        fit_font(p, hint, 24., row.width() - 2. * INSET),
-                        color,
-                    );
-                }
             }
             View::Zone => {
                 let p = self.scrolling_body(p, LIST);

@@ -11,7 +11,7 @@ mod units;
 mod update;
 mod weather;
 pub(crate) use crate::app::settings::{
-    top, FOOTER_EDGE, GAP, INSET, LEFT, LIST_CELLS, LIST_ROWS, PITCH, TOP, WIDTH,
+    top, FOOTER_EDGE, GAP, INSET, LIST_CELLS, LIST_ROWS, PITCH, TOP, WIDTH,
 };
 use crate::{app::settings as layout, input::geometry::rect};
 pub use air_ui::color::{MUTED, SURFACE};
