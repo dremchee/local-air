@@ -3,7 +3,7 @@ use super::About;
 use crate::locale::{Key, Locale};
 use crate::ui::widgets::fit_label;
 use crate::ui::*;
-use crate::{update::State, web::Phase};
+use crate::{services::online::lcd::Phase, update::State};
 use air_ui::widget::list::{Item, Line, List};
 use egui::Stroke;
 
@@ -17,53 +17,6 @@ pub enum Diagnostic {
     Journal,
     /// Deletes the debug log without leaving the overview.
     ClearJournal,
-}
-
-/// What the overview shows of the debug log. Only a program on the device
-/// has a journal directory; previews show the switch unavailable.
-#[derive(Default)]
-pub(crate) struct Journal {
-    on: bool,
-    size: u64,
-    checked: Option<std::time::Instant>,
-}
-
-impl Journal {
-    pub(crate) fn refresh(&mut self) {
-        if let Some(dir) = air_journal::dir() {
-            self.on = air_journal::enabled(dir);
-            self.size = air_journal::size(dir);
-        }
-        self.checked = Some(std::time::Instant::now());
-    }
-
-    /// The size grows while the log is on.
-    fn poll(&mut self, now: std::time::Instant) {
-        if self
-            .checked
-            .is_none_or(|t| now.duration_since(t) >= std::time::Duration::from_secs(2))
-        {
-            self.refresh();
-        }
-    }
-
-    fn toggle(&mut self) -> bool {
-        let Some(dir) = air_journal::dir() else {
-            return false;
-        };
-        let _ = air_journal::set_enabled(dir, !self.on);
-        self.refresh();
-        true
-    }
-
-    fn clear(&mut self) -> bool {
-        let Some(dir) = air_journal::dir() else {
-            return false;
-        };
-        let _ = air_journal::clear(dir);
-        self.refresh();
-        true
-    }
 }
 
 // Same sensor indices as the main page. The overview keeps the two climate

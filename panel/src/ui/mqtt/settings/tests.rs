@@ -3,6 +3,7 @@ use crate::{nav::MAX_SCROLL, touch::Pointer};
 use std::{
     fs,
     os::unix::fs::DirBuilderExt,
+    path::Path,
     sync::atomic::{AtomicUsize, Ordering},
 };
 

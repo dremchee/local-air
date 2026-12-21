@@ -17,10 +17,10 @@ fn interrupt(dst: &Temp) {
     nav.screen.prefs.web_enabled = true;
     nav.screen.prefs.save(&dst.0).unwrap();
     let result = restore(&dst.0, parse(&archive()).unwrap(), |route, _| {
-        if route == "backup.check" {
-            return Ok(Value::Null);
+        if route == RestoreStep::Check {
+            return Ok(());
         }
-        assert_eq!(route, "backup.apply");
+        assert_eq!(route, RestoreStep::Apply);
         Err(503)
     });
     assert_eq!(result, Err(503));
@@ -35,8 +35,8 @@ fn rejected_preflight_never_modifies_history_or_publishes_intent() {
     let mut nav = Navigation::co2();
     nav.screen.save_error = true;
     let result = restore(&dir.0, parse(&archive()).unwrap(), |route, body| {
-        assert_eq!(route, "backup.check");
-        check(&nav, body)
+        assert_eq!(route, RestoreStep::Check);
+        check(&nav, body).map(drop)
     });
     assert_eq!(result, Err(409));
     assert!(history::read(&dir.0).unwrap().is_empty());

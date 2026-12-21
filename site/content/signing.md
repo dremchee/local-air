@@ -71,4 +71,4 @@ Use `minor`, `major` or an exact `X.Y.Z` instead of `patch`. The script takes th
 
 ## Package layout {#format}
 
-The format is defined in `panel/src/web/package.rs`. The file starts with `LAIRPKG1`, a four-byte big-endian JSON length and the original UTF-8 JSON (up to 4,096 bytes). A 64-byte Ed25519 signature covers those three fields. The signed JSON identifies the target, layout and release and includes each program’s size and SHA-256 digest. The two uncompressed images follow the signature. There are no archive paths or optional payloads.
+The format is defined in `panel/src/services/package.rs`. The file starts with `LAIRPKG1`, a four-byte big-endian JSON length and the original UTF-8 JSON (up to 4,096 bytes). A 64-byte Ed25519 signature covers those three fields. The signed JSON identifies the target, layout and release and includes each program’s size and SHA-256 digest. The two uncompressed images follow the signature. There are no archive paths or optional payloads.

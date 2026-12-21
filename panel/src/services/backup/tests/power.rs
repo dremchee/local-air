@@ -1,5 +1,6 @@
-use super::super::{apply, check, history, parse, recovery::recover, restore};
+use super::super::{history, parse, recovery::recover, restore, RestoreStep};
 use super::{export, params, recent, sample, settings, snapshot, Connection, Temp, Value, STEP};
+use crate::web::backup_data::{apply, check};
 use crate::{
     app::preferences::Preferences,
     locale::Locale,
@@ -17,7 +18,7 @@ const PRIVATE: &[(&str, &[u8])] = &[
     ("ota/installed", b"test installed version"),
 ];
 
-pub(in crate::web::backup_data) fn checkpoint(label: &str) {
+pub(in crate::services::backup) fn checkpoint(label: &str) {
     if std::env::var("CGS1_TEST_RESTORE_EXIT_AT").is_ok_and(|at| at == label) {
         std::process::exit(91);
     }
@@ -223,16 +224,17 @@ fn run_restore(dir: &Path) -> Result<usize, u16> {
     nav.screen.prefs = Preferences::load_station(dir, "").unwrap();
     let backup = parse(&fs::read(dir.join("backup.json")).unwrap())?;
     restore(dir, backup, |request, profile| match request {
-        "backup.check" => check(&nav, profile),
-        "backup.apply" => apply(&mut nav, profile, &mut |n| n.screen.prefs.save(dir).is_ok()),
-        _ => panic!("unexpected request {request}"),
+        RestoreStep::Check => check(&nav, profile).map(drop),
+        RestoreStep::Apply => {
+            apply(&mut nav, profile, &mut |n| n.screen.prefs.save(dir).is_ok()).map(drop)
+        }
     })
 }
 
 fn interrupt(dir: &Path, label: &str, recovering: bool) {
     let mut command = Command::new(env::current_exe().unwrap());
     command
-        .args(["--exact", "web::backup_data::tests::power::child"])
+        .args(["--exact", "services::backup::tests::power::child"])
         .current_dir(dir)
         .env(CHECKPOINT, label)
         .env_remove(RECOVERY);

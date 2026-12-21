@@ -142,7 +142,7 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
             .ok()?;
         let max = match route.as_str() {
             "/api/ota/upload" => super::package::MAX_BYTES,
-            "/api/restore" => super::backups::MAX_BYTES,
+            "/api/restore" => crate::services::backup::MAX_BYTES,
             "/api/addons/install" => super::addons::MAX_BYTES,
             _ => 4096,
         };

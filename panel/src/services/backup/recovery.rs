@@ -19,7 +19,7 @@ struct Marker {
 }
 
 fn checksum(record: &[u8]) -> String {
-    crate::web::hex(digest::digest(&digest::SHA256, record).as_ref())
+    crate::hex(digest::digest(&digest::SHA256, record).as_ref())
 }
 
 pub(super) fn present(dir: &Path) -> io::Result<bool> {

@@ -1,6 +1,6 @@
 //! Direct touch controls for the same signed release store as the web panel.
 use super::*;
-use crate::web::{diagnostics, package::Release};
+use crate::services::{diagnostics, package::Release};
 
 #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
 pub(crate) enum Phase {

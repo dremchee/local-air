@@ -49,12 +49,16 @@ To check transitions between the three pages and both history periods without op
 | --- | --- |
 | Add a settings screen | [Sections](src/ui/settings/), [menu](src/ui/menu.rs), [navigation](src/app/nav.rs) |
 | Change shared spacing, sizes, or toggles | [Grid and touch zones](src/ui/settings/mod.rs), [shared elements](src/ui/widgets.rs) |
-| Change Wi-Fi or MQTT | [Wi-Fi](src/ui/wifi/), [MQTT](src/ui/mqtt/) |
+| Change Wi-Fi or MQTT screens | [Wi-Fi editor](src/ui/wifi/), [MQTT editor](src/ui/mqtt/) |
+| Change network operations or MQTT profiles | [Wi-Fi service](src/services/wifi/), [MQTT operations](src/app/mqtt.rs) |
+| Change saved display settings | [Preferences](src/app/preferences.rs) |
+| Change firmware updates, diagnostics, or backup and recovery | [Device services](src/services/), [installation flow](src/app/installation.rs) |
+| Change web requests and authorization | [Web server](src/web/) |
 | Fix charts or screensavers | [History](src/ui/history/), [screensavers](src/ui/savers/) |
 | Change gestures, layouts, or translations | [Input](src/input/), [localization](src/locale/) |
 | Check startup, backlight, and LCD output | [Device code](src/device/), [checks](scripts/), [frame comparison](docs/COMPARE.md) |
 
-For a section with its own state, the logic lives in `mod.rs` and the rendering in `view.rs`. Small pages without separate state stay in a single file. Shared commands run from `panel`. For the device control commands below, the `station` directory is specified.
+For a section with its own state, the UI keeps presentation and input in `mod.rs` and `view.rs`. Shared application operations live in `app`, while hardware, update and database maintenance live in `services`. Web handlers check authorization and call the same operations. Run `cargo test --offline --locked --lib` from `panel` to check the services and both interfaces. Shared commands run from `panel`. For the device control commands below, the `station` directory is specified.
 
 ## Interface
 

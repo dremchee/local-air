@@ -1,5 +1,6 @@
 use super::*;
-use crate::web::{addons, auth::Permit, backups, diagnostics, online, ota, ota::BUSY, Purpose};
+use crate::services::backup::{self, RestoreStep};
+use crate::web::{addons, auth::Permit, diagnostics, online, ota, ota::BUSY, Purpose};
 
 struct Upload<'a, R> {
     site: &'a Site,
@@ -68,7 +69,7 @@ impl Site {
             return Err(503);
         }
         let settings = self.request(permit, "backup.snapshot".into(), vec![])?;
-        let data = backups::export(&self.dir, &settings)?;
+        let data = backup::export(&self.dir, &settings)?;
         self.permit(token)?;
         if !self.live() {
             return Err(401);
@@ -103,7 +104,7 @@ impl Site {
             }
             return Ok(reply);
         }
-        let backup = backups::parse(&body)?;
+        let backup = backup::parse(&body)?;
         drop(body);
         if ota::updating(&self.dir) {
             return Err(503);
@@ -115,12 +116,16 @@ impl Site {
         if ota::updating(&self.dir) {
             return Err(503);
         }
-        let inserted = backups::restore(&self.dir, backup, |route, profile| {
-            let reply = self.request(permit.clone(), route.into(), profile.to_vec())?;
-            if route == "backup.check" && (!permit.valid(Instant::now()) || !self.live()) {
+        let inserted = backup::restore(&self.dir, backup, |step, profile| {
+            let route = match step {
+                RestoreStep::Check => "backup.check",
+                RestoreStep::Apply => "backup.apply",
+            };
+            self.request(permit.clone(), route.into(), profile.to_vec())?;
+            if step == RestoreStep::Check && (!permit.valid(Instant::now()) || !self.live()) {
                 return Err(401);
             }
-            Ok(reply)
+            Ok(())
         })?;
         Ok(json!({"ok":true,"inserted":inserted}))
     }

@@ -34,7 +34,7 @@ pub fn invalid() -> io::Error {
 }
 
 pub fn sha(bytes: &[u8]) -> String {
-    super::hex(digest::digest(&digest::SHA256, bytes).as_ref())
+    crate::hex(digest::digest(&digest::SHA256, bytes).as_ref())
 }
 
 impl Release {

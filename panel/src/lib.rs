@@ -45,3 +45,15 @@ pub const KEYS: [&str; 5] = [
     SENSORS[4].key(),
 ];
 pub type Pixel = [u8; 4];
+
+pub(crate) fn random<const N: usize>() -> std::io::Result<[u8; N]> {
+    use ring::rand::{SecureRandom, SystemRandom};
+    let mut bytes = [0; N];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| std::io::Error::other("random unavailable"))?;
+    Ok(bytes)
+}
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}

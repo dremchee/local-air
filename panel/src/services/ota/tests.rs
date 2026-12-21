@@ -17,7 +17,7 @@ fn fixture() -> Fixture {
 fn fixture_for(programs: device_paths::Programs) -> Fixture {
     let pk = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let pair = Ed25519KeyPair::from_pkcs8(pk.as_ref()).unwrap();
-    let root = std::env::temp_dir().join(hex(&crate::web::random::<16>().unwrap()));
+    let root = std::env::temp_dir().join(hex(&crate::random::<16>().unwrap()));
     let base = root.join("appliance");
     let dir = root.join("ota");
     fs::create_dir(&root).unwrap();

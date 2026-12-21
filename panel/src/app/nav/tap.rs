@@ -1,6 +1,6 @@
 //! Back actions and taps on pages that share the main touch handler.
 use super::*;
-use crate::web::installation::{Phase, ENTRY, PRIMARY};
+use crate::app::installation::{Phase, ENTRY, PRIMARY};
 
 impl Navigation {
     fn screen_action(&mut self, action: crate::screen::pages::Action) {

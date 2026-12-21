@@ -19,7 +19,7 @@ fn effect<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Effect, D::Error> {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Settings {
+pub(crate) struct Settings {
     automatic: bool,
     manual: u16,
     percent: bool,
@@ -70,7 +70,7 @@ impl From<Preferences> for Settings {
 }
 
 impl Settings {
-    pub(super) fn check(&self) -> Result<(), u16> {
+    pub(crate) fn check(&self) -> Result<(), u16> {
         self.restored(Preferences::default())
             .valid()
             .then_some(())
@@ -79,7 +79,7 @@ impl Settings {
 
     /// Derive the run ID from the local switch. Reapplying an already saved
     /// profile cannot start a second PM2.5 run.
-    pub(super) fn restored(&self, mut p: Preferences) -> Preferences {
+    pub(crate) fn restored(&self, mut p: Preferences) -> Preferences {
         p.automatic = self.automatic;
         p.manual = self.manual;
         p.percent = self.percent;

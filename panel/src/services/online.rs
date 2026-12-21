@@ -2,10 +2,10 @@
 //! A download requires a separate request. Installation still requires LCD approval.
 pub(crate) mod lcd;
 use super::{
-    ota::{Fetched, Store, BUSY},
+    ota::{Fetched, Slot, Store, BUSY},
     package::{self, Release},
-    Slot,
 };
+pub use lcd::Firmware;
 use serde_json::{json, Value};
 use std::{
     io,
@@ -102,11 +102,11 @@ impl Failure {
     }
 }
 
-pub(super) fn request(sequence: Option<u32>) -> bool {
+pub(crate) fn request(sequence: Option<u32>) -> bool {
     STATE.lock().unwrap().request(sequence)
 }
 
-pub(super) fn report(dir: &Path) -> Value {
+pub(crate) fn report(dir: &Path) -> Value {
     let enabled = Store::open(dir).is_ok_and(|s| s.online());
     let state = STATE.lock().unwrap();
     let last = state.last.as_ref();

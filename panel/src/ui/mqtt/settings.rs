@@ -5,8 +5,6 @@ use crate::settings;
 use crate::{
     locale::{Key, Locale},
     nav::{Navigation, Page},
-    screen::Mode,
-    system::Power,
     wifi::{Keyboard, KeyboardKey},
 };
 use air_ui::widget::{
@@ -15,7 +13,7 @@ use air_ui::widget::{
 };
 use egui::{pos2, vec2, Pos2, Rect};
 use mqtt_profile::{Format, Profile};
-use std::{net::Ipv4Addr, path::Path};
+use std::net::Ipv4Addr;
 
 /// What a tap on a line of the broker pages does.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -198,12 +196,12 @@ impl Field {
 #[derive(Default)]
 pub struct Editor {
     pub(crate) draft: Profile,
-    original: Profile,
+    pub(crate) original: Profile,
     pub(crate) keyboard: Keyboard,
     pub(crate) message: Option<Key>,
     pub(crate) load: bool,
     pub(crate) failed: bool,
-    commit: bool,
+    pub(crate) commit: bool,
 }
 
 impl Editor {
@@ -420,55 +418,6 @@ impl Navigation {
             draft: profile,
             ..Default::default()
         };
-    }
-
-    // Only the supervised display invokes this function with the device path.
-    pub fn broker_io(&mut self, dir: &Path) -> bool {
-        self.broker_io_with(dir, Profile::save_if_unchanged)
-    }
-
-    fn broker_io_with(
-        &mut self,
-        dir: &Path,
-        save: impl FnOnce(&Profile, &Path, &Profile) -> std::io::Result<mqtt_profile::Committed>,
-    ) -> bool {
-        let touching = self.touching();
-        let e = &mut self.broker;
-        if !matches!(self.page, Page::Broker(_)) {
-            return false;
-        }
-        if self.screen.mode != Mode::Active || self.power != Power::Closed {
-            e.keyboard.reveal = false;
-            e.commit = false;
-            return false;
-        }
-        if std::mem::take(&mut e.load) {
-            match Profile::load(dir) {
-                Ok(p) => self.load_broker_profile(p),
-                Err(_) => e.failed = true,
-            }
-            return true;
-        }
-        if !std::mem::take(&mut e.commit) {
-            return false;
-        }
-        self.reply_page(Page::Broker(View::Main), true);
-        let e = &mut self.broker;
-        if touching || e.failed {
-            e.message = Some(Key::MqttApplyError);
-            return true;
-        }
-        let original = e.original.clone();
-        let draft = e.draft.clone();
-        match self.save_mqtt_profile(dir, &original, draft, save) {
-            Ok((profile, synced)) => {
-                self.broker.original = profile.clone();
-                self.broker.draft = profile;
-                self.broker.message = synced.then_some(Key::SettingsSaved);
-            }
-            Err(_) => self.broker.message = Some(Key::MqttApplyError),
-        }
-        true
     }
 }
 

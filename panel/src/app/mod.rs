@@ -1,4 +1,5 @@
 pub mod history_loader;
+pub mod installation;
 pub mod live;
 pub mod measurements;
 pub mod nav;

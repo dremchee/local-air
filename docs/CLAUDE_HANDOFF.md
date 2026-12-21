@@ -31,7 +31,7 @@ The previous session made local commits on `main`. No release, push or device in
 
 **Reset and restore have different commit points.** A [reset](../panel/README.md#interrupted-settings-reset) rolls forward from a valid `.reset-v1` intent. A [backup restore](OTA.md#backup) with history needs a committed SQLite row. Its `.restore-v1` marker alone never authorizes a settings write. A settings-only import uses the existing atomic display writer.
 
-Follow the import from [physical confirmation](../panel/src/web/http/maintenance.rs) through [LCD preflight](../panel/src/web/backup_data.rs), [the SQLite transaction](../panel/src/web/backup_data/history.rs) and [recovery](../panel/src/web/backup_data/recovery.rs). The [supervisor](../station/src/supervisor/appliance/reset.rs) invokes the base display before Wi-Fi and the collector start. The live panel also checks both operations on restart.
+Follow the import from [physical confirmation](../panel/src/web/http/maintenance.rs) through [LCD preflight](../panel/src/web/backup_data.rs), [the SQLite transaction](../panel/src/services/backup/history.rs) and [recovery](../panel/src/services/backup/recovery.rs). The [supervisor](../station/src/supervisor/appliance/reset.rs) invokes the base display before Wi-Fi and the collector start. The live panel also checks both operations on restart.
 
 Keep the portable settings allowlist, local credentials, calibration IDs, recorder checkpoints and existing measurement slots intact. SQL cleanup must follow durable display persistence, and marker removal must come last. If startup reports an invalid or conflicting marker, preserve the marker, database and SQLite sidecars for diagnosis. Avoid deleting evidence or blindly repeating an import.
 
@@ -52,7 +52,7 @@ git diff --check
 git diff --cached --check
 ```
 
-The full working-tree check passed with 1168 Rust tests and three ignored. All 36 site tests passed. The additional feature-enabled run passed 20 tests. The feature-enabled tests include the production station archive schema and an authenticated HTTP restore. The [power tests](../panel/src/web/backup_data/tests/power.rs) terminate a child process at seven import stages and three recovery stages. The [other cases](../panel/src/web/backup_data/tests/recovery_cases.rs) cover a 2976-row source, a repeated import, a rejected preflight, damaged files and a lost LCD reply. The previous session also checked the real ARM64 Linux display binary with a temporary container harness and production supervisor recovery code. That one-off harness is outside the repository. No hardware power cut was performed.
+The full working-tree check passed with 1168 Rust tests and three ignored. All 36 site tests passed. The additional feature-enabled run passed 20 tests. The feature-enabled tests include the production station archive schema and an authenticated HTTP restore. The [power tests](../panel/src/services/backup/tests/power.rs) terminate a child process at seven import stages and three recovery stages. The [other cases](../panel/src/services/backup/tests/recovery_cases.rs) cover a 2976-row source, a repeated import, a rejected preflight, damaged files and a lost LCD reply. The previous session also checked the real ARM64 Linux display binary with a temporary container harness and production supervisor recovery code. That one-off harness is outside the repository. No hardware power cut was performed.
 
 ## Remaining work in priority order
 

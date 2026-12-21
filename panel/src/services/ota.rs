@@ -1,9 +1,10 @@
-//! Serialize callers in http::maintenance. The boot dispatcher alone may move
+//! Serialize maintenance operations across the panel and web server. The boot dispatcher alone may move
 //! the running bundle. Uploads create only a verified, inactive directory.
 use super::{
-    diagnostics, hex,
+    diagnostics,
     package::{self, invalid, sha, Image, Release},
 };
+use crate::hex;
 use ring::digest;
 use serde_json::{json, Value};
 use std::{
@@ -11,18 +12,33 @@ use std::{
     io::{self, Read, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
-    sync::atomic::AtomicBool,
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 const CONTROL: &str = "/tmp/air-appliance/ota";
 const RESERVE_KIB: u64 = 12544;
 
+/// A non-blocking reservation shared by HTTP and LCD operations.
+pub(crate) struct Slot<'a>(&'a AtomicBool);
+impl<'a> Slot<'a> {
+    pub(crate) fn claim(flag: &'a AtomicBool) -> Option<Self> {
+        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| Self(flag))
+    }
+}
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
 /// One maintenance operation at a time: web uploads, installs, backups and
 /// the online channel all share it, even across a Wi-Fi address change.
-pub(super) static BUSY: AtomicBool = AtomicBool::new(false);
+pub(crate) static BUSY: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Fetched {
+pub(crate) enum Fetched {
     Available(Release),
     /// The published release is not newer than the installed one.
     Current(u32),
@@ -31,7 +47,7 @@ pub(super) enum Fetched {
     Downloaded(u32),
 }
 
-pub(super) struct Store {
+pub(crate) struct Store {
     programs: device_paths::Programs,
     dir: PathBuf,
     base: PathBuf,
@@ -93,7 +109,7 @@ fn image(input: &mut impl Read, output: &mut impl Write, spec: &Image) -> io::Re
 
 // Even before the boot supervisor grants OTA access, a trial must
 // exclude restores. Errors reading the journal must also fail closed.
-pub(super) fn updating(config: &Path) -> bool {
+pub(crate) fn updating(config: &Path) -> bool {
     if config != Path::new(device_paths::CONFIG) {
         return false;
     }
@@ -107,7 +123,7 @@ pub(super) fn updating(config: &Path) -> bool {
     }
 }
 
-pub(super) fn status(dir: &Path) -> Value {
+pub(crate) fn status(dir: &Path) -> Value {
     Store::open(dir)
         .and_then(|store| store.status())
         .unwrap_or_else(
@@ -129,7 +145,7 @@ fn update_launcher(launcher: &str, active: &str, candidate: &str) -> io::Result<
 }
 
 impl Store {
-    pub(super) fn open(config: &Path) -> io::Result<Self> {
+    pub(crate) fn open(config: &Path) -> io::Result<Self> {
         if config != Path::new(device_paths::CONFIG)
             || (!Path::new(CONTROL).is_file()
                 && !Path::new(device_paths::ROOT).join("ota/trial").is_file())
@@ -153,10 +169,10 @@ impl Store {
         })
     }
     /// The owner's switch for the daily online check. Off when absent.
-    pub(super) fn online(&self) -> bool {
+    pub(crate) fn online(&self) -> bool {
         fs::symlink_metadata(self.dir.join("online")).is_ok_and(|m| m.is_file())
     }
-    pub(super) fn set_online(&self, enabled: bool) -> io::Result<()> {
+    pub(crate) fn set_online(&self, enabled: bool) -> io::Result<()> {
         let path = self.dir.join("online");
         match (enabled, self.online()) {
             (true, false) => publish(&self.dir, "online", b""),
@@ -201,7 +217,7 @@ impl Store {
         }
         Ok(release)
     }
-    pub(super) fn snapshot(&self) -> io::Result<(&'static str, u32, Option<Release>)> {
+    pub(crate) fn snapshot(&self) -> io::Result<(&'static str, u32, Option<Release>)> {
         let (mut state, mut sequence) = self.last()?;
         let release = self.signed().ok();
         if let Some(r) = &release {
@@ -220,7 +236,7 @@ impl Store {
         let current = release.filter(|r| r.sequence == sequence && state != "rollback");
         Ok((state, sequence, current))
     }
-    pub(super) fn status(&self) -> io::Result<Value> {
+    pub(crate) fn status(&self) -> io::Result<Value> {
         let (state, sequence, current) = self.snapshot()?;
         Ok(
             json!({"enabled":true,"state":state,"sequence":sequence,"version":current.as_ref().map_or("", |r|&r.version),"notes":current.as_ref().map_or("", |r|&r.notes)}),
@@ -270,7 +286,7 @@ impl Store {
         }
         Ok(candidate)
     }
-    pub(super) fn upload(&self, input: &mut impl Read, len: usize) -> io::Result<Value> {
+    pub(crate) fn upload(&self, input: &mut impl Read, len: usize) -> io::Result<Value> {
         let last = self.available()?;
         let (release, header) = package::read(input, &self.key)?;
         if release.sequence <= last
@@ -282,7 +298,7 @@ impl Store {
     }
     /// A check stops at the signed header. Only an explicit download of
     /// that exact release may write to the inactive slot.
-    pub(super) fn fetch(
+    pub(crate) fn fetch(
         &self,
         input: &mut impl Read,
         expected: Option<&Release>,
@@ -367,7 +383,7 @@ impl Store {
         }
         result
     }
-    pub(super) fn review(&self, sequence: u32) -> io::Result<Release> {
+    pub(crate) fn review(&self, sequence: u32) -> io::Result<Release> {
         let release = self.signed()?;
         if sequence != release.sequence
             || sequence <= self.available()?
@@ -377,7 +393,7 @@ impl Store {
         }
         Ok(release)
     }
-    pub(super) fn install(&self, expected: &Release, allowed: impl Fn() -> bool) -> io::Result<()> {
+    pub(crate) fn install(&self, expected: &Release, allowed: impl Fn() -> bool) -> io::Result<()> {
         let release = self.review(expected.sequence)?;
         let ready = self.dir.join("ready");
         if &release != expected || !fs::symlink_metadata(&ready)?.is_dir() {

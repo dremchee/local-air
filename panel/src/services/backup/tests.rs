@@ -1,5 +1,10 @@
 use super::*;
+use crate::{
+    nav::{Navigation, Page},
+    web::backup_data::{apply, check, snapshot},
+};
 use rusqlite::{params, Connection};
+use serde_json::json;
 use std::{
     fs,
     path::PathBuf,
@@ -22,7 +27,7 @@ impl Temp {
     pub(super) fn new() -> Self {
         let dir = std::env::temp_dir().join(format!(
             "air-backup-{}",
-            crate::web::hex(&crate::web::random::<8>().unwrap())
+            crate::hex(&crate::random::<8>().unwrap())
         ));
         fs::create_dir(&dir).unwrap();
         Self(dir)
@@ -55,9 +60,10 @@ fn import(dir: &Path, bytes: &[u8]) -> Result<usize, u16> {
     nav.page = Page::Web;
     nav.can_pm25 = true;
     restore(dir, parse(bytes)?, |route, data| match route {
-        "backup.check" => check(&nav, data),
-        "backup.apply" => apply(&mut nav, data, &mut |n| n.screen.prefs.save(dir).is_ok()),
-        _ => panic!("unexpected LCD request"),
+        RestoreStep::Check => check(&nav, data).map(drop),
+        RestoreStep::Apply => {
+            apply(&mut nav, data, &mut |n| n.screen.prefs.save(dir).is_ok()).map(drop)
+        }
     })
 }
 
@@ -107,9 +113,9 @@ fn empty_preview_round_trip_preserves_private_settings_and_counters() {
     }
     let mut profile = Vec::new();
     let count = restore(&tmp.0, parse(&bytes).unwrap(), |route, data| {
-        assert_eq!(route, "backup.apply");
+        assert_eq!(route, RestoreStep::Apply);
         profile = data.to_vec();
-        Ok(Value::Null)
+        Ok(())
     })
     .unwrap();
     assert_eq!(count, 0);

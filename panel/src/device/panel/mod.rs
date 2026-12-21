@@ -67,7 +67,7 @@ pub fn run(ids: &[String], dev: bool) -> Result<()> {
 
 pub fn run_station(ids: &[String]) -> Result<()> {
     let session = station_panel::Session::station(ids)?;
-    air_display::web::recover_backup()?;
+    air_display::services::backup::recover_backup()?;
     air_display::wifi_driver::recover_session_settings()?;
     #[cfg(all(feature = "gpu-lcd", target_env = "gnu", target_arch = "arm"))]
     display::gpu::lcd::trial(&session);
@@ -205,7 +205,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let mut trace = report_dir.as_deref().and_then(trace::Trace::trial);
     let mut history = Loader::default();
     let mut web = air_display::web::Service::default();
-    let mut channel = air_display::web::Channel::default();
+    let mut channel = air_display::services::online::Channel::default();
     let mut mqtt_query: Option<std::thread::JoinHandle<Value>> = None;
     let mut mqtt_next = Instant::now();
     let mut last_input = Duration::ZERO;
@@ -414,7 +414,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         if let Some(c) = &mut controls {
             redraw |= c.update(&mut ui, start, &station_time)?;
         }
-        if ui.nav.reset_recovery_required || air_display::web::restore_requires_restart() {
+        if ui.nav.reset_recovery_required
+            || air_display::services::backup::restore_requires_restart()
+        {
             return Err("settings recovery required".into());
         }
         if sample_updated {

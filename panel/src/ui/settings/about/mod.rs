@@ -15,7 +15,7 @@ pub struct About {
     pub(crate) crosshair: Option<egui::Pos2>,
     pub(crate) readings: crate::app::measurements::Readings,
     samples: [diagnostics::Sample; crate::KEYS.len()],
-    pub(crate) journal: diagnostics::Journal,
+    pub(crate) journal: crate::services::diagnostics::Journal,
 }
 
 impl Default for About {
@@ -37,20 +37,12 @@ impl About {
     /// Read once when the device panel starts. Never show a host name, build
     /// suffix, serial, network identifiers, or the full kernel version string.
     pub fn device() -> Self {
-        let co2 = std::fs::read_to_string("/data/etc/setting.ini")
-            .ok()
-            .and_then(|ini| device_paths::vendor::Co2::from_settings(&ini))
-            .map_or("—", device_paths::vendor::Co2::name);
-        let mut info = Self {
+        let (system, co2) = crate::services::diagnostics::product_info();
+        Self {
+            system,
             co2,
             ..Self::default()
-        };
-        if let Ok(release) = std::fs::read_to_string("/proc/sys/kernel/osrelease") {
-            if let Some(version) = kernel_version(&release) {
-                info.system = format!("Linux {version}");
-            }
         }
-        info
     }
 
     pub(crate) fn rows<'a>(
@@ -72,38 +64,9 @@ impl About {
     }
 }
 
-fn kernel_version(release: &str) -> Option<&str> {
-    let version = release.trim().split(['-', '+']).next()?;
-    let mut fields = version.split('.');
-    ((2..=3).contains(&fields.clone().count())
-        && fields.all(|s| (1..=4).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())))
-    .then_some(version)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_a_short_numeric_release_reaches_the_screen() {
-        assert_eq!(
-            kernel_version("3.10.104-board-test+local\n"),
-            Some("3.10.104")
-        );
-        assert_eq!(kernel_version("6.8+custom"), Some("6.8"));
-        for malformed in [
-            "",
-            "3",
-            "3..1",
-            "3.10.12345",
-            "3.10.1.2",
-            "3.10.1 host",
-            "Linux 3.10.104",
-            "3.10\nsecret",
-        ] {
-            assert_eq!(kernel_version(malformed), None);
-        }
-    }
 
     #[test]
     fn preview_contains_only_allowlisted_product_data_in_every_language() {

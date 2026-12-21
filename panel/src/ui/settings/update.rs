@@ -4,7 +4,10 @@ use crate::ui::*;
 
 const WHITE: Color32 = Color32::WHITE;
 
-use crate::web::{installation::Phase as InstallPhase, OnlineFailure, Phase};
+use crate::{
+    app::installation::Phase as InstallPhase,
+    services::online::{lcd::Phase, Failure as OnlineFailure},
+};
 use std::time::Instant;
 
 impl Navigation {

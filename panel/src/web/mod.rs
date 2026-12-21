@@ -3,18 +3,15 @@
 mod addons;
 mod archive;
 mod auth;
-mod backup_data;
+pub(crate) mod backup_data;
+pub use crate::services::backup::{recover_backup, restore_requires_restart};
+pub use crate::services::package;
+use crate::services::{diagnostics, online, ota, ota::Slot};
 use backup_data as backups;
-pub use backup_data::{recover_backup, restore_requires_restart};
-mod diagnostics;
 mod http;
 mod i18n;
-pub mod installation;
-mod online;
+pub use crate::app::installation;
 pub use online::{lcd::Firmware, Channel};
-pub(crate) use online::{lcd::Phase, Failure as OnlineFailure};
-mod ota;
-pub mod package;
 mod panel;
 mod readings;
 mod service;
@@ -22,8 +19,8 @@ pub use service::Service;
 mod settings;
 mod time;
 mod weather;
+use crate::{hex, random};
 use crate::{input::idle::Wake, nav::Navigation, Result};
-use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::Value;
 use settings::Request;
 use std::{
@@ -38,21 +35,6 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-
-/// A non-blocking reservation shared by HTTP and LCD operations.
-pub(crate) struct Slot<'a>(&'a AtomicBool);
-impl<'a> Slot<'a> {
-    fn claim(flag: &'a AtomicBool) -> Option<Self> {
-        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .ok()
-            .map(|_| Self(flag))
-    }
-}
-impl Drop for Slot<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
-    }
-}
 
 #[derive(Default)]
 pub struct Access {
@@ -120,17 +102,6 @@ impl Drop for Server {
     fn drop(&mut self) {
         self.active.store(false, Ordering::Release);
     }
-}
-
-fn random<const N: usize>() -> io::Result<[u8; N]> {
-    let mut bytes = [0; N];
-    SystemRandom::new()
-        .fill(&mut bytes)
-        .map_err(|_| io::Error::other("random unavailable"))?;
-    Ok(bytes)
-}
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 impl Server {

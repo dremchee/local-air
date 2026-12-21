@@ -1,5 +1,9 @@
 //! The LCD is the sole confirmation surface for a signed USB first boot.
-use super::{diagnostics, ota::BUSY, Slot};
+use crate::services::{
+    diagnostics,
+    ota::{Slot, BUSY},
+    package,
+};
 use crate::{
     nav::{Contact, Navigation, Page},
     screen::Mode,
@@ -295,7 +299,7 @@ fn run(restore: bool, get: fn(&str) -> Result<Value>) -> Phase {
         return Phase::Failed;
     };
     if !fs::read_to_string("/tmp/air-appliance/install.sha256")
-        .is_ok_and(|hash| hash.trim() == super::package::sha(script.as_bytes()))
+        .is_ok_and(|hash| hash.trim() == package::sha(script.as_bytes()))
         || verify(get, &script).is_err()
     {
         return Phase::Failed;
