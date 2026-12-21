@@ -12,7 +12,7 @@ mkdir "$out"
 # Only project sources from explicitly selected directories. Reject links
 # even for an explicitly named file or a parent of a source directory.
 set -- panel/src panel/examples station/src station/tests station/examples \
-    crates/air-offsets/src crates/air-package/src crates/air-ui/src crates/device-assets/src crates/device-paths/src \
+    crates/air-offsets/src crates/air-package/src crates/air-sensors/src crates/air-ui/src crates/device-assets/src crates/device-paths/src \
     crates/device-paths/tests crates/forecast-model/src crates/mqtt-profile/src \
     crates/mqtt-profile/tests tools/appliance/src tools/telemetry/src tools/telemetry/tests \
     tools/diagnostics/src tools/diagnostics/tests tools/display/src tools/forecast/src
@@ -59,7 +59,7 @@ printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWA
     crates/device-paths/build.rs crates/device-paths/layout.rs crates/device-assets/src/assets.txt \
     tools/appliance/build.rs tools/appliance/pins.txt tools/display/src/compare.html tools/display/src/resets.html \
     tools/forecast/src/zones.txt tools/diagnostics/src/mqtt/probe.yaml >>"$tmp/list"
-for dir in panel station crates/air-offsets crates/air-package crates/air-ui crates/device-assets crates/device-paths \
+for dir in panel station crates/air-offsets crates/air-package crates/air-sensors crates/air-ui crates/device-assets crates/device-paths \
     crates/forecast-model crates/mqtt-profile tools; do
     printf '%s\n' "$dir/Cargo.toml" "$dir/Cargo.lock" >>"$tmp/list"
 done

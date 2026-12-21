@@ -1,0 +1,9 @@
+[package]
+name = "air-sensors"
+description = "What each CGS1 measurement is: keys, formulas, limits and units shared by the collector, panel and packages"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[dependencies]
