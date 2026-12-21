@@ -1,4 +1,5 @@
 use crate::{locale::Key, Result, KEYS};
+use air_sensors::state::{Sample, StationState, Status};
 use serde_json::Value;
 #[derive(Clone, Debug, Default)]
 pub struct Measurement {
@@ -21,15 +22,15 @@ pub(crate) struct Readings {
 }
 
 impl Readings {
-    pub fn new(snapshot: &Value, values: &[Measurement; KEYS.len()]) -> Self {
-        let pm = &snapshot["sensors"]["pm25"];
+    pub fn new(snapshot: &StationState, values: &[Measurement; KEYS.len()]) -> Self {
+        let pm = snapshot.sensors.pm25;
         Self {
             values: values.each_ref().map(|m| m.value),
             states: values.each_ref().map(|m| Some(m.message())),
-            offsets_applied: snapshot["offsets_applied"] == true,
-            pm25_run: pm["pm25_run"].as_u64(),
-            pm25_paused: pm["pm25_paused"] == true,
-            simulated: snapshot["simulated"] == true,
+            offsets_applied: snapshot.offsets_applied,
+            pm25_run: pm.pm25_run,
+            pm25_paused: pm.pm25_paused,
+            simulated: snapshot.simulated(),
         }
     }
 
@@ -75,15 +76,15 @@ pub(crate) fn countdown(ms: u64) -> String {
 }
 
 impl Measurement {
-    pub(crate) fn remaining(key: &str, input: &Value) -> Option<u64> {
+    pub(crate) fn remaining(key: &str, input: Sample) -> Option<u64> {
         // Preparing may also describe the ordinary wait for the next sample.
-        match input["status"].as_str()? {
-            "initializing" => (),
-            "preparing" if key == "tvoc" => (),
+        match input.status? {
+            Status::Initializing => (),
+            Status::Preparing if key == "tvoc" => (),
             _ => return None,
         }
-        input["remaining_ms"]
-            .as_u64()
+        input
+            .remaining_ms
             .filter(|ms| (1..=4 * 3_600_000).contains(ms))
     }
     pub(crate) fn card_message(&self, locale: crate::locale::Locale, grade: Key) -> String {
@@ -117,41 +118,41 @@ pub(crate) fn sensor_text(value: f32, places: usize) -> String {
 }
 
 pub fn reading(key: &str, input: &Value) -> Measurement {
-    let mut state = input["status"].as_str().unwrap_or("abnormal");
+    reading_sample(key, Sample::decode(input))
+}
+
+fn reading_sample(key: &str, input: Sample) -> Measurement {
+    let mut state = input.status.unwrap_or(Status::Abnormal);
     let mut display = String::new();
     let mut value = None;
-    if state == "collecting" {
-        if let Some(n) = input["value"]
-            .as_f64()
-            .filter(|n| n.is_finite() && n.abs() < 99999.)
-        {
+    if state == Status::Collecting {
+        if let Some(n) = input.value.filter(|n| n.is_finite() && n.abs() < 99999.) {
             let places = usize::from(matches!(key, "temperature" | "humidity"));
             display = sensor_text(n as f32, places);
             if display.len() > 5 {
-                state = "abnormal";
+                state = Status::Abnormal;
                 display.clear();
             } else {
                 value = Some(n);
             }
         } else {
-            state = "abnormal"
+            state = Status::Abnormal;
         }
     }
     Measurement {
         value,
         display,
-        state: state.into(),
+        state: state.key().into(),
         remaining_ms: Measurement::remaining(key, input),
     }
 }
 
+pub(crate) fn decode_state(state: &StationState) -> [Measurement; 5] {
+    crate::SENSORS.map(|sensor| reading_sample(sensor.key(), state.sensors.get(sensor)))
+}
+
 pub fn decode(state: &Value) -> Result<[Measurement; 5]> {
-    if state["version"] != 1 || !state["sensors"].is_object() {
-        return Err("expected /v1/state JSON".into());
-    }
-    // The clock shown on the LCD comes from the panel's own time source.
-    state["now_ms"].as_i64().ok_or("missing now_ms")?;
-    Ok(KEYS.map(|key| reading(key, &state["sensors"][key])))
+    Ok(decode_state(&StationState::decode(state)?))
 }
 #[cfg(test)]
 mod tests {

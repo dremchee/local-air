@@ -31,15 +31,7 @@ impl ResetSensor {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    Idle,
-    Confirm,
-    Cancelled,
-    Initializing,
-    Failed,
-    Finished,
-}
+use air_sensors::state::{ResetPhase as Phase, ResetProgress};
 
 #[derive(Clone, Copy)]
 pub(in crate::ui) struct SensorReset {
@@ -49,28 +41,25 @@ pub(in crate::ui) struct SensorReset {
 }
 
 impl SensorReset {
-    pub(in crate::ui) fn parse(state: &Value, sensor: ResetSensor) -> Option<Self> {
-        let phase = match state["phase"].as_str()? {
-            "idle" => Phase::Idle,
-            "confirm" => Phase::Confirm,
-            "cancelled" => Phase::Cancelled,
-            "initializing" => Phase::Initializing,
-            "failed" => Phase::Failed,
-            "finished" => Phase::Finished,
-            _ => return None,
-        };
-        let remaining_ms = state["remaining_ms"].as_u64()?.min(sensor.duration_ms());
-        let error = state["error"].as_str().map(|message| match message {
+    #[cfg(test)]
+    fn parse(state: &Value, sensor: ResetSensor) -> Option<Self> {
+        ResetProgress::decode(state)
+            .as_ref()
+            .map(|report| Self::from_report(report, sensor))
+    }
+
+    pub(in crate::ui) fn from_report(report: &ResetProgress, sensor: ResetSensor) -> Self {
+        let error = report.error.as_deref().map(|message| match message {
             "timeout" => Key::SensorResetTimedOut,
             "rejected" => Key::SensorResetRejected,
             "baseline_save" => Key::SensorResetBaselineError,
             _ => Key::SensorResetError,
         });
-        Some(Self {
-            phase,
-            remaining_ms,
+        Self {
+            phase: report.phase,
+            remaining_ms: report.remaining_ms.min(sensor.duration_ms()),
             error,
-        })
+        }
     }
 
     pub(in crate::ui) fn initializing(self, current: &Measurement) -> bool {

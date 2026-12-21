@@ -80,7 +80,7 @@ fn direct_weather_and_aqi_return_to_summary_with_the_same_card() {
 fn lost_time_closes_the_chart_and_invalidates_an_in_progress_drag() {
     let mut n = App::co2();
     n.sync_display_time(Some(UTC));
-    n.forecast_update(&data::tests::snapshot());
+    n.forecast_update(&air_sensors::state::StationState::decode(&data::tests::snapshot()).unwrap());
     swipe(&mut n, 60., 640.);
     tap(&mut n, 156., 580.);
     assert_eq!(n.navigation.page, Page::Forecast);

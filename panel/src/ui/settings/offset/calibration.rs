@@ -9,15 +9,8 @@ use crate::ui::widgets::{fit_label, Button};
 use crate::ui::*;
 use crate::{app::App, nav::Page};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Phase {
-    #[default]
-    Idle,
-    Waiting,
-    Applying,
-    Finished,
-    Failed,
-}
+use air_sensors::state::Calibration;
+pub(crate) use air_sensors::state::CalibrationPhase as Phase;
 
 /// The station's report. None when the station cannot calibrate the sensor,
 /// for example in a simulation or an observation run.
@@ -33,17 +26,15 @@ pub(crate) struct Service {
 }
 
 impl Service {
+    #[cfg(test)]
     pub(crate) fn parse(state: &Value) -> Option<Self> {
-        let s = state.get("co2_service")?;
-        let phase = match s["phase"].as_str()? {
-            "idle" => Phase::Idle,
-            "waiting" => Phase::Waiting,
-            "applying" => Phase::Applying,
-            "finished" => Phase::Finished,
-            "failed" => Phase::Failed,
-            _ => return None,
-        };
-        let error = s["error"].as_str().map(|e| match e {
+        Calibration::decode(&state["co2_service"])
+            .as_ref()
+            .map(Self::from_report)
+    }
+
+    pub(crate) fn from_report(report: &Calibration) -> Self {
+        let error = report.error.as_deref().map(|e| match e {
             "not_fresh_air" => "not_fresh_air",
             "no_reading" => "no_reading",
             "not_confirmed" => "not_confirmed",
@@ -51,30 +42,15 @@ impl Service {
             "timeout" => "timeout",
             _ => "sensor_write",
         });
-        // Reports from older S8 collectors omit the reference and duration.
-        let reference_ppm = match s.get("reference_ppm").map(Value::as_u64) {
-            None | Some(Some(400)) => 400,
-            Some(Some(405)) => 405,
-            _ => return None,
-        };
-        let duration_ms =
-            s["duration_ms"]
-                .as_u64()
-                .filter(|&v| v > 0)
-                .unwrap_or(if reference_ppm == 405 {
-                    300_000
-                } else {
-                    246_000
-                });
-        Some(Self {
-            phase,
-            reference_ppm,
-            duration_ms,
-            run: s["run"].as_u64(),
-            remaining_ms: s["remaining_ms"].as_u64().unwrap_or(0),
+        Self {
+            phase: report.phase,
+            reference_ppm: report.reference_ppm,
+            duration_ms: report.duration_ms,
+            run: report.run,
+            remaining_ms: report.remaining_ms,
             error,
-            abc_hours: s["abc_hours"].as_u64().and_then(|h| u16::try_from(h).ok()),
-        })
+            abc_hours: report.abc_hours,
+        }
     }
 
     fn label(self, locale: crate::locale::Locale, key: Key) -> String {

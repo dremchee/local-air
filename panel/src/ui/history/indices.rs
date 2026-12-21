@@ -48,7 +48,10 @@ impl Index {
 
     // Daily bounds can be serialized as floats, but both indices are integral.
     pub(super) fn number(self, value: &Value) -> Option<f64> {
-        let n = value.as_f64()?;
+        self.valid_number(value.as_f64()?)
+    }
+
+    fn valid_number(self, n: f64) -> Option<f64> {
         let valid = match self {
             Self::Poa => (0.0..=100.0).contains(&n),
             Self::Pmv => (-128.0..=127.0).contains(&n),
@@ -64,17 +67,21 @@ pub(crate) struct Indices {
 }
 
 impl Indices {
-    pub fn read(data: &Value, sensors: &[Measurement; 5]) -> Option<Self> {
+    pub fn read(
+        data: &air_sensors::state::StationState,
+        sensors: &[Measurement; 5],
+    ) -> Option<Self> {
         // Old collectors lack this object. Don't offer a dead link in that case.
-        let indices = data["indices"].as_object()?;
-        if !indices.contains_key("poa") || !indices.contains_key("pmv") {
-            return None;
-        }
+        let indices = data.indices?;
         let fresh = |i: usize| sensors[i].value.is_some();
         Some(Self {
-            poa: Index::Poa.number(&indices["poa"]).filter(|_| fresh(2)),
-            pmv: Index::Pmv
-                .number(&indices["pmv"])
+            poa: indices
+                .poa
+                .and_then(|n| Index::Poa.valid_number(n))
+                .filter(|_| fresh(2)),
+            pmv: indices
+                .pmv
+                .and_then(|n| Index::Pmv.valid_number(n))
                 .filter(|_| fresh(3) && fresh(4)),
         })
     }

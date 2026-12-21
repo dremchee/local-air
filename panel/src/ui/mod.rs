@@ -34,6 +34,7 @@ use crate::{
     nav::{Page, CARDS},
 };
 use crate::{locale::Key, wifi_driver::Link};
+use air_sensors::state::StationState;
 use dialog::Dialog;
 use egui::{
     pos2, vec2, Align2, Color32, Context, FontData, FontDefinitions, FontFamily, FontId, Painter,
@@ -184,41 +185,57 @@ impl Egui {
     /// Compare the visible timers on all five cards. The collector already subtracts time
     /// since the last sample, including when the wall clock is unavailable.
     pub fn countdown_changed(&self, state: &Value) -> bool {
+        StationState::decode(state).is_ok_and(|state| self.countdown_changed_state(&state))
+    }
+
+    pub fn countdown_changed_state(&self, state: &StationState) -> bool {
         if self.app.screen.mode != screen::Mode::Active || self.app.power != system::Power::Closed {
             return false;
         }
         if self.app.navigation.page == Page::Offset(offset::View::ResetTvoc) {
-            return self.tvoc_startup != tvoc::Startup::read(state);
+            return self.tvoc_startup != tvoc::Startup::from_state(state);
         }
         if self.app.navigation.page != Page::Sensors {
             return false;
         }
         let seconds = |ms: u64| ms.div_ceil(1000);
-        KEYS.iter().enumerate().any(|(i, &key)| {
+        crate::SENSORS.iter().enumerate().any(|(i, &sensor)| {
             self.values[i].remaining_ms.map(seconds)
-                != Measurement::remaining(key, &state["sensors"][key]).map(seconds)
+                != Measurement::remaining(sensor.key(), state.sensors.get(sensor)).map(seconds)
         })
     }
 
     pub fn update(&mut self, s: &Value) -> Result<()> {
+        self.update_state(&StationState::decode(s)?)
+    }
+
+    pub fn update_state(&mut self, s: &StationState) -> Result<()> {
         // A regular snapshot never authorizes interactive simulation, even
         // when replaying a scripted reset with a confirmation on screen.
         #[cfg(feature = "reset-sim")]
         {
             self.app.sensors.reset_demo = None;
         }
-        self.values = decode(s)?;
-        self.app.editors.offset.co2 = settings::offset::calibration::Service::parse(s);
+        self.values = app::measurements::decode_state(s);
+        self.app.editors.offset.co2 = s
+            .co2_service
+            .as_ref()
+            .map(settings::offset::calibration::Service::from_report);
         self.app.about.observe(s);
         let had_summary = self.app.has_summary();
         self.app.forecast_update(s);
         self.app
-            .update_time_sync(s["time_sync"].as_str(), s["time_sync_error"].as_str());
+            .update_time_sync(s.time_sync.as_deref(), s.time_sync_error.as_deref());
         self.sensor_resets = [None; 2];
-        if s["simulated"] == true && s["scenario"] == "reset" {
+        if s.reset_replay() {
             for sensor in ResetSensor::ALL {
                 let i = sensor.measurement_index();
-                let reset = SensorReset::parse(&s["reset"][KEYS[i]], sensor);
+                let reset = match sensor {
+                    ResetSensor::Co2 => &s.co2_reset,
+                    ResetSensor::Tvoc => &s.tvoc_reset,
+                }
+                .as_ref()
+                .map(|report| SensorReset::from_report(report, sensor));
                 if reset.is_some_and(|reset| reset.initializing(&self.values[i])) {
                     self.values[i] = Measurement {
                         state: "initializing".into(),
@@ -229,28 +246,28 @@ impl Egui {
                 self.sensor_resets[sensor as usize] = reset;
             }
         }
-        self.tvoc_startup = tvoc::Startup::read(s);
-        self.app.editors.offset.tvoc = settings::offset::tvoc_reset::parse(s);
+        self.tvoc_startup = tvoc::Startup::from_state(s);
+        self.app.editors.offset.tvoc = s.tvoc_reset_run;
         self.app.editors.offset.tvoc_warming = self.tvoc_startup.is_some();
         self.app.sensors.tvoc.observe(&self.values[1]);
         self.app.sync_tvoc_warning();
         self.app.sensors.indices = history::Indices::read(s, &self.values);
         self.invalidate_cards();
         self.originals = self.values.each_ref().map(|m| m.value);
-        self.now_ms = s["now_ms"].as_i64().unwrap_or_default();
-        self.simulated = s["simulated"] == true;
+        self.now_ms = s.now_ms;
+        self.simulated = s.simulated();
         self.app.about.readings = app::measurements::Readings::new(s, &self.values);
         if self.app.sensors.tvoc.initializing {
             self.app.about.readings.states[1] = Some(Key::SensorResetRunning);
         }
-        let display = !self.simulated && s["history_display"] == true;
+        let display = !self.simulated && s.history_display;
         if display != self.history_display {
             self.clear_history();
             self.history_display = display;
         }
-        self.history_day_offset = !self.simulated && s["history_day_offset"] == true;
-        self.history_day_starts = !self.simulated && s["history_day_starts"] == true;
-        if s["clock_available"] == false {
+        self.history_day_offset = !self.simulated && s.history_day_offset;
+        self.history_day_starts = !self.simulated && s.history_day_starts;
+        if s.clock_available == Some(false) {
             self.app.sync_display_time(None);
             self.clear_history();
         } else {

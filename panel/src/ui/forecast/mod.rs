@@ -128,15 +128,27 @@ impl Panel {
 }
 
 impl App {
-    pub(super) fn forecast_update(&mut self, snapshot: &Value) {
-        self.forecast.source = if snapshot["simulated"] == true {
-            Source::Replay(State::demo_time(&snapshot["forecast"], &snapshot["now_ms"]))
+    pub(super) fn forecast_update(&mut self, snapshot: &air_sensors::state::StationState) {
+        let now = u64::try_from(snapshot.now_ms).ok();
+        self.forecast.source = if snapshot.simulated() {
+            Source::Replay(
+                snapshot
+                    .forecast
+                    .as_ref()
+                    .and_then(|f| State::demo_time(f, now)),
+            )
         } else if self.forecast.live() {
             return;
         } else {
             Source::Unconfigured
         };
-        self.set_forecast(State::read(snapshot));
+        self.set_forecast(
+            snapshot
+                .forecast
+                .as_ref()
+                .filter(|_| snapshot.simulated())
+                .map(|f| State::read_replay(f, now)),
+        );
     }
 
     fn outdoor_utc(&self) -> Option<i64> {

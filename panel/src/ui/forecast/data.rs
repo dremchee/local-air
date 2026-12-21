@@ -76,26 +76,31 @@ pub(super) enum Sky {
 }
 
 impl State {
+    #[cfg(test)]
     pub(super) fn read(s: &Value) -> Option<Self> {
         if s.get("simulated")? != true {
             return None;
         }
         let forecast = s.get("forecast")?;
-        Some(Self::parse(forecast, &s["now_ms"]).unwrap_or(Self::Error))
+        Some(Self::read_replay(forecast, s["now_ms"].as_u64()))
     }
 
-    pub(super) fn demo_time(f: &Value, now_ms: &Value) -> Option<i64> {
+    pub(super) fn read_replay(forecast: &Value, now_ms: Option<u64>) -> Self {
+        Self::parse(forecast, now_ms).unwrap_or(Self::Error)
+    }
+
+    pub(super) fn demo_time(f: &Value, now_ms: Option<u64>) -> Option<i64> {
         let clock = f.get("clock_s")?.as_i64()?;
         if f.get("source")? != "moscow_demo_v1"
             || !(START..END).contains(&clock)
-            || clock != START + (now_ms.as_u64()? / 1000) as i64
+            || clock != START + (now_ms? / 1000) as i64
         {
             return None;
         }
         Some(clock)
     }
 
-    fn parse(f: &Value, now_ms: &Value) -> Option<Self> {
+    fn parse(f: &Value, now_ms: Option<u64>) -> Option<Self> {
         let clock = Self::demo_time(f, now_ms)?;
         match f.get("status")?.as_str()? {
             "offline" => return Some(Self::Offline),
@@ -265,7 +270,7 @@ pub(super) mod tests {
                 })
             })
             .collect();
-        json!({"simulated":true,"now_ms":0,"forecast":{
+        json!({"version":1,"sensors":{},"simulated":true,"now_ms":0,"forecast":{
             "source":"moscow_demo_v1","status":"ready","clock_s":START,
             "issued_s":START,"uv":1,"hourly":hourly,"daily":daily
         }})

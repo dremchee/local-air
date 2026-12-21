@@ -4,7 +4,9 @@ use crate::{
     locale::{Key, Locale},
     ui::{color, typography, widgets},
 };
+use air_sensors::state::{StationState, Status};
 use egui::{pos2, Align2, Color32, Painter};
+#[cfg(test)]
 use serde_json::Value;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -15,24 +17,27 @@ pub(in crate::ui) struct Startup {
 }
 
 impl Startup {
-    pub(in crate::ui) fn read(state: &Value) -> Option<Self> {
-        if state["simulated"] == true && state["scenario"] == "reset" {
+    #[cfg(test)]
+    fn read(state: &Value) -> Option<Self> {
+        Self::from_state(&StationState::decode(state).ok()?)
+    }
+
+    pub(in crate::ui) fn from_state(state: &StationState) -> Option<Self> {
+        if state.reset_replay() {
             return None;
         }
-        let sample = &state["sensors"]["tvoc"];
-        let cold = match sample["status"].as_str()? {
-            "initializing" => true,
-            "preparing" => false,
+        let sample = state.sensors.tvoc;
+        let cold = match sample.status? {
+            Status::Initializing => true,
+            Status::Preparing => false,
             _ => return None,
         };
-        let left = sample["remaining_ms"].as_u64()?;
-        let total_ms = match sample.get("startup_ms") {
-            Some(ms) => ms.as_u64()?,
+        let left = sample.remaining_ms?;
+        let total_ms = match sample.startup_ms {
+            Some(ms) => ms?,
             // Older stations had fixed durations. Do not treat the initial
-            // zero-poll snapshot or a generic "preparing" as a completed timer.
-            None if left == 0 && (!cold || sample["polls"].as_u64().unwrap_or(0) == 0) => {
-                return None
-            }
+            // zero-poll snapshot or a generic preparing status as a completed timer.
+            None if left == 0 && (!cold || sample.polls.unwrap_or(0) == 0) => return None,
             None if cold => 14_400_000,
             None => 720_000,
         };

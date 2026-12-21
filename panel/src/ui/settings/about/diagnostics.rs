@@ -43,16 +43,14 @@ impl About {
             .collect()
     }
 
-    pub(crate) fn observe(&mut self, snapshot: &Value) {
-        self.samples = KEYS.map(|key| {
-            let item = &snapshot["sensors"][key];
+    pub(crate) fn observe(&mut self, snapshot: &air_sensors::state::StationState) {
+        self.samples = crate::SENSORS.map(|sensor| {
+            let item = snapshot.sensors.get(sensor);
             Sample {
-                raw: item["raw"]
-                    .as_f64()
-                    .filter(|v| v.is_finite() && v.abs() < 99999.),
-                age_ms: item["age_ms"].as_u64(),
-                polls: item["polls"].as_u64(),
-                failures: item["failures"].as_u64(),
+                raw: item.raw.filter(|v| v.is_finite() && v.abs() < 99999.),
+                age_ms: item.age_ms,
+                polls: item.polls,
+                failures: item.failures,
             }
         });
     }

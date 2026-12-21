@@ -1,5 +1,6 @@
 use super::*;
 use crate::{locale::Locale, touch::Pointer};
+use air_sensors::state::StationState;
 use serde_json::json;
 use std::time::Duration;
 
@@ -19,7 +20,7 @@ fn touch(n: &mut App, x: f32, y: f32) {
 fn forecast_scroll_and_legend_return_preserve_summary_and_indoor_selection() {
     let mut n = App::co2();
     let prefs = n.screen.prefs;
-    n.forecast_update(&state());
+    n.forecast_update(&StationState::decode(&state()).unwrap());
     for view in [View::Weather, View::Aqi] {
         n.navigation.page = Page::Summary;
         n.navigation.remember(Page::Summary, 0., Page::Forecast);
@@ -105,7 +106,7 @@ fn short_forecast_clamps_daily_position_even_under_legend_or_other_segment() {
 #[test]
 fn losing_the_chart_during_a_drag_does_not_turn_it_into_back() {
     let mut n = App::co2();
-    n.forecast_update(&state());
+    n.forecast_update(&StationState::decode(&state()).unwrap());
     n.open_forecast(View::Weather);
     n.input(Pointer::Down(pos2(150., 330.)));
     n.set_forecast(Some(State::Offline));
@@ -240,7 +241,11 @@ fn outdoor_feed_is_opt_in_and_tracks_selected_city_not_station_zone() {
     nav.navigation.page = Page::Summary;
     let f = live();
     let t = f["issued_s"].as_i64().unwrap();
-    nav.forecast_update(&json!({"simulated":false,"forecast":f}));
+    nav.forecast_update(&StationState {
+        simulated: Some(false),
+        forecast: Some(f.clone()),
+        ..Default::default()
+    });
     assert!(!nav.forecast.available());
     nav.screen.prefs.location = Selection::default();
     assert!(nav.outdoor_update(Some(Ok(&f))));
@@ -260,7 +265,10 @@ fn outdoor_feed_is_opt_in_and_tracks_selected_city_not_station_zone() {
     assert_eq!(nav.forecast.state, Some(State::Loading));
     assert!(nav.outdoor_update(Some(Ok(&f))));
     assert!(nav.outdoor_ready());
-    nav.forecast_update(&json!({"simulated":false}));
+    nav.forecast_update(&StationState {
+        simulated: Some(false),
+        ..Default::default()
+    });
     assert!(nav.outdoor_ready());
     nav.open_forecast(View::Aqi);
     nav.navigation.scroll = 500.;
