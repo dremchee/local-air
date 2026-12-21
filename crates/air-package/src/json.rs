@@ -1,19 +1,16 @@
 //! Walking a JSON document while keeping the pointer of each value, so a
 //! problem can say exactly where it is.
-use crate::{inside, Problem, Text, MAX_JSON};
+use crate::{inside, Files, Problem, Text, MAX_JSON};
 use serde_json::{Map, Value};
-use std::path::Path;
 
 /// The longest string the user sees, in characters.
 pub(crate) const MAX_TEXT: usize = 64;
 /// The longest identifier.
 const MAX_ID: usize = 32;
 
-pub(crate) fn read(dir: &Path, file: &str, problems: &mut Vec<Problem>) -> Option<Value> {
-    let path = inside(dir, file, MAX_JSON, problems)?;
-    let parsed = std::fs::read(&path)
-        .map_err(|e| e.to_string())
-        .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|e| e.to_string()));
+pub(crate) fn read(dir: Files<'_>, file: &str, problems: &mut Vec<Problem>) -> Option<Value> {
+    let bytes = inside(dir, file, MAX_JSON, problems)?;
+    let parsed: Result<Value, String> = serde_json::from_slice(&bytes).map_err(|e| e.to_string());
     match parsed {
         Ok(value) => Some(value),
         Err(message) => {

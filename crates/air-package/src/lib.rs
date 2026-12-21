@@ -14,8 +14,17 @@ pub use manifest::{Manifest, Quick, QuickKind, Version};
 pub use screen::Screen;
 pub use settings::{Kind, Setting, Settings, Value};
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
+
+/// Where the files of a package are: a folder, or their contents by path,
+/// as the web panel receives them and the SDK preview holds them.
+#[derive(Clone, Copy)]
+pub(crate) enum Files<'a> {
+    Dir(&'a Path),
+    Memory(&'a BTreeMap<String, Vec<u8>>),
+}
 
 /// The only API version this build reads.
 pub const API: u64 = 1;
@@ -78,6 +87,16 @@ impl Package {
     /// Read and check the package in `dir`. All problems found are
     /// returned together.
     pub fn load(dir: &Path) -> Result<Self, Vec<Problem>> {
+        Self::check(Files::Dir(dir), dir.to_owned())
+    }
+
+    /// Check a package given as its files by path, such as
+    /// `screens/main.json`. Its `dir` is empty.
+    pub fn from_files(files: &BTreeMap<String, Vec<u8>>) -> Result<Self, Vec<Problem>> {
+        Self::check(Files::Memory(files), PathBuf::new())
+    }
+
+    fn check(dir: Files<'_>, path: PathBuf) -> Result<Self, Vec<Problem>> {
         let mut problems = Vec::new();
         let manifest = json::read(dir, "manifest.json", &mut problems)
             .and_then(|value| Manifest::parse(&value, &mut problems));
@@ -109,7 +128,7 @@ impl Package {
         let settings = settings.unwrap_or_default();
         if problems.is_empty() {
             Ok(Self {
-                dir: dir.to_owned(),
+                dir: path,
                 manifest,
                 settings,
                 screens,
@@ -188,7 +207,7 @@ impl Package {
 }
 
 /// Icons of a screen must stay inside the package.
-fn check_icons(dir: &Path, screen: &Screen, node: &screen::Node, problems: &mut Vec<Problem>) {
+fn check_icons(dir: Files<'_>, screen: &Screen, node: &screen::Node, problems: &mut Vec<Problem>) {
     if let screen::Element::Icon { file, .. } = &node.element {
         let before = problems.len();
         inside(dir, file, MAX_ICON, problems);
@@ -202,14 +221,14 @@ fn check_icons(dir: &Path, screen: &Screen, node: &screen::Node, problems: &mut 
     }
 }
 
-/// The path of `file` inside `dir`, if it names a regular file that stays
-/// inside the package and is at most `limit` bytes.
+/// The contents of `file` in the package, if it names a regular file that
+/// stays inside the package and is at most `limit` bytes.
 pub(crate) fn inside(
-    dir: &Path,
+    dir: Files<'_>,
     file: &str,
     limit: u64,
     problems: &mut Vec<Problem>,
-) -> Option<PathBuf> {
+) -> Option<Vec<u8>> {
     let problem = |code, message: String| Problem {
         code,
         file: file.to_owned(),
@@ -229,39 +248,61 @@ pub(crate) fn inside(
         ));
         return None;
     }
-    let path = dir.join(relative);
-    // Links could point outside the package, so every part must be real.
-    let mut walked = dir.to_owned();
-    for part in relative.components() {
-        walked.push(part);
-        match std::fs::symlink_metadata(&walked) {
-            Ok(meta) if meta.file_type().is_symlink() => {
-                problems.push(problem("link", "links are not allowed".into()));
+    let too_large = |len: u64| {
+        problem(
+            "too_large",
+            format!("the file has {len} bytes, at most {limit} are allowed"),
+        )
+    };
+    let missing = || problem("missing_file", "the file does not exist".into());
+    match dir {
+        Files::Memory(files) => {
+            let Some(bytes) = files.get(file) else {
+                problems.push(missing());
+                return None;
+            };
+            if bytes.len() as u64 > limit {
+                problems.push(too_large(bytes.len() as u64));
                 return None;
             }
-            Ok(_) => {}
-            Err(_) => {
-                problems.push(problem("missing_file", "the file does not exist".into()));
+            Some(bytes.clone())
+        }
+        Files::Dir(dir) => {
+            let path = dir.join(relative);
+            // Links could point outside the package, so every part must be real.
+            let mut walked = dir.to_owned();
+            for part in relative.components() {
+                walked.push(part);
+                match std::fs::symlink_metadata(&walked) {
+                    Ok(meta) if meta.file_type().is_symlink() => {
+                        problems.push(problem("link", "links are not allowed".into()));
+                        return None;
+                    }
+                    Ok(_) => {}
+                    Err(_) => {
+                        problems.push(missing());
+                        return None;
+                    }
+                }
+            }
+            let meta = std::fs::metadata(&path).ok()?;
+            if !meta.is_file() {
+                problems.push(problem("not_a_file", "a file is expected".into()));
                 return None;
+            }
+            if meta.len() > limit {
+                problems.push(too_large(meta.len()));
+                return None;
+            }
+            match std::fs::read(&path) {
+                Ok(bytes) => Some(bytes),
+                Err(error) => {
+                    problems.push(problem("unreadable", error.to_string()));
+                    None
+                }
             }
         }
     }
-    let meta = std::fs::metadata(&path).ok()?;
-    if !meta.is_file() {
-        problems.push(problem("not_a_file", "a file is expected".into()));
-        return None;
-    }
-    if meta.len() > limit {
-        problems.push(problem(
-            "too_large",
-            format!(
-                "the file has {} bytes, at most {limit} are allowed",
-                meta.len()
-            ),
-        ));
-        return None;
-    }
-    Some(path)
 }
 
 #[cfg(test)]

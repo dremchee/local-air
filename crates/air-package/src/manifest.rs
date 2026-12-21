@@ -1,9 +1,8 @@
 //! `manifest.json`: who the package is and what it adds to the panel.
 use crate::json::{self, optional, required, valid_id, Node};
 use crate::settings::{Kind, Settings};
-use crate::{inside, Problem, Text, API, MAX_ICON};
+use crate::{inside, Files, Problem, Text, API, MAX_ICON};
 use std::fmt;
-use std::path::Path;
 
 const FILE: &str = "manifest.json";
 /// Screens and quick panel buttons one package may add.
@@ -188,7 +187,7 @@ impl Manifest {
     /// quick buttons.
     pub(crate) fn check_files(
         &self,
-        dir: &Path,
+        dir: Files<'_>,
         settings: Option<&Settings>,
         problems: &mut Vec<Problem>,
     ) {
