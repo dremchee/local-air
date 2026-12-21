@@ -6,7 +6,7 @@ mod guard;
 mod ota;
 mod restore;
 mod start;
-mod wifi;
+mod wifi_restore;
 const OEM: &str = "#!/bin/sh\necho oem >>\"$result\"\n";
 fn shells() -> impl Iterator<Item = &'static str> {
     ["/bin/sh", "/bin/dash", "/usr/bin/dash"]

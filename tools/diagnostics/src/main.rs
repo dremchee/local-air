@@ -33,8 +33,8 @@ fn run(name: &str, args: Vec<String>) -> Result<()> {
             rustix::fs::flock(std::io::stdin(), rustix::fs::FlockOperation::LockExclusive)?
         }
         "check-battery" | "check-shutdown" | "check-pm25-guard" | "check-display-return" => {
-            ensure!(args.is_empty(), "no arguments expected");
-            guards::run(name)?;
+            ensure!(args.len() < 2, "expected at most one shell");
+            guards::run(name, args.first().map(String::as_str))?;
         }
         _ => bail!("unknown diagnostic"),
     }

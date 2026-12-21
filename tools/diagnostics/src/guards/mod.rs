@@ -28,6 +28,9 @@ fn find(name: &str) -> Option<PathBuf> {
         .map(|d| d.join(name))
         .find(|p| p.is_file())
 }
+/// Host watchdog for one scenario, not a device limit. A stub that hangs on
+/// purpose sleeps longer, so a guard that fails to kill it still fails here.
+const SCENARIO_SECONDS: u64 = 30;
 fn executable(path: &Path, data: &str) -> Result<()> {
     fs::write(path, data)?;
     fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
@@ -142,11 +145,24 @@ fn shell_cmd(shell: &Path, tools: &Path, cwd: &Path, script: &str) -> Command {
         .env("PATH", tools);
     c
 }
-pub fn run(name: &str) -> Result<()> {
+/// Runs every scenario in `/bin/sh` and, if installed, dash. `only` selects one
+/// of them by file name.
+pub fn run(name: &str, only: Option<&str>) -> Result<()> {
+    let mut shells = vec![PathBuf::from("/bin/sh")];
+    shells.extend(find("dash"));
+    if let Some(only) = only {
+        ensure!(matches!(only, "sh" | "dash"), "expected sh or dash");
+        shells.retain(|s| s.ends_with(only));
+        if shells.is_empty() {
+            println!("SKIP {name}: {only} is not installed");
+        }
+    }
     let dev = station().join("scripts/dev");
     let body = isolate(name, &fs::read_to_string(dev.join("co2-trial.sh"))?)?;
     let tools = tempdir()?;
     let root = tools.path();
+    // Scenarios hard-link the stubs they execute. macOS scans every new
+    // executable file, which takes longer than running most scenarios.
     let tools_list = match name {
         "check-battery" => {
             executable(&root.join("worker_stub"), battery::WORKER)?;
@@ -160,19 +176,19 @@ pub fn run(name: &str) -> Result<()> {
                 &root.join("flock"),
                 "#!/bin/sh\ntest \"$*\" = 8 || exit 1\nexec diagnostics __flock <&8\n",
             )?;
+            executable(&root.join("pm25_stub"), pm25::STUB)?;
             "cat rm wc mkdir grep awk sleep"
         }
-        _ => "cat head tail rm mktemp grep awk sleep",
+        _ => {
+            executable(&root.join("display_stub"), display::DISPLAY)?;
+            "cat head tail rm mktemp grep awk sleep"
+        }
     };
     for tool in tools_list.split_whitespace() {
         symlink(
             find(tool).context("missing shell utility")?,
             root.join(tool),
         )?;
-    }
-    let mut shells = vec![PathBuf::from("/bin/sh")];
-    if let Some(dash) = find("dash") {
-        shells.push(dash)
     }
     for shell in shells {
         if name == "check-display-return" {
@@ -181,7 +197,8 @@ pub fn run(name: &str) -> Result<()> {
                 root,
                 &fs::read_to_string(dev.join("dev.sh"))?,
                 &body,
-            )?;
+            )
+            .with_context(|| shell.display().to_string())?;
             continue;
         }
         let mut count = 0;
@@ -189,14 +206,14 @@ pub fn run(name: &str) -> Result<()> {
             let dir = tempdir()?;
             let path = dir.path();
             if name == "check-pm25-guard" {
-                executable(&path.join("air-service"), pm25::STUB)?;
+                fs::hard_link(root.join("pm25_stub"), path.join("air-service"))?;
                 executable(&path.join("io"), "exit 1\n")?;
             }
             checked(
                 &mut shell_cmd(&shell, root, path, &format!("{body}\n{scenario}")),
-                7,
+                SCENARIO_SECONDS,
             )
-            .with_context(|| label.to_owned())?;
+            .with_context(|| format!("{} {label}", shell.display()))?;
             let actual = read(path.join("trace"))?;
             ensure!(
                 actual.lines().eq(trace.iter().copied()),
@@ -274,15 +291,15 @@ fn check_display(shell: &Path, tools: &Path, dev: &str, script: &str) -> Result<
         for (k, v) in files {
             let p = root.join(k);
             fs::create_dir_all(p.parent().unwrap())?;
-            let body = format!("{v}\n");
             if k == "air-display" {
-                executable(&p, &body)?
+                fs::hard_link(tools.join("display_stub"), p)?;
             } else {
-                fs::write(p, body)?;
+                fs::write(p, format!("{v}\n"))?;
             }
         }
         let before = snapshot(&root.join("fake"))?;
-        let result = output(&mut shell_cmd(shell, tools, root, script), 5)?;
+        let result = output(&mut shell_cmd(shell, tools, root, script), SCENARIO_SECONDS)
+            .with_context(|| name.to_owned())?;
         let stdout = String::from_utf8(result.stdout)?;
         ensure!(
             result.status.success() == ok
@@ -328,7 +345,7 @@ fn check_display(shell: &Path, tools: &Path, dev: &str, script: &str) -> Result<
                     &format!("{valid_dir}\nvalid_dir \"$1\"")
                 )
                 .args(["test", name]),
-                4
+                SCENARIO_SECONDS
             )?
             .status
             .success()
@@ -351,7 +368,10 @@ fn check_display(shell: &Path, tools: &Path, dev: &str, script: &str) -> Result<
             "set -eu\ndir=.\nremote() {{ {} -c \"$1\"; }}\n{report}\nreport",
             shell.display()
         );
-        let out = checked(&mut shell_cmd(shell, tools, root, &script), 4)?;
+        let out = checked(
+            &mut shell_cmd(shell, tools, root, &script),
+            SCENARIO_SECONDS,
+        )?;
         ensure!(
             out.contains("battery_guard returned charge=80")
                 && out.matches("return_display ").count() == 1

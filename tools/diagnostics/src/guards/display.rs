@@ -21,7 +21,10 @@ state() {
 }
 sleep() {
     case "$1" in
-        0.1) command sleep 0.1;;
+        0.1)
+            # Only the blocked probe is polled more than once. Let it publish
+            # its PID before virtual time can reach the kill.
+            until grep -q . hang; do command sleep 0.01; done;;
         1)
             read -r up rest <uptime
             echo "$((${up%.*}+1)).00 0.00" >uptime
@@ -51,7 +54,7 @@ case "$1" in
                printf 'input=Some("fts_ts") ';;
     *) exit 99;;
 esac
-if test -e hang; then echo "$$" >hang; exec sleep 15; fi
+if test -e hang; then echo "$$" >hang; exec sleep 60; fi
 if test -e replace; then : >replaced; fi
 if test -e delay && test "$(awk 'END { print NR }' calls)" -lt "$(cat delay)"; then
     echo 'mode=None framebuffer=None'
@@ -76,7 +79,7 @@ pub const BASE: &[(&str, &str)] = &[
     ("fake/sys/class/graphics/fb0/stride", "2880"),
     ("fake/sys/class/backlight/rk28_bl/actual_brightness", "512"),
     ("fake/sys/class/backlight/rk28_bl/bl_power", "0"),
-    ("air-display", DISPLAY),
+    ("air-display", "display_stub"),
     (
         "mode",
         "mode=Some((720, 720)) framebuffer=Some(framebuffer::Handle(18))",

@@ -1,5 +1,13 @@
-# Start the two measured long-running shell integration tests early so their
-# device-timing waits overlap with CPU-bound UI and library tests.
+# Start the slowest shell integration tests early so their waits overlap with
+# CPU-bound UI and library tests instead of extending the end of the run.
 [[profile.default.overrides]]
-filter = 'test(=supervisor_guards) | test(=tests::wifi::wifi_restore)'
+filter = '''
+test(/^supervisor_guards::/) | test(/^tests::boot::/) | test(=tests::guard::guard_scenarios)
+| test(=tests::start::oem_recovery)
+| test(=tests::staging::archived_switches_are_only_valid_for_offline_inspect)
+'''
 priority = 100
+
+[[profile.default.overrides]]
+filter = 'test(/^tests::wifi_restore::/)'
+priority = 90

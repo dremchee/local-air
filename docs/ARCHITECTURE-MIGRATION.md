@@ -63,10 +63,10 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 | Host (macOS) | `make preview-check` and the ARCH-08 archive round trip | Pass |
 | ARM type check | `cargo xtask arm-check` | Passes for `armv7-unknown-linux-musleabihf` (`air-service`) and `armv7-unknown-linux-gnueabihf` (`air-display`) |
 | Virtual device | `make stand-check` | Passes for sensors, LCD, touch, both history windows and the flip clock |
-| Virtual device | `make stand-runners` | The independent runner scenario passes. Supervisor tests can fail, see below. |
+| Virtual device | `make stand-runners` | Passes, including the supervisor tests since ARCH-02 |
 | Physical device | [Recorded load and memory measurements](../panel/docs/COMPARE.md#load-with-the-display-off) | Not repeated for this task. Measure again when a change affects runtime cost. |
 
-**Existing failures.** Up to four `supervisor::appliance::tests` fail in `make stand-runners` with `station stalled` or a missed deadline. The affected tests vary between runs. They allow 380 ms without a heartbeat, while starting one process in the shell fixture takes about 60 ms under QEMU. The same tests pass natively, and the device limit is 12 s. On a heavily loaded host, `check-display-return` in `supervisor_guards` can also exceed its 5 s limit. ARCH-02 covers both.
+**Existing failures.** None. The supervisor tests used to fail under QEMU because their fixtures allowed less time than their shell commands needed. ARCH-02 fixed the fixtures.
 
 **Gaps for later tasks**
 
@@ -80,20 +80,20 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 **Acceptance.** The boundary mapping identifies a current owner or an existing coordinated handoff for each resource. Existing failures are recorded separately from migration regressions. The reference result distinguishes host, ARM, virtual device, and physical-device observations.
 
-### ARCH-02 [ ] Improve the reproducibility of focused scenarios
+### ARCH-02 [x] Improve the reproducibility of focused scenarios
 
-**Already implemented.** [Nextest](../.config/nextest.toml) prioritizes two grouped tests, [Wi-Fi restore](../tools/appliance/src/tests/wifi.rs) and [supervisor guards](../tools/diagnostics/tests/cli.rs), using the existing [guard fixtures](../tools/diagnostics/src/guards/).
+**Already implemented.**
 
-**Remaining work**
+- The [supervisor fixtures](../station/src/supervisor/appliance/tests.rs) allow 3 s without a heartbeat, so a healthy child has time to start several processes under QEMU. The device limits in `BOARD` are unchanged.
+- Each [Wi-Fi restore](../tools/appliance/src/tests/wifi_restore.rs) scenario is a separate test and runs in every available shell.
+- Each [supervisor guard](../tools/diagnostics/tests/cli.rs) has a separate test for `sh` and `dash`. A failure names the shell and the scenario. `sh tools/run.sh check-battery dash` runs one guard in one shell.
+- The [guard fixtures](../tools/diagnostics/src/guards/) wait for a blocked child to publish its PID before the simulated timeout expires. The child is still a real process that the guard must kill.
+- Stub executables are shared between scenarios through hard links, because macOS scans every new executable file.
+- [Nextest](../.config/nextest.toml) starts the slowest shell integration tests first.
 
-- Give independently executed Wi-Fi restore and supervisor guard scenarios individually identifiable test cases where this improves reporting and scheduling. Reuse their existing scripts, shell interpreter coverage, fixtures and assertions.
-- Where a fixture currently waits for device timing, prefer explicit completion signals or virtual elapsed time when the intended assertion is about state transitions. Preserve real-process termination, timeout, PID identity, lock, and cleanup tests that verify operating-system behavior.
-- Give the supervisor process fixtures enough time under QEMU so that `make stand-runners` passes reliably. Keep the device limits unchanged.
-- Measure focused and full-suite durations on a warm cache if the harness changes. Update Nextest priorities based on the observed bottlenecks.
+**Verification.** `make stand-runners` runs the station library suite on emulated ARM. `cargo xtask test cgs1-appliance wifi_restore` and `cargo xtask test cgs1-diagnostics supervisor_guards` select all the separated cases. On a busy Mac, these two groups took 42 s before the split and 20 s after it. Removing the poll limit from the display probe makes `display_return_sh` fail in the `blocked ioctl` scenario.
 
-**Verification.** Run `cargo xtask test cgs1-appliance wifi_restore` and `cargo xtask test cgs1-diagnostics supervisor_guards` before splitting the cases. Adapt the filters to select all resulting cases, then compare warm `make check` runs.
-
-**Acceptance.** Every original scenario has a corresponding test or documented equivalent, including both existing shell interpreters when available. Coverage of the production script and failure paths is preserved. The tests identify a failing scenario clearly. Report measured performance before and after if speed is changed.
+**Acceptance.** Every original scenario still runs in both shells when they are available. The tests identify the failing scenario. The supervisor tests pass natively and under QEMU, both in sequence and in parallel.
 
 ## Phase 1 — Platform
 
@@ -242,7 +242,7 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 - Before removing a profile writer, verify the reset paths described in ARCH-14. Test interrupted reset both before `wifi.lock` exists and during a panel restart under the lock. Keep cold recovery independent of the new endpoint. Only this handoff needs coordination with ARCH-14.
 - Exercise a mixed-version panel trial and restart before deleting the legacy implementation. Advertise only supported operations in a valid session.
 
-**Verification.** Re-run ARCH-10 tests, including `tests::wifi::wifi_restore` or its successors. ARCH-02 is optional. For the reset handoff run the focused reset and Wi-Fi checks in ARCH-14. Check ARM targets, replay production profile fixtures, then follow [network acceptance](../station/docs/NETWORK.md) on a test CGS1 before release.
+**Verification.** Re-run ARCH-10 tests, including `tests::wifi_restore`. ARCH-02 is optional. For the reset handoff run the focused reset and Wi-Fi checks in ARCH-14. Check ARM targets, replay production profile fixtures, then follow [network acceptance](../station/docs/NETWORK.md) on a test CGS1 before release.
 
 **Acceptance.** The supervisor is the single authority for live Wi-Fi mutations under the new negotiated contract. Scanning, association, cancellation, forgetting, reboot recovery, profile preservation and lease renewal retain their behavior. A disconnected or slow network cannot postpone the collector's independent polling. Legacy trial combinations retain their documented compatible behavior.
 

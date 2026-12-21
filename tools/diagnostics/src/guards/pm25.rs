@@ -45,6 +45,8 @@ signal() {
 sleep() {
     if test "$1" = 0.1; then
         echo tick >>polls
+        # A blocked child must publish its PID before the poll limit expires.
+        while test -f hang && test ! -s child.pid; do command sleep 0.01; done
         command sleep 0.01
     elif test "$panel" != true; then command sleep 0.05; fi
 }
@@ -58,7 +60,7 @@ fi
 test "$*" = "--pm25-cleanup 101 102 103 104"
 test ! -f need_panel || test -e panel.stop
 echo cleanup >>trace
-if test -f hang; then echo "$$" >child.pid; exec sleep 15; fi
+if test -f hang; then echo "$$" >child.pid; exec sleep 60; fi
 if test -f fail; then exit 7; fi
 if test -f slow; then sleep 0.15; fi
 if test ! -f leftover; then rm pm25.dirty; fi
