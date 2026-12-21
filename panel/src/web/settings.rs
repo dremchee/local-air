@@ -80,6 +80,7 @@ impl Request {
         nav: &mut Navigation,
         dir: &Path,
         save: &mut impl FnMut(&mut Navigation) -> bool,
+        check: &super::addons::Check<'_>,
     ) -> bool {
         let now = Instant::now();
         if !self.permit.valid(now) {
@@ -95,10 +96,11 @@ impl Request {
                 | "/api/info"
                 | "/api/samples"
                 | "/api/addons"
+                | "addons.check"
                 | "backup.snapshot"
                 | "backup.check"
         );
-        let result = handle(&self.route, &self.body, nav, dir, save);
+        let result = handle(&self.route, &self.body, nav, dir, save, check);
         let _ = self.reply.send(result);
         changed
     }
@@ -109,6 +111,7 @@ fn handle(
     nav: &mut Navigation,
     dir: &Path,
     save: &mut impl FnMut(&mut Navigation) -> bool,
+    check: &super::addons::Check<'_>,
 ) -> Reply {
     match route {
         "backup.snapshot" => super::backups::snapshot(nav),
@@ -116,6 +119,10 @@ fn handle(
         "backup.apply" => super::backups::apply(nav, body, save),
         "/api/weather" => super::weather::start(nav, body),
         "/api/addons" => Ok(super::addons::list(nav)),
+        "addons.check" => Ok(super::addons::check_staged(
+            &super::addons::root(dir),
+            check,
+        )),
         "addons.reload" => {
             nav.packages.reload = true;
             Ok(json!({}))

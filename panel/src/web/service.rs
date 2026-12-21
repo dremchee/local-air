@@ -26,8 +26,9 @@ impl Service {
         let changed = self.reconcile(&mut ui.nav, dir, health, Instant::now(), || {
             wlan_address().ok().map(|ip| SocketAddrV4::new(ip, 80))
         });
+        let check = ui.package_check();
         let redraw = self.listener.as_ref().is_some_and(|(_, s)| {
-            let redraw = s.poll(&mut ui.nav, dir, save);
+            let redraw = s.poll(&mut ui.nav, dir, save, &check);
             s.sync_history(ui, get);
             redraw
         });

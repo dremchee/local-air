@@ -238,6 +238,7 @@ impl Server {
         nav: &mut Navigation,
         dir: &Path,
         mut save: impl FnMut(&mut Navigation) -> bool,
+        check: &addons::Check<'_>,
     ) -> bool {
         // Clear before reading the queue, so a later request leaves a wake-up.
         self.wake.clear();
@@ -271,7 +272,7 @@ impl Server {
             let Ok(request) = self.incoming.try_recv() else {
                 break;
             };
-            redraw |= request.apply(nav, dir, &mut save);
+            redraw |= request.apply(nav, dir, &mut save, check);
             if !nav.screen.prefs.web_enabled {
                 break;
             }
@@ -404,7 +405,7 @@ mod queue_tests {
         };
         send.try_send(request()).unwrap();
         assert!(woken(server.wake()));
-        server.poll(&mut nav, &dir, |_| true);
+        server.poll(&mut nav, &dir, |_| true, &|_| Vec::new());
         assert!(replies.try_recv().unwrap().is_ok());
         assert!(!woken(server.wake()));
         for _ in 0..MAX_REQUESTS + 2 {
@@ -417,7 +418,7 @@ mod queue_tests {
         while answered < MAX_REQUESTS + 2 {
             assert!(Instant::now() < end);
             if woken(server.wake()) {
-                server.poll(&mut nav, &dir, |_| true);
+                server.poll(&mut nav, &dir, |_| true, &|_| Vec::new());
                 turns += 1;
                 let n = replies.try_iter().count();
                 assert!(n <= MAX_REQUESTS);
@@ -433,7 +434,7 @@ mod queue_tests {
         })
         .unwrap();
         send.try_send(request()).unwrap();
-        server.poll(&mut nav, &dir, |_| true);
+        server.poll(&mut nav, &dir, |_| true, &|_| Vec::new());
         assert!(!nav.screen.prefs.web_enabled);
         assert!(replies.try_recv().unwrap().is_ok());
         assert!(replies.try_recv().is_err());

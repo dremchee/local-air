@@ -1,7 +1,7 @@
-//! Extension packages installed from the web panel. The browser sends the
-//! files of a package folder as text. The panel checks them in a hidden
-//! folder and only then puts the package in place of the installed one.
-//! See `EXTENSIONS.md`.
+//! Add-ons installed from the web panel. The browser sends the files of an
+//! add-on folder as text. The panel checks them in a hidden folder, first
+//! the schema here and then the fonts and icons on the LCD loop, and only
+//! then puts the add-on in place of the installed one. See `EXTENSIONS.md`.
 use super::settings::Reply;
 use crate::app::{
     nav::Navigation,
@@ -19,6 +19,9 @@ use std::{
 pub(super) const MAX_BYTES: usize = 1 << 20;
 const MAX_FILES: usize = 64;
 const STAGING: &str = ".incoming";
+
+/// What the LCD loop checks in an add-on beyond its schema.
+pub type Check<'a> = dyn Fn(&air_package::Package) -> Vec<air_package::Problem> + 'a;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -63,10 +66,11 @@ fn installed(root: &Path) -> usize {
         .count()
 }
 
-/// Install or update the package in `body` in `root`. A package with
-/// problems leaves the installed one as it was and answers with every
-/// problem, each with its file and JSON pointer.
-pub(super) fn install(root: &Path, body: &[u8]) -> Reply {
+/// Install or update the add-on in `body` in `root`. `confirm` runs the
+/// panel's own checks on the staged add-on. An add-on with problems leaves
+/// the installed one as it was and answers with every problem, each with
+/// its file and JSON pointer.
+pub(super) fn install(root: &Path, body: &[u8], confirm: impl FnOnce() -> Reply) -> Reply {
     let upload: Upload = serde_json::from_slice(body).map_err(|_| 422u16)?;
     if upload.files.is_empty()
         || upload.files.len() > MAX_FILES
@@ -77,7 +81,7 @@ pub(super) fn install(root: &Path, body: &[u8]) -> Reply {
     fs::create_dir_all(root).map_err(|_| 500u16)?;
     let staging = root.join(STAGING);
     let _ = fs::remove_dir_all(&staging);
-    let result = stage(&staging, &upload).and_then(|()| check_and_place(root, &staging));
+    let result = stage(&staging, &upload).and_then(|()| check_and_place(root, &staging, confirm));
     let _ = fs::remove_dir_all(&staging);
     result
 }
@@ -92,7 +96,20 @@ fn stage(staging: &Path, upload: &Upload) -> Result<(), u16> {
     Ok(())
 }
 
-fn check_and_place(root: &Path, staging: &Path) -> Reply {
+/// The panel's own checks of the staged add-on in `root`.
+pub(super) fn check_staged(root: &Path, check: &Check<'_>) -> Value {
+    let found = match air_package::Package::load(&root.join(STAGING)) {
+        Ok(package) => check(&package),
+        Err(found) => found,
+    };
+    if found.is_empty() {
+        json!({"ok": true})
+    } else {
+        problems(&found)
+    }
+}
+
+fn check_and_place(root: &Path, staging: &Path, confirm: impl FnOnce() -> Reply) -> Reply {
     let package = match air_package::Package::load(staging) {
         Ok(package) => package,
         Err(found) => return Ok(problems(&found)),
@@ -110,6 +127,10 @@ fn check_and_place(root: &Path, staging: &Path) -> Reply {
             path: String::new(),
             message: format!("at most {MAX_PACKAGES} packages"),
         }]));
+    }
+    let confirmed = confirm()?;
+    if confirmed["ok"] != true {
+        return Ok(confirmed);
     }
     // The previous version moves aside until the new one is in place.
     let old = root.join(format!(".old-{id}"));
@@ -208,6 +229,10 @@ mod tests {
         .collect()
     }
 
+    fn ok() -> Reply {
+        Ok(json!({"ok": true}))
+    }
+
     fn body(files: &BTreeMap<String, String>) -> Vec<u8> {
         serde_json::to_vec(&json!({ "files": files })).unwrap()
     }
@@ -222,7 +247,7 @@ mod tests {
     #[test]
     fn a_package_installs_updates_and_is_removed() {
         let root = root("update");
-        let reply = install(&root, &body(&rooms())).unwrap();
+        let reply = install(&root, &body(&rooms()), ok).unwrap();
         assert_eq!(
             reply,
             json!({"ok": true, "id": "home.rooms", "version": "1.0.0"})
@@ -236,7 +261,7 @@ mod tests {
         let mut manifest: Value = serde_json::from_str(&files["manifest.json"]).unwrap();
         manifest["quick"].as_array_mut().unwrap().pop();
         files.insert("manifest.json".into(), manifest.to_string());
-        let reply = install(&root, &body(&files)).unwrap();
+        let reply = install(&root, &body(&files), ok).unwrap();
         assert_eq!(reply["version"], "1.1.0");
         assert!(!root.join("home.rooms/assets/compact.svg").exists());
         let names: Vec<_> = fs::read_dir(&root)
@@ -256,10 +281,10 @@ mod tests {
     #[test]
     fn a_broken_package_keeps_the_installed_one() {
         let root = root("broken");
-        install(&root, &body(&rooms())).unwrap();
+        install(&root, &body(&rooms()), ok).unwrap();
         let mut files = rooms();
         files.insert("settings.json".into(), "{".into());
-        let reply = install(&root, &body(&files)).unwrap();
+        let reply = install(&root, &body(&files), ok).unwrap();
         assert_eq!(reply["ok"], false);
         assert_eq!(reply["errors"][0]["code"], "bad_json");
         assert_eq!(reply["errors"][0]["file"], "settings.json");
@@ -267,6 +292,52 @@ mod tests {
         assert_eq!(installed, rooms()["settings.json"]);
         assert!(!root.join(STAGING).exists());
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_panel_check_runs_before_the_installed_one_is_replaced() {
+        let root = root("confirm");
+        install(&root, &body(&rooms()), ok).unwrap();
+        let mut files = rooms();
+        let manifest = files.get_mut("manifest.json").unwrap();
+        *manifest = manifest.replace("\"1.0.0\"", "\"1.1.0\"");
+        let staged = std::cell::RefCell::new(None);
+        let reply = install(&root, &body(&files), || {
+            // The staged add-on is complete while the panel checks it.
+            let missing = air_package::Problem {
+                code: "missing_glyph",
+                file: "settings.json".into(),
+                path: "/items/2/label/en".into(),
+                message: "the panel cannot draw ₂".into(),
+            };
+            let check = |package: &air_package::Package| {
+                *staged.borrow_mut() = Some(package.manifest.version.to_string());
+                vec![missing.clone()]
+            };
+            Ok(check_staged(&root, &check))
+        })
+        .unwrap();
+        assert_eq!(staged.borrow().as_deref(), Some("1.1.0"));
+        assert_eq!(reply["ok"], false);
+        assert_eq!(reply["errors"][0]["code"], "missing_glyph");
+        let installed = fs::read_to_string(root.join("home.rooms/manifest.json")).unwrap();
+        assert_eq!(installed, rooms()["manifest.json"]);
+        assert!(!root.join(STAGING).exists());
+        // A panel that cannot answer leaves it as well.
+        assert_eq!(install(&root, &body(&files), || Err(503)), Err(503));
+        let installed = fs::read_to_string(root.join("home.rooms/manifest.json")).unwrap();
+        assert_eq!(installed, rooms()["manifest.json"]);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_schema_problem_never_reaches_the_panel_check() {
+        let root = root("schema");
+        let mut files = rooms();
+        files.insert("settings.json".into(), "{".into());
+        let reply = install(&root, &body(&files), || panic!("checked")).unwrap();
+        assert_eq!(reply["errors"][0]["code"], "bad_json");
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -286,9 +357,9 @@ mod tests {
         let root = root("paths");
         let mut files = rooms();
         files.insert("../escape.json".into(), "{}".into());
-        assert_eq!(install(&root, &body(&files)), Err(422));
-        assert_eq!(install(&root, br#"{"files":{}}"#), Err(422));
-        assert_eq!(install(&root, b"{"), Err(422));
+        assert_eq!(install(&root, &body(&files), ok), Err(422));
+        assert_eq!(install(&root, br#"{"files":{}}"#, ok), Err(422));
+        assert_eq!(install(&root, b"{", ok), Err(422));
         for name in ["..", ".old-x", "a/b", ""] {
             let body = serde_json::to_vec(&json!({ "name": name })).unwrap();
             assert_eq!(remove(&root, &body), Err(422), "{name}");

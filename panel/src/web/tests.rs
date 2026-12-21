@@ -158,7 +158,9 @@ fn apply(nav: &mut Navigation, dir: &Path, path: &str, data: Value) -> settings:
         deadline: Instant::now() + Duration::from_secs(2),
         reply,
     }
-    .apply(nav, dir, &mut |n| n.screen.prefs.save(dir).is_ok());
+    .apply(nav, dir, &mut |n| n.screen.prefs.save(dir).is_ok(), &|_| {
+        Vec::new()
+    });
     rx.recv().unwrap()
 }
 
@@ -181,7 +183,7 @@ fn logout_cancels_a_queued_change_even_if_the_session_slot_is_reused() {
     auth.logout(session);
     let replacement = auth.issue().unwrap();
     assert_eq!(auth.session(&replacement), Some(session));
-    assert!(!request.apply(&mut nav, &tmp.0, &mut |_| true));
+    assert!(!request.apply(&mut nav, &tmp.0, &mut |_| true, &|_| Vec::new()));
     assert_eq!(result.recv().unwrap(), Err(401));
     assert!(nav.screen.prefs.web_enabled);
 }
@@ -451,7 +453,12 @@ fn http_requires_origin_login_and_panel_approval() {
     let end = Instant::now() + Duration::from_secs(20);
     while !tester.is_finished() {
         assert!(Instant::now() < end);
-        server.poll(&mut nav, &dir.0, |n| n.screen.prefs.save(&dir.0).is_ok());
+        server.poll(
+            &mut nav,
+            &dir.0,
+            |n| n.screen.prefs.save(&dir.0).is_ok(),
+            &|_| Vec::new(),
+        );
         if nav.web.pending.is_some() {
             approvals += 1;
             if approvals == 3 {
@@ -461,7 +468,12 @@ fn http_requires_origin_login_and_panel_approval() {
                 ));
             }
             nav.screen.prefs.locale = crate::locale::Locale::ZhHant;
-            server.poll(&mut nav, &dir.0, |n| n.screen.prefs.save(&dir.0).is_ok());
+            server.poll(
+                &mut nav,
+                &dir.0,
+                |n| n.screen.prefs.save(&dir.0).is_ok(),
+                &|_| Vec::new(),
+            );
             assert_eq!(nav.page, crate::nav::Page::Web);
             assert_eq!(nav.screen.mode, crate::screen::Mode::Active);
             let x = if approvals == 1 { 195. } else { 525. };

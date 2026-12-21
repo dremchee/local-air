@@ -93,7 +93,10 @@ impl Site {
         let mut body = vec![0; req.len];
         upload.read_exact(&mut body).map_err(status)?;
         if req.route == "/api/addons/install" {
-            let reply = addons::install(&addons::root(&self.dir), &body)?;
+            // The LCD loop checks the staged add-on against its fonts.
+            let reply = addons::install(&addons::root(&self.dir), &body, || {
+                self.request(permit.clone(), "addons.check".into(), Vec::new())
+            })?;
             if reply["ok"] == true {
                 // The panel scans its packages again on its own thread.
                 self.request(permit, "addons.reload".into(), Vec::new())?;

@@ -151,8 +151,9 @@ fn main() -> air_display::Result<()> {
         }
         server.sync_history(&ui, demo_history);
         ui.reload_packages();
+        let check = ui.package_check();
         let nav = &mut ui.nav;
-        server.poll(nav, &dir, |n| n.screen.prefs.save(&dir).is_ok());
+        server.poll(nav, &dir, |n| n.screen.prefs.save(&dir).is_ok(), &check);
         if let Some(cmd) = nav.wifi.take_request() {
             use air_display::wifi::{Command, Event, Network};
             nav.wifi_reply(match cmd {

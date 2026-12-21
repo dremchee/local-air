@@ -482,12 +482,10 @@ impl Egui {
     }
 
     pub fn set_packages(&mut self, mut registry: crate::app::packages::Registry) {
+        self.ensure_fonts();
         let mut index = 0;
         while index < registry.installed.len() {
-            let package = &registry.installed[index].package;
-            let mut problems = self.package_glyphs(package);
-            problems.extend(package_icon_problems(package));
-            problems.extend(package_screen::icon_problems(package));
+            let problems = drawing_problems(&self.ctx, &registry.installed[index].package);
             if problems.is_empty() {
                 index += 1;
             } else {
@@ -719,33 +717,60 @@ impl Egui {
     /// Strings of `package` with characters the panel's fonts cannot draw,
     /// such as a subscript or, without the CJK font, Chinese.
     pub fn package_glyphs(&mut self, package: &Package) -> Vec<air_package::Problem> {
-        // The fonts are set up by the first frame. It goes through the
-        // renderer, so the font texture it creates is not lost.
-        self.raster_strip(&mut [PANEL_BACKGROUND; SIDE], |_, _| {});
-        let font = FontId::proportional(air_ui::text::LABEL);
-        self.ctx.fonts_mut(|fonts| {
-            package
-                .visible_texts()
-                .into_iter()
-                .filter_map(|(file, path, text)| {
-                    let mut missing: Vec<char> = text
-                        .chars()
-                        .filter(|c| !c.is_whitespace() && !fonts.has_glyph(&font, *c))
-                        .collect();
-                    missing.dedup();
-                    (!missing.is_empty()).then(|| air_package::Problem {
-                        code: "missing_glyph",
-                        file,
-                        path,
-                        message: format!(
-                            "the panel cannot draw {}",
-                            missing.into_iter().collect::<String>()
-                        ),
-                    })
-                })
-                .collect()
-        })
+        self.ensure_fonts();
+        glyph_problems(&self.ctx, package)
     }
+
+    /// The fonts are set up by the first pass. It goes through the renderer,
+    /// so the font texture it creates is not lost.
+    fn ensure_fonts(&mut self) {
+        if self.ctx.cumulative_pass_nr() == 0 {
+            self.raster_strip(&mut [PANEL_BACKGROUND; SIDE], |_, _| {});
+        }
+    }
+
+    /// A check of what only the panel can tell about an add-on: text its
+    /// fonts cannot draw and icons that do not draw. The web installer runs
+    /// it on a staged add-on before it replaces the installed one.
+    pub fn package_check(&mut self) -> impl Fn(&Package) -> Vec<air_package::Problem> + 'static {
+        self.ensure_fonts();
+        let ctx = self.ctx.clone();
+        move |package| drawing_problems(&ctx, package)
+    }
+}
+
+fn glyph_problems(ctx: &egui::Context, package: &Package) -> Vec<air_package::Problem> {
+    let font = FontId::proportional(air_ui::text::LABEL);
+    ctx.fonts_mut(|fonts| {
+        package
+            .visible_texts()
+            .into_iter()
+            .filter_map(|(file, path, text)| {
+                let mut missing: Vec<char> = text
+                    .chars()
+                    .filter(|c| !c.is_whitespace() && !fonts.has_glyph(&font, *c))
+                    .collect();
+                missing.dedup();
+                (!missing.is_empty()).then(|| air_package::Problem {
+                    code: "missing_glyph",
+                    file,
+                    path,
+                    message: format!(
+                        "the panel cannot draw {}",
+                        missing.into_iter().collect::<String>()
+                    ),
+                })
+            })
+            .collect()
+    })
+}
+
+/// Every problem the schema check cannot see.
+fn drawing_problems(ctx: &egui::Context, package: &Package) -> Vec<air_package::Problem> {
+    let mut problems = glyph_problems(ctx, package);
+    problems.extend(package_icon_problems(package));
+    problems.extend(package_screen::icon_problems(package));
+    problems
 }
 
 #[cfg(test)]
@@ -1120,6 +1145,17 @@ mod tests {
         );
         tap(&mut ui, settings::row(0).center());
         assert_eq!(ui.nav.page, Page::Addons);
+    }
+
+    #[test]
+    fn the_installer_check_works_apart_from_the_panel() {
+        let check = Egui::new().unwrap().package_check();
+        assert!(check(&rooms()).is_empty());
+        let mut package = rooms();
+        package.settings.items[2].label.en = "CO₂ alert".into();
+        let problems = check(&package);
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].code, "missing_glyph");
     }
 
     #[test]

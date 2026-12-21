@@ -112,7 +112,8 @@ The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without r
 - [x] Implement API 1 screens, native settings, quick tiles, [Rooms](packages/rooms) and the Mac snapshot preview.
 - [x] Implement the device loader, reload and web folder installation, update and removal.
 - [ ] Build the [first Lua milestone on Mac](docs/LUA-CANVAS.md#implementation-plan). Preview a two-file gauge with a threshold, touch and live reload. Verify two Rooms revisions and an invalid edit in one session.
-- [ ] Validate fonts and SVG rendering before replacement. Add offline disable, trial, rollback and backup. Verify the lifecycle on a CGS1 without restarting the panel or collector.
+- [x] Check fonts and SVG rendering of a staged add-on before it replaces the installed one.
+- [ ] Add offline disable, trial, rollback and backup. Verify the lifecycle on a CGS1 without restarting the panel or collector.
 - [ ] Prototype fullscreen Canvas, gestures and Eyes. Measure ARM resource use and test worker isolation and recovery before enabling Lua on devices.
 - [ ] Connect external JSON and Home Assistant through named read-only connections. Verify the two-room example with missing and stale inputs.
 - [ ] Release the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents) with schemas, CLI, editor hints and examples. Test installation on one base build without firmware sources.
