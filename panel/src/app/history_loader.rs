@@ -46,7 +46,7 @@ impl Loader {
             .history_request()
             .filter(|_| ui.app.screen.mode == Mode::Active && ui.app.power == Power::Closed)
             .map(|window| Query {
-                session: ui.app.history_session(),
+                session: ui.app.history.session(),
                 metric: ui.app.history_metric(),
                 window,
                 quarter: ui.history_quarter(),

@@ -147,7 +147,7 @@ mod tests {
             assert_eq!(ui.app.navigation.page, Page::Offset(View::Reset));
         }
         assert_eq!(prefs, ui.app.screen.prefs);
-        assert!(!ui.app.reset_pending);
+        assert!(!ui.app.maintenance.reset_pending);
         Ok(())
     }
 
@@ -190,7 +190,7 @@ mod tests {
         let end = step(&mut ui, 320_000, "wait 14080000")?;
         assert_eq!(end.sensors.tvoc.sampled_ms, Some(14_400_000));
         assert_eq!(end.reset.unwrap().tvoc.phase, Phase::Finished);
-        assert!(!ui.app.reset_pending);
+        assert!(!ui.app.maintenance.reset_pending);
         Ok(())
     }
 
@@ -207,7 +207,7 @@ mod tests {
             tap(&mut ui, 525., 570.);
             tap(&mut ui, 360., 660.);
             assert_eq!(ui.app.navigation.page, Page::Offset(View::ResetCo2));
-            assert!(!ui.app.reset_pending);
+            assert!(!ui.app.maintenance.reset_pending);
             assert_eq!(ui.reset_demo_at(0)?.reset.unwrap().co2.phase, Phase::Idle);
         }
         Ok(())

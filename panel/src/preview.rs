@@ -297,7 +297,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
     gesture(&mut ui, 630, 360, 120, 360)?;
     gesture(&mut ui, 550, 350, 550, 350)?;
     for (i, locale) in Locale::ALL.into_iter().enumerate() {
-        if locale.chinese() && !ui.app.cjk {
+        if locale.chinese() && !ui.app.editors.cjk {
             return Err("Source Han Sans unavailable".into());
         }
         open_tile(&mut ui, Page::Language)?;
@@ -363,7 +363,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
         shot(&mut ui, "confirm")?;
         gesture(&mut ui, 195, 660, 195, 660)?;
         if ui.app.navigation.page != Page::Reset(air_display::reset::View::Main)
-            || ui.app.reset_pending
+            || ui.app.maintenance.reset_pending
             || ui.app.screen.prefs.locale != locale
         {
             return Err("reset cancellation failed".into());
@@ -378,7 +378,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
             shot(&mut ui, name)?;
         }
         ui.app.open_wifi();
-        ui.app.wifi.take_request();
+        ui.app.connectivity.wifi.take_request();
         ui.app.wifi_reply(Event::Networks(vec![
             Network {
                 ssid: "Home Wi-Fi".into(),
@@ -398,7 +398,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
         use air_display::wifi_driver::{Association, Link, Observation};
         gesture(&mut ui, 320, 180, 320, 360)?;
         if !matches!(
-            ui.app.wifi.take_request(),
+            ui.app.connectivity.wifi.take_request(),
             Some(air_display::wifi::Command::Scan)
         ) {
             return Err("pull did not start a scan".into());
@@ -440,7 +440,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
         });
         shot(&mut ui, "wifi-lost")?;
         gesture(&mut ui, 55, 55, 55, 55)?;
-        if ui.app.wifi.take_request().is_some() {
+        if ui.app.connectivity.wifi.take_request().is_some() {
             return Err("unexpected command during passive Wi-Fi updates".into());
         }
         gesture(&mut ui, 300, 260, 300, 260)?;
@@ -495,8 +495,8 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
     if !ui.app.screen.prefs.web_enabled {
         return Err("web switch not reachable".into());
     }
-    ui.app.web.address = "http://192.168.1.20".into();
-    ui.app.web.initial = true;
+    ui.app.connectivity.web.address = "http://192.168.1.20".into();
+    ui.app.connectivity.web.initial = true;
     shot(&mut ui, Page::Web, "web-on")?;
     let (reply, rx) = std::sync::mpsc::channel();
     tap(&mut ui, 55, 55)?;
@@ -515,29 +515,30 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
     tap(&mut ui, 55, 55)?;
     open_tile(&mut ui, Page::PrivateCloud)?;
     if health["simulated"] == true {
-        ui.app.mqtt = Status::parse(health, true);
+        ui.app.connectivity.mqtt.status = Status::parse(health, true);
     } else {
         ui.app.update_mqtt(health);
     }
-    ui.app.mqtt_refresh = false;
+    ui.app.connectivity.mqtt.refresh = false;
     shot(&mut ui, Page::PrivateCloud, "status")?;
     if matches!(
-        ui.app.mqtt,
+        ui.app.connectivity.mqtt.status,
         Status::Configured {
             connected: false,
             ..
         }
     ) {
         ui.app
+            .connectivity
             .wifi_reconnect
             .observe(air_display::wifi_driver::Link::Offline);
         shot(&mut ui, Page::PrivateCloud, "wifi-offline")?;
         tap(&mut ui, 300, 260)?;
-        if !ui.app.wifi_reconnect.take_request() {
+        if !ui.app.connectivity.wifi_reconnect.take_request() {
             return Err("Missing Wi-Fi recovery action".into());
         }
         shot(&mut ui, Page::PrivateCloud, "wifi-joining")?;
-        ui.app.wifi_reconnect.finish(
+        ui.app.connectivity.wifi_reconnect.finish(
             Some(air_display::wifi::Event::Connected),
             std::time::Instant::now(),
         );
@@ -545,7 +546,7 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
     }
     tap(&mut ui, 300, 470)?;
     ui.app.load_broker_profile(Default::default());
-    ui.app.mqtt_refresh = false;
+    ui.app.connectivity.mqtt.refresh = false;
     shot(&mut ui, Page::Broker(Broker::Main), "settings")?;
     tap(&mut ui, 340, 260)?;
     shot(&mut ui, Page::Broker(Broker::Input(Field::Host)), "host")?;
@@ -576,7 +577,7 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
         return Err("MQTT editor did not return to Private Cloud".into());
     }
     tap(&mut ui, 300, 570)?;
-    ui.app.mqtt_refresh = false;
+    ui.app.connectivity.mqtt.refresh = false;
     shot(&mut ui, Page::MqttInfo, "details")?;
     tap(&mut ui, 55, 55)?;
     tap(&mut ui, 55, 55)?;
@@ -605,12 +606,12 @@ pub fn services(mut ui: Egui, dir: &Path) -> Result<()> {
         save(dir, &format!("{locale:?}-{title}"), &pixels)
     };
     for locale in Locale::ALL {
-        if locale.chinese() && !ui.app.cjk {
+        if locale.chinese() && !ui.app.editors.cjk {
             continue;
         }
         ui.app.screen.prefs.locale = locale;
         ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
-        ui.app.mqtt = Status::Configured {
+        ui.app.connectivity.mqtt.status = Status::Configured {
             id: "local_air_kitchen".into(),
             port: 1883,
             connected: true,
@@ -658,13 +659,13 @@ pub fn services(mut ui: Egui, dir: &Path) -> Result<()> {
     }
     // Keep the glyph atlas for existing reference frames independent of new error strings.
     for locale in Locale::ALL {
-        if locale.chinese() && !ui.app.cjk {
+        if locale.chinese() && !ui.app.editors.cjk {
             continue;
         }
         ui.app.screen.prefs.locale = locale;
         let mut health = serde_json::json!({"simulated":false,"mqtt_source":"profile",
             "mqtt_revision":0,"mqtt_profile_pending":true,"mqtt_profile_error":false,"mqtt":null});
-        ui.app.mqtt_refresh = false;
+        ui.app.connectivity.mqtt.refresh = false;
         ui.app.update_mqtt(&health);
         shot(&mut ui, "MqttPending", Page::PrivateCloud)?;
         shot(&mut ui, "MqttPendingDetails", Page::MqttInfo)?;
@@ -675,7 +676,7 @@ pub fn services(mut ui: Egui, dir: &Path) -> Result<()> {
         shot(&mut ui, "MqttErrorDetails", Page::MqttInfo)?;
         health["mqtt_profile_error"] = false.into();
         ui.app.update_mqtt(&health);
-        if ui.app.mqtt != Status::Disabled {
+        if ui.app.connectivity.mqtt.status != Status::Disabled {
             return Err("MQTT did not recover to the disabled profile".into());
         }
     }
@@ -697,7 +698,7 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
         save(dir, name, &pixels)
     };
     for (i, locale) in Locale::ALL.into_iter().enumerate() {
-        if locale.chinese() && !ui.app.cjk {
+        if locale.chinese() && !ui.app.editors.cjk {
             return Err("Source Han Sans unavailable".into());
         }
         ui.app.begin_guide();
@@ -711,14 +712,14 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
         }
         shot(&mut ui, &format!("language-{i}"))?;
         tap(&mut ui, 360, 660)?;
-        if !matches!(ui.app.wifi.take_request(), Some(Command::Scan)) {
+        if !matches!(ui.app.connectivity.wifi.take_request(), Some(Command::Scan)) {
             return Err("expected Wi-Fi scan".into());
         }
         if i == 0 {
             ui.app.wifi_reply(Event::Error(Failure::Timeout));
             ui.app
                 .tick_ui(ui.app.navigation.motion.now + Duration::from_secs(1));
-            if !matches!(ui.app.wifi.take_request(), Some(Command::Scan)) {
+            if !matches!(ui.app.connectivity.wifi.take_request(), Some(Command::Scan)) {
                 return Err("expected Wi-Fi retry after timeout".into());
             }
             ui.app.wifi_reply(Event::Error(Failure::Timeout));
@@ -728,7 +729,7 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
                 return Err("cannot return to language".into());
             }
             tap(&mut ui, 360, 660)?;
-            if !matches!(ui.app.wifi.take_request(), Some(Command::Scan)) {
+            if !matches!(ui.app.connectivity.wifi.take_request(), Some(Command::Scan)) {
                 return Err("expected new Wi-Fi scan".into());
             }
         }
@@ -748,7 +749,7 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
         shot(&mut ui, &format!("location-{i}"))?;
         tap(&mut ui, 360, 660)?;
         if ui.app.navigation.page != Page::Sensors
-            || ui.app.wifi.take_request().is_some()
+            || ui.app.connectivity.wifi.take_request().is_some()
             || ui.app.screen.prefs.locale != locale
         {
             return Err("offline first-run path failed".into());
@@ -760,7 +761,7 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
         "[location]\nis_auto=false\ncity_name_us=Moscow\ntimezone=Europe/Moscow",
     );
     tap(&mut ui, 360, 660)?;
-    if !matches!(ui.app.wifi.take_request(), Some(Command::Scan)) {
+    if !matches!(ui.app.connectivity.wifi.take_request(), Some(Command::Scan)) {
         return Err("expected Wi-Fi scan with saved settings".into());
     }
     ui.app.wifi_reply(Event::Networks(vec![

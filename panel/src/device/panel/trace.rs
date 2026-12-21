@@ -47,11 +47,11 @@ impl Trace {
         } else {
             air_display::KEYS.get(nav.navigation.selected).copied()
         };
-        let web = if nav.web.failed {
+        let web = if nav.connectivity.web.failed {
             "failed"
         } else if !nav.screen.prefs.web_enabled {
             "off"
-        } else if nav.web.pending.is_some() {
+        } else if nav.connectivity.web.pending.is_some() {
             "pending"
         } else {
             "enabled"
@@ -126,7 +126,7 @@ mod tests {
         nav.navigation.selected = 2;
         nav.history.window = air_display::history::Window::Month;
         nav.screen.prefs.web_enabled = true;
-        nav.web.address = "must not appear in debug output".into();
+        nav.connectivity.web.address = "must not appear in debug output".into();
         for _ in 0..25 {
             nav.screen.save_error = !nav.screen.save_error;
             trace.record(&nav, start);

@@ -151,7 +151,7 @@ fn renders_progress_then_the_recovered_reading_with_the_same_timeout_message() {
     );
     assert!(!tap(&mut ui, 360., 500.));
     assert_eq!(ui.app.screen.prefs, prefs);
-    assert!(!ui.app.reset_pending);
+    assert!(!ui.app.maintenance.reset_pending);
     assert!(tap(&mut ui, 60., 60.));
     assert_eq!(ui.app.navigation.page, Page::Offset(View::Reset));
 }

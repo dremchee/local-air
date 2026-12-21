@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn old_or_unavailable_values_have_no_active_band() {
         let mut ui = Egui::new().unwrap();
-        ui.app.can_pm25 = true;
+        ui.app.sensors.can_pm25 = true;
         ui.app.screen.prefs.locale = Locale::En;
         ui.update(&json!({"version":1,"now_ms":10000,"sensors":{
             "pm25":{"status":"collecting","pm25_run":1,"value":13},

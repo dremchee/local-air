@@ -291,6 +291,12 @@ fn in_box(pos: Pos2, x: f32, y: f32, w: f32, h: f32) -> bool {
     Rect::from_min_size(pos2(x, y), vec2(w, h)).contains(pos)
 }
 
+impl HistoryView {
+    pub fn session(&self) -> u64 {
+        self.session
+    }
+}
+
 impl Navigation {
     /// Remembers where to return when `to` is opened from `page`.
     pub(crate) fn remember(&mut self, page: Page, scroll: f32, to: Page) {
@@ -328,9 +334,9 @@ impl App {
     /// Keep the operator's choice available to resets and backups while
     /// the station temporarily greys out the PM2.5 switch.
     pub fn sync_pm25(&mut self, ready: bool, saved: &crate::app::preferences::Preferences) -> bool {
-        let changed = self.can_pm25 != ready;
-        self.can_pm25 = ready;
-        self.pm25_masked = !ready && saved.pm25.enabled;
+        let changed = self.sensors.can_pm25 != ready;
+        self.sensors.can_pm25 = ready;
+        self.sensors.pm25_masked = !ready && saved.pm25.enabled;
         if !changed && ready {
             return false;
         }
@@ -342,11 +348,12 @@ impl App {
     }
 
     pub(crate) fn pm25_opt_in(&self) -> bool {
-        self.screen.prefs.pm25.enabled || self.pm25_masked
+        self.screen.prefs.pm25.enabled || self.sensors.pm25_masked
     }
 
     pub(crate) fn sync_tvoc_warning(&mut self) -> bool {
         let changed = self
+            .sensors
             .tvoc
             .sync_warning(self.screen.prefs.tvoc_warning_dismissed);
         if changed && self.navigation.page == Page::Sensors && self.power == Power::Closed {
@@ -433,7 +440,7 @@ impl App {
     }
 
     pub fn history_button_y(&self) -> f32 {
-        if self.indices.is_some() && Index::for_card(self.navigation.selected).is_some() {
+        if self.sensors.indices.is_some() && Index::for_card(self.navigation.selected).is_some() {
             143.
         } else {
             220.
@@ -467,9 +474,6 @@ impl App {
         self.history.index = None;
         self.start_history(window);
     }
-    pub fn history_session(&self) -> u64 {
-        self.history.session
-    }
     fn start_history(&mut self, window: Window) {
         self.history.session = self.history.session.wrapping_add(1);
         self.history.other_position = None;
@@ -482,7 +486,7 @@ impl App {
     }
     pub fn focus_slot(&mut self, index: usize) {
         self.history.cursor = index;
-        let layout = self.history_layout();
+        let layout = self.history.layout();
         let x = layout.center(index, self.navigation.scroll);
         let margin = layout.inset();
         self.navigation.scroll = (self.navigation.scroll + x - x.clamp(margin, 720. - margin))
@@ -498,11 +502,12 @@ impl App {
     }
 
     pub fn open_web_approval(&mut self, request: crate::web::Approval) -> bool {
-        if self.web.pending.is_some()
-            || (!self.web.initial && matches!(request.purpose, crate::web::Purpose::Login))
+        if self.connectivity.web.pending.is_some()
+            || (!self.connectivity.web.initial
+                && matches!(request.purpose, crate::web::Purpose::Login))
             || !self.screen.prefs.web_enabled
             || self.power != Power::Closed
-            || self.datetime.recovering()
+            || self.editors.datetime.recovering()
             || request.until <= std::time::Instant::now()
         {
             let _ = request.reply.send(false);
@@ -518,23 +523,23 @@ impl App {
             self.navigation.scroll = MAX_SCROLL;
             self.navigation.page = Page::Web;
         }
-        self.web.pending = Some(request);
+        self.connectivity.web.pending = Some(request);
         true
     }
     pub fn touching(&self) -> bool {
         self.navigation.contact.is_some()
             || self.history.pinch.is_some()
-            || self.installation.press.is_some()
-            || self.datetime.touching()
-            || self.wifi.touching()
-            || self.location.touching()
-            || self.weather.touching()
+            || self.maintenance.installation.press.is_some()
+            || self.editors.datetime.touching()
+            || self.connectivity.wifi.touching()
+            || self.editors.location.touching()
+            || self.editors.weather.touching()
     }
     // A scrollable page owns vertical gestures even before its first layout
     // measures the content, or when the entire translation fits.
     pub(super) fn vertical_range(&self) -> Option<f32> {
         Some(match self.navigation.page {
-            Page::TvocHelp => self.tvoc.max_scroll.get(),
+            Page::TvocHelp => self.sensors.tvoc.max_scroll.get(),
             Page::Legend => self.navigation.legend_limit.get(),
             // Nine rows: five sensors, the screen test, the debug log, its
             // clear button and the stock return.
@@ -574,7 +579,7 @@ impl App {
         if self.navigation.page == Page::Forecast {
             self.forecast.max_scroll()
         } else {
-            self.history_layout().max_scroll()
+            self.history.layout().max_scroll()
         }
     }
     pub(crate) fn visual_scroll(&self) -> f32 {
@@ -587,7 +592,7 @@ impl App {
     pub(crate) fn move_list(&mut self, x: f32) {
         self.navigation.scroll = x;
         if self.navigation.page == Page::History {
-            let w = self.history_layout();
+            let w = self.history.layout();
             let x = w.center(self.history.cursor, self.navigation.scroll);
             let margin = w.inset();
             self.history.cursor = w.index(x.clamp(margin, 720. - margin), self.navigation.scroll);
@@ -625,8 +630,8 @@ impl App {
         if self.navigation.page != page
             && (self.navigation.page == Page::PrivateCloud || page == Page::PrivateCloud)
         {
-            self.mqtt_report = Default::default();
-            self.wifi_reconnect = Default::default();
+            self.connectivity.mqtt.report = Default::default();
+            self.connectivity.wifi_reconnect = Default::default();
         }
         // The installation dialog returns to the same chart or legend.
         if !matches!(
@@ -684,12 +689,12 @@ impl App {
         match page {
             Page::Broker(crate::mqtt_settings::View::Input(_)) => {
                 if event == Pointer::Cancel {
-                    self.broker.keyboard.reveal = false;
+                    self.connectivity.mqtt.broker.keyboard.reveal = false;
                 }
-                self.broker.keyboard.preview(contact)
+                self.connectivity.mqtt.broker.keyboard.preview(contact)
             }
-            Page::Offset(crate::offset::View::Keyboard) => self.offset.preview(contact),
-            Page::PackageText(..) => self.package_keyboard.preview(contact),
+            Page::Offset(crate::offset::View::Keyboard) => self.editors.offset.preview(contact),
+            Page::PackageText(..) => self.editors.package_keyboard.preview(contact),
             _ => false,
         }
     }
@@ -727,7 +732,7 @@ impl App {
         }
         let pos = match event {
             Pointer::Cancel => {
-                self.tvoc.pressed = false;
+                self.sensors.tvoc.pressed = false;
                 self.about.crosshair = None;
                 self.navigation.motion.cancel();
                 if self.navigation.contact.is_some() {
@@ -738,12 +743,12 @@ impl App {
             }
             Pointer::Down(pos) => {
                 if self.power == Power::Closed && self.navigation.page == Page::PrivateCloud {
-                    self.mqtt_report.begin();
-                    self.wifi_reconnect.begin();
+                    self.connectivity.mqtt.report.begin();
+                    self.connectivity.wifi_reconnect.begin();
                 }
                 if self.power == Power::Closed
                     && self.navigation.page == Page::Reset(crate::reset::View::Confirm)
-                    && now < self.reset_ready_at
+                    && now < self.maintenance.reset_ready_at
                     && settings::dialog_buttons().1.contains(pos)
                 {
                     self.navigation.contact = None;
@@ -753,7 +758,7 @@ impl App {
                 // not yet arrived at its final hit rectangle.
                 if self.power == Power::Closed
                     && matches!(self.navigation.page, Page::Offset(_))
-                    && self.offset.sliding(now)
+                    && self.editors.offset.sliding(now)
                 {
                     self.navigation.contact = None;
                     return false;
@@ -765,8 +770,8 @@ impl App {
                     !home && !footer && self.navigation.motion.down(now, self.navigation.scroll);
                 self.navigation.contact = Some(Contact::new(pos, self.navigation.scroll, stopped));
                 if self.tvoc_modal() {
-                    self.tvoc.pressed = crate::ui::tvoc::ok().contains(pos);
-                    return self.tvoc.pressed;
+                    self.sensors.tvoc.pressed = crate::ui::tvoc::ok().contains(pos);
+                    return self.sensors.tvoc.pressed;
                 }
                 if home {
                     return self.navigation.motion.grab_page(self.navigation.page);
@@ -835,7 +840,7 @@ impl App {
         if self.tvoc_modal() {
             let button = crate::ui::tvoc::ok();
             let pressed = !contact.dragged && button.contains(start) && button.contains(pos);
-            self.tvoc.pressed = !released && pressed;
+            self.sensors.tvoc.pressed = !released && pressed;
             if released && pressed {
                 self.screen.prefs.tvoc_warning_dismissed = true;
                 self.sync_tvoc_warning();

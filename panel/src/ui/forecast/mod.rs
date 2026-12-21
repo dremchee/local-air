@@ -151,7 +151,8 @@ impl App {
     pub fn outdoor_key(&self) -> Option<crate::outdoor::Period> {
         let now = self.outdoor_utc()?;
         let clock = ForecastClock::for_city(self.screen.prefs.location).or_else(|| {
-            self.weather
+            self.editors
+                .weather
                 .current()
                 .kind
                 .supports_legacy_city()
@@ -179,7 +180,7 @@ impl App {
     /// Never extend the issue time.
     pub(crate) fn retain_forecast(&mut self) -> bool {
         use forecast_model::HOUR;
-        let kind = self.weather.current().kind;
+        let kind = self.editors.weather.current().kind;
         if !self.forecast.live() {
             return false;
         }
@@ -243,7 +244,7 @@ impl App {
         }
         // MET's compact response is cached. Read the next UTC slot from it
         // instead of carrying the previous hour's temperature forward.
-        if self.weather.current().kind == crate::weather_provider::Kind::MetNorway
+        if self.editors.weather.current().kind == crate::weather_provider::Kind::MetNorway
             && now / forecast_model::HOUR != r.issued_s / forecast_model::HOUR
         {
             return false;
@@ -257,7 +258,7 @@ impl App {
 
     pub fn outdoor_partial(&self) -> bool {
         // These forecast endpoints do not supply a separate US AQI feed.
-        if self.weather.current().kind.named_forecast() {
+        if self.editors.weather.current().kind.named_forecast() {
             return false;
         }
         matches!(&self.forecast.state, Some(State::Ready(r))
@@ -292,7 +293,7 @@ impl App {
         if matches!(self.forecast.source, Source::Replay(_)) {
             return false;
         }
-        let state = self.provider_state(self.weather.current(), message);
+        let state = self.provider_state(self.editors.weather.current(), message);
         let changed = !self.forecast.live()
             || match (&self.forecast.state, &state) {
                 (Some(State::Ready(old)), State::Ready(new)) => {

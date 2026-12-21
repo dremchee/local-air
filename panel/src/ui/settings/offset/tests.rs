@@ -156,9 +156,9 @@ fn small_fixed_tvoc_offset_is_visible_and_can_be_cleared_by_typing_zero() {
         );
         let row = settings::row(TVOC).center();
         assert!(tap(&mut nav, row.x, row.y));
-        assert_eq!(nav.offset.text, "0.075");
-        assert_eq!(nav.offset.unit(Locale::En), "ppb");
-        assert_eq!(nav.offset.hint(Locale::En), "0 to 2187 ppb");
+        assert_eq!(nav.editors.offset.text, "0.075");
+        assert_eq!(nav.editors.offset.unit(Locale::En), "ppb");
+        assert_eq!(nav.editors.offset.hint(Locale::En), "0 to 2187 ppb");
         assert!(tap(&mut nav, 660., 60.));
         assert_eq!(nav.screen.prefs, prefs);
         assert!(tap(&mut nav, row.x, row.y));
@@ -166,14 +166,14 @@ fn small_fixed_tvoc_offset_is_visible_and_can_be_cleared_by_typing_zero() {
         for _ in 0..4 {
             key(&mut nav, 11);
         }
-        assert_eq!(nav.offset.text, "0");
+        assert_eq!(nav.editors.offset.text, "0");
         assert!(tap(&mut nav, 60., 60.));
         assert_eq!(nav.screen.prefs, prefs);
         assert!(tap(&mut nav, 660., 60.));
         assert_eq!(nav.screen.prefs.offsets.0[TVOC], Adjustment::default());
         assert_eq!(nav.screen.prefs.units.tvoc, tvoc);
         assert!(tap(&mut nav, row.x, row.y));
-        assert!(nav.offset.percent);
+        assert!(nav.editors.offset.percent);
     }
 }
 
@@ -193,11 +193,11 @@ fn legacy_tvoc_editor_keeps_its_unit_through_cancel_sign_and_profile_reload() {
         let initial = nav.screen.prefs;
         let row = settings::row(TVOC).center();
         assert!(tap(&mut nav, row.x, row.y));
-        assert_eq!(nav.offset.text, label);
-        assert_eq!(nav.offset.unit(Locale::En), unit);
+        assert_eq!(nav.editors.offset.text, label);
+        assert_eq!(nav.editors.offset.unit(Locale::En), unit);
         assert!(tap(&mut nav, 300., 260.));
         key(&mut nav, 11);
-        assert_eq!(nav.offset.unit(Locale::En), unit);
+        assert_eq!(nav.editors.offset.unit(Locale::En), unit);
         assert!(tap(&mut nav, 60., 60.));
         assert!(tap(&mut nav, 60., 60.));
         assert_eq!(nav.screen.prefs, initial);
@@ -227,29 +227,29 @@ fn tvoc_uses_percent_after_clearing_a_legacy_absolute_offset() {
     nav.screen.prefs.offsets.0[TVOC] = old;
     let row = settings::row(TVOC).center();
     assert!(tap(&mut nav, row.x, row.y));
-    assert_eq!(nav.offset.text, "0.02");
-    assert!(!nav.offset.percent);
+    assert_eq!(nav.editors.offset.text, "0.02");
+    assert!(!nav.editors.offset.percent);
     assert!(tap(&mut nav, 660., 60.));
     assert_eq!(nav.screen.prefs.offsets.0[TVOC], old);
     assert!(tap(&mut nav, row.x, row.y));
     assert!(tap(&mut nav, 570., 60.));
     assert!(tap(&mut nav, row.x, row.y));
-    assert!(nav.offset.single() && nav.offset.percent);
-    assert_eq!(nav.offset.unit(Locale::En), "%");
+    assert!(nav.editors.offset.single() && nav.editors.offset.percent);
+    assert_eq!(nav.editors.offset.unit(Locale::En), "%");
     assert!(tap(&mut nav, 480., 185.));
     assert!(tap(&mut nav, 480., 260.));
     for k in [0, 10, 0] {
         key(&mut nav, k);
     }
     assert!(tap(&mut nav, 60., 60.));
-    assert!(nav.offset.error);
+    assert!(nav.editors.offset.error);
     key(&mut nav, 11);
     assert!(tap(&mut nav, 60., 60.));
     assert!(tap(&mut nav, 660., 60.));
     assert_eq!(nav.screen.prefs.offsets.apply(TVOC, 250.), 225.);
     assert!(tap(&mut nav, row.x, row.y));
-    assert!(nav.offset.negative && nav.offset.percent);
-    assert_eq!(nav.offset.text, "10");
+    assert!(nav.editors.offset.negative && nav.editors.offset.percent);
+    assert_eq!(nav.editors.offset.text, "10");
 }
 
 #[test]
@@ -268,9 +268,9 @@ fn touch_during_slide_cannot_type_or_save_on_release() {
     assert_eq!(n.navigation.page, Page::Offset(View::Keyboard));
     let key = key_rect(0).center();
     touch(&mut n, key, 40, 350);
-    assert_eq!(n.offset.text, "0");
+    assert_eq!(n.editors.offset.text, "0");
     touch(&mut n, key, 351, 390);
-    assert_eq!(n.offset.text, "1");
+    assert_eq!(n.editors.offset.text, "1");
     touch(&mut n, pos2(60., 60.), 410, 440);
     assert_eq!(n.navigation.page, Page::Offset(View::Edit));
     touch(&mut n, pos2(660., 60.), 455, 820);
@@ -291,12 +291,12 @@ fn numeric_keyboard_confirms_to_draft_then_saves_or_discards() {
     for k in [0, 10, 0] {
         key(&mut nav, k)
     }
-    assert_eq!(nav.offset.text, "101");
+    assert_eq!(nav.editors.offset.text, "101");
     assert!(tap(&mut nav, 60., 60.));
-    assert!(nav.offset.error);
+    assert!(nav.editors.offset.error);
     assert_eq!(nav.navigation.page, Page::Offset(View::Keyboard));
     key(&mut nav, 11);
-    assert!(!nav.offset.error);
+    assert!(!nav.editors.offset.error);
     assert!(tap(&mut nav, 60., 60.));
     assert_eq!(nav.navigation.page, Page::Offset(View::Edit));
     assert_eq!(nav.screen.prefs.offsets, Offsets::default());

@@ -108,100 +108,118 @@ mod tests {
         let mut n = panel();
         for link in [None, Some(Link::Joining), Some(Link::Online(Some(3)))] {
             if let Some(link) = link {
-                n.wifi_reconnect.observe(link);
+                n.connectivity.wifi_reconnect.observe(link);
             }
-            n.mqtt_refresh = false;
+            n.connectivity.mqtt.refresh = false;
             tap(&mut n);
-            assert!(n.mqtt_refresh);
-            assert!(!n.wifi_reconnect.take_request());
-            assert!(n.wifi_reconnect.label().is_none());
+            assert!(n.connectivity.mqtt.refresh);
+            assert!(!n.connectivity.wifi_reconnect.take_request());
+            assert!(n.connectivity.wifi_reconnect.label().is_none());
         }
         n.input(Pointer::button(210., 260., true));
-        n.wifi_reconnect.observe(Link::Offline);
+        n.connectivity.wifi_reconnect.observe(Link::Offline);
         n.input(Pointer::button(210., 260., false));
-        assert!(!n.wifi_reconnect.take_request());
+        assert!(!n.connectivity.wifi_reconnect.take_request());
         n.input(Pointer::button(210., 260., true));
-        n.wifi_reconnect.observe(Link::Online(None));
-        n.wifi_reconnect.observe(Link::Offline);
+        n.connectivity.wifi_reconnect.observe(Link::Online(None));
+        n.connectivity.wifi_reconnect.observe(Link::Offline);
         n.input(Pointer::button(210., 260., false));
-        assert!(!n.wifi_reconnect.take_request());
+        assert!(!n.connectivity.wifi_reconnect.take_request());
         tap(&mut n);
-        n.wifi_reconnect.observe(Link::Online(None));
-        assert!(!n.wifi_reconnect.take_request());
+        n.connectivity.wifi_reconnect.observe(Link::Online(None));
+        assert!(!n.connectivity.wifi_reconnect.take_request());
     }
 
     #[test]
     fn retry_is_single_use_and_reports_wifi_independently_of_the_broker() {
         let mut n = panel();
-        n.wifi_reconnect.observe(Link::NoAddress);
-        assert!(matches!(n.wifi_reconnect.label(), Some(Key::WifiReconnect)));
-        tap(&mut n);
-        tap(&mut n);
-        assert!(n.wifi_reconnect.take_request());
-        tap(&mut n);
-        assert!(!n.wifi_reconnect.take_request());
+        n.connectivity.wifi_reconnect.observe(Link::NoAddress);
         assert!(matches!(
-            n.wifi_reconnect.label(),
+            n.connectivity.wifi_reconnect.label(),
+            Some(Key::WifiReconnect)
+        ));
+        tap(&mut n);
+        tap(&mut n);
+        assert!(n.connectivity.wifi_reconnect.take_request());
+        tap(&mut n);
+        assert!(!n.connectivity.wifi_reconnect.take_request());
+        assert!(matches!(
+            n.connectivity.wifi_reconnect.label(),
             Some(Key::WifiReconnecting)
         ));
         let now = Instant::now();
-        n.wifi_reconnect
+        n.connectivity
+            .wifi_reconnect
             .finish(Some(Event::Error(Failure::Timeout)), now);
         tap(&mut n);
-        assert!(!n.wifi_reconnect.take_request());
+        assert!(!n.connectivity.wifi_reconnect.take_request());
         assert!(matches!(
-            n.wifi_reconnect.label(),
+            n.connectivity.wifi_reconnect.label(),
             Some(Key::WifiUnavailable)
         ));
-        assert!(n.wifi_reconnect.expire(now + Duration::from_secs(3)));
+        assert!(n
+            .connectivity
+            .wifi_reconnect
+            .expire(now + Duration::from_secs(3)));
         tap(&mut n);
-        assert!(n.wifi_reconnect.take_request());
-        n.wifi_reconnect.finish(Some(Event::Connected), now);
-        assert!(matches!(n.wifi_reconnect.label(), Some(Key::WifiConnected)));
-        assert!(n.wifi_reconnect.expire(now + Duration::from_secs(3)));
-        assert!(n.wifi_reconnect.label().is_none());
-        assert!(!n.mqtt_report.busy());
-        assert!(n.wifi.take_request().is_none());
+        assert!(n.connectivity.wifi_reconnect.take_request());
+        n.connectivity
+            .wifi_reconnect
+            .finish(Some(Event::Connected), now);
+        assert!(matches!(
+            n.connectivity.wifi_reconnect.label(),
+            Some(Key::WifiConnected)
+        ));
+        assert!(n
+            .connectivity
+            .wifi_reconnect
+            .expire(now + Duration::from_secs(3)));
+        assert!(n.connectivity.wifi_reconnect.label().is_none());
+        assert!(!n.connectivity.mqtt.report.busy());
+        assert!(n.connectivity.wifi.take_request().is_none());
     }
 
     #[test]
     fn new_observation_clears_a_contradictory_reconnect_result() {
         let mut nav = panel();
-        nav.wifi_reconnect.observe(Link::NoAddress);
+        nav.connectivity.wifi_reconnect.observe(Link::NoAddress);
         tap(&mut nav);
-        assert!(nav.wifi_reconnect.take_request());
-        nav.wifi_reconnect
+        assert!(nav.connectivity.wifi_reconnect.take_request());
+        nav.connectivity
+            .wifi_reconnect
             .finish(Some(Event::Connected), Instant::now());
-        assert!(nav.wifi_reconnect.observe(Link::Offline));
+        assert!(nav.connectivity.wifi_reconnect.observe(Link::Offline));
         assert!(matches!(
-            nav.wifi_reconnect.label(),
+            nav.connectivity.wifi_reconnect.label(),
             Some(Key::WifiReconnect)
         ));
         tap(&mut nav);
-        assert!(nav.wifi_reconnect.take_request());
-        nav.wifi_reconnect
+        assert!(nav.connectivity.wifi_reconnect.take_request());
+        nav.connectivity
+            .wifi_reconnect
             .finish(Some(Event::Error(Failure::Timeout)), Instant::now());
-        assert!(nav.wifi_reconnect.observe(Link::Online(None)));
-        assert!(nav.wifi_reconnect.label().is_none());
+        assert!(nav.connectivity.wifi_reconnect.observe(Link::Online(None)));
+        assert!(nav.connectivity.wifi_reconnect.label().is_none());
     }
 
     #[test]
     fn cancelled_touch_page_exit_and_late_reply_never_trigger_a_retry() {
         let mut n = panel();
-        n.wifi_reconnect.observe(Link::Offline);
+        n.connectivity.wifi_reconnect.observe(Link::Offline);
         n.input(Pointer::button(210., 260., true));
         n.input(Pointer::Cancel);
         n.input(Pointer::button(210., 260., false));
-        assert!(!n.wifi_reconnect.take_request());
+        assert!(!n.connectivity.wifi_reconnect.take_request());
         tap(&mut n);
-        assert!(n.wifi_reconnect.take_request());
+        assert!(n.connectivity.wifi_reconnect.take_request());
         for down in [true, false] {
             n.input(Pointer::button(60., 60., down));
         }
         assert_eq!(n.navigation.page, Page::Menu);
-        n.wifi_reconnect
+        n.connectivity
+            .wifi_reconnect
             .finish(Some(Event::Connected), Instant::now());
-        assert!(!n.wifi_reconnect.waiting());
-        assert!(n.wifi_reconnect.label().is_none());
+        assert!(!n.connectivity.wifi_reconnect.waiting());
+        assert!(n.connectivity.wifi_reconnect.label().is_none());
     }
 }

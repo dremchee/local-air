@@ -69,7 +69,7 @@ fn reset_clears_all_settings_and_reopens_setup_without_touching_history() {
     factory.setup_pending = true;
     factory.tvoc_reset_run = 8;
     factory.co2_calibration_run = 9;
-    assert!(nav.weather.current() == &crate::weather_provider::Config::initial());
+    assert!(nav.editors.weather.current() == &crate::weather_provider::Config::initial());
     assert_eq!(nav.screen.prefs, factory);
     assert_eq!(Preferences::load(&root, "").unwrap(), factory);
     assert!(!nav.commit_reset(&root).unwrap());
@@ -83,16 +83,16 @@ fn failed_or_stale_reset_never_replaces_live_settings() {
     let mut nav = App::co2();
     nav.screen.prefs.percent = true;
     let old = nav.screen.prefs;
-    nav.reset_pending = true;
+    nav.maintenance.reset_pending = true;
     let root = std::env::temp_dir().join(format!("air-reset-missing-{}", std::process::id()));
     assert!(!nav.commit_reset(&root).unwrap());
     nav.navigation.page = Page::Reset(crate::reset::View::Confirm);
     assert!(!nav.commit_reset(&root).unwrap());
-    nav.reset_pending = true;
+    nav.maintenance.reset_pending = true;
     assert!(nav.commit_reset(&root).is_err());
     assert!(nav.screen.save_error);
     assert_eq!(nav.screen.prefs, old);
-    assert!(!nav.reset_pending);
+    assert!(!nav.maintenance.reset_pending);
 }
 #[test]
 fn held_once_cancel_and_confirm_do_not_activate_underlying_page() {
@@ -237,7 +237,7 @@ fn manual_clock_and_legacy_display_profile_survive_reload() {
     assert!(n.screen.prefs.percent);
     assert_eq!(n.screen.prefs.manual, 640);
     let raw = 1797349260;
-    n.datetime.pending = Some(raw - 3850);
+    n.editors.datetime.pending = Some(raw - 3850);
     n.sync_display_time(Some(raw));
     n.screen.prefs.save(&dir).unwrap();
     n.screen.prefs = Preferences::load(&dir, "").unwrap();
@@ -261,7 +261,7 @@ fn rejected_reset_restores_profiles_and_leaves_history_alone() {
     let before = nav.screen.prefs;
     assert!(nav.reset_settings(&dir, |_| Err("failed".into())).is_err());
     assert_eq!(nav.screen.prefs, before);
-    assert!(!nav.reset_pending);
+    assert!(!nav.maintenance.reset_pending);
     for file in ["mqtt.json", "weather.json", "history.sqlite3"] {
         assert_eq!(fs::read(dir.join(file)).unwrap(), b"prior");
     }

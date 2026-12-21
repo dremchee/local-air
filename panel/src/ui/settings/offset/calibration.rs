@@ -132,7 +132,7 @@ pub(crate) fn shown(prefs: &Preferences, service: Service) -> Shown {
 impl Egui {
     /// The real CO2 page. False when the station offers no calibration.
     pub(super) fn co2_calibration_page(&self, p: &Painter) -> bool {
-        let Some(service) = self.app.offset.co2 else {
+        let Some(service) = self.app.editors.offset.co2 else {
             return false;
         };
         let prefs = &self.app.screen.prefs;
@@ -255,6 +255,7 @@ impl Egui {
             locale.text(Key::Co2CalibrateAsk),
             &self
                 .app
+                .editors
                 .offset
                 .co2
                 .map(|s| s.label(locale, Key::Co2CalibrateWarning))
@@ -265,7 +266,7 @@ impl Egui {
             action: locale.text(Key::Co2CalibrateStart),
             kind: Button::Primary,
             cancel_enabled: true,
-            action_enabled: self.app.offset.co2.is_some(),
+            action_enabled: self.app.editors.offset.co2.is_some(),
         }
         .paint(p, crate::settings::FOOTER);
     }
@@ -274,7 +275,7 @@ impl Egui {
 impl App {
     /// None: not a calibration tap, the caller continues.
     pub(super) fn co2_input(&mut self, view: View, start: Pos2, end: Pos2) -> Option<bool> {
-        let service = self.offset.co2?;
+        let service = self.editors.offset.co2?;
         let save_error = self.screen.save_error;
         let prefs = &mut self.screen.prefs;
         match view {

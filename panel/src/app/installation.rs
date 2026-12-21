@@ -103,7 +103,7 @@ impl App {
     // USB guard, not the LCD, stops the pair and verifies history before reboot.
     pub fn commit_install_restart(&mut self, saved: bool, now: Duration) -> bool {
         let dir = Path::new(".");
-        if self.installation.phase == Phase::RestartRequested {
+        if self.maintenance.installation.phase == Phase::RestartRequested {
             let ready = saved
                 && self.can_shutdown
                 && self.power == Power::Closed
@@ -111,14 +111,14 @@ impl App {
                 && self.screen.mode == Mode::Active
                 && dispatcher_installed()
                 && Path::new(READY).is_file();
-            self.installation.phase = if !ready {
+            self.maintenance.installation.phase = if !ready {
                 Phase::RestartFailed
             } else if !diagnostics::powered() {
                 Phase::RestartPower
             } else if let Some(slot) =
                 Slot::claim(&BUSY).filter(|_| system::request_usb_restart(dir).is_ok())
             {
-                self.installation.restart = Some((now + Duration::from_secs(10), slot));
+                self.maintenance.installation.restart = Some((now + Duration::from_secs(10), slot));
                 self.power = Power::Waiting;
                 Phase::Restarting
             } else {
@@ -130,15 +130,16 @@ impl App {
         // The guard polls every two seconds. Withdraw an unclaimed request
         // if the cable was unplugged, so reconnecting cannot trigger it later.
         if self
+            .maintenance
             .installation
             .restart
             .as_ref()
             .is_some_and(|(deadline, _)| now >= *deadline)
         {
-            self.installation.restart = None;
+            self.maintenance.installation.restart = None;
             if system::usb_restart_timed_out(dir) {
                 self.power = Power::Closed;
-                self.installation.phase = Phase::RestartFailed;
+                self.maintenance.installation.phase = Phase::RestartFailed;
                 return true;
             }
         }
@@ -146,16 +147,15 @@ impl App {
     }
 
     pub fn installation_visible(&self) -> bool {
-        self.installation.phase == Phase::Offer
+        self.maintenance.installation.phase == Phase::Offer
             && !self.screen.prefs.setup_pending
             // Leave approval buttons reachable. A pending editor also needs
             // its own page to receive the result of a scan or a save.
-            && self.web.pending.is_none()
-            && !(matches!(self.navigation.page, Page::Wifi(_)) && self.wifi.busy())
-            && !(matches!(self.navigation.page, Page::Weather(_)) && self.weather.busy())
+            && self.connectivity.web.pending.is_none()
+            && !(matches!(self.navigation.page, Page::Wifi(_)) && self.connectivity.wifi.busy())
+            && !(matches!(self.navigation.page, Page::Weather(_)) && self.editors.weather.busy())
             && self.navigation.page != Page::Installation
-            && !self
-                .installation
+            && !self.maintenance.installation
                 .hidden
                 .is_some_and(|(page, _)| page == self.navigation.page)
             && self.power == Power::Closed
@@ -164,11 +164,11 @@ impl App {
 
     // Capture the entire contact before any editor can handle a key underneath.
     pub(crate) fn installation_input(&mut self, event: Pointer, now: Duration) -> bool {
-        if let Some((_, deadline)) = &mut self.installation.hidden {
+        if let Some((_, deadline)) = &mut self.maintenance.installation.hidden {
             *deadline = now + HIDE_FOR;
         }
         let visible = self.installation_visible();
-        let offer = &mut self.installation;
+        let offer = &mut self.maintenance.installation;
         match event {
             Pointer::Down(p) if visible && p.y >= OVERLAY_TOP => {
                 offer.press = Some(Contact::new(p, 0., false));
@@ -209,14 +209,18 @@ impl App {
 
     pub fn poll_installation(&mut self, now: Duration, get: fn(&str) -> Result<Value>) -> bool {
         use Phase::*;
-        let reveal = self.installation.hidden.is_some_and(|(page, deadline)| {
-            page != self.navigation.page || (now >= deadline && !self.touching())
-        });
+        let reveal = self
+            .maintenance
+            .installation
+            .hidden
+            .is_some_and(|(page, deadline)| {
+                page != self.navigation.page || (now >= deadline && !self.touching())
+            });
         if reveal {
-            self.installation.hidden = None;
+            self.maintenance.installation.hidden = None;
         }
         let visible = self.installation_visible();
-        let install = &mut self.installation;
+        let install = &mut self.maintenance.installation;
         if visible {
             let frame = ((now.as_millis() / 100) % 18) as u8;
             let changed = frame != install.pulse;

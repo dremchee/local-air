@@ -132,7 +132,7 @@ fn partial_reports_keep_weather_until_relay_can_refresh_missing_values() {
 #[test]
 fn reopening_weather_hides_expired_observations_while_refreshing() {
     let (mut nav, mut panel) = station();
-    nav.weather.load(Config {
+    nav.editors.weather.load(Config {
         kind: Kind::Json,
         url: "http://127.0.0.1:1/weather".into(),
         ..Config::default()
@@ -163,7 +163,7 @@ fn reopening_weather_hides_expired_observations_while_refreshing() {
 #[test]
 fn observation_expiry_does_not_count_as_a_failed_refresh() {
     let (mut nav, mut panel) = station();
-    nav.weather.load(Config {
+    nav.editors.weather.load(Config {
         kind: Kind::Json,
         url: "http://127.0.0.1:1/weather".into(),
         ..Config::default()
@@ -429,7 +429,7 @@ fn relay_recovery_and_disabled_profile_make_no_more_requests_after_reload() {
         assert!(nav.input(Pointer::Up(p)));
     }
     assert!(service.update(&mut nav, now));
-    assert_eq!(nav.weather.current().kind, Kind::Off);
+    assert_eq!(nav.editors.weather.current().kind, Kind::Off);
     assert!(!nav.outdoor_ready());
     for _ in 0..2 {
         for page in [Page::Summary, Page::Forecast] {
@@ -439,7 +439,7 @@ fn relay_recovery_and_disabled_profile_make_no_more_requests_after_reload() {
             assert_eq!(listener.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
         }
         service = Service::load(&dir, &mut nav);
-        assert_eq!(nav.weather.current().kind, Kind::Off);
+        assert_eq!(nav.editors.weather.current().kind, Kind::Off);
     }
     fs::remove_dir_all(dir).unwrap();
 }
@@ -697,7 +697,7 @@ fn full_provider_uses_correct_city_and_does_not_replace_data_on_check() {
     data["place_id"] = json!(123);
     assert!(nav.check_weather(&local, &data));
     assert!(!nav.outdoor_ready());
-    nav.weather.load(local.clone());
+    nav.editors.weather.load(local.clone());
     nav.outdoor_update(Some(Ok(&data)));
     assert!(nav.outdoor_ready());
     data["place_id"] = json!(124);
@@ -724,23 +724,27 @@ fn profile_override_and_disable_survive_restarts_including_bad_files() {
     fs::create_dir(&dir).unwrap();
     fs::write(dir.join("forecast.addr"), "127.0.0.1:8000").unwrap();
     let mut legacy = Service::load(&dir, &mut nav);
-    assert_eq!(nav.weather.current().kind, Kind::OpenMeteo);
+    assert_eq!(nav.editors.weather.current().kind, Kind::OpenMeteo);
     nav.open_weather();
     let open_meteo = settings::row(1).center();
     nav.input(Pointer::Down(open_meteo));
     assert!(nav.input(Pointer::Up(open_meteo)));
-    let (ticket, draft) = nav.weather.take_check().unwrap();
+    let (ticket, draft) = nav.editors.weather.take_check().unwrap();
     assert_eq!(draft.kind, Kind::OpenMeteoDirect);
     assert!(nav
+        .editors
         .weather
         .checked(ticket, nav.check_weather(&draft, &report())));
     assert!(legacy.update(&mut nav, Instant::now()));
     assert!(dir.join("forecast.addr").is_file());
     let mut restarted = station().0;
     Service::load(&dir, &mut restarted);
-    assert!(restarted.weather.current() == &draft);
+    assert!(restarted.editors.weather.current() == &draft);
     assert!(matches!(
-        Endpoint::from_config(restarted.weather.current(), restarted.screen.prefs.location),
+        Endpoint::from_config(
+            restarted.editors.weather.current(),
+            restarted.screen.prefs.location
+        ),
         Some(Endpoint::OpenMeteo(_))
     ));
     let config = Config {
@@ -752,7 +756,7 @@ fn profile_override_and_disable_survive_restarts_including_bad_files() {
     let path = dir.join("weather.json");
     assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o600);
     let mut service = Service::load(&dir, &mut nav);
-    assert!(nav.weather.current() == &config);
+    assert!(nav.editors.weather.current() == &config);
     nav.screen.prefs.location = Selection::default();
     assert!(nav.outdoor_key().is_some());
     nav.outdoor_update(Some(Ok(&json!({"temperature":6}))));
@@ -764,7 +768,7 @@ fn profile_override_and_disable_survive_restarts_including_bad_files() {
     assert!(nav.input(Pointer::Up(off)));
     assert!(service.update(&mut nav, Instant::now()));
     assert!(!nav.outdoor_ready());
-    assert_eq!(nav.weather.current().kind, Kind::Off);
+    assert_eq!(nav.editors.weather.current().kind, Kind::Off);
     let (off, custom) = Config::load(&dir).unwrap();
     assert_eq!(off.kind, Kind::Off);
     assert!(custom.as_ref() == Some(&config));
@@ -775,7 +779,7 @@ fn profile_override_and_disable_survive_restarts_including_bad_files() {
         let mut service = Service::load(&dir, &mut nav);
         nav.navigation.page = Page::Summary;
         assert!(!service.update(&mut nav, Instant::now()));
-        assert_eq!(nav.weather.current().kind, Kind::Off);
+        assert_eq!(nav.editors.weather.current().kind, Kind::Off);
     }
     fs::remove_dir_all(dir).unwrap();
 }
@@ -859,7 +863,7 @@ fn custom_coordinates_are_optional_and_cannot_change_the_host() {
 #[test]
 fn direct_forecast_survives_the_hour_boundary_and_a_timeout_while_retrying() {
     let (mut nav, mut panel) = station();
-    nav.weather.load(Config {
+    nav.editors.weather.load(Config {
         kind: Kind::OpenMeteoDirect,
         ..Config::default()
     });
@@ -897,7 +901,7 @@ fn direct_forecast_survives_the_hour_boundary_and_a_timeout_while_retrying() {
 #[test]
 fn a_full_forecast_keeps_its_half_hour_deadline_across_the_hour() {
     let (mut nav, mut panel) = station();
-    nav.weather.load(Config {
+    nav.editors.weather.load(Config {
         kind: Kind::OpenMeteoDirect,
         ..Config::default()
     });

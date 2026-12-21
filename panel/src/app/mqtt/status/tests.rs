@@ -22,22 +22,22 @@ fn first_read_is_distinct_from_disabled_even_with_zero_revision() {
     let mut response = json!({"simulated":false,"mqtt_source":"profile",
             "mqtt_revision":0,"mqtt_profile_pending":true,"mqtt_profile_error":false,"mqtt":null});
     assert!(nav.update_mqtt(&response));
-    assert_eq!(nav.mqtt_status_key(), Key::MqttApplying);
-    assert_eq!(nav.mqtt_hint(), None);
-    assert_eq!(nav.mqtt_report.label(), None);
+    assert_eq!(nav.connectivity.mqtt.status_key(), Key::MqttApplying);
+    assert_eq!(nav.connectivity.mqtt.hint(), None);
+    assert_eq!(nav.connectivity.mqtt.report.label(), None);
     response["mqtt_profile_pending"] = json!(false);
     assert!(nav.update_mqtt(&response));
-    assert_eq!(nav.mqtt_status_key(), Key::Disabled);
-    assert_eq!(nav.mqtt_hint(), Some(Key::MqttDisabledHint));
+    assert_eq!(nav.connectivity.mqtt.status_key(), Key::Disabled);
+    assert_eq!(nav.connectivity.mqtt.hint(), Some(Key::MqttDisabledHint));
     response["mqtt_profile_error"] = json!(true);
     nav.update_mqtt(&response);
-    nav.mqtt_refresh = true;
-    assert_eq!(nav.mqtt_status_key(), Key::Error);
-    assert_eq!(nav.mqtt_hint(), Some(Key::MqttApplyError));
-    nav.mqtt_refresh = false;
+    nav.connectivity.mqtt.refresh = true;
+    assert_eq!(nav.connectivity.mqtt.status_key(), Key::Error);
+    assert_eq!(nav.connectivity.mqtt.hint(), Some(Key::MqttApplyError));
+    nav.connectivity.mqtt.refresh = false;
     nav.update_mqtt(&Value::Null);
-    assert_eq!(nav.mqtt_status_key(), Key::MqttUnknown);
-    assert_eq!(nav.mqtt_hint(), Some(Key::MqttUnavailable));
+    assert_eq!(nav.connectivity.mqtt.status_key(), Key::MqttUnknown);
+    assert_eq!(nav.connectivity.mqtt.hint(), Some(Key::MqttUnavailable));
 }
 
 #[test]
@@ -48,56 +48,59 @@ fn rejected_profile_is_never_an_explicit_disable_or_a_working_link() {
     let mut rejected = json!({"simulated":false,"mqtt_source":"profile",
             "mqtt_revision":0,"mqtt_profile_error":true,"mqtt":null});
     assert!(nav.update_mqtt(&rejected));
-    assert_eq!(nav.mqtt.label(), Key::Error);
-    assert!(!nav.mqtt_applying());
+    assert_eq!(nav.connectivity.mqtt.status.label(), Key::Error);
+    assert!(!nav.connectivity.mqtt.applying());
     assert!(!nav.update_mqtt(&rejected));
 
     rejected["mqtt_revision"] = json!(125);
     rejected["mqtt"] = json!({"id":"local_air_room","port":1883,"connected":true,
             "ha_discovery":true,"report_token":1234});
     assert!(nav.update_mqtt(&rejected));
-    assert_eq!(nav.mqtt.label(), Key::Error);
-    assert_eq!(nav.mqtt_report.label(), None);
+    assert_eq!(nav.connectivity.mqtt.status.label(), Key::Error);
+    assert_eq!(nav.connectivity.mqtt.report.label(), None);
     rejected["mqtt_profile_error"] = json!(false);
     assert!(nav.update_mqtt(&rejected));
-    assert_eq!(nav.mqtt.label(), Key::MqttConnected);
-    assert_eq!(nav.mqtt_report.label(), Some(Key::MqttReport));
+    assert_eq!(nav.connectivity.mqtt.status.label(), Key::MqttConnected);
+    assert_eq!(nav.connectivity.mqtt.report.label(), Some(Key::MqttReport));
     rejected["mqtt"] = Value::Null;
     assert!(nav.update_mqtt(&rejected));
-    assert_eq!(nav.mqtt, Status::Disabled);
-    assert_eq!(nav.mqtt_report.label(), None);
+    assert_eq!(nav.connectivity.mqtt.status, Status::Disabled);
+    assert_eq!(nav.connectivity.mqtt.report.label(), None);
 }
 
 #[test]
 fn invalid_error_flag_cannot_confirm_a_pending_profile() {
     use crate::app::App;
     let mut nav = App::co2();
-    nav.mqtt_pending_revision = Some(3);
+    nav.connectivity.mqtt.pending_revision = Some(3);
     let mut response = json!({"simulated":false,"mqtt_source":"profile",
             "mqtt_revision":3,"mqtt_profile_error":"false","mqtt":null});
     nav.update_mqtt(&response);
-    assert_eq!(nav.mqtt, Status::Unknown);
-    assert_eq!(nav.mqtt_pending_revision, Some(3));
+    assert_eq!(nav.connectivity.mqtt.status, Status::Unknown);
+    assert_eq!(nav.connectivity.mqtt.pending_revision, Some(3));
     response
         .as_object_mut()
         .unwrap()
         .remove("mqtt_profile_error");
     nav.update_mqtt(&response);
-    assert_eq!(nav.mqtt_pending_revision, Some(3));
+    assert_eq!(nav.connectivity.mqtt.pending_revision, Some(3));
     response["mqtt_profile_pending"] = json!(true);
     response["mqtt_profile_error"] = json!(false);
     nav.update_mqtt(&response);
-    assert_eq!(nav.mqtt, Status::Pending);
-    assert_eq!(nav.mqtt_pending_revision, Some(3));
+    assert_eq!(nav.connectivity.mqtt.status, Status::Pending);
+    assert_eq!(nav.connectivity.mqtt.pending_revision, Some(3));
     response["mqtt_profile_pending"] = json!(false);
     response["mqtt_profile_error"] = json!(true);
     nav.update_mqtt(&response);
-    assert_eq!(nav.mqtt.label(), crate::locale::Key::Error);
-    assert_eq!(nav.mqtt_pending_revision, Some(3));
+    assert_eq!(
+        nav.connectivity.mqtt.status.label(),
+        crate::locale::Key::Error
+    );
+    assert_eq!(nav.connectivity.mqtt.pending_revision, Some(3));
     response["mqtt_profile_error"] = json!(false);
     nav.update_mqtt(&response);
-    assert_eq!(nav.mqtt, Status::Disabled);
-    assert_eq!(nav.mqtt_pending_revision, None);
+    assert_eq!(nav.connectivity.mqtt.status, Status::Disabled);
+    assert_eq!(nav.connectivity.mqtt.pending_revision, None);
 }
 
 #[test]

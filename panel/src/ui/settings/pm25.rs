@@ -276,7 +276,7 @@ mod tests {
         assert_eq!(nav.navigation.page, Page::Pm25Window);
         tap(&mut nav, 360., crate::settings::row(1).center().y);
         assert_eq!(nav.navigation.page, Page::Pm25Time(true));
-        nav.datetime.begin_night(90);
+        nav.editors.datetime.begin_night(90);
         tap(&mut nav, 660., 60.);
         assert_eq!(nav.navigation.page, Page::Pm25Window);
         assert_eq!((p(&nav).pm25.from, p(&nav).pm25.to), (90, 420));

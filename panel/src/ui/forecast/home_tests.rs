@@ -39,8 +39,8 @@ fn initialized_time_adds_one_page_without_moving_quick_or_requiring_network() {
         assert_eq!(n.navigation.page, expected);
         assert_eq!(n.navigation.selected, 2);
     }
-    assert!(n.wifi.take_request().is_none());
-    assert!(!n.mqtt_refresh);
+    assert!(n.connectivity.wifi.take_request().is_none());
+    assert!(!n.connectivity.mqtt.refresh);
     assert!(!n.forecast.available());
 }
 
@@ -185,7 +185,7 @@ fn clock_manual_year_changes_neither_summary_access_nor_the_outdoor_bulletin() {
         ui.app.screen.prefs.clock = crate::datetime::Clock::from_vendor(&format!(
             "[datetime]\nis_automatically=0\ntimezone={zone}"
         ));
-        ui.app.datetime.pending = Some(date);
+        ui.app.editors.datetime.pending = Some(date);
         ui.app.sync_display_time(Some(UTC));
         let screen = &ui.app.screen;
         assert_eq!(screen.prefs.clock.local(screen.unix).year(), year);
@@ -342,7 +342,7 @@ fn direct_rollover_shows_the_matching_hour_without_extending_the_issue_time() {
     let mut ui = Egui::new().unwrap();
     ui.app.navigation.page = Page::Summary;
     ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    ui.app.weather.load(Config {
+    ui.app.editors.weather.load(Config {
         kind: Kind::OpenMeteoDirect,
         ..Config::default()
     });
@@ -381,7 +381,7 @@ fn direct_rollover_respects_local_midnight_city_and_clock() {
     let mut n = App::co2();
     n.navigation.page = Page::Summary;
     n.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    n.weather.load(Config {
+    n.editors.weather.load(Config {
         kind: Kind::OpenMeteoDirect,
         ..Config::default()
     });
@@ -414,7 +414,7 @@ fn current_only_report_bridges_the_hour_within_the_refresh_interval() {
     let mut n = App::co2();
     n.navigation.page = Page::Summary;
     n.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    n.weather.load(Config {
+    n.editors.weather.load(Config {
         kind: Kind::Json,
         url: "https://example.org/weather".into(),
         ..Config::default()
@@ -442,7 +442,7 @@ fn met_selects_the_new_utc_hour_from_the_same_response() {
     let mut n = App::co2();
     n.navigation.page = Page::Summary;
     n.screen.prefs.location = Selection::from_key("Europe/Moscow");
-    n.weather.load(Config {
+    n.editors.weather.load(Config {
         kind: Kind::MetNorway,
         ..Config::default()
     });

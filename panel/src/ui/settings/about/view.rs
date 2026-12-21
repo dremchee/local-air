@@ -64,7 +64,7 @@ mod tests {
         ui.app.navigation.page = Page::About;
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         for language in Locale::ALL {
-            if language.chinese() && !ui.app.cjk {
+            if language.chinese() && !ui.app.editors.cjk {
                 continue;
             }
             ui.app.navigation.scroll = 0.;

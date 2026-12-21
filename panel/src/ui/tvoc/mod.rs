@@ -58,6 +58,8 @@ impl Tvoc {
 
 impl App {
     pub(crate) fn tvoc_modal(&self) -> bool {
-        self.tvoc.warning && self.navigation.page == Page::Sensors && self.power == Power::Closed
+        self.sensors.tvoc.warning
+            && self.navigation.page == Page::Sensors
+            && self.power == Power::Closed
     }
 }

@@ -160,7 +160,7 @@ impl Egui {
         let Page::Wifi(view) = self.app.navigation.page else {
             return false;
         };
-        let e = &self.app.wifi;
+        let e = &self.app.connectivity.wifi;
         let locale = self.app.screen.prefs.locale;
         let title = match view {
             View::List if e.setup.is_some() => locale.text(Key::ChooseWifi).into(),
@@ -237,7 +237,7 @@ impl Egui {
     // The network the panel is on: state, address, signal and security,
     // with Forget at the bottom when the network is saved.
     fn wifi_details(&self, p: &Painter) {
-        let e = &self.app.wifi;
+        let e = &self.app.connectivity.wifi;
         let net = &e.selected;
         let locale = self.app.screen.prefs.locale;
         let address = net.address.map(|ip| ip.to_string());
@@ -274,7 +274,7 @@ impl Egui {
     }
 
     fn wifi_list(&self, p: &Painter) {
-        let e = &self.app.wifi;
+        let e = &self.app.connectivity.wifi;
         let locale = self.app.screen.prefs.locale;
         if e.scanning() && e.networks.is_empty() && e.pull.is_none() {
             if e.setup.is_some() {
@@ -417,7 +417,7 @@ impl Egui {
     }
 
     fn wifi_dialog(&self, p: &Painter, view: View) {
-        let e = &self.app.wifi;
+        let e = &self.app.connectivity.wifi;
         let locale = self.app.screen.prefs.locale;
         let title = if e.selected.ssid.is_empty() {
             "Wi-Fi"
@@ -452,7 +452,7 @@ impl Egui {
     }
 
     fn wifi_keyboard(&self, p: &Painter, secret: bool) {
-        let e = &self.app.wifi;
+        let e = &self.app.connectivity.wifi;
         let locale = self.app.screen.prefs.locale;
         let k = &e.keyboard;
         let valid = k.valid(secret);

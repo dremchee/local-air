@@ -72,7 +72,7 @@ impl Egui {
         let offset = if menu {
             self.app.visual_scroll().max(0.) as usize
         } else {
-            let offset = self.app.location.visual_scroll();
+            let offset = self.app.editors.location.visual_scroll();
             self.draw_city_rows(frame, &mut cache.rows, offset);
             offset.max(0.) as usize
         };
@@ -150,7 +150,7 @@ mod tests {
         let initial = frame.clone();
         let original = ui.app.screen.prefs.location;
         for offset in [1, 119, 120, 121, 555, 899, 1600, 340, 0] {
-            ui.app.location.scroll = offset as f32;
+            ui.app.editors.location.scroll = offset as f32;
             frame.fill([0; 4]);
             ui.render(&mut frame).unwrap();
             let warm = frame.clone();

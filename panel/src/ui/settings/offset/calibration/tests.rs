@@ -46,7 +46,7 @@ fn calibration_requires_confirmation_and_can_be_cancelled() {
     // Without a station report the page stays informational.
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.navigation.page, Page::Offset(View::ResetCo2));
-    nav.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":180})));
+    nav.editors.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":180})));
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.navigation.page, Page::Offset(View::Co2Confirm));
     assert!(
@@ -75,10 +75,10 @@ fn abc_switch_needs_a_known_sensor_state() {
     nav.navigation.page = Page::Offset(View::ResetCo2);
     let row = settings::row(0);
     let switch = (row.right() - settings::INSET - 54., row.center().y);
-    nav.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":null})));
+    nav.editors.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":null})));
     tap(&mut nav, switch.0, switch.1);
     assert_eq!(nav.screen.prefs.co2_abc, None);
-    nav.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":180})));
+    nav.editors.offset.co2 = Service::parse(&state(json!({"phase":"idle","abc_hours":180})));
     tap(&mut nav, switch.0, switch.1);
     assert_eq!(nav.screen.prefs.co2_abc, Some(false));
     tap(&mut nav, switch.0, switch.1);
@@ -91,7 +91,7 @@ fn applying_cannot_be_cancelled_or_restarted() {
     nav.navigation.page = Page::Offset(View::ResetCo2);
     nav.screen.prefs.co2_calibrate = true;
     nav.screen.prefs.co2_calibration_run = 4;
-    nav.offset.co2 = Service::parse(&state(json!({
+    nav.editors.offset.co2 = Service::parse(&state(json!({
         "phase":"applying","run":4,"remaining_ms":3000,"abc_hours":0
     })));
     tap(&mut nav, 360., 660.);
@@ -121,7 +121,7 @@ fn scd30_uses_405_ppm_in_every_language_and_never_toggles_s8_abc() {
     assert!(Service::parse(&state(json!({"phase":"idle","reference_ppm":410}))).is_none());
     let mut nav = App::default();
     nav.navigation.page = Page::Offset(View::ResetCo2);
-    nav.offset.co2 = Some(report);
+    nav.editors.offset.co2 = Some(report);
     let row = settings::row(0);
     tap(
         &mut nav,

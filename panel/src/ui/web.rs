@@ -95,7 +95,7 @@ impl Egui {
         if self.app.navigation.page != Page::Web {
             return false;
         }
-        let web = &self.app.web;
+        let web = &self.app.connectivity.web;
         let t = |k| self.app.screen.prefs.locale.text(k);
         let white = Color32::WHITE;
         let muted = color::variant::MUTED_WEB;

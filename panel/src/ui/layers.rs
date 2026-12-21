@@ -215,7 +215,7 @@ impl Egui {
             if let Some(s) = self.visible_series() {
                 s.draw_columns(
                     frame,
-                    self.app.history_layout(),
+                    self.app.history.layout(),
                     self.app.visual_scroll(),
                     self.app.history.cursor,
                     self.app.screen.prefs.units,

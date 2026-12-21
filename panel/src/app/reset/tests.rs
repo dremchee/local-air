@@ -132,7 +132,7 @@ fn failed_rollback_blocks_writes_until_recovery_can_finish() {
                 Err("save rejected".into())
             })
             .is_err());
-        assert!(nav.reset_recovery_required);
+        assert!(nav.maintenance.reset_recovery_required);
         assert!(!nav.screen.prefs.web_enabled);
         assert!(recover(dir, None).is_err());
         assert!(pending(dir).unwrap());

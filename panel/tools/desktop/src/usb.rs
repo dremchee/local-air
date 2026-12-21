@@ -210,7 +210,7 @@ impl Connection {
 
     // The preview only reads: joining or forgetting reports Wi-Fi unavailable.
     fn wifi(&mut self, ui: &mut Egui) -> bool {
-        match ui.app.wifi.take_request() {
+        match ui.app.connectivity.wifi.take_request() {
             Some(Wifi::Scan) if self.wifi.is_none() => {
                 self.wifi = thread::Builder::new()
                     .name("usb-wifi".into())
@@ -251,7 +251,8 @@ impl Connection {
         let Some(live) = &mut self.live else {
             return false;
         };
-        let settled = !ui.app.navigation.page.is_home() || !(ui.app.touching() || ui.app.navigation.motion.animating());
+        let settled = !ui.app.navigation.page.is_home()
+            || !(ui.app.touching() || ui.app.navigation.motion.animating());
         if !live.apply(now, settled) {
             return false;
         }

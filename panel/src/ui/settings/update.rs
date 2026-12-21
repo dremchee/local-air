@@ -12,29 +12,30 @@ use std::time::Instant;
 
 impl App {
     fn needs_install_restart(&self) -> bool {
-        self.firmware.phase == Phase::Disabled && self.installation.phase == InstallPhase::Done
+        self.maintenance.firmware.phase == Phase::Disabled
+            && self.maintenance.installation.phase == InstallPhase::Done
     }
 
     pub(crate) fn update_input(&mut self, start: Pos2, end: Pos2) -> bool {
         let row = |i| settings::hit(i, start, end);
-        let phase = self.firmware.phase;
+        let phase = self.maintenance.firmware.phase;
         if phase == Phase::Confirm {
             if settings::footer_tapped(start, end) {
-                return self.firmware.cancel();
+                return self.maintenance.firmware.cancel();
             }
-            return row(4) && self.firmware.approve(Instant::now());
+            return row(4) && self.maintenance.firmware.approve(Instant::now());
         }
         if settings::footer_tapped(start, end) {
             if self.needs_install_restart() {
                 self.go_to(Page::Installation);
                 return true;
             }
-            return if self.firmware.can_download() {
-                self.firmware.download()
-            } else if phase == Phase::Ready || self.firmware.retry_install() {
-                self.firmware.review(Instant::now())
+            return if self.maintenance.firmware.can_download() {
+                self.maintenance.firmware.download()
+            } else if phase == Phase::Ready || self.maintenance.firmware.retry_install() {
+                self.maintenance.firmware.review(Instant::now())
             } else {
-                self.firmware.check()
+                self.maintenance.firmware.check()
             };
         }
         false
@@ -52,7 +53,7 @@ impl Egui {
 
     pub(in crate::ui) fn firmware_view(&self, p: &Painter, restore: bool) {
         let t = |k| self.app.screen.prefs.locale.text(k);
-        let fw = &self.app.firmware;
+        let fw = &self.app.maintenance.firmware;
         let phase = fw.phase;
         let confirm = matches!(phase, Phase::Confirm | Phase::ConfirmStock);
 

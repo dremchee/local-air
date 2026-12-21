@@ -22,7 +22,7 @@ impl App {
     pub(crate) fn cloud_list(&self, detail: bool) -> List<'static, CloudAction> {
         let locale = self.screen.prefs.locale;
         let text = |k| locale.text(k);
-        let refresh = if self.mqtt_refresh {
+        let refresh = if self.connectivity.mqtt.refresh {
             Key::MqttChecking
         } else if detail {
             Key::MqttRefreshInfo
@@ -45,9 +45,9 @@ impl App {
                 vec![button(refresh, true, CloudAction::Refresh)],
             );
         }
-        let reconnect = self.wifi_reconnect.label();
+        let reconnect = self.connectivity.wifi_reconnect.label();
         let action = reconnect.unwrap_or(refresh);
-        let status = match &self.mqtt {
+        let status = match &self.connectivity.mqtt.status {
             Status::Configured { connected, .. } => Item::still(Line::Plain {
                 name: text(Key::MqttPublish),
                 value: text(if *connected {
@@ -57,7 +57,7 @@ impl App {
                 })
                 .into(),
             }),
-            _ => match self.mqtt_hint() {
+            _ => match self.connectivity.mqtt.hint() {
                 Some(hint) => Item::still(Line::Note {
                     text: text(hint).into(),
                     color: color::variant::MUTED_MQTT_LIST,
@@ -77,7 +77,7 @@ impl App {
         let mut items = vec![
             Item::still(Line::Plain {
                 name: text(Key::MqttStatus),
-                value: text(self.mqtt_status_key()).into(),
+                value: text(self.connectivity.mqtt.status_key()).into(),
             }),
             button(
                 action,
@@ -88,7 +88,7 @@ impl App {
             link(Key::LocalMqtt, CloudAction::LocalMqtt),
             link(Key::MqttSettings, CloudAction::Details),
         ];
-        if let Some(label) = self.mqtt_report.label() {
+        if let Some(label) = self.connectivity.mqtt.report.label() {
             items.push(button(label, label == Key::MqttReport, CloudAction::Report));
         }
         List::new(settings::LIST_ROWS, items)
@@ -134,10 +134,10 @@ impl Egui {
             return true;
         }
         list.paint(p, self.marks(), switch);
-        let hint = match &self.app.mqtt {
-            _ if detail && self.app.mqtt_applying() => Key::MqttApplying,
+        let hint = match &self.app.connectivity.mqtt.status {
+            _ if detail && self.app.connectivity.mqtt.applying() => Key::MqttApplying,
             Status::Unknown | Status::ProfileError | Status::Pending | Status::Disabled => {
-                let Some(hint) = self.app.mqtt_hint() else {
+                let Some(hint) = self.app.connectivity.mqtt.hint() else {
                     return true;
                 };
                 hint
@@ -219,7 +219,7 @@ use crate::mqtt_settings::{Field, View};
 impl Egui {
     fn broker_page(&self, p: &Painter, view: View) {
         let n = &self.app;
-        let e = &n.broker;
+        let e = &n.connectivity.mqtt.broker;
         let config = &e.draft;
         let text = |key| n.screen.prefs.locale.text(key);
         let white = Color32::WHITE;
@@ -251,13 +251,13 @@ impl Egui {
                 muted,
             );
         };
-        if e.load || e.failed || n.mqtt_cli {
+        if e.load || e.failed || n.connectivity.mqtt.cli {
             header(60.);
             hint(
                 325.,
                 text(if e.failed {
                     Key::MqttApplyError
-                } else if n.mqtt_cli {
+                } else if n.connectivity.mqtt.cli {
                     Key::MqttManaged
                 } else {
                     Key::MqttChecking
@@ -279,13 +279,20 @@ impl Egui {
                 let message = match e.message {
                     Some(k) if k != Key::SettingsSaved => Some(k),
                     _ if n.broker_needs_sync() => Some(Key::MqttSyncPending),
-                    _ if n.mqtt == Status::ProfileError => Some(Key::MqttApplyError),
+                    _ if n.connectivity.mqtt.status == Status::ProfileError => {
+                        Some(Key::MqttApplyError)
+                    }
                     _ if e.changed() => None,
-                    _ if n.mqtt == Status::Pending => Some(Key::MqttApplying),
-                    _ if config.revision > 0 && n.mqtt_revision.is_none() && !n.mqtt_refresh => {
+                    _ if n.connectivity.mqtt.status == Status::Pending => Some(Key::MqttApplying),
+                    _ if config.revision > 0
+                        && n.connectivity.mqtt.revision.is_none()
+                        && !n.connectivity.mqtt.refresh =>
+                    {
                         Some(Key::MqttRestart)
                     }
-                    _ if config.revision > 0 && n.mqtt_revision != Some(config.revision) => {
+                    _ if config.revision > 0
+                        && n.connectivity.mqtt.revision != Some(config.revision) =>
+                    {
                         Some(Key::MqttApplying)
                     }
                     Some(k) => Some(k),

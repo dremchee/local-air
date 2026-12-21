@@ -158,7 +158,7 @@ mod tests {
             n.update_mqtt(&s);
             tap(&mut n);
             assert!(
-                n.mqtt_report.label().is_none() && !n.mqtt_report.busy(),
+                n.connectivity.mqtt.report.label().is_none() && !n.connectivity.mqtt.report.busy(),
                 "{field}"
             );
         }
@@ -166,19 +166,19 @@ mod tests {
         n.input(Pointer::button(215., 660., true));
         n.update_mqtt(&health(12));
         n.input(Pointer::button(215., 660., false));
-        assert!(!n.mqtt_report.busy());
+        assert!(!n.connectivity.mqtt.report.busy());
         n.input(Pointer::button(215., 660., true));
         n.input(Pointer::Cancel);
-        assert!(!n.mqtt_report.busy());
+        assert!(!n.connectivity.mqtt.report.busy());
         tap(&mut n);
-        assert!(n.mqtt_report.busy());
+        assert!(n.connectivity.mqtt.report.busy());
         n.update_mqtt(&health(13));
-        assert!(!n.mqtt_report.busy());
+        assert!(!n.connectivity.mqtt.report.busy());
         tap(&mut n);
         n.input(Pointer::button(60., 60., true));
         n.input(Pointer::button(60., 60., false));
         assert_eq!(n.navigation.page, Page::Menu);
-        assert!(!n.mqtt_report.busy());
+        assert!(!n.connectivity.mqtt.report.busy());
     }
 
     #[test]
@@ -201,11 +201,11 @@ mod tests {
             (Outcome::Unconfirmed, Key::MqttUnconfirmed),
         ] {
             let n = &mut ui.app;
-            assert_eq!(n.mqtt_report.label(), Some(Key::MqttReport));
+            assert_eq!(n.connectivity.mqtt.report.label(), Some(Key::MqttReport));
             tap(n);
             tap(n);
-            assert_eq!(n.mqtt_report.label(), Some(Key::MqttSending));
-            assert!(n.mqtt_report.poll(&dir, Instant::now()));
+            assert_eq!(n.connectivity.mqtt.report.label(), Some(Key::MqttSending));
+            assert!(n.connectivity.mqtt.report.poll(&dir, Instant::now()));
             let end = Instant::now() + Duration::from_secs(2);
             loop {
                 if let Some(req) = server.take() {
@@ -216,18 +216,20 @@ mod tests {
                 assert!(Instant::now() < end);
                 thread::sleep(Duration::from_millis(5));
             }
-            while n.mqtt_report.busy() {
-                n.mqtt_report.poll(&dir, Instant::now());
+            while n.connectivity.mqtt.report.busy() {
+                n.connectivity.mqtt.report.poll(&dir, Instant::now());
                 assert!(Instant::now() < end);
                 thread::sleep(Duration::from_millis(5));
             }
-            assert_eq!(n.mqtt_report.label(), Some(key));
+            assert_eq!(n.connectivity.mqtt.report.label(), Some(key));
             assert_eq!(n.screen.prefs, prefs);
             tap(n);
-            assert!(!n.mqtt_report.busy());
+            assert!(!n.connectivity.mqtt.report.busy());
             assert!(server.take().is_none());
             assert!(n
-                .mqtt_report
+                .connectivity
+                .mqtt
+                .report
                 .poll(&dir, Instant::now() + Duration::from_secs(4)));
         }
         drop(server);

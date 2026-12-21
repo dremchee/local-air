@@ -269,31 +269,36 @@ impl Editor {
 
 impl App {
     pub(crate) fn open_mqtt_settings(&mut self) {
-        self.broker = Editor {
+        self.connectivity.mqtt.broker = Editor {
             load: true,
             ..Default::default()
         };
-        self.mqtt_refresh = true;
+        self.connectivity.mqtt.refresh = true;
     }
 
     pub(crate) fn broker_needs_sync(&self) -> bool {
-        !self.broker.changed() && self.mqtt_unsynced_revision == Some(self.broker.original.revision)
+        !self.connectivity.mqtt.broker.changed()
+            && self.connectivity.mqtt.unsynced_revision
+                == Some(self.connectivity.mqtt.broker.original.revision)
     }
 
     fn broker_unavailable(&self) -> bool {
-        self.broker.load || self.broker.commit || self.broker.failed || self.mqtt_cli
+        self.connectivity.mqtt.broker.load
+            || self.connectivity.mqtt.broker.commit
+            || self.connectivity.mqtt.broker.failed
+            || self.connectivity.mqtt.cli
     }
 
     pub(crate) fn broker_back(&mut self, view: View) {
         if view == View::Main || self.broker_unavailable() {
-            self.broker = Editor::default();
+            self.connectivity.mqtt.broker = Editor::default();
             self.navigation.step_back(Page::PrivateCloud);
-            self.mqtt_refresh = true;
+            self.connectivity.mqtt.refresh = true;
             return;
         }
-        self.broker.message = None;
+        self.connectivity.mqtt.broker.message = None;
         let parent = if let View::Input(field) = view {
-            self.broker.keyboard = Keyboard::default();
+            self.connectivity.mqtt.broker.keyboard = Keyboard::default();
             field.parent()
         } else {
             View::Main
@@ -311,7 +316,7 @@ impl App {
             return false;
         }
         let retry_sync = self.broker_needs_sync();
-        let e = &mut self.broker;
+        let e = &mut self.connectivity.mqtt.broker;
         e.message = None;
         let next = match view {
             View::Main if hit(600., 0., 120., 120.) => {
@@ -394,7 +399,8 @@ impl App {
                         self.navigation.motion.key_tapped(end);
                         e.keyboard.press(key, f.limit());
                         if key == KeyboardKey::Language {
-                            self.english_input = e.keyboard.language == crate::keyboard::Layout::En;
+                            self.editors.english_input =
+                                e.keyboard.language == crate::keyboard::Layout::En;
                         }
                         view
                     }
@@ -403,7 +409,7 @@ impl App {
         };
         if next != view && matches!(next, View::Input(Field::Username | Field::Password)) {
             e.keyboard
-                .configure(self.screen.prefs.locale, self.english_input);
+                .configure(self.screen.prefs.locale, self.editors.english_input);
         }
         if next != view && matches!(view, View::Confirm | View::Input(_)) {
             self.navigation.step_back(Page::Broker(next));
@@ -416,7 +422,7 @@ impl App {
     /// Supply the private profile on entry. Offline previews inject defaults
     /// here and never read the device file or request a write.
     pub fn load_broker_profile(&mut self, profile: Profile) {
-        self.broker = Editor {
+        self.connectivity.mqtt.broker = Editor {
             original: profile.clone(),
             draft: profile,
             ..Default::default()

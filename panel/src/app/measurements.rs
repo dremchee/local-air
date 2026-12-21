@@ -46,7 +46,7 @@ impl Readings {
     }
 
     pub fn pm25_override(&self, nav: &crate::app::App, disabled: bool) -> Option<&'static str> {
-        if self.simulated || !nav.can_pm25 || nav.screen.save_error {
+        if self.simulated || !nav.sensors.can_pm25 || nav.screen.save_error {
             return None;
         }
         let prefs = &nav.screen.prefs;

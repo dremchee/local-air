@@ -111,9 +111,11 @@ impl App {
     }
 
     fn stock_action_enabled(&self) -> bool {
-        !matches!(self.update.state(), State::Unavailable | State::Checking)
-            && !self.update.trial()
-            && self.firmware.can_restore()
+        !matches!(
+            self.maintenance.update.state(),
+            State::Unavailable | State::Checking
+        ) && !self.maintenance.update.trial()
+            && self.maintenance.firmware.can_restore()
     }
 
     pub fn poll_firmware(&mut self, dir: &std::path::Path, now: std::time::Instant) -> bool {
@@ -126,10 +128,10 @@ impl App {
         if on_page && active {
             self.about.journal.poll(now);
         }
-        let changed = self.firmware.poll(dir, now, on_page && active);
+        let changed = self.maintenance.firmware.poll(dir, now, on_page && active);
         if self.navigation.page == Page::Diagnostics(Diagnostic::Restore)
             && !matches!(
-                self.firmware.phase,
+                self.maintenance.firmware.phase,
                 Phase::ConfirmStock
                     | Phase::Returning
                     | Phase::StockFailed
@@ -146,17 +148,17 @@ impl App {
 
     pub(crate) fn diagnostic_input(&mut self, view: Diagnostic, start: Pos2, end: Pos2) -> bool {
         if view == Diagnostic::Restore {
-            if self.firmware.phase != Phase::ConfirmStock {
+            if self.maintenance.firmware.phase != Phase::ConfirmStock {
                 return false;
             }
             if settings::footer_tapped(start, end) {
-                self.firmware.cancel();
+                self.maintenance.firmware.cancel();
                 self.navigation
                     .step_back(Page::Diagnostics(Diagnostic::Overview));
                 return true;
             }
             return settings::hit(4, start, end)
-                && self.firmware.approve(std::time::Instant::now());
+                && self.maintenance.firmware.approve(std::time::Instant::now());
         }
         if view != Diagnostic::Overview {
             return false;
@@ -174,7 +176,10 @@ impl App {
         }
         if next == Diagnostic::Restore
             && !(self.stock_action_enabled()
-                && self.firmware.confirm_stock(std::time::Instant::now()))
+                && self
+                    .maintenance
+                    .firmware
+                    .confirm_stock(std::time::Instant::now()))
         {
             return false;
         }

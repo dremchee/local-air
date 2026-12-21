@@ -298,7 +298,7 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
         .wifi_reply(crate::wifi::Event::Error(crate::wifi::Failure::Timeout));
     ui.app.tick_ui(std::time::Duration::from_secs(1));
     assert!(matches!(
-        ui.app.wifi.take_request(),
+        ui.app.connectivity.wifi.take_request(),
         Some(crate::wifi::Command::Scan)
     ));
     ui.app
@@ -315,7 +315,7 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     check(&mut ui, settings::FOOTER, ACCENT, true);
     ui.app.navigation.page = Page::Wifi(crate::wifi::View::Security);
     check(&mut ui, settings::FOOTER, ACCENT, true);
-    ui.app.wifi.selected.security = crate::wifi::Security::Open;
+    ui.app.connectivity.wifi.selected.security = crate::wifi::Security::Open;
     check(&mut ui, settings::FOOTER, ACCENT, true);
     ui.app.finish_guide();
     ui.app.navigation.page = Page::Location(location::View::Main);
@@ -327,13 +327,14 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     ui.app.navigation.page = Page::Update;
     #[cfg(not(target_arch = "arm"))]
     {
-        ui.app.update = crate::update::Checker::preview(std::path::Path::new("missing-bundle"));
+        ui.app.maintenance.update =
+            crate::update::Checker::preview(std::path::Path::new("missing-bundle"));
         use crate::services::online::lcd::Phase;
         for phase in [Phase::Idle, Phase::Current] {
-            ui.app.firmware.phase = phase;
+            ui.app.maintenance.firmware.phase = phase;
             check(&mut ui, settings::row(5), SURFACE, true);
         }
-        ui.app.firmware.phase = Phase::Ready;
+        ui.app.maintenance.firmware.phase = Phase::Ready;
         check(&mut ui, settings::row(5), ACCENT, true);
     }
 }
@@ -363,7 +364,11 @@ fn keyboard_faces_share_the_settings_tile_color() {
     for view in [wifi::View::Name, wifi::View::Password] {
         ui.app.navigation.page = Page::Wifi(view);
         let mut keys = Vec::new();
-        ui.app.wifi.keyboard.layout(|_, rect| keys.push(rect));
+        ui.app
+            .connectivity
+            .wifi
+            .keyboard
+            .layout(|_, rect| keys.push(rect));
         check(&mut ui, &keys);
     }
     for (field, pad) in [
@@ -372,9 +377,14 @@ fn keyboard_faces_share_the_settings_tile_color() {
         (Field::Password, None),
     ] {
         ui.app.navigation.page = Page::Broker(View::Input(field));
-        ui.app.broker.keyboard.number_pad = pad;
+        ui.app.connectivity.mqtt.broker.keyboard.number_pad = pad;
         let mut keys = Vec::new();
-        ui.app.broker.keyboard.layout(|_, rect| keys.push(rect));
+        ui.app
+            .connectivity
+            .mqtt
+            .broker
+            .keyboard
+            .layout(|_, rect| keys.push(rect));
         check(&mut ui, &keys);
     }
     ui.app.navigation.page = Page::Offset(offset::View::Keyboard);
@@ -416,7 +426,7 @@ fn keyboard_feedback_follows_the_original_key_and_clears_on_cancel() {
         (Page::Location(location::View::Search), None, 76., 314.),
     ] {
         ui.app.navigation.page = page;
-        ui.app.broker.keyboard.number_pad = pad;
+        ui.app.connectivity.mqtt.broker.keyboard.number_pad = pad;
         let inside = pos2(edge - 2., y);
         let gap = pos2(edge + 3., y);
         ui.render(&mut frame).unwrap();
@@ -458,7 +468,7 @@ fn keyboard_feedback_follows_the_original_key_and_clears_on_cancel() {
         assert_eq!(frame[sample], idle[sample], "{page:?}");
         assert!(frame[..274 * SIDE] != idle[..274 * SIDE], "{page:?}");
         // Restore the shared broker editor before testing the next field.
-        ui.app.broker.keyboard = Default::default();
+        ui.app.connectivity.mqtt.broker.keyboard = Default::default();
     }
 }
 
@@ -518,17 +528,22 @@ fn power_off_drops_a_held_key_and_hides_passwords_before_wake() {
         let eye = pos2(615., 170.);
         n.input(Pointer::Down(eye));
         n.input(Pointer::Up(eye));
-        assert!(n.wifi.keyboard.reveal || n.broker.keyboard.reveal);
+        assert!(n.connectivity.wifi.keyboard.reveal || n.connectivity.mqtt.broker.keyboard.reveal);
         n.input(Pointer::Down(point));
         n.power_key(true, Duration::from_secs(1));
         n.power_key(false, Duration::from_millis(1100));
         assert_eq!(n.screen.mode, Mode::Off);
         assert!(!n.touching(), "{page:?}");
-        assert!(!n.wifi.keyboard.reveal && !n.broker.keyboard.reveal);
+        assert!(
+            !n.connectivity.wifi.keyboard.reveal && !n.connectivity.mqtt.broker.keyboard.reveal
+        );
         n.input(Pointer::Down(point));
         n.input(Pointer::Up(point));
         assert_eq!(n.screen.mode, Mode::Active);
-        assert!(n.wifi.keyboard.text().is_empty() && n.broker.keyboard.text().is_empty());
-        assert!(n.wifi.take_request().is_none());
+        assert!(
+            n.connectivity.wifi.keyboard.text().is_empty()
+                && n.connectivity.mqtt.broker.keyboard.text().is_empty()
+        );
+        assert!(n.connectivity.wifi.take_request().is_none());
     }
 }

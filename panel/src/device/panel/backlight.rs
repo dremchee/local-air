@@ -68,11 +68,11 @@ impl Controls {
         nav.navigation.selected = prefs.card;
         nav.resume_guide();
         nav.prefill_guide_city(&ini);
-        nav.can_pm25 = Path::new("pm25.ready").is_file();
+        nav.sensors.can_pm25 = Path::new("pm25.ready").is_file();
         nav.can_shutdown = air_display::system::supported(Path::new("."));
         nav.screen.save_error = !writable;
         if station {
-            nav.sync_pm25(nav.can_pm25, &prefs);
+            nav.sync_pm25(nav.sensors.can_pm25, &prefs);
         }
         let original = if station {
             applied

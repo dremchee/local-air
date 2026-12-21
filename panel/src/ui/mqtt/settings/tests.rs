@@ -24,23 +24,23 @@ fn private_cloud_and_web_are_separate_and_preserve_scroll() {
         (n.navigation.page, n.navigation.scroll),
         (Page::Menu, MAX_SCROLL)
     );
-    assert!(!n.broker.load);
-    assert!(!n.mqtt_refresh);
+    assert!(!n.connectivity.mqtt.broker.load);
+    assert!(!n.connectivity.mqtt.refresh);
     tap(&mut n, 550., 400.);
     assert_eq!(n.navigation.page, Page::PrivateCloud);
-    assert!(n.mqtt_refresh);
+    assert!(n.connectivity.mqtt.refresh);
     tap(&mut n, 250., 570.);
     assert_eq!(n.navigation.page, Page::MqttInfo);
-    assert!(!n.broker.load);
+    assert!(!n.connectivity.mqtt.broker.load);
     tap(&mut n, 60., 60.);
     assert_eq!(n.navigation.page, Page::PrivateCloud);
     tap(&mut n, 250., 470.);
     assert_eq!(n.navigation.page, Page::Broker(View::Main));
-    assert!(n.broker.load);
+    assert!(n.connectivity.mqtt.broker.load);
     // Cancel before profile I/O, then close the parent.
     tap(&mut n, 60., 60.);
     assert_eq!(n.navigation.page, Page::PrivateCloud);
-    assert!(!n.broker.load);
+    assert!(!n.connectivity.mqtt.broker.load);
     tap(&mut n, 60., 60.);
     assert_eq!(
         (n.navigation.page, n.navigation.scroll),
@@ -74,7 +74,7 @@ fn tap(n: &mut App, x: f32, y: f32) {
 }
 fn key(n: &mut App, wanted: KeyboardKey) {
     let mut point = None;
-    n.broker.keyboard.layout(|k, r| {
+    n.connectivity.mqtt.broker.keyboard.layout(|k, r| {
         if k == wanted {
             point = Some(r.center())
         }
@@ -83,12 +83,12 @@ fn key(n: &mut App, wanted: KeyboardKey) {
     tap(n, p.x, p.y);
 }
 fn enter(n: &mut App, s: &str) {
-    while !n.broker.keyboard.text().is_empty() {
+    while !n.connectivity.mqtt.broker.keyboard.text().is_empty() {
         key(n, KeyboardKey::Delete);
     }
     for c in s.chars() {
-        if n.broker.keyboard.number_pad.is_none()
-            && n.broker.keyboard.symbols == c.is_ascii_alphanumeric()
+        if n.connectivity.mqtt.broker.keyboard.number_pad.is_none()
+            && n.connectivity.mqtt.broker.keyboard.symbols == c.is_ascii_alphanumeric()
         {
             key(n, KeyboardKey::Symbols);
         }
@@ -103,7 +103,9 @@ fn localized_credentials_roundtrip_and_restricted_fields_keep_their_keyboards() 
         n.screen.prefs.locale = crate::locale::Locale::Ru;
         for y in [260., 360., 460.] {
             tap(n, 200., y);
-            n.broker
+            n.connectivity
+                .mqtt
+                .broker
                 .keyboard
                 .layout(|k, _| assert!(k != KeyboardKey::Language));
             tap(n, 60., 60.);
@@ -117,7 +119,10 @@ fn localized_credentials_roundtrip_and_restricted_fields_keep_their_keyboards() 
         key(n, KeyboardKey::Char('a'));
         key(n, KeyboardKey::Submit);
         tap(n, 200., 260.);
-        assert_eq!(n.broker.keyboard.language, crate::keyboard::Layout::En);
+        assert_eq!(
+            n.connectivity.mqtt.broker.keyboard.language,
+            crate::keyboard::Layout::En
+        );
         key(n, KeyboardKey::Char('x'));
         key(n, KeyboardKey::Language);
         key(n, KeyboardKey::Char('ё'));
@@ -146,9 +151,9 @@ fn qingping_requires_confirmation_and_preserves_local_air_preferences() {
         tap(n, 600., 160.);
         tap(n, 300., 660.);
         tap(n, 300., 260.);
-        assert_eq!(n.broker.draft.format, Format::Qingping);
+        assert_eq!(n.connectivity.mqtt.broker.draft.format, Format::Qingping);
         tap(n, 600., 360.);
-        assert!(n.broker.draft.discovery);
+        assert!(n.connectivity.mqtt.broker.draft.discovery);
         tap(n, 60., 60.);
         tap(n, 660., 60.);
         assert_eq!(n.navigation.page, Page::Broker(View::Confirm));
@@ -160,8 +165,8 @@ fn qingping_requires_confirmation_and_preserves_local_air_preferences() {
         assert!(saved.enabled && saved.discovery);
         tap(n, 300., 660.);
         tap(n, 300., 160.);
-        assert_eq!(n.broker.draft.format, Format::LocalAir);
-        assert!(n.broker.draft.discovery);
+        assert_eq!(n.connectivity.mqtt.broker.draft.format, Format::LocalAir);
+        assert!(n.connectivity.mqtt.broker.draft.discovery);
     });
 }
 
@@ -170,7 +175,7 @@ fn mqtt_switches_animate_only_on_control_taps() {
     use std::time::Duration;
     fixture(|n, _| {
         tap(n, 150., 160.);
-        assert!(!n.broker.draft.enabled);
+        assert!(!n.connectivity.mqtt.broker.draft.enabled);
         tap(n, 200., 310.);
         assert_eq!(n.navigation.page, Page::Broker(View::Main));
         for (i, y) in [160., 360.].into_iter().enumerate() {
@@ -225,10 +230,10 @@ fn touch_route_confirms_saves_reopens_and_stops_publishing() {
         assert_eq!(saved.revision, 1);
         tap(n, 52., 65.);
         assert_eq!(n.navigation.page, Page::PrivateCloud);
-        assert!(n.broker.draft.password.is_empty());
+        assert!(n.connectivity.mqtt.broker.draft.password.is_empty());
         tap(n, 500., 470.);
         assert!(n.broker_io(d));
-        assert!(n.broker.draft == saved);
+        assert!(n.connectivity.mqtt.broker.draft == saved);
         tap(n, 600., 160.);
         tap(n, 660., 60.);
         assert!(n.broker_io(d));
@@ -250,9 +255,12 @@ fn retry_after_rename_flushes_only_the_directory_even_after_reopening() {
             })
         }));
         assert!(n.broker_needs_sync());
-        assert!(n.broker.message.is_none());
-        assert_eq!(n.mqtt_pending_revision, Some(1));
-        assert_eq!(n.mqtt, crate::mqtt_panel::Status::Unknown);
+        assert!(n.connectivity.mqtt.broker.message.is_none());
+        assert_eq!(n.connectivity.mqtt.pending_revision, Some(1));
+        assert_eq!(
+            n.connectivity.mqtt.status,
+            crate::mqtt_panel::Status::Unknown
+        );
         let (published, file) = Profile::load_watched(d).unwrap();
         assert!(published.enabled);
         assert_eq!(published.revision, 1);
@@ -271,10 +279,10 @@ fn retry_after_rename_flushes_only_the_directory_even_after_reopening() {
         assert_eq!(n.navigation.page, Page::Broker(View::Main));
         assert!(n.broker_io_with(d, |_, _, _| panic!("retry must not replace mqtt.json")));
         assert!(!n.broker_needs_sync());
-        assert_eq!(n.broker.message, Some(Key::SettingsSaved));
+        assert_eq!(n.connectivity.mqtt.broker.message, Some(Key::SettingsSaved));
         assert!(file.unwrap().current());
         assert!(Profile::load(d).unwrap() == published);
-        assert_eq!(n.mqtt_pending_revision, Some(1));
+        assert_eq!(n.connectivity.mqtt.pending_revision, Some(1));
     });
 }
 
@@ -292,13 +300,16 @@ fn failed_write_keeps_publisher_and_disable_can_retry_past_orphan() {
         tap(n, 600., 160.);
         tap(n, 660., 60.);
         assert!(n.broker_io_with(d, |_, _, _| Err(std::io::ErrorKind::StorageFull.into())));
-        assert_eq!(n.broker.message, Some(Key::MqttApplyError));
-        assert!(file.current() && published.enabled && n.broker.changed());
+        assert_eq!(
+            n.connectivity.mqtt.broker.message,
+            Some(Key::MqttApplyError)
+        );
+        assert!(file.current() && published.enabled && n.connectivity.mqtt.broker.changed());
         assert!(!n.broker_needs_sync());
         tap(n, 660., 60.);
         assert!(n.broker_io(d));
         assert!(!file.current());
-        assert_eq!(n.mqtt_pending_revision, Some(2));
+        assert_eq!(n.connectivity.mqtt.pending_revision, Some(2));
         assert!(!Profile::load(d).unwrap().enabled);
         assert_eq!(fs::read(orphan).unwrap(), b"interrupted");
     });
@@ -319,67 +330,69 @@ fn mqtt_saved_profile_hides_old_connection_until_health_applies_it() {
         let old = connected(0, 10);
         n.navigation.page = Page::PrivateCloud;
         n.update_mqtt(&old);
-        assert_eq!(n.mqtt.label(), Key::MqttConnected);
-        assert_eq!(n.mqtt_report.label(), Some(Key::MqttReport));
+        assert_eq!(n.connectivity.mqtt.status.label(), Key::MqttConnected);
+        assert_eq!(n.connectivity.mqtt.report.label(), Some(Key::MqttReport));
 
         n.navigation.page = Page::Broker(View::Main);
-        n.broker.draft.enabled = true;
-        n.broker.commit = true;
+        n.connectivity.mqtt.broker.draft.enabled = true;
+        n.connectivity.mqtt.broker.commit = true;
         assert!(n.broker_io(d));
-        assert_eq!(n.mqtt.label(), Key::MqttUnknown);
-        assert!(n.mqtt_report.label().is_none());
+        assert_eq!(n.connectivity.mqtt.status.label(), Key::MqttUnknown);
+        assert!(n.connectivity.mqtt.report.label().is_none());
 
         tap(n, 60., 60.);
-        n.mqtt_refresh = false;
+        n.connectivity.mqtt.refresh = false;
         n.update_mqtt(&old);
         tap(n, 215., 660.);
-        assert_eq!(n.mqtt, Status::Unknown);
-        assert!(n.mqtt_report.label().is_none());
-        assert!(!n.mqtt_report.busy());
+        assert_eq!(n.connectivity.mqtt.status, Status::Unknown);
+        assert!(n.connectivity.mqtt.report.label().is_none());
+        assert!(!n.connectivity.mqtt.report.busy());
 
-        assert!(n.mqtt_applying());
+        assert!(n.connectivity.mqtt.applying());
         let mut rejected = connected(1, 11);
         rejected["mqtt_profile_error"] = json!(true);
         n.update_mqtt(&rejected);
-        assert!(!n.mqtt_applying() && n.mqtt == Status::ProfileError);
-        assert!(n.mqtt_report.label().is_none());
+        assert!(
+            !n.connectivity.mqtt.applying() && n.connectivity.mqtt.status == Status::ProfileError
+        );
+        assert!(n.connectivity.mqtt.report.label().is_none());
         n.update_mqtt(&json!(null));
-        assert!(!n.mqtt_applying());
-        assert!(n.mqtt_report.label().is_none());
+        assert!(!n.connectivity.mqtt.applying());
+        assert!(n.connectivity.mqtt.report.label().is_none());
         n.update_mqtt(&old);
-        assert!(n.mqtt_applying());
-        assert!(n.mqtt_report.label().is_none());
+        assert!(n.connectivity.mqtt.applying());
+        assert!(n.connectivity.mqtt.report.label().is_none());
 
         let mut applied = connected(1, 11);
         applied["mqtt"]["connected"] = json!(false);
         n.update_mqtt(&applied);
-        assert_eq!(n.mqtt.label(), Key::MqttDisconnected);
-        assert!(n.mqtt_report.label().is_none());
+        assert_eq!(n.connectivity.mqtt.status.label(), Key::MqttDisconnected);
+        assert!(n.connectivity.mqtt.report.label().is_none());
         n.update_mqtt(&connected(1, 11));
-        assert_eq!(n.mqtt.label(), Key::MqttConnected);
-        assert_eq!(n.mqtt_report.label(), Some(Key::MqttReport));
+        assert_eq!(n.connectivity.mqtt.status.label(), Key::MqttConnected);
+        assert_eq!(n.connectivity.mqtt.report.label(), Some(Key::MqttReport));
 
         tap(n, 270., 470.);
         assert!(n.broker_io(d));
-        n.broker.draft.enabled = false;
-        n.broker.commit = true;
+        n.connectivity.mqtt.broker.draft.enabled = false;
+        n.connectivity.mqtt.broker.commit = true;
         assert!(n.broker_io(d));
         tap(n, 60., 60.);
         n.update_mqtt(&connected(1, 11));
         tap(n, 215., 660.);
-        assert_eq!(n.mqtt, Status::Unknown);
-        assert!(n.mqtt_report.label().is_none());
-        assert!(!n.mqtt_report.busy());
+        assert_eq!(n.connectivity.mqtt.status, Status::Unknown);
+        assert!(n.connectivity.mqtt.report.label().is_none());
+        assert!(!n.connectivity.mqtt.report.busy());
 
         let mut disabled = connected(2, 12);
         disabled["mqtt"] = json!(null);
         n.update_mqtt(&disabled);
-        assert_eq!(n.mqtt, Status::Disabled);
-        assert!(n.mqtt_report.label().is_none());
+        assert_eq!(n.connectivity.mqtt.status, Status::Disabled);
+        assert!(n.connectivity.mqtt.report.label().is_none());
 
         n.update_mqtt(&connected(3, 13));
-        assert_eq!(n.mqtt.label(), Key::MqttConnected);
-        assert_eq!(n.mqtt_report.label(), Some(Key::MqttReport));
+        assert_eq!(n.connectivity.mqtt.status.label(), Key::MqttConnected);
+        assert_eq!(n.connectivity.mqtt.report.label(), Some(Key::MqttReport));
     });
 }
 
@@ -400,10 +413,10 @@ fn language_switch_then_sleep_and_cancel_keeps_stored_profile() {
         assert!(n.broker_io(d));
         tap(n, 200., 560.);
         tap(n, 200., 160.);
-        assert_eq!(n.broker.keyboard.text(), "lab");
+        assert_eq!(n.connectivity.mqtt.broker.keyboard.text(), "lab");
         key(n, KeyboardKey::Language);
         key(n, KeyboardKey::Char('x'));
-        assert_eq!(n.broker.keyboard.text(), "labx");
+        assert_eq!(n.connectivity.mqtt.broker.keyboard.text(), "labx");
 
         n.power_key(true, Duration::from_secs(1));
         n.power_key(false, Duration::from_millis(1100));
@@ -417,8 +430,8 @@ fn language_switch_then_sleep_and_cancel_keeps_stored_profile() {
         tap(n, 60., 60.);
         assert_eq!(n.navigation.page, Page::Broker(View::Auth));
         tap(n, 200., 160.);
-        assert_eq!(n.broker.keyboard.language, Layout::En);
-        assert_eq!(n.broker.keyboard.text(), "lab");
+        assert_eq!(n.connectivity.mqtt.broker.keyboard.language, Layout::En);
+        assert_eq!(n.connectivity.mqtt.broker.keyboard.text(), "lab");
         assert_eq!(n.screen.prefs.locale, Locale::Ru);
         assert!(!n.broker_io(d));
         assert!(Profile::load(d).unwrap() == stored);
@@ -441,7 +454,10 @@ fn changing_broker_drops_credentials_and_back_discards_draft() {
         enter(n, "8.8.8.8");
         assert_eq!(n.navigation.page, Page::Broker(View::Input(Field::Host)));
         enter(n, "10.0.0.8");
-        assert!(n.broker.draft.password.is_empty() && n.broker.draft.username.is_empty());
+        assert!(
+            n.connectivity.mqtt.broker.draft.password.is_empty()
+                && n.connectivity.mqtt.broker.draft.username.is_empty()
+        );
         tap(n, 60., 60.);
         assert!(!n.broker_io(d));
         assert!(Profile::load(d).unwrap() == stored);
@@ -451,7 +467,7 @@ fn changing_broker_drops_credentials_and_back_discards_draft() {
 #[test]
 fn local_http_ports_are_allowed_only_while_mqtt_is_disabled() {
     fixture(|n, d| {
-        n.broker.draft.port = 18787;
+        n.connectivity.mqtt.broker.draft.port = 18787;
         tap(n, 660., 60.);
         assert!(n.broker_io(d));
         let saved = Profile::load(d).unwrap();
@@ -459,7 +475,7 @@ fn local_http_ports_are_allowed_only_while_mqtt_is_disabled() {
 
         tap(n, 600., 160.);
         tap(n, 660., 60.);
-        assert_eq!(n.broker.message, Some(Key::MqttInvalid));
+        assert_eq!(n.connectivity.mqtt.broker.message, Some(Key::MqttInvalid));
         assert_eq!(n.navigation.page, Page::Broker(View::Main));
         assert!(!n.broker_io(d));
         assert!(Profile::load(d).unwrap() == saved);
@@ -474,7 +490,10 @@ fn no_partial_auth_stale_write_or_implicit_publish() {
         enter(n, "someone");
         tap(n, 60., 60.);
         tap(n, 660., 60.);
-        assert_eq!(n.broker.message, Some(Key::MqttInvalidAuth));
+        assert_eq!(
+            n.connectivity.mqtt.broker.message,
+            Some(Key::MqttInvalidAuth)
+        );
         assert!(!n.broker_io(d));
         tap(n, 300., 560.);
         tap(n, 300., 360.);
@@ -487,7 +506,10 @@ fn no_partial_auth_stale_write_or_implicit_publish() {
         };
         other.save(d).unwrap();
         assert!(n.broker_io(d));
-        assert_eq!(n.broker.message, Some(Key::MqttApplyError));
+        assert_eq!(
+            n.connectivity.mqtt.broker.message,
+            Some(Key::MqttApplyError)
+        );
         assert!(Profile::load(d).unwrap() == other);
         assert!(!Field::Suffix.valid("sim_lab"));
         assert!(!Field::Port.valid("65536"));

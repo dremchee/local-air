@@ -221,7 +221,7 @@ mod tests {
             ui.app.input(Pointer::button(360., 660., down));
         }
         assert_eq!(ui.app.screen.prefs, before);
-        assert!(!ui.app.reset_pending);
+        assert!(!ui.app.maintenance.reset_pending);
         assert_eq!(ui.app.navigation.page, Page::Offset(View::ResetTvoc));
         let mut ready = frame("collecting", 0, 720_000);
         ready["sensors"]["tvoc"]["value"] = json!(231.);

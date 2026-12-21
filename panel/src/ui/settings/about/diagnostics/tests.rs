@@ -56,7 +56,11 @@ fn diagnostics_button_opens_the_local_view_and_back_keeps_menu_position() {
     );
     assert_eq!(nav.screen.prefs, prefs);
     assert_eq!(nav.power, Power::Closed);
-    assert!(!nav.reset_pending && !nav.mqtt_refresh && nav.wifi.take_request().is_none());
+    assert!(
+        !nav.maintenance.reset_pending
+            && !nav.connectivity.mqtt.refresh
+            && nav.connectivity.wifi.take_request().is_none()
+    );
 }
 
 #[test]
@@ -172,13 +176,14 @@ fn snapshot_numbers_stay_in_native_units_and_expire_with_the_reading() {
 #[test]
 fn only_diagnostics_can_request_stock_and_a_double_tap_cancels() {
     let mut nav = App::co2();
-    nav.update = crate::update::Checker::preview(std::path::Path::new("missing-bundle"));
+    nav.maintenance.update =
+        crate::update::Checker::preview(std::path::Path::new("missing-bundle"));
     nav.navigation.page = Page::Update;
     for y in [460., 560.] {
         tap(&mut nav, 515., y);
     }
-    assert_eq!(nav.update.state(), State::Idle);
-    assert_eq!(nav.firmware.phase, Phase::Disabled);
+    assert_eq!(nav.maintenance.update.state(), State::Idle);
+    assert_eq!(nav.maintenance.firmware.phase, Phase::Disabled);
     nav.navigation.page = Page::About;
     tap(&mut nav, 360., 660.);
     tap(&mut nav, 515., 660.);
@@ -197,9 +202,9 @@ fn only_diagnostics_can_request_stock_and_a_double_tap_cancels() {
         assert_eq!(nav.navigation.page, Page::Diagnostics(Diagnostic::Overview));
         tap(&mut nav, 515., 660.);
         assert_eq!(nav.navigation.page, Page::Diagnostics(Diagnostic::Restore));
-        assert_eq!(nav.firmware.phase, Phase::ConfirmStock);
+        assert_eq!(nav.maintenance.firmware.phase, Phase::ConfirmStock);
         tap(&mut nav, x, y);
         assert_eq!(nav.navigation.page, Page::Diagnostics(Diagnostic::Overview));
-        assert_eq!(nav.firmware.phase, Phase::Disabled);
+        assert_eq!(nav.maintenance.firmware.phase, Phase::Disabled);
     }
 }

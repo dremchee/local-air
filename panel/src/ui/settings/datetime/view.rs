@@ -16,7 +16,7 @@ impl Egui {
         };
         let clock = self.app.screen.prefs.clock;
         let locale = self.app.screen.prefs.locale;
-        let editor = &self.app.datetime;
+        let editor = &self.app.editors.datetime;
         let unix = (!self.app.screen.clock_unavailable).then_some(self.app.screen.unix);
         let title = match view {
             View::Main => Key::DateTime,

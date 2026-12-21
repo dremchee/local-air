@@ -11,7 +11,10 @@ fn network() -> Network {
 fn list(items: Vec<Network>) -> App {
     let mut nav = App::co2();
     nav.open_wifi();
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     assert!(nav.wifi_reply(Event::Networks(items)));
     nav
 }
@@ -30,7 +33,7 @@ fn tap(nav: &mut App, x: f32, y: f32) {
 
 fn press(nav: &mut App, want: KeyboardKey) {
     let mut pos = None;
-    nav.wifi.keyboard.layout(|k, r| {
+    nav.connectivity.wifi.keyboard.layout(|k, r| {
         if k == want {
             pos = Some(r.center())
         }
@@ -53,9 +56,12 @@ fn a_scan_reply_cancels_the_swipe_that_started_on_the_old_list() {
 #[test]
 fn scan_only_list_cannot_open_an_editor_or_forget_the_current_network() {
     let mut nav = App::co2();
-    nav.wifi.read_only = true;
+    nav.connectivity.wifi.read_only = true;
     nav.open_wifi();
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     assert!(nav.wifi_reply(Event::Networks(vec![
         network(),
         Network {
@@ -66,7 +72,7 @@ fn scan_only_list_cannot_open_an_editor_or_forget_the_current_network() {
         },
     ])));
 
-    assert_eq!(nav.wifi.rows(), 2);
+    assert_eq!(nav.connectivity.wifi.rows(), 2);
     tap(&mut nav, 240., 160.);
     tap(&mut nav, 240., 360.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
@@ -76,9 +82,9 @@ fn scan_only_list_cannot_open_an_editor_or_forget_the_current_network() {
     assert_eq!(nav.navigation.page, Page::Wifi(View::Details));
     tap(&mut nav, 60., 60.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     nav.close_wifi();
-    assert!(nav.wifi.read_only);
+    assert!(nav.connectivity.wifi.read_only);
 }
 
 #[test]
@@ -88,7 +94,7 @@ fn errors_and_buttons_follow_language_without_changing_the_network() {
         ..network()
     }]);
     tap(&mut n, 240., 160.);
-    let e = &mut n.wifi;
+    let e = &mut n.connectivity.wifi;
     for failure in [
         Failure::Password,
         Failure::Timeout,
@@ -126,26 +132,26 @@ fn passwords_are_masked_and_consumed_only_on_valid_submit() {
         press(&mut nav, KeyboardKey::Char('x'))
     }
     press(&mut nav, KeyboardKey::Submit);
-    assert!(nav.wifi.take_request().is_none());
-    assert!(!nav.wifi.keyboard.reveal);
+    assert!(nav.connectivity.wifi.take_request().is_none());
+    assert!(!nav.connectivity.wifi.keyboard.reveal);
     tap(&mut nav, 615., 170.);
-    assert!(nav.wifi.keyboard.reveal);
+    assert!(nav.connectivity.wifi.keyboard.reveal);
     point(&mut nav, Pointer::Cancel, 10);
-    assert!(!nav.wifi.keyboard.reveal);
+    assert!(!nav.connectivity.wifi.keyboard.reveal);
     press(&mut nav, KeyboardKey::Char('9'));
     press(&mut nav, KeyboardKey::Submit);
     assert!(
-        matches!(nav.wifi.take_request(),Some(Command::Connect{password,hidden:false,security:Security::Wpa2,..}) if password.len()==8)
+        matches!(nav.connectivity.wifi.take_request(),Some(Command::Connect{password,hidden:false,security:Security::Wpa2,..}) if password.len()==8)
     );
-    assert!(nav.wifi.keyboard.text().is_empty());
+    assert!(nav.connectivity.wifi.keyboard.text().is_empty());
     assert!(nav.wifi_reply(Event::Error(Failure::Password)));
     assert_eq!(nav.navigation.page, Page::Wifi(View::Error));
     tap(&mut nav, 535., 660.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::Password));
-    assert!(nav.wifi.keyboard.text().is_empty());
+    assert!(nav.connectivity.wifi.keyboard.text().is_empty());
     press(&mut nav, KeyboardKey::Char('z'));
     nav.close_wifi();
-    assert!(nav.wifi.keyboard.text().is_empty());
+    assert!(nav.connectivity.wifi.keyboard.text().is_empty());
     assert_eq!(nav.navigation.page, Page::Quick);
 }
 
@@ -155,18 +161,18 @@ fn french_shift_and_delete_accept_taps_inside_the_former_gaps() {
     nav.screen.prefs.locale = Locale::Fr;
     tap(&mut nav, 300., 160.);
     tap(&mut nav, 130., 578.);
-    assert!(nav.wifi.keyboard.upper);
+    assert!(nav.connectivity.wifi.keyboard.upper);
     tap(&mut nav, 185., 578.);
-    assert_eq!(nav.wifi.keyboard.text(), "W");
-    assert!(!nav.wifi.keyboard.upper);
+    assert_eq!(nav.connectivity.wifi.keyboard.text(), "W");
+    assert!(!nav.connectivity.wifi.keyboard.upper);
     tap(&mut nav, 590., 578.);
-    assert!(nav.wifi.keyboard.text().is_empty());
+    assert!(nav.connectivity.wifi.keyboard.text().is_empty());
     // 150 is in the eight-pixel gap after Shift on AZERTY.
     tap(&mut nav, 150., 578.);
-    assert!(!nav.wifi.keyboard.upper);
+    assert!(!nav.connectivity.wifi.keyboard.upper);
     tap(&mut nav, 144., 578.);
-    assert!(nav.wifi.keyboard.upper);
-    assert!(nav.wifi.keyboard.text().is_empty());
+    assert!(nav.connectivity.wifi.keyboard.upper);
+    assert!(nav.connectivity.wifi.keyboard.text().is_empty());
 }
 
 #[test]
@@ -183,7 +189,7 @@ fn shift_applies_to_one_character_and_a_second_tap_cancels_it() {
     ] {
         press(&mut nav, key);
     }
-    assert_eq!(nav.wifi.keyboard.text(), "Abc");
+    assert_eq!(nav.connectivity.wifi.keyboard.text(), "Abc");
 }
 
 #[test]
@@ -201,17 +207,18 @@ fn localized_ssid_keeps_text_and_password_remains_ascii() {
     ] {
         press(&mut nav, key);
     }
-    assert_eq!(nav.wifi.keyboard.text(), "ёЯa");
+    assert_eq!(nav.connectivity.wifi.keyboard.text(), "ёЯa");
     assert_eq!(nav.screen.prefs.locale, Locale::Ru);
     press(&mut nav, KeyboardKey::Language);
     press(&mut nav, KeyboardKey::Char('й'));
     press(&mut nav, KeyboardKey::Submit);
-    assert_eq!(nav.wifi.selected.ssid, "ёЯaй");
+    assert_eq!(nav.connectivity.wifi.selected.ssid, "ёЯaй");
     tap(&mut nav, 310., 560.);
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::Password));
-    assert_eq!(nav.wifi.keyboard.language, Layout::En);
-    nav.wifi
+    assert_eq!(nav.connectivity.wifi.keyboard.language, Layout::En);
+    nav.connectivity
+        .wifi
         .keyboard
         .layout(|key, _| assert!(key != KeyboardKey::Language));
 }
@@ -258,9 +265,9 @@ fn hidden_network_security_selection_and_reusable_keys() {
         press(&mut nav, key);
     }
     assert_eq!(nav.navigation.page, Page::Wifi(View::Security));
-    assert_eq!(nav.wifi.selected.ssid, "Z !");
+    assert_eq!(nav.connectivity.wifi.selected.ssid, "Z !");
     tap(&mut nav, 310., 560.);
-    assert!(nav.wifi.selected.security == Security::Wpa2);
+    assert!(nav.connectivity.wifi.selected.security == Security::Wpa2);
     tap(&mut nav, 630., 60.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::Security));
     tap(&mut nav, 360., 660.);
@@ -271,10 +278,13 @@ fn hidden_network_security_selection_and_reusable_keys() {
     tap(&mut nav, 310., 160.);
     tap(&mut nav, 360., 660.);
     assert!(
-        matches!(nav.wifi.take_request(),Some(Command::Connect{ssid,password,hidden:true,security:Security::Open}) if ssid=="Z !" && password.is_empty())
+        matches!(nav.connectivity.wifi.take_request(),Some(Command::Connect{ssid,password,hidden:true,security:Security::Open}) if ssid=="Z !" && password.is_empty())
     );
     assert!(nav.wifi_reply(Event::Connected));
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
 }
 
 #[test]
@@ -288,7 +298,7 @@ fn forget_needs_an_owned_profile_and_confirmation() {
     assert_eq!(nav.navigation.page, Page::Wifi(View::Details));
     tap(&mut nav, 60., 60.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
 
     let mut nav = list(vec![Network {
         connected: true,
@@ -302,20 +312,22 @@ fn forget_needs_an_owned_profile_and_confirmation() {
     }
     tap(&mut nav, 42., 660.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::Confirm));
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     tap(&mut nav, 200., 660.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::Details));
     tap(&mut nav, 678., 660.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::Confirm));
     tap(&mut nav, 525., 660.);
-    assert!(matches!(nav.wifi.take_request(),Some(Command::Forget{ssid}) if ssid=="test"));
+    assert!(
+        matches!(nav.connectivity.wifi.take_request(),Some(Command::Forget{ssid}) if ssid=="test")
+    );
     tap(&mut nav, 525., 660.);
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     assert!(nav.wifi_reply(Event::Error(Failure::Forget)));
     assert_eq!(nav.navigation.page, Page::Wifi(View::Error));
-    assert!(nav.wifi.networks[0].connected);
+    assert!(nav.connectivity.wifi.networks[0].connected);
     tap(&mut nav, 200., 660.);
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
 }
 
 #[test]
@@ -329,10 +341,13 @@ fn unsaved_connection_shows_connected_without_forget() {
     tap(&mut nav, 300., 160.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::Details));
     assert_eq!(
-        nav.wifi.message(View::Details, Locale::Ru),
+        nav.connectivity.wifi.message(View::Details, Locale::Ru),
         "Подключено к сети"
     );
-    assert_eq!(nav.wifi.buttons(View::Details, Locale::Ru), ("ОК", None));
+    assert_eq!(
+        nav.connectivity.wifi.buttons(View::Details, Locale::Ru),
+        ("ОК", None)
+    );
 }
 
 #[test]
@@ -344,7 +359,7 @@ fn saved_networks_out_of_range_follow_a_heading_and_can_be_forgotten() {
         ..network()
     };
     let mut nav = list(vec![saved("Dacha"), network(), saved("Office")]);
-    let e = &nav.wifi;
+    let e = &nav.connectivity.wifi;
     assert_eq!(e.rows(), 5);
     assert_eq!(
         (0..6).map(|i| e.row(i)).collect::<Vec<_>>(),
@@ -364,25 +379,25 @@ fn saved_networks_out_of_range_follow_a_heading_and_can_be_forgotten() {
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
     tap(&mut nav, 240., 460.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::Details));
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     assert_eq!(
-        nav.wifi.message(View::Details, locale),
+        nav.connectivity.wifi.message(View::Details, locale),
         locale.text(Key::NetworkOutOfRange)
     );
     assert_eq!(
-        nav.wifi.buttons(View::Details, locale),
+        nav.connectivity.wifi.buttons(View::Details, locale),
         (
             locale.text(Key::Cancel),
             Some(locale.text(Key::ForgetNetwork))
         )
     );
 
-    nav.wifi.read_only = true;
-    assert_eq!(nav.wifi.rows(), 4);
-    assert_eq!(nav.wifi.row(1), Some(Row::Heading));
-    nav.wifi.networks.truncate(1);
-    assert_eq!(nav.wifi.rows(), 1);
-    assert_eq!(nav.wifi.row(1), None);
+    nav.connectivity.wifi.read_only = true;
+    assert_eq!(nav.connectivity.wifi.rows(), 4);
+    assert_eq!(nav.connectivity.wifi.row(1), Some(Row::Heading));
+    nav.connectivity.wifi.networks.truncate(1);
+    assert_eq!(nav.connectivity.wifi.rows(), 1);
+    assert_eq!(nav.connectivity.wifi.row(1), None);
 }
 
 #[test]
@@ -393,19 +408,22 @@ fn late_reply_cannot_override_reopened_page() {
     }]);
     tap(&mut nav, 200., 160.);
     assert!(matches!(
-        nav.wifi.take_request(),
+        nav.connectivity.wifi.take_request(),
         Some(Command::Saved { .. })
     ));
     nav.close_wifi();
     nav.open_wifi();
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     nav.wifi_reply(Event::Error(Failure::Timeout));
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     nav.close_wifi();
     assert!(!nav.wifi_reply(Event::Networks(vec![network()])));
     assert_eq!(nav.navigation.page, Page::Quick);
-    assert!(nav.wifi.networks.is_empty());
+    assert!(nav.connectivity.wifi.networks.is_empty());
 }
 
 #[test]
@@ -431,27 +449,27 @@ fn passive_address_changes_follow_the_association_without_rerouting_a_tap() {
     };
     let home = || Association::Connected("test".into());
     assert!(observe(&mut nav, Link::NoAddress, home()));
-    assert!(nav.wifi.networks[0].no_address);
-    assert!(!nav.wifi.networks[1].no_address);
+    assert!(nav.connectivity.wifi.networks[0].no_address);
+    assert!(!nav.connectivity.wifi.networks[1].no_address);
     assert!(!observe(&mut nav, Link::Online(None), Association::Unknown));
     tap(&mut nav, 230., 160.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::Details));
     for locale in Locale::ALL {
         assert_eq!(
-            nav.wifi.message(View::Details, locale),
+            nav.connectivity.wifi.message(View::Details, locale),
             locale.text(Key::WifiNoAddress)
         );
     }
     assert!(observe(&mut nav, Link::Online(Some(3)), home()));
-    assert!(!nav.wifi.networks[0].no_address);
+    assert!(!nav.connectivity.wifi.networks[0].no_address);
     assert_eq!(
-        nav.wifi.message(View::Details, Locale::Ru),
+        nav.connectivity.wifi.message(View::Details, Locale::Ru),
         "Подключено к сети"
     );
     assert!(!observe(&mut nav, Link::Offline, Association::Unknown));
     assert!(observe(&mut nav, Link::Offline, Association::Disconnected));
     assert_eq!(
-        nav.wifi.message(View::Details, Locale::Ru),
+        nav.connectivity.wifi.message(View::Details, Locale::Ru),
         "Нет подключения к этой сети"
     );
     assert!(observe(&mut nav, Link::Online(None), home()));
@@ -465,9 +483,11 @@ fn passive_address_changes_follow_the_association_without_rerouting_a_tap() {
     ));
     point(&mut nav, Pointer::Up(pos2(230., 160.)), 120);
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
-    assert!(!nav.wifi.networks[0].connected);
-    assert!(nav.wifi.networks[1].connected && nav.wifi.networks[1].no_address);
-    assert!(nav.wifi.take_request().is_none());
+    assert!(!nav.connectivity.wifi.networks[0].connected);
+    assert!(
+        nav.connectivity.wifi.networks[1].connected && nav.connectivity.wifi.networks[1].no_address
+    );
+    assert!(nav.connectivity.wifi.take_request().is_none());
 }
 
 #[test]
@@ -479,28 +499,31 @@ fn refresh_settles_then_holds_and_returns_without_activating_a_row() {
     let ms = Duration::from_millis;
     point(&mut nav, Pointer::Down(pos2(200., 160.)), 10);
     point(&mut nav, Pointer::Move(pos2(200., 320.)), 30);
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     point(&mut nav, Pointer::Up(pos2(200., 320.)), 40);
-    assert_eq!(nav.wifi.scroll, -160.);
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert_eq!(nav.connectivity.wifi.scroll, -160.);
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     assert!(nav.tick_ui(ms(100)));
-    assert!((-160.0..-80.).contains(&nav.wifi.scroll));
+    assert!((-160.0..-80.).contains(&nav.connectivity.wifi.scroll));
     assert!(nav.tick_ui(ms(300)));
-    assert_eq!(nav.wifi.scroll, -80.);
+    assert_eq!(nav.connectivity.wifi.scroll, -80.);
     nav.wifi_reply(Event::Networks(vec![Network {
         saved: true,
         ..network()
     }]));
     nav.tick_ui(ms(399));
-    assert_eq!(nav.wifi.scroll, -80.);
+    assert_eq!(nav.connectivity.wifi.scroll, -80.);
     assert!(nav.tick_ui(ms(475)));
-    assert!((-80.0..0.).contains(&nav.wifi.scroll));
+    assert!((-80.0..0.).contains(&nav.connectivity.wifi.scroll));
     point(&mut nav, Pointer::Down(pos2(240., 218.)), 475);
     nav.tick_ui(ms(590));
     point(&mut nav, Pointer::Up(pos2(240., 218.)), 590);
-    assert_eq!(nav.wifi.scroll, 0.);
+    assert_eq!(nav.connectivity.wifi.scroll, 0.);
     assert!(!nav.tick_ui(ms(700)));
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
 }
 
@@ -510,13 +533,13 @@ fn short_pull_reverses_and_cancel_clears_the_animation() {
     point(&mut nav, Pointer::Down(pos2(200., 160.)), 10);
     point(&mut nav, Pointer::Move(pos2(200., 335.)), 40);
     point(&mut nav, Pointer::Up(pos2(200., 319.)), 60);
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     assert!(nav.tick_ui(Duration::from_millis(140)));
-    assert!((-159.0..0.).contains(&nav.wifi.scroll));
+    assert!((-159.0..0.).contains(&nav.connectivity.wifi.scroll));
     point(&mut nav, Pointer::Cancel, 155);
-    assert_eq!(nav.wifi.scroll, 0.);
+    assert_eq!(nav.connectivity.wifi.scroll, 0.);
     assert!(!nav.tick_ui(Duration::from_millis(310)));
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
 }
 
 #[test]
@@ -524,14 +547,17 @@ fn pull_to_refresh_and_scroll_do_not_connect() {
     let mut nav = list(vec![network(); 10]);
     point(&mut nav, Pointer::Down(pos2(200., 160.)), 0);
     point(&mut nav, Pointer::Up(pos2(200., 340.)), 60);
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     nav.wifi_reply(Event::Networks(vec![network(); 10]));
     point(&mut nav, Pointer::Down(pos2(200., 400.)), 110);
     point(&mut nav, Pointer::Move(pos2(200., 300.)), 160);
     point(&mut nav, Pointer::Up(pos2(200., 280.)), 172);
-    assert!(nav.wifi.tick(Duration::from_millis(220)));
-    assert!(nav.wifi.scroll > 120.);
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.tick(Duration::from_millis(220)));
+    assert!(nav.connectivity.wifi.scroll > 120.);
+    assert!(nav.connectivity.wifi.take_request().is_none());
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
 }
 
@@ -540,13 +566,13 @@ fn reversing_a_pull_into_a_list_retains_its_velocity() {
     let mut nav = list(vec![network(); 10]);
     point(&mut nav, Pointer::Down(pos2(200., 400.)), 10);
     point(&mut nav, Pointer::Move(pos2(200., 520.)), 50);
-    assert_eq!(nav.wifi.scroll, -120.);
+    assert_eq!(nav.connectivity.wifi.scroll, -120.);
     point(&mut nav, Pointer::Move(pos2(200., 380.)), 90);
-    assert_eq!(nav.wifi.scroll, 20.);
+    assert_eq!(nav.connectivity.wifi.scroll, 20.);
     point(&mut nav, Pointer::Up(pos2(200., 380.)), 100);
-    assert!(nav.wifi.tick(Duration::from_millis(140)));
-    assert!(nav.wifi.scroll > 20.);
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.tick(Duration::from_millis(140)));
+    assert!(nav.connectivity.wifi.scroll > 20.);
+    assert!(nav.connectivity.wifi.take_request().is_none());
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
 }
 
@@ -582,15 +608,15 @@ fn setup_keeps_the_footer_out_of_the_scrollable_networks() {
     let mut nav = App::co2();
     nav.begin_guide();
     nav.open_wifi();
-    nav.wifi.take_request();
+    nav.connectivity.wifi.take_request();
     nav.wifi_reply(Event::Networks(vec![network(); 8]));
-    assert_eq!(nav.wifi.limit(), 400.);
+    assert_eq!(nav.connectivity.wifi.limit(), 400.);
     tap(&mut nav, 630., 60.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
     point(&mut nav, Pointer::Down(pos2(300., 660.)), 10);
     point(&mut nav, Pointer::Up(pos2(300., 460.)), 60);
-    assert_eq!(nav.wifi.scroll, 0.);
-    nav.wifi.scroll = nav.wifi.limit();
+    assert_eq!(nav.connectivity.wifi.scroll, 0.);
+    nav.connectivity.wifi.scroll = nav.connectivity.wifi.limit();
     tap(&mut nav, 300., 560.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::Name));
     tap(&mut nav, 60., 60.);
@@ -599,7 +625,7 @@ fn setup_keeps_the_footer_out_of_the_scrollable_networks() {
         nav.navigation.page,
         Page::Location(crate::location::View::Main)
     );
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
 }
 
 #[test]
@@ -608,10 +634,13 @@ fn setup_scan_timeout_retries_once_and_can_be_skipped() {
         let mut nav = App::co2();
         nav.begin_guide();
         nav.open_wifi();
-        assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+        assert!(matches!(
+            nav.connectivity.wifi.take_request(),
+            Some(Command::Scan)
+        ));
         nav.wifi_reply(Event::Error(Failure::Timeout));
-        assert!(nav.wifi.scanning());
-        assert!(nav.wifi.take_request().is_none());
+        assert!(nav.connectivity.wifi.scanning());
+        assert!(nav.connectivity.wifi.take_request().is_none());
         if skip {
             tap(&mut nav, 360., 660.);
             nav.tick_ui(Duration::from_secs(2));
@@ -619,19 +648,25 @@ fn setup_scan_timeout_retries_once_and_can_be_skipped() {
                 nav.navigation.page,
                 Page::Location(crate::location::View::Main)
             );
-            assert!(nav.wifi.take_request().is_none());
+            assert!(nav.connectivity.wifi.take_request().is_none());
             continue;
         }
         nav.tick_ui(Duration::from_secs(1));
-        assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+        assert!(matches!(
+            nav.connectivity.wifi.take_request(),
+            Some(Command::Scan)
+        ));
         nav.wifi_reply(Event::Error(Failure::Timeout));
-        assert!(nav.wifi.failed_scan());
-        assert!(!nav.wifi.busy());
+        assert!(nav.connectivity.wifi.failed_scan());
+        assert!(!nav.connectivity.wifi.busy());
         tap(&mut nav, 360., 560.);
-        assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+        assert!(matches!(
+            nav.connectivity.wifi.take_request(),
+            Some(Command::Scan)
+        ));
         nav.wifi_reply(Event::Networks(vec![network()]));
-        assert!(!nav.wifi.failed_scan());
-        assert_eq!(nav.wifi.networks.len(), 1);
+        assert!(!nav.connectivity.wifi.failed_scan());
+        assert_eq!(nav.connectivity.wifi.networks.len(), 1);
     }
 }
 
@@ -640,7 +675,7 @@ fn setup_retries_a_cold_radio_until_nearby_networks_arrive() {
     let mut nav = App::co2();
     nav.begin_guide();
     nav.open_wifi();
-    nav.wifi.take_request();
+    nav.connectivity.wifi.take_request();
     for (reply, seconds) in [
         (Event::Error(Failure::Unavailable), 1),
         (Event::Networks(vec![]), 4),
@@ -654,15 +689,18 @@ fn setup_retries_a_cold_radio_until_nearby_networks_arrive() {
         ),
     ] {
         nav.wifi_reply(reply);
-        assert!(nav.wifi.scanning());
-        assert!(nav.wifi.take_request().is_none());
+        assert!(nav.connectivity.wifi.scanning());
+        assert!(nav.connectivity.wifi.take_request().is_none());
         nav.tick_ui(Duration::from_secs(seconds));
-        assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+        assert!(matches!(
+            nav.connectivity.wifi.take_request(),
+            Some(Command::Scan)
+        ));
     }
     nav.wifi_reply(Event::Networks(vec![network()]));
-    assert!(!nav.wifi.busy());
+    assert!(!nav.connectivity.wifi.busy());
     nav.tick_ui(Duration::from_secs(30));
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     tap(&mut nav, 300., 160.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::Password));
 }
@@ -673,11 +711,11 @@ fn setup_fades_rows_above_the_footer_only_while_more_can_scroll_in() {
     let mut ui = Egui::new().unwrap();
     ui.app.begin_guide();
     ui.app.open_wifi();
-    ui.app.wifi.take_request();
+    ui.app.connectivity.wifi.take_request();
     ui.app.wifi_reply(Event::Networks(vec![network(); 8]));
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut capture = |scroll| {
-        ui.app.wifi.scroll = scroll;
+        ui.app.connectivity.wifi.scroll = scroll;
         ui.render(&mut pixels).unwrap();
         let red = |y: usize| pixels[y * SIDE + 480][2];
         if scroll == 50. {
@@ -702,12 +740,12 @@ fn setup_fades_rows_above_the_footer_only_while_more_can_scroll_in() {
 fn field_taps_and_deletion_follow_utf8_boundaries() {
     let mut ui = crate::Egui::new().unwrap();
     ui.app.navigation.page = Page::Wifi(View::Name);
-    ui.app.wifi.keyboard.preset("aё北b", 32);
+    ui.app.connectivity.wifi.keyboard.preset("aё北b", 32);
     let mut frame = vec![[0; 4]; crate::SIDE * crate::SIDE];
     ui.render(&mut frame).unwrap();
-    let x = ui.app.wifi.keyboard.stops.borrow()[2].1;
+    let x = ui.app.connectivity.wifi.keyboard.stops.borrow()[2].1;
     tap(&mut ui.app, x, 166.);
-    let k = &mut ui.app.wifi.keyboard;
+    let k = &mut ui.app.connectivity.wifi.keyboard;
     k.press(KeyboardKey::Char('Ю'), 32);
     assert_eq!(k.text(), "aёЮ北b");
     k.press(KeyboardKey::Delete, 32);
@@ -717,7 +755,7 @@ fn field_taps_and_deletion_follow_utf8_boundaries() {
     tap(&mut ui.app, 161., 166.);
     press(&mut ui.app, KeyboardKey::Delete);
     press(&mut ui.app, KeyboardKey::Char('1'));
-    assert_eq!(ui.app.wifi.keyboard.text(), "1a北b");
+    assert_eq!(ui.app.connectivity.wifi.keyboard.text(), "1a北b");
 }
 
 #[test]
@@ -725,7 +763,7 @@ fn masked_dots_blink_and_reveal_keep_the_insertion_point() {
     let mut ui = crate::Egui::new().unwrap();
     assert_eq!(ui.app.next_caret_blink(), None);
     ui.app.navigation.page = Page::Wifi(View::Password);
-    ui.app.wifi.keyboard.preset("12345678", 64);
+    ui.app.connectivity.wifi.keyboard.preset("12345678", 64);
     let mut frame = vec![[0; 4]; crate::SIDE * crate::SIDE];
     ui.render(&mut frame).unwrap();
     assert_eq!(frame[166 * crate::SIDE + 283], [255; 4]);
@@ -747,24 +785,28 @@ fn masked_dots_blink_and_reveal_keep_the_insertion_point() {
     tap(&mut ui.app, 615., 170.);
     ui.render(&mut frame).unwrap();
     press(&mut ui.app, KeyboardKey::Char('9'));
-    assert_eq!(ui.app.wifi.keyboard.text(), "123495678");
+    assert_eq!(ui.app.connectivity.wifi.keyboard.text(), "123495678");
 }
 
 #[test]
 fn long_masked_values_can_be_edited_at_both_ends() {
     let mut ui = crate::Egui::new().unwrap();
     ui.app.navigation.page = Page::Wifi(View::Password);
-    ui.app.wifi.keyboard.preset(&"a".repeat(63), 64);
+    ui.app
+        .connectivity
+        .wifi
+        .keyboard
+        .preset(&"a".repeat(63), 64);
     let mut frame = vec![[0; 4]; crate::SIDE * crate::SIDE];
     for (x, target) in [(160., 0), (560., 63)] {
         for _ in 0..40 {
             ui.render(&mut frame).unwrap();
             tap(&mut ui.app, x, 166.);
-            if ui.app.wifi.keyboard.cursor == target {
+            if ui.app.connectivity.wifi.keyboard.cursor == target {
                 break;
             }
         }
-        assert_eq!(ui.app.wifi.keyboard.cursor, target);
+        assert_eq!(ui.app.connectivity.wifi.keyboard.cursor, target);
     }
 }
 
@@ -773,7 +815,10 @@ fn setup_keeps_current_network_first_and_reuses_saved_credentials() {
     let mut nav = App::co2();
     nav.begin_guide();
     nav.open_wifi();
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     nav.wifi_reply(Event::Networks(vec![
         network(),
         Network {
@@ -795,17 +840,18 @@ fn setup_keeps_current_network_first_and_reuses_saved_credentials() {
         },
     ]));
     assert_eq!(
-        nav.wifi
+        nav.connectivity
+            .wifi
             .networks
             .iter()
             .map(|n| n.ssid.as_str())
             .collect::<Vec<_>>(),
         ["home", "office", "test", "away"]
     );
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     tap(&mut nav, 250., 260.);
     assert!(matches!(
-        nav.wifi.take_request(),
+        nav.connectivity.wifi.take_request(),
         Some(Command::Saved { .. })
     ));
 }

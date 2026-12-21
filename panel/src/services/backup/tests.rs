@@ -59,7 +59,7 @@ impl Drop for Temp {
 fn import(dir: &Path, bytes: &[u8]) -> Result<usize, u16> {
     let mut nav = App::co2();
     nav.navigation.page = Page::Web;
-    nav.can_pm25 = true;
+    nav.sensors.can_pm25 = true;
     restore(dir, parse(bytes)?, |route, data| match route {
         RestoreStep::Check => check(&nav, data).map(drop),
         RestoreStep::Apply => {

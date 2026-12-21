@@ -14,7 +14,7 @@ const WHITE: Color32 = Color32::WHITE;
 
 impl Egui {
     fn pm25_status(&self) -> Key {
-        if !self.app.can_pm25 {
+        if !self.app.sensors.can_pm25 {
             return Key::Pm25ControlUnavailable;
         }
         if !self.app.screen.prefs.pm25.enabled || self.app.screen.save_error {
@@ -173,7 +173,7 @@ impl Egui {
         } else {
             (String::new(), MUTED)
         };
-        if let Some(list) = settings::pm25::list(page, &prefs, self.app.can_pm25, status) {
+        if let Some(list) = settings::pm25::list(page, &prefs, self.app.sensors.can_pm25, status) {
             list.paint(p, self.marks(), |y, on| {
                 self.app.navigation.motion.switch(y, on)
             });
@@ -204,7 +204,7 @@ mod tests {
         let mut ui = Egui::new().unwrap();
         let mut frame = vec![[0; 4]; SIDE * SIDE];
         ui.app.navigation.page = Page::Pm25;
-        ui.app.can_pm25 = true;
+        ui.app.sensors.can_pm25 = true;
         // Start from a sensor the owner switched off.
         ui.app.screen.prefs.pm25.enabled = false;
         let tap = |ui: &mut Egui| {
@@ -276,9 +276,9 @@ mod tests {
                 .input_at(Pointer::Up(point), Duration::from_millis(ms + 50));
         };
         ui.update(&sample("disabled")).unwrap();
-        ui.app.can_pm25 = false;
+        ui.app.sensors.can_pm25 = false;
         assert_eq!(ui.pm25_status(), Key::Pm25ControlUnavailable);
-        ui.app.can_pm25 = true;
+        ui.app.sensors.can_pm25 = true;
         assert_eq!(ui.pm25_status(), Key::Empty);
         tap(&mut ui, 100);
         assert!(ui.app.screen.prefs.pm25.enabled);

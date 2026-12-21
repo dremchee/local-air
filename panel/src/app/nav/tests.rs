@@ -517,7 +517,7 @@ fn night_wheel_requires_confirmation_and_adaptor_has_own_timeout() {
     tap(&mut nav, 100., 160.);
     tap(&mut nav, 100., 260.);
     drag(&mut nav, (200., 450.), (200., 366.));
-    assert_eq!(nav.datetime.night_minutes(), 0);
+    assert_eq!(nav.editors.datetime.night_minutes(), 0);
     tap(&mut nav, 55., 55.);
     assert_eq!(nav.screen.prefs.from, 1380);
     tap(&mut nav, 100., 260.);
@@ -809,10 +809,10 @@ fn closing_a_confirmation_reverses_the_slide_for_either_button() {
     for (parent, dialog) in [(ResetCo2, Co2Confirm), (ResetTvoc, TvocConfirm)] {
         for x in [195., 525.] {
             let mut n = App::co2();
-            n.offset.co2 = offset::calibration::Service::parse(&serde_json::json!({
+            n.editors.offset.co2 = offset::calibration::Service::parse(&serde_json::json!({
                 "co2_service":{"phase":"idle","abc_hours":180}
             }));
-            n.offset.tvoc = Some(0);
+            n.editors.offset.tvoc = Some(0);
             n.navigation.page = Page::Offset(parent);
             tap_page(&mut n, 360., 660., Page::Offset(dialog), false);
             tap_page(&mut n, x, 660., Page::Offset(parent), true);
@@ -838,7 +838,10 @@ fn wifi_dialogs_return_to_their_opener_after_taps_and_replies() {
     use crate::wifi::{Command, Event, Failure, Network, Security, View::*};
     let mut n = App::co2();
     n.open_wifi();
-    assert!(matches!(n.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        n.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     n.wifi_reply(Event::Networks(vec![
         Network {
             ssid: "Unsupported".into(),
@@ -856,7 +859,10 @@ fn wifi_dialogs_return_to_their_opener_after_taps_and_replies() {
     let at = n.navigation.motion.now + Duration::from_secs(1);
     n.input_at(Pointer::Down(pos2(200., 260.)), at);
     n.input_at(Pointer::Up(pos2(200., 260.)), at);
-    assert!(matches!(n.wifi.take_request(), Some(Command::Saved { .. })));
+    assert!(matches!(
+        n.connectivity.wifi.take_request(),
+        Some(Command::Saved { .. })
+    ));
     n.wifi_reply(Event::Error(Failure::Timeout));
     assert_eq!(n.navigation.page, Page::Wifi(Error));
     assert!(n.navigation.motion.transition().is_some_and(|t| !t.2));
@@ -867,7 +873,7 @@ fn wifi_dialogs_return_to_their_opener_after_taps_and_replies() {
     n.input_at(Pointer::Down(pos2(525., 660.)), at);
     n.input_at(Pointer::Up(pos2(525., 660.)), at);
     assert!(matches!(
-        n.wifi.take_request(),
+        n.connectivity.wifi.take_request(),
         Some(Command::Forget { .. })
     ));
     n.wifi_reply(Event::Forgotten);

@@ -139,8 +139,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let mut link_next = Instant::now();
     let mut link_since = link_next;
     if station.is_some() {
-        ui.app.update = air_display::update::Checker::device();
-        ui.app.installation.detect();
+        ui.app.maintenance.update = air_display::update::Checker::device();
+        ui.app.maintenance.installation.detect();
         let config = Path::new(device_paths::CONFIG);
         ui.install_packages(
             &config.join(air_display::app::packages::ROOT),
@@ -227,7 +227,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         reconnecting: false,
         expired: false,
     };
-    ui.app.wifi.read_only = wifi.driver.as_ref().is_some_and(WifiDriver::read_only);
+    ui.app.connectivity.wifi.read_only = wifi.driver.as_ref().is_some_and(WifiDriver::read_only);
     while full || begin.elapsed() < limit {
         let frames = lcd.frames();
         if Path::new("panel.stop").exists() {
@@ -381,7 +381,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             }
             redraw |= ui.reload_packages();
             if ui.app.navigation.page == Page::Update {
-                redraw |= ui.app.update.poll();
+                redraw |= ui.app.maintenance.update.poll();
             }
         }
         let mqtt_visible = matches!(
@@ -389,16 +389,19 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             Page::PrivateCloud | Page::MqttInfo | Page::Broker(_)
         ) && ui.app.screen.mode == Mode::Active;
         if let Some(dir) = &report_dir {
-            redraw |= ui.app.mqtt_report.poll(dir, now);
+            redraw |= ui.app.connectivity.mqtt.report.poll(dir, now);
         }
         if mqtt_query.as_ref().is_some_and(|job| job.is_finished()) {
             let status = mqtt_query.take().unwrap().join().unwrap_or_default();
             if mqtt_visible {
                 redraw |= ui.app.update_mqtt(&status);
-                ui.app.mqtt_refresh = false;
+                ui.app.connectivity.mqtt.refresh = false;
             }
         }
-        if mqtt_visible && mqtt_query.is_none() && (ui.app.mqtt_refresh || now >= mqtt_next) {
+        if mqtt_visible
+            && mqtt_query.is_none()
+            && (ui.app.connectivity.mqtt.refresh || now >= mqtt_next)
+        {
             mqtt_query = std::thread::Builder::new()
                 .name("mqtt-health".into())
                 .spawn(mqtt_status)
@@ -406,7 +409,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             mqtt_next = now + Duration::from_secs(2);
             if mqtt_query.is_none() {
                 ui.app.update_mqtt(&Value::Null);
-                ui.app.mqtt_refresh = false;
+                ui.app.connectivity.mqtt.refresh = false;
                 redraw = true;
             }
         }
@@ -414,7 +417,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         if let Some(c) = &mut controls {
             redraw |= c.update(&mut ui, start, &station_time)?;
         }
-        if ui.app.reset_recovery_required
+        if ui.app.maintenance.reset_recovery_required
             || air_display::services::backup::restore_requires_restart()
         {
             return Err("settings recovery required".into());
@@ -453,7 +456,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             }
             let sample = observation.link;
             if cloud_visible && !wifi.busy() {
-                redraw |= ui.app.wifi_reconnect.observe(sample);
+                redraw |= ui.app.connectivity.wifi_reconnect.observe(sample);
             }
             if sample != link {
                 if !matches!(link, Link::Online(_)) && matches!(sample, Link::Online(_)) {
@@ -713,10 +716,10 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             }
             if mqtt_query.is_some()
                 || station_poll.busy()
-                || ui.app.mqtt_report.busy()
+                || ui.app.connectivity.mqtt.report.busy()
                 || (matches!(ui.app.navigation.page, Page::Wifi(_)) && wifi.busy())
                 || (ui.app.navigation.page == Page::Update
-                    && ui.app.update.state() == air_display::update::State::Checking)
+                    && ui.app.maintenance.update.state() == air_display::update::State::Checking)
             {
                 deadline = deadline.min(Instant::now() + Duration::from_millis(30));
             }

@@ -38,7 +38,7 @@ impl App {
             link(Key::LocationPlace, place, LocationAction::Places),
             link(
                 Key::WeatherProvider,
-                self.weather.source_label(locale),
+                self.editors.weather.source_label(locale),
                 LocationAction::Weather,
             ),
         ];
@@ -69,7 +69,7 @@ impl App {
     /// The name of a place row and whether it is the chosen place.
     pub(in crate::ui) fn city_row(&self, row: usize) -> Option<(&str, bool)> {
         let prefs = &self.screen.prefs;
-        let editor = &self.location;
+        let editor = &self.editors.location;
         if editor.show_saved_city && row == 0 {
             return Some((prefs.location.label(prefs.locale), true));
         }
@@ -93,7 +93,7 @@ impl App {
             if y >= bounds.bottom() {
                 break;
             }
-            if self.location.online_at(row).is_some() {
+            if self.editors.location.online_at(row).is_some() {
                 items.push(Item::new(Line::Custom, row));
                 continue;
             }
@@ -134,7 +134,7 @@ impl Egui {
             View::Main => locale.text(Key::Location),
             View::Search => locale.text(Key::LocationFind),
             View::List => locale.text(Key::LocationChoose),
-            View::Results => self.app.location.search.keyboard.text().trim(),
+            View::Results => self.app.editors.location.search.keyboard.text().trim(),
         };
         self.back(header, 30., self.app.navigation.page.keyboard());
         fit_label(
@@ -160,7 +160,7 @@ impl Egui {
     fn guide_city(&self, p: &Painter) {
         let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
-        let editor = &self.app.location;
+        let editor = &self.app.editors.location;
         self.guide_header(p, locale.text(Key::Location), 3);
         let pin = pos2(360., 224.);
         p.circle_filled(pin, 72., ACCENT.gamma_multiply(0.13));
@@ -236,12 +236,13 @@ impl Egui {
         let selected = prefs.location.key();
         let status = self
             .app
+            .editors
             .location
             .search
             .online
             .as_ref()
             .and_then(|lookup| lookup.status);
-        let editor = &self.app.location;
+        let editor = &self.app.editors.location;
         let searching = view == View::Results && editor.searching();
         let has_local = !editor.order.is_empty();
         let header = &self.fixed_header();
@@ -260,7 +261,7 @@ impl Egui {
                 });
             }
             View::Search => {
-                let search = &self.app.location.search;
+                let search = &self.app.editors.location.search;
                 self.input_keyboard(
                     p,
                     &search.keyboard,
@@ -271,7 +272,7 @@ impl Egui {
                 );
                 let hint = match (
                     search.empty,
-                    self.app.location.online_enabled,
+                    self.app.editors.location.online_enabled,
                     locale.chinese(),
                 ) {
                     (true, _, _) => locale.text(Key::LocationNoResults).to_owned(),

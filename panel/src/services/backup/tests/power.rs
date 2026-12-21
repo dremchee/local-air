@@ -48,7 +48,7 @@ impl Setup {
         drop(db);
 
         let mut nav = App::co2();
-        nav.can_pm25 = true;
+        nav.sensors.can_pm25 = true;
         nav.screen.prefs.manual = 750;
         nav.screen.prefs.automatic = false;
         nav.screen.prefs.locale = Locale::Fr;
@@ -215,7 +215,7 @@ impl Setup {
 
 fn run_restore(dir: &Path) -> Result<usize, u16> {
     let mut nav = App::co2();
-    nav.can_pm25 = true;
+    nav.sensors.can_pm25 = true;
     nav.navigation.page = Page::Web;
     nav.screen.prefs = Preferences::load_station(dir, "").unwrap();
     let backup = parse(&fs::read(dir.join("backup.json")).unwrap())?;

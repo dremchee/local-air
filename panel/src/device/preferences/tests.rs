@@ -29,7 +29,7 @@ fn guide_persists_all_languages_after_skip_and_after_a_confirmed_join() {
     let root = Temp::new("guide-roundtrip");
     let load = |dir: &Path| {
         let mut nav = App::co2();
-        nav.cjk = true;
+        nav.editors.cjk = true;
         nav.screen.prefs = Preferences::load_station(dir, "brightness_value=343").unwrap();
         nav.resume_guide();
         nav
@@ -51,7 +51,10 @@ fn guide_persists_all_languages_after_skip_and_after_a_confirmed_join() {
             assert_eq!(nav.screen.prefs.locale, language);
             let mut writer = Writer::new(nav.screen.prefs, true, true);
             tap(&mut nav, 360., 660.);
-            assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+            assert!(matches!(
+                nav.connectivity.wifi.take_request(),
+                Some(Command::Scan)
+            ));
             if join {
                 nav.wifi_reply(Event::Networks(vec![Network {
                     ssid: "test".into(),
@@ -60,7 +63,7 @@ fn guide_persists_all_languages_after_skip_and_after_a_confirmed_join() {
                 }]));
                 tap(&mut nav, 300., 160.);
                 assert!(matches!(
-                    nav.wifi.take_request(),
+                    nav.connectivity.wifi.take_request(),
                     Some(Command::Connect { .. })
                 ));
                 assert!(!writer.flush(&mut nav, &dir, at(2)));
@@ -176,10 +179,10 @@ fn a_failed_explicit_reset_or_invalid_profile_is_never_replayed() {
     nav.screen.prefs.pm25.enabled = false;
     let mut writer = Writer::new(nav.screen.prefs, true, true);
     nav.navigation.page = Page::Reset(View::Confirm);
-    nav.reset_pending = true;
+    nav.maintenance.reset_pending = true;
     assert!(writer.commit_reset(&mut nav, &dir));
     assert!(nav.screen.save_error);
-    assert!(!nav.reset_pending);
+    assert!(!nav.maintenance.reset_pending);
     fs::create_dir(&dir).unwrap();
     nav.power = Power::Requested;
     assert!(!writer.flush(&mut nav, &dir, at(3600)));
@@ -190,7 +193,7 @@ fn a_failed_explicit_reset_or_invalid_profile_is_never_replayed() {
     nav.screen.prefs.percent = true;
     assert!(writer.flush(&mut nav, &dir, at(3601)));
     assert!(writer.is_saved(&nav));
-    nav.reset_pending = true;
+    nav.maintenance.reset_pending = true;
     assert!(writer.commit_reset(&mut nav, &dir));
     // Without a ready worker the switch stays grey, but the stored opt-in is on.
     let stored = Preferences::load_station(&dir, "").unwrap();
@@ -232,7 +235,7 @@ fn only_a_new_start_changes_the_persisted_pm25_run() {
     let root = Temp::new("particles-run");
     let mut nav = App::co2();
     nav.navigation.page = Page::Pm25;
-    nav.can_pm25 = true;
+    nav.sensors.can_pm25 = true;
     nav.screen.prefs.pm25.enabled = false;
     let mut writer = Writer::new(nav.screen.prefs, true, true);
     for (tick, enabled, run) in [(0, true, 1), (1, false, 1), (2, true, 2)] {
@@ -249,7 +252,7 @@ fn only_a_new_start_changes_the_persisted_pm25_run() {
     assert_eq!(nav.screen.prefs.pm25.run, 2);
     assert!(nav.screen.prefs.pm25.enabled);
     nav.navigation.page = Page::Reset(air_display::reset::View::Confirm);
-    nav.reset_pending = true;
+    nav.maintenance.reset_pending = true;
     assert!(writer.commit_reset(&mut nav, &root.0));
     // A running sensor keeps its run across a reset to factory state.
     let reset = Preferences::load_station(&root.0, "").unwrap();
@@ -263,7 +266,7 @@ fn only_a_new_start_changes_the_persisted_pm25_run() {
     // An idle sensor gets a new run when the reset turns it on.
     nav.screen.prefs.pm25.enabled = false;
     nav.navigation.page = Page::Reset(air_display::reset::View::Confirm);
-    nav.reset_pending = true;
+    nav.maintenance.reset_pending = true;
     assert!(writer.commit_reset(&mut nav, &root.0));
     let reset = Preferences::load_station(&root.0, "").unwrap();
     assert_eq!((reset.pm25.enabled, reset.pm25.run), (true, 4));
@@ -300,7 +303,7 @@ fn reset_while_worker_is_unavailable_only_restarts_an_opted_out_sensor_once() {
         writer.pm25_ready(&mut nav, false);
         for _ in 0..2 {
             nav.navigation.page = Page::Reset(air_display::reset::View::Confirm);
-            nav.reset_pending = true;
+            nav.maintenance.reset_pending = true;
             assert!(writer.commit_reset(&mut nav, &root.0));
             let stored = Preferences::load_station(&root.0, "").unwrap();
             assert!(stored.pm25.enabled);

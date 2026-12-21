@@ -118,7 +118,7 @@ impl Egui {
         let units = self.app.screen.prefs.units;
         let (number, value) = match metric {
             Metric::Index(index) => {
-                let value = self.app.indices.and_then(|v| v.get(index));
+                let value = self.app.sensors.indices.and_then(|v| v.get(index));
                 (index.display(value).0, value)
             }
             Metric::Sensor(sensor) => {

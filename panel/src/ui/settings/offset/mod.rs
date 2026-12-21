@@ -404,6 +404,7 @@ impl App {
     pub(crate) fn offset_back(&mut self, view: View) -> bool {
         #[cfg(feature = "reset-sim")]
         if self
+            .sensors
             .reset_demo
             .as_ref()
             .is_some_and(|demo| demo.blocks_back(view))
@@ -413,7 +414,7 @@ impl App {
         let parent = match view {
             View::Co2Confirm | View::TvocConfirm => return false,
             View::Keyboard => {
-                let e = &mut self.offset;
+                let e = &mut self.editors.offset;
                 let now = self.navigation.motion.now;
                 if e.adjustment(self.screen.prefs.offsets.0[e.sensor])
                     .is_some()
@@ -430,10 +431,10 @@ impl App {
             View::ResetCo2 | View::ResetTvoc => Page::Offset(View::Reset),
             View::Edit => Page::Offset(View::Main),
         };
-        self.offset = Editor {
-            co2: self.offset.co2,
-            tvoc: self.offset.tvoc,
-            tvoc_warming: self.offset.tvoc_warming,
+        self.editors.offset = Editor {
+            co2: self.editors.offset.co2,
+            tvoc: self.editors.offset.tvoc,
+            tvoc_warming: self.editors.offset.tvoc_warming,
             ..Editor::default()
         };
         self.navigation.go_back(parent);
@@ -444,7 +445,7 @@ impl App {
         let hit = |r: Rect| r.contains(start) && r.contains(end);
         let tap = |x, y, w, h| hit(Rect::from_min_size(pos2(x, y), vec2(w, h)));
         #[cfg(feature = "reset-sim")]
-        if let Some(session) = &mut self.reset_demo {
+        if let Some(session) = &mut self.sensors.reset_demo {
             if let Some(handled) = session.input(view, start, end) {
                 return handled;
             }
@@ -455,7 +456,7 @@ impl App {
         if let Some(handled) = self.tvoc_input(view, start, end) {
             return handled;
         }
-        let e = &mut self.offset;
+        let e = &mut self.editors.offset;
         let prefs = &mut self.screen.prefs;
         let now = self.navigation.motion.now;
         let units = prefs.units;
@@ -467,7 +468,7 @@ impl App {
                 match action {
                     Some(OffsetAction::Edit(i)) => {
                         let prefs = &self.screen.prefs;
-                        self.offset = Editor::new(i, prefs.offsets.0[i], units);
+                        self.editors.offset = Editor::new(i, prefs.offsets.0[i], units);
                         self.navigation.page = Page::Offset(View::Edit);
                     }
                     Some(OffsetAction::Reset(next)) => self.navigation.page = Page::Offset(next),

@@ -56,13 +56,17 @@ struct Poll {
 
 fn revision(nav: &App) -> String {
     // Bind revisions to this server instance without exposing an API-key hash.
-    let bytes = serde_json::to_vec(&(nav.weather.current(), nav.weather.profiles())).unwrap();
-    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &nav.web.weather_salt);
+    let bytes = serde_json::to_vec(&(
+        nav.editors.weather.current(),
+        nav.editors.weather.profiles(),
+    ))
+    .unwrap();
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &nav.connectivity.web.weather_salt);
     hex(ring::hmac::sign(&key, &bytes).as_ref())
 }
 
 pub(super) fn public(nav: &App) -> Value {
-    let custom = nav.weather.custom();
+    let custom = nav.editors.weather.custom();
     // Blank paths mean the panel's own forecast format.
     let fields = custom.map_or_else(
         || json!({"temperature":"","aqi":"","uv":"","sky":"","name":""}),
@@ -76,26 +80,27 @@ pub(super) fn public(nav: &App) -> Value {
                 .into_iter()
                 .filter(|k| k.keyed()),
         )
-        .filter(|&k| nav.weather.profile(k).is_some())
+        .filter(|&k| nav.editors.weather.profile(k).is_some())
         .collect();
     let city = nav.screen.prefs.location;
     let city = city
         .coordinates()
         .map(|_| city.label(nav.screen.prefs.locale).to_owned());
     json!({"revision":revision(nav),"configured":custom.is_some(),
-           "active":nav.weather.current().kind==Kind::Json,"fields":fields,
-           "kind":nav.weather.current().kind,"saved":saved,"city":city})
+           "active":nav.editors.weather.current().kind==Kind::Json,"fields":fields,
+           "kind":nav.editors.weather.current().kind,"saved":saved,"city":city})
 }
 
 // A missing URL or key reuses the stored one for the same source only.
 // Both custom formats share one stored URL.
 fn draft(nav: &App, edit: Edit) -> Result<Config, u16> {
     let stored = if edit.kind.custom() {
-        nav.weather
+        nav.editors
+            .weather
             .profile(Kind::Json)
-            .or(nav.weather.profile(Kind::Local))
+            .or(nav.editors.weather.profile(Kind::Local))
     } else {
-        nav.weather.profile(edit.kind)
+        nav.editors.weather.profile(edit.kind)
     };
     let mut profile = Config {
         kind: edit.kind,
@@ -140,7 +145,7 @@ fn available(nav: &App) -> Result<(), u16> {
     super::panel::ready(nav)?;
     if let Page::Weather(view) = nav.navigation.page {
         use crate::settings::weather::View;
-        if view != View::Kind && !(view == View::Main && nav.weather.can_apply_web()) {
+        if view != View::Kind && !(view == View::Main && nav.editors.weather.can_apply_web()) {
             return Err(409);
         }
     }
@@ -159,12 +164,12 @@ pub(super) fn start(nav: &mut App, body: &[u8]) -> Reply {
     if revision(nav) != edit.revision {
         return Err(409);
     }
-    let running = nav.web.weather.as_ref().is_some_and(|job| {
+    let running = nav.connectivity.web.weather.as_ref().is_some_and(|job| {
         job.worker
             .as_ref()
-            .map_or(nav.weather.busy(), |w| !w.is_finished())
+            .map_or(nav.editors.weather.busy(), |w| !w.is_finished())
     });
-    if running || nav.weather.busy() {
+    if running || nav.editors.weather.busy() {
         return Err(503);
     }
     let revision = edit.revision.clone();
@@ -186,10 +191,10 @@ pub(super) fn start(nav: &mut App, body: &[u8]) -> Reply {
         if nav.navigation.page == Page::Weather(crate::settings::weather::View::Main) {
             return Err(409);
         }
-        nav.weather.web_choose(profile.kind);
+        nav.editors.weather.web_choose(profile.kind);
         None
     };
-    nav.web.weather = Some(Check {
+    nav.connectivity.web.weather = Some(Check {
         ticket: ticket.clone(),
         revision,
         profile,
@@ -202,16 +207,16 @@ pub(super) fn start(nav: &mut App, body: &[u8]) -> Reply {
 
 pub(super) fn result(nav: &mut App, dir: &Path, body: &[u8]) -> Reply {
     let poll: Poll = serde_json::from_slice(body).map_err(|_| 422u16)?;
-    let check = nav.web.weather.as_ref().ok_or(409u16)?;
+    let check = nav.connectivity.web.weather.as_ref().ok_or(409u16)?;
     if check.ticket != poll.ticket || check.expired() {
         return Err(409);
     }
     let Some(worker) = &check.worker else {
-        let outcome = nav.weather.web_outcome(check.profile.kind);
+        let outcome = nav.editors.weather.web_outcome(check.profile.kind);
         if outcome == Ok(None) {
             return Ok(json!({"pending":true}));
         }
-        nav.web.weather = None;
+        nav.connectivity.web.weather = None;
         return match outcome {
             Ok(Some(true)) => Ok(json!({"pending":false,"weather":public(nav)})),
             Ok(_) => Err(422),
@@ -229,19 +234,19 @@ pub(super) fn result(nav: &mut App, dir: &Path, body: &[u8]) -> Reply {
     {
         return Err(409);
     }
-    let job = nav.web.weather.take().ok_or(409u16)?;
+    let job = nav.connectivity.web.weather.take().ok_or(409u16)?;
     let worker = job.worker.ok_or(409u16)?;
     let data = worker.join().ok().and_then(Result::ok).ok_or(422u16)?;
     if !nav.check_weather(&job.profile, &data) {
         return Err(422);
     }
     job.profile
-        .save_all(dir, nav.weather.profiles())
+        .save_all(dir, nav.editors.weather.profiles())
         .map_err(|_| 500u16)?;
-    if nav.weather.current() != &job.profile {
+    if nav.editors.weather.current() != &job.profile {
         nav.clear_weather();
     }
-    nav.weather.load(job.profile);
+    nav.editors.weather.load(job.profile);
     Ok(json!({"pending":false,"weather":public(nav)}))
 }
 

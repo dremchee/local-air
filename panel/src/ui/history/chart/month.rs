@@ -284,7 +284,7 @@ impl Scale {
 
 impl Egui {
     fn climate_chart(&self, p: &Painter, s: &Series, units: Units) {
-        let layout = self.app.history_layout();
+        let layout = self.app.history.layout();
         let scroll = self.app.visual_scroll();
         let scale = Scale::new(s, units);
         // Keep the same centers for touch, ticks and bars at every zoom.

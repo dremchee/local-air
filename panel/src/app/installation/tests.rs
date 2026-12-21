@@ -10,53 +10,53 @@ fn successful_installation_only_accepts_restart() {
         nav.input(Pointer::Up(rect.center()));
     };
     assert!(!nav.installation_visible());
-    nav.installation.stock = true;
-    nav.installation.phase = Phase::Offer;
+    nav.maintenance.installation.stock = true;
+    nav.maintenance.installation.phase = Phase::Offer;
     tap(&mut nav, ENTRY);
     assert_eq!(nav.navigation.page, Page::Installation);
-    assert_eq!(nav.installation.phase, Phase::Confirm);
+    assert_eq!(nav.maintenance.installation.phase, Phase::Confirm);
     tap(&mut nav, ENTRY);
-    assert_eq!(nav.installation.phase, Phase::Restore);
+    assert_eq!(nav.maintenance.installation.phase, Phase::Restore);
     tap(&mut nav, ENTRY);
-    assert_eq!(nav.installation.phase, Phase::Confirm);
+    assert_eq!(nav.maintenance.installation.phase, Phase::Confirm);
     tap(&mut nav, crate::nav::BACK);
     assert!(nav.installation_visible());
     tap(&mut nav, ENTRY);
     tap(&mut nav, PRIMARY);
-    assert_eq!(nav.installation.phase, Phase::Installing);
+    assert_eq!(nav.maintenance.installation.phase, Phase::Installing);
     tap(&mut nav, crate::nav::BACK);
     assert_eq!(nav.navigation.page, Page::Installation);
     for phase in [Phase::Done, Phase::RestartFailed, Phase::RestartPower] {
-        nav.installation.phase = phase;
+        nav.maintenance.installation.phase = phase;
         tap(&mut nav, crate::nav::BACK);
         tap(&mut nav, PRIMARY);
         assert_eq!(nav.navigation.page, Page::Installation);
-        assert_eq!(nav.installation.phase, phase);
+        assert_eq!(nav.maintenance.installation.phase, phase);
         tap(&mut nav, ENTRY);
-        assert_eq!(nav.installation.phase, Phase::RestartRequested);
+        assert_eq!(nav.maintenance.installation.phase, Phase::RestartRequested);
         tap(&mut nav, ENTRY);
-        assert_eq!(nav.installation.phase, Phase::RestartRequested);
+        assert_eq!(nav.maintenance.installation.phase, Phase::RestartRequested);
         assert!(nav.commit_install_restart(false, Duration::ZERO));
-        assert_eq!(nav.installation.phase, Phase::RestartFailed);
+        assert_eq!(nav.maintenance.installation.phase, Phase::RestartFailed);
         assert_eq!(nav.power, Power::Closed);
     }
 
     // The display can be relaunched in the same USB session.
-    nav.installation.phase = Phase::Done;
+    nav.maintenance.installation.phase = Phase::Done;
     nav.navigation.page = Page::Update;
     tap(&mut nav, crate::settings::FOOTER);
     assert_eq!(nav.navigation.page, Page::Installation);
-    assert_eq!(nav.installation.phase, Phase::Done);
+    assert_eq!(nav.maintenance.installation.phase, Phase::Done);
 
-    nav.installation.phase = Phase::Offline;
+    nav.maintenance.installation.phase = Phase::Offline;
     tap(&mut nav, ENTRY);
-    assert_eq!(nav.installation.phase, Phase::Hidden);
+    assert_eq!(nav.maintenance.installation.phase, Phase::Hidden);
 }
 
 #[test]
 fn only_the_dot_pulses_while_waiting() {
     let mut ui = Egui::new().unwrap();
-    ui.app.installation.phase = Phase::Offer;
+    ui.app.maintenance.installation.phase = Phase::Offer;
     let mut a = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut a).unwrap();
     assert!(ui
@@ -71,7 +71,7 @@ fn only_the_dot_pulses_while_waiting() {
         }
     }
     ui.app.navigation.page = Page::Installation;
-    ui.app.installation.phase = Phase::Confirm;
+    ui.app.maintenance.installation.phase = Phase::Confirm;
     assert!(!ui
         .app
         .poll_installation(Duration::from_millis(1800), |_| unreachable!()));
@@ -115,7 +115,7 @@ fn first_boot_covers_only_the_last_row_and_blocks_taps_underneath() {
     let initial = ui.app.navigation.selected;
     let mut normal = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut normal).unwrap();
-    ui.app.installation.phase = Phase::Offer;
+    ui.app.maintenance.installation.phase = Phase::Offer;
     let mut overlay = normal.clone();
     ui.render(&mut overlay).unwrap();
     let split = OVERLAY_TOP as usize * SIDE;
@@ -139,7 +139,7 @@ fn first_boot_covers_only_the_last_row_and_blocks_taps_underneath() {
         assert!(nav.installation_visible());
     }
     assert_eq!(ui.app.navigation.selected, initial);
-    ui.app.installation.phase = Phase::Hidden;
+    ui.app.maintenance.installation.phase = Phase::Hidden;
     ui.render(&mut overlay).unwrap();
     assert!(normal == overlay);
 }
@@ -153,7 +153,7 @@ fn restart_dialog_fits_above_button_and_remains_in_update_settings() {
         ui.app.screen.prefs.locale = locale;
         ui.app.navigation.page = Page::Installation;
         for phase in [Phase::Done, Phase::RestartFailed, Phase::RestartPower] {
-            ui.app.installation.phase = phase;
+            ui.app.maintenance.installation.phase = phase;
             ui.render(&mut frame).unwrap();
             let top = ENTRY.top() as usize;
             assert!(
@@ -165,9 +165,9 @@ fn restart_dialog_fits_above_button_and_remains_in_update_settings() {
         }
 
         ui.app.navigation.page = Page::Update;
-        ui.app.installation.phase = Phase::Hidden;
+        ui.app.maintenance.installation.phase = Phase::Hidden;
         ui.render(&mut offline).unwrap();
-        ui.app.installation.phase = Phase::Done;
+        ui.app.maintenance.installation.phase = Phase::Done;
         ui.render(&mut frame).unwrap();
         assert!(
             frame[200 * SIDE..500 * SIDE] != offline[200 * SIDE..500 * SIDE],
@@ -180,7 +180,7 @@ fn dismiss(nav: &mut App, now: Duration) {
     let point = ENTRY.center();
     nav.input_at(Pointer::Down(point), now);
     nav.input_at(Pointer::Move(pos2(point.x, 680.)), now);
-    assert_eq!(nav.installation.drag, 35.);
+    assert_eq!(nav.maintenance.installation.drag, 35.);
     nav.input_at(Pointer::Up(pos2(point.x, 710.)), now);
     assert!(!nav.installation_visible());
     assert!(!nav.touching());
@@ -190,7 +190,7 @@ fn dismiss(nav: &mut App, now: Duration) {
 fn preview_button_stays_above_pages_and_returns_to_the_same_editor() {
     let mut ui = Egui::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
-    ui.app.installation.phase = Phase::Offer;
+    ui.app.maintenance.installation.phase = Phase::Offer;
     ui.render(&mut frame).unwrap();
     let row = 640 * SIDE + 50..640 * SIDE + 670;
     let button = frame[row.clone()].to_vec();
@@ -208,11 +208,11 @@ fn preview_button_stays_above_pages_and_returns_to_the_same_editor() {
             ui.app.input(Pointer::Up(rect.center()));
             if rect == ENTRY {
                 assert_eq!(ui.app.navigation.page, Page::Installation);
-                assert_eq!(ui.app.installation.phase, Phase::Confirm);
+                assert_eq!(ui.app.maintenance.installation.phase, Phase::Confirm);
             }
         }
         assert_eq!(ui.app.navigation.page, page);
-        assert!(!ui.app.reset_pending);
+        assert!(!ui.app.maintenance.reset_pending);
     }
     ui.app.navigation.motion.now = Duration::from_secs(1);
     ui.app
@@ -233,7 +233,7 @@ fn preview_button_stays_above_pages_and_returns_to_the_same_editor() {
 fn preview_swipe_frees_the_footer_until_navigation_or_eight_idle_seconds() {
     let mut nav = App::default();
     let sec = Duration::from_secs;
-    nav.installation.phase = Phase::Offer;
+    nav.maintenance.installation.phase = Phase::Offer;
     nav.navigation.page = Page::Reset(crate::reset::View::Main);
     dismiss(&mut nav, sec(1));
     let p = pos2(525., 660.);
@@ -244,7 +244,7 @@ fn preview_swipe_frees_the_footer_until_navigation_or_eight_idle_seconds() {
         Page::Reset(crate::reset::View::Confirm)
     );
     assert!(nav.installation_visible());
-    assert!(!nav.reset_pending);
+    assert!(!nav.maintenance.reset_pending);
     dismiss(&mut nav, sec(4));
     let top = pos2(360., 160.);
     nav.input_at(Pointer::Down(top), sec(10));
@@ -259,7 +259,7 @@ fn preview_swipe_frees_the_footer_until_navigation_or_eight_idle_seconds() {
     nav.input_at(Pointer::Cancel, sec(30));
     nav.input_at(Pointer::Up(p), sec(30));
     assert!(nav.installation_visible());
-    assert!(!nav.reset_pending);
+    assert!(!nav.maintenance.reset_pending);
 }
 
 #[test]
@@ -271,9 +271,12 @@ fn preview_waits_for_the_wifi_reply_and_leaves_web_approval_buttons_reachable() 
     use std::{sync::mpsc, time::Instant};
 
     let mut nav = App::co2();
-    nav.installation.phase = Phase::Offer;
+    nav.maintenance.installation.phase = Phase::Offer;
     nav.open_wifi();
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     assert!(!nav.installation_visible());
     let network = Network {
         ssid: "lab".into(),
@@ -281,11 +284,11 @@ fn preview_waits_for_the_wifi_reply_and_leaves_web_approval_buttons_reachable() 
     };
     assert!(nav.wifi_reply(Event::Networks(vec![network])));
     assert!(nav.installation_visible());
-    assert_eq!(nav.wifi.networks[0].ssid, "lab");
+    assert_eq!(nav.connectivity.wifi.networks[0].ssid, "lab");
 
     let (reply, result) = mpsc::channel();
     nav.screen.prefs.web_enabled = true;
-    nav.web.initial = true;
+    nav.connectivity.web.initial = true;
     assert!(nav.open_web_approval(Approval {
         purpose: Purpose::Login,
         peer: "local".into(),

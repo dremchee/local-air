@@ -8,13 +8,14 @@ pub(super) struct Pinch {
     cursor: usize,
 }
 
-impl App {
-    pub(crate) fn history_layout(&self) -> Layout {
-        self.history.window.layout(
-            self.history.width[self.history.window as usize].unwrap_or(self.history.window.width()),
-        )
+impl HistoryView {
+    pub(crate) fn layout(&self) -> Layout {
+        self.window
+            .layout(self.width[self.window as usize].unwrap_or(self.window.width()))
     }
+}
 
+impl App {
     pub fn touch_at(&mut self, frame: Frame, now: Duration) -> bool {
         if let Some([a, b]) = frame.pair {
             let center = pos2((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
@@ -80,7 +81,7 @@ impl App {
         }
         self.screen.touch(now);
         self.navigation.motion.now = now;
-        let old = self.history_layout();
+        let old = self.history.layout();
         let layout = self.history.window.layout(old.width * (span / last.span));
         // Preserve the fractional slot under the midpoint, including two-finger pans.
         let margin = self.history.window.margin();
@@ -127,19 +128,19 @@ mod tests {
         for first_up in [0, 1] {
             let mut n = App::co2();
             n.open_history(Window::Month);
-            n.navigation.scroll = n.history_layout().center(20, 0.) - 300.;
+            n.navigation.scroll = n.history.layout().center(20, 0.) - 300.;
             n.focus_slot(20);
             let mut t = Touch::default();
             report(&mut n, &mut t, &[(57, 8), (53, 200), (54, 390)]);
             report(&mut n, &mut t, &[(47, 1), (57, 9), (53, 400), (54, 390)]);
             assert!(n.touching());
-            assert_eq!(n.history_layout().width, Window::Month.width());
+            assert_eq!(n.history.layout().width, Window::Month.width());
             // Only the second slot changes, then only the first one.
             report(&mut n, &mut t, &[(53, 500)]);
-            assert_eq!(n.history_layout().center(20, n.navigation.scroll), 350.);
+            assert_eq!(n.history.layout().center(20, n.navigation.scroll), 350.);
             report(&mut n, &mut t, &[(47, 0), (53, 100)]);
-            assert_eq!(n.history_layout().width, 120.);
-            assert_eq!(n.history_layout().center(20, n.navigation.scroll), 300.);
+            assert_eq!(n.history.layout().width, 120.);
+            assert_eq!(n.history.layout().center(20, n.navigation.scroll), 300.);
             let scroll = n.navigation.scroll;
             report(&mut n, &mut t, &[(47, first_up), (57, -1)]);
             report(&mut n, &mut t, &[(47, 1 - first_up), (53, 680)]);
@@ -164,10 +165,10 @@ mod tests {
         assert!(!n.begin_pinch(pos2(360., 650.), 100., now));
         for w in [Window::Day, Window::Month] {
             assert_eq!(n.history.window, w);
-            assert_eq!(n.history_layout().width, w.width());
+            assert_eq!(n.history.layout().width, w.width());
             assert!(n.begin_pinch(pos2(360., 410.), 100., now));
             n.pinch_to(360., 1., now);
-            let layout = n.history_layout();
+            let layout = n.history.layout();
             assert_eq!((layout.max_scroll(), n.navigation.scroll), (0., 0.));
             for i in 0..w.count() {
                 let x = layout.center(i, n.navigation.scroll);
@@ -184,7 +185,7 @@ mod tests {
         n.begin_pinch(pos2(360., 410.), 1., now);
         n.pinch_to(360., 100., now);
         n.end_pinch();
-        assert_eq!(n.history_layout().width, 120.);
+        assert_eq!(n.history.layout().width, 120.);
         let saved = (n.history.cursor, n.navigation.scroll);
         tap(&mut n, 140., 650.);
         assert_eq!((n.history.cursor, n.horizontal_limit()), (12, 0.));
@@ -193,9 +194,9 @@ mod tests {
         tap(&mut n, 55., 55.);
         tap(&mut n, 520., 650.);
         assert_eq!((n.history.cursor, n.navigation.scroll), saved);
-        assert_eq!(n.history_layout().width, 120.);
+        assert_eq!(n.history.layout().width, 120.);
         n.open_history(Window::Month);
-        assert_eq!(n.history_layout().width, Window::Month.width());
+        assert_eq!(n.history.layout().width, Window::Month.width());
     }
 
     #[test]

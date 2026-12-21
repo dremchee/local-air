@@ -178,7 +178,7 @@ impl Egui {
         let series = self
             .archive_query()
             .series(data, self.app.history.window, metric)?;
-        if self.series_session != self.app.history_session() {
+        if self.series_session != self.app.history.session() {
             self.clear_history();
         }
         let current = &mut self.series[self.app.history.window as usize];
@@ -204,7 +204,7 @@ impl Egui {
                 // The device applies updates between gestures, so neither the
                 // finger origin nor a running coast can undo this translation.
                 let shift = index as f32 - self.app.history.cursor as f32;
-                let layout = self.app.history_layout();
+                let layout = self.app.history.layout();
                 self.app.navigation.scroll = (self.app.navigation.scroll + shift * layout.width)
                     .clamp(0., layout.max_scroll());
                 self.app.focus_slot(index as usize);
@@ -218,7 +218,7 @@ impl Egui {
 
     pub fn clear_history(&mut self) {
         self.series = [None, None];
-        self.series_session = self.app.history_session();
+        self.series_session = self.app.history.session();
     }
 
     pub fn clear_history_window(&mut self) {
@@ -226,7 +226,7 @@ impl Egui {
     }
 
     pub(in crate::ui) fn visible_series(&self) -> Option<&Series> {
-        if self.series_session != self.app.history_session() {
+        if self.series_session != self.app.history.session() {
             return None;
         }
         self.series[self.app.history.window as usize]
@@ -350,7 +350,7 @@ impl Egui {
             );
             return;
         };
-        let layout = self.app.history_layout();
+        let layout = self.app.history.layout();
         if self.gpu_history() {
             s.column_parts(
                 layout,

@@ -19,7 +19,7 @@ fn reconnect_queues_one_refresh_in_the_background() {
     let now = Instant::now();
     panel.feed.next = Some(now + super::super::REFRESH);
     let mut service = Service {
-        active: nav.weather.current().clone(),
+        active: nav.editors.weather.current().clone(),
         city: nav.screen.prefs.location,
         outdoor: Some(panel),
         ..Service::default()
@@ -41,7 +41,7 @@ fn successful_selection_reuses_the_checked_forecast_until_refresh() {
     service.apply(&mut nav);
     nav.open_weather();
     choose(&mut nav, 1);
-    let (ticket, config) = nav.weather.take_check().unwrap();
+    let (ticket, config) = nav.editors.weather.take_check().unwrap();
     let worker = thread::spawn(|| Ok(super::super::tests::report()));
     while !worker.is_finished() {
         thread::yield_now();
@@ -54,7 +54,7 @@ fn successful_selection_reuses_the_checked_forecast_until_refresh() {
     });
     let now = Instant::now();
     assert!(service.update(&mut nav, now));
-    assert_eq!(nav.weather.current().kind, Kind::OpenMeteoDirect);
+    assert_eq!(nav.editors.weather.current().kind, Kind::OpenMeteoDirect);
     assert!(nav.outdoor_ready());
     nav.navigation.page = Page::Summary;
     service.update(&mut nav, now + Duration::from_secs(1));
@@ -72,7 +72,7 @@ fn profile_change_waits_for_the_previous_request() {
         url: "127.0.0.1:1".into(),
         ..Config::default()
     };
-    nav.weather.load(relay.clone());
+    nav.editors.weather.load(relay.clone());
     let mut service = Service::default();
     service.apply(&mut nav);
     let (release, wait) = std::sync::mpsc::channel::<()>();
@@ -86,7 +86,7 @@ fn profile_change_waits_for_the_previous_request() {
     });
     // A provider change with the same city and hour must still retire
     // the in-flight response before another feed can use it.
-    nav.weather.load(Config {
+    nav.editors.weather.load(Config {
         kind: Kind::Local,
         url: "http://127.0.0.1:1/weather".into(),
         ..Config::default()
@@ -100,11 +100,11 @@ fn profile_change_waits_for_the_previous_request() {
     assert!(!nav.outdoor_ready());
 
     // Switch to a provider without a feed, then back.
-    nav.weather.load(Config::default());
+    nav.editors.weather.load(Config::default());
     service.apply(&mut nav);
     assert!(service.outdoor.is_none());
     assert!(service.orphan.is_some());
-    nav.weather.load(relay);
+    nav.editors.weather.load(relay);
     service.apply(&mut nav);
     assert!(service.orphan.is_none());
     let request = service.outdoor.as_ref().unwrap().feed.request.as_ref();
@@ -139,7 +139,7 @@ fn first_launch_waits_for_city_and_respects_saved_off() {
     fs::create_dir(&dir).unwrap();
     let mut nav = App::co2();
     let mut service = Service::load(&dir, &mut nav);
-    assert_eq!(nav.weather.current().kind, Kind::OpenMeteoDirect);
+    assert_eq!(nav.editors.weather.current().kind, Kind::OpenMeteoDirect);
     service.update(&mut nav, Instant::now());
     assert!(service.outdoor.is_none());
     assert!(!dir.join("weather.json").exists());
@@ -148,7 +148,7 @@ fn first_launch_waits_for_city_and_respects_saved_off() {
     assert!(service.outdoor.is_some());
     Config::default().save(&dir, None).unwrap();
     assert!(Service::load(&dir, &mut nav).outdoor.is_none());
-    assert_eq!(nav.weather.current().kind, Kind::Off);
+    assert_eq!(nav.editors.weather.current().kind, Kind::Off);
     fs::write(dir.join("weather.json"), "corrupt").unwrap();
     assert!(Service::load(&dir, &mut nav).outdoor.is_none());
     fs::remove_dir_all(dir).unwrap();
@@ -187,11 +187,11 @@ fn direct_forecast_after_one_tap_and_restart() {
         nav.sync_display_time(Some(start.as_secs() as i64));
         let mut service = Service::load(&dir, &mut nav);
         if first {
-            assert_eq!(nav.weather.current().kind, Kind::OpenMeteo);
+            assert_eq!(nav.editors.weather.current().kind, Kind::OpenMeteo);
             nav.open_weather();
             choose(&mut nav, 1);
         } else {
-            assert_eq!(nav.weather.current().kind, Kind::OpenMeteoDirect);
+            assert_eq!(nav.editors.weather.current().kind, Kind::OpenMeteoDirect);
             nav.navigation.page = Page::Summary;
         }
         let deadline = Instant::now() + Duration::from_secs(24);
@@ -202,7 +202,7 @@ fn direct_forecast_after_one_tap_and_restart() {
             service.update(&mut nav, Instant::now());
             thread::sleep(Duration::from_millis(50));
         }
-        assert_eq!(nav.weather.current().kind, Kind::OpenMeteoDirect);
+        assert_eq!(nav.editors.weather.current().kind, Kind::OpenMeteoDirect);
         assert!(service
             .outdoor
             .as_ref()

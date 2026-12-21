@@ -174,7 +174,7 @@ impl Server {
             }
             site.active.store(false,Ordering::Release);
         })?;
-        nav.web = Access {
+        nav.connectivity.web = Access {
             active: Some(active.clone()),
             weather: None,
             weather_salt,
@@ -219,20 +219,21 @@ impl Server {
         self.locale
             .store(nav.screen.prefs.locale as u8, Ordering::Relaxed);
         if nav
+            .connectivity
             .web
             .weather
             .as_ref()
             .is_some_and(weather::Check::expired)
         {
-            nav.web.weather = None;
+            nav.connectivity.web.weather = None;
         }
         let initial = self.initial_login.load(Ordering::Acquire);
-        let mut redraw = initial != nav.web.initial;
-        nav.web.initial = initial;
-        if nav.web.pending.as_ref().is_some_and(|p| {
+        let mut redraw = initial != nav.connectivity.web.initial;
+        nav.connectivity.web.initial = initial;
+        if nav.connectivity.web.pending.as_ref().is_some_and(|p| {
             (!initial && matches!(p.purpose, Purpose::Login)) || Instant::now() >= p.until
         }) {
-            nav.web.approve(false);
+            nav.connectivity.web.approve(false);
             redraw = true;
         }
         if let Ok(p) = self.approvals.try_recv() {

@@ -197,7 +197,7 @@ impl Egui {
                 prefs: self.app.screen.prefs,
             },
             live: panel.live(),
-            kind: self.app.weather.current().kind,
+            kind: self.app.editors.weather.current().kind,
         };
         let cached = self.forecast_chrome.take().filter(|(k, _)| *k == key);
         if !settled {
@@ -312,7 +312,7 @@ impl Egui {
     /// a note under it that says what the name is, and both end at `x`.
     fn weather_credit(&self, p: &Painter, x: f32, y: f32, caption: bool) {
         let locale = self.app.screen.prefs.locale;
-        let name = match self.app.weather.current().kind {
+        let name = match self.app.editors.weather.current().kind {
             Kind::Local => locale.text(Key::WeatherLocal),
             Kind::Json => locale.text(Key::WeatherJson),
             Kind::WeatherApi => "WeatherAPI.com",
@@ -435,7 +435,7 @@ impl Egui {
                     color::variant::MUTED_COOL,
                 );
                 // WeatherAPI.com terms require this notice wherever its data is shown.
-                if self.app.weather.current().kind == Kind::WeatherApi {
+                if self.app.editors.weather.current().kind == Kind::WeatherApi {
                     typography::NOTE
                         .layout(
                             p,
@@ -819,7 +819,7 @@ mod gpu_tests {
         );
         ui.render(&mut unused).unwrap();
         let first = pixels.borrow().clone();
-        ui.app.location.scroll = 253.;
+        ui.app.editors.location.scroll = 253.;
         ui.render(&mut unused).unwrap();
         assert_ne!(first, *pixels.borrow());
         assert!(ui.scroll_cache.is_none());

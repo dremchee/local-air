@@ -20,10 +20,10 @@ fn target(nav: &App, body: &[u8]) -> Result<Preferences, u16> {
     let mut prev = nav.screen.prefs;
     prev.pm25.enabled = nav.pm25_opt_in();
     let mut next = settings.restored(prev);
-    if next.locale.chinese() && !nav.cjk {
+    if next.locale.chinese() && !nav.editors.cjk {
         return Err(422);
     }
-    if !nav.can_pm25 {
+    if !nav.sensors.can_pm25 {
         if next.pm25.enabled != nav.pm25_opt_in() {
             return Err(409);
         }

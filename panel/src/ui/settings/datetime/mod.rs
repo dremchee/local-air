@@ -530,7 +530,7 @@ impl Editor {
 
 impl App {
     pub(crate) fn update_time_sync(&mut self, status: Option<&str>, error: Option<&str>) {
-        self.datetime.time_sync = match status {
+        self.editors.datetime.time_sync = match status {
             Some("checking") => Some(Key::TimeSyncChecking),
             Some("synced") => Some(Key::TimeSynced),
             Some("unavailable") => Some(match error {
@@ -546,10 +546,10 @@ impl App {
     }
 
     fn clock_notice(&self) -> Option<Key> {
-        if !self.screen.clock_unavailable && self.datetime.rtc_unconfirmed {
+        if !self.screen.clock_unavailable && self.editors.datetime.rtc_unconfirmed {
             Some(Key::ClockMayReset)
         } else if self.screen.prefs.clock.automatic {
-            self.datetime.time_sync
+            self.editors.datetime.time_sync
         } else {
             None
         }
@@ -557,12 +557,12 @@ impl App {
 
     pub(crate) fn open_zone_picker(&mut self) {
         let zone = f32::from(self.screen.prefs.clock.zone);
-        self.datetime.scroll = ((zone - 3.) * settings::PITCH).clamp(0., MAX_SCROLL);
+        self.editors.datetime.scroll = ((zone - 3.) * settings::PITCH).clamp(0., MAX_SCROLL);
         self.navigation.page = Page::DateTime(View::Zone);
     }
 
     pub fn datetime_tick(&mut self, now: Duration) -> bool {
-        let editor = &mut self.datetime;
+        let editor = &mut self.editors.datetime;
         if self.navigation.page == Page::DateTime(View::Zone) {
             self.navigation.motion.now = now;
             let Some(scroll) = self.navigation.motion.coast(MAX_SCROLL) else {
@@ -583,7 +583,7 @@ impl App {
             Page::PackageTime(package, _) => Page::PackageSettings(package),
             _ => Page::Night,
         };
-        let e = &mut self.datetime;
+        let e = &mut self.editors.datetime;
         let clock = &mut self.screen.prefs.clock;
         let unavailable = self.screen.clock_unavailable;
         let restore = unavailable && e.recovery.min_ms.is_some();
@@ -794,7 +794,7 @@ impl App {
             };
             clock.select(index);
             if self.screen.prefs.setup_pending {
-                self.location.check_zone = false;
+                self.editors.location.check_zone = false;
                 self.navigation
                     .step_back(Page::Location(crate::location::View::Main));
             }

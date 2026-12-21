@@ -252,15 +252,15 @@ impl App {
                             Setting::Text(text) => text.clone(),
                             _ => String::new(),
                         };
-                        let keyboard = &mut self.package_keyboard;
+                        let keyboard = &mut self.editors.package_keyboard;
                         *keyboard = Default::default();
                         keyboard.preset(&text, text_limit(max));
-                        keyboard.configure(self.screen.prefs.locale, self.english_input);
+                        keyboard.configure(self.screen.prefs.locale, self.editors.english_input);
                         Some(Page::PackageText(index as u8, setting as u8))
                     }
                     Kind::Time { .. } => {
                         if let Setting::Time(minutes) = installed.values[setting] {
-                            self.datetime.begin_night(minutes);
+                            self.editors.datetime.begin_night(minutes);
                         }
                         Some(Page::PackageTime(index as u8, setting as u8))
                     }
@@ -316,7 +316,7 @@ impl App {
                 let Kind::Text { max, .. } = schema.kind else {
                     return None;
                 };
-                let keyboard = &mut self.package_keyboard;
+                let keyboard = &mut self.editors.package_keyboard;
                 if keyboard.place_cursor(start, end) {
                     return Some(true);
                 }
@@ -329,7 +329,7 @@ impl App {
                     {
                         return Some(false);
                     }
-                    self.package_keyboard = Default::default();
+                    self.editors.package_keyboard = Default::default();
                     self.navigation.step_back(Page::PackageSettings(package));
                     self.navigation.scroll = 0.;
                     return Some(true);
@@ -342,7 +342,7 @@ impl App {
                 self.navigation.motion.key_tapped(end);
                 keyboard.press(key, text_limit(max));
                 if key == KeyboardKey::Language {
-                    self.english_input = keyboard.language == crate::keyboard::Layout::En;
+                    self.editors.english_input = keyboard.language == crate::keyboard::Layout::En;
                 }
                 Some(true)
             }
@@ -636,7 +636,7 @@ impl Egui {
         air_ui::widget::Header::new(label, self.icon("back"))
             .width(458.)
             .paint(p);
-        let keyboard = &self.app.package_keyboard;
+        let keyboard = &self.app.editors.package_keyboard;
         let count = keyboard.text().chars().count();
         self.input_keyboard(
             p,
@@ -897,9 +897,9 @@ mod tests {
         // the wheels' time, back leaves it.
         tap(&mut ui, setting(3).center());
         assert_eq!(ui.app.navigation.page, Page::PackageTime(0, 3));
-        assert_eq!(ui.app.datetime.night_minutes(), 7 * 60 + 30);
+        assert_eq!(ui.app.editors.datetime.night_minutes(), 7 * 60 + 30);
         assert_eq!(ui.app.package_time_title(), Some("Airing reminder"));
-        ui.app.datetime.begin_night(21 * 60 + 5);
+        ui.app.editors.datetime.begin_night(21 * 60 + 5);
         tap(&mut ui, crate::nav::BACK.center());
         assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
         assert_eq!(
@@ -907,7 +907,7 @@ mod tests {
             Setting::Time(7 * 60 + 30)
         );
         tap(&mut ui, setting(3).center());
-        ui.app.datetime.begin_night(21 * 60 + 5);
+        ui.app.editors.datetime.begin_night(21 * 60 + 5);
         tap(&mut ui, pos2(660., 60.));
         assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
         assert_eq!(
@@ -918,16 +918,17 @@ mod tests {
         tap(&mut ui, setting(4).center());
         assert_eq!(ui.app.navigation.page, Page::PackageText(0, 4));
         assert!(ui.app.navigation.page.keyboard());
-        assert_eq!(ui.app.package_keyboard.text(), "Office");
+        assert_eq!(ui.app.editors.package_keyboard.text(), "Office");
         let mut keys = Vec::new();
         ui.app
+            .editors
             .package_keyboard
             .layout(|key, rect| keys.push((key, rect.center())));
         let at = |wanted: KeyboardKey| keys.iter().find(|(key, _)| *key == wanted).unwrap().1;
         tap(&mut ui, at(KeyboardKey::Delete));
         tap(&mut ui, at(KeyboardKey::Space));
         tap(&mut ui, at(KeyboardKey::Char('q')));
-        assert_eq!(ui.app.package_keyboard.text(), "Offic q");
+        assert_eq!(ui.app.editors.package_keyboard.text(), "Offic q");
         tap(&mut ui, at(KeyboardKey::Submit));
         assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
         assert_eq!(
@@ -939,7 +940,7 @@ mod tests {
         for _ in 0..30 {
             tap(&mut ui, at(KeyboardKey::Char('q')));
         }
-        assert_eq!(ui.app.package_keyboard.text().chars().count(), 24);
+        assert_eq!(ui.app.editors.package_keyboard.text().chars().count(), 24);
         tap(&mut ui, crate::nav::BACK.center());
         assert_eq!(ui.app.navigation.page, Page::PackageSettings(0));
         assert_eq!(

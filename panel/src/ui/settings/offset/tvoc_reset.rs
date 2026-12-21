@@ -22,7 +22,7 @@ pub(crate) fn starting(prefs: &Preferences, applied: u64) -> bool {
 impl Egui {
     /// The real TVOC page. False when the station offers no reset.
     pub(super) fn tvoc_reset_page(&self, p: &Painter) -> bool {
-        let Some(applied) = self.app.offset.tvoc else {
+        let Some(applied) = self.app.editors.offset.tvoc else {
             return false;
         };
         let prefs = &self.app.screen.prefs;
@@ -74,10 +74,10 @@ impl Egui {
 impl App {
     /// None: not a reset tap, the caller continues.
     pub(super) fn tvoc_input(&mut self, view: View, start: Pos2, end: Pos2) -> Option<bool> {
-        let applied = self.offset.tvoc?;
+        let applied = self.editors.offset.tvoc?;
         match view {
             // The startup page replaces the button while the sensor warms up.
-            View::ResetTvoc if self.offset.tvoc_warming => Some(false),
+            View::ResetTvoc if self.editors.offset.tvoc_warming => Some(false),
             View::ResetTvoc => {
                 let prefs = &self.screen.prefs;
                 if !crate::settings::footer_tapped(start, end)

@@ -27,7 +27,7 @@ impl Writer {
     }
 
     pub fn commit_reset(&mut self, nav: &mut App, dir: &Path) -> bool {
-        if !self.writable || !nav.reset_pending {
+        if !self.writable || !nav.maintenance.reset_pending {
             return false;
         }
         let page = nav.navigation.page;
@@ -36,7 +36,7 @@ impl Writer {
                 self.saved = nav.screen.prefs;
                 self.failed = None;
                 // Keep the stored opt-in, but grey the switch until the worker is ready.
-                if self.station && !nav.can_pm25 {
+                if self.station && !nav.sensors.can_pm25 {
                     self.pm25_ready(nav, false);
                 }
             }
@@ -61,7 +61,7 @@ impl Writer {
     fn target(&self, nav: &App) -> Preferences {
         let mut p = nav.screen.prefs;
         // A temporary loss of hardware must not erase the stored opt-in.
-        if self.station && !nav.can_pm25 && !nav.reset_pending {
+        if self.station && !nav.sensors.can_pm25 && !nav.maintenance.reset_pending {
             p.pm25.enabled = self.saved.pm25.enabled;
             p.pm25.run = self.saved.pm25.run;
         }

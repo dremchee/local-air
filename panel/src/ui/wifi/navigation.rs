@@ -6,29 +6,29 @@ impl App {
         self.close_wifi();
         self.navigation.page = Page::Wifi(View::List);
         if self.screen.prefs.setup_pending {
-            self.wifi.setup = Some(SetupScan {
+            self.connectivity.wifi.setup = Some(SetupScan {
                 delays: &[1, 3, 6],
                 ready_at: Duration::ZERO,
             });
         }
-        if !self.wifi.busy() {
-            self.wifi.send(Command::Scan)
+        if !self.connectivity.wifi.busy() {
+            self.connectivity.wifi.send(Command::Scan)
         }
     }
 
     pub fn close_wifi(&mut self) {
-        let sent = self.wifi.busy() && self.wifi.queued.is_none();
-        if let Some(Command::Connect { password, .. }) = self.wifi.queued.take() {
+        let sent = self.connectivity.wifi.busy() && self.connectivity.wifi.queued.is_none();
+        if let Some(Command::Connect { password, .. }) = self.connectivity.wifi.queued.take() {
             password.into_bytes().fill(0);
         }
-        self.wifi = Editor {
-            read_only: self.wifi.read_only,
+        self.connectivity.wifi = Editor {
+            read_only: self.connectivity.wifi.read_only,
             ..Editor::default()
         };
         // Drain an older terminal reply before scanning again. Never let it
         // change a newly opened page or authorize an unrelated action.
         if sent {
-            self.wifi.pending = Some(Pending::Discard)
+            self.connectivity.wifi.pending = Some(Pending::Discard)
         }
         if matches!(self.navigation.page, Page::Wifi(_)) {
             if self.screen.prefs.setup_pending {
@@ -41,8 +41,8 @@ impl App {
 
     pub fn wifi_status_visible(&self) -> bool {
         matches!(self.navigation.page, Page::Wifi(View::List | View::Details))
-            && !self.wifi.busy()
-            && !self.wifi.networks.is_empty()
+            && !self.connectivity.wifi.busy()
+            && !self.connectivity.wifi.networks.is_empty()
     }
 
     /// Passive observations never initiate a scan, join, or address renewal.
@@ -58,7 +58,7 @@ impl App {
             // An in-progress scan or a carrier reading cannot identify an SSID.
             _ => return false,
         };
-        let e = &mut self.wifi;
+        let e = &mut self.connectivity.wifi;
         let bounds = e.list_bounds();
         let mut changed = false;
         for network in &mut e.networks {
@@ -104,7 +104,7 @@ impl App {
     }
 
     pub fn wifi_reply(&mut self, event: Event) -> bool {
-        let e = &mut self.wifi;
+        let e = &mut self.connectivity.wifi;
         let Some(pending) = e.pending.take() else {
             return false;
         };
@@ -198,7 +198,7 @@ impl App {
             self.close_wifi();
             return true;
         }
-        let e = &mut self.wifi;
+        let e = &mut self.connectivity.wifi;
         if e.busy() {
             return false;
         }
@@ -213,14 +213,14 @@ impl App {
         if parent == View::Name {
             e.keyboard.preset(&e.selected.ssid, 32);
             e.keyboard
-                .configure(self.screen.prefs.locale, self.english_input);
+                .configure(self.screen.prefs.locale, self.editors.english_input);
         }
         self.navigation.step_back(Page::Wifi(parent));
         true
     }
 
     pub(crate) fn wifi_input(&mut self, view: View, event: Pointer, now: Duration) -> bool {
-        let e = &mut self.wifi;
+        let e = &mut self.connectivity.wifi;
         let pos = match event {
             Pointer::Cancel => {
                 e.cancel();
@@ -302,9 +302,9 @@ impl App {
         let next = e.tap(view, start, pos, &mut self.navigation.motion);
         if next == View::Name && next != view {
             e.keyboard
-                .configure(self.screen.prefs.locale, self.english_input);
+                .configure(self.screen.prefs.locale, self.editors.english_input);
         } else if next == View::Name && old_language != e.keyboard.language {
-            self.english_input = e.keyboard.language == Layout::En;
+            self.editors.english_input = e.keyboard.language == Layout::En;
         }
         if next == View::List && !e.busy() && e.failed_scan() {
             self.close_wifi();

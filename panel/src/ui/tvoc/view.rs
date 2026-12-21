@@ -83,7 +83,11 @@ impl Egui {
         );
         y = paragraph(body, y + 20., t(Key::TvocMinimum));
         let height = y - top;
-        self.app.tvoc.max_scroll.set((height - HEIGHT).max(0.));
+        self.app
+            .sensors
+            .tvoc
+            .max_scroll
+            .set((height - HEIGHT).max(0.));
         self.fade_under_header(body, MENU_TOP, scroll);
         self.scroll_indicator(body, MENU_TOP + HEIGHT);
         let header = &self.fixed_header();
@@ -105,7 +109,7 @@ impl Egui {
         );
         let r = super::ok();
         let mut button = p.clone();
-        if self.app.tvoc.pressed {
+        if self.app.sensors.tvoc.pressed {
             button.multiply_opacity(0.5);
         }
         Button::Primary.paint(&button, r, locale.text(Key::Ok), true);

@@ -44,6 +44,7 @@ impl Demo {
         let mut ui = Egui::new()?;
         ui.app.sync_display_time(None);
         ui.app
+            .editors
             .weather
             .load(air_display::weather_provider::Config::initial());
         Ok(Self {
@@ -75,10 +76,10 @@ impl Demo {
                 }
                 // Fixtures stay offline even when the editor is exercised.
                 let nav = &mut self.ui.app;
-                if let Some((ticket, _)) = nav.weather.take_check() {
-                    return nav.weather.checked(ticket, false);
+                if let Some((ticket, _)) = nav.editors.weather.take_check() {
+                    return nav.editors.weather.checked(ticket, false);
                 }
-                if nav.weather.take_save().is_some() {
+                if nav.editors.weather.take_save().is_some() {
                     nav.weather_saved(true);
                     return true;
                 }
@@ -454,7 +455,7 @@ impl ApplicationHandler for App {
 // Sample networks for the offline demo; joining or forgetting is unavailable.
 fn demo_wifi(nav: &mut air_display::app::App) -> bool {
     use air_display::wifi::{Command, Event, Failure, Network, Security};
-    let event = match nav.wifi.take_request() {
+    let event = match nav.connectivity.wifi.take_request() {
         None => return false,
         Some(Command::Scan) => {
             let network = |ssid: &str, signal, connected, away| Network {
@@ -585,7 +586,10 @@ mod tests {
         now += Duration::from_secs(1);
         demo.ui.app.tick_ui(now);
         demo.render()?;
-        assert_eq!(air_display::KEYS[demo.ui.app.navigation.selected], "temperature");
+        assert_eq!(
+            air_display::KEYS[demo.ui.app.navigation.selected],
+            "temperature"
+        );
         for (right, expected) in [
             (true, Page::Summary),
             (false, Page::Sensors),
@@ -611,7 +615,10 @@ mod tests {
                 tap(&mut demo, &mut now, 60., 60.)?;
                 assert_eq!(demo.ui.app.navigation.page, Page::Summary);
             }
-            assert_eq!(air_display::KEYS[demo.ui.app.navigation.selected], "temperature");
+            assert_eq!(
+                air_display::KEYS[demo.ui.app.navigation.selected],
+                "temperature"
+            );
         }
         let y = demo.ui.app.history_button_y() + 40.;
         for (x, y, period) in [

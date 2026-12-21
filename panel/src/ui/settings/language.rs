@@ -18,7 +18,7 @@ impl App {
         let current = self.screen.prefs.locale;
         let items = Locale::ALL
             .into_iter()
-            .filter(|locale| self.cjk || !locale.chinese())
+            .filter(|locale| self.editors.cjk || !locale.chinese())
             .map(|locale| {
                 let line = Line::Choice {
                     name: locale.name().to_owned(),
@@ -80,7 +80,7 @@ mod tests {
     fn each_language_sits_in_its_slot() {
         let mut nav = App::default();
         for cjk in [false, true] {
-            nav.cjk = cjk;
+            nav.editors.cjk = cjk;
             let list = nav.language_list();
             assert_eq!(list.items.len(), if cjk { 9 } else { 7 });
             for (index, item) in list.items.iter().enumerate() {
@@ -126,7 +126,9 @@ mod tests {
             .into_iter()
             .flat_map(str::chars)
             .filter(|c| {
-                !c.is_ascii() && (ui.app.cjk || (*c as u32) < 0x3000) && !f.has_glyph(&font, *c)
+                !c.is_ascii()
+                    && (ui.app.editors.cjk || (*c as u32) < 0x3000)
+                    && !f.has_glyph(&font, *c)
             })
             .collect();
             assert!(missing.is_empty(), "{missing:?}");

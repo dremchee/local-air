@@ -12,11 +12,11 @@ fn row(nav: &mut App, i: usize) -> bool {
 fn choose(nav: &mut App, index: usize) -> bool {
     assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
     let mut point = settings::row(index).center();
-    if point.y - nav.weather.scroll >= LIST.bottom() {
+    if point.y - nav.editors.weather.scroll >= LIST.bottom() {
         nav.input(Pointer::Down(pos2(250., 620.)));
         nav.input(Pointer::Up(pos2(250., 320.)));
     }
-    point.y -= nav.weather.scroll;
+    point.y -= nav.editors.weather.scroll;
     tap(nav, point)
 }
 
@@ -30,30 +30,30 @@ fn source_list_coasts_and_preserves_both_scroll_positions() {
     nav.input_at(Pointer::Down(pos2(200., 620.)), ms(10));
     assert!(nav.input_at(Pointer::Move(pos2(200., 580.)), ms(60)));
     assert!(nav.input_at(Pointer::Up(pos2(200., 555.)), ms(90)));
-    let released = nav.weather.scroll;
-    assert!(nav.weather.animating());
+    let released = nav.editors.weather.scroll;
+    assert!(nav.editors.weather.animating());
     assert!(nav.weather_tick(ms(110)));
-    assert!(nav.weather.scroll > released);
+    assert!(nav.editors.weather.scroll > released);
     let stop = pos2(220., 180.);
     nav.input_at(Pointer::Down(stop), ms(120));
     assert!(!nav.input_at(Pointer::Up(stop), ms(130)));
     assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
     assert!(!nav.weather_tick(ms(200)));
-    let before = nav.weather.scroll;
+    let before = nav.editors.weather.scroll;
     nav.input_at(Pointer::Down(pos2(200., 620.)), ms(210));
     nav.input_at(Pointer::Move(pos2(200., 320.)), ms(250));
-    assert_eq!(nav.weather.scroll, MAX_SCROLL);
+    assert_eq!(nav.editors.weather.scroll, MAX_SCROLL);
     assert!(nav.input_at(Pointer::Cancel, ms(270)));
-    assert_eq!(nav.weather.scroll, before);
+    assert_eq!(nav.editors.weather.scroll, before);
     assert!(choose(&mut nav, BUILTIN.len()));
-    let selected_scroll = nav.weather.scroll;
+    let selected_scroll = nav.editors.weather.scroll;
     assert_eq!(nav.navigation.page, Page::Weather(View::Main));
-    assert_eq!(nav.weather.draft.kind, Kind::Json);
-    assert_eq!(nav.weather.current().kind, Kind::Off);
+    assert_eq!(nav.editors.weather.draft.kind, Kind::Json);
+    assert_eq!(nav.editors.weather.current().kind, Kind::Off);
     nav.input(Pointer::Down(pos2(120., 250.)));
     assert!(nav.input(Pointer::Up(pos2(360., 255.))));
     assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
-    assert_eq!(nav.weather.scroll, selected_scroll);
+    assert_eq!(nav.editors.weather.scroll, selected_scroll);
     assert!(tap(&mut nav, BACK.center()));
     assert_eq!(
         nav.navigation.page,
@@ -91,22 +91,25 @@ fn active_custom_format_is_checked_in_both_lists_and_named_in_location() {
         (Kind::Local, Key::WeatherLocal),
         (Kind::Json, Key::WeatherJson),
     ] {
-        ui.app.weather.load(Config {
+        ui.app.editors.weather.load(Config {
             kind,
             url: "http://192.168.1.1/data".into(),
             ..Default::default()
         });
         ui.app.open_weather();
-        ui.app.weather.scroll = MAX_SCROLL;
+        ui.app.editors.weather.scroll = MAX_SCROLL;
         ui.render(&mut frame).unwrap();
         assert!(row_icon(&frame, settings::top(BUILTIN.len()) - MAX_SCROLL) == check);
         assert!(choose(&mut ui.app, BUILTIN.len()));
         assert_eq!(ui.app.navigation.page, Page::Weather(View::Main));
-        assert_eq!(ui.app.weather.draft.kind, kind);
+        assert_eq!(ui.app.editors.weather.draft.kind, kind);
         // One custom slot: the other format is replaced.
-        assert_eq!(ui.app.weather.profiles().len(), 1);
+        assert_eq!(ui.app.editors.weather.profiles().len(), 1);
         for locale in Locale::ALL {
-            assert_eq!(ui.app.weather.source_label(locale), locale.text(key));
+            assert_eq!(
+                ui.app.editors.weather.source_label(locale),
+                locale.text(key)
+            );
         }
     }
 }
@@ -127,28 +130,28 @@ fn keyless_sources_apply_in_place_after_a_single_tap() {
         nav.open_weather();
         assert!(choose(&mut nav, index));
         assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
-        let (ticket, cfg) = nav.weather.take_check().unwrap();
+        let (ticket, cfg) = nav.editors.weather.take_check().unwrap();
         assert_eq!(cfg.kind, kind);
         assert!(cfg.url.is_empty() && cfg.query.is_empty() && cfg.label.is_empty());
         if kind != Kind::OpenMeteoDirect {
             assert!(cfg.named_for(city).unwrap().contains("54.62"));
         }
         assert!(!choose(&mut nav, index));
-        assert!(nav.weather.take_check().is_none());
+        assert!(nav.editors.weather.take_check().is_none());
         assert!(nav.weather_tick(Duration::from_millis(250)));
-        assert!(nav.weather.checked(ticket, true));
-        assert!(nav.weather.take_save().unwrap() == cfg);
-        assert_eq!(nav.weather.current().kind, Kind::Off);
+        assert!(nav.editors.weather.checked(ticket, true));
+        assert!(nav.editors.weather.take_save().unwrap() == cfg);
+        assert_eq!(nav.editors.weather.current().kind, Kind::Off);
         nav.weather_saved(true);
-        assert_eq!(nav.weather.current().kind, kind);
+        assert_eq!(nav.editors.weather.current().kind, kind);
         assert!(!nav.weather_tick(Duration::from_millis(500)));
         assert!(choose(&mut nav, index));
-        assert!(nav.weather.take_check().is_none());
-        assert!(nav.weather.take_save().is_none());
+        assert!(nav.editors.weather.take_check().is_none());
+        assert!(nav.editors.weather.take_save().is_none());
         assert!(choose(&mut nav, 0));
-        assert_eq!(nav.weather.take_save().unwrap().kind, Kind::Off);
+        assert_eq!(nav.editors.weather.take_save().unwrap().kind, Kind::Off);
         nav.weather_saved(true);
-        assert_eq!(nav.weather.current().kind, Kind::Off);
+        assert_eq!(nav.editors.weather.current().kind, Kind::Off);
     }
 }
 
@@ -172,43 +175,43 @@ fn api_keys_come_from_the_web_and_stay_with_their_provider() {
     n.open_weather();
     assert!(choose(n, 4));
     assert_eq!(n.navigation.page, Page::Weather(View::Main));
-    assert!(n.weather.can_apply_web());
+    assert!(n.editors.weather.can_apply_web());
     // No key row and no keyboard: without a web profile nothing can be checked.
     assert!(!row(n, 4) && !row(n, 5));
     assert_eq!(n.navigation.page, Page::Weather(View::Main));
     let cfg = keyed(Kind::WeatherApi, "private123");
-    n.weather.set_profiles(vec![cfg.clone()]);
-    assert!(n.weather.draft == cfg);
+    n.editors.weather.set_profiles(vec![cfg.clone()]);
+    assert!(n.editors.weather.draft == cfg);
     assert!(row(n, 4));
-    let (ticket, checked) = n.weather.take_check().unwrap();
+    let (ticket, checked) = n.editors.weather.take_check().unwrap();
     assert!(checked == cfg);
     assert!(cfg
         .named_for(n.screen.prefs.location)
         .unwrap()
         .contains("q=54.62"));
-    assert!(n.weather.checked(ticket, true));
+    assert!(n.editors.weather.checked(ticket, true));
     assert!(row(n, 5));
-    assert!(n.weather.take_save().unwrap() == cfg);
+    assert!(n.editors.weather.take_save().unwrap() == cfg);
     n.weather_saved(true);
     assert_eq!(n.navigation.page, Page::Weather(View::Kind));
     assert!(choose(n, 5));
-    assert_eq!(n.weather.draft.kind, Kind::OpenWeather);
-    assert!(n.weather.draft.api_key.is_empty());
+    assert_eq!(n.editors.weather.draft.kind, Kind::OpenWeather);
+    assert!(n.editors.weather.draft.api_key.is_empty());
     assert!(!row(n, 4));
     assert!(tap(n, BACK.center()));
 
     // Switching to a keyless source keeps the stored key for a later return.
     assert!(choose(n, 3));
-    let (ticket, _) = n.weather.take_check().unwrap();
-    assert!(n.weather.checked(ticket, true));
-    n.weather.take_save().unwrap();
+    let (ticket, _) = n.editors.weather.take_check().unwrap();
+    assert!(n.editors.weather.checked(ticket, true));
+    n.editors.weather.take_save().unwrap();
     n.weather_saved(true);
-    assert_eq!(n.weather.current().kind, Kind::Wttr);
-    assert!(n.weather.profiles() == [cfg.clone()]);
+    assert_eq!(n.editors.weather.current().kind, Kind::Wttr);
+    assert!(n.editors.weather.profiles() == [cfg.clone()]);
     assert!(choose(n, 4));
-    assert!(n.weather.draft == cfg);
+    assert!(n.editors.weather.draft == cfg);
     assert!(row(n, 4));
-    assert!(n.weather.take_check().unwrap().1 == cfg);
+    assert!(n.editors.weather.take_check().unwrap().1 == cfg);
 }
 
 #[test]
@@ -218,10 +221,10 @@ fn json_profile_check_and_retry() {
     n.open_weather();
     assert!(choose(n, BUILTIN.len()));
     assert_eq!(n.navigation.page, Page::Weather(View::Main));
-    assert!(n.weather.can_apply_web());
+    assert!(n.editors.weather.can_apply_web());
     assert!(!row(n, 5));
     assert!(!row(n, 4));
-    assert!(n.weather.take_check().is_none());
+    assert!(n.editors.weather.take_check().is_none());
     assert!(!row(n, 1));
     let mut profile = Config {
         kind: Kind::Json,
@@ -229,27 +232,27 @@ fn json_profile_check_and_retry() {
         ..Default::default()
     };
     profile.fields.temperature = "now.temp".into();
-    n.weather.set_custom(Some(profile.clone()));
+    n.editors.weather.set_custom(Some(profile.clone()));
     assert!(!row(n, 5));
     assert!(row(n, 4));
-    let (ticket, cfg) = n.weather.take_check().unwrap();
+    let (ticket, cfg) = n.editors.weather.take_check().unwrap();
     assert!(cfg == profile);
-    assert!(!n.weather.can_apply_web());
-    assert!(n.weather.checked(ticket, false));
+    assert!(!n.editors.weather.can_apply_web());
+    assert!(n.editors.weather.checked(ticket, false));
     assert!(!row(n, 5));
     assert!(row(n, 4));
-    let (ticket, _) = n.weather.take_check().unwrap();
-    assert!(n.weather.checked(ticket, true));
+    let (ticket, _) = n.editors.weather.take_check().unwrap();
+    assert!(n.editors.weather.checked(ticket, true));
     assert!(row(n, 5));
-    assert!(n.weather.take_save().unwrap() == cfg);
+    assert!(n.editors.weather.take_save().unwrap() == cfg);
     n.weather_saved(false);
-    assert_eq!(n.weather.current().kind, Kind::Off);
+    assert_eq!(n.editors.weather.current().kind, Kind::Off);
     assert!(row(n, 5));
-    assert!(n.weather.take_save().unwrap() == cfg);
+    assert!(n.editors.weather.take_save().unwrap() == cfg);
     n.weather_saved(true);
     assert_eq!(n.navigation.page, Page::Weather(View::Kind));
-    assert_eq!(n.weather.scroll, MAX_SCROLL);
-    assert!(n.weather.current() == &cfg);
+    assert_eq!(n.editors.weather.scroll, MAX_SCROLL);
+    assert!(n.editors.weather.current() == &cfg);
 }
 
 #[test]
@@ -261,25 +264,25 @@ fn missing_city_opens_picker_then_resumes_the_chosen_provider() {
         assert!(choose(&mut nav, index));
         assert_eq!(nav.navigation.page, Page::Location(City::List));
         assert_eq!(nav.screen.prefs.location.key(), None);
-        assert!(nav.weather.take_check().is_none());
-        assert!(nav.weather.take_save().is_none());
+        assert!(nav.editors.weather.take_check().is_none());
+        assert!(nav.editors.weather.take_save().is_none());
         assert!(row(&mut nav, 0));
         assert_eq!(nav.navigation.page, Page::Location(City::Search));
         assert!(tap(&mut nav, BACK.center()));
         assert!(tap(&mut nav, BACK.center()));
         assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
-        assert_eq!(nav.weather.current().kind, Kind::Off);
+        assert_eq!(nav.editors.weather.current().kind, Kind::Off);
         assert_eq!(nav.screen.prefs.location.key(), None);
         assert!(choose(&mut nav, index));
         assert!(row(&mut nav, 1));
         assert!(nav.screen.prefs.location.coordinates().is_some());
-        assert_eq!(nav.weather.draft.kind, kind);
+        assert_eq!(nav.editors.weather.draft.kind, kind);
         if one_tap(kind) {
             assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
-            assert_eq!(nav.weather.take_check().unwrap().1.kind, kind);
+            assert_eq!(nav.editors.weather.take_check().unwrap().1.kind, kind);
         } else {
             assert_eq!(nav.navigation.page, Page::Weather(View::Main));
-            assert!(nav.weather.take_check().is_none());
+            assert!(nav.editors.weather.take_check().is_none());
         }
     }
 }
@@ -287,14 +290,14 @@ fn missing_city_opens_picker_then_resumes_the_chosen_provider() {
 #[test]
 fn active_default_uses_city_change_without_duplicate_check() {
     let mut nav = App::default();
-    nav.weather.load(Config::initial());
+    nav.editors.weather.load(Config::initial());
     nav.open_weather();
     assert!(choose(&mut nav, 1));
     assert!(row(&mut nav, 1));
     assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
     assert!(nav.screen.prefs.location.coordinates().is_some());
-    assert!(nav.weather.take_check().is_none());
-    assert!(nav.weather.take_save().is_none());
+    assert!(nav.editors.weather.take_check().is_none());
+    assert!(nav.editors.weather.take_save().is_none());
 }
 
 #[test]
@@ -306,31 +309,31 @@ fn old_relay_survives_cancel_failure_and_changes_during_a_check() {
         url: "192.168.1.1:18088".into(),
         ..Default::default()
     };
-    nav.weather.load(old.clone());
+    nav.editors.weather.load(old.clone());
     nav.open_weather();
     assert!(choose(&mut nav, 1));
-    let (stale, direct) = nav.weather.take_check().unwrap();
+    let (stale, direct) = nav.editors.weather.take_check().unwrap();
     assert_eq!(direct.kind, Kind::OpenMeteoDirect);
     assert!(direct.url.is_empty());
     assert!(tap(&mut nav, BACK.center()));
-    assert!(!nav.weather.checked(stale, true));
-    assert!(nav.weather.current() == &old);
+    assert!(!nav.editors.weather.checked(stale, true));
+    assert!(nav.editors.weather.current() == &old);
     nav.open_weather();
     assert!(choose(&mut nav, 2));
-    let (older, _) = nav.weather.take_check().unwrap();
+    let (older, _) = nav.editors.weather.take_check().unwrap();
     assert!(choose(&mut nav, 1));
-    let (ticket, _) = nav.weather.take_check().unwrap();
-    assert!(!nav.weather.checked(older, true));
-    assert!(nav.weather.checked(ticket, false));
-    assert!(nav.weather.take_save().is_none());
-    assert!(nav.weather.current() == &old);
+    let (ticket, _) = nav.editors.weather.take_check().unwrap();
+    assert!(!nav.editors.weather.checked(older, true));
+    assert!(nav.editors.weather.checked(ticket, false));
+    assert!(nav.editors.weather.take_save().is_none());
+    assert!(nav.editors.weather.current() == &old);
     assert!(choose(&mut nav, 1));
-    let (ticket, _) = nav.weather.take_check().unwrap();
-    assert!(nav.weather.checked(ticket, true));
-    assert!(nav.weather.take_save().unwrap() == direct);
+    let (ticket, _) = nav.editors.weather.take_check().unwrap();
+    assert!(nav.editors.weather.checked(ticket, true));
+    assert!(nav.editors.weather.take_save().unwrap() == direct);
     nav.weather_saved(false);
-    assert!(nav.weather.current() == &old);
-    assert!(nav.weather.state == State::SaveError);
+    assert!(nav.editors.weather.current() == &old);
+    assert!(nav.editors.weather.state == State::SaveError);
 }
 
 #[test]
@@ -339,23 +342,23 @@ fn custom_source_is_set_on_the_web_and_checked_on_the_lcd() {
     nav.open_weather();
     assert!(choose(&mut nav, BUILTIN.len()));
     assert_eq!(nav.navigation.page, Page::Weather(View::Main));
-    assert_eq!(nav.weather.draft.kind, Kind::Json);
-    assert!(nav.weather.can_apply_web());
+    assert_eq!(nav.editors.weather.draft.kind, Kind::Json);
+    assert!(nav.editors.weather.can_apply_web());
     assert!(!row(&mut nav, 4));
     let local = Config {
         kind: Kind::Local,
         url: "http://192.168.1.1:18088".into(),
         ..Default::default()
     };
-    nav.weather.set_profiles(vec![local.clone()]);
-    assert_eq!(nav.weather.draft.kind, Kind::Local);
+    nav.editors.weather.set_profiles(vec![local.clone()]);
+    assert_eq!(nav.editors.weather.draft.kind, Kind::Local);
     assert!(row(&mut nav, 4));
-    assert!(nav.weather.take_check().unwrap().1 == local);
-    assert!(!nav.weather.can_apply_web());
+    assert!(nav.editors.weather.take_check().unwrap().1 == local);
+    assert!(!nav.editors.weather.can_apply_web());
     assert!(tap(&mut nav, BACK.center()));
     assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
     assert!(choose(&mut nav, BUILTIN.len()));
-    assert!(nav.weather.draft == local);
+    assert!(nav.editors.weather.draft == local);
 }
 
 #[test]
@@ -363,8 +366,8 @@ fn web_sources_show_a_hint_and_never_draw_api_keys() {
     let mut ui = crate::ui::Egui::new().unwrap();
     let mut frame = vec![[0; 4]; crate::SIDE * crate::SIDE];
     let mut summary = |profiles: Vec<Config>| {
-        ui.app.weather = Default::default();
-        ui.app.weather.set_profiles(profiles);
+        ui.app.editors.weather = Default::default();
+        ui.app.editors.weather.set_profiles(profiles);
         ui.app.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
         ui.app.open_weather();
         assert!(choose(&mut ui.app, 4));
@@ -412,7 +415,7 @@ fn checking_a_custom_url_then_saving_activates_the_same_feed() {
     let mut nav = App::co2();
     nav.sync_display_time(Some(1_797_411_600));
     let mut service = Service::default();
-    nav.weather.set_custom(Some(Config {
+    nav.editors.weather.set_custom(Some(Config {
         kind: Kind::Json,
         url: format!("http://{addr}/now?q=1"),
         ..Default::default()
@@ -424,17 +427,17 @@ fn checking_a_custom_url_then_saving_activates_the_same_feed() {
     let start = Instant::now();
     for i in 0..300 {
         service.update(&mut nav, start + Duration::from_secs(i));
-        if nav.weather.state == State::Passed {
+        if nav.editors.weather.state == State::Passed {
             break;
         }
         thread::sleep(Duration::from_millis(5));
     }
-    assert!(nav.weather.state == State::Passed);
-    assert_eq!(nav.weather.current().kind, Kind::Off);
+    assert!(nav.editors.weather.state == State::Passed);
+    assert_eq!(nav.editors.weather.current().kind, Kind::Off);
     assert!(!nav.outdoor_ready());
     assert!(row(&mut nav, 5));
     assert!(service.update(&mut nav, Instant::now()));
-    assert_eq!(nav.weather.current().kind, Kind::Json);
+    assert_eq!(nav.editors.weather.current().kind, Kind::Json);
     nav.navigation.page = Page::Summary;
     for i in 0..300 {
         service.update(&mut nav, start + Duration::from_secs(400 + i));
@@ -458,12 +461,12 @@ fn web_sources_open_the_web_access_screen_and_return() {
     for index in 4..=BUILTIN.len() {
         assert!(choose(&mut nav, index));
         assert_eq!(nav.navigation.page, Page::Weather(View::Main));
-        let kind = nav.weather.draft.kind;
+        let kind = nav.editors.weather.draft.kind;
         assert!(row(&mut nav, 0));
         assert_eq!(nav.navigation.page, Page::Web);
         assert!(tap(&mut nav, BACK.center()));
         assert_eq!(nav.navigation.page, Page::Weather(View::Main));
-        assert_eq!(nav.weather.draft.kind, kind);
+        assert_eq!(nav.editors.weather.draft.kind, kind);
         assert!(tap(&mut nav, BACK.center()));
     }
 }
@@ -476,9 +479,12 @@ fn keyed_provider_rows_replace_the_arrow_with_a_check_when_selected() {
     ui.app.open_weather();
     ui.render(&mut frame).unwrap();
     let check = row_icon(&frame, settings::top(0));
-    ui.app.weather.load(keyed(Kind::OpenWeather, "test1234"));
+    ui.app
+        .editors
+        .weather
+        .load(keyed(Kind::OpenWeather, "test1234"));
     ui.app.open_weather();
-    ui.app.weather.scroll = MAX_SCROLL;
+    ui.app.editors.weather.scroll = MAX_SCROLL;
     for locale in Locale::ALL {
         ui.app.screen.prefs.locale = locale;
         ui.render(&mut frame).unwrap();

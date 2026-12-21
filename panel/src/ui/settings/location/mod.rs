@@ -209,13 +209,13 @@ impl App {
             prefs.location = Selection::from_key(zone);
         } else {
             // Preserve the name for explicit search without sending it on boot.
-            self.location.stock_city = Some(name.to_owned());
+            self.editors.location.stock_city = Some(name.to_owned());
         }
     }
 
     pub(crate) fn pick_weather_city(&mut self) {
-        self.location.from_weather = true;
-        self.location.open(&self.screen.prefs);
+        self.editors.location.from_weather = true;
+        self.editors.location.open(&self.screen.prefs);
         self.navigation.page = Page::Location(View::List);
     }
 
@@ -223,11 +223,12 @@ impl App {
         let Page::Location(view @ (View::List | View::Results)) = self.navigation.page else {
             return false;
         };
-        self.location.tick(view, now) || (view == View::Results && self.location.searching())
+        self.editors.location.tick(view, now)
+            || (view == View::Results && self.editors.location.searching())
     }
 
     pub fn location_input(&mut self, view: View, event: Pointer, now: Duration) -> bool {
-        let e = &mut self.location;
+        let e = &mut self.editors.location;
         let point = match event {
             Pointer::Cancel => {
                 e.cancel();
@@ -317,7 +318,7 @@ impl App {
                     e.from_weather = false;
                     e.open(prefs);
                     if let Some(name) = e.stock_city.as_deref() {
-                        e.search = Search::new(prefs.locale, self.english_input);
+                        e.search = Search::new(prefs.locale, self.editors.english_input);
                         e.search.keyboard.preset(name, 64);
                         self.navigation.page = Page::Location(View::Search);
                     } else {
@@ -335,7 +336,7 @@ impl App {
                 let Some(action) = self.location_list().tap(start, point).copied() else {
                     return false;
                 };
-                let (e, prefs) = (&mut self.location, &mut self.screen.prefs);
+                let (e, prefs) = (&mut self.editors.location, &mut self.screen.prefs);
                 match action {
                     LocationAction::Places => {
                         e.from_weather = false;
@@ -348,7 +349,7 @@ impl App {
             }
             View::List if settings::hit(0, start, point) => {
                 e.show_saved_city = false;
-                e.search = Search::new(prefs.locale, self.english_input);
+                e.search = Search::new(prefs.locale, self.editors.english_input);
                 self.navigation.page = Page::Location(View::Search);
             }
             View::Search if e.search.keyboard.place_cursor(start, point) => return true,
@@ -370,16 +371,16 @@ impl App {
                 }
                 Some(key) => {
                     self.navigation.motion.key_tapped(point);
-                    e.search.input(key, &mut self.english_input);
+                    e.search.input(key, &mut self.editors.english_input);
                 }
                 None => return preview_changed,
             },
             View::List | View::Results => {
-                let tapped = self.city_list(view, self.location.scroll);
+                let tapped = self.city_list(view, self.editors.location.scroll);
                 let Some(&row) = tapped.tap(start, point) else {
                     return false;
                 };
-                let (e, prefs) = (&mut self.location, &mut self.screen.prefs);
+                let (e, prefs) = (&mut self.editors.location, &mut self.screen.prefs);
                 let previous = prefs.location;
                 prefs.location = if e.show_saved_city && row == 0 {
                     prefs.location
@@ -425,10 +426,10 @@ fn opening_a_named_city_never_highlights_its_zone_capital() {
         nav.input(Pointer::Down(point));
         assert!(nav.input(Pointer::Up(point)));
         if row == 0 {
-            assert!(nav.location.show_saved_city);
-            assert_eq!(nav.location.scroll, 0.);
-            assert!(nav.location.place_at(0).is_none());
-            assert!(nav.location.place_at(1).is_some());
+            assert!(nav.editors.location.show_saved_city);
+            assert_eq!(nav.editors.location.scroll, 0.);
+            assert!(nav.editors.location.place_at(0).is_none());
+            assert!(nav.editors.location.place_at(1).is_some());
         }
     }
     assert_eq!(nav.navigation.page, Page::Location(View::Main));

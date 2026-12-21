@@ -114,7 +114,7 @@ impl App {
         send: impl FnOnce(i64) -> Option<u64>,
         result: impl FnOnce(u64) -> Option<RecoveryOutcome>,
     ) -> bool {
-        let editor = &mut self.datetime;
+        let editor = &mut self.editors.datetime;
         let old = (editor.recovery.phase, editor.recovery.min_ms);
         let recovery = &mut editor.recovery;
         recovery.min_ms = minimum;

@@ -56,7 +56,7 @@ fn keyed_forecasts_drive_the_existing_charts_and_do_not_poll_for_missing_aqi() {
             ..Default::default()
         };
         assert!(nav.check_weather(&config, &data));
-        nav.weather.load(config);
+        nav.editors.weather.load(config);
         nav.outdoor_update(Some(Ok(&data)));
         assert!(nav.outdoor_ready() && !nav.outdoor_partial());
         let r = nav.forecast.home_report(&nav.screen).unwrap();

@@ -28,7 +28,7 @@ fn offline_setup_can_resume_skip_and_restart_without_network() {
     let mut nav = station(&dir);
     assert_eq!(nav.navigation.page, Page::Language);
     assert_eq!(nav.screen.prefs.locale, Locale::En);
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     tap(&mut nav, 60., 60.);
     assert_eq!(nav.navigation.page, Page::Language);
     tap(&mut nav, 180., 160.);
@@ -39,16 +39,22 @@ fn offline_setup_can_resume_skip_and_restart_without_network() {
     assert_eq!(nav.screen.prefs.locale, Locale::Ru);
     tap(&mut nav, 630., 60.);
     assert_eq!(nav.navigation.page, Page::Language);
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     tap(&mut nav, 360., 660.);
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     tap(&mut nav, 60., 60.);
     assert_eq!(nav.navigation.page, Page::Language);
     tap(&mut nav, 360., 660.);
     // Drain the cancelled scan, including any late connection report.
     nav.wifi_reply(Event::Connected);
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     nav.wifi_reply(Event::Error(Failure::Unavailable));
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
     tap(&mut nav, 360., 660.);
@@ -59,7 +65,7 @@ fn offline_setup_can_resume_skip_and_restart_without_network() {
     assert!(nav.screen.prefs.setup_pending);
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.navigation.page, Page::Sensors);
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     nav.screen.prefs.save(&dir).unwrap();
     let nav = station(&dir);
     assert_eq!(nav.navigation.page, Page::Sensors);
@@ -109,19 +115,25 @@ fn offline_retry_cannot_select_a_hidden_network_or_swallow_skip() {
     let mut nav = App::co2();
     nav.begin_guide();
     tap(&mut nav, 360., 660.);
-    nav.wifi.take_request();
+    nav.connectivity.wifi.take_request();
     for secs in [1, 4, 10] {
         nav.wifi_reply(Event::Error(Failure::Unavailable));
         nav.tick_ui(std::time::Duration::from_secs(secs));
-        assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+        assert!(matches!(
+            nav.connectivity.wifi.take_request(),
+            Some(Command::Scan)
+        ));
     }
     nav.wifi_reply(Event::Error(Failure::Unavailable));
     tap(&mut nav, 200., 160.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
     tap(&mut nav, 360., 460.);
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
     tap(&mut nav, 360., 560.);
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     nav.input(Pointer::button(510., 660., true));
     nav.wifi_reply(Event::Networks(vec![]));
     nav.input(Pointer::button(510., 660., false));
@@ -161,7 +173,10 @@ fn skip_during_scan_and_confirmed_join_both_advance_to_location() {
     let mut nav = App::co2();
     nav.begin_guide();
     tap(&mut nav, 360., 660.);
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     tap(&mut nav, 360., 660.);
     assert_eq!(
         nav.navigation.page,
@@ -175,7 +190,7 @@ fn skip_during_scan_and_confirmed_join_both_advance_to_location() {
 
     nav.begin_guide();
     tap(&mut nav, 360., 660.);
-    nav.wifi.take_request();
+    nav.connectivity.wifi.take_request();
     nav.wifi_reply(Event::Networks(vec![Network {
         ssid: "local".into(),
         security: Security::Open,
@@ -183,7 +198,7 @@ fn skip_during_scan_and_confirmed_join_both_advance_to_location() {
     }]));
     tap(&mut nav, 300., 160.);
     assert!(matches!(
-        nav.wifi.take_request(),
+        nav.connectivity.wifi.take_request(),
         Some(Command::Connect { .. })
     ));
     tap(&mut nav, 360., 660.);
@@ -192,7 +207,7 @@ fn skip_during_scan_and_confirmed_join_both_advance_to_location() {
     assert_eq!(nav.navigation.page, Page::Wifi(View::Error));
     tap(&mut nav, 550., 660.);
     assert!(matches!(
-        nav.wifi.take_request(),
+        nav.connectivity.wifi.take_request(),
         Some(Command::Connect { .. })
     ));
     nav.wifi_reply(Event::Connected);
@@ -204,7 +219,7 @@ fn skip_during_scan_and_confirmed_join_both_advance_to_location() {
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.navigation.page, Page::Sensors);
     assert!(!nav.screen.prefs.setup_pending);
-    assert!(nav.wifi.take_request().is_none());
+    assert!(nav.connectivity.wifi.take_request().is_none());
 }
 
 #[test]
@@ -229,7 +244,10 @@ fn saved_city_and_independent_clock_survive_back_completion_and_restart() {
     nav.prefill_guide_city(stock);
     for back in [true, false] {
         tap(&mut nav, 360., 660.);
-        assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+        assert!(matches!(
+            nav.connectivity.wifi.take_request(),
+            Some(Command::Scan)
+        ));
         nav.wifi_reply(Event::Networks(vec![Network {
             ssid: "Home".into(),
             saved: true,
@@ -243,7 +261,7 @@ fn saved_city_and_independent_clock_survive_back_completion_and_restart() {
         );
         assert_eq!(nav.screen.prefs.location, city);
         assert_eq!(nav.screen.prefs.clock, clock);
-        assert!(nav.wifi.take_request().is_none());
+        assert!(nav.connectivity.wifi.take_request().is_none());
         if back {
             tap(&mut nav, 60., 60.);
             assert_eq!(nav.navigation.page, Page::Wifi(View::List));

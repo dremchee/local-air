@@ -82,8 +82,8 @@ fn main() -> air_display::Result<()> {
     ui.install_packages(&dir.join("packages"), &dir.join("package-values"));
     let nav = &mut ui.app;
     nav.screen.prefs.web_enabled = true;
-    nav.cjk = true;
-    nav.can_pm25 = true;
+    nav.editors.cjk = true;
+    nav.sensors.can_pm25 = true;
     nav.sync_display_time(Some(1_797_379_200));
     Profile {
         host: Ipv4Addr::new(192, 168, 1, 20),
@@ -118,7 +118,7 @@ fn main() -> air_display::Result<()> {
     )?;
     println!(
         "{} — demo, simulated device confirmation, root / root",
-        nav.web.address
+        nav.connectivity.web.address
     );
     let mut approved = None;
     let start = *CLOCK.get_or_init(Instant::now);
@@ -154,7 +154,7 @@ fn main() -> air_display::Result<()> {
         let check = ui.package_check();
         let nav = &mut ui.app;
         server.poll(nav, &dir, |n| n.screen.prefs.save(&dir).is_ok(), &check);
-        if let Some(cmd) = nav.wifi.take_request() {
+        if let Some(cmd) = nav.connectivity.wifi.take_request() {
             use air_display::wifi::{Command, Event, Network};
             nav.wifi_reply(match cmd {
                 Command::Scan => Event::Networks(vec![Network {
@@ -168,10 +168,10 @@ fn main() -> air_display::Result<()> {
                 _ => Event::Connected,
             });
         }
-        if nav.web.pending.is_some()
+        if nav.connectivity.web.pending.is_some()
             && approved.get_or_insert_with(Instant::now).elapsed() >= Duration::from_secs(1)
         {
-            nav.web.approve(true);
+            nav.connectivity.web.approve(true);
             approved = None;
         }
         std::thread::sleep(Duration::from_millis(16));

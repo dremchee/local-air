@@ -61,8 +61,8 @@ impl Service {
             directory: Some(dir.to_owned()),
             ..Self::default()
         };
-        nav.weather.set_profiles(profiles);
-        nav.weather.load(config);
+        nav.editors.weather.set_profiles(profiles);
+        nav.editors.weather.load(config);
         service.apply(nav);
         service
     }
@@ -78,16 +78,16 @@ impl Service {
 
     pub fn legacy(path: &Path, nav: &mut App) -> Option<Self> {
         let mut service = Self::default();
-        nav.weather.load(Self::legacy_config(path)?);
+        nav.editors.weather.load(Self::legacy_config(path)?);
         service.apply(nav);
         Some(service)
     }
 
     fn apply(&mut self, nav: &mut App) {
-        let config = nav.weather.current();
+        let config = nav.editors.weather.current();
         self.active = config.clone();
         self.city = nav.screen.prefs.location;
-        nav.location.enable_online(true);
+        nav.editors.location.enable_online(true);
         // A detached thread could keep running and holding shared caches.
         // Let the next feed wait for it and discard its result.
         let previous = self
@@ -123,13 +123,13 @@ impl Service {
         {
             let (ticket, worker) = self.lookup.take().unwrap();
             let response = worker.join().ok().and_then(Result::ok);
-            redraw = nav.location.finish_query(ticket, response.as_ref());
+            redraw = nav.editors.location.finish_query(ticket, response.as_ref());
         }
         if self.lookup.is_none()
             && nav.screen.mode == Mode::Active
             && nav.navigation.page == Page::Location(View::Results)
         {
-            if let Some((ticket, name, language)) = nav.location.take_query() {
+            if let Some((ticket, name, language)) = nav.editors.location.take_query() {
                 let deadline = Instant::now() + super::DEADLINE;
                 match thread::Builder::new().name("outdoor-places".into()).spawn(
                     move || match relay {
@@ -140,7 +140,7 @@ impl Service {
                     },
                 ) {
                     Ok(worker) => self.lookup = Some((ticket, worker)),
-                    Err(_) => redraw |= nav.location.finish_query(ticket, None),
+                    Err(_) => redraw |= nav.editors.location.finish_query(ticket, None),
                 }
             }
         }
@@ -150,11 +150,11 @@ impl Service {
     pub fn update(&mut self, nav: &mut App, now: Instant) -> bool {
         let mut redraw = false;
         // The authenticated web editor can commit a tested custom profile.
-        if &self.active != nav.weather.current() || self.city != nav.screen.prefs.location {
+        if &self.active != nav.editors.weather.current() || self.city != nav.screen.prefs.location {
             self.apply(nav);
             redraw = true;
         }
-        nav.location.enable_online(true);
+        nav.editors.location.enable_online(true);
         if self
             .orphan
             .as_ref()
@@ -174,13 +174,13 @@ impl Service {
             let response = job.worker.join().ok().and_then(Result::ok).filter(|data| {
                 job.city == nav.screen.prefs.location && nav.check_weather(&job.config, data)
             });
-            if nav.weather.checked(job.ticket, response.is_some()) {
+            if nav.editors.weather.checked(job.ticket, response.is_some()) {
                 verified = response;
                 redraw = true;
             }
         }
         if self.check.is_none() {
-            if let Some((ticket, config)) = nav.weather.take_check() {
+            if let Some((ticket, config)) = nav.editors.weather.take_check() {
                 let city = nav.screen.prefs.location;
                 let utc = nav.screen.source_utc();
                 let worker = Endpoint::from_config(&config, city).and_then(|endpoint| {
@@ -197,16 +197,16 @@ impl Service {
                         worker,
                     });
                 } else {
-                    redraw |= nav.weather.checked(ticket, false);
+                    redraw |= nav.editors.weather.checked(ticket, false);
                 }
             }
         }
-        if let Some(config) = nav.weather.take_save() {
+        if let Some(config) = nav.editors.weather.take_save() {
             // A desktop preview has no directory, so its edits live only in RAM.
             let ok = self
                 .directory
                 .as_ref()
-                .is_none_or(|dir| config.save_all(dir, nav.weather.profiles()).is_ok());
+                .is_none_or(|dir| config.save_all(dir, nav.editors.weather.profiles()).is_ok());
             nav.weather_saved(ok);
             if ok {
                 self.apply(nav);

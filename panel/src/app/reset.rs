@@ -259,7 +259,7 @@ impl App {
         dir: &Path,
         save: impl FnOnce(&mut Self) -> Result<()>,
     ) -> Result<()> {
-        let _guard = self.web.begin_reset(dir)?;
+        let _guard = self.connectivity.web.begin_reset(dir)?;
         let old = self.screen.prefs;
         let raw = self.screen.source_utc();
         let mut defaults = Preferences::default();
@@ -273,9 +273,9 @@ impl App {
         defaults.tvoc_reset_run = old.tvoc_reset_run;
         let result = crate::wifi_driver::reset_networks(dir, &defaults, || {
             self.screen.prefs = defaults;
-            self.reset_pending = true;
+            self.maintenance.reset_pending = true;
             let result = save(self);
-            self.reset_pending = false;
+            self.maintenance.reset_pending = false;
             if result.is_err() {
                 self.screen.prefs = old;
             }
@@ -284,35 +284,35 @@ impl App {
         if let Err(error) = result {
             if requires_restart(dir, error.as_ref()) {
                 // Stop accepting writes until the supervisor restarts this panel.
-                self.web.close();
+                self.connectivity.web.close();
                 self.screen.prefs.web_enabled = false;
-                self.reset_recovery_required = true;
+                self.maintenance.reset_recovery_required = true;
             }
             return Err(error);
         }
 
         self.navigation.selected = defaults.card;
-        self.english_input = false;
-        self.datetime = Default::default();
-        self.location = Default::default();
-        self.offset = Default::default();
-        self.weather = Default::default();
-        self.weather.load(Config::initial());
+        self.editors.english_input = false;
+        self.editors.datetime = Default::default();
+        self.editors.location = Default::default();
+        self.editors.offset = Default::default();
+        self.editors.weather = Default::default();
+        self.editors.weather.load(Config::initial());
         self.clear_weather();
-        self.web.close();
-        self.web.approve(false);
-        self.web = Default::default();
-        let read_only = self.wifi.read_only;
-        self.wifi = Default::default();
-        self.wifi.read_only = read_only;
-        self.wifi_reconnect = Default::default();
-        self.broker = Default::default();
-        self.mqtt = Default::default();
-        self.mqtt_revision = None;
-        self.mqtt_pending_revision = None;
-        self.mqtt_unsynced_revision = None;
-        self.mqtt_refresh = true;
-        self.mqtt_report = Default::default();
+        self.connectivity.web.close();
+        self.connectivity.web.approve(false);
+        self.connectivity.web = Default::default();
+        let read_only = self.connectivity.wifi.read_only;
+        self.connectivity.wifi = Default::default();
+        self.connectivity.wifi.read_only = read_only;
+        self.connectivity.wifi_reconnect = Default::default();
+        self.connectivity.mqtt.broker = Default::default();
+        self.connectivity.mqtt.status = Default::default();
+        self.connectivity.mqtt.revision = None;
+        self.connectivity.mqtt.pending_revision = None;
+        self.connectivity.mqtt.unsynced_revision = None;
+        self.connectivity.mqtt.refresh = true;
+        self.connectivity.mqtt.report = Default::default();
         self.sync_display_time(raw);
         self.screen.wake(self.navigation.motion.now);
         self.navigation.motion.cancel();

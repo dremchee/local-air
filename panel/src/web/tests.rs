@@ -205,7 +205,7 @@ fn web_mqtt_save_clears_the_old_report_and_retries_without_replacing_the_profile
         "mqtt_revision":4,"mqtt_profile_error":false,
         "mqtt":{"id":"local_air_cgs1","port":1883,"connected":true,
             "ha_discovery":false,"report_token":42}}));
-    assert_eq!(nav.mqtt_report.label(), Some(Key::MqttReport));
+    assert_eq!(nav.connectivity.mqtt.report.label(), Some(Key::MqttReport));
     let mut draft = json!({"revision":"4","enabled":true,"host":"127.0.0.1",
         "port":18787,"suffix":"cgs1","format":"local_air","discovery":false,
         "username":"","password":""});
@@ -214,30 +214,30 @@ fn web_mqtt_save_clears_the_old_report_and_retries_without_replacing_the_profile
         Err(422)
     );
     assert!(Profile::load(&tmp.0).unwrap() == old);
-    assert_eq!(nav.mqtt_report.label(), Some(Key::MqttReport));
+    assert_eq!(nav.connectivity.mqtt.report.label(), Some(Key::MqttReport));
 
     draft["enabled"] = json!(false);
     let reply = apply(&mut nav, &tmp.0, "/api/mqtt", draft.clone()).unwrap();
     assert_eq!(reply["mqtt"]["revision"], "5");
     assert_eq!(reply["synced"], true);
-    assert_eq!(nav.mqtt_pending_revision, Some(5));
-    assert_eq!(nav.mqtt, Status::Unknown);
-    assert!(nav.mqtt_refresh);
-    assert!(nav.mqtt_report.label().is_none());
+    assert_eq!(nav.connectivity.mqtt.pending_revision, Some(5));
+    assert_eq!(nav.connectivity.mqtt.status, Status::Unknown);
+    assert!(nav.connectivity.mqtt.refresh);
+    assert!(nav.connectivity.mqtt.report.label().is_none());
     let (saved, file) = Profile::load_watched(&tmp.0).unwrap();
     assert!(!saved.enabled && saved.port == 18787);
 
     // Repeating the now-current draft confirms a pending directory flush
     // without replacing the publisher's file or advancing its revision.
-    nav.mqtt_unsynced_revision = Some(5);
-    nav.mqtt_refresh = false;
+    nav.connectivity.mqtt.unsynced_revision = Some(5);
+    nav.connectivity.mqtt.refresh = false;
     draft["revision"] = json!("5");
     let reply = apply(&mut nav, &tmp.0, "/api/mqtt", draft).unwrap();
     assert_eq!(reply["mqtt"]["revision"], "5");
     assert_eq!(reply["synced"], true);
     assert!(file.unwrap().current());
-    assert_eq!(nav.mqtt_unsynced_revision, None);
-    assert!(!nav.mqtt_refresh);
+    assert_eq!(nav.connectivity.mqtt.unsynced_revision, None);
+    assert!(!nav.connectivity.mqtt.refresh);
 }
 
 #[test]
@@ -284,7 +284,7 @@ fn http_requires_origin_login_and_panel_approval() {
     #[cfg(feature = "reset-sim")]
     let _archive = air_service::archive::Archive::open(&dir.0.join("history.sqlite3")).unwrap();
     let mut nav = App::co2();
-    nav.cjk = true;
+    nav.editors.cjk = true;
     nav.screen.prefs.web_enabled = true;
     nav.screen.prefs.locale = crate::locale::Locale::De;
     let server = Server::start(
@@ -294,7 +294,12 @@ fn http_requires_origin_login_and_panel_approval() {
         || Value::Null,
     )
     .unwrap();
-    let host = nav.web.address.trim_start_matches("http://").to_owned();
+    let host = nav
+        .connectivity
+        .web
+        .address
+        .trim_start_matches("http://")
+        .to_owned();
     let tester = thread::spawn(move || {
         let connect = |req: String| {
             let socket = TcpStream::connect(&host).unwrap();
@@ -511,11 +516,11 @@ fn http_requires_origin_login_and_panel_approval() {
             |n| n.screen.prefs.save(&dir.0).is_ok(),
             &|_| Vec::new(),
         );
-        if nav.web.pending.is_some() {
+        if nav.connectivity.web.pending.is_some() {
             approvals += 1;
             if approvals == 3 {
                 assert!(matches!(
-                    nav.web.pending.as_ref().unwrap().purpose,
+                    nav.connectivity.web.pending.as_ref().unwrap().purpose,
                     Purpose::Restore
                 ));
             }
@@ -531,7 +536,7 @@ fn http_requires_origin_login_and_panel_approval() {
             let x = if approvals == 1 { 195. } else { 525. };
             nav.input(crate::touch::Pointer::button(x, 660., true));
             nav.input(crate::touch::Pointer::button(x, 660., false));
-            assert!(nav.web.pending.is_none());
+            assert!(nav.connectivity.web.pending.is_none());
         }
         thread::sleep(Duration::from_millis(10));
     }
@@ -675,7 +680,7 @@ fn web_display_and_sensors_preserve_other_settings_and_validate_ranges() {
         apply(&mut nav, &dir.0, "/api/sensors", sensors.clone()),
         Err(409)
     );
-    nav.can_pm25 = true;
+    nav.sensors.can_pm25 = true;
     sensors["after"]["offsets"][4]["percent"] = json!(true);
     assert_eq!(
         apply(&mut nav, &dir.0, "/api/sensors", sensors.clone()),
@@ -778,10 +783,13 @@ fn web_scan_keeps_the_lcd_page_and_power_state() {
         for success in [true, false] {
             let start = apply(&mut nav, &dir.0, "/api/wifi", json!({"action":"scan"})).unwrap();
             assert_eq!(start["wifiBusy"], true);
-            assert!(nav.wifi.web_scan_pending());
+            assert!(nav.connectivity.wifi.web_scan_pending());
             assert_eq!(nav.navigation.page, Page::Menu);
             assert_eq!(nav.screen.mode, mode);
-            assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+            assert!(matches!(
+                nav.connectivity.wifi.take_request(),
+                Some(Command::Scan)
+            ));
             let event = if success {
                 Event::Networks(vec![Network {
                     ssid: "lab".into(),
@@ -807,13 +815,16 @@ fn web_wifi_uses_panel_queue_and_never_returns_credentials() {
     let dir = Temp::new();
     let mut nav = App::co2();
     let send = |nav: &mut App, b| apply(nav, &dir.0, "/api/wifi", b);
-    nav.wifi.read_only = true;
+    nav.connectivity.wifi.read_only = true;
     let cmd = json!({"action":"connect","ssid":"lab","password":"demo-password","security":"Wpa2"});
     assert_eq!(send(&mut nav, cmd.clone()), Err(409));
-    nav.wifi.read_only = false;
+    nav.connectivity.wifi.read_only = false;
     assert_eq!(send(&mut nav, cmd.clone()), Err(422));
     send(&mut nav, json!({"action":"scan"})).unwrap();
-    assert!(matches!(nav.wifi.take_request(), Some(Command::Scan)));
+    assert!(matches!(
+        nav.connectivity.wifi.take_request(),
+        Some(Command::Scan)
+    ));
     assert_eq!(send(&mut nav, cmd.clone()), Err(409));
     nav.wifi_reply(Event::Networks(vec![
         Network {
@@ -832,7 +843,7 @@ fn web_wifi_uses_panel_queue_and_never_returns_credentials() {
     assert_eq!(result["networks"][0]["away"], false);
     assert_eq!(result["networks"][1]["away"], true);
     assert!(
-        matches!(nav.wifi.take_request(),Some(Command::Connect{ssid,password,..}) if ssid=="lab" && password=="demo-password")
+        matches!(nav.connectivity.wifi.take_request(),Some(Command::Connect{ssid,password,..}) if ssid=="lab" && password=="demo-password")
     );
 }
 
@@ -849,7 +860,7 @@ fn web_report_only_queues_a_confirmed_connection_once() {
     );
     health["mqtt"]["connected"] = json!(true);
     let result = apply(&mut nav, &dir.0, "/api/report", health.clone()).unwrap();
-    assert!(nav.mqtt_report.busy());
+    assert!(nav.connectivity.mqtt.report.busy());
     assert!(!result.to_string().contains("report_token"));
     assert_eq!(apply(&mut nav, &dir.0, "/api/report", health), Err(409));
 }
@@ -918,24 +929,28 @@ fn web_switch_survives_reload_waits_for_dhcp_and_stops_retrying_when_off() {
     let loopback = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0);
     let health = || Value::Null;
     service.reconcile(&mut restored, &tmp.0, health, t, || None);
-    assert!(restored.web.address.is_empty() && restored.screen.prefs.web_enabled);
+    assert!(restored.connectivity.web.address.is_empty() && restored.screen.prefs.web_enabled);
     let after = |n| t + Duration::from_secs(n);
     service.reconcile(&mut restored, &tmp.0, health, after(1), || {
         panic!("too early")
     });
     assert!(service.reconcile(&mut restored, &tmp.0, health, after(4), || Some(loopback)));
-    let first = restored.web.address.clone();
+    let first = restored.connectivity.web.address.clone();
     assert!(first.starts_with("http://127.0.0.1:"));
     assert!(!service.reconcile(&mut restored, &tmp.0, health, after(20), || Some(loopback)));
-    assert_eq!(restored.web.address, first);
+    assert_eq!(restored.connectivity.web.address, first);
     assert!(service.reconcile(&mut restored, &tmp.0, health, after(40), || None));
-    assert!(restored.web.address.is_empty() && restored.screen.prefs.web_enabled);
+    assert!(restored.connectivity.web.address.is_empty() && restored.screen.prefs.web_enabled);
     assert!(service.reconcile(&mut restored, &tmp.0, health, after(44), || Some(loopback)));
-    assert!(restored.web.address.starts_with("http://127.0.0.1:"));
+    assert!(restored
+        .connectivity
+        .web
+        .address
+        .starts_with("http://127.0.0.1:"));
     switch(&mut restored);
     assert!(service.reconcile(&mut restored, &tmp.0, health, after(45), || panic!("off")));
     assert!(!Preferences::load(&tmp.0, "").unwrap().web_enabled);
-    assert!(restored.web.address.is_empty());
+    assert!(restored.connectivity.web.address.is_empty());
     assert!(!service.reconcile(&mut restored, &tmp.0, health, after(60), || panic!("off")));
 }
 
@@ -996,7 +1011,7 @@ fn approval_requires_a_fresh_tap_and_cannot_be_replaced() {
     use crate::touch::Pointer;
     let mut nav = App::co2();
     nav.screen.prefs.web_enabled = true;
-    nav.web.initial = true;
+    nav.connectivity.web.initial = true;
     let request = |until| {
         let (reply, rx) = mpsc::channel();
         (
@@ -1033,28 +1048,28 @@ fn reset_conflicts_are_retryable_and_only_success_closes_the_listener() {
     let mut nav = App::co2();
     nav.screen.prefs.web_enabled = true;
     let active = Arc::new(AtomicBool::new(true));
-    nav.web.active = Some(active.clone());
+    nav.connectivity.web.active = Some(active.clone());
     let mut reset = apply(&mut nav, &dir.0, "/api/settings", Value::Null).unwrap();
     reset["confirm"] = json!(true);
     reset["forgetWifi"] = json!(true);
     let operation = Slot::claim(&ota::BUSY).unwrap();
     assert_eq!(apply(&mut nav, &dir.0, "/api/reset", reset), Err(503));
     nav.navigation.page = Page::Reset(View::Confirm);
-    nav.reset_pending = true;
+    nav.maintenance.reset_pending = true;
     assert!(!nav.commit_reset(&dir.0).unwrap());
     assert_eq!(nav.navigation.page, Page::Reset(View::Busy));
-    assert!(!nav.screen.save_error && !nav.reset_pending);
+    assert!(!nav.screen.save_error && !nav.maintenance.reset_pending);
     assert!(active.load(Ordering::Acquire));
     drop(operation);
     nav.input(Pointer::button(525., 660., true));
     nav.input(Pointer::button(525., 660., false));
     assert_eq!(nav.navigation.page, Page::Reset(View::Confirm));
-    assert!(!nav.reset_pending);
+    assert!(!nav.maintenance.reset_pending);
     assert!(nav
         .reset_settings(&dir.0, |_| Err("failure".into()))
         .is_err());
     assert!(active.load(Ordering::Acquire));
-    nav.reset_pending = true;
+    nav.maintenance.reset_pending = true;
     assert!(nav.commit_reset(&dir.0).unwrap());
     assert!(!active.load(Ordering::Acquire));
 }

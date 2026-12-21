@@ -375,7 +375,7 @@ fn long_notes_stay_clear_of_the_download_button() {
     use crate::{locale::Locale, nav::Page, Egui, SIDE};
     let mut ui = Egui::new().unwrap();
     ui.app.navigation.page = Page::Update;
-    ui.app.firmware.phase = Phase::Available;
+    ui.app.maintenance.firmware.phase = Phase::Available;
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let image = || package::Image {
         bytes: 100,
@@ -386,7 +386,7 @@ fn long_notes_stay_clear_of_the_download_button() {
         "a".repeat(2048),
         "A release note\n".repeat(120),
     ] {
-        ui.app.firmware.release = Some(Release {
+        ui.app.maintenance.firmware.release = Some(Release {
             target: package::TARGET.into(),
             layout: device_paths::LAYOUT.into(),
             sequence: 17,
@@ -396,7 +396,7 @@ fn long_notes_stay_clear_of_the_download_button() {
             panel: image(),
         });
         for locale in Locale::ALL {
-            if locale.chinese() && !ui.app.cjk {
+            if locale.chinese() && !ui.app.editors.cjk {
                 continue;
             }
             ui.app.screen.prefs.locale = locale;

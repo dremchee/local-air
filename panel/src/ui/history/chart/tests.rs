@@ -502,7 +502,7 @@ fn pinch_renders_every_slot_at_fit_and_selected_capsule_at_max_zoom() {
             assert!(ui.app.begin_pinch(pos2(360., 410.), 1., Duration::ZERO));
             assert!(ui.app.pinch_to(360., factor, Duration::ZERO));
             ui.app.end_pinch();
-            let layout = ui.app.history_layout();
+            let layout = ui.app.history.layout();
             ui.app.focus_slot(w.count() / 2);
             ui.render(&mut pixels).unwrap();
             let row = &pixels[370 * SIDE..371 * SIDE];

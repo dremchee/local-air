@@ -22,11 +22,11 @@ impl Egui {
     /// Render inputs are the same JSON fields as for a recorded snapshot.
     /// Call after a touch and before painting. Only virtual time advances.
     pub fn reset_demo_at(&mut self, now_ms: u64) -> Result<Snapshot> {
-        let mut session = self.app.reset_demo.take().unwrap_or_default();
+        let mut session = self.app.sensors.reset_demo.take().unwrap_or_default();
         let state = session.sim.advance_to(now_ms);
         self.update(&serde_json::to_value(state)?)?;
         session.displayed = state.reset;
-        self.app.reset_demo = Some(session);
+        self.app.sensors.reset_demo = Some(session);
         Ok(state)
     }
 }

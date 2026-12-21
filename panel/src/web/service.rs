@@ -42,8 +42,8 @@ impl Service {
 
     fn close(&mut self, nav: &mut App) {
         self.listener = None;
-        nav.web.approve(false);
-        nav.web = Access::default();
+        nav.connectivity.web.approve(false);
+        nav.connectivity.web = Access::default();
     }
 
     pub(super) fn reconcile(
@@ -79,7 +79,7 @@ impl Service {
             }
         }
         let had_server = self.listener.is_some();
-        let failed = nav.web.failed;
+        let failed = nav.connectivity.web.failed;
         self.close(nav);
         if let Some(bind) = address {
             match Server::start(nav, bind, dir, health) {
@@ -88,9 +88,9 @@ impl Service {
                     self.next_check = Some(now + Duration::from_secs(15));
                     return true;
                 }
-                Err(_) => nav.web.failed = true,
+                Err(_) => nav.connectivity.web.failed = true,
             }
         }
-        had_server || failed != nav.web.failed
+        had_server || failed != nav.connectivity.web.failed
     }
 }

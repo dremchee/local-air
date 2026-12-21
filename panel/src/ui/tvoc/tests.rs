@@ -122,9 +122,9 @@ fn warning_blocks_other_controls_and_cancels_touches_across_transitions() {
     gesture(&mut ui, (620., 310.), (45., 310.));
     gesture(&mut ui, (190., 600.), (470., 610.));
     ui.app.input(Pointer::Down(pos2(330., 602.)));
-    assert!(ui.app.tvoc.pressed);
+    assert!(ui.app.sensors.tvoc.pressed);
     ui.app.input(Pointer::Cancel);
-    assert!(!ui.app.tvoc.pressed);
+    assert!(!ui.app.sensors.tvoc.pressed);
     ui.app.screen.mode = Mode::Off;
     tap(&mut ui, 360., 600.);
     assert_eq!(ui.app.screen.mode, Mode::Active);
@@ -159,7 +159,7 @@ fn help_button_and_scroll_work_in_each_language_without_leaking_into_history() {
         for (status, ms) in [("preparing", 720_000), ("initializing", 14_400_000)] {
             sample(&mut ui, status, ms);
             ui.render(&mut frame).unwrap();
-            let r = ui.app.tvoc.help.get().unwrap();
+            let r = ui.app.sensors.tvoc.help.get().unwrap();
             assert!(r.right() <= SIDE as f32 && r.left() > 120.);
             tap(&mut ui, r.center().x, r.center().y);
             assert_eq!(ui.app.navigation.page, Page::TvocHelp);
@@ -191,7 +191,7 @@ fn help_button_and_scroll_work_in_each_language_without_leaking_into_history() {
             sample(&mut ui, "collecting", 0);
             tap(&mut ui, r.center().x, r.center().y);
             assert_eq!(ui.app.navigation.page, Page::Sensors);
-            assert!(ui.app.tvoc.help.get().is_none());
+            assert!(ui.app.sensors.tvoc.help.get().is_none());
         }
     }
 }
@@ -222,7 +222,7 @@ fn warning_is_live_above_card_cache_and_help_has_bounded_inertia() {
     tap(&mut ui, 360., 603.);
     ui.render(&mut frame).unwrap();
     assert!(plain == frame);
-    let button = ui.app.tvoc.help.get().unwrap().center();
+    let button = ui.app.sensors.tvoc.help.get().unwrap().center();
     tap(&mut ui, button.x, button.y);
     ui.render(&mut frame).unwrap();
     ui.app

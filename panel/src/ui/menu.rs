@@ -97,7 +97,7 @@ mod tests {
                     label
                 };
                 for locale in crate::locale::Locale::ALL {
-                    if locale.chinese() && !ui.app.cjk {
+                    if locale.chinese() && !ui.app.editors.cjk {
                         continue;
                     }
                     for (title, _) in MENU {
@@ -214,7 +214,7 @@ mod tests {
                 "{page:?}"
             );
             assert_eq!(n.screen.prefs, prefs);
-            assert!(!n.reset_pending);
+            assert!(!n.maintenance.reset_pending);
         }
         tap(&mut n, 60., 60.);
         assert_eq!(n.navigation.page, Page::Quick);

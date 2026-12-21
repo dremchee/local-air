@@ -335,7 +335,7 @@ mod tests {
         ui.app.navigation.selected = 4;
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         for locale in Locale::ALL {
-            if locale.chinese() && !ui.app.cjk {
+            if locale.chinese() && !ui.app.editors.cjk {
                 continue;
             }
             ui.app.screen.prefs.locale = locale;

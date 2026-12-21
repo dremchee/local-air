@@ -205,10 +205,10 @@ impl Egui {
         // when replaying a scripted reset with a confirmation on screen.
         #[cfg(feature = "reset-sim")]
         {
-            self.app.reset_demo = None;
+            self.app.sensors.reset_demo = None;
         }
         self.values = decode(s)?;
-        self.app.offset.co2 = settings::offset::calibration::Service::parse(s);
+        self.app.editors.offset.co2 = settings::offset::calibration::Service::parse(s);
         self.app.about.observe(s);
         let had_summary = self.app.has_summary();
         self.app.forecast_update(s);
@@ -230,17 +230,17 @@ impl Egui {
             }
         }
         self.tvoc_startup = tvoc::Startup::read(s);
-        self.app.offset.tvoc = settings::offset::tvoc_reset::parse(s);
-        self.app.offset.tvoc_warming = self.tvoc_startup.is_some();
-        self.app.tvoc.observe(&self.values[1]);
+        self.app.editors.offset.tvoc = settings::offset::tvoc_reset::parse(s);
+        self.app.editors.offset.tvoc_warming = self.tvoc_startup.is_some();
+        self.app.sensors.tvoc.observe(&self.values[1]);
         self.app.sync_tvoc_warning();
-        self.app.indices = history::Indices::read(s, &self.values);
+        self.app.sensors.indices = history::Indices::read(s, &self.values);
         self.invalidate_cards();
         self.originals = self.values.each_ref().map(|m| m.value);
         self.now_ms = s["now_ms"].as_i64().unwrap_or_default();
         self.simulated = s["simulated"] == true;
         self.app.about.readings = app::measurements::Readings::new(s, &self.values);
-        if self.app.tvoc.initializing {
+        if self.app.sensors.tvoc.initializing {
             self.app.about.readings.states[1] = Some(Key::SensorResetRunning);
         }
         let display = !self.simulated && s["history_display"] == true;
@@ -310,7 +310,7 @@ impl Egui {
             return false;
         };
         let changed = self.supply.replace(supply) != Some(supply);
-        self.app.tvoc.battery = supply == system::Supply::Battery;
+        self.app.sensors.tvoc.battery = supply == system::Supply::Battery;
         self.app.sync_tvoc_warning() || (changed && self.app.screen.mode == screen::Mode::Active)
     }
 

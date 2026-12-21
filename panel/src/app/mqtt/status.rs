@@ -101,37 +101,37 @@ impl Status {
     }
 }
 
-impl crate::app::App {
-    pub(crate) fn mqtt_applying(&self) -> bool {
-        self.mqtt == Status::Pending
-            || (self.mqtt_pending_revision.is_some()
-                && self.mqtt != Status::ProfileError
-                && (self.mqtt_refresh || self.mqtt_revision.is_some()))
+impl super::Mqtt {
+    pub(crate) fn applying(&self) -> bool {
+        self.status == Status::Pending
+            || (self.pending_revision.is_some()
+                && self.status != Status::ProfileError
+                && (self.refresh || self.revision.is_some()))
     }
 
-    pub(crate) fn mqtt_status_key(&self) -> crate::locale::Key {
+    pub(crate) fn status_key(&self) -> crate::locale::Key {
         use crate::locale::Key;
-        if self.mqtt_applying() {
+        if self.applying() {
             Key::MqttApplying
-        } else if self.mqtt_refresh && self.mqtt != Status::ProfileError {
+        } else if self.refresh && self.status != Status::ProfileError {
             Key::MqttChecking
         } else {
-            self.mqtt.label()
+            self.status.label()
         }
     }
 
-    pub(crate) fn mqtt_hint(&self) -> Option<crate::locale::Key> {
+    pub(crate) fn hint(&self) -> Option<crate::locale::Key> {
         use crate::locale::Key;
-        match self.mqtt {
+        match self.status {
             Status::ProfileError => Some(Key::MqttApplyError),
-            _ if self.mqtt_refresh || self.mqtt_applying() => None,
+            _ if self.refresh || self.applying() => None,
             Status::Disabled => Some(Key::MqttDisabledHint),
             Status::Unknown => Some(Key::MqttUnavailable),
             _ => None,
         }
     }
 
-    pub fn update_mqtt(&mut self, v: &Value) -> bool {
+    pub(crate) fn update(&mut self, v: &Value, report_visible: bool) -> bool {
         let mut next = Status::parse(v, false);
         let source = v["mqtt_source"].as_str();
         let cli = source == Some("cli");
@@ -140,29 +140,37 @@ impl crate::app::App {
         } else {
             None
         };
-        let was_pending = self.mqtt_pending_revision.is_some();
-        if let Some(pending) = self.mqtt_pending_revision {
+        let was_pending = self.pending_revision.is_some();
+        if let Some(pending) = self.pending_revision {
             if v["mqtt_profile_error"] == false
                 && matches!(next, Status::Disabled | Status::Configured { .. })
                 && revision.is_some_and(|applied| applied >= pending)
             {
-                self.mqtt_pending_revision = None;
+                self.pending_revision = None;
             } else if !matches!(next, Status::ProfileError | Status::Pending) {
                 next = Status::Unknown;
             }
         }
-        let manual_changed = self.navigation.page == crate::nav::Page::PrivateCloud
-            && self.mqtt_report.update(&next, v);
-        let redraw = (was_pending != self.mqtt_pending_revision.is_some())
+        let manual_changed = report_visible && self.report.update(&next, v);
+        let redraw = (was_pending != self.pending_revision.is_some())
             || manual_changed
-            || self.mqtt != next
-            || self.mqtt_cli != cli
-            || self.mqtt_revision != revision
-            || self.mqtt_refresh;
-        self.mqtt = next;
-        self.mqtt_cli = cli;
-        self.mqtt_revision = revision;
+            || self.status != next
+            || self.cli != cli
+            || self.revision != revision
+            || self.refresh;
+        self.status = next;
+        self.cli = cli;
+        self.revision = revision;
         redraw
+    }
+}
+
+impl crate::app::App {
+    pub fn update_mqtt(&mut self, value: &Value) -> bool {
+        self.connectivity.mqtt.update(
+            value,
+            self.navigation.page == crate::nav::Page::PrivateCloud,
+        )
     }
 }
 

@@ -149,7 +149,7 @@ fn handle(
             )
         }
         "/api/mqtt" => {
-            if matches!(nav.navigation.page, Page::Broker(_)) || nav.mqtt_cli {
+            if matches!(nav.navigation.page, Page::Broker(_)) || nav.connectivity.mqtt.cli {
                 return Err(409);
             }
             let b: Broker = serde_json::from_slice(body).map_err(|_| 422u16)?;
@@ -177,14 +177,17 @@ fn handle(
                 password,
             };
             let (next, synced) = nav
-                .save_mqtt_profile(dir, &old, draft, Profile::save_if_unchanged)
+                .connectivity
+                .mqtt
+                .save_profile(dir, &old, draft, Profile::save_if_unchanged)
                 .map_err(|error| match error {
                     SaveError::InvalidAuth | SaveError::Invalid => 422u16,
                     SaveError::Conflict => 409,
                     SaveError::Storage => 500,
                 })?;
-            let synced =
-                synced || (next.revision != old.revision && nav.confirm_mqtt_profile(dir, &next));
+            let synced = synced
+                || (next.revision != old.revision
+                    && nav.connectivity.mqtt.confirm_profile(dir, &next));
             Ok(json!({"mqtt":public(&next),"synced":synced}))
         }
         "/api/display" => {

@@ -13,7 +13,9 @@ impl App {
             Action::Effect(effect) => p.effect = effect,
             Action::Night => p.night = !p.night,
             Action::EditNight { from } => {
-                self.datetime.begin_night(if from { p.from } else { p.to });
+                self.editors
+                    .datetime
+                    .begin_night(if from { p.from } else { p.to });
                 self.navigation.page = Page::NightTime(from);
             }
             Action::OffDelay { adapter, minutes } => {
@@ -40,7 +42,8 @@ impl App {
             Action::OwnWindow => p.pm25.own_night = !p.pm25.own_night,
             Action::ScreenNight => self.go_to(Page::Night),
             Action::Edit { from } => {
-                self.datetime
+                self.editors
+                    .datetime
                     .begin_night(if from { p.pm25.from } else { p.pm25.to });
                 self.navigation.page = Page::Pm25Time(from);
             }
@@ -52,16 +55,16 @@ impl App {
     /// without an arrow only respond to their own buttons.
     pub(super) fn back(&mut self) -> bool {
         match self.navigation.page {
-            Page::Installation => match self.installation.phase {
+            Page::Installation => match self.maintenance.installation.phase {
                 Phase::Confirm => {
-                    self.installation.phase = Phase::Offer;
+                    self.maintenance.installation.phase = Phase::Offer;
                     self.navigation.go_back(Page::Sensors);
                 }
                 Phase::Restore | Phase::Failed | Phase::Power | Phase::RestoreFailed => {
-                    self.installation.phase = Phase::Confirm
+                    self.maintenance.installation.phase = Phase::Confirm
                 }
                 Phase::Offline => {
-                    self.installation.phase = Phase::Hidden;
+                    self.maintenance.installation.phase = Phase::Hidden;
                     self.navigation.step_back(Page::Sensors);
                 }
                 _ => return false,
@@ -72,7 +75,7 @@ impl App {
             Page::Legend => self.close_legend(),
             Page::Forecast => self.forecast_back(),
             Page::Language | Page::About if self.screen.prefs.setup_pending => return false,
-            Page::Update if self.firmware.cancel() => {}
+            Page::Update if self.maintenance.firmware.cancel() => {}
             Page::Language
             | Page::About
             | Page::Update
@@ -81,7 +84,7 @@ impl App {
             | Page::Screen
             | Page::Navigation => self.navigation.go_back(Page::Menu),
             Page::Web => {
-                self.web.approve(false);
+                self.connectivity.web.approve(false);
                 self.navigation.go_back(Page::Menu);
             }
             Page::MqttInfo => self.navigation.step_back(Page::PrivateCloud),
@@ -92,7 +95,7 @@ impl App {
             Page::Night => self.navigation.go_back(Page::AutoOff),
             Page::Diagnostics(view) => {
                 if view == Diagnostic::Restore {
-                    self.firmware.cancel();
+                    self.maintenance.firmware.cancel();
                 }
                 self.about.crosshair = None;
                 if view == Diagnostic::Overview {
@@ -115,7 +118,7 @@ impl App {
                 self.navigation.go_back(Page::PackageSettings(package))
             }
             Page::PackageText(package, _) => {
-                self.package_keyboard = Default::default();
+                self.editors.package_keyboard = Default::default();
                 self.navigation.step_back(Page::PackageSettings(package));
                 self.navigation.scroll = 0.;
             }
@@ -135,9 +138,9 @@ impl App {
         if self.navigation.page == Page::Installation {
             let top = PRIMARY.contains(start) && PRIMARY.contains(pos);
             let bottom = ENTRY.contains(start) && ENTRY.contains(pos);
-            self.installation.phase = match self.installation.phase {
+            self.maintenance.installation.phase = match self.maintenance.installation.phase {
                 Phase::Confirm if top => Phase::Installing,
-                Phase::Confirm if bottom && self.installation.stock => Phase::Restore,
+                Phase::Confirm if bottom && self.maintenance.installation.stock => Phase::Restore,
                 Phase::Confirm if bottom => return self.back(),
                 Phase::Restore if bottom => Phase::Confirm,
                 Phase::Restore if top => Phase::Returning,
@@ -170,7 +173,7 @@ impl App {
         };
         match self.navigation.page {
             Page::Sensors => {
-                if self.navigation.selected == 1 && self.tvoc.hit_help(start, pos) {
+                if self.navigation.selected == 1 && self.sensors.tvoc.hit_help(start, pos) {
                     self.navigation.scroll = 0.;
                     self.navigation.page = Page::TvocHelp;
                     return true;
@@ -180,6 +183,7 @@ impl App {
                     return true;
                 }
                 if let Some(index) = self
+                    .sensors
                     .indices
                     .and_then(|_| Index::for_card(self.navigation.selected))
                     .filter(|_| hit(540., 273., 150., 40.))
@@ -243,8 +247,8 @@ impl App {
                     return false;
                 };
                 if page == Page::PrivateCloud {
-                    self.mqtt = Default::default();
-                    self.mqtt_refresh = true;
+                    self.connectivity.mqtt.status = Default::default();
+                    self.connectivity.mqtt.refresh = true;
                 }
                 // Scrolling pages start at the top and return to the menu
                 // where it was.
@@ -267,20 +271,20 @@ impl App {
             Page::Broker(view) => return self.broker_input(view, start, pos),
             Page::Web if web_switch => {
                 self.screen.prefs.web_enabled = !self.screen.prefs.web_enabled;
-                self.web.failed = false;
+                self.connectivity.web.failed = false;
                 self.navigation.motion.switched(
                     crate::settings::row(0).center().y,
                     self.screen.prefs.web_enabled,
                 );
                 if !self.screen.prefs.web_enabled {
-                    self.web.approve(false);
+                    self.connectivity.web.approve(false);
                 }
             }
-            Page::Web if self.web.pending.is_some() => {
+            Page::Web if self.connectivity.web.pending.is_some() => {
                 let Some(allow) = settings::dialog_choice(start, pos) else {
                     return false;
                 };
-                self.web.approve(allow);
+                self.connectivity.web.approve(allow);
             }
             Page::PrivateCloud | Page::MqttInfo => {
                 use crate::ui::mqtt::CloudAction;
@@ -295,14 +299,14 @@ impl App {
                     }
                     CloudAction::Details => {
                         self.navigation.page = Page::MqttInfo;
-                        self.mqtt_refresh = true;
+                        self.connectivity.mqtt.refresh = true;
                     }
-                    CloudAction::Refresh if detail => self.mqtt_refresh = true,
+                    CloudAction::Refresh if detail => self.connectivity.mqtt.refresh = true,
                     CloudAction::Refresh => {
-                        self.mqtt_refresh = true;
-                        self.wifi_reconnect.submit();
+                        self.connectivity.mqtt.refresh = true;
+                        self.connectivity.wifi_reconnect.submit();
                     }
-                    CloudAction::Report => return self.mqtt_report.submit(),
+                    CloudAction::Report => return self.connectivity.mqtt.report.submit(),
                 }
             }
             Page::Reset(view) => return self.reset_input(view, start, pos),
@@ -320,17 +324,20 @@ impl App {
                     return false;
                 };
                 if p.locale != locale {
-                    self.english_input = false;
+                    self.editors.english_input = false;
                 }
                 p.locale = locale;
             }
             Page::Offset(view) => return self.offset_input(view, start, pos),
             Page::Pm25 | Page::Pm25Window | Page::Pm25Interval => {
                 let empty = (String::new(), egui::Color32::TRANSPARENT);
-                let Some(action) =
-                    crate::settings::pm25::list(self.navigation.page, p, self.can_pm25, empty)
-                        .and_then(|list| list.tap(start, pos).copied())
-                else {
+                let Some(action) = crate::settings::pm25::list(
+                    self.navigation.page,
+                    p,
+                    self.sensors.can_pm25,
+                    empty,
+                )
+                .and_then(|list| list.tap(start, pos).copied()) else {
                     return false;
                 };
                 self.pm25_action(action);
@@ -397,7 +404,7 @@ impl App {
                     saved.unwrap_or((w.count() - 1, w.max_scroll()));
             }
             Page::History if hit(0., 268., 720., 342.) => {
-                self.focus_slot(self.history_layout().index(pos.x, self.navigation.scroll));
+                self.focus_slot(self.history.layout().index(pos.x, self.navigation.scroll));
             }
             _ => return false,
         }

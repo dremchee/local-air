@@ -168,7 +168,7 @@ mod tests {
         tap(&mut ui, 150., 360., 10);
         tap(&mut ui, 510., 160., 20);
         tap(&mut ui, 510., 260., 80);
-        assert!(ui.app.offset.negative && ui.app.offset.percent);
+        assert!(ui.app.editors.offset.negative && ui.app.editors.offset.percent);
         ui.app.tick_ui(Duration::from_millis(110));
         assert!(
             ui.app

@@ -30,9 +30,9 @@ impl Egui {
         };
         let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
-        let e = &self.app.offset;
+        let e = &self.app.editors.offset;
         #[cfg(feature = "reset-sim")]
-        if let Some(session) = &self.app.reset_demo {
+        if let Some(session) = &self.app.sensors.reset_demo {
             if session.confirmation(view, p, self) {
                 return true;
             }
@@ -94,7 +94,7 @@ impl Egui {
                     ResetSensor::Tvoc
                 };
                 #[cfg(feature = "reset-sim")]
-                if let Some(session) = &self.app.reset_demo {
+                if let Some(session) = &self.app.sensors.reset_demo {
                     session.page(view, p, locale);
                     return true;
                 }
@@ -142,7 +142,7 @@ impl Egui {
     }
 
     fn offset_title(&self, p: &Painter, y: f32) {
-        let e = &self.app.offset;
+        let e = &self.app.editors.offset;
         let rect = p.text(
             pos2(130., y + 59.),
             Align2::LEFT_CENTER,
@@ -162,7 +162,7 @@ impl Egui {
     fn offset_edit(&self, p: &Painter, y: f32) {
         let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
-        let e = &self.app.offset;
+        let e = &self.app.editors.offset;
         self.image(p, "back", 30., y + 30.);
         self.offset_title(p, y);
         self.image(p, "confirm", 630., y + 30.);
@@ -184,7 +184,7 @@ impl Egui {
     }
 
     fn offset_keyboard(&self, p: &Painter, y: f32) {
-        let e = &self.app.offset;
+        let e = &self.app.editors.offset;
         let locale = self.app.screen.prefs.locale;
         let now = self.app.navigation.motion.now;
         self.back(p, y + 30., true);

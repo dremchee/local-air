@@ -58,7 +58,7 @@ impl PanelWifi<'_> {
             && nav.navigation.page == Page::PrivateCloud
             && nav.screen.mode == Mode::Active
             && nav.power == air_display::system::Power::Closed
-            && !nav.wifi.read_only
+            && !nav.connectivity.wifi.read_only
     }
 
     pub(super) fn update(&mut self, nav: &mut App) -> Result<bool> {
@@ -67,7 +67,7 @@ impl PanelWifi<'_> {
         let cloud = self.cloud_visible(nav);
         let mut redraw = on_wifi && !visible;
         if !cloud {
-            nav.wifi_reconnect = Default::default();
+            nav.connectivity.wifi_reconnect = Default::default();
         }
         if !visible && (self.visible || on_wifi) {
             nav.close_wifi();
@@ -83,16 +83,18 @@ impl PanelWifi<'_> {
             }
             // The editor, startup recovery and Private Cloud share a worker.
             // Drain a cancelled retry before accepting an editor request.
-            if self.reconnecting && !nav.wifi_reconnect.waiting() {
+            if self.reconnecting && !nav.connectivity.wifi_reconnect.waiting() {
                 driver.cancel();
             }
             let event = driver.poll();
             if self.reconnecting {
                 if !driver.busy() {
                     self.reconnecting = false;
-                    if nav.wifi_reconnect.waiting() {
-                        nav.wifi_reconnect.finish(event, Instant::now());
-                        nav.mqtt_refresh = true;
+                    if nav.connectivity.wifi_reconnect.waiting() {
+                        nav.connectivity
+                            .wifi_reconnect
+                            .finish(event, Instant::now());
+                        nav.connectivity.mqtt.refresh = true;
                         redraw = true;
                     }
                 }
@@ -118,19 +120,19 @@ impl PanelWifi<'_> {
             }
         }
         if let (Some(station), Some(driver)) = (self.station.filter(|_| cloud), &self.driver) {
-            redraw |= nav.wifi_reconnect.expire(Instant::now());
-            if nav.wifi_reconnect.take_request() {
+            redraw |= nav.connectivity.wifi_reconnect.expire(Instant::now());
+            if nav.connectivity.wifi_reconnect.take_request() {
                 if station.stop_reason()?.is_none() && driver.reconnect_saved() {
                     self.reconnecting = true;
                 } else {
-                    nav.wifi_reconnect.finish(None, Instant::now());
+                    nav.connectivity.wifi_reconnect.finish(None, Instant::now());
                 }
                 redraw = true;
             }
         }
         self.visible = visible;
-        if (visible || nav.wifi.web_scan_pending()) && (!self.busy() || self.expired) {
-            if let Some(command) = nav.wifi.take_request() {
+        if (visible || nav.connectivity.wifi.web_scan_pending()) && (!self.busy() || self.expired) {
+            if let Some(command) = nav.connectivity.wifi.take_request() {
                 let accepted = if let Some(driver) = &self.driver {
                     let running = if let Some(station) = self.station {
                         station.stop_reason()?.is_none()

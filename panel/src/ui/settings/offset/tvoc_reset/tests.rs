@@ -27,7 +27,7 @@ fn reset_requires_confirmation_and_continues_above_the_station_run() {
     // Without a station report the page stays informational.
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.navigation.page, Page::Offset(View::ResetTvoc));
-    nav.offset.tvoc = Some(7);
+    nav.editors.offset.tvoc = Some(7);
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.navigation.page, Page::Offset(View::TvocConfirm));
     assert_eq!(
@@ -46,11 +46,11 @@ fn reset_requires_confirmation_and_continues_above_the_station_run() {
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.navigation.page, Page::Offset(View::ResetTvoc));
     // The countdown page covers the button.
-    nav.offset.tvoc = Some(8);
-    nav.offset.tvoc_warming = true;
+    nav.editors.offset.tvoc = Some(8);
+    nav.editors.offset.tvoc_warming = true;
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.navigation.page, Page::Offset(View::ResetTvoc));
-    nav.offset.tvoc_warming = false;
+    nav.editors.offset.tvoc_warming = false;
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.navigation.page, Page::Offset(View::TvocConfirm));
     // The corner is not a back button on the dialog; Cancel keeps the report.
@@ -58,5 +58,5 @@ fn reset_requires_confirmation_and_continues_above_the_station_run() {
     assert_eq!(nav.navigation.page, Page::Offset(View::TvocConfirm));
     tap(&mut nav, 195., 660.);
     assert_eq!(nav.navigation.page, Page::Offset(View::ResetTvoc));
-    assert_eq!(nav.offset.tvoc, Some(8));
+    assert_eq!(nav.editors.offset.tvoc, Some(8));
 }

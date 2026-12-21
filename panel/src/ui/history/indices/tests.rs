@@ -107,7 +107,7 @@ fn older_collector_has_no_link_and_expired_inputs_mask_only_their_index() {
         let mut s = state();
         s["sensors"][key]["status"] = json!("stale");
         ui.update(&s).unwrap();
-        let indices = ui.app.indices.unwrap();
+        let indices = ui.app.sensors.indices.unwrap();
         assert_eq!(indices.poa.is_none(), key == "co2");
         assert_eq!(indices.pmv.is_none(), key != "co2");
     }
@@ -171,7 +171,7 @@ fn returning_from_the_usb_offer_keeps_the_selected_index() {
 
     let mut ui = Egui::new().unwrap();
     ui.update(&state()).unwrap();
-    ui.app.installation.phase = Phase::Offer;
+    ui.app.maintenance.installation.phase = Phase::Offer;
     tap(&mut ui, 630., 293.);
     assert_eq!(ui.app.history_metric(), Metric::Index(Index::Poa));
     tap(&mut ui, ENTRY.center().x, ENTRY.center().y);

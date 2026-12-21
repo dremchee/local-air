@@ -57,7 +57,7 @@ impl Egui {
                 .get_mut(&FontFamily::Proportional)
                 .unwrap()
                 .push("han".into());
-            nav.cjk = true;
+            nav.editors.cjk = true;
         }
         ctx.set_fonts(fonts);
         let mut icons = icons::Icons::new(&ctx);

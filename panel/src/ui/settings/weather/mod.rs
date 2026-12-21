@@ -382,13 +382,13 @@ impl Editor {
 
 impl App {
     pub fn open_weather(&mut self) {
-        self.weather.reset();
-        self.weather.scroll = 0.;
+        self.editors.weather.reset();
+        self.editors.weather.scroll = 0.;
         self.navigation.page = Page::Weather(View::Kind);
     }
 
     pub(crate) fn finish_weather_city(&mut self, selected: bool) {
-        let e = &mut self.weather;
+        let e = &mut self.editors.weather;
         let kind = e.draft.kind;
         let next = if !selected {
             e.reset();
@@ -406,7 +406,7 @@ impl App {
     }
 
     pub fn weather_saved(&mut self, ok: bool) {
-        let e = &mut self.weather;
+        let e = &mut self.editors.weather;
         if e.state != State::Saving {
             return;
         }
@@ -423,11 +423,12 @@ impl App {
 
     pub fn weather_tick(&mut self, now: Duration) -> bool {
         self.navigation.page == Page::Weather(View::Kind)
-            && (self.weather.tick(now) || matches!(self.weather.state, State::Checking(_)))
+            && (self.editors.weather.tick(now)
+                || matches!(self.editors.weather.state, State::Checking(_)))
     }
 
     pub fn weather_input(&mut self, view: View, event: Pointer, now: Duration) -> bool {
-        let e = &mut self.weather;
+        let e = &mut self.editors.weather;
         if e.state == State::Saving {
             return false;
         }

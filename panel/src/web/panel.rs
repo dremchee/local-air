@@ -116,12 +116,12 @@ fn instant(
 
 pub(super) fn ready(nav: &App) -> Result<(), u16> {
     if nav.touching()
-        || nav.reset_pending
+        || nav.maintenance.reset_pending
         || nav.screen.save_error
         || nav.screen.prefs.setup_pending
         || nav.power != Power::Closed
-        || nav.datetime.recovering()
-        || nav.datetime.pending.is_some()
+        || nav.editors.datetime.recovering()
+        || nav.editors.datetime.pending.is_some()
         || matches!(nav.navigation.page, Page::Reset(_))
     {
         Err(409)
@@ -145,7 +145,7 @@ pub(super) fn commit(
         return Err(500);
     }
     if prev.locale != p.locale {
-        nav.english_input = false;
+        nav.editors.english_input = false;
     }
     Ok(())
 }
@@ -156,10 +156,10 @@ pub(super) fn info(nav: &App) -> Value {
     let t = |key| locale.text(key);
     let languages: Vec<_> = Locale::ALL
         .into_iter()
-        .filter(|l| nav.cjk || !l.chinese())
+        .filter(|l| nav.editors.cjk || !l.chinese())
         .map(|l| (l, l.name()))
         .collect();
-    let check = match nav.update.state() {
+    let check = match nav.maintenance.update.state() {
         State::Unavailable => Key::CheckUnavailable,
         State::Idle => Key::CheckFiles,
         State::Checking => Key::MqttChecking,
@@ -177,8 +177,8 @@ pub(super) fn info(nav: &App) -> Value {
             d.minute()
         )
     });
-    let networks:Vec<_>=nav.wifi.networks.iter().map(|n| json!({"ssid":n.ssid,"signal":n.signal,"security":n.security,"label":n.security.label(locale),"saved":n.saved,"away":n.away,"connected":n.connected,"supported":n.security.supported()})).collect();
-    let failure = nav.wifi.failure.map(|e| {
+    let networks:Vec<_>=nav.connectivity.wifi.networks.iter().map(|n| json!({"ssid":n.ssid,"signal":n.signal,"security":n.security,"label":n.security.label(locale),"saved":n.saved,"away":n.away,"connected":n.connected,"supported":n.security.supported()})).collect();
+    let failure = nav.connectivity.wifi.failure.map(|e| {
         t(match e {
             Failure::Password => Key::IncorrectPassword,
             Failure::Timeout => Key::ConnectionTimeout,
@@ -188,12 +188,12 @@ pub(super) fn info(nav: &App) -> Value {
             Failure::Connection => Key::ConnectionFailed,
         })
     });
-    json!({"locale":locale,"languages":languages,"local":local,"pm25":nav.can_pm25,"samples":nav.about.web_samples(),
-        "about":nav.about.rows(locale,crate::about::APP),"panelVersion":env!("CARGO_PKG_VERSION"),"versions":nav.update.ids(),"trial":nav.update.trial(),
-        "recover":nav.screen.clock_unavailable && nav.datetime.recovery_minimum().is_some(),"check":t(check),"canCheck":!matches!(nav.update.state(),State::Unavailable|State::Checking),
-        "checking":nav.update.state()==State::Checking,
-        "report":nav.mqtt_report.label().filter(|key| *key != Key::MqttReport).map(t),"sending":nav.mqtt_report.busy(),
-        "networks":networks,"wifiBusy":nav.wifi.busy(),"wifiError":failure,"readOnly":nav.wifi.read_only})
+    json!({"locale":locale,"languages":languages,"local":local,"pm25":nav.sensors.can_pm25,"samples":nav.about.web_samples(),
+        "about":nav.about.rows(locale,crate::about::APP),"panelVersion":env!("CARGO_PKG_VERSION"),"versions":nav.maintenance.update.ids(),"trial":nav.maintenance.update.trial(),
+        "recover":nav.screen.clock_unavailable && nav.editors.datetime.recovery_minimum().is_some(),"check":t(check),"canCheck":!matches!(nav.maintenance.update.state(),State::Unavailable|State::Checking),
+        "checking":nav.maintenance.update.state()==State::Checking,
+        "report":nav.connectivity.mqtt.report.label().filter(|key| *key != Key::MqttReport).map(t),"sending":nav.connectivity.mqtt.report.busy(),
+        "networks":networks,"wifiBusy":nav.connectivity.wifi.busy(),"wifiError":failure,"readOnly":nav.connectivity.wifi.read_only})
 }
 
 pub(super) fn handle(
@@ -204,7 +204,7 @@ pub(super) fn handle(
     save: &mut impl FnMut(&mut App) -> bool,
 ) -> Reply {
     if route == "/api/info" {
-        nav.update.poll();
+        nav.maintenance.update.poll();
         return Ok(info(nav));
     }
     ready(nav)?;
@@ -227,7 +227,7 @@ pub(super) fn handle(
                 return Err(409);
             }
             let after = edit.after;
-            if p.pm25.enabled != after.pm25 && !nav.can_pm25 {
+            if p.pm25.enabled != after.pm25 && !nav.sensors.can_pm25 {
                 return Err(409);
             }
             p.pm25.set_enabled(after.pm25);
@@ -252,7 +252,7 @@ pub(super) fn handle(
                 return Err(409);
             }
             let r = edit.after;
-            if (r.locale.chinese() && !nav.cjk) || r.correction != p.correction {
+            if (r.locale.chinese() && !nav.editors.cjk) || r.correction != p.correction {
                 return Err(422);
             }
             p.locale = r.locale;
@@ -279,7 +279,7 @@ pub(super) fn handle(
             }
             if let Some(fields) = edit.local {
                 if source.is_none() {
-                    if nav.web.pending.is_some()
+                    if nav.connectivity.web.pending.is_some()
                         || !nav.screen.clock_unavailable
                         || p != nav.screen.prefs
                         || !(nav.navigation.page.is_home()
@@ -288,7 +288,7 @@ pub(super) fn handle(
                         return Err(409);
                     }
                     let utc = instant(p.clock, fields, edit.second).ok_or(422u16)?;
-                    if !nav.datetime.review_recovery(p.clock, utc) {
+                    if !nav.editors.datetime.review_recovery(p.clock, utc) {
                         return Err(422);
                     }
                     nav.screen.wake(nav.navigation.motion.now);
@@ -310,24 +310,28 @@ pub(super) fn handle(
             )
         }
         "/api/verify" => {
-            nav.update.start();
+            nav.maintenance.update.start();
             Ok(info(nav))
         }
         "/api/report" => {
             let h: Value = serde_json::from_slice(body).map_err(|_| 422u16)?;
-            if nav.mqtt_pending_revision.is_some() || nav.mqtt_report.busy() {
+            if nav.connectivity.mqtt.pending_revision.is_some()
+                || nav.connectivity.mqtt.report.busy()
+            {
                 return Err(409);
             }
-            nav.mqtt_report
+            nav.connectivity
+                .mqtt
+                .report
                 .update(&crate::mqtt_panel::Status::parse(&h, false), &h);
-            nav.mqtt_report.begin();
-            if !nav.mqtt_report.submit() {
+            nav.connectivity.mqtt.report.begin();
+            if !nav.connectivity.mqtt.report.submit() {
                 return Err(409);
             }
             Ok(info(nav))
         }
         "/api/preview" => {
-            if nav.wifi.busy() || nav.web.pending.is_some() {
+            if nav.connectivity.wifi.busy() || nav.connectivity.web.pending.is_some() {
                 return Err(409);
             }
             nav.screen.show_saver();
@@ -343,8 +347,8 @@ pub(super) fn handle(
                     nav.navigation.page,
                     Page::Web | Page::Menu | Page::Wifi(crate::wifi::View::List)
                 ))
-                || nav.web.pending.is_some()
-                || nav.wifi.busy()
+                || nav.connectivity.web.pending.is_some()
+                || nav.connectivity.wifi.busy()
                 || input.display != super::settings::Display::from(p)
                 || input.regional != Regional::from(p)
                 || input.sensors != Sensors::from(p)
@@ -388,8 +392,8 @@ struct WifiEdit {
 
 fn wifi(body: &[u8], nav: &mut App) -> Reply {
     let e: WifiEdit = serde_json::from_slice(body).map_err(|_| 422u16)?;
-    if nav.wifi.busy()
-        || nav.web.pending.is_some()
+    if nav.connectivity.wifi.busy()
+        || nav.connectivity.web.pending.is_some()
         || !(nav.navigation.page.is_home()
             || matches!(
                 nav.navigation.page,
@@ -400,10 +404,11 @@ fn wifi(body: &[u8], nav: &mut App) -> Reply {
     {
         return Err(409);
     }
-    if e.action != "scan" && nav.wifi.read_only {
+    if e.action != "scan" && nav.connectivity.wifi.read_only {
         return Err(409);
     }
     let saved = nav
+        .connectivity
         .wifi
         .networks
         .iter()
@@ -418,6 +423,7 @@ fn wifi(body: &[u8], nav: &mut App) -> Reply {
                 || !e.security.supported()
                 || !(e.hidden
                     || nav
+                        .connectivity
                         .wifi
                         .networks
                         .iter()
@@ -443,11 +449,11 @@ fn wifi(body: &[u8], nav: &mut App) -> Reply {
         _ => return Err(422),
     };
     if matches!(cmd, Command::Scan) {
-        nav.wifi.scan_for_web();
+        nav.connectivity.wifi.scan_for_web();
     } else {
         nav.screen.wake(nav.navigation.motion.now);
         nav.navigation.page = Page::Wifi(crate::wifi::View::List);
-        nav.wifi.send(cmd);
+        nav.connectivity.wifi.send(cmd);
     }
     Ok(info(nav))
 }

@@ -86,7 +86,7 @@ impl Egui {
         let value = &self.values[i];
         value.remaining_ms.is_none()
             && value.state == "preparing"
-            && !(SENSORS[i] == Sensor::Tvoc && self.app.tvoc.initializing)
+            && !(SENSORS[i] == Sensor::Tvoc && self.app.sensors.tvoc.initializing)
     }
 
     pub(super) fn sensors(&self, painter: &Painter, dx: f32) -> Vec<Pos2> {
@@ -159,7 +159,7 @@ impl Egui {
                 .map(|v| quality::grade(KEYS[i], v, self.app.screen.prefs.units.china))
                 .unwrap_or((color::READING_INACTIVE, value.message()));
             let active = !value.display.is_empty();
-            let tvoc_init = SENSORS[i] == Sensor::Tvoc && self.app.tvoc.initializing;
+            let tvoc_init = SENSORS[i] == Sensor::Tvoc && self.app.sensors.tvoc.initializing;
             let val = if active {
                 value.display.as_str()
             } else if !tvoc_init && value.state == "preparing" {
@@ -214,7 +214,7 @@ impl Egui {
                     );
                 }
                 if let (Some(indices), Some(index)) =
-                    (self.app.indices, history::Index::for_card(i))
+                    (self.app.sensors.indices, history::Index::for_card(i))
                 {
                     self.secondary_reading(p, x, index, indices.get(index));
                 }
@@ -237,7 +237,7 @@ impl Egui {
                     let left = bounds.right().round() + 20.;
                     self.image(p, "tvoc_about", left, 341.);
                     if progress >= 1. && current {
-                        self.app.tvoc.help.set(Some(
+                        self.app.sensors.tvoc.help.set(Some(
                             Rect::from_min_size(pos2(left - dx, 341.), vec2(36., 36.)).expand(20.),
                         ));
                     }

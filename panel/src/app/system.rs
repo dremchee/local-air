@@ -38,7 +38,7 @@ pub enum Power {
 impl App {
     /// Consume the one-shot UI action. Only a committed file becomes live.
     pub fn commit_reset(&mut self, dir: &Path) -> Result<bool> {
-        if !std::mem::take(&mut self.reset_pending)
+        if !std::mem::take(&mut self.maintenance.reset_pending)
             || self.navigation.page != Page::Reset(crate::reset::View::Confirm)
             || self.screen.mode != Mode::Active
             || self.power != Power::Closed
@@ -92,16 +92,16 @@ impl App {
         if raw.is_none() && had_summary {
             self.reconcile_summary();
         }
-        let chosen = self.datetime.pending.take();
+        let chosen = self.editors.datetime.pending.take();
         let Some(raw) = raw else {
-            if !self.datetime.recovering()
+            if !self.editors.datetime.recovering()
                 && matches!(
                     self.navigation.page,
                     Page::DateTime(crate::datetime::View::Date | crate::datetime::View::Time)
                 )
             {
                 // A finger on the picker must not release on a switch below it.
-                self.datetime.cancel();
+                self.editors.datetime.cancel();
                 self.reply_page(Page::DateTime(crate::datetime::View::Main), true);
             }
             return;
@@ -149,8 +149,8 @@ impl App {
             }
             Page::Location(_) => self.location_tick(now) || moving,
             Page::Weather(_) => self.weather_tick(now) || moving,
-            Page::Offset(_) => self.offset.tick(now) || moving,
-            Page::Wifi(_) => self.wifi.tick(now) || moving,
+            Page::Offset(_) => self.editors.offset.tick(now) || moving,
+            Page::Wifi(_) => self.connectivity.wifi.tick(now) || moving,
             _ => {
                 let max = if matches!(self.navigation.page, Page::History | Page::Forecast) {
                     self.horizontal_limit()

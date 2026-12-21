@@ -124,7 +124,7 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
     }
     fs::create_dir(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    let current_only = ui.app.weather.current().kind.current_only();
+    let current_only = ui.app.editors.weather.current().kind.current_only();
     gesture(&mut ui, 100, 450, 640, 450)?;
     if ui.app.navigation.page != Page::Summary {
         return Err("home summary missing".into());
@@ -221,6 +221,7 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
         }
         let (ticket, _, _) = ui
             .app
+            .editors
             .location
             .take_query()
             .ok_or("city search not pending")?;
@@ -232,13 +233,15 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
             save(dir, name, &pixels)?;
         }
         ui.app
+            .editors
             .location
             .finish_query(ticket, Some(&serde_json::json!({"places":[]})));
         ui.render(&mut pixels)?;
         save(dir, "search-empty", &pixels)?;
     }
     let mut frames = if current_only { 17 } else { 10 };
-    if ui.app.weather.current().kind == air_display::weather_provider::Kind::OpenMeteoDirect {
+    if ui.app.editors.weather.current().kind == air_display::weather_provider::Kind::OpenMeteoDirect
+    {
         ui.app.screen.mode = Mode::Active;
         ui.app.open_weather();
         ui.render(&mut pixels)?;
@@ -248,10 +251,15 @@ pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
         if ui.app.navigation.page != Page::Weather(air_display::settings::weather::View::Kind) {
             return Err("unexpected setup screen for a keyless provider".into());
         }
-        let (ticket, _) = ui.app.weather.take_check().ok_or("no provider check")?;
+        let (ticket, _) = ui
+            .app
+            .editors
+            .weather
+            .take_check()
+            .ok_or("no provider check")?;
         ui.render(&mut pixels)?;
         save(dir, "checking", &pixels)?;
-        ui.app.weather.checked(ticket, false);
+        ui.app.editors.weather.checked(ticket, false);
         ui.render(&mut pixels)?;
         save(dir, "failed", &pixels)?;
         frames += 3;

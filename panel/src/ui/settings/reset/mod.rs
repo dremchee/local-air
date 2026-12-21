@@ -14,7 +14,7 @@ pub enum View {
 
 impl App {
     pub(crate) fn reset_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
-        if self.navigation.page != Page::Reset(view) || self.reset_pending {
+        if self.navigation.page != Page::Reset(view) || self.maintenance.reset_pending {
             return false;
         }
         let Some(confirm) = super::dialog_choice(start, end) else {
@@ -30,11 +30,11 @@ impl App {
                 View::Main | View::Busy => {
                     // Both actions occupy the same space. Ignore a second
                     // contact begun during the double-tap interval.
-                    self.reset_ready_at =
+                    self.maintenance.reset_ready_at =
                         self.navigation.motion.now + std::time::Duration::from_millis(400);
                     self.navigation.page = Page::Reset(View::Confirm);
                 }
-                View::Confirm => self.reset_pending = true,
+                View::Confirm => self.maintenance.reset_pending = true,
             }
         } else {
             return false;
@@ -76,9 +76,9 @@ mod tests {
         assert_eq!(nav.navigation.page, Page::Reset(View::Confirm));
         assert!(!nav.input_at(Pointer::Up(ACTION), READY));
         nav.input_at(Pointer::Down(ACTION), READY);
-        assert!(!nav.reset_pending);
+        assert!(!nav.maintenance.reset_pending);
         assert!(nav.input_at(Pointer::Up(ACTION), READY));
-        assert!(nav.reset_pending);
+        assert!(nav.maintenance.reset_pending);
         assert_eq!(nav.screen.prefs, before);
         assert!(!tap(&mut nav, CANCEL));
         assert!(!tap(&mut nav, ACTION));
@@ -92,13 +92,13 @@ mod tests {
         nav.input_at(Pointer::Down(ACTION), Duration::from_millis(100));
         assert!(!nav.input_at(Pointer::Up(ACTION), READY));
         assert_eq!(nav.navigation.page, Page::Reset(View::Confirm));
-        assert!(!nav.reset_pending);
+        assert!(!nav.maintenance.reset_pending);
         assert!(tap(&mut nav, CANCEL));
         assert_eq!(nav.navigation.page, Page::Reset(View::Main));
         assert!(!tap(&mut nav, BACK));
         assert!(tap(&mut nav, CANCEL));
         assert_eq!(nav.navigation.page, Page::Menu);
-        assert!(!nav.reset_pending);
+        assert!(!nav.maintenance.reset_pending);
         assert_eq!(nav.screen.prefs, before);
     }
 
@@ -116,7 +116,7 @@ mod tests {
         nav.input_at(Pointer::Cancel, READY);
         assert!(!nav.input_at(Pointer::Up(ACTION), READY));
         assert_eq!(nav.navigation.page, Page::Reset(View::Confirm));
-        assert!(!nav.reset_pending);
+        assert!(!nav.maintenance.reset_pending);
     }
 
     #[test]
@@ -131,7 +131,7 @@ mod tests {
         assert!(!tap(&mut nav, ACTION));
         assert!(tap(&mut nav, CANCEL));
         assert_eq!(nav.navigation.page, Page::Menu);
-        assert!(!nav.reset_pending);
+        assert!(!nav.maintenance.reset_pending);
         assert_eq!(nav.screen.prefs, before);
     }
 }

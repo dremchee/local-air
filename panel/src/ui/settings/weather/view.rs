@@ -25,7 +25,7 @@ impl Egui {
         let Page::Weather(view) = self.app.navigation.page else {
             return false;
         };
-        let e = &self.app.weather;
+        let e = &self.app.editors.weather;
         let config = &e.draft;
         let kind = config.kind;
         let locale = self.app.screen.prefs.locale;

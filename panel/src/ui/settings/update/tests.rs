@@ -8,14 +8,14 @@ fn unavailable_ota_ignores_the_button() {
     let point = pos2(360., 627.);
     n.input(Pointer::Down(point));
     assert!(!n.input(Pointer::Up(point)));
-    assert_eq!(n.firmware.phase, Phase::Disabled);
+    assert_eq!(n.maintenance.firmware.phase, Phase::Disabled);
 }
 
 #[test]
 fn unavailable_ota_is_a_message_without_a_button() {
     let mut ui = Egui::new().unwrap();
     ui.app.navigation.page = Page::Update;
-    assert_eq!(ui.app.firmware.phase, Phase::Disabled);
+    assert_eq!(ui.app.maintenance.firmware.phase, Phase::Disabled);
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     let footer = settings::FOOTER;
@@ -40,7 +40,7 @@ fn only_a_current_release_has_the_green_check() {
         Phase::Ready,
         Phase::Downloading,
     ] {
-        ui.app.firmware.phase = phase;
+        ui.app.maintenance.firmware.phase = phase;
         ui.render(&mut pixels).unwrap();
         let green = pixels[120 * SIDE..340 * SIDE]
             .iter()
@@ -55,7 +55,7 @@ fn update_content_uses_only_visible_lines_in_every_language() {
     let mut ui = Egui::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     for locale in Locale::ALL {
-        if locale.chinese() && !ui.app.cjk {
+        if locale.chinese() && !ui.app.editors.cjk {
             continue;
         }
         ui.app.screen.prefs.locale = locale;
@@ -66,7 +66,7 @@ fn update_content_uses_only_visible_lines_in_every_language() {
             Phase::Checking,
             Phase::Downloading,
         ] {
-            ui.app.firmware.phase = phase;
+            ui.app.maintenance.firmware.phase = phase;
             ui.render(&mut pixels).unwrap();
             let mut ink = (120..600).filter(|&y| {
                 pixels[y * SIDE..(y + 1) * SIDE]
@@ -83,7 +83,7 @@ fn update_content_uses_only_visible_lines_in_every_language() {
             if phase == Phase::ConfirmStock {
                 ui.app.navigation.page = Page::Diagnostics(crate::about::Diagnostic::Restore);
             }
-            ui.app.firmware.phase = phase;
+            ui.app.maintenance.firmware.phase = phase;
             ui.render(&mut pixels).unwrap();
             assert!(
                 pixels[500 * SIDE..520 * SIDE]
@@ -101,7 +101,7 @@ fn update_page_fits_the_panel_in_each_language() {
     let mut pix = vec![[0; 4]; SIDE * SIDE];
     ui.app.navigation.page = Page::Update;
     for locale in Locale::ALL {
-        if locale.chinese() && !ui.app.cjk {
+        if locale.chinese() && !ui.app.editors.cjk {
             continue;
         }
         ui.app.screen.prefs.locale = locale;
@@ -123,7 +123,7 @@ fn error_dialogs_clear_the_action_and_back_button_in_all_languages() {
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.app.navigation.page = Page::Update;
     for locale in Locale::ALL {
-        if locale.chinese() && !ui.app.cjk {
+        if locale.chinese() && !ui.app.editors.cjk {
             continue;
         }
         ui.app.screen.prefs.locale = locale;
@@ -138,7 +138,7 @@ fn error_dialogs_clear_the_action_and_back_button_in_all_languages() {
             Phase::Space,
             Phase::Failed,
         ] {
-            ui.app.firmware.phase = phase;
+            ui.app.maintenance.firmware.phase = phase;
             ui.render(&mut frame).unwrap();
             let bg = frame[0];
             assert!(

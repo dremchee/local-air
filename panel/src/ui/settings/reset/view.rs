@@ -36,8 +36,8 @@ impl Egui {
             cancel: locale.text(Key::Cancel),
             action: locale.text(next),
             kind,
-            cancel_enabled: !self.app.reset_pending,
-            action_enabled: !self.app.reset_pending && !screen.save_error,
+            cancel_enabled: !self.app.maintenance.reset_pending,
+            action_enabled: !self.app.maintenance.reset_pending && !screen.save_error,
         }
         .paint(p, settings::FOOTER);
         true

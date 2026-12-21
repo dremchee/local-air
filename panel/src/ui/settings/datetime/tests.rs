@@ -58,11 +58,11 @@ fn sync_notice_follows_station_status_and_yields_to_the_rtc_warning() {
     assert_eq!(ui.app.clock_notice(), Some(Key::TimeSynced));
     tap(&mut ui.app, 600., 260.);
     assert_eq!(ui.app.clock_notice(), None);
-    ui.app.datetime.rtc_unconfirmed = true;
+    ui.app.editors.datetime.rtc_unconfirmed = true;
     assert_eq!(ui.app.clock_notice(), Some(Key::ClockMayReset));
     tap(&mut ui.app, 600., 260.);
     assert_eq!(ui.app.clock_notice(), Some(Key::ClockMayReset));
-    ui.app.datetime.rtc_unconfirmed = false;
+    ui.app.editors.datetime.rtc_unconfirmed = false;
     state.as_object_mut().unwrap().remove("time_sync");
     ui.update(&state).unwrap();
     assert_eq!(ui.app.clock_notice(), None);
@@ -99,14 +99,16 @@ fn localized_pickers_use_the_same_order_for_display_and_touch() {
     tap(&mut n, 600., 260.);
     tap(&mut n, 210., 460.);
     tap(&mut n, 170., 504.);
-    assert_eq!(n.datetime.draft.date.year(), 2025);
+    assert_eq!(n.editors.datetime.draft.date.year(), 2025);
     assert_eq!(
-        n.datetime.wheel_text(Field::Month, 0, Locale::ZhHant),
+        n.editors
+            .datetime
+            .wheel_text(Field::Month, 0, Locale::ZhHant),
         "1月"
     );
     tap(&mut n, 580., 336.);
-    assert_eq!(n.datetime.draft.date.day(), 30);
-    let date = n.datetime.draft.date.midnight().assume_utc();
+    assert_eq!(n.editors.datetime.draft.date.day(), 30);
+    let date = n.editors.datetime.draft.date.midnight().assume_utc();
     assert_eq!(Locale::ZhHant.date(date, true), "2025/01/30");
     assert_eq!(Locale::En.date(date, true), "01/30/2025");
     assert_eq!(Locale::Ru.date(date, true), "30.01.2025");
@@ -153,19 +155,19 @@ fn manual_input_rejects_missing_hour_and_offers_both_repeated_instants() {
     n.screen.unix = utc(Month::March, 29, 0);
     tap(&mut n, 200., 560.);
     tap(&mut n, 210., 504.);
-    assert_eq!(n.datetime.draft.hour, 2);
+    assert_eq!(n.editors.datetime.draft.hour, 2);
     tap(&mut n, 655., 60.);
-    assert!(n.datetime.pending.is_none());
+    assert!(n.editors.datetime.pending.is_none());
     assert_eq!(n.navigation.page, Page::DateTime(View::Time));
     tap(&mut n, 60., 60.);
     for (initial, choice) in [(0, 1), (1, 0)] {
         n.screen.unix = utc(Month::October, 25, initial);
         tap(&mut n, 200., 560.);
-        assert_eq!(n.datetime.second_occurrence, initial == 1);
+        assert_eq!(n.editors.datetime.second_occurrence, initial == 1);
         tap(&mut n, if choice == 0 { 150. } else { 510. }, 160.);
         tap(&mut n, 655., 60.);
         assert_eq!(
-            n.datetime.pending.take(),
+            n.editors.datetime.pending.take(),
             Some(utc(Month::October, 25, choice))
         );
     }
@@ -181,12 +183,12 @@ fn auto_blocks_manual_fields_date_clamps_and_confirms_utc() {
     tap(&mut n, 600., 260.);
     tap(&mut n, 210., 460.);
     tap(&mut n, 345., 504.);
-    assert_eq!(n.datetime.draft.date.day(), 29);
+    assert_eq!(n.editors.datetime.draft.date.day(), 29);
     tap(&mut n, 560., 504.);
-    assert_eq!(n.datetime.draft.date.day(), 28);
-    assert!(n.datetime.pending.is_none());
+    assert_eq!(n.editors.datetime.draft.date.day(), 28);
+    assert!(n.editors.datetime.pending.is_none());
     tap(&mut n, 660., 60.);
-    let t = OffsetDateTime::from_unix_timestamp(n.datetime.pending.unwrap()).unwrap();
+    let t = OffsetDateTime::from_unix_timestamp(n.editors.datetime.pending.unwrap()).unwrap();
     assert_eq!(t.to_calendar_date(), (2025, Month::February, 28));
     assert_eq!(t.to_hms(), (20, 59, 45));
 }
@@ -198,14 +200,17 @@ fn twelve_hour_picker_handles_midnight_and_cancel() {
     tap(&mut n, 200., 560.);
     tap(&mut n, 135., 336.);
     tap(&mut n, 60., 60.);
-    assert!(n.datetime.pending.is_none());
+    assert!(n.editors.datetime.pending.is_none());
     tap(&mut n, 200., 560.);
     tap(&mut n, 135., 336.);
     tap(&mut n, 310., 504.);
     tap(&mut n, 535., 504.);
-    assert_eq!(n.datetime.wheel_text(Field::Hour12, 0, Locale::Ru), "12");
+    assert_eq!(
+        n.editors.datetime.wheel_text(Field::Hour12, 0, Locale::Ru),
+        "12"
+    );
     tap(&mut n, 660., 60.);
-    let t = OffsetDateTime::from_unix_timestamp(n.datetime.pending.unwrap()).unwrap();
+    let t = OffsetDateTime::from_unix_timestamp(n.editors.datetime.pending.unwrap()).unwrap();
     assert_eq!(t.to_calendar_date(), (2024, Month::January, 30));
     assert_eq!(t.to_hms(), (21, 0, 0));
 }
@@ -231,10 +236,10 @@ fn missing_clock_blocks_pickers_and_keeps_saved_correction() {
     let mut n = editor();
     n.screen.prefs.clock.automatic = false;
     n.screen.prefs.correction = 480;
-    n.datetime.pending = Some(n.screen.unix - 720);
+    n.editors.datetime.pending = Some(n.screen.unix - 720);
     n.navigation.page = Page::DateTime(View::Time);
     n.sync_display_time(None);
-    assert!(n.datetime.pending.is_none());
+    assert!(n.editors.datetime.pending.is_none());
     for y in [460., 560.] {
         tap(&mut n, 200., y);
         assert_eq!(n.navigation.page, Page::DateTime(View::Main));
@@ -251,7 +256,7 @@ fn zone_flick_coasts_then_can_be_interrupted() {
     let mut n = editor();
     tap(&mut n, 600., 260.);
     tap(&mut n, 200., 360.);
-    let y = n.datetime.scroll;
+    let y = n.editors.datetime.scroll;
     let view = View::Zone;
     n.datetime_input(
         view,
@@ -263,23 +268,23 @@ fn zone_flick_coasts_then_can_be_interrupted() {
         Pointer::Up(pos2(350., 450.)),
         Duration::from_millis(110),
     );
-    assert_eq!(n.datetime.scroll, y + 200.);
+    assert_eq!(n.editors.datetime.scroll, y + 200.);
     assert!(n.datetime_tick(Duration::from_millis(260)));
-    assert!(n.datetime.scroll > y + 200.);
+    assert!(n.editors.datetime.scroll > y + 200.);
     n.datetime_input(
         view,
         Pointer::Down(pos2(350., 400.)),
         Duration::from_millis(270),
     );
-    assert!(n.datetime.touching());
+    assert!(n.editors.datetime.touching());
     assert!(!n.datetime_tick(Duration::from_millis(350)));
     n.datetime_input(view, Pointer::Cancel, Duration::from_millis(400));
-    assert!(!n.datetime.touching());
+    assert!(!n.editors.datetime.touching());
     assert_eq!(n.screen.prefs.clock.zone, 42);
-    n.datetime.scroll = 0.;
+    n.editors.datetime.scroll = 0.;
     tap(&mut n, 200., 260.);
     assert_eq!(n.screen.prefs.clock.offset_min, -660);
-    assert!(n.datetime.pending.is_none());
+    assert!(n.editors.datetime.pending.is_none());
 }
 
 fn coasting_zone_list() -> App {
@@ -296,14 +301,14 @@ fn coasting_zone_list() -> App {
 fn zone_flick_stop_does_not_change_the_saved_time_zone() {
     let mut n = coasting_zone_list();
     let clock = n.screen.prefs.clock;
-    let scroll = n.datetime.scroll;
+    let scroll = n.editors.datetime.scroll;
     let row = (scroll / settings::PITCH).ceil() as usize + 1;
     let point = settings::at(settings::top(row) - scroll).center();
     assert_ne!(row, clock.zone as usize);
     for at in [210, 510] {
         n.input_at(Pointer::Down(point), Duration::from_millis(at));
         n.input_at(Pointer::Up(point), Duration::from_millis(at + 40));
-        assert_eq!(n.datetime.scroll, scroll);
+        assert_eq!(n.editors.datetime.scroll, scroll);
         assert!(!n.tick_ui(Duration::from_millis(at + 100)));
         if at == 210 {
             assert_eq!(n.screen.prefs.clock, clock);
@@ -311,13 +316,13 @@ fn zone_flick_stop_does_not_change_the_saved_time_zone() {
             assert_eq!(n.screen.prefs.clock.zone as usize, row);
         }
     }
-    assert!(n.datetime.pending.is_none());
+    assert!(n.editors.datetime.pending.is_none());
 }
 
 #[test]
 fn zone_scroll_regrab_keeps_the_axis_and_back_still_works_during_motion() {
     let mut n = coasting_zone_list();
-    let scroll = n.datetime.scroll;
+    let scroll = n.editors.datetime.scroll;
     let clock = n.screen.prefs.clock;
     for (t, event) in [
         (210, Pointer::Down(pos2(300., 350.))),
@@ -327,9 +332,9 @@ fn zone_scroll_regrab_keeps_the_axis_and_back_still_works_during_motion() {
         n.input_at(event, Duration::from_millis(t));
     }
     assert_eq!(n.navigation.page, Page::DateTime(View::Zone));
-    assert_eq!(n.datetime.scroll, scroll - 80.);
+    assert_eq!(n.editors.datetime.scroll, scroll - 80.);
     assert!(n.tick_ui(Duration::from_millis(310)));
-    assert!(n.datetime.scroll < scroll - 80.);
+    assert!(n.editors.datetime.scroll < scroll - 80.);
     for down in [true, false] {
         n.input_at(Pointer::button(60., 60., down), Duration::from_millis(315));
     }
@@ -351,7 +356,7 @@ fn zone_selection_requires_press_and_release_inside_the_row() {
     let mut n = editor();
     tap(&mut n, 600., 260.);
     tap(&mut n, 200., 360.);
-    n.datetime.scroll = 0.;
+    n.editors.datetime.scroll = 0.;
     let row = settings::row(1);
     let x = row.center().x;
     n.datetime_input(
@@ -388,11 +393,11 @@ fn kinetic_wheel_distance_depends_on_speed_and_not_frame_count() {
             n.tick_ui(Duration::from_millis(ms));
         }
         n.tick_ui(Duration::from_secs(1));
-        assert_eq!(n.datetime.shift, 0.);
+        assert_eq!(n.editors.datetime.shift, 0.);
         assert!(!n.tick_ui(Duration::from_secs(2)));
-        assert!(n.datetime.pending.is_none());
-        assert_eq!(n.datetime.draft.hour, 23);
-        n.datetime.draft.minute
+        assert!(n.editors.datetime.pending.is_none());
+        assert_eq!(n.editors.datetime.draft.hour, 23);
+        n.editors.datetime.draft.minute
     };
     assert_eq!(run(410, &[]), 0);
     let fast = run(40, &[]);
@@ -407,24 +412,24 @@ fn kinetic_wheel_stops_on_touch_without_selecting_the_touched_row() {
     tap(&mut n, 200., 560.);
     flick(&mut n, 510., 84., 40);
     n.tick_ui(Duration::from_millis(130));
-    let displayed = n.datetime.draft.minute;
+    let displayed = n.editors.datetime.draft.minute;
     assert_ne!(displayed, 0);
-    let shift = n.datetime.shift;
+    let shift = n.editors.datetime.shift;
     assert_ne!(shift, 0.);
     n.input_at(
         Pointer::button(510., 588., true),
         Duration::from_millis(140),
     );
     assert!(!n.tick_ui(Duration::from_millis(300)));
-    assert_eq!(n.datetime.shift, shift);
+    assert_eq!(n.editors.datetime.shift, shift);
     n.input_at(
         Pointer::button(510., 588., false),
         Duration::from_millis(310),
     );
     n.tick_ui(Duration::from_secs(1));
-    assert_eq!(n.datetime.shift, 0.);
-    assert_eq!(n.datetime.draft.minute, displayed);
-    assert!(n.datetime.pending.is_none());
+    assert_eq!(n.editors.datetime.shift, 0.);
+    assert_eq!(n.editors.datetime.draft.minute, displayed);
+    assert!(n.editors.datetime.pending.is_none());
 }
 
 #[test]
@@ -434,17 +439,17 @@ fn fast_month_passes_february_without_losing_the_31st() {
     tap(&mut n, 200., 460.);
     flick(&mut n, 345., 84., 80);
     assert_eq!(
-        n.datetime.draft.date.to_calendar_date(),
+        n.editors.datetime.draft.date.to_calendar_date(),
         (2024, Month::February, 29)
     );
     n.tick_ui(Duration::from_millis(100));
     n.tick_ui(Duration::from_millis(500));
     assert_eq!(
-        n.datetime.draft.date.to_calendar_date(),
+        n.editors.datetime.draft.date.to_calendar_date(),
         (2024, Month::March, 31)
     );
-    assert_eq!(n.datetime.shift, 0.);
-    assert!(n.datetime.pending.is_none());
+    assert_eq!(n.editors.datetime.shift, 0.);
+    assert!(n.editors.datetime.pending.is_none());
 }
 
 #[test]
@@ -462,8 +467,8 @@ fn reversing_direction_retains_the_column_and_holding_brakes_the_flick() {
             ms(if hold { 250 } else { 110 }),
         );
         n.tick_ui(ms(700));
-        assert_eq!(n.datetime.draft.hour, 23);
-        assert_eq!(n.datetime.draft.minute, if hold { 0 } else { 59 });
+        assert_eq!(n.editors.datetime.draft.hour, 23);
+        assert_eq!(n.editors.datetime.draft.minute, if hold { 0 } else { 59 });
         assert_eq!(n.navigation.page, Page::DateTime(View::Time));
     }
 }
@@ -480,16 +485,16 @@ fn power_cancel_during_night_drag_restores_the_original_draft() {
     }
     n.input_at(Pointer::Down(pos2(510., 420.)), ms(10));
     n.input_at(Pointer::Move(pos2(510., 336.)), ms(40));
-    assert_ne!(n.datetime.night_minutes(), before.from);
+    assert_ne!(n.editors.datetime.night_minutes(), before.from);
     n.power_key(true, ms(60));
     assert!(n.power_key(false, ms(100)));
     assert!(!n.touching());
     n.input_at(Pointer::Up(pos2(660., 60.)), ms(130));
     n.tick_ui(ms(600));
-    assert_eq!(n.datetime.night_minutes(), before.from);
+    assert_eq!(n.editors.datetime.night_minutes(), before.from);
     assert_eq!(n.screen.prefs, before);
     assert_eq!(n.navigation.page, Page::NightTime(true));
-    assert!(n.datetime.pending.is_none());
+    assert!(n.editors.datetime.pending.is_none());
 }
 
 #[test]
@@ -517,7 +522,7 @@ fn night_picker_uses_localized_period_and_never_queues_clock_changes() {
                 assert_eq!(n.screen.prefs, before);
                 tap(&mut n, if confirm { 655. } else { 60. }, 60.);
                 assert_eq!(n.navigation.page, Page::Night);
-                assert!(n.datetime.pending.is_none());
+                assert!(n.editors.datetime.pending.is_none());
                 let mut after = before;
                 if confirm {
                     if from {
@@ -549,15 +554,15 @@ fn wheel_drag_cancel_and_release_snap() {
             Pointer::Move(pos2(210., 350.)),
             Duration::from_millis(50),
         );
-        assert_eq!(n.datetime.draft.hour, 0);
+        assert_eq!(n.editors.datetime.draft.hour, 0);
         n.datetime_input(view, event, Duration::from_millis(100));
         if matches!(event, Pointer::Cancel) {
-            assert_eq!(n.datetime.draft.hour, 23);
+            assert_eq!(n.editors.datetime.draft.hour, 23);
         }
     }
-    assert_ne!(n.datetime.shift, 0.);
+    assert_ne!(n.editors.datetime.shift, 0.);
     assert!(n.datetime_tick(Duration::from_millis(300)));
-    assert_eq!(n.datetime.shift, 0.);
+    assert_eq!(n.editors.datetime.shift, 0.);
     assert!(!n.datetime_tick(Duration::from_millis(350)));
-    assert!(n.datetime.pending.is_none());
+    assert!(n.editors.datetime.pending.is_none());
 }
