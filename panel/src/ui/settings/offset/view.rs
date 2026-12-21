@@ -1,4 +1,4 @@
-use super::sensor_reset::ResetSensor;
+use crate::app::progress::ResetSensor;
 use crate::locale::Key;
 use crate::offset::{key_rect, View, KEYS as NUMBERS};
 use crate::settings::{self, INSET, MUTED};

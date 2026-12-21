@@ -14,6 +14,7 @@ pub(crate) mod mqtt;
 pub(crate) mod profile;
 pub(crate) mod reset;
 
+pub(crate) mod progress;
 mod state;
 mod station;
 pub use mqtt::Mqtt;

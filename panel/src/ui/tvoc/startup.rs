@@ -1,69 +1,15 @@
 //! Read-only progress on the TVOC settings page. The station owns the timer.
 use crate::{
-    app::measurements::countdown,
+    app::{measurements::countdown, progress::Startup},
     locale::{Key, Locale},
     ui::{color, typography, widgets},
 };
-use air_sensors::state::{StationState, Status};
 use egui::{pos2, Align2, Color32, Painter};
 #[cfg(test)]
 use serde_json::Value;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Startup {
-    total_ms: u64,
-    remaining_seconds: u64,
-    cold: bool,
-}
-
 impl Startup {
-    #[cfg(test)]
-    fn read(state: &Value) -> Option<Self> {
-        Self::from_state(&StationState::decode(state).ok()?)
-    }
-
-    pub(crate) fn from_state(state: &StationState) -> Option<Self> {
-        if state.reset_replay() {
-            return None;
-        }
-        let sample = state.sensors.tvoc;
-        let cold = match sample.status? {
-            Status::Initializing => true,
-            Status::Preparing => false,
-            _ => return None,
-        };
-        let left = sample.remaining_ms?;
-        let total_ms = match sample.startup_ms {
-            Some(ms) => ms?,
-            // Older stations had fixed durations. Do not treat the initial
-            // zero-poll snapshot or a generic preparing status as a completed timer.
-            None if left == 0 && (!cold || sample.polls.unwrap_or(0) == 0) => return None,
-            None if cold => 14_400_000,
-            None => 720_000,
-        };
-        if !(1..=14_400_000).contains(&total_ms) || left > total_ms {
-            return None;
-        }
-        Some(Self {
-            cold,
-            total_ms,
-            remaining_seconds: left.div_ceil(1000),
-        })
-    }
-
-    fn note(self) -> Key {
-        match (self.cold, self.remaining_seconds) {
-            (true, 0) => Key::TvocWaiting,
-            (true, _) => Key::TvocStarting,
-            (false, _) => Key::TvocPreparing,
-        }
-    }
-
-    fn progress(self) -> f32 {
-        self.total_ms.saturating_sub(self.remaining_seconds * 1000) as f32 / self.total_ms as f32
-    }
-
-    pub(crate) fn paint(self, p: &Painter, locale: Locale) {
+    pub(in crate::ui) fn paint(self, p: &Painter, locale: Locale) {
         paint_progress(
             p,
             locale,

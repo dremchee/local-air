@@ -8,7 +8,6 @@ mod tests;
 mod view;
 #[cfg(feature = "reset-sim")]
 pub(super) use startup::paint_progress;
-pub(crate) use startup::Startup;
 
 #[derive(Default)]
 pub(crate) struct Tvoc {

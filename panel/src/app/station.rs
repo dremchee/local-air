@@ -1,20 +1,16 @@
 //! The last collector snapshot and what the screens derive from it.
 use super::{
     measurements::{self, Measurement},
+    progress::{ResetSensor, SensorReset, Startup},
     App,
 };
 use crate::{
     history::Indices,
     locale::Key,
     nav::Page,
-    offset::{
-        calibration::Service,
-        sensor_reset::{ResetSensor, SensorReset},
-        View,
-    },
+    offset::{calibration::Service, View},
     screen::Mode,
     system::Power,
-    ui::tvoc::Startup,
     Result, SENSORS,
 };
 use air_sensors::state::StationState;

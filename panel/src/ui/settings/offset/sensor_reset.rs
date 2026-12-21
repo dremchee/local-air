@@ -1,85 +1,11 @@
+use crate::app::progress::{ResetSensor, SensorReset};
 use crate::locale::Key;
 use crate::settings::{MUTED, SURFACE};
 use crate::ui::widgets::fit_label;
 use crate::ui::*;
-
-#[derive(Clone, Copy)]
-pub(crate) enum ResetSensor {
-    Co2,
-    Tvoc,
-}
-
-impl ResetSensor {
-    pub(crate) const ALL: [Self; 2] = [Self::Co2, Self::Tvoc];
-
-    pub(crate) fn measurement_index(self) -> usize {
-        let sensor = match self {
-            Self::Co2 => crate::Sensor::Co2,
-            Self::Tvoc => crate::Sensor::Tvoc,
-        };
-        crate::SENSORS
-            .iter()
-            .position(|&s| s == sensor)
-            .unwrap_or_default()
-    }
-
-    fn duration_ms(self) -> u64 {
-        match self {
-            Self::Co2 => 5 * 60_000,
-            Self::Tvoc => 4 * 3_600_000,
-        }
-    }
-}
-
-use air_sensors::state::{ResetPhase as Phase, ResetProgress};
-
-#[derive(Clone, Copy)]
-pub(crate) struct SensorReset {
-    phase: Phase,
-    remaining_ms: u64,
-    error: Option<Key>,
-}
+use air_sensors::state::ResetPhase as Phase;
 
 impl SensorReset {
-    #[cfg(test)]
-    fn parse(state: &Value, sensor: ResetSensor) -> Option<Self> {
-        ResetProgress::decode(state)
-            .as_ref()
-            .map(|report| Self::from_report(report, sensor))
-    }
-
-    pub(crate) fn from_report(report: &ResetProgress, sensor: ResetSensor) -> Self {
-        let error = report.error.as_deref().map(|message| match message {
-            "timeout" => Key::SensorResetTimedOut,
-            "rejected" => Key::SensorResetRejected,
-            "baseline_save" => Key::SensorResetBaselineError,
-            _ => Key::SensorResetError,
-        });
-        Self {
-            phase: report.phase,
-            remaining_ms: report.remaining_ms.min(sensor.duration_ms()),
-            error,
-        }
-    }
-
-    pub(crate) fn initializing(self, current: &Measurement) -> bool {
-        self.phase == Phase::Initializing
-            || self.phase == Phase::Failed
-                && (self.remaining_ms > 0 || current.state == "initializing")
-    }
-
-    pub(crate) fn remaining(self) -> Option<u64> {
-        (self.remaining_ms > 0).then_some(self.remaining_ms)
-    }
-
-    fn countdown(self) -> String {
-        crate::app::measurements::countdown(self.remaining_ms)
-    }
-
-    fn progress(self, sensor: ResetSensor) -> f32 {
-        1. - self.remaining_ms as f32 / sensor.duration_ms() as f32
-    }
-
     fn result(self) -> (Key, Color32) {
         let error_ink = color::ERROR_TEXT;
         if let Some(error) = self.error {
