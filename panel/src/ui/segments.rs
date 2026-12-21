@@ -123,28 +123,28 @@ mod tests {
         assert_eq!(colors(&mut ui), [tile, chip, chip, tile, tile, tile]);
         tap(&mut ui, 535., 160., 100);
         assert_eq!(ui.app.navigation.page, Page::OffTimer(false));
-        ui.app.tick_ui(Duration::from_millis(190));
+        ui.app.tick_ui(Duration::from_millis(156));
         assert_eq!(colors(&mut ui), [tile, tile, chip, chip, tile, tile]);
         let before = ui
             .app
             .navigation
             .motion
             .segment_position(Segments::Power, true);
-        assert!((before - 0.5).abs() < 0.001);
-        tap(&mut ui, 138., 160., 191);
+        assert!((before - 0.5).abs() < 0.01);
+        tap(&mut ui, 138., 160., 157);
         let after = ui
             .app
             .navigation
             .motion
             .segment_position(Segments::Power, false);
         assert!((before - after).abs() < 0.015);
-        ui.app.tick_ui(Duration::from_millis(400));
+        ui.app.tick_ui(Duration::from_millis(480));
         assert_eq!(colors(&mut ui), [tile, chip, chip, tile, tile, tile]);
         assert!(!ui.app.navigation.motion.animating());
         tap(&mut ui, 535., 160., 500);
-        ui.app.tick_ui(Duration::from_millis(690));
+        ui.app.tick_ui(Duration::from_millis(790));
         assert_eq!(colors(&mut ui), [tile, tile, tile, chip, chip, tile]);
-        tap(&mut ui, 535., 160., 700);
+        tap(&mut ui, 535., 160., 800);
         assert!(!ui.app.navigation.motion.animating());
     }
 
@@ -182,7 +182,7 @@ mod tests {
         tap(&mut ui, 677., 656., 300);
         assert_eq!(ui.app.history.window, Window::Month);
         assert!(ui.app.navigation.motion.animating());
-        ui.app.tick_ui(Duration::from_millis(500));
+        ui.app.tick_ui(Duration::from_millis(590));
         assert!(!ui.app.navigation.motion.animating());
         tap(&mut ui, 47., 660., 600);
         assert_eq!(ui.app.history.window, Window::Day);

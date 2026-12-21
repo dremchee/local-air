@@ -426,7 +426,7 @@ fn history_layer_tracks_metric_language_and_switch_animation() {
             "{y}: {a:?} {b:?}"
         );
     }
-    ui.app.tick_ui(Duration::from_millis(250));
+    ui.app.tick_ui(Duration::from_millis(300));
     ui.render(&mut pixels).unwrap();
     assert!(ui.egui.use_history_controls(&ui.app));
     assert_ne!(pixels[650 * SIDE + 350], day);

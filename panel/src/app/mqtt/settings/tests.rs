@@ -188,9 +188,9 @@ fn mqtt_switches_animate_only_on_control_taps() {
             n.input_at(Pointer::Down(p), t);
             assert!(n.input_at(Pointer::Up(p), t));
             assert_eq!(n.navigation.motion.switch(y, true), 0.);
-            n.navigation.motion.now = t + Duration::from_millis(100);
+            n.navigation.motion.now = t + Duration::from_millis(56);
             assert!((n.navigation.motion.switch(y, true) - 0.5).abs() < 0.01);
-            n.navigation.motion.now = t + Duration::from_millis(200);
+            n.navigation.motion.now = t + Duration::from_millis(300);
             assert_eq!(n.navigation.motion.switch(y, true), 1.);
         }
     });

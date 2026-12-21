@@ -41,6 +41,56 @@ impl Tween {
         })
     }
 }
+/// Offset from the target and speed after `t` seconds on a critically damped
+/// spring: the fastest return that does not oscillate.
+fn damped(offset: f32, speed: f32, rate: f32, t: f32) -> (f32, f32) {
+    let k = speed + rate * offset;
+    let decay = (-rate * t).exp();
+    ((offset + k * t) * decay, (speed - rate * k * t) * decay)
+}
+
+/// A selection moving between 0 and 1. A new target keeps the position and
+/// the speed, so a reversal turns around smoothly and stays inside the track.
+#[derive(Default, Clone, Copy)]
+struct Spring {
+    to: f32,
+    offset: f32,
+    speed: f32,
+    start: Duration,
+}
+impl Spring {
+    /// Half of the way takes 56 ms, the full way about 280 ms.
+    const RATE: f32 = 30.;
+    /// Less than a pixel on the widest track.
+    const REST: f32 = 0.002;
+
+    fn at(to: f32) -> Self {
+        Self {
+            to,
+            ..Self::default()
+        }
+    }
+    fn sample(self, now: Duration) -> (f32, f32) {
+        let t = now.saturating_sub(self.start).as_secs_f32();
+        damped(self.offset, self.speed, Self::RATE, t)
+    }
+    fn moving(self, now: Duration) -> bool {
+        let (offset, speed) = self.sample(now);
+        offset.abs() > Self::REST || speed.abs() > Self::REST * Self::RATE
+    }
+    fn position(self, now: Duration) -> f32 {
+        self.to + self.sample(now).0
+    }
+    fn retarget(self, to: f32, now: Duration) -> Self {
+        let (offset, speed) = self.sample(now);
+        Self {
+            to,
+            offset: self.to + offset - to,
+            speed,
+            start: now,
+        }
+    }
+}
 // A single, speed-dependent overshoot. Both segments meet at zero velocity
 // at the peak. Keep the final destination and the page indicator discrete.
 struct Slide {
@@ -131,9 +181,9 @@ pub struct Motion {
     slide_light: bool,
     origin: Option<(f32, Duration)>,
     pub drag: Option<f32>,
-    switch_y: f32,
-    knob: Tween,
-    segments: [Tween; 6],
+    /// Moving switches by the middle of their row.
+    knobs: Vec<(f32, Spring)>,
+    segments: [Spring; 6],
     light: Tween,
     pub card_step: i32,
     card: Tween,
@@ -334,7 +384,7 @@ impl Motion {
         }
         let t = self.now.saturating_sub(start).as_secs_f32();
         // Critically damped return, without a second bounce.
-        self.stretch = (stretch + (speed + SPRING_RATE * stretch) * t) * (-SPRING_RATE * t).exp();
+        self.stretch = damped(stretch, speed, SPRING_RATE, t).0;
         if t >= 0.45 || (t > 0.06 && self.stretch.abs() < 0.4) {
             self.finish_scroll();
         }
@@ -498,30 +548,37 @@ impl Motion {
         }
     }
     pub fn switched(&mut self, y: f32, enabled: bool) {
-        let from = self.switch(y, !enabled);
-        self.knob = Tween::new(from, f32::from(enabled), self.now, 200);
-        self.switch_y = y;
+        let now = self.now;
+        let knob = self
+            .knob(y)
+            .unwrap_or_else(|| Spring::at(f32::from(!enabled)));
+        self.knobs.retain(|(at, k)| *at != y && k.moving(now));
+        self.knobs.push((y, knob.retarget(f32::from(enabled), now)));
+    }
+    fn knob(&self, y: f32) -> Option<Spring> {
+        self.knobs
+            .iter()
+            .find(|(at, k)| *at == y && k.moving(self.now))
+            .map(|(_, k)| *k)
     }
     pub fn switch(&self, y: f32, enabled: bool) -> f32 {
-        if y == self.switch_y && self.knob.moving(self.now) {
-            self.knob.quad(self.now)
-        } else {
-            f32::from(enabled)
-        }
+        self.knob(y)
+            .map_or(f32::from(enabled), |k| k.position(self.now))
     }
     pub(crate) fn segment_position(&self, pair: Segments, right: bool) -> f32 {
         let slide = self.segments[pair as usize];
         if slide.moving(self.now) {
-            slide.quad(self.now)
+            slide.position(self.now)
         } else {
             f32::from(right)
         }
     }
     pub(crate) fn select_segment(&mut self, pair: Segments, right: bool) {
-        let from = self.segment_position(pair, !right);
-        let to = f32::from(right);
-        let ms = (180. * (to - from).abs().sqrt()).round() as u32;
-        self.segments[pair as usize] = Tween::new(from, to, self.now, ms);
+        let slide = &mut self.segments[pair as usize];
+        if !slide.moving(self.now) {
+            *slide = Spring::at(f32::from(!right));
+        }
+        *slide = slide.retarget(f32::from(right), self.now);
     }
     /// Full-screen dialogs can overlay a page without changing its identity.
     pub(crate) fn start_transition(&mut self, back: bool) {
@@ -608,7 +665,8 @@ impl Motion {
             || self.coast.is_some()
             || self.segments.iter().any(|k| k.moving(self.now))
             || self.slide.as_ref().is_some_and(|s| s.moving(self.now))
-            || [self.knob, self.light, self.bar, self.card, self.dot]
+            || self.knobs.iter().any(|(_, k)| k.moving(self.now))
+            || [self.light, self.bar, self.card, self.dot]
                 .iter()
                 .any(|k| k.moving(self.now))
     }
@@ -721,5 +779,49 @@ mod tests {
         let x = m.coast(500.).unwrap();
         assert!(x < 500.);
         assert_eq!(m.visual(x), x);
+    }
+
+    #[test]
+    fn a_reversed_selection_keeps_its_speed_and_stays_on_the_track() {
+        for reverse in (5..=250).step_by(5) {
+            let mut m = Motion::default();
+            m.switched(160., true);
+            m.now = MS(reverse);
+            let (before, speed) = m.knob(160.).unwrap().sample(m.now);
+            m.switched(160., false);
+            let (after, kept) = m.knob(160.).unwrap().sample(m.now);
+            assert!((after - before - 1.).abs() < 1e-5);
+            assert_eq!(kept, speed);
+            // A third tap on the way back must not overshoot either.
+            for t in reverse..=reverse + 700 {
+                m.now = MS(t);
+                if t == reverse + 40 {
+                    m.switched(160., true);
+                }
+                let x = m.switch(160., t >= reverse + 40);
+                assert!((-1e-5..=1.00001).contains(&x), "{x} at {t}");
+            }
+            assert_eq!(m.switch(160., true), 1.);
+            assert!(!m.animating());
+        }
+    }
+
+    #[test]
+    fn switches_in_two_rows_move_independently() {
+        let mut m = Motion::default();
+        m.switched(160., true);
+        m.now = MS(50);
+        let first = m.switch(160., true);
+        m.switched(260., false);
+        assert_eq!(m.switch(160., true), first);
+        assert_eq!(m.switch(260., false), 1.);
+        m.now = MS(290);
+        assert_eq!(m.switch(160., true), 1.);
+        assert!((0. ..0.05).contains(&m.switch(260., false)));
+        assert!(m.animating());
+        m.now = MS(340);
+        assert!(!m.animating());
+        m.switched(360., true);
+        assert_eq!(m.knobs.len(), 1);
     }
 }

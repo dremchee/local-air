@@ -213,9 +213,9 @@ fn drag_follows_finger_and_uses_original_animation_times() {
     assert_eq!(n.navigation.motion.light(true), (1., 1.));
     event(&mut n, 950, 550., 380., true);
     event(&mut n, 960, 550., 380., false);
-    n.tick_ui(Duration::from_millis(1060));
-    assert_eq!(n.navigation.motion.switch(379., false), 0.5);
-    n.tick_ui(Duration::from_millis(1160));
+    n.tick_ui(Duration::from_millis(1016));
+    assert!((n.navigation.motion.switch(379., false) - 0.5).abs() < 0.01);
+    n.tick_ui(Duration::from_millis(1260));
     assert_eq!(n.navigation.motion.switch(379., false), 0.);
 }
 #[test]
