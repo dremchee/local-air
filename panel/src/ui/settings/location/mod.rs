@@ -14,10 +14,11 @@ use crate::{
     touch::Pointer,
 };
 #[cfg(test)]
-use egui::pos2;
-use egui::{Pos2, Rect};
+use egui::{pos2, Pos2};
+use egui::Rect;
 use search::Search;
 use std::time::Duration;
+pub(in crate::ui) use view::city_line;
 use view::LocationAction;
 
 mod selection;
@@ -161,14 +162,6 @@ impl Editor {
                     .get(row.checked_sub(usize::from(self.show_saved_city))?)?,
             )
             .map(|&(key, label, _)| (key, label))
-    }
-
-    fn row_at(&self, view: View, pos: Pos2) -> Option<usize> {
-        let list = view.list();
-        if !list.contains(pos) {
-            return None;
-        }
-        settings::list_index(pos, self.scroll - (list.top() - LIST.top()))
     }
 
     fn tick(&mut self, view: View, now: Duration) -> bool {
@@ -381,12 +374,11 @@ impl Navigation {
                 None => return preview_changed,
             },
             View::List | View::Results => {
-                let Some(row) = e
-                    .row_at(view, start)
-                    .filter(|&row| e.row_at(view, point) == Some(row))
-                else {
+                let tapped = self.city_list(view, self.location.scroll);
+                let Some(&row) = tapped.tap(start, point) else {
                     return false;
                 };
+                let (e, prefs) = (&mut self.location, &mut self.screen.prefs);
                 let previous = prefs.location;
                 prefs.location = if e.show_saved_city && row == 0 {
                     prefs.location

@@ -56,10 +56,20 @@ impl Navigation {
     }
 }
 
-impl Egui {
+/// One place of the list, marked when chosen.
+pub(in crate::ui) fn city_line(name: &str, chosen: bool) -> Line<'static> {
+    Line::Choice {
+        name: name.to_owned(),
+        detail: "",
+        chosen,
+    }
+}
+
+impl Navigation {
+    /// The name of a place row and whether it is the chosen place.
     pub(in crate::ui) fn city_row(&self, row: usize) -> Option<(&str, bool)> {
-        let prefs = &self.nav.screen.prefs;
-        let editor = &self.nav.location;
+        let prefs = &self.screen.prefs;
+        let editor = &self.location;
         if editor.show_saved_city && row == 0 {
             return Some((prefs.location.label(prefs.locale), true));
         }
@@ -70,6 +80,48 @@ impl Egui {
         ))
     }
 
+    /// The place rows that reach into the list of `view` at `scroll`,
+    /// starting with the row under the title fade. A tap gives the row. An
+    /// online result is a custom row with a second line that the page
+    /// paints itself.
+    pub(in crate::ui) fn city_list(&self, view: View, scroll: f32) -> List<'static, usize> {
+        let bounds = view.list();
+        let first = ((scroll - nav::MENU_TOP).max(0.) / PITCH) as usize;
+        let mut items = Vec::new();
+        for row in first.. {
+            let y = bounds.top() + row as f32 * PITCH - scroll;
+            if y >= bounds.bottom() {
+                break;
+            }
+            if self.location.online_at(row).is_some() {
+                items.push(Item::new(Line::Custom, row));
+                continue;
+            }
+            let Some((name, chosen)) = self.city_row(row) else {
+                break;
+            };
+            // Search results leave out a place hidden in the gap above.
+            let line = if view == View::Results && y + HEIGHT <= bounds.top() - nav::MENU_TOP {
+                Line::Blank
+            } else {
+                city_line(name, chosen)
+            };
+            items.push(Item::new(line, row));
+        }
+        let grid = air_ui::container::Grid {
+            origin: bounds.min,
+            ..settings::LIST_ROWS
+        };
+        let mut list = List::new(grid, items)
+            .starting_at(first)
+            .scrolled(bounds, scroll);
+        // Every row from the first one under the fade is laid out, as before.
+        list.paint_hidden = true;
+        list
+    }
+}
+
+impl Egui {
     pub(in crate::ui) fn location_header(
         &self,
         header: &Painter,
@@ -242,17 +294,9 @@ impl Egui {
                     let bounds = view.list();
                     let list = self.scrolling_body(p, bounds);
                     let scroll = editor.visual_scroll();
-                    let first = ((scroll - nav::MENU_TOP).max(0.) / PITCH) as usize;
-                    for row in first.. {
-                        let y = bounds.top() + row as f32 * PITCH - scroll;
-                        if y >= bounds.bottom() {
-                            break;
-                        }
-                        let Some((name, checked)) = self.city_row(row) else {
-                            break;
-                        };
-                        self.option(&list, y, name, "", Some(checked));
-                    }
+                    self.nav
+                        .city_list(view, scroll)
+                        .paint(&list, self.marks(), |_, _| 0.);
                     self.fade_under_header(&list, bounds.top(), scroll);
                     self.location_header(p, view, false, false);
                 }
@@ -291,14 +335,14 @@ impl Egui {
                     );
                 }
                 let scroll = editor.visual_scroll();
-                let first = ((scroll - nav::MENU_TOP).max(0.) / PITCH) as usize;
-                for row in first.. {
-                    let y = bounds.top() + row as f32 * PITCH - scroll;
-                    if y >= bounds.bottom() {
-                        break;
-                    }
+                let rows = self.nav.city_list(view, scroll);
+                let online = |index: usize, rect: Rect| {
+                    let Some(&row) = rows.items[index].action.as_ref() else {
+                        return;
+                    };
+                    let y = rect.top();
                     if let Some(place) = editor.online_at(row) {
-                        list.rect_filled(settings::at(y), settings::RADIUS, settings::SURFACE);
+                        list.rect_filled(rect, settings::RADIUS, settings::SURFACE);
                         fit_label(
                             &list,
                             60.,
@@ -323,15 +367,9 @@ impl Egui {
                         {
                             self.image(&list, "checked", 628., y + 29.);
                         }
-                        continue;
                     }
-                    let Some((name, checked)) = self.city_row(row) else {
-                        break;
-                    };
-                    if y + HEIGHT > bounds.top() - nav::MENU_TOP {
-                        self.option(&list, y, name, "", Some(checked));
-                    }
-                }
+                };
+                rows.paint_with(&list, self.marks(), |_, _| 0., online);
                 if editor.max_scroll(view) > 0. {
                     self.fade_under_header(&list, bounds.top(), scroll);
                     widgets::list_scrollbar(p, view.list(), editor.scroll, editor.max_scroll(view));

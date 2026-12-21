@@ -57,6 +57,90 @@ pub enum Line<'a> {
     Custom,
 }
 
+impl Line<'_> {
+    /// Paint the line in `row`. `switch` gives the knob position of a switch
+    /// in the row centred at `y`.
+    pub fn paint(&self, p: &Painter, row: Rect, marks: Marks, switch: impl Fn(f32, bool) -> f32) {
+        match self {
+            &Line::Switch {
+                name,
+                on,
+                available,
+            } => SwitchRow {
+                name,
+                switch: Switch {
+                    on,
+                    position: switch(row.center().y, on),
+                },
+                available,
+            }
+            .paint(p, row),
+            Line::Plain { name, value } => PlainRow {
+                name,
+                detail: value,
+            }
+            .paint(p, row),
+            Line::Link { name, value } => OptionRow {
+                name,
+                detail: value,
+                trailing: Trailing::Enter(marks.enter),
+            }
+            .paint(p, row),
+            Line::Choice {
+                name,
+                detail,
+                chosen,
+            } => OptionRow {
+                name,
+                detail,
+                trailing: if *chosen {
+                    Trailing::Check(marks.check)
+                } else if !detail.is_empty() {
+                    Trailing::Enter(marks.enter)
+                } else {
+                    Trailing::None
+                },
+            }
+            .paint(p, row),
+            Line::Note { text, color } => fit_label(
+                p,
+                row.left() + layout::INSET,
+                row.center().y,
+                Align2::LEFT_CENTER,
+                text,
+                *color,
+                row.width() - 2. * layout::INSET,
+            ),
+            Line::Info {
+                name,
+                value,
+                dimmed,
+            } => InfoRow {
+                name,
+                value,
+                dimmed: *dimmed,
+            }
+            .paint(p, row),
+            Line::Pick {
+                name,
+                detail,
+                picked,
+            } => PickRow {
+                name,
+                detail,
+                picked: *picked,
+            }
+            .paint(p, row),
+            &Line::Button {
+                text,
+                kind,
+                enabled,
+            } => kind.paint(p, row, text, enabled),
+            Line::Blank | Line::Custom => {}
+        }
+    }
+}
+
 /// A line and what a tap on it does.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item<'a, A> {
@@ -103,6 +187,9 @@ pub struct List<'a, A> {
     /// but their text still enters the font atlas, as on stock pages that
     /// laid out every row; a later glyph then lands where it always did.
     pub paint_hidden: bool,
+    /// The row of the first item. A long list builds only the lines it
+    /// shows, starting here.
+    pub first: usize,
 }
 
 impl<'a, A> List<'a, A> {
@@ -112,6 +199,7 @@ impl<'a, A> List<'a, A> {
             items,
             viewport: None,
             paint_hidden: false,
+            first: 0,
         }
     }
 
@@ -123,13 +211,18 @@ impl<'a, A> List<'a, A> {
         }
     }
 
+    /// The items start at row `first`.
+    pub fn starting_at(self, first: usize) -> Self {
+        Self { first, ..self }
+    }
+
     /// Where the row of a line is now, after scrolling.
     pub fn row(&self, index: usize) -> Rect {
         let offset = self.viewport.map_or(0., |v| v.offset);
-        self.grid.shifted(-offset).cell(index)
+        self.grid.shifted(-offset).cell(self.first + index)
     }
 
-    /// The row under `pos` in a scrolling list. A row includes its top edge
+    /// The item under `pos` in a scrolling list. A row includes its top edge
     /// and the gap below it does not count.
     fn index_at(&self, viewport: Viewport, pos: Pos2) -> Option<usize> {
         let area = viewport.area;
@@ -140,6 +233,7 @@ impl<'a, A> List<'a, A> {
             && y >= 0.
             && y % self.grid.pitch() < self.grid.cell.y)
             .then_some((y / self.grid.pitch()) as usize)
+            .and_then(|row| row.checked_sub(self.first))
     }
 
     /// Paint the lines. Rows outside the painter's clip are skipped.
@@ -171,83 +265,7 @@ impl<'a, A> List<'a, A> {
             {
                 continue;
             }
-            match &item.line {
-                &Line::Switch {
-                    name,
-                    on,
-                    available,
-                } => SwitchRow {
-                    name,
-                    switch: Switch {
-                        on,
-                        position: switch(row.center().y, on),
-                    },
-                    available,
-                }
-                .paint(p, row),
-                Line::Plain { name, value } => PlainRow {
-                    name,
-                    detail: value,
-                }
-                .paint(p, row),
-                Line::Link { name, value } => OptionRow {
-                    name,
-                    detail: value,
-                    trailing: Trailing::Enter(marks.enter),
-                }
-                .paint(p, row),
-                Line::Choice {
-                    name,
-                    detail,
-                    chosen,
-                } => OptionRow {
-                    name,
-                    detail,
-                    trailing: if *chosen {
-                        Trailing::Check(marks.check)
-                    } else if !detail.is_empty() {
-                        Trailing::Enter(marks.enter)
-                    } else {
-                        Trailing::None
-                    },
-                }
-                .paint(p, row),
-                Line::Note { text, color } => fit_label(
-                    p,
-                    row.left() + layout::INSET,
-                    row.center().y,
-                    Align2::LEFT_CENTER,
-                    text,
-                    *color,
-                    row.width() - 2. * layout::INSET,
-                ),
-                Line::Info {
-                    name,
-                    value,
-                    dimmed,
-                } => InfoRow {
-                    name,
-                    value,
-                    dimmed: *dimmed,
-                }
-                .paint(p, row),
-                Line::Pick {
-                    name,
-                    detail,
-                    picked,
-                } => PickRow {
-                    name,
-                    detail,
-                    picked: *picked,
-                }
-                .paint(p, row),
-                &Line::Button {
-                    text,
-                    kind,
-                    enabled,
-                } => kind.paint(p, row, text, enabled),
-                Line::Blank | Line::Custom => {}
-            }
+            item.line.paint(p, row, marks, &switch);
             after(index, row);
         }
     }
@@ -274,7 +292,7 @@ impl<'a, A> List<'a, A> {
             return hit.then_some(item.action.as_ref()).flatten();
         }
         self.items.iter().enumerate().find_map(|(index, item)| {
-            let row = self.grid.cell(index);
+            let row = self.grid.cell(self.first + index);
             let hit = match item.line {
                 Line::Switch { available, .. } => available && Switch::hit(row, start, end),
                 Line::Link { .. }
@@ -329,6 +347,25 @@ mod tests {
         assert_eq!(list.tap(pos2(360., 130.), pos2(360., 200.)), None);
         assert_eq!(list.tap(pos2(700., 200.), pos2(700., 200.)), None);
         assert_eq!(list.row(1).top(), 170.);
+    }
+
+    #[test]
+    fn a_list_starting_later_keeps_rows_where_they_were() {
+        let area = Rect::from_min_max(pos2(30., 120.), pos2(690., 720.));
+        let later = list().starting_at(5).scrolled(area, 500.);
+        assert_eq!(later.row(0), later.grid.shifted(-500.).cell(5));
+        // Row 5 spans 120..200 on screen; the item index comes back.
+        assert_eq!(
+            later.tap(pos2(360., 130.), pos2(360., 130.)).copied(),
+            Some(0)
+        );
+        assert_eq!(
+            later.tap(pos2(360., 230.), pos2(360., 230.)).copied(),
+            Some(1)
+        );
+        // Rows before the first item have no line.
+        let earlier = list().starting_at(5).scrolled(area, 400.);
+        assert_eq!(earlier.tap(pos2(360., 130.), pos2(360., 130.)), None);
     }
 
     #[test]

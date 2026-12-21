@@ -103,7 +103,7 @@ impl Egui {
         let mut filled = top.saturating_sub(offset).max(CLIP);
         frame[..filled * SIDE].fill(BG);
         for row in first..end {
-            let Some((name, checked)) = self.city_row(row) else {
+            let Some((name, checked)) = self.nav.city_row(row) else {
                 break;
             };
             let slot = &mut rows[row % SLOTS];
@@ -112,8 +112,9 @@ impl Egui {
                 slot.checked = checked;
                 slot.pixels.clear();
                 slot.pixels.resize(SIDE * PITCH, BG);
+                let line = crate::location::city_line(&slot.name, checked);
                 self.raster_strip(&mut slot.pixels, |ui, p| {
-                    ui.option(p, 0., &slot.name, "", Some(checked))
+                    line.paint(p, settings::at(0.), ui.marks(), |_, _| 0.)
                 });
             }
             let tile = &slot.pixels;

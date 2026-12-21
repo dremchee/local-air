@@ -169,9 +169,10 @@ fn drag_flick_and_cancel_keep_scroll_bounded_and_do_not_select() {
     nav.input_at(Pointer::Up(pos2(300., 180.)), ms(350));
     nav.location_tick(ms(950));
     assert_eq!(nav.location.scroll, nav.location.max_scroll(View::List));
+    let bottom = pos2(300., LIST.bottom());
     assert!(nav
-        .location
-        .row_at(View::List, pos2(300., LIST.bottom()))
+        .city_list(View::List, nav.location.scroll)
+        .tap(bottom, bottom)
         .is_none());
     assert_eq!(nav.screen.prefs.location.key(), None);
 }
