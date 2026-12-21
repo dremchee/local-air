@@ -40,27 +40,27 @@ fn marker(bands: &[(f64, u32, Key)], value: f64) -> f32 {
 }
 
 impl Egui {
-    pub(super) fn finish_legend(&self, p: &Painter, bottom: f32, end: f32) {
-        let scroll = self.app.visual_scroll();
+    pub(super) fn finish_legend(&self, app: &App, p: &Painter, bottom: f32, end: f32) {
+        let scroll = app.visual_scroll();
         let limit = (bottom + scroll - end).max(0.);
-        self.app.navigation.legend_limit.set(limit);
+        app.navigation.legend_limit.set(limit);
         self.fade_under_header(p, nav::MENU_TOP, scroll);
-        self.scroll_indicator(p, end);
+        self.scroll_indicator(app, p, end);
     }
 
     // Keep the live value and scale above, with the selected date clearly
     // separated from them. The standard link must remain the last row.
-    pub(super) fn month_details(&self, p: &Painter, mut y: f32) -> f32 {
-        if !self.app.month_legend() {
+    pub(super) fn month_details(&self, app: &App, p: &Painter, mut y: f32) -> f32 {
+        if !app.month_legend() {
             return y;
         }
-        let Some(s) = self.app.visible_series() else {
+        let Some(s) = app.visible_series() else {
             return y;
         };
-        let prefs = &self.app.screen.prefs;
+        let prefs = &app.screen.prefs;
         let locale = prefs.locale;
-        let day = self.app.history.cursor;
-        let mut line = locale.date(s.label_time(day, prefs, self.app.station.simulated), true);
+        let day = app.history.cursor;
+        let mut line = locale.date(s.label_time(day, prefs, app.station.simulated), true);
         let count = s.shares(day, prefs.units.china).total;
         if count > 0 {
             let caption = if count == 1 {
@@ -113,16 +113,23 @@ impl Egui {
             + typography::GAP
     }
 
-    pub(super) fn metric_legend(&self, p: &Painter, metric: Metric, key: &str, unit: &str) {
-        let locale = self.app.screen.prefs.locale;
-        let units = self.app.screen.prefs.units;
+    pub(super) fn metric_legend(
+        &self,
+        app: &App,
+        p: &Painter,
+        metric: Metric,
+        key: &str,
+        unit: &str,
+    ) {
+        let locale = app.screen.prefs.locale;
+        let units = app.screen.prefs.units;
         let (number, value) = match metric {
             Metric::Index(index) => {
-                let value = self.app.sensors.indices.and_then(|v| v.get(index));
+                let value = app.sensors.indices.and_then(|v| v.get(index));
                 (index.display(value).0, value)
             }
             Metric::Sensor(sensor) => {
-                let m = &self.app.station.values[crate::card(sensor)];
+                let m = &app.station.values[crate::card(sensor)];
                 match m.value {
                     Some(_) => (m.display.clone(), m.value),
                     None => ("--".to_string(), None),
@@ -135,7 +142,7 @@ impl Egui {
             None => (Color32::GRAY, Key::NoData),
         };
 
-        let scroll = self.app.visual_scroll();
+        let scroll = app.visual_scroll();
         // Reading: large value with its unit on the same baseline, level on the right.
         let base = 252. - scroll;
         let bar_y = BAR_Y - scroll;
@@ -200,7 +207,7 @@ impl Egui {
             Metric::Sensor(Sensor::Co2) => ("GB/T 18883-2002", Key::Co2Info),
             Metric::Sensor(_) => return, // Separate combined temperature/RH screen.
         };
-        let info_y = self.month_details(p, TEXT_Y - scroll);
+        let info_y = self.month_details(app, p, TEXT_Y - scroll);
         let bottom = typography::BODY
             .layout(p, locale.text(info), RIGHT - LEFT, WHITE)
             .paint(p, pos2(LEFT, info_y));
@@ -221,7 +228,7 @@ impl Egui {
         if clickable {
             self.image(p, "enter", bounds.right() + 10., standard_y - 13.);
         }
-        self.finish_legend(p, standard_y + 40., STANDARD_Y + 40.);
+        self.finish_legend(app, p, standard_y + 40., STANDARD_Y + 40.);
     }
 }
 
@@ -255,7 +262,7 @@ mod tests {
 
     #[test]
     fn poa_scale_and_reference_scroll_with_the_full_explanation() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.observe(&json!({"version":1,"now_ms":90000000,"indices":{"pmv":-1,"poa":85},"sensors":{"co2":{"status":"collecting","value":750}}})).unwrap();
         ui.app.navigation.page = Page::Sensors;
         ui.app.navigation.selected = 2;
@@ -335,7 +342,7 @@ mod tests {
 
     #[test]
     fn all_sensor_legends_fit_and_only_pm_links_to_standard() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app
             .observe(&json!({"version":1,"now_ms":90000000,"sensors":{
                 "pm25":{"status":"collecting","value":35.},

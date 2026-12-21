@@ -1,5 +1,5 @@
 use super::*;
-use crate::{app::measurements::decode_state, Egui, SIDE};
+use crate::{app::measurements::decode_state, Preview, SIDE};
 use serde_json::{json, Value};
 
 fn live(frame: Value, observed: Instant) -> Live {
@@ -156,7 +156,7 @@ fn expiry_preserves_the_saved_chart_and_cursor() {
     sample["clock_available"] = true.into();
     sample["now_ms"] = 90_000_000.into();
     let mut live = live(sample, t);
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     assert!(live.apply(t, true));
     ui.app.observe_state(&live.snapshot);
@@ -180,7 +180,7 @@ fn expiry_preserves_the_saved_chart_and_cursor() {
 fn expiry_refreshes_the_saver_without_waking_a_dark_screen() {
     use crate::screen::Mode;
     let t = Instant::now();
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     for mode in [Mode::Saver, Mode::Off] {
         let mut live = live(state(1, 0), t);
@@ -191,11 +191,11 @@ fn expiry_refreshes_the_saver_without_waking_a_dark_screen() {
         if mode == Mode::Saver {
             ui.render(&mut frame).unwrap();
         }
-        assert!(!ui.sample_needs_frame());
+        assert!(!ui.egui.sample_needs_frame(&ui.app));
         assert!(live.apply(t + MS(6000), false));
         ui.app.observe_state(&live.snapshot);
         assert_eq!(ui.app.screen.mode, mode);
-        assert_eq!(ui.sample_needs_frame(), mode == Mode::Saver);
+        assert_eq!(ui.egui.sample_needs_frame(&ui.app), mode == Mode::Saver);
     }
 }
 
@@ -203,7 +203,7 @@ fn expiry_refreshes_the_saver_without_waking_a_dark_screen() {
 fn status_change_clears_a_cached_card_and_its_index_during_a_hold() {
     let t = Instant::now();
     let mut live = live(state(4, 0), t);
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     assert!(live.apply(t, true));
     ui.app.observe_state(&live.snapshot);

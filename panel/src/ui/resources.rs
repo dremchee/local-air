@@ -47,7 +47,7 @@ impl Egui {
             env!("CARGO_MANIFEST_DIR"),
             "/private/SourceHanSansCN-Regular.otf"
         );
-        let mut nav = App::co2();
+        let mut cjk = false;
         if let Ok(data) = std::fs::read(han) {
             fonts
                 .font_data
@@ -57,7 +57,7 @@ impl Egui {
                 .get_mut(&FontFamily::Proportional)
                 .unwrap()
                 .push("han".into());
-            nav.editors.cjk = true;
+            cjk = true;
         }
         ctx.set_fonts(fonts);
         let mut icons = icons::Icons::new(&ctx);
@@ -115,7 +115,7 @@ impl Egui {
             engine: Box::new(engine),
             #[cfg(not(feature = "gpu-bench"))]
             engine,
-            app: nav,
+            cjk,
             home_revision: 0,
             saver_motion: Default::default(),
             transition: Default::default(),

@@ -21,14 +21,14 @@ impl super::Editor {
 }
 
 impl Egui {
-    pub(in crate::ui) fn weather_page(&self, p: &Painter) -> bool {
-        let Page::Weather(view) = self.app.navigation.page else {
+    pub(in crate::ui) fn weather_page(&self, app: &App, p: &Painter) -> bool {
+        let Page::Weather(view) = app.navigation.page else {
             return false;
         };
-        let e = &self.app.editors.weather;
+        let e = &app.editors.weather;
         let config = &e.draft;
         let kind = config.kind;
-        let locale = self.app.screen.prefs.locale;
+        let locale = app.screen.prefs.locale;
         let text = |key| locale.text(key);
         let title = match view {
             View::Kind => text(Key::WeatherProvider),
@@ -60,7 +60,7 @@ impl Egui {
                         return true;
                     }
                 }
-                let city = self.app.screen.prefs.location;
+                let city = app.screen.prefs.location;
                 if config.follows_city() {
                     let value = if city.coordinates().is_none() {
                         text(Key::WeatherInvalidPlace)
@@ -106,7 +106,7 @@ impl Egui {
                 let list = self.scrolling_body(p, LIST);
                 let scroll = e.motion.visual(e.scroll).round();
                 let kinds = e.kinds(locale, scroll);
-                let switch = |y, on| self.app.navigation.motion.switch(y, on);
+                let switch = |y, on| app.navigation.motion.switch(y, on);
                 kinds.paint_with(&list, self.marks(), switch, |i, row| {
                     let Some(&k) = BUILTIN.get(i) else {
                         return;
@@ -114,7 +114,7 @@ impl Egui {
                     let y = row.top();
                     let (pending, error) = e.row_state(k);
                     if pending {
-                        self.connecting_indicator(&list, pos2(640., y + 40.));
+                        self.connecting_indicator(app, &list, pos2(640., y + 40.));
                     } else if let Some(key) = error {
                         let value = text(key);
                         let selected = k == list_kind(e.current().kind);

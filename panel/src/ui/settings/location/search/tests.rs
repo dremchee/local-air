@@ -171,8 +171,8 @@ fn online_panel() -> App {
 
 #[test]
 fn loader_animates_until_response_and_never_covers_local_results() {
-    use crate::{Egui, SIDE};
-    let mut ui = Egui::new().unwrap();
+    use crate::{Preview, SIDE};
+    let mut ui = Preview::new().unwrap();
     let mut first = vec![[0; 4]; SIDE * SIDE];
     let mut second = first.clone();
     for local in [false, true] {

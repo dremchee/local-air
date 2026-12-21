@@ -12,7 +12,7 @@ fn changed_pixels(a: &[Pixel], b: &[Pixel]) -> usize {
 #[test]
 fn direct_home_tracks_swipes_and_updates_without_bitmaps() {
     let (mut ui, pixels) = gpu::capture();
-    let mut reference = Egui::new().unwrap();
+    let mut reference = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut scratch = frame.clone();
     let mut initial = Vec::new();
@@ -39,7 +39,7 @@ fn direct_home_tracks_swipes_and_updates_without_bitmaps() {
         }
         reference.render(&mut frame).unwrap();
         ui.render(&mut scratch).unwrap();
-        assert!(ui.gpu_active() && ui.layer.is_none());
+        assert!(ui.egui.gpu_active() && ui.egui.layer.is_none());
         let actual = pixels.borrow();
         let diff = changed_pixels(&frame, &actual);
         // Cover scales the glyph meshes directly, whereas the CPU
@@ -52,16 +52,16 @@ fn direct_home_tracks_swipes_and_updates_without_bitmaps() {
     }
     assert!(pixels.borrow()[100 * SIDE..400 * SIDE] != initial[100 * SIDE..400 * SIDE]);
     ui.app.station.values[0].state = "preparing".into();
-    assert!(ui.preparation_interval().is_some());
+    assert!(ui.egui.preparation_interval(&ui.app).is_some());
     ui.app.station.values[0].remaining_ms = Some(500);
-    assert!(ui.preparation_interval().is_none());
+    assert!(ui.egui.preparation_interval(&ui.app).is_none());
 }
 
 #[test]
 fn live_readings_refresh_both_card_sizes_mid_swipe() {
     let (mut ui, pixels) = gpu::capture();
     let mut scratch = vec![[0; 4]; SIDE * SIDE];
-    let mut reference = Egui::new().unwrap();
+    let mut reference = Preview::new().unwrap();
     let sample = |now_ms: i64, co2, pm25| {
         json!({
             "version": 1,
@@ -85,7 +85,7 @@ fn live_readings_refresh_both_card_sizes_mid_swipe() {
     // Hold the finger still while the collector sends another packet.
     ui.app.observe(&updated).unwrap();
     ui.render(&mut scratch).unwrap();
-    assert!(ui.gpu_active() && ui.layer.is_none());
+    assert!(ui.egui.gpu_active() && ui.egui.layer.is_none());
     assert_eq!(ui.app.navigation.motion.drag, Some(0.25));
     let after = pixels.borrow();
     for rows in [150..345, 615..675] {
@@ -114,7 +114,7 @@ fn live_readings_refresh_both_card_sizes_mid_swipe() {
 fn card_animation_and_expanded_light_move_on_the_mesh_path() {
     use std::time::Duration;
     let (mut ui, pixels) = gpu::capture();
-    let mut reference = Egui::new().unwrap();
+    let mut reference = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut scratch = frame.clone();
     for renderer in [&mut ui, &mut reference] {

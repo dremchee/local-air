@@ -2,7 +2,7 @@ use super::*;
 use serde_json::json;
 #[test]
 fn history_negotiates_sample_corrections_and_never_reapplies_them() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut state = json!({"version":1,"now_ms":90000000,"sensors":{}});
     let mut data = json!({"window":"24h","now_ms":90000000,"end_ms":90000000,"simulated":false,"step_ms":900000,"sensors":{"co2":vec![600.;96]}});
     ui.app.observe(&state).unwrap();
@@ -32,7 +32,7 @@ fn history_negotiates_sample_corrections_and_never_reapplies_them() {
 
 #[test]
 fn quarter_rollover_preserves_visible_position_and_keeps_empty_slots() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let state = |now| json!({"version":1,"now_ms":now,"sensors":{}});
     let data = |now| {
         json!({"window":"24h","now_ms":now,"end_ms":now,
@@ -75,7 +75,7 @@ fn quarter_rollover_preserves_visible_position_and_keeps_empty_slots() {
 
 #[test]
 fn history_caches_per_quarter_and_preserves_selected_time() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut state = json!({"version":1,"now_ms":90000000,"sensors":{}});
     ui.app.observe(&state).unwrap();
     ui.app.open_history(Window::Day);
@@ -99,7 +99,7 @@ fn history_caches_per_quarter_and_preserves_selected_time() {
 }
 #[test]
 fn month_matches_panel_dates_and_reloads_when_local_midnight_is_between_slots() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let midnight = 20_000_i64 * 86_400_000 - 20_700_000;
     let mut state = json!({"version":1,"now_ms":midnight,"sensors":{}});
     ui.app.observe(&state).unwrap();
@@ -187,7 +187,7 @@ fn explicit_month_offsets_reject_unexpected_echoes_and_bad_utc_boundaries() {
 #[test]
 fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
     use time::{Date, Month};
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.screen.prefs.clock =
         crate::datetime::Clock::from_vendor("[datetime]\ntimezone=Europe/Amsterdam");
     let state = |now| json!({"version":1,"now_ms":now,"sensors":{},"history_day_offset":true,"history_day_starts":true});
@@ -254,8 +254,8 @@ fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
 
 #[test]
 fn half_unit_offset_matches_integer_reference_on_card_legend_and_both_charts() {
-    fn panel(raw: u32, milli: i32) -> Egui {
-        let mut ui = Egui::new().unwrap();
+    fn panel(raw: u32, milli: i32) -> Preview {
+        let mut ui = Preview::new().unwrap();
         ui.app.screen.prefs.offsets.0[2].milli = milli;
         ui.app
             .observe(
@@ -303,7 +303,7 @@ fn half_unit_offset_matches_integer_reference_on_card_legend_and_both_charts() {
 
 #[test]
 fn live_and_selected_bar_use_same_grade_and_disabled_is_grey() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.observe(&json!({"version":1,"now_ms":90000000,"sensors":{"co2":{"status":"collecting","value":1055},"pm25":{"status":"disabled","value":90}}})).unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
@@ -324,7 +324,7 @@ fn live_and_selected_bar_use_same_grade_and_disabled_is_grey() {
 #[test]
 fn sparse_history_keeps_both_empty_ends_scrollable_and_selectable() {
     use crate::touch::Pointer;
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let now = 30_i64 * 86_400_000;
     ui.app
@@ -379,7 +379,7 @@ fn sparse_history_keeps_both_empty_ends_scrollable_and_selectable() {
 fn history_layer_tracks_metric_language_and_switch_animation() {
     use crate::locale::Locale;
     use std::time::Duration;
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.app.open_history(Window::Day);
     ui.render(&mut pixels).unwrap();
@@ -400,13 +400,13 @@ fn history_layer_tracks_metric_language_and_switch_animation() {
     ui.app.open_history(Window::Month);
     ui.app.tick_ui(Duration::from_millis(70));
     ui.render(&mut pixels).unwrap();
-    assert!(!ui.use_history_controls());
+    assert!(!ui.egui.use_history_controls(&ui.app));
     assert_eq!(pixels[650 * SIDE + 350], day);
     // The cached header and the composed switch match a frame drawn from
     // scratch. Labels change colour where the selection covers them.
-    assert!(ui.history_header().is_some());
-    ui.layer = None;
-    ui.previous_layer = None;
+    assert!(ui.egui.history_header(&ui.app).is_some());
+    ui.egui.layer = None;
+    ui.egui.previous_layer = None;
     let mut fresh = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut fresh).unwrap();
     let switch = 620 * SIDE..700 * SIDE;
@@ -427,14 +427,14 @@ fn history_layer_tracks_metric_language_and_switch_animation() {
     }
     ui.app.tick_ui(Duration::from_millis(250));
     ui.render(&mut pixels).unwrap();
-    assert!(ui.use_history_controls());
+    assert!(ui.egui.use_history_controls(&ui.app));
     assert_ne!(pixels[650 * SIDE + 350], day);
     assert_eq!(pixels[650 * SIDE + 650], day);
 }
 
 #[test]
 fn full_and_flat_months_render_on_both_ends() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.app
         .observe(&json!({"version":1,"now_ms":90000000,"sensors":{}}))
@@ -458,7 +458,7 @@ fn full_and_flat_months_render_on_both_ends() {
 #[test]
 fn monthly_taps_move_only_the_outline_and_keep_seven_days_in_view() {
     use crate::touch::Pointer;
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let now = 30 * 86_400_000_i64;
     ui.app
@@ -491,7 +491,7 @@ fn monthly_taps_move_only_the_outline_and_keep_seven_days_in_view() {
 #[test]
 fn pinch_renders_every_slot_at_fit_and_selected_capsule_at_max_zoom() {
     use std::time::Duration;
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let now = 30 * 86_400_000_i64;
     ui.app

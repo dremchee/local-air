@@ -7,10 +7,10 @@ fn main() {
 
 #[cfg(not(target_os = "linux"))]
 fn main() -> air_display::Result<()> {
-    use air_display::{screen::Mode, Egui, SIDE};
+    use air_display::{screen::Mode, Preview, SIDE};
     use std::{io::BufRead, time::Duration};
-    let mut full = Egui::new()?;
-    let mut station = Egui::new()?;
+    let mut full = Preview::new()?;
+    let mut station = Preview::new()?;
     let mut reference = vec![[0; 4]; SIDE * SIDE];
     let mut frame = reference.clone();
     let mut samples = 0;
@@ -39,7 +39,10 @@ fn main() -> air_display::Result<()> {
         }
         samples += 1;
         full.render(&mut reference)?;
-        if clock || station.sample_needs_frame() || station.saver_animating() {
+        if clock
+            || station.egui.sample_needs_frame(&station.app)
+            || station.egui.saver_animating(&station.app)
+        {
             station.render(&mut frame)?;
         } else {
             skipped += 1;
@@ -48,10 +51,10 @@ fn main() -> air_display::Result<()> {
             return Err(format!("sample {samples} differs").into());
         }
         for tick in 1..=62 {
-            if full.saver_animating() != station.saver_animating() {
+            if full.egui.saver_animating(&full.app) != station.egui.saver_animating(&station.app) {
                 return Err("animation mismatch".into());
             }
-            if !full.saver_animating() {
+            if !full.egui.saver_animating(&full.app) {
                 break;
             }
             let now = elapsed + Duration::from_micros(16667 * tick);

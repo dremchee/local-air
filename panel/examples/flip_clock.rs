@@ -1,9 +1,9 @@
 //! Measure complete flip-clock frames without taking over the LCD.
-use air_display::{screen::Mode, Egui, Result, SIDE};
+use air_display::{screen::Mode, Preview, Result, SIDE};
 use std::time::{Duration, Instant};
 
 fn main() -> Result<()> {
-    let mut ui = Egui::new()?;
+    let mut ui = Preview::new()?;
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.app.screen.prefs.clock.offset_min = 0;
     let mut now = Duration::ZERO;
@@ -28,7 +28,7 @@ fn main() -> Result<()> {
                     ui.render(&mut frame)?;
                     times.push(before.elapsed().as_micros());
                     std::hint::black_box(&frame);
-                    assert_eq!(ui.saver_animating(), tick < 25);
+                    assert_eq!(ui.egui.saver_animating(&ui.app), tick < 25);
                 }
             }
             times.sort_unstable();

@@ -70,7 +70,7 @@ impl Egui {
     /// Seed an entirely local weather bulletin for GPU scene comparisons.
     #[cfg(any(test, feature = "gpu-bench"))]
     #[doc(hidden)]
-    pub fn gpu_sample_forecast(&mut self, daily: bool, aqi: bool) {
+    pub fn gpu_sample_forecast(&mut self, app: &mut App, daily: bool, aqi: bool) {
         use super::data::{Day, Hour, Sky};
         let now = 1_797_411_600;
         let sky = [
@@ -107,17 +107,17 @@ impl Egui {
             uv: Some(1),
             next_uv: Some(2),
         };
-        self.app.forecast.source = Source::Replay(Some(now));
-        self.app.set_forecast(Some(State::Ready(Box::new(report))));
-        self.app.open_forecast_chart(aqi, daily);
+        app.forecast.source = Source::Replay(Some(now));
+        app.set_forecast(Some(State::Ready(Box::new(report))));
+        app.open_forecast_chart(aqi, daily);
     }
 
-    fn chart_report(&self) -> Option<&Report> {
-        let panel = &self.app.forecast;
+    fn chart_report<'a>(&self, app: &'a App) -> Option<&'a Report> {
+        let panel = &app.forecast;
         let Some(State::Ready(report)) = &panel.state else {
             return None;
         };
-        (self.app.navigation.page == Page::Forecast
+        (app.navigation.page == Page::Forecast
             && panel.available()
             && matches!(panel.view, View::Weather | View::Aqi)
             && !report.daily.is_empty())
@@ -126,19 +126,19 @@ impl Egui {
 
     /// Copy the hourly or daily chart from cached tiles. Returns false when
     /// the page shows no chart, so the direct renderer draws it.
-    pub(in crate::ui) fn draw_forecast_strip(&mut self, frame: &mut [Pixel]) -> bool {
-        let offset = self.app.visual_scroll();
-        if self.chart_report().is_none() || super::strip::disabled() {
+    pub(in crate::ui) fn draw_forecast_strip(&mut self, app: &App, frame: &mut [Pixel]) -> bool {
+        let offset = app.visual_scroll();
+        if self.chart_report(app).is_none() || super::strip::disabled() {
             self.forecast_strip = None;
             self.forecast_chrome = None;
             return false;
         }
-        let panel = &self.app.forecast;
+        let panel = &app.forecast;
         let key = ChartKey {
             aqi: panel.view == View::Aqi,
             daily: panel.daily,
             revision: panel.revision,
-            prefs: self.app.screen.prefs,
+            prefs: app.screen.prefs,
         };
         let (aqi, daily) = (key.aqi, key.daily);
         let height = PLOT_BOTTOM - PLOT_TOP;
@@ -148,29 +148,29 @@ impl Egui {
             .and_then(|s| s.reuse(&key, PLOT_TOP, height))
             .unwrap_or_else(|| super::strip::Strip::new(key, PLOT_TOP, height));
         self.draw_strip(frame, &mut strip, offset as isize, |ui, p, shift| {
-            let Some(report) = ui.chart_report() else {
+            let Some(report) = ui.chart_report(app) else {
                 return Vec::new();
             };
             LABELS.set(Some(Vec::new()));
             let x0 = MARGIN + WIDTH / 2. - shift;
-            chart(p, &ui.app.screen.prefs, report, x0, aqi, daily);
+            chart(p, &app.screen.prefs, report, x0, aqi, daily);
             LABELS.take().unwrap_or_default()
         });
         self.forecast_strip = Some(strip);
-        self.draw_forecast_chrome(frame, aqi, daily);
+        self.draw_forecast_chrome(app, frame, aqi, daily);
         true
     }
 
     /// Scrolled chart content sinks into a shadow at the left edge.
-    pub(in crate::ui) fn shade_forecast(&self, frame: &mut [Pixel]) {
-        if self.app.navigation.page != Page::Forecast
-            || self.app.screen.mode != crate::screen::Mode::Active
-            || self.app.power != crate::system::Power::Closed
-            || self.chart_report().is_none()
+    pub(in crate::ui) fn shade_forecast(&self, app: &App, frame: &mut [Pixel]) {
+        if app.navigation.page != Page::Forecast
+            || app.screen.mode != crate::screen::Mode::Active
+            || app.power != crate::system::Power::Closed
+            || self.chart_report(app).is_none()
         {
             return;
         }
-        let strength = self.app.visual_scroll() / super::strip::SHADE as f32;
+        let strength = app.visual_scroll() / super::strip::SHADE as f32;
         super::strip::shade_left_edge(
             frame,
             PLOT_TOP,
@@ -181,23 +181,22 @@ impl Egui {
     }
 
     /// Copy the header and the switch while the switch is not moving.
-    fn draw_forecast_chrome(&mut self, frame: &mut [Pixel], aqi: bool, daily: bool) {
-        let settled = self
-            .app
+    fn draw_forecast_chrome(&mut self, app: &App, frame: &mut [Pixel], aqi: bool, daily: bool) {
+        let settled = app
             .navigation
             .motion
             .segment_position(Segments::Forecast, daily)
             == f32::from(u8::from(daily));
-        let panel = &self.app.forecast;
+        let panel = &app.forecast;
         let key = ChromeKey {
             chart: ChartKey {
                 aqi,
                 daily,
                 revision: panel.revision,
-                prefs: self.app.screen.prefs,
+                prefs: app.screen.prefs,
             },
             live: panel.live(),
-            kind: self.app.editors.weather.current().kind,
+            kind: app.editors.weather.current().kind,
         };
         let cached = self.forecast_chrome.take().filter(|(k, _)| *k == key);
         if !settled {
@@ -210,7 +209,7 @@ impl Egui {
                 // no chrome is cached.
                 let mut pixels = frame.to_vec();
                 self.raster_band(&mut pixels, 0, |ui, p| {
-                    ui.forecast_page(p);
+                    ui.forecast_page(app, p);
                 });
                 pixels
             }
@@ -263,13 +262,13 @@ impl Outside {
 }
 
 impl Egui {
-    pub(in crate::ui) fn outside(&self) -> Option<Outside> {
-        let panel = &self.app.forecast;
-        let prefs = &self.app.screen.prefs;
+    pub(in crate::ui) fn outside(&self, app: &App) -> Option<Outside> {
+        let panel = &app.forecast;
+        let prefs = &app.screen.prefs;
         if !panel.live() {
             return None;
         }
-        let r = panel.home_report(&self.app.screen)?;
+        let r = panel.home_report(&app.screen)?;
         let current = &r.hourly[0];
         Some(Outside {
             sky: current.sky,
@@ -283,13 +282,13 @@ impl Egui {
         })
     }
 
-    pub(in crate::ui) fn home_summary(&self, p: &Painter) {
-        let panel = &self.app.forecast;
-        let screen = &self.app.screen;
+    pub(in crate::ui) fn home_summary(&self, app: &App, p: &Painter) {
+        let panel = &app.forecast;
+        let screen = &app.screen;
         let prefs = &screen.prefs;
         // The instrument's clock follows display settings even when the
         // selected forecast city is in another time zone.
-        let at = self.display_time();
+        let at = self.display_time(app);
         let report = at.and_then(|_| panel.home_report(screen));
         summary(p, prefs, report, at, 125.);
         // SummaryView leaves the middle column of the last row free.
@@ -304,15 +303,15 @@ impl Egui {
                 color::weather::LOW,
             );
         } else if report.is_some() && panel.live() {
-            self.weather_credit(p, 360., 588., false);
+            self.weather_credit(app, p, 360., 588., false);
         }
     }
 
     /// The forecast source centred on `y`. In a page header, `caption` puts
     /// a note under it that says what the name is, and both end at `x`.
-    fn weather_credit(&self, p: &Painter, x: f32, y: f32, caption: bool) {
-        let locale = self.app.screen.prefs.locale;
-        let name = match self.app.editors.weather.current().kind {
+    fn weather_credit(&self, app: &App, p: &Painter, x: f32, y: f32, caption: bool) {
+        let locale = app.screen.prefs.locale;
+        let name = match app.editors.weather.current().kind {
             Kind::Local => locale.text(Key::WeatherLocal),
             Kind::Json => locale.text(Key::WeatherJson),
             Kind::WeatherApi => "WeatherAPI.com",
@@ -342,16 +341,16 @@ impl Egui {
         }
     }
 
-    pub(in crate::ui) fn forecast_page(&self, p: &Painter) -> bool {
-        if self.app.navigation.page != Page::Forecast {
+    pub(in crate::ui) fn forecast_page(&self, app: &App, p: &Painter) -> bool {
+        if app.navigation.page != Page::Forecast {
             return false;
         }
         // The background pass already copied the header, chart and switch.
         if !self.gpu_active() && self.forecast_strip.is_some() && self.forecast_chrome.is_some() {
             return true;
         }
-        let panel = &self.app.forecast;
-        let prefs = &self.app.screen.prefs;
+        let panel = &app.forecast;
+        let prefs = &app.screen.prefs;
         let locale = prefs.locale;
         let title = locale.text(match panel.view {
             View::Weather => Key::ForecastWeather,
@@ -361,7 +360,7 @@ impl Egui {
             .width(if panel.live() { 288. } else { 335. })
             .paint(p);
         let fix = |p: &Painter| {
-            if let Some((label, _)) = self.app.forecast_fix() {
+            if let Some((label, _)) = app.forecast_fix() {
                 widgets::Button::Primary.paint(p, FIX, label, true);
             }
         };
@@ -379,8 +378,8 @@ impl Egui {
             return true;
         }
         if panel.live() {
-            let area = self.app.credit_area();
-            self.weather_credit(p, area.right(), 60., true);
+            let area = app.credit_area();
+            self.weather_credit(app, p, area.right(), 60., true);
         } else {
             p.rect_filled(
                 Rect::from_center_size(pos2(534., 60.), vec2(128., 46.)),
@@ -435,7 +434,7 @@ impl Egui {
                     color::variant::MUTED_COOL,
                 );
                 // WeatherAPI.com terms require this notice wherever its data is shown.
-                if self.app.editors.weather.current().kind == Kind::WeatherApi {
+                if app.editors.weather.current().kind == Kind::WeatherApi {
                     typography::NOTE
                         .layout(
                             p,
@@ -451,13 +450,13 @@ impl Egui {
                     air_ui::widget::InfoButton::paint(p);
                 }
                 if self.gpu_active() || self.forecast_strip.is_none() {
-                    let x0 = MARGIN + WIDTH / 2. - self.app.visual_scroll();
+                    let x0 = MARGIN + WIDTH / 2. - app.visual_scroll();
                     chart(p, prefs, report, x0, panel.view == View::Aqi, panel.daily);
                     if self.gpu_active() {
-                        strip::paint_left_shade(p, self.app.visual_scroll(), PLOT_TOP, PLOT_BOTTOM);
+                        strip::paint_left_shade(p, app.visual_scroll(), PLOT_TOP, PLOT_BOTTOM);
                     }
                 }
-                self.segments(p, Segments::Forecast, panel.daily, 0.);
+                self.segments(app, p, Segments::Forecast, panel.daily, 0.);
             }
         }
         true
@@ -768,8 +767,8 @@ mod gpu_tests {
         let mut unused = vec![[0; 4]; SIDE * SIDE];
         for daily in [false, true] {
             for aqi in [false, true] {
-                ui.gpu_sample_forecast(daily, aqi);
-                let report = ui.chart_report().expect("synthetic forecast");
+                ui.egui.gpu_sample_forecast(&mut ui.app, daily, aqi);
+                let report = ui.egui.chart_report(&ui.app).expect("synthetic forecast");
                 assert_eq!(report.hourly.len(), 24);
                 assert_eq!(report.daily.len(), 15);
                 assert_eq!(ui.app.forecast.daily, daily);
@@ -792,8 +791,8 @@ mod gpu_tests {
                 );
             }
         }
-        assert!(ui.forecast_strip.is_none());
-        assert!(ui.forecast_chrome.is_none());
+        assert!(ui.egui.forecast_strip.is_none());
+        assert!(ui.egui.forecast_chrome.is_none());
     }
 
     #[test]
@@ -806,7 +805,7 @@ mod gpu_tests {
         ui.app.navigation.scroll = 153.;
         ui.render(&mut unused).unwrap();
         assert_ne!(first, *pixels.borrow());
-        assert!(ui.scroll_cache.is_none());
+        assert!(ui.egui.scroll_cache.is_none());
 
         // The real location navigation builds the catalogue and its order.
         ui.app.navigation.page = Page::Location(crate::location::View::Main);
@@ -822,6 +821,6 @@ mod gpu_tests {
         ui.app.editors.location.scroll = 253.;
         ui.render(&mut unused).unwrap();
         assert_ne!(first, *pixels.borrow());
-        assert!(ui.scroll_cache.is_none());
+        assert!(ui.egui.scroll_cache.is_none());
     }
 }

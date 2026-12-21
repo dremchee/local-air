@@ -50,7 +50,7 @@ pub(crate) fn paint_progress(p: &Painter, locale: Locale, note: &str, seconds: u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{nav::Page, offset::View, screen::Mode, touch::Pointer, Egui, SIDE};
+    use crate::{nav::Page, offset::View, screen::Mode, touch::Pointer, Preview, SIDE};
     use serde_json::json;
 
     fn frame(status: &str, left: u64, total: u64) -> Value {
@@ -117,7 +117,7 @@ mod tests {
 
     #[test]
     fn only_a_visible_timer_requests_a_frame_between_polls() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app
             .observe(&frame("initializing", 1001, 14_400_000))
             .unwrap();
@@ -144,7 +144,7 @@ mod tests {
 
     #[test]
     fn warmup_and_pending_baseline_render_on_the_active_page_without_enabling_reset() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.navigation.page = Page::Offset(View::ResetTvoc);
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         for locale in Locale::ALL {

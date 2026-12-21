@@ -107,11 +107,11 @@ pub(crate) fn shown(prefs: &Preferences, service: Service) -> Shown {
 
 impl Egui {
     /// The real CO2 page. False when the station offers no calibration.
-    pub(super) fn co2_calibration_page(&self, p: &Painter) -> bool {
-        let Some(service) = self.app.editors.offset.co2 else {
+    pub(super) fn co2_calibration_page(&self, app: &App, p: &Painter) -> bool {
+        let Some(service) = app.editors.offset.co2 else {
             return false;
         };
-        let prefs = &self.app.screen.prefs;
+        let prefs = &app.screen.prefs;
         let locale = prefs.locale;
         let white = Color32::WHITE;
         let hint = if service.reference_ppm == 405 {
@@ -128,6 +128,7 @@ impl Egui {
         } else {
             let abc = service.abc(prefs);
             self.switch_row(
+                app,
                 p,
                 0,
                 locale.text(Key::Co2Abc),
@@ -215,7 +216,7 @@ impl Egui {
             _ => air_ui::widget::footer::Action {
                 text: &service.label(locale, Key::Co2Calibrate),
                 kind: Button::Primary,
-                enabled: !self.app.screen.save_error,
+                enabled: !app.screen.save_error,
             }
             .paint(p, crate::settings::FOOTER),
         }
@@ -223,15 +224,13 @@ impl Egui {
     }
 
     /// The confirmation with the fresh-air warning.
-    pub(super) fn co2_confirm_page(&self, p: &Painter) {
-        let locale = self.app.screen.prefs.locale;
+    pub(super) fn co2_confirm_page(&self, app: &App, p: &Painter) {
+        let locale = app.screen.prefs.locale;
         self.dialog_message(
             p,
             Dialog::Air,
             locale.text(Key::Co2CalibrateAsk),
-            &self
-                .app
-                .editors
+            &app.editors
                 .offset
                 .co2
                 .map(|s| s.label(locale, Key::Co2CalibrateWarning))
@@ -242,7 +241,7 @@ impl Egui {
             action: locale.text(Key::Co2CalibrateStart),
             kind: Button::Primary,
             cancel_enabled: true,
-            action_enabled: self.app.editors.offset.co2.is_some(),
+            action_enabled: app.editors.offset.co2.is_some(),
         }
         .paint(p, crate::settings::FOOTER);
     }

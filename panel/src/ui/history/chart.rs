@@ -29,11 +29,11 @@ fn pill(p: &Painter, x: f32, top: f32, bottom: f32, width: f32, corner: f32, col
 }
 
 impl Egui {
-    pub(in crate::ui) fn history_controls(&self, p: &Painter) {
-        let metric = self.app.history_metric();
-        let locale = self.app.screen.prefs.locale;
-        let legend = self.app.navigation.page == Page::Legend;
-        let units = self.app.screen.prefs.units;
+    pub(in crate::ui) fn history_controls(&self, app: &App, p: &Painter) {
+        let metric = app.history_metric();
+        let locale = app.screen.prefs.locale;
+        let legend = app.navigation.page == Page::Legend;
+        let units = app.screen.prefs.units;
         let header = if legend { &self.fixed_header() } else { p };
         if legend
             && matches!(
@@ -41,7 +41,7 @@ impl Egui {
                 Metric::Sensor(Sensor::Humidity | Sensor::Temperature)
             )
         {
-            self.comfort_page(p, header);
+            self.comfort_page(app, p, header);
             return;
         }
         let (key, name, unit) = match metric {
@@ -72,29 +72,29 @@ impl Egui {
             );
         }
         if legend {
-            self.metric_legend(p, metric, key, unit);
+            self.metric_legend(app, p, metric, key, unit);
             return;
         }
         air_ui::widget::InfoButton::paint(p);
-        let win = self.app.history.window;
-        self.segments(p, Segments::History, win == Window::Month, 0.);
+        let win = app.history.window;
+        self.segments(app, p, Segments::History, win == Window::Month, 0.);
     }
 
     /// Scrolled columns and their times sink into a shadow at the left edge.
-    pub(in crate::ui) fn shade_history(&self, frame: &mut [crate::Pixel]) {
+    pub(in crate::ui) fn shade_history(&self, app: &App, frame: &mut [crate::Pixel]) {
         #[cfg(feature = "gpu-bench")]
         if self.engine.gpu_history() {
             return;
         }
-        if self.app.navigation.page != Page::History
-            || self.app.history.window == Window::Month
-            || self.app.screen.mode != crate::screen::Mode::Active
-            || self.app.power != crate::system::Power::Closed
-            || self.app.visible_series().is_none_or(|s| s.bounds.is_none())
+        if app.navigation.page != Page::History
+            || app.history.window == Window::Month
+            || app.screen.mode != crate::screen::Mode::Active
+            || app.power != crate::system::Power::Closed
+            || app.visible_series().is_none_or(|s| s.bounds.is_none())
         {
             return;
         }
-        let strength = self.app.visual_scroll() / crate::ui::strip::SHADE as f32;
+        let strength = app.visual_scroll() / crate::ui::strip::SHADE as f32;
         crate::ui::strip::shade_left_edge(
             frame,
             SHADE_TOP,
@@ -104,23 +104,25 @@ impl Egui {
         );
     }
 
-    pub(in crate::ui) fn history_page(&self, p: &Painter) {
+    pub(in crate::ui) fn history_page(&self, app: &App, p: &Painter) {
         // A moving period switch is composed from cached pixels.
-        if self.gpu_active() || (self.history_header().is_none() && !self.use_history_controls()) {
-            self.history_controls(p);
+        if self.gpu_active()
+            || (self.history_header(app).is_none() && !self.use_history_controls(app))
+        {
+            self.history_controls(app, p);
         }
-        if self.app.navigation.page == Page::Legend {
+        if app.navigation.page == Page::Legend {
             return;
         }
-        let prefs = &self.app.screen.prefs;
+        let prefs = &app.screen.prefs;
         let locale = prefs.locale;
-        let Some(s) = self.app.visible_series() else {
+        let Some(s) = app.visible_series() else {
             center(
                 p,
                 360.,
                 330.,
                 30.,
-                locale.text(if self.app.history.loading {
+                locale.text(if app.history.loading {
                     Key::HistoryLoading
                 } else {
                     Key::HistoryUnavailable
@@ -140,12 +142,12 @@ impl Egui {
             );
             return;
         };
-        let layout = self.app.history.layout();
+        let layout = app.history.layout();
         if self.gpu_history() {
             s.column_parts(
                 layout,
-                self.app.visual_scroll(),
-                self.app.history.cursor,
+                app.visual_scroll(),
+                app.history.cursor,
                 prefs.units,
                 |x, top, bottom, radius, corner, [b, g, r, _]| {
                     pill(
@@ -160,19 +162,19 @@ impl Egui {
                 },
             );
         }
-        let current = self.app.history.cursor;
+        let current = app.history.cursor;
         let win = s.window;
         let metric = s.metric;
         let key = metric.key().expect("verified history metric");
         let units = prefs.units;
-        let t = s.label_time(current, prefs, self.app.station.simulated);
+        let t = s.label_time(current, prefs, app.station.simulated);
         let daily = win == Window::Month;
         let date = locale.date(t, true);
         let when = if daily {
             date
         } else {
             let time = prefs.clock.localized_time(locale, t.hour(), t.minute());
-            if !self.app.station.simulated && prefs.clock.repeated(t) {
+            if !app.station.simulated && prefs.clock.repeated(t) {
                 format!(
                     "{date}   {time}   {}",
                     crate::datetime::gmt(t.offset().whole_minutes())
@@ -182,7 +184,7 @@ impl Egui {
             }
         };
         if daily {
-            self.month_chart(p, s, &when);
+            self.month_chart(app, p, s, &when);
         } else {
             let muted = color::variant::MUTED_CHART;
             center(p, 360., 139., 28., &when, muted);
@@ -212,7 +214,7 @@ impl Egui {
                 );
             }
         }
-        let scroll = self.app.visual_scroll();
+        let scroll = app.visual_scroll();
         // Leave room for translated dates, the selected day and 12-hour labels.
         let day_stride = (90. / layout.width).ceil() as usize;
         let hour_stride = [1, 2, 3, 4]
@@ -232,7 +234,7 @@ impl Egui {
             {
                 continue;
             }
-            let t = s.label_time(n, prefs, self.app.station.simulated);
+            let t = s.label_time(n, prefs, app.station.simulated);
             let half_hour =
                 prefs.clock.h24 && layout.width >= 47. && (30..45).contains(&t.minute());
             if daily || half_hour || (t.minute() < 15 && t.hour().is_multiple_of(hour_stride)) {

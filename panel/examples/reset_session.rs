@@ -1,6 +1,6 @@
 //! Type "tap X Y" or "wait MS" on stdin. Each step writes one 720 x 720
 //! frame to a private directory. No display device or network is opened.
-use air_display::{locale::Locale, nav::Page, offset::View, touch::Pointer, Egui, Result, SIDE};
+use air_display::{locale::Locale, nav::Page, offset::View, touch::Pointer, Preview, Result, SIDE};
 use air_service::simulation::Snapshot;
 use std::{
     env, fs,
@@ -8,15 +8,15 @@ use std::{
     path::Path,
 };
 
-fn tap(ui: &mut Egui, x: f32, y: f32) {
+fn tap(ui: &mut Preview, x: f32, y: f32) {
     ui.app.input(Pointer::button(x, y, true));
     ui.app.input(Pointer::button(x, y, false));
 }
 
-fn open(locale: Locale) -> Result<Egui> {
-    let mut ui = Egui::new()?;
+fn open(locale: Locale) -> Result<Preview> {
+    let mut ui = Preview::new()?;
     ui.app.screen.prefs.locale = locale;
-    ui.reset_demo_at(0)?;
+    ui.egui.reset_demo_at(&mut ui.app, 0)?;
     ui.app.input(Pointer::Down((630., 360.).into()));
     ui.app.input(Pointer::Move((120., 360.).into()));
     ui.app.input(Pointer::Up((120., 360.).into()));
@@ -28,7 +28,7 @@ fn open(locale: Locale) -> Result<Egui> {
     Ok(ui)
 }
 
-fn step(ui: &mut Egui, now: u64, command: &str) -> Result<Snapshot> {
+fn step(ui: &mut Preview, now: u64, command: &str) -> Result<Snapshot> {
     let mut at = now;
     match command.split_whitespace().collect::<Vec<_>>().as_slice() {
         ["tap", x, y] => {
@@ -50,10 +50,10 @@ fn step(ui: &mut Egui, now: u64, command: &str) -> Result<Snapshot> {
         }
         _ => return Err("use tap X Y or wait MS".into()),
     }
-    ui.reset_demo_at(at)
+    ui.egui.reset_demo_at(&mut ui.app, at)
 }
 
-fn save(ui: &mut Egui, dir: &Path, i: usize, s: &Snapshot) -> Result<()> {
+fn save(ui: &mut Preview, dir: &Path, i: usize, s: &Snapshot) -> Result<()> {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels)?;
     let dest = dir.join(format!("{i:03}.png"));
@@ -86,7 +86,7 @@ fn main() -> Result<()> {
     let dir = Path::new(&output);
     fs::create_dir_all(dir)?;
     let mut ui = open(locale)?;
-    let mut s = ui.reset_demo_at(0)?;
+    let mut s = ui.egui.reset_demo_at(&mut ui.app, 0)?;
     save(&mut ui, dir, 0, &s)?;
     for (i, line) in io::stdin().lock().lines().enumerate() {
         s = step(&mut ui, s.now_ms, &line?)?;

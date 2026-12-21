@@ -23,7 +23,7 @@ fn tap(nav: &mut App, x: f32, y: f32) {
 }
 #[test]
 fn sync_notice_follows_station_status_and_yields_to_the_rtc_warning() {
-    let mut ui = crate::Egui::new().unwrap();
+    let mut ui = crate::Preview::new().unwrap();
     ui.app.navigation.page = Page::DateTime(View::Main);
     let mut state = serde_json::json!({"version":1,"sensors":{},"now_ms":1_792_888_200_000i64});
     for (status, expected) in [

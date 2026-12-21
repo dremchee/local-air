@@ -1,12 +1,12 @@
 //! Replay page slides and home swipes frame by frame, for every page turn
 //! effect, without LCD or network I/O.
-use air_display::{location::View, nav::Page, screen::Effect, Egui, Result, SIDE};
+use air_display::{location::View, nav::Page, screen::Effect, Preview, Result, SIDE};
 use std::time::{Duration, Instant};
 
 const FRAME: Duration = Duration::from_micros(16_667);
 
 fn main() -> Result<()> {
-    let mut ui = Egui::new()?;
+    let mut ui = Preview::new()?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut now = Duration::from_secs(1);
     let slides = [
@@ -43,7 +43,11 @@ fn report(name: &str, mut times: Vec<u128>) {
 
 /// A finger dragging across the home pages: settled sensors to quick
 /// settings and, with wrap-around, on past the last page to the first one.
-fn swipe_home(ui: &mut Egui, pixels: &mut [air_display::Pixel], now: &mut Duration) -> Result<()> {
+fn swipe_home(
+    ui: &mut Preview,
+    pixels: &mut [air_display::Pixel],
+    now: &mut Duration,
+) -> Result<()> {
     for (name, wrap, from, to) in [
         ("swipe sensors->quick", false, 0., 1.),
         ("swipe wrap quick->sensors", true, 1., 2.),
@@ -77,7 +81,7 @@ fn swipe_home(ui: &mut Egui, pixels: &mut [air_display::Pixel], now: &mut Durati
 }
 
 fn slide_pages(
-    ui: &mut Egui,
+    ui: &mut Preview,
     pixels: &mut [air_display::Pixel],
     now: &mut Duration,
     slides: &[(Page, Page, bool)],

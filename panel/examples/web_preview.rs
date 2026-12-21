@@ -1,5 +1,5 @@
 //! Loopback-only UI preview. Never load a real profile or connect to a broker.
-use air_display::{web::Server, Egui};
+use air_display::{web::Server, Preview};
 use mqtt_profile::Profile;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
@@ -77,9 +77,13 @@ fn demo_history(path: &str) -> air_display::Result<Value> {
 fn main() -> air_display::Result<()> {
     let dir = std::env::temp_dir().join(format!("cgs1-preview-{}", std::process::id()));
     fs::DirBuilder::new().mode(0o700).create(&dir)?;
-    let mut ui = Egui::new()?;
+    let mut ui = Preview::new()?;
     // Packages installed from the Add-ons page live with the preview.
-    ui.install_packages(&dir.join("packages"), &dir.join("package-values"));
+    ui.egui.install_packages(
+        &mut ui.app,
+        &dir.join("packages"),
+        &dir.join("package-values"),
+    );
     let nav = &mut ui.app;
     nav.screen.prefs.web_enabled = true;
     nav.editors.cjk = true;
@@ -150,8 +154,8 @@ fn main() -> air_display::Result<()> {
             )?;
         }
         server.sync_history(&ui.app, demo_history);
-        ui.reload_packages();
-        let check = ui.package_check();
+        ui.egui.reload_packages(&mut ui.app);
+        let check = ui.egui.package_check();
         let nav = &mut ui.app;
         server.poll(nav, &dir, |n| n.screen.prefs.save(&dir).is_ok(), &check);
         if let Some(cmd) = nav.connectivity.wifi.take_request() {

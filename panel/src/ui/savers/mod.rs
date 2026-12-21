@@ -234,58 +234,57 @@ impl FlipFace {
 }
 
 impl Egui {
-    pub(super) fn flip_face(&self) -> FlipFace {
-        let prefs = &self.app.screen.prefs;
+    pub(super) fn flip_face(&self, app: &App) -> FlipFace {
+        let prefs = &app.screen.prefs;
         FlipFace {
-            outside: self.outside(),
+            outside: self.outside(app),
             locale: prefs.locale,
             readings: (prefs.saver == 2)
-                .then(|| std::array::from_fn(|i| self.saver_reading(i).to_owned())),
+                .then(|| std::array::from_fn(|i| self.saver_reading(app, i).to_owned())),
             colors: std::array::from_fn(|i| self.light_color(i)),
         }
     }
 
-    fn saver_seconds(&self) -> u32 {
+    fn saver_seconds(&self, app: &App) -> u32 {
         // Replays can render without device controls. Leave the previous
         // tick intact so Screen::tick can still detect minute boundaries.
-        if self.app.station.simulated {
-            self.display_time().map_or(0, |d| {
+        if app.station.simulated {
+            self.display_time(app).map_or(0, |d| {
                 u32::from(d.hour()) * 3600 + u32::from(d.minute()) * 60 + u32::from(d.second())
             })
         } else {
-            self.app.screen.seconds
+            app.screen.seconds
         }
     }
 
-    fn sensor_color(&self, i: usize) -> Color32 {
-        self.app
-            .adjusted_value(i)
-            .map(|v| quality::grade(KEYS[i], v, self.app.screen.prefs.units.china).0)
+    fn sensor_color(&self, app: &App, i: usize) -> Color32 {
+        app.adjusted_value(i)
+            .map(|v| quality::grade(KEYS[i], v, app.screen.prefs.units.china).0)
             .unwrap_or(color::READING_INACTIVE)
     }
 
     /// Only determines whether a sensor update requires its own frame.
     /// Input, clock changes, transitions, power and animations still schedule frames.
-    pub fn sample_needs_frame(&self) -> bool {
-        let screen = &self.app.screen;
+    pub fn sample_needs_frame(&self, app: &App) -> bool {
+        let screen = &app.screen;
         match screen.mode {
             screen::Mode::Off => false,
             screen::Mode::Saver if screen.prefs.saver_kind() == 1 => {
                 self.saver_motion.kind != Some(1)
-                    || self.saver_motion.date != self.display_time().map(|d| d.date())
+                    || self.saver_motion.date != self.display_time(app).map(|d| d.date())
                     || self
                         .saver_motion
                         .colors
                         .iter()
                         .enumerate()
-                        .any(|(i, tint)| tint.target != self.sensor_color(i))
+                        .any(|(i, tint)| tint.target != self.sensor_color(app, i))
             }
             _ => true,
         }
     }
 
-    pub(super) fn update_saver_motion(&mut self) {
-        let screen = &self.app.screen;
+    pub(super) fn update_saver_motion(&mut self, app: &App) {
+        let screen = &app.screen;
         if screen.mode != screen::Mode::Saver {
             if self.saver_motion.kind.is_some() {
                 self.saver_motion = SaverMotion::default();
@@ -293,7 +292,7 @@ impl Egui {
             return;
         }
         let kind = screen.prefs.saver_kind();
-        let now = self.app.navigation.motion.now;
+        let now = app.navigation.motion.now;
         let initial = self.saver_motion.kind != Some(kind);
         if initial {
             self.saver_motion = SaverMotion {
@@ -302,17 +301,17 @@ impl Egui {
             };
         }
         if kind == screen::EYES {
-            let readings = std::array::from_fn(|i| self.app.adjusted_value(i));
+            let readings = std::array::from_fn(|i| app.adjusted_value(i));
             self.saver_motion
                 .eyes
                 .update(now, readings, screen.prefs.units.china);
             return;
         }
-        let date = self.display_time().map(|d| d.date());
+        let date = self.display_time(app).map(|d| d.date());
         let clock_appeared = date.is_some() && self.saver_motion.date.is_none();
         self.saver_motion.date = date;
         for i in 0..KEYS.len() {
-            let color = self.sensor_color(i);
+            let color = self.sensor_color(app, i);
             self.saver_motion.colors[i].update(now, color, initial);
         }
         if screen.clock_unavailable {
@@ -322,17 +321,17 @@ impl Egui {
         } else if kind == 0 {
             self.saver_motion
                 .hands
-                .update(now, self.saver_seconds(), initial || clock_appeared);
+                .update(now, self.saver_seconds(app), initial || clock_appeared);
         }
     }
 
-    pub fn saver_animating(&self) -> bool {
-        if self.app.screen.fading() {
+    pub fn saver_animating(&self, app: &App) -> bool {
+        if app.screen.fading() {
             return true;
         }
         let state = &self.saver_motion;
         if state.kind == Some(screen::EYES) {
-            return self.app.screen.mode == screen::Mode::Saver && self.app.screen.prefs.eyes;
+            return app.screen.mode == screen::Mode::Saver && app.screen.prefs.eyes;
         }
         if state.direct.moving() {
             return true;
@@ -342,35 +341,34 @@ impl Egui {
             || state.colors.iter().any(|c| c.start.is_some())
     }
 
-    pub(super) fn compose_saver_motion(&mut self, pixels: &mut [Pixel]) {
+    pub(super) fn compose_saver_motion(&mut self, app: &App, pixels: &mut [Pixel]) {
         self.saver_motion.direct.reset();
-        if self.app.screen.clock_unavailable || !matches!(self.saver_motion.kind, Some(1 | 2)) {
+        if app.screen.clock_unavailable || !matches!(self.saver_motion.kind, Some(1 | 2)) {
             return;
         }
-        let now = self.app.navigation.motion.now;
-        let screen = &self.app.screen;
-        let [hour, minute] = flip_values(self.saver_seconds(), screen.prefs.clock.h24);
+        let now = app.navigation.motion.now;
+        let screen = &app.screen;
+        let [hour, minute] = flip_values(self.saver_seconds(app), screen.prefs.clock.h24);
         self.saver_motion.flaps[0].draw(now, hour, Card::HOUR, pixels);
         self.saver_motion.flaps[1].draw(now, minute, Card::MINUTE, pixels);
-        if let Some(date) = self.display_time() {
+        if let Some(date) = self.display_time(app) {
             let key =
                 u16::from(date.weekday().number_days_from_monday()) * 32 + u16::from(date.day());
             self.saver_motion.flaps[2].draw(now, key, Card::DATE, pixels);
         }
     }
 
-    pub(super) fn saver(&self, p: &Painter, kind: u8) {
+    pub(super) fn saver(&self, app: &App, p: &Painter, kind: u8) {
         let analog = !matches!(kind, 1 | 2);
         if analog {
-            self.analog_clock(p);
+            self.analog_clock(app, p);
         }
-        if self.app.screen.clock_unavailable {
+        if app.screen.clock_unavailable {
             let size = if analog { 32. } else { 96. };
             text(p, pos2(360., 360.), crate::datetime::NO_CLOCK, size, WHITE);
         }
-        if let Some(date) = self.display_time() {
-            let day = self
-                .app
+        if let Some(date) = self.display_time(app) {
+            let day = app
                 .screen
                 .prefs
                 .locale
@@ -397,19 +395,19 @@ impl Egui {
         self.saver_motion.colors[i].current
     }
 
-    fn saver_reading(&self, i: usize) -> &str {
-        let value = &self.app.station.values[i];
+    fn saver_reading<'a>(&self, app: &'a App, i: usize) -> &'a str {
+        let value = &app.station.values[i];
         if value.value.is_some() {
             &value.display
         } else if i == 1 && matches!(value.state.as_str(), "initializing" | "preparing") {
-            self.app.screen.prefs.locale.text(Key::WarmingUp)
+            app.screen.prefs.locale.text(Key::WarmingUp)
         } else {
             "--"
         }
     }
 
-    fn analog_clock(&self, p: &Painter) {
-        if let Some(weather) = self.outside() {
+    fn analog_clock(&self, app: &App, p: &Painter) {
+        if let Some(weather) = self.outside(app) {
             weather.draw_sky(p, pos2(85., 85.), 88.);
             let font = crate::ui::widgets::fit_font(p, &weather.temp, 48., 120.);
             p.text(
@@ -446,8 +444,8 @@ impl Egui {
             (2, pos2(505., 360.)),
         ] {
             ticks(p, center, self.light_color(i), None);
-            sensor_label(self.app.screen.prefs.locale, p, center - vec2(0., 17.), i);
-            let value = self.saver_reading(i);
+            sensor_label(app.screen.prefs.locale, p, center - vec2(0., 17.), i);
+            let value = self.saver_reading(app, i);
             let size = if value.len() > 5 || value.chars().any(char::is_alphabetic) {
                 22.
             } else {
@@ -464,19 +462,19 @@ impl Egui {
         text(
             p,
             pos2(360., 482.),
-            &format!("{}°", self.saver_reading(4)),
+            &format!("{}°", self.saver_reading(app, 4)),
             30.,
             WHITE,
         );
         text(
             p,
             pos2(360., 528.),
-            &format!("{}%", self.saver_reading(3)),
+            &format!("{}%", self.saver_reading(app, 3)),
             30.,
             WHITE,
         );
 
-        if !self.app.screen.clock_unavailable {
+        if !app.screen.clock_unavailable {
             for (hand, turns) in self.hands.iter().zip(self.saver_motion.hands.turns) {
                 hand.paint(p, turns);
             }
@@ -518,12 +516,12 @@ impl Egui {
         }
         self.flip_weather(p, face);
     }
-    pub(super) fn flip_digits(&self, frame: &mut [Pixel]) {
-        let screen = &self.app.screen;
+    pub(super) fn flip_digits(&self, app: &App, frame: &mut [Pixel]) {
+        let screen = &app.screen;
         if screen.clock_unavailable {
             return;
         }
-        let [hour, minute] = flip_values(self.saver_seconds(), screen.prefs.clock.h24);
+        let [hour, minute] = flip_values(self.saver_seconds(app), screen.prefs.clock.h24);
         for (x, n) in [(190, hour), (530, minute)] {
             self.digits[(n / 10) as usize].draw(frame, x - 104, 265);
             self.digits[(n % 10) as usize].draw(frame, x + 10, 265);

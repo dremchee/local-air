@@ -14,7 +14,7 @@ fn tap(n: &mut App, x: f32, y: f32) {
     assert!(n.input(Pointer::button(x, y, false)));
 }
 
-fn render(ui: &mut Egui) -> Vec<Pixel> {
+fn render(ui: &mut Preview) -> Vec<Pixel> {
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut frame).unwrap();
     frame
@@ -46,7 +46,7 @@ fn initialized_time_adds_one_page_without_moving_quick_or_requiring_network() {
 
 #[test]
 fn direct_weather_and_aqi_return_to_summary_with_the_same_card() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.observe(&tests::state()).unwrap();
     let n = &mut ui.app;
     n.navigation.selected = 4;
@@ -100,7 +100,7 @@ fn lost_time_closes_the_chart_and_invalidates_an_in_progress_drag() {
 
 #[test]
 fn reusing_the_neighbor_surface_preserves_every_moving_pixel() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.sync_display_time(Some(UTC));
     let sensors = render(&mut ui);
     ui.app.navigation.page = Page::Quick;
@@ -168,7 +168,7 @@ fn reusing_the_neighbor_surface_preserves_every_moving_pixel() {
 
 #[test]
 fn clock_manual_year_changes_neither_summary_access_nor_the_outdoor_bulletin() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
     ui.app.screen.prefs.clock.automatic = false;
     ui.app.sync_display_time(Some(UTC));
@@ -217,7 +217,7 @@ fn clock_display_correction_cannot_create_a_real_date_at_startup() {
 
 #[test]
 fn summary_cache_expires_by_minute_and_drops_stale_data_even_before_poll() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.navigation.page = Page::Summary;
     ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
     ui.app.sync_display_time(Some(UTC));
@@ -242,7 +242,7 @@ fn summary_cache_expires_by_minute_and_drops_stale_data_even_before_poll() {
 
 #[test]
 fn custom_place_replaces_only_the_name_when_the_report_changes() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
     ui.app.screen.prefs.clock =
         crate::datetime::Clock::from_vendor("[datetime]\ntimezone=Asia/Tokyo");
@@ -272,7 +272,7 @@ fn custom_place_replaces_only_the_name_when_the_report_changes() {
 
 #[test]
 fn returning_from_weather_shows_the_new_temperature_on_the_first_frame() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut state = serde_json::json!({
         "version": 1, "simulated": false, "now_ms": UTC * 1000,
         "sensors": {"temperature": {"status": "collecting", "value": 21.0}}
@@ -296,7 +296,7 @@ fn returning_from_weather_shows_the_new_temperature_on_the_first_frame() {
     let first = render(&mut ui);
 
     // Compare the main reading with a fresh panel that never saw the old sample.
-    let mut fresh = Egui::new().unwrap();
+    let mut fresh = Preview::new().unwrap();
     fresh.app.observe(&state).unwrap();
     tap(&mut fresh.app, 180., 635.);
     let expected = render(&mut fresh);
@@ -313,7 +313,7 @@ fn returning_from_weather_shows_the_new_temperature_on_the_first_frame() {
 
 #[test]
 fn an_unconfigured_station_explains_empty_weather_without_starting_a_feed() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut s = tests::state();
     s.as_object_mut().unwrap().remove("forecast");
     s["simulated"] = serde_json::json!(false);
@@ -339,7 +339,7 @@ fn an_unconfigured_station_explains_empty_weather_without_starting_a_feed() {
 fn direct_rollover_shows_the_matching_hour_without_extending_the_issue_time() {
     use crate::weather_provider::{Config, Kind};
     use serde_json::json;
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.navigation.page = Page::Summary;
     ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
     ui.app.editors.weather.load(Config {

@@ -124,19 +124,20 @@ impl App {
 impl Egui {
     pub(in crate::ui) fn location_header(
         &self,
+        app: &App,
         header: &Painter,
         view: View,
         status: bool,
         searching: bool,
     ) {
-        let locale = self.app.screen.prefs.locale;
+        let locale = app.screen.prefs.locale;
         let title = match view {
             View::Main => locale.text(Key::Location),
             View::Search => locale.text(Key::LocationFind),
             View::List => locale.text(Key::LocationChoose),
-            View::Results => self.app.editors.location.search.keyboard.text().trim(),
+            View::Results => app.editors.location.search.keyboard.text().trim(),
         };
-        self.back(header, 30., self.app.navigation.page.keyboard());
+        self.back(header, 30., app.navigation.page.keyboard());
         fit_label(
             header,
             130.,
@@ -157,10 +158,10 @@ impl Egui {
         }
     }
 
-    fn guide_city(&self, p: &Painter) {
-        let prefs = &self.app.screen.prefs;
+    fn guide_city(&self, app: &App, p: &Painter) {
+        let prefs = &app.screen.prefs;
         let locale = prefs.locale;
-        let editor = &self.app.editors.location;
+        let editor = &app.editors.location;
         self.guide_header(p, locale.text(Key::Location), 3);
         let pin = pos2(360., 224.);
         p.circle_filled(pin, 72., ACCENT.gamma_multiply(0.13));
@@ -223,31 +224,31 @@ impl Egui {
         .paint(p, settings::FOOTER);
     }
 
-    pub(in crate::ui) fn location_page(&self, p: &Painter) -> bool {
-        let Page::Location(view) = self.app.navigation.page else {
+    pub(in crate::ui) fn location_page(&self, app: &App, p: &Painter) -> bool {
+        let Page::Location(view) = app.navigation.page else {
             return false;
         };
-        let prefs = self.app.screen.prefs;
+        let prefs = app.screen.prefs;
         let locale = prefs.locale;
         if view == View::Main && prefs.setup_pending {
-            self.guide_city(p);
+            self.guide_city(app, p);
             return true;
         }
         let selected = prefs.location.key();
-        let status = self
-            .app
+        let status = app
             .editors
             .location
             .search
             .online
             .as_ref()
             .and_then(|lookup| lookup.status);
-        let editor = &self.app.editors.location;
+        let editor = &app.editors.location;
         let searching = view == View::Results && editor.searching();
         let has_local = !editor.order.is_empty();
         let header = &self.fixed_header();
         if view != View::List {
             self.location_header(
+                app,
                 header,
                 view,
                 has_local && status.is_some(),
@@ -256,13 +257,13 @@ impl Egui {
         }
         match view {
             View::Main => {
-                self.app.location_list().paint(p, self.marks(), |y, on| {
-                    self.app.navigation.motion.switch(y, on)
-                });
+                app.location_list()
+                    .paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
             }
             View::Search => {
-                let search = &self.app.editors.location.search;
+                let search = &app.editors.location.search;
                 self.input_keyboard(
+                    app,
                     p,
                     &search.keyboard,
                     false,
@@ -272,7 +273,7 @@ impl Egui {
                 );
                 let hint = match (
                     search.empty,
-                    self.app.editors.location.online_enabled,
+                    app.editors.location.online_enabled,
                     locale.chinese(),
                 ) {
                     (true, _, _) => locale.text(Key::LocationNoResults).to_owned(),
@@ -300,21 +301,20 @@ impl Egui {
                     let bounds = view.list();
                     let list = self.scrolling_body(p, bounds);
                     let scroll = editor.visual_scroll();
-                    self.app
-                        .city_list(view, scroll)
+                    app.city_list(view, scroll)
                         .paint(&list, self.marks(), |_, _| 0.);
                     self.fade_under_header(&list, bounds.top(), scroll);
-                    self.location_header(p, view, false, false);
+                    self.location_header(app, p, view, false, false);
                 }
                 widgets::list_scrollbar(p, view.list(), editor.scroll, editor.max_scroll(view));
             }
             View::Results => {
                 if searching {
                     if !has_local {
-                        self.loading_indicator(p);
+                        self.loading_indicator(app, p);
                         return true;
                     }
-                    self.connecting_indicator(header, pos2(650., 60.));
+                    self.connecting_indicator(app, header, pos2(650., 60.));
                 }
                 let bounds = view.list();
                 let list = self.scrolling_body(p, bounds);
@@ -341,7 +341,7 @@ impl Egui {
                     );
                 }
                 let scroll = editor.visual_scroll();
-                let rows = self.app.city_list(view, scroll);
+                let rows = app.city_list(view, scroll);
                 let online = |index: usize, rect: Rect| {
                     let Some(&row) = rows.items[index].action.as_ref() else {
                         return;

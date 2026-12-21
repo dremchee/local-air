@@ -277,7 +277,7 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use air_display::{Egui, KEYS};
+    use air_display::{Preview, KEYS};
 
     #[test]
     #[ignore = "needs a CGS1 on USB with archived CO2 readings"]
@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn live_redraw_expiry_and_reconnect_preserve_navigation() -> Result<()> {
-        let mut ui = Egui::new()?;
+        let mut ui = Preview::new()?;
         ui.app.sync_display_time(None);
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         ui.render(&mut pixels)?;

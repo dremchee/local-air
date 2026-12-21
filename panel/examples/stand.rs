@@ -8,7 +8,7 @@ use air_display::{
     nav::Page,
     screen::Mode,
     touch::Pointer,
-    Egui, Result, Sensor, SIDE,
+    Preview, Result, Sensor, SIDE,
 };
 use egui::pos2;
 use serde_json::Value;
@@ -48,7 +48,7 @@ fn state() -> Result<StationState> {
     Ok(v)
 }
 
-fn apply(ui: &mut Egui, v: &StationState, now: Duration) {
+fn apply(ui: &mut Preview, v: &StationState, now: Duration) {
     ui.app.observe_state(v);
     let charging = v.charging;
     ui.app
@@ -59,7 +59,7 @@ fn apply(ui: &mut Egui, v: &StationState, now: Duration) {
         .tick(now, (ui.app.screen.unix % 86400) as u32, charging);
 }
 
-fn input(ui: &mut Egui, line: &str, now: Duration) -> Result<()> {
+fn input(ui: &mut Preview, line: &str, now: Duration) -> Result<()> {
     let nav = &mut ui.app;
     let mut parts = line.split_whitespace();
     let event = match parts.next() {
@@ -93,7 +93,7 @@ fn input(ui: &mut Egui, line: &str, now: Duration) -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    let mut ui = Egui::new()?;
+    let mut ui = Preview::new()?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let start = Instant::now();
     let mut live = Live::new(state()?, start);
@@ -178,11 +178,14 @@ fn main() -> Result<()> {
             dirty = true;
         }
         dirty |= preparation.is_some_and(|at| tick >= at);
-        dirty |= ui.app.tick_ui(start.elapsed()) || ui.saver_animating();
+        dirty |= ui.app.tick_ui(start.elapsed()) || ui.egui.saver_animating(&ui.app);
         dirty |= history.poll(&mut ui.app, tick, get);
         if dirty {
             ui.render(&mut pixels)?;
-            preparation = ui.preparation_interval().map(|delay| tick + delay);
+            preparation = ui
+                .egui
+                .preparation_interval(&ui.app)
+                .map(|delay| tick + delay);
             out.write_all(pixels.as_flattened())?;
             out.flush()?;
             dirty = false;

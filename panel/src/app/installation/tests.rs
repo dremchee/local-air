@@ -1,5 +1,5 @@
 use super::*;
-use crate::{touch::Pointer, Egui, SIDE};
+use crate::{touch::Pointer, Preview, SIDE};
 use serde_json::json;
 
 #[test]
@@ -55,7 +55,7 @@ fn successful_installation_only_accepts_restart() {
 
 #[test]
 fn only_the_dot_pulses_while_waiting() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.maintenance.installation.phase = Phase::Offer;
     let mut a = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut a).unwrap();
@@ -111,7 +111,7 @@ fn only_live_readings_and_both_history_windows_pass() {
 
 #[test]
 fn first_boot_covers_only_the_last_row_and_blocks_taps_underneath() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let initial = ui.app.navigation.selected;
     let mut normal = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut normal).unwrap();
@@ -146,7 +146,7 @@ fn first_boot_covers_only_the_last_row_and_blocks_taps_underneath() {
 
 #[test]
 fn restart_dialog_fits_above_button_and_remains_in_update_settings() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut offline = frame.clone();
     for locale in crate::locale::Locale::ALL {
@@ -188,7 +188,7 @@ fn dismiss(nav: &mut App, now: Duration) {
 
 #[test]
 fn preview_button_stays_above_pages_and_returns_to_the_same_editor() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.app.maintenance.installation.phase = Phase::Offer;
     ui.render(&mut frame).unwrap();

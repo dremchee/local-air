@@ -5,7 +5,7 @@ use super::{Egui, SIDE};
 
 /// What a shrunk page leaves uncovered.
 const BACKGROUND: Pixel = crate::ui::PANEL_BACKGROUND;
-use crate::{nav::Page, screen::Effect, Pixel};
+use crate::{app::App, nav::Page, screen::Effect, Pixel};
 use std::time::{Duration, Instant};
 
 /// Longest first frame the slide waits for before it starts moving.
@@ -34,20 +34,20 @@ struct Key {
 impl Egui {
     // Paint after composing the pages. Keep the covered strip for the next
     // slide so the old frame never carries a second copy of the button.
-    pub(super) fn paint_offer(&mut self, pixels: &mut [Pixel]) {
+    pub(super) fn paint_offer(&mut self, app: &App, pixels: &mut [Pixel]) {
         self.transition.under_offer.clear();
-        if self.app.installation_visible() {
+        if app.installation_visible() {
             let first = crate::web::installation::OVERLAY_TOP as usize * SIDE;
             self.transition
                 .under_offer
                 .extend_from_slice(&pixels[first..]);
-            self.raster_strip(pixels, Self::installation_entry);
+            self.raster_strip(pixels, |ui, p| ui.installation_entry(app, p));
         }
     }
 
     /// Keeps the frame still on screen when a new slide begins.
-    pub(super) fn capture_transition(&mut self, pixels: &[Pixel]) {
-        let Some((_, start, _)) = self.app.navigation.motion.transition() else {
+    pub(super) fn capture_transition(&mut self, app: &App, pixels: &[Pixel]) {
+        let Some((_, start, _)) = app.navigation.motion.transition() else {
             self.transition.start = None;
             self.transition.next_key = None;
             return;
@@ -64,42 +64,49 @@ impl Egui {
         }
     }
 
-    fn transition_key(&self) -> Option<Key> {
+    fn transition_key(&self, app: &App) -> Option<Key> {
         let start = self.transition.start?;
         Some(Key {
             start,
-            page: self.app.navigation.page,
-            scroll: self.app.navigation.scroll,
-            mode: self.app.screen.mode,
-            power: self.app.power,
-            save_error: self.app.screen.save_error,
+            page: app.navigation.page,
+            scroll: app.navigation.scroll,
+            mode: app.screen.mode,
+            power: app.power,
+            save_error: app.screen.save_error,
         })
     }
 
     /// Composes the slide from the kept new page, without drawing it again.
-    pub(super) fn reuse_transition(&self, pixels: &mut [Pixel]) -> bool {
-        let Some((t, _, back)) = self.app.navigation.motion.transition() else {
+    pub(super) fn reuse_transition(&self, app: &App, pixels: &mut [Pixel]) -> bool {
+        let Some((t, _, back)) = app.navigation.motion.transition() else {
             return false;
         };
-        if self.transition.next_key.is_none() || self.transition.next_key != self.transition_key() {
+        if self.transition.next_key.is_none()
+            || self.transition.next_key != self.transition_key(app)
+        {
             return false;
         }
         slide(
-            self.app.screen.prefs.effect,
+            app.screen.prefs.effect,
             pixels,
             &self.transition.next,
             &self.transition.pixels,
             t,
             back,
-            self.app.navigation.motion.transition_rise(),
+            app.navigation.motion.transition_rise(),
         );
         true
     }
 
     /// Keeps the freshly drawn new page and moves it in. When it is the
     /// first one of the slide, the slide starts after the time it took.
-    pub(super) fn compose_transition(&mut self, pixels: &mut [Pixel], began: Instant) {
-        let Some(key) = self.transition_key() else {
+    pub(super) fn compose_transition(
+        &mut self,
+        app: &mut App,
+        pixels: &mut [Pixel],
+        began: Instant,
+    ) {
+        let Some(key) = self.transition_key(app) else {
             return;
         };
         if self.transition.pixels.len() != pixels.len() {
@@ -114,22 +121,22 @@ impl Egui {
         let mut key = key;
         if first {
             let delay = began.elapsed().min(MAX_DELAY);
-            self.app.navigation.motion.delay_transition(delay);
+            app.navigation.motion.delay_transition(delay);
             key.start += delay;
             self.transition.start = Some(key.start);
         }
         self.transition.next_key = Some(key);
-        let Some((t, _, back)) = self.app.navigation.motion.transition() else {
+        let Some((t, _, back)) = app.navigation.motion.transition() else {
             return;
         };
         slide(
-            self.app.screen.prefs.effect,
+            app.screen.prefs.effect,
             pixels,
             &self.transition.next,
             &self.transition.pixels,
             t,
             back,
-            self.app.navigation.motion.transition_rise(),
+            app.navigation.motion.transition_rise(),
         );
     }
 }
@@ -171,6 +178,7 @@ fn slide(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Preview;
 
     #[test]
     fn a_keyboard_rises_from_below_and_falls_back() {
@@ -249,7 +257,7 @@ mod tests {
     #[test]
     fn a_slide_starts_from_the_shown_frame_and_leaves_no_trace() {
         use crate::nav::Page;
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         let pages = [
             Page::Quick,
             Page::Menu,

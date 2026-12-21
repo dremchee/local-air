@@ -64,11 +64,11 @@ pub(super) use air_ui::widget::Button;
 
 /// Text and numeric keyboards share one surface, including Backspace.
 impl Egui {
-    pub(super) fn keycap(&self, p: &Painter, rect: Rect, pressed: bool, selected: bool) {
+    pub(super) fn keycap(&self, app: &App, p: &Painter, rect: Rect, pressed: bool, selected: bool) {
         let flash = if pressed {
             1.
         } else {
-            self.app.navigation.motion.key_flash(rect)
+            app.navigation.motion.key_flash(rect)
         };
         Keycap { selected, flash }.paint(p, rect);
     }
@@ -165,27 +165,35 @@ impl Egui {
         p.add(mesh);
     }
 
-    pub(super) fn scroll_indicator(&self, p: &Painter, end: f32) {
+    pub(super) fn scroll_indicator(&self, app: &App, p: &Painter, end: f32) {
         Scroll {
-            offset: self.app.navigation.scroll.round(),
-            limit: self.app.vertical_limit(),
+            offset: app.navigation.scroll.round(),
+            limit: app.vertical_limit(),
         }
-        .page_bar(p, end, self.app.navigation.motion.bar_opacity());
+        .page_bar(p, end, app.navigation.motion.bar_opacity());
     }
 
-    pub(super) fn loading_indicator(&self, p: &Painter) {
-        self.spinner(p, pos2(360., 360.), "loading", 80., 2000);
+    pub(super) fn loading_indicator(&self, app: &App, p: &Painter) {
+        self.spinner(app, p, pos2(360., 360.), "loading", 80., 2000);
     }
 
-    pub(super) fn connecting_indicator(&self, p: &Painter, center: Pos2) {
-        self.spinner(p, center, "state_connecting", 44., 1000);
+    pub(super) fn connecting_indicator(&self, app: &App, p: &Painter, center: Pos2) {
+        self.spinner(app, p, center, "state_connecting", 44., 1000);
     }
 
-    pub(super) fn spinner(&self, p: &Painter, center: Pos2, name: &str, size: f32, period: u128) {
+    pub(super) fn spinner(
+        &self,
+        app: &App,
+        p: &Painter,
+        center: Pos2,
+        name: &str,
+        size: f32,
+        period: u128,
+    ) {
         Spinner {
             icon: self.icon(name),
             size,
-            angle: Spinner::angle_at(self.app.navigation.motion.now.as_millis(), period),
+            angle: Spinner::angle_at(app.navigation.motion.now.as_millis(), period),
         }
         .paint(p, center);
     }
@@ -195,19 +203,20 @@ impl Egui {
         self.image(p, "key_delete", top.x.round(), top.y.round());
     }
 
-    pub(super) fn toggle(&self, p: &Painter, x: f32, y: f32, enabled: bool) {
-        self.switch(y, enabled).paint(p, x, y);
+    pub(super) fn toggle(&self, app: &App, p: &Painter, x: f32, y: f32, enabled: bool) {
+        self.switch(app, y, enabled).paint(p, x, y);
     }
 
-    fn switch(&self, y: f32, on: bool) -> Switch {
+    fn switch(&self, app: &App, y: f32, on: bool) -> Switch {
         Switch {
             on,
-            position: self.app.navigation.motion.switch(y, on),
+            position: app.navigation.motion.switch(y, on),
         }
     }
 
     pub(super) fn switch_row(
         &self,
+        app: &App,
         p: &Painter,
         index: usize,
         name: &str,
@@ -218,7 +227,7 @@ impl Egui {
         let row = settings::row(index);
         SwitchRow {
             name,
-            switch: self.switch(row.center().y, on),
+            switch: self.switch(app, row.center().y, on),
             available,
         }
         .paint(p, row);
@@ -263,11 +272,11 @@ impl Egui {
 #[test]
 fn text_actions_are_centered_and_keep_their_enabled_style() {
     use crate::{location, reset, SIDE};
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.screen.prefs.locale = Locale::Ru;
     ui.app.screen.prefs.location = location::Selection::from_key("Europe/Moscow");
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    let mut check = |ui: &mut Egui, rect: Rect, fill: Color32, enabled: bool| {
+    let mut check = |ui: &mut Preview, rect: Rect, fill: Color32, enabled: bool| {
         ui.render(&mut pixels).unwrap();
         let at = |x, y| {
             let [b, g, r, _] = pixels[y * SIDE + x];
@@ -345,9 +354,9 @@ fn keyboard_faces_share_the_settings_tile_color() {
         mqtt_settings::{Field, View},
         offset, wifi, SIDE,
     };
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    let mut check = |ui: &mut Egui, keys: &[Rect]| {
+    let mut check = |ui: &mut Preview, keys: &[Rect]| {
         ui.render(&mut pixels).unwrap();
         for r in keys {
             let x = r.left() as usize + 9;
@@ -403,7 +412,7 @@ fn keyboard_feedback_follows_the_original_key_and_clears_on_cancel() {
         touch::Pointer,
         wifi, SIDE,
     };
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     // Hold near the right edge, enter the gap, then return without dragging.
     for (page, pad, edge, y) in [
@@ -489,7 +498,7 @@ fn quick_key_taps_leave_a_highlight_until_the_last_animation_frame() {
         (Page::Location(location::View::Search), 45, 314),
         (Page::Offset(offset::View::Keyboard), 130, 385),
     ] {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         ui.app.navigation.page = page;
         let sample = (y - 28) * SIDE + x;

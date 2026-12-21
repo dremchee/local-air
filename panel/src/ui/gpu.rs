@@ -1,4 +1,4 @@
-//! Live GPU contract. egui owns the page state, even across a driver failure.
+//! Live GPU contract. The page state lives in App, even across a driver failure.
 use super::*;
 use std::time::Duration;
 
@@ -32,19 +32,19 @@ impl Egui {
 
     pub(super) fn present_gpu(
         &mut self,
+        app: &App,
         jobs: Vec<egui::ClippedPrimitive>,
         delta: &egui::TexturesDelta,
         scale: f32,
     ) -> Result<()> {
-        let background = match self.app.screen.mode {
+        let background = match app.screen.mode {
             screen::Mode::Off => [0, 0, 0, 255],
-            screen::Mode::Saver if self.app.screen.prefs.eyes => [0, 0, 0, 255],
-            screen::Mode::Saver if self.app.screen.prefs.saver == 0 => [14, 14, 14, 255],
+            screen::Mode::Saver if app.screen.prefs.eyes => [0, 0, 0, 255],
+            screen::Mode::Saver if app.screen.prefs.saver == 0 => [14, 14, 14, 255],
             screen::Mode::Saver => [26, 26, 26, 255],
             _ => layers::PANEL_BACKGROUND,
         };
-        let turn = self
-            .app
+        let turn = app
             .navigation
             .motion
             .transition()
@@ -52,8 +52,8 @@ impl Egui {
                 progress,
                 start,
                 back,
-                rise: self.app.navigation.motion.transition_rise(),
-                effect: self.app.screen.prefs.effect,
+                rise: app.navigation.motion.transition_rise(),
+                effect: app.screen.prefs.effect,
             });
         self.gpu.as_mut().expect("active GPU").present(Frame {
             background,
@@ -70,7 +70,7 @@ use std::{cell::RefCell, rc::Rc};
 
 /// Rasterize the exact mesh stream destined for GLES on hosts without Mali.
 #[cfg(test)]
-pub(super) fn capture() -> (Egui, Rc<RefCell<Vec<Pixel>>>) {
+pub(super) fn capture() -> (Preview, Rc<RefCell<Vec<Pixel>>>) {
     struct Capture {
         engine: EguiSoftwareRender,
         pixels: Rc<RefCell<Vec<Pixel>>>,
@@ -91,7 +91,7 @@ pub(super) fn capture() -> (Egui, Rc<RefCell<Vec<Pixel>>>) {
     }
 
     let pixels = Rc::new(RefCell::new(vec![[0; 4]; SIDE * SIDE]));
-    let ui = Egui::new().unwrap().with_gpu(Capture {
+    let ui = Preview::new().unwrap().with_gpu(Capture {
         pixels: pixels.clone(),
         engine: EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false),
     });
@@ -138,14 +138,14 @@ impl Lcd {
         self.held = true;
     }
 
-    pub fn draw(&mut self, ui: &mut Egui, scratch: &mut [Pixel]) -> Result<bool> {
+    pub fn draw(&mut self, app: &mut App, ui: &mut Egui, scratch: &mut [Pixel]) -> Result<bool> {
         if self.held {
             return Ok(false);
         }
         if !ui.gpu_active() {
             return Err("LCD requires Mali".into());
         }
-        match ui.render(scratch) {
+        match ui.render(app, scratch) {
             Ok(()) => {
                 self.frames += 1;
                 Ok(true)
@@ -176,17 +176,17 @@ fn lcd_never_repaints_or_retries_after_a_failed_flip() {
 
     let mut scratch = vec![[42; 4]; SIDE * SIDE];
     let mut lcd = Lcd::default();
-    let mut ui = Egui::new().unwrap();
-    assert!(lcd.draw(&mut ui, &mut scratch).is_err());
+    let mut ui = Preview::new().unwrap();
+    assert!(lcd.draw(&mut ui.app, &mut ui.egui, &mut scratch).is_err());
     let mut ui = ui.with_gpu(Fault(1));
-    assert!(lcd.draw(&mut ui, &mut scratch).is_err());
+    assert!(lcd.draw(&mut ui.app, &mut ui.egui, &mut scratch).is_err());
     assert_eq!(lcd.frames(), 0);
-    let mut ui = Egui::new().unwrap().with_gpu(Fault(0));
-    assert!(lcd.draw(&mut ui, &mut scratch).unwrap());
+    let mut ui = Preview::new().unwrap().with_gpu(Fault(0));
+    assert!(lcd.draw(&mut ui.app, &mut ui.egui, &mut scratch).unwrap());
     for _ in 0..3 {
-        assert!(!lcd.draw(&mut ui, &mut scratch).unwrap());
+        assert!(!lcd.draw(&mut ui.app, &mut ui.egui, &mut scratch).unwrap());
         assert_eq!(lcd.frames(), 1);
-        assert!(lcd.held() && ui.gpu_active());
+        assert!(lcd.held() && ui.egui.gpu_active());
         assert_eq!(
             lcd.framebuffer(|| panic!("unexpected DRM query")).unwrap(),
             0
@@ -201,9 +201,9 @@ fn lost_scanout_holds_the_display_only_after_startup() {
     assert!(lcd.framebuffer(|| Err("no LCD".into())).is_err());
     let (mut ui, _) = capture();
     let mut scratch = vec![[0; 4]; SIDE * SIDE];
-    assert!(lcd.draw(&mut ui, &mut scratch).unwrap());
+    assert!(lcd.draw(&mut ui.app, &mut ui.egui, &mut scratch).unwrap());
     assert_eq!(lcd.framebuffer(|| Ok(7)).unwrap(), 7);
     assert_eq!(lcd.framebuffer(|| Err("lost LCD".into())).unwrap(), 0);
-    assert!(!lcd.draw(&mut ui, &mut scratch).unwrap());
+    assert!(!lcd.draw(&mut ui.app, &mut ui.egui, &mut scratch).unwrap());
     assert_eq!(lcd.frames(), 1);
 }

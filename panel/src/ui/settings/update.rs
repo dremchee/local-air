@@ -43,22 +43,22 @@ impl App {
 }
 
 impl Egui {
-    pub(in crate::ui) fn update_page(&self, p: &Painter) -> bool {
-        if self.app.navigation.page != Page::Update {
+    pub(in crate::ui) fn update_page(&self, app: &App, p: &Painter) -> bool {
+        if app.navigation.page != Page::Update {
             return false;
         }
-        self.firmware_view(p, false);
+        self.firmware_view(app, p, false);
         true
     }
 
-    pub(in crate::ui) fn firmware_view(&self, p: &Painter, restore: bool) {
-        let t = |k| self.app.screen.prefs.locale.text(k);
-        let fw = &self.app.maintenance.firmware;
+    pub(in crate::ui) fn firmware_view(&self, app: &App, p: &Painter, restore: bool) {
+        let t = |k| app.screen.prefs.locale.text(k);
+        let fw = &app.maintenance.firmware;
         let phase = fw.phase;
         let confirm = matches!(phase, Phase::Confirm | Phase::ConfirmStock);
 
         use widgets::Button;
-        if !restore && phase == Phase::Disabled && !self.app.needs_install_restart() {
+        if !restore && phase == Phase::Disabled && !app.needs_install_restart() {
             // Without the update store nothing here works, so say how to
             // turn it on instead of showing a button that does nothing.
             self.back(p, 30., false);
@@ -163,7 +163,7 @@ impl Egui {
             .paint(p, settings::FOOTER);
             return;
         }
-        let restart = !restore && self.app.needs_install_restart();
+        let restart = !restore && app.needs_install_restart();
         if !restore
             && matches!(
                 phase,

@@ -32,12 +32,12 @@ impl App {
     }
 }
 impl Egui {
-    pub(in crate::ui) fn language_page(&self, p: &Painter) -> bool {
-        if self.app.navigation.page != Page::Language {
+    pub(in crate::ui) fn language_page(&self, app: &App, p: &Painter) -> bool {
+        if app.navigation.page != Page::Language {
             return false;
         }
-        let current = self.app.screen.prefs.locale;
-        if self.app.screen.prefs.setup_pending {
+        let current = app.screen.prefs.locale;
+        if app.screen.prefs.setup_pending {
             self.guide_header(p, current.text(Key::ChooseLanguage), 1);
             air_ui::widget::footer::Action {
                 text: current.text(Key::Next),
@@ -48,7 +48,7 @@ impl Egui {
         } else {
             self.page_header(p, current.text(crate::locale::Key::Language));
         }
-        self.app.language_list().paint(p, self.marks(), |_, _| 0.);
+        app.language_list().paint(p, self.marks(), |_, _| 0.);
         true
     }
 }
@@ -59,7 +59,7 @@ mod tests {
     use crate::{screen::Preferences, touch::Pointer};
     #[test]
     fn language_changes_only_on_tap_and_rebuilds_grid() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         ui.app.navigation.page = Page::Menu;
         ui.render(&mut pixels).unwrap();
@@ -115,10 +115,10 @@ mod tests {
     }
     #[test]
     fn translated_glyphs_are_available() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.render(&mut vec![[0; 4]; SIDE * SIDE]).unwrap();
         let font = FontId::proportional(air_ui::text::LABEL);
-        ui.ctx.fonts_mut(|f| {
+        ui.egui.ctx.fonts_mut(|f| {
             let missing: std::collections::BTreeSet<_> = [
                 include_str!("../../locale/mod.rs"),
                 include_str!("../../locale/catalog.rs"),

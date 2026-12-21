@@ -57,7 +57,7 @@ fn messages_fit_above_the_actions_in_every_language() {
         offset, reset,
         wifi::{self, Failure},
     };
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.app.connectivity.wifi.selected.ssid = "Connect".into();
     for locale in Locale::ALL {

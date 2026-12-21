@@ -26,26 +26,26 @@ use air_ui::widget::tile::{label as tile_label, label_width, LABEL_WIDTH};
 use air_ui::widget::MenuTile;
 
 impl Egui {
-    pub(super) fn menu_header(&self, p: &Painter) {
-        self.page_header(p, self.app.screen.prefs.locale.text(Key::Settings));
+    pub(super) fn menu_header(&self, app: &App, p: &Painter) {
+        self.page_header(p, app.screen.prefs.locale.text(Key::Settings));
     }
 
-    pub(super) fn menu(&self, p: &Painter) {
+    pub(super) fn menu(&self, app: &App, p: &Painter) {
         if self.gpu_active() {
-            let scroll = self.app.visual_scroll();
-            self.menu_grid_at(p, MENU_TOP - scroll);
+            let scroll = app.visual_scroll();
+            self.menu_grid_at(app, p, MENU_TOP - scroll);
             self.fade_under_header(p, MENU_TOP, scroll);
-            self.menu_header(p);
+            self.menu_header(app, p);
         }
-        self.scroll_indicator(p, SIDE as f32);
+        self.scroll_indicator(app, p, SIDE as f32);
     }
-    pub(super) fn menu_grid(&self, p: &Painter) {
-        self.menu_grid_at(p, 0.);
+    pub(super) fn menu_grid(&self, app: &App, p: &Painter) {
+        self.menu_grid_at(app, p, 0.);
     }
 
-    fn menu_grid_at(&self, p: &Painter, offset: f32) {
+    fn menu_grid_at(&self, app: &App, p: &Painter, offset: f32) {
         // Add-ons fill the free cell while a package is installed.
-        let addons = (!self.app.packages.is_empty()).then_some((Key::Addons, "addons"));
+        let addons = (!app.packages.is_empty()).then_some((Key::Addons, "addons"));
         for (index, (title, key)) in MENU.into_iter().chain(addons).enumerate() {
             let tile = Grid {
                 origin: pos2(MENU_GRID.origin.x, offset),
@@ -57,7 +57,7 @@ impl Egui {
             }
 
             MenuTile {
-                title: self.app.screen.prefs.locale.text(title),
+                title: app.screen.prefs.locale.text(title),
                 icon: self.icon(key),
             }
             .paint(p, tile);
@@ -72,9 +72,9 @@ mod tests {
 
     #[test]
     fn tile_labels_wrap_on_two_lines_and_end_with_an_ellipsis() {
-        let ui = Egui::new().unwrap();
+        let ui = Preview::new().unwrap();
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(SIDE as f32, SIDE as f32));
-        let _ = ui.ctx.run_ui(
+        let _ = ui.egui.ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(rect),
                 ..Default::default()
@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn grid_slides_under_the_title_and_reaches_the_last_pixel() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.navigation.page = Page::Menu;
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         ui.render(&mut pixels).unwrap();

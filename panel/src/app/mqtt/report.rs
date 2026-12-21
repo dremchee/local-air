@@ -116,7 +116,7 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{app::App, nav::Page, touch::Pointer, Egui, SIDE};
+    use crate::{app::App, nav::Page, touch::Pointer, Preview, SIDE};
     use mqtt_profile::report::Endpoint;
     use serde_json::json;
     use std::{fs, os::unix::fs::DirBuilderExt};
@@ -186,7 +186,7 @@ mod tests {
         let dir = Path::new("/tmp").join(format!("air-mqtt-ui-{}", std::process::id()));
         fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
         let server = Endpoint::bind(&dir).unwrap();
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         let mut frame = vec![[0; 4]; SIDE * SIDE];
         ui.app.navigation.page = Page::PrivateCloud;
         let prefs = ui.app.screen.prefs;

@@ -120,48 +120,47 @@ impl Egui {
         }
     }
 
-    pub(super) fn cached_preparing_icons(&self, p: &Painter, dx: f32) {
+    pub(super) fn cached_preparing_icons(&self, app: &App, p: &Painter, dx: f32) {
         if let Some(layer) = &self.layer {
-            self.preparing_icons(p, &layer.preparing, dx);
+            self.preparing_icons(app, p, &layer.preparing, dx);
         }
     }
 
     /// Call after render. The long TVOC timers use the collector cadence.
-    pub fn preparation_interval(&self) -> Option<std::time::Duration> {
+    pub fn preparation_interval(&self, app: &App) -> Option<std::time::Duration> {
         let preparing = if self.gpu_active() {
-            self.gpu_preparing()
+            self.gpu_preparing(app)
         } else {
             self.layer.as_ref().is_some_and(|l| !l.preparing.is_empty())
         };
-        (self.app.screen.mode == Mode::Active
-            && self.app.navigation.page == Page::Sensors
-            && !self.app.tvoc_modal()
-            && self.use_cards()
+        (app.screen.mode == Mode::Active
+            && app.navigation.page == Page::Sensors
+            && !app.tvoc_modal()
+            && self.use_cards(app)
             && preparing)
             .then_some(std::time::Duration::from_millis(50))
     }
 
-    pub(super) fn use_cards(&self) -> bool {
-        (matches!(self.app.navigation.page, Page::Sensors | Page::Quick | Page::Summary)
-            || self.app.navigation.motion.sliding_light())
-            && self.app.power == Power::Closed
-            && self.app.navigation.motion.card() >= 1.
-            && self.app.navigation.motion.light(false).1 == 0.
+    pub(super) fn use_cards(&self, app: &App) -> bool {
+        (matches!(app.navigation.page, Page::Sensors | Page::Quick | Page::Summary)
+            || app.navigation.motion.sliding_light())
+            && app.power == Power::Closed
+            && app.navigation.motion.card() >= 1.
+            && app.navigation.motion.light(false).1 == 0.
             // Package screens are painted directly: the cached layer holds
             // only the stock home pages.
-            && self.app.packages.carousel_len() == 0
+            && app.packages.carousel_len() == 0
     }
 
-    pub(super) fn use_history_controls(&self) -> bool {
+    pub(super) fn use_history_controls(&self, app: &App) -> bool {
         if self.gpu_history() {
             return false;
         }
-        let right = self.app.history.window == history::Window::Month;
-        self.app.navigation.page == Page::History
-            && self.app.screen.mode == Mode::Active
-            && self.app.power == Power::Closed
-            && self
-                .app
+        let right = app.history.window == history::Window::Month;
+        app.navigation.page == Page::History
+            && app.screen.mode == Mode::Active
+            && app.power == Power::Closed
+            && app
                 .navigation
                 .motion
                 .segment_position(segments::Segments::History, right)
@@ -170,13 +169,13 @@ impl Egui {
 
     /// While the period switch moves, the header comes from the history
     /// layer of either period and egui draws only the switch.
-    pub(super) fn history_header(&self) -> Option<&[Pixel]> {
-        let animating = self.app.navigation.page == Page::History
-            && self.app.screen.mode == Mode::Active
-            && self.app.power == Power::Closed
-            && !self.use_history_controls();
-        let metric = self.app.history_metric();
-        let locale = self.app.screen.prefs.locale;
+    pub(super) fn history_header(&self, app: &App) -> Option<&[Pixel]> {
+        let animating = app.navigation.page == Page::History
+            && app.screen.mode == Mode::Active
+            && app.power == Power::Closed
+            && !self.use_history_controls(app);
+        let metric = app.history_metric();
+        let locale = app.screen.prefs.locale;
         [&self.layer, &self.previous_layer]
             .into_iter()
             .flatten()
@@ -185,40 +184,40 @@ impl Egui {
             .map(|l| &l.pixels[..HISTORY_HEADER * SIDE])
     }
 
-    pub(super) fn background(&mut self, frame: &mut [Pixel]) {
-        let scrolling = self.app.screen.mode == Mode::Active && self.app.power == Power::Closed;
+    pub(super) fn background(&mut self, app: &App, frame: &mut [Pixel]) {
+        let scrolling = app.screen.mode == Mode::Active && app.power == Power::Closed;
         #[cfg(feature = "gpu-bench")]
-        if scrolling && self.app.navigation.page == Page::History {
+        if scrolling && app.navigation.page == Page::History {
             self.engine.begin_history(PANEL_BACKGROUND);
             if self.engine.gpu_history() {
                 return;
             }
         }
-        if scrolling && self.app.navigation.page == Page::Location(crate::location::View::List) {
-            self.draw_scroll(frame);
+        if scrolling && app.navigation.page == Page::Location(crate::location::View::List) {
+            self.draw_scroll(app, frame);
             return;
         }
-        self.draw_layer(frame);
-        if scrolling && self.app.navigation.page == Page::Menu {
-            self.draw_scroll(frame);
+        self.draw_layer(app, frame);
+        if scrolling && app.navigation.page == Page::Menu {
+            self.draw_scroll(app, frame);
         } else {
             self.scroll_cache = None;
         }
-        if !scrolling || !self.draw_forecast_strip(frame) {
+        if !scrolling || !self.draw_forecast_strip(app, frame) {
             self.forecast_strip = None;
             self.forecast_chrome = None;
         }
-        if self.app.navigation.page == Page::History
-            && self.app.screen.mode == Mode::Active
-            && self.app.power == Power::Closed
+        if app.navigation.page == Page::History
+            && app.screen.mode == Mode::Active
+            && app.power == Power::Closed
         {
-            if let Some(s) = self.app.visible_series() {
+            if let Some(s) = app.visible_series() {
                 s.draw_columns(
                     frame,
-                    self.app.history.layout(),
-                    self.app.visual_scroll(),
-                    self.app.history.cursor,
-                    self.app.screen.prefs.units,
+                    app.history.layout(),
+                    app.visual_scroll(),
+                    app.history.cursor,
+                    app.screen.prefs.units,
                 );
             }
         }
@@ -227,25 +226,24 @@ impl Egui {
     // Rasterize the moving controls at their native coordinates. Translating
     // individual shapes can change text and antialiasing by a pixel. Reuse
     // the output frame as scratch space, keeping a single two-page cache.
-    fn swap_neighbor(&mut self, frame: &mut [Pixel], summary: bool) {
+    fn swap_neighbor(&mut self, app: &App, frame: &mut [Pixel], summary: bool) {
         let neighbor = if summary {
-            let (minute, revision, valid) = self.app.forecast.home_key(&self.app.screen);
+            let (minute, revision, valid) = app.forecast.home_key(&app.screen);
             Neighbor::Summary(minute, revision, valid)
-        } else if self.app.navigation.motion.sliding_light() {
+        } else if app.navigation.motion.sliding_light() {
             Neighbor::Light(
-                self.app.screen.brightness(),
-                self.app
-                    .navigation
+                app.screen.brightness(),
+                app.navigation
                     .motion
-                    .switch(379., self.app.screen.prefs.automatic),
+                    .switch(379., app.screen.prefs.automatic),
             )
         } else {
-            Neighbor::Quick(self.app.packages.quick_key())
+            Neighbor::Quick(app.packages.quick_key())
         };
         if self.layer.as_ref().unwrap().neighbor == neighbor {
             return;
         }
-        self.paint_neighbor(frame, neighbor);
+        self.paint_neighbor(app, frame, neighbor);
         let layer = self.layer.as_mut().unwrap();
         for (src, dst) in frame
             .as_chunks::<SIDE>()
@@ -259,29 +257,29 @@ impl Egui {
     }
 
     /// Keeps the summary in the spare buffer for a wrap-around swipe.
-    fn far_summary(&mut self, frame: &mut [Pixel]) {
-        let (minute, revision, valid) = self.app.forecast.home_key(&self.app.screen);
+    fn far_summary(&mut self, app: &App, frame: &mut [Pixel]) {
+        let (minute, revision, valid) = app.forecast.home_key(&app.screen);
         let key = Neighbor::Summary(minute, revision, valid);
         if self.layer.as_ref().unwrap().far_key == Some(key) {
             return;
         }
-        self.paint_neighbor(frame, key);
+        self.paint_neighbor(app, frame, key);
         let layer = self.layer.as_mut().unwrap();
         layer.far.clear();
         layer.far.extend_from_slice(frame);
         layer.far_key = Some(key);
     }
 
-    fn paint_neighbor(&mut self, frame: &mut [Pixel], neighbor: Neighbor) {
+    fn paint_neighbor(&mut self, app: &App, frame: &mut [Pixel], neighbor: Neighbor) {
         let out = self.ctx.run_ui(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(720., 720.))),
                 ..Default::default()
             },
             |ui| match neighbor {
-                Neighbor::Summary(..) => self.home_summary(ui.painter()),
-                Neighbor::Light(..) => self.quick_light(ui.painter(), 0., true),
-                Neighbor::Quick(_) => self.quick_buttons(ui.painter(), 0.),
+                Neighbor::Summary(..) => self.home_summary(app, ui.painter()),
+                Neighbor::Light(..) => self.quick_light(app, ui.painter(), 0., true),
+                Neighbor::Quick(_) => self.quick_buttons(app, ui.painter(), 0.),
             },
         );
         let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
@@ -294,39 +292,39 @@ impl Egui {
         );
     }
 
-    fn draw_layer(&mut self, frame: &mut [Pixel]) {
-        let kind = match self.app.screen.mode {
+    fn draw_layer(&mut self, app: &App, frame: &mut [Pixel]) {
+        let kind = match app.screen.mode {
             Mode::Off => {
                 frame.fill([0, 0, 0, 255]);
                 return;
             }
-            Mode::Active if self.use_cards() => {
-                Kind::Cards(self.app.navigation.selected, self.app.packages.quick_key())
+            Mode::Active if self.use_cards(app) => {
+                Kind::Cards(app.navigation.selected, app.packages.quick_key())
             }
-            Mode::Active if self.use_history_controls() => Kind::History(
-                self.app.history_metric(),
-                self.app.history.window,
-                self.app.screen.prefs.locale,
+            Mode::Active if self.use_history_controls(app) => Kind::History(
+                app.history_metric(),
+                app.history.window,
+                app.screen.prefs.locale,
             ),
             Mode::Active => {
-                if self.app.navigation.page != Page::Menu || self.app.power != Power::Closed {
-                    let Some(header) = self.history_header() else {
+                if app.navigation.page != Page::Menu || app.power != Power::Closed {
+                    let Some(header) = self.history_header(app) else {
                         frame.fill(PANEL_BACKGROUND);
                         return;
                     };
                     frame[..header.len()].copy_from_slice(header);
                     frame[header.len()..].fill(PANEL_BACKGROUND);
-                    let right = self.app.history.window == history::Window::Month;
-                    self.draw_segments(frame, segments::Segments::History, right);
+                    let right = app.history.window == history::Window::Month;
+                    self.draw_segments(app, frame, segments::Segments::History, right);
                     return;
                 }
-                Kind::Menu(self.app.screen.prefs.locale, !self.app.packages.is_empty())
+                Kind::Menu(app.screen.prefs.locale, !app.packages.is_empty())
             }
-            Mode::Saver if self.app.screen.prefs.eyes => {
+            Mode::Saver if app.screen.prefs.eyes => {
                 frame.fill([0, 0, 0, 255]);
                 return;
             }
-            Mode::Saver if self.app.screen.prefs.saver == 0 => Kind::Dial,
+            Mode::Saver if app.screen.prefs.saver == 0 => Kind::Dial,
             Mode::Saver => Kind::Flip,
         };
         let height = if matches!(kind, Kind::Menu(..)) {
@@ -334,8 +332,8 @@ impl Egui {
         } else {
             SIDE
         };
-        let flip_face = (kind == Kind::Flip).then(|| self.flip_face());
-        let card_prefs = matches!(kind, Kind::Cards(..)).then_some(&self.app.screen.prefs);
+        let flip_face = (kind == Kind::Flip).then(|| self.flip_face(app));
+        let card_prefs = matches!(kind, Kind::Cards(..)).then_some(&app.screen.prefs);
         let stale = |l: &Layer| {
             l.kind != kind || l.card_prefs.as_ref() != card_prefs || l.flip_face != flip_face
         };
@@ -380,16 +378,17 @@ impl Egui {
                     match kind {
                         Kind::Cards(..) => {
                             preparing = self.sensors(
+                                app,
                                 &p.with_clip_rect(Rect::from_min_size(
                                     Pos2::ZERO,
                                     vec2(720., 720.),
                                 )),
                                 0.,
                             );
-                            self.quick_buttons(p, 720.);
+                            self.quick_buttons(app, p, 720.);
                         }
-                        Kind::Menu(..) => self.menu_grid(p),
-                        Kind::History(..) => self.history_controls(p),
+                        Kind::Menu(..) => self.menu_grid(app, p),
+                        Kind::History(..) => self.history_controls(app, p),
                         Kind::Dial => self.image(p, "clock_dial", 0., 0.),
                         Kind::Flip => {
                             let face = flip_face.as_ref().unwrap();
@@ -430,21 +429,20 @@ impl Egui {
                 card_prefs: card_prefs.copied(),
                 flip_face,
                 pixels,
-                neighbor: Neighbor::Quick(self.app.packages.quick_key()),
+                neighbor: Neighbor::Quick(app.packages.quick_key()),
                 far: Vec::new(),
                 far_key: None,
                 preparing,
             });
         }
-        let pos = self
-            .app
+        let pos = app
             .navigation
             .motion
-            .position(self.app.navigation.page.home_index());
-        let has_summary = self.app.has_summary();
+            .position(app.navigation.page.home_index());
+        let has_summary = app.has_summary();
         let first = if has_summary { -1. } else { 0. };
-        let effect = self.app.screen.prefs.effect;
-        let wrap = self.app.screen.prefs.wrap;
+        let effect = app.screen.prefs.effect;
+        let wrap = app.screen.prefs.wrap;
         let cards = matches!(kind, Kind::Cards(..));
         // The page a wrap-around index stands for.
         let page = |v: f32| -> i8 {
@@ -458,7 +456,7 @@ impl Egui {
             }
         };
         if cards && matches!(effect, Effect::Cover | Effect::Parallax) {
-            if let Some((from, to)) = self.app.navigation.motion.slide_ends() {
+            if let Some((from, to)) = app.navigation.motion.slide_ends() {
                 if (pos - to) * (to - from) > 0. {
                     // The bounce moves only the page on the right, which lies
                     // on top. Going back it has slid off, and the page left
@@ -472,8 +470,8 @@ impl Egui {
                     let (top, under) = (page(to), page(back));
                     for index in [top, under] {
                         match index {
-                            -1 => self.far_summary(frame),
-                            1 => self.swap_neighbor(frame, false),
+                            -1 => self.far_summary(app, frame),
+                            1 => self.swap_neighbor(app, frame, false),
                             _ => (),
                         }
                     }
@@ -504,9 +502,9 @@ impl Egui {
         };
         if cards && wrap && (pos > 1. || pos < first) {
             // Past either end the last page meets the first one.
-            self.swap_neighbor(frame, false);
+            self.swap_neighbor(app, frame, false);
             if has_summary {
-                self.far_summary(frame);
+                self.far_summary(app, frame);
             }
             let o = if pos > 1. { pos - 1. } else { pos - first + 1. };
             let o = (o * SIDE as f32).round().clamp(0., SIDE as f32) as usize;
@@ -519,7 +517,7 @@ impl Egui {
         let shift = (pos * SIDE as f32).round() as i32;
         let summary = shift < 0 && has_summary;
         if matches!(kind, Kind::Cards(..)) && shift != 0 {
-            self.swap_neighbor(frame, summary);
+            self.swap_neighbor(app, frame, summary);
         }
         let cached = &self.layer.as_ref().unwrap().pixels;
         if matches!(kind, Kind::Cards(..)) {
@@ -594,11 +592,10 @@ impl Egui {
         } else if matches!(kind, Kind::Menu(..)) {
             // The grid slides behind the fixed header. Fade only the copied
             // frame, so repeated renders never darken the cached pixels.
-            let offset = self
-                .app
+            let offset = app
                 .navigation
                 .motion
-                .visual(self.app.navigation.scroll.clamp(0., MAX_SCROLL))
+                .visual(app.navigation.scroll.clamp(0., MAX_SCROLL))
                 .round()
                 - MENU_TOP;
             let from = offset.max(0.) as usize * SIDE;
@@ -612,7 +609,7 @@ impl Egui {
         } else {
             frame.copy_from_slice(cached);
             if kind == Kind::Flip {
-                self.flip_digits(frame);
+                self.flip_digits(app, frame);
             }
         }
     }

@@ -44,9 +44,9 @@ impl Egui {
         );
     }
 
-    pub(super) fn draw_scroll(&mut self, frame: &mut [Pixel]) {
-        let page = self.app.navigation.page;
-        let locale = self.app.screen.prefs.locale;
+    pub(super) fn draw_scroll(&mut self, app: &App, frame: &mut [Pixel]) {
+        let page = app.navigation.page;
+        let locale = app.screen.prefs.locale;
         let menu = page == Page::Menu;
         let top = if menu { nav::MENU_TOP as usize } else { TOP };
         let mut cache = self
@@ -57,9 +57,9 @@ impl Egui {
                 let mut header = vec![[0; 4]; SIDE * top];
                 self.raster_strip(&mut header, |ui, p| {
                     if menu {
-                        ui.menu_header(p)
+                        ui.menu_header(app, p)
                     } else {
-                        ui.location_header(p, crate::location::View::List, false, false)
+                        ui.location_header(app, p, crate::location::View::List, false, false)
                     }
                 });
                 Cache {
@@ -70,10 +70,10 @@ impl Egui {
                 }
             });
         let offset = if menu {
-            self.app.visual_scroll().max(0.) as usize
+            app.visual_scroll().max(0.) as usize
         } else {
-            let offset = self.app.editors.location.visual_scroll();
-            self.draw_city_rows(frame, &mut cache.rows, offset);
+            let offset = app.editors.location.visual_scroll();
+            self.draw_city_rows(app, frame, &mut cache.rows, offset);
             offset.max(0.) as usize
         };
         widgets::fade_rows(frame, top, offset);
@@ -95,7 +95,13 @@ impl Egui {
         self.scroll_cache = Some(cache);
     }
 
-    fn draw_city_rows(&mut self, frame: &mut [Pixel], rows: &mut [Row; SLOTS], offset: f32) {
+    fn draw_city_rows(
+        &mut self,
+        app: &App,
+        frame: &mut [Pixel],
+        rows: &mut [Row; SLOTS],
+        offset: f32,
+    ) {
         let top = TOP + (-offset).max(0.) as usize;
         let offset = offset.max(0.) as usize;
         let first = offset.saturating_sub(top - CLIP) / PITCH;
@@ -103,7 +109,7 @@ impl Egui {
         let mut filled = top.saturating_sub(offset).max(CLIP);
         frame[..filled * SIDE].fill(BG);
         for row in first..end {
-            let Some((name, checked)) = self.app.city_row(row) else {
+            let Some((name, checked)) = app.city_row(row) else {
                 break;
             };
             let slot = &mut rows[row % SLOTS];
@@ -138,7 +144,7 @@ mod tests {
 
     #[test]
     fn city_rows_survive_slot_reuse_and_selection_changes() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.navigation.page = Page::Location(View::Main);
         ui.app.screen.prefs.location = Selection::named("Europe/Moscow", 500096, "Рязань").unwrap();
         let pos = settings::row(0).center();
@@ -154,7 +160,7 @@ mod tests {
             frame.fill([0; 4]);
             ui.render(&mut frame).unwrap();
             let warm = frame.clone();
-            ui.scroll_cache = None;
+            ui.egui.scroll_cache = None;
             ui.render(&mut frame).unwrap();
             assert!(warm == frame, "scroll={offset}");
             if offset == 0 {

@@ -79,10 +79,10 @@ fn row_icon(frame: &[crate::Pixel], top: f32) -> Vec<crate::Pixel> {
 fn active_custom_format_is_checked_in_both_lists_and_named_in_location() {
     use crate::{
         locale::{Key, Locale},
-        ui::Egui,
+        ui::Preview,
         SIDE,
     };
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.app.open_weather();
     ui.render(&mut frame).unwrap();
@@ -363,7 +363,7 @@ fn custom_source_is_set_on_the_web_and_checked_on_the_lcd() {
 
 #[test]
 fn web_sources_show_a_hint_and_never_draw_api_keys() {
-    let mut ui = crate::ui::Egui::new().unwrap();
+    let mut ui = crate::ui::Preview::new().unwrap();
     let mut frame = vec![[0; 4]; crate::SIDE * crate::SIDE];
     let mut summary = |profiles: Vec<Config>| {
         ui.app.editors.weather = Default::default();
@@ -473,8 +473,8 @@ fn web_sources_open_the_web_access_screen_and_return() {
 
 #[test]
 fn keyed_provider_rows_replace_the_arrow_with_a_check_when_selected() {
-    use crate::{locale::Locale, ui::Egui, SIDE};
-    let mut ui = Egui::new().unwrap();
+    use crate::{locale::Locale, ui::Preview, SIDE};
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.app.open_weather();
     ui.render(&mut frame).unwrap();

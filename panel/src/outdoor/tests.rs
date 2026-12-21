@@ -520,7 +520,7 @@ fn timeout_then_city_round_trip_drops_the_old_worker_and_recovers_over_http() {
 
 #[test]
 fn replay_cannot_start_a_lan_query_or_change_its_clock_via_an_outdoor_refresh() {
-    use crate::Egui;
+    use crate::Preview;
     let (addr, server) = serve(
         b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Length: 18\r\n\r\n{\"status\":\"ready\"}",
     );
@@ -528,7 +528,7 @@ fn replay_cannot_start_a_lan_query_or_change_its_clock_via_an_outdoor_refresh() 
         feed: Feed::new(addr).unwrap(),
         next_poll: None,
     };
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
     ui.app.navigation.page = Page::Summary;
     let stamp = 1_797_411_600_i64;

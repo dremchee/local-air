@@ -442,35 +442,40 @@ const STEPPER_RADIUS: f32 = 56.;
 impl Egui {
     /// Load the packages in the directories of `root`. A package whose text
     /// the panel cannot draw is refused like any other problem.
-    pub fn load_packages(&mut self, root: &std::path::Path) {
-        self.set_packages(crate::app::packages::Registry::scan(root));
+    pub fn load_packages(&mut self, app: &mut App, root: &std::path::Path) {
+        self.set_packages(app, crate::app::packages::Registry::scan(root));
     }
 
     /// Load the packages in `root` with their values stored in `store`.
-    pub fn install_packages(&mut self, root: &std::path::Path, store: &std::path::Path) {
+    pub fn install_packages(
+        &mut self,
+        app: &mut App,
+        root: &std::path::Path,
+        store: &std::path::Path,
+    ) {
         let mut registry = crate::app::packages::Registry::scan(root);
         registry.store_in(store);
-        self.set_packages(registry);
+        self.set_packages(app, registry);
     }
 
     /// Scan the packages again when they changed. Pages of a package
     /// return to the Add-ons page, since its place in the list may move.
-    pub fn reload_packages(&mut self) -> bool {
-        if !std::mem::take(&mut self.app.packages.reload) {
+    pub fn reload_packages(&mut self, app: &mut App) -> bool {
+        if !std::mem::take(&mut app.packages.reload) {
             return false;
         }
-        let Some(registry) = self.app.packages.rescan() else {
+        let Some(registry) = app.packages.rescan() else {
             return false;
         };
-        self.replace_packages(registry);
+        self.replace_packages(app, registry);
         true
     }
 
     /// Show other packages in place of the loaded ones, such as a rescan
     /// or an add-on edited in the desktop emulator.
-    pub fn replace_packages(&mut self, registry: crate::app::packages::Registry) {
+    pub fn replace_packages(&mut self, app: &mut App, registry: crate::app::packages::Registry) {
         if matches!(
-            self.app.navigation.page,
+            app.navigation.page,
             Page::PackageSettings(_)
                 | Page::PackageChoice(..)
                 | Page::PackageNumber(..)
@@ -479,16 +484,16 @@ impl Egui {
                 | Page::PackageScreen(..)
                 | Page::HomeScreens
         ) {
-            self.app.navigation.page = Page::Addons;
-            self.app.navigation.scroll = 0.;
+            app.navigation.page = Page::Addons;
+            app.navigation.scroll = 0.;
         }
-        self.set_packages(registry);
-        if self.app.navigation.page == Page::Addons && self.app.packages.is_empty() {
-            self.app.navigation.page = Page::Menu;
+        self.set_packages(app, registry);
+        if app.navigation.page == Page::Addons && app.packages.is_empty() {
+            app.navigation.page = Page::Menu;
         }
     }
 
-    pub fn set_packages(&mut self, mut registry: crate::app::packages::Registry) {
+    pub fn set_packages(&mut self, app: &mut App, mut registry: crate::app::packages::Registry) {
         self.ensure_fonts();
         let mut index = 0;
         while index < registry.installed.len() {
@@ -518,24 +523,24 @@ impl Egui {
                 })
             })
             .collect();
-        self.app.packages = registry;
-        self.load_screen_icons();
+        app.packages = registry;
+        self.load_screen_icons(app);
         // A carousel screen that is gone leaves for the readings.
-        if let Page::Carousel(place) = self.app.navigation.page {
-            if place >= self.app.packages.carousel_len() {
-                self.app.navigation.page = Page::Sensors;
-                self.app.navigation.motion.cancel();
+        if let Page::Carousel(place) = app.navigation.page {
+            if place >= app.packages.carousel_len() {
+                app.navigation.page = Page::Sensors;
+                app.navigation.motion.cancel();
             }
         }
     }
 
     /// The quick panel with package buttons: Wi-Fi, brightness and
     /// Settings first, then the package switches, on the air-ui grid.
-    pub(in crate::ui) fn package_quick_buttons(&self, p: &Painter, dx: f32) -> bool {
-        let Some(centers) = self.app.quick_centers() else {
+    pub(in crate::ui) fn package_quick_buttons(&self, app: &App, p: &Painter, dx: f32) -> bool {
+        let Some(centers) = app.quick_centers() else {
             return false;
         };
-        let wifi = if self.app.connectivity.link.link == Link::NoAddress {
+        let wifi = if app.connectivity.link.link == Link::NoAddress {
             "quick-wifi-alert"
         } else {
             "quick-wifi"
@@ -545,12 +550,12 @@ impl Egui {
             let at = center + vec2(dx, 0.) - size / 2.;
             self.image(p, name, at.x.round(), at.y.round());
         }
-        self.quick_light(p, dx, false);
-        let buttons = self.app.packages.quick_buttons();
+        self.quick_light(app, p, dx, false);
+        let buttons = app.packages.quick_buttons();
         for ((button, center), textures) in
             buttons.iter().zip(&centers[3..]).zip(&self.package_icons)
         {
-            let on = self.app.packages.quick_on(*button);
+            let on = app.packages.quick_on(*button);
             let texture = &textures[usize::from(on)];
             quick::QuickButton {
                 icon: air_ui::icon::Icon {
@@ -558,67 +563,71 @@ impl Egui {
                     size: texture.size_vec2(),
                     tint: Color32::WHITE,
                 },
-                on: self.app.packages.quick_switch(*button).then_some(on),
+                on: app.packages.quick_switch(*button).then_some(on),
             }
             .paint(p, *center + vec2(dx, 0.));
         }
         true
     }
 
-    pub(in crate::ui) fn package_page(&self, p: &Painter) -> bool {
-        let scroll = self.app.visual_scroll();
-        match self.app.navigation.page {
+    pub(in crate::ui) fn package_page(&self, app: &App, p: &Painter) -> bool {
+        let scroll = app.visual_scroll();
+        match app.navigation.page {
             Page::Addons => self.list_page(
+                app,
                 p,
-                self.app.screen.prefs.locale.text(Key::Addons),
-                self.app.addons_list(scroll),
-                self.app.addons_max_scroll(),
+                app.screen.prefs.locale.text(Key::Addons),
+                app.addons_list(scroll),
+                app.addons_max_scroll(),
             ),
             Page::HomeScreens => self.list_page(
+                app,
                 p,
-                self.app.screen.prefs.locale.text(Key::HomeScreens),
-                self.app.home_screens_list(scroll),
-                self.app.home_screens_max_scroll(),
+                app.screen.prefs.locale.text(Key::HomeScreens),
+                app.home_screens_list(scroll),
+                app.home_screens_max_scroll(),
             ),
             Page::PackageSettings(index) => {
-                let Some(installed) = self.app.packages.installed.get(usize::from(index)) else {
+                let Some(installed) = app.packages.installed.get(usize::from(index)) else {
                     return false;
                 };
-                let russian = self.app.russian();
+                let russian = app.russian();
                 self.list_page(
+                    app,
                     p,
                     installed.package.manifest.name.get(russian),
                     settings_list(&installed.package, &installed.values, russian, scroll),
-                    self.app.package_max_scroll(index),
+                    app.package_max_scroll(index),
                 );
             }
             Page::PackageChoice(package, setting) => {
-                let Some(list) = self.app.choice_list(package, setting, scroll) else {
+                let Some(list) = app.choice_list(package, setting, scroll) else {
                     return false;
                 };
-                let installed = &self.app.packages.installed[usize::from(package)];
+                let installed = &app.packages.installed[usize::from(package)];
                 let label = &installed.package.settings.items[usize::from(setting)].label;
                 self.list_page(
+                    app,
                     p,
-                    label.get(self.app.russian()),
+                    label.get(app.russian()),
                     list,
-                    self.app.choice_max_scroll(package, setting),
+                    app.choice_max_scroll(package, setting),
                 );
             }
             Page::PackageScreen(package, screen) => {
-                return self.package_screen(p, usize::from(package), usize::from(screen));
+                return self.package_screen(app, p, usize::from(package), usize::from(screen));
             }
             Page::PackageText(package, setting) => {
-                let Some(schema) = self.app.text_setting(package, setting) else {
+                let Some(schema) = app.text_setting(package, setting) else {
                     return false;
                 };
-                self.text_page(p, schema);
+                self.text_page(app, p, schema);
             }
             Page::PackageNumber(package, setting) => {
-                let Some((schema, value)) = self.app.number_setting(package, setting) else {
+                let Some((schema, value)) = app.number_setting(package, setting) else {
                     return false;
                 };
-                self.number_page(p, schema, value);
+                self.number_page(app, p, schema, value);
             }
             _ => return false,
         }
@@ -627,18 +636,19 @@ impl Egui {
 
     /// A text setting on the stock keyboard, with the setting's label as
     /// the placeholder and the character count as the hint.
-    fn text_page(&self, p: &Painter, schema: &air_package::Setting) {
+    fn text_page(&self, app: &App, p: &Painter, schema: &air_package::Setting) {
         let Kind::Text { max, .. } = schema.kind else {
             return;
         };
-        let locale = self.app.screen.prefs.locale;
-        let label = schema.label.get(self.app.russian());
+        let locale = app.screen.prefs.locale;
+        let label = schema.label.get(app.russian());
         air_ui::widget::Header::new(label, self.icon("back"))
             .width(458.)
             .paint(p);
-        let keyboard = &self.app.editors.package_keyboard;
+        let keyboard = &app.editors.package_keyboard;
         let count = keyboard.text().chars().count();
         self.input_keyboard(
+            app,
             p,
             keyboard,
             false,
@@ -657,11 +667,11 @@ impl Egui {
 
     /// A number setting: its value between minus and plus buttons, and the
     /// range under it. Each tap applies and stores the value at once.
-    fn number_page(&self, p: &Painter, schema: &air_package::Setting, value: &Setting) {
+    fn number_page(&self, app: &App, p: &Painter, schema: &air_package::Setting, value: &Setting) {
         let Kind::Number { min, max, unit, .. } = &schema.kind else {
             return;
         };
-        let russian = self.app.russian();
+        let russian = app.russian();
         self.page_header(p, schema.label.get(russian));
         let text = schema.number(value).unwrap_or_default();
         let center = STEPPERS[0].1.y;
@@ -709,17 +719,17 @@ impl Egui {
     }
 
     /// A page of one scrolling list under a fixed header.
-    fn list_page<A>(&self, p: &Painter, title: &str, list: List<'_, A>, max: f32) {
+    fn list_page<A>(&self, app: &App, p: &Painter, title: &str, list: List<'_, A>, max: f32) {
         let header = &self.fixed_header();
         self.page_header(header, title);
         let body = self.scrolling_body(p, settings::LIST);
         list.paint(&body, self.marks(), |y, on| {
-            self.app.navigation.motion.switch(y, on)
+            app.navigation.motion.switch(y, on)
         });
-        let scroll = self.app.visual_scroll();
+        let scroll = app.visual_scroll();
         self.fade_under_header(&body, settings::TOP, scroll);
         if max > 0. {
-            widgets::list_scrollbar(p, settings::LIST, self.app.navigation.scroll, max);
+            widgets::list_scrollbar(p, settings::LIST, app.navigation.scroll, max);
         }
     }
 
@@ -792,7 +802,7 @@ mod tests {
         Package::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../sdk/examples/rooms")).unwrap()
     }
 
-    fn tap(ui: &mut Egui, at: Pos2) {
+    fn tap(ui: &mut Preview, at: Pos2) {
         ui.app.input(Pointer::Down(at));
         ui.app.input(Pointer::Up(at));
     }
@@ -841,8 +851,9 @@ mod tests {
 
     #[test]
     fn the_menu_opens_a_package_and_its_switch_flips() {
-        let mut ui = Egui::new().unwrap();
-        ui.set_packages(Registry::load([rooms().dir]));
+        let mut ui = Preview::new().unwrap();
+        ui.egui
+            .set_packages(&mut ui.app, Registry::load([rooms().dir]));
         ui.app.navigation.page = Page::Menu;
         let (scroll, at) = menu_tap(Page::Addons).unwrap();
         ui.app.navigation.scroll = scroll;
@@ -956,11 +967,12 @@ mod tests {
 
     #[test]
     fn package_buttons_join_the_quick_panel_grid() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.navigation.page = Page::Quick;
         assert_eq!(ui.app.quick_centers(), None);
         assert_eq!(ui.app.light_icon(), crate::nav::QUICK_LIGHT.icon);
-        ui.set_packages(Registry::load([rooms().dir]));
+        ui.egui
+            .set_packages(&mut ui.app, Registry::load([rooms().dir]));
         let centers = ui.app.quick_centers().unwrap();
         // Five buttons: a row of three and a row of two.
         assert_eq!(centers.len(), 5);
@@ -998,11 +1010,12 @@ mod tests {
 
     #[test]
     fn package_screens_follow_the_quick_panel_in_the_home_row() {
-        let mut ui = Egui::new().unwrap();
-        ui.set_packages(Registry::load([rooms().dir]));
+        let mut ui = Preview::new().unwrap();
+        ui.egui
+            .set_packages(&mut ui.app, Registry::load([rooms().dir]));
         assert_eq!(ui.app.packages.carousel_len(), 1);
         let mut ms: u64 = 1_000;
-        let mut swipe = |ui: &mut Egui| {
+        let mut swipe = |ui: &mut Preview| {
             ms += 1_000;
             let at = |x: f32| pos2(x, 400.);
             let time = |extra| std::time::Duration::from_millis(ms + extra);
@@ -1035,14 +1048,15 @@ mod tests {
         assert_eq!(ui.app.navigation.page, Page::Sensors);
         // Without the package the carousel page is gone.
         ui.app.navigation.page = Page::Carousel(0);
-        ui.set_packages(Registry::default());
+        ui.egui.set_packages(&mut ui.app, Registry::default());
         assert_eq!(ui.app.navigation.page, Page::Sensors);
     }
 
     #[test]
     fn the_home_screens_page_switches_screens_in_and_out_of_the_row() {
-        let mut ui = Egui::new().unwrap();
-        ui.set_packages(Registry::load([rooms().dir]));
+        let mut ui = Preview::new().unwrap();
+        ui.egui
+            .set_packages(&mut ui.app, Registry::load([rooms().dir]));
         ui.app.navigation.page = Page::Addons;
         let list = ui.app.addons_list(0.);
         assert_eq!(
@@ -1096,23 +1110,23 @@ mod tests {
         copy_rooms(&root, "home.rooms");
         // An installation in progress is hidden.
         copy_rooms(&root, ".incoming");
-        let mut ui = Egui::new().unwrap();
-        ui.install_packages(&root, &store);
+        let mut ui = Preview::new().unwrap();
+        ui.egui.install_packages(&mut ui.app, &root, &store);
         assert_eq!(ui.app.packages.installed.len(), 1);
         assert!(ui.app.packages.failed.is_empty());
         ui.app.packages.toggle(0, 0);
         // Nothing happens until a change is reported.
-        assert!(!ui.reload_packages());
+        assert!(!ui.egui.reload_packages(&mut ui.app));
         ui.app.navigation.page = Page::PackageSettings(0);
         std::fs::remove_dir_all(root.join("home.rooms")).unwrap();
         ui.app.packages.reload = true;
-        assert!(ui.reload_packages());
+        assert!(ui.egui.reload_packages(&mut ui.app));
         assert!(ui.app.packages.is_empty());
         assert_eq!(ui.app.navigation.page, Page::Menu);
         // Installed again, the package keeps its stored values.
         copy_rooms(&root, "home.rooms");
         ui.app.packages.reload = true;
-        assert!(ui.reload_packages());
+        assert!(ui.egui.reload_packages(&mut ui.app));
         assert_eq!(
             ui.app.packages.installed[0].values[0],
             Setting::Toggle(true)
@@ -1122,7 +1136,7 @@ mod tests {
 
     #[test]
     fn without_packages_the_free_cell_stays_empty() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.navigation.page = Page::Menu;
         let (scroll, at) = menu_tap(Page::Addons).unwrap();
         ui.app.navigation.scroll = scroll;
@@ -1132,17 +1146,17 @@ mod tests {
 
     #[test]
     fn a_failed_package_is_listed_but_does_not_open() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         let mut package = rooms();
         package.settings.items[2].label.en = "CO₂ alert".into();
-        let problems = ui.package_glyphs(&package);
+        let problems = ui.egui.package_glyphs(&package);
         assert_eq!(problems.len(), 1);
         assert_eq!(problems[0].code, "missing_glyph");
         assert_eq!(problems[0].path, "/items/2/label/en");
         assert_eq!(problems[0].message, "the panel cannot draw ₂");
         let mut registry = Registry::load([rooms().dir]);
         registry.fail(0, problems);
-        ui.set_packages(registry);
+        ui.egui.set_packages(&mut ui.app, registry);
         ui.app.navigation.page = Page::Addons;
         let list = ui.app.addons_list(0.);
         assert_eq!(
@@ -1159,7 +1173,7 @@ mod tests {
 
     #[test]
     fn the_installer_check_works_apart_from_the_panel() {
-        let check = Egui::new().unwrap().package_check();
+        let check = Preview::new().unwrap().egui.package_check();
         assert!(check(&rooms()).is_empty());
         let mut package = rooms();
         package.settings.items[2].label.en = "CO₂ alert".into();
@@ -1171,11 +1185,12 @@ mod tests {
     #[test]
     fn checking_glyphs_leaves_painting_as_usual() {
         let render = |check: bool| {
-            let mut ui = Egui::new().unwrap();
+            let mut ui = Preview::new().unwrap();
             if check {
-                ui.package_glyphs(&rooms());
+                ui.egui.package_glyphs(&rooms());
             }
-            ui.set_packages(Registry::load([rooms().dir]));
+            ui.egui
+                .set_packages(&mut ui.app, Registry::load([rooms().dir]));
             ui.app.navigation.page = Page::PackageSettings(0);
             let mut pixels = vec![[0; 4]; SIDE * SIDE];
             ui.render(&mut pixels).unwrap();

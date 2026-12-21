@@ -42,14 +42,14 @@ impl Clock {
 }
 
 impl Egui {
-    pub(in crate::ui) fn update_gpu_saver(&mut self) {
-        let screen = &self.app.screen;
+    pub(in crate::ui) fn update_gpu_saver(&mut self, app: &App) {
+        let screen = &app.screen;
         if screen.clock_unavailable || !matches!(self.saver_motion.kind, Some(1 | 2)) {
             return;
         }
-        let now = self.app.navigation.motion.now;
-        let [hour, minute] = flip_values(self.saver_seconds(), screen.prefs.clock.h24);
-        let date = self.display_time();
+        let now = app.navigation.motion.now;
+        let [hour, minute] = flip_values(self.saver_seconds(app), screen.prefs.clock.h24);
+        let date = self.display_time(app);
         let turns = &mut self.saver_motion.direct.turns;
         turns[0].update(now, hour);
         turns[1].update(now, minute);
@@ -70,17 +70,17 @@ impl Egui {
         })
     }
 
-    pub(in crate::ui) fn gpu_saver(&self, p: &Painter, kind: u8) {
+    pub(in crate::ui) fn gpu_saver(&self, app: &App, p: &Painter, kind: u8) {
         if !matches!(kind, 1 | 2) {
             self.image(p, "clock_dial", 0., 0.);
-            self.saver(p, kind);
+            self.saver(app, p, kind);
             return;
         }
-        let face = self.flip_face();
+        let face = self.flip_face(app);
         self.flip_background(p, &face);
         self.flip_sensors(p, &face);
-        self.saver(p, kind);
-        if self.app.screen.clock_unavailable {
+        self.saver(app, p, kind);
+        if app.screen.clock_unavailable {
             return;
         }
         let turns = &self.saver_motion.direct.turns;
@@ -104,8 +104,7 @@ impl Egui {
             let (Some(start), Some(old)) = (turn.start, turn.old) else {
                 continue;
             };
-            let phase = self
-                .app
+            let phase = app
                 .navigation
                 .motion
                 .now
@@ -118,17 +117,17 @@ impl Egui {
             // Before the hinge crosses 90°, the previous top folds down.
             // After that point, show the reverse face carrying the new bottom.
             let stationary = Surface::new(p, card, false, 0.);
-            self.flap_face(&stationary, old, i == 2);
+            self.flap_face(app, &stationary, old, i == 2);
             if phase != 0.5 {
                 let front = phase < 0.5;
                 let angle = phase.min(1. - phase) * std::f32::consts::PI;
                 let leaf = Surface::new(p, card, front, angle);
-                self.flap_face(&leaf, if front { old } else { turn.new }, i == 2);
+                self.flap_face(app, &leaf, if front { old } else { turn.new }, i == 2);
             }
         }
     }
 
-    fn flap_face(&self, surface: &Surface, value: u16, calendar: bool) {
+    fn flap_face(&self, app: &App, surface: &Surface, value: u16, calendar: bool) {
         let x = surface.center.x;
         if calendar {
             surface.image(
@@ -140,12 +139,7 @@ impl Egui {
                 Rect::from_min_size(pos2(549., 93.), vec2(137., 19.)),
             );
             if surface.top {
-                let day = self
-                    .app
-                    .screen
-                    .prefs
-                    .locale
-                    .weekday(usize::from(value / 32));
+                let day = app.screen.prefs.locale.weekday(usize::from(value / 32));
                 surface.label(
                     day.into(),
                     pos2(x, 68.),

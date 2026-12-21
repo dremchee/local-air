@@ -9,7 +9,7 @@ compile_error!(
 use air_display::{
     nav::Page,
     touch::{self, Pointer},
-    Egui, Pixel, Result, KEYS, SIDE,
+    Pixel, Preview, Result, KEYS, SIDE,
 };
 use std::{fs, io, path::Path, time::Instant};
 mod device;
@@ -28,7 +28,7 @@ fn save(dir: &Path, name: &str, pixels: &[Pixel]) -> Result<()> {
     Ok(())
 }
 
-fn gesture(ui: &mut Egui, x: i32, y: i32, end_x: i32, end_y: i32) -> Result<()> {
+fn gesture(ui: &mut Preview, x: i32, y: i32, end_x: i32, end_y: i32) -> Result<()> {
     let mut touch = touch::Touch::default();
     let mut changed = false;
     for (kind, code, value) in [
@@ -54,7 +54,7 @@ fn gesture(ui: &mut Egui, x: i32, y: i32, end_x: i32, end_y: i32) -> Result<()> 
 }
 
 fn preview_history(
-    mut ui: Egui,
+    mut ui: Preview,
     dir: &Path,
     day: &serde_json::Value,
     month: &serde_json::Value,
@@ -169,7 +169,7 @@ fn preview_history(
     Ok(())
 }
 
-fn preview(mut ui: Egui, dir: &Path) -> Result<()> {
+fn preview(mut ui: Preview, dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut times = Vec::new();
@@ -206,14 +206,14 @@ fn preview(mut ui: Egui, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn profile(mut ui: Egui, warm: bool) -> Result<()> {
+fn profile(mut ui: Preview, warm: bool) -> Result<()> {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let start = Instant::now();
     ui.render(&mut pixels)?;
     let first = start.elapsed().as_micros();
     let before = Instant::now();
     if warm {
-        ui.prepare_cards(&mut pixels)?;
+        ui.egui.prepare_cards(&mut ui.app, &mut pixels)?;
     }
     let setup = before.elapsed().as_micros();
     let mut times = Vec::new();
@@ -234,15 +234,15 @@ fn profile(mut ui: Egui, warm: bool) -> Result<()> {
     Ok(())
 }
 
-fn preview_settings(mut ui: Egui, dir: &Path) -> Result<()> {
+fn preview_settings(mut ui: Preview, dir: &Path) -> Result<()> {
     use air_display::screen::Mode;
     fs::create_dir_all(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    let mut shot = |ui: &mut Egui, name: &str| -> Result<()> {
+    let mut shot = |ui: &mut Preview, name: &str| -> Result<()> {
         ui.render(&mut pixels)?;
         save(dir, name, &pixels)
     };
-    let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
+    let tap = |ui: &mut Preview, x, y| gesture(ui, x, y, x, y);
     ui.app.battery = Some(80);
     ui.app.screen.level = 510;
     ui.app.screen.prefs.manual = 510;
@@ -345,8 +345,8 @@ fn main() -> Result<()> {
             return panel::run(ids, flag == "--dev-panel");
         }
     }
-    let load = |file: &String| -> Result<Egui> {
-        let mut ui = Egui::new()?;
+    let load = |file: &String| -> Result<Preview> {
+        let mut ui = Preview::new()?;
         let mut state: serde_json::Value = serde_json::from_reader(fs::File::open(file)?)?;
         // Offline captures can include the raw API even on a newer station.
         // The archive file's own offsets_applied flag selects the treatment.

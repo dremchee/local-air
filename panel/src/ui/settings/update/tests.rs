@@ -13,7 +13,7 @@ fn unavailable_ota_ignores_the_button() {
 
 #[test]
 fn unavailable_ota_is_a_message_without_a_button() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.navigation.page = Page::Update;
     assert_eq!(ui.app.maintenance.firmware.phase, Phase::Disabled);
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
@@ -31,7 +31,7 @@ fn unavailable_ota_is_a_message_without_a_button() {
 
 #[test]
 fn only_a_current_release_has_the_green_check() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.navigation.page = Page::Update;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     for phase in [
@@ -52,7 +52,7 @@ fn only_a_current_release_has_the_green_check() {
 
 #[test]
 fn update_content_uses_only_visible_lines_in_every_language() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     for locale in Locale::ALL {
         if locale.chinese() && !ui.app.editors.cjk {
@@ -97,7 +97,7 @@ fn update_content_uses_only_visible_lines_in_every_language() {
 
 #[test]
 fn update_page_fits_the_panel_in_each_language() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut pix = vec![[0; 4]; SIDE * SIDE];
     ui.app.navigation.page = Page::Update;
     for locale in Locale::ALL {
@@ -119,7 +119,7 @@ fn update_page_fits_the_panel_in_each_language() {
 
 #[test]
 fn error_dialogs_clear_the_action_and_back_button_in_all_languages() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.app.navigation.page = Page::Update;
     for locale in Locale::ALL {

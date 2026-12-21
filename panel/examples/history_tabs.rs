@@ -1,10 +1,10 @@
 //! Replay taps between the 24 hour and 30 day history tabs, without LCD or API I/O.
-use air_display::{history::Window, touch::Pointer, Egui, Result, SIDE};
+use air_display::{history::Window, touch::Pointer, Preview, Result, SIDE};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
 fn main() -> Result<()> {
-    let mut ui = Egui::new()?;
+    let mut ui = Preview::new()?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut t = Duration::from_secs(1);
     let at = 30_i64 * 86_400_000;

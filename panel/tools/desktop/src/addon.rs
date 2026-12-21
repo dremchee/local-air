@@ -1,7 +1,7 @@
 //! The add-on emulator: the window shows one add-on folder as the only
 //! installed add-on, loads it again after every save and reports its
 //! problems in the terminal and the title. Keys change the readings.
-use air_display::{app::packages::Registry, Egui, KEYS};
+use air_display::{app::packages::Registry, Preview, KEYS};
 use serde_json::Value;
 use std::{
     fs,
@@ -61,7 +61,7 @@ impl Addon {
     }
 
     /// Load the add-on again when a file changed. True when it did.
-    pub fn poll(&mut self, ui: &mut Egui, now: Instant) -> bool {
+    pub fn poll(&mut self, ui: &mut Preview, now: Instant) -> bool {
         if self.signature.is_some() && now < self.checked + CHECK {
             return false;
         }
@@ -73,7 +73,7 @@ impl Addon {
         self.signature = Some(signature);
         let mut registry = Registry::load([self.dir.clone()]);
         registry.store_in(&self.store);
-        ui.replace_packages(registry);
+        ui.egui.replace_packages(&mut ui.app, registry);
         let packages = &ui.app.packages;
         self.status = if let Some(installed) = packages.installed.first() {
             let manifest = &installed.package.manifest;
@@ -163,7 +163,7 @@ mod tests {
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../sdk/examples/rooms"),
             &dir,
         );
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         let mut addon = Addon::new(dir.clone());
         let start = Instant::now();
         assert!(addon.poll(&mut ui, start));

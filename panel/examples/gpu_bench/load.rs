@@ -4,7 +4,7 @@ use super::{
     renderer::Live,
     scene::{Mode, Scene},
 };
-use air_display::{history::Window, Egui, Pixel, Result, SIDE};
+use air_display::{history::Window, Pixel, Preview, Result, SIDE};
 use std::{
     io::{self, Write},
     thread,
@@ -32,7 +32,7 @@ fn process_ms() -> io::Result<u64> {
     Ok(t.tv_sec as u64 * 1000 + t.tv_nsec as u64 / 1_000_000)
 }
 
-fn draw(ui: &mut Egui, pixels: &mut [Pixel], mali: bool) -> Result<()> {
+fn draw(ui: &mut Preview, pixels: &mut [Pixel], mali: bool) -> Result<()> {
     ui.render(pixels)?;
     if ui.gpu_active() != mali {
         return Err("renderer changed during battery replay".into());

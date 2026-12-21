@@ -50,11 +50,11 @@ impl Readings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{locale::Locale, units::VocUnit, Egui};
+    use crate::{locale::Locale, units::VocUnit, Preview};
 
     #[test]
     fn overview_uses_current_display_units_and_does_not_double_correct() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         let mut frame = json!({"version":1,"now_ms":10000,"sensors":{
             "co2":{"status":"collecting","value":1000,"raw":995},
             "temperature":{"status":"collecting","value":23,"raw":20},
@@ -89,7 +89,7 @@ mod tests {
 
     #[test]
     fn old_or_unavailable_values_have_no_active_band() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.sensors.can_pm25 = true;
         ui.app.screen.prefs.locale = Locale::En;
         ui.app

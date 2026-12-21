@@ -17,8 +17,8 @@ fn list() -> App {
 
 #[test]
 fn city_scroll_keeps_the_search_control_above_the_fade() {
-    use crate::{Egui, SIDE};
-    let mut ui = Egui::new().unwrap();
+    use crate::{Preview, SIDE};
+    let mut ui = Preview::new().unwrap();
     ui.app = list();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.app.editors.location.scroll = 0.;

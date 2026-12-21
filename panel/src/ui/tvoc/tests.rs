@@ -4,13 +4,13 @@ use crate::{
     screen::{Mode, Preferences},
     system::Power,
     touch::Pointer,
-    Egui, SIDE,
+    Preview, SIDE,
 };
 use egui::pos2;
 use serde_json::json;
 use std::{fs, time::Duration};
 
-fn sample(ui: &mut Egui, status: &str, ms: u64) {
+fn sample(ui: &mut Preview, status: &str, ms: u64) {
     ui.app
         .observe(&json!({"version":1,"now_ms":0,"sensors":{
             "tvoc":{"status":status,"remaining_ms":ms,"value":65}
@@ -18,11 +18,11 @@ fn sample(ui: &mut Egui, status: &str, ms: u64) {
         .unwrap();
 }
 
-fn gesture(ui: &mut Egui, start: (f32, f32), end: (f32, f32)) {
+fn gesture(ui: &mut Preview, start: (f32, f32), end: (f32, f32)) {
     ui.app.input(Pointer::Down(pos2(start.0, start.1)));
     ui.app.input(Pointer::Up(pos2(end.0, end.1)));
 }
-fn tap(ui: &mut Egui, x: f32, y: f32) {
+fn tap(ui: &mut Preview, x: f32, y: f32) {
     gesture(ui, (x, y), (x, y));
 }
 
@@ -43,7 +43,7 @@ fn acknowledgment_migrates_once_and_survives_restart() {
         .remove("tvoc_warning_dismissed");
     Preferences::default().save(&dir).unwrap();
     fs::write(dir.join("display.json"), old.to_string()).unwrap();
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.screen.prefs = Preferences::load_station(&dir, disabled).unwrap();
     ui.app.update_supply("Discharging");
     sample(&mut ui, "initializing", 14_400_000);
@@ -61,7 +61,7 @@ fn acknowledgment_migrates_once_and_survives_restart() {
     tap(&mut ui, 360., 600.);
     assert!(!ui.app.tvoc_modal());
     ui.app.screen.prefs.save(&dir).unwrap();
-    let mut next = Egui::new().unwrap();
+    let mut next = Preview::new().unwrap();
     next.app.screen.prefs =
         Preferences::load_station(&dir, "[sensors]\ntvoc_warning_enabled=1").unwrap();
     next.app.update_supply("Discharging");
@@ -73,7 +73,7 @@ fn acknowledgment_migrates_once_and_survives_restart() {
 
 #[test]
 fn missing_supply_during_warmup_keeps_the_battery_warning() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     sample(&mut ui, "collecting", 0);
     ui.app.update_supply("Discharging");
     for status in ["", "Unknown", "Not charging"] {
@@ -85,7 +85,7 @@ fn missing_supply_during_warmup_keeps_the_battery_warning() {
 
 #[test]
 fn alert_latches_until_acknowledged_or_initialization_ends() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     sample(&mut ui, "preparing", 0);
     ui.app.update_supply("Discharging");
     assert!(!ui.app.tvoc_modal());
@@ -114,7 +114,7 @@ fn alert_latches_until_acknowledged_or_initialization_ends() {
 
 #[test]
 fn warning_blocks_other_controls_and_cancels_touches_across_transitions() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     sample(&mut ui, "initializing", 1_000_000);
     ui.app.input(Pointer::Down(pos2(200., 601.)));
     ui.app.update_supply("Discharging");
@@ -152,7 +152,7 @@ fn warning_blocks_other_controls_and_cancels_touches_across_transitions() {
 
 #[test]
 fn help_button_and_scroll_work_in_each_language_without_leaking_into_history() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.app.navigation.selected = 1;
     for locale in Locale::ALL {
@@ -199,7 +199,7 @@ fn help_button_and_scroll_work_in_each_language_without_leaking_into_history() {
 
 #[test]
 fn warning_is_live_above_card_cache_and_help_has_bounded_inertia() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let initial_locale = ui.app.screen.prefs.locale;
     ui.app.navigation.selected = 1;
     sample(&mut ui, "initializing", 14_400_000);
@@ -239,13 +239,13 @@ fn warning_is_live_above_card_cache_and_help_has_bounded_inertia() {
 
 #[test]
 fn compact_warmup_ticks_in_place_without_starting_a_spinner() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     assert_eq!(ui.app.navigation.selected, 2);
     for (state, ms) in [("initializing", 14_400_000), ("preparing", 15_400)] {
         sample(&mut ui, state, ms);
         ui.render(&mut frame).unwrap();
-        assert_eq!(ui.preparation_interval(), None);
+        assert_eq!(ui.egui.preparation_interval(&ui.app), None);
         let before = frame.clone();
         let data = json!({"version":1,"now_ms":0,"sensors":{
             "tvoc":{"status":state,"remaining_ms":ms - 1000}
@@ -263,13 +263,13 @@ fn compact_warmup_ticks_in_place_without_starting_a_spinner() {
         }
         assert!(changed > 10);
         assert!(ui.app.station.values[1].value.is_none());
-        assert_eq!(ui.preparation_interval(), None);
+        assert_eq!(ui.egui.preparation_interval(&ui.app), None);
     }
 }
 
 #[test]
 fn reset_countdown_survives_switching_from_tvoc_to_co2() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let reset = |ms: u64| {
         let phase = if ms == 0 { "finished" } else { "initializing" };
@@ -312,7 +312,7 @@ fn reset_countdown_survives_switching_from_tvoc_to_co2() {
 
 #[test]
 fn preparing_icon_tracks_the_card_and_only_wakes_visible_sensors() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     // The pixel bounds below depend on the width of the Russian label.
     ui.app.screen.prefs.locale = Locale::Ru;
     let mut frame = vec![[0; 4]; SIDE * SIDE];
@@ -324,7 +324,10 @@ fn preparing_icon_tracks_the_card_and_only_wakes_visible_sensors() {
     ui.app.observe(&data).unwrap();
     ui.render(&mut frame).unwrap();
     let first = frame.clone();
-    assert_eq!(ui.preparation_interval(), Some(Duration::from_millis(50)));
+    assert_eq!(
+        ui.egui.preparation_interval(&ui.app),
+        Some(Duration::from_millis(50))
+    );
     assert!(
         ui.app.station.values[3].value.is_none() && ui.app.station.values[3].display.is_empty()
     );
@@ -353,20 +356,20 @@ fn preparing_icon_tracks_the_card_and_only_wakes_visible_sensors() {
     ui.app.navigation.motion.drag = None;
     for mode in [Mode::Saver, Mode::Off] {
         ui.app.screen.mode = mode;
-        assert_eq!(ui.preparation_interval(), None);
+        assert_eq!(ui.egui.preparation_interval(&ui.app), None);
     }
     ui.app.screen.mode = Mode::Active;
     for page in [Page::Quick, Page::Menu, Page::Summary] {
         ui.app.navigation.page = page;
-        assert_eq!(ui.preparation_interval(), None);
+        assert_eq!(ui.egui.preparation_interval(&ui.app), None);
     }
     ui.app.navigation.page = Page::Sensors;
     ui.app.power = Power::Menu;
-    assert_eq!(ui.preparation_interval(), None);
+    assert_eq!(ui.egui.preparation_interval(&ui.app), None);
     ui.app.power = Power::Closed;
     ui.app.navigation.selected = 3;
     ui.render(&mut frame).unwrap();
-    assert_eq!(ui.preparation_interval(), None);
+    assert_eq!(ui.egui.preparation_interval(&ui.app), None);
     ui.app.navigation.selected = 2;
     for status in [
         "collecting",
@@ -379,13 +382,13 @@ fn preparing_icon_tracks_the_card_and_only_wakes_visible_sensors() {
         next["sensors"]["humidity"] = json!({"status":status,"value":45});
         ui.app.observe(&next).unwrap();
         ui.render(&mut frame).unwrap();
-        assert_eq!(ui.preparation_interval(), None);
+        assert_eq!(ui.egui.preparation_interval(&ui.app), None);
     }
 }
 
 #[test]
 fn the_power_warning_leaves_the_way_it_entered() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.tick_ui(Duration::from_secs(1));
     ui.app.update_supply("Discharging");
     sample(&mut ui, "initializing", 14_400_000);

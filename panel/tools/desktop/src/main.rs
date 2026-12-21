@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 use air_display::ui::{BootLogo, BOOT_DURATION};
-use air_display::{history, nav::Page, system::Supply, touch::Pointer, Egui, Pixel, Result, SIDE};
+use air_display::{
+    history, nav::Page, system::Supply, touch::Pointer, Pixel, Preview, Result, SIDE,
+};
 use egui::{pos2, Pos2};
 use serde_json::Value;
 use softbuffer::{Context, Surface};
@@ -30,7 +32,7 @@ enum Source {
 }
 
 struct Demo {
-    ui: Egui,
+    ui: Preview,
     /// The readings the demo shows, changed by keys in the add-on emulator.
     state: Value,
     addon: Option<addon::Addon>,
@@ -41,7 +43,7 @@ struct Demo {
 
 impl Demo {
     fn usb() -> Result<Self> {
-        let mut ui = Egui::new()?;
+        let mut ui = Preview::new()?;
         ui.app.sync_display_time(None);
         ui.app
             .editors
@@ -97,7 +99,9 @@ impl Demo {
         let mut demo = Self::from_data(state, day, month)?;
         // The example extension packages, under Settings > Add-ons. The
         // tour and the tests leave them out, so the site screens stay stock.
-        demo.ui.load_packages(&dir.join("packages"));
+        demo.ui
+            .egui
+            .load_packages(&mut demo.ui.app, &dir.join("packages"));
         Ok(demo)
     }
 
@@ -129,7 +133,7 @@ impl Demo {
     }
 
     fn from_data(state: Value, day: Value, month: Value) -> Result<Self> {
-        let mut ui = Egui::new()?;
+        let mut ui = Preview::new()?;
         ui.app.battery = Some(83);
         ui.app.supply = Some(Supply::Charging);
         ui.app.screen.prefs.pm25.enabled = true;
@@ -425,7 +429,7 @@ impl ApplicationHandler for App {
         let (redraw, interval) = match &mut self.backend {
             Backend::Local(demo) => {
                 let active = demo.ui.app.tick_ui(self.start.elapsed())
-                    || demo.ui.saver_animating()
+                    || demo.ui.egui.saver_animating(&demo.ui.app)
                     || self.down;
                 (
                     demo.poll(Instant::now()) || active,

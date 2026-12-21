@@ -24,16 +24,16 @@ fn subscript(p: &Painter, x: f32, y: f32) {
 }
 
 impl Egui {
-    pub(in crate::ui) fn offset_page(&self, p: &Painter) -> bool {
-        let Page::Offset(view) = self.app.navigation.page else {
+    pub(in crate::ui) fn offset_page(&self, app: &App, p: &Painter) -> bool {
+        let Page::Offset(view) = app.navigation.page else {
             return false;
         };
-        let prefs = &self.app.screen.prefs;
+        let prefs = &app.screen.prefs;
         let locale = prefs.locale;
-        let e = &self.app.editors.offset;
+        let e = &app.editors.offset;
         #[cfg(feature = "reset-sim")]
-        if let Some(session) = &self.app.sensors.reset_demo {
-            if session.confirmation(view, p, self) {
+        if let Some(session) = &app.sensors.reset_demo {
+            if session.confirmation(app, view, p, self) {
                 return true;
             }
         }
@@ -43,22 +43,21 @@ impl Egui {
             View::ResetCo2 => Key::ResetCo,
             View::ResetTvoc => Key::ResetTvoc,
             View::Co2Confirm => {
-                self.co2_confirm_page(p);
+                self.co2_confirm_page(app, p);
                 return true;
             }
             View::TvocConfirm => {
-                self.tvoc_confirm_page(p);
+                self.tvoc_confirm_page(app, p);
                 return true;
             }
             View::Edit | View::Keyboard => {
-                let shift = (720.
-                    * e.progress(self.app.navigation.motion.now, view == View::Keyboard))
-                .round();
+                let shift =
+                    (720. * e.progress(app.navigation.motion.now, view == View::Keyboard)).round();
                 if shift < 720. {
-                    self.offset_edit(p, -shift)
+                    self.offset_edit(app, p, -shift)
                 }
                 if shift > 0. {
-                    self.offset_keyboard(p, 720. - shift)
+                    self.offset_keyboard(app, p, 720. - shift)
                 }
                 return true;
             }
@@ -72,8 +71,8 @@ impl Egui {
                 // CO2 is the third sensor on the offsets page and the second
                 // on the reset page.
                 let co2 = if view == View::Main { 2 } else { 1 };
-                if let Some(list) = self.app.offset_list(view) {
-                    let switch = |y, on| self.app.navigation.motion.switch(y, on);
+                if let Some(list) = app.offset_list(view) {
+                    let switch = |y, on| app.navigation.motion.switch(y, on);
                     list.paint_with(p, self.marks(), switch, |i, row| {
                         if i == co2 {
                             subscript(p, row.left() + INSET + 42., row.center().y);
@@ -94,23 +93,23 @@ impl Egui {
                     ResetSensor::Tvoc
                 };
                 #[cfg(feature = "reset-sim")]
-                if let Some(session) = &self.app.sensors.reset_demo {
+                if let Some(session) = &app.sensors.reset_demo {
                     session.page(view, p, locale);
                     return true;
                 }
-                if let Some(reset) = self.app.station.sensor_resets[sensor as usize] {
-                    self.sensor_reset_simulation(p, sensor, reset);
+                if let Some(reset) = app.station.sensor_resets[sensor as usize] {
+                    self.sensor_reset_simulation(app, p, sensor, reset);
                     return true;
                 }
-                if co2 && self.co2_calibration_page(p) {
+                if co2 && self.co2_calibration_page(app, p) {
                     return true;
                 }
                 if !co2 {
-                    if let Some(startup) = self.app.station.tvoc_startup {
+                    if let Some(startup) = app.station.tvoc_startup {
                         startup.paint(p, locale);
                         return true;
                     }
-                    if self.tvoc_reset_page(p) {
+                    if self.tvoc_reset_page(app, p) {
                         return true;
                     }
                 }
@@ -141,13 +140,12 @@ impl Egui {
         true
     }
 
-    fn offset_title(&self, p: &Painter, y: f32) {
-        let e = &self.app.editors.offset;
+    fn offset_title(&self, app: &App, p: &Painter, y: f32) {
+        let e = &app.editors.offset;
         let rect = p.text(
             pos2(130., y + 59.),
             Align2::LEFT_CENTER,
-            self.app
-                .screen
+            app.screen
                 .prefs
                 .locale
                 .text(crate::sensor::name(crate::SENSORS[e.sensor])),
@@ -159,20 +157,20 @@ impl Egui {
         }
     }
 
-    fn offset_edit(&self, p: &Painter, y: f32) {
-        let prefs = &self.app.screen.prefs;
+    fn offset_edit(&self, app: &App, p: &Painter, y: f32) {
+        let prefs = &app.screen.prefs;
         let locale = prefs.locale;
-        let e = &self.app.editors.offset;
+        let e = &app.editors.offset;
         self.image(p, "back", 30., y + 30.);
-        self.offset_title(p, y);
+        self.offset_title(app, p, y);
         self.image(p, "confirm", 630., y + 30.);
         if prefs.offsets.set_for(e.sensor) {
             p.circle_filled(pos2(570., y + 60.), 30., color::KNOB_DARK);
             self.image(p, "delete", 553., y + 42.);
         }
-        self.segments(p, Segments::Sign, e.negative, y);
+        self.segments(app, p, Segments::Sign, e.negative, y);
         if !e.single() {
-            self.segments(p, Segments::Amount, e.percent, y);
+            self.segments(app, p, Segments::Amount, e.percent, y);
         }
         self.option(
             p,
@@ -183,12 +181,12 @@ impl Egui {
         );
     }
 
-    fn offset_keyboard(&self, p: &Painter, y: f32) {
-        let e = &self.app.editors.offset;
-        let locale = self.app.screen.prefs.locale;
-        let now = self.app.navigation.motion.now;
+    fn offset_keyboard(&self, app: &App, p: &Painter, y: f32) {
+        let e = &app.editors.offset;
+        let locale = app.screen.prefs.locale;
+        let now = app.navigation.motion.now;
         self.back(p, y + 30., true);
-        self.offset_title(p, y);
+        self.offset_title(app, p, y);
         label(
             p,
             660.,
@@ -216,7 +214,7 @@ impl Egui {
         );
         for (i, digit) in NUMBERS.iter().enumerate() {
             let rect = key_rect(i).translate(vec2(0., y));
-            self.keycap(p, rect, e.pressed == Some(i), false);
+            self.keycap(app, p, rect, e.pressed == Some(i), false);
             if i == 11 {
                 self.backspace_icon(p, rect);
             } else {

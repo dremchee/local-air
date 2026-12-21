@@ -35,7 +35,7 @@ fn run(session: &Session, log: &mut File) -> Result<()> {
     // leave time for all scenarios and the supervised startup heartbeat.
     for mode in [Mode::Cpu, Mode::Gbm] {
         let fault = Rc::new(Cell::new(false));
-        let mut ui = air_display::Egui::new()?;
+        let mut ui = air_display::Preview::new()?;
         if mode == Mode::Gbm {
             let target = super::target(&panel, Some(log.try_clone()?), fault.clone())?;
             ui = ui.with_gpu(renderer::Live::new(Some(target))?);

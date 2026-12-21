@@ -2,7 +2,7 @@ use super::*;
 use crate::ui::gpu::capture;
 use serde_json::json;
 
-fn set_clock(ui: &mut Egui, kind: u8, ms: u64) {
+fn set_clock(ui: &mut Preview, kind: u8, ms: u64) {
     let sec = if ms == 0 { 86_399 } else { 86_400 };
     ui.app
         .observe(&json!({"version":1,"simulated":true,"now_ms":sec*1000,"sensors":{}}))
@@ -14,7 +14,7 @@ fn set_clock(ui: &mut Egui, kind: u8, ms: u64) {
 
 #[test]
 fn gpu_savers_follow_the_reference_through_midnight() {
-    let mut cpu = Egui::new().unwrap();
+    let mut cpu = Preview::new().unwrap();
     let (mut direct, capture) = capture();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut scratch = frame.clone();
@@ -24,8 +24,11 @@ fn gpu_savers_follow_the_reference_through_midnight() {
             set_clock(&mut direct, kind, ms);
             cpu.render(&mut frame).unwrap();
             direct.render(&mut scratch).unwrap();
-            assert!(direct.gpu_active());
-            assert_eq!(cpu.saver_animating(), direct.saver_animating());
+            assert!(direct.egui.gpu_active());
+            assert_eq!(
+                cpu.egui.saver_animating(&cpu.app),
+                direct.egui.saver_animating(&direct.app)
+            );
             let pixels = capture.borrow();
             // The projections differ only in texture filtering.
             let diff = |a: &Pixel, b: &Pixel| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap();
@@ -38,6 +41,7 @@ fn gpu_savers_follow_the_reference_through_midnight() {
             if matches!(kind, 1 | 2) {
                 assert_eq!(
                     direct
+                        .egui
                         .saver_motion
                         .direct
                         .turns
@@ -58,18 +62,18 @@ fn gpu_clock_finishes_a_turn_without_writing_the_software_buffer() {
         set_clock(&mut direct, 2, ms);
         direct.render(&mut frame).unwrap();
     }
-    assert!(direct.saver_animating());
+    assert!(direct.egui.saver_animating(&direct.app));
     set_clock(&mut direct, 2, 421);
     direct.render(&mut frame).unwrap();
-    assert!(!direct.saver_animating());
-    assert!(direct.gpu_active());
+    assert!(!direct.egui.saver_animating(&direct.app));
+    assert!(direct.egui.gpu_active());
     assert!(frame.iter().all(|pixel| *pixel == [0; 4]));
 }
 
 #[test]
 fn every_saver_fades_on_idle_and_touch_without_opening_the_row_underneath() {
     use crate::{nav::Page, screen::Mode, touch::Pointer};
-    let mut cpu = Egui::new().unwrap();
+    let mut cpu = Preview::new().unwrap();
     let (mut direct, capture) = capture();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut scratch = frame.clone();
@@ -122,6 +126,6 @@ fn every_saver_fades_on_idle_and_touch_without_opening_the_row_underneath() {
         assert!(light[3] > 0 && light[3] < light[4]);
         assert!(light[5] > light[6] && light[6] > light[7] && light[7] == 0);
         assert!(light[7] < light[8] && light[8] < light[9]);
-        assert!(!cpu.saver_animating() && !direct.saver_animating());
+        assert!(!cpu.egui.saver_animating(&cpu.app) && !direct.egui.saver_animating(&direct.app));
     }
 }

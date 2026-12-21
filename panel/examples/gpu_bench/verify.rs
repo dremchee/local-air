@@ -6,14 +6,14 @@ use air_display::{
     location,
     nav::Page,
     screen::{Effect, Mode},
-    Egui, Pixel, Result, SIDE,
+    Pixel, Preview, Result, SIDE,
 };
 use serde_json::json;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 struct Check {
-    cpu: Egui,
-    gpu: Egui,
+    cpu: Preview,
+    gpu: Preview,
     reference: Vec<Pixel>,
     scratch: Vec<Pixel>,
     capture: Rc<RefCell<Vec<Pixel>>>,
@@ -21,7 +21,7 @@ struct Check {
 }
 
 impl Check {
-    fn frame(&mut self, scene: &str, setup: impl Fn(&mut Egui) -> Result<()>) -> Result<()> {
+    fn frame(&mut self, scene: &str, setup: impl Fn(&mut Preview) -> Result<()>) -> Result<()> {
         setup(&mut self.cpu)?;
         setup(&mut self.gpu)?;
         self.cpu.render(&mut self.reference)?;
@@ -89,8 +89,8 @@ pub(super) fn run(charts: bool) -> Result<()> {
     let capture = Rc::new(RefCell::new(vec![[0; 4]; SIDE * SIDE]));
     let live = Live::new(None)?.capture_to(capture.clone());
     let mut check = Check {
-        cpu: Egui::new()?,
-        gpu: Egui::new()?.with_gpu(live),
+        cpu: Preview::new()?,
+        gpu: Preview::new()?.with_gpu(live),
         reference: vec![[0; 4]; SIDE * SIDE],
         scratch: vec![[0; 4]; SIDE * SIDE],
         capture,

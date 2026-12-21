@@ -26,7 +26,7 @@ fn boot_wordmark_is_centered_on_an_opaque_background() {
 #[test]
 fn charge_mode_hint_follows_external_supply_even_at_full_capacity() {
     use system::{Power, Supply};
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.power = Power::Menu;
     ui.app.can_shutdown = true;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
@@ -47,7 +47,7 @@ fn night_supply_changes_and_battery_wake_survive_missing_status() {
     use crate::{screen::Mode, touch::Pointer};
     use std::time::Duration;
     use system::Supply;
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let sec = Duration::from_secs;
     ui.app.screen.prefs.saver_min = 1;
     ui.app.battery = Some(51);
@@ -61,7 +61,7 @@ fn night_supply_changes_and_battery_wake_survive_missing_status() {
     ui.render(&mut pixels).unwrap();
     assert!(pixels[..72 * SIDE] == header);
 
-    let tick = |ui: &mut Egui, t, status| {
+    let tick = |ui: &mut Preview, t, status| {
         ui.app.update_supply(status);
         let wall = (23 * 3600 - 120 + t) % 86400;
         ui.app
@@ -93,7 +93,7 @@ fn night_supply_changes_and_battery_wake_survive_missing_status() {
 
 #[test]
 fn header_distinguishes_unavailable_empty_charging_and_full() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut icon = |battery, supply| {
         ui.app.battery = battery;
@@ -126,7 +126,7 @@ fn load_device_resources_from_local_backup() -> Result<()> {
         FontData::from_owned(std::fs::read(dir.join("fonts/Roboto-Regular.ttf"))?),
         FontData::from_static(DIGITS),
     ];
-    let mut ui = Egui::with_resources(fonts, icons)?;
+    let mut ui = Preview::from(Egui::with_resources(fonts, icons)?);
     ui.render(&mut vec![[0; 4]; SIDE * SIDE])?;
     Ok(())
 }
@@ -134,7 +134,7 @@ fn load_device_resources_from_local_backup() -> Result<()> {
 #[cfg(not(feature = "device-assets"))]
 #[test]
 fn icons_keep_their_source_pixels_at_native_size() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.battery = Some(0); // isolate the frame from the dynamic charge level
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
@@ -184,7 +184,7 @@ fn icons_keep_their_source_pixels_at_native_size() {
 
 #[test]
 fn countdown_refresh_only_when_a_visible_second_changes() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut snapshot = json!({"version":1,"now_ms":0,"clock_available":false,
           "sensors":{"tvoc":{"status":"preparing","remaining_ms":15400}}});
     ui.app.observe(&snapshot).unwrap();
@@ -220,14 +220,14 @@ fn countdown_refresh_only_when_a_visible_second_changes() {
 
 #[test]
 fn tapping_the_live_number_or_unit_returns_directly_to_its_card() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut data = json!({"version":1,"now_ms":1797340186700_i64,"sensors":{}});
     for (i, key) in KEYS.iter().enumerate() {
         data["sensors"][key] = json!({"status":"collecting","value":if i==2 {789.0} else {25.0}});
     }
     ui.app.observe(&data).unwrap();
-    let tap = |ui: &mut Egui, x, y| {
+    let tap = |ui: &mut Preview, x, y| {
         ui.app.input(touch::Pointer::button(x, y, true));
         ui.app.input(touch::Pointer::button(x, y, false));
     };
@@ -274,7 +274,7 @@ fn tapping_the_live_number_or_unit_returns_directly_to_its_card() {
 #[test]
 fn header_tracks_signal_and_the_two_reachable_pages() {
     use std::time::Duration;
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut icons = Vec::new();
     for link in [
@@ -324,7 +324,7 @@ fn header_tracks_signal_and_the_two_reachable_pages() {
 
 #[test]
 fn repeated_rendering_never_compounds_an_offset() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut state = json!({"version":1,"now_ms":1797340186700_i64,"sensors":{"co2":{"status":"collecting","value":750}}});
     let mut offsets = vec![json!({"milli":0,"percent":false}); 5];
     offsets[2] = json!({"milli":10000,"percent":true});
@@ -342,7 +342,7 @@ fn repeated_rendering_never_compounds_an_offset() {
 
 #[test]
 fn swipe_translates_the_cached_cards_and_refreshes_new_samples() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut state = json!({"version":1,"now_ms":1797340186700_i64,"sensors":{"co2":{"status":"collecting","value":750}}});
     ui.app.observe(&state).unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
@@ -371,7 +371,7 @@ fn expanded_light_and_sensor_columns_move_together_without_shortcuts_underneath(
     use std::time::Duration;
     use touch::Pointer;
     for automatic in [false, true] {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.screen.prefs.automatic = automatic;
         ui.app.screen.prefs.manual = 510;
         ui.app.navigation.page = Page::Sensors;
@@ -420,7 +420,7 @@ fn flick_bounces_both_ways_without_wrapping_or_moving_the_header() {
         (Page::Sensors, Page::Quick, 1.),
         (Page::Quick, Page::Sensors, -1.),
     ] {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         ui.app.navigation.page = target;
         ui.render(&mut pixels).unwrap();
@@ -479,7 +479,7 @@ fn flick_bounces_both_ways_without_wrapping_or_moving_the_header() {
 
 #[test]
 fn prewarm_restores_visible_pixels_and_live_selection() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut state = json!({"version":1,"now_ms":1797340186700_i64,
             "sensors":{"co2":{"status":"collecting","value":950},
                 "humidity":{"status":"collecting","value":32.8},
@@ -489,7 +489,7 @@ fn prewarm_restores_visible_pixels_and_live_selection() {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     let initial = pixels.clone();
-    ui.prepare_cards(&mut pixels).unwrap();
+    ui.egui.prepare_cards(&mut ui.app, &mut pixels).unwrap();
     assert_eq!(ui.app.navigation.selected, 2);
     assert!(pixels == initial);
     ui.app.input(touch::Pointer::button(132., 620., true));
@@ -506,7 +506,7 @@ fn prewarm_restores_visible_pixels_and_live_selection() {
 
 #[test]
 fn home_comes_back_from_the_menu_as_it_was_or_as_it_changed() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut menu = frame.clone();
     ui.app.navigation.page = Page::Quick;
@@ -523,7 +523,7 @@ fn home_comes_back_from_the_menu_as_it_was_or_as_it_changed() {
     ui.app.set_link(Link::NoAddress, std::time::Duration::ZERO);
     ui.app.navigation.page = Page::Quick;
     ui.render(&mut frame).unwrap();
-    let mut fresh = Egui::new().unwrap();
+    let mut fresh = Preview::new().unwrap();
     fresh
         .app
         .set_link(Link::NoAddress, std::time::Duration::ZERO);

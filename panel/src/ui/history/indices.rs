@@ -1,6 +1,6 @@
 //! Secondary readings belong to a primary card. They have their own history,
 //! but never take a slot in the five-sensor carousel or its correction profile.
-use crate::ui::{quality, widgets, Egui};
+use crate::ui::{quality, widgets, App, Egui};
 use crate::{locale::Key, Measurement};
 use egui::{pos2, Align2, Color32, FontId, Painter};
 use serde_json::Value;
@@ -106,12 +106,13 @@ impl Index {
 impl Egui {
     pub(in crate::ui) fn secondary_reading(
         &self,
+        app: &App,
         p: &Painter,
         x: f32,
         index: Index,
         value: Option<f64>,
     ) {
-        let locale = self.app.screen.prefs.locale;
+        let locale = app.screen.prefs.locale;
         let (number, color) = index.display(value);
         let right = x + 635.;
         let label = locale.text(index.label());

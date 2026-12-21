@@ -1,5 +1,6 @@
 //! Local station HTTP state, display check and supervisor process guard.
 use super::*;
+use air_display::Egui;
 use air_sensors::state::StationState;
 
 pub(super) fn get(path: &str) -> Result<Value> {
@@ -34,22 +35,23 @@ pub(super) fn state() -> Result<StationState> {
     Ok(v)
 }
 
-pub(super) fn configured_ui() -> Result<Egui> {
-    let mut ui = Egui::new()?;
-    ui.app.about = air_display::about::About::device();
-    ui.app.screen.prefs = air_display::app::preferences::Preferences::from_vendor(
+pub(super) fn configured_ui() -> Result<(App, Egui)> {
+    let ui = Egui::new()?;
+    let mut app = ui.new_app();
+    app.about = air_display::about::About::device();
+    app.screen.prefs = air_display::app::preferences::Preferences::from_vendor(
         &fs::read_to_string("/data/etc/setting.ini")?,
     );
-    Ok(ui)
+    Ok((app, ui))
 }
 
 // Exercise the real loopback API and software renderer without opening DRM/input.
 pub fn check_display(dir: &Path) -> Result<()> {
-    let mut ui = configured_ui()?;
-    ui.app.observe_state(&state()?);
-    let day = get(&ui.app.history_path(air_display::history::Window::Day))?;
-    let month = get(&ui.app.history_path(air_display::history::Window::Month))?;
-    crate::preview_history(ui, dir, &day, &month)
+    let (mut app, egui) = configured_ui()?;
+    app.observe_state(&state()?);
+    let day = get(&app.history_path(air_display::history::Window::Day))?;
+    let month = get(&app.history_path(air_display::history::Window::Month))?;
+    crate::preview_history(Preview { app, egui }, dir, &day, &month)
 }
 
 pub(super) fn process(pid: &str, start: &str, name: &str, parent: Option<&str>) -> Result<String> {

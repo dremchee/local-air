@@ -8,16 +8,16 @@ use crate::ui::*;
 const WHITE: Color32 = Color32::WHITE;
 
 impl Egui {
-    pub(in crate::ui) fn datetime_page(&self, p: &Painter) -> bool {
-        let view = match self.app.navigation.page {
+    pub(in crate::ui) fn datetime_page(&self, app: &App, p: &Painter) -> bool {
+        let view = match app.navigation.page {
             Page::DateTime(view) => view,
             Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..) => View::Time,
             _ => return false,
         };
-        let clock = self.app.screen.prefs.clock;
-        let locale = self.app.screen.prefs.locale;
-        let editor = &self.app.editors.datetime;
-        let unix = (!self.app.screen.clock_unavailable).then_some(self.app.screen.unix);
+        let clock = app.screen.prefs.clock;
+        let locale = app.screen.prefs.locale;
+        let editor = &app.editors.datetime;
+        let unix = (!app.screen.clock_unavailable).then_some(app.screen.unix);
         let title = match view {
             View::Main => Key::DateTime,
             View::Review => Key::ReviewClock,
@@ -25,7 +25,7 @@ impl Egui {
             View::Date => Key::Date,
             View::Time
                 if matches!(
-                    self.app.navigation.page,
+                    app.navigation.page,
                     Page::NightTime(true) | Page::Pm25Time(true)
                 ) =>
             {
@@ -33,7 +33,7 @@ impl Egui {
             }
             View::Time
                 if matches!(
-                    self.app.navigation.page,
+                    app.navigation.page,
                     Page::NightTime(false) | Page::Pm25Time(false)
                 ) =>
             {
@@ -45,7 +45,7 @@ impl Egui {
         air_ui::widget::Header {
             back: (!editor.recovery.busy()).then(|| self.icon("back")),
             ..air_ui::widget::Header::new(
-                self.app.package_time_title().unwrap_or(locale.text(title)),
+                app.package_time_title().unwrap_or(locale.text(title)),
                 self.icon("back"),
             )
             .width(480.)
@@ -55,15 +55,13 @@ impl Egui {
             View::Main => {
                 let restore = unix.is_none() && editor.recovery.min_ms.is_some();
                 let list = super::main_list(&clock, locale, unix, restore);
-                list.paint(p, self.marks(), |y, on| {
-                    self.app.navigation.motion.switch(y, on)
-                });
+                list.paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
                 // Without a clock the manual page has no room for a notice.
                 if unix.is_none() && !restore && !clock.automatic {
                     return true;
                 }
                 let notice_row = list.items.len();
-                if let Some(key) = self.app.clock_notice() {
+                if let Some(key) = app.clock_notice() {
                     let hint = locale.text(key);
                     let row = settings::row(notice_row);
                     let color = match key {
@@ -83,9 +81,9 @@ impl Egui {
             }
             View::Zone => {
                 let p = self.scrolling_body(p, LIST);
-                let scroll = self.app.navigation.motion.visual(editor.scroll).round();
+                let scroll = app.navigation.motion.visual(editor.scroll).round();
                 super::zones(clock.zone, locale, unix, scroll).paint(&p, self.marks(), |y, on| {
-                    self.app.navigation.motion.switch(y, on)
+                    app.navigation.motion.switch(y, on)
                 });
                 self.fade_under_header(&p, LIST.top(), scroll);
             }
@@ -156,7 +154,7 @@ impl Egui {
             }
             View::Date | View::Time => {
                 if matches!(
-                    self.app.navigation.page,
+                    app.navigation.page,
                     Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..)
                 ) {
                     self.image(p, "confirm", 630., 30.);
@@ -172,7 +170,13 @@ impl Egui {
                         Some(Choice::Single(_)) => self.image(p, "confirm", 630., 30.),
                         Some(Choice::Fold { .. }) => {
                             self.image(p, "confirm", 630., 30.);
-                            self.segments(p, Segments::Occurrence, editor.second_occurrence, 0.);
+                            self.segments(
+                                app,
+                                p,
+                                Segments::Occurrence,
+                                editor.second_occurrence,
+                                0.,
+                            );
                         }
                         _ => fit_label(
                             p,

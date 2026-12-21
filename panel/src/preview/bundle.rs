@@ -6,7 +6,7 @@ use air_display::{
 };
 
 pub fn run(root: &Path, dir: &Path) -> Result<()> {
-    let mut ui = Egui::new()?;
+    let mut ui = Preview::new()?;
     ui.app.maintenance.update = Checker::preview(root);
     fs::create_dir_all(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];

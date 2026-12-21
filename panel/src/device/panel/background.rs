@@ -5,13 +5,13 @@ use super::{
     system::System,
     wifi::{PanelWifi, WifiStatus},
 };
-use crate::{Egui, Page, Result};
+use crate::{Page, Result};
 use air_display::{
     app::{history_loader::Loader, App},
     outdoor,
     screen::Mode,
     services::online::Channel,
-    web,
+    web, Egui,
 };
 use serde_json::Value;
 use std::{
@@ -50,6 +50,7 @@ impl Background {
     /// the current preferences. The health query observes the resulting page.
     pub fn maintenance(
         &mut self,
+        app: &mut App,
         ui: &mut Egui,
         system: Option<&mut System>,
         full: bool,
@@ -60,37 +61,37 @@ impl Background {
         let mut redraw = false;
         if full {
             let dir = Path::new(mqtt_profile::DIR);
-            redraw |= ui.app.broker_io(dir);
+            redraw |= app.broker_io(dir);
             self.channel.poll(dir, now);
-            redraw |= ui.app.poll_firmware(dir, now);
-            redraw |= ui.app.poll_installation(start.elapsed(), get);
+            redraw |= app.poll_firmware(dir, now);
+            redraw |= app.poll_installation(start.elapsed(), get);
             if let Some(system) = system {
-                redraw |= self.web.poll(ui, dir, mqtt_status, get, |nav| {
+                redraw |= self.web.poll(app, ui, dir, mqtt_status, get, |nav| {
                     system.save_settings(nav, start.elapsed())
                 });
             }
-            redraw |= ui.reload_packages();
-            if ui.app.navigation.page == Page::Update {
-                redraw |= ui.app.maintenance.update.poll();
+            redraw |= ui.reload_packages(app);
+            if app.navigation.page == Page::Update {
+                redraw |= app.maintenance.update.poll();
             }
         }
         self.mqtt_visible = matches!(
-            ui.app.navigation.page,
+            app.navigation.page,
             Page::PrivateCloud | Page::MqttInfo | Page::Broker(_)
-        ) && ui.app.screen.mode == Mode::Active;
+        ) && app.screen.mode == Mode::Active;
         if let Some(dir) = report_dir {
-            redraw |= ui.app.connectivity.mqtt.report.poll(dir, now);
+            redraw |= app.connectivity.mqtt.report.poll(dir, now);
         }
         if self.mqtt_job.as_ref().is_some_and(|job| job.is_finished()) {
             let status = self.mqtt_job.take().unwrap().join().unwrap_or_default();
             if self.mqtt_visible {
-                redraw |= ui.app.update_mqtt(&status);
-                ui.app.connectivity.mqtt.refresh = false;
+                redraw |= app.update_mqtt(&status);
+                app.connectivity.mqtt.refresh = false;
             }
         }
         if self.mqtt_visible
             && self.mqtt_job.is_none()
-            && (ui.app.connectivity.mqtt.refresh || now >= self.mqtt_next)
+            && (app.connectivity.mqtt.refresh || now >= self.mqtt_next)
         {
             self.mqtt_job = std::thread::Builder::new()
                 .name("mqtt-health".into())
@@ -98,8 +99,8 @@ impl Background {
                 .ok();
             self.mqtt_next = now + Duration::from_secs(2);
             if self.mqtt_job.is_none() {
-                ui.app.update_mqtt(&Value::Null);
-                ui.app.connectivity.mqtt.refresh = false;
+                app.update_mqtt(&Value::Null);
+                app.connectivity.mqtt.refresh = false;
                 redraw = true;
             }
         }

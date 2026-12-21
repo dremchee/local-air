@@ -53,34 +53,36 @@ fn missing_samples_and_pauses_invalidate_the_baseline() {
 
 #[test]
 fn eyes_animate_without_wall_clock_and_stop_on_exit() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.screen.prefs.select_saver(screen::EYES);
     ui.app.screen.prefs.automatic = false;
     ui.app.screen.clock_unavailable = true;
-    ui.poll_eyes_light(Duration::ZERO, || panic!("active"));
+    ui.egui
+        .poll_eyes_light(&ui.app, Duration::ZERO, || panic!("active"));
     ui.app.screen.mode = screen::Mode::Saver;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
-    assert!(ui.saver_animating());
+    assert!(ui.egui.saver_animating(&ui.app));
     let initial = pixels.clone();
     for (i, lux) in [7, 7, 7, 4, 4, 4].into_iter().enumerate() {
         let now = SAMPLE * i as u32;
         ui.app.tick_ui(now);
-        ui.poll_eyes_light(now, || Some(lux));
+        ui.egui.poll_eyes_light(&ui.app, now, || Some(lux));
     }
-    assert_eq!(ui.saver_motion.eyes.greeting, Some(SAMPLE * 5));
-    assert_eq!(ui.eyes_light_status(), Some((7, 0, 1)));
+    assert_eq!(ui.egui.saver_motion.eyes.greeting, Some(SAMPLE * 5));
+    assert_eq!(ui.egui.eyes_light_status(&ui.app), Some((7, 0, 1)));
     ui.app.tick_ui(Duration::from_millis(1500));
     ui.render(&mut pixels).unwrap();
     assert_ne!(pixels, initial);
     assert!(pixels.iter().all(|p| p[0] == p[1] && p[1] == p[2]));
     assert!(pixels.iter().any(|p| p[0] == 255));
     ui.app.screen.mode = screen::Mode::Off;
-    ui.poll_eyes_light(Duration::from_secs(2), || panic!("off"));
+    ui.egui
+        .poll_eyes_light(&ui.app, Duration::from_secs(2), || panic!("off"));
     ui.render(&mut pixels).unwrap();
-    assert!(!ui.saver_animating());
-    assert_eq!(ui.eyes_light_status(), None);
-    assert!(ui.saver_motion.eyes.greeting.is_none());
+    assert!(!ui.egui.saver_animating(&ui.app));
+    assert_eq!(ui.egui.eyes_light_status(&ui.app), None);
+    assert!(ui.egui.saver_motion.eyes.greeting.is_none());
 }
 
 #[test]

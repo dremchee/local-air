@@ -205,13 +205,18 @@ fn number(n: Option<f64>, unit: &str) -> String {
 }
 
 impl Egui {
-    fn diagnostic_details(&self, i: usize, locale: Locale) -> Option<[(Key, String); 6]> {
+    fn diagnostic_details(
+        &self,
+        app: &App,
+        i: usize,
+        locale: Locale,
+    ) -> Option<[(Key, String); 6]> {
         let t = |k| locale.text(k);
-        let sample = self.app.about.samples.get(i)?;
+        let sample = app.about.samples.get(i)?;
         // Both values refer to the same snapshot in the driver's native
         // units, before applying the panel's preferences for the cards.
         let unit = units::Units::default().localized_label(crate::SENSORS[i], locale);
-        let value = self.app.station.originals[i];
+        let value = app.station.originals[i];
         let raw = value.and(sample.raw);
         let count = |n: Option<u64>| n.map_or_else(|| "—".into(), |x| x.to_string());
         let age = sample.age_ms.map_or_else(
@@ -221,7 +226,7 @@ impl Egui {
         Some([
             (
                 Key::DiagnosticStatus,
-                status(&self.app.station.values[i], locale).to_owned(),
+                status(&app.station.values[i], locale).to_owned(),
             ),
             (Key::DiagnosticRaw, number(raw, unit)),
             (Key::DiagnosticValue, number(value, unit)),
@@ -231,11 +236,11 @@ impl Egui {
         ])
     }
 
-    pub(super) fn diagnostic_page(&self, p: &Painter, view: Diagnostic) {
+    pub(super) fn diagnostic_page(&self, app: &App, p: &Painter, view: Diagnostic) {
         if view == Diagnostic::Restore {
-            return self.firmware_view(p, true);
+            return self.firmware_view(app, p, true);
         }
-        let prefs = self.app.screen.prefs;
+        let prefs = app.screen.prefs;
         let locale = prefs.locale;
         let t = |k| locale.text(k);
         let title = match view {
@@ -254,10 +259,10 @@ impl Egui {
         }
         match view {
             Diagnostic::Overview => {
-                let scroll = self.app.visual_scroll();
+                let scroll = app.visual_scroll();
                 let p = &self.scrolling_body(p, settings::LIST);
                 let value = |i: usize| {
-                    let m = &self.app.station.values[i];
+                    let m = &app.station.values[i];
                     if m.value.is_some() {
                         format!(
                             "{} {}",
@@ -268,8 +273,8 @@ impl Egui {
                         status(m, locale).into()
                     }
                 };
-                let switch = |y, on| self.app.navigation.motion.switch(y, on);
-                let mut list = self.app.overview_list(scroll, value);
+                let switch = |y, on| app.navigation.motion.switch(y, on);
+                let mut list = app.overview_list(scroll, value);
                 // The stock page laid out every row, the hidden ones too.
                 list.paint_hidden = true;
                 list.paint_with(p, self.marks(), switch, |row, rect| {
@@ -279,10 +284,10 @@ impl Egui {
                     }
                 });
                 self.fade_under_header(p, nav::MENU_TOP, scroll);
-                self.scroll_indicator(p, settings::row(5).bottom());
+                self.scroll_indicator(app, p, settings::row(5).bottom());
             }
             Diagnostic::Sensor(i) => {
-                let Some(rows) = self.diagnostic_details(i, locale) else {
+                let Some(rows) = self.diagnostic_details(app, i, locale) else {
                     return;
                 };
                 for (index, (key, text)) in rows.into_iter().enumerate() {
@@ -293,7 +298,7 @@ impl Egui {
             Diagnostic::Restore | Diagnostic::Journal | Diagnostic::ClearJournal => {
                 unreachable!()
             }
-            Diagnostic::Screen => test_pattern(p, self.app.about.crosshair, locale),
+            Diagnostic::Screen => test_pattern(p, app.about.crosshair, locale),
         }
     }
 }

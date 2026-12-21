@@ -13,30 +13,30 @@ use crate::{
 const WHITE: Color32 = Color32::WHITE;
 
 impl Egui {
-    fn pm25_status(&self) -> Key {
-        if !self.app.sensors.can_pm25 {
+    fn pm25_status(&self, app: &App) -> Key {
+        if !app.sensors.can_pm25 {
             return Key::Pm25ControlUnavailable;
         }
-        if !self.app.screen.prefs.pm25.enabled || self.app.screen.save_error {
+        if !app.screen.prefs.pm25.enabled || app.screen.save_error {
             // Save failures already have a persistent banner.
             return Key::Empty;
         }
-        if self.app.about.readings.paused(&self.app) {
+        if app.about.readings.paused(app) {
             return Key::Pm25NightPause;
         }
         // The switch changes immediately. The worker reads the saved preference
         // asynchronously, so the latest sample can still predate the tap.
-        match self.app.station.values[0].state.as_str() {
+        match app.station.values[0].state.as_str() {
             "disabled" | "initializing" | "preparing" => Key::Pm25Starting,
-            _ => self.app.station.values[0].message(),
+            _ => app.station.values[0].message(),
         }
     }
 
     /// The current reading when there is one, otherwise the status.
-    fn pm25_status_text(&self) -> (String, Color32) {
-        let key = self.pm25_status();
-        let current = &self.app.station.values[0];
-        let prefs = &self.app.screen.prefs;
+    fn pm25_status_text(&self, app: &App) -> (String, Color32) {
+        let key = self.pm25_status(app);
+        let current = &app.station.values[0];
+        let prefs = &app.screen.prefs;
         match current.value {
             Some(value) if key == current.message() => (
                 format!(
@@ -50,11 +50,11 @@ impl Egui {
         }
     }
 
-    fn light_controls(&self, p: &Painter, quick: bool, dx: f32) {
-        let s = &self.app.screen;
+    fn light_controls(&self, app: &App, p: &Painter, quick: bool, dx: f32) {
+        let s = &app.screen;
         let auto = s.prefs.automatic;
         let y = if quick {
-            379. + (381. * (1. - self.app.navigation.motion.light(true).0)).round()
+            379. + (381. * (1. - app.navigation.motion.light(true).0)).round()
         } else {
             160.
         };
@@ -68,9 +68,16 @@ impl Egui {
                 WHITE,
                 352.,
             );
-            self.toggle(p, dx + 492., y, auto);
+            self.toggle(app, p, dx + 492., y, auto);
         } else {
-            self.switch_row(p, 0, s.prefs.locale.text(Key::AutoBrightness), auto, true);
+            self.switch_row(
+                app,
+                p,
+                0,
+                s.prefs.locale.text(Key::AutoBrightness),
+                auto,
+                true,
+            );
         }
         let y = y + 100.;
         let x = if quick { 90. } else { 60. };
@@ -117,14 +124,14 @@ impl Egui {
         }
     }
 
-    pub(in crate::ui) fn quick_light(&self, p: &Painter, dx: f32, open: bool) {
-        let (position, alpha) = self.app.navigation.motion.light(open);
+    pub(in crate::ui) fn quick_light(&self, app: &App, p: &Painter, dx: f32, open: bool) {
+        let (position, alpha) = app.navigation.motion.light(open);
         // The open slider has one place. Packages can move the closed icon.
-        let closed = self.app.light_icon();
+        let closed = app.light_icon();
         let open_at = nav::QUICK_LIGHT.icon - vec2(nav::LIGHT_SHIFT, nav::LIGHT_RISE);
         self.image(
             p,
-            if self.app.screen.prefs.automatic {
+            if app.screen.prefs.automatic {
                 "quick-brightness-auto"
             } else {
                 "quick-brightness"
@@ -135,7 +142,7 @@ impl Egui {
         if alpha > 0. {
             let mut layer = p.clone();
             layer.multiply_opacity(alpha);
-            self.light_controls(&layer, true, dx);
+            self.light_controls(app, &layer, true, dx);
             let icon = &self.icons["dropdown"];
             layer.image(
                 icon.id(),
@@ -146,14 +153,14 @@ impl Egui {
         }
     }
 
-    pub(in crate::ui) fn display_page(&self, p: &Painter) -> bool {
-        let page = self.app.navigation.page;
-        let prefs = self.app.screen.prefs;
+    pub(in crate::ui) fn display_page(&self, app: &App, p: &Painter) -> bool {
+        let page = app.navigation.page;
+        let prefs = app.screen.prefs;
         let locale = prefs.locale;
         let title = match page {
-            Page::Light if !self.app.navigation.motion.sliding_light() => {
-                self.header(p);
-                self.quick_light(p, 0., true);
+            Page::Light if !app.navigation.motion.sliding_light() => {
+                self.header(app, p);
+                self.quick_light(app, p, 0., true);
                 return true;
             }
             Page::Pm25 => Key::Pm25Sensor,
@@ -169,26 +176,22 @@ impl Egui {
         };
         self.page_header(p, locale.text(title));
         let status = if page == Page::Pm25 {
-            self.pm25_status_text()
+            self.pm25_status_text(app)
         } else {
             (String::new(), MUTED)
         };
-        if let Some(list) = settings::pm25::list(page, &prefs, self.app.sensors.can_pm25, status) {
-            list.paint(p, self.marks(), |y, on| {
-                self.app.navigation.motion.switch(y, on)
-            });
+        if let Some(list) = settings::pm25::list(page, &prefs, app.sensors.can_pm25, status) {
+            list.paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
             return true;
         }
         // Rows the list leaves blank.
         match page {
-            Page::Screen => self.light_controls(p, false, 0.),
-            Page::OffTimer(adapter) => self.segments(p, Segments::Power, !adapter, 0.),
+            Page::Screen => self.light_controls(app, p, false, 0.),
+            Page::OffTimer(adapter) => self.segments(app, p, Segments::Power, !adapter, 0.),
             _ => {}
         }
         if let Some(list) = super::pages::list(page, &prefs) {
-            list.paint(p, self.marks(), |y, on| {
-                self.app.navigation.motion.switch(y, on)
-            });
+            list.paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
         }
         true
     }
@@ -201,13 +204,13 @@ mod tests {
     #[test]
     fn pm25_quick_restart_hides_the_old_run_until_the_worker_acknowledges() {
         use crate::touch::Pointer;
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         let mut frame = vec![[0; 4]; SIDE * SIDE];
         ui.app.navigation.page = Page::Pm25;
         ui.app.sensors.can_pm25 = true;
         // Start from a sensor the owner switched off.
         ui.app.screen.prefs.pm25.enabled = false;
-        let tap = |ui: &mut Egui| {
+        let tap = |ui: &mut Preview| {
             for down in [true, false] {
                 ui.app.input(Pointer::button(600., 160., down));
             }
@@ -230,20 +233,20 @@ mod tests {
         assert_eq!(ui.app.station.values[0].value, None);
         tap(&mut ui);
         ui.render(&mut frame).unwrap();
-        assert_eq!(ui.pm25_status(), Key::Pm25Starting);
+        assert_eq!(ui.egui.pm25_status(&ui.app), Key::Pm25Starting);
         ui.app.observe(&sample(1, 22)).unwrap();
         ui.render(&mut frame).unwrap();
-        assert_eq!(ui.pm25_status(), Key::Pm25Starting);
+        assert_eq!(ui.egui.pm25_status(&ui.app), Key::Pm25Starting);
         assert_eq!(ui.app.station.values[0].value, None);
         assert_eq!(ui.app.station.values[2].value, Some(750.));
         ui.app.observe(&sample(2, 0)).unwrap();
         ui.render(&mut frame).unwrap();
-        assert_eq!(ui.pm25_status(), Key::Measuring);
+        assert_eq!(ui.egui.pm25_status(&ui.app), Key::Measuring);
         assert_eq!(ui.app.station.values[0].value, Some(0.));
         // The page shows the reading itself instead of "Measuring".
         ui.app.observe(&sample(2, 12)).unwrap();
         ui.render(&mut frame).unwrap();
-        let (text, ink) = ui.pm25_status_text();
+        let (text, ink) = ui.egui.pm25_status_text(&ui.app);
         assert!(text.starts_with("12 "), "{text}");
         assert_eq!(ink, Color32::WHITE);
         let mut paused = sample(2, 0);
@@ -251,7 +254,7 @@ mod tests {
             serde_json::json!({"status":"disabled","pm25_run":2,"pm25_paused":true});
         ui.app.observe(&paused).unwrap();
         ui.render(&mut frame).unwrap();
-        assert_eq!(ui.pm25_status(), Key::Pm25NightPause);
+        assert_eq!(ui.egui.pm25_status(&ui.app), Key::Pm25NightPause);
         assert_eq!(ui.app.station.values[0].message(), Key::Disabled);
     }
 
@@ -259,7 +262,7 @@ mod tests {
     fn pm25_switch_waits_for_the_worker_without_showing_disabled() {
         use crate::touch::Pointer;
         use std::time::Duration;
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.navigation.page = Page::Pm25;
         ui.app.screen.prefs.pm25.enabled = false;
         let sample = |status| {
@@ -268,7 +271,7 @@ mod tests {
                 "sensors":{"pm25":{"status":status,"value":11.0}}
             })
         };
-        let tap = |ui: &mut Egui, ms| {
+        let tap = |ui: &mut Preview, ms| {
             let point = pos2(600., 160.);
             ui.app
                 .input_at(Pointer::Down(point), Duration::from_millis(ms));
@@ -277,12 +280,12 @@ mod tests {
         };
         ui.app.observe(&sample("disabled")).unwrap();
         ui.app.sensors.can_pm25 = false;
-        assert_eq!(ui.pm25_status(), Key::Pm25ControlUnavailable);
+        assert_eq!(ui.egui.pm25_status(&ui.app), Key::Pm25ControlUnavailable);
         ui.app.sensors.can_pm25 = true;
-        assert_eq!(ui.pm25_status(), Key::Empty);
+        assert_eq!(ui.egui.pm25_status(&ui.app), Key::Empty);
         tap(&mut ui, 100);
         assert!(ui.app.screen.prefs.pm25.enabled);
-        assert_eq!(ui.pm25_status(), Key::Pm25Starting);
+        assert_eq!(ui.egui.pm25_status(&ui.app), Key::Pm25Starting);
         for (status, expected) in [
             ("disabled", Key::Pm25Starting),
             ("preparing", Key::Pm25Starting),
@@ -292,12 +295,12 @@ mod tests {
             ("collecting", Key::Measuring),
         ] {
             ui.app.observe(&sample(status)).unwrap();
-            assert!(ui.sample_needs_frame());
-            assert_eq!(ui.pm25_status(), expected);
+            assert!(ui.egui.sample_needs_frame(&ui.app));
+            assert_eq!(ui.egui.pm25_status(&ui.app), expected);
         }
         tap(&mut ui, 500);
         assert!(!ui.app.screen.prefs.pm25.enabled);
-        assert_eq!(ui.pm25_status(), Key::Empty);
+        assert_eq!(ui.egui.pm25_status(&ui.app), Key::Empty);
     }
 
     #[test]

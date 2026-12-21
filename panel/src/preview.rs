@@ -7,7 +7,7 @@ use air_display::{datetime::View, screen::Mode, system::Power};
 use std::time::Duration;
 
 /// Tap the settings tile of `page`, scrolling the menu to it first.
-pub fn open_tile(ui: &mut Egui, page: Page) -> Result<()> {
+pub fn open_tile(ui: &mut Preview, page: Page) -> Result<()> {
     let Some((scroll, at)) = air_display::nav::menu_tap(page) else {
         return Err(format!("{page:?} has no settings tile").into());
     };
@@ -27,11 +27,11 @@ pub fn open_tile(ui: &mut Egui, page: Page) -> Result<()> {
     Ok(())
 }
 
-pub fn sensor_reset(mut ui: Egui, dir: &Path) -> Result<()> {
+pub fn sensor_reset(mut ui: Preview, dir: &Path) -> Result<()> {
     use air_display::offset::View;
     fs::create_dir_all(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
+    let tap = |ui: &mut Preview, x, y| gesture(ui, x, y, x, y);
     gesture(&mut ui, 630, 360, 120, 360)?;
     tap(&mut ui, 550, 350)?;
     open_tile(&mut ui, Page::Offset(View::Reset))?;
@@ -50,10 +50,10 @@ pub fn sensor_reset(mut ui: Egui, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn system(mut ui: Egui, dir: &Path) -> Result<()> {
+pub fn system(mut ui: Preview, dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    let mut shot = |ui: &mut Egui, name: &str, page: Page| -> Result<()> {
+    let mut shot = |ui: &mut Preview, name: &str, page: Page| -> Result<()> {
         if ui.app.navigation.page != page {
             return Err(format!(
                 "expected {page:?} for {name} got {:?}",
@@ -64,7 +64,7 @@ pub fn system(mut ui: Egui, dir: &Path) -> Result<()> {
         ui.render(&mut pixels)?;
         save(dir, name, &pixels)
     };
-    let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
+    let tap = |ui: &mut Preview, x, y| gesture(ui, x, y, x, y);
     ui.app.screen.unix = 1797349260;
     ui.app.battery = Some(83);
     ui.app.supply = Some(air_display::system::Supply::Charging);
@@ -167,7 +167,7 @@ pub fn system(mut ui: Egui, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn motion(mut ui: Egui, dir: Option<&Path>) -> Result<()> {
+pub fn motion(mut ui: Preview, dir: Option<&Path>) -> Result<()> {
     if let Some(dir) = dir {
         fs::create_dir_all(dir)?;
     }
@@ -175,11 +175,11 @@ pub fn motion(mut ui: Egui, dir: Option<&Path>) -> Result<()> {
     ui.app.battery = Some(83);
     ui.app.supply = Some(air_display::system::Supply::Charging);
     ui.app.screen.prefs.percent = true;
-    ui.prepare_cards(&mut pixels)?;
+    ui.egui.prepare_cards(&mut ui.app, &mut pixels)?;
     let mut times = Vec::new();
     let mut group = String::new();
     let mut n = 0;
-    let mut phase = |ui: &mut Egui, ms: u64, name: &str| -> Result<()> {
+    let mut phase = |ui: &mut Preview, ms: u64, name: &str| -> Result<()> {
         if name != group && !times.is_empty() {
             times.sort_unstable();
             println!(
@@ -205,7 +205,7 @@ pub fn motion(mut ui: Egui, dir: Option<&Path>) -> Result<()> {
         n += 1;
         Ok(())
     };
-    let point = |ui: &mut Egui, t, x, y, down| {
+    let point = |ui: &mut Preview, t, x, y, down| {
         ui.app
             .input_at(Pointer::button(x, y, down), Duration::from_millis(t))
     };
@@ -285,7 +285,7 @@ pub fn motion(mut ui: Egui, dir: Option<&Path>) -> Result<()> {
 }
 
 /// Walk the real touchscreen route and render offline fixtures. No network driver.
-pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
+pub fn languages(mut ui: Preview, dir: &Path) -> Result<()> {
     use air_display::{
         locale::Locale,
         wifi::{Event, Network, Security},
@@ -307,7 +307,7 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
         if ui.app.screen.prefs.locale != locale {
             return Err("language selection failed".into());
         }
-        let mut shot = |ui: &mut Egui, name: &str| -> Result<()> {
+        let mut shot = |ui: &mut Preview, name: &str| -> Result<()> {
             ui.render(&mut pixels)?;
             save(dir, &format!("{name}-{i}"), &pixels)
         };
@@ -474,17 +474,17 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
         mqtt_panel::Status,
         mqtt_settings::{Field, View as Broker},
     };
-    let mut ui = Egui::new()?;
+    let mut ui = Preview::new()?;
     fs::create_dir_all(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    let mut shot = |ui: &mut Egui, page, name: &str| -> Result<()> {
+    let mut shot = |ui: &mut Preview, page, name: &str| -> Result<()> {
         if ui.app.navigation.page != page {
             return Err(format!("wrong MQTT page for {name}").into());
         }
         ui.render(&mut pixels)?;
         save(dir, name, &pixels)
     };
-    let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
+    let tap = |ui: &mut Preview, x, y| gesture(ui, x, y, x, y);
     gesture(&mut ui, 630, 360, 120, 360)?;
     tap(&mut ui, 555, 360)?;
     gesture(&mut ui, 300, 684, 300, 150)?;
@@ -589,7 +589,7 @@ pub fn mqtt(health: &serde_json::Value, dir: &Path) -> Result<()> {
 }
 
 /// Only fixture data, including the example MQTT identifier. No network or USB.
-pub fn services(mut ui: Egui, dir: &Path) -> Result<()> {
+pub fn services(mut ui: Preview, dir: &Path) -> Result<()> {
     use air_display::{
         locale::Locale,
         location::{Selection, View},
@@ -598,7 +598,7 @@ pub fn services(mut ui: Egui, dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut count = 0;
-    let mut shot = |ui: &mut Egui, title: &str, page: Page| -> Result<()> {
+    let mut shot = |ui: &mut Preview, title: &str, page: Page| -> Result<()> {
         let locale = ui.app.screen.prefs.locale;
         ui.app.navigation.page = page;
         ui.render(&mut pixels)?;
@@ -685,15 +685,15 @@ pub fn services(mut ui: Egui, dir: &Path) -> Result<()> {
 }
 
 /// Replay the first-run path with a simulated scan. Never start a Wi-Fi driver.
-pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
+pub fn guide(mut ui: Preview, dir: &Path) -> Result<()> {
     use air_display::{
         locale::Locale,
         wifi::{Command, Event, Failure, Network, View},
     };
     fs::create_dir_all(dir)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
-    let mut shot = |ui: &mut Egui, name: &str| -> Result<()> {
+    let tap = |ui: &mut Preview, x, y| gesture(ui, x, y, x, y);
+    let mut shot = |ui: &mut Preview, name: &str| -> Result<()> {
         ui.render(&mut pixels)?;
         save(dir, name, &pixels)
     };
@@ -801,8 +801,9 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
 /// code.
 pub fn package(dir: &Path, out: &Path) -> Result<()> {
     use air_display::{app::packages::Registry, locale::Locale};
-    let mut ui = Egui::new()?;
-    ui.set_packages(Registry::load([dir.to_owned()]));
+    let mut ui = Preview::new()?;
+    ui.egui
+        .set_packages(&mut ui.app, Registry::load([dir.to_owned()]));
     if let Some(failed) = ui.app.packages.failed.first() {
         let errors: Vec<_> = failed
             .problems
@@ -819,7 +820,7 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
     let defaults = ui.app.packages.installed[0].values.clone();
     fs::create_dir_all(out)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    let mut shot = |ui: &mut Egui, page, name: String| -> Result<()> {
+    let mut shot = |ui: &mut Preview, page, name: String| -> Result<()> {
         if ui.app.navigation.page != page {
             return Err(format!(
                 "expected {page:?} for {name}, got {:?}",
@@ -833,7 +834,7 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
         ui.render(&mut pixels)?;
         save(out, &name, &pixels)
     };
-    let tap = |ui: &mut Egui, at: egui::Pos2| {
+    let tap = |ui: &mut Preview, at: egui::Pos2| {
         let (x, y) = (at.x as i32, at.y as i32);
         gesture(ui, x, y, x, y)
     };

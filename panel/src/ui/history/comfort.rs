@@ -43,14 +43,14 @@ const GRID: [(&str, f32); 4] = [("85", 39.), ("50", 132.), ("30", 185.), ("20", 
 const DASH: Color32 = Color32::from_rgba_premultiplied(51, 51, 51, 51);
 
 impl Egui {
-    pub(super) fn comfort_page(&self, p: &Painter, header: &Painter) {
-        let prefs = &self.app.screen.prefs;
+    pub(super) fn comfort_page(&self, app: &App, p: &Painter, header: &Painter) {
+        let prefs = &app.screen.prefs;
         let tr = |key| prefs.locale.text(key);
         let title = tr(Key::TempRhTitle);
         air_ui::widget::Header::new(title, self.icon("back"))
             .large()
             .paint(header);
-        let scroll = self.app.visual_scroll();
+        let scroll = app.visual_scroll();
         let text = |x, y, align, s: &str, size, width, color| {
             p.text(
                 pos2(x, y - scroll),
@@ -72,7 +72,7 @@ impl Egui {
             (4, 420., Key::Temperature, Key::TemperatureShort),
             (3, 568., Key::Humidity, Key::HumidityShort),
         ] {
-            let m = &self.app.station.values[i];
+            let m = &app.station.values[i];
             let value = if m.value.is_some() {
                 m.display.as_str()
             } else {
@@ -202,10 +202,7 @@ impl Egui {
             150.,
             color::variant::MUTED_COMFORT,
         );
-        let message = match (
-            self.app.station.values[4].value,
-            self.app.station.values[3].value,
-        ) {
+        let message = match (app.station.values[4].value, app.station.values[3].value) {
             (Some(t), Some(h)) => {
                 let point = marker(t, h);
                 self.image(p, "point", point.x.round(), point.y.round() - scroll);
@@ -213,7 +210,7 @@ impl Egui {
             }
             _ => Key::TempRhMissing,
         };
-        let mut y = self.month_details(p, 496. - scroll);
+        let mut y = self.month_details(app, p, 496. - scroll);
         for key in [message, Key::TempRhInfo] {
             y = typography::BODY
                 .layout(p, tr(key), 648., WHITE)
@@ -252,7 +249,7 @@ impl Egui {
             300.,
             MUTED,
         );
-        self.finish_legend(p, y + 94., 686.);
+        self.finish_legend(app, p, y + 94., 686.);
     }
 }
 
@@ -278,7 +275,7 @@ mod tests {
 
     #[test]
     fn both_histories_show_the_same_live_pair_and_keep_their_selection() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         let mut state = json!({"version":1,"now_ms":1797340186700_i64,"sensors":{
             "temperature":{"status":"collecting","value":23.25},
             "humidity":{"status":"collecting","value":50.}
@@ -333,7 +330,7 @@ mod tests {
 
     #[test]
     fn both_seasonal_columns_remain_visible_at_the_end_of_the_article() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.navigation.page = Page::Legend;
         ui.app.navigation.selected = 4;
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
@@ -364,7 +361,7 @@ mod tests {
 
     #[test]
     fn translated_advice_and_seasonal_ranges_scroll_in_every_language() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.navigation.page = Page::Legend;
         ui.app.navigation.selected = 4;
         let mut pixels = vec![[0; 4]; SIDE * SIDE];

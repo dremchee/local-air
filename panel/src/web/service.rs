@@ -17,19 +17,20 @@ pub struct Service {
 impl Service {
     pub fn poll(
         &mut self,
+        app: &mut App,
         ui: &mut crate::Egui,
         dir: &Path,
         health: fn() -> Value,
         get: fn(&str) -> crate::Result<Value>,
         save: impl FnMut(&mut App) -> bool,
     ) -> bool {
-        let changed = self.reconcile(&mut ui.app, dir, health, Instant::now(), || {
+        let changed = self.reconcile(app, dir, health, Instant::now(), || {
             wlan_address().ok().map(|ip| SocketAddrV4::new(ip, 80))
         });
         let check = ui.package_check();
         let redraw = self.listener.as_ref().is_some_and(|(_, s)| {
-            let redraw = s.poll(&mut ui.app, dir, save, &check);
-            s.sync_history(&ui.app, get);
+            let redraw = s.poll(app, dir, save, &check);
+            s.sync_history(app, get);
             redraw
         });
         changed || redraw

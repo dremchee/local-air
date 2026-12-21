@@ -3,8 +3,8 @@ use super::{
     samples::Samples, station_api::guard, station_panel::Session, system::System, trial,
     wifi::PanelWifi, Panel,
 };
-use crate::{fs, io, Egui, Page, Result};
-use air_display::{screen::Mode, ui::gpu::Lcd, wifi_driver::WifiDriver};
+use crate::{fs, io, Page, Result};
+use air_display::{app::App, screen::Mode, ui::gpu::Lcd, wifi_driver::WifiDriver, Egui};
 use std::{
     io::Write,
     ops::ControlFlow,
@@ -41,7 +41,7 @@ impl<'a> Supervisor<'a> {
 
     pub fn poll(
         &mut self,
-        ui: &Egui,
+        app: &App,
         wifi: &PanelWifi<'_>,
         mut system: Option<&mut System>,
         samples: &mut Samples,
@@ -60,7 +60,7 @@ impl<'a> Supervisor<'a> {
             }
             if let Some(system) = system.as_deref_mut().filter(|_| self.dev) {
                 if Path::new("screen.check").is_file() && fs::remove_file("screen.check").is_ok() {
-                    let report = if ui.app.touching() || ui.app.screen.mode != Mode::Active {
+                    let report = if app.touching() || app.screen.mode != Mode::Active {
                         "BUSY wake the screen and release your finger".to_owned()
                     } else {
                         let saved = system.saved_preferences();
@@ -74,9 +74,9 @@ impl<'a> Supervisor<'a> {
             // exec keeps the PID and start time checked by the independent monitor.
             // The host publishes a verified binary with an atomic rename.
             if self.dev
-                && !ui.app.touching()
+                && !app.touching()
                 && !wifi.busy()
-                && ui.app.power == air_display::system::Power::Closed
+                && app.power == air_display::system::Power::Closed
                 && Path::new("panel.reload").is_file()
                 && !Path::new("dev.stop").exists()
             {
@@ -112,6 +112,7 @@ impl<'a> Supervisor<'a> {
     pub fn first_frame(
         &mut self,
         output: &Panel<'_>,
+        app: &App,
         ui: &Egui,
         lcd: &mut Lcd,
         samples: &Samples,
@@ -123,7 +124,7 @@ impl<'a> Supervisor<'a> {
                 if let Some(reason) = station.stop_reason()? {
                     return Ok(Some(reason));
                 }
-                self.publish(output, ui, lcd, samples)?;
+                self.publish(output, app, ui, lcd, samples)?;
                 wifi.resume();
             }
             if self.dev {
@@ -138,6 +139,7 @@ impl<'a> Supervisor<'a> {
         &mut self,
         now: Instant,
         output: &Panel<'_>,
+        app: &App,
         ui: &Egui,
         lcd: &mut Lcd,
         samples: &Samples,
@@ -148,11 +150,11 @@ impl<'a> Supervisor<'a> {
                 if let Some(reason) = station.stop_reason()? {
                     return Ok(Some(reason));
                 }
-                self.publish(output, ui, lcd, samples)?;
+                self.publish(output, app, ui, lcd, samples)?;
                 // The supervisor clears the local receipt only on a fresh
                 // supplicant. Also retry interrupted or late startup jobs
                 // when the user has left the Wi-Fi page, even with LCD off.
-                if !matches!(ui.app.navigation.page, Page::Wifi(_))
+                if !matches!(app.navigation.page, Page::Wifi(_))
                     && wifi.driver.as_ref().is_some_and(WifiDriver::needs_resume)
                 {
                     wifi.resume();
@@ -165,11 +167,19 @@ impl<'a> Supervisor<'a> {
     fn publish(
         &mut self,
         output: &Panel<'_>,
+        app: &App,
         ui: &Egui,
         lcd: &mut Lcd,
         samples: &Samples,
     ) -> Result<()> {
-        station_heartbeat(output, ui, samples.cycle()?, lcd, samples.display_polls)?;
+        station_heartbeat(
+            output,
+            app,
+            ui,
+            samples.cycle()?,
+            lcd,
+            samples.display_polls,
+        )?;
         self.next_heartbeat = Instant::now() + STATION_HEARTBEAT;
         Ok(())
     }
@@ -190,23 +200,23 @@ const STATION_HEARTBEAT: Duration = Duration::from_secs(5);
 // on-screen sample may briefly lag until the gesture settles.
 fn station_heartbeat(
     output: &Panel<'_>,
+    app: &App,
     ui: &Egui,
     cycle: u64,
     lcd: &mut air_display::ui::gpu::Lcd,
     sample: u64,
 ) -> Result<()> {
-    let nav = &ui.app;
     let frames = lcd.frames();
     let fb = lcd.framebuffer(|| output.verify_scanout())?;
     let held = u8::from(lcd.held());
     let light = ui
-        .eyes_light_status()
+        .eyes_light_status(app)
         .map_or_else(String::new, |(base, focus, winks)| {
             format!(" eyes_base={base} eyes_focus={focus} eyes_winks={winks}")
         });
     let health = format!(
         "cycle={cycle} sample={sample} frames={frames} page={:?} mode={:?} fb={fb} renderer=mali held={held}{light}\n",
-        nav.navigation.page, nav.screen.mode
+        app.navigation.page, app.screen.mode
     );
     fs::write("panel.next", health)?;
     fs::rename("panel.next", "panel.health")?;

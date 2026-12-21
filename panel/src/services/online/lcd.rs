@@ -372,8 +372,8 @@ fn check_offer_download_and_review_are_distinct_actions() {
 
 #[test]
 fn long_notes_stay_clear_of_the_download_button() {
-    use crate::{locale::Locale, nav::Page, Egui, SIDE};
-    let mut ui = Egui::new().unwrap();
+    use crate::{locale::Locale, nav::Page, Preview, SIDE};
+    let mut ui = Preview::new().unwrap();
     ui.app.navigation.page = Page::Update;
     ui.app.maintenance.firmware.phase = Phase::Available;
     let mut frame = vec![[0; 4]; SIDE * SIDE];

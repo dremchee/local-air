@@ -93,16 +93,18 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     output.present(&pixels)?;
     output.present(&pixels)?;
     let boot_start = Instant::now();
-    let mut ui = display::gpu::attach(&output, configured_ui()?)?;
+    let (mut app, ui) = configured_ui()?;
+    let mut ui = display::gpu::attach(&output, ui)?;
     let mut lcd = air_display::ui::gpu::Lcd::default();
     let outdoor = station
-        .map(|_| air_display::outdoor::Service::load(Path::new(device_paths::CONFIG), &mut ui.app));
-    let link_status = WifiStatus::new(&mut ui.app);
+        .map(|_| air_display::outdoor::Service::load(Path::new(device_paths::CONFIG), &mut app));
+    let link_status = WifiStatus::new(&mut app);
     if station.is_some() {
-        ui.app.maintenance.update = air_display::update::Checker::device();
-        ui.app.maintenance.installation.detect();
+        app.maintenance.update = air_display::update::Checker::device();
+        app.maintenance.installation.detect();
         let config = Path::new(device_paths::CONFIG);
         ui.install_packages(
+            &mut app,
             &config.join(air_display::app::packages::ROOT),
             &config.join(air_display::app::packages::VALUES),
         );
@@ -112,7 +114,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or(0);
     let mut system = if full {
-        Some(system::System::open(&mut ui.app, station.is_some())?)
+        Some(system::System::open(&mut app, station.is_some())?)
     } else {
         None
     };
@@ -146,24 +148,25 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         reconnecting: false,
         expired: false,
     };
-    ui.app.connectivity.wifi.read_only = wifi.driver.as_ref().is_some_and(WifiDriver::read_only);
+    app.connectivity.wifi.read_only = wifi.driver.as_ref().is_some_and(WifiDriver::read_only);
     while full || begin.elapsed() < limit {
         let frames = lcd.frames();
-        let now = match supervisor.poll(&ui, &wifi, system.as_mut(), &mut samples)? {
+        let now = match supervisor.poll(&app, &wifi, system.as_mut(), &mut samples)? {
             ControlFlow::Continue(now) => now,
             ControlFlow::Break(reason) => {
                 boot_reason = reason;
                 break;
             }
         };
-        if let Some(elapsed) = samples.receive(&ui.app, station.is_some())? {
+        if let Some(elapsed) = samples.receive(&app, station.is_some())? {
             trial.poll_time(elapsed);
         }
-        let touch = input.poll(&mut ui.app, lcd.held(), start, full)?;
+        let touch = input.poll(&mut app, lcd.held(), start, full)?;
         let mut redraw = touch.redraw;
-        let sample = samples.apply(&mut ui.app, frames == 0 || touch.idle, station.is_some());
+        let sample = samples.apply(&mut app, frames == 0 || touch.idle, station.is_some());
         redraw |= sample.clock_changed;
         redraw |= background.maintenance(
+            &mut app,
             &mut ui,
             system.as_mut(),
             full,
@@ -173,9 +176,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         );
         let update = Instant::now();
         if let Some(system) = &mut system {
-            redraw |= system.update(&mut ui, start, &samples.time)?;
+            redraw |= system.update(&mut app, &mut ui, start, &samples.time)?;
         }
-        if ui.app.maintenance.reset_recovery_required
+        if app.maintenance.reset_recovery_required
             || air_display::services::backup::restore_requires_restart()
         {
             return Err("settings recovery required".into());
@@ -183,10 +186,10 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         if sample.changed {
             // Compare the rendered clock and sensor colors after controls have
             // picked display time. Never skip a trial frame.
-            redraw |= station.is_none() || frames == 0 || ui.sample_needs_frame();
+            redraw |= station.is_none() || frames == 0 || ui.sample_needs_frame(&app);
         }
         let (environment_changed, link_frame, now) = background.environment(
-            &mut ui.app,
+            &mut app,
             &mut wifi,
             system.as_mut(),
             station.is_some(),
@@ -196,9 +199,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         redraw |= frame_clock.preparation_due();
         trial.controls_time(update.elapsed());
         let due = station.is_some() && system.as_ref().is_some_and(|s| s.due(start.elapsed()));
-        let animate = frame_clock.animate(&mut ui, &lcd, start, due, redraw);
+        let animate = frame_clock.animate(&mut app, &ui, &lcd, start, due, redraw);
         if !lcd.held() && (redraw || animate) {
-            let Some(frame) = frame_clock.draw(&mut lcd, &mut ui, &mut pixels)? else {
+            let Some(frame) = frame_clock.draw(&mut lcd, &mut app, &mut ui, &mut pixels)? else {
                 supervisor.retry_heartbeat();
                 continue;
             };
@@ -207,12 +210,12 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 break;
             }
             if let Some(trace) = &mut trace {
-                trace.record(&ui.app, start);
+                trace.record(&app, start);
             }
-            frame_clock.pace(&ui.app, frame.started);
+            frame_clock.pace(&app, frame.started);
             let frames = lcd.frames();
             trial.frame(
-                &ui.app,
+                &app,
                 frames,
                 frame.started,
                 frame.elapsed,
@@ -220,32 +223,32 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 touch.new_touch,
             );
             if let Some(reason) =
-                supervisor.first_frame(&output, &ui, &mut lcd, &samples, &mut wifi)?
+                supervisor.first_frame(&output, &app, &ui, &mut lcd, &samples, &mut wifi)?
             {
                 boot_reason = reason;
                 break;
             }
-            trial.capture(&output, &ui.app, &mut pixels, frames, samples.snapshot())?;
+            trial.capture(&output, &app, &mut pixels, frames, samples.snapshot())?;
         }
         if let Some(reason) =
-            supervisor.heartbeat(now, &output, &ui, &mut lcd, &samples, &mut wifi)?
+            supervisor.heartbeat(now, &output, &app, &ui, &mut lcd, &samples, &mut wifi)?
         {
             boot_reason = reason;
             break;
         }
-        trial.settle(&ui.app, lcd.frames(), redraw, animate);
+        trial.settle(&app, lcd.frames(), redraw, animate);
         trial.report(
             &output,
-            &ui.app,
+            &app,
             &mut lcd,
             system.as_ref(),
             &mut samples,
             &input,
         )?;
-        if dev && !lcd.held() && touch.idle && !redraw && !animate && !ui.app.touching() {
-            trial.check_scanout(&output, &ui.app, &mut pixels)?;
+        if dev && !lcd.held() && touch.idle && !redraw && !animate && !app.touching() {
+            trial.check_scanout(&output, &app, &mut pixels)?;
         }
-        if frame_clock.wait_while_active(&ui, &lcd, station.is_some(), redraw, animate) {
+        if frame_clock.wait_while_active(&app, &ui, &lcd, station.is_some(), redraw, animate) {
             continue;
         }
         if let Some(s) = system.as_ref().filter(|_| station.is_some()) {
@@ -253,19 +256,19 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             // and the collector at least once per existing 400 ms interval.
             let deadline = frame_clock.idle_deadline(
                 supervisor.deadline(),
-                &ui.app,
+                &app,
                 start,
                 [
                     samples.deadline(),
                     link_frame,
-                    input.settle_deadline(samples.pending(), ui.app.touching()),
+                    input.settle_deadline(samples.pending(), app.touching()),
                     background.mqtt_deadline(),
                 ],
-                samples.busy() || background.work_pending(&ui.app, &wifi),
+                samples.busy() || background.work_pending(&app, &wifi),
             );
             s.wait_input(&input.raw, background.wake(), start, deadline)?;
         } else {
-            sleep(Duration::from_millis(if ui.app.touching() { 2 } else { 8 }));
+            sleep(Duration::from_millis(if app.touching() { 2 } else { 8 }));
         }
     }
     let frames = lcd.frames();

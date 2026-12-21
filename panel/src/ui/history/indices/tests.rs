@@ -1,4 +1,5 @@
 use super::*;
+use crate::Preview;
 use crate::{
     history::{Metric, Range, Series, Window},
     locale::Locale,
@@ -16,14 +17,14 @@ fn state() -> Value {
     }})
 }
 
-fn tap(ui: &mut Egui, x: f32, y: f32) {
+fn tap(ui: &mut Preview, x: f32, y: f32) {
     ui.app.input(Pointer::Down(pos2(x, y)));
     ui.app.input(Pointer::Up(pos2(x, y)));
 }
 
 #[test]
 fn both_pmv_shortcuts_and_poa_preserve_parent_and_chart_selection() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.observe(&state()).unwrap();
     let mut offsets = vec![json!({"milli":0,"percent":false}); 5];
     for i in [2, 3, 4] {
@@ -92,7 +93,7 @@ fn both_pmv_shortcuts_and_poa_preserve_parent_and_chart_selection() {
 
 #[test]
 fn older_collector_has_no_link_and_expired_inputs_mask_only_their_index() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut old = state();
     old.as_object_mut().unwrap().remove("indices");
     ui.app.observe(&old).unwrap();
@@ -141,7 +142,7 @@ fn invalid_or_missing_index_is_never_replaced_by_a_physical_value() {
 
 #[test]
 fn index_legends_render_in_all_locales_and_are_live_during_history() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     for (i, index) in [(2, Index::Poa), (4, Index::Pmv)] {
         ui.app.observe(&state()).unwrap();
@@ -169,7 +170,7 @@ fn index_legends_render_in_all_locales_and_are_live_during_history() {
 fn returning_from_the_usb_offer_keeps_the_selected_index() {
     use crate::web::installation::{Phase, ENTRY};
 
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.observe(&state()).unwrap();
     ui.app.maintenance.installation.phase = Phase::Offer;
     tap(&mut ui, 630., 293.);

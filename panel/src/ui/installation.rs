@@ -3,8 +3,8 @@ use crate::web::installation::{Phase, ENTRY, OVERLAY_TOP, PRIMARY};
 use widgets::Button;
 
 impl Egui {
-    pub(super) fn installation_entry(&self, p: &Painter) {
-        let dy = self.app.maintenance.installation.drag.round();
+    pub(super) fn installation_entry(&self, app: &App, p: &Painter) {
+        let dy = app.maintenance.installation.drag.round();
         // Shade the content without changing its layout.
         let [b, g, r, _] = layers::PANEL_BACKGROUND;
         let mut shade = egui::Mesh::default();
@@ -19,13 +19,13 @@ impl Egui {
             }
         }
         p.add(shade);
-        let t = |key| self.app.screen.prefs.locale.text(key);
+        let t = |key| app.screen.prefs.locale.text(key);
         p.rect_filled(
             ENTRY.translate(vec2(0., dy)),
             settings::RADIUS,
             settings::SURFACE,
         );
-        let phase = self.app.maintenance.installation.pulse as f32 * std::f32::consts::TAU / 18.;
+        let phase = app.maintenance.installation.pulse as f32 * std::f32::consts::TAU / 18.;
         let color = ACCENT.gamma_multiply(0.65 + 0.35 * phase.cos());
         p.circle_filled(pos2(66., 645. + dy), 7., color);
         p.text(
@@ -45,13 +45,13 @@ impl Egui {
         ));
     }
 
-    pub(super) fn installation_page(&self, p: &Painter) -> bool {
-        let locale = self.app.screen.prefs.locale;
+    pub(super) fn installation_page(&self, app: &App, p: &Painter) -> bool {
+        let locale = app.screen.prefs.locale;
         let t = |key| locale.text(key);
-        if self.app.navigation.page != Page::Installation {
+        if app.navigation.page != Page::Installation {
             return false;
         }
-        let phase = self.app.maintenance.installation.phase;
+        let phase = app.maintenance.installation.phase;
         match phase {
             Phase::Confirm => {
                 self.back(p, 30., false);
@@ -66,7 +66,7 @@ impl Egui {
                 Button::Secondary.paint(
                     p,
                     ENTRY,
-                    t(if self.app.maintenance.installation.stock {
+                    t(if app.maintenance.installation.stock {
                         Key::InstallRestore
                     } else {
                         Key::Cancel
@@ -106,7 +106,7 @@ impl Egui {
                 Button::Primary.paint(p, ENTRY, t(Key::Restart), true);
             }
             Phase::RestartRequested | Phase::Restarting => {
-                self.spinner(p, pos2(360., 360.), "loading", 100., 1000)
+                self.spinner(app, p, pos2(360., 360.), "loading", 100., 1000)
             }
             Phase::Offline => {
                 self.dialog_message(

@@ -707,8 +707,8 @@ fn setup_retries_a_cold_radio_until_nearby_networks_arrive() {
 
 #[test]
 fn setup_fades_rows_above_the_footer_only_while_more_can_scroll_in() {
-    use crate::{Egui, SIDE};
-    let mut ui = Egui::new().unwrap();
+    use crate::{Preview, SIDE};
+    let mut ui = Preview::new().unwrap();
     ui.app.begin_guide();
     ui.app.open_wifi();
     ui.app.connectivity.wifi.take_request();
@@ -738,7 +738,7 @@ fn setup_fades_rows_above_the_footer_only_while_more_can_scroll_in() {
 
 #[test]
 fn field_taps_and_deletion_follow_utf8_boundaries() {
-    let mut ui = crate::Egui::new().unwrap();
+    let mut ui = crate::Preview::new().unwrap();
     ui.app.navigation.page = Page::Wifi(View::Name);
     ui.app.connectivity.wifi.keyboard.preset("aё北b", 32);
     let mut frame = vec![[0; 4]; crate::SIDE * crate::SIDE];
@@ -760,7 +760,7 @@ fn field_taps_and_deletion_follow_utf8_boundaries() {
 
 #[test]
 fn masked_dots_blink_and_reveal_keep_the_insertion_point() {
-    let mut ui = crate::Egui::new().unwrap();
+    let mut ui = crate::Preview::new().unwrap();
     assert_eq!(ui.app.next_caret_blink(), None);
     ui.app.navigation.page = Page::Wifi(View::Password);
     ui.app.connectivity.wifi.keyboard.preset("12345678", 64);
@@ -790,7 +790,7 @@ fn masked_dots_blink_and_reveal_keep_the_insertion_point() {
 
 #[test]
 fn long_masked_values_can_be_edited_at_both_ends() {
-    let mut ui = crate::Egui::new().unwrap();
+    let mut ui = crate::Preview::new().unwrap();
     ui.app.navigation.page = Page::Wifi(View::Password);
     ui.app
         .connectivity

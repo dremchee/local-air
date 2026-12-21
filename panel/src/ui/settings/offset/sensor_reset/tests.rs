@@ -84,7 +84,7 @@ fn countdown_rounds_up_and_each_progress_bar_uses_its_own_duration() {
 
 #[test]
 fn masks_only_the_initializing_sensor_and_clears_state_outside_the_scenario() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut state = snapshot(
         status("initializing", 250_000, None),
         status("idle", 0, None),
@@ -106,10 +106,10 @@ fn masks_only_the_initializing_sensor_and_clears_state_outside_the_scenario() {
 
 #[test]
 fn renders_progress_then_the_recovered_reading_with_the_same_timeout_message() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.navigation.page = Page::Offset(View::Reset);
     let prefs = ui.app.screen.prefs;
-    let tap = |ui: &mut Egui, x, y| {
+    let tap = |ui: &mut Preview, x, y| {
         let pos = pos2(x, y);
         ui.app.input(Pointer::Down(pos));
         ui.app.input(Pointer::Up(pos))
@@ -158,7 +158,7 @@ fn renders_progress_then_the_recovered_reading_with_the_same_timeout_message() {
 
 #[test]
 fn tvoc_baseline_error_renders_with_unavailable_reading_in_every_language() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.navigation.page = Page::Offset(View::ResetTvoc);
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut state = snapshot(

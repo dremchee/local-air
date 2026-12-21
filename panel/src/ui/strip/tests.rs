@@ -5,8 +5,8 @@ use serde_json::json;
 // Moscow noon, the same instant the outdoor tests use.
 const NOON: i64 = 1_797_411_600;
 
-fn forecast_ui() -> Egui {
-    let mut ui = Egui::new().unwrap();
+fn forecast_ui() -> Preview {
+    let mut ui = Preview::new().unwrap();
     ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
     ui.app.sync_display_time(Some(NOON));
     let skies = [
@@ -46,7 +46,7 @@ fn differ(a: &[Pixel], b: &[Pixel]) -> usize {
         .count()
 }
 
-fn frame(ui: &mut Egui, direct: bool) -> Vec<Pixel> {
+fn frame(ui: &mut Preview, direct: bool) -> Vec<Pixel> {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     DISABLED.set(direct);
     ui.render(&mut pixels).unwrap();
@@ -65,9 +65,9 @@ fn cached_chart_tiles_match_the_direct_renderer_at_every_offset() {
             for offset in [0, 1, 61, 62, 124, 359, 600, 719, 720, 1500, 3, 0] {
                 ui.app.navigation.scroll = offset as f32;
                 let cached = frame(&mut ui, false);
-                assert!(ui.forecast_strip.is_some());
+                assert!(ui.egui.forecast_strip.is_some());
                 let direct = frame(&mut ui, true);
-                assert!(ui.forecast_strip.is_none());
+                assert!(ui.egui.forecast_strip.is_none());
                 // Icon edges are antialiased from float geometry, so a few
                 // pixels change with the offset even in the direct renderer.
                 // A missing or extra label differs by hundreds of pixels.
@@ -119,7 +119,7 @@ fn elastic_forecast_keeps_the_strip_at_both_edges() {
             );
             assert_eq!(ui.app.navigation.scroll, edge);
             let cached = frame(&mut ui, false);
-            assert!(ui.forecast_strip.is_some());
+            assert!(ui.egui.forecast_strip.is_some());
             let direct = frame(&mut ui, true);
             let diff = differ(&cached, &direct);
             assert!(

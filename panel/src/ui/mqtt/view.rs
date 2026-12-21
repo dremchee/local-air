@@ -96,17 +96,17 @@ impl App {
 }
 
 impl Egui {
-    pub(in crate::ui) fn mqtt_page(&self, p: &Painter) -> bool {
-        let detail = match self.app.navigation.page {
+    pub(in crate::ui) fn mqtt_page(&self, app: &App, p: &Painter) -> bool {
+        let detail = match app.navigation.page {
             Page::Broker(view) => {
-                self.broker_page(p, view);
+                self.broker_page(app, p, view);
                 return true;
             }
             Page::PrivateCloud => false,
             Page::MqttInfo => true,
             _ => return false,
         };
-        let locale = self.app.screen.prefs.locale;
+        let locale = app.screen.prefs.locale;
         let text = |k| locale.text(k);
         let white = Color32::WHITE;
         let muted = color::variant::MUTED_MQTT_LIST;
@@ -118,8 +118,8 @@ impl Egui {
                 Key::PrivateCloud
             }),
         );
-        let mut list = self.app.cloud_list(detail);
-        let switch = |y, on| self.app.navigation.motion.switch(y, on);
+        let mut list = app.cloud_list(detail);
+        let switch = |y, on| app.navigation.motion.switch(y, on);
         if !detail {
             // The status line goes last, after the buttons, as on the stock
             // page, so the text batches and the pixels stay the same.
@@ -134,10 +134,10 @@ impl Egui {
             return true;
         }
         list.paint(p, self.marks(), switch);
-        let hint = match &self.app.connectivity.mqtt.status {
-            _ if detail && self.app.connectivity.mqtt.applying() => Key::MqttApplying,
+        let hint = match &app.connectivity.mqtt.status {
+            _ if detail && app.connectivity.mqtt.applying() => Key::MqttApplying,
             Status::Unknown | Status::ProfileError | Status::Pending | Status::Disabled => {
-                let Some(hint) = self.app.connectivity.mqtt.hint() else {
+                let Some(hint) = app.connectivity.mqtt.hint() else {
                     return true;
                 };
                 hint
@@ -217,8 +217,8 @@ impl Egui {
 use crate::mqtt_settings::{Field, View};
 
 impl Egui {
-    fn broker_page(&self, p: &Painter, view: View) {
-        let n = &self.app;
+    fn broker_page(&self, app: &App, p: &Painter, view: View) {
+        let n = app;
         let e = &n.connectivity.mqtt.broker;
         let config = &e.draft;
         let text = |key| n.screen.prefs.locale.text(key);
@@ -269,9 +269,7 @@ impl Egui {
         // title is done.
         let rows = || {
             if let Some(list) = crate::mqtt_settings::lines(view, config, n.screen.prefs.locale) {
-                list.paint(p, self.marks(), |y, on| {
-                    self.app.navigation.motion.switch(y, on)
-                });
+                list.paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
             }
         };
         match view {
@@ -343,6 +341,7 @@ impl Egui {
                 header(60.);
                 let k = &e.keyboard;
                 self.input_keyboard(
+                    app,
                     p,
                     k,
                     f == Field::Password,
@@ -397,7 +396,7 @@ impl Egui {
 
 #[test]
 fn shared_settings_tiles_and_transparent_switches() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.app.load_broker_profile(Default::default());
     for (page, filled) in [

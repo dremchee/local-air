@@ -1,6 +1,6 @@
 //! Frame pacing and the deadlines for waking an idle display.
-use crate::{Egui, Pixel, Result};
-use air_display::{app::App, screen::Mode, ui::gpu::Lcd};
+use crate::{Pixel, Result};
+use air_display::{app::App, screen::Mode, ui::gpu::Lcd, Egui};
 use std::{
     thread::sleep,
     time::{Duration, Instant},
@@ -30,7 +30,8 @@ impl FrameClock {
 
     pub fn animate(
         &self,
-        ui: &mut Egui,
+        app: &mut App,
+        ui: &Egui,
         lcd: &Lcd,
         start: Instant,
         due: bool,
@@ -38,21 +39,22 @@ impl FrameClock {
     ) -> bool {
         !lcd.held()
             && (redraw || due || Instant::now() >= self.next)
-            && (ui.app.tick_ui(start.elapsed()) || ui.saver_animating())
+            && (app.tick_ui(start.elapsed()) || ui.saver_animating(app))
     }
 
     pub fn draw(
         &mut self,
         lcd: &mut Lcd,
+        app: &mut App,
         ui: &mut Egui,
         pixels: &mut [Pixel],
     ) -> Result<Option<Rendered>> {
         let started = Instant::now();
-        if !lcd.draw(ui, pixels)? {
+        if !lcd.draw(app, ui, pixels)? {
             self.preparation = None;
             return Ok(None);
         }
-        self.preparation = ui.preparation_interval().map(|delay| started + delay);
+        self.preparation = ui.preparation_interval(app).map(|delay| started + delay);
         Ok(Some(Rendered {
             started,
             elapsed: started.elapsed(),
@@ -70,6 +72,7 @@ impl FrameClock {
 
     pub fn wait_while_active(
         &self,
+        app: &App,
         ui: &Egui,
         lcd: &Lcd,
         installed: bool,
@@ -84,8 +87,8 @@ impl FrameClock {
         }
         // A saver transition can begin inside render(). Never sleep through
         // its first frame, even when tick_ui had no previous motion.
-        let moving = installed && (ui.saver_animating() || ui.app.navigation.motion.animating());
-        if moving || (animate || ui.app.touching()) && (redraw || animate) {
+        let moving = installed && (ui.saver_animating(app) || app.navigation.motion.animating());
+        if moving || (animate || app.touching()) && (redraw || animate) {
             let remaining = self.next.saturating_duration_since(Instant::now());
             if !remaining.is_zero() {
                 sleep(remaining);

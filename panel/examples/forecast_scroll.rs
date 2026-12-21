@@ -1,5 +1,5 @@
 //! Replay an identical drag through the forecast charts, without LCD or network I/O.
-use air_display::{location::Selection, touch::Pointer, Egui, Result, SIDE};
+use air_display::{location::Selection, touch::Pointer, Preview, Result, SIDE};
 use serde_json::json;
 use std::time::{Duration, Instant};
 
@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 const NOON: i64 = 1_797_411_600;
 
 fn main() -> Result<()> {
-    let mut ui = Egui::new()?;
+    let mut ui = Preview::new()?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut t = Duration::from_secs(1);
     ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");

@@ -26,15 +26,16 @@ impl SensorReset {
 impl Egui {
     pub(super) fn sensor_reset_simulation(
         &self,
+        app: &App,
         p: &Painter,
         sensor: ResetSensor,
         reset: SensorReset,
     ) {
-        let prefs = &self.app.screen.prefs;
+        let prefs = &app.screen.prefs;
         let locale = prefs.locale;
         let white = Color32::WHITE;
         let i = sensor.measurement_index();
-        let current = &self.app.station.values[i];
+        let current = &app.station.values[i];
         fit_label(
             p,
             60.,

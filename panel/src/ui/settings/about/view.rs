@@ -3,20 +3,20 @@ use crate::ui::*;
 use air_ui::widget::Table;
 
 impl Egui {
-    pub(in crate::ui) fn about_page(&self, p: &Painter) -> bool {
-        if let Page::Diagnostics(view) = self.app.navigation.page {
-            self.diagnostic_page(p, view);
+    pub(in crate::ui) fn about_page(&self, app: &App, p: &Painter) -> bool {
+        if let Page::Diagnostics(view) = app.navigation.page {
+            self.diagnostic_page(app, p, view);
             return true;
         }
-        if self.app.navigation.page != Page::About {
+        if app.navigation.page != Page::About {
             return false;
         }
-        let locale = self.app.screen.prefs.locale;
+        let locale = app.screen.prefs.locale;
         let header = &self.fixed_header();
         self.page_header(header, locale.text(Key::About));
 
         // Keep private device identifiers out of the panel and preview.
-        let info = &self.app.about;
+        let info = &app.about;
         let rows = [
             (Key::DeviceName, "Qingping Air Monitor"),
             (Key::Model, "CGS1"),
@@ -33,7 +33,7 @@ impl Egui {
                 "Qingping Technology\n(Beijing) Co., Ltd.",
             ),
         ];
-        let scroll = self.app.visual_scroll();
+        let scroll = app.visual_scroll();
         let footer = settings::FOOTER;
         let body = &self.scrolling_body(p, settings::LIST);
         let rows = rows.map(|(key, value)| (locale.text(key), value));
@@ -42,7 +42,7 @@ impl Egui {
         info.max_scroll.set((top + scroll - end).max(0.));
         self.fade_under_header(body, settings::TOP, scroll);
         self.fade_above_footer(body, end, info.max_scroll.get() - scroll);
-        self.scroll_indicator(p, end);
+        self.scroll_indicator(app, p, end);
         air_ui::widget::footer::Action {
             text: locale.text(Key::Diagnostics),
             kind: widgets::Button::Secondary,
@@ -60,7 +60,7 @@ mod tests {
     #[test]
     fn about_table_scrolls_between_fixed_controls() {
         use crate::touch::Pointer;
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.navigation.page = Page::About;
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         for language in Locale::ALL {

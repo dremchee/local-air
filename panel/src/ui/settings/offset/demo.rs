@@ -1,6 +1,7 @@
 //! Optional in-memory pairing with the simulator. No command transport.
 use super::View;
 use crate::{
+    app::App,
     locale::{Key, Locale},
     settings,
     ui::{tvoc, typography, widgets},
@@ -21,12 +22,12 @@ pub(crate) struct Session {
 impl Egui {
     /// Render inputs are the same JSON fields as for a recorded snapshot.
     /// Call after a touch and before painting. Only virtual time advances.
-    pub fn reset_demo_at(&mut self, now_ms: u64) -> Result<Snapshot> {
-        let mut session = self.app.sensors.reset_demo.take().unwrap_or_default();
+    pub fn reset_demo_at(&mut self, app: &mut App, now_ms: u64) -> Result<Snapshot> {
+        let mut session = app.sensors.reset_demo.take().unwrap_or_default();
         let state = session.sim.advance_to(now_ms);
-        self.app.observe(&serde_json::to_value(state)?)?;
+        app.observe(&serde_json::to_value(state)?)?;
         session.displayed = state.reset;
-        self.app.sensors.reset_demo = Some(session);
+        app.sensors.reset_demo = Some(session);
         Ok(state)
     }
 }
@@ -82,14 +83,14 @@ impl Session {
         Some(accepted)
     }
 
-    pub(super) fn confirmation(&self, view: View, p: &Painter, ui: &Egui) -> bool {
+    pub(super) fn confirmation(&self, app: &App, view: View, p: &Painter, ui: &Egui) -> bool {
         if !self
             .channel(view)
             .is_some_and(|(_, s)| s.phase == Phase::Confirm)
         {
             return false;
         }
-        let locale = ui.app.screen.prefs.locale;
+        let locale = app.screen.prefs.locale;
         ui.dialog_message(
             p,
             crate::ui::Dialog::Sensor,

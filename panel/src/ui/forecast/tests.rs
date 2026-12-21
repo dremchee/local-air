@@ -139,7 +139,7 @@ fn a_shorter_forecast_while_in_settings_clamps_both_periods_on_return() {
 
 #[test]
 fn losing_a_bulletin_discards_data_and_cancels_the_active_gesture() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut s = state();
     ui.app.observe(&s).unwrap();
     ui.app.open_forecast(View::Aqi);
@@ -163,7 +163,7 @@ fn losing_a_bulletin_discards_data_and_cancels_the_active_gesture() {
 
 #[test]
 fn outdoor_pixels_do_not_depend_on_the_indoor_pm_value_or_clock_zone() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     let mut s = state();
     ui.app.observe(&s).unwrap();
     ui.app.open_forecast(View::Weather);
@@ -353,7 +353,7 @@ fn date_change_in_a_fractional_zone_retires_the_same_utc_hour() {
 #[test]
 fn savers_remove_outdoor_values_on_loss_of_time_or_feed() {
     use crate::{location::Selection, screen::Mode};
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.screen.mode = Mode::Saver;
     ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
     let f = live();
@@ -428,7 +428,7 @@ fn outdoor_forecast_uses_exact_display_keys_and_adelaide_dst() {
 #[test]
 fn daily_chart_handles_a_missing_day_or_night_but_rejects_broken_payloads() {
     use crate::location::Selection;
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
     ui.app.navigation.page = Page::Forecast;
     ui.app.forecast.view = View::Weather;

@@ -1,6 +1,6 @@
 //! Two mutually exclusive choices on one settings tile. The editor can
 //! show two of these simultaneously, each with its own moving selection.
-use super::{layers::PANEL_BACKGROUND, Egui, SIDE};
+use super::{layers::PANEL_BACKGROUND, App, Egui, SIDE};
 use crate::{
     locale::{Key, Locale},
     settings, Pixel,
@@ -55,8 +55,14 @@ pub(super) struct Strips {
 
 impl Egui {
     /// Draws a switch with a moving selection by copying prepared rows.
-    pub(super) fn draw_segments(&mut self, frame: &mut [Pixel], pair: Segments, right: bool) {
-        let locale = self.app.screen.prefs.locale;
+    pub(super) fn draw_segments(
+        &mut self,
+        app: &App,
+        frame: &mut [Pixel],
+        pair: Segments,
+        right: bool,
+    ) {
+        let locale = app.screen.prefs.locale;
         let bounds = pair.bounds();
         let (top, rows) = (bounds.top() as usize, bounds.height() as usize);
         if !self
@@ -67,7 +73,7 @@ impl Egui {
             let [off, on] = [false, true].map(|on| {
                 let mut pixels = vec![PANEL_BACKGROUND; rows * SIDE];
                 self.raster_strip(&mut pixels, |ui, p| {
-                    ui.segment_look(p, pair, on, -bounds.top())
+                    ui.segment_look(app, p, pair, on, -bounds.top())
                 });
                 pixels
             });
@@ -80,27 +86,27 @@ impl Egui {
         }
         let strips = self.segment_strips.as_ref().unwrap();
         let area = &mut frame[top * SIDE..(top + rows) * SIDE];
-        let progress = self.app.navigation.motion.segment_position(pair, right);
-        self.segmented(pair, 0.)
+        let progress = app.navigation.motion.segment_position(pair, right);
+        self.segmented(app, pair, 0.)
             .compose::<SIDE>(area, &strips.off, &strips.on, progress);
     }
 
     /// The tile of `pair` in the current language, moved down by `dy`.
-    fn segmented(&self, pair: Segments, dy: f32) -> Segmented<'static> {
-        let locale = self.app.screen.prefs.locale;
+    fn segmented(&self, app: &App, pair: Segments, dy: f32) -> Segmented<'static> {
+        let locale = app.screen.prefs.locale;
         Segmented {
             bounds: pair.bounds().translate(vec2(0., dy)),
             labels: pair.labels().map(|k| locale.text(k)),
         }
     }
 
-    fn segment_look(&self, p: &Painter, pair: Segments, on: bool, dy: f32) {
-        self.segmented(pair, dy).paint_look(p, on);
+    fn segment_look(&self, app: &App, p: &Painter, pair: Segments, on: bool, dy: f32) {
+        self.segmented(app, pair, dy).paint_look(p, on);
     }
 
-    pub(super) fn segments(&self, p: &Painter, pair: Segments, right: bool, dy: f32) {
-        let progress = self.app.navigation.motion.segment_position(pair, right);
-        self.segmented(pair, dy).paint(p, progress);
+    pub(super) fn segments(&self, app: &App, p: &Painter, pair: Segments, right: bool, dy: f32) {
+        let progress = app.navigation.motion.segment_position(pair, right);
+        self.segmented(app, pair, dy).paint(p, progress);
     }
 }
 
@@ -108,11 +114,12 @@ impl Egui {
 mod tests {
     use super::*;
     use crate::ui::ACCENT;
+    use crate::Preview;
     use crate::{history::Window, locale::Locale, nav::Page, offset, touch::Pointer, SIDE};
     use egui::{pos2, Color32};
     use std::time::Duration;
 
-    fn tap(ui: &mut Egui, x: f32, y: f32, ms: u64) {
+    fn tap(ui: &mut Preview, x: f32, y: f32, ms: u64) {
         let p = pos2(x, y);
         ui.app
             .input_at(Pointer::Down(p), Duration::from_millis(ms - 1));
@@ -121,10 +128,10 @@ mod tests {
 
     #[test]
     fn both_halves_share_one_track_and_reverse_from_the_current_position() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.navigation.page = Page::OffTimer(true);
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
-        let mut colors = |ui: &mut Egui| {
+        let mut colors = |ui: &mut Preview| {
             ui.render(&mut pixels).unwrap();
             [32, 55, 330, 390, 665, 687].map(|x| {
                 let [b, g, r, _] = pixels[160 * SIDE + x];
@@ -163,7 +170,7 @@ mod tests {
 
     #[test]
     fn separate_offset_choices_and_history_follow_their_own_taps() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         ui.app.navigation.page = Page::Offset(offset::View::Main);
         tap(&mut ui, 150., 360., 10);
         tap(&mut ui, 510., 160., 20);
@@ -203,7 +210,7 @@ mod tests {
 
     #[test]
     fn labels_and_touch_targets_stay_inside_their_own_half() {
-        let mut ui = Egui::new().unwrap();
+        let mut ui = Preview::new().unwrap();
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         ui.render(&mut pixels).unwrap();
         for pair in [
@@ -222,7 +229,7 @@ mod tests {
             for locale in Locale::ALL {
                 for key in pair.labels() {
                     let text = locale.text(key);
-                    let width = ui.ctx.fonts_mut(|f| {
+                    let width = ui.egui.ctx.fonts_mut(|f| {
                         f.layout_no_wrap(
                             text.to_owned(),
                             egui::FontId::proportional(air_ui::text::LABEL),

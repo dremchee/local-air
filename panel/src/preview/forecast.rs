@@ -2,8 +2,8 @@
 use super::*;
 
 pub fn run(source: &Path, dir: &Path) -> Result<()> {
-    let mut ui = Egui::new()?;
-    let read = |ui: &mut Egui, name: &str| -> Result<()> {
+    let mut ui = Preview::new()?;
+    let read = |ui: &mut Preview, name: &str| -> Result<()> {
         let file = fs::File::open(source.join(format!("{name}.json")))?;
         ui.app.observe(&serde_json::from_reader(file)?)?;
         Ok(())
@@ -40,14 +40,14 @@ pub fn run(source: &Path, dir: &Path) -> Result<()> {
     if ui.app.navigation.page != Page::Sensors {
         return Err("failed to return to readings".into());
     }
-    let mut shot = |ui: &mut Egui, name: &str| -> Result<()> {
+    let mut shot = |ui: &mut Preview, name: &str| -> Result<()> {
         if ui.app.navigation.page != Page::Forecast {
             return Err(format!("forecast unavailable at {name}").into());
         }
         ui.render(&mut pixels)?;
         save(dir, name, &pixels)
     };
-    let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
+    let tap = |ui: &mut Preview, x, y| gesture(ui, x, y, x, y);
     gesture(&mut ui, 100, 450, 640, 450)?;
     for (name, x, y) in [("weather", 360, 430), ("aqi", 155, 580)] {
         tap(&mut ui, x, y)?;
@@ -97,7 +97,7 @@ pub fn run(source: &Path, dir: &Path) -> Result<()> {
 pub fn outdoor(city: &str, endpoint: &Path, dir: &Path) -> Result<()> {
     use air_display::outdoor::Service;
     use std::time::{SystemTime, UNIX_EPOCH};
-    let mut ui = Egui::new()?;
+    let mut ui = Preview::new()?;
     let mut feed = if endpoint.is_dir() {
         Service::load(endpoint, &mut ui.app)
     } else {

@@ -3,11 +3,11 @@ use super::*;
 use air_ui::widget::{reading::Size, Reading};
 
 impl Egui {
-    pub(super) fn header(&self, p: &Painter) {
+    pub(super) fn header(&self, app: &App, p: &Painter) {
         let white = Color32::WHITE;
-        if self.app.connectivity.link.link == Link::Online(None) {
+        if app.connectivity.link.link == Link::Online(None) {
             // The driver reported association without a usable signal reading.
-            let icon = &self.icons[self.app.connectivity.link.icon];
+            let icon = &self.icons[app.connectivity.link.icon];
             p.image(
                 icon.id(),
                 Rect::from_min_size(pos2(24., 24.), icon.size_vec2()),
@@ -15,64 +15,60 @@ impl Egui {
                 color::STATUS_ICON,
             );
         } else {
-            self.image(p, self.app.connectivity.link.icon, 24., 24.);
+            self.image(p, app.connectivity.link.icon, 24., 24.);
         }
         air_ui::widget::Battery {
             frame: self.icon("battery-frame"),
             bolt: self.icon("battery_charging"),
-            level: self.app.battery,
-            charging: self.app.supply == Some(system::Supply::Charging),
-            percent: self.app.screen.prefs.percent,
+            level: app.battery,
+            charging: app.supply == Some(system::Supply::Charging),
+            percent: app.screen.prefs.percent,
         }
         .paint(p);
         air_ui::widget::PageDots {
-            first: if self.app.has_summary() { -1 } else { 0 },
-            last: 1 + self.app.packages.carousel_len() as i8,
-            selected: self
-                .app
-                .navigation
-                .motion
-                .dot(self.app.navigation.page.home_index()),
+            first: if app.has_summary() { -1 } else { 0 },
+            last: 1 + app.packages.carousel_len() as i8,
+            selected: app.navigation.motion.dot(app.navigation.page.home_index()),
         }
         .paint(p);
-        if self.app.navigation.page == Page::Summary {
+        if app.navigation.page == Page::Summary {
             return;
         }
         p.text(
             pos2(66., 36.),
             Align2::LEFT_CENTER,
-            self.header_clock(),
+            self.header_clock(app),
             FontId::proportional(air_ui::text::LABEL),
             white,
         );
     }
 
-    pub(super) fn display_time(&self) -> Option<time::OffsetDateTime> {
-        let screen = &self.app.screen;
+    pub(super) fn display_time(&self, app: &App) -> Option<time::OffsetDateTime> {
+        let screen = &app.screen;
         if screen.clock_unavailable {
             return None;
         }
-        if self.app.station.simulated && self.app.forecast.demo_clock().is_none() {
-            time::OffsetDateTime::from_unix_timestamp(self.app.station.now_ms.div_euclid(1000)).ok()
+        if app.station.simulated && app.forecast.demo_clock().is_none() {
+            time::OffsetDateTime::from_unix_timestamp(app.station.now_ms.div_euclid(1000)).ok()
         } else {
             Some(screen.prefs.clock.local(screen.unix))
         }
     }
 
-    pub(super) fn header_clock(&self) -> String {
-        let Some(local) = self.display_time() else {
+    pub(super) fn header_clock(&self, app: &App) -> String {
+        let Some(local) = self.display_time(app) else {
             return crate::datetime::NO_CLOCK.into();
         };
-        let prefs = &self.app.screen.prefs;
+        let prefs = &app.screen.prefs;
         prefs
             .clock
             .localized_time(prefs.locale, local.hour(), local.minute())
     }
-    pub(super) fn quick_buttons(&self, p: &Painter, dx: f32) {
-        if self.package_quick_buttons(p, dx) {
+    pub(super) fn quick_buttons(&self, app: &App, p: &Painter, dx: f32) {
+        if self.package_quick_buttons(app, p, dx) {
             return;
         }
-        let icon = if self.app.connectivity.link.link == Link::NoAddress {
+        let icon = if app.connectivity.link.link == Link::NoAddress {
             "quick-wifi-alert"
         } else {
             "quick-wifi"
@@ -80,18 +76,18 @@ impl Egui {
         let (wifi, settings) = (nav::QUICK_WIFI.icon, nav::QUICK_SETTINGS.icon);
         self.image(p, icon, wifi.x + dx, wifi.y);
         self.image(p, "quick-settings", settings.x + dx, settings.y);
-        self.quick_light(p, dx, false);
+        self.quick_light(app, p, dx, false);
     }
-    pub(super) fn preparing_spinner(&self, i: usize) -> bool {
-        let value = &self.app.station.values[i];
+    pub(super) fn preparing_spinner(&self, app: &App, i: usize) -> bool {
+        let value = &app.station.values[i];
         value.remaining_ms.is_none()
             && value.state == "preparing"
-            && !(SENSORS[i] == Sensor::Tvoc && self.app.sensors.tvoc.initializing)
+            && !(SENSORS[i] == Sensor::Tvoc && app.sensors.tvoc.initializing)
     }
 
-    pub(super) fn sensors(&self, painter: &Painter, dx: f32) -> Vec<Pos2> {
+    pub(super) fn sensors(&self, app: &App, painter: &Painter, dx: f32) -> Vec<Pos2> {
         let mut spinners = Vec::new();
-        let progress = self.app.navigation.motion.card();
+        let progress = app.navigation.motion.card();
         // A tap swaps readings in place: the old one lifts and fades out,
         // then the new one rises into its place. Bars blend their colors.
         let ease = |t: f32| {
@@ -100,11 +96,11 @@ impl Egui {
         };
         let out = ease(progress / 0.45);
         let into = ease((progress - 0.4) / 0.6);
-        let before = (self.app.navigation.selected as i32 - self.app.navigation.motion.card_step)
+        let before = (app.navigation.selected as i32 - app.navigation.motion.card_step)
             .rem_euclid(5) as usize;
         let mut cards = Vec::new();
         for (offset, x, y) in std::iter::once((0, 30., 100.)).chain(CARDS) {
-            let i = (self.app.navigation.selected + offset) % 5;
+            let i = (app.navigation.selected + offset) % 5;
             let old = (before + offset) % 5;
             let lift = if offset == 0 { 12. } else { 6. };
             if progress < 1. && old != i {
@@ -145,21 +141,16 @@ impl Egui {
             }
             let (x, bar_y, y) = (x + dx, y, y + shift);
             let p = &painter;
-            let locale = self.app.screen.prefs.locale;
+            let locale = app.screen.prefs.locale;
             let name = locale.text(crate::sensor::name(crate::SENSORS[i]));
-            let unit = self
-                .app
-                .screen
-                .prefs
-                .units
-                .localized_label(SENSORS[i], locale);
-            let value = &self.app.station.values[i];
+            let unit = app.screen.prefs.units.localized_label(SENSORS[i], locale);
+            let value = &app.station.values[i];
             let (bar, message) = value
                 .value
-                .map(|v| quality::grade(KEYS[i], v, self.app.screen.prefs.units.china))
+                .map(|v| quality::grade(KEYS[i], v, app.screen.prefs.units.china))
                 .unwrap_or((color::READING_INACTIVE, value.message()));
             let active = !value.display.is_empty();
-            let tvoc_init = SENSORS[i] == Sensor::Tvoc && self.app.sensors.tvoc.initializing;
+            let tvoc_init = SENSORS[i] == Sensor::Tvoc && app.sensors.tvoc.initializing;
             let val = if active {
                 value.display.as_str()
             } else if !tvoc_init && value.state == "preparing" {
@@ -193,7 +184,7 @@ impl Egui {
                         widgets::fit_font(p, &timer, 24., x + 315. - left),
                         grey,
                     );
-                } else if current && self.preparing_spinner(i) {
+                } else if current && self.preparing_spinner(app, i) {
                     spinners.push(pos2(left + 10., y + 15.));
                 }
             }
@@ -203,20 +194,15 @@ impl Egui {
                         pos2(digits.left() - dx, 172.),
                         pos2((unit_rect.right() - dx).min(585.), 313.),
                     );
-                    self.app.navigation.reading_bounds.set(Some((i, bounds)));
+                    app.navigation.reading_bounds.set(Some((i, bounds)));
                 }
                 if current {
-                    self.image(
-                        still,
-                        "button_history",
-                        x + 580.,
-                        self.app.history_button_y(),
-                    );
+                    self.image(still, "button_history", x + 580., app.history_button_y());
                 }
                 if let (Some(indices), Some(index)) =
-                    (self.app.sensors.indices, history::Index::for_card(i))
+                    (app.sensors.indices, history::Index::for_card(i))
                 {
-                    self.secondary_reading(p, x, index, indices.get(index));
+                    self.secondary_reading(app, p, x, index, indices.get(index));
                 }
                 let caption = value.card_message(
                     locale,
@@ -237,7 +223,7 @@ impl Egui {
                     let left = bounds.right().round() + 20.;
                     self.image(p, "tvoc_about", left, 341.);
                     if progress >= 1. && current {
-                        self.app.sensors.tvoc.help.set(Some(
+                        app.sensors.tvoc.help.set(Some(
                             Rect::from_min_size(pos2(left - dx, 341.), vec2(36., 36.)).expand(20.),
                         ));
                     }
@@ -254,13 +240,13 @@ impl Egui {
         spinners
     }
 
-    pub(super) fn preparing_icons(&self, p: &Painter, centers: &[Pos2], dx: f32) {
+    pub(super) fn preparing_icons(&self, app: &App, p: &Painter, centers: &[Pos2], dx: f32) {
         if centers.is_empty() {
             return;
         }
         let p = p.with_clip_rect(Rect::from_min_size(pos2(dx, 430.), vec2(720., 290.)));
         for &center in centers {
-            self.spinner(&p, center + vec2(dx, 0.), "refresh", 20., 2000);
+            self.spinner(app, &p, center + vec2(dx, 0.), "refresh", 20., 2000);
         }
     }
 }

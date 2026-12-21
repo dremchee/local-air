@@ -87,8 +87,8 @@ fn slices(
 }
 
 impl Egui {
-    pub(super) fn gpu_home(&self, p: &Painter) {
-        let nav = &self.app;
+    pub(super) fn gpu_home(&self, app: &App, p: &Painter) {
+        let nav = app;
         let effect = nav.screen.prefs.effect;
         let visible = slices(
             nav.navigation
@@ -102,14 +102,14 @@ impl Egui {
         );
         for slice in visible.into_iter().flatten() {
             if slice.end > slice.start {
-                self.gpu_home_slice(p, slice, effect);
+                self.gpu_home_slice(app, p, slice, effect);
             }
         }
-        self.header(p);
-        self.tvoc_warning(p);
+        self.header(app, p);
+        self.tvoc_warning(app, p);
     }
 
-    fn gpu_home_slice(&self, p: &Painter, slice: Slice, effect: Effect) {
+    fn gpu_home_slice(&self, app: &App, p: &Painter, slice: Slice, effect: Effect) {
         let clip = Rect::from_min_max(
             pos2(slice.start as f32, 0.),
             pos2(slice.end as f32, WIDTH as f32),
@@ -126,14 +126,14 @@ impl Egui {
         let fixed = slice.page == -1 || slice.page > 1;
         let transform = scale != 1. || (fixed && slice.dx != 0);
         let draw = |layer: &Painter, dx| match slice.page {
-            -1 => self.home_summary(layer),
-            2.. => self.carousel_screen(layer, (slice.page - 2) as usize),
+            -1 => self.home_summary(app, layer),
+            2.. => self.carousel_screen(app, layer, (slice.page - 2) as usize),
             0 => {
-                let centers = self.sensors(layer, dx);
-                self.preparing_icons(layer, &centers, 0.);
+                let centers = self.sensors(app, layer, dx);
+                self.preparing_icons(app, layer, &centers, 0.);
             }
-            _ if self.app.navigation.motion.sliding_light() => self.quick_light(layer, dx, true),
-            _ => self.quick_buttons(layer, dx),
+            _ if app.navigation.motion.sliding_light() => self.quick_light(app, layer, dx, true),
+            _ => self.quick_buttons(app, layer, dx),
         };
         if transform {
             let margin = WIDTH as f32 * (1. - scale) / 2.;
@@ -159,8 +159,8 @@ impl Egui {
 
     // The software path records these spinner positions in its bitmap
     // cache. A direct frame has no cache, so query the live readings.
-    pub(super) fn gpu_preparing(&self) -> bool {
-        (0..KEYS.len()).any(|i| i != self.app.navigation.selected && self.preparing_spinner(i))
+    pub(super) fn gpu_preparing(&self, app: &App) -> bool {
+        (0..KEYS.len()).any(|i| i != app.navigation.selected && self.preparing_spinner(app, i))
     }
 }
 

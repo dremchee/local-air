@@ -164,7 +164,7 @@ fn failed_month_request_leaves_the_day_intact() {
 
 #[test]
 fn slow_archive_does_not_block_touch_and_old_reply_cannot_win_a_tab_roundtrip() {
-    let mut ui = crate::Egui::new().unwrap();
+    let mut ui = crate::Preview::new().unwrap();
     ui.app = frame();
     let now = Instant::now();
     let (send, wait) = mpsc::channel();

@@ -5,11 +5,11 @@ use crate::ui::*;
 use air_ui::widget::footer::Actions;
 
 impl Egui {
-    pub(in crate::ui) fn reset_page(&self, p: &Painter) -> bool {
-        let Page::Reset(view) = self.app.navigation.page else {
+    pub(in crate::ui) fn reset_page(&self, app: &App, p: &Painter) -> bool {
+        let Page::Reset(view) = app.navigation.page else {
             return false;
         };
-        let screen = &self.app.screen;
+        let screen = &app.screen;
         let locale = screen.prefs.locale;
         let (title, body) = if screen.save_error {
             (Key::ResetUnavailable, Key::ResetFailed)
@@ -36,8 +36,8 @@ impl Egui {
             cancel: locale.text(Key::Cancel),
             action: locale.text(next),
             kind,
-            cancel_enabled: !self.app.maintenance.reset_pending,
-            action_enabled: !self.app.maintenance.reset_pending && !screen.save_error,
+            cancel_enabled: !app.maintenance.reset_pending,
+            action_enabled: !app.maintenance.reset_pending && !screen.save_error,
         }
         .paint(p, settings::FOOTER);
         true

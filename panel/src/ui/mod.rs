@@ -14,6 +14,7 @@ mod menu;
 pub mod mqtt;
 mod package;
 mod package_screen;
+mod preview;
 pub mod quality;
 mod resources;
 mod savers;
@@ -44,6 +45,7 @@ use serde_json::Value;
 use std::io;
 
 pub use boot::{render_boot, BootLogo, BOOT_DURATION};
+pub use preview::Preview;
 
 // Shared by the software renderer, the GPU and cached page transitions.
 pub use air_ui::color::BACKGROUND;
@@ -114,7 +116,8 @@ pub struct Egui {
     digits: Vec<layers::Bitmap>,
     hands: [savers::Hand; 3],
     axis: layers::Bitmap,
-    pub app: App,
+    /// The fonts cover Chinese city names and keyboard text.
+    cjk: bool,
     /// `App::home_revision` of the cached home surfaces.
     home_revision: u64,
     saver_motion: savers::SaverMotion,
@@ -165,6 +168,13 @@ impl Egui {
         Self::with_resources(fonts)
     }
 
+    /// The initial state, with the keyboards these fonts can draw.
+    pub fn new_app(&self) -> App {
+        let mut app = App::co2();
+        app.editors.cjk = self.cjk;
+        app
+    }
+
     fn image(&self, p: &Painter, key: &str, x: f32, y: f32) {
         self.icon(key).paint(p, pos2(x, y));
     }
@@ -204,19 +214,19 @@ impl Egui {
 
     /// Warm the glyph atlas in the same BGRA buffer. Do not present these frames.
     /// Return to the real selection even if rendering fails.
-    pub fn prepare_cards(&mut self, pixels: &mut [Pixel]) -> Result<()> {
+    pub fn prepare_cards(&mut self, app: &mut App, pixels: &mut [Pixel]) -> Result<()> {
         // A live renderer presents immediately, including during warmup.
         if self.gpu_active() {
             return Ok(());
         }
-        let selected = self.app.navigation.selected;
+        let selected = app.navigation.selected;
         for index in 1..KEYS.len() {
-            self.app.navigation.selected = (selected + index) % KEYS.len();
-            let frame = self.render(pixels);
-            self.app.navigation.selected = selected;
+            app.navigation.selected = (selected + index) % KEYS.len();
+            let frame = self.render(app, pixels);
+            app.navigation.selected = selected;
             frame?;
         }
-        self.render(pixels)
+        self.render(app, pixels)
     }
 
     #[cfg(feature = "gpu-bench")]
@@ -237,31 +247,30 @@ impl Egui {
         self.gpu.is_some()
     }
 
-    pub fn render(&mut self, pixels: &mut [Pixel]) -> Result<()> {
+    /// Draws one frame of `app`. Cached cards follow its revision counter, so
+    /// one renderer must keep drawing the same `App`.
+    pub fn render(&mut self, app: &mut App, pixels: &mut [Pixel]) -> Result<()> {
         if pixels.len() != SIDE * SIDE {
             return Err("invalid BGRA buffer".into());
         }
-        self.app.refresh_readings();
-        if self.home_revision != self.app.home_revision {
-            self.home_revision = self.app.home_revision;
+        app.refresh_readings();
+        if self.home_revision != app.home_revision {
+            self.home_revision = app.home_revision;
             self.invalidate_cards();
         }
-        let mode = self.app.screen.mode;
-        let (visible, level) = self
-            .app
-            .screen
-            .visible_frame(self.app.navigation.motion.now);
+        let mode = app.screen.mode;
+        let (visible, level) = app.screen.visible_frame(app.navigation.motion.now);
         // Keep input, deadlines and the backlight on the logical mode even
         // when drawing the outgoing page or recovering from a failed flip.
-        self.app.screen.mode = visible;
-        let result = self.render_frame(pixels, level);
-        self.app.screen.mode = mode;
+        app.screen.mode = visible;
+        let result = self.render_frame(app, pixels, level);
+        app.screen.mode = mode;
         result
     }
 
-    fn render_frame(&mut self, pixels: &mut [Pixel], level: f32) -> Result<()> {
-        self.update_saver_motion();
-        let eyes = self.app.screen.mode == screen::Mode::Saver && self.app.screen.prefs.eyes;
+    fn render_frame(&mut self, app: &mut App, pixels: &mut [Pixel], level: f32) -> Result<()> {
+        self.update_saver_motion(app);
+        let eyes = app.screen.mode == screen::Mode::Saver && app.screen.prefs.eyes;
         let shade = if eyes {
             0
         } else {
@@ -269,15 +278,15 @@ impl Egui {
         };
         let began = std::time::Instant::now();
         if !self.gpu_active() {
-            self.capture_transition(pixels);
-            if self.reuse_transition(pixels) {
-                self.paint_offer(pixels);
+            self.capture_transition(app, pixels);
+            if self.reuse_transition(app, pixels) {
+                self.paint_offer(app, pixels);
                 return Ok(());
             }
-            self.background(pixels);
+            self.background(app, pixels);
         }
         if self.gpu_active() {
-            self.update_gpu_saver();
+            self.update_gpu_saver(app);
         }
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(SIDE as f32, SIDE as f32));
         let out = self.ctx.run_ui(
@@ -295,29 +304,32 @@ impl Egui {
                         ))
                         .rect_filled(rect, 0., Color32::from_black_alpha(shade));
                 }
-                if self.app.screen.mode == screen::Mode::Off {
+                if app.screen.mode == screen::Mode::Off {
                     return;
                 }
 
-                if self.app.screen.mode == screen::Mode::Saver {
+                if app.screen.mode == screen::Mode::Saver {
                     if eyes {
                         self.paint_eyes(p, level);
                         return;
                     }
                     if self.gpu_active() {
-                        self.gpu_saver(p, self.app.screen.prefs.saver);
+                        self.gpu_saver(app, p, app.screen.prefs.saver);
                         return;
                     }
-                    self.saver(p, self.app.screen.prefs.saver);
+                    self.saver(app, p, app.screen.prefs.saver);
                     return;
                 }
-                if self.gpu_active() && self.app.installation_visible() {
-                    self.installation_entry(&self.ctx.layer_painter(egui::LayerId::new(
-                        egui::Order::Tooltip,
-                        egui::Id::new("installation"),
-                    )));
+                if self.gpu_active() && app.installation_visible() {
+                    self.installation_entry(
+                        app,
+                        &self.ctx.layer_painter(egui::LayerId::new(
+                            egui::Order::Tooltip,
+                            egui::Id::new("installation"),
+                        )),
+                    );
                 }
-                if self.app.screen.save_error {
+                if app.screen.save_error {
                     let fg = self.ctx.layer_painter(egui::LayerId::new(
                         egui::Order::Foreground,
                         egui::Id::new("save error"),
@@ -330,74 +342,74 @@ impl Egui {
                     fg.text(
                         pos2(360., 24.),
                         Align2::CENTER_CENTER,
-                        self.app.screen.prefs.locale.text(Key::SaveError),
+                        app.screen.prefs.locale.text(Key::SaveError),
                         FontId::proportional(24.),
                         Color32::WHITE,
                     );
                 }
-                if self.power_page(p)
-                    || self.installation_page(p)
-                    || self.forecast_page(p)
-                    || self.tvoc_page(p)
-                    || self.offset_page(p)
-                    || self.units_page(p)
-                    || self.wifi_page(p)
-                    || self.language_page(p)
-                    || self.about_page(p)
-                    || self.update_page(p)
-                    || self.location_page(p)
-                    || self.weather_page(p)
-                    || self.web_page(p)
-                    || self.mqtt_page(p)
-                    || self.reset_page(p)
-                    || self.datetime_page(p)
-                    || self.display_page(p)
-                    || self.package_page(p)
+                if self.power_page(app, p)
+                    || self.installation_page(app, p)
+                    || self.forecast_page(app, p)
+                    || self.tvoc_page(app, p)
+                    || self.offset_page(app, p)
+                    || self.units_page(app, p)
+                    || self.wifi_page(app, p)
+                    || self.language_page(app, p)
+                    || self.about_page(app, p)
+                    || self.update_page(app, p)
+                    || self.location_page(app, p)
+                    || self.weather_page(app, p)
+                    || self.web_page(app, p)
+                    || self.mqtt_page(app, p)
+                    || self.reset_page(app, p)
+                    || self.datetime_page(app, p)
+                    || self.display_page(app, p)
+                    || self.package_page(app, p)
                 {
                     return;
                 }
-                if matches!(self.app.navigation.page, Page::History | Page::Legend) {
-                    self.history_page(p);
+                if matches!(app.navigation.page, Page::History | Page::Legend) {
+                    self.history_page(app, p);
                     return;
                 }
-                if self.app.navigation.page == Page::Menu {
-                    self.menu(p);
+                if app.navigation.page == Page::Menu {
+                    self.menu(app, p);
                     return;
                 }
-                if self.gpu_active() || self.app.packages.carousel_len() > 0 {
-                    self.gpu_home(p);
+                if self.gpu_active() || app.packages.carousel_len() > 0 {
+                    self.gpu_home(app, p);
                     return;
                 }
-                self.header(p);
-                let pos = self
-                    .app
+                self.header(app, p);
+                let pos = app
                     .navigation
                     .motion
-                    .position(self.app.navigation.page.home_index());
+                    .position(app.navigation.page.home_index());
                 let x = (-720. * pos).round();
-                let cached = self.use_cards();
+                let cached = self.use_cards(app);
                 if cached {
-                    self.cached_preparing_icons(p, x);
+                    self.cached_preparing_icons(app, p, x);
                 } else if pos < 1. {
                     let centers = self.sensors(
+                        app,
                         &p.with_clip_rect(Rect::from_min_max(Pos2::ZERO, pos2(x + 720., 720.))),
                         x,
                     );
-                    self.preparing_icons(p, &centers, 0.);
+                    self.preparing_icons(app, p, &centers, 0.);
                 }
                 if !cached && pos > 0. {
-                    if self.app.navigation.motion.sliding_light() {
-                        self.quick_light(p, x + 720., true);
+                    if app.navigation.motion.sliding_light() {
+                        self.quick_light(app, p, x + 720., true);
                     } else {
-                        self.quick_buttons(p, x + 720.);
+                        self.quick_buttons(app, p, x + 720.);
                     }
                 }
-                self.tvoc_warning(p);
+                self.tvoc_warning(app, p);
             },
         );
         let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
         if self.gpu_active() {
-            return self.present_gpu(prims, &out.textures_delta, out.pixels_per_point);
+            return self.present_gpu(app, prims, &out.textures_delta, out.pixels_per_point);
         }
         self.engine.render(
             &mut BufferMutRef::new(pixels, SIDE, SIDE),
@@ -407,11 +419,11 @@ impl Egui {
         );
         #[cfg(feature = "gpu-bench")]
         self.engine.check()?;
-        self.shade_forecast(pixels);
-        self.shade_history(pixels);
-        self.compose_transition(pixels, began);
-        self.compose_saver_motion(pixels);
-        self.paint_offer(pixels);
+        self.shade_forecast(app, pixels);
+        self.shade_history(app, pixels);
+        self.compose_transition(app, pixels, began);
+        self.compose_saver_motion(app, pixels);
+        self.paint_offer(app, pixels);
         if shade > 0 {
             let k = (256. * level).round() as u32;
             for pixel in pixels {

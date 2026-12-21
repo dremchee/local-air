@@ -5,12 +5,13 @@ use crate::{
         clock::{PanelClock, StationTime},
         preferences::Writer,
     },
-    fs, io, Egui, Page, Result,
+    fs, io, Page, Result,
 };
 use air_display::{
     app::{preferences::Preferences, App},
     screen::{Mode, Screen},
     system::{self, Power, Supply},
+    Egui,
 };
 use evdev::raw_stream::RawDevice;
 use std::{
@@ -158,13 +159,18 @@ impl System {
         (utc, observed, redraw)
     }
 
-    pub fn update(&mut self, ui: &mut Egui, start: Instant, state: &StationTime) -> Result<bool> {
+    pub fn update(
+        &mut self,
+        nav: &mut App,
+        ui: &mut Egui,
+        start: Instant,
+        state: &StationTime,
+    ) -> Result<bool> {
         let now = start.elapsed();
         // Share a sample when auto-brightness and Eyes are due together.
         let lux = std::cell::LazyCell::new(backlight::read_lux);
         let read_lux = || *lux;
-        ui.poll_eyes_light(now, read_lux);
-        let nav = &mut ui.app;
+        ui.poll_eyes_light(nav, now, read_lux);
         let mut redraw = self.poll_key(nav, now)?;
         if self.profile.commit_reset(nav, Path::new(DIR)) {
             self.last_read = None;
@@ -188,8 +194,7 @@ impl System {
         {
             self.last_read = Some(now);
             let status = fs::read_to_string(POWER).unwrap_or_default();
-            redraw |= ui.app.update_supply(&status);
-            let nav = &mut ui.app;
+            redraw |= nav.update_supply(&status);
             if self.station
                 && nav.can_shutdown
                 && nav.power != Power::Waiting
@@ -207,7 +212,6 @@ impl System {
             }
             self.backlight.refresh_actual()?;
         }
-        let nav = &mut ui.app;
         let s = &mut nav.screen;
         let seconds = utc.map_or(0, |_| s.prefs.clock.seconds_since_midnight(s.unix));
         let minute = s.seconds / 60;

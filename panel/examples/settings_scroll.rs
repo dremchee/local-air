@@ -1,10 +1,10 @@
 //! Replay vertical drags without taking over the screen or changing device settings.
-use air_display::{location::View, nav::Page, touch::Pointer, Egui, Result, SIDE};
+use air_display::{location::View, nav::Page, touch::Pointer, Preview, Result, SIDE};
 use egui::pos2;
 use std::time::{Duration, Instant};
 
 fn main() -> Result<()> {
-    let mut ui = Egui::new()?;
+    let mut ui = Preview::new()?;
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     let mut now = Duration::from_secs(1);
     for page in [Page::Menu, Page::Location(View::List)] {

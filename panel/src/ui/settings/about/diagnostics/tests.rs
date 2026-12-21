@@ -98,7 +98,7 @@ fn grid_tracks_drag_but_cancel_wake_and_power_cannot_activate_a_row() {
 
 #[test]
 fn grid_draws_contact_at_all_four_corners_and_preserves_colour_bars() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.navigation.page = Page::Diagnostics(Diagnostic::Overview);
     tap(&mut ui.app, 300., 660.);
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
@@ -140,7 +140,7 @@ fn grid_draws_contact_at_all_four_corners_and_preserves_colour_bars() {
 
 #[test]
 fn snapshot_numbers_stay_in_native_units_and_expire_with_the_reading() {
-    let mut ui = Egui::new().unwrap();
+    let mut ui = Preview::new().unwrap();
     ui.app.navigation.page = Page::Diagnostics(Diagnostic::Sensor(4));
     ui.app.screen.prefs.units.fahrenheit = true;
     ui.app.screen.prefs.offsets.0[4].milli = 1000;
@@ -150,8 +150,9 @@ fn snapshot_numbers_stay_in_native_units_and_expire_with_the_reading() {
     ui.app.observe(&state).unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
-    let details = |ui: &Egui| {
-        ui.diagnostic_details(4, Locale::Ru)
+    let details = |ui: &Preview| {
+        ui.egui
+            .diagnostic_details(&ui.app, 4, Locale::Ru)
             .unwrap()
             .map(|(_, value)| value)
     };

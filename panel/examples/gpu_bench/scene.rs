@@ -1,5 +1,5 @@
 use super::{egl::Target, renderer::Benchmark};
-use air_display::{history::Window, nav::Page, Egui, Result};
+use air_display::{history::Window, nav::Page, Preview, Result};
 use serde_json::json;
 use std::{cell::Cell, rc::Rc};
 
@@ -26,8 +26,8 @@ impl Scene {
         mode: Mode,
         capture: Rc<Cell<bool>>,
         target: Option<Target>,
-    ) -> Result<Egui> {
-        let mut ui = Egui::new()?;
+    ) -> Result<Preview> {
+        let mut ui = Preview::new()?;
         if mode != Mode::Cpu {
             ui = ui.with_bench_renderer(Benchmark::new(
                 (mode == Mode::Gbm).then_some(capture),
@@ -39,7 +39,7 @@ impl Scene {
         Ok(ui)
     }
 
-    pub(super) fn prepare(self, ui: &mut Egui) -> Result<()> {
+    pub(super) fn prepare(self, ui: &mut Preview) -> Result<()> {
         ui.app.navigation.motion.cancel();
         ui.app.navigation.scroll = 0.;
         let now = 30_i64 * 86_400_000;
@@ -68,7 +68,7 @@ impl Scene {
         };
         Ok(())
     }
-    pub(super) fn step(self, ui: &mut Egui, i: usize) {
+    pub(super) fn step(self, ui: &mut Preview, i: usize) {
         let t = i as f32 / 40.;
         match self {
             Self::Screen => ui.app.screen.prefs.percent = i.is_multiple_of(2),
