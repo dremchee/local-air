@@ -18,11 +18,14 @@ fn center(p: &Painter, x: f32, y: f32, size: f32, text: &str, color: Color32) {
     );
 }
 fn pill(p: &Painter, x: f32, top: f32, bottom: f32, width: f32, corner: f32, color: Color32) {
-    p.rect_filled(
-        Rect::from_min_max(pos2(x - width / 2., top), pos2(x + width / 2., bottom)),
+    air_ui::widget::chart::Capsule {
+        x,
+        top,
+        bottom,
+        radius: width / 2.,
         corner,
-        color,
-    );
+    }
+    .paint(p, color);
 }
 
 /// Copy the clock and display policy once so an HTTP worker can read an archive

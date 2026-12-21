@@ -3,6 +3,7 @@
 //! component never reads panel state: animation progress, text and icons
 //! arrive as parameters.
 mod button;
+pub mod chart;
 pub mod dialog;
 pub mod footer;
 mod header;

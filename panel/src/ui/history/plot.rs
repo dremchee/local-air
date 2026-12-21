@@ -1,19 +1,12 @@
-//! Render chart columns into the same opaque BGRA surface as the scrollable menu.
-//! Both vertical and short horizontal capsules have antialiased ends. Avoid
-//! rasterizing the same tall rounded rectangle as dozens of triangles per frame.
+//! Render chart columns into the same opaque BGRA surface as the scrollable menu
+//! with the kit's raster capsules.
 use super::{Layout, Metric, Series, Window};
 use crate::{ui::quality, Pixel, SIDE};
+use air_ui::widget::chart::{blend, Capsule};
 
 const BACKGROUND: Pixel = crate::ui::PANEL_BACKGROUND;
 const DIM: Pixel = [102, 88, 86, 255];
 const WHITE: Pixel = [255; 4];
-
-fn blend(dst: Pixel, src: Pixel, coverage: u32) -> Pixel {
-    let channel = |i: usize| {
-        ((u32::from(dst[i]) * (255 - coverage) + u32::from(src[i]) * coverage + 127) / 255) as u8
-    };
-    [channel(0), channel(1), channel(2), 255]
-}
 
 fn capsule(
     pixels: &mut [Pixel],
@@ -24,32 +17,14 @@ fn capsule(
     corner: usize,
     color: Pixel,
 ) {
-    let left = (x - radius as i32).max(0) as usize;
-    let right = (x + radius as i32).min(SIDE as i32).max(0) as usize;
-    if left >= right {
-        return;
+    Capsule {
+        x: x as f32,
+        top: top as f32,
+        bottom: bottom as f32,
+        radius: radius as f32,
+        corner: corner as f32,
     }
-    debug_assert!(corner <= radius && 2 * corner <= bottom - top);
-    let flat = (radius - corner) as f32;
-    let middle = (top + corner) * SIDE;
-    for row in pixels[middle..(bottom - corner) * SIDE]
-        .as_chunks_mut::<SIDE>()
-        .0
-    {
-        row[left..right].fill(color);
-    }
-    for y in 0..corner {
-        let dy = (corner - y) as f32 - 0.5;
-        let a = (top + y) * SIDE;
-        let b = (bottom - y - 1) * SIDE;
-        for col in left..right {
-            let dx = (((col as i32 - x) as f32 + 0.5).abs() - flat).max(0.);
-            let alpha = ((corner as f32 + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0., 1.) * 255.)
-                .round() as u32;
-            pixels[a + col] = blend(pixels[a + col], color, alpha);
-            pixels[b + col] = blend(pixels[b + col], color, alpha);
-        }
-    }
+    .raster::<SIDE>(pixels, color);
 }
 
 impl Series {
