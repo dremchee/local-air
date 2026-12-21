@@ -34,6 +34,8 @@ case "${1:-host}" in
     arm)
         (cd station && sh scripts/arm-cargo.sh check --offline --locked --all-targets)
         (cd panel && sh scripts/arm-cargo.sh check --offline --locked --features device-assets --all-targets)
+        (cd panel && sh scripts/arm-cargo.sh check --offline --locked --features gpu-lcd \
+            --bin air-display --example gpu_bench)
         if [ "${STAND:-}" = 1 ]; then sh panel/scripts/stand.sh check; fi
         ;;
     *) echo "Usage: sh tools/check.sh [host|arm]" >&2; exit 2 ;;
