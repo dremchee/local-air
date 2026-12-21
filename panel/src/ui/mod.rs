@@ -158,6 +158,10 @@ fn rgba(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>)> {
     Ok(([info.width as usize, info.height as usize], data))
 }
 
+/// D-DIN Condensed by Datto, SIL OFL 1.1 (`assets/fonts/D-DIN-OFL.txt`).
+/// It is embedded, so the panel needs no stock font for its digits.
+const DIGITS: &[u8] = include_bytes!("../../assets/fonts/D-DINCondensed.ttf");
+
 fn din() -> FontFamily {
     air_ui::text::digits()
 }
@@ -169,12 +173,12 @@ impl Egui {
         #[cfg(feature = "device-assets")]
         let fonts = [
             FontData::from_owned(std::fs::read("/usr/lib/fonts/Roboto-Regular.ttf")?),
-            FontData::from_owned(std::fs::read("/data/lib/DNC57.OTF")?),
+            FontData::from_static(DIGITS),
         ];
         #[cfg(not(feature = "device-assets"))]
         let fonts = [
             FontData::from_static(include_bytes!("../../private/Roboto-Regular.ttf")),
-            FontData::from_static(include_bytes!("../../private/DNC57.otf")),
+            FontData::from_static(DIGITS),
         ];
         #[cfg(feature = "device-assets")]
         return Self::with_resources(fonts, assets);

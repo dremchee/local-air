@@ -124,7 +124,7 @@ fn load_device_resources_from_local_backup() -> Result<()> {
     let dir = root.join("backups/2026-12-15-before-cmf");
     let fonts = [
         FontData::from_owned(std::fs::read(dir.join("fonts/Roboto-Regular.ttf"))?),
-        FontData::from_owned(std::fs::read(dir.join("DNC57.OTF"))?),
+        FontData::from_static(DIGITS),
     ];
     let mut ui = Egui::with_resources(fonts, icons)?;
     ui.render(&mut vec![[0; 4]; SIDE * SIDE])?;

@@ -299,7 +299,13 @@ fn returning_from_weather_shows_the_new_temperature_on_the_first_frame() {
     let expected = render(&mut fresh);
     let reading = 160 * SIDE..330 * SIDE;
     assert!(old[reading.clone()] != expected[reading.clone()]);
-    assert!(first[reading.clone()] == expected[reading]);
+    // Glyphs land elsewhere in the font atlas of a panel that drew the weather
+    // page, so filtering may shift a channel by one.
+    let same = first[reading.clone()]
+        .iter()
+        .zip(&expected[reading])
+        .all(|(a, b)| a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 1));
+    assert!(same);
 }
 
 #[test]
