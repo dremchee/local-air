@@ -424,9 +424,7 @@ impl Navigation {
             return false;
         }
         match self.forecast.view {
-            View::Aqi
-                if info.contains(start) && info.contains(end) =>
-            {
+            View::Aqi if info.contains(start) && info.contains(end) => {
                 self.forecast.view = View::About
             }
             View::Weather | View::Aqi => {

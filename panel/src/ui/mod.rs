@@ -38,7 +38,7 @@ use egui::{
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 use nav::{Navigation, Page, CARDS};
 use serde_json::Value;
-use settings::offset::sensor_reset::{Sensor, SensorReset};
+use settings::offset::sensor_reset::{ResetSensor, SensorReset};
 use std::io;
 
 pub use boot::{render_boot, BootLogo, BOOT_DURATION};
@@ -217,7 +217,7 @@ impl Egui {
             .update_time_sync(s["time_sync"].as_str(), s["time_sync_error"].as_str());
         self.sensor_resets = [None; 2];
         if s["simulated"] == true && s["scenario"] == "reset" {
-            for sensor in Sensor::ALL {
+            for sensor in ResetSensor::ALL {
                 let i = sensor.measurement_index();
                 let reset = SensorReset::parse(&s["reset"][KEYS[i]], sensor);
                 if reset.is_some_and(|reset| reset.initializing(&self.values[i])) {
@@ -397,7 +397,7 @@ impl Egui {
         for i in 0..KEYS.len() {
             if let Some(n) = self.adjusted_value(i) {
                 self.values[i].value = Some(n);
-                self.values[i].display = self.nav.screen.prefs.units.format(i, n);
+                self.values[i].display = self.nav.screen.prefs.units.format(SENSORS[i], n);
             }
         }
         let mode = self.nav.screen.mode;

@@ -4,19 +4,23 @@ use crate::ui::widgets::fit_label;
 use crate::ui::*;
 
 #[derive(Clone, Copy)]
-pub(in crate::ui) enum Sensor {
+pub(in crate::ui) enum ResetSensor {
     Co2,
     Tvoc,
 }
 
-impl Sensor {
+impl ResetSensor {
     pub(in crate::ui) const ALL: [Self; 2] = [Self::Co2, Self::Tvoc];
 
     pub(in crate::ui) fn measurement_index(self) -> usize {
-        match self {
-            Self::Co2 => 2,
-            Self::Tvoc => 1,
-        }
+        let sensor = match self {
+            Self::Co2 => crate::Sensor::Co2,
+            Self::Tvoc => crate::Sensor::Tvoc,
+        };
+        crate::SENSORS
+            .iter()
+            .position(|&s| s == sensor)
+            .unwrap_or_default()
     }
 
     fn duration_ms(self) -> u64 {
@@ -45,7 +49,7 @@ pub(in crate::ui) struct SensorReset {
 }
 
 impl SensorReset {
-    pub(in crate::ui) fn parse(state: &Value, sensor: Sensor) -> Option<Self> {
+    pub(in crate::ui) fn parse(state: &Value, sensor: ResetSensor) -> Option<Self> {
         let phase = match state["phase"].as_str()? {
             "idle" => Phase::Idle,
             "confirm" => Phase::Confirm,
@@ -83,7 +87,7 @@ impl SensorReset {
         crate::app::measurements::countdown(self.remaining_ms)
     }
 
-    fn progress(self, sensor: Sensor) -> f32 {
+    fn progress(self, sensor: ResetSensor) -> f32 {
         1. - self.remaining_ms as f32 / sensor.duration_ms() as f32
     }
 
@@ -105,7 +109,12 @@ impl SensorReset {
 }
 
 impl Egui {
-    pub(super) fn sensor_reset_simulation(&self, p: &Painter, sensor: Sensor, reset: SensorReset) {
+    pub(super) fn sensor_reset_simulation(
+        &self,
+        p: &Painter,
+        sensor: ResetSensor,
+        reset: SensorReset,
+    ) {
         let prefs = &self.nav.screen.prefs;
         let locale = prefs.locale;
         let white = Color32::WHITE;
@@ -139,8 +148,8 @@ impl Egui {
             let detail = match current.value {
                 Some(value) => format!(
                     "{} {}",
-                    prefs.units.format(i, value),
-                    prefs.units.localized_label(i, locale)
+                    prefs.units.format(SENSORS[i], value),
+                    prefs.units.localized_label(SENSORS[i], locale)
                 ),
                 None => locale.text(current.message()).to_owned(),
             };

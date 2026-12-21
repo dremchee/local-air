@@ -1,8 +1,8 @@
 //! CGS1 QAboutPage: the current value is independent of the selected history slot.
 use super::{Index, Metric};
 use crate::ui::typography::baseline;
-use air_ui::text::{aligned, fitting};
 use crate::ui::*;
+use air_ui::text::{aligned, fitting};
 
 /// The scale runs between these edges.
 const LEFT: f32 = 36.;
@@ -92,10 +92,10 @@ impl Egui {
                 &format!(
                     "{} {}   ·   {} {}  {}",
                     locale.text(Key::WebMin),
-                    units.format(i, r.min),
+                    units.format(SENSORS[i], r.min),
                     locale.text(Key::WebMax),
-                    units.format(i, r.max),
-                    units.localized_label(i, locale)
+                    units.format(SENSORS[i], r.max),
+                    units.localized_label(SENSORS[i], locale)
                 ),
             );
             y += 40.;
@@ -169,7 +169,7 @@ impl Egui {
                 color: quality::color(rgb),
                 name: locale.text(name),
                 limit: upper.is_finite().then(|| match metric {
-                    Metric::Sensor(i) => units.limit(i, upper),
+                    Metric::Sensor(i) => units.limit(SENSORS[i], upper),
                     Metric::Index(_) => upper.to_string(),
                 }),
             })

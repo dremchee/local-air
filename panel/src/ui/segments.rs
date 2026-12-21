@@ -107,8 +107,8 @@ impl Egui {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{history::Window, locale::Locale, nav::Page, offset, touch::Pointer, SIDE};
     use crate::ui::ACCENT;
+    use crate::{history::Window, locale::Locale, nav::Page, offset, touch::Pointer, SIDE};
     use egui::{pos2, Color32};
     use std::time::Duration;
 

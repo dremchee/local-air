@@ -1,4 +1,4 @@
-use super::sensor_reset::Sensor;
+use super::sensor_reset::ResetSensor;
 use crate::locale::Key;
 use crate::offset::{key_rect, View, KEYS as NUMBERS};
 use crate::settings::{self, INSET, MUTED};
@@ -87,7 +87,11 @@ impl Egui {
             }
             View::ResetCo2 | View::ResetTvoc => {
                 let co2 = view == View::ResetCo2;
-                let sensor = if co2 { Sensor::Co2 } else { Sensor::Tvoc };
+                let sensor = if co2 {
+                    ResetSensor::Co2
+                } else {
+                    ResetSensor::Tvoc
+                };
                 #[cfg(feature = "reset-sim")]
                 if let Some(session) = &self.nav.reset_demo {
                     session.page(view, p, locale);

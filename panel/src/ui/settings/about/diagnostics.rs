@@ -169,7 +169,7 @@ impl Egui {
         let sample = self.nav.about.samples.get(i)?;
         // Both values refer to the same snapshot in the driver's native
         // units, before applying the panel's preferences for the cards.
-        let unit = units::Units::default().localized_label(i, locale);
+        let unit = units::Units::default().localized_label(crate::SENSORS[i], locale);
         let value = self.originals[i];
         let raw = value.and(sample.raw);
         let count = |n: Option<u64>| n.map_or_else(|| "—".into(), |x| x.to_string());
@@ -218,7 +218,11 @@ impl Egui {
                 let value = |i: usize| {
                     let m = &self.values[i];
                     if m.value.is_some() {
-                        format!("{} {}", m.display, prefs.units.localized_label(i, locale))
+                        format!(
+                            "{} {}",
+                            m.display,
+                            prefs.units.localized_label(SENSORS[i], locale)
+                        )
                     } else {
                         status(m, locale).into()
                     }

@@ -1,6 +1,7 @@
 //! Only a fixed sensor and period cross the authenticated HTTP boundary.
 //! The worker builds the station path from the same clock policy as the LCD.
 use super::settings::Reply;
+use crate::SENSORS;
 use crate::{
     history::{Metric, Query, Window},
     quality, Egui, Result, KEYS,
@@ -51,7 +52,7 @@ impl Source {
         }
         let p = &query.prefs;
         let (units, locale) = (p.units, p.locale);
-        let convert = |n| units.convert(sensor, n);
+        let convert = |n| units.convert(SENSORS[sensor], n);
         let bounds = series.bounds.map(|b| (convert(b.min), convert(b.max)));
         let point = |n| {
             let (lo, hi) = bounds.expect("a present slot has bounds");
@@ -62,7 +63,7 @@ impl Source {
             };
             let [r, g, b, _] = quality::grade(key, n, units.china).0.to_array();
             json!([
-                units.format(sensor, n),
+                units.format(SENSORS[sensor], n),
                 (ratio * 1000.).round() as u16,
                 format!("#{r:02x}{g:02x}{b:02x}")
             ])
@@ -96,7 +97,7 @@ impl Source {
             })
             .collect();
         Ok(
-            json!({"window":period, "sensor":key, "unit":units.localized_label(sensor,locale),
+            json!({"window":period, "sensor":key, "unit":units.localized_label(SENSORS[sensor],locale),
             "slots":slots, "next_ms":Window::Day.step()-series.loaded_ms.rem_euclid(Window::Day.step())}),
         )
     }

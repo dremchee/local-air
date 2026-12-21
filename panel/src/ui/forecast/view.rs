@@ -1,7 +1,7 @@
 use super::{data::Report, *};
-use air_ui::widget::chart::Capsule;
 use crate::weather_provider::Kind;
 use crate::{datetime::Clock, locale::Locale, screen::Preferences};
+use air_ui::widget::chart::Capsule;
 use egui::Stroke;
 
 const WHITE: Color32 = Color32::WHITE;
@@ -232,7 +232,7 @@ fn tint(aqi: u16) -> Color32 {
 }
 
 fn temperature(prefs: &Preferences, n: i16) -> String {
-    format!("{:.0}°", prefs.units.convert(4, n.into()))
+    format!("{:.0}°", prefs.units.convert(Sensor::Temperature, n.into()))
 }
 
 fn place_clock(prefs: &Preferences, report: &Report) -> ForecastClock {

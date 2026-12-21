@@ -1,5 +1,6 @@
 //! Manual display corrections, separate from the sensor's heat compensation and baseline.
 //! Values are signed thousandths in KEYS order, in native units or relative percent.
+use crate::SENSORS;
 pub(crate) mod calibration;
 #[cfg(feature = "reset-sim")]
 pub(crate) mod demo;
@@ -161,7 +162,7 @@ fn offset_unit(sensor: usize, percent: bool, units: Units, locale: Locale) -> &'
     } else if sensor == 3 {
         locale.text(Key::PercentagePoints)
     } else {
-        units.localized_label(sensor, locale)
+        units.localized_label(SENSORS[sensor], locale)
     }
 }
 

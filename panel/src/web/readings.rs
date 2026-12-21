@@ -1,4 +1,5 @@
 //! Only send formatted panel values and public, localized display bands.
+use crate::SENSORS;
 use crate::{app::measurements::Readings, locale::Key, nav::Navigation, quality, KEYS};
 use serde_json::{json, Value};
 
@@ -29,15 +30,15 @@ impl Readings {
                     .iter()
                     .map(|&(limit, rgb, label)| {
                         json!([
-                            limit.is_finite().then(|| units.limit(i, limit)),
+                            limit.is_finite().then(|| units.limit(SENSORS[i], limit)),
                             format!("#{rgb:06x}"),
                             locale.text(label)
                         ])
                     })
                     .collect();
                 json!({
-                    "display":value.map(|n| units.format(i, n)),
-                    "unit":units.localized_label(i, locale),
+                    "display":value.map(|n| units.format(SENSORS[i], n)),
+                    "unit":units.localized_label(SENSORS[i], locale),
                     "label":locale.text(active.map_or(state, |index| scale[index].2)),
                     "active":active, "bands":bands
                 })

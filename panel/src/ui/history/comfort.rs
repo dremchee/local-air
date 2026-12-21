@@ -99,7 +99,7 @@ impl Egui {
                 112.,
                 color::variant::MUTED_COMFORT,
             );
-            let unit = prefs.units.label(i);
+            let unit = prefs.units.label(SENSORS[i]);
             let small = FontId::proportional(20.);
             let unit_w = p
                 .layout_no_wrap(unit.into(), small.clone(), color::INFO)
@@ -188,7 +188,11 @@ impl Egui {
                 color::variant::MUTED_COMFORT,
             );
         }
-        let axis = format!("{} {}", tr(Key::TemperatureShort), prefs.units.label(4));
+        let axis = format!(
+            "{} {}",
+            tr(Key::TemperatureShort),
+            prefs.units.label(Sensor::Temperature)
+        );
         text(
             684.,
             463.,

@@ -44,7 +44,7 @@ fn parses_every_phase_and_keeps_the_error_independent_of_the_timer() {
         ),
         ("finished", None, false, Key::SensorResetFinished),
     ] {
-        let reset = SensorReset::parse(&status(phase, 1, error), Sensor::Co2).unwrap();
+        let reset = SensorReset::parse(&status(phase, 1, error), ResetSensor::Co2).unwrap();
         assert_eq!(
             reset.initializing(&Measurement::default()),
             initializing,
@@ -57,15 +57,15 @@ fn parses_every_phase_and_keeps_the_error_independent_of_the_timer() {
         json!({"phase": "initializing"}),
         status("unknown", 0, None),
     ] {
-        assert!(SensorReset::parse(&invalid, Sensor::Co2).is_none());
+        assert!(SensorReset::parse(&invalid, ResetSensor::Co2).is_none());
     }
 }
 
 #[test]
 fn countdown_rounds_up_and_each_progress_bar_uses_its_own_duration() {
     for (sensor, duration, start, halfway) in [
-        (Sensor::Co2, 300_000, "05:00", "02:30"),
-        (Sensor::Tvoc, 14_400_000, "04:00:00", "02:00:00"),
+        (ResetSensor::Co2, 300_000, "05:00", "02:30"),
+        (ResetSensor::Tvoc, 14_400_000, "04:00:00", "02:00:00"),
     ] {
         for (ms, label, progress) in [
             (duration + 1, start, 0.),
@@ -167,7 +167,7 @@ fn tvoc_baseline_error_renders_with_unavailable_reading_in_every_language() {
     );
     state["sensors"]["tvoc"]["status"] = json!("initializing");
     ui.update(&state).unwrap();
-    let reset = ui.sensor_resets[Sensor::Tvoc as usize].unwrap();
+    let reset = ui.sensor_resets[ResetSensor::Tvoc as usize].unwrap();
     assert!(reset.initializing(&ui.values[1]));
     assert_eq!(reset.countdown(), "00:00");
     for locale in Locale::ALL {

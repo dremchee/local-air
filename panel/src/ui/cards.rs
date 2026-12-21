@@ -142,7 +142,12 @@ impl Egui {
             let p = &painter;
             let locale = self.nav.screen.prefs.locale;
             let name = locale.text(NAMES[i]);
-            let unit = self.nav.screen.prefs.units.localized_label(i, locale);
+            let unit = self
+                .nav
+                .screen
+                .prefs
+                .units
+                .localized_label(SENSORS[i], locale);
             let value = &self.values[i];
             let (bar, message) = value
                 .value

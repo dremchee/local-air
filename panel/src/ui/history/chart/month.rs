@@ -72,7 +72,7 @@ fn band_label(i: usize, units: Units, tint: Color32) -> String {
     let same = |b: &(f64, u32, Key)| quality::color(b.1) == tint;
     let first = bands.iter().position(same).unwrap();
     let upper = bands[bands.iter().rposition(same).unwrap()].0;
-    let limit = |v| units.limit(i, v);
+    let limit = |v| units.limit(SENSORS[i], v);
     if first == 0 {
         return format!("≤ {}", limit(upper));
     }
@@ -98,7 +98,7 @@ impl Egui {
                 let x = 130.
                     + p.layout_no_wrap(title, font, WHITE).size().x
                     + if i == 2 { 28. } else { 16. };
-                let unit = units.localized_label(i, locale);
+                let unit = units.localized_label(SENSORS[i], locale);
                 p.text(
                     pos2(x, 62.),
                     Align2::LEFT_CENTER,
@@ -176,9 +176,9 @@ impl Egui {
                 (Some(v), POA) if mean => format!("{v:.1}%"),
                 (Some(v), POA) => format!("{v:.0}%"),
                 (Some(v), Metric::Sensor(i)) if i >= 3 => {
-                    format!("{}{}", units.format(i, v), units.label(i))
+                    format!("{}{}", units.format(SENSORS[i], v), units.label(SENSORS[i]))
                 }
-                (Some(v), Metric::Sensor(i)) => units.format(i, v),
+                (Some(v), Metric::Sensor(i)) => units.format(SENSORS[i], v),
                 _ => "--".to_owned(),
             };
             readout(
@@ -224,8 +224,8 @@ impl Scale {
             POA => (65_f64.min(bounds.min), 95_f64.max(bounds.max), 15., 80.),
             Metric::Sensor(3) => (28_f64.min(bounds.min), 46_f64.max(bounds.max), 5., 40.),
             _ => (
-                units.convert(4, 2_f64.min(bounds.min)),
-                units.convert(4, 27_f64.max(bounds.max)),
+                units.convert(Sensor::Temperature, 2_f64.min(bounds.min)),
+                units.convert(Sensor::Temperature, 27_f64.max(bounds.max)),
                 if units.fahrenheit { 20. } else { 10. },
                 5.,
             ),
@@ -292,7 +292,7 @@ impl Egui {
         let key = s.metric.key().unwrap();
         let y = |v| {
             scale.y(if s.metric == Metric::Sensor(4) {
-                units.convert(4, v)
+                units.convert(Sensor::Temperature, v)
             } else {
                 v
             })

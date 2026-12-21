@@ -1,4 +1,5 @@
 //! Display settings. Keep sensor readings, history and quality thresholds in native units.
+use crate::Sensor;
 mod view;
 use crate::locale::{Key, Locale};
 use crate::nav::{Navigation, Page};
@@ -79,60 +80,60 @@ impl Units {
         VocUnit::OPTIONS.contains(&self.tvoc)
     }
 
-    pub fn localized_label(self, i: usize, locale: crate::locale::Locale) -> &'static str {
-        if i == 0 {
+    pub fn localized_label(self, sensor: Sensor, locale: crate::locale::Locale) -> &'static str {
+        if sensor == Sensor::Pm25 {
             locale.text(crate::locale::Key::Micrograms)
         } else {
-            self.label(i)
+            self.label(sensor)
         }
     }
-    pub fn label(self, i: usize) -> &'static str {
-        match i {
-            0 => crate::locale::Locale::Ru.text(crate::locale::Key::Micrograms),
-            1 => self.tvoc.label(),
-            2 => "ppm",
-            3 => "%",
-            4 if self.fahrenheit => "°F",
-            4 => "°C",
-            _ => "",
+    pub fn label(self, sensor: Sensor) -> &'static str {
+        match sensor {
+            Sensor::Pm25 => crate::locale::Locale::Ru.text(crate::locale::Key::Micrograms),
+            Sensor::Tvoc => self.tvoc.label(),
+            Sensor::Temperature if self.fahrenheit => "°F",
+            Sensor::Co2 | Sensor::Humidity | Sensor::Temperature => sensor.unit(),
         }
     }
 
-    pub fn convert(self, i: usize, raw: f64) -> f64 {
+    pub fn convert(self, sensor: Sensor, raw: f64) -> f64 {
+        use air_sensors::tvoc::{MG_M3_MAX, MG_M3_MIN, PPB_MAX, PPB_PER_MG_M3};
         if !raw.is_finite() || raw.abs() >= 99999. {
             return raw;
         }
-        match i {
+        match sensor {
             // CGS1 AirHandler uses a special upper endpoint (also see air_service::tvoc).
-            1 => match self.tvoc {
-                VocUnit::MgM3 if raw == 2187. => 9.999,
-                VocUnit::MgM3 => (raw / 218.77).clamp(0.005, 9.999),
+            Sensor::Tvoc => match self.tvoc {
+                VocUnit::MgM3 if raw == PPB_MAX => MG_M3_MAX,
+                VocUnit::MgM3 => (raw / PPB_PER_MG_M3).clamp(MG_M3_MIN, MG_M3_MAX),
                 VocUnit::Ppm => raw / 1000.,
                 VocUnit::Ppb => raw,
             },
-            4 if self.fahrenheit => raw.mul_add(1.8, 32.),
+            Sensor::Temperature if self.fahrenheit => raw.mul_add(1.8, 32.),
             _ => raw,
         }
     }
 
-    pub fn format(self, i: usize, raw: f64) -> String {
+    pub fn format(self, sensor: Sensor, raw: f64) -> String {
         if !raw.is_finite() || raw.abs() >= 99999. {
             return "--".into();
         }
         // AirData and AirHandler both narrow the input and the converted
         // result to f32. Leave the native measurement intact for grading.
         let raw = raw as f32;
-        let (value, places) = match i {
-            1 if self.tvoc == VocUnit::Ppm => (raw / 1000., 3),
-            1 if self.tvoc == VocUnit::MgM3 => (self.convert(i, raw.into()) as f32, 3),
-            3 | 4 => (self.convert(i, raw.into()) as f32, 1),
+        let (value, places) = match sensor {
+            Sensor::Tvoc if self.tvoc == VocUnit::Ppm => (raw / 1000., 3),
+            Sensor::Tvoc if self.tvoc == VocUnit::MgM3 => {
+                (self.convert(sensor, raw.into()) as f32, 3)
+            }
+            Sensor::Humidity | Sensor::Temperature => (self.convert(sensor, raw.into()) as f32, 1),
             _ => (raw, 0),
         };
         crate::app::measurements::sensor_text(value, places)
     }
 
-    pub fn limit(self, i: usize, raw: f64) -> String {
-        let mut limit = self.format(i, raw);
+    pub fn limit(self, sensor: Sensor, raw: f64) -> String {
+        let mut limit = self.format(sensor, raw);
         if limit.ends_with(".0") {
             limit.truncate(limit.len() - 2);
         }
@@ -202,10 +203,10 @@ pub fn list(view: View, units: &Units, locale: Locale) -> List<'static, Action> 
         View::Main => vec![
             link(
                 locale.text(Key::Temperature),
-                units.label(4),
+                units.label(Sensor::Temperature),
                 Action::Open(View::Temperature),
             ),
-            link("tVOC", units.label(1), Action::Open(View::Tvoc)),
+            link("tVOC", units.label(Sensor::Tvoc), Action::Open(View::Tvoc)),
         ],
         View::Standard | View::HistoryStandard => vec![
             choice(
@@ -234,6 +235,7 @@ pub fn list(view: View, units: &Units, locale: Locale) -> List<'static, Action> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::SENSORS;
     use egui::pos2;
 
     #[test]
@@ -272,30 +274,30 @@ mod tests {
             (4, -0.01, "-0.0"),
             (1, 62.5, "63"),
         ] {
-            assert_eq!(units.format(sensor, raw), expected);
+            assert_eq!(units.format(SENSORS[sensor], raw), expected);
         }
         units.fahrenheit = true;
-        assert_eq!(units.format(4, -19.75), "-3.5");
-        assert_eq!(units.format(4, -16.75), "1.9");
+        assert_eq!(units.format(Sensor::Temperature, -19.75), "-3.5");
+        assert_eq!(units.format(Sensor::Temperature, -16.75), "1.9");
         units.tvoc = VocUnit::Ppm;
-        assert_eq!(units.format(1, 98.5), "0.098");
-        assert_eq!(units.format(1, 62.5), "0.063");
+        assert_eq!(units.format(Sensor::Tvoc, 98.5), "0.098");
+        assert_eq!(units.format(Sensor::Tvoc, 62.5), "0.063");
         units.tvoc = VocUnit::MgM3;
-        assert_eq!(units.format(1, 348.61), "1.593");
-        assert_eq!(units.format(1, 704.33), "3.220");
+        assert_eq!(units.format(Sensor::Tvoc, 348.61), "1.593");
+        assert_eq!(units.format(Sensor::Tvoc, 704.33), "3.220");
     }
 
     #[test]
     fn voc_units_have_distinct_precision_and_firmware_limits() {
         let mut units = Units::default();
-        assert_eq!(units.label(1), "ppb");
-        assert_eq!(units.format(1, 299.87), "300");
+        assert_eq!(units.label(Sensor::Tvoc), "ppb");
+        assert_eq!(units.format(Sensor::Tvoc, 299.87), "300");
         units.tvoc = VocUnit::Ppm;
-        assert_eq!(units.label(1), "ppm");
-        assert_eq!(units.format(1, 299.87), "0.300");
-        assert_eq!(units.limit(1, 2000.), "2.000");
+        assert_eq!(units.label(Sensor::Tvoc), "ppm");
+        assert_eq!(units.format(Sensor::Tvoc, 299.87), "0.300");
+        assert_eq!(units.limit(Sensor::Tvoc, 2000.), "2.000");
         units.tvoc = VocUnit::MgM3;
-        assert_eq!(units.label(1), "mg/m³");
+        assert_eq!(units.label(Sensor::Tvoc), "mg/m³");
         for (raw, expected) in [
             (0., "0.005"),
             (218.77, "1.000"),
@@ -304,9 +306,9 @@ mod tests {
             (f64::NAN, "--"),
             (f64::INFINITY, "--"),
         ] {
-            assert_eq!(units.format(1, raw), expected);
+            assert_eq!(units.format(Sensor::Tvoc, raw), expected);
         }
-        assert_eq!(units.convert(1, f64::INFINITY), f64::INFINITY);
+        assert_eq!(units.convert(Sensor::Tvoc, f64::INFINITY), f64::INFINITY);
     }
 
     #[test]
@@ -315,14 +317,14 @@ mod tests {
             fahrenheit: true,
             ..Units::default()
         };
-        assert_eq!(units.label(4), "°F");
-        assert_eq!(units.format(4, -40.), "-40.0");
-        assert_eq!(units.format(4, 0.), "32.0");
-        assert_eq!(units.limit(4, 20.), "68");
-        assert_eq!(units.limit(4, 26.5), "79.7");
-        assert_eq!(units.format(3, 27.), "27.0");
-        assert_eq!(units.format(2, 743.), "743");
-        assert_eq!(units.format(0, 20.), "20");
+        assert_eq!(units.label(Sensor::Temperature), "°F");
+        assert_eq!(units.format(Sensor::Temperature, -40.), "-40.0");
+        assert_eq!(units.format(Sensor::Temperature, 0.), "32.0");
+        assert_eq!(units.limit(Sensor::Temperature, 20.), "68");
+        assert_eq!(units.limit(Sensor::Temperature, 26.5), "79.7");
+        assert_eq!(units.format(Sensor::Humidity, 27.), "27.0");
+        assert_eq!(units.format(Sensor::Co2, 743.), "743");
+        assert_eq!(units.format(Sensor::Pm25, 20.), "20");
     }
 
     #[test]

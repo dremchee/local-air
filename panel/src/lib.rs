@@ -23,5 +23,15 @@ pub use ui::{self as eg, history, quality, settings, wifi, Egui};
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const SIDE: usize = 720;
-pub const KEYS: [&str; 5] = ["pm25", "tvoc", "co2", "humidity", "temperature"];
+pub use air_sensors::Sensor;
+/// The sensor of each card, in screen order. Card positions, display.json
+/// offsets and the service's indices share this order.
+pub const SENSORS: [Sensor; 5] = air_offsets::ORDER;
+pub const KEYS: [&str; 5] = [
+    SENSORS[0].key(),
+    SENSORS[1].key(),
+    SENSORS[2].key(),
+    SENSORS[3].key(),
+    SENSORS[4].key(),
+];
 pub type Pixel = [u8; 4];

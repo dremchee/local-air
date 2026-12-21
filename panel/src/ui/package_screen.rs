@@ -116,7 +116,7 @@ impl Host for PanelHost<'_> {
             name: locale.text(NAMES[i]).to_owned(),
             subscript: (i == 2).then_some("2"),
             value: value.display.clone(),
-            unit: prefs.units.localized_label(i, locale).to_owned(),
+            unit: prefs.units.localized_label(crate::SENSORS[i], locale).to_owned(),
             bar,
         })
     }

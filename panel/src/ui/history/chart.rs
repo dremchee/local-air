@@ -241,7 +241,7 @@ impl Egui {
             return;
         }
         let (key, name, unit) = match metric {
-            Metric::Sensor(i) => (KEYS[i], NAMES[i], units.localized_label(i, locale)),
+            Metric::Sensor(i) => (KEYS[i], NAMES[i], units.localized_label(SENSORS[i], locale)),
             Metric::Index(index) => (index.key(), index.label(), ""),
         };
         let title = if legend {
@@ -380,7 +380,7 @@ impl Egui {
             center(p, 360., 139., 28., &when, muted);
             let value = s.slots[current].map(|r| r.max);
             let text = match (value, metric) {
-                (Some(n), Metric::Sensor(i)) => units.format(i, n),
+                (Some(n), Metric::Sensor(i)) => units.format(SENSORS[i], n),
                 (Some(n), Metric::Index(_)) => format!("{n:.0}"),
                 _ => "--".to_owned(),
             };
@@ -394,7 +394,14 @@ impl Egui {
                     .unwrap_or(muted),
             );
             if let Metric::Sensor(i) = metric {
-                center(p, 360., 242., 27., units.localized_label(i, locale), muted);
+                center(
+                    p,
+                    360.,
+                    242.,
+                    27.,
+                    units.localized_label(SENSORS[i], locale),
+                    muted,
+                );
             }
         }
         let scroll = self.nav.visual_scroll();

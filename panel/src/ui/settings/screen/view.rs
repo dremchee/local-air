@@ -41,8 +41,8 @@ impl Egui {
             Some(value) if key == current.message() => (
                 format!(
                     "{} {}",
-                    prefs.units.format(0, value),
-                    prefs.units.localized_label(0, prefs.locale)
+                    prefs.units.format(Sensor::Pm25, value),
+                    prefs.units.localized_label(Sensor::Pm25, prefs.locale)
                 ),
                 Color32::WHITE,
             ),
