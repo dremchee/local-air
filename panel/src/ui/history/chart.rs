@@ -233,7 +233,6 @@ impl Egui {
         let legend = self.nav.page == Page::Legend;
         let units = self.nav.screen.prefs.units;
         let header = if legend { &self.fixed_header() } else { p };
-        self.image(header, "back", 30., 30.);
         if legend && matches!(metric, Metric::Sensor(3 | 4)) {
             self.comfort_page(p, header);
             return;
@@ -248,13 +247,10 @@ impl Egui {
             Key::History
         };
         let title = format!("{} · {}", locale.text(title), locale.text(name));
-        let label = header.text(
-            pos2(130., 60.),
-            Align2::LEFT_CENTER,
-            &title,
-            widgets::fit_font(header, &title, 31., if legend { 540. } else { 470. }),
-            WHITE,
-        );
+        let label = air_ui::widget::Header::new(&title, self.icon("back"))
+            .large()
+            .width(if legend { 540. } else { 470. })
+            .paint(header);
         if metric == Metric::Sensor(2) {
             header.text(
                 pos2(label.right(), 67.),

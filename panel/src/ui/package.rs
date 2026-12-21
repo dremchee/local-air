@@ -628,16 +628,9 @@ impl Egui {
         };
         let locale = self.nav.screen.prefs.locale;
         let label = schema.label.get(self.nav.russian());
-        self.image(p, "back", 30., 30.);
-        widgets::fit_label(
-            p,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
-            label,
-            Color32::WHITE,
-            458.,
-        );
+        air_ui::widget::Header::new(label, self.icon("back"))
+            .width(458.)
+            .paint(p);
         let keyboard = &self.nav.package_keyboard;
         let count = keyboard.text().chars().count();
         self.input_keyboard(

@@ -348,20 +348,13 @@ impl Egui {
         let panel = &self.nav.forecast;
         let prefs = &self.nav.screen.prefs;
         let locale = prefs.locale;
-        self.image(p, "back", 30., 30.);
         let title = locale.text(match panel.view {
             View::Weather => Key::ForecastWeather,
             View::Aqi | View::About => Key::ForecastAqi,
         });
-        widgets::fit_label(
-            p,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
-            title,
-            WHITE,
-            if panel.live() { 288. } else { 335. },
-        );
+        air_ui::widget::Header::new(title, self.icon("back"))
+            .width(if panel.live() { 288. } else { 335. })
+            .paint(p);
         let fix = |p: &Painter| {
             if let Some((label, _)) = self.nav.forecast_fix() {
                 widgets::Button::Primary.paint(p, FIX, label, true);

@@ -125,11 +125,7 @@ impl Egui {
     }
 
     pub(super) fn page_header(&self, p: &Painter, title: &str) {
-        Header {
-            title,
-            back: self.icon("back"),
-        }
-        .paint(p);
+        Header::new(title, self.icon("back")).paint(p);
     }
 
     pub(super) fn fixed_header(&self) -> Painter {

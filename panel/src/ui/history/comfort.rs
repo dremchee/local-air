@@ -47,13 +47,9 @@ impl Egui {
         let prefs = &self.nav.screen.prefs;
         let tr = |key| prefs.locale.text(key);
         let title = tr(Key::TempRhTitle);
-        header.text(
-            pos2(130., 60.),
-            Align2::LEFT_CENTER,
-            title,
-            widgets::fit_font(header, title, 31., 560.),
-            Color32::WHITE,
-        );
+        air_ui::widget::Header::new(title, self.icon("back"))
+            .large()
+            .paint(header);
         let scroll = self.nav.visual_scroll();
         let text = |x, y, align, s: &str, size, width, color| {
             p.text(

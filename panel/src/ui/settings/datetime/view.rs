@@ -37,18 +37,15 @@ impl Egui {
             View::Time => Key::Time,
         };
         let header = &self.fixed_header();
-        if !editor.recovery.busy() {
-            self.image(header, "back", 30., 30.);
+        air_ui::widget::Header {
+            back: (!editor.recovery.busy()).then(|| self.icon("back")),
+            ..air_ui::widget::Header::new(
+                self.nav.package_time_title().unwrap_or(locale.text(title)),
+                self.icon("back"),
+            )
+            .width(480.)
         }
-        fit_label(
-            header,
-            130.,
-            60.,
-            Align2::LEFT_CENTER,
-            self.nav.package_time_title().unwrap_or(locale.text(title)),
-            WHITE,
-            480.,
-        );
+        .paint(header);
         match view {
             View::Main => {
                 let restore = unix.is_none() && editor.recovery.min_ms.is_some();

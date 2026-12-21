@@ -62,14 +62,7 @@ impl Egui {
                 return true;
             }
         };
-        self.image(p, "back", 30., 30.);
-        let header = p.text(
-            pos2(130., 59.),
-            Align2::LEFT_CENTER,
-            locale.text(title),
-            FontId::proportional(air_ui::text::LABEL),
-            WHITE,
-        );
+        let header = air_ui::widget::Header::new(locale.text(title), self.icon("back")).paint(p);
         if view == View::ResetCo2 {
             subscript(p, header.right() + 1., 60.)
         }
