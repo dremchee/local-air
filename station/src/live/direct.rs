@@ -1,12 +1,14 @@
 //! One transaction per physical sampling cycle. No polling of SnowApp or its database.
 use super::clock::Stamp;
 use super::voc::Progress;
-use super::{battery, co2, create, device, heat, insert, particles, probe, text, Point, Result};
+use super::{
+    battery, climate, co2, create, hardware::Board, heat, insert, particles, probe, text, Point,
+    Result,
+};
 use crate::{
     history::archive::{Archive, Values, CHANNELS},
     sensors::{s8, trh, tvoc, uart},
 };
-use device_paths::vendor::I2C_BUS;
 use rusqlite::{params, Connection};
 
 mod publisher;
@@ -309,12 +311,10 @@ pub fn record(
     let mut recorder = Recorder::new(heat(&text("/data/etc/temp_fix.ini")?, start / 1000)?.1);
     let mut db = create(Path::new("samples.sqlite3"))?;
     prepare(&db, start, seconds)?;
-    let bus = Path::new(I2C_BUS);
+    let board = Board::device();
+    let (bus, sys) = (board.bus(), board.sys());
     let mut archive = super::station::if_installed()?;
-    let mut sensor = co2::Sensor::acquire(
-        super::hardware::Board::device().configured()?,
-        Some(handoff),
-    )?;
+    let mut sensor = co2::Sensor::acquire(board.configured()?, Some(handoff))?;
     let begin = Instant::now();
     let end = begin + Duration::from_secs(seconds);
     let mut next = begin;
@@ -332,12 +332,8 @@ pub fn record(
             return Err("external power lost".into());
         }
         let at = now_ms()?;
-        let climate = trh::read(bus).and_then(|s| {
-            device()
-                .map(|d| (s, d))
-                .map_err(|e| io::Error::other(e.to_string()))
-        });
-        let voc = tvoc::Correction::default().read(bus);
+        let climate = climate(&bus, &sys);
+        let voc = tvoc::Correction::default().read(&bus);
         handoff.check(root)?;
         let co2 = sensor.sample(Duration::from_millis(1200));
         let values = recorder.commit(
@@ -425,10 +421,11 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     let start = Instant::now();
     let until = duration.map(|s| start + Duration::from_secs(s));
     let mut next = start;
-    let bus = Path::new(I2C_BUS);
+    let nodes = Board::device();
+    let bus = nodes.bus();
     let mut air = runner::Station::new(
         Recorder::new(trh::Heat::default()),
-        super::voc::Sensor::new(bus, warm),
+        super::voc::Sensor::new(&bus, warm),
         seed,
         start,
     );
@@ -441,7 +438,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         &archive,
     )?;
     let (runners, probes) =
-        runner::Runners::start(sensor, publisher.calibration_control(), bus, start)?;
+        runner::Runners::start(sensor, publisher.calibration_control(), &nodes, start)?;
     // Keep ownership of the ports and archive here even if a dev check fails.
     // Errors inside the loop must not bypass the last checkpoint or PM stop.
     let outcome = (|| -> Result<()> {

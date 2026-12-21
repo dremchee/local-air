@@ -2,7 +2,7 @@
 //! S8 uses the UART and has a separate ABC switch. SCD30 uses the factory
 //! sysfs reference interface and never changes automatic calibration.
 use super::co2::Scd30;
-use crate::sensors::{s8, uart};
+use crate::sensors::{s8, scd30, uart};
 use serde::Serialize;
 use std::{
     sync::{Arc, Mutex},
@@ -147,7 +147,7 @@ impl<T: Bus> Target for T {
 }
 
 impl Target for Scd30 {
-    const REFERENCE: u16 = Scd30::REFERENCE;
+    const REFERENCE: u16 = scd30::REFERENCE;
     // CO2Runner starts restore at 240 s and returns to collection at 300 s.
     const AFTER_WRITE: Duration = Duration::from_secs(60);
 
@@ -158,7 +158,7 @@ impl Target for Scd30 {
     }
 
     fn confirmed(&mut self) -> Result<bool, uart::Error> {
-        Ok(self.reference()? == Self::REFERENCE)
+        Ok(self.reference()? == scd30::REFERENCE)
     }
 }
 

@@ -1,6 +1,9 @@
 //! SHT3x and CGS1 enclosure heat compensation (firmware 4.1.8_0287).
 use std::{fs, io, path::Path};
 
+/// SHT3x directory on the sensor I²C bus.
+pub const DEVICE: &str = "3-0044";
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sample {
     pub milli_celsius: i32,
@@ -9,7 +12,7 @@ pub struct Sample {
 
 pub fn read(bus: &Path) -> io::Result<Sample> {
     // The spelling is part of the CGS1 kernel ABI.
-    decode(&fs::read_to_string(bus.join("3-0044/temper_humidy"))?)
+    decode(&fs::read_to_string(bus.join(DEVICE).join("temper_humidy"))?)
 }
 
 pub fn decode(text: &str) -> io::Result<Sample> {

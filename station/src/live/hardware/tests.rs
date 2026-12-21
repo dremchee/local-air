@@ -9,7 +9,7 @@ fn put(path: &Path, text: &str) {
 }
 
 /// A complete virtual sensor board. No real device path is opened.
-fn board(root: &Path, kind: Co2) -> Board {
+pub(in crate::live) fn board(root: &Path, kind: Co2) -> Board {
     let board = Board {
         root: root.to_owned(),
     };

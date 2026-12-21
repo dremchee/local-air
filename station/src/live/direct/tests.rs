@@ -837,6 +837,125 @@ fn a_hung_runner_does_not_delay_the_others() {
     assert!(stopping.elapsed() < Duration::from_secs(1));
 }
 
+/// The production runners on a virtual early board, with real driver files.
+#[test]
+fn production_runners_isolate_driver_faults_and_recover() {
+    use crate::live::calibration::{Phase, Request};
+    use crate::live::{calibration::Control, co2, hardware::tests::board};
+    use runner::{Probe, Runners};
+    use std::fs;
+    crate::supervisor::shutdown::fixture("driver-faults", |_, dir| {
+        let board = board(dir, co2::Co2::Scd30);
+        let bus = board.bus();
+        let driver = co2::Co2::driver(&bus);
+        let climate = bus.join("3-0044/temper_humidy");
+        let voc = bus.join("3-0058/iaq_measure");
+        let humidity = bus.join("3-0058/absolute_humidity");
+        let ready = driver.join("scd30_ready_status");
+        let reference = driver.join("scd30_set_recalibration");
+        fs::write(&climate, "25111,29458\n").unwrap();
+        fs::write(&voc, "tvoc 518\n").unwrap();
+        fs::write(&humidity, "").unwrap();
+        fs::write(&ready, "1\n").unwrap();
+        fs::write(&reference, "").unwrap();
+        fs::write(driver.join("scd30_co2"), "0x441d0000\n").unwrap();
+        for (node, value) in [
+            ("class/backlight/rk28_bl/actual_brightness", "5"),
+            ("class/power_supply/battery/status", "Full"),
+            ("class/power_supply/battery/voltage_now", "4200000"),
+        ] {
+            let path = board.sys().join(node);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, value).unwrap();
+        }
+        let control = Control::new();
+        let sensor = co2::Sensor::Scd30(co2::Scd30::open(driver).unwrap());
+        let (runners, probes) =
+            Runners::start(sensor, control.clone(), &board, Instant::now()).unwrap();
+        // Read until each of CO2, climate and TVOC has reported as wanted.
+        let wait = |wanted: [Option<bool>; 3], seen: &mut dyn FnMut(&Probe)| {
+            let mut left = wanted;
+            let until = Instant::now() + Duration::from_secs(20);
+            while left.iter().any(Option::is_some) {
+                assert!(Instant::now() < until, "still waiting: {left:?}");
+                let probe = probes.recv_timeout(Duration::from_secs(20)).unwrap();
+                seen(&probe);
+                let (channel, ok) = match &probe {
+                    Probe::Co2(_, r) => (0, r.is_ok()),
+                    Probe::Climate(_, r) => (1, r.is_ok()),
+                    Probe::Tvoc(_, _, r) => (2, r.is_ok()),
+                };
+                if left[channel] == Some(ok) {
+                    left[channel] = None;
+                }
+            }
+        };
+        wait([Some(true); 3], &mut |probe| match probe {
+            Probe::Co2(_, r) => assert_eq!(r.as_ref().unwrap().raw_ppm, 628),
+            Probe::Climate(_, r) => assert_eq!(r.as_ref().unwrap().0.milli_celsius, 25111),
+            Probe::Tvoc(_, written, r) => {
+                assert!(written.is_none());
+                assert_eq!(r.as_ref().unwrap().raw_ppb, 518.);
+            }
+        });
+        // No display profile yet, so the calibration service stays silent.
+        assert!(control.report().is_none());
+
+        // TVOC hangs inside the driver. Climate is damaged, CO2 never gets ready.
+        let blocked = bus.join("3-0058/fifo");
+        assert!(std::process::Command::new("mkfifo")
+            .arg(&blocked)
+            .status()
+            .unwrap()
+            .success());
+        runners.set_humidity(Some(9010));
+        control.set_request(Request {
+            calibrate: Some(3),
+            abc: None,
+        });
+        fs::rename(&blocked, &voc).unwrap();
+        fs::write(&climate, "damaged").unwrap();
+        fs::write(&ready, "0").unwrap();
+        wait([Some(false), Some(false), None], &mut |probe| match probe {
+            Probe::Co2(_, Err(uart::Error::Port(e))) => {
+                assert_eq!(e.kind(), io::ErrorKind::TimedOut)
+            }
+            Probe::Climate(_, Err(e)) => assert_eq!(e.kind(), io::ErrorKind::InvalidData),
+            _ => {}
+        });
+        // A run saved before the station started is adopted, never written.
+        let report = control.report().unwrap();
+        assert_eq!((report.phase, report.run), (Phase::Idle, Some(3)));
+        assert_eq!(fs::read_to_string(&reference).unwrap(), "");
+
+        // The other channels recover while TVOC is still blocked.
+        fs::write(&climate, "25111,29458\n").unwrap();
+        fs::write(&ready, "1\n").unwrap();
+        let mut voc_reports = 0;
+        wait([Some(true), Some(true), None], &mut |probe| {
+            voc_reports += usize::from(matches!(probe, Probe::Tvoc(..)));
+        });
+        assert_eq!(voc_reports, 0);
+        // The humidity write comes before the blocked measurement.
+        assert_eq!(fs::read_to_string(&humidity).unwrap(), "9010\n");
+        // Later reads find a regular file. A writer that stays for a moment
+        // releases this one: macOS can miss a writer that closes at once.
+        fs::rename(&voc, &blocked).unwrap();
+        fs::write(&voc, "tvoc 518\n").unwrap();
+        let writer = fs::OpenOptions::new().write(true).open(&blocked).unwrap();
+        thread::sleep(Duration::from_millis(200));
+        drop(writer);
+        wait([None, None, Some(true)], &mut |probe| {
+            if let Probe::Tvoc(_, written, _) = probe {
+                assert_eq!(written, &Some((9010, Ok(()))));
+            }
+        });
+        let stopping = Instant::now();
+        runners.stop();
+        assert!(stopping.elapsed() < Duration::from_secs(5));
+    });
+}
+
 #[test]
 fn cold_tvoc_waits_for_driver_retry_while_co2_keeps_its_quarters() {
     use crate::{

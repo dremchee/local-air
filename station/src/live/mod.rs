@@ -129,6 +129,13 @@ fn device() -> Result<trh::DeviceState> {
     device_from(Path::new("/sys"))
 }
 
+/// TRHRunner's I/O: one SHT3x sample with the device state it was taken in.
+fn climate(bus: &Path, sys: &Path) -> io::Result<(trh::Sample, trh::DeviceState)> {
+    let sample = trh::read(bus)?;
+    let state = device_from(sys).map_err(|e| io::Error::other(e.to_string()))?;
+    Ok((sample, state))
+}
+
 fn device_from(sys: &Path) -> Result<trh::DeviceState> {
     let read = |key| fs::read_to_string(sys.join(key)).map(|s| s.trim().to_owned());
     let level: u16 = read("class/backlight/rk28_bl/actual_brightness")?.parse()?;

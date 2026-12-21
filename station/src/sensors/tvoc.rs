@@ -1,6 +1,9 @@
 //! CGS1 voc_sgpc10. The co2_eq field is unrelated to the S8 measurement.
 use std::{fs, io, path::Path};
 
+/// SGPC10 directory on the sensor I²C bus.
+pub const DEVICE: &str = "3-0058";
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Reading {
     pub raw_ppb: f32,
@@ -28,7 +31,7 @@ pub struct Correction {
 impl Correction {
     /// Read one measurement relative to the i2c-3 directory.
     pub fn read(self, bus: &Path) -> io::Result<Reading> {
-        self.decode(&fs::read_to_string(bus.join("3-0058/iaq_measure"))?)
+        self.decode(&fs::read_to_string(bus.join(DEVICE).join("iaq_measure"))?)
     }
 
     pub fn decode(self, text: &str) -> io::Result<Reading> {

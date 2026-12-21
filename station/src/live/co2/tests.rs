@@ -50,41 +50,6 @@ fn config_and_driver_must_agree() {
 }
 
 #[test]
-fn driver_hex_decodes_a_finite_big_endian_sample() {
-    for s in [
-        "0x441d0000\n",
-        "441D0000",
-        "0x441d 0x0000",
-        "0x440x1d0x000x00",
-        "0x44 0x1d 0x00 0x00",
-    ] {
-        assert_eq!(decode(s).unwrap().raw_ppm, 628);
-    }
-    for raw in [
-        "",
-        "0",
-        "0x00000000",
-        "441d",
-        "0x441d000000",
-        "628.0",
-        "0xGG1d0000",
-        "7fc00000",
-        "7f800000",
-        "ff800000",
-        "c41d0000",
-        "00001d44",
-    ] {
-        assert!(decode(raw).is_err(), "{raw}");
-    }
-    let raw = |ppm: f32| decode(&format!("{:08x}", ppm.to_bits()));
-    assert_eq!(raw(547.8).unwrap().ppm, 548.);
-    assert_eq!(raw(377.).unwrap().raw_ppm, 377);
-    assert_eq!(raw(377.).unwrap().ppm, 400.);
-    assert_eq!(raw(12000.).unwrap().ppm, 9999.);
-    assert!(raw(40001.).is_err());
-}
-
-#[test]
 fn scd30_waits_for_ready_and_never_uses_stale_data_or_calibration() {
     crate::supervisor::shutdown::fixture("co2-read", |_, dir| {
         let d = dir.join("3-0061");

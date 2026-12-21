@@ -2,6 +2,7 @@
 pub mod indices;
 pub mod pm25;
 pub mod s8;
+pub mod scd30;
 pub mod trh;
 pub mod tvoc;
 pub mod uart;

@@ -1,6 +1,6 @@
 # air-service for Qingping CGS1
 
-A Rust service and library for firmware 4.1.8_0287. The [s8](src/sensors/s8.rs) and [pm25](src/sensors/pm25.rs) modules parse frames, and [uart](src/sensors/uart.rs) manages the exchange. The [trh](src/sensors/trh.rs) and [tvoc](src/sensors/tvoc.rs) modules read values from sysfs and reproduce the firmware calculations. In simulation mode, the service takes data from recordings and serves it through a local HTTP API. The production device runs in [standalone mode](docs/APPLIANCE.md). Linux runs Rust and egui, and the original programs remain available for rollback.
+A Rust service and library for firmware 4.1.8_0287. The [s8](src/sensors/s8.rs) and [pm25](src/sensors/pm25.rs) modules parse frames, [scd30](src/sensors/scd30.rs) parses the text values of the SCD30 driver, and [uart](src/sensors/uart.rs) manages the exchange. The [trh](src/sensors/trh.rs) and [tvoc](src/sensors/tvoc.rs) modules read values from sysfs and reproduce the firmware calculations. In simulation mode, the service takes data from recordings and serves it through a local HTTP API. The production device runs in [standalone mode](docs/APPLIANCE.md). Linux runs Rust and egui, and the original programs remain available for rollback.
 
 ## Where to find the code
 

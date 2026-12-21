@@ -4,6 +4,8 @@ use super::{
     co2::{self, Co2},
     Result,
 };
+use crate::sensors::trh::DEVICE as CLIMATE;
+pub(super) use crate::sensors::tvoc::DEVICE as VOC;
 use device_paths::vendor::I2C_BUS;
 use std::{
     fs,
@@ -14,8 +16,6 @@ const SETTINGS: &str = "/data/etc/setting.ini";
 const CO2_PORT: &str = "/dev/ttyS0";
 pub(super) const SENSOR_POWER: &str = "/sys/devices/pwm-sensor.27/enable";
 pub(super) const CO2_POWER: &str = "/sys/devices/pwm-co2.29/enable";
-pub(super) const VOC: &str = "3-0058";
-const CLIMATE: &str = "3-0044";
 
 /// The detection result shared by the sensor adapters and the published state.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -41,6 +41,10 @@ impl Board {
 
     pub fn bus(&self) -> PathBuf {
         self.at(I2C_BUS)
+    }
+
+    pub fn sys(&self) -> PathBuf {
+        self.at("/sys")
     }
 
     /// The factory selector alone, before any driver is available.
@@ -102,4 +106,4 @@ pub(super) fn driver() -> PathBuf {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

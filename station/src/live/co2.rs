@@ -1,12 +1,13 @@
 //! CO₂ on CGS1 4.1.8_0287. Only the S8 owns ttyS0. The SCD30 is
 //! already bound to the factory I²C driver. Never touch the raw bus or PMIC.
 use super::{
+    calibration,
     hardware::{driver, Board},
     probe,
     station::command,
     Result,
 };
-use crate::sensors::{uart, Co2Reading};
+use crate::sensors::{scd30, uart, Co2Reading};
 pub(super) use device_paths::vendor::Co2;
 use std::{
     fs::{self, File},
@@ -57,6 +58,19 @@ impl Sensor {
             Self::Scd30(dev) => Ok(dev.sample(timeout)?),
         }
     }
+
+    /// One step of the owner's calibration request, between two samples.
+    pub(super) fn calibrate(
+        &mut self,
+        service: &mut calibration::Service,
+        control: &calibration::Control,
+        now: Instant,
+    ) {
+        match self {
+            Self::S8(port) => calibration::step(service, control, port, now),
+            Self::Scd30(dev) => calibration::step(service, control, dev, now),
+        }
+    }
 }
 
 pub(super) struct Scd30 {
@@ -80,7 +94,6 @@ impl Scd30 {
     // These optional attributes are independent of normal measurement.
     const SET: &str = "scd30_set_recalibration";
     const READ: &str = "scd30_read_recalibration";
-    pub(super) const REFERENCE: u16 = 405;
 
     pub(super) fn reference(&self) -> io::Result<u16> {
         let mut text = String::new();
@@ -89,20 +102,7 @@ impl Scd30 {
             .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
             .open(self.dir.join(Self::READ))?
             .read_to_string(&mut text)?;
-        // Factory 4.1.8_0287 sysfs format: "recalibration = %d".
-        let (key, value) = text
-            .trim()
-            .split_once('=')
-            .ok_or(io::ErrorKind::InvalidData)?;
-        if key.trim() != "recalibration" || !value.trim().bytes().all(|b| b.is_ascii_digit()) {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        value
-            .trim()
-            .parse::<u16>()
-            .ok()
-            .filter(|v| (400..=2000).contains(v))
-            .ok_or_else(|| io::ErrorKind::InvalidData.into())
+        scd30::decode_reference(&text)
     }
 
     pub(super) fn recalibrate(&self) -> io::Result<bool> {
@@ -119,9 +119,9 @@ impl Scd30 {
                 .write(true)
                 .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
                 .open(self.dir.join(Self::SET))?;
-            io::Write::write_all(&mut out, format!("{}\n", Self::REFERENCE).as_bytes())?;
+            io::Write::write_all(&mut out, format!("{}\n", scd30::REFERENCE).as_bytes())?;
             drop(out);
-            if self.reference()? == Self::REFERENCE {
+            if self.reference()? == scd30::REFERENCE {
                 return Ok(true);
             }
         }
@@ -131,17 +131,14 @@ impl Scd30 {
     fn sample(&mut self, timeout: Duration) -> io::Result<Co2Reading> {
         let deadline = Instant::now() + timeout;
         loop {
-            match fs::read_to_string(self.dir.join("scd30_ready_status"))?.trim() {
-                "1" => break,
-                "0" => {
-                    let left = deadline.saturating_duration_since(Instant::now());
-                    if left.is_zero() {
-                        return Err(io::ErrorKind::TimedOut.into());
-                    }
-                    thread::sleep(left.min(Duration::from_millis(50)));
-                }
-                _ => return Err(io::ErrorKind::InvalidData.into()),
+            if scd30::decode_ready(&fs::read_to_string(self.dir.join("scd30_ready_status"))?)? {
+                break;
             }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            thread::sleep(left.min(Duration::from_millis(50)));
         }
         // SnowApp's refreshValue latches the new frame before reading ppm.
         let mut latch = fs::OpenOptions::new()
@@ -151,7 +148,7 @@ impl Scd30 {
         self.value.rewind()?;
         let mut text = String::new();
         self.value.read_to_string(&mut text)?;
-        decode(&text)
+        scd30::decode(&text)
     }
 }
 
@@ -163,34 +160,6 @@ pub(super) fn calibration_files(dir: &Path) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-// The driver exports the four big-endian IEEE-754 bytes as hexadecimal.
-// Never let zero, malformed data or NaN become a plausible clamped value.
-fn decode(text: &str) -> io::Result<Co2Reading> {
-    let bad = || io::Error::new(io::ErrorKind::InvalidData, "invalid SCD30 CO2");
-    let mut digits = String::new();
-    for hex in text
-        .split_ascii_whitespace()
-        .flat_map(|group| group.strip_prefix("0x").unwrap_or(group).split("0x"))
-    {
-        if !matches!(hex.len(), 2 | 4 | 8) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(bad());
-        }
-        digits.push_str(hex);
-    }
-    if digits.len() != 8 {
-        return Err(bad());
-    }
-    let ppm = f32::from_bits(u32::from_str_radix(&digits, 16).map_err(|_| bad())?);
-    if !(1.0..=40_000.0).contains(&ppm) {
-        return Err(bad());
-    }
-    let raw_ppm = ppm.round() as u16;
-    Ok(Co2Reading {
-        raw_ppm,
-        ppm: f32::from(raw_ppm).clamp(400., 9999.),
-    })
 }
 
 #[cfg(test)]

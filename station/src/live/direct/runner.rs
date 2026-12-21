@@ -8,10 +8,10 @@ use super::{co2_point, voc_point, Point, Recorder, PERIOD};
 use crate::{
     history::archive::Archive,
     live::{
-        calibration,
+        calibration, climate,
         co2::Sensor,
-        device,
         feed::{self, Compensation, Feed, Sample},
+        hardware::Board,
         station::HeatSeed,
         voc::{self, Progress},
     },
@@ -19,7 +19,6 @@ use crate::{
 };
 use std::{
     io,
-    path::Path,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
@@ -37,6 +36,9 @@ pub(super) const RUNNERS_SILENCE: Duration = Duration::from_secs(10);
 const CO2_TIMEOUT: Duration = Duration::from_millis(1200);
 const NO_HUMIDITY: u64 = u64::MAX;
 
+/// One observation: when it was taken and what the driver or decoder returned.
+/// Everything after this point works the same for real, simulated and faulty
+/// sensors. Only the closures given to [`Runners::spawn`] touch a device.
 pub(super) enum Probe {
     Co2(Instant, Result<s8::Reading, uart::Error>),
     Climate(Instant, io::Result<(trh::Sample, trh::DeviceState)>),
@@ -59,10 +61,11 @@ pub(super) struct Runners {
 }
 
 impl Runners {
+    /// Start the production sensors. `board` supplies the driver directories.
     pub(super) fn start(
         mut co2: Sensor,
         control: Arc<calibration::Control>,
-        bus: &'static Path,
+        board: &Board,
         start: Instant,
     ) -> io::Result<(Self, Receiver<Probe>)> {
         let (tx, rx) = mpsc::channel();
@@ -79,31 +82,25 @@ impl Runners {
         };
         let mut service = calibration::Service::default();
         runners.spawn("co2", start, &tx, move || {
-            let now = Instant::now();
-            match &mut co2 {
-                Sensor::S8(port) => calibration::step(&mut service, &control, port, now),
-                Sensor::Scd30(dev) => calibration::step(&mut service, &control, dev, now),
-            }
+            co2.calibrate(&mut service, &control, Instant::now());
             let r = co2.sample(CO2_TIMEOUT);
             let at = Instant::now();
             service.observe(at, &r);
             Probe::Co2(at, r)
         })?;
+        let (bus, sys) = (board.bus(), board.sys());
         runners.spawn("trh", start, &tx, move || {
-            let r = trh::read(bus).and_then(|s| {
-                device()
-                    .map(|d| (s, d))
-                    .map_err(|e| io::Error::other(e.to_string()))
-            });
+            let r = climate(&bus, &sys);
             Probe::Climate(Instant::now(), r)
         })?;
+        let bus = board.bus();
         runners.spawn("tvoc", start, &tx, move || {
             let h = target.load(Ordering::Relaxed);
             let humidity = u32::try_from(h).ok().filter(|_| h != NO_HUMIDITY);
             if cleaning.swap(false, Ordering::Relaxed) {
-                voc::clean(bus);
+                voc::clean(&bus);
             }
-            let (written, r) = voc::measure(bus, humidity);
+            let (written, r) = voc::measure(&bus, humidity);
             Probe::Tvoc(Instant::now(), written, r)
         })?;
         Ok((runners, rx))
