@@ -93,3 +93,46 @@ pub fn baseline(g: &Galley) -> f32 {
         .and_then(|r| r.glyphs.first().map(|glyph| r.pos.y + glyph.pos.y))
         .unwrap_or(g.size().y)
 }
+
+/// Wrapped text in one block with the given horizontal alignment.
+pub fn aligned(
+    p: &Painter,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    width: f32,
+    align: Align,
+) -> Arc<Galley> {
+    let mut job = LayoutJob::simple(text.into(), font, color, width);
+    job.halign = align;
+    p.layout_job(job)
+}
+
+/// The largest font, up to `size`, at which the text wraps into `height`
+/// within `width` without breaking a word. Chinese text may break between
+/// any glyphs.
+pub fn fitting(p: &Painter, text: &str, size: f32, width: f32, height: f32) -> f32 {
+    let mut size = if text.chars().any(|c| c >= '\u{2e80}') {
+        size
+    } else {
+        text.split_whitespace().fold(size, |size, word| {
+            crate::label::fit_font(p, word, size, width).size
+        })
+    };
+    while size > 12.
+        && aligned(
+            p,
+            text,
+            FontId::proportional(size),
+            Color32::WHITE,
+            width,
+            Align::LEFT,
+        )
+        .size()
+        .y
+            > height
+    {
+        size -= 1.;
+    }
+    size
+}

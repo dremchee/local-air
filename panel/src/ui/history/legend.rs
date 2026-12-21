@@ -1,12 +1,12 @@
 //! CGS1 QAboutPage: the current value is independent of the selected history slot.
 use super::{Index, Metric};
 use crate::ui::typography::baseline;
+use air_ui::text::{aligned, fitting};
 use crate::ui::*;
 
-/// Scale geometry: segments run between these edges with a gap between them.
+/// The scale runs between these edges.
 const LEFT: f32 = 36.;
 const RIGHT: f32 = 684.;
-const GAP: f32 = 6.;
 const BAR_Y: f32 = 388.;
 const TEXT_Y: f32 = 480.;
 /// Centre of the reference row when the reader reaches the end.
@@ -14,47 +14,6 @@ pub(crate) const STANDARD_Y: f32 = 668.;
 
 const WHITE: Color32 = Color32::WHITE;
 use crate::ui::settings::MUTED;
-
-/// Lays out wrapped text with the given horizontal alignment.
-fn aligned(
-    p: &Painter,
-    text: &str,
-    font: FontId,
-    color: Color32,
-    width: f32,
-    align: egui::Align,
-) -> std::sync::Arc<egui::Galley> {
-    let mut job = egui::text::LayoutJob::simple(text.into(), font, color, width);
-    job.halign = align;
-    p.layout_job(job)
-}
-
-/// The largest font, up to `size`, at which the text wraps into `height` within
-/// `width` without breaking a word. Chinese text may break between any glyphs.
-fn fitting(p: &Painter, text: &str, size: f32, width: f32, height: f32) -> f32 {
-    let mut size = if text.chars().any(|c| c >= '\u{2e80}') {
-        size
-    } else {
-        text.split_whitespace().fold(size, |size, word| {
-            widgets::fit_font(p, word, size, width).size
-        })
-    };
-    while size > 12.
-        && aligned(
-            p,
-            text,
-            FontId::proportional(size),
-            WHITE,
-            width,
-            egui::Align::LEFT,
-        )
-        .size()
-        .y > height
-    {
-        size -= 1.;
-    }
-    size
-}
 
 /// Where a value sits on the scale, as a fraction of the whole width. Every band
 /// gets an equal share; the open ends are as wide as their neighbours.
@@ -204,59 +163,25 @@ impl Egui {
 
         // Scale: labels over thin rounded segments, thresholds at their joints.
         let bands = quality::bands(key, china);
-        let n = bands.len() as f32;
-        let width = (RIGHT - LEFT - GAP * (n - 1.)) / n;
-        // One size for the row, up to three lines between reading and scale; a long
-        // word may still shrink its own label below the row's floor.
-        let label = |b: &(f64, u32, Key)| fitting(p, locale.text(b.2), 24., width + GAP - 4., 66.);
-        let row = bands.iter().map(label).fold(24_f32, f32::min).max(18.);
-        for (i, &(upper, rgb, name)) in bands.iter().enumerate() {
-            let x = LEFT + i as f32 * (width + GAP);
-            p.rect_filled(
-                Rect::from_min_size(pos2(x, bar_y), vec2(width, 10.)),
-                5.,
-                quality::color(rgb),
-            );
-            let font = FontId::proportional(row.min(label(&bands[i])));
-            let label = locale.text(name);
-            let g = aligned(p, label, font, WHITE, width + GAP - 4., egui::Align::Center);
-            #[cfg(test)]
-            assert!(g.size().y <= 66., "{locale:?}: {label}");
-            let center = x + width * 0.5;
-            p.galley(
-                pos2(center - g.rect.center().x, bar_y - 58. - g.rect.center().y),
-                g,
-                Color32::WHITE,
-            );
-            if upper.is_finite() {
-                p.text(
-                    pos2(x + width + GAP * 0.5, bar_y + 36.),
-                    Align2::CENTER_CENTER,
-                    match metric {
-                        Metric::Sensor(i) => units.limit(i, upper),
-                        Metric::Index(_) => upper.to_string(),
-                    },
-                    FontId::proportional(26.),
-                    WHITE,
-                );
-            }
+        let bands: Vec<_> = bands
+            .iter()
+            .map(|&(upper, rgb, name)| air_ui::widget::Band {
+                color: quality::color(rgb),
+                name: locale.text(name),
+                limit: upper.is_finite().then(|| match metric {
+                    Metric::Sensor(i) => units.limit(i, upper),
+                    Metric::Index(_) => upper.to_string(),
+                }),
+            })
+            .collect();
+        air_ui::widget::Scale {
+            left: LEFT,
+            right: RIGHT,
+            y: bar_y,
+            bands: &bands,
+            marker: value.map(|v| marker(quality::bands(key, china), v)),
         }
-        if let Some(v) = value {
-            let fraction = marker(bands, v);
-            let i = ((fraction * n) as usize).min(bands.len() - 1);
-            let x = LEFT + i as f32 * (width + GAP) + (fraction * n - i as f32) * width;
-            // Whole pixels keep a sub-unit correction from moving the marker.
-            let x = x.clamp(LEFT + 8., RIGHT - 8.).round();
-            p.add(egui::Shape::convex_polygon(
-                vec![
-                    pos2(x - 8., bar_y - 20.),
-                    pos2(x + 8., bar_y - 20.),
-                    pos2(x, bar_y - 7.),
-                ],
-                Color32::WHITE,
-                egui::Stroke::NONE,
-            ));
-        }
+        .paint(p);
 
         let (reference, info) = match metric {
             Metric::Index(Index::Poa) => ("T/CABEE 011-2021", Key::PoaInfo),
