@@ -33,7 +33,7 @@ help:
 	@echo "make metrics     Follow RAM and /data writes every minute (ONCE=1 for one snapshot)"
 
 check:
-	@STAND=$(STAND) sh tools/check.sh
+	@STAND=$(STAND) SERIAL=$(SERIAL) sh tools/check.sh
 	@node tools/clean-debug.mjs
 
 lair:
