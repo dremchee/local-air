@@ -212,15 +212,16 @@ mod tests {
         serde_json::to_vec(&json!({ "files": files })).unwrap()
     }
 
-    fn root() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("air-addons-{}", std::process::id()));
+    // Tests run in parallel, so each one gets its own folder.
+    fn root(test: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("air-addons-{test}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
     }
 
     #[test]
     fn a_package_installs_updates_and_is_removed() {
-        let root = root();
+        let root = root("update");
         let reply = install(&root, &body(&rooms())).unwrap();
         assert_eq!(
             reply,
@@ -254,8 +255,7 @@ mod tests {
 
     #[test]
     fn a_broken_package_keeps_the_installed_one() {
-        let root = root().with_extension("broken");
-        let _ = fs::remove_dir_all(&root);
+        let root = root("broken");
         install(&root, &body(&rooms())).unwrap();
         let mut files = rooms();
         files.insert("settings.json".into(), "{".into());
@@ -283,7 +283,7 @@ mod tests {
             assert!(!valid_path(bad), "{bad}");
         }
         assert!(valid_path("screens/climate.json"));
-        let root = root().with_extension("paths");
+        let root = root("paths");
         let mut files = rooms();
         files.insert("../escape.json".into(), "{}".into());
         assert_eq!(install(&root, &body(&files)), Err(422));
