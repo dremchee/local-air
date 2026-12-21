@@ -195,10 +195,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         redraw |= environment_changed;
         redraw |= frame_clock.preparation_due();
         trial.controls_time(update.elapsed());
-        let due = station.is_some()
-            && system
-                .as_ref()
-                .is_some_and(|s| s.backlight.due(start.elapsed()));
+        let due = station.is_some() && system.as_ref().is_some_and(|s| s.due(start.elapsed()));
         let animate = frame_clock.animate(&mut ui, &lcd, start, due, redraw);
         if !lcd.held() && (redraw || animate) {
             let Some(frame) = frame_clock.draw(&mut lcd, &mut ui, &mut pixels)? else {
@@ -241,7 +238,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             &output,
             &ui,
             &mut lcd,
-            system.as_ref().map(|s| &s.backlight),
+            system.as_ref(),
             &mut samples,
             &input,
         )?;
@@ -266,8 +263,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 ],
                 samples.busy() || background.work_pending(&ui, &wifi),
             );
-            s.backlight
-                .wait_input(&input.raw, background.wake(), start, deadline)?;
+            s.wait_input(&input.raw, background.wake(), start, deadline)?;
         } else {
             sleep(Duration::from_millis(if ui.app.touching() { 2 } else { 8 }));
         }
