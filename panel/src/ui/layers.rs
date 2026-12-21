@@ -212,7 +212,7 @@ impl Egui {
             && self.app.screen.mode == Mode::Active
             && self.app.power == Power::Closed
         {
-            if let Some(s) = self.visible_series() {
+            if let Some(s) = self.app.visible_series() {
                 s.draw_columns(
                     frame,
                     self.app.history.layout(),

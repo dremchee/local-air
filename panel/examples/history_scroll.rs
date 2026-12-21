@@ -11,7 +11,7 @@ fn main() -> Result<()> {
     ui.update(&json!({"version":1,"simulated":true,"now_ms":at,"sensors":{}}))?;
     for win in [Window::Day, Window::Month] {
         for sparse in [false, true] {
-            ui.clear_history();
+            ui.app.clear_history();
             ui.app.open_history(win);
             let col: Vec<Value> = (0..win.count())
                 .map(|i| {

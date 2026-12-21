@@ -48,7 +48,7 @@ fn both_pmv_shortcuts_and_poa_preserve_parent_and_chart_selection() {
         ui.set_history(&d).unwrap();
         assert_eq!(ui.app.history.cursor, 88);
         assert_eq!(
-            ui.visible_series().unwrap().bounds,
+            ui.app.visible_series().unwrap().bounds,
             Some(Range {
                 min: value,
                 max: value

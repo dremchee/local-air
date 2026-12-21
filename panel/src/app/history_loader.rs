@@ -40,7 +40,7 @@ impl Loader {
         get: impl FnOnce(&str) -> Result<Value> + Send + 'static,
     ) -> bool {
         if ui.app.navigation.page == Page::Sensors {
-            ui.clear_history();
+            ui.app.clear_history();
         }
         let wanted = ui
             .history_request()
@@ -51,9 +51,9 @@ impl Loader {
                 window,
                 quarter: ui.history_quarter(),
             });
-        let loading = ui.history_loading;
-        ui.history_loading = wanted.is_some();
-        let changed = loading != ui.history_loading;
+        let loading = ui.app.history.loading;
+        ui.app.history.loading = wanted.is_some();
+        let changed = loading != ui.app.history.loading;
         if let Some(job) = &mut self.job {
             // Invalidate permanently, even if the user goes A -> B -> A.
             if job.query != wanted {
@@ -90,7 +90,7 @@ impl Loader {
                     if ui.set_history(&data).is_err() {
                         return self.failed(ui, query, now);
                     }
-                    ui.history_loading = false;
+                    ui.app.history.loading = false;
                     return true;
                 }
             }
@@ -105,7 +105,7 @@ impl Loader {
         {
             // Preserve the spinner for a pending write and the error for a
             // failed request. Neither needs a repaint until the next attempt.
-            ui.history_loading = loading;
+            ui.app.history.loading = loading;
             return false;
         }
         self.retry = None;
@@ -124,8 +124,8 @@ impl Loader {
     }
 
     fn failed(&mut self, ui: &mut Egui, query: Query, now: Instant) -> bool {
-        ui.clear_history_window();
-        ui.history_loading = false;
+        ui.app.clear_history_window();
+        ui.app.history.loading = false;
         self.retry = Some((query, now + Duration::from_secs(2)));
         true
     }

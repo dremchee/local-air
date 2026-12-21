@@ -121,9 +121,6 @@ pub struct Egui {
     home_revision: u64,
     saver_motion: savers::SaverMotion,
     transition: transition::Frame,
-    series: [Option<history::Series>; 2],
-    series_session: u64,
-    pub history_loading: bool,
     simulated: bool,
     history_day_offset: bool,
     history_day_starts: bool,
@@ -264,14 +261,14 @@ impl Egui {
         }
         let display = !self.simulated && s.history_display;
         if display != self.history_display {
-            self.clear_history();
+            self.app.clear_history();
             self.history_display = display;
         }
         self.history_day_offset = !self.simulated && s.history_day_offset;
         self.history_day_starts = !self.simulated && s.history_day_starts;
         if s.clock_available == Some(false) {
             self.app.sync_display_time(None);
-            self.clear_history();
+            self.app.clear_history();
         } else {
             let screen = &mut self.app.screen;
             screen.clock_unavailable = false;

@@ -134,7 +134,7 @@ pub struct Series {
     day_offset_s: Option<i64>,
     day_starts_s: Option<[i64; 31]>,
     calendar: Option<(u8, i64)>,
-    legacy_offsets: Option<air_offsets::Offsets>,
+    pub(crate) legacy_offsets: Option<air_offsets::Offsets>,
     offset: i64,
 }
 fn number(v: &Value) -> Option<f64> {

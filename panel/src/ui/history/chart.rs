@@ -151,7 +151,7 @@ impl Egui {
             return None;
         }
         let query = self.archive_query();
-        if self.visible_series().is_some_and(|s| {
+        if self.app.visible_series().is_some_and(|s| {
             s.day_offset_s == query.day_offset_s(s.window)
                 // A manual clock correction can put midnight between two quarters.
                 && s.calendar == query.calendar(s.window)
@@ -178,11 +178,12 @@ impl Egui {
         let series = self
             .archive_query()
             .series(data, self.app.history.window, metric)?;
-        if self.series_session != self.app.history.session() {
-            self.clear_history();
+        if self.app.history.series_session != self.app.history.session() {
+            self.app.clear_history();
         }
-        let current = &mut self.series[self.app.history.window as usize];
-        if let Some(prev) = current.as_ref().filter(|s| {
+        let slot = self.app.history.window as usize;
+        let prev = self.app.history.series[slot].take();
+        if let Some(prev) = prev.as_ref().filter(|s| {
             s.window == series.window
                 && s.metric == series.metric
                 && s.day_offset_s == series.day_offset_s
@@ -212,31 +213,8 @@ impl Egui {
         } else if let Some(last) = series.slots.iter().rposition(Option::is_some) {
             self.app.focus_slot(last);
         }
-        *current = Some(series);
+        self.app.history.series[slot] = Some(series);
         Ok(())
-    }
-
-    pub fn clear_history(&mut self) {
-        self.series = [None, None];
-        self.series_session = self.app.history.session();
-    }
-
-    pub fn clear_history_window(&mut self) {
-        self.series[self.app.history.window as usize] = None;
-    }
-
-    pub(in crate::ui) fn visible_series(&self) -> Option<&Series> {
-        if self.series_session != self.app.history.session() {
-            return None;
-        }
-        self.series[self.app.history.window as usize]
-            .as_ref()
-            .filter(|s| {
-                s.metric == self.app.history_metric()
-                    && s.window == self.app.history.window
-                    && s.legacy_offsets
-                        .is_none_or(|o| o == self.app.screen.prefs.offsets)
-            })
     }
 
     pub(in crate::ui) fn history_controls(&self, p: &Painter) {
@@ -300,7 +278,7 @@ impl Egui {
             || self.app.history.window == Window::Month
             || self.app.screen.mode != crate::screen::Mode::Active
             || self.app.power != crate::system::Power::Closed
-            || self.visible_series().is_none_or(|s| s.bounds.is_none())
+            || self.app.visible_series().is_none_or(|s| s.bounds.is_none())
         {
             return;
         }
@@ -324,13 +302,13 @@ impl Egui {
         }
         let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
-        let Some(s) = self.visible_series() else {
+        let Some(s) = self.app.visible_series() else {
             center(
                 p,
                 360.,
                 330.,
                 30.,
-                locale.text(if self.history_loading {
+                locale.text(if self.app.history.loading {
                     Key::HistoryLoading
                 } else {
                     Key::HistoryUnavailable

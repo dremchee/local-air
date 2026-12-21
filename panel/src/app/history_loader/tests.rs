@@ -48,7 +48,7 @@ fn pending_quarter_is_retried_without_caching_a_temporary_gap() {
     assert_eq!(ui.history_request(), Some(Window::Day));
     loader.poll(&mut ui, now + Duration::from_millis(100), unexpected);
     assert!(loader.job.is_none());
-    assert!(ui.history_loading);
+    assert!(ui.app.history.loading);
     loader.poll(&mut ui, now + Duration::from_secs(2), move |_| {
         Ok(day(next, 95))
     });
@@ -56,7 +56,7 @@ fn pending_quarter_is_retried_without_caching_a_temporary_gap() {
     loader.poll(&mut ui, now + Duration::from_secs(2), unexpected);
     assert_eq!(ui.history_request(), None);
     assert_eq!(ui.app.history.cursor, 95);
-    assert!(!ui.history_loading);
+    assert!(!ui.app.history.loading);
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn pending_month_retries_but_a_confirmed_gap_is_cached() {
     done(&loader);
     loader.poll(&mut ui, later, unexpected);
     assert_eq!(ui.history_request(), None);
-    assert!(!ui.history_loading);
+    assert!(!ui.app.history.loading);
 }
 
 #[test]
@@ -183,7 +183,7 @@ fn slow_archive_does_not_block_touch_and_old_reply_cannot_win_a_tab_roundtrip() 
         }
         loader.poll(&mut ui, now, unexpected);
         ui.render(&mut pixels).unwrap();
-        assert!(ui.history_loading);
+        assert!(ui.app.history.loading);
         assert_eq!(ui.history_request(), Some(expected));
         assert_eq!(ui.app.history.cursor, expected.count() - 1);
     }
@@ -194,7 +194,7 @@ fn slow_archive_does_not_block_touch_and_old_reply_cannot_win_a_tab_roundtrip() 
     done(&loader);
     assert!(loader.poll(&mut ui, now, unexpected));
     assert_eq!(ui.app.history.cursor, 87);
-    assert!(!ui.history_loading);
+    assert!(!ui.app.history.loading);
     assert_eq!(ui.history_request(), None);
     assert!(!loader.poll(&mut ui, now, unexpected));
 }
@@ -238,7 +238,7 @@ fn failure_has_a_backoff_and_closing_or_losing_time_discards_the_reply() {
     loader.poll(&mut ui, now, |_| Err("no service".into()));
     done(&loader);
     assert!(loader.poll(&mut ui, now, unexpected));
-    assert!(!ui.history_loading);
+    assert!(!ui.app.history.loading);
     assert!(!loader.poll(&mut ui, now + Duration::from_millis(1999), unexpected));
     let next = now + Duration::from_secs(2);
     for exit in [false, true] {
@@ -250,7 +250,7 @@ fn failure_has_a_backoff_and_closing_or_losing_time_discards_the_reply() {
             ui.app.sync_display_time(None);
         }
         assert!(loader.poll(&mut ui, next, unexpected));
-        assert!(!ui.history_loading);
+        assert!(!ui.app.history.loading);
         assert_eq!(ui.app.history.cursor, 95);
         ui.update(&state(T)).unwrap();
         ui.app.open_history(Window::Day);

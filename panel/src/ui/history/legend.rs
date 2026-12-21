@@ -54,7 +54,7 @@ impl Egui {
         if !self.app.month_legend() {
             return y;
         }
-        let Some(s) = self.visible_series() else {
+        let Some(s) = self.app.visible_series() else {
             return y;
         };
         let prefs = &self.app.screen.prefs;

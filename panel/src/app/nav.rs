@@ -4,7 +4,7 @@ use crate::touch::Pointer;
 use crate::ui::segments::Segments;
 use crate::{app::App, screen::Mode};
 use crate::{
-    history::{Index, Metric, Window},
+    history::{Index, Metric, Series, Window},
     system::Power,
 };
 use air_ui::{container::Grid, layout};
@@ -280,6 +280,11 @@ pub struct Navigation {
 pub struct HistoryView {
     pub window: Window,
     pub cursor: usize,
+    /// A request for the open graph is due or in flight.
+    pub loading: bool,
+    /// The loaded day and month graphs of `series_session`.
+    pub(crate) series: [Option<Series>; 2],
+    pub(crate) series_session: u64,
     index: Option<Index>,
     session: u64,
     pinch: Option<pinch::Pinch>,

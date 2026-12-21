@@ -11,10 +11,10 @@ fn history_negotiates_sample_corrections_and_never_reapplies_them() {
     ui.app.screen.prefs.offsets.0[2].milli = 50_000;
     assert_eq!(ui.history_request(), Some(Window::Day));
     ui.set_history(&data).unwrap();
-    assert_eq!(ui.visible_series().unwrap().bounds.unwrap().min, 650.);
+    assert_eq!(ui.app.visible_series().unwrap().bounds.unwrap().min, 650.);
     state["history_display"] = json!(true);
     ui.update(&state).unwrap();
-    assert!(ui.visible_series().is_none());
+    assert!(ui.app.visible_series().is_none());
     assert_eq!(ui.history_path(Window::Day), "v1/history/display/24h");
     assert_eq!(ui.history_path(Window::Month), "v1/history/display/30d");
     assert!(ui.set_history(&data).is_err());
@@ -22,12 +22,12 @@ fn history_negotiates_sample_corrections_and_never_reapplies_them() {
     ui.set_history(&data).unwrap();
     ui.app.screen.prefs.offsets.0[2].milli = -40_000;
     assert_eq!(ui.history_request(), None);
-    assert_eq!(ui.visible_series().unwrap().bounds.unwrap().min, 600.);
+    assert_eq!(ui.app.visible_series().unwrap().bounds.unwrap().min, 600.);
     state["history_display"] = json!(false);
     ui.update(&state).unwrap();
     assert_eq!(ui.history_request(), Some(Window::Day));
     ui.set_history(&data).unwrap();
-    assert_eq!(ui.visible_series().unwrap().bounds.unwrap().min, 600.);
+    assert_eq!(ui.app.visible_series().unwrap().bounds.unwrap().min, 600.);
 }
 
 #[test]
@@ -44,7 +44,7 @@ fn quarter_rollover_preserves_visible_position_and_keeps_empty_slots() {
         (0, 0.),
         (95, Window::Day.max_scroll()),
     ] {
-        ui.clear_history();
+        ui.app.clear_history();
         ui.app.open_history(Window::Day);
         ui.update(&state(90_000_000)).unwrap();
         let mut first = data(90_000_000);
@@ -53,12 +53,12 @@ fn quarter_rollover_preserves_visible_position_and_keeps_empty_slots() {
         ui.app.navigation.scroll = scroll;
         ui.app.focus_slot(index);
         let x = Window::Day.center(index, ui.app.navigation.scroll);
-        let stamp = ui.visible_series().unwrap().time(index);
+        let stamp = ui.app.visible_series().unwrap().time(index);
         ui.update(&state(90_900_000)).unwrap();
         let mut next = data(90_900_000);
         next["sensors"]["co2"][94] = json!(750);
         ui.set_history(&next).unwrap();
-        let series = ui.visible_series().unwrap();
+        let series = ui.app.visible_series().unwrap();
         assert_eq!(series.slots.len(), 96);
         assert_eq!(
             Window::Day.center(ui.app.history.cursor, ui.app.navigation.scroll),
@@ -119,6 +119,7 @@ fn month_matches_panel_dates_and_reloads_when_local_midnight_is_between_slots() 
     month["sensors"]["co2"][29] = json!({"min":510.,"max":638.});
     ui.set_history(&month).unwrap();
     let t = ui
+        .app
         .visible_series()
         .unwrap()
         .label_time(29, &ui.app.screen.prefs, false);
@@ -153,6 +154,7 @@ fn month_matches_panel_dates_and_reloads_when_local_midnight_is_between_slots() 
     month["end_ms"] = state["now_ms"].clone();
     ui.set_history(&month).unwrap();
     let today = ui
+        .app
         .visible_series()
         .unwrap()
         .label_time(29, &ui.app.screen.prefs, false);
@@ -195,7 +197,7 @@ fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
             "simulated":false,"sensors":{"co2":vec![json!({"min":570.,"max":1046.});30]}})
     };
     for (month, day, hours) in [(Month::March, 29, 23), (Month::October, 25, 25)] {
-        ui.clear_history();
+        ui.app.clear_history();
         let noon = Date::from_calendar_date(2026, month, day)
             .unwrap()
             .with_hms(12, 0, 0)
@@ -224,7 +226,7 @@ fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
         ui.set_history(&data).unwrap();
         ui.app.navigation.scroll = Window::Month.center(18, 0.) - 360.;
         ui.app.focus_slot(18);
-        let selected = ui.visible_series().unwrap().time(18);
+        let selected = ui.app.visible_series().unwrap().time(18);
         assert_eq!(ui.history_request(), None);
         let next = starts[30] * 1000;
         ui.update(&state(next)).unwrap();
@@ -241,7 +243,7 @@ fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
             360.
         );
         assert_eq!(
-            ui.visible_series().unwrap().time(ui.app.history.cursor),
+            ui.app.visible_series().unwrap().time(ui.app.history.cursor),
             selected
         );
         assert_eq!(ui.history_request(), None);
@@ -289,7 +291,7 @@ fn half_unit_offset_matches_integer_reference_on_card_legend_and_both_charts() {
                     "end_ms":end,"step_ms":window.step(),"offsets_applied":true,
                     "simulated":false,"sensors":{"co2":column}}))
                 .unwrap();
-            assert_eq!(ui.visible_series().unwrap().bounds.unwrap().min, value);
+            assert_eq!(ui.app.visible_series().unwrap().bounds.unwrap().min, value);
         }
         corrected.render(&mut left).unwrap();
         reference.render(&mut right).unwrap();
@@ -361,7 +363,7 @@ fn sparse_history_keeps_both_empty_ends_scrollable_and_selectable() {
             assert!(pixels[..100 * SIDE] == header);
             assert!(pixels[620 * SIDE..] == footer);
         }
-        ui.clear_history();
+        ui.app.clear_history();
         ui.render(&mut pixels).unwrap();
         assert!(pixels[500 * SIDE..522 * SIDE]
             .iter()

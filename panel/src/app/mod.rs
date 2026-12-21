@@ -9,6 +9,7 @@ pub mod system;
 pub mod update;
 
 mod guide;
+mod history;
 pub(crate) mod mqtt;
 pub(crate) mod profile;
 pub(crate) mod reset;

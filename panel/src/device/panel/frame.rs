@@ -112,7 +112,7 @@ impl FrameClock {
         for at in deadlines.into_iter().flatten().chain(self.preparation) {
             deadline = deadline.min(at);
         }
-        if ui.history_loading && !ui.app.touching() {
+        if ui.app.history.loading && !ui.app.touching() {
             deadline = deadline.min(Instant::now() + Duration::from_millis(16));
         }
         if workers_busy {

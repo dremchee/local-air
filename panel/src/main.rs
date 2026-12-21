@@ -163,7 +163,7 @@ fn preview_history(
         if ui.app.navigation.page != Page::Sensors || ui.app.navigation.selected != i {
             return Err("chart return failed".into());
         }
-        ui.clear_history();
+        ui.app.clear_history();
     }
     println!("PASS display preview {count} charts, 2 windows, legends and navigation");
     Ok(())
