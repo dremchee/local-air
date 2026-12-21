@@ -247,7 +247,10 @@ impl Egui {
             ),
             (Key::IpAddress, address.filter(|_| net.connected)),
             (Key::Signal, net.connected.then(|| signal(net, locale))),
-            (Key::Security, Some(net.security.label(locale).to_owned())),
+            (
+                Key::Security,
+                Some(crate::wifi::security_label(net.security, locale).to_owned()),
+            ),
         ];
         let items = rows
             .into_iter()

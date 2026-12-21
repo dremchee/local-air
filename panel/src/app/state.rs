@@ -56,7 +56,7 @@ impl App {
 
     /// The header is live, but the quick menu shares the cached swipe surface.
     pub fn set_link(&mut self, link: Link, elapsed: Duration) -> bool {
-        let icon = link.icon(elapsed);
+        let icon = link_icon(link, elapsed);
         let shown = &mut self.connectivity.link;
         if shown.link == link && shown.icon == icon {
             return false;
@@ -125,4 +125,39 @@ pub struct SensorState {
     pub(crate) tvoc: super::tvoc::Tvoc,
     #[cfg(feature = "reset-sim")]
     pub(crate) reset_demo: Option<Box<crate::offset::demo::Session>>,
+}
+
+/// The bars run while a connection is in progress.
+fn link_icon(link: Link, elapsed: Duration) -> &'static str {
+    let level = match link {
+        Link::Offline => return "wifi_disconnected",
+        Link::NoAddress => return "wifi_unusable",
+        Link::Joining => ((elapsed.as_millis() / 500 + 1) % 4 + 1) as u8,
+        Link::Online(level) => level.unwrap_or(4),
+    };
+    match level {
+        1 => "wifi_signal1",
+        2 => "wifi_signal2",
+        3 => "wifi_signal3",
+        _ => "wifi_signal4",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn joining_cycles_without_changing_the_link() {
+        for (ms, icon) in [
+            (0, "wifi_signal2"),
+            (499, "wifi_signal2"),
+            (500, "wifi_signal3"),
+            (1000, "wifi_signal4"),
+            (1500, "wifi_signal1"),
+            (2000, "wifi_signal2"),
+        ] {
+            assert_eq!(link_icon(Link::Joining, Duration::from_millis(ms)), icon);
+        }
+    }
 }

@@ -20,7 +20,7 @@ fn fixture(name: &str, run: impl FnOnce(&Station)) {
     fs::remove_dir_all(dir).unwrap();
 }
 
-/// Temporary siblings of `path` written by `crate::app::profile::temporary`.
+/// Temporary siblings of `path` written by `air_files::temporary`.
 fn staged(path: &Path) -> Vec<PathBuf> {
     let prefix = format!("{}.tmp-", path.file_stem().unwrap().to_str().unwrap());
     fs::read_dir(path.parent().unwrap())
@@ -607,37 +607,23 @@ fn forget_of_an_idle_stock_network_leaves_the_connection() {
 }
 
 #[test]
-fn reset_forgets_every_profile_and_disconnects_loaded_networks() {
-    fixture("reset-all", |s| {
-        let mut defaults = crate::app::preferences::Preferences::default();
-        defaults.setup_pending = true;
+fn a_committed_reset_disconnects_loaded_networks() {
+    fixture("reset-radio", |s| {
         let path = s.dir.join("wpa_supplicant.conf");
-        let selected = s.dir.join("wifi.conf");
-        let original = "country=US\nnetwork={\nssid=\"first\"\nkey_mgmt=NONE\n}\nnetwork = {\nssid=\"hidden\"\nkey_mgmt=WPA-EAP\ndisabled=1\n}\n";
+        let original = "country=US\nnetwork={\nssid=\"first\"\nkey_mgmt=NONE\n}\n";
         fs::write(&path, original).unwrap();
         fs::write(s.dir.join(ACTIVE), []).unwrap();
-        fs::write(&selected, "ssid=first\nother=keep\n").unwrap();
-        let held = s.file().ok().unwrap();
-        held.try_lock().unwrap();
-        let error = s.reset(&path, &s.dir, &defaults, || Ok(())).unwrap_err();
-        assert_eq!(
-            error.downcast_ref::<io::Error>().unwrap().kind(),
-            io::ErrorKind::WouldBlock
-        );
-        drop(held);
-        assert!(s
-            .reset(&path, &s.dir, &defaults, || Err("write failed".into()))
-            .is_err());
-        assert_eq!(fs::read_to_string(&path).unwrap(), original);
-        assert_eq!(
-            fs::read_to_string(&selected).unwrap(),
-            "ssid=first\nother=keep\n"
-        );
+        let failed = || Err(io::Error::other("write failed"));
+        assert!(s.reset(failed, |_| false).is_err());
         assert!(!s.interrupted().ok().unwrap());
-        s.reset(&path, &s.dir, &defaults, || defaults.save(&s.dir))
+        // An unfinished reset keeps its intent, and nobody can start another.
+        assert!(s.reset(failed, |_| true).is_err());
+        assert_eq!(fs::read(s.pending()).unwrap(), b"reset");
+        assert!(s
+            .reset(|| -> io::Result<()> { panic!("second reset") }, |_| false)
+            .is_err());
+        s.recover_reset(|| fs::write(&path, without_networks(original).unwrap()))
             .unwrap();
-        assert_eq!(fs::read_to_string(&path).unwrap(), "country=US\n");
-        assert_eq!(fs::read_to_string(&selected).unwrap(), "other=keep\n");
         assert!(s.needs_resume());
         let trace = radio(s, Some("saved"), |ctrl| {
             s.recover(ctrl, &path).ok().unwrap()
@@ -645,30 +631,6 @@ fn reset_forgets_every_profile_and_disconnects_loaded_networks() {
         assert_eq!(trace, ["REMOVE_NETWORK all"]);
         assert!(!s.dir.join(ACTIVE).exists());
         assert!(!s.needs_resume());
-    });
-}
-
-#[test]
-fn reset_refuses_unrecoverable_files_before_touching_the_selected_network() {
-    fixture("invalid-reset", |s| {
-        let defaults = crate::app::preferences::Preferences::default();
-        let path = s.dir.join("wpa_supplicant.conf");
-        let selected = s.dir.join("wifi.conf");
-        fs::write(&selected, "ssid=first\n").unwrap();
-        let original = fs::metadata(&selected).unwrap().ino();
-        for malformed in [
-            "network={\nssid=\"first\"\n".to_owned(),
-            "network={\nnetwork={\n}\npsk=\"leftover\"\n}\n".to_owned(),
-            "#".repeat(32_769),
-        ] {
-            fs::write(&path, &malformed).unwrap();
-            assert!(s
-                .reset(&path, &s.dir, &defaults, || panic!("unexpected save"))
-                .is_err());
-            assert_eq!(fs::read_to_string(&path).unwrap(), malformed);
-            assert_eq!(fs::metadata(&selected).unwrap().ino(), original);
-            assert!(!s.pending().exists());
-        }
     });
 }
 
@@ -691,62 +653,6 @@ fn interrupted_reset_keeps_unsupported_networks_until_the_disk_commit() {
         assert!(s.dir.join(ACTIVE).exists());
         assert_eq!(fs::read(s.attempted()).unwrap(), b"local");
         assert!(!s.pending().exists());
-    });
-}
-
-#[test]
-fn panel_restart_finishes_reset_before_radio_cleanup() {
-    fixture("warm-reset", |s| {
-        let path = s.dir.join("wpa_supplicant.conf");
-        fs::write(&path, "country=US\nnetwork={\nssid=\"saved\"\n}\n").unwrap();
-        let mut defaults = crate::app::preferences::Preferences::default();
-        defaults.setup_pending = true;
-        defaults.co2_calibration_run = 27;
-        let interrupted = std::panic::catch_unwind(|| {
-            let _ = s.reset(&path, &s.dir, &defaults, || panic!("panel stopped"));
-        });
-        assert!(interrupted.is_err());
-        assert!(crate::app::reset::pending(&s.dir).unwrap());
-        assert_eq!(fs::read(s.pending()).unwrap(), b"reset");
-        fs::write(s.pending(), "forget 1").unwrap();
-        assert!(s.recover_reset(&s.dir, &path).is_err());
-        assert!(crate::app::reset::pending(&s.dir).unwrap());
-        fs::write(s.pending(), "reset").unwrap();
-        s.recover_reset(&s.dir, &path).unwrap();
-        assert!(!crate::app::reset::pending(&s.dir).unwrap());
-        assert_eq!(
-            crate::app::preferences::Preferences::load_station(&s.dir, "").unwrap(),
-            defaults
-        );
-        assert_eq!(fs::read(&path).unwrap(), b"country=US\n");
-        assert!(s.needs_resume());
-        let trace = radio(s, Some("saved"), |ctrl| {
-            s.recover(ctrl, &path).ok().unwrap()
-        });
-        assert_eq!(trace, ["REMOVE_NETWORK all"]);
-        assert!(!s.needs_resume());
-    });
-}
-
-#[test]
-fn reset_requires_compatible_supervisor_and_confirmed_installation() {
-    fixture("reset-support", |s| {
-        let version = Some(device_paths::RESET_MARKER.as_ref());
-        for other in [None, Some(".reset-v0".as_ref())] {
-            assert_eq!(
-                check_reset_support(other, &s.dir).unwrap_err().kind(),
-                io::ErrorKind::WouldBlock
-            );
-        }
-        for name in ["install", "trial"] {
-            fs::write(s.dir.join(name), []).unwrap();
-            assert_eq!(
-                check_reset_support(version, &s.dir).unwrap_err().kind(),
-                io::ErrorKind::WouldBlock
-            );
-            fs::remove_file(s.dir.join(name)).unwrap();
-        }
-        check_reset_support(version, &s.dir).unwrap();
     });
 }
 

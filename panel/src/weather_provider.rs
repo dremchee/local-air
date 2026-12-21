@@ -314,7 +314,7 @@ impl Config {
             }
         }
         let path = dir.join("weather.json");
-        let (tmp, mut file) = crate::app::profile::temporary(&path)?;
+        let (tmp, mut file) = air_files::temporary(&path)?;
         let result = (|| -> crate::Result<()> {
             let stored = Stored {
                 active: self.clone(),

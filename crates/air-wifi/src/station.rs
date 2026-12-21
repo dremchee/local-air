@@ -6,13 +6,13 @@ use std::io::Read;
 mod reconnect;
 
 #[derive(Clone)]
-pub(super) struct Station {
+pub struct Station {
     pub(super) dir: PathBuf,
     uid: u32,
 }
 
 impl Station {
-    pub(super) fn detect(dir: &Path, uid: u32) -> Option<Self> {
+    pub fn detect(dir: &Path, uid: u32) -> Option<Self> {
         let session = Self {
             dir: dir.into(),
             uid,
@@ -127,7 +127,7 @@ impl Station {
         fs::write(self.attempted(), b"local").map_err(failure)
     }
 
-    pub(super) fn needs_resume(&self) -> bool {
+    pub fn needs_resume(&self) -> bool {
         self.interrupted().unwrap_or(false) || self.attempted().try_exists().is_ok_and(|done| !done)
     }
 
@@ -141,40 +141,45 @@ impl Station {
         fs::rename(temp, self.dir.join("wifi.dhcp")).map_err(failure)
     }
 
-    /// Block concurrent joins and boot restoration only for the file commit.
-    /// The existing recovery worker disconnects after the web response.
-    pub(super) fn reset(
+    /// Run `clear`, which empties the store, while no one else can join or
+    /// restore a network. The recovery worker disconnects after the web
+    /// response. After an error `unfinished` tells whether a restart has to
+    /// complete the reset, and then the intent stays.
+    pub fn reset<E: From<io::Error>>(
         &self,
-        path: &Path,
-        dir: &Path,
-        defaults: &crate::app::preferences::Preferences,
-        save: impl FnOnce() -> crate::Result<()>,
-    ) -> crate::Result<()> {
-        let guard = self.file().map_err(|_| "Wi-Fi session unavailable")?;
+        clear: impl FnOnce() -> std::result::Result<(), E>,
+        unfinished: impl FnOnce(&E) -> bool,
+    ) -> std::result::Result<(), E> {
+        let failed = |text| E::from(io::Error::other(text));
+        let guard = self
+            .file()
+            .map_err(|_| failed("Wi-Fi session unavailable"))?;
         guard.try_lock().map_err(io::Error::from)?;
         self.check(&AtomicBool::new(false))
-            .map_err(|_| "Wi-Fi stopping")?;
-        self.begin("reset").map_err(|_| "Wi-Fi recovery pending")?;
-        if let Err(e) = crate::app::reset::execute(dir, Some(path), defaults, save) {
-            if !crate::app::reset::requires_restart(dir, e.as_ref()) {
-                self.finish().map_err(|_| "Wi-Fi cancellation failed")?;
+            .map_err(|_| failed("Wi-Fi stopping"))?;
+        self.begin("reset")
+            .map_err(|_| failed("Wi-Fi recovery pending"))?;
+        clear().inspect_err(|e| {
+            if !unfinished(e) && self.finish().is_err() {
+                air_journal::report!("wireless reset not cancelled");
             }
-            return Err(e);
-        }
-        Ok(())
+        })
     }
 
-    pub(super) fn recover_reset(&self, dir: &Path, path: &Path) -> crate::Result<()> {
+    /// Run `recover` for a reset that a stopped panel left unfinished.
+    pub fn recover_reset<E: From<io::Error>>(
+        &self,
+        recover: impl FnOnce() -> std::result::Result<(), E>,
+    ) -> std::result::Result<(), E> {
         let _guard = self
             .lock(&AtomicBool::new(false))
-            .map_err(|_| "Wi-Fi session unavailable")?;
+            .map_err(|_| io::Error::other("Wi-Fi session unavailable"))?;
         // The volatile intent precedes publication and survives panel restarts.
         // Leave it for the radio worker after the disk state is consistent.
         if fs::read(self.pending())? != b"reset" {
-            return Err("conflicting Wi-Fi recovery".into());
+            return Err(io::Error::other("conflicting Wi-Fi recovery").into());
         }
-        crate::app::reset::recover(dir, Some(path))?;
-        Ok(())
+        recover()
     }
 
     // A crash may leave an enabled but uncommitted entry, even with the

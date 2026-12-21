@@ -43,7 +43,7 @@ pub(super) fn publish(dir: &Path, record: &[u8]) -> Result<()> {
     let bytes = serde_json::to_vec(&Marker {
         sha256: checksum(record),
     })?;
-    let (tmp, mut file) = crate::app::profile::temporary(&path)?;
+    let (tmp, mut file) = air_files::temporary(&path)?;
     let result = (|| {
         file.write_all(&bytes)?;
         file.sync_all()?;

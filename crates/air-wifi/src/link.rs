@@ -1,6 +1,5 @@
 //! Passive indication of the local network. Never scan or probe an Internet host.
 use super::{current_ssid, field, has_ip, Control};
-use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Link {
@@ -83,21 +82,6 @@ impl Link {
             _ => Self::Offline,
         })
     }
-
-    pub(crate) fn icon(self, elapsed: Duration) -> &'static str {
-        let level = match self {
-            Self::Offline => return "wifi_disconnected",
-            Self::NoAddress => return "wifi_unusable",
-            Self::Joining => ((elapsed.as_millis() / 500 + 1) % 4 + 1) as u8,
-            Self::Online(level) => level.unwrap_or(4),
-        };
-        match level {
-            1 => "wifi_signal1",
-            2 => "wifi_signal2",
-            3 => "wifi_signal3",
-            _ => "wifi_signal4",
-        }
-    }
 }
 
 impl Observation {
@@ -176,6 +160,7 @@ impl Observation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
     fn firmware_signal_thresholds_and_kernel_encoding() {
@@ -259,19 +244,5 @@ mod tests {
         }
         worker.join().unwrap();
         std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn joining_cycles_without_changing_the_link() {
-        for (ms, icon) in [
-            (0, "wifi_signal2"),
-            (499, "wifi_signal2"),
-            (500, "wifi_signal3"),
-            (1000, "wifi_signal4"),
-            (1500, "wifi_signal1"),
-            (2000, "wifi_signal2"),
-        ] {
-            assert_eq!(Link::Joining.icon(Duration::from_millis(ms)), icon);
-        }
     }
 }

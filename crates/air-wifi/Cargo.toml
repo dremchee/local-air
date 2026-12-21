@@ -1,0 +1,17 @@
+[package]
+name = "air-wifi"
+description = "Wi-Fi operations of the CGS1 through its wpa_supplicant and DHCP client"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+air-files = { path = "../air-files" }
+air-journal = { path = "../air-journal" }
+device-paths = { path = "../device-paths" }
+rustix = { version = "1.1.6", features = ["fs", "process", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+pbkdf2 = "0.12.2"
+sha1 = "0.10.6"

@@ -2,7 +2,7 @@
 use super::*;
 
 impl WifiDriver {
-    pub(in crate::services::wifi) fn reconnect_saved(&self) -> bool {
+    pub(crate) fn reconnect_saved(&self) -> bool {
         let Some(station) = self.station.clone() else {
             return false;
         };

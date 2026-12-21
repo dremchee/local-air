@@ -38,16 +38,15 @@ pub(crate) const OPTIONS: [Security; 5] = [
     Security::Wpa3,
 ];
 
-impl Security {
-    pub(crate) fn label(self, locale: Locale) -> &'static str {
-        match self {
-            Self::Open => locale.text(Key::NoSecurity),
-            Self::Wep => "WEP",
-            Self::Wpa => "WPA",
-            Self::Wpa2 => "WPA2/WPA3",
-            Self::Wpa3 => "WPA3",
-            Self::Unsupported => locale.text(Key::Unavailable),
-        }
+/// The kind of protection as the LCD and the web panel name it.
+pub(crate) fn security_label(security: Security, locale: Locale) -> &'static str {
+    match security {
+        Security::Open => locale.text(Key::NoSecurity),
+        Security::Wep => "WEP",
+        Security::Wpa => "WPA",
+        Security::Wpa2 => "WPA2/WPA3",
+        Security::Wpa3 => "WPA3",
+        Security::Unsupported => locale.text(Key::Unavailable),
     }
 }
 
@@ -274,14 +273,14 @@ impl Editor {
             .map(|&mode| {
                 if mode.supported() {
                     let line = Line::Choice {
-                        name: mode.label(locale).into(),
+                        name: security_label(mode, locale).into(),
                         detail: "",
                         chosen: mode == self.selected.security,
                     };
                     Item::new(line, mode)
                 } else {
                     Item::still(Line::Info {
-                        name: mode.label(locale),
+                        name: security_label(mode, locale),
                         value: locale.text(Key::Unavailable).into(),
                         dimmed: true,
                     })

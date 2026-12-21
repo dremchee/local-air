@@ -1,0 +1,10 @@
+[package]
+name = "air-files"
+description = "Private temporary files for atomic replacement of CGS1 settings"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }

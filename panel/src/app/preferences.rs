@@ -322,7 +322,7 @@ impl Preferences {
             return Err("invalid display preferences".into());
         }
         let target = dir.join("display.json");
-        let (tmp, mut file) = crate::app::profile::temporary(&target)?;
+        let (tmp, mut file) = air_files::temporary(&target)?;
         let mut commit = || -> Result<()> {
             file.write_all(&serde_json::to_vec(self)?)?;
             file.sync_all()?;

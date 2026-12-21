@@ -440,7 +440,7 @@ fn write_json(target: &Path, json: &serde_json::Value) -> crate::Result<()> {
     use std::io::Write;
     let dir = target.parent().ok_or("no directory")?;
     std::fs::create_dir_all(dir)?;
-    let (temporary, mut file) = crate::app::profile::temporary(target)?;
+    let (temporary, mut file) = air_files::temporary(target)?;
     let mut commit = || -> crate::Result<()> {
         file.write_all(&serde_json::to_vec_pretty(json)?)?;
         file.sync_all()?;

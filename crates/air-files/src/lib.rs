@@ -2,22 +2,19 @@
 //! can leave a partial file and Linux can reuse the same PID on the next boot.
 //! Names carry a random suffix, and the writer holds an exclusive lock until
 //! it drops the file. Writers retry if a cleanup wins the race to that lock.
-use ring::rand::{SecureRandom, SystemRandom};
 use rustix::fs::{flock, FlockOperation};
 use std::{
     fs::{self, File, OpenOptions},
-    io,
+    io::{self, Read},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
 };
 
-pub(crate) fn temporary(path: &Path) -> io::Result<(PathBuf, File)> {
+pub fn temporary(path: &Path) -> io::Result<(PathBuf, File)> {
     clean(path);
     for _ in 0..16 {
         let mut bytes = [0u8; 8];
-        SystemRandom::new()
-            .fill(&mut bytes)
-            .map_err(|_| io::Error::other("random unavailable"))?;
+        File::open("/dev/urandom")?.read_exact(&mut bytes)?;
         let suffix: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         let temp = path.with_extension(format!("tmp-{}-{suffix}", std::process::id()));
         match OpenOptions::new()

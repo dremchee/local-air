@@ -31,7 +31,7 @@ pub enum Refusal {
 pub const PATIENCE: Duration = Duration::from_secs(55);
 
 /// The LCD, the web and the driver accept the same names and passwords.
-pub(crate) fn valid_ssid(s: &str) -> bool {
+pub fn valid_ssid(s: &str) -> bool {
     (1..=32).contains(&s.len()) && !s.chars().any(char::is_control)
 }
 
@@ -41,13 +41,13 @@ pub(crate) fn valid_psk(s: &[u8]) -> bool {
 }
 
 /// A WPA passphrase or a ready key.
-pub(crate) fn valid_password(s: &[u8]) -> bool {
+pub fn valid_password(s: &[u8]) -> bool {
     valid_psk(s) || ((8..=63).contains(&s.len()) && s.iter().all(|b| (32..=126).contains(b)))
 }
 
 impl Security {
     /// Whether a network of this kind can be joined with `password`.
-    pub(crate) fn accepts(self, password: &str) -> bool {
+    pub fn accepts(self, password: &str) -> bool {
         match self {
             Self::Open => password.is_empty(),
             _ => self.supported() && valid_password(password.as_bytes()),

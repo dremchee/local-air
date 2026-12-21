@@ -177,7 +177,7 @@ pub(super) fn info(nav: &App) -> Value {
             d.minute()
         )
     });
-    let networks:Vec<_>=nav.connectivity.wifi.networks.iter().map(|n| json!({"ssid":n.ssid,"signal":n.signal,"security":n.security,"label":n.security.label(locale),"saved":n.saved,"away":n.away,"connected":n.connected,"supported":n.security.supported()})).collect();
+    let networks:Vec<_>=nav.connectivity.wifi.networks.iter().map(|n| json!({"ssid":n.ssid,"signal":n.signal,"security":n.security,"label":crate::wifi::security_label(n.security, locale),"saved":n.saved,"away":n.away,"connected":n.connected,"supported":n.security.supported()})).collect();
     let failure = nav.connectivity.wifi.failure.map(|e| {
         t(match e {
             Failure::Password => Key::IncorrectPassword,

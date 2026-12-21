@@ -8,6 +8,8 @@ license = "GPL-3.0-or-later"
 [dependencies]
 device-assets = { path = "../crates/device-assets", optional = true }
 forecast-model = { path = "../crates/forecast-model" }
+air-files = { path = "../crates/air-files" }
+air-wifi = { path = "../crates/air-wifi" }
 air-journal = { path = "../crates/air-journal" }
 device-paths = { path = "../crates/device-paths" }
 rustls = { version = "0.23.46", default-features = false, features = ["std", "ring"] }
@@ -26,8 +28,6 @@ ureq = { version = "3.5.0", default-features = false, features = ["rustls", "gzi
 serde = { version = "1", features = ["derive"] }
 png = "0.18"
 resvg = { version = "0.49.0", default-features = false }
-pbkdf2 = "0.12.2"
-sha1 = "0.10.6"
 qrcodegen = "1.8"
 
 jiff = { version = "0.2.38", default-features = false, features = ["static", "alloc"] }

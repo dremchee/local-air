@@ -212,7 +212,7 @@ Other operations are documented by the task that changes them: ARCH-12 for MQTT,
 
 **Already implemented.**
 
-- The [contract](../panel/src/services/wifi/contract.rs) covers scan, connect, use saved, forget and reconnect. The client asks what the session supports. An operation is refused as busy or unsupported, or it ends in exactly one result. Status is the typed `Observation`.
+- The [contract](../crates/air-wifi/src/contract.rs) covers scan, connect, use saved, forget and reconnect. The client asks what the session supports. An operation is refused as busy or unsupported, or it ends in exactly one result. Status is the typed `Observation`.
 - The [panel](../panel/src/device/panel/wifi.rs) uses the contract for every user operation. The implementation still runs in the panel process, with the same lock and markers.
 - A client that goes away cancels its operation. Malformed names and passwords fail before any radio command.
 
@@ -226,7 +226,7 @@ The endpoint between processes belongs to ARCH-11: negotiation through a restric
 
 **Prerequisites.** ARCH-10 and verified test profiles from ARCH-03 if a board-specific path changes.
 
-**Already implemented.** The [supervisor](../station/src/supervisor/wifi.rs), [panel adapter](../panel/src/services/wifi/station.rs), [profile store](../panel/src/services/wifi/store.rs) and [boot script](../station/scripts/appliance/appliance-wifi.sh) coordinate through `wifi.lock` and recovery markers. [Settings reset](../panel/src/services/wifi/mod.rs) also clears saved networks.
+**Already implemented.** The [supervisor](../station/src/supervisor/wifi.rs), [panel adapter](../crates/air-wifi/src/station.rs), [profile store](../crates/air-wifi/src/store.rs) and [boot script](../station/scripts/appliance/appliance-wifi.sh) coordinate through `wifi.lock` and recovery markers. [Settings reset](../panel/src/services/wifi/mod.rs) also clears saved networks. The whole driver is the shared crate [air-wifi](../crates/air-wifi/), so the supervisor can run the same operations. The panel still runs them.
 
 The supervisor publishes what it sees of wlan0 in [`wifi.status`](../crates/device-paths/src/session.rs), and the panel uses a current report of a working connection. The panel still asks wpa_supplicant for the signal strength, for a connection in progress, and in a session of an older supervisor. An older panel ignores the file. The host tests cover both sides. The effect on CPU load and on the delay before a lost network shows still has to be measured on a test CGS1.
 
@@ -310,7 +310,7 @@ If ARCH-11 moves the Wi-Fi profiles to the supervisor, it must keep this order a
 
 PM2.5 start, CO₂ calibration and TVOC reset are each one operation in the [preferences](../panel/src/app/preferences.rs) and the shared [PM2.5 profile](../crates/air-offsets/src/profile/pm25.rs). The LCD, web editor, backup restore and settings reset use them instead of changing the run counters. Only PM2.5 has a web action. The other two need the LCD dialog.
 
-The LCD, web and driver share the rules for [Wi-Fi names and passwords](../panel/src/services/wifi/contract.rs), and both clients share the manual clock correction and `Preferences::valid`. [Parity tests](../panel/src/web/tests/parity.rs) send the same input to both. Web edits add their own check that the page is current and that no editor is open on the LCD.
+The LCD, web and driver share the rules for [Wi-Fi names and passwords](../crates/air-wifi/src/contract.rs), and both clients share the manual clock correction and `Preferences::valid`. [Parity tests](../panel/src/web/tests/parity.rs) send the same input to both. Web edits add their own check that the page is current and that no editor is open on the LCD.
 
 The [file check](../panel/src/services/update.rs) and the [installation worker](../panel/src/services/installation.rs) run programs from Services, on their own threads. `App` keeps the pages and the confirmation. Settings reset stays in `App` because it replaces its state together with the files.
 

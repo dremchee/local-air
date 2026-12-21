@@ -92,7 +92,7 @@ fn replace(path: &Path, bytes: Option<&[u8]>) -> io::Result<()> {
     let Some(bytes) = bytes else {
         return fs::remove_file(path);
     };
-    let (tmp, mut file) = crate::app::profile::temporary(path)?;
+    let (tmp, mut file) = air_files::temporary(path)?;
     let result = (|| {
         file.write_all(bytes)?;
         file.sync_all()?;

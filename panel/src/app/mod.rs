@@ -14,7 +14,6 @@ pub mod system;
 mod guide;
 pub(crate) mod history;
 pub(crate) mod mqtt;
-pub(crate) mod profile;
 pub(crate) mod reset;
 
 pub(crate) mod progress;

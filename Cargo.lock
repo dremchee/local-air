@@ -54,12 +54,14 @@ name = "air-display"
 version = "0.2.9"
 dependencies = [
  "air-addon-ui",
+ "air-files",
  "air-journal",
  "air-offsets",
  "air-package",
  "air-sensors",
  "air-service",
  "air-ui",
+ "air-wifi",
  "device-assets",
  "device-paths",
  "drm",
@@ -72,7 +74,6 @@ dependencies = [
  "jiff-tzdb",
  "libc",
  "mqtt-profile",
- "pbkdf2",
  "png",
  "qrcodegen",
  "resvg",
@@ -82,9 +83,15 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "sha1",
  "time",
  "ureq",
+]
+
+[[package]]
+name = "air-files"
+version = "0.1.0"
+dependencies = [
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -150,6 +157,20 @@ name = "air-ui"
 version = "0.1.0"
 dependencies = [
  "egui",
+]
+
+[[package]]
+name = "air-wifi"
+version = "0.1.0"
+dependencies = [
+ "air-files",
+ "air-journal",
+ "device-paths",
+ "pbkdf2",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha1",
 ]
 
 [[package]]

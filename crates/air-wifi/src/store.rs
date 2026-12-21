@@ -290,7 +290,7 @@ fn remember(path: &Path, uid: u32, ssid: &str) -> Result<()> {
 
 fn replace(path: &Path, data: &[u8], active: impl FnOnce() -> Result<()>) -> Result<()> {
     use std::io::Write;
-    let (temp, mut f) = crate::app::profile::temporary(path).map_err(failure)?;
+    let (temp, mut f) = air_files::temporary(path).map_err(failure)?;
     let result = (|| -> Result<()> {
         f.write_all(data).map_err(failure)?;
         f.sync_all().map_err(failure)?;
@@ -337,48 +337,44 @@ fn network_value(code: &str) -> Option<&str> {
     (key.trim() == "network").then(|| value.trim())
 }
 
-/// Reset removes even hidden, disabled and unsupported networks. Keep global
-/// radio settings and unrelated vendor options in the companion file.
-pub(crate) fn clear(path: &Path, changes: &mut crate::app::reset::Changes) -> crate::Result<()> {
-    changes.change(path.with_file_name("wifi.conf"), |bytes| {
-        let mut data = String::new();
-        for line in std::str::from_utf8(bytes)?.split_inclusive('\n') {
-            if !line
-                .split_once('=')
-                .is_some_and(|(key, _)| key.trim() == "ssid")
-            {
-                data.push_str(line);
+/// `wifi.conf` without the selected network. The vendor's other options stay.
+pub fn without_selection(text: &str) -> String {
+    text.split_inclusive('\n')
+        .filter(|line| {
+            line.split_once('=')
+                .is_none_or(|(key, _)| key.trim() != "ssid")
+        })
+        .collect()
+}
+
+/// The configuration without any network, even a hidden, disabled or
+/// unsupported one. The global radio settings stay.
+pub fn without_networks(text: &str) -> std::result::Result<String, &'static str> {
+    let mut data = String::new();
+    let mut network = false;
+    for line in text.split_inclusive('\n') {
+        let code = line.split('#').next().unwrap_or("").trim();
+        if let Some(value) = network_value(code) {
+            if network || value != "{" {
+                return Err("invalid Wi-Fi profile");
             }
-        }
-        Ok(Some(data.into_bytes()))
-    })?;
-    changes.change(path.to_owned(), |bytes| {
-        let mut data = String::new();
-        let mut network = false;
-        for line in std::str::from_utf8(bytes)?.split_inclusive('\n') {
-            let code = line.split('#').next().unwrap_or("").trim();
-            if let Some(value) = network_value(code) {
-                if network || value != "{" {
-                    return Err("invalid Wi-Fi profile".into());
-                }
-                network = true;
-            } else if network {
-                if code == "}" {
-                    network = false;
-                }
-            } else {
-                data.push_str(line);
+            network = true;
+        } else if network {
+            if code == "}" {
+                network = false;
             }
+        } else {
+            data.push_str(line);
         }
-        if network {
-            return Err("incomplete Wi-Fi profile".into());
-        }
-        // Recovery must be able to read the remaining global options.
-        if data.len() as u64 > MAX_SIZE {
-            return Err("Wi-Fi configuration too large".into());
-        }
-        Ok(Some(data.into_bytes()))
-    })
+    }
+    if network {
+        return Err("incomplete Wi-Fi profile");
+    }
+    // Recovery must be able to read the remaining global options.
+    if data.len() as u64 > MAX_SIZE {
+        return Err("Wi-Fi configuration too large");
+    }
+    Ok(data)
 }
 
 pub(super) fn empty(path: &Path, uid: u32) -> Result<bool> {
