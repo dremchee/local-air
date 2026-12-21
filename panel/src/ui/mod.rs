@@ -390,10 +390,10 @@ impl Egui {
             return Err("invalid BGRA buffer".into());
         }
         self.sync_pm25_card();
-        for i in 0..KEYS.len() {
+        for (i, sensor) in SENSORS.into_iter().enumerate() {
             if let Some(n) = self.adjusted_value(i) {
                 self.values[i].value = Some(n);
-                self.values[i].display = self.nav.screen.prefs.units.format(SENSORS[i], n);
+                self.values[i].display = self.nav.screen.prefs.units.format(sensor, n);
             }
         }
         let mode = self.nav.screen.mode;

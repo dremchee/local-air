@@ -67,8 +67,10 @@ impl BootLogo {
             let fraction = (x.fract() * 256.).round() as u32;
             for (row, dst) in self
                 .mask
-                .chunks_exact(WIDTH)
-                .zip(band.chunks_exact_mut(SIDE))
+                .as_chunks::<WIDTH>()
+                .0
+                .iter()
+                .zip(band.as_chunks_mut::<SIDE>().0)
             {
                 let src = &row[pair[0]..pair[1]];
                 // Blend adjacent columns for fractional shifts, including the trailing edge.
@@ -130,7 +132,7 @@ mod tests {
     fn wordmark_spreads_once_and_stays_centered() {
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         let mut logo = BootLogo::new(&mut pixels).unwrap();
-        for row in logo.mask.chunks_exact(WIDTH) {
+        for row in logo.mask.as_chunks::<WIDTH>().0 {
             for &cut in &CUTS[1..8] {
                 assert_eq!(row[cut], 0);
             }

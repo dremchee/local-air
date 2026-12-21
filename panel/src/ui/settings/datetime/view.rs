@@ -142,7 +142,7 @@ impl Egui {
                 air_ui::widget::footer::Action {
                     text: locale.text(action),
                     kind: Button::Primary,
-                    enabled: enabled,
+                    enabled,
                 }
                 .paint(p, settings::FOOTER);
             }
