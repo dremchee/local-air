@@ -36,22 +36,35 @@ fn rows_slide_fade_in_and_come_to_rest() {
 #[test]
 fn a_change_undone_halfway_continues_from_the_same_places() {
     let (short, long) = (list(&["auto", "zone"]), list(&["auto", "date", "zone"]));
+    let faded = |rows: &Rows, ms| rows.left(MS(ms)).next().unwrap().2;
     let mut rows = Rows::default();
     rows.change(&short, &long, MS(0));
-    let shown = 220. + 100. + rows.place(Some("zone"), MS(50)).0;
-    let alpha = rows.place(Some("date"), MS(50)).1;
-    rows.change(&long, &short, MS(50));
-    assert_eq!(220. + rows.place(Some("zone"), MS(50)).0, shown);
-    assert!((rows.cleared(MS(50)) - (1. - alpha)).abs() < 1e-5);
+    let shown = 220. + 100. + rows.place(Some("zone"), MS(90)).0;
+    let alpha = rows.place(Some("date"), MS(90)).1;
+    assert!(alpha > 0.4);
+    rows.change(&long, &short, MS(90));
+    assert_eq!(220. + rows.place(Some("zone"), MS(90)).0, shown);
+    assert!((faded(&rows, 90) - alpha).abs() < 1e-5);
     // And once more, while the row is still fading out.
-    let alpha = 1. - rows.cleared(MS(80));
-    let shown = 220. + rows.place(Some("zone"), MS(80)).0;
-    rows.change(&short, &long, MS(80));
-    assert_eq!(320. + rows.place(Some("zone"), MS(80)).0, shown);
-    assert!((rows.place(Some("date"), MS(80)).1 - alpha).abs() < 1e-5);
+    let alpha = faded(&rows, 110);
+    let shown = 220. + rows.place(Some("zone"), MS(110)).0;
+    rows.change(&short, &long, MS(110));
+    assert_eq!(320. + rows.place(Some("zone"), MS(110)).0, shown);
+    assert!((rows.place(Some("date"), MS(110)).1 - alpha).abs() < 1e-5);
     assert_eq!(rows.rows.iter().filter(|r| r.key == "date").count(), 1);
-    assert_eq!(rows.cleared(MS(80)), 1.);
+    assert_eq!(rows.left(MS(110)).count(), 0);
     assert!(!rows.moving(MS(500)));
+}
+
+#[test]
+fn a_new_row_shows_only_after_the_old_one_is_gone() {
+    let mut rows = Rows::default();
+    rows.change(&list(&["notice"]), &list(&["date"]), MS(0));
+    for ms in 0..400 {
+        let new = rows.place(Some("date"), MS(ms)).1;
+        let old = rows.left(MS(ms)).next().unwrap().2;
+        assert!(new == 0. || old == 0., "{ms}: {new} {old}");
+    }
 }
 
 #[test]

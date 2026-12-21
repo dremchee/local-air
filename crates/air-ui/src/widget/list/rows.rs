@@ -16,6 +16,12 @@ struct Row {
 }
 
 impl Row {
+    /// A row that leaves is gone halfway, and only then a new one shows, so
+    /// two texts never mix in one place.
+    fn opacity(&self, now: Duration) -> f32 {
+        (2. * self.alpha.position(now) - 1.).max(0.)
+    }
+
     fn moving(&self, now: Duration) -> bool {
         self.shift.moving(now) || self.alpha.moving(now)
     }
@@ -89,19 +95,12 @@ impl Rows {
         self.rows.iter().any(|row| row.moving(now))
     }
 
-    /// How far the rows that left have cleared their places, from 0 to 1.
-    /// Content that a page draws below the list can fade in with it.
-    pub fn cleared(&self, now: Duration) -> f32 {
-        let left = self.rows.iter().filter(|row| row.left.is_some());
-        1. - left.fold(0., |most, row| row.alpha.position(now).max(most))
-    }
-
     /// The rows that left, where they are now and how opaque.
     pub(super) fn left(&self, now: Duration) -> impl Iterator<Item = (&Line<'static>, Area, f32)> {
         self.rows.iter().filter_map(move |row| {
             let (line, place) = row.left.as_ref()?;
             let area = place.lowered(row.shift.position(now).round());
-            Some((line, area, row.alpha.position(now)))
+            Some((line, area, row.opacity(now)))
         })
     }
 
@@ -111,7 +110,7 @@ impl Rows {
             .iter()
             .find(|row| row.left.is_none() && Some(row.key) == key)
             .map_or((0., 1.), |row| {
-                (row.shift.position(now).round(), row.alpha.position(now))
+                (row.shift.position(now).round(), row.opacity(now))
             })
     }
 }

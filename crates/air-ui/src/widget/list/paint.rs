@@ -3,11 +3,12 @@ use super::{Line, List, Rows, Tone};
 use crate::{
     color,
     icon::Icon,
-    label::fit_label,
+    label::{fit_font, fit_label},
     layout,
+    text::NOTE,
     widget::{InfoRow, OptionRow, PickRow, PlainRow, Switch, SwitchRow, Trailing},
 };
-use egui::{Align2, Color32, Painter, Rect};
+use egui::{vec2, Align2, Color32, Painter, Rect};
 use std::time::Duration;
 
 impl Tone {
@@ -15,6 +16,7 @@ impl Tone {
         match self {
             Self::Text => color::TEXT,
             Self::Muted => color::MUTED,
+            Self::Warning => color::WARNING,
             Self::MutedMqtt => color::variant::MUTED_MQTT_LIST,
         }
     }
@@ -81,6 +83,21 @@ impl Line<'_> {
                 tone.color(),
                 row.width() - 2. * layout::INSET,
             ),
+            Line::Notice { text, tone } => {
+                let width = row.width() - 2. * layout::INSET;
+                p.text(
+                    row.center(),
+                    Align2::CENTER_CENTER,
+                    text,
+                    fit_font(p, text, NOTE.size, width),
+                    tone.color(),
+                );
+            }
+            Line::Paragraph { text, tone } => {
+                let width = row.width() - 2. * layout::INSET;
+                NOTE.layout(p, text, width, tone.color())
+                    .paint(p, row.left_top() + vec2(layout::INSET, 0.));
+            }
             Line::Info {
                 name,
                 value,

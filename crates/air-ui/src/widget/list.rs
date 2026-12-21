@@ -5,6 +5,7 @@
 //! This file names no egui types. Painting is in `paint`.
 mod paint;
 mod rows;
+mod tree;
 
 use super::{Button, Switch};
 use crate::{
@@ -13,12 +14,14 @@ use crate::{
 };
 pub use paint::Marks;
 pub use rows::Rows;
+pub use tree::Node;
 
 /// The color of a note by its role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     Text,
     Muted,
+    Warning,
     /// The muted gray of the MQTT pages.
     MutedMqtt,
 }
@@ -60,6 +63,11 @@ pub enum Line<'a> {
     },
     /// Text without a background, such as a status or a section title.
     Note { text: String, tone: Tone },
+    /// One smaller line in the middle of the row, such as the state of a
+    /// background task.
+    Notice { text: String, tone: Tone },
+    /// A wrapped supporting note.
+    Paragraph { text: String, tone: Tone },
     /// A text action across the row. A dimmed button still reports taps:
     /// the page decides whether the action can run now.
     Button {
@@ -132,6 +140,8 @@ pub struct List<'a, A> {
     /// The row of the first item. A long list builds only the lines it
     /// shows, starting here.
     pub first: usize,
+    /// Where a tree put its lines. They replace the rows of the grid.
+    places: Option<Vec<Area>>,
 }
 
 impl<'a, A> List<'a, A> {
@@ -142,6 +152,7 @@ impl<'a, A> List<'a, A> {
             viewport: None,
             paint_hidden: false,
             first: 0,
+            places: None,
         }
     }
 
@@ -164,13 +175,28 @@ impl<'a, A> List<'a, A> {
     /// Where the row of a line is now, after scrolling.
     pub fn row(&self, index: usize) -> Area {
         let offset = self.viewport.map_or(0., |v| v.offset);
-        self.grid.shifted(-offset).cell(self.first + index)
+        match &self.places {
+            Some(places) => places[index].lowered(-offset),
+            None => self.grid.shifted(-offset).cell(self.first + index),
+        }
+    }
+
+    fn place(&self, index: usize) -> Area {
+        match &self.places {
+            Some(places) => places[index],
+            None => self.grid.cell(self.first + index),
+        }
     }
 
     /// The item under `pos` in a scrolling list. A row includes its top edge
     /// and the gap below it does not count.
     fn index_at(&self, viewport: Viewport, pos: Point) -> Option<usize> {
         let area = viewport.area;
+        if self.places.is_some() {
+            let inside = |row: Area| row.contains(pos) && pos.y < row.max.y;
+            return (area.contains(pos) && pos.y < area.max.y && pos.x < area.max.x)
+                .then(|| (0..self.items.len()).find(|&index| inside(self.row(index))))?;
+        }
         let y = pos.y + viewport.offset - self.grid.origin.y;
         (area.contains(pos)
             && pos.y < area.max.y
@@ -181,41 +207,47 @@ impl<'a, A> List<'a, A> {
             .and_then(|row| row.checked_sub(self.first))
     }
 
+    /// The bottom of the last line without scrolling.
+    pub fn bottom(&self) -> f32 {
+        let last = self.items.len().checked_sub(1);
+        last.map_or(self.grid.origin.y, |last| self.place(last).max.y)
+    }
+
+    /// How far the list can scroll inside its area.
+    pub fn scroll_limit(&self) -> f32 {
+        self.viewport
+            .map_or(0., |v| (self.bottom() - v.area.max.y).max(0.))
+    }
+
     /// The action of the line a tap from `start` to `end` landed on.
     pub fn tap(&self, start: impl Into<Point>, end: impl Into<Point>) -> Option<&A> {
         let (start, end) = (start.into(), end.into());
-        if let Some(viewport) = self.viewport {
-            let index = self.index_at(viewport, start)?;
-            if self.index_at(viewport, end)? != index {
-                return None;
+        let index = match self.viewport {
+            Some(viewport) => {
+                let index = self.index_at(viewport, start)?;
+                (self.index_at(viewport, end)? == index).then_some(index)?
             }
-            let item = self.items.get(index)?;
-            let hit = match item.line {
-                Line::Switch { available, .. } => {
-                    available && Switch::hit(self.row(index), start, end)
-                }
-                Line::Link { .. }
-                | Line::Choice { .. }
-                | Line::Pick { .. }
-                | Line::Button { .. }
-                | Line::Custom => true,
-                Line::Plain { .. } | Line::Info { .. } | Line::Note { .. } | Line::Blank => false,
-            };
-            return hit.then_some(item.action.as_ref()).flatten();
-        }
-        self.items.iter().enumerate().find_map(|(index, item)| {
-            let row = self.grid.cell(self.first + index);
-            let hit = match item.line {
-                Line::Switch { available, .. } => available && Switch::hit(row, start, end),
-                Line::Link { .. }
-                | Line::Choice { .. }
-                | Line::Pick { .. }
-                | Line::Button { .. }
-                | Line::Custom => row.contains(start) && row.contains(end),
-                Line::Plain { .. } | Line::Info { .. } | Line::Note { .. } | Line::Blank => false,
-            };
-            hit.then_some(item.action.as_ref()).flatten()
-        })
+            None => (0..self.items.len()).find(|&index| {
+                let row = self.row(index);
+                row.contains(start) && row.contains(end)
+            })?,
+        };
+        let item = self.items.get(index)?;
+        let hit = match item.line {
+            Line::Switch { available, .. } => available && Switch::hit(self.row(index), start, end),
+            Line::Link { .. }
+            | Line::Choice { .. }
+            | Line::Pick { .. }
+            | Line::Button { .. }
+            | Line::Custom => true,
+            Line::Plain { .. }
+            | Line::Info { .. }
+            | Line::Note { .. }
+            | Line::Notice { .. }
+            | Line::Paragraph { .. }
+            | Line::Blank => false,
+        };
+        hit.then_some(item.action.as_ref()).flatten()
     }
 }
 
