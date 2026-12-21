@@ -135,11 +135,11 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 **Already implemented.** [Panel device integration](../panel/src/device/) supports the [GPU backend](../panel/src/ui/gpu.rs) and software fallback. The [desktop preview](../panel/tools/desktop/) exercises the UI. See [GPU documentation](../panel/docs/GPU.md). [App](../panel/src/app/state.rs) holds readings, history, battery, power supply and Wi-Fi link state. The panel loop owns `App` and passes it to `Egui::render` for each frame. `Egui` holds rendering resources and drops cached home cards when the `App` revision counter changes. Touch input, `App` and the page [lists](../crates/air-ui/src/widget/list.rs) use the [geometry types](../crates/air-ui/src/geometry.rs) of `air-ui`, and only painting code converts them to egui. The state and touch handling of every page, including the settings, Wi-Fi, MQTT and package editors, are in [app](../panel/src/app/). [ui](../panel/src/ui/) paints the pages.
 
+Rendering decisions stay in the shared library: [App](../panel/src/app/system.rs) decides when the clock, brightness or screensaver needs a new frame, and [Lcd](../panel/src/ui/gpu.rs) decides when a failed output is held. Device code opens and checks the [touchscreen](../panel/src/device/panel/input.rs), power button, [backlight](../panel/src/device/panel/backlight.rs) and [DRM card](../panel/src/device/panel/display.rs). The unsafe driver bindings are in the [EGL and GBM adapter](../panel/src/device/panel/gpu/egl.rs), and its [GLES calls](../panel/src/device/panel/gpu/gles.rs) check buffer sizes and indices. The renderer, transitions and GPU benchmark contain no unsafe driver calls.
+
 **Remaining work**
 
-- Trace the boundary between rendering input, UI state, and Linux-specific DRM/Mali, touch, backlight, and display power operations.
-- Reuse the existing renderer backend and isolate any remaining direct device operations that prevent the normal preview from exercising interface behavior. Preserve the target-specific ABI and resource lifetime checks.
-- Where unsafe driver bindings exist, keep validation and lifetime handling in the associated adapter and expose narrow safe operations to callers.
+- Run `sh scripts/gpu-bench.sh --verify` from `panel` on a CGS1 to compare frames drawn through the GLES adapter with the software renderer.
 
 **Verification.** `cargo test --locked --offline -p air-display --lib ui`, relevant GPU and input tests, `make preview-check`, and `cargo xtask arm-check`. Compare rendering performance on the physical display when the renderer path changes.
 

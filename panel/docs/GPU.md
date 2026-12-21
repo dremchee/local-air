@@ -130,7 +130,7 @@ After each series, we separately compare the reference frame at step 19 against 
 
 ## Integration limitations
 
-The [driver](../src/device/panel/gpu/egl.rs) is loaded from `/usr/lib/libMali.so` on the device. The default EGL display did not open in the probe. The working variant uses GBM on `/dev/dri/card0`. The buffer has the XRGB8888 format and a row stride of 3072 bytes. The [current software output](../src/device/panel/display.rs) expects tightly packed 2880 bytes per row. The controller accepted both variants successfully in the same session.
+The [driver](../src/device/panel/gpu/egl.rs) is loaded from `/usr/lib/libMali.so` on the device. It lends the renderer [safe GLES calls](../src/device/panel/gpu/gles.rs), which check buffer sizes and indices before they reach the driver. The default EGL display did not open in the probe. The working variant uses GBM on `/dev/dri/card0`. The buffer has the XRGB8888 format and a row stride of 3072 bytes. The [current software output](../src/device/panel/display.rs) expects tightly packed 2880 bytes per row. The controller accepted both variants successfully in the same session.
 
 Clamp-to-edge textures, 16-bit indices, and alpha blending are supported. Arbitrary paint callbacks, mipmaps, and other addressing modes are not supported. A long-duration run, all locales, and battery drain require separate measurements. Short frame rate measurements do not show the latency from touch to pixel brightness change.
 
