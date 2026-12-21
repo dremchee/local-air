@@ -24,7 +24,6 @@ fn number(file: &str) -> Result<u16> {
 
 pub(super) struct Controls {
     key: RawDevice,
-    profile: Writer,
     original: u16,
     applied: u16,
     pub actual: u16,
@@ -37,7 +36,7 @@ pub(super) struct Controls {
 }
 
 impl Controls {
-    pub fn open(nav: &mut App, station: bool) -> Result<Self> {
+    pub fn open(nav: &mut App, station: bool) -> Result<(Self, Writer)> {
         let meta = fs::symlink_metadata(DIR)?;
         if !meta.is_dir()
             || meta.uid() != 0
@@ -85,7 +84,6 @@ impl Controls {
         .clamp(20, 1000);
         let mut controls = Self {
             key,
-            profile: Writer::new(prefs, writable, station),
             original,
             applied,
             actual: applied,
@@ -100,7 +98,7 @@ impl Controls {
         if station {
             controls.apply(nav.screen.brightness())?;
         }
-        Ok(controls)
+        Ok((controls, Writer::new(prefs, writable, station)))
     }
     pub fn due(&self, now: Duration) -> bool {
         now >= self.next_update
@@ -136,9 +134,9 @@ impl Controls {
 
     // Only the existing LCD owner may run this explicit USB check. Exercise the
     // normal controls with isolated preferences, then restore the previous level.
-    pub fn verify(&mut self) -> Result<String> {
+    pub fn verify(&mut self, saved: Preferences) -> Result<String> {
         let mut trial = App::co2();
-        trial.screen = Screen::new(self.profile.saved, self.applied);
+        trial.screen = Screen::new(saved, self.applied);
         trial.navigation.page = Page::Light;
         let tap = |nav: &mut App, x, y| {
             nav.input(Pointer::button(x, y, true));
@@ -195,7 +193,13 @@ impl Controls {
             "PASS profile=ok manual={manual} dim=5 wake={manual} restored={before}"
         ))
     }
-    pub fn update(&mut self, ui: &mut Egui, start: Instant, state: &StationTime) -> Result<bool> {
+    pub fn update(
+        &mut self,
+        ui: &mut Egui,
+        profile: &mut Writer,
+        start: Instant,
+        state: &StationTime,
+    ) -> Result<bool> {
         let now = start.elapsed();
         // Share a sample when auto-brightness and Eyes are due together.
         let lux =
@@ -220,7 +224,7 @@ impl Controls {
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => (),
             Err(e) => return Err(e.into()),
         }
-        if self.profile.commit_reset(nav, Path::new(DIR)) {
+        if profile.commit_reset(nav, Path::new(DIR)) {
             self.last_read = None;
             redraw = true;
         }
@@ -251,7 +255,7 @@ impl Controls {
             // The marker is scoped to the current session. A stored opt-in
             // from a development handoff cannot authorize PM2.5 by itself.
             let ready = fs::symlink_metadata("pm25.ready").is_ok_and(|m| m.is_file());
-            redraw |= self.profile.pm25_ready(nav, ready);
+            redraw |= profile.pm25_ready(nav, ready);
         }
         let touching = nav.touching();
         if touching {
@@ -314,26 +318,6 @@ impl Controls {
         }
         self.apply(s.brightness())?;
         Ok(redraw)
-    }
-
-    pub fn web_save(&mut self, nav: &mut App, now: Duration) -> bool {
-        self.profile.flush(nav, Path::new(DIR), now);
-        self.profile.is_saved(nav)
-    }
-
-    pub fn persist(&mut self, nav: &mut App, now: Duration) -> bool {
-        let mut redraw = self.profile.flush(nav, Path::new(DIR), now);
-        redraw |= nav.commit_install_restart(self.profile.is_saved(nav), now);
-        if nav.power == Power::Requested {
-            nav.power =
-                if self.profile.is_saved(nav) && system::request_shutdown(Path::new(".")).is_ok() {
-                    Power::Waiting
-                } else {
-                    Power::Failed
-                };
-            redraw = true;
-        }
-        redraw
     }
 }
 impl Drop for Controls {

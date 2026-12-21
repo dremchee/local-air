@@ -1,8 +1,8 @@
 //! Background jobs polled by the display loop. Network and history work stay
 //! outside the input/render thread, while replies are applied in loop order.
 use super::{
-    backlight::Controls,
     station_api::{get, mqtt_status},
+    system::System,
     wifi::{PanelWifi, WifiStatus},
 };
 use crate::{Egui, Page, Result};
@@ -47,7 +47,7 @@ impl Background {
     pub fn maintenance(
         &mut self,
         ui: &mut Egui,
-        controls: Option<&mut Controls>,
+        system: Option<&mut System>,
         full: bool,
         start: Instant,
         now: Instant,
@@ -60,9 +60,9 @@ impl Background {
             self.channel.poll(dir, now);
             redraw |= ui.app.poll_firmware(dir, now);
             redraw |= ui.app.poll_installation(start.elapsed(), get);
-            if let Some(c) = controls {
+            if let Some(system) = system {
                 redraw |= self.web.poll(ui, dir, mqtt_status, get, |nav| {
-                    c.web_save(nav, start.elapsed())
+                    system.save_settings(nav, start.elapsed())
                 });
             }
             redraw |= ui.reload_packages();
@@ -108,7 +108,7 @@ impl Background {
         &mut self,
         ui: &mut Egui,
         wifi: &mut PanelWifi<'_>,
-        controls: Option<&mut Controls>,
+        system: Option<&mut System>,
         installed: bool,
         start: Instant,
     ) -> Result<(bool, Option<Instant>, Instant)> {
@@ -117,8 +117,8 @@ impl Background {
             redraw |= feed.update(&mut ui.app, Instant::now());
         }
         redraw |= wifi.update(&mut ui.app)?;
-        if let Some(c) = controls {
-            redraw |= c.persist(&mut ui.app, start.elapsed());
+        if let Some(system) = system {
+            redraw |= system.persist(&mut ui.app, start.elapsed());
         }
         let (link_redraw, link_frame, now) =
             self.link

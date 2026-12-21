@@ -24,6 +24,7 @@ pub use station_api::check_display;
 use station_api::*;
 mod station_poll;
 mod supervisor;
+mod system;
 mod trace;
 mod wifi;
 use drm::{
@@ -110,8 +111,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         .ok()
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or(0);
-    let mut controls = if full {
-        Some(backlight::Controls::open(&mut ui.app, station.is_some())?)
+    let mut system = if full {
+        Some(system::System::open(&mut ui.app, station.is_some())?)
     } else {
         None
     };
@@ -148,7 +149,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     ui.app.connectivity.wifi.read_only = wifi.driver.as_ref().is_some_and(WifiDriver::read_only);
     while full || begin.elapsed() < limit {
         let frames = lcd.frames();
-        let now = match supervisor.poll(&ui, &wifi, controls.as_mut(), &mut samples)? {
+        let now = match supervisor.poll(&ui, &wifi, system.as_mut(), &mut samples)? {
             ControlFlow::Continue(now) => now,
             ControlFlow::Break(reason) => {
                 boot_reason = reason;
@@ -164,15 +165,15 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         redraw |= sample.clock_changed;
         redraw |= background.maintenance(
             &mut ui,
-            controls.as_mut(),
+            system.as_mut(),
             full,
             start,
             now,
             report_dir.as_deref(),
         );
         let update = Instant::now();
-        if let Some(c) = &mut controls {
-            redraw |= c.update(&mut ui, start, &samples.time)?;
+        if let Some(system) = &mut system {
+            redraw |= system.update(&mut ui, start, &samples.time)?;
         }
         if ui.app.maintenance.reset_recovery_required
             || air_display::services::backup::restore_requires_restart()
@@ -187,14 +188,17 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         let (environment_changed, link_frame, now) = background.environment(
             &mut ui,
             &mut wifi,
-            controls.as_mut(),
+            system.as_mut(),
             station.is_some(),
             start,
         )?;
         redraw |= environment_changed;
         redraw |= frame_clock.preparation_due();
         trial.controls_time(update.elapsed());
-        let due = station.is_some() && controls.as_ref().is_some_and(|c| c.due(start.elapsed()));
+        let due = station.is_some()
+            && system
+                .as_ref()
+                .is_some_and(|s| s.backlight.due(start.elapsed()));
         let animate = frame_clock.animate(&mut ui, &lcd, start, due, redraw);
         if !lcd.held() && (redraw || animate) {
             let Some(frame) = frame_clock.draw(&mut lcd, &mut ui, &mut pixels)? else {
@@ -237,7 +241,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             &output,
             &ui,
             &mut lcd,
-            controls.as_ref(),
+            system.as_ref().map(|s| &s.backlight),
             &mut samples,
             &input,
         )?;
@@ -247,7 +251,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         if frame_clock.wait_while_active(&ui, &lcd, station.is_some(), redraw, animate) {
             continue;
         }
-        if let Some(c) = controls.as_ref().filter(|_| station.is_some()) {
+        if let Some(s) = system.as_ref().filter(|_| station.is_some()) {
             // Evdev wakes the same thread for either input. Check panel.stop
             // and the collector at least once per existing 400 ms interval.
             let deadline = frame_clock.idle_deadline(
@@ -262,7 +266,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 ],
                 samples.busy() || background.work_pending(&ui, &wifi),
             );
-            c.wait_input(&input.raw, background.wake(), start, deadline)?;
+            s.backlight
+                .wait_input(&input.raw, background.wake(), start, deadline)?;
         } else {
             sleep(Duration::from_millis(if ui.app.touching() { 2 } else { 8 }));
         }

@@ -1,7 +1,7 @@
 //! Stop/guard checks, trial reloads and the independently checked LCD heartbeat.
 use super::{
-    backlight::Controls, samples::Samples, station_api::guard, station_panel::Session,
-    wifi::PanelWifi, Panel,
+    samples::Samples, station_api::guard, station_panel::Session, system::System, wifi::PanelWifi,
+    Panel,
 };
 use crate::{fs, io, Egui, Page, Result};
 use air_display::{screen::Mode, ui::gpu::Lcd, wifi_driver::WifiDriver};
@@ -43,7 +43,7 @@ impl<'a> Supervisor<'a> {
         &mut self,
         ui: &Egui,
         wifi: &PanelWifi<'_>,
-        mut controls: Option<&mut Controls>,
+        mut system: Option<&mut System>,
         samples: &mut Samples,
     ) -> Result<ControlFlow<&'static str, Instant>> {
         if Path::new("panel.stop").exists() {
@@ -58,12 +58,15 @@ impl<'a> Supervisor<'a> {
             } else if guard(self.ids).is_err() {
                 return Ok(ControlFlow::Break("deadline"));
             }
-            if let Some(c) = controls.as_deref_mut().filter(|_| self.dev) {
+            if let Some(system) = system.as_deref_mut().filter(|_| self.dev) {
                 if Path::new("screen.check").is_file() && fs::remove_file("screen.check").is_ok() {
                     let report = if ui.app.touching() || ui.app.screen.mode != Mode::Active {
                         "BUSY wake the screen and release your finger".to_owned()
                     } else {
-                        c.verify().unwrap_or_else(|e| format!("FAILED {e}"))
+                        system
+                            .backlight
+                            .verify(system.profile.saved)
+                            .unwrap_or_else(|e| format!("FAILED {e}"))
                     };
                     fs::write("screen.result.tmp", report)?;
                     fs::rename("screen.result.tmp", "screen.result")?;
@@ -85,7 +88,7 @@ impl<'a> Supervisor<'a> {
                         .args(self.ids)
                         .env(
                             "AIR_INITIAL_LIGHT",
-                            controls.as_ref().unwrap().initial().to_string(),
+                            system.as_ref().unwrap().backlight.initial().to_string(),
                         )
                         .env("AIR_DISPLAY_GENERATION", (self.generation + 1).to_string())
                         .exec();
