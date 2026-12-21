@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>lair dev</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; font: 14px/1.4 system-ui, sans-serif; }
+  body { margin: 0; background: #101114; color: #e6e7ea; display: flex; gap: 24px; padding: 24px; flex-wrap: wrap; }
+  canvas { width: 540px; height: 540px; border-radius: 36px; background: #000; image-rendering: auto; }
+  canvas.actual { width: 720px; height: 720px; }
+  aside { width: 300px; display: flex; flex-direction: column; gap: 16px; }
+  h1 { font-size: 16px; margin: 0; }
+  fieldset { border: 1px solid #2a2c33; border-radius: 8px; margin: 0; padding: 8px 12px 12px; }
+  legend { color: #9a9ca5; padding: 0 4px; }
+  label { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  label.reading { display: grid; grid-template-columns: 90px 1fr 56px 18px; }
+  input[type=range] { width: 100%; }
+  select { width: 100%; }
+  #problems { color: #ff8a7a; white-space: pre-wrap; font: 12px/1.5 ui-monospace, monospace; margin: 0; }
+  #status { color: #9a9ca5; }
+</style>
+</head>
+<body>
+<canvas id="screen" width="720" height="720"></canvas>
+<aside>
+  <h1 id="title">lair dev</h1>
+  <div id="status">Loading…</div>
+  <pre id="problems"></pre>
+  <fieldset>
+    <legend>View</legend>
+    <label>Screen <select id="screens"></select></label>
+    <label><input type="checkbox" id="russian"> Russian</label>
+    <label><input type="checkbox" id="carousel"> Home carousel</label>
+    <label><input type="checkbox" id="actual"> Actual size</label>
+  </fieldset>
+  <fieldset>
+    <legend>Readings</legend>
+    <div id="readings"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Settings</legend>
+    <div id="toggles"></div>
+  </fieldset>
+</aside>
+<script type="module">
+// The add-on comes from lair: /files lists it, /file/PATH serves a file and
+// /version changes whenever a file does. The module draws the screens.
+const SENSORS = [
+  ["PM2.5", 0, 300, 12], ["TVOC", 0, 3000, 80], ["CO2", 400, 4000, 640],
+  ["Humidity", 0, 100, 45], ["Temperature", -10, 45, 22.5],
+];
+const $ = (id) => document.getElementById(id);
+const fetchBytes = async (url) => new Uint8Array(await (await fetch(url)).arrayBuffer());
+const { instance } = await WebAssembly.instantiate(await fetchBytes("/preview.wasm"), {});
+const w = instance.exports;
+const side = w.lair_side();
+
+function give(bytes) {
+  const ptr = w.lair_alloc(bytes.length);
+  new Uint8Array(w.memory.buffer, ptr, bytes.length).set(bytes);
+  return [ptr, bytes.length];
+}
+
+const font = await fetchBytes("/font/body.ttf");
+const digits = await fetchBytes("/font/digits.ttf");
+w.lair_init(...give(font), ...give(digits));
+
+let report = null;
+let screen = 0;
+
+function readReport() {
+  const ptr = w.lair_report();
+  const bytes = new Uint8Array(w.memory.buffer, ptr, w.lair_report_len());
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+function draw() {
+  w.lair_view(screen, $("russian").checked ? 1 : 0, $("carousel").checked ? 1 : 0);
+  const ptr = w.lair_render();
+  const pixels = new Uint8ClampedArray(w.memory.buffer, ptr, side * side * 4);
+  $("screen").getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(pixels), side, side), 0, 0);
+}
+
+function showReport() {
+  report = readReport();
+  const shown = report.shown;
+  $("problems").textContent = report.errors
+    .map((e) => `${e.file}${e.path ? " " + e.path : ""}: ${e.message} (${e.code})`).join("\n");
+  $("status").textContent = !shown ? "No valid add-on yet."
+    : report.ok ? `${shown.id} ${shown.version}` : `Showing the last valid version, ${shown.version}.`;
+  $("title").textContent = shown ? shown.id : "lair dev";
+  const screens = $("screens");
+  screens.replaceChildren(...(shown?.screens ?? []).map((title, i) => new Option(title, i)));
+  screen = Math.min(screen, Math.max(0, screens.options.length - 1));
+  screens.value = screen;
+  $("toggles").replaceChildren(...(shown?.toggles ?? []).map((t) => {
+    const label = document.createElement("label");
+    const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: t.on });
+    box.onchange = () => { w.lair_toggle(t.index); draw(); };
+    label.append(box, t.label);
+    return label;
+  }));
+}
+
+async function loadAddon() {
+  const list = await (await fetch("/files")).json();
+  w.lair_clear();
+  for (const path of list) {
+    const data = await fetchBytes("/file/" + path.split("/").map(encodeURIComponent).join("/"));
+    w.lair_file(...give(new TextEncoder().encode(path)), ...give(data));
+  }
+  w.lair_load();
+  showReport();
+  draw();
+}
+
+$("readings").replaceChildren(...SENSORS.map(([name, min, max, value], i) => {
+  const label = Object.assign(document.createElement("label"), { className: "reading" });
+  const range = Object.assign(document.createElement("input"), { type: "range", min, max, step: i === 4 ? 0.1 : 1, value });
+  const out = document.createElement("span");
+  const present = Object.assign(document.createElement("input"), { type: "checkbox", checked: true, title: "Has data" });
+  const update = () => {
+    out.textContent = present.checked ? range.value : "--";
+    w.lair_reading(i, present.checked ? Number(range.value) : NaN);
+    draw();
+  };
+  range.oninput = update;
+  present.onchange = update;
+  label.append(name, range, out, present);
+  out.textContent = value;
+  return label;
+}));
+$("screens").onchange = (e) => { screen = Number(e.target.value); draw(); };
+$("russian").onchange = () => { draw(); showReport(); };
+$("carousel").onchange = draw;
+$("actual").onchange = (e) => $("screen").classList.toggle("actual", e.target.checked);
+
+let version = null;
+async function watch() {
+  try {
+    const now = await (await fetch("/version")).text();
+    if (now !== version) {
+      version = now;
+      await loadAddon();
+    }
+  } catch {
+    $("status").textContent = "lair dev has stopped.";
+  }
+  setTimeout(watch, 500);
+}
+watch();
+</script>
+</body>
+</html>

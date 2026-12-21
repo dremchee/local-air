@@ -56,3 +56,6 @@ test-results/
 *.pk8
 *.pkcs8
 *.lair
+
+# Built by make lair and embedded in the SDK tool
+/sdk/preview/dist/

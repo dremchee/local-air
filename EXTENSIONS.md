@@ -8,7 +8,7 @@ Local Air is built to be extended by its users. A developer builds an add-on wit
 | --- | --- | --- |
 | Add screens, a settings page and quick panel tiles | [API 1](#what-works-today): JSON and SVG rendered with the stock UI kit | Works in this tree. Try [Rooms](packages/rooms) on Mac. The device loader and web installation were added after the v0.2.9 tag |
 | Add logic, state, touch handlers and their own drawing | [API 2](docs/LUA-CANVAS.md#first-add-on): Lua with native components, inline Canvas and fullscreen screens | Proposed. A Mac prototype comes first. Devices get it after isolation and recovery tests |
-| Create, check, preview, pack and install a project | [`lair` CLI](#sdk-for-users-and-ai-agents), schemas, templates, simulator and structured errors | `lair new` and `lair check` work in [sdk](sdk). Preview, packing and installation are planned |
+| Create, check, preview, pack and install a project | [`lair` CLI](#sdk-for-users-and-ai-agents), schemas, templates, simulator and structured errors | `lair new`, `check` and the browser preview `dev` work in [sdk](sdk). Packing and installation are planned |
 | Show data from Home Assistant or an HTTP JSON service | [Named read-only connections](#integrations-and-custom-logic) | Planned |
 
 An add-on is what a developer builds and an owner installs. A package is its manifest and files, packed into one archive for delivery.
@@ -176,17 +176,20 @@ One shared format and one set of checks for every way of working. Documentation,
 
 ### Working today
 
-`lair` lives in [sdk](sdk) and needs neither the firmware sources nor a CGS1. Build it once with `make lair`.
+`lair` lives in [sdk](sdk) and needs neither the firmware sources nor a CGS1. Build it once with `make lair`. The build needs the `wasm32-unknown-unknown` Rust target for the preview.
 
 ```sh
 sdk/target/release/lair new my-air --name "My air"
 sdk/target/release/lair check my-air
 sdk/target/release/lair check my-air --json
+sdk/target/release/lair dev my-air
 ```
 
 `new` writes a project into an empty folder from the `basic` template, or from `--template rooms`, a copy of the [Rooms example](packages/rooms). The id defaults to `home.` and the folder name, and `--id` sets another one. Every new project passes its own check. `check` runs the same schema check as the panel before installation and prints every problem with its file and JSON pointer. `--json` prints the answer of the web panel's install route. The exit code is 0 for a valid add-on, 1 for problems and 2 for bad arguments. Whether the panel's fonts draw every text and every icon renders is checked on the CGS1 during installation. Install the folder from the **Add-ons** tab of the web panel.
 
-`cargo test --offline --locked` in `sdk` writes every template into a temporary folder and checks it, compares the Rooms template with the example file by file, refuses to write into a folder that is not empty, and checks the JSON answer, exit codes and argument errors.
+`dev` opens `http://127.0.0.1:7720/` with a 720 × 720 picture of the add-on. The page runs [air-addon-ui](crates/air-addon-ui/src/lib.rs), the layout code of the panel, and the same software renderer, compiled to WebAssembly from [sdk/preview](sdk/preview). It offers every screen with and without its header as the home row shows it, English and Russian, sliders for the five readings with a switch for missing data, and the toggle settings. It checks the files twice a second and redraws after a save. A broken edit keeps the last valid version on screen and lists every problem beside it. Readings use Roboto until the firmware ships its own open digits font, so large digits differ from the CGS1. Air quality bar colors follow the panel's bands for the US standard. The server listens on 127.0.0.1 only and serves the visible files of the add-on folder, up to 64 files of 1 MiB.
+
+`cargo test --offline --locked` in `sdk` writes every template into a temporary folder and checks it, compares the Rooms template with the example file by file, refuses to write into a folder that is not empty, checks the JSON answer, exit codes and argument errors, and checks that `dev` serves no hidden file or path outside the folder. In `sdk/preview` it draws Rooms with and without its header, flips the compact toggle, keeps the last valid version after a broken edit and the setting values after a fix, and formats readings with and without data. The page itself was tried in a browser on a copy of Rooms: a live edit, the compact toggle, Russian, missing CO2 data and a broken `settings.json`.
 
 ### Proposed workflow
 

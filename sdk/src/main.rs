@@ -2,6 +2,7 @@
 //! add-on projects and checks them without the firmware sources. See
 //! `EXTENSIONS.md`.
 mod check;
+mod dev;
 mod new;
 
 use std::{
@@ -15,12 +16,15 @@ lair, the Local Air SDK tool
 Usage:
   lair new DIR [--template basic|rooms] [--id ID] [--name NAME]
   lair check [DIR] [--json]
+  lair dev [DIR] [--port PORT]
   lair help | --version
 
 new    writes an add-on project into DIR, which must not exist or be empty.
        The id defaults to home.<folder name>.
 check  checks the project in DIR, the current folder by default, like the
        panel does before it installs it. --json prints the panel's answer.
+dev    opens a page on 127.0.0.1, port 7720 by default, that draws the
+       add-on in DIR as the panel does and redraws it when a file changes.
 ";
 
 /// The arguments of a command: plain values and `--name value` options.
@@ -123,6 +127,17 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, String> {
             } else {
                 ExitCode::FAILURE
             })
+        }
+        Some("dev") => {
+            let args = Args::parse(args, &["port"], &[])?;
+            args.at_most(1)?;
+            let dir = args.values.first().map_or(Path::new("."), Path::new);
+            let port = match args.option("port") {
+                Some(port) => port.parse().map_err(|_| format!("bad port {port}"))?,
+                None => 7720,
+            };
+            dev::run(dir, port)?;
+            Ok(ExitCode::SUCCESS)
         }
         Some("--version") => {
             println!("lair {}", env!("CARGO_PKG_VERSION"));

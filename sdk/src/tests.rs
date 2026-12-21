@@ -136,3 +136,47 @@ fn bad_arguments_are_refused() {
         assert_eq!(run(args(line)).err().as_deref(), Some(error), "{line}");
     }
 }
+
+#[test]
+fn the_preview_serves_only_the_add_on() {
+    let dir = temp("serve");
+    new::write(new::template("basic").unwrap(), &dir, "home.a", "A").unwrap();
+    fs::write(dir.join(".secret"), "no").unwrap();
+    let listed = dev::respond(&dir, "/files");
+    let paths: Vec<String> = serde_json::from_slice(&listed.body).unwrap();
+    assert_eq!(
+        paths,
+        [
+            "assets/icon.svg",
+            "manifest.json",
+            "screens/main.json",
+            "settings.json"
+        ]
+    );
+    let file = dev::respond(&dir, "/file/screens%2Fmain.json");
+    assert_eq!(file.status, 200);
+    assert_eq!(file.body, fs::read(dir.join("screens/main.json")).unwrap());
+    for path in [
+        "/file/.secret",
+        "/file/../Cargo.toml",
+        "/file/%2e%2e/x",
+        "/file/",
+        "/nope",
+    ] {
+        assert_eq!(dev::respond(&dir, path).status, 404, "{path}");
+    }
+    assert_eq!(dev::respond(&dir, "/").status, 200);
+    assert_eq!(dev::respond(&dir, "/font/body.ttf").status, 200);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_version_changes_with_the_files() {
+    let dir = temp("version");
+    new::write(new::template("basic").unwrap(), &dir, "home.a", "A").unwrap();
+    let before = dev::respond(&dir, "/version").body;
+    assert_eq!(dev::respond(&dir, "/version?t=1").body, before);
+    fs::write(dir.join("notes.txt"), "new").unwrap();
+    assert_ne!(dev::respond(&dir, "/version").body, before);
+    fs::remove_dir_all(&dir).unwrap();
+}

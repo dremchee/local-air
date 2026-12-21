@@ -2,7 +2,7 @@
 
 help:
 	@echo "make check       Run all offline tests, ARM builds and web checks (STAND=1 adds Docker)"
-	@echo "make lair        Build the SDK tool in sdk/target/release/lair"
+	@echo "make lair        Build the SDK tool with its browser preview in sdk/target/release/lair"
 	@echo "make source      Package USB installer source without backups or private assets"
 	@echo "make firmware    Build only the two ARM programs for CGS1"
 	@echo "make installer   Build tools/target/release/local-air for USB installation and rollback"
@@ -36,6 +36,9 @@ check:
 	@STAND=$(STAND) sh tools/check.sh
 
 lair:
+	@cd sdk/preview && cargo build --offline --locked --release --target wasm32-unknown-unknown
+	@mkdir -p sdk/preview/dist
+	@cp sdk/preview/target/wasm32-unknown-unknown/release/lair_preview.wasm sdk/preview/dist/preview.wasm
 	@cd sdk && cargo build --offline --locked --release
 	@node tools/clean-debug.mjs
 
