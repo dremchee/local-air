@@ -133,10 +133,11 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 **Prerequisite.** ARCH-01. Independent of ARCH-04 when edits stay within the panel.
 
-**Already implemented.** [Panel device integration](../panel/src/device/) supports the [GPU backend](../panel/src/ui/gpu.rs) and software fallback. The [desktop preview](../panel/tools/desktop/) exercises the UI. See [GPU documentation](../panel/docs/GPU.md).
+**Already implemented.** [Panel device integration](../panel/src/device/) supports the [GPU backend](../panel/src/ui/gpu.rs) and software fallback. The [desktop preview](../panel/tools/desktop/) exercises the UI. See [GPU documentation](../panel/docs/GPU.md). [App](../panel/src/app/state.rs) holds readings, history, battery, power supply and Wi-Fi link state. `Egui` holds rendering resources and drops cached home cards when the `App` revision counter changes.
 
 **Remaining work**
 
+- Pass `App` to the renderer for each frame instead of storing it in `Egui`. Input still uses egui geometry types, and the forecast and TVOC state types still live under [ui](../panel/src/ui/).
 - Trace the boundary between rendering input, UI state, and Linux-specific DRM/Mali, touch, backlight, and display power operations.
 - Reuse the existing renderer backend and isolate any remaining direct device operations that prevent the normal preview from exercising interface behavior. Preserve the target-specific ABI and resource lifetime checks.
 - Where unsafe driver bindings exist, keep validation and lifetime handling in the associated adapter and expose narrow safe operations to callers.
@@ -306,7 +307,7 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 **Prerequisites.** Use ARCH-07 for snapshot consumers, ARCH-09 for sensor operations and ARCH-10 only for Wi-Fi clients. Adapt other clients as their service operations become available.
 
-**Already implemented.** [Panel app state](../panel/src/app/), [LCD UI](../panel/src/ui/), [web API](../panel/src/web/) and [web frontend](../panel/web/) share existing service calls. The panel persists [sensor requests](../ARCHITECTURE.md#sensor-requests) in `display.json`.
+**Already implemented.** [Panel app state](../panel/src/app/), [LCD UI](../panel/src/ui/), [web API](../panel/src/web/) and [web frontend](../panel/web/) share existing service calls. The panel persists [sensor requests](../ARCHITECTURE.md#sensor-requests) in `display.json`. [Snapshot handling](../panel/src/app/station.rs), [archive queries](../panel/src/app/history.rs) and the [history loader](../panel/src/app/history_loader.rs) work on `App` and are tested without a renderer.
 
 **Remaining work**
 
