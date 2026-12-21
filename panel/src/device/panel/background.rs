@@ -128,8 +128,16 @@ impl Background {
         Ok((redraw, link_frame, now))
     }
 
-    pub fn mqtt_busy(&self) -> bool {
+    fn mqtt_busy(&self) -> bool {
         self.mqtt_job.is_some()
+    }
+
+    pub fn work_pending(&self, ui: &Egui, wifi: &PanelWifi<'_>) -> bool {
+        self.mqtt_busy()
+            || ui.app.connectivity.mqtt.report.busy()
+            || (matches!(ui.app.navigation.page, Page::Wifi(_)) && wifi.busy())
+            || (ui.app.navigation.page == Page::Update
+                && ui.app.maintenance.update.state() == air_display::update::State::Checking)
     }
 
     pub fn mqtt_deadline(&self) -> Option<Instant> {

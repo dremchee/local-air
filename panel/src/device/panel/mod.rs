@@ -13,6 +13,7 @@ mod background;
 mod backlight;
 mod boot;
 mod display;
+mod frame;
 mod input;
 mod samples;
 mod trial;
@@ -125,8 +126,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     drop(logo);
     // Touches on the logo must not activate controls on the next screen.
     let mut input = input::TouchInput::open()?;
-    let mut next_frame = Instant::now();
-    let mut preparation_frame = None;
+    let mut frame_clock = frame::FrameClock::new();
     let report_dir = station.and_then(|_| std::env::current_dir().ok());
     let mut trace = report_dir.as_deref().and_then(trace::Trace::trial);
     let mut background = background::Background::new(outdoor, link_status);
@@ -192,23 +192,15 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             start,
         )?;
         redraw |= environment_changed;
-        redraw |= preparation_frame.is_some_and(|at| Instant::now() >= at);
+        redraw |= frame_clock.preparation_due();
         trial.controls_time(update.elapsed());
         let due = station.is_some() && controls.as_ref().is_some_and(|c| c.due(start.elapsed()));
-        let animate = if !lcd.held() && (redraw || due || Instant::now() >= next_frame) {
-            ui.app.tick_ui(start.elapsed()) || ui.saver_animating()
-        } else {
-            false
-        };
+        let animate = frame_clock.animate(&mut ui, &lcd, start, due, redraw);
         if !lcd.held() && (redraw || animate) {
-            let before = Instant::now();
-            if !lcd.draw(&mut ui, &mut pixels)? {
+            let Some(frame) = frame_clock.draw(&mut lcd, &mut ui, &mut pixels)? else {
                 supervisor.retry_heartbeat();
-                preparation_frame = None;
                 continue;
-            }
-            preparation_frame = ui.preparation_interval().map(|delay| before + delay);
-            let render = before.elapsed();
+            };
             if let Some(reason) = supervisor.first_draw_stop(frames)? {
                 boot_reason = reason;
                 break;
@@ -216,14 +208,16 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             if let Some(trace) = &mut trace {
                 trace.record(&ui.app, start);
             }
-            // Cap the continuous saver at 30 Hz. Short transitions are paced by DRM.
-            next_frame = if ui.app.screen.mode == Mode::Saver && ui.app.screen.prefs.eyes {
-                before + Duration::from_micros(33_333)
-            } else {
-                Instant::now()
-            };
+            frame_clock.pace(&ui, frame.started);
             let frames = lcd.frames();
-            trial.frame(&ui, frames, before, render, animate, touch.new_touch);
+            trial.frame(
+                &ui,
+                frames,
+                frame.started,
+                frame.elapsed,
+                animate,
+                touch.new_touch,
+            );
             if let Some(reason) =
                 supervisor.first_frame(&output, &ui, &mut lcd, &samples, &mut wifi)?
             {
@@ -250,58 +244,24 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         if dev && !lcd.held() && touch.idle && !redraw && !animate && !ui.app.touching() {
             trial.check_scanout(&output, &ui, &mut pixels)?;
         }
-        // Do not schedule animations or retry presentation. Keep the collector,
-        // maintenance API and explicit stop requests live.
-        if lcd.held() {
-            sleep(Duration::from_millis(50));
+        if frame_clock.wait_while_active(&ui, &lcd, station.is_some(), redraw, animate) {
             continue;
         }
-        // A saver transition can begin inside render(). Never sleep through
-        // its first frame, even when tick_ui had no previous motion.
-        let moving =
-            station.is_some() && (ui.saver_animating() || ui.app.navigation.motion.animating());
-        if moving || (animate || ui.app.touching()) && (redraw || animate) {
-            let remaining = next_frame.saturating_duration_since(Instant::now());
-            if !remaining.is_zero() {
-                sleep(remaining);
-            }
-        } else if let Some(c) = controls.as_ref().filter(|_| station.is_some()) {
+        if let Some(c) = controls.as_ref().filter(|_| station.is_some()) {
             // Evdev wakes the same thread for either input. Check panel.stop
             // and the collector at least once per existing 400 ms interval.
-            let mut deadline = supervisor.deadline();
-            if ui.app.installation_visible() {
-                deadline = deadline.min(Instant::now() + Duration::from_millis(100));
-            }
-            if let Some(blink) = ui.app.next_caret_blink() {
-                deadline = deadline.min(start + blink);
-            }
-            if let Some(expiry) = samples.deadline() {
-                deadline = deadline.min(expiry);
-            }
-            if let Some(frame) = preparation_frame {
-                deadline = deadline.min(frame);
-            }
-            if let Some(frame) = link_frame {
-                deadline = deadline.min(frame);
-            }
-            if let Some(t) = input.settle_deadline(samples.pending(), ui.app.touching()) {
-                deadline = deadline.min(t);
-            }
-            if let Some(mqtt) = background.mqtt_deadline() {
-                deadline = deadline.min(mqtt);
-            }
-            if ui.history_loading && !ui.app.touching() {
-                deadline = deadline.min(Instant::now() + Duration::from_millis(16));
-            }
-            if background.mqtt_busy()
-                || samples.busy()
-                || ui.app.connectivity.mqtt.report.busy()
-                || (matches!(ui.app.navigation.page, Page::Wifi(_)) && wifi.busy())
-                || (ui.app.navigation.page == Page::Update
-                    && ui.app.maintenance.update.state() == air_display::update::State::Checking)
-            {
-                deadline = deadline.min(Instant::now() + Duration::from_millis(30));
-            }
+            let deadline = frame_clock.idle_deadline(
+                supervisor.deadline(),
+                &ui,
+                start,
+                [
+                    samples.deadline(),
+                    link_frame,
+                    input.settle_deadline(samples.pending(), ui.app.touching()),
+                    background.mqtt_deadline(),
+                ],
+                samples.busy() || background.work_pending(&ui, &wifi),
+            );
             c.wait_input(&input.raw, background.wake(), start, deadline)?;
         } else {
             sleep(Duration::from_millis(if ui.app.touching() { 2 } else { 8 }));
