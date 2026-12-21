@@ -15,14 +15,14 @@ pub mod web;
 pub use app::mqtt::status as mqtt_panel;
 pub use app::{
     measurements::{decode, reading, Measurement},
-    nav, system, update,
+    nav, settings, system, update,
 };
 pub use input::{keyboard, motion, touch};
 pub use services::wifi as wifi_driver;
 pub use ui::mqtt::settings as mqtt_settings;
 pub use ui::settings::screen::auto_light;
 pub use ui::settings::{about, datetime, location, offset, reset, screen, units};
-pub use ui::{self as eg, history, quality, settings, wifi, Egui, Preview};
+pub use ui::{self as eg, history, quality, wifi, Egui, Preview};
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const SIDE: usize = 720;

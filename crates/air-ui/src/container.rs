@@ -16,6 +16,22 @@ pub struct Grid {
 }
 
 impl Grid {
+    /// A grid from plain numbers, for code that does not use egui types.
+    /// Each pair is horizontal, then vertical.
+    pub const fn new(
+        origin: (f32, f32),
+        columns: usize,
+        cell: (f32, f32),
+        gap: (f32, f32),
+    ) -> Self {
+        Self {
+            origin: pos2(origin.0, origin.1),
+            columns,
+            cell: vec2(cell.0, cell.1),
+            gap: vec2(gap.0, gap.1),
+        }
+    }
+
     /// The distance from one row to the next.
     pub const fn pitch(&self) -> f32 {
         self.cell.y + self.gap.y

@@ -1,11 +1,11 @@
+use super::{
+    grid::{menu_tile, CARDS},
+    segments::Segments,
+};
 use crate::about::Diagnostic;
 use crate::input::geometry::{point, Area, Point};
 use crate::settings;
 use crate::touch::Pointer;
-use crate::ui::{
-    grid::{menu_tile, CARDS},
-    segments::Segments,
-};
 use crate::{app::App, screen::Mode};
 use crate::{
     history::{Index, Metric, Series, Window},

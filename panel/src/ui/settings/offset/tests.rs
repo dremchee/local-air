@@ -52,7 +52,7 @@ fn tap(nav: &mut App, x: f32, y: f32) -> bool {
 }
 
 fn key(nav: &mut App, k: usize) {
-    let center = key_rect(k).center();
+    let center = key_area(k).center();
     assert!(tap(nav, center.x, center.y));
 }
 
@@ -267,14 +267,14 @@ fn touch_during_slide_cannot_type_or_save_on_release() {
     };
     touch(&mut n, row.into(), 1, 15);
     assert_eq!(n.navigation.page, Page::Offset(View::Keyboard));
-    let key = key_rect(0).center();
+    let key = key_area(0).center();
     touch(&mut n, key.into(), 40, 350);
     assert_eq!(n.editors.offset.text, "0");
     touch(&mut n, key.into(), 351, 390);
     assert_eq!(n.editors.offset.text, "1");
-    touch(&mut n, pos2(60., 60.).into(), 410, 440);
+    touch(&mut n, point(60., 60.), 410, 440);
     assert_eq!(n.navigation.page, Page::Offset(View::Edit));
-    touch(&mut n, pos2(660., 60.).into(), 455, 820);
+    touch(&mut n, point(660., 60.), 455, 820);
     assert_eq!(n.navigation.page, Page::Offset(View::Edit));
     assert_eq!(n.screen.prefs.offsets, Offsets::default());
 }

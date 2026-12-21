@@ -2,6 +2,7 @@
 mod online;
 mod search;
 mod view;
+use crate::input::geometry::Area;
 #[cfg(test)]
 use crate::nav::BACK;
 use crate::wifi::KeyboardKey;
@@ -14,7 +15,6 @@ use crate::{
     settings::{self, LIST, PITCH},
     touch::Pointer,
 };
-use egui::Rect;
 #[cfg(test)]
 use egui::{pos2, Pos2};
 use search::Search;
@@ -34,7 +34,7 @@ pub enum View {
 }
 
 impl View {
-    fn list(self) -> Rect {
+    pub(crate) fn list(self) -> Area {
         let mut list = LIST;
         if self == Self::List {
             list.min.y += PITCH;

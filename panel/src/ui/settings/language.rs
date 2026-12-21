@@ -1,6 +1,6 @@
 use crate::app::App;
 use crate::locale::Locale;
-use crate::settings;
+use crate::ui::settings;
 use crate::ui::*;
 use air_ui::widget::list::{Item, Line, List};
 

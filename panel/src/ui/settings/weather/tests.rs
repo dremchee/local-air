@@ -14,7 +14,7 @@ fn row(nav: &mut App, i: usize) -> bool {
 fn choose(nav: &mut App, index: usize) -> bool {
     assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
     let mut target = Point::from(settings::row(index).center());
-    if target.y - nav.editors.weather.scroll >= LIST.bottom() {
+    if target.y - nav.editors.weather.scroll >= LIST.max.y {
         nav.input(Pointer::Down(point(250., 620.)));
         nav.input(Pointer::Up(point(250., 320.)));
     }

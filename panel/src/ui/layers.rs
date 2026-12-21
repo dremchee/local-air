@@ -584,7 +584,7 @@ impl Egui {
             }
         } else if matches!(kind, Kind::History(..)) {
             // Only the header and the settled period switch are static.
-            let footer = segments::Segments::History.bounds().top() as usize * SIDE;
+            let footer = segments::Segments::History.bounds().min.y as usize * SIDE;
             let header = HISTORY_HEADER * SIDE;
             frame[..header].copy_from_slice(&cached[..header]);
             frame[header..footer].fill(PANEL_BACKGROUND);

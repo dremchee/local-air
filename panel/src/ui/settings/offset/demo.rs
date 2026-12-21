@@ -4,7 +4,7 @@ use crate::input::geometry::Point;
 use crate::{
     app::App,
     locale::{Key, Locale},
-    settings,
+    ui::settings,
     ui::{tvoc, typography, widgets},
     Egui, Result,
 };
@@ -12,7 +12,7 @@ use air_service::simulation::{
     reset::{Decision, Interactive, Phase, Progress, Report, Sensor},
     Snapshot,
 };
-use egui::{pos2, Align2, Color32, Painter, Rect};
+use egui::{pos2, Align2, Color32, Painter};
 
 #[derive(Default)]
 pub(crate) struct Session {
@@ -65,7 +65,6 @@ impl Session {
         let Some((sensor, progress)) = self.channel(view) else {
             return Some(false);
         };
-        let hit = |r: Rect| start.inside(r) && end.inside(r);
         let choice = match progress.phase {
             Phase::Confirm => match settings::dialog_choice(start, end) {
                 Some(false) => Decision::Cancel,
@@ -156,7 +155,7 @@ impl Session {
             560.,
             Align2::CENTER_CENTER,
             locale.text(Key::SensorResetSimulation),
-            crate::settings::MUTED,
+            crate::ui::settings::MUTED,
             600.,
         );
         air_ui::widget::footer::Action {
@@ -164,6 +163,6 @@ impl Session {
             kind: widgets::Button::Secondary,
             enabled: true,
         }
-        .paint(p, crate::settings::FOOTER);
+        .paint(p, crate::ui::settings::FOOTER);
     }
 }

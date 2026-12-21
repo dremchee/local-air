@@ -1,6 +1,5 @@
 //! On-screen keyboard state: layouts, shift, symbols, accents and the secret text buffer.
 use super::*;
-use crate::input::geometry::Area;
 use std::cell::{Cell, RefCell};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,7 +55,7 @@ impl Keyboard {
     }
 
     pub(crate) fn place_cursor(&mut self, start: Point, end: Point) -> bool {
-        let field = Rect::from_min_max(pos2(150., 125.), pos2(570., 210.));
+        let field = Area::new(150., 125., 420., 85.);
         if !start.inside(field) || !end.inside(field) {
             return false;
         }
@@ -92,8 +91,8 @@ impl Keyboard {
         self.upper = false;
     }
 
-    pub(crate) fn eye_rect() -> Rect {
-        Rect::from_min_size(pos2(578., 133.), vec2(73., 73.))
+    pub(crate) fn eye_area() -> Area {
+        Area::new(578., 133., 73., 73.)
     }
 
     pub(crate) fn valid(&self, secret: bool) -> bool {

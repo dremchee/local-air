@@ -1,4 +1,5 @@
 pub(crate) mod forecast;
+pub(crate) mod grid;
 pub mod history_loader;
 pub mod installation;
 pub mod live;
@@ -6,6 +7,8 @@ pub mod measurements;
 pub mod nav;
 pub mod packages;
 pub mod preferences;
+pub(crate) mod segments;
+pub mod settings;
 pub mod system;
 pub mod update;
 

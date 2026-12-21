@@ -1,5 +1,5 @@
-use super::grid::MENU_GRID;
 use super::*;
+use crate::app::grid::MENU_GRID;
 use crate::locale::Key;
 use crate::nav::{MENU_TOP, ROWS};
 use air_ui::container::Grid;

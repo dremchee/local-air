@@ -1,6 +1,7 @@
-use super::{list_kind, Kind, State, View, BUILTIN, LIST, MAX_SCROLL};
+use super::{list_kind, Kind, State, View, BUILTIN, MAX_SCROLL};
 use crate::locale::{Key, Locale};
-use crate::settings;
+use crate::ui::settings;
+use crate::ui::settings::LIST;
 use crate::ui::{widgets::Button, *};
 use crate::weather_provider::source;
 

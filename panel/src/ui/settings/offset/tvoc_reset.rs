@@ -35,14 +35,14 @@ impl Egui {
                 kind: Button::Secondary,
                 enabled: false,
             }
-            .paint(p, crate::settings::FOOTER);
+            .paint(p, crate::ui::settings::FOOTER);
         } else {
             air_ui::widget::footer::Action {
                 text: locale.text(Key::Reset),
                 kind: Button::Primary,
                 enabled: !app.screen.save_error,
             }
-            .paint(p, crate::settings::FOOTER);
+            .paint(p, crate::ui::settings::FOOTER);
         }
         true
     }
@@ -63,7 +63,7 @@ impl Egui {
             cancel_enabled: true,
             action_enabled: true,
         }
-        .paint(p, crate::settings::FOOTER);
+        .paint(p, crate::ui::settings::FOOTER);
     }
 }
 
@@ -76,7 +76,7 @@ impl App {
             View::ResetTvoc if self.editors.offset.tvoc_warming => Some(false),
             View::ResetTvoc => {
                 let prefs = &self.screen.prefs;
-                if !crate::settings::footer_tapped(start, end)
+                if !crate::ui::settings::footer_tapped(start, end)
                     || starting(prefs, applied)
                     || self.screen.save_error
                 {
@@ -86,7 +86,7 @@ impl App {
                 Some(true)
             }
             View::TvocConfirm => {
-                match crate::settings::dialog_choice(start, end) {
+                match crate::ui::settings::dialog_choice(start, end) {
                     Some(true) => {
                         let prefs = &mut self.screen.prefs;
                         // Continue above the station's run after lost preferences.

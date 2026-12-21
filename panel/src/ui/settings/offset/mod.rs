@@ -1,6 +1,6 @@
 //! Manual display corrections, separate from the sensor's heat compensation and baseline.
 //! Values are signed thousandths in KEYS order, in native units or relative percent.
-use crate::input::geometry::Point;
+use crate::input::geometry::{Area, Point};
 use crate::Sensor;
 use crate::SENSORS;
 pub(crate) mod calibration;
@@ -20,7 +20,6 @@ use crate::{
 pub use air_offsets::Offsets;
 use air_offsets::{Adjustment, MAX, TVOC};
 use air_ui::widget::list::{Item, Line, List};
-use egui::{pos2, vec2, Rect};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -174,10 +173,10 @@ fn offset_unit(sensor: usize, percent: bool, units: Units, locale: Locale) -> &'
 }
 
 pub(crate) const KEYS: [&str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", ""];
-pub(crate) fn key_rect(k: usize) -> Rect {
+pub(crate) fn key_area(k: usize) -> Area {
     let x = 30. + (k % 3) as f32 * (668. / 3.);
     let y = 345. + (k / 3) as f32 * (353. / 4.);
-    Rect::from_min_size(pos2(x.round(), y.round()), vec2(215., 80.))
+    Area::new(x.round(), y.round(), 215., 80.)
 }
 
 #[derive(Default)]
@@ -216,7 +215,7 @@ impl Editor {
     pub(crate) fn single(&self) -> bool {
         !can_choose_amount_type(self.sensor)
     }
-    fn input_rect(&self) -> Rect {
+    pub(crate) fn input_area(&self) -> Area {
         settings::row(if self.single() { 1 } else { 2 })
     }
 
@@ -268,8 +267,8 @@ impl Editor {
 
     fn hit(start: Point, end: Point) -> Option<usize> {
         (0..KEYS.len()).find(|&k| {
-            let rect = key_rect(k);
-            start.inside(rect) && end.inside(rect)
+            let key = key_area(k);
+            start.inside(key) && end.inside(key)
         })
     }
 
@@ -443,8 +442,8 @@ impl App {
     }
 
     pub(crate) fn offset_input(&mut self, view: View, start: Point, end: Point) -> bool {
-        let hit = |r: Rect| start.inside(r) && end.inside(r);
-        let tap = |x, y, w, h| hit(Rect::from_min_size(pos2(x, y), vec2(w, h)));
+        let hit = |r: Area| start.inside(r) && end.inside(r);
+        let tap = |x, y, w, h| hit(Area::new(x, y, w, h));
         #[cfg(feature = "reset-sim")]
         if let Some(session) = &mut self.sensors.reset_demo {
             if let Some(handled) = session.input(view, start, end) {
@@ -487,7 +486,7 @@ impl App {
                 } else if current.milli != 0 && tap(540., 30., 60., 60.) {
                     *current = Adjustment::default();
                     self.navigation.step_back(Page::Offset(View::Main));
-                } else if hit(e.input_rect()) {
+                } else if hit(e.input_area()) {
                     e.transition(now, true);
                     self.navigation.page = Page::Offset(View::Keyboard);
                 } else if let Some(negative) = Segments::Sign.pick(start, end) {

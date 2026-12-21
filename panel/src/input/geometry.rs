@@ -65,6 +65,10 @@ impl Area {
         }
     }
 
+    pub const fn height(self) -> f32 {
+        self.max.y - self.min.y
+    }
+
     pub fn contains(self, p: Point) -> bool {
         self.min.x <= p.x && p.x <= self.max.x && self.min.y <= p.y && p.y <= self.max.y
     }

@@ -1,7 +1,7 @@
 use super::{recovery::Phase, Choice, Segments};
 use crate::datetime::{columns, gmt, Field, View, ZONES};
 use crate::locale::Key;
-use crate::settings::{self, INSET, LIST, MUTED};
+use crate::ui::settings::{self, INSET, LIST, MUTED};
 use crate::ui::widgets::{fit_font, fit_label, label, Button};
 use crate::ui::*;
 

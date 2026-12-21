@@ -1,5 +1,5 @@
 use crate::locale::{Key, Locale};
-use crate::settings::{self, INSET, MUTED, RADIUS, SURFACE};
+use crate::ui::settings::{self, INSET, MUTED, RADIUS, SURFACE};
 use crate::ui::widgets::{fit_label, label, Button};
 use crate::ui::*;
 use crate::wifi::{Keyboard, KeyboardKey, Row, Security, View};
@@ -298,14 +298,19 @@ impl Egui {
                 locale.text(Key::WifiScanFailed),
                 locale.text(Key::WifiSetupLater),
             );
-            Button::Secondary.paint(p, super::RETRY_SCAN, locale.text(Key::RetryWifiScan), true);
+            Button::Secondary.paint(
+                p,
+                super::RETRY_SCAN.into(),
+                locale.text(Key::RetryWifiScan),
+                true,
+            );
             return;
         }
         let hidden = e.joining() && e.hidden;
         if e.setup.is_none() && (hidden || (e.scanning() && e.pull.is_none())) {
             self.connecting_indicator(app, &self.fixed_header(), pos2(650., 60.))
         }
-        let list = e.list_bounds();
+        let list = Rect::from(e.list_bounds());
         // Like the header, the fixed footer overlays the scrolling rows.
         // Only the visible list participates in touch and scroll limits.
         let p = &self.scrolling_body(p, settings::LIST);
@@ -321,7 +326,7 @@ impl Egui {
                 2000,
             );
         }
-        let rows = e.networks_list(list, scroll);
+        let rows = e.networks_list(list.into(), scroll);
         let switch = |y, on| app.navigation.motion.switch(y, on);
         rows.paint_with(p, self.marks(), switch, |i, row| {
             let y = row.center().y;

@@ -8,7 +8,7 @@ pub use recovery::RecoveryOutcome;
 use recovery::{Phase, Recovery};
 mod view;
 mod wheel;
-use crate::ui::segments::Segments;
+use crate::app::segments::Segments;
 use crate::{
     app::App,
     locale::{Key, Locale},
@@ -219,7 +219,7 @@ fn zones(zone: u8, locale: Locale, unix: Option<i64>, offset: f32) -> List<'stat
             Item::new(line, i)
         })
         .collect();
-    List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, offset)
+    List::new(settings::LIST_ROWS, items).scrolled(settings::LIST.into(), offset)
 }
 
 pub(crate) fn gmt(minutes: i16) -> String {

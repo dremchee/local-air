@@ -7,7 +7,6 @@ mod forecast;
 mod geometry;
 pub mod gpu;
 mod gpu_home;
-pub mod grid;
 pub mod history;
 mod icons;
 mod installation;
@@ -32,6 +31,7 @@ mod widgets;
 pub mod wifi;
 
 use super::*;
+use crate::app::grid::CARDS;
 use crate::input::geometry::Point;
 use crate::{app::App, nav::Page};
 use crate::{locale::Key, wifi_driver::Link};
@@ -41,7 +41,6 @@ use egui::{
     Pos2, RawInput, Rect, TextureHandle,
 };
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
-use grid::CARDS;
 use serde_json::Value;
 use std::io;
 

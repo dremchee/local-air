@@ -5,7 +5,7 @@ use super::View;
 use crate::input::geometry::Point;
 use crate::locale::Key;
 use crate::screen::Preferences;
-use crate::settings::{self, MUTED, SURFACE};
+use crate::ui::settings::{self, MUTED, SURFACE};
 use crate::ui::widgets::{fit_label, Button};
 use crate::ui::*;
 use crate::{app::App, nav::Page};
@@ -207,19 +207,19 @@ impl Egui {
                 kind: Button::Secondary,
                 enabled: true,
             }
-            .paint(p, crate::settings::FOOTER),
+            .paint(p, crate::ui::settings::FOOTER),
             Shown::Applying(_) => air_ui::widget::footer::Action {
                 text: &service.label(locale, Key::Co2Calibrate),
                 kind: Button::Secondary,
                 enabled: false,
             }
-            .paint(p, crate::settings::FOOTER),
+            .paint(p, crate::ui::settings::FOOTER),
             _ => air_ui::widget::footer::Action {
                 text: &service.label(locale, Key::Co2Calibrate),
                 kind: Button::Primary,
                 enabled: !app.screen.save_error,
             }
-            .paint(p, crate::settings::FOOTER),
+            .paint(p, crate::ui::settings::FOOTER),
         }
         true
     }
@@ -244,7 +244,7 @@ impl Egui {
             cancel_enabled: true,
             action_enabled: app.editors.offset.co2.is_some(),
         }
-        .paint(p, crate::settings::FOOTER);
+        .paint(p, crate::ui::settings::FOOTER);
     }
 }
 
@@ -263,7 +263,7 @@ impl App {
                     prefs.co2_abc = Some(!current);
                     return Some(true);
                 }
-                if !crate::settings::footer_tapped(start, end) {
+                if !crate::ui::settings::footer_tapped(start, end) {
                     return Some(false);
                 }
                 match shown(prefs, service) {
@@ -275,7 +275,7 @@ impl App {
                 Some(true)
             }
             View::Co2Confirm => {
-                match crate::settings::dialog_choice(start, end) {
+                match crate::ui::settings::dialog_choice(start, end) {
                     Some(true) => {
                         prefs.co2_calibrate = true;
                         prefs.co2_calibration_run = prefs.co2_calibration_run.wrapping_add(1);

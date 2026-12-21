@@ -1,6 +1,6 @@
 use crate::app::progress::{ResetSensor, SensorReset};
 use crate::locale::Key;
-use crate::settings::{MUTED, SURFACE};
+use crate::ui::settings::{MUTED, SURFACE};
 use crate::ui::widgets::fit_label;
 use crate::ui::*;
 use air_sensors::state::ResetPhase as Phase;

@@ -1,8 +1,8 @@
 use crate::app::progress::ResetSensor;
+use crate::app::segments::Segments;
 use crate::locale::Key;
-use crate::offset::{key_rect, View, KEYS as NUMBERS};
-use crate::settings::{self, INSET, MUTED};
-use crate::ui::segments::Segments;
+use crate::offset::{key_area, View, KEYS as NUMBERS};
+use crate::ui::settings::{self, INSET, MUTED};
 use crate::ui::widgets::{interval, label, Button};
 use crate::ui::*;
 
@@ -174,7 +174,7 @@ impl Egui {
         }
         self.option(
             p,
-            e.input_rect().top() + y,
+            e.input_area().min.y + y,
             locale.text(Key::OffsetMagnitude),
             &format!("{} {}", e.text, e.unit(locale)),
             None,
@@ -213,7 +213,7 @@ impl Egui {
             color,
         );
         for (i, digit) in NUMBERS.iter().enumerate() {
-            let rect = key_rect(i).translate(vec2(0., y));
+            let rect = Rect::from(key_area(i).lowered(y));
             self.keycap(app, p, rect, e.pressed == Some(i), false);
             if i == 11 {
                 self.backspace_icon(p, rect);

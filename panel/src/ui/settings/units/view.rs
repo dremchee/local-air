@@ -1,5 +1,5 @@
 use crate::locale::Key;
-use crate::settings::{self, INSET, LEFT, MUTED, WIDTH};
+use crate::ui::settings::{self, INSET, LEFT, MUTED, WIDTH};
 use crate::ui::*;
 use crate::units::View;
 

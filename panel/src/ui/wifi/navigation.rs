@@ -70,7 +70,7 @@ impl App {
                     if let Some(c) = e
                         .contact
                         .as_mut()
-                        .filter(|c| c.start.y < bounds.bottom() && c.start.inside(bounds))
+                        .filter(|c| c.start.y < bounds.max.y && c.start.inside(bounds))
                     {
                         c.stopped = true;
                     }
@@ -244,7 +244,7 @@ impl App {
         let release = matches!(event, Pointer::Up(_));
         let list = view == View::List
             && start.y >= settings::TOP
-            && start.y < e.list_bounds().bottom()
+            && start.y < e.list_bounds().max.y
             && !e.busy();
         contact.track(pos, list, 20.);
         if !release {

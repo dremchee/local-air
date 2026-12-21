@@ -27,9 +27,9 @@ fn send(nav: &mut App, event: Pointer, millis: u64) {
     nav.wifi_input(v, event, Duration::from_millis(millis));
 }
 fn tap(nav: &mut App, x: f32, y: f32) {
-    let p = pos2(x, y);
-    send(nav, Pointer::Down(p.into()), 1);
-    send(nav, Pointer::Up(p.into()), 2);
+    let p = point(x, y);
+    send(nav, Pointer::Down(p), 1);
+    send(nav, Pointer::Up(p), 2);
 }
 
 fn press(nav: &mut App, want: KeyboardKey) {
@@ -729,12 +729,15 @@ fn setup_fades_rows_above_the_footer_only_while_more_can_scroll_in() {
     };
     let (row, fading, edge, button) = capture(0.);
     assert!(row > fading && fading > edge);
-    assert_eq!(button, settings::SURFACE.r());
+    assert_eq!(button, crate::ui::settings::SURFACE.r());
     let (_, fading, edge, fixed) = capture(50.);
     assert!(fading > edge);
     assert_eq!(button, fixed);
     let (row, lower, last, button) = capture(400.);
-    assert_eq!([row, lower, last, button], [settings::SURFACE.r(); 4]);
+    assert_eq!(
+        [row, lower, last, button],
+        [crate::ui::settings::SURFACE.r(); 4]
+    );
 }
 
 #[test]

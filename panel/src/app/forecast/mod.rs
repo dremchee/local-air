@@ -10,10 +10,9 @@ mod timeline;
 
 use super::{nav::Page, App};
 use crate::{
+    app::segments::Segments,
     input::geometry::{Area, Point},
-    settings,
-    ui::segments::Segments,
-    SIDE,
+    settings, SIDE,
 };
 pub(crate) use clock::ForecastClock;
 use data::State;

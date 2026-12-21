@@ -1,37 +1,14 @@
-//! Two mutually exclusive choices on one settings tile. The editor can
-//! show two of these simultaneously, each with its own moving selection.
+//! The tiles of [`Segments`] and their moving selections.
 use super::{layers::PANEL_BACKGROUND, App, Egui, SIDE};
-use crate::input::geometry::Point;
+pub(crate) use crate::app::segments::Segments;
 use crate::{
     locale::{Key, Locale},
-    settings, Pixel,
+    Pixel,
 };
 use air_ui::widget::Segmented;
 use egui::{vec2, Painter, Rect};
 
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Segments {
-    Power,
-    History,
-    Sign,
-    Amount,
-    Occurrence,
-    Forecast,
-}
-
 impl Segments {
-    pub fn bounds(self) -> Rect {
-        match self {
-            Self::Power | Self::Sign | Self::Occurrence => settings::row(0),
-            Self::Amount => settings::row(1),
-            Self::History | Self::Forecast => settings::row(5),
-        }
-    }
-
-    pub fn pick(self, start: Point, end: Point) -> Option<bool> {
-        Segmented::pick(self.bounds(), start, end)
-    }
-
     fn labels(self) -> [Key; 2] {
         match self {
             Self::Power => [Key::PluggedIn, Key::OnBattery],
@@ -64,7 +41,7 @@ impl Egui {
         right: bool,
     ) {
         let locale = app.screen.prefs.locale;
-        let bounds = pair.bounds();
+        let bounds = Rect::from(pair.bounds());
         let (top, rows) = (bounds.top() as usize, bounds.height() as usize);
         if !self
             .segment_strips
@@ -96,7 +73,7 @@ impl Egui {
     fn segmented(&self, app: &App, pair: Segments, dy: f32) -> Segmented<'static> {
         let locale = app.screen.prefs.locale;
         Segmented {
-            bounds: pair.bounds().translate(vec2(0., dy)),
+            bounds: Rect::from(pair.bounds()).translate(vec2(0., dy)),
             labels: pair.labels().map(|k| locale.text(k)),
         }
     }
@@ -141,7 +118,7 @@ mod tests {
                 Color32::from_rgb(r, g, b)
             })
         };
-        let tile = settings::SURFACE;
+        let tile = crate::ui::settings::SURFACE;
         let chip = ACCENT;
         assert_eq!(colors(&mut ui), [tile, chip, chip, tile, tile, tile]);
         tap(&mut ui, 535., 160., 100);

@@ -1,6 +1,6 @@
 //! Time-based motion on the 720 px panel. Only running effects request frames.
 use super::geometry::{Area, Point};
-use crate::{nav::Page, ui::segments::Segments};
+use crate::{app::segments::Segments, nav::Page};
 use std::time::Duration;
 
 #[derive(Default, Clone, Copy)]

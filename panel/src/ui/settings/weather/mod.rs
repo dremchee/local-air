@@ -188,7 +188,7 @@ impl Editor {
             }
         };
         items.push(Item::new(custom, Pick::Custom));
-        List::new(settings::LIST_ROWS, items).scrolled(LIST, offset)
+        List::new(settings::LIST_ROWS, items).scrolled(LIST.into(), offset)
     }
 
     fn select(&mut self, kind: Kind) {
@@ -435,11 +435,7 @@ impl App {
             }
             Pointer::Down(p) => {
                 let stopped = view == View::Kind && e.motion.down(now, e.scroll);
-                e.contact = Some(Contact::new(
-                    p,
-                    e.scroll,
-                    stopped && LIST.contains(p.into()),
-                ));
+                e.contact = Some(Contact::new(p, e.scroll, stopped && p.inside(LIST)));
                 return stopped;
             }
             Pointer::Move(p) | Pointer::Up(p) => p,

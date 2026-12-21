@@ -1,6 +1,6 @@
 mod month;
+use crate::app::segments::Segments;
 use crate::locale::Key;
-use crate::ui::segments::Segments;
 use crate::ui::*;
 use history::{Metric, Series, Window};
 

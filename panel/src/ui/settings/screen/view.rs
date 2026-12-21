@@ -1,6 +1,6 @@
+use crate::app::segments::Segments;
 use crate::locale::Key;
-use crate::settings::{self, MUTED};
-use crate::ui::segments::Segments;
+use crate::ui::settings::{self, MUTED};
 use crate::ui::widgets::{fit_label, rect};
 use crate::ui::*;
 #[cfg(test)]

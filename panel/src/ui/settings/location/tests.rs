@@ -135,7 +135,7 @@ fn localized_catalog_selects_cities_and_keeps_clock_unchanged() {
     // A selected city returns to its normal alphabetical position.
     let row = place_row(&nav.editors.location);
     let y = settings::top(row + 1) - nav.editors.location.scroll;
-    assert!((LIST.top()..=LIST.bottom() - HEIGHT).contains(&y));
+    assert!((LIST.min.y..=LIST.max.y - HEIGHT).contains(&y));
     assert!(tap(&mut nav, BACK.center()));
     assert_eq!(nav.navigation.page, Page::Location(View::Main));
     assert_eq!(nav.screen.prefs.location, place);
@@ -183,7 +183,7 @@ fn drag_flick_and_cancel_keep_scroll_bounded_and_do_not_select() {
         nav.editors.location.scroll,
         nav.editors.location.max_scroll(View::List)
     );
-    let bottom = pos2(300., LIST.bottom());
+    let bottom = pos2(300., LIST.max.y);
     assert!(nav
         .city_list(View::List, nav.editors.location.scroll)
         .tap(bottom, bottom)
@@ -213,7 +213,7 @@ fn list_rejects_gaps_and_non_tap_gestures() {
     let mut nav = list();
     assert!(!tap(
         &mut nav,
-        pos2(250., LIST.top() + HEIGHT + settings::GAP / 2.)
+        pos2(250., LIST.min.y + HEIGHT + settings::GAP / 2.)
     ));
     nav.input(Pointer::Down(point(28., 160.)));
     assert!(!nav.input(Pointer::Up(point(35., 160.))));

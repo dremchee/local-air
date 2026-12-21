@@ -362,12 +362,12 @@ fn zone_selection_requires_press_and_release_inside_the_row() {
     let x = row.center().x;
     n.datetime_input(
         View::Zone,
-        Pointer::Down(point(x, row.top() - 1.)),
+        Pointer::Down(point(x, row.min.y - 1.)),
         Duration::ZERO,
     );
     assert!(!n.datetime_input(
         View::Zone,
-        Pointer::Up(point(x, row.top() + 1.)),
+        Pointer::Up(point(x, row.min.y + 1.)),
         Duration::ZERO,
     ));
     assert_eq!(n.screen.prefs.clock.zone, 42);

@@ -879,12 +879,15 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
         // The home screens row comes first while the package has screens.
         let screens = ui.app.packages.installed[0].package.screens.len();
         if screens > 0 {
-            tap(&mut ui, air_display::settings::row(0).center())?;
+            tap(&mut ui, air_display::settings::row(0).center().into())?;
             shot(&mut ui, Page::HomeScreens, format!("home-screens-{suffix}"))?;
             tap(&mut ui, egui::pos2(60., 60.))?;
         }
         let package_row = usize::from(screens > 0);
-        tap(&mut ui, air_display::settings::row(package_row).center())?;
+        tap(
+            &mut ui,
+            air_display::settings::row(package_row).center().into(),
+        )?;
         shot(
             &mut ui,
             Page::PackageSettings(0),
@@ -892,7 +895,7 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
         )?;
         // Each screen, from its row above the settings.
         for screen in 0..screens.min(6) {
-            tap(&mut ui, air_display::settings::row(screen).center())?;
+            tap(&mut ui, air_display::settings::row(screen).center().into())?;
             shot(
                 &mut ui,
                 Page::PackageScreen(0, screen as u8),
@@ -905,7 +908,7 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
         let fits = |index: &usize| screens + index < 6;
         // The switch of the first setting, if it is a toggle.
         let row0 = row(0);
-        tap(&mut ui, egui::pos2(row0.right() - 60., row0.center().y))?;
+        tap(&mut ui, egui::pos2(row0.max.x - 60., row0.center().y))?;
         shot(
             &mut ui,
             Page::PackageSettings(0),
@@ -920,13 +923,13 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             .iter()
             .position(|s| matches!(s.kind, air_package::Kind::Choice { .. }));
         if let Some(index) = choice.filter(fits) {
-            tap(&mut ui, row(index).center())?;
+            tap(&mut ui, row(index).center().into())?;
             shot(
                 &mut ui,
                 Page::PackageChoice(0, index as u8),
                 format!("choice-{suffix}"),
             )?;
-            tap(&mut ui, air_display::settings::row(1).center())?;
+            tap(&mut ui, air_display::settings::row(1).center().into())?;
             shot(
                 &mut ui,
                 Page::PackageSettings(0),
@@ -941,7 +944,7 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             .iter()
             .position(|s| matches!(s.kind, air_package::Kind::Number { .. }));
         if let Some(index) = number.filter(fits) {
-            tap(&mut ui, row(index).center())?;
+            tap(&mut ui, row(index).center().into())?;
             tap(&mut ui, egui::pos2(570., 330.))?;
             shot(
                 &mut ui,
@@ -958,7 +961,7 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             .iter()
             .position(|s| matches!(s.kind, air_package::Kind::Text { .. }));
         if let Some(index) = text.filter(fits) {
-            tap(&mut ui, row(index).center())?;
+            tap(&mut ui, row(index).center().into())?;
             shot(
                 &mut ui,
                 Page::PackageText(0, index as u8),
@@ -974,7 +977,7 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             .iter()
             .position(|s| matches!(s.kind, air_package::Kind::Time { .. }));
         if let Some(index) = time.filter(fits) {
-            tap(&mut ui, row(index).center())?;
+            tap(&mut ui, row(index).center().into())?;
             shot(
                 &mut ui,
                 Page::PackageTime(0, index as u8),

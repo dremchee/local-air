@@ -1,6 +1,6 @@
 use crate::app::App;
 use crate::mqtt_panel::Status;
-use crate::settings;
+use crate::ui::settings;
 use crate::ui::widgets::{fit_label, Button};
 use crate::ui::*;
 use air_ui::widget::list::{Item, Line, List};

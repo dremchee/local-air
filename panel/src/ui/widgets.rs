@@ -3,7 +3,7 @@ use super::*;
 use crate::{
     locale::{Key, Locale},
     screen::NEVER,
-    settings::{self, SURFACE},
+    ui::settings::{self, SURFACE},
 };
 use air_ui::widget::{
     list::Marks, Header, Keycap, OptionRow, PlainRow, Scroll, Spinner, Switch, SwitchRow, Trailing,
@@ -331,8 +331,8 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     check(&mut ui, settings::row(2), SURFACE, true);
     ui.app.navigation.page = Page::Reset(reset::View::Main);
     let (cancel, proceed) = settings::dialog_buttons();
-    check(&mut ui, cancel, SURFACE, true);
-    check(&mut ui, proceed, ACCENT, true);
+    check(&mut ui, cancel.into(), SURFACE, true);
+    check(&mut ui, proceed.into(), ACCENT, true);
     ui.app.navigation.page = Page::Update;
     #[cfg(not(target_arch = "arm"))]
     {
@@ -398,7 +398,7 @@ fn keyboard_faces_share_the_settings_tile_color() {
     }
     ui.app.navigation.page = Page::Offset(offset::View::Keyboard);
     let keys = (0..offset::KEYS.len())
-        .map(offset::key_rect)
+        .map(|k| offset::key_area(k).into())
         .collect::<Vec<_>>();
     check(&mut ui, &keys);
 }

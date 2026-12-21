@@ -6,7 +6,7 @@ pub mod reconnect;
 pub(crate) use keyboard::{Keyboard, KeyboardKey};
 mod navigation;
 mod view;
-use crate::input::geometry::Point;
+use crate::input::geometry::{Area, Point};
 use crate::keyboard::Layout;
 use crate::{
     app::App,
@@ -17,7 +17,6 @@ use crate::{
     touch::Pointer,
 };
 use air_ui::widget::list::{Item, Line, List};
-use egui::{pos2, vec2, Rect};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -74,7 +73,7 @@ enum Pending {
 // The stock refresh row is 80 px high and arms when its top
 // reaches 80 px below the list edge (160 px of total travel).
 const REFRESH_ROW: f32 = 80.;
-const RETRY_SCAN: Rect = settings::row(4);
+const RETRY_SCAN: Area = settings::row(4);
 const SETTLE_MS: u32 = 150;
 const RETURN_MS: u32 = 180;
 
@@ -217,7 +216,7 @@ impl Editor {
         self.failure.is_some() && self.networks.is_empty() && self.selected.ssid.is_empty()
     }
 
-    fn list_bounds(&self) -> Rect {
+    fn list_bounds(&self) -> Area {
         let mut bounds = settings::LIST;
         if self.setup.is_some() {
             bounds.max.y = settings::FOOTER_EDGE;
@@ -247,7 +246,7 @@ impl Editor {
 
     /// The network rows scrolled by `offset`, answering taps inside `area`.
     /// The page paints the rows itself.
-    pub(crate) fn networks_list(&self, area: Rect, offset: f32) -> List<'static, Row> {
+    pub(crate) fn networks_list(&self, area: Area, offset: f32) -> List<'static, Row> {
         let items = (0..self.rows())
             .filter_map(|i| self.row(i))
             .map(|row| match row {
@@ -255,7 +254,7 @@ impl Editor {
                 _ => Item::new(Line::Custom, row),
             })
             .collect();
-        List::new(settings::LIST_ROWS, items).scrolled(area, offset)
+        List::new(settings::LIST_ROWS, items).scrolled(area.into(), offset)
     }
 
     /// The security choices. Modes the panel cannot join are dimmed rows,
@@ -386,7 +385,7 @@ impl Editor {
 
     fn keyboard_tap(&mut self, view: View, start: Point, end: Point, motion: &mut Motion) -> View {
         let secret = view == View::Password;
-        let eye = Keyboard::eye_rect();
+        let eye = Keyboard::eye_area();
         if secret && start.inside(eye) && end.inside(eye) {
             self.keyboard.reveal = !self.keyboard.reveal;
             return view;

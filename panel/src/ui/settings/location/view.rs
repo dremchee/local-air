@@ -1,7 +1,7 @@
 use crate::app::App;
 use crate::locale::Key;
 use crate::location::View;
-use crate::settings::{self, HEIGHT, PITCH};
+use crate::ui::settings::{self, HEIGHT, PITCH};
 use crate::ui::widgets::fit_label;
 use crate::ui::*;
 use air_ui::widget::list::{Item, Line, List};
@@ -89,8 +89,8 @@ impl App {
         let first = ((scroll - nav::MENU_TOP).max(0.) / PITCH) as usize;
         let mut items = Vec::new();
         for row in first.. {
-            let y = bounds.top() + row as f32 * PITCH - scroll;
-            if y >= bounds.bottom() {
+            let y = bounds.min.y + row as f32 * PITCH - scroll;
+            if y >= bounds.max.y {
                 break;
             }
             if self.editors.location.online_at(row).is_some() {
@@ -101,7 +101,7 @@ impl App {
                 break;
             };
             // Search results leave out a place hidden in the gap above.
-            let line = if view == View::Results && y + HEIGHT <= bounds.top() - nav::MENU_TOP {
+            let line = if view == View::Results && y + HEIGHT <= bounds.min.y - nav::MENU_TOP {
                 Line::Blank
             } else {
                 city_line(name, chosen)
@@ -109,12 +109,12 @@ impl App {
             items.push(Item::new(line, row));
         }
         let grid = air_ui::container::Grid {
-            origin: bounds.min,
+            origin: bounds.min.into(),
             ..settings::LIST_ROWS
         };
         let mut list = List::new(grid, items)
             .starting_at(first)
-            .scrolled(bounds, scroll);
+            .scrolled(bounds.into(), scroll);
         // Every row from the first one under the fade is laid out, as before.
         list.paint_hidden = true;
         list
@@ -298,7 +298,7 @@ impl Egui {
             }
             View::List => {
                 if self.gpu_active() {
-                    let bounds = view.list();
+                    let bounds = Rect::from(view.list());
                     let list = self.scrolling_body(p, bounds);
                     let scroll = editor.visual_scroll();
                     app.city_list(view, scroll)
@@ -306,7 +306,12 @@ impl Egui {
                     self.fade_under_header(&list, bounds.top(), scroll);
                     self.location_header(app, p, view, false, false);
                 }
-                widgets::list_scrollbar(p, view.list(), editor.scroll, editor.max_scroll(view));
+                widgets::list_scrollbar(
+                    p,
+                    view.list().into(),
+                    editor.scroll,
+                    editor.max_scroll(view),
+                );
             }
             View::Results => {
                 if searching {
@@ -316,7 +321,7 @@ impl Egui {
                     }
                     self.connecting_indicator(app, header, pos2(650., 60.));
                 }
-                let bounds = view.list();
+                let bounds = Rect::from(view.list());
                 let list = self.scrolling_body(p, bounds);
                 if let Some(status) = status {
                     let text = locale.text(status);
@@ -378,7 +383,12 @@ impl Egui {
                 rows.paint_with(&list, self.marks(), |_, _| 0., online);
                 if editor.max_scroll(view) > 0. {
                     self.fade_under_header(&list, bounds.top(), scroll);
-                    widgets::list_scrollbar(p, view.list(), editor.scroll, editor.max_scroll(view));
+                    widgets::list_scrollbar(
+                        p,
+                        view.list().into(),
+                        editor.scroll,
+                        editor.max_scroll(view),
+                    );
                 }
             }
         }
