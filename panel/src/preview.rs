@@ -776,49 +776,69 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Check the package in `dir` and paint its settings page in English and
-/// Russian. Problems are printed as JSON, so an author or an agent can fix
-/// the package without reading the panel's code.
+/// Check the package in `dir`, then open it as a user would: the Add-ons
+/// tile, the list of packages and the package's settings with its first
+/// switch flipped, in English and Russian. Problems are printed as JSON, so
+/// an author or an agent can fix the package without reading the panel's
+/// code.
 pub fn package(dir: &Path, out: &Path) -> Result<()> {
-    use air_display::locale::Locale;
+    use air_display::{app::packages::Registry, locale::Locale};
     let mut ui = Egui::new()?;
-    let checked = air_package::Package::load(dir).and_then(|package| {
-        let problems = ui.package_glyphs(&package);
-        if problems.is_empty() {
-            Ok(package)
-        } else {
-            Err(problems)
-        }
-    });
-    let package = match checked {
-        Ok(package) => package,
-        Err(problems) => {
-            let errors: Vec<_> = problems
-                .iter()
-                .map(|p| {
-                    serde_json::json!({
-                        "code": p.code, "file": p.file, "path": p.path, "message": p.message
-                    })
+    ui.set_packages(Registry::load([dir.to_owned()]));
+    if let Some(failed) = ui.nav.packages.failed.first() {
+        let errors: Vec<_> = failed
+            .problems
+            .iter()
+            .map(|p| {
+                serde_json::json!({
+                    "code": p.code, "file": p.file, "path": p.path, "message": p.message
                 })
-                .collect();
-            println!("{}", serde_json::json!({ "ok": false, "errors": errors }));
-            return Err(format!("{} problems in the package", problems.len()).into());
-        }
-    };
-    let manifest = &package.manifest;
-    let values: Vec<_> = package
-        .settings
-        .items
-        .iter()
-        .map(|s| s.default_value())
-        .collect();
+            })
+            .collect();
+        println!("{}", serde_json::json!({ "ok": false, "errors": errors }));
+        return Err(format!("{} problems in the package", errors.len()).into());
+    }
+    let defaults = ui.nav.packages.installed[0].values.clone();
     fs::create_dir_all(out)?;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    for (locale, name) in [(Locale::En, "settings-en"), (Locale::Ru, "settings-ru")] {
+    let mut shot = |ui: &mut Egui, page, name: String| -> Result<()> {
+        if ui.nav.page != page {
+            return Err(format!("expected {page:?} for {name}, got {:?}", ui.nav.page).into());
+        }
+        // Let slides and the switch knob finish.
+        ui.nav.tick_ui(ui.nav.motion.now + Duration::from_secs(1));
+        ui.render(&mut pixels)?;
+        save(out, &name, &pixels)
+    };
+    let tap = |ui: &mut Egui, at: egui::Pos2| {
+        let (x, y) = (at.x as i32, at.y as i32);
+        gesture(ui, x, y, x, y)
+    };
+    for (locale, suffix) in [(Locale::En, "en"), (Locale::Ru, "ru")] {
         ui.nav.screen.prefs.locale = locale;
-        ui.package_settings_frame(&package, &values, &mut pixels);
-        save(out, name, &pixels)?;
+        ui.nav.packages.installed[0].values = defaults.clone();
+        ui.nav.page = Page::Menu;
+        let (scroll, _) = air_display::nav::menu_tap(Page::Addons).ok_or("no Add-ons tile")?;
+        ui.nav.scroll = scroll;
+        shot(&mut ui, Page::Menu, format!("menu-{suffix}"))?;
+        open_tile(&mut ui, Page::Addons)?;
+        shot(&mut ui, Page::Addons, format!("addons-{suffix}"))?;
+        tap(&mut ui, air_display::settings::row(0).center())?;
+        shot(
+            &mut ui,
+            Page::PackageSettings(0),
+            format!("settings-{suffix}"),
+        )?;
+        // The switch of the first row, if the first setting is a toggle.
+        let row = air_display::settings::row(0);
+        tap(&mut ui, egui::pos2(row.right() - 60., row.center().y))?;
+        shot(
+            &mut ui,
+            Page::PackageSettings(0),
+            format!("switched-{suffix}"),
+        )?;
     }
+    let manifest = &ui.nav.packages.installed[0].package.manifest;
     println!(
         "{}",
         serde_json::json!({ "ok": true, "id": manifest.id, "version": manifest.version.to_string() })

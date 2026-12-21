@@ -80,7 +80,11 @@ impl Demo {
 
     fn new(dir: &Path) -> Result<Self> {
         let (state, day, month) = Self::load(dir)?;
-        Self::from_data(state, day, month)
+        let mut demo = Self::from_data(state, day, month)?;
+        // The example extension packages, under Settings > Add-ons. The
+        // tour and the tests leave them out, so the site screens stay stock.
+        demo.ui.load_packages(&dir.join("packages"));
+        Ok(demo)
     }
 
     /// The simulated day with the weather example moved to its end.

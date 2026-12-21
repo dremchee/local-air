@@ -136,9 +136,11 @@ Without code, package settings and quick panel tiles affect only the package's o
 
 ### What works today
 
-The [air-package](crates/air-package/src/lib.rs) crate reads a package directory and checks the manifest and the settings schema. Screens are not read yet: a screen file only has to be JSON. The example in [packages/rooms](packages/rooms/manifest.json) declares five settings, one of each type, and a quick panel button that switches one of them. The panel builds the settings page from the schema with the stock list rows: a switch for a toggle and a row with the current value for every other type.
+The [air-package](crates/air-package/src/lib.rs) crate reads a package directory and checks the manifest and the settings schema. Screens are not read yet: a screen file only has to be JSON. The example in [packages/rooms](packages/rooms/manifest.json) declares five settings, one of each type, and a quick panel button that switches one of them.
 
-Render the page of a package in English and Russian on the Mac. This only checks the package and writes pictures. It installs nothing.
+The panel keeps a [registry](panel/src/app/packages.rs) of the packages in the directories of one folder. While it holds at least one package, the free menu cell shows an **Add-ons** tile. Without packages the menu and every stock screen stay exactly as before. The Add-ons page lists each package with its version and each package that failed to load, dimmed. A package opens its settings page, built from the schema with the stock list rows: a switch for a toggle and a row with the current value for every other type. Switches work. Values are kept until the panel restarts. Editors for the other types and saving come next.
+
+`make preview` on the Mac loads the packages in [packages](packages). To render the pages of one package in English and Russian, run the command below. It checks the package, opens the menu, the Add-ons page and the package's settings and flips the first switch, writing a picture of each step. It installs nothing.
 
 ```sh
 cd panel
@@ -153,7 +155,7 @@ A package with problems is refused with every problem at once, each with its fil
 
 The check refuses an unknown field, a missing English or Russian string, an id that is not lowercase letters, digits and `_`, a duplicate id, a default outside its type, a number default that is not a whole number of steps from the minimum, and a quick button whose screen or toggle setting does not exist. Files must stay inside the package: absolute paths, `..`, links, JSON over 64 KiB and icons over 256 KiB are refused. The panel also refuses a string with a character its fonts cannot draw, such as the subscript in CO₂ or Chinese text without the CJK font.
 
-Settings values, the Add-ons tile, quick panel buttons and package screens come next.
+Saving settings, editors for choices, numbers, times and text, quick panel buttons and package screens come next. The panel on the CGS1 does not load packages yet.
 
 ## SDK for users and AI agents
 

@@ -111,6 +111,6 @@ Each step keeps the pixels the same. Check it with the existing tests and with s
    - The city list and the search results are a list that starts at the first row under the title fade and holds only the rows on screen, so a few hundred places cost no more than a screen of them. An online result is a custom line with its region under the name. The row cache that scrolls the list without the GPU paints each cached row from the same choice line.
    - Next: package screens, built from containers.
 4. **Packages.** Parse package JSON into the same component tree.
-   - The settings page of a package is a [list](../src/ui/package.rs) built from its schema, the same rows as the stock settings. See [what works today](../../EXTENSIONS.md#what-works-today).
+   - The Add-ons page and the settings page of a package are [lists](../src/ui/package.rs) built from the package registry and the settings schema, the same rows as the stock settings. See [what works today](../../EXTENSIONS.md#what-works-today).
 
 Steps 1–3 are useful without extensions: styles live in one place and screens become easier to change.

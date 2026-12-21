@@ -44,7 +44,9 @@ impl Egui {
     }
 
     fn menu_grid_at(&self, p: &Painter, offset: f32) {
-        for (index, (title, key)) in MENU.into_iter().enumerate() {
+        // Add-ons fill the free cell while a package is installed.
+        let addons = (!self.nav.packages.is_empty()).then_some((Key::Addons, "addons"));
+        for (index, (title, key)) in MENU.into_iter().chain(addons).enumerate() {
             let tile = Grid {
                 origin: pos2(MENU_GRID.origin.x, offset),
                 ..MENU_GRID

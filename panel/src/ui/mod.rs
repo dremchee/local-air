@@ -468,6 +468,7 @@ impl Egui {
                     || self.reset_page(p)
                     || self.datetime_page(p)
                     || self.display_page(p)
+                    || self.package_page(p)
                 {
                     return;
                 }

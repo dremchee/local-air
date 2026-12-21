@@ -78,9 +78,16 @@ pub const MENU_PAGES: [Page; 15] = [
     Page::About,
 ];
 
+/// The Add-ons tile takes the free cell after the stock tiles.
+pub const ADDONS_TILE: usize = MENU_PAGES.len();
+const _: () = assert!(ADDONS_TILE.div_ceil(2) == ROWS);
+
 /// Scroll and centre of the tile that opens `page`, for scripted taps.
 pub fn menu_tap(page: Page) -> Option<(f32, Pos2)> {
-    let i = MENU_PAGES.iter().position(|&p| p == page)?;
+    let i = MENU_PAGES
+        .iter()
+        .position(|&p| p == page)
+        .or((page == Page::Addons).then_some(ADDONS_TILE))?;
     let top = (i / 2) as f32 * ROW_HEIGHT;
     let scroll = (top + 100. - MENU_HEIGHT).clamp(0., MAX_SCROLL);
     let x = MENU_GRID.cell(i).left() + 166.;
@@ -128,6 +135,10 @@ pub enum Page {
     Offset(crate::offset::View),
     Units(crate::units::View),
     DateTime(crate::datetime::View),
+    /// The installed extension packages.
+    Addons,
+    /// The settings of the installed package with this index.
+    PackageSettings(u8),
 }
 
 impl Page {
@@ -231,6 +242,9 @@ pub struct Navigation {
     pub(crate) english_input: bool,
     pub wifi: crate::wifi::Editor,
     pub cjk: bool,
+    /// Installed extension packages. The menu shows the Add-ons tile only
+    /// while there is one.
+    pub packages: crate::app::packages::Registry,
     pub about: crate::about::About,
     pub update: crate::update::Checker,
     pub installation: crate::web::installation::Installation,
@@ -518,6 +532,8 @@ impl Navigation {
             Page::Legend => self.legend_limit.get(),
             Page::Diagnostics(Diagnostic::Overview) => settings::PITCH,
             Page::About => self.about.max_scroll.get(),
+            Page::Addons => self.addons_max_scroll(),
+            Page::PackageSettings(index) => self.package_max_scroll(index),
             Page::Menu => MAX_SCROLL,
             _ => return None,
         })

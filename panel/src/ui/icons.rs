@@ -50,6 +50,7 @@ impl Icons {
         svg!("back");
         svg!("battery-frame");
         svg!("about");
+        svg!("addons");
         svg!("backlight_max");
         svg!("backlight_min");
         svg!("battery");
@@ -201,10 +202,9 @@ mod tests {
                 "backlight_max" | "backlight_min" => [42, 42],
                 "loading_small" | "state_connecting" => [44, 44],
                 "sensor" => [50, 50],
-                "about" | "battery" | "calibration" | "datetime" | "language" | "location"
-                | "offset" | "private" | "reset" | "screen" | "standard" | "unit" | "upgrade" => {
-                    [56, 56]
-                }
+                "about" | "addons" | "battery" | "calibration" | "datetime" | "language"
+                | "location" | "offset" | "private" | "reset" | "screen" | "standard" | "unit"
+                | "upgrade" => [56, 56],
                 "confirm" => [60, 60],
                 "slider" => [64, 64],
                 "button_history" | "poweroff" => [80, 80],

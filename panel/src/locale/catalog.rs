@@ -69,6 +69,8 @@ DiagnosticPolls => ["Опросы", "Polls", "Abfragen", "Lectures", "Lecturas",
 DiagnosticErrors => ["Ошибок подряд", "Consecutive errors", "Fehler in Folge", "Erreurs consécutives", "Errores seguidos", "Erros seguidos", "Errori consecutivi", "连续错误", "連續錯誤"],
 DiagnosticMs => ["мс", "ms", "ms", "ms", "ms", "ms", "ms", "毫秒", "毫秒"],
 DiagnosticTouch => ["Коснитесь экрана", "Touch the screen", "Bildschirm berühren", "Touchez l’écran", "Toca la pantalla", "Toque na tela", "Tocca lo schermo", "触摸屏幕", "觸碰螢幕"],
+Addons => ["Дополнения", "Add-ons", "Erweiterungen", "Extensions", "Complementos", "Complementos", "Estensioni", "扩展", "擴充功能"],
+AddonFailed => ["Не загружено", "Not loaded", "Nicht geladen", "Non chargé", "No cargado", "Não carregado", "Non caricato", "未加载", "未載入"],
 PrivateCloud => ["Частное облако", "Private cloud", "Private Cloud", "Cloud privé", "Nube privada", "Nuvem privada", "Cloud privato", "私有云", "私有雲"],
 // Browser settings and sign-in. Reuse shared keys for existing LCD actions.
 Sensors => ["Датчики", "Sensors", "Sensoren", "Capteurs", "Sensores", "Sensores", "Sensori", "传感器", "感測器"],

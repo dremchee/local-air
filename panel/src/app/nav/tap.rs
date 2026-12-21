@@ -106,6 +106,11 @@ impl Navigation {
                     self.step_back(Page::Diagnostics(Diagnostic::Overview));
                 }
             }
+            Page::Addons => self.go_back(Page::Menu),
+            Page::PackageSettings(_) => {
+                self.step_back(Page::Addons);
+                self.scroll = 0.;
+            }
             Page::Units(view) => self.units_back(view),
             Page::Broker(view) => self.broker_back(view),
             Page::Offset(view) => return self.offset_back(view),
@@ -135,6 +140,9 @@ impl Navigation {
             return true;
         }
         let web_switch = self.page == Page::Web && self.web_list().tap(start, pos).is_some();
+        if let Some(handled) = self.package_tap(start, pos) {
+            return handled;
+        }
         let language = (self.page == Page::Language)
             .then(|| self.language_list().tap(start, pos).copied())
             .flatten();
@@ -203,14 +211,22 @@ impl Navigation {
                 ) {
                     return false;
                 }
-                let Some(&page) = MENU_PAGES.get(row * 2 + col) else {
+                let index = row * 2 + col;
+                let addons = index == ADDONS_TILE && !self.packages.is_empty();
+                let Some(page) = MENU_PAGES
+                    .get(index)
+                    .copied()
+                    .or(addons.then_some(Page::Addons))
+                else {
                     return false;
                 };
                 if page == Page::PrivateCloud {
                     self.mqtt = Default::default();
                     self.mqtt_refresh = true;
                 }
-                if page == Page::About {
+                // Scrolling pages start at the top and return to the menu
+                // where it was.
+                if matches!(page, Page::About | Page::Addons) {
                     self.go_to(page);
                     self.scroll = 0.;
                 } else {

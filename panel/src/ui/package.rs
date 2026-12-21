@@ -5,12 +5,13 @@ use air_package::{Kind, Package, Value as Setting};
 use air_ui::widget::list::{Item, Line, List};
 
 /// The settings page of a package: a switch for each toggle and a row with
-/// the current value for every other setting. A tap gives the setting's
-/// index. `values` holds one value per setting.
+/// the current value for every other setting, scrolled by `scroll`. A tap
+/// gives the setting's index. `values` holds one value per setting.
 pub(crate) fn settings_list<'a>(
     package: &'a Package,
     values: &[Setting],
     russian: bool,
+    scroll: f32,
 ) -> List<'a, usize> {
     let items = package
         .settings
@@ -34,16 +35,153 @@ pub(crate) fn settings_list<'a>(
             Item::new(line, index)
         })
         .collect();
-    List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, 0.)
+    List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, scroll)
+}
+
+/// How far a list of `rows` settings rows scrolls.
+fn max_scroll(rows: usize) -> f32 {
+    (rows as f32 * settings::PITCH - settings::LIST.height()).max(0.)
+}
+
+impl Navigation {
+    /// Package text has English and Russian. Other languages show English.
+    fn russian(&self) -> bool {
+        self.screen.prefs.locale == crate::locale::Locale::Ru
+    }
+
+    /// The installed packages, each opening its settings, then the ones
+    /// that failed to load.
+    pub(crate) fn addons_list(&self, scroll: f32) -> List<'_, u8> {
+        let russian = self.russian();
+        let registry = &self.packages;
+        let installed = registry
+            .installed
+            .iter()
+            .enumerate()
+            .map(|(index, installed)| {
+                let manifest = &installed.package.manifest;
+                let line = Line::Link {
+                    name: manifest.name.get(russian),
+                    value: manifest.version.to_string(),
+                };
+                Item::new(line, index as u8)
+            });
+        let failed = registry.failed.iter().map(|failed| {
+            Item::still(Line::Info {
+                name: &failed.name,
+                value: self.screen.prefs.locale.text(Key::AddonFailed).into(),
+                dimmed: true,
+            })
+        });
+        List::new(settings::LIST_ROWS, installed.chain(failed).collect())
+            .scrolled(settings::LIST, scroll)
+    }
+
+    pub(crate) fn addons_max_scroll(&self) -> f32 {
+        max_scroll(self.packages.installed.len() + self.packages.failed.len())
+    }
+
+    pub(crate) fn package_max_scroll(&self, index: u8) -> f32 {
+        let installed = self.packages.installed.get(usize::from(index));
+        max_scroll(installed.map_or(0, |installed| installed.values.len()))
+    }
+
+    /// A tap on a package page. `None`: not a package page.
+    pub(crate) fn package_tap(&mut self, start: Pos2, end: Pos2) -> Option<bool> {
+        match self.page {
+            Page::Addons => {
+                let Some(&index) = self.addons_list(self.scroll).tap(start, end) else {
+                    return Some(false);
+                };
+                // Inside the section: back returns to the list at its top,
+                // and from there to the menu where it was.
+                self.page = Page::PackageSettings(index);
+                self.scroll = 0.;
+                Some(true)
+            }
+            Page::PackageSettings(index) => {
+                let index = usize::from(index);
+                let installed = self.packages.installed.get(index)?;
+                let list = settings_list(
+                    &installed.package,
+                    &installed.values,
+                    self.russian(),
+                    self.scroll,
+                );
+                let Some(&setting) = list.tap(start, end) else {
+                    return Some(false);
+                };
+                let y = list.row(setting).center().y;
+                if !self.packages.toggle(index, setting) {
+                    // Editors for the other types come later.
+                    return Some(false);
+                }
+                let on = self.packages.installed[index].values[setting] == Setting::Toggle(true);
+                self.motion.switched(y, on);
+                Some(true)
+            }
+            _ => None,
+        }
+    }
 }
 
 impl Egui {
-    fn package_settings(&self, p: &Painter, package: &Package, values: &[Setting]) {
-        let russian = self.nav.screen.prefs.locale == crate::locale::Locale::Ru;
-        self.page_header(p, package.manifest.name.get(russian));
+    /// Load the packages in the directories of `root`. A package whose text
+    /// the panel cannot draw is refused like any other problem.
+    pub fn load_packages(&mut self, root: &std::path::Path) {
+        self.set_packages(crate::app::packages::Registry::scan(root));
+    }
+
+    pub fn set_packages(&mut self, mut registry: crate::app::packages::Registry) {
+        let mut index = 0;
+        while index < registry.installed.len() {
+            let problems = self.package_glyphs(&registry.installed[index].package);
+            if problems.is_empty() {
+                index += 1;
+            } else {
+                registry.fail(index, problems);
+            }
+        }
+        self.nav.packages = registry;
+    }
+
+    pub(in crate::ui) fn package_page(&self, p: &Painter) -> bool {
+        let scroll = self.nav.visual_scroll();
+        match self.nav.page {
+            Page::Addons => self.list_page(
+                p,
+                self.nav.screen.prefs.locale.text(Key::Addons),
+                self.nav.addons_list(scroll),
+                self.nav.addons_max_scroll(),
+            ),
+            Page::PackageSettings(index) => {
+                let Some(installed) = self.nav.packages.installed.get(usize::from(index)) else {
+                    return false;
+                };
+                let russian = self.nav.russian();
+                self.list_page(
+                    p,
+                    installed.package.manifest.name.get(russian),
+                    settings_list(&installed.package, &installed.values, russian, scroll),
+                    self.nav.package_max_scroll(index),
+                );
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// A page of one scrolling list under a fixed header.
+    fn list_page<A>(&self, p: &Painter, title: &str, list: List<'_, A>, max: f32) {
+        let header = &self.fixed_header();
+        self.page_header(header, title);
         let body = self.scrolling_body(p, settings::LIST);
-        settings_list(package, values, russian)
-            .paint(&body, self.marks(), |y, on| self.nav.motion.switch(y, on));
+        list.paint(&body, self.marks(), |y, on| self.nav.motion.switch(y, on));
+        let scroll = self.nav.visual_scroll();
+        self.fade_under_header(&body, settings::TOP, scroll);
+        if max > 0. {
+            widgets::list_scrollbar(p, settings::LIST, self.nav.scroll, max);
+        }
     }
 
     /// Strings of `package` with characters the panel's fonts cannot draw,
@@ -76,27 +214,21 @@ impl Egui {
                 .collect()
         })
     }
-
-    /// Paint the settings page of `package` into a whole frame, for the
-    /// preview.
-    pub fn package_settings_frame(
-        &mut self,
-        package: &Package,
-        values: &[Setting],
-        pixels: &mut [Pixel],
-    ) {
-        pixels.fill(PANEL_BACKGROUND);
-        self.raster_strip(pixels, |ui, p| ui.package_settings(p, package, values));
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{app::packages::Registry, nav::menu_tap, touch::Pointer};
     use std::path::Path;
 
     fn rooms() -> Package {
         Package::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/rooms")).unwrap()
+    }
+
+    fn tap(ui: &mut Egui, at: Pos2) {
+        ui.nav.input(Pointer::Down(at));
+        ui.nav.input(Pointer::Up(at));
     }
 
     #[test]
@@ -108,7 +240,7 @@ mod tests {
             .iter()
             .map(|s| s.default_value())
             .collect();
-        let list = settings_list(&package, &values, true);
+        let list = settings_list(&package, &values, true, 0.);
         assert_eq!(list.items.len(), 5);
         assert_eq!(
             list.items[0].line,
@@ -133,46 +265,83 @@ mod tests {
     }
 
     #[test]
-    fn characters_without_a_glyph_are_reported() {
+    fn the_menu_opens_a_package_and_its_switch_flips() {
+        let mut ui = Egui::new().unwrap();
+        ui.set_packages(Registry::load([rooms().dir]));
+        ui.nav.page = Page::Menu;
+        let (scroll, at) = menu_tap(Page::Addons).unwrap();
+        ui.nav.scroll = scroll;
+        tap(&mut ui, at);
+        assert_eq!(ui.nav.page, Page::Addons);
+        assert_eq!(ui.nav.scroll, 0.);
+        tap(&mut ui, settings::row(0).center());
+        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        let switch = settings::row(0).right_center() - vec2(60., 0.);
+        tap(&mut ui, switch);
+        assert_eq!(
+            ui.nav.packages.installed[0].values[0],
+            Setting::Toggle(true)
+        );
+        // Rows of other types do nothing yet.
+        tap(&mut ui, settings::row(1).center());
+        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        tap(&mut ui, crate::nav::BACK.center());
+        assert_eq!(ui.nav.page, Page::Addons);
+        tap(&mut ui, crate::nav::BACK.center());
+        assert_eq!(ui.nav.page, Page::Menu);
+        assert_eq!(ui.nav.scroll, scroll);
+    }
+
+    #[test]
+    fn without_packages_the_free_cell_stays_empty() {
+        let mut ui = Egui::new().unwrap();
+        ui.nav.page = Page::Menu;
+        let (scroll, at) = menu_tap(Page::Addons).unwrap();
+        ui.nav.scroll = scroll;
+        tap(&mut ui, at);
+        assert_eq!(ui.nav.page, Page::Menu);
+    }
+
+    #[test]
+    fn a_failed_package_is_listed_but_does_not_open() {
+        let mut ui = Egui::new().unwrap();
         let mut package = rooms();
         package.settings.items[2].label.en = "CO₂ alert".into();
-        let mut ui = Egui::new().unwrap();
         let problems = ui.package_glyphs(&package);
         assert_eq!(problems.len(), 1);
         assert_eq!(problems[0].code, "missing_glyph");
         assert_eq!(problems[0].path, "/items/2/label/en");
         assert_eq!(problems[0].message, "the panel cannot draw ₂");
-        assert!(ui.package_glyphs(&rooms()).is_empty());
-        // Checking first leaves the page painting as usual.
-        let values: Vec<_> = package
-            .settings
-            .items
-            .iter()
-            .map(|s| s.default_value())
-            .collect();
-        let mut pixels = vec![[0; 4]; SIDE * SIDE];
-        ui.package_settings_frame(&rooms(), &values, &mut pixels);
-        let mut fresh = Egui::new().unwrap();
-        let mut expected = vec![[0; 4]; SIDE * SIDE];
-        fresh.package_settings_frame(&rooms(), &values, &mut expected);
-        assert!(pixels == expected);
+        let mut registry = Registry::load([rooms().dir]);
+        registry.fail(0, problems);
+        ui.set_packages(registry);
+        ui.nav.page = Page::Addons;
+        let list = ui.nav.addons_list(0.);
+        assert_eq!(
+            list.items[0].line,
+            Line::Info {
+                name: "rooms",
+                value: "Not loaded".into(),
+                dimmed: true
+            }
+        );
+        tap(&mut ui, settings::row(0).center());
+        assert_eq!(ui.nav.page, Page::Addons);
     }
 
     #[test]
-    fn the_preview_paints_the_page() {
-        let package = rooms();
-        let values: Vec<_> = package
-            .settings
-            .items
-            .iter()
-            .map(|s| s.default_value())
-            .collect();
-        let mut ui = Egui::new().unwrap();
-        let mut pixels = vec![[0; 4]; SIDE * SIDE];
-        ui.package_settings_frame(&package, &values, &mut pixels);
-        // The first row is a switch without a tile; the second one has it.
-        let tile = settings::row(1).left_top() + vec2(10., 40.);
-        let [b, g, r, _] = pixels[tile.y as usize * SIDE + tile.x as usize];
-        assert_eq!(Color32::from_rgb(r, g, b), settings::SURFACE);
+    fn checking_glyphs_leaves_painting_as_usual() {
+        let render = |check: bool| {
+            let mut ui = Egui::new().unwrap();
+            if check {
+                ui.package_glyphs(&rooms());
+            }
+            ui.set_packages(Registry::load([rooms().dir]));
+            ui.nav.page = Page::PackageSettings(0);
+            let mut pixels = vec![[0; 4]; SIDE * SIDE];
+            ui.render(&mut pixels).unwrap();
+            pixels
+        };
+        assert!(render(true) == render(false));
     }
 }

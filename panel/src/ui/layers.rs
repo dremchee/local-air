@@ -15,7 +15,8 @@ const HISTORY_HEADER: usize = 110;
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Kind {
-    Menu(crate::locale::Locale),
+    /// The menu grid in a language, with or without the Add-ons tile.
+    Menu(crate::locale::Locale, bool),
     Cards(usize),
     History(history::Metric, history::Window, crate::locale::Locale),
     Dial,
@@ -310,12 +311,12 @@ impl Egui {
                     self.draw_segments(frame, segments::Segments::History, right);
                     return;
                 }
-                Kind::Menu(self.nav.screen.prefs.locale)
+                Kind::Menu(self.nav.screen.prefs.locale, !self.nav.packages.is_empty())
             }
             Mode::Saver if self.nav.screen.prefs.saver == 0 => Kind::Dial,
             Mode::Saver => Kind::Flip,
         };
-        let height = if matches!(kind, Kind::Menu(_)) {
+        let height = if matches!(kind, Kind::Menu(..)) {
             GRID_HEIGHT as usize
         } else {
             SIDE
@@ -374,7 +375,7 @@ impl Egui {
                             );
                             self.quick_buttons(p, 720.);
                         }
-                        Kind::Menu(_) => self.menu_grid(p),
+                        Kind::Menu(..) => self.menu_grid(p),
                         Kind::History(..) => self.history_controls(p),
                         Kind::Dial => self.image(p, "clock_dial", 0., 0.),
                         Kind::Flip => {
@@ -388,7 +389,7 @@ impl Egui {
                 },
             );
             let color = match kind {
-                Kind::Menu(_) | Kind::Cards(..) | Kind::History(..) => PANEL_BACKGROUND,
+                Kind::Menu(..) | Kind::Cards(..) | Kind::History(..) => PANEL_BACKGROUND,
                 Kind::Dial => [14, 14, 14, 255],
                 Kind::Flip => [26, 26, 26, 255],
             };
@@ -573,7 +574,7 @@ impl Egui {
             frame[..header].copy_from_slice(&cached[..header]);
             frame[header..footer].fill(PANEL_BACKGROUND);
             frame[footer..].copy_from_slice(&cached[footer..]);
-        } else if matches!(kind, Kind::Menu(_)) {
+        } else if matches!(kind, Kind::Menu(..)) {
             // The grid slides behind the fixed header. Fade only the copied
             // frame, so repeated renders never darken the cached pixels.
             let offset = self
