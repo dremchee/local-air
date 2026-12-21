@@ -16,14 +16,14 @@ bin/lair dev my-air
 | 0 | Take its data away or give it back |
 | Esc | Return to the home screen |
 
-The panel on the right sets what the device sees. A click on a name folds its group. Nothing there touches your network, files or a real CGS1.
+The panel on the right sets what the device sees. A click on a name folds its group. These states are made up: only the install button under Logs reaches a real CGS1.
 
 | Tab | What it holds |
 | --- | --- |
 | Sensors | The value of each reading, or a warm-up, missing data, an error and a sensor that is off |
 | Network | Wi-Fi signal, scan and join results, MQTT, web access with its requests, and every step of an update |
 | Device | Power, battery, clock, language and a failure to save settings |
-| Logs | Each load of the add-on and each problem with its file and place. A click shows a long entry in full. The list can show errors only |
+| Logs | Each load of the add-on and each problem with its file and place. A click shows a long entry in full. The list can show errors only. **Install on a CGS1** is under it |
 
 Screens at the bottom opens the home screen, power menu, screen saver, first setup, screen off or USB installation. A dot marks the one on the display.
 
@@ -63,6 +63,8 @@ bin/lair check my-air
 bin/lair login 192.168.1.20
 bin/lair install my-air
 ```
+
+After the login, the simulator can do it too. Click **Install on a CGS1** under Logs, then click again to confirm the address it shows. It installs the files as they are saved now, replacing the installed version, and Logs shows the result. `bin/lair host` prints the same address.
 
 To share it, pack it into one file.
 

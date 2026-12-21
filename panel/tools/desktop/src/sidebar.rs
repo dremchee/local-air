@@ -4,7 +4,7 @@
 use crate::{
     canvas::Canvas,
     controls::{Choice, Controls, Sensor},
-    log::Entry,
+    log::Events,
 };
 use air_display::{
     app::{installation::Phase, App},
@@ -33,6 +33,8 @@ const TOP: f32 = 60.;
 const SCREENS: [f32; 2] = [200., 64.];
 /// The height of a folded group, and of a sensor open and folded.
 const FOLDED: f32 = 68.;
+/// The height of the install button under the log.
+const INSTALL: f32 = 52.;
 const SENSOR: [f32; 2] = [92., 60.];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -53,6 +55,8 @@ struct View {
     errors_only: bool,
     /// The log entry shown in full.
     unfolded: Option<usize>,
+    /// The install button was clicked.
+    install: bool,
 }
 
 impl View {
@@ -93,6 +97,7 @@ impl Sidebar {
                 folded: Vec::new(),
                 errors_only: false,
                 unfolded: None,
+                install: false,
             },
             shown: 0,
         }
@@ -104,6 +109,11 @@ impl Sidebar {
         self.canvas.refresh();
     }
 
+    /// True once after a click on the install button.
+    pub fn take_install(&mut self) -> bool {
+        std::mem::take(&mut self.view.install)
+    }
+
     /// True when a value changed since the last call: by a key, on the
     /// display or in a running update.
     pub fn changed(
@@ -111,7 +121,7 @@ impl Sidebar {
         controls: &Controls,
         app: &App,
         state: &Value,
-        log: Option<&[Entry]>,
+        log: Option<&Events>,
     ) -> bool {
         let mut hasher = DefaultHasher::new();
         for i in 0..KEYS.len() {
@@ -124,8 +134,9 @@ impl Sidebar {
         (app.screen.clock_unavailable, app.screen.save_error).hash(&mut hasher);
         app.screen.prefs.locale.name().hash(&mut hasher);
         shown_screen(app).hash(&mut hasher);
-        log.map(<[_]>::len).hash(&mut hasher);
-        log.and_then(|log| log.last())
+        log.map(|log| (log.entries.len(), &log.install))
+            .hash(&mut hasher);
+        log.and_then(|log| log.entries.last())
             .map(|entry| (&entry.time, &entry.details))
             .hash(&mut hasher);
         let shown = hasher.finish();
@@ -141,7 +152,7 @@ impl Sidebar {
         controls: &mut Controls,
         app: &mut App,
         state: &mut Value,
-        log: Option<&[Entry]>,
+        log: Option<&Events>,
     ) -> bool {
         let view = &mut self.view;
         view.height = size[1] as f32 / scale;
@@ -164,7 +175,7 @@ fn contents(
     controls: &mut Controls,
     app: &mut App,
     state: &mut Value,
-    log: Option<&[Entry]>,
+    log: Option<&Events>,
 ) -> bool {
     let edge = Rect::from_min_size(Pos2::ZERO, vec2(0.8, ui.max_rect().height()));
     ui.painter().rect_filled(edge, 0., DIVIDER);
@@ -392,9 +403,14 @@ fn device(
     changed
 }
 
-fn logs(ui: &mut Ui, view: &mut View, log: Option<&[Entry]>) {
+fn logs(ui: &mut Ui, view: &mut View, log: Option<&Events>) {
     const FILTERS: [&str; 2] = ["All events", "Errors"];
-    let bottom = view.bottom();
+    let mut bottom = view.bottom();
+    if let Some(label) = log.and_then(|log| log.install.as_ref()) {
+        bottom -= INSTALL;
+        divider(ui, bottom, DIVIDER);
+        view.install |= link(ui, LEFT, bottom + INSTALL / 2. + 5., label, NAME);
+    }
     let filter = FILTERS[usize::from(view.errors_only)];
     if let Some(i) = menu(ui, "events", TOP + 39., filter, &FILTERS) {
         view.errors_only = i == 1;
@@ -406,7 +422,7 @@ fn logs(ui: &mut Ui, view: &mut View, log: Option<&[Entry]>) {
     let area = Rect::from_min_max(pos2(0., TOP + FOLDED), pos2(WIDTH, bottom));
     let mut ui = ui.new_child(UiBuilder::new().max_rect(area));
     let entries: Vec<_> = log
-        .unwrap_or_default()
+        .map_or(&[][..], |log| log.entries)
         .iter()
         .enumerate()
         .filter(|(_, entry)| entry.error || !view.errors_only)

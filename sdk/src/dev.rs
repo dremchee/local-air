@@ -39,7 +39,12 @@ pub fn run(simulator: &Path, dir: &Path) -> Result<bool, String> {
         .ok()
         .filter(|dir| dir.is_dir())
         .ok_or_else(|| format!("no folder {}", dir.display()))?;
-    Command::new(simulator)
+    let mut command = Command::new(simulator);
+    // The window installs the add-on with the same lair.
+    if let Ok(lair) = std::env::current_exe() {
+        command.env("LAIR", lair);
+    }
+    command
         .arg("--addon")
         .arg(dir)
         .status()

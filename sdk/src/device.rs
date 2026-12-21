@@ -201,6 +201,15 @@ pub fn target(host: Option<&str>) -> Result<(Device, Option<String>), String> {
     Ok((device, token))
 }
 
+/// The address of the device that commands without `--host` use.
+pub fn signed_in() -> Result<String, String> {
+    let (device, token) = target(None)?;
+    match token {
+        Some(_) => Ok(device.host),
+        None => Err(format!("not signed in to {}: run lair login", device.host)),
+    }
+}
+
 /// The password from `LAIR_PASSWORD`, or typed without echo.
 fn password() -> Result<String, String> {
     if let Ok(password) = std::env::var("LAIR_PASSWORD") {

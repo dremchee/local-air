@@ -2,7 +2,8 @@
 //! installed add-on, loads it again after every save and reports its
 //! problems in the terminal and the title. Keys change the readings.
 use crate::{
-    log::{self, Entry},
+    install::Installer,
+    log::{self, Entry, Events},
     program::Program,
 };
 use air_display::{
@@ -32,6 +33,10 @@ pub struct Addon {
     pub status: String,
     /// Every load since the start, for the side panel.
     pub log: Vec<Entry>,
+    /// Present when `lair dev` opened the window.
+    installer: Option<Installer>,
+    /// The button was clicked since the last poll.
+    clicked: bool,
     /// The reading the arrow keys change, in card order.
     pub reading: usize,
 }
@@ -70,6 +75,11 @@ impl Addon {
             checked: Instant::now(),
             status: String::new(),
             log: Vec::new(),
+            installer: std::env::var_os("LAIR")
+                .map(PathBuf::from)
+                .filter(|lair| lair.is_file())
+                .map(Installer::new),
+            clicked: false,
             reading: 2,
         }
     }
@@ -85,7 +95,27 @@ impl Addon {
                 false
             }
         };
-        reloaded || ran
+        let clicked = std::mem::take(&mut self.clicked);
+        let installed = self.installer.as_mut().is_some_and(|installer| {
+            if clicked {
+                installer.click(&self.dir, now);
+            }
+            installer.poll(&mut self.log, now)
+        });
+        reloaded || ran || installed || clicked
+    }
+
+    /// What the side panel shows under Logs.
+    pub fn events(&self) -> Events<'_> {
+        Events {
+            entries: &self.log,
+            install: self.installer.as_ref().map(Installer::label),
+        }
+    }
+
+    /// The install button was clicked.
+    pub fn install(&mut self) {
+        self.clicked = true;
     }
 
     fn reload(&mut self, ui: &mut Preview, now: Instant) -> bool {

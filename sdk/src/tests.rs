@@ -318,6 +318,7 @@ fn lair_signs_in_installs_lists_and_removes_over_the_web_panel() {
             .mode();
         assert_eq!(mode & 0o777, 0o600);
     }
+    assert_eq!(device::signed_in().as_deref(), Ok(host.as_str()));
     assert_eq!(run(args("list")), Ok(ExitCode::SUCCESS));
     let list = device::list(None).unwrap();
     assert_eq!(device::list_text(&list), "home.a  home.a 0.1.0  A\n");
@@ -341,6 +342,7 @@ fn lair_signs_in_installs_lists_and_removes_over_the_web_panel() {
     );
     assert_eq!(run(args("logout")), Ok(ExitCode::SUCCESS));
     assert!(!home.join("session.json").exists());
+    assert!(device::signed_in().unwrap_err().contains("lair login"));
 
     let seen = worker.join().unwrap();
     let routes: Vec<_> = seen.iter().map(|(route, _)| route.as_str()).collect();

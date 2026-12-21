@@ -25,6 +25,7 @@ use winit::{
 mod addon;
 mod canvas;
 mod controls;
+mod install;
 mod log;
 mod program;
 mod scale;
@@ -281,12 +282,16 @@ impl App {
             let [_, _, width, height] = place.panel;
             let stale = sidebar.canvas.pixels.len() != width * height;
             if let Some(controls) = &mut demo.controls {
-                let log = demo.addon.as_ref().map(|addon| addon.log.as_slice());
+                let log = demo.addon.as_ref().map(addon::Addon::events);
                 let app = &mut demo.ui.app;
-                let stale = sidebar.changed(controls, app, &demo.state, log) || stale;
+                let stale = sidebar.changed(controls, app, &demo.state, log.as_ref()) || stale;
                 if stale || sidebar.canvas.pending(Instant::now()) {
                     let size = [width, height];
-                    sidebar.draw(size, place.scale, controls, app, &mut demo.state, log);
+                    let state = &mut demo.state;
+                    sidebar.draw(size, place.scale, controls, app, state, log.as_ref());
+                }
+                if let Some(addon) = demo.addon.as_mut().filter(|_| sidebar.take_install()) {
+                    addon.install();
                 }
             }
         }

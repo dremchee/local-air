@@ -25,6 +25,7 @@ Usage:
   lair install [DIR|FILE.lair] [--host ADDRESS] [--json]
   lair list [--host ADDRESS] [--json]
   lair remove NAME [--host ADDRESS]
+  lair host
   lair logout
   lair help | --version
 
@@ -47,6 +48,7 @@ install  checks DIR and installs it on the CGS1, replacing the installed
        version only when the panel accepts every file.
 list   lists the installed add-ons and the ones that failed to load.
 remove removes the add-on in folder NAME, as list shows it.
+host   prints the address of the CGS1 that install would use.
 logout ends the session. --host or LAIR_HOST picks another CGS1.
 ";
 
@@ -239,6 +241,11 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
             args.at_most(1)?;
             let address = args.values.first().ok_or("lair login needs an address")?;
             device::login(address).map_err(failed)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("host") => {
+            Args::parse(args, &[], &[])?.at_most(0)?;
+            println!("{}", device::signed_in().map_err(failed)?);
             Ok(ExitCode::SUCCESS)
         }
         Some("logout") => {

@@ -1,5 +1,8 @@
 use super::*;
-use crate::Demo;
+use crate::{
+    log::{Entry, Events},
+    Demo,
+};
 use egui::{Event, PointerButton};
 use std::path::Path;
 
@@ -8,6 +11,7 @@ struct Panel {
     controls: Controls,
     sidebar: Sidebar,
     log: Vec<Entry>,
+    install: Option<String>,
 }
 
 impl Panel {
@@ -23,6 +27,7 @@ impl Panel {
             controls,
             sidebar: Sidebar::new(),
             log: Vec::new(),
+            install: None,
         };
         // Drawing alone leaves the recorded readings as they are.
         let before = panel.demo.state.clone();
@@ -38,7 +43,10 @@ impl Panel {
             &mut self.controls,
             &mut self.demo.ui.app,
             &mut self.demo.state,
-            Some(&self.log),
+            Some(&Events {
+                entries: &self.log,
+                install: self.install.clone(),
+            }),
         )
     }
 
@@ -132,4 +140,19 @@ fn the_wheel_scrolls_a_long_log() {
     assert!(panel.sidebar.canvas.pixels[list.clone()] != newest[list]);
     let below = row(530)..row(720);
     assert!(panel.sidebar.canvas.pixels[below.clone()] == newest[below]);
+}
+
+#[test]
+fn the_install_button_stands_under_the_log() {
+    let Some(mut panel) = Panel::new() else {
+        return;
+    };
+    panel.sidebar.view.tab = Tab::Logs;
+    // Nothing is there when the window was opened without lair.
+    panel.click(60., 495.);
+    assert!(!panel.sidebar.take_install());
+    panel.install = Some("Install on a CGS1".into());
+    panel.click(60., 495.);
+    assert!(panel.sidebar.take_install());
+    assert!(!panel.sidebar.take_install());
 }

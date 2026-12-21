@@ -127,6 +127,7 @@ The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without r
 - [x] Build the SDK as one folder with `make sdk` and open add-ons in its simulator with `lair dev`, without the firmware sources.
 - [x] Add simulator controls for Wi-Fi, MQTT, web access, updates, battery, sensor faults, time and language, so every screen can be seen.
 - [x] Pack add-ons into [`.lair` archives](EXTENSIONS.md#working-today) with checksums and install them with `lair` or from the web panel.
+- [x] Install the open add-on on a CGS1 from the simulator window.
 - [ ] Release the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents) with schemas, CLI, editor hints and examples. Test installation on one base build without firmware sources.
 - [ ] Evaluate the [visual builder](panel/docs/SCREENS.md#visual-editor), a [Nothing UI theme](panel/docs/LIUDON.md#first-display-in-nothing-ui-style) and separate permissions for controlling Home Assistant devices.
 

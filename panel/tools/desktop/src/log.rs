@@ -1,6 +1,12 @@
 //! What happened to the add-on since the simulator started. The side panel
 //! lists it under Logs, with the same problems the terminal prints.
 
+/// The list with the text of the install button under it.
+pub struct Events<'a> {
+    pub entries: &'a [Entry],
+    pub install: Option<String>,
+}
+
 /// Older entries leave the list.
 const KEEP: usize = 200;
 
