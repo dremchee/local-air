@@ -5,7 +5,6 @@ mod keyboard;
 pub mod reconnect;
 pub(crate) use keyboard::{Keyboard, KeyboardKey};
 mod navigation;
-mod view;
 use crate::input::geometry::{Area, Point};
 use crate::keyboard::Layout;
 use crate::{
@@ -72,8 +71,8 @@ enum Pending {
 
 // The stock refresh row is 80 px high and arms when its top
 // reaches 80 px below the list edge (160 px of total travel).
-const REFRESH_ROW: f32 = 80.;
-const RETRY_SCAN: Area = settings::row(4);
+pub(crate) const REFRESH_ROW: f32 = 80.;
+pub(crate) const RETRY_SCAN: Area = settings::row(4);
 const SETTLE_MS: u32 = 150;
 const RETURN_MS: u32 = 180;
 
@@ -127,7 +126,7 @@ pub struct Editor {
     pub(crate) keyboard: Keyboard,
     pub(crate) scroll: f32,
     pub(crate) failure: Option<Failure>,
-    motion: Motion,
+    pub(crate) motion: Motion,
     pull: Option<Pull>,
     contact: Option<Contact>,
     pending: Option<Pending>,
@@ -138,6 +137,16 @@ pub struct Editor {
 impl Editor {
     pub fn touching(&self) -> bool {
         self.contact.is_some()
+    }
+
+    /// Whether the page is a step of the first setup.
+    pub(crate) fn in_setup(&self) -> bool {
+        self.setup.is_some()
+    }
+
+    /// Whether the list is pulled down or on its way back.
+    pub(crate) fn pulled(&self) -> bool {
+        self.pull.is_some()
     }
 
     pub fn take_request(&mut self) -> Option<Command> {
@@ -212,11 +221,11 @@ impl Editor {
             Some(Pending::Scan | Pending::WebScan | Pending::Discard)
         )
     }
-    fn failed_scan(&self) -> bool {
+    pub(crate) fn failed_scan(&self) -> bool {
         self.failure.is_some() && self.networks.is_empty() && self.selected.ssid.is_empty()
     }
 
-    fn list_bounds(&self) -> Area {
+    pub(crate) fn list_bounds(&self) -> Area {
         let mut bounds = settings::LIST;
         if self.setup.is_some() {
             bounds.max.y = settings::FOOTER_EDGE;
@@ -224,7 +233,7 @@ impl Editor {
         bounds
     }
 
-    fn limit(&self) -> f32 {
+    pub(crate) fn limit(&self) -> f32 {
         // The fixed footer already reserves the gap after the last row.
         let trailing = if self.setup.is_some() {
             settings::GAP
@@ -443,7 +452,7 @@ impl Editor {
         (locale.text(left), right.map(|key| locale.text(key)))
     }
 
-    fn button_keys(&self, view: View) -> (Key, Option<Key>) {
+    pub(crate) fn button_keys(&self, view: View) -> (Key, Option<Key>) {
         match view {
             View::Confirm => (Key::Cancel, Some(Key::Forget)),
             View::Details if self.selected.saved && !self.read_only => {

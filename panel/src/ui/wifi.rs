@@ -163,7 +163,7 @@ impl Egui {
         let e = &app.connectivity.wifi;
         let locale = app.screen.prefs.locale;
         let title = match view {
-            View::List if e.setup.is_some() => locale.text(Key::ChooseWifi).into(),
+            View::List if e.in_setup() => locale.text(Key::ChooseWifi).into(),
             View::List => "Wi-Fi".into(),
             View::Security => locale.text(Key::Security).into(),
             View::Name => locale.text(Key::EnterNetworkName).into(),
@@ -185,7 +185,7 @@ impl Egui {
             }
         };
         let header = &self.fixed_header();
-        if matches!(view, View::List | View::Security) && e.setup.is_some() {
+        if matches!(view, View::List | View::Security) && e.in_setup() {
             self.guide_header(header, &title, 2);
         } else {
             self.back(header, 30., app.navigation.page.keyboard());
@@ -193,7 +193,7 @@ impl Egui {
         }
         match view {
             View::List => {
-                if e.setup.is_some() {
+                if e.in_setup() {
                     let (button, action) = if e.joining() {
                         (Button::Secondary, Key::WifiReconnecting)
                     } else if e.failed_scan() {
@@ -274,8 +274,8 @@ impl Egui {
     fn wifi_list(&self, app: &App, p: &Painter) {
         let e = &app.connectivity.wifi;
         let locale = app.screen.prefs.locale;
-        if e.scanning() && e.networks.is_empty() && e.pull.is_none() {
-            if e.setup.is_some() {
+        if e.scanning() && e.networks.is_empty() && !e.pulled() {
+            if e.in_setup() {
                 self.spinner(app, p, pos2(360., 324.).into(), "loading", 72., 2000);
                 fit_label(
                     p,
@@ -291,7 +291,7 @@ impl Egui {
             }
             return;
         }
-        if e.setup.is_some() && e.failed_scan() {
+        if e.in_setup() && e.failed_scan() {
             self.dialog_message(
                 p,
                 Dialog::Wifi,
@@ -300,14 +300,14 @@ impl Egui {
             );
             Button::Secondary.paint(
                 p,
-                super::RETRY_SCAN.into(),
+                crate::wifi::RETRY_SCAN.into(),
                 locale.text(Key::RetryWifiScan),
                 true,
             );
             return;
         }
         let hidden = e.joining() && e.hidden;
-        if e.setup.is_none() && (hidden || (e.scanning() && e.pull.is_none())) {
+        if !e.in_setup() && (hidden || (e.scanning() && !e.pulled())) {
             self.connecting_indicator(app, &self.fixed_header(), pos2(650., 60.))
         }
         let list = Rect::from(e.list_bounds());
@@ -315,8 +315,8 @@ impl Egui {
         // Only the visible list participates in touch and scroll limits.
         let p = &self.scrolling_body(p, settings::LIST);
         let scroll = e.motion.visual(e.scroll).round();
-        if e.scanning() && e.pull.is_some() {
-            let y = list.top() - super::REFRESH_ROW / 2. - scroll;
+        if e.scanning() && e.pulled() {
+            let y = list.top() - crate::wifi::REFRESH_ROW / 2. - scroll;
             self.spinner(
                 app,
                 &p.with_clip_rect(list),
@@ -337,7 +337,7 @@ impl Egui {
                 Some(Row::Network(n)) => &e.networks[n],
                 Some(Row::Other) => {
                     p.rect_filled(row, RADIUS, SURFACE);
-                    if e.setup.is_some() {
+                    if e.in_setup() {
                         let center = pos2(icon_x + 16., y);
                         for axis in [vec2(12., 0.), vec2(0., 12.)] {
                             p.line_segment([center - axis, center + axis], (3., WHITE));
@@ -415,7 +415,7 @@ impl Egui {
             }
         });
         self.fade_under_header(p, list.top(), scroll);
-        if e.setup.is_some() && e.limit() > 0. {
+        if e.in_setup() && e.limit() > 0. {
             self.fade_above_footer(p, list.bottom(), e.limit() - scroll);
         }
     }

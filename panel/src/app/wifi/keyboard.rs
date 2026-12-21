@@ -19,9 +19,9 @@ pub(crate) struct Keyboard {
     pub(crate) pressed: Option<KeyboardKey>,
     text: Vec<u8>,
     // UTF-8 byte boundary. Keep geometry, never a second copy of the input.
-    pub(super) cursor: usize,
-    pub(super) stops: RefCell<Vec<(usize, f32)>>,
-    pub(super) offset: Cell<f32>,
+    pub(crate) cursor: usize,
+    pub(crate) stops: RefCell<Vec<(usize, f32)>>,
+    pub(crate) offset: Cell<f32>,
     // None selects the text keyboard. The number pad has an optional dot for IPv4.
     pub(crate) number_pad: Option<bool>,
     pub(crate) language: Layout,

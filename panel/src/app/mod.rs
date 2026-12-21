@@ -22,6 +22,7 @@ pub(crate) mod progress;
 mod state;
 mod station;
 pub(crate) mod tvoc;
+pub mod wifi;
 pub use mqtt::Mqtt;
 pub use state::{App, Connectivity, Editors, Maintenance, SensorState};
 pub use station::Station;

@@ -281,7 +281,7 @@ impl App {
                 self.connectivity.web.approve(allow);
             }
             Page::PrivateCloud | Page::MqttInfo => {
-                use crate::ui::mqtt::CloudAction;
+                use crate::app::mqtt::cloud::CloudAction;
                 let detail = self.navigation.page == Page::MqttInfo;
                 let Some(action) = self.cloud_list(detail).tap(start, pos).copied() else {
                     return false;

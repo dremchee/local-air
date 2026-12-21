@@ -1,5 +1,7 @@
 //! Profile validation and commits shared by the LCD and web editors.
+pub(crate) mod cloud;
 pub mod report;
+pub mod settings;
 pub mod status;
 
 use crate::{app::App, locale::Key, mqtt_settings::View, nav::Page, screen::Mode, system::Power};

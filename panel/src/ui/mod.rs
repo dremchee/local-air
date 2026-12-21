@@ -12,7 +12,7 @@ mod icons;
 mod installation;
 mod layers;
 mod menu;
-pub mod mqtt;
+mod mqtt;
 mod package;
 mod package_screen;
 mod preview;
@@ -28,7 +28,7 @@ mod tvoc;
 mod typography;
 mod web;
 mod widgets;
-pub mod wifi;
+mod wifi;
 
 use super::*;
 use crate::app::grid::CARDS;
