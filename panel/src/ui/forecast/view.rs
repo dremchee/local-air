@@ -1,4 +1,5 @@
 use super::{data::Report, *};
+use air_ui::widget::chart::Capsule;
 use crate::weather_provider::Kind;
 use crate::{datetime::Clock, locale::Locale, screen::Preferences};
 use egui::Stroke;
@@ -617,11 +618,14 @@ fn hours(p: &Painter, prefs: &Preferences, r: &Report, x0: f32, aqi: bool) {
                 continue;
             };
             let top = 459. - 236. * f32::from(index) / f32::from(highest);
-            p.rect_filled(
-                Rect::from_min_max(pos2(x - 13., top), pos2(x + 13., 499.)),
-                13.,
-                tint(index),
-            );
+            Capsule {
+                x,
+                top,
+                bottom: 499.,
+                radius: 13.,
+                corner: 13.,
+            }
+            .paint(p, tint(index));
             text(p, x, top - 34., 32., 108., &index.to_string(), WHITE);
         } else {
             text(p, x, 222., 36., 108., &temperature(prefs, h.temp), WHITE);
@@ -665,11 +669,14 @@ fn days(p: &Painter, prefs: &Preferences, r: &Report, x0: f32, aqi: bool) {
             let position = |v: u16| 205. * f32::from(v) / f32::from(highest);
             let top = 415. - position(max);
             let bottom = 470. - position(min);
-            p.rect_filled(
-                Rect::from_min_max(pos2(x - 14., top), pos2(x + 14., bottom)),
-                14.,
-                color::variant::LINE_FORECAST,
-            );
+            Capsule {
+                x,
+                top,
+                bottom,
+                radius: 14.,
+                corner: 14.,
+            }
+            .paint(p, color::variant::LINE_FORECAST);
             p.circle_filled(pos2(x, top + 14.), 11., tint(max));
             p.circle_filled(pos2(x, bottom - 14.), 11., tint(min));
             text(p, x, top - 31., 30., 110., &max.to_string(), WHITE);
