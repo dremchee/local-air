@@ -461,3 +461,12 @@ fn deep_and_large_screens_are_refused() {
     });
     assert!(problems(&dir).iter().any(|p| p.0 == "too_many"));
 }
+
+#[test]
+fn readings_keep_their_keys_and_order() {
+    // Error messages and the SDK list the readings in this order.
+    assert_eq!(
+        crate::screen::READINGS,
+        ["co2", "pm25", "tvoc", "temperature", "humidity"]
+    );
+}

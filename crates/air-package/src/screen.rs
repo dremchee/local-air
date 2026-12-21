@@ -4,6 +4,7 @@
 //! Settings reach a screen in three ways: `{id}` in a text shows a setting's
 //! value, a reading can follow a choice setting, and `when` or `unless`
 //! shows a node only while a toggle setting is on or off.
+use air_sensors::Sensor;
 use crate::json::{self, optional, required, Node as Json};
 use crate::settings::{Kind, Settings};
 use crate::{Problem, Text};
@@ -104,7 +105,13 @@ pub enum TextStyle {
 }
 
 /// The sensors a screen can show, by their data names.
-pub const READINGS: [&str; 5] = ["co2", "pm25", "tvoc", "temperature", "humidity"];
+pub const READINGS: [&str; 5] = [
+    Sensor::Co2.key(),
+    Sensor::Pm25.key(),
+    Sensor::Tvoc.key(),
+    Sensor::Temperature.key(),
+    Sensor::Humidity.key(),
+];
 
 /// Which reading a reading element shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

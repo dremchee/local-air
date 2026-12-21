@@ -38,8 +38,13 @@ dependencies = [
 name = "air-package"
 version = "0.1.0"
 dependencies = [
+ "air-sensors",
  "serde_json",
 ]
+
+[[package]]
+name = "air-sensors"
+version = "0.1.0"
 
 [[package]]
 name = "air-ui"
