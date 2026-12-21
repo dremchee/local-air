@@ -17,30 +17,6 @@ impl Pointer {
     }
 }
 
-#[cfg(target_os = "linux")]
-pub fn input() -> crate::Result<evdev::raw_stream::RawDevice> {
-    use evdev::{raw_stream::RawDevice, AbsoluteAxisCode as Axis};
-    use std::{fs, os::unix::fs::OpenOptionsExt};
-    let f = fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK)
-        .open("/dev/input/event0")?;
-    let raw = RawDevice::from_fd(f.into())?;
-    let axes = raw.get_absinfo()?.collect::<Vec<_>>();
-    for axis in [Axis::ABS_MT_POSITION_X, Axis::ABS_MT_POSITION_Y] {
-        if !axes
-            .iter()
-            .any(|(a, i)| *a == axis && i.minimum() == 0 && i.maximum() == 720)
-        {
-            return Err("unexpected touch coordinates".into());
-        }
-    }
-    if raw.name() != Some("fts_ts") || !axes.iter().any(|(a, _)| *a == Axis::ABS_MT_SLOT) {
-        return Err("unexpected touch device".into());
-    }
-    Ok(raw)
-}
-
 #[derive(Default)]
 struct Contact {
     active: bool,

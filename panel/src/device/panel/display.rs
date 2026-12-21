@@ -48,7 +48,7 @@ pub fn scanout() -> Result<()> {
 }
 
 pub fn inspect() -> Result<()> {
-    let raw = touch::input()?;
+    let raw = input::touchscreen()?;
     geometry()?;
     let card = Card(fs::File::open("/dev/dri/card0")?);
     let c = screen(&card)?;
