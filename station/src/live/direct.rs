@@ -1,8 +1,8 @@
 //! One transaction per physical sampling cycle. No polling of SnowApp or its database.
-use super::clock::{Recovery, Stamp};
+use super::clock::Stamp;
 use super::voc::Progress;
 use super::{
-    battery, calibration,
+    battery,
     co2::{self, Co2},
     create, device, heat, insert, particles, probe, text, Point, Result,
 };
@@ -12,6 +12,7 @@ use crate::{
 };
 use rusqlite::{params, Connection};
 
+mod publisher;
 mod runner;
 mod session;
 use std::{
@@ -404,7 +405,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     let lock = std::fs::File::open(device_paths::ROOT)?;
     flock(&lock, FlockOperation::NonBlockingLockExclusive)?;
     let mut session = session::RunSession::new(owner, dev, duration)?;
-    let Some((seed, warm, mut clock, kind)) =
+    let Some((seed, warm, clock, kind)) =
         board::startup(&archive, owner, session.boot_mode(), || {
             session.stop_requested()
         })?
@@ -433,17 +434,18 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         start,
     );
     feed.set_compensation(Some(air.compensation()));
-    let calibration_supported = sensor.calibration_supported();
-    let co2_control = calibration::Control::new();
-    let mut tvoc_resets = super::voc::ResetRuns::load(&archive)?;
-    let (runners, probes) = runner::Runners::start(sensor, co2_control.clone(), bus, start)?;
+    let mut publisher = publisher::Publisher::new(
+        clock,
+        dev,
+        session.appliance_child,
+        sensor.calibration_supported(),
+        &archive,
+    )?;
+    let (runners, probes) =
+        runner::Runners::start(sensor, publisher.calibration_control(), bus, start)?;
     let mut runners_stalled = false;
     let mut count = 0u64;
     let mut valid = [0u64; 4];
-    let mut recovery = None::<Recovery>;
-    let display = session
-        .appliance_child
-        .then_some((Path::new(super::profile::DISPLAY), 0));
     // Keep ownership of the ports and archive here even if a dev check fails.
     // Errors inside the loop must not bypass the last checkpoint or PM stop.
     let outcome = (|| -> Result<()> {
@@ -458,52 +460,12 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             if session.should_stop(until, start, count, kind, trial.as_mut())? {
                 break;
             }
-            let observed = Instant::now();
-            let tick = observed.duration_since(clock.origin).as_millis() as u64;
-            let mut pm_request = None;
-            let mut tvoc_reset = None;
-            let stamp = air.recorder.begin_observation(display, |snapshot| {
-                // Only the appliance reads the panel's profile. Development
-                // runs never issue calibration commands.
-                if display.is_some() {
-                    if calibration_supported {
-                        co2_control.set_request(calibration::request(snapshot));
-                    }
-                    tvoc_reset = super::voc::reset_request(snapshot);
-                }
-                pm_request = if dev {
-                    particles::settings()
-                } else {
-                    particles::requested(snapshot)
-                };
-                match &mut recovery {
-                    Some(panel) => {
-                        panel.sample(&mut clock, &archive, snapshot, || session.stop_requested())
-                    }
-                    None => clock.sample(&archive, tick, now_ms().ok()),
-                }
-            });
-            let (particle, pm_value) = pm.for_cycle(tick, stamp, pm_request)?;
-            if display.is_some() {
-                feed.set_co2_service(co2_control.report());
-                if tvoc_resets.take(&archive, tvoc_reset)? {
-                    air_journal::report!("TVOC reset requested by the owner");
-                    air.reset_tvoc();
-                }
-                feed.set_tvoc_reset_run(tvoc_resets.applied());
-            }
-            let (values, boundary) = publish_cycle(
-                feed,
-                &mut air.recorder,
-                &mut archive,
-                Cycled {
-                    stamp,
-                    observed,
-                    particle,
-                    pm_value,
-                    time_sync: recovery.as_ref().map(Recovery::sync_report),
-                },
-            )?;
+            let publisher::Published {
+                stamp,
+                observed,
+                values,
+                boundary,
+            } = publisher.publish(feed, &mut air, &mut archive, &mut pm, &session)?;
             count += 1;
             for (n, v) in valid.iter_mut().zip(values) {
                 *n += u64::from(v.is_some());
@@ -523,7 +485,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                 (count == 20 && !boundary) || battery_save,
             )?;
             if count == 1 && session.arm()? {
-                recovery = Recovery::start(&clock, &archive);
+                publisher.start_recovery(&archive);
             }
             let stalled =
                 observed.saturating_duration_since(air.last_probe) >= runner::RUNNERS_SILENCE;
@@ -562,7 +524,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         }
         Ok(())
     })();
-    drop(recovery);
+    drop(publisher);
     runners.stop();
     let outcome = outcome.and(pm.stop());
     if outcome.is_err() {
@@ -587,37 +549,6 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         return Err("incomplete station coverage".into());
     }
     Ok(())
-}
-
-/// What AirRunner knows at the start of one cycle.
-struct Cycled {
-    stamp: Stamp,
-    observed: Instant,
-    particle: crate::model::Reading,
-    pm_value: Option<f32>,
-    time_sync: Option<super::clock::SyncReport>,
-}
-
-/// Publish one AirRunner cycle and write history from the values the sensor
-/// runners have already delivered: AirDataController::onFifteenMinutesUpdated
-/// takes what each one last measured, never a sample from after `observed`.
-/// Returns those values and whether a quarter boundary was written.
-fn publish_cycle(
-    feed: &super::Feed,
-    recorder: &mut Recorder,
-    archive: &mut Archive,
-    c: Cycled,
-) -> Result<(Values, bool)> {
-    feed.tick(c.stamp, c.particle, c.observed, c.time_sync);
-    let values = feed.values_at(c.observed);
-    let boundary = soft_busy(
-        recorder.store_station(archive, c.stamp, values, c.pm_value),
-        "history write",
-    )?;
-    if c.stamp.trusted && boundary.is_some() && !archive.quarter_pending() {
-        feed.history_processed(c.stamp.ms);
-    }
-    Ok((values, boundary.unwrap_or(false)))
 }
 
 /// A reader briefly holding the lock is not worth losing sensor warm-up.
