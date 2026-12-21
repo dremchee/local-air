@@ -2,6 +2,11 @@
 use super::*;
 use crate::services::{diagnostics, package::Release};
 
+#[cfg(not(target_arch = "arm"))]
+mod simulated;
+#[cfg(not(target_arch = "arm"))]
+pub use simulated::Simulated;
+
 #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]
 pub(crate) enum Phase {
     #[default]
@@ -35,6 +40,8 @@ pub struct Firmware {
     previous: Phase,
     refresh: Option<Instant>,
     install: Option<JoinHandle<Phase>>,
+    /// Set only by a host simulator: actions change the phase and do no work.
+    simulated: bool,
 }
 
 fn restore() -> Phase {
@@ -107,7 +114,7 @@ impl Firmware {
     }
 
     pub(crate) fn check(&mut self) -> bool {
-        if !self.can_check() || !request(None) {
+        if !self.can_check() || !(self.simulated || request(None)) {
             return false;
         }
         self.phase = Phase::Checking;
@@ -123,12 +130,14 @@ impl Firmware {
         if !self.can_download() {
             return false;
         }
-        let mut state = STATE.lock().unwrap();
-        if state.last.as_ref().and_then(Report::offer) != self.release.as_ref()
-            || !state.request(self.release.as_ref().map(|r| r.sequence))
-        {
-            self.refresh = None;
-            return false;
+        if !self.simulated {
+            let mut state = STATE.lock().unwrap();
+            if state.last.as_ref().and_then(Report::offer) != self.release.as_ref()
+                || !state.request(self.release.as_ref().map(|r| r.sequence))
+            {
+                self.refresh = None;
+                return false;
+            }
         }
         self.phase = Phase::Downloading;
         self.refresh = None;
@@ -189,6 +198,14 @@ impl Firmware {
             return true;
         }
         let stock = self.phase == Phase::ConfirmStock;
+        if self.simulated {
+            self.phase = if stock {
+                Phase::Returning
+            } else {
+                Phase::Installing
+            };
+            return true;
+        }
         if stock {
             self.release = None;
         }

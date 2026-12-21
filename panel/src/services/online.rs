@@ -6,6 +6,8 @@ use super::{
     package::{self, Release},
 };
 pub use lcd::Firmware;
+#[cfg(not(target_arch = "arm"))]
+pub use lcd::Simulated;
 use serde_json::{json, Value};
 use std::{
     io,
