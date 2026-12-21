@@ -92,6 +92,7 @@ name = "air-service"
 version = "0.2.9"
 dependencies = [
  "air-offsets",
+ "air-sensors",
  "device-paths",
  "mqtt-profile",
  "rumqttc",

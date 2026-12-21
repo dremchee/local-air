@@ -1,5 +1,6 @@
 //! Bounded outbound MQTT sessions. Simulation and hardware have separate identities.
 use crate::simulation::{Reading, Snapshot};
+use air_sensors::Sensor;
 use failure::Failure;
 use mqtt_profile::report::{Endpoint, Outcome, Request};
 use rumqttc::{
@@ -23,7 +24,22 @@ mod qingping;
 const TICK: Duration = Duration::from_millis(100);
 const ACK_TIMEOUT: Duration = Duration::from_secs(3);
 const REPORT_RETRY: Duration = Duration::from_secs(2);
-const KEYS: [&str; 5] = ["co2", "pm25", "temperature", "humidity", "tvoc"];
+/// The order of MQTT discovery, topics and the Qingping payload. Broker
+/// receipts count discovery messages in this order, so it stays fixed.
+const ORDER: [Sensor; 5] = [
+    Sensor::Co2,
+    Sensor::Pm25,
+    Sensor::Temperature,
+    Sensor::Humidity,
+    Sensor::Tvoc,
+];
+const KEYS: [&str; 5] = [
+    ORDER[0].key(),
+    ORDER[1].key(),
+    ORDER[2].key(),
+    ORDER[3].key(),
+    ORDER[4].key(),
+];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SessionStatus {
@@ -235,10 +251,7 @@ impl Sent {
         }
         let s = snapshot.sensors;
         let root = link.root();
-        for (index, reading) in [s.co2, s.pm25, s.temperature, s.humidity, s.tvoc]
-            .into_iter()
-            .enumerate()
-        {
+        for (index, reading) in ORDER.map(|sensor| s.get(sensor)).into_iter().enumerate() {
             let current = sample(snapshot.now_ms, reading);
             let stamp = current.map(|(t, _)| t);
             let previous = self.0[index];

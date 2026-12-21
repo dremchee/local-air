@@ -84,6 +84,17 @@ pub struct Sensors {
 }
 
 impl Sensors {
+    pub fn get(&self, sensor: air_sensors::Sensor) -> Reading {
+        use air_sensors::Sensor;
+        match sensor {
+            Sensor::Pm25 => self.pm25,
+            Sensor::Tvoc => self.tvoc,
+            Sensor::Co2 => self.co2,
+            Sensor::Humidity => self.humidity,
+            Sensor::Temperature => self.temperature,
+        }
+    }
+
     /// Any station sensor runner has reported. Each sensor has its own
     /// timer, so a delayed CO2 reading must not hold back the others.
     pub fn polled(&self) -> bool {

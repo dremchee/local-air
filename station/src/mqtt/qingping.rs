@@ -1,5 +1,5 @@
 //! CGS1 type 12 uplink only. Existing HA subscriptions own their discovery topics.
-use super::{sample, Batch, Frame, Link, Sent, KEYS};
+use super::{sample, Batch, Frame, Link, Sent, KEYS, ORDER};
 use rumqttc::{AsyncClient, ClientError, QoS};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -77,8 +77,7 @@ impl Sent {
             return None;
         }
         let s = frame.sensors;
-        let readings =
-            [s.co2, s.pm25, s.temperature, s.humidity, s.tvoc].map(|r| sample(frame.now_ms, r));
+        let readings = ORDER.map(|sensor| sample(frame.now_ms, s.get(sensor)));
         let stamps = readings.map(|r| Some(r.map(|(at, _)| at)));
         if batch == Batch::Tick && self.0 == stamps {
             return None;

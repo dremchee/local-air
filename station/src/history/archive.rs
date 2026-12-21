@@ -5,6 +5,7 @@ use super::{
 };
 use crate::sensors::trh::Heat;
 use air_offsets::{Offsets, CO2, HUMIDITY, PM25, TEMPERATURE, TVOC};
+use air_sensors::Sensor;
 use rusqlite::{params, Connection, OpenFlags};
 use serde_json::{json, Value};
 use std::{error::Error, path::Path, time::Duration};
@@ -26,7 +27,20 @@ const RETENTION: u64 = 31 * DAY;
 /// The SQL view `daily` uses the same '+3 hours'. Stored slots are always UTC.
 pub const DEFAULT_DAY_OFFSET_S: u32 = 3 * 3600;
 const OFFSET: u64 = DEFAULT_DAY_OFFSET_S as u64 * 1000;
-pub const CHANNELS: [&str; 4] = ["co2", "temperature", "humidity", "tvoc"];
+/// The sensors of the archive columns, in their stored order. PM2.5 has
+/// its own table.
+pub const SENSORS: [Sensor; 4] = [
+    Sensor::Co2,
+    Sensor::Temperature,
+    Sensor::Humidity,
+    Sensor::Tvoc,
+];
+pub const CHANNELS: [&str; 4] = [
+    SENSORS[0].key(),
+    SENSORS[1].key(),
+    SENSORS[2].key(),
+    SENSORS[3].key(),
+];
 pub type Values = [Option<f32>; 4];
 
 /// Thirty UTC intervals in seconds, bounded by the archive's rolling retention.

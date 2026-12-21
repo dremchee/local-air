@@ -10,10 +10,11 @@ pub struct Reading {
 impl Reading {
     /// Display conversion for firmware unit 0x3004. History uses ppb.
     pub fn mg_m3(self) -> f32 {
-        if self.ppb == 2187.0 {
-            9.999
+        use air_sensors::tvoc::{MG_M3_MAX, MG_M3_MIN, PPB_MAX, PPB_PER_MG_M3};
+        if self.ppb == PPB_MAX as f32 {
+            MG_M3_MAX as f32
         } else {
-            (self.ppb / 218.77).clamp(0.005, 9.999)
+            (self.ppb / PPB_PER_MG_M3 as f32).clamp(MG_M3_MIN as f32, MG_M3_MAX as f32)
         }
     }
 }
@@ -55,7 +56,7 @@ impl Correction {
         } else {
             scaled
         }
-        .clamp(1.0, 2187.0);
+        .clamp(1.0, air_sensors::tvoc::PPB_MAX as f32);
         let adjusted = if self.percent == 0 {
             ppb + self.offset_ppb as f32
         } else {
@@ -63,7 +64,7 @@ impl Correction {
         };
         Ok(Reading {
             raw_ppb,
-            ppb: adjusted.clamp(0.0, 2187.0),
+            ppb: adjusted.clamp(0.0, air_sensors::tvoc::PPB_MAX as f32),
         })
     }
 }

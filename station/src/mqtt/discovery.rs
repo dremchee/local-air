@@ -1,18 +1,13 @@
 //! Optional Home Assistant adapter. Plain MQTT uses only the sensor keys.
-use super::Link;
+use super::{Link, ORDER};
 use serde_json::{json, Value};
 pub(super) const BIRTH: &str = "homeassistant/status";
-const SENSORS: [(&str, &str, &str, &str); 5] = [
-    ("co2", "CO₂", "carbon_dioxide", "ppm"),
-    ("pm25", "PM2.5", "pm25", "μg/m³"),
-    ("temperature", "Temperature", "temperature", "°C"),
-    ("humidity", "Humidity", "humidity", "%"),
-    ("tvoc", "TVOC", "volatile_organic_compounds_parts", "ppb"),
-];
-
 impl Link {
     pub(super) fn discovery(&self, index: usize) -> (String, Value) {
-        let (key, name, class, unit) = SENSORS[index];
+        let sensor = ORDER[index];
+        let key = sensor.key();
+        let ha = sensor.home_assistant();
+        let (name, class, unit) = (ha.name, ha.device_class, ha.unit);
         let root = self.root();
         let id = &self.id;
         let topic = format!("homeassistant/sensor/{id}/{key}/config");
@@ -45,7 +40,15 @@ mod tests {
     fn discovery_is_stable_for_one_simulated_device_and_five_distinct_entities() {
         let link = Link::new(1883, "office", true).unwrap();
         let mut ids = HashSet::new();
-        for (i, (key, _, class, unit)) in SENSORS.iter().enumerate() {
+        // Home Assistant keeps entities by these values: never change them.
+        let expected = [
+            ("co2", "CO₂", "carbon_dioxide", "ppm"),
+            ("pm25", "PM2.5", "pm25", "μg/m³"),
+            ("temperature", "Temperature", "temperature", "°C"),
+            ("humidity", "Humidity", "humidity", "%"),
+            ("tvoc", "TVOC", "volatile_organic_compounds_parts", "ppb"),
+        ];
+        for (i, (key, name, class, unit)) in expected.iter().enumerate() {
             assert_eq!(super::super::KEYS[i], *key);
             let (topic, config) = link.discovery(i);
             assert_eq!(
@@ -53,6 +56,7 @@ mod tests {
                 format!("homeassistant/sensor/local_air_sim_office/{key}/config")
             );
             assert_eq!(config["device"]["identifiers"][0], "local_air_sim_office");
+            assert_eq!(config["name"], *name);
             assert_eq!(config["device_class"], *class);
             assert_eq!(config["unit_of_measurement"], *unit);
             assert!(ids.insert(config["unique_id"].as_str().unwrap().to_owned()));

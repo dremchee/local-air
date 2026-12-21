@@ -178,14 +178,14 @@ impl Recorder {
                 let ready = self.climate_run >= 20;
                 Ok([
                     Point {
-                        sensor: "temperature",
+                        sensor: air_sensors::Sensor::Temperature.key(),
                         raw: sample.milli_celsius as f32 / 1000.0,
                         value: r.celsius,
                         unit: "°C",
                         ready,
                     },
                     Point {
-                        sensor: "humidity",
+                        sensor: air_sensors::Sensor::Humidity.key(),
                         raw: sample.milli_percent as f32 / 1000.0,
                         value: r.relative_percent,
                         unit: "%",
@@ -272,7 +272,7 @@ impl Recorder {
 /// TVOCRunner processing. The value is usable only after warm-up.
 fn voc_point(r: io::Result<tvoc::Reading>, ready: bool) -> std::result::Result<Point, String> {
     r.map(|r| Point {
-        sensor: "tvoc",
+        sensor: air_sensors::Sensor::Tvoc.key(),
         raw: r.raw_ppb,
         value: r.ppb,
         unit: "ppb",
@@ -286,7 +286,7 @@ fn co2_point(
     r: std::result::Result<s8::Reading, uart::Error>,
 ) -> std::result::Result<Point, String> {
     r.map(|r| Point {
-        sensor: "co2",
+        sensor: air_sensors::Sensor::Co2.key(),
         raw: r.raw_ppm.into(),
         value: r.ppm,
         unit: "ppm",

@@ -303,7 +303,7 @@ pub fn observe(duration: Duration, path: PathBuf) -> Result<()> {
                     &mut db,
                     at,
                     &[Point {
-                        sensor: "co2",
+                        sensor: air_sensors::Sensor::Co2.key(),
                         raw: r.raw_ppm.into(),
                         value: r.ppm,
                         unit: "ppm",
@@ -330,14 +330,14 @@ pub fn observe(duration: Duration, path: PathBuf) -> Result<()> {
                     at,
                     &[
                         Point {
-                            sensor: "temperature",
+                            sensor: air_sensors::Sensor::Temperature.key(),
                             raw: raw.milli_celsius as f32 / 1000.0,
                             value: r.celsius,
                             unit: "°C",
                             ready,
                         },
                         Point {
-                            sensor: "humidity",
+                            sensor: air_sensors::Sensor::Humidity.key(),
                             raw: raw.milli_percent as f32 / 1000.0,
                             value: r.relative_percent,
                             unit: "%",
@@ -355,7 +355,7 @@ pub fn observe(duration: Duration, path: PathBuf) -> Result<()> {
                     &mut db,
                     at,
                     &[Point {
-                        sensor: "tvoc",
+                        sensor: air_sensors::Sensor::Tvoc.key(),
                         raw: r.raw_ppb,
                         value: r.ppb,
                         unit: "ppb",

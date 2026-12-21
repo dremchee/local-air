@@ -5,6 +5,7 @@ pub(crate) mod database;
 mod tests;
 
 use crate::sensors::indices::Indices;
+use air_sensors::{Index, Sensor};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -186,7 +187,11 @@ fn series_by_date(
             }
         }
         if let Some(counts) = &mut band_counts {
-            let keys = archive::CHANNELS.into_iter().chain(["pm25", "pmv", "poa"]);
+            let keys = archive::CHANNELS.into_iter().chain([
+                Sensor::Pm25.key(),
+                Index::Pmv.key(),
+                Index::Poa.key(),
+            ]);
             let values = sensors
                 .into_iter()
                 .chain([indices.pmv.map(f64::from), indices.poa.map(f64::from)]);
@@ -204,7 +209,11 @@ fn series_by_date(
     }
 
     let mut sensors = json!({});
-    for (key, column) in archive::CHANNELS.into_iter().chain(["pm25"]).zip(columns) {
+    for (key, column) in archive::CHANNELS
+        .into_iter()
+        .chain([Sensor::Pm25.key()])
+        .zip(columns)
+    {
         sensors[key] = json!(column);
     }
     Ok(Columns {

@@ -14,6 +14,7 @@ strip = true
 [dependencies]
 device-paths = { path = "../crates/device-paths" }
 air-offsets = { path = "../crates/air-offsets" }
+air-sensors = { path = "../crates/air-sensors" }
 mqtt-profile = { path = "../crates/mqtt-profile" }
 rumqttc = { version = "0.25.1", default-features = false }
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }

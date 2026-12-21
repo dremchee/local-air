@@ -692,3 +692,9 @@ fn rejects_foreign_database_and_unknown_version() {
         assert!(Archive::open(path).is_err());
     });
 }
+
+#[test]
+fn stored_columns_keep_their_sensors_and_order() {
+    // Databases on devices and backups store columns in this order.
+    assert_eq!(CHANNELS, ["co2", "temperature", "humidity", "tvoc"]);
+}

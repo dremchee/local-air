@@ -67,3 +67,13 @@ fn home_assistant_sees_the_stored_units() {
     assert_eq!(Sensor::Pm25.home_assistant().unit, "μg/m³");
     assert_eq!(Sensor::Temperature.home_assistant().unit, "°C");
 }
+
+#[test]
+fn tvoc_constants_survive_the_collectors_f32_arithmetic() {
+    // The collector converts in f32. Narrowing these must give the same
+    // numbers as the f32 literals it used before.
+    assert_eq!(tvoc::PPB_MAX as f32, 2187_f32);
+    assert_eq!(tvoc::PPB_PER_MG_M3 as f32, 218.77_f32);
+    assert_eq!(tvoc::MG_M3_MIN as f32, 0.005_f32);
+    assert_eq!(tvoc::MG_M3_MAX as f32, 9.999_f32);
+}
