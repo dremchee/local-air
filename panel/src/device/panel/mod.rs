@@ -13,6 +13,9 @@ use air_display::{
 mod background;
 mod backlight;
 mod display;
+mod input;
+mod samples;
+mod trial;
 use display::*;
 pub use display::{inspect, scanout};
 mod station_api;
@@ -43,19 +46,6 @@ use std::{
     time::Duration,
 };
 
-fn metrics() -> Result<String> {
-    let stat = fs::read_to_string("/proc/self/stat")?;
-    let fields: Vec<_> = stat.split_whitespace().collect();
-    let ticks = fields[13].parse::<u64>()? + fields[14].parse::<u64>()?;
-    let status = fs::read_to_string("/proc/self/status")?;
-    let peak = status
-        .lines()
-        .find(|l| l.starts_with("VmHWM:"))
-        .and_then(|l| l.split_whitespace().nth(1))
-        .unwrap_or("?");
-    Ok(format!("ticks={ticks} peak_kib={peak}"))
-}
-
 pub fn run(ids: &[String], dev: bool) -> Result<()> {
     if ids.len() != 6 || ids.iter().any(|s| s.parse::<u64>().is_err()) {
         return Err("invalid trial".into());
@@ -84,7 +74,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let full = dev || station.is_some();
     let begin = Instant::now();
     let wait = Duration::from_secs(if session.is_some() { 45 } else { 9 });
-    let mut live = loop {
+    let live = loop {
         let valid = if let Some(session) = session {
             if let Some(reason) = session.stop_reason()? {
                 boot_end(reason, 0, 0, begin);
@@ -110,7 +100,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         }
         sleep(Duration::from_millis(80));
     };
-    let mut station_time = StationTime::from_state(&live.snapshot, Instant::now());
+    let station_time = StationTime::from_state(&live.snapshot, Instant::now());
     if let Some(session) = session {
         if let Some(reason) = session.stop_reason()? {
             boot_end(reason, 0, 0, begin);
@@ -174,37 +164,17 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     }
     drop(logo);
     // Touches on the logo must not activate controls on the next screen.
-    let mut raw = touch::input()?;
-    let mut touch = touch::Touch::default();
-    let mut readbacks = 0;
-    let mut checked_view = None;
-    let mut last_check = begin;
-    let mut last_interaction = None;
-    let mut previous_continuous = false;
-    let mut max_state_us = 0;
-    let mut max_render_us = 0;
-    let mut max_update_us = 0;
-    let mut actions = 0;
-    let mut ready = false;
-    let mut dirty = true;
+    let mut input = input::TouchInput::open()?;
     let mut next_frame = Instant::now();
     let mut preparation_frame = None;
-    let mut motion_frames = 0u32;
-    let mut motion_us = 0u128;
-    let mut render_us = 0u128;
-    let mut last_motion: Option<Instant> = None;
-    let mut intervals = Vec::<u128>::with_capacity(128);
     let report_dir = station.and_then(|_| std::env::current_dir().ok());
     let mut trace = report_dir.as_deref().and_then(trace::Trace::trial);
     let mut background = background::Background::new(outdoor, link_status);
-    let mut last_input = Duration::ZERO;
     let start = Instant::now();
     let mut next = start + Duration::from_millis(400);
-    // The input/render thread only schedules requests and applies replies.
-    let mut station_poll =
-        station_poll::StationPoll::new(|| state().map_err(|e| e.to_string()), start)?;
+    let mut samples = samples::Samples::new(live, station_time, start)?;
+    let mut trial = trial::Trial::new(station.is_some(), full, generation, begin, start);
     let mut boot_reason = "deadline";
-    let mut display_polls = 0;
     let mut next_heartbeat = start;
     let limit = Duration::from_secs(128);
     let mut wifi = PanelWifi {
@@ -270,93 +240,15 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 }
             }
             next = now + Duration::from_millis(400);
-            station_poll.start();
+            samples.request();
         }
-        if let Some(reply) = station_poll.take() {
-            max_state_us = max_state_us.max(reply.elapsed.as_micros());
-            match reply.state {
-                Ok(s) => {
-                    let received = reply.started + reply.elapsed;
-                    station_time = StationTime::from_state(&s, received);
-                    let countdown = station.is_some() && ui.countdown_changed(&s);
-                    dirty |= live.receive(s, reply.started, countdown);
-                }
-                // The installed panel keeps its last sample, which expires on
-                // screen, and keeps asking. Its heartbeat cycle stops advancing,
-                // so the supervisor still replaces a panel that never recovers.
-                Err(_) if station.is_some() || !station_poll.outage(Instant::now()) => (),
-                // Boot and USB trials fail closed for their guards.
-                Err(e) => {
-                    if let Some(session) = session {
-                        if let Some(reason) = session.stop_reason()? {
-                            boot_reason = reason;
-                            break;
-                        }
-                    }
-                    return Err(e.into());
-                }
-            }
+        if let Some(elapsed) = samples.receive(&ui, station.is_some())? {
+            trial.poll_time(elapsed);
         }
-        let mut redraw = false;
-        let mut new_touch = false;
-        match raw.fetch_events() {
-            Ok(events) => {
-                for e in events {
-                    if lcd.held() {
-                        continue;
-                    }
-                    if let Some(event) = touch.frame(e.event_type().0, e.code(), e.value()) {
-                        new_touch |= matches!(event.primary, Some(Pointer::Down(_)));
-                        // An entire flick can arrive in one read. Keep kernel inter-event
-                        // intervals while scheduling animations on the monotonic timeline.
-                        let timing = e.timestamp().elapsed().unwrap_or_default();
-                        let age = if timing <= Duration::from_millis(500) {
-                            timing
-                        } else {
-                            Duration::ZERO
-                        };
-                        last_input = last_input.max(start.elapsed().saturating_sub(age));
-                        redraw |= ui.app.touch_at(event, last_input);
-                        if matches!(event.primary, Some(Pointer::Up(_))) {
-                            actions += 1;
-                            if !full {
-                                println!(
-                                    "touch={actions} selected={} page={:?}",
-                                    KEYS[ui.app.navigation.selected], ui.app.navigation.page
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => (),
-            Err(e) => return Err(e.into()),
-        }
-        // A sample may arrive during a swipe. Keep polling and publishing
-        // health, but coalesce raster updates until the page has settled.
-        if !lcd.held() && (ui.app.touching() || ui.app.navigation.motion.animating() || new_touch) {
-            last_interaction = Some(Instant::now());
-        }
-        let idle = last_interaction.is_none_or(|t| t.elapsed() >= SETTLE);
-        // Expiration and loss/recovery of a channel bypass gesture settling,
-        // without incrementing the worker's poll sequence or extending last_ok.
-        let sample_updated = live.apply(
-            Instant::now(),
-            frames == 0 || idle || !ui.app.navigation.page.is_home(),
-        );
-        let snapshot = &live.snapshot;
-        if sample_updated {
-            let clock_unavailable = ui.app.screen.clock_unavailable;
-            ui.update(snapshot)?;
-            redraw |= clock_unavailable != ui.app.screen.clock_unavailable;
-            display_polls = station_cycle(snapshot).unwrap_or(0);
-            ui.battery = fs::read_to_string("/sys/class/power_supply/battery/capacity")
-                .ok()
-                .and_then(|raw| crate::device::battery::capacity(&raw));
-            if session.is_none() {
-                ui.set_link(Link::from_kernel(), Duration::ZERO);
-            }
-        }
+        let touch = input.poll(&mut ui, lcd.held(), start, full)?;
+        let mut redraw = touch.redraw;
+        let sample = samples.apply(&mut ui, frames == 0 || touch.idle, station.is_some())?;
+        redraw |= sample.clock_changed;
         redraw |= background.maintenance(
             &mut ui,
             controls.as_mut(),
@@ -367,14 +259,14 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         );
         let update = Instant::now();
         if let Some(c) = &mut controls {
-            redraw |= c.update(&mut ui, start, &station_time)?;
+            redraw |= c.update(&mut ui, start, &samples.time)?;
         }
         if ui.app.maintenance.reset_recovery_required
             || air_display::services::backup::restore_requires_restart()
         {
             return Err("settings recovery required".into());
         }
-        if sample_updated {
+        if sample.changed {
             // Compare the rendered clock and sensor colors after controls have
             // picked display time. Never skip a trial frame.
             redraw |= station.is_none() || frames == 0 || ui.sample_needs_frame();
@@ -388,7 +280,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         )?;
         redraw |= environment_changed;
         redraw |= preparation_frame.is_some_and(|at| Instant::now() >= at);
-        max_update_us = max_update_us.max(update.elapsed().as_micros());
+        trial.controls_time(update.elapsed());
         let due = station.is_some() && controls.as_ref().is_some_and(|c| c.due(start.elapsed()));
         let animate = if !lcd.held() && (redraw || due || Instant::now() >= next_frame) {
             ui.app.tick_ui(start.elapsed()) || ui.saver_animating()
@@ -421,28 +313,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             } else {
                 Instant::now()
             };
-            if station.is_none() && (animate || ui.app.touching()) {
-                let t = Instant::now();
-                // Exclude a stationary finger or a pause between gestures.
-                if let Some(prev) = last_motion
-                    .replace(t)
-                    .filter(|_| previous_continuous && !new_touch)
-                {
-                    intervals.push(t.duration_since(prev).as_micros());
-                }
-                max_render_us = max_render_us.max(render.as_micros());
-                render_us += render.as_micros();
-                motion_frames += 1;
-                motion_us += before.elapsed().as_micros();
-            }
             let frames = lcd.frames();
-            if !full {
-                println!(
-                    "frame={frames} render_us={} total_us={}",
-                    render.as_micros(),
-                    before.elapsed().as_micros()
-                );
-            }
+            trial.frame(&ui, frames, before, render, animate, touch.new_touch);
             if frames == 1 {
                 if let Some(station) = station {
                     if let Some(reason) = station.stop_reason()? {
@@ -452,9 +324,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                     station_heartbeat(
                         &output,
                         &ui,
-                        station_cycle(snapshot).ok_or("missing station poll")?,
+                        samples.cycle()?,
                         &mut lcd,
-                        display_polls,
+                        samples.display_polls,
                     )?;
                     next_heartbeat = Instant::now() + STATION_HEARTBEAT;
                     wifi.resume();
@@ -463,21 +335,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                     guard(ids)?;
                     wifi.resume();
                 }
-                if session.is_none() && generation == 0 && ui.app.navigation.page == Page::Sensors {
-                    output.read_front(&mut pixels)?;
-                    save(Path::new("."), "first", &pixels)?;
-                }
             }
-            if !ready
-                && snapshot["sensors"]["temperature"]["status"] == "collecting"
-                && ui.app.navigation.page == Page::Sensors
-            {
-                if session.is_none() && generation == 0 {
-                    output.read_front(&mut pixels)?;
-                    save(Path::new("."), "ready", &pixels)?;
-                }
-                ready = true;
-            }
+            trial.capture(&output, &ui, &mut pixels, frames, samples.snapshot())?;
         }
         if let Some(station) = station {
             if now >= next_heartbeat {
@@ -488,9 +347,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 station_heartbeat(
                     &output,
                     &ui,
-                    station_cycle(snapshot).ok_or("missing station poll")?,
+                    samples.cycle()?,
                     &mut lcd,
-                    display_polls,
+                    samples.display_polls,
                 )?;
                 next_heartbeat = Instant::now() + STATION_HEARTBEAT;
                 // The supervisor clears the local receipt only on a fresh
@@ -503,70 +362,17 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 }
             }
         }
-        let frames = lcd.frames();
-        previous_continuous = animate || (redraw && ui.app.touching());
-        if last_motion.is_some_and(|t| t.elapsed() > Duration::from_millis(120))
-            || intervals.len() >= 120
-        {
-            if intervals.len() >= 3 {
-                intervals.sort_unstable();
-                let n = intervals.len();
-                println!(
-                    "timing page={:?} n={n} median_us={} p95_us={} longest_us={} flips={} render_max_us={max_render_us} poll_max_us={max_state_us} controls_max_us={max_update_us}",
-                    ui.app.navigation.page,
-                    intervals[n / 2],
-                    intervals[(n - 1) * 95 / 100],
-                    intervals[n - 1],
-                    frames.saturating_sub(1)
-                );
-            }
-            intervals.clear();
-            last_motion = None;
-            max_render_us = 0;
-            max_state_us = 0;
-            max_update_us = 0;
-        }
-        if dirty && station.is_none() {
-            let s = &snapshot["sensors"];
-            let sample = format!(
-                "sample={} at={} co2={} temperature={} humidity={} tvoc={} elapsed_ms={} {}",
-                snapshot["cycle"],
-                s["co2"]["sampled_ms"],
-                s["co2"]["value"],
-                s["temperature"]["value"],
-                s["humidity"]["value"],
-                s["tvoc"]["value"],
-                start.elapsed().as_millis(),
-                metrics()?
-            );
-            if let Some(c) = &controls {
-                let fb = lcd.framebuffer(|| output.verify_scanout())?;
-                let held = u8::from(lcd.held());
-                let health = format!(
-                    "{sample} frames={frames} touches={actions} page={:?} selected={} window={} slot={} fb={fb} renderer=mali held={held} readbacks={readbacks} mode={:?} light={} auto={} lux={:?} key={} save_error={} power={:?} charge={} percent={} clock={} motion_frames={motion_frames} motion_us={motion_us} render_us={render_us} flips={} generation={generation}\n",
-                    ui.app.navigation.page, KEYS[ui.app.navigation.selected], ui.app.history.window.name(), ui.app.history.cursor,
-                    ui.app.screen.mode,c.actual,ui.app.screen.prefs.automatic,c.lux,c.short_presses,ui.app.screen.save_error,ui.app.power,ui.supply == Some(air_display::system::Supply::Charging),ui.app.screen.prefs.percent,ui.app.screen.unix,frames.saturating_sub(1)
-                );
-                fs::write("panel.next", health)?;
-                fs::rename("panel.next", "panel.health")?;
-            } else {
-                println!("{sample}");
-            }
-        }
-        dirty = false;
-        if dev && !lcd.held() && idle && !redraw && !animate && !ui.app.touching() {
-            let view = (
-                ui.app.navigation.page,
-                ui.app.navigation.selected,
-                ui.app.history.window,
-                ui.app.screen.mode,
-            );
-            if checked_view != Some(view) || last_check.elapsed() >= Duration::from_secs(15) {
-                output.read_front(&mut pixels)?;
-                readbacks += 1;
-                checked_view = Some(view);
-                last_check = Instant::now();
-            }
+        trial.settle(&ui, lcd.frames(), redraw, animate);
+        trial.report(
+            &output,
+            &ui,
+            &mut lcd,
+            controls.as_ref(),
+            &mut samples,
+            &input,
+        )?;
+        if dev && !lcd.held() && touch.idle && !redraw && !animate && !ui.app.touching() {
+            trial.check_scanout(&output, &ui, &mut pixels)?;
         }
         // Do not schedule animations or retry presentation. Keep the collector,
         // maintenance API and explicit stop requests live.
@@ -593,7 +399,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             if let Some(blink) = ui.app.next_caret_blink() {
                 deadline = deadline.min(start + blink);
             }
-            if let Some(expiry) = live.deadline {
+            if let Some(expiry) = samples.deadline() {
                 deadline = deadline.min(expiry);
             }
             if let Some(frame) = preparation_frame {
@@ -602,8 +408,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             if let Some(frame) = link_frame {
                 deadline = deadline.min(frame);
             }
-            if let Some(t) = last_interaction.filter(|_| live.pending && !ui.app.touching()) {
-                deadline = deadline.min(t + SETTLE);
+            if let Some(t) = input.settle_deadline(samples.pending(), ui.app.touching()) {
+                deadline = deadline.min(t);
             }
             if let Some(mqtt) = background.mqtt_deadline() {
                 deadline = deadline.min(mqtt);
@@ -612,7 +418,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 deadline = deadline.min(Instant::now() + Duration::from_millis(16));
             }
             if background.mqtt_busy()
-                || station_poll.busy()
+                || samples.busy()
                 || ui.app.connectivity.mqtt.report.busy()
                 || (matches!(ui.app.navigation.page, Page::Wifi(_)) && wifi.busy())
                 || (ui.app.navigation.page == Page::Update
@@ -620,32 +426,27 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             {
                 deadline = deadline.min(Instant::now() + Duration::from_millis(30));
             }
-            c.wait_input(&raw, background.wake(), start, deadline)?;
+            c.wait_input(&input.raw, background.wake(), start, deadline)?;
         } else {
             sleep(Duration::from_millis(if ui.app.touching() { 2 } else { 8 }));
         }
     }
     let frames = lcd.frames();
     background.join_link();
-    drop(station_poll);
+    drop(samples);
     wifi.stop()?;
     if session.is_some() {
         // Restore the startup scanout while its DRM buffers are still alive.
         drop(ui);
         drop(output);
-        drop(raw);
+        let actions = input.releases;
+        drop(input);
         boot_end(boot_reason, frames, actions, begin);
         return Ok(());
     }
-    println!(
-        "end frames={frames} releases={actions} elapsed_ms={} {}",
-        start.elapsed().as_millis(),
-        metrics()?
-    );
-    Ok(())
+    trial.end(frames, input.releases)
 }
 
-const SETTLE: Duration = Duration::from_millis(90);
 const STATION_HEARTBEAT: Duration = Duration::from_secs(5);
 
 // Count the last fresh worker poll accepted by the event loop. This sequence

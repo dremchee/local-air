@@ -1,0 +1,243 @@
+//! Trial-only screenshots and timing/health reports. Keep the existing wire
+//! format for the host tools and leave installed-device heartbeats separate.
+use super::{backlight::Controls, input::TouchInput, samples::Samples, Panel};
+use crate::{fs, save, Egui, Page, Pixel, Result, KEYS};
+use air_display::{history::Window, screen::Mode, ui::gpu::Lcd};
+use serde_json::Value;
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
+
+pub(super) struct Trial {
+    installed: bool,
+    full: bool,
+    generation: u64,
+    start: Instant,
+    ready: bool,
+    readbacks: u64,
+    checked_view: Option<(Page, usize, Window, Mode)>,
+    last_check: Instant,
+    previous_continuous: bool,
+    max_state_us: u128,
+    max_render_us: u128,
+    max_update_us: u128,
+    motion_frames: u32,
+    motion_us: u128,
+    render_us: u128,
+    last_motion: Option<Instant>,
+    intervals: Vec<u128>,
+}
+
+impl Trial {
+    pub fn new(
+        installed: bool,
+        full: bool,
+        generation: u64,
+        begin: Instant,
+        start: Instant,
+    ) -> Self {
+        Self {
+            installed,
+            full,
+            generation,
+            start,
+            ready: false,
+            readbacks: 0,
+            checked_view: None,
+            last_check: begin,
+            previous_continuous: false,
+            max_state_us: 0,
+            max_render_us: 0,
+            max_update_us: 0,
+            motion_frames: 0,
+            motion_us: 0,
+            render_us: 0,
+            last_motion: None,
+            intervals: Vec::with_capacity(128),
+        }
+    }
+
+    pub fn poll_time(&mut self, elapsed: Duration) {
+        self.max_state_us = self.max_state_us.max(elapsed.as_micros());
+    }
+    pub fn controls_time(&mut self, elapsed: Duration) {
+        self.max_update_us = self.max_update_us.max(elapsed.as_micros());
+    }
+
+    pub fn frame(
+        &mut self,
+        ui: &Egui,
+        frames: u64,
+        before: Instant,
+        render: Duration,
+        animate: bool,
+        new_touch: bool,
+    ) {
+        if !self.installed && (animate || ui.app.touching()) {
+            let t = Instant::now();
+            // Exclude a stationary finger or a pause between gestures.
+            if let Some(prev) = self
+                .last_motion
+                .replace(t)
+                .filter(|_| self.previous_continuous && !new_touch)
+            {
+                self.intervals.push(t.duration_since(prev).as_micros());
+            }
+            self.max_render_us = self.max_render_us.max(render.as_micros());
+            self.render_us += render.as_micros();
+            self.motion_frames += 1;
+            self.motion_us += before.elapsed().as_micros();
+        }
+        if !self.full {
+            println!(
+                "frame={frames} render_us={} total_us={}",
+                render.as_micros(),
+                before.elapsed().as_micros()
+            );
+        }
+    }
+
+    pub fn capture(
+        &mut self,
+        output: &Panel<'_>,
+        ui: &Egui,
+        pixels: &mut [Pixel],
+        frames: u64,
+        snapshot: &Value,
+    ) -> Result<()> {
+        if frames == 1
+            && !self.installed
+            && self.generation == 0
+            && ui.app.navigation.page == Page::Sensors
+        {
+            output.read_front(pixels)?;
+            save(Path::new("."), "first", pixels)?;
+        }
+        if !self.ready
+            && snapshot["sensors"]["temperature"]["status"] == "collecting"
+            && ui.app.navigation.page == Page::Sensors
+        {
+            if !self.installed && self.generation == 0 {
+                output.read_front(pixels)?;
+                save(Path::new("."), "ready", pixels)?;
+            }
+            self.ready = true;
+        }
+        Ok(())
+    }
+
+    pub fn settle(&mut self, ui: &Egui, frames: u64, redraw: bool, animate: bool) {
+        self.previous_continuous = animate || (redraw && ui.app.touching());
+        if self
+            .last_motion
+            .is_some_and(|t| t.elapsed() > Duration::from_millis(120))
+            || self.intervals.len() >= 120
+        {
+            if self.intervals.len() >= 3 {
+                self.intervals.sort_unstable();
+                let n = self.intervals.len();
+                println!(
+                    "timing page={:?} n={n} median_us={} p95_us={} longest_us={} flips={} render_max_us={max_render_us} poll_max_us={max_state_us} controls_max_us={max_update_us}",
+                    ui.app.navigation.page,
+                    self.intervals[n / 2],
+                    self.intervals[(n - 1) * 95 / 100],
+                    self.intervals[n - 1],
+                    frames.saturating_sub(1),
+                    max_render_us=self.max_render_us, max_state_us=self.max_state_us, max_update_us=self.max_update_us
+                );
+            }
+            self.intervals.clear();
+            self.last_motion = None;
+            self.max_render_us = 0;
+            self.max_state_us = 0;
+            self.max_update_us = 0;
+        }
+    }
+
+    pub fn report(
+        &self,
+        output: &Panel<'_>,
+        ui: &Egui,
+        lcd: &mut Lcd,
+        controls: Option<&Controls>,
+        samples: &mut Samples,
+        input: &TouchInput,
+    ) -> Result<()> {
+        let frames = lcd.frames();
+        if samples.take_dirty() && !self.installed {
+            let snapshot = samples.snapshot();
+            let actions = input.releases;
+            let s = &snapshot["sensors"];
+            let sample = format!(
+                "sample={} at={} co2={} temperature={} humidity={} tvoc={} elapsed_ms={} {}",
+                snapshot["cycle"],
+                s["co2"]["sampled_ms"],
+                s["co2"]["value"],
+                s["temperature"]["value"],
+                s["humidity"]["value"],
+                s["tvoc"]["value"],
+                self.start.elapsed().as_millis(),
+                metrics()?
+            );
+            if let Some(c) = controls {
+                let fb = lcd.framebuffer(|| output.verify_scanout())?;
+                let held = u8::from(lcd.held());
+                let health = format!(
+                    "{sample} frames={frames} touches={actions} page={:?} selected={} window={} slot={} fb={fb} renderer=mali held={held} readbacks={readbacks} mode={:?} light={} auto={} lux={:?} key={} save_error={} power={:?} charge={} percent={} clock={} motion_frames={motion_frames} motion_us={motion_us} render_us={render_us} flips={} generation={generation}\n",
+                    ui.app.navigation.page, KEYS[ui.app.navigation.selected], ui.app.history.window.name(), ui.app.history.cursor,
+                    ui.app.screen.mode,c.actual,ui.app.screen.prefs.automatic,c.lux,c.short_presses,ui.app.screen.save_error,ui.app.power,ui.supply == Some(air_display::system::Supply::Charging),ui.app.screen.prefs.percent,ui.app.screen.unix,frames.saturating_sub(1),
+                    readbacks=self.readbacks, motion_frames=self.motion_frames, motion_us=self.motion_us, render_us=self.render_us, generation=self.generation
+                );
+                fs::write("panel.next", health)?;
+                fs::rename("panel.next", "panel.health")?;
+            } else {
+                println!("{sample}");
+            }
+        }
+        Ok(())
+    }
+
+    pub fn check_scanout(
+        &mut self,
+        output: &Panel<'_>,
+        ui: &Egui,
+        pixels: &mut [Pixel],
+    ) -> Result<()> {
+        let view = (
+            ui.app.navigation.page,
+            ui.app.navigation.selected,
+            ui.app.history.window,
+            ui.app.screen.mode,
+        );
+        if self.checked_view != Some(view) || self.last_check.elapsed() >= Duration::from_secs(15) {
+            output.read_front(pixels)?;
+            self.readbacks += 1;
+            self.checked_view = Some(view);
+            self.last_check = Instant::now();
+        }
+        Ok(())
+    }
+
+    pub fn end(&self, frames: u64, actions: u64) -> Result<()> {
+        println!(
+            "end frames={frames} releases={actions} elapsed_ms={} {}",
+            self.start.elapsed().as_millis(),
+            metrics()?
+        );
+        Ok(())
+    }
+}
+
+fn metrics() -> Result<String> {
+    let stat = fs::read_to_string("/proc/self/stat")?;
+    let fields: Vec<_> = stat.split_whitespace().collect();
+    let ticks = fields[13].parse::<u64>()? + fields[14].parse::<u64>()?;
+    let status = fs::read_to_string("/proc/self/status")?;
+    let peak = status
+        .lines()
+        .find(|l| l.starts_with("VmHWM:"))
+        .and_then(|l| l.split_whitespace().nth(1))
+        .unwrap_or("?");
+    Ok(format!("ticks={ticks} peak_kib={peak}"))
+}
