@@ -1,0 +1,19 @@
+{
+  "title": { "en": "__NAME__", "ru": "__NAME__" },
+  "body": {
+    "column": {
+      "children": [
+        { "reading": { "key": "co2", "size": "large" } },
+        {
+          "row": {
+            "children": [
+              { "reading": { "key": "temperature" } },
+              { "reading": { "key": "humidity" } }
+            ]
+          },
+          "when": "details"
+        }
+      ]
+    }
+  }
+}

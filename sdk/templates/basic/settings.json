@@ -1,0 +1,10 @@
+{
+  "items": [
+    {
+      "id": "details",
+      "type": "toggle",
+      "label": { "en": "Temperature and humidity", "ru": "Температура и влажность" },
+      "default": true
+    }
+  ]
+}

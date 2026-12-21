@@ -55,6 +55,7 @@ step 'station tests' in_dir station cargo test --offline --locked
 step 'panel tests' panel_tests
 step 'Mali panel build' in_dir panel sh scripts/arm-cargo.sh build --offline --release --locked --features device-assets --bin air-display --target-dir target
 step 'tools and shared crates tests' sh tools/run.sh test
+step 'sdk tests' in_dir sdk cargo test --offline --locked
 for crate in air-offsets air-package air-sensors air-ui device-assets mqtt-profile; do
     step "$crate tests" cargo test --offline --locked --manifest-path "crates/$crate/Cargo.toml"
 done

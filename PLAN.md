@@ -116,6 +116,8 @@ The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without r
 - [ ] Add offline disable, trial, rollback and backup. Verify the lifecycle on a CGS1 without restarting the panel or collector.
 - [ ] Prototype fullscreen Canvas, gestures and Eyes. Measure ARM resource use and test worker isolation and recovery before enabling Lua on devices.
 - [ ] Connect external JSON and Home Assistant through named read-only connections. Verify the two-room example with missing and stale inputs.
+- [x] Start the [`lair` SDK tool](EXTENSIONS.md#working-today) in `sdk` with `new` and `check`.
+- [ ] Add `lair install`, `list` and `remove` over the web panel routes, then a browser preview for `lair dev`.
 - [ ] Release the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents) with schemas, CLI, editor hints and examples. Test installation on one base build without firmware sources.
 - [ ] Evaluate the [visual builder](panel/docs/SCREENS.md#visual-editor), a [Nothing UI theme](panel/docs/LIUDON.md#first-display-in-nothing-ui-style) and separate permissions for controlling Home Assistant devices.
 

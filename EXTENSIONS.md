@@ -8,7 +8,7 @@ Local Air is built to be extended by its users. A developer builds an add-on wit
 | --- | --- | --- |
 | Add screens, a settings page and quick panel tiles | [API 1](#what-works-today): JSON and SVG rendered with the stock UI kit | Works in this tree. Try [Rooms](packages/rooms) on Mac. The device loader and web installation were added after the v0.2.9 tag |
 | Add logic, state, touch handlers and their own drawing | [API 2](docs/LUA-CANVAS.md#first-add-on): Lua with native components, inline Canvas and fullscreen screens | Proposed. A Mac prototype comes first. Devices get it after isolation and recovery tests |
-| Create, check, preview, pack and install a project | [`lair` CLI](#sdk-for-users-and-ai-agents), schemas, templates, simulator and structured errors | Planned for both API generations |
+| Create, check, preview, pack and install a project | [`lair` CLI](#sdk-for-users-and-ai-agents), schemas, templates, simulator and structured errors | `lair new` and `lair check` work in [sdk](sdk). Preview, packing and installation are planned |
 | Show data from Home Assistant or an HTTP JSON service | [Named read-only connections](#integrations-and-custom-logic) | Planned |
 
 An add-on is what a developer builds and an owner installs. A package is its manifest and files, packed into one archive for delivery.
@@ -174,9 +174,23 @@ One shared format and one set of checks for every way of working. Documentation,
 | Author | Templates, JSON Schema, element catalog, event and unit descriptions, CLI, simulator, and test data | Check a project without a device, build a portable archive, and share it |
 | AI agent | Instructions for working with a project, description of device capabilities, structured errors, snapshots, version comparison, and a read-only mode | Modify an existing project, show the result, and prepare an installation with a known contents and permissions |
 
+### Working today
+
+`lair` lives in [sdk](sdk) and needs neither the firmware sources nor a CGS1. Build it once with `make lair`.
+
+```sh
+sdk/target/release/lair new my-air --name "My air"
+sdk/target/release/lair check my-air
+sdk/target/release/lair check my-air --json
+```
+
+`new` writes a project into an empty folder from the `basic` template, or from `--template rooms`, a copy of the [Rooms example](packages/rooms). The id defaults to `home.` and the folder name, and `--id` sets another one. Every new project passes its own check. `check` runs the same schema check as the panel before installation and prints every problem with its file and JSON pointer. `--json` prints the answer of the web panel's install route. The exit code is 0 for a valid add-on, 1 for problems and 2 for bad arguments. Whether the panel's fonts draw every text and every icon renders is checked on the CGS1 during installation. Install the folder from the **Add-ons** tab of the web panel.
+
+`cargo test --offline --locked` in `sdk` writes every template into a temporary folder and checks it, compares the Rooms template with the example file by file, refuses to write into a folder that is not empty, and checks the JSON answer, exit codes and argument errors.
+
 ### Proposed workflow
 
-Example of future commands. These commands are not yet available on the current firmware.
+The commands below are planned.
 
 ```sh
 lair new rooms --template rooms

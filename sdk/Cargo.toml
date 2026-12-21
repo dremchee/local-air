@@ -1,0 +1,11 @@
+[package]
+name = "lair"
+description = "The Local Air SDK tool: create and check CGS1 add-ons"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+air-package = { path = "../crates/air-package" }
+serde_json = "1"
