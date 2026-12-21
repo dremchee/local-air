@@ -3,16 +3,14 @@ use super::clock::StationTime;
 use super::station_panel;
 use crate::*;
 use air_display::{
+    app::live::{station_cycle, Live},
     app::App,
-    app::{
-        history_loader::Loader,
-        live::{station_cycle, Live},
-    },
     screen::Mode,
     ui::{BootLogo, BOOT_DURATION},
     wifi::{Event as WifiEvent, Failure as WifiFailure},
     wifi_driver::{Link, Observation, WifiDriver},
 };
+mod background;
 mod backlight;
 mod display;
 use display::*;
@@ -130,14 +128,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let boot_start = Instant::now();
     let mut ui = display::gpu::attach(&output, configured_ui()?)?;
     let mut lcd = air_display::ui::gpu::Lcd::default();
-    let mut outdoor = station
+    let outdoor = station
         .map(|_| air_display::outdoor::Service::load(Path::new(device_paths::CONFIG), &mut ui.app));
-    let mut link = Link::from_kernel();
-    ui.set_link(link, Duration::ZERO);
-    let mut link_job: Option<std::thread::JoinHandle<Observation>> = None;
-    let mut sampled_for_list = false;
-    let mut link_next = Instant::now();
-    let mut link_since = link_next;
+    let link_status = WifiStatus::new(&mut ui);
     if station.is_some() {
         ui.app.maintenance.update = air_display::update::Checker::device();
         ui.app.maintenance.installation.detect();
@@ -203,11 +196,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let mut intervals = Vec::<u128>::with_capacity(128);
     let report_dir = station.and_then(|_| std::env::current_dir().ok());
     let mut trace = report_dir.as_deref().and_then(trace::Trace::trial);
-    let mut history = Loader::default();
-    let mut web = air_display::web::Service::default();
-    let mut channel = air_display::services::online::Channel::default();
-    let mut mqtt_query: Option<std::thread::JoinHandle<Value>> = None;
-    let mut mqtt_next = Instant::now();
+    let mut background = background::Background::new(outdoor, link_status);
     let mut last_input = Duration::ZERO;
     let start = Instant::now();
     let mut next = start + Duration::from_millis(400);
@@ -368,51 +357,14 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                 ui.set_link(Link::from_kernel(), Duration::ZERO);
             }
         }
-        if full {
-            let dir = Path::new(mqtt_profile::DIR);
-            redraw |= ui.app.broker_io(dir);
-            channel.poll(dir, now);
-            redraw |= ui.app.poll_firmware(dir, now);
-            redraw |= ui.app.poll_installation(start.elapsed(), get);
-            if let Some(c) = &mut controls {
-                redraw |= web.poll(&mut ui, dir, mqtt_status, get, |nav| {
-                    c.web_save(nav, start.elapsed())
-                });
-            }
-            redraw |= ui.reload_packages();
-            if ui.app.navigation.page == Page::Update {
-                redraw |= ui.app.maintenance.update.poll();
-            }
-        }
-        let mqtt_visible = matches!(
-            ui.app.navigation.page,
-            Page::PrivateCloud | Page::MqttInfo | Page::Broker(_)
-        ) && ui.app.screen.mode == Mode::Active;
-        if let Some(dir) = &report_dir {
-            redraw |= ui.app.connectivity.mqtt.report.poll(dir, now);
-        }
-        if mqtt_query.as_ref().is_some_and(|job| job.is_finished()) {
-            let status = mqtt_query.take().unwrap().join().unwrap_or_default();
-            if mqtt_visible {
-                redraw |= ui.app.update_mqtt(&status);
-                ui.app.connectivity.mqtt.refresh = false;
-            }
-        }
-        if mqtt_visible
-            && mqtt_query.is_none()
-            && (ui.app.connectivity.mqtt.refresh || now >= mqtt_next)
-        {
-            mqtt_query = std::thread::Builder::new()
-                .name("mqtt-health".into())
-                .spawn(mqtt_status)
-                .ok();
-            mqtt_next = now + Duration::from_secs(2);
-            if mqtt_query.is_none() {
-                ui.app.update_mqtt(&Value::Null);
-                ui.app.connectivity.mqtt.refresh = false;
-                redraw = true;
-            }
-        }
+        redraw |= background.maintenance(
+            &mut ui,
+            controls.as_mut(),
+            full,
+            start,
+            now,
+            report_dir.as_deref(),
+        );
         let update = Instant::now();
         if let Some(c) = &mut controls {
             redraw |= c.update(&mut ui, start, &station_time)?;
@@ -427,69 +379,14 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             // picked display time. Never skip a trial frame.
             redraw |= station.is_none() || frames == 0 || ui.sample_needs_frame();
         }
-        if let Some(feed) = &mut outdoor {
-            redraw |= feed.update(&mut ui.app, Instant::now());
-        }
-        redraw |= wifi.update(&mut ui.app)?;
-        // A successful Wi-Fi reply can finish setup. Commit it before the
-        // first home frame, including when there are no further touches.
-        if let Some(c) = &mut controls {
-            redraw |= c.persist(&mut ui.app, start.elapsed());
-        }
-        let header_visible = station.is_some()
-            && ui.app.navigation.page.is_home()
-            && ui.app.screen.mode == Mode::Active
-            && ui.app.power == air_display::system::Power::Closed;
-        let list_visible = station.is_some()
-            && ui.app.wifi_status_visible()
-            && ui.app.screen.mode == Mode::Active
-            && ui.app.power == air_display::system::Power::Closed;
-        let cloud_visible = mqtt_visible && wifi.cloud_visible(&ui.app);
-        let now = Instant::now();
-        // Ignore observations started in another screen or before a
-        // scan replaced the list with a more recent STATUS snapshot.
-        sampled_for_list &= list_visible && !wifi.busy();
-        if link_job.as_ref().is_some_and(|job| job.is_finished()) {
-            let observation = link_job.take().unwrap().join().unwrap_or_default();
-            if sampled_for_list {
-                redraw |= ui.app.update_wifi_status(&observation);
-            }
-            let sample = observation.link;
-            if cloud_visible && !wifi.busy() {
-                redraw |= ui.app.connectivity.wifi_reconnect.observe(sample);
-            }
-            if sample != link {
-                if !matches!(link, Link::Online(_)) && matches!(sample, Link::Online(_)) {
-                    if let Some(feed) = &mut outdoor {
-                        feed.network_restored();
-                    }
-                }
-                link = sample;
-                link_since = now;
-            }
-        }
-        let mut link_frame = None;
-        if header_visible || cloud_visible || list_visible {
-            if now >= link_next && link_job.is_none() && !wifi.busy() {
-                sampled_for_list = list_visible;
-                link_job = std::thread::Builder::new()
-                    .name("wifi-status".into())
-                    .spawn(Observation::observe_station)
-                    .ok();
-                link_next = now + Duration::from_secs(if link == Link::Joining { 2 } else { 5 });
-            }
-        } else {
-            link_next = now;
-        }
-        if header_visible {
-            let elapsed = now.duration_since(link_since);
-            redraw |= ui.set_link(link, elapsed);
-            if link == Link::Joining {
-                link_frame =
-                    Some(now + Duration::from_millis(500 - (elapsed.as_millis() % 500) as u64));
-            }
-        }
-        redraw |= history.poll(&mut ui, Instant::now(), get);
+        let (environment_changed, link_frame, now) = background.environment(
+            &mut ui,
+            &mut wifi,
+            controls.as_mut(),
+            station.is_some(),
+            start,
+        )?;
+        redraw |= environment_changed;
         redraw |= preparation_frame.is_some_and(|at| Instant::now() >= at);
         max_update_us = max_update_us.max(update.elapsed().as_micros());
         let due = station.is_some() && controls.as_ref().is_some_and(|c| c.due(start.elapsed()));
@@ -708,13 +605,13 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             if let Some(t) = last_interaction.filter(|_| live.pending && !ui.app.touching()) {
                 deadline = deadline.min(t + SETTLE);
             }
-            if mqtt_visible && mqtt_query.is_none() {
-                deadline = deadline.min(mqtt_next);
+            if let Some(mqtt) = background.mqtt_deadline() {
+                deadline = deadline.min(mqtt);
             }
             if ui.history_loading && !ui.app.touching() {
                 deadline = deadline.min(Instant::now() + Duration::from_millis(16));
             }
-            if mqtt_query.is_some()
+            if background.mqtt_busy()
                 || station_poll.busy()
                 || ui.app.connectivity.mqtt.report.busy()
                 || (matches!(ui.app.navigation.page, Page::Wifi(_)) && wifi.busy())
@@ -723,15 +620,13 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             {
                 deadline = deadline.min(Instant::now() + Duration::from_millis(30));
             }
-            c.wait_input(&raw, web.wake(), start, deadline)?;
+            c.wait_input(&raw, background.wake(), start, deadline)?;
         } else {
             sleep(Duration::from_millis(if ui.app.touching() { 2 } else { 8 }));
         }
     }
     let frames = lcd.frames();
-    if let Some(job) = link_job {
-        let _ = job.join();
-    }
+    background.join_link();
     drop(station_poll);
     wifi.stop()?;
     if session.is_some() {

@@ -164,3 +164,100 @@ impl Drop for PanelWifi<'_> {
         }
     }
 }
+
+/// Network observations are independent of joining or scanning. Keep a single
+/// worker and ignore replies that belonged to a list which has since changed.
+pub(super) struct WifiStatus {
+    link: Link,
+    job: Option<std::thread::JoinHandle<Observation>>,
+    sampled_for_list: bool,
+    next: Instant,
+    since: Instant,
+}
+
+impl WifiStatus {
+    pub fn new(ui: &mut Egui) -> Self {
+        let link = Link::from_kernel();
+        ui.set_link(link, Duration::ZERO);
+        let next = Instant::now();
+        Self {
+            link,
+            job: None,
+            sampled_for_list: false,
+            next,
+            since: next,
+        }
+    }
+
+    pub fn poll(
+        &mut self,
+        ui: &mut Egui,
+        wifi: &PanelWifi<'_>,
+        outdoor: &mut Option<air_display::outdoor::Service>,
+        installed: bool,
+        mqtt_visible: bool,
+    ) -> (bool, Option<Instant>, Instant) {
+        let mut redraw = false;
+        let header_visible = installed
+            && ui.app.navigation.page.is_home()
+            && ui.app.screen.mode == Mode::Active
+            && ui.app.power == air_display::system::Power::Closed;
+        let list_visible = installed
+            && ui.app.wifi_status_visible()
+            && ui.app.screen.mode == Mode::Active
+            && ui.app.power == air_display::system::Power::Closed;
+        let cloud_visible = mqtt_visible && wifi.cloud_visible(&ui.app);
+        let now = Instant::now();
+        // Ignore observations started in another screen or before a
+        // scan replaced the list with a more recent STATUS snapshot.
+        self.sampled_for_list &= list_visible && !wifi.busy();
+        if self.job.as_ref().is_some_and(|job| job.is_finished()) {
+            let observation = self.job.take().unwrap().join().unwrap_or_default();
+            if self.sampled_for_list {
+                redraw |= ui.app.update_wifi_status(&observation);
+            }
+            let sample = observation.link;
+            if cloud_visible && !wifi.busy() {
+                redraw |= ui.app.connectivity.wifi_reconnect.observe(sample);
+            }
+            if sample != self.link {
+                if !matches!(self.link, Link::Online(_)) && matches!(sample, Link::Online(_)) {
+                    if let Some(feed) = outdoor.as_mut() {
+                        feed.network_restored();
+                    }
+                }
+                self.link = sample;
+                self.since = now;
+            }
+        }
+        let mut link_frame = None;
+        if header_visible || cloud_visible || list_visible {
+            if now >= self.next && self.job.is_none() && !wifi.busy() {
+                self.sampled_for_list = list_visible;
+                self.job = std::thread::Builder::new()
+                    .name("wifi-status".into())
+                    .spawn(Observation::observe_station)
+                    .ok();
+                self.next =
+                    now + Duration::from_secs(if self.link == Link::Joining { 2 } else { 5 });
+            }
+        } else {
+            self.next = now;
+        }
+        if header_visible {
+            let elapsed = now.duration_since(self.since);
+            redraw |= ui.set_link(self.link, elapsed);
+            if self.link == Link::Joining {
+                link_frame =
+                    Some(now + Duration::from_millis(500 - (elapsed.as_millis() % 500) as u64));
+            }
+        }
+        (redraw, link_frame, now)
+    }
+
+    pub fn join(&mut self) {
+        if let Some(job) = self.job.take() {
+            let _ = job.join();
+        }
+    }
+}
