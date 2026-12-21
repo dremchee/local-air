@@ -10,6 +10,8 @@ December 19, 2026 · first-generation CGS1 · 4.1.8_0287
 
 **Firmware stability comes first.** Test full shutdown and boot from flash, extended operation without a Mac, history retention, timekeeping and reconnection.
 
+The [target architecture](ARCHITECTURE.md) and [phased migration plan](docs/ARCHITECTURE-MIGRATION.md) describe the architectural work alongside the device and release tasks in this roadmap.
+
 Completed items and details of earlier checks have moved to the [log](docs/HISTORY.md). Results of new checks are recorded in the section documents ([LIVE](station/docs/LIVE.md), [APPLIANCE](station/docs/APPLIANCE.md), [STATION](station/docs/STATION.md), [NETWORK](station/docs/NETWORK.md)), and only item closure is noted here.
 
 ## How to test

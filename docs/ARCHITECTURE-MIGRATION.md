@@ -1,0 +1,403 @@
+# Architecture migration plan
+
+This backlog applies the six groups in [ARCHITECTURE.md](../ARCHITECTURE.md) to the existing workspace. ARCH-06 and ARCH-07 are partly implemented. An unchecked task can contain working code. Mark it complete only after verifying its acceptance criteria.
+
+The [product roadmap](../PLAN.md) tracks functionality and acceptance on real devices. Architectural migration can proceed in small slices while release validation continues. Device reliability takes priority when the two activities conflict.
+
+## Working through the plan
+
+1. Pick one ready operation from **Remaining work**. Check **Already implemented** against the current tree, read [RULES.md](../RULES.md) and identify the applicable [ownership and invariants](../ARCHITECTURE.md#resource-ownership).
+2. Run the focused tests before changing behavior. If a case is missing, capture the current behavior in a test first. Reuse an existing fixture where possible.
+3. Make one runnable change, then rerun the affected tests before continuing. Use the existing types and interfaces. Add a crate or runtime component only for a demonstrated need.
+4. For partial work, update **Already implemented** with the verified result and leave the next step in **Remaining work**. At completion, check **Acceptance** and report files, checks, compatibility assumptions and pending device work. Keep detailed results in the component documentation.
+
+For concurrent agents, assign tasks with disjoint module boundaries. Coordinate before touching shared message types, persistent formats, Cargo manifests, the launcher, or the supervisor. Changes to Wi-Fi ownership, settings reset, history writes, and OTA recovery need to be reviewed as coordinated migrations because these functions share device state.
+
+Track architecture decisions in [ARCHITECTURE.md](../ARCHITECTURE.md). Track implementation status here. Keep commit history and detailed measurements in the component documentation or commit messages, following [CLAUDE.md](../CLAUDE.md).
+
+## Verification commands
+
+Run the examples from the repository root with the documented toolchain and dependencies. Test filters should select the relevant tests and produce a nonempty result. Update a filter if a task moves the corresponding tests.
+
+| Scope | Command |
+| --- | --- |
+| Collector type check | `cargo xtask check air-service` |
+| Panel type check | `cargo xtask check air-display` |
+| A Rust package or module | `cargo xtask test PACKAGE FILTER` |
+| Targeted unit suite | `cargo test --locked --offline -p PACKAGE --lib FILTER` |
+| Full host checks | `make check` |
+| ARM target checks | `cargo xtask arm-check` |
+| Combined host and ARM checks | `make check-all` |
+| Offline desktop navigation | `make preview-check` |
+| Virtual device | `make stand-check` and `make stand-runners` |
+| Installable binaries | `make firmware` |
+| Installer and source packaging | `make installer` and `make source` |
+
+`make check` uses Nextest when installed and includes shell, documentation and web checks. [Host coverage](../tools/check.sh) depends on the platform. Outside macOS the script runs a limited panel suite. Run the specific panel tests required by the task on a supported host. Use focused tests after each change and broader checks at shared boundaries. Reserve firmware builds for hardware trials and packaging. See the [development guide](DEVELOPMENT.md).
+
+## Order of work
+
+| Phase | Result | Prerequisites |
+| --- | --- | --- |
+| 0. Baseline | Verified contracts, ownership and current costs | ARCH-01 establishes the reference. ARCH-02 is independent. |
+| 1. Platform | Hardware selection and adapters with existing driver behavior | ARCH-01 |
+| 2. Core | Shared measurement rules and stable storage/API contracts | ARCH-01, Platform contracts as needed |
+| 3. Services | Explicit resource ownership, starting with Wi-Fi | ARCH-01 and the contracts used by each operation |
+| 4. Interface and Extensions | LCD and web adapters, compatible add-on contracts | Relevant client and service contracts. ARCH-17 is optional. |
+| 5. Simulator and validation | Repeatable parity and failure scenarios for each migrated boundary | ARCH-18 runs alongside the work. ARCH-19 validates each completed boundary. |
+| 6. Repository layout | Physical organization that reflects the stabilized logical groups | Verified migrations for the groups being moved |
+
+Follow task prerequisites for the affected operation. Start ARCH-18 from an existing contract before changing it. Validate each group with ARCH-19 before moving its files in ARCH-20. Neither test scheduling (ARCH-02) nor the optional Lua runtime (ARCH-17) blocks unrelated work.
+
+## Phase 0 — Baseline and compatibility map
+
+### ARCH-01 [ ] Verify current boundaries
+
+**Already implemented.** The root [workspace](../Cargo.toml), [device configuration](../device.toml) and [ownership table](../ARCHITECTURE.md#resource-ownership) document the starting point.
+
+**Remaining work**
+
+- Confirm the current Cargo members, both firmware target triples, the process tree and existing virtual device entry points.
+- Check the table against current readers, writers and recovery paths, including sensor requests, clock trust, settings and updates. Record gaps in ownership, locks, tickets, file versions or markers where they affect the next migration.
+- Cross-check private data, stored formats and public fixtures against [API](../API.md), [SENSORS](SENSORS.md), [NETWORK](../station/docs/NETWORK.md), [OTA](OTA.md) and [EXTENSIONS](../EXTENSIONS.md). Update only the entries that differ.
+- Establish a reference on the current checkout using `make check`, relevant ARM checks, and existing recorded resource measurements. Note the reproducible commands and workload. Collect physical-device measurements on the designated test device when evaluating a runtime-cost change.
+
+**Acceptance.** The boundary mapping identifies a current owner or an existing coordinated handoff for each resource. Existing failures are recorded separately from migration regressions. The reference result distinguishes host, ARM, virtual device, and physical-device observations.
+
+### ARCH-02 [ ] Improve the reproducibility of focused scenarios
+
+**Already implemented.** [Nextest](../.config/nextest.toml) prioritizes two grouped tests, [Wi-Fi restore](../tools/appliance/src/tests/wifi.rs) and [supervisor guards](../tools/diagnostics/tests/cli.rs), using the existing [guard fixtures](../tools/diagnostics/src/guards/).
+
+**Remaining work**
+
+- Give independently executed Wi-Fi restore and supervisor guard scenarios individually identifiable test cases where this improves reporting and scheduling. Reuse their existing scripts, shell interpreter coverage, fixtures and assertions.
+- Where a fixture currently waits for device timing, prefer explicit completion signals or virtual elapsed time when the intended assertion is about state transitions. Preserve real-process termination, timeout, PID identity, lock, and cleanup tests that verify operating-system behavior.
+- Measure focused and full-suite durations on a warm cache if the harness changes. Update Nextest priorities based on the observed bottlenecks.
+
+**Verification.** Run `cargo xtask test cgs1-appliance wifi_restore` and `cargo xtask test cgs1-diagnostics supervisor_guards` before splitting the cases. Adapt the filters to select all resulting cases, then compare warm `make check` runs.
+
+**Acceptance.** Every original scenario has a corresponding test or documented equivalent, including both existing shell interpreters when available. Coverage of the production script and failure paths is preserved. The tests identify a failing scenario clearly. Report measured performance before and after if speed is changed.
+
+## Phase 1 — Platform
+
+### ARCH-03 [ ] Consolidate the hardware profile and capability detection
+
+**Prerequisite.** ARCH-01.
+
+**Already implemented.** The [vendor definitions](../crates/device-paths/src/vendor.rs) identify CO₂ variants. The [collector](../station/src/live/co2.rs) checks driver binding, ownership and calibration support. See [hardware notes](../HARDWARE.md).
+
+**Remaining work**
+
+- Document the genuine CGS1 differences already handled in the code, especially the Senseair S8 and early Sensirion SCD30. Include which calibration paths and sensor features each profile can support.
+- Use one runtime result for detected board/sensor capabilities. Reuse the current `Co2` enum and its validation where appropriate. Keep installation path configuration independent of hardware detection.
+- Make the current hardware adapters and the status exposed to clients use that result. Retain the existing ownership and driver-binding checks.
+
+**Verification.** `cargo test --locked --offline -p device-paths`, `cargo test --locked --offline -p air-service --lib live::co2`, and `cargo xtask arm-check` for changed Linux-specific code.
+
+**Acceptance.** Both known CO₂ variants and unsupported, ambiguous, or conflicting configurations are covered. An unavailable calibration capability is reported correctly. The virtual profile is selectable for tests without interacting with real hardware. Installer checks remain consistent with runtime detection.
+
+### ARCH-04 [ ] Clarify the physical sensor boundary
+
+**Prerequisite.** ARCH-03.
+
+**Already implemented.** [Independent runners](../station/src/live/direct/runner.rs) and [runner tests](../station/src/live/direct/tests.rs) coexist with [sensor protocol modules](../station/src/sensors/) and the [CO₂ adapter](../station/src/live/co2.rs).
+
+**Remaining work**
+
+- Identify the existing typed observation boundary used by the independent runners. Preserve their timing, per-channel error reporting, stop behavior, calibration handshake and humidity compensation.
+- Separate protocol decoding and domain calculation from Linux sysfs/UART access at the points needed by the supported drivers and simulator. Use the concrete sensor APIs and enums that already express these differences. Introduce a trait at a boundary only when the production and alternate implementations need it.
+- Handle CO₂ first, then apply the same pattern to the other sensors when doing so removes duplicated logic or improves testability. Keep real-device ownership in the collector.
+
+**Verification.** `cargo test --locked --offline -p air-service --lib sensors`, `cargo test --locked --offline -p air-service --lib live::direct`, `cargo test --locked --offline -p air-service --test serial`, and the relevant ARM checks. Use `make stand-runners` for the delays, hangs and quarter-boundary scenarios when moving the runner boundary.
+
+**Acceptance.** Existing sensor values, timing, freshness and error behavior match the reference. A hung or slow sensor cannot stall independent channels. Simulation can inject faults at the same observation boundary. Real-device sample comparisons remain part of the corresponding hardware acceptance work in [PLAN.md](../PLAN.md).
+
+### ARCH-05 [ ] Keep display and device integration behind a focused interface
+
+**Prerequisite.** ARCH-01. Independent of ARCH-04 when edits stay within the panel.
+
+**Already implemented.** [Panel device integration](../panel/src/device/) supports the [GPU backend](../panel/src/ui/gpu.rs) and software fallback. The [desktop preview](../panel/tools/desktop/) exercises the UI. See [GPU documentation](../panel/docs/GPU.md).
+
+**Remaining work**
+
+- Trace the boundary between rendering input, UI state, and Linux-specific DRM/Mali, touch, backlight, and display power operations.
+- Reuse the existing renderer backend and isolate any remaining direct device operations that prevent the normal preview from exercising interface behavior. Preserve the target-specific ABI and resource lifetime checks.
+- Where unsafe driver bindings exist, keep validation and lifetime handling in the associated adapter and expose narrow safe operations to callers.
+
+**Verification.** `cargo test --locked --offline -p air-display --lib ui`, relevant GPU and input tests, `make preview-check`, and `cargo xtask arm-check`. Compare rendering performance on the physical display when the renderer path changes.
+
+**Acceptance.** LCD and preview exercise the same interface state and rendering decisions. Software fallback remains valid. Existing touch, screen transitions, sleep/wake, and renderer recovery behavior remain covered.
+
+## Phase 2 — Core
+
+### ARCH-06 [ ] Define shared domain observations and state transitions
+
+**Prerequisites.** ARCH-01 and the observation boundary from ARCH-04 for any physical reader changes.
+
+**Already implemented.** The [shared state module](../crates/air-sensors/src/state.rs) defines `Reading`, `Sensors`, `Status` and freshness checks. The [collector model](../station/src/model.rs) reuses these types in the [live feed](../station/src/live/feed.rs) and [simulation](../station/src/simulation/).
+
+**Remaining work**
+
+- Compare the remaining [lifecycle rules](../station/src/lifecycle.rs) and [offsets](../crates/air-offsets/) on both paths. Reuse the registry for sensor keys, ranges and units.
+- Select one small domain behavior at a time for sharing, such as a measurement's availability or age calculation. Define inputs as explicit observations, timestamps and status, keeping device access outside that calculation.
+- Feed equivalent observations and timestamps into both paths. Compare availability, age and value through success, failure, disable, warm-up, expiry, missing timestamps and offset changes. Decoding two unrelated packets alone cannot establish parity.
+
+**Verification.** `cargo test --locked --offline -p air-sensors`, `cargo test --locked --offline -p air-offsets`, `cargo test --locked --offline -p air-service --test lifecycle`, `cargo test --locked --offline -p air-service --lib live::feed`, `cargo test --locked --offline -p air-service --test simulation`, and `cargo test --locked --offline -p air-service --test state_contract`.
+
+**Acceptance.** Identical domain inputs produce equivalent results at the relevant live and simulation boundaries. Public sensor names, JSON fields, units, stock-formula corrections, and documented differences between the live and virtual APIs are preserved. Time-sensitive behavior can be checked using controlled timestamps.
+
+### ARCH-07 [ ] Stabilize the snapshot and client contracts
+
+**Prerequisite.** ARCH-06.
+
+**Already implemented.** [StationState](../crates/air-sensors/src/state.rs) decodes v1 snapshots before [panel caching](../panel/src/app/live.rs). [Contract tests](../station/tests/state_contract.rs) cover live, simulated and older packets, missing channels and unsupported versions.
+
+**Remaining work**
+
+- Check the remaining LCD, [web](../panel/src/web/readings.rs), MQTT and [add-on](../crates/air-package/) conversions against [API.md](../API.md). Keep transport-specific fields and ordering in their adapters.
+- Consolidate repeated parsing and conversion only where the actual formats and semantics match. Keep the existing transport adapters responsible for their documented keys and order.
+- Exercise mixed collector/display versions, including a trial display, and verify that new optional information is handled by clients across the compatibility boundary.
+
+**Verification.** Run `cargo test --locked --offline -p air-service --test state_contract` and `cargo test --locked --offline -p air-display --lib app::live`. For HTTP changes run `cargo test --locked --offline -p air-service --bin air-service server::physical` for the [device routes](../station/src/server/physical/) and `cargo test --locked --offline -p air-service --test service` for the simulator. For web changes run `cargo test --locked --offline -p air-display --lib web` and `make web-check`.
+
+**Acceptance.** Existing `/v1` and web API clients, MQTT discovery and add-on reading keys remain compatible. Missing channels and stale or old snapshots fail safely. A panel-only trial retains normal sensor recording and the supported rollback path.
+
+### ARCH-08 [ ] Clarify the history and persistence boundary
+
+**Prerequisite.** ARCH-06.
+
+**Already implemented.** The [collector archive](../station/src/history/archive.rs) owns [LAH1 recording and crash recovery](../station/docs/STATION.md#verifying-recovery-after-an-interrupted-write). The [panel](../panel/src/services/backup/history.rs) imports missing quarters under the [backup protocol](OTA.md#backup). [Simulator storage](../station/docs/STORAGE.md) is a separate contract.
+
+**Remaining work**
+
+- Inventory steady-state archive writes, reads, backups, imports, checkpoints and their owners. Define the existing read and write operations at the owning boundary and share format constants where there is verified duplication.
+- Model import coordination and recovery before changing who executes any database transaction. Preserve the current SQLite durability settings, LAH1 format, cutoff and slot ordering, existing corrections, and crash recovery markers.
+- Keep the initial work focused on the shared archive contract. The change to service ownership of a history import is a separate task, ARCH-14.
+
+**Verification.** Run `cargo test --locked --offline -p air-service --test history`, `cargo test --locked --offline -p air-service --lib history` and `cargo test --locked --offline -p air-display --features reset-sim --lib services::backup`. Confirm that [the real archive round trip](../panel/src/services/backup/tests.rs) (`actual_station_archive_round_trip_includes_display_corrections`) ran. It compares raw and corrected day and month views and requires `reset-sim`.
+
+**Acceptance.** Existing databases and backups pass the same queries and imports. Tests cover gaps, quarter-hour boundaries, corrections, repeated imports, recorder checkpoints, and interrupted transactions. Changes to durable formats require an explicit compatibility design and its own migration tests.
+
+## Phase 3 — Services
+
+### ARCH-09 [ ] Document service ownership and client operations
+
+**Prerequisite.** ARCH-01. Begin here before introducing a transport or relocating a service.
+
+**Already implemented.** The [ownership table](../ARCHITECTURE.md#resource-ownership) maps the [supervisor](../station/src/supervisor/), [collector API](../station/src/server/physical/) and [panel services](../panel/src/services/).
+
+**Remaining work**
+
+- Trace one operation at a time from client intent to commit, completion and recovery. Start with Wi-Fi. Extend the relevant service documentation only where the table leaves a decision open.
+- For [sensor requests](../ARCHITECTURE.md#sensor-requests), identify writers, confirmation rules, run counters in `display.json` and status in `/v1/state`. Include reset, restore and mixed-version panel trials. ARCH-15 adapts these calls.
+- For each affected operation, identify the owner and existing locks or durable markers. Specify the Rust request, result, failure, timeout, cancellation and status query before adding a transport.
+
+**Acceptance.** The operation has one documented authority and an explicit handoff for current shared access. Its client task can proceed independently of unrelated service reviews.
+
+### ARCH-10 [ ] Introduce the Wi-Fi service contract and client adapter
+
+**Prerequisite.** ARCH-09.
+
+**Already implemented.** The panel has [commands and events](../panel/src/services/wifi/mod.rs) and [profile storage](../panel/src/services/wifi/). The [supervisor](../station/src/supervisor/wifi.rs) manages supplicant and DHCP.
+
+**Remaining work**
+
+- Start with a typed status and operation contract for scan, connect, use saved profile, forget, reconnect and cancellation. Reuse existing command, failure, and event types as appropriate. Define bounded inputs, one terminal outcome per operation, and behavior when the client disappears.
+- First adapt the existing panel calls to the contract while keeping their current implementation. Cover the contract using the current mock supplicant and DHCP fixtures.
+- Keep this adapter in-process. When ARCH-11 introduces a supervisor client, negotiate supported operations through a restricted session endpoint. Bound messages, check identity and session lifetime, reject stale endpoints and protect credentials. Keep collector HTTP read-only and preserve web authentication and required device confirmation.
+
+**Verification.** `cargo test --locked --offline -p air-display --lib services::wifi`, `cargo test --locked --offline -p air-service --lib supervisor::wifi`, and `cargo test --locked --offline -p cgs1-appliance --lib tests::wifi`.
+
+**Acceptance.** The same UI operations proceed through the new interface and preserve result, cancellation and credential behavior. Mock requests verify malformed input, unsupported operations, timeouts, competing operations and loss of a client. Network names and secrets remain absent from diagnostics and logs.
+
+### ARCH-11 [ ] Migrate Wi-Fi resource ownership to the supervisor in slices
+
+**Prerequisites.** ARCH-10 and verified test profiles from ARCH-03 if a board-specific path changes.
+
+**Already implemented.** The [supervisor](../station/src/supervisor/wifi.rs), [panel adapter](../panel/src/services/wifi/station.rs), [profile store](../panel/src/services/wifi/store.rs) and [boot script](../station/scripts/appliance/appliance-wifi.sh) coordinate through `wifi.lock` and recovery markers. [Settings reset](../panel/src/services/wifi/mod.rs) also clears saved networks.
+
+**Remaining work**
+
+- Move status and observation ownership first. Verify both the existing and new panel clients can query it.
+- Migrate connect and cancellation as a separate task. Keep profile persistence and DHCP lease reconciliation coordinated with the existing lock and recovery markers through the handoff.
+- Migrate forget, saved-profile selection, reconnect and boot reconciliation individually. Keep the supported stock configuration format, unknown network blocks, static IP behavior, DHCP lease semantics and rollback compatibility.
+- Before removing a profile writer, verify the reset paths described in ARCH-14. Test interrupted reset both before `wifi.lock` exists and during a panel restart under the lock. Keep cold recovery independent of the new endpoint. Only this handoff needs coordination with ARCH-14.
+- Exercise a mixed-version panel trial and restart before deleting the legacy implementation. Advertise only supported operations in a valid session.
+
+**Verification.** Re-run ARCH-10 tests, including `tests::wifi::wifi_restore` or its successors. ARCH-02 is optional. For the reset handoff run the focused reset and Wi-Fi checks in ARCH-14. Check ARM targets, replay production profile fixtures, then follow [network acceptance](../station/docs/NETWORK.md) on a test CGS1 before release.
+
+**Acceptance.** The supervisor is the single authority for live Wi-Fi mutations under the new negotiated contract. Scanning, association, cancellation, forgetting, reboot recovery, profile preservation and lease renewal retain their behavior. A disconnected or slow network cannot postpone the collector's independent polling. Legacy trial combinations retain their documented compatible behavior.
+
+### ARCH-12 [ ] Clarify MQTT, clock and power service contracts
+
+**Prerequisite.** ARCH-09. Coordinate with ARCH-11 when lease state or supplicant operations overlap.
+
+**Already implemented.** The collector applies [MQTT profiles](../crates/mqtt-profile/) to its [publisher](../station/src/mqtt/) and checks [clock trust](../station/src/live/clock.rs). Manual and low-battery [shutdown](../station/src/supervisor/shutdown.rs) share a session request.
+
+**Remaining work**
+
+- Keep MQTT runtime and status owned by its existing collector service. Define how clients request profile revisions and observe a reconnect, authentication failure, or broker outage.
+- Keep RTC access in Platform, [lease validity](../station/docs/NETWORK.md#dhcp-completion-and-clock-synchronization) in the network service and timestamp validation in the collector. Retain manual and automatic recovery after a cold start without a valid date.
+- Trace [manual confirmation](../panel/src/app/system.rs) separately from [automatic low-battery shutdown](../station/docs/APPLIANCE.md#low-battery-shutdown) in permanent mode. Verify the shared checkpoint and final launcher checks.
+- Implement each of these as its own focused task where the ownership review reveals duplicate or unclear responsibility. Reuse the transport and operation conventions of ARCH-10 only where the client/owner boundary requires them.
+
+**Verification.** For each affected row, append each test selection separately to `cargo test --locked --offline -p air-service`. Include relevant panel tests and ARM checks for device operations.
+
+| Operation | Test selection | Acceptance |
+| --- | --- | --- |
+| MQTT | `--lib mqtt`, `--test service`, `--bin air-service server::physical::mqtt_settings` | Distinguish saved and applied revisions. A broker restart or invalid profile cannot stall polling or publish fresh data through a superseded profile. |
+| Clock | `--lib live::clock`, `--lib history::archive` | While UTC is untrusted, age advances monotonically, polling continues and undated samples remain unavailable to MQTT. Resume recording after validation without filling missed quarters. |
+| Power | `--lib supervisor` | Manual shutdown needs LCD confirmation. Automatic shutdown needs verified discharge in permanent mode. Neither proceeds without a valid ticket, confirmed checkpoint and final launcher checks. |
+
+**Acceptance.** Each changed operation satisfies its row independently. Keep the existing authority for all other operations.
+
+### ARCH-13 [ ] Make update and recovery requests explicit
+
+**Prerequisite.** ARCH-09. Coordinate with active trial, reset and backup work.
+
+**Already implemented.** The [panel service](../panel/src/services/ota.rs) verifies updates and the [UI](../panel/src/app/update.rs) collects confirmation. The [OTA manager](../station/scripts/appliance/appliance-ota.sh.in) and [watcher](../station/scripts/appliance/appliance-ota-watch.sh.in) run outside the replaceable pair.
+
+**Remaining work**
+
+- Identify the boundaries for download, package validation, confirmation, activation and subsequent recovery. Define the visible state and idempotent outcomes of each stage.
+- Preserve the [signed update protocol](OTA.md). Recheck the signature, sequence, session, power and storage at LCD confirmation. Keep activation, pair health verification and rollback outside the replaceable pair.
+- Distinguish an OTA pair trial from a display-only trial. Check mutual exclusion with reset and import and preserve the [supervisor's restart policy](../ARCHITECTURE.md#runtime-model).
+
+**Verification.** Run `cargo test --locked --offline -p air-display --lib ota`, `cargo test --locked --offline -p cgs1-appliance --lib tests::ota`, `cargo test --locked --offline -p air-service --lib supervisor::appliance`, `cargo xtask arm-check` and the local package/signing checks in [RELEASE.md](RELEASE.md). Include the full appliance suite when changing boot scripts. Use the test device for physical upgrades and interruptions.
+
+**Acceptance.** An interrupted update retains a recoverable verified pair and rejects replay. A failed trial display returns to the base panel without spending its restart allowance. One base failure leaves the collector recording. A second within 120 seconds or loss of the collector ends the session. A responsive collector saves a checkpoint.
+
+### ARCH-14 [ ] Coordinate history import and settings recovery through their owners
+
+**Prerequisites.** ARCH-08 and ARCH-09. Schedule this separately from OTA changes because both affect startup recovery.
+
+**Already implemented.** [Backup import](../panel/src/services/backup/) and [settings reset](../panel/src/app/reset.rs) have durable markers. The [supervisor](../station/src/supervisor/appliance/reset.rs) invokes the pinned base panel for [startup recovery](OTA.md#backup).
+
+**Remaining work**
+
+- Separate live requests from recovery. On cold boot, finish `.reset-v1` or `.restore-v1` with `--recover-settings` before Wi-Fi and the collector start. Require a clean exit and removal of both markers. Block startup on conflicting, damaged or uncleared markers, failure or timeout.
+- For a live panel restart, recover before loading preferences. Use `wifi.lock` for reset. Exercise the ARCH-11 profile handoff and reject reset with incompatible supervisor support or an OTA install or trial pending.
+- Keep settings validation and physical confirmation at the interface. Coordinate import with Core through the existing transaction. Preserve SQLite commit, profile publication and marker cleanup order. Move a writer only if recovery becomes simpler and still works without the collector API.
+
+**Verification.** For reset run `cargo test --locked --offline -p air-display --lib app::reset` and `cargo test --locked --offline -p air-display --lib services::wifi::station`. For import run `cargo test --locked --offline -p air-display --features reset-sim --lib services::backup` including the ARCH-08 round trip. For both run `cargo test --locked --offline -p air-service --lib supervisor::appliance::reset`. Include process interruption tests and track physical power-loss acceptance in [PLAN.md](../PLAN.md).
+
+**Acceptance.** Repeating recovery preserves existing measurements, approved settings, offsets and calibration without advancing run counters twice. Verify cleared networks stay cleared after interrupted reset, invalid markers block startup, and stock rollback remains available. Record the final writer and recovery owner.
+
+## Phase 4 — Interface and Extensions
+
+### ARCH-15 [ ] Keep UI state and service adapters distinct
+
+**Prerequisites.** Use ARCH-07 for snapshot consumers, ARCH-09 for sensor operations and ARCH-10 only for Wi-Fi clients. Adapt other clients as their service operations become available.
+
+**Already implemented.** [Panel app state](../panel/src/app/), [LCD UI](../panel/src/ui/), [web API](../panel/src/web/) and [web frontend](../panel/web/) share existing service calls. The panel persists [sensor requests](../ARCHITECTURE.md#sensor-requests) in `display.json`.
+
+**Remaining work**
+
+- Route each supported LCD or web action through the same typed operation. Start with one sensor at a time. Reuse the [PM2.5 profile](../crates/air-offsets/src/profile/pm25.rs) and [panel preferences](../panel/src/app/preferences.rs). Keep `display.json` and `/v1/state` compatible without introducing a new transport.
+- Reuse the same domain validation and completion status across clients. Maintain the existing authentication, origin checks, session behavior and physical confirmations for web requests.
+- Keep navigation, formatting and layout local. Move direct hardware access behind a verified Platform or Services boundary where that simplifies the UI.
+
+**Verification.** Run affected `air-display` tests with `cargo test --locked --offline -p air-display --lib app` or `cargo test --locked --offline -p air-display --lib web`, plus `make web-check` or `make preview-check` for the changed client. For sensor requests run `cargo test --locked --offline -p air-service --lib FILTER` with the matching filter below. Recheck counters after reset, restore and panel trials.
+
+| Request | Filter | Required behavior |
+| --- | --- | --- |
+| PM2.5 off/on | `live::particles` | A new `pm25_run` discards the previous frame even when both changes happen between polls. |
+| CO₂ calibration | `live::calibration` | Never replay a `co2_calibration_run` with `co2_calibrate` already set at startup. |
+| TVOC reset | `live::voc` | Compare `tvoc_reset_run` with the archived completion counter. A restart preserves a pending reset and cannot repeat a completed one. |
+
+**Acceptance.** Each migrated request satisfies its restart rule. Equivalent LCD and web operations return compatible results and errors. A slow operation cannot delay navigation or rendering. Device access and confirmation remain enforced by the operation owner.
+
+### ARCH-16 [ ] Define and enforce the extension host capabilities
+
+**Prerequisites.** ARCH-07 and ARCH-09. Integrate with each migrated service contract as it becomes available.
+
+**Already implemented.** [API 1](../EXTENSIONS.md#contribution-points) provides declarative screens, settings and tiles. The [manifest parser](../crates/air-package/src/manifest.rs) rejects `requires` and `permissions`. The [SDK](../sdk/) and [panel](../crates/air-addon-ui/) share the package and UI contracts.
+
+**Remaining work**
+
+- Keep the strict API 1 schema and [Rooms](../sdk/examples/rooms/) behavior. Define capabilities and typed actions in a separate proposed [API 2 schema](LUA-CANVAS.md#implementation-plan) with version-specific fixtures. Keep the package parser independent of an interpreter.
+- Model declared requirements and granted permissions separately. Expose read-only snapshots and validated operations. Apply permission checks in the actual host or service that controls the resource. Ensure credentials and private configuration stay within their owning service.
+- Give the SDK and simulator the same manifest validation and capability errors as the device. Share the existing package and UI kit implementations.
+
+**Verification.** `cargo test --locked --offline -p air-package`, `cargo test --locked --offline -p air-addon-ui`, `cargo test --locked --offline -p lair`, and the panel package-loader and add-on preview tests.
+
+**Acceptance.** Rooms still installs and renders. API 1 rejects both new fields. Unsupported versions and unknown required capabilities fail before activation. API 2 fixtures cover allowed, undeclared, denied, stale and canceled requests. SDK and host agree on validation errors.
+
+### ARCH-17 [ ] Evaluate executable extensions as an optional product feature
+
+**Prerequisites.** A Mac prototype can start independently with isolated fixtures. Device execution requires ARCH-16 and the isolation, recovery and measurement checks below.
+
+**Already implemented.** The [desktop preview](../panel/tools/desktop/) loads declarative add-ons. [Lua and Canvas](LUA-CANVAS.md#implementation-plan), offline disable, trial and rollback for add-ons are proposed features.
+
+**Remaining work**
+
+- Prototype Lua on Mac with bounded inputs and outputs, scheduling, invalidation and error reporting. Measure memory and runtime cost before deciding whether to pursue a worker process on CGS1.
+- Define and verify the actual process restriction mechanism on the target Linux system, including access to inherited descriptors, credentials, the filesystem and network. Establish bounds on execution time, memory, queues and drawing operations.
+- Implement offline disable and recovery of the previous add-on revision and its compatible settings after an interrupted trial. Test an infinite loop, worker death and malformed output. Keep device execution disabled until the safety checks pass.
+
+**Verification.** Execute the extension-specific plan's preview, resource, timeout, permission, and recovery suites. Check ARM builds and representative device measurements before shipping executable add-ons.
+
+**Acceptance.** API 1 stays usable. Before enabling API 2 on devices, demonstrate enforced limits and isolation, offline disable, interrupted trial rollback with settings, responsive stock navigation and uninterrupted polling and history on a test CGS1. Record the measured memory and frame-time costs. A Mac demo alone leaves device execution disabled.
+
+## Phase 5 — Simulator and systemic regression tests
+
+### ARCH-18 [ ] Reuse production contracts in simulated scenarios
+
+**Prerequisites.** An existing contract and a reproducible scenario are sufficient. Start the regression test before moving the corresponding boundary and rerun it after each change.
+
+**Already implemented.** The [sensor simulator](../station/src/simulation/) supports virtual time and [scenarios](../station/docs/SIMULATION.md). The [Docker stand](../panel/scripts/stand.sh) and [desktop preview](../panel/tools/desktop/) exercise UI paths. The web preview generates its own data.
+
+**Remaining work**
+
+- Supply virtual observations, failures and time to the same domain decisions used by real-device clients. Implement only the simulated behaviors needed by a current scenario or regression.
+- Add repeatable scenario traces for cold boot, one hung sensor, time loss and recovery, Wi-Fi failure and recovery, broker loss, panel restart, and power transitions. Reuse the existing scenarios and fixtures where they already cover the behavior.
+- Compare outputs for identical inputs on shared paths. Preserve the [simulator limits](../ARCHITECTURE.md#simulator-coverage). Check HTTP 404 for display history and calendar parameters in simulation and exercise their supported forms against the physical server implementation. Use acknowledgments for process behavior.
+
+**Verification.** Select the appropriate `cargo test --locked --offline -p air-service` target. Use `--test simulation` for scenarios, `--test simulation_reset` for simulated CO₂ and TVOC dialogs, `--test state_contract` for packets, `--test service` for simulated HTTP and `--bin air-service server::physical` for device routes. Use `make preview-check`, `make stand-check` or `make stand-runners` when the affected behavior needs that environment.
+
+**Acceptance.** The same expected outcomes can be checked against the real contract and virtual counterpart. Intentional simulation differences are documented. Hardware-specific behavior has an ARM or physical-device acceptance case in the relevant component documentation. New system scenarios identify their fixture, commands and verifiable output.
+
+### ARCH-19 [ ] Validate the completed system boundaries
+
+**Prerequisites.** The changed operation and its ARCH-18 scenarios. Validate one boundary at a time. Include executable extensions only when shipping that feature.
+
+**Already implemented.** [Workspace checks](../tools/check.sh), ARM checks, the virtual stand and [packaging targets](../tools/installer.mk) are available for combined validation.
+
+**Remaining work**
+
+- Run host and ARM suites for the combined changes. Exercise virtual-device tests for resource ownership, failure recovery, independent sensor polling and interface behavior.
+- Compare the combined firmware footprint, memory use, sensor cadence, display behavior and flash-write patterns with the reference from ARCH-01. Use the established performance and device measurement commands with a comparable workload.
+- Validate firmware, installer and source packaging when those paths change or before release. Follow the matching product-roadmap acceptance steps on the test CGS1 for any migrated hardware, network or recovery behavior.
+
+**Verification.** Run `make check-all` and relevant virtual scenarios at the combined boundary. For packaging changes or release validation run `make installer` (includes `make firmware`) and the applicable source/package checks in [RELEASE.md](RELEASE.md).
+
+**Acceptance.** Measured resource use remains suitable for the CGS1. Full verification results identify both covered behavior and pending hardware acceptance. A migrated boundary is ready for directory reorganization after its compatibility and regression checks pass.
+
+## Phase 6 — Repository organization
+
+### ARCH-20 [ ] Group stabilized modules into the six architectural areas
+
+**Prerequisites.** ARCH-19 for the modules crossing a physical directory boundary. Move one verified responsibility group per task. Independent groups can stay in place.
+
+**Already implemented.** [Cargo.toml](../Cargo.toml) defines a single workspace with a shared lockfile and target cache. The existing firmware entry points are `air-service` and `air-display`.
+
+**Remaining work**
+
+- Use the six logical groups in [ARCHITECTURE.md](../ARCHITECTURE.md) as the target map. Begin with existing modules and crates whose ownership is now clear. Retain package names and the two firmware entry points through the move. Decide the crate boundaries based on actual compile-time dependencies, reuse, and target requirements.
+- Before moving files, locate their references in `Cargo.toml`, `.cargo/config.toml`, `Makefile`, `xtask`, shell scripts, `.github/workflows/`, source exports, examples, tests, generated web assets and documentation. Include `include_str!`, `include_bytes!`, `env!("CARGO_MANIFEST_DIR")`, and runtime asset paths in the review.
+- Update members, inherited profiles, paths and source-package allowlists as a coordinated change. Preserve the single root Cargo lockfile and target cache. Validate paths for both repository and standalone source builds, including paths with spaces.
+- Link development documentation to the new locations. Update user-facing bilingual pages together when a referenced path or command changes. Keep [PLAN.md](../PLAN.md) focused on product and release work.
+
+**Verification.** Check Cargo metadata for each moved member, then run that package's check and tests. Run `make check-all` at the final group boundary. If packaging paths change, run `make source` and `make installer` (includes firmware). Extract the source archive into a temporary directory with spaces in its path and verify Cargo metadata and the standalone build entry point.
+
+**Acceptance.** The physical layout expresses the agreed ownership, the package and executable identities and deployment paths remain compatible, and the normal build, test, preview, installer and release entry points work. The repository has a single source of truth for each architectural concern and a maintainable workspace for future agents.
+
+## Final review
+
+- [ ] Each architectural group has a clear responsibility and dependency direction.
+- [ ] Device-specific code lives behind the appropriate Platform or service boundary.
+- [ ] Each shared system resource has a documented owner and an exercised recovery contract.
+- [ ] The LCD, web, SDK and simulator use defined operations and compatible data contracts.
+- [ ] API 1 validation and compatibility hold. If executable add-ons are enabled, verify permissions, resource limits, isolation, offline disable and recovery on the target.
+- [ ] Host, ARM and relevant virtual and physical-device acceptance results are recorded.
+- [ ] Build and installer entry points, public API formats, history, signed updates and rollback are compatible with the supported deployment model.

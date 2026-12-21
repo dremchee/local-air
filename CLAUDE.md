@@ -4,6 +4,8 @@ Local Air is a Rust replacement for the stock CGS1 firmware. See [README.md](REA
 
 Read the [coding guidelines](RULES.md) before changing any code and follow them as you work.
 
+Use [ARCHITECTURE.md](ARCHITECTURE.md) for component boundaries and [docs/ARCHITECTURE-MIGRATION.md](docs/ARCHITECTURE-MIGRATION.md) for migration tasks, dependencies, and acceptance criteria.
+
 ## Projects and checks
 
 All Rust packages share the root Cargo workspace, `Cargo.lock` and `target/`. During development, check the changed package and run the relevant tests. For example:
