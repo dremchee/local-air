@@ -24,7 +24,7 @@ npm run build --prefix site
 npm run preview --prefix site
 ```
 
-The [GitHub Actions workflow](../.github/workflows/pre-release.yml) tests and builds the site on pull requests. Pushes to `main` and manual runs on `main` also deploy `site/.vitepress/dist` to GitHub Pages. To reproduce the project path locally, set `SITE_BASE` with both leading and trailing slashes.
+The [GitHub Actions workflow](../.github/workflows/pre-release.yml) tests and builds the site on pull requests. Manual runs on `main`, release commits and pushes to `main` whose last commit has `[ci]` in its message also deploy `site/.vitepress/dist` to GitHub Pages. To reproduce the project path locally, set `SITE_BASE` with both leading and trailing slashes.
 
 ```sh
 SITE_BASE=/local-air/ npm run build --prefix site
@@ -41,6 +41,6 @@ curl -fsSL --range 0-4171 --max-filesize 4172 https://github.com/dremchee/local-
 CI=true npm test --prefix site
 ```
 
-The release workflow builds and signs these files, then starts the Pages build, so a new release reaches the site without manual steps. Generated files under `site/content/public/usb/` stay out of Git. A docs-only build can omit them. The wizard then stops before opening USB and the release integrity test is skipped locally. CI requires the signed plan and every file it lists. See [release preparation](../docs/RELEASE.md) for signing and device tests.
+The release workflow builds and signs these files. The run for the release commit on `main` waits for that release and then builds Pages, so a new release reaches the site without manual steps. Generated files under `site/content/public/usb/` stay out of Git. A docs-only build can omit them. The wizard then stops before opening USB and the release integrity test is skipped locally. CI requires the signed plan and every file it lists. See [release preparation](../docs/RELEASE.md) for signing and device tests.
 
 The “What’s new” section uses the signed USB version. At build time, the site looks up the matching [UNGH release](https://ungh.cc/repos/dremchee/local-air/releases/latest) for the publication date and release notes. If the lookup fails or the tag differs, the signed OTA header supplies the notes and the date is omitted. Both languages display the original release text. The installer never contacts UNGH.

@@ -13,8 +13,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# A push to main runs nothing unless its last commit is a release commit or
+# says [ci]. Pull requests and manual runs always run.
 jobs:
   checks:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[ci]') || startsWith(github.event.head_commit.message, 'Release v')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -53,8 +56,9 @@ jobs:
           cargo test --locked --features device-assets,reset-sim --lib -- web::backup_data web::ota web::diagnostics
 
   site:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[ci]') || startsWith(github.event.head_commit.message, 'Release v')
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,6 +68,22 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: site/package-lock.json
+      # A release commit is pushed just before its tag. Wait for the release
+      # workflow to publish it, so the installer serves the new version.
+      - name: Wait for the release of this commit
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          tag=${MESSAGE#Release }
+          tag=${tag%%[[:space:]]*}
+          for _ in $(seq 120); do
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && exit 0
+            sleep 15
+          done
+          echo "Release $tag was not published within 30 minutes" >&2
+          exit 1
       - name: Fetch the latest CGS1 release for WebUSB
         run: |
           mkdir -p site/content/public/usb
@@ -103,9 +123,12 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
-  # Independent of the checks, so it runs beside them.
+  # Independent of the checks, so it runs beside them. The release workflow
+  # builds the pair of a release commit itself.
   package:
-    if: github.event_name != 'pull_request'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

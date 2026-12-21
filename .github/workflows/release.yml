@@ -2,8 +2,9 @@ name: CGS1 release
 
 # A stable tag vMAJOR.MINOR.PATCH builds the pair, signs it for the online
 # channel and publishes a GitHub release. Devices with daily checks enabled
-# read local-air-cgs1.lair from releases/latest/download. Pages then rebuilds
-# the browser installer from local-air-cgs1-usb.tar of the same release.
+# read local-air-cgs1.lair from releases/latest/download. The checks run of
+# the release commit on main waits for this release, then rebuilds the
+# browser installer on Pages from its local-air-cgs1-usb.tar.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -23,7 +24,6 @@ jobs:
     environment: release
     permissions:
       contents: write
-      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,7 +61,3 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Local Air ${GITHUB_REF_NAME#v}" --notes-file notes.md \
             local-air-cgs1.lair local-air-cgs1.lair.sha256 local-air-cgs1-usb.tar
-      - name: Update the site installer
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pre-release.yml --repo "$GITHUB_REPOSITORY" --ref main
