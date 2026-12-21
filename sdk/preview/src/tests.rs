@@ -2,7 +2,7 @@ use super::*;
 use std::path::Path;
 
 fn preview() -> Preview {
-    let body = include_bytes!("../fonts/Roboto-Regular.ttf").to_vec();
+    let body = include_bytes!("../../../panel/assets/fonts/Roboto-Regular.ttf").to_vec();
     let digits = include_bytes!("../../../panel/assets/fonts/D-DINCondensed.ttf").to_vec();
     Preview::new(body, digits)
 }

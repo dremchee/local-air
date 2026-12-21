@@ -11,7 +11,7 @@ use std::{
 };
 
 const PAGE: &[u8] = include_bytes!("../preview/web/index.html");
-const FONT: &[u8] = include_bytes!("../preview/fonts/Roboto-Regular.ttf");
+const FONT: &[u8] = include_bytes!("../../panel/assets/fonts/Roboto-Regular.ttf");
 const DIGITS: &[u8] = include_bytes!("../../panel/assets/fonts/D-DINCondensed.ttf");
 #[cfg(preview)]
 const WASM: Option<&[u8]> = Some(include_bytes!(env!("LAIR_PREVIEW_WASM")));

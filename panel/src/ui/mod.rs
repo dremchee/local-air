@@ -177,7 +177,7 @@ impl Egui {
         ];
         #[cfg(not(feature = "device-assets"))]
         let fonts = [
-            FontData::from_static(include_bytes!("../../private/Roboto-Regular.ttf")),
+            FontData::from_static(include_bytes!("../../assets/fonts/Roboto-Regular.ttf")),
             FontData::from_static(DIGITS),
         ];
         #[cfg(feature = "device-assets")]
