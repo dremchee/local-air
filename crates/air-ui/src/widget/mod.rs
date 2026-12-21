@@ -6,6 +6,7 @@ mod button;
 pub mod dialog;
 pub mod footer;
 mod header;
+mod info;
 mod keycap;
 pub mod list;
 pub mod quick;
@@ -19,6 +20,7 @@ pub mod tile;
 
 pub use button::Button;
 pub use header::Header;
+pub use info::InfoButton;
 pub use keycap::Keycap;
 pub use list::List;
 pub use quick::QuickButton;

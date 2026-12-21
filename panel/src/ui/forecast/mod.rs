@@ -405,10 +405,7 @@ impl Navigation {
     }
 
     pub(crate) fn forecast_input(&mut self, start: Pos2, end: Pos2) -> bool {
-        let hit = |x, y, w, h| {
-            let rect = Rect::from_min_size(pos2(x, y), vec2(w, h));
-            rect.contains(start) && rect.contains(end)
-        };
+        let info = air_ui::widget::InfoButton::touch();
         let credit = self.credit_area();
         if self.forecast.live() && credit.contains(start) && credit.contains(end) {
             self.go_to(Page::Weather(crate::settings::weather::View::Main));
@@ -427,7 +424,11 @@ impl Navigation {
             return false;
         }
         match self.forecast.view {
-            View::Aqi if hit(610., 0., 110., 120.) => self.forecast.view = View::About,
+            View::Aqi
+                if info.contains(start) && info.contains(end) =>
+            {
+                self.forecast.view = View::About
+            }
             View::Weather | View::Aqi => {
                 let Some(daily) = Segments::Forecast.pick(start, end) else {
                     return false;

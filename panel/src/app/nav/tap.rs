@@ -163,6 +163,8 @@ impl Navigation {
         let p = &mut self.screen.prefs;
         let row = |index| settings::hit(index, start, pos);
         let hit = |x, y, w, h| in_box(pos, x, y, w, h) && in_box(start, x, y, w, h);
+        let touch = air_ui::widget::InfoButton::touch();
+        let info = touch.contains(pos) && touch.contains(start);
         let pressed = |button: QuickButton, dy: f32| {
             let area = button.hit.translate(vec2(0., dy));
             area.contains(pos) && area.contains(start)
@@ -349,7 +351,7 @@ impl Navigation {
                 };
                 self.screen_action(action);
             }
-            Page::History if hit(600., 0., 120., 120.) => self.open_legend(),
+            Page::History if info => self.open_legend(),
             Page::Legend
                 if self.history_metric() == Metric::Sensor(0)
                     && self.legend_limit.get() > 0.

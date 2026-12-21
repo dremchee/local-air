@@ -443,9 +443,7 @@ impl Egui {
             }
             View::Weather | View::Aqi => {
                 if panel.view == View::Aqi {
-                    p.circle_filled(pos2(665., 60.), 20., WHITE);
-                    p.circle_filled(pos2(665., 60.), 17., crate::ui::BACKGROUND);
-                    text(p, 665., 60., 28., 26., "i", WHITE);
+                    air_ui::widget::InfoButton::paint(p);
                 }
                 if self.gpu_active() || self.forecast_strip.is_none() {
                     let x0 = MARGIN + WIDTH / 2. - self.nav.visual_scroll();

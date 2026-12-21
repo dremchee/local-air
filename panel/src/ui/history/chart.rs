@@ -264,9 +264,7 @@ impl Egui {
             self.metric_legend(p, metric, key, unit);
             return;
         }
-        p.circle_filled(pos2(665., 60.), 20., WHITE);
-        p.circle_filled(pos2(665., 60.), 17., crate::ui::BACKGROUND);
-        center(p, 665., 60., 28., "i", WHITE);
+        air_ui::widget::InfoButton::paint(p);
         let win = self.nav.window;
         self.segments(p, Segments::History, win == Window::Month, 0.);
     }
