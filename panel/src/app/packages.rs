@@ -1,6 +1,6 @@
 //! Installed extension packages: the checked ones with the values of their
 //! settings, and the ones that failed with the reasons. See `EXTENSIONS.md`.
-use air_package::{Kind, Package, Problem, Value};
+use air_package::{Package, Problem, Value};
 use std::path::{Path, PathBuf};
 
 /// Packages one panel loads. Later ones are reported as failed.
@@ -22,6 +22,9 @@ pub struct Failed {
 pub struct Registry {
     pub installed: Vec<Installed>,
     pub failed: Vec<Failed>,
+    /// Where values are stored. Without it they last until the panel
+    /// restarts.
+    store: Option<PathBuf>,
 }
 
 fn problem(code: &'static str, message: impl Into<String>) -> Problem {
@@ -116,40 +119,91 @@ impl Registry {
 
     /// Pick an option of a choice setting.
     pub fn choose(&mut self, package: usize, setting: usize, option: usize) -> bool {
-        let Some(installed) = self.installed.get_mut(package) else {
-            return false;
-        };
-        let options = match installed
-            .package
-            .settings
-            .items
-            .get(setting)
-            .map(|s| &s.kind)
-        {
-            Some(Kind::Choice { options, .. }) => options.len(),
-            _ => return false,
-        };
-        match installed.values.get_mut(setting) {
-            Some(value @ Value::Choice(_)) if option < options => {
-                *value = Value::Choice(option);
-                true
-            }
+        match self.value(package, setting) {
+            Some(Value::Choice(_)) => self.set(package, setting, Value::Choice(option)),
             _ => false,
         }
     }
 
     /// Flip a toggle setting. Other settings are left alone.
     pub fn toggle(&mut self, package: usize, setting: usize) -> bool {
-        let Some(Value::Toggle(on)) = self
-            .installed
-            .get_mut(package)
-            .and_then(|installed| installed.values.get_mut(setting))
-        else {
+        match self.value(package, setting) {
+            Some(&Value::Toggle(on)) => self.set(package, setting, Value::Toggle(!on)),
+            _ => false,
+        }
+    }
+
+    fn value(&self, package: usize, setting: usize) -> Option<&Value> {
+        self.installed.get(package)?.values.get(setting)
+    }
+
+    /// Change a value that fits the setting and store the package's values.
+    /// A failed write keeps the new value until the panel restarts.
+    fn set(&mut self, package: usize, setting: usize, value: Value) -> bool {
+        let Some(installed) = self.installed.get_mut(package) else {
             return false;
         };
-        *on = !*on;
+        if !installed
+            .package
+            .settings
+            .items
+            .get(setting)
+            .is_some_and(|s| s.accepts(&value))
+        {
+            return false;
+        }
+        installed.values[setting] = value;
+        if let Some(store) = &self.store {
+            if let Err(error) = save(store, installed) {
+                eprintln!("{} settings: {error}", installed.package.manifest.id);
+            }
+        }
         true
     }
+
+    /// Read the stored values of every package from `store`, and store
+    /// changes there from now on. Each package has `ID/settings.json` with
+    /// its values by setting id, written like the defaults in its schema.
+    pub fn store_in(&mut self, store: &Path) {
+        for installed in &mut self.installed {
+            let path = values_path(store, installed);
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
+            match serde_json::from_slice(&bytes) {
+                Ok(json) => installed.values = installed.package.settings.read_values(&json),
+                Err(error) => eprintln!("{}: {error}", path.display()),
+            }
+        }
+        self.store = Some(store.to_owned());
+    }
+}
+
+fn values_path(store: &Path, installed: &Installed) -> PathBuf {
+    store
+        .join(&installed.package.manifest.id)
+        .join("settings.json")
+}
+
+fn save(store: &Path, installed: &Installed) -> crate::Result<()> {
+    use std::io::Write;
+    let target = values_path(store, installed);
+    let dir = target.parent().ok_or("no directory")?;
+    std::fs::create_dir_all(dir)?;
+    let json = installed.package.settings.write_values(&installed.values);
+    let (temporary, mut file) = crate::app::profile::temporary(&target)?;
+    let mut commit = || -> crate::Result<()> {
+        file.write_all(&serde_json::to_vec_pretty(&json)?)?;
+        file.sync_all()?;
+        std::fs::rename(&temporary, &target)?;
+        std::fs::File::open(dir)?.sync_all()?;
+        Ok(())
+    };
+    let result = commit();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    result
 }
 
 #[cfg(test)]
@@ -190,5 +244,37 @@ mod tests {
         let registry = Registry::load([packages().join("missing")]);
         assert_eq!(registry.failed[0].name, "missing");
         assert_eq!(registry.failed[0].problems[0].code, "missing_file");
+    }
+
+    #[test]
+    fn values_are_stored_and_read_back() {
+        let dir = std::env::temp_dir().join(format!("air-packages-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = dir.join("values");
+        let mut registry = Registry::scan(&packages());
+        registry.store_in(&store);
+        let rooms = registry.find("home.rooms").unwrap();
+        // Nothing is written until a value changes.
+        assert!(!store.exists());
+        assert!(registry.toggle(rooms, 0));
+        assert!(registry.choose(rooms, 1, 1));
+        let stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(store.join("home.rooms/settings.json")).unwrap())
+                .unwrap();
+        assert_eq!(stored["compact"], true);
+        assert_eq!(stored["reading"], "temperature");
+        assert_eq!(stored["limit"], 1000);
+        let mut again = Registry::scan(&packages());
+        again.store_in(&store);
+        assert_eq!(
+            again.installed[rooms].values,
+            registry.installed[rooms].values
+        );
+        // A broken file leaves the defaults.
+        std::fs::write(store.join("home.rooms/settings.json"), "{").unwrap();
+        let mut broken = Registry::scan(&packages());
+        broken.store_in(&store);
+        assert_eq!(broken.installed[rooms].values[0], Value::Toggle(false));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

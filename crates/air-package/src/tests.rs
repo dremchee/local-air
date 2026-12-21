@@ -272,3 +272,45 @@ fn problems_read_as_one_line() {
         "settings.json /items/1/default: the id of one of the options is expected (bad_value)"
     );
 }
+
+#[test]
+fn stored_values_round_trip_and_bad_ones_fall_back_to_defaults() {
+    let package = Package::load(&example()).unwrap();
+    let settings = &package.settings;
+    let defaults: Vec<_> = settings.items.iter().map(|s| s.default_value()).collect();
+    assert_eq!(settings.read_values(&serde_json::json!({})), defaults);
+    let stored = serde_json::json!({
+        "compact": true,
+        "reading": "humidity",
+        "limit": 1250,
+        "airing": "21:05",
+        "room": "Kitchen"
+    });
+    let values = settings.read_values(&stored);
+    assert_eq!(
+        values,
+        [
+            Value::Toggle(true),
+            Value::Choice(2),
+            Value::Number(1250.),
+            Value::Time(21 * 60 + 5),
+            Value::Text("Kitchen".into())
+        ]
+    );
+    assert_eq!(settings.write_values(&values), stored);
+    // Wrong types, removed options, numbers off the grid or out of range,
+    // bad times, long text and unknown ids.
+    let broken = serde_json::json!({
+        "compact": "yes",
+        "reading": "pressure",
+        "limit": 1234,
+        "airing": "25:00",
+        "room": "A room name far longer than the limit",
+        "gone": 1
+    });
+    assert_eq!(settings.read_values(&broken), defaults);
+    assert_eq!(
+        settings.read_values(&serde_json::json!({"limit": 2050}))[2],
+        defaults[2]
+    );
+}

@@ -94,6 +94,84 @@ impl Setting {
     }
 }
 
+impl Setting {
+    /// Whether `value` fits this setting: the right type, an option that
+    /// exists, a number on the grid and a text within the limit.
+    pub fn accepts(&self, value: &Value) -> bool {
+        match (&self.kind, value) {
+            (Kind::Toggle { .. }, Value::Toggle(_)) => true,
+            (Kind::Choice { options, .. }, Value::Choice(index)) => *index < options.len(),
+            (Kind::Number { min, max, step, .. }, Value::Number(number)) => {
+                let steps = (number - min) / step;
+                (*min..=*max).contains(number) && (steps - steps.round()).abs() < 1e-6
+            }
+            (Kind::Time { .. }, Value::Time(minutes)) => *minutes < 24 * 60,
+            (Kind::Text { max, .. }, Value::Text(text)) => {
+                text.chars().count() <= *max && !text.chars().any(char::is_control)
+            }
+            _ => false,
+        }
+    }
+
+    /// A stored value, written like the setting's default in the schema.
+    fn read(&self, json: &serde_json::Value) -> Option<Value> {
+        let value = match &self.kind {
+            Kind::Toggle { .. } => Value::Toggle(json.as_bool()?),
+            Kind::Choice { options, .. } => {
+                let id = json.as_str()?;
+                Value::Choice(options.iter().position(|(option, _)| option == id)?)
+            }
+            Kind::Number { .. } => Value::Number(json.as_f64()?),
+            Kind::Time { .. } => Value::Time(parse_time(json.as_str()?)?),
+            Kind::Text { .. } => Value::Text(json.as_str()?.to_owned()),
+        };
+        self.accepts(&value).then_some(value)
+    }
+
+    fn write(&self, value: &Value) -> serde_json::Value {
+        match (&self.kind, value) {
+            (_, Value::Toggle(on)) => (*on).into(),
+            (Kind::Choice { options, .. }, Value::Choice(index)) => {
+                options.get(*index).map(|(id, _)| id.as_str()).into()
+            }
+            // Whole numbers stay whole, as people write them.
+            (_, Value::Number(number)) if number.fract() == 0. && number.abs() < 1e15 => {
+                (*number as i64).into()
+            }
+            (_, Value::Number(number)) => (*number).into(),
+            (_, Value::Time(minutes)) => format!("{:02}:{:02}", minutes / 60, minutes % 60).into(),
+            (_, Value::Text(text)) => text.as_str().into(),
+            _ => serde_json::Value::Null,
+        }
+    }
+}
+
+impl Settings {
+    /// The values stored as an object of setting ids, one per setting. A
+    /// setting that is missing or does not fit, such as after the package
+    /// was updated, gets its default. Unknown ids are left out.
+    pub fn read_values(&self, json: &serde_json::Value) -> Vec<Value> {
+        self.items
+            .iter()
+            .map(|setting| {
+                json.get(&setting.id)
+                    .and_then(|value| setting.read(value))
+                    .unwrap_or_else(|| setting.default_value())
+            })
+            .collect()
+    }
+
+    /// The values as an object of setting ids, for `read_values`.
+    pub fn write_values(&self, values: &[Value]) -> serde_json::Value {
+        self.items
+            .iter()
+            .zip(values)
+            .map(|(setting, value)| (setting.id.clone(), setting.write(value)))
+            .collect::<serde_json::Map<_, _>>()
+            .into()
+    }
+}
+
 /// Enough decimals to show every step, at most three.
 fn decimals(step: f64) -> usize {
     (0..3)
