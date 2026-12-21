@@ -1,13 +1,12 @@
 //! Two mutually exclusive choices on one settings tile. The editor can
 //! show two of these simultaneously, each with its own moving selection.
-use super::{color, layers::PANEL_BACKGROUND, widgets, Egui, ACCENT, BACKGROUND, SIDE};
+use super::{layers::PANEL_BACKGROUND, Egui, SIDE};
 use crate::{
     locale::{Key, Locale},
     settings, Pixel,
 };
-use egui::{pos2, vec2, Align2, Painter, Pos2, Rect};
-
-const PAD: f32 = 6.;
+use air_ui::widget::Segmented;
+use egui::{vec2, Painter, Pos2, Rect};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Segments {
@@ -29,10 +28,7 @@ impl Segments {
     }
 
     pub fn pick(self, start: Pos2, end: Pos2) -> Option<bool> {
-        let bounds = self.bounds();
-        let right = |p: Pos2| p.x >= bounds.center().x;
-        (bounds.contains(start) && bounds.contains(end) && right(start) == right(end))
-            .then(|| right(end))
+        Segmented::pick(self.bounds(), start, end)
     }
 
     fn labels(self) -> [Key; 2] {
@@ -84,118 +80,27 @@ impl Egui {
         }
         let strips = self.segment_strips.as_ref().unwrap();
         let area = &mut frame[top * SIDE..(top + rows) * SIDE];
-        area.copy_from_slice(&strips.off);
-        let track = bounds.shrink(PAD);
-        let width = track.width() * 0.5;
         let progress = self.nav.motion.segment_position(pair, right);
-        let left = track.left() + (width * progress).round();
-        let radius = settings::RADIUS - PAD;
-        for y in track.top() as usize..track.bottom() as usize {
-            // Rounded ends narrow the selection near its top and bottom.
-            let cy = y as f32 + 0.5;
-            let d = (track.top() + radius - cy).max(cy - (track.bottom() - radius));
-            let inset = if d > 0. {
-                radius - (radius * radius - d * d).max(0.).sqrt()
-            } else {
-                0.
-            };
-            let (a, b) = (left + inset, left + width - inset);
-            let row = (y - top) * SIDE;
-            let (dst, off, on) = (
-                &mut area[row..row + SIDE],
-                &strips.off[row..row + SIDE],
-                &strips.on[row..row + SIDE],
-            );
-            let (inner_a, inner_b) = (a.ceil() as usize, b.floor() as usize);
-            if inner_a < inner_b {
-                dst[inner_a..inner_b].copy_from_slice(&on[inner_a..inner_b]);
-            }
-            // Antialias the edges by the covered share of each pixel.
-            for x in a.floor() as usize..(b.ceil() as usize).min(SIDE) {
-                if (inner_a..inner_b).contains(&x) {
-                    continue;
-                }
-                let cover = ((x as f32 + 1.).min(b) - (x as f32).max(a)).clamp(0., 1.);
-                for k in 0..4 {
-                    let mix = f32::from(off[x][k]) * (1. - cover) + f32::from(on[x][k]) * cover;
-                    dst[x][k] = mix.round() as u8;
-                }
-            }
+        self.segmented(pair, 0.)
+            .compose::<SIDE>(area, &strips.off, &strips.on, progress);
+    }
+
+    /// The tile of `pair` in the current language, moved down by `dy`.
+    fn segmented(&self, pair: Segments, dy: f32) -> Segmented<'static> {
+        let locale = self.nav.screen.prefs.locale;
+        Segmented {
+            bounds: pair.bounds().translate(vec2(0., dy)),
+            labels: pair.labels().map(|k| locale.text(k)),
         }
     }
 
     fn segment_look(&self, p: &Painter, pair: Segments, on: bool, dy: f32) {
-        let bounds = pair.bounds().translate(vec2(0., dy));
-        let track = bounds.shrink(PAD);
-        let width = track.width() * 0.5;
-        p.rect_filled(bounds, settings::RADIUS, settings::SURFACE);
-        if on {
-            p.rect_filled(track, settings::RADIUS - PAD, ACCENT);
-        }
-        let locale = self.nav.screen.prefs.locale;
-        let labels = pair.labels().map(|k| locale.text(k));
-        let size = labels.iter().fold(30_f32, |size, label| {
-            size.min(widgets::fit_font(p, label, 30., width - 32.).size)
-        });
-        for (i, label) in labels.into_iter().enumerate() {
-            let x = track.left() + (i as f32 + 0.5) * width;
-            p.text(
-                pos2(x, track.center().y - 1.),
-                Align2::CENTER_CENTER,
-                label,
-                egui::FontId::proportional(size),
-                if on {
-                    BACKGROUND
-                } else {
-                    color::variant::MUTED_SEGMENT
-                },
-            );
-        }
+        self.segmented(pair, dy).paint_look(p, on);
     }
 
     pub(super) fn segments(&self, p: &Painter, pair: Segments, right: bool, dy: f32) {
-        let bounds = pair.bounds().translate(vec2(0., dy));
-        let track = bounds.shrink(PAD);
-        let width = track.width() * 0.5;
         let progress = self.nav.motion.segment_position(pair, right);
-        let selected = Rect::from_min_size(
-            pos2(track.left() + (width * progress).round(), track.top()),
-            vec2(width, track.height()),
-        );
-        p.rect_filled(bounds, settings::RADIUS, settings::SURFACE);
-        p.rect_filled(selected, settings::RADIUS - PAD, ACCENT);
-
-        let locale = self.nav.screen.prefs.locale;
-        let labels = pair.labels().map(|k| locale.text(k));
-        let size = labels.iter().fold(30_f32, |size, label| {
-            size.min(widgets::fit_font(p, label, 30., width - 32.).size)
-        });
-        for (i, label) in labels.into_iter().enumerate() {
-            let x = track.left() + (i as f32 + 0.5) * width;
-            // Keep each part of the text legible as the white selection slides over it.
-            let center = pos2(x, track.center().y - 1.);
-            let font = egui::FontId::proportional(size);
-            let edge = if i == 0 {
-                selected.left()
-            } else {
-                selected.right()
-            };
-            let mut off = track;
-            if i == 0 {
-                off.max.x = edge;
-            } else {
-                off.min.x = edge;
-            }
-            p.with_clip_rect(off).text(
-                center,
-                Align2::CENTER_CENTER,
-                label,
-                font.clone(),
-                color::variant::MUTED_SEGMENT,
-            );
-            p.with_clip_rect(selected)
-                .text(center, Align2::CENTER_CENTER, label, font, BACKGROUND);
-        }
+        self.segmented(pair, dy).paint(p, progress);
     }
 }
 
@@ -203,7 +108,8 @@ impl Egui {
 mod tests {
     use super::*;
     use crate::{history::Window, locale::Locale, nav::Page, offset, touch::Pointer, SIDE};
-    use egui::Color32;
+    use crate::ui::ACCENT;
+    use egui::{pos2, Color32};
     use std::time::Duration;
 
     fn tap(ui: &mut Egui, x: f32, y: f32, ms: u64) {
