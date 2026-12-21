@@ -1,20 +1,14 @@
 //! Shared ES2 renderer. For pbuffer readback row zero corresponds to the first
 //! CPU row. For GBM, use normal GL coordinates and native XRGB colors.
-use super::egl::{Api, Context, Target};
+//! The unsafe driver calls are in `gles.rs`.
+use super::egl::{bytes, Api, Context, Target, BLEND, DITHER, SCISSOR};
 use air_display::SIDE;
 use air_display::{Pixel, Result};
 use egui::{
     epaint::{Primitive, Vertex},
-    ClippedPrimitive, ImageData, TextureFilter, TextureId, TextureOptions, TextureWrapMode,
-    TexturesDelta,
+    ClippedPrimitive, ImageData, TextureId, TextureWrapMode, TexturesDelta,
 };
-use std::{
-    collections::HashMap,
-    ffi::CStr,
-    mem::{offset_of, size_of},
-    ptr::null_mut,
-    time::Instant,
-};
+use std::{collections::HashMap, ffi::CStr, time::Instant};
 
 const VERTEX: &CStr = c"
 attribute vec2 pos;
@@ -40,12 +34,6 @@ void main(){
     vec4 pixel=texture2D(image,tex)*tint;
     gl_FragColor=passthrough ? pixel : pixel.bgra;
 }";
-const TEXTURE: u32 = 0x0de1;
-const RGBA: u32 = 0x1908;
-const BYTE: u32 = 0x1401;
-const BLEND: u32 = 0x0be2;
-const SCISSOR: u32 = 0x0c11;
-
 pub struct Renderer {
     ctx: Context,
     scale: i32,
@@ -58,51 +46,14 @@ impl Renderer {
     pub fn new(direct: bool, target: Option<Target>) -> Result<Self> {
         let began = Instant::now();
         let ctx = Context::new(direct, target)?;
-        let gl = &ctx.gl;
-        let scale;
-        let passthrough;
-        unsafe {
-            let program = (gl.glCreateProgram)();
-            let mut ok = 0;
-            let mut log = [0; 1024];
-            for (kind, src) in [(0x8b31, VERTEX), (0x8b30, FRAGMENT)] {
-                let shader = (gl.glCreateShader)(kind);
-                (gl.glShaderSource)(shader, 1, &src.as_ptr(), std::ptr::null());
-                (gl.glCompileShader)(shader);
-                (gl.glGetShaderiv)(shader, 0x8b81, &mut ok);
-                if ok == 0 {
-                    (gl.glGetShaderInfoLog)(shader, 1024, null_mut(), log.as_mut_ptr());
-                    return Err(CStr::from_ptr(log.as_ptr())
-                        .to_string_lossy()
-                        .into_owned()
-                        .into());
-                }
-                (gl.glAttachShader)(program, shader);
-            }
-            for (i, key) in [c"pos", c"uv", c"color"].into_iter().enumerate() {
-                (gl.glBindAttribLocation)(program, i as u32, key.as_ptr());
-                (gl.glEnableVertexAttribArray)(i as u32);
-            }
-            (gl.glLinkProgram)(program);
-            (gl.glGetProgramiv)(program, 0x8b82, &mut ok);
-            if ok == 0 {
-                (gl.glGetProgramInfoLog)(program, 1024, null_mut(), log.as_mut_ptr());
-                return Err(CStr::from_ptr(log.as_ptr())
-                    .to_string_lossy()
-                    .into_owned()
-                    .into());
-            }
-            (gl.glUseProgram)(program);
-            (gl.glUniform1i)(
-                (gl.glGetUniformLocation)(program, c"direct".as_ptr()),
-                direct as i32,
-            );
-            passthrough = (gl.glGetUniformLocation)(program, c"passthrough".as_ptr());
-            scale = (gl.glGetUniformLocation)(program, c"scale".as_ptr());
-            (gl.glBlendFunc)(1, 0x0303); // premultiplied ONE, ONE_MINUS_SRC_ALPHA
-            (gl.glDisable)(0x0bd0); // dither
-            Self::check_gl(gl)?;
-        }
+        let gl = ctx.gl();
+        let program = gl.use_program(VERTEX, FRAGMENT)?;
+        gl.set_flag(gl.uniform(program, c"direct"), direct);
+        let passthrough = gl.uniform(program, c"passthrough");
+        let scale = gl.uniform(program, c"scale");
+        gl.blend_premultiplied();
+        gl.enable(DITHER, false);
+        gl.check()?;
         println!("egl_shader_setup_us={}", began.elapsed().as_micros());
         Ok(Self {
             ctx,
@@ -113,90 +64,6 @@ impl Renderer {
         })
     }
 
-    fn upload(
-        gl: &Api,
-        id: u32,
-        size: [usize; 2],
-        pixels: &[Pixel],
-        pos: Option<[usize; 2]>,
-        opts: TextureOptions,
-    ) {
-        let [w, h] = size.map(|n| i32::try_from(n).unwrap());
-        assert_eq!(size[0].checked_mul(size[1]), Some(pixels.len()));
-        assert_eq!(opts.wrap_mode, TextureWrapMode::ClampToEdge);
-        assert!(opts.mipmap_mode.is_none());
-        let filter = |f| {
-            if f == TextureFilter::Linear {
-                0x2601
-            } else {
-                0x2600
-            }
-        };
-        unsafe {
-            (gl.glBindTexture)(TEXTURE, id);
-            (gl.glTexParameteri)(TEXTURE, 0x2801, filter(opts.minification));
-            (gl.glTexParameteri)(TEXTURE, 0x2800, filter(opts.magnification));
-            (gl.glTexParameteri)(TEXTURE, 0x2802, 0x812f);
-            (gl.glTexParameteri)(TEXTURE, 0x2803, 0x812f);
-            let ptr = pixels.as_ptr().cast();
-            if let Some([x, y]) = pos {
-                (gl.glTexSubImage2D)(TEXTURE, 0, x as i32, y as i32, w, h, RGBA, BYTE, ptr);
-            } else {
-                (gl.glTexImage2D)(TEXTURE, 0, RGBA as i32, w, h, 0, RGBA, BYTE, ptr);
-            }
-        }
-    }
-
-    fn draw(gl: &Api, vertices: &[Vertex], indices: &[u16]) {
-        assert!(indices.iter().all(|&i| usize::from(i) < vertices.len()));
-        // No VBO/EBO is bound in this private context. Client arrays remain
-        // live through the draw. Vertex is repr(C), colors are premultiplied.
-        let stride = size_of::<Vertex>() as i32;
-        let ptr = vertices.as_ptr().cast::<u8>();
-        unsafe {
-            (gl.glVertexAttribPointer)(
-                0,
-                2,
-                0x1406,
-                0,
-                stride,
-                ptr.add(offset_of!(Vertex, pos)).cast(),
-            );
-            (gl.glVertexAttribPointer)(
-                1,
-                2,
-                0x1406,
-                0,
-                stride,
-                ptr.add(offset_of!(Vertex, uv)).cast(),
-            );
-            (gl.glVertexAttribPointer)(
-                2,
-                4,
-                BYTE,
-                1,
-                stride,
-                ptr.add(offset_of!(Vertex, color)).cast(),
-            );
-            (gl.glDrawElements)(
-                4,
-                indices.len().try_into().unwrap(),
-                0x1403,
-                indices.as_ptr().cast(),
-            );
-        }
-    }
-}
-
-impl Renderer {
-    fn check_gl(gl: &Api) -> Result<()> {
-        let code = unsafe { (gl.glGetError)() };
-        if code != 0 {
-            return Err(format!("GLES error {code:#x}").into());
-        }
-        Ok(())
-    }
-
     fn meshes(
         &mut self,
         jobs: &[ClippedPrimitive],
@@ -205,7 +72,7 @@ impl Renderer {
         h: i32,
         direct: bool,
     ) -> Result<()> {
-        let gl = &self.ctx.gl;
+        let gl = self.ctx.gl();
         for job in jobs {
             let Primitive::Mesh(mesh) = &job.primitive else {
                 return Err("paint callbacks not supported".into());
@@ -222,16 +89,13 @@ impl Renderer {
             if dx <= 0 || dy <= 0 {
                 continue;
             }
-            unsafe {
-                (gl.glScissor)(x, if direct { h - y - dy } else { y }, dx, dy);
-                (gl.glBindTexture)(
-                    TEXTURE,
-                    *self
-                        .textures
-                        .get(&mesh.texture_id)
-                        .ok_or("missing mesh texture")?,
-                );
-            }
+            gl.scissor(x, if direct { h - y - dy } else { y }, dx, dy);
+            gl.bind_texture(
+                *self
+                    .textures
+                    .get(&mesh.texture_id)
+                    .ok_or("missing mesh texture")?,
+            );
             self.indices.clear();
             for &i in &mesh.indices {
                 if i as usize >= mesh.vertices.len() {
@@ -239,14 +103,14 @@ impl Renderer {
                 }
                 self.indices.push(u16::try_from(i)?);
             }
-            Self::draw(gl, &mesh.vertices, &self.indices);
+            gl.draw(&mesh.vertices, &self.indices);
         }
         Ok(())
     }
 
     fn update_textures(&mut self, delta: &TexturesDelta) -> Result<()> {
         for (key, update) in &delta.set {
-            let gl = &self.ctx.gl;
+            let gl = self.ctx.gl();
             if update.pos.is_some() && !self.textures.contains_key(key) {
                 return Err("missing texture for patch".into());
             }
@@ -255,31 +119,27 @@ impl Renderer {
             {
                 return Err("unsupported texture options".into());
             }
-            let id = self.textures.entry(*key).or_insert_with(|| {
-                let mut id = 0;
-                unsafe {
-                    (gl.glGenTextures)(1, &mut id);
-                }
-                id
-            });
+            let id = *self
+                .textures
+                .entry(*key)
+                .or_insert_with(|| gl.create_texture());
             let ImageData::Color(image) = &update.image;
-            // Color32 is repr(C) around [u8;4].
-            const { assert!(size_of::<egui::Color32>() == size_of::<Pixel>()) };
-            let pixels = unsafe {
-                std::slice::from_raw_parts(image.pixels.as_ptr().cast(), image.pixels.len())
-            };
-            Self::upload(gl, *id, image.size, pixels, update.pos, update.options);
+            gl.upload(
+                id,
+                image.size,
+                bytes(&image.pixels),
+                update.pos,
+                update.options,
+            );
         }
         Ok(())
     }
 
     fn free_textures(&mut self, ids: &[TextureId]) {
-        let gl = &self.ctx.gl;
+        let gl = self.ctx.gl();
         for key in ids {
             if let Some(id) = self.textures.remove(key) {
-                unsafe {
-                    (gl.glDeleteTextures)(1, &id);
-                }
+                gl.delete_textures(&[id]);
             }
         }
     }

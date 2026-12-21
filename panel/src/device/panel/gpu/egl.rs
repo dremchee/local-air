@@ -4,8 +4,12 @@
 use air_display::{Pixel, Result, SIDE};
 use std::ffi::{c_char, c_void, CStr};
 use std::fs::{File, OpenOptions};
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, BorrowedFd};
 use std::ptr::null_mut;
+
+#[path = "gles.rs"]
+mod gles;
+pub use gles::{bytes, BLEND, DITHER, SCISSOR};
 
 type Handle = *mut c_void;
 
@@ -18,7 +22,7 @@ pub union BoHandle {
 macro_rules! api {
     ($($(#[$attr:meta])* $name:ident($($arg:ty),*) $(-> $ret:ty)?;)*) => {
         pub struct Api {
-            $($(#[$attr])* pub $name: unsafe extern "C" fn($($arg),*) $(-> $ret)?,)*
+            $($(#[$attr])* $name: unsafe extern "C" fn($($arg),*) $(-> $ret)?,)*
         }
         impl Api {
             unsafe fn load() -> Result<Self> {
@@ -118,7 +122,7 @@ pub struct Context {
     presenter: Option<Box<dyn Presenter>>,
     front: Handle,
     pending: Handle,
-    pub gl: Api,
+    gl: Api,
     _card: File,
     gbm: Handle,
     display: Handle,
@@ -226,6 +230,11 @@ impl Context {
         }
     }
 
+    /// GLES calls for the context that [`Context::new`] made current.
+    pub fn gl(&self) -> &Api {
+        &self.gl
+    }
+
     fn error(&self, action: &str) -> Box<dyn std::error::Error> {
         format!("EGL {action} failed: {:#x}", unsafe {
             (self.gl.eglGetError)()
@@ -259,7 +268,8 @@ impl Context {
                 return Ok(());
             } else if let Some(frame) = capture {
                 println!("gbm=XRGB8888 stride={stride}");
-                let fd = (self.gl.gbm_device_get_fd)(self.gbm);
+                // The device owns this descriptor and outlives the copy.
+                let fd = BorrowedFd::borrow_raw((self.gl.gbm_device_get_fd)(self.gbm));
                 let handle = (self.gl.gbm_bo_get_handle)(bo).u32_;
                 copy_front(fd, handle, stride as usize, frame)
             } else {
@@ -329,7 +339,12 @@ impl Drop for Context {
 
 // Read only our own locked buffer, once after timing. This driver does not
 // support mmap on the exported dma-buf fd. Use its DRM device and GEM handle.
-pub(super) fn copy_front(fd: i32, handle: u32, stride: usize, frame: &mut [Pixel]) -> Result<()> {
+pub(super) fn copy_front(
+    fd: BorrowedFd<'_>,
+    handle: u32,
+    stride: usize,
+    frame: &mut [Pixel],
+) -> Result<()> {
     #[repr(C)]
     struct MapDumb {
         handle: u32,
@@ -341,12 +356,16 @@ pub(super) fn copy_front(fd: i32, handle: u32, stride: usize, frame: &mut [Pixel
         pad: 0,
         offset: 0,
     };
+    if stride < SIDE * size_of::<Pixel>() {
+        return Err("invalid pitch".into());
+    }
     let len = stride.checked_mul(SIDE).ok_or("invalid pitch")?;
     assert_eq!(frame.len(), SIDE * SIDE);
     // SAFETY: DRM_IOCTL_MODE_MAP_DUMB takes a drm_mode_map_dumb. The BO is
     // locked until after the last row is copied and the mapping is released.
+    // Each row fits its stride, so every read stays inside the mapping.
     unsafe {
-        if libc::ioctl(fd, 0xc01064b3_u32 as _, &mut map) != 0 {
+        if libc::ioctl(fd.as_raw_fd(), 0xc01064b3_u32 as _, &mut map) != 0 {
             return Err(std::io::Error::last_os_error().into());
         }
         let ptr = libc::mmap64(
@@ -354,7 +373,7 @@ pub(super) fn copy_front(fd: i32, handle: u32, stride: usize, frame: &mut [Pixel
             len,
             libc::PROT_READ,
             libc::MAP_SHARED,
-            fd,
+            fd.as_raw_fd(),
             map.offset.try_into()?,
         );
         if ptr == libc::MAP_FAILED {

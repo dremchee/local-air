@@ -4,7 +4,6 @@ mod egl;
 #[cfg(feature = "gpu-lcd")]
 #[path = "../../../../examples/gpu_bench/lcd.rs"]
 pub(in crate::device::panel) mod lcd;
-#[allow(unsafe_code)]
 mod renderer;
 use super::{screen, Card, Panel};
 use air_display::{Result, SIDE};
@@ -51,8 +50,8 @@ pub(super) struct Front {
 
 impl Front {
     pub(super) fn read(self, card: &Card, pixels: &mut [air_display::Pixel]) -> Result<()> {
-        use std::os::fd::AsRawFd;
-        egl::copy_front(card.0.as_raw_fd(), self.handle, self.pitch as usize, pixels)
+        use std::os::fd::AsFd;
+        egl::copy_front(card.as_fd(), self.handle, self.pitch as usize, pixels)
     }
 }
 

@@ -2,6 +2,7 @@
 //! the production GPU feature alone.
 use super::*;
 use air_display::ui::BenchRenderer;
+use egui::TextureOptions;
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 use std::{cell::Cell, rc::Rc};
 
@@ -24,12 +25,9 @@ impl Benchmark {
         target: Option<Target>,
     ) -> Result<Self> {
         let core = Renderer::new(capture.is_some(), target)?;
-        let gl = &core.ctx.gl;
-        let mut background = 0;
-        unsafe {
-            (gl.glGenTextures)(1, &mut background);
-        }
-        Renderer::check_gl(gl)?;
+        let gl = core.ctx.gl();
+        let background = gl.create_texture();
+        gl.check()?;
         Ok(Self {
             core,
             status: Ok(()),
@@ -47,77 +45,65 @@ impl Benchmark {
         let [w, h] = [buffer.width as i32, buffer.height as i32];
         let direct = self.capture.is_some();
         self.core.ctx.resize([w, h]).expect("offscreen surface");
-        let gl = &self.core.ctx.gl;
-        unsafe {
-            (gl.glViewport)(0, 0, w, h);
-            (gl.glDisable)(SCISSOR);
-            (gl.glDisable)(BLEND);
-            if self.solid || self.history_bg.is_some() {
-                // Screen and Light have no software layers. Checked during warm-up.
-                if self.solid && !self.verified {
-                    assert!(buffer.data.iter().all(|p| p == &buffer.data[0]));
-                    self.verified = true;
-                }
-                let [b, g, r, a] = self
-                    .history_bg
-                    .unwrap_or(buffer.data[0])
-                    .map(|v| f32::from(v) / 255.);
-                if direct {
-                    (gl.glClearColor)(r, g, b, a);
-                } else {
-                    (gl.glClearColor)(b, g, r, a);
-                }
-                (gl.glClear)(0x4000);
-            } else {
-                // CPU layers have BGRA bytes. Only the native target needs R/B swapped.
-                (gl.glUniform1i)(self.core.passthrough, (!direct) as i32);
-                let (u, span) = if direct {
-                    let x = self.offset.take().expect("expected slide");
-                    (gl.glBindTexture)(TEXTURE, self.background);
-                    (x as f32 / (2 * SIDE) as f32, 0.5)
-                } else {
-                    let size = [buffer.width, buffer.height];
-                    let pos = (size == self.texture_size).then_some([0, 0]);
-                    Renderer::upload(
-                        gl,
-                        self.background,
-                        size,
-                        buffer.data,
-                        pos,
-                        TextureOptions::NEAREST,
-                    );
-                    self.texture_size = size;
-                    (0., 1.)
-                };
-                (gl.glUniform2f)(self.core.scale, 2., 2.);
-                let quad = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]].map(|xy| Vertex {
-                    pos: xy.into(),
-                    uv: [u + xy[0] * span, xy[1]].into(),
-                    color: egui::Color32::WHITE,
-                });
-                Renderer::draw(gl, &quad, &[0, 1, 2, 0, 2, 3]);
+        let gl = self.core.ctx.gl();
+        gl.viewport(w, h);
+        gl.enable(SCISSOR, false);
+        gl.enable(BLEND, false);
+        if self.solid || self.history_bg.is_some() {
+            // Screen and Light have no software layers. Checked during warm-up.
+            if self.solid && !self.verified {
+                assert!(buffer.data.iter().all(|p| p == &buffer.data[0]));
+                self.verified = true;
             }
-            (gl.glUniform1i)(self.core.passthrough, direct as i32);
-            (gl.glEnable)(BLEND);
-            (gl.glEnable)(SCISSOR);
-            (gl.glUniform2f)(
-                self.core.scale,
-                2. * scale / w as f32,
-                2. * scale / h as f32,
-            );
+            let [b, g, r, a] = self
+                .history_bg
+                .unwrap_or(buffer.data[0])
+                .map(|v| f32::from(v) / 255.);
+            gl.clear(if direct { [r, g, b, a] } else { [b, g, r, a] });
+        } else {
+            // CPU layers have BGRA bytes. Only the native target needs R/B swapped.
+            gl.set_flag(self.core.passthrough, !direct);
+            let (u, span) = if direct {
+                let x = self.offset.take().expect("expected slide");
+                gl.bind_texture(self.background);
+                (x as f32 / (2 * SIDE) as f32, 0.5)
+            } else {
+                let size = [buffer.width, buffer.height];
+                let pos = (size == self.texture_size).then_some([0, 0]);
+                gl.upload(
+                    self.background,
+                    size,
+                    buffer.data,
+                    pos,
+                    TextureOptions::NEAREST,
+                );
+                self.texture_size = size;
+                (0., 1.)
+            };
+            gl.set_pair(self.core.scale, [2.; 2]);
+            let quad = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]].map(|xy| Vertex {
+                pos: xy.into(),
+                uv: [u + xy[0] * span, xy[1]].into(),
+                color: egui::Color32::WHITE,
+            });
+            gl.draw(&quad, &[0, 1, 2, 0, 2, 3]);
         }
+        gl.set_flag(self.core.passthrough, direct);
+        gl.enable(BLEND, true);
+        gl.enable(SCISSOR, true);
+        gl.set_pair(
+            self.core.scale,
+            [2. * scale / w as f32, 2. * scale / h as f32],
+        );
         self.core
             .meshes(jobs, scale, w, h, direct)
             .expect("benchmark mesh");
-        let gl = &self.core.ctx.gl;
-        unsafe {
-            if let Some(capture) = &self.capture {
-                (gl.glFinish)();
-                self.status = self.core.ctx.swap(capture.get().then_some(buffer.data));
-            } else {
-                assert_eq!(buffer.data.len(), buffer.width * buffer.height);
-                (gl.glReadPixels)(0, 0, w, h, RGBA, BYTE, buffer.data.as_mut_ptr().cast());
-            }
+        let gl = self.core.ctx.gl();
+        if let Some(capture) = &self.capture {
+            gl.finish();
+            self.status = self.core.ctx.swap(capture.get().then_some(buffer.data));
+        } else {
+            gl.read_pixels(buffer.width, buffer.height, buffer.data);
         }
     }
 }
@@ -160,8 +146,7 @@ impl BenchRenderer for Benchmark {
                 .with_caching(false)
                 .render(buffer, jobs, delta, scale);
             self.texture_size = [buffer.width, buffer.height];
-            Renderer::upload(
-                &self.core.ctx.gl,
+            self.core.ctx.gl().upload(
                 self.background,
                 self.texture_size,
                 buffer.data,
@@ -176,7 +161,6 @@ impl BenchRenderer for Benchmark {
             self.paint(buffer, jobs, scale);
         }
         self.core.free_textures(&delta.free);
-        let gl = &self.core.ctx.gl;
-        assert_eq!(unsafe { (gl.glGetError)() }, 0, "GLES error");
+        self.core.ctx.gl().check().expect("benchmark frame");
     }
 }
