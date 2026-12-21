@@ -12,6 +12,7 @@ use std::{
 
 const PAGE: &[u8] = include_bytes!("../preview/web/index.html");
 const FONT: &[u8] = include_bytes!("../preview/fonts/Roboto-Regular.ttf");
+const DIGITS: &[u8] = include_bytes!("../../panel/assets/fonts/D-DINCondensed.ttf");
 #[cfg(preview)]
 const WASM: Option<&[u8]> = Some(include_bytes!(env!("LAIR_PREVIEW_WASM")));
 #[cfg(not(preview))]
@@ -112,9 +113,8 @@ pub fn respond(dir: &Path, path: &str) -> Response {
     match path {
         "/" => ok("text/html; charset=utf-8", PAGE),
         "/preview.wasm" => WASM.map_or_else(not_found, |wasm| ok("application/wasm", wasm)),
-        // Roboto draws the digits too until the firmware ships its own
-        // open digits font.
-        "/font/body.ttf" | "/font/digits.ttf" => ok("font/ttf", FONT),
+        "/font/body.ttf" => ok("font/ttf", FONT),
+        "/font/digits.ttf" => ok("font/ttf", DIGITS),
         "/files" => {
             let paths: Vec<_> = files(dir).into_iter().map(|(path, _)| path).collect();
             ok(

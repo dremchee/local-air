@@ -2,8 +2,9 @@ use super::*;
 use std::path::Path;
 
 fn preview() -> Preview {
-    let font = include_bytes!("../fonts/Roboto-Regular.ttf").to_vec();
-    Preview::new(font.clone(), font)
+    let body = include_bytes!("../fonts/Roboto-Regular.ttf").to_vec();
+    let digits = include_bytes!("../../../panel/assets/fonts/D-DINCondensed.ttf").to_vec();
+    Preview::new(body, digits)
 }
 
 /// The files of the Rooms example by path.
