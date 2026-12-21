@@ -1,9 +1,9 @@
 //! `lair`, the command-line tool of the Local Air SDK. It creates CGS1
-//! add-on projects, checks and previews them without the firmware sources
-//! and installs them over the web panel. See `EXTENSIONS.md`.
+//! add-on projects, checks them without the firmware sources and installs
+//! them over the web panel. See `EXTENSIONS.md`.
 mod check;
-mod dev;
 mod device;
+mod files;
 mod new;
 
 use std::{
@@ -17,7 +17,6 @@ lair, the Local Air SDK tool
 Usage:
   lair new DIR [--template basic|rooms] [--id ID] [--name NAME]
   lair check [DIR] [--json]
-  lair dev [DIR] [--port PORT]
   lair login ADDRESS
   lair install [DIR] [--host ADDRESS] [--json]
   lair list [--host ADDRESS] [--json]
@@ -29,8 +28,6 @@ new    writes an add-on project into DIR, which must not exist or be empty.
        The id defaults to home.<folder name>.
 check  checks the project in DIR, the current folder by default, like the
        panel does before it installs it. --json prints the panel's answer.
-dev    opens a page on 127.0.0.1, port 7720 by default, that draws the
-       add-on in DIR as the panel does and redraws it when a file changes.
 login  signs in to the web panel of the CGS1 at ADDRESS, such as
        192.168.1.20, and keeps the session in ~/.config/lair. The password
        is typed or taken from LAIR_PASSWORD.
@@ -173,17 +170,6 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
             } else {
                 ExitCode::FAILURE
             })
-        }
-        Some("dev") => {
-            let args = Args::parse(args, &["port"], &[])?;
-            args.at_most(1)?;
-            let dir = args.values.first().map_or(Path::new("."), Path::new);
-            let port = match args.option("port") {
-                Some(port) => port.parse().map_err(|_| format!("bad port {port}"))?,
-                None => 7720,
-            };
-            dev::run(dir, port).map_err(failed)?;
-            Ok(ExitCode::SUCCESS)
         }
         Some("login") => {
             let args = Args::parse(args, &[], &[])?;

@@ -332,7 +332,7 @@ pub fn problem(error: &Value) -> String {
 /// The upload of the add-on page: every file of the folder as text.
 pub fn upload(dir: &Path) -> Result<Vec<u8>, String> {
     let mut files = serde_json::Map::new();
-    for (path, _) in crate::dev::files(dir) {
+    for path in crate::files::files(dir) {
         let bytes = fs::read(dir.join(&path)).map_err(|e| format!("{path}: {e}"))?;
         let text = String::from_utf8(bytes)
             .map_err(|_| format!("{path} is not text: add-ons hold JSON and SVG only"))?;
