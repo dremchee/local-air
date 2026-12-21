@@ -192,7 +192,7 @@ impl Clock {
             return None;
         }
         self.step = None;
-        eprintln!(
+        air_journal::report!(
             "station clock step accepted offset_ms={}",
             ms as i128 - anchor.expected(tick) as i128
         );
@@ -202,7 +202,7 @@ impl Clock {
     fn finish(&mut self, tick: u64, expected: u64, accepted: Option<u64>) -> Stamp {
         if self.trusted != accepted.is_some() {
             self.trusted = accepted.is_some();
-            eprintln!("station clock_trusted={}", self.trusted);
+            air_journal::report!("station clock_trusted={}", self.trusted);
         }
         if let Some(ms) = accepted {
             self.reference = Reference::Known(Anchor { ms, tick });

@@ -557,7 +557,9 @@ impl Archive {
                 if attempts > BUSY_RETRIES {
                     return Err(format!("history stayed busy for quarter {slot}: {e}").into());
                 }
-                eprintln!("history busy, quarter {slot} deferred ({attempts}/{BUSY_RETRIES})");
+                air_journal::report!(
+                    "history busy, quarter {slot} deferred ({attempts}/{BUSY_RETRIES})"
+                );
                 self.deferred = Some((slot, quarter, attempts));
                 Ok(false)
             }

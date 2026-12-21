@@ -353,6 +353,7 @@ pub(super) fn maintain(dir: Option<&Path>) {
     let mut schedule = Schedule::default();
     let mut allow_hook = true;
     let mut quiet = 0;
+    let mut seen = String::new();
     loop {
         thread::sleep(POLL);
         let Ok(_guard) = dir.map(exclusive).transpose() else {
@@ -363,23 +364,34 @@ pub(super) fn maintain(dir: Option<&Path>) {
             schedule.monitor.pending = None;
             continue;
         };
+        let state = format!(
+            "wlan0 up={} supplicant={} associated={} ipv4={} profile={:?} vendor={}",
+            net.up, net.supplicant, net.associated, net.ipv4, net.profile, net.vendor
+        );
+        if state != seen {
+            air_journal::note!("{state}");
+            seen = state;
+        }
         if vendor_hold(&mut quiet, net.vendor) {
             if quiet == VENDOR_QUIET {
-                eprintln!("wlan0 maintenance paused: vendor process running");
+                air_journal::report!("wlan0 maintenance paused: vendor process running");
             }
             schedule.monitor.pending = None;
             continue;
         }
         if let Some(next) = schedule.poll(&net, dir, Instant::now(), restore_oem) {
             match apply(next, dir, allow_hook) {
-                Ok(()) => schedule.monitor.applied(&net, dir, next),
+                Ok(()) => {
+                    air_journal::note!("wlan0 {next:?}");
+                    schedule.monitor.applied(&net, dir, next)
+                }
                 Err(e) => {
                     if next == Action::Lease {
                         // Retry only via the normal ownership/lease checks,
                         // with the original arguments for the rest of this boot.
                         allow_hook = false;
                     }
-                    eprintln!("wlan0 {next:?}: {e}");
+                    air_journal::report!("wlan0 {next:?}: {e}");
                 }
             }
             schedule.attempted(next, Instant::now());

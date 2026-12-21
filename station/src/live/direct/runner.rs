@@ -176,7 +176,7 @@ impl Runners {
             if t.is_finished() {
                 let _ = t.join();
             } else {
-                eprintln!("{} did not stop", t.thread().name().unwrap_or("runner"));
+                air_journal::report!("{} did not stop", t.thread().name().unwrap_or("runner"));
             }
         }
     }
@@ -257,7 +257,7 @@ impl<'a> Station<'a> {
     }
 
     fn fail(&mut self, i: usize, name: &str, message: &str) -> u8 {
-        eprintln!("{name} error: {message}");
+        air_journal::report!("{name} error: {message}");
         self.failures[i] = self.failures[i].saturating_add(1);
         self.failures[i]
     }
@@ -348,7 +348,7 @@ impl<'a> Station<'a> {
                     self.gas
                         .check_baseline(archive, feed.wall_ms(at), elapsed, measured)
                 {
-                    eprintln!("baseline not saved: {e}");
+                    air_journal::report!("baseline not saved: {e}");
                 }
                 let progress = self.gas.progress(elapsed);
                 match voc_point(r, progress == Progress::Ready) {

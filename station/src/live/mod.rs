@@ -370,9 +370,11 @@ pub fn observe(duration: Duration, path: PathBuf) -> Result<()> {
     drop(session);
     drop(rx);
     reader.join().map_err(|_| "sensor reader failed")?;
-    eprintln!(
+    air_journal::report!(
         "observed co2={} climate={} tvoc={} invalid={errors}",
-        counts[0], counts[1], counts[2]
+        counts[0],
+        counts[1],
+        counts[2]
     );
     if counts.contains(&0) {
         return Err("incomplete sensor coverage".into());

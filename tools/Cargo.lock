@@ -18,6 +18,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "air-journal"
+version = "0.1.0"
+
+[[package]]
 name = "air-offsets"
 version = "0.1.0"
 dependencies = [
@@ -35,6 +39,7 @@ version = "0.1.0"
 name = "air-service"
 version = "0.2.9"
 dependencies = [
+ "air-journal",
  "air-offsets",
  "air-sensors",
  "device-paths",

@@ -244,7 +244,7 @@ impl Recorder {
                         params![at, name, message],
                     )?;
                 } else {
-                    eprintln!("{name} error: {message}");
+                    air_journal::report!("{name} error: {message}");
                 }
                 self.failures[i] = self.failures[i].saturating_add(1);
             } else {
@@ -615,7 +615,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             if display.is_some() {
                 feed.set_co2_service(co2_control.report());
                 if tvoc_resets.take(&archive, tvoc_reset)? {
-                    eprintln!("TVOC reset requested by the owner");
+                    air_journal::report!("TVOC reset requested by the owner");
                     air.reset_tvoc();
                 }
                 feed.set_tvoc_reset_run(tvoc_resets.applied());
@@ -662,7 +662,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
                 observed.saturating_duration_since(air.last_probe) >= runner::RUNNERS_SILENCE;
             if stalled != runners_stalled {
                 runners_stalled = stalled;
-                eprintln!("sensor runners stalled={stalled}");
+                air_journal::report!("sensor runners stalled={stalled}");
             }
             if supervised
                 && !stalled
@@ -712,7 +712,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         // Only previously accepted cycles may be checkpointed here. An error
         // must never acknowledge shutdown, even if a request is pending.
         if let Err(e) = finish_station(archive, None, supervised) {
-            eprintln!("last checkpoint failed: {e}");
+            air_journal::report!("last checkpoint failed: {e}");
         }
         return outcome;
     }
@@ -772,7 +772,7 @@ fn soft_busy<T>(outcome: Result<T>, what: &str) -> Result<Option<T>> {
     match outcome {
         Ok(v) => Ok(Some(v)),
         Err(e) if crate::history::archive::is_busy(&*e) => {
-            eprintln!("{what} postponed: {e}");
+            air_journal::report!("{what} postponed: {e}");
             Ok(None)
         }
         Err(e) => Err(e),

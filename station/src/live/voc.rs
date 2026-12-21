@@ -69,7 +69,7 @@ pub(super) fn measure(
 /// cleanBaseline: restart the driver's algorithm. SnowApp ignores the result.
 pub(super) fn clean(bus: &Path) {
     if let Err(e) = station::command(&bus.join(station::VOC).join("iaq_init"), "1") {
-        eprintln!("TVOC iaq_init failed: {e}");
+        air_journal::report!("TVOC iaq_init failed: {e}");
     }
 }
 
@@ -176,7 +176,7 @@ impl<'a> Sensor<'a> {
             Ok(()) => Humidity::Written(value),
             Err(e) => {
                 if !matches!(self.humidity, Humidity::WriteFailed(_)) {
-                    eprintln!("TVOC humidity compensation unavailable: {e}");
+                    air_journal::report!("TVOC humidity compensation unavailable: {e}");
                 }
                 self.humidity_failures = self.humidity_failures.saturating_add(1);
                 Humidity::WriteFailed(value)

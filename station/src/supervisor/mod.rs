@@ -129,7 +129,7 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         delay = backoff(delay, start.elapsed());
-        eprintln!("station exited ({result:?}), retry in {delay}s");
+        air_journal::report!("station exited ({result:?}), retry in {delay}s");
         thread::sleep(Duration::from_secs(delay));
     }
 }

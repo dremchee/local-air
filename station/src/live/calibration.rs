@@ -234,12 +234,12 @@ impl Service {
         self.abc_tried = Some(wanted);
         let value = if wanted { s8::ABC_HOURS } else { 0 };
         if let Err(e) = bus.write(s8::ABC_PERIOD, value) {
-            eprintln!("S8 ABC write failed: {e:?}");
+            air_journal::report!("S8 ABC write failed: {e:?}");
             self.report.abc_error = Some(reason(&e));
             return;
         }
         self.read_abc(bus);
-        eprintln!(
+        air_journal::report!(
             "S8 ABC period set to {value} h, read back {:?}",
             self.report.abc_hours
         );
@@ -319,8 +319,8 @@ impl Service {
 
     fn finish(&mut self, run: u64, error: Option<&'static str>) {
         match error {
-            None => eprintln!("CO2 calibration confirmed, run {run}"),
-            Some(e) => eprintln!("CO2 calibration failed, run {run}: {e}"),
+            None => air_journal::report!("CO2 calibration confirmed, run {run}"),
+            Some(e) => air_journal::report!("CO2 calibration failed, run {run}: {e}"),
         }
         self.report.phase = if error.is_some() {
             Phase::Failed

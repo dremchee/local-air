@@ -12,6 +12,7 @@ panic = "abort"
 strip = true
 
 [dependencies]
+air-journal = { path = "../crates/air-journal" }
 device-paths = { path = "../crates/device-paths" }
 air-offsets = { path = "../crates/air-offsets" }
 air-sensors = { path = "../crates/air-sensors" }

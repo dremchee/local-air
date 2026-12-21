@@ -344,6 +344,13 @@ impl Link {
                 while self.profile_current() {
                     let result = runtime.block_on(self.session(&latest, &rx));
                     let status = result.map_or_else(SessionStatus::Failed, |_| SessionStatus::Idle);
+                    if let SessionStatus::Failed(e) = status {
+                        let reason = serde_json::to_value(e).unwrap_or_default();
+                        air_journal::note!(
+                            "broker session ended: {}",
+                            reason.as_str().unwrap_or("?")
+                        );
+                    }
                     let previous =
                         std::mem::replace(&mut *self.session_status.lock().unwrap(), status);
                     self.report_token.store(0, Ordering::Relaxed);
@@ -518,6 +525,7 @@ impl Link {
                             // acknowledged the first complete announcement.
                             endpoint = bind_report(&mut retry_report);
                             *self.session_status.lock().unwrap() = SessionStatus::Connected;
+                            air_journal::note!("broker connected");
                         }
                     }
                 }

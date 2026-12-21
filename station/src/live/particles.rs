@@ -698,7 +698,7 @@ fn poll_session(
                 // A failed off is a supervision failure, not a sensor fault.
                 return Err(e);
             }
-            eprintln!("PM2.5 unavailable: {e}");
+            air_journal::report!("PM2.5 unavailable: {e}");
             let mut fault = reading(Status::Abnormal);
             fault.pm25_run = Some(run);
             fault.error = Some("pm25_unavailable");
@@ -786,7 +786,7 @@ impl Worker {
             }) {
                 Ok(h) => Some(h),
                 Err(e) => {
-                    eprintln!("PM2.5 preflight: {e}");
+                    air_journal::report!("PM2.5 preflight: {e}");
                     None
                 }
             }
@@ -808,7 +808,7 @@ impl Worker {
             worker.stop = Some(tx);
             worker.handle = Some(thread::Builder::new().name("pm25".into()).spawn(move || {
                 if let Err(e) = run(h, latest, rx, origin, clock) {
-                    eprintln!("PM2.5 requires supervisor cleanup: {e}");
+                    air_journal::report!("PM2.5 requires supervisor cleanup: {e}");
                     return false;
                 }
                 true
@@ -911,7 +911,7 @@ impl Drop for Worker {
     fn drop(&mut self) {
         // Early returns from station also release the port before its lock.
         if let Err(e) = self.stop() {
-            eprintln!("PM2.5 teardown: {e}");
+            air_journal::report!("PM2.5 teardown: {e}");
         }
     }
 }

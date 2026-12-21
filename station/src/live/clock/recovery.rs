@@ -207,7 +207,7 @@ impl<'a> Recovery<'a> {
             result["rtc_saved"] = saved.into();
         }
         if self.publish("clock.result", &result).is_err() {
-            eprintln!("unable to publish clock result");
+            air_journal::report!("unable to publish clock result");
         }
     }
 
@@ -295,7 +295,7 @@ impl<'a> Recovery<'a> {
     }
 
     pub(in crate::live) fn sync_report(&self) -> super::SyncReport {
-        super::SyncReport {
+        let report = super::SyncReport {
             status: self.sync_status(),
             source: self.client.source_name(),
             error: if self.offline {
@@ -303,7 +303,20 @@ impl<'a> Recovery<'a> {
             } else {
                 self.client.error()
             },
+        };
+        static SEEN: std::sync::Mutex<Option<(&str, Option<&str>)>> = std::sync::Mutex::new(None);
+        let state = Some((report.status, report.error));
+        if let Ok(mut seen) = SEEN.lock() {
+            if *seen != state {
+                air_journal::note!(
+                    "time sync {} {}",
+                    report.status,
+                    report.error.unwrap_or("ok")
+                );
+                *seen = state;
+            }
         }
+        report
     }
 
     fn poll_network(

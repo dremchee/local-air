@@ -245,7 +245,7 @@ fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if finished {
                     return Err(e.into());
                 }
-                eprintln!("history write failed, retrying in 5s: {e}");
+                air_journal::report!("history write failed, retrying in 5s: {e}");
                 retry = elapsed + Duration::from_secs(5);
             }
         }
@@ -254,6 +254,13 @@ fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
         thread::sleep(tick);
+    }
+}
+
+/// The opt-in debug journal of a long-running process on the device.
+fn journal(process: &'static str) {
+    if cfg!(target_os = "linux") {
+        air_journal::init(std::path::Path::new(device_paths::ROOT), process);
     }
 }
 
@@ -302,9 +309,10 @@ fn main() -> ExitCode {
             [flag] if flag == "--wifi-status" => air_service::supervisor::status(),
             [flag, args @ ..] if flag == "--supervise" => {
                 if let Err(e) = physical::parse(args) {
-                    eprintln!("station options: {e}");
+                    air_journal::report!("station options: {e}");
                     return ExitCode::from(2);
                 }
+                journal("supervisor");
                 air_service::supervisor::run(args)
             }
             [flag, opts @ ..] if flag == "--station" => {
@@ -320,10 +328,11 @@ fn main() -> ExitCode {
                 let opts = match physical::parse(opts) {
                     Ok(o) => o,
                     Err(e) => {
-                        eprintln!("station options: {e}");
+                        air_journal::report!("station options: {e}");
                         return ExitCode::from(2);
                     }
                 };
+                journal("station");
                 physical::run(None, duration, opts, false)
             }
             [flag, wd, wt, app, at, key, secs, opts @ ..]
@@ -336,7 +345,7 @@ fn main() -> ExitCode {
                 let opts = match physical::parse(opts) {
                     Ok(o) => o,
                     Err(e) => {
-                        eprintln!("station options: {e}");
+                        air_journal::report!("station options: {e}");
                         return ExitCode::from(2);
                     }
                 };
@@ -367,20 +376,20 @@ fn main() -> ExitCode {
                     && !path.starts_with("--") =>
             {
                 let Ok(n) = secs.parse() else {
-                    eprintln!("{HELP}");
+                    air_journal::report!("{HELP}");
                     return ExitCode::from(2);
                 };
                 air_service::live::observe(Duration::from_secs(n), path.into())
             }
             _ => {
-                eprintln!("{HELP}");
+                air_journal::report!("{HELP}");
                 return ExitCode::from(2);
             }
         };
         return match result {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                eprintln!("air-service: {e}");
+                air_journal::report!("air-service: {e}");
                 ExitCode::FAILURE
             }
         };
@@ -388,12 +397,12 @@ fn main() -> ExitCode {
     let options = match parse(args) {
         Ok(o) => o,
         Err(e) => {
-            eprintln!("{e}\n{HELP}");
+            air_journal::report!("{e}\n{HELP}");
             return ExitCode::from(2);
         }
     };
     if let Err(e) = run(options) {
-        eprintln!("air-service: {e}");
+        air_journal::report!("air-service: {e}");
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS

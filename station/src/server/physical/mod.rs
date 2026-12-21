@@ -342,7 +342,7 @@ pub fn run(
             .name("http-bind".into())
             .spawn(move || {
                 while let Err(e) = listen() {
-                    eprintln!("HTTP unavailable: {e}");
+                    air_journal::report!("HTTP unavailable: {e}");
                     std::thread::sleep(std::time::Duration::from_secs(10));
                 }
             })?;
@@ -368,7 +368,7 @@ pub fn run(
             Ok(monitor) => _monitor = Some(monitor),
             Err(_) => {
                 mqtt.lock().unwrap().profile = mqtt_settings::ProfileState::Error;
-                eprintln!("MQTT profile monitor unavailable");
+                air_journal::report!("MQTT profile monitor unavailable");
             }
         }
     }
