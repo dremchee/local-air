@@ -127,6 +127,42 @@ fn commands_report_their_result_in_the_exit_code() {
 }
 
 #[test]
+fn the_simulator_is_found_in_the_sdk_folder_or_chosen() {
+    let sdk = temp("simulator");
+    let lair = sdk.join("bin/lair");
+    assert!(dev::simulator(None, &lair).is_err());
+    let program = sdk.join("Local Air Simulator.app/Contents/MacOS/local-air-preview");
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    fs::write(&program, "").unwrap();
+    assert_eq!(dev::simulator(None, &lair), Ok(program));
+    let other = sdk.join("other");
+    assert!(dev::simulator(Some(other.clone().into()), &lair).is_err());
+    fs::write(&other, "").unwrap();
+    assert_eq!(dev::simulator(Some(other.clone().into()), &lair), Ok(other));
+    fs::remove_dir_all(&sdk).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn dev_hands_the_project_folder_to_the_simulator() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = temp("dev");
+    let dir = root.join("my air");
+    fs::create_dir_all(&dir).unwrap();
+    let simulator = root.join("simulator");
+    fs::write(
+        &simulator,
+        "#!/bin/sh\n[ \"$1\" = --addon ] && [ -d \"$2\" ] && touch \"$2/opened\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&simulator, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(dev::run(&simulator, &dir), Ok(true));
+    assert!(dir.join("opened").exists());
+    assert!(dev::run(&simulator, &root.join("missing")).is_err());
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn bad_arguments_are_refused() {
     for (line, error) in [
         ("deploy", "unknown command deploy"),
@@ -135,6 +171,7 @@ fn bad_arguments_are_refused() {
         ("new x --id", "--id needs a value"),
         ("check --fast", "unknown option --fast"),
         ("check a b", "unexpected argument b"),
+        ("dev a b", "unexpected argument b"),
     ] {
         assert_eq!(
             run(args(line)).err(),

@@ -3,6 +3,7 @@
 # --tour [SCENE] replays ../site/screens.toml and rewrites the site screens.
 # --addon DIR runs the add-on emulator in this terminal: DIR is the only
 # add-on, loaded again after every save, with its problems printed here.
+# --sdk builds the add-on SDK in target/sdk: lair, the simulator and examples.
 set -eu
 addon=
 if [ "${1:-}" = --addon ]; then
@@ -11,15 +12,17 @@ fi
 cd "$(dirname "$0")/.."
 test "$(uname -s)" = Darwin || { echo "macOS required" >&2; exit 1; }
 target="$PWD/../target"
-app="$target/Local Air Preview.app"
+sdk="$target/sdk"
+name="Local Air Preview"
+app="$target/$name.app"
 mkdir -p "$target"
 case "$*" in
     "--check --usb")
         exec cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- --ignored --exact tests::replay_usb ;;
     "--usb"|"--usb --month")
         exec cargo run --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- "$@" ;;
-    ""|"--check"|"--tour"|"--tour "*|"--addon "*) ;;
-    *) echo "usage: $0 [--check] [--usb [--month]] [--tour [SCENE]] [--addon DIR]" >&2; exit 2 ;;
+    ""|"--check"|"--sdk"|"--tour"|"--tour "*|"--addon "*) ;;
+    *) echo "usage: $0 [--check] [--usb [--month]] [--tour [SCENE]] [--addon DIR] [--sdk]" >&2; exit 2 ;;
 esac
 build=$(mktemp -d "$target/demo.XXXXXX")
 trap 'rm -rf "$build"' EXIT
@@ -40,22 +43,36 @@ if [ "${1:-}" = --check ]; then
     DEMO_DATA="$build" cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline
     exit 0
 fi
+if [ "${1:-}" = --sdk ]; then
+    cargo build --release --locked --offline -p lair
+    # Start over, so files of an earlier build do not stay in the SDK.
+    rm -rf "$sdk"
+    mkdir -p "$sdk/bin"
+    cp "$target/release/lair" "$sdk/bin/"
+    cp -R ../sdk/examples "$sdk/examples"
+    cp ../sdk/README.md ../LICENSE "$sdk/"
+    name="Local Air Simulator"
+    app="$sdk/$name.app"
+fi
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources/forecast"
 cp "$build/forecast/ready.json" "$resources/forecast/"
 cp "$build/"*.json "$resources/"
 rm -rf "$resources/packages"
 cp -R ../sdk/examples "$resources/packages"
-# Add-ons from the local sandbox, next to the examples.
-for sandbox in ../packages/*/; do
-    [ -d "$sandbox" ] && cp -R "$sandbox" "$resources/packages/"
-done
+# Add-ons from the local sandbox, next to the examples. The SDK is for other
+# people and leaves them out.
+if [ "${1:-}" != --sdk ]; then
+    for sandbox in ../packages/*/; do
+        [ -d "$sandbox" ] && cp -R "$sandbox" "$resources/packages/"
+    done
+fi
 cp "$target/release/local-air-preview" "$build/preview"
 mv -f "$build/preview" "$app/Contents/MacOS/local-air-preview"
-cat > "$app/Contents/Info.plist" <<'PLIST'
+cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Local Air Preview</string>
+<key>CFBundleName</key><string>$name</string>
 <key>CFBundleExecutable</key><string>local-air-preview</string>
 <key>CFBundleIdentifier</key><string>local.air.local-air-preview</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -63,6 +80,10 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
+if [ "${1:-}" = --sdk ]; then
+    echo "SDK ready: $(cd "$sdk" && pwd)"
+    exit 0
+fi
 if [ -n "$addon" ]; then
     exec "$app/Contents/MacOS/local-air-preview" --addon "$addon"
 fi

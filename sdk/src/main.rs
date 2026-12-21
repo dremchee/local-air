@@ -1,7 +1,8 @@
 //! `lair`, the command-line tool of the Local Air SDK. It creates CGS1
-//! add-on projects, checks them without the firmware sources and installs
-//! them over the web panel. See `EXTENSIONS.md`.
+//! add-on projects, opens them in the simulator, checks them without the
+//! firmware sources and installs them over the web panel. See `EXTENSIONS.md`.
 mod check;
+mod dev;
 mod device;
 mod files;
 mod new;
@@ -16,6 +17,7 @@ lair, the Local Air SDK tool
 
 Usage:
   lair new DIR [--template basic|rooms] [--id ID] [--name NAME]
+  lair dev [DIR]
   lair check [DIR] [--json]
   lair login ADDRESS
   lair install [DIR] [--host ADDRESS] [--json]
@@ -26,6 +28,9 @@ Usage:
 
 new    writes an add-on project into DIR, which must not exist or be empty.
        The id defaults to home.<folder name>.
+dev    opens the project in DIR, the current folder by default, in the
+       simulator and loads it again after every save. LAIR_SIMULATOR picks
+       another simulator program.
 check  checks the project in DIR, the current folder by default, like the
        panel does before it installs it. --json prints the panel's answer.
 login  signs in to the web panel of the CGS1 at ADDRESS, such as
@@ -147,11 +152,22 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
                 return Ok(ExitCode::FAILURE);
             }
             println!(
-                "Created {id} in {}. Next: lair check {}",
+                "Created {id} in {}. Next: lair dev {}",
                 dir.display(),
                 dir.display()
             );
             Ok(ExitCode::SUCCESS)
+        }
+        Some("dev") => {
+            let args = Args::parse(args, &[], &[])?;
+            args.at_most(1)?;
+            let dir = args.values.first().map_or(Path::new("."), Path::new);
+            let exe = std::env::current_exe()
+                .and_then(|exe| exe.canonicalize())
+                .map_err(failed)?;
+            let simulator =
+                dev::simulator(std::env::var_os("LAIR_SIMULATOR"), &exe).map_err(failed)?;
+            Ok(exit(dev::run(&simulator, dir).map_err(failed)?))
         }
         Some("check") => {
             let args = Args::parse(args, &[], &["json"])?;
