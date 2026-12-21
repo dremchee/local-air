@@ -29,7 +29,7 @@ Local Air replaces the stock software on the first-generation Qingping CGS1 air 
 - [Hardware](HARDWARE.md) · RK3128, 256 MiB RAM and NAND, 720 × 720 display, partitions and sensor wiring.
 - [Updates and backups](docs/OTA.md) · package signing, Wi-Fi updates, rollback and history retention.
 - [Maintenance and recovery](INSTALL.md) · the USB command-line installer.
-- [Extensions](EXTENSIONS.md) · planned screens, widgets and integrations without rebuilding the firmware.
+- [SDK](EXTENSIONS.md) · extend the firmware with your own screens, settings and tiles without rebuilding it. Lua, Canvas and integrations are planned.
 
 ## Development
 

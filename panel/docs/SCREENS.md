@@ -1,6 +1,6 @@
-# "Rooms" package for CGS1
+# "Rooms" add-on for CGS1
 
-A test scenario for the [extension system and SDK](../../EXTENSIONS.md). This two-room design uses future capabilities. The [working API 1 example](../../packages/rooms) uses local readings only. See the [Lua and Canvas proposal](../../docs/LUA-CANVAS.md) for programmable screens. [Current panel guide](../README.md).
+A test scenario for the [add-on system and SDK](../../EXTENSIONS.md). This two-room design uses future capabilities. The [working API 1 example](../../packages/rooms) uses local readings only. See the [Lua and Canvas proposal](../../docs/LUA-CANVAS.md) for programmable screens. [Current panel guide](../README.md).
 
 ## First "Rooms" project
 
@@ -27,7 +27,7 @@ The example shows a lost connection to the bedroom. For fresh data, the age labe
 
 ## Display description
 
-This [design study](../../EXTENSIONS.md#extension-contents) assumes a package named `home.rooms` with a version, permissions and a `ui.json` entry point. Below are the contents of `ui.json`. The built-in `reading` widget opens the CO₂ history. The `desk` and `bed` keys denote two independent instances of the custom `room` widget. The `title` input is set as a string, while `t` and `rh` are bound to typed source fields.
+This [design study](../../EXTENSIONS.md#add-on-contents) assumes an add-on named `home.rooms` with a version, permissions and a `ui.json` entry point. Below are the contents of `ui.json`. The built-in `reading` widget opens the CO₂ history. The `desk` and `bed` keys denote two independent instances of the custom `room` widget. The `title` input is set as a string, while `t` and `rh` are bound to typed source fields.
 
 ```json
 {
@@ -85,9 +85,9 @@ The owner sets the address and credentials for `bedroom_sensor` separately on th
 | Open 1.0.0 in the preview on Mac | Both rooms are visible on the 720 × 720 display. Tapping CO₂ opens the 24-hour history. Back returns to "Rooms" |
 | Prepare 1.1.0 with the same `id` | The version changes in `manifest.json`. In `ui.json`, swap the temperature and humidity rows in `widgets.room.column`. The open preview updates both cards and keeps the bindings |
 | Submit a deliberately invalid draft | When `bedroom.humidity` is replaced with `bedroom.temperature` in `slots[2].bind.rh`, the SDK reports an incompatible type. The last working version stays on the display |
-| Repeat on a device with package support | Install 1.0.0, try 1.1.0, and wait for the timer to cancel it. Repeat and confirm. The hashes and PIDs of the panel and collector do not change |
-| Switch the bedroom from JSON to HA | In a separate package variant, replace the `bedroom` source description and the `http.json` requirement with reading HA entities. Keep the output names and types. The widget and layout stay the same. Disabling HA affects only the bedroom |
-| Roll the package back to 1.0.0 | The original order of readings returns. Revoked permissions stay revoked. Stock readings and history are available |
+| Repeat on a device with add-on support | Install 1.0.0, try 1.1.0, and wait for the timer to cancel it. Repeat and confirm. The hashes and PIDs of the panel and collector do not change |
+| Switch the bedroom from JSON to HA | In a separate add-on variant, replace the `bedroom` source description and the `http.json` requirement with reading HA entities. Keep the output names and types. The widget and layout stay the same. Disabling HA affects only the bedroom |
+| Roll the add-on back to 1.0.0 | The original order of readings returns. Revoked permissions stay revoked. Stock readings and history are available |
 
 For runs on Mac, substitute data from `fixtures/`. While the base build on CGS1 supports only local sources, for a trial run bind both small slots to `office`, label the second one "Office copy", and remove the `bedroom` source, the `http.json` requirement, and the connection permission. Run the full example after HTTP JSON is added. On the device, show "Not connected" when there is no binding. Simulated values must not reach the live display, MQTT, or the archive.
 
@@ -99,7 +99,7 @@ For runs on Mac, substitute data from `fixtures/`. While the base build on CGS1 
 
 ## Visual editor
 
-A separate possible stage after the SDK. To install a ready-made package, it is enough to pick a file and fill in the parameter form. The editor becomes useful when the owner wants to **change the composition themselves**. For example, add a kids' room, drag the bedroom to the second screen, enlarge CO₂, or bind a new card to a sensor from a phone without editing JSON by hand.
+A separate possible stage after the SDK. To install a ready-made add-on, it is enough to pick a file and fill in the parameter form. The editor becomes useful when the owner wants to **change the composition themselves**. For example, add a kids' room, drag the bedroom to the second screen, enlarge CO₂, or bind a new card to a sensor from a phone without editing JSON by hand.
 
 Start with a grid and a 720 × 720 preview. For the selected card, show suitable sources and its state on connection loss. Separate editing a single instance from editing the shared template. Before changing a template, highlight all affected cards. Preserve scripts and capabilities unknown to the editor unchanged, or open the project read-only.
 

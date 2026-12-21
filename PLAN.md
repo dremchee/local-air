@@ -104,9 +104,9 @@ The features have already been tested on the Mac and still need confirmation on 
 
 ## Backlog
 
-### 5. Extensions without rebuilding the firmware
+### 5. Add-ons without rebuilding the firmware
 
-[API 1](EXTENSIONS.md#what-works-today) covers declarative packages. [Lua and Canvas](docs/LUA-CANVAS.md) is the proposed API 2 for custom logic and drawing. A package failure must leave measurements, history and stock navigation available.
+The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without rebuilding it. [API 1](EXTENSIONS.md#what-works-today) covers declarative add-ons. [Lua and Canvas](docs/LUA-CANVAS.md) is the proposed API 2 for custom logic and drawing. An add-on failure must leave measurements, history and stock navigation available.
 
 - [x] Move the panel to the [LCD UI kit](panel/docs/UI.md) without changing pixels: tokens in a separate crate, then components, then layout containers.
 - [x] Implement API 1 screens, native settings, quick tiles, [Rooms](packages/rooms) and the Mac snapshot preview.
