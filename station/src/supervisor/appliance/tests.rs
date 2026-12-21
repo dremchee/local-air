@@ -1,22 +1,19 @@
 use super::*;
 use crate::supervisor::shutdown::fixture;
 
+// Every shell command in these fixtures is a new process, which takes tens of
+// milliseconds under QEMU. A healthy child must fit several of them between
+// heartbeats. Only the tests for a silent child wait for the whole period.
 pub(super) const LIMITS: Limits = Limits {
-    worker: Duration::from_secs(2),
-    panel: Duration::from_secs(2),
-    silence: Duration::from_millis(380),
-    grace: Duration::from_millis(340),
+    worker: Duration::from_secs(10),
+    panel: Duration::from_secs(10),
+    silence: Duration::from_secs(3),
+    grace: Duration::from_secs(2),
     poll: Duration::from_millis(10),
-};
-// The healthy worker runs mv and sleep between heartbeats. Allow for CI
-// scheduling delays while testing display failures, even after the first beat.
-const DISPLAY_FAILURE_LIMITS: Limits = Limits {
-    silence: Duration::from_secs(2),
-    ..LIMITS
 };
 const WORKER: &str = r#"
         n=1
-        while test ! -e station.stop && test "$n" -lt 100; do
+        while test ! -e station.stop && test "$n" -lt 600; do
             echo "$n" >cycle.next
             mv cycle.next cycle
             echo "heartbeat $n"
@@ -37,7 +34,7 @@ const CONFIRM: &str = r#"
     "#;
 const DISPLAY: &str = r#"
         n=1
-        while test ! -e panel.stop && test "$n" -lt 100; do
+        while test ! -e panel.stop && test "$n" -lt 600; do
             echo "panel_heartbeat $n"
             n=$((n+1))
             sleep 0.05
@@ -120,9 +117,10 @@ fn increasing_future_heartbeats_do_not_confirm_a_panel() {
                 "#,
                 ))
             },
+            // Neither attempt may live long enough to finish its script.
             Limits {
-                panel: LIMITS.silence,
-                ..DISPLAY_FAILURE_LIMITS
+                panel: Duration::from_millis(380),
+                ..LIMITS
             },
             battery::Monitor::new(dir),
         )
@@ -161,7 +159,7 @@ fn frozen_panel_is_replaced_without_restarting_station() {
                     },
                 ))
             },
-            DISPLAY_FAILURE_LIMITS,
+            LIMITS,
             battery::Monitor::new(dir),
         )
         .unwrap_err();
@@ -244,7 +242,7 @@ fn killed_worker_releases_confirmed_display_without_authorizing_shutdown() {
 #[test]
 fn repeated_sensor_sequence_does_not_keep_stalled_worker_alive() {
     fixture("pair-worker", |session, dir| {
-        let worker = command(dir, "echo 'heartbeat 1'; echo 'heartbeat 1'; exec sleep 5");
+        let worker = command(dir, "echo 'heartbeat 1'; echo 'heartbeat 1'; exec sleep 60");
         let begin = Instant::now();
         let err = supervise(
             dir,
@@ -256,7 +254,7 @@ fn repeated_sensor_sequence_does_not_keep_stalled_worker_alive() {
         )
         .unwrap_err();
         assert_eq!(err.to_string(), "station stalled");
-        assert!(begin.elapsed() < Duration::from_secs(3));
+        assert!(begin.elapsed() < Duration::from_secs(30));
         assert!(dir.join("released").is_file());
         assert!(!dir.join("shutdown.ready").exists());
     });
@@ -320,7 +318,7 @@ fn trial_and_rollback_keep_the_same_station_and_exclusive_display() {
                 let lock = wifi::exclusive(dir).unwrap();
                 let work = dir.to_owned();
                 thread::spawn(move || {
-                    let until = Instant::now() + Duration::from_secs(2);
+                    let until = Instant::now() + LIMITS.panel;
                     while !work.join("panel.request").exists() {
                         assert!(Instant::now() < until);
                         thread::sleep(Duration::from_millis(5));
@@ -384,7 +382,7 @@ fn trial_and_rollback_keep_the_same_station_and_exclusive_display() {
                     let script = match mode {
                         "success" => &trial,
                         "crash" => "exit 1",
-                        "freeze" => "read -r n <cycle; echo panel_heartbeat $n; exec sleep 4",
+                        "freeze" => "read -r n <cycle; echo panel_heartbeat $n; exec sleep 60",
                         "late-crash" => &late,
                         "exec-error" => return Ok(Command::new(dir.join("absent"))),
                         "rejected" => {

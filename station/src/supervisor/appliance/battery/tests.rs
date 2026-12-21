@@ -169,10 +169,6 @@ fn low_charge_uses_the_clean_pair_exit_even_with_a_queued_panel_change() {
                 while test ! -e panel.stop; do sleep 0.01; done
                 : >released
             "#;
-        let limits = super::super::Limits {
-            silence: Duration::from_secs(3),
-            ..LIMITS
-        };
         supervise(
             dir,
             session,
@@ -181,7 +177,7 @@ fn low_charge_uses_the_clean_pair_exit_even_with_a_queued_panel_change() {
                 assert_eq!(version, "base");
                 Ok(command(dir, display))
             },
-            limits,
+            LIMITS,
             Monitor::new(dir),
         )
         .unwrap();
