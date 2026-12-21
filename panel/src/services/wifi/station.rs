@@ -1,6 +1,8 @@
 //! Coordination with air-service. All files here live in the supervisor's private
 //! per-boot directory. The credential store is the sole durable source of truth.
 use super::*;
+use device_paths::session::{read_wifi_report, WIFI_STATUS, WIFI_STATUS_MAX};
+use std::io::Read;
 mod reconnect;
 
 #[derive(Clone)]
@@ -39,7 +41,11 @@ impl Station {
         for _ in 0..200 {
             self.check(cancelled)?;
             match file.try_lock() {
-                Ok(()) => return Ok(file),
+                Ok(()) => {
+                    // What the supervisor saw before may be about to change.
+                    let _ = fs::remove_file(self.dir.join(WIFI_STATUS));
+                    return Ok(file);
+                }
                 Err(std::fs::TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(50)),
                 Err(_) => return Err(Failure::Unavailable),
             }
@@ -78,6 +84,25 @@ impl Station {
                     && m.len() > 0
             }
         }
+    }
+
+    /// The supervisor's last look at the radio, in the format of STATUS.
+    /// None in a session of an older supervisor, after a change and once stale.
+    pub(super) fn status(&self) -> Option<String> {
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(self.dir.join(WIFI_STATUS))
+            .ok()?;
+        let m = file.metadata().ok()?;
+        if !m.is_file() || m.uid() != self.uid || m.mode() & 0o7777 != 0o600 || m.nlink() != 1 {
+            return None;
+        }
+        let mut text = String::new();
+        file.take(WIFI_STATUS_MAX).read_to_string(&mut text).ok()?;
+        let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
+        let now = now.tv_sec as u64 * 1000 + now.tv_nsec as u64 / 1_000_000;
+        read_wifi_report(&text, now).map(str::to_owned)
     }
 
     fn pending(&self) -> PathBuf {

@@ -748,6 +748,7 @@ fn short_radio_outage_during_dhcp_backoff_invalidates_the_old_lease() {
             associated: false,
             disconnected: true,
             profile: None,
+            status: None,
             ..online
         };
         let mut tick = |net: &Network, t| {
@@ -947,5 +948,41 @@ fn stale_panel_renew_clears_after_two_quiet_static_observations() {
         assert_eq!(m.observe(&one, Some(dir)), None);
         assert!(!request.exists());
         assert!(!dir.join("clock.lease").exists());
+    });
+}
+
+#[test]
+fn the_report_follows_each_look_and_goes_with_the_supplicant() {
+    use device_paths::session::{read_wifi_report, WIFI_STATUS};
+    fixture("wifi-report", |_, dir| {
+        let path = dir.join(WIFI_STATUS);
+        let net = Network {
+            status: Some("wpa_state=COMPLETED\nbssid=00:11\nid=2\nssid=home\n".into()),
+            ..Network::default()
+        };
+        // A leftover of an interrupted write does not stop the next one.
+        fs::write(dir.join("wifi.status.next"), "old").unwrap();
+        for _ in 0..2 {
+            publish(dir, Some(&net));
+            let text = fs::read_to_string(&path).unwrap();
+            let at = text[2..].split_once('\n').unwrap().0.parse().unwrap();
+            assert_eq!(
+                read_wifi_report(&text, at),
+                Some("wpa_state=COMPLETED\nid=2\nssid=home\n")
+            );
+            assert_eq!(fs::metadata(&path).unwrap().mode() & 0o7777, 0o600);
+        }
+        let vendor = Network {
+            vendor: true,
+            status: net.status.clone(),
+            ..Network::default()
+        };
+        for gone in [None, Some(&Network::default()), Some(&vendor)] {
+            publish(dir, Some(&net));
+            publish(dir, gone);
+            assert!(!path.exists());
+        }
+        // The command line output stays free of network names.
+        assert!(!serde_json::to_string(&net).unwrap().contains("home"));
     });
 }

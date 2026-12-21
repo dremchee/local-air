@@ -1,5 +1,6 @@
 //! Read wlan0 state and the processes that own it.
 use super::*;
+use device_paths::session;
 
 #[derive(Default, Serialize)]
 pub(super) struct Network {
@@ -18,6 +19,9 @@ pub(super) struct Network {
     pub(super) hooked: bool,
     #[serde(skip)]
     pub(super) vendor: bool,
+    /// The reply of wpa_supplicant to STATUS. Holds the network name.
+    #[serde(skip)]
+    pub(super) status: Option<String>,
 }
 // A short-lived process can exit between listing /proc and reading its files.
 pub(super) fn process_gone(e: &io::Error) -> bool {
@@ -132,10 +136,42 @@ impl Network {
                 &["-4", "addr", "show", "dev", "wlan0"],
             )?);
             if net.supplicant {
-                net.parse(&output("/usr/sbin/wpa_cli", &["-i", "wlan0", "status"])?);
+                let status = output("/usr/sbin/wpa_cli", &["-i", "wlan0", "status"])?;
+                net.parse(&status);
+                net.status = Some(status);
             }
         }
         Ok(net)
+    }
+}
+
+fn monotonic_ms() -> u64 {
+    let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
+    now.tv_sec as u64 * 1000 + now.tv_nsec as u64 / 1_000_000
+}
+
+/// Tell the panel what was seen. Call with `wifi.lock` held, so a report never
+/// outlives a change of network. Without a report the panel looks by itself.
+pub(super) fn publish(dir: &Path, net: Option<&Network>) {
+    let written = net
+        .filter(|net| !net.vendor)
+        .and_then(|net| net.status.as_deref())
+        .is_some_and(|status| {
+            let next = dir.join("wifi.status.next");
+            let _ = fs::remove_file(&next);
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&next)
+                .and_then(|mut file| {
+                    file.write_all(session::wifi_report(status, monotonic_ms()).as_bytes())
+                })
+                .and_then(|()| fs::rename(next, dir.join(session::WIFI_STATUS)))
+                .is_ok()
+        });
+    if !written {
+        let _ = fs::remove_file(dir.join(session::WIFI_STATUS));
     }
 }
 

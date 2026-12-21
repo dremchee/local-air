@@ -102,21 +102,24 @@ impl Link {
 
 impl Observation {
     fn read(ctrl: &Control) -> Option<Self> {
-        let state = ctrl.request("STATUS").ok()?;
-        let link = Link::status(&state, || {
+        Self::parse(&ctrl.request("STATUS").ok()?, || {
             Link::strength(ctrl.request("SIGNAL_POLL").ok().as_deref())
-        })?;
-        let address = field(&state, "ip_address=")
+        })
+    }
+
+    fn parse(state: &str, strength: impl FnOnce() -> Option<u8>) -> Option<Self> {
+        let link = Link::status(state, strength)?;
+        let address = field(state, "ip_address=")
             .and_then(|s| s.parse().ok())
-            .filter(|_| has_ip(&state));
+            .filter(|_| has_ip(state));
         Some(Self {
             link,
             address,
-            association: match field(&state, "wpa_state=") {
+            association: match field(state, "wpa_state=") {
                 Some("DISCONNECTED" | "INACTIVE" | "INTERFACE_DISABLED") => {
                     Association::Disconnected
                 }
-                _ => current_ssid(&state)
+                _ => current_ssid(state)
                     .map(Association::Connected)
                     .unwrap_or_default(),
             },
@@ -125,11 +128,28 @@ impl Observation {
 
     /// The caller is the station worker in its private session directory.
     pub fn observe_station() -> Self {
-        let mut sample = Self::observe();
-        if let Some(station) = super::Station::detect(std::path::Path::new("."), 0) {
-            sample.check_lease(&station);
-        }
+        let Some(station) = super::Station::detect(std::path::Path::new("."), 0) else {
+            return Self::observe();
+        };
+        let mut sample = Self::reported(&station, || {
+            let signal = Control::open().and_then(|mut ctrl| {
+                ctrl.scan_only = true;
+                ctrl.request("SIGNAL_POLL")
+            });
+            Link::strength(signal.ok().as_deref())
+        })
+        .unwrap_or_else(Self::observe);
+        sample.check_lease(&station);
         sample
+    }
+
+    /// What the supervisor saw. It looks every five seconds, too rarely to
+    /// follow a connection in progress, so only a working one counts.
+    pub(super) fn reported(
+        station: &super::Station,
+        strength: impl FnOnce() -> Option<u8>,
+    ) -> Option<Self> {
+        Self::parse(&station.status()?, strength).filter(|o| matches!(o.link, Link::Online(_)))
     }
 
     pub(super) fn check_lease(&mut self, station: &super::Station) {

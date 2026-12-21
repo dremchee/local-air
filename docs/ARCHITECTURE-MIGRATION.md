@@ -228,9 +228,10 @@ The endpoint between processes belongs to ARCH-11: negotiation through a restric
 
 **Already implemented.** The [supervisor](../station/src/supervisor/wifi.rs), [panel adapter](../panel/src/services/wifi/station.rs), [profile store](../panel/src/services/wifi/store.rs) and [boot script](../station/scripts/appliance/appliance-wifi.sh) coordinate through `wifi.lock` and recovery markers. [Settings reset](../panel/src/services/wifi/mod.rs) also clears saved networks.
 
+The supervisor publishes what it sees of wlan0 in [`wifi.status`](../crates/device-paths/src/session.rs), and the panel uses a current report of a working connection. The panel still asks wpa_supplicant for the signal strength, for a connection in progress, and in a session of an older supervisor. An older panel ignores the file. The host tests cover both sides. The effect on CPU load and on the delay before a lost network shows still has to be measured on a test CGS1.
+
 **Remaining work**
 
-- Move status and observation ownership first. Verify both the existing and new panel clients can query it.
 - Migrate connect and cancellation as a separate task. Keep profile persistence and DHCP lease reconciliation coordinated with the existing lock and recovery markers through the handoff.
 - Migrate forget, saved-profile selection, reconnect and boot reconciliation individually. Keep the supported stock configuration format, unknown network blocks, static IP behavior, DHCP lease semantics and rollback compatibility.
 - Before removing a profile writer, verify the reset paths described in ARCH-14. Test interrupted reset both before `wifi.lock` exists and during a panel restart under the lock. Keep cold recovery independent of the new endpoint. Only this handoff needs coordination with ARCH-14.

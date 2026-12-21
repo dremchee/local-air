@@ -80,6 +80,8 @@ A failure is one of: wrong password, timeout, unavailable, unsupported security,
 
 The configuration file is the authority for saved networks, and `STATUS` together with `clock.lease` is the authority for the current connection. The handoff to a supervisor service keeps the lock, the marker and both of these.
 
+The [supervisor](../src/supervisor/wifi/network.rs) looks at wlan0 every five seconds under `wifi.lock` and writes the state, profile number, network name and address to `wifi.status` in the private session directory. The status icon and the network list use this report for up to eight seconds while it shows a working connection. Otherwise the panel asks `STATUS` itself. Taking `wifi.lock` removes the report. A lost connection can therefore show up to one report later than with a direct query.
+
 ### Recovery from "Private Cloud"
 
 In the original `ThirdMqttPage.qml`, the second row calls `reconnectNetworkWithCache()`. In the standalone panel, when Wi-Fi is available, tapping refreshes the MQTT status via the local `/health`. When the connection is lost or there is no IPv4 address, a "Restore Wi-Fi" action appears. Navigating to the page and the label changing during a tap do not trigger anything by themselves.

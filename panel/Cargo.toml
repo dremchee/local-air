@@ -19,7 +19,7 @@ air-addon-ui = { path = "../crates/air-addon-ui" }
 air-sensors = { path = "../crates/air-sensors" }
 air-package = { path = "../crates/air-package" }
 air-ui = { path = "../crates/air-ui" }
-rustix = { version = "1.1.6", features = ["event", "fs", "process"] }
+rustix = { version = "1.1.6", features = ["event", "fs", "process", "time"] }
 mqtt-profile = { path = "../crates/mqtt-profile" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 ureq = { version = "3.5.0", default-features = false, features = ["rustls", "gzip"] }

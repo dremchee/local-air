@@ -749,3 +749,48 @@ fn reset_requires_compatible_supervisor_and_confirmed_installation() {
         check_reset_support(version, &s.dir).unwrap();
     });
 }
+
+#[test]
+fn only_a_current_report_of_a_working_connection_replaces_a_look() {
+    use device_paths::session::{wifi_report, WIFI_STATUS};
+    fixture("report", |s| {
+        let path = s.dir.join(WIFI_STATUS);
+        let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
+        let now = now.tv_sec as u64 * 1000 + now.tv_nsec as u64 / 1_000_000;
+        let online = "wpa_state=COMPLETED\nid=1\nssid=home\nip_address=192.0.2.1\n";
+        let write = |status: &str, at| {
+            let _ = fs::remove_file(&path);
+            fs::write(&path, wifi_report(status, at)).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        };
+        let seen = || Observation::reported(s, || Some(2));
+        // An older supervisor leaves no report.
+        assert!(seen().is_none());
+
+        write(online, now);
+        let sample = seen().unwrap();
+        assert_eq!(sample.link, Link::Online(Some(2)));
+        assert_eq!(sample.address, Some([192, 0, 2, 1].into()));
+        assert!(matches!(sample.association, Association::Connected(ssid) if ssid == "home"));
+
+        for changing in [
+            "wpa_state=ASSOCIATING\n",
+            "wpa_state=DISCONNECTED\n",
+            "wpa_state=COMPLETED\nid=1\nssid=home\n",
+            "",
+        ] {
+            write(changing, now);
+            assert!(seen().is_none(), "{changing:?}");
+        }
+        write(online, now.saturating_sub(60_000));
+        assert!(seen().is_none());
+        write(online, now);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(seen().is_none());
+
+        // A change of network starts with the lock.
+        write(online, now);
+        drop(s.lock(&AtomicBool::new(false)).ok().unwrap());
+        assert!(seen().is_none() && !path.exists());
+    });
+}

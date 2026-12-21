@@ -360,7 +360,11 @@ pub(super) fn maintain(dir: Option<&Path>) {
             schedule.monitor.pending = None;
             continue;
         };
-        let Ok(net) = Network::read(dir) else {
+        let net = Network::read(dir);
+        if let Some(dir) = dir {
+            publish(dir, net.as_ref().ok());
+        }
+        let Ok(net) = net else {
             schedule.monitor.pending = None;
             continue;
         };
@@ -380,6 +384,9 @@ pub(super) fn maintain(dir: Option<&Path>) {
             continue;
         }
         if let Some(next) = schedule.poll(&net, dir, Instant::now(), restore_oem) {
+            if let Some(dir) = dir {
+                publish(dir, None);
+            }
             match apply(next, dir, allow_hook) {
                 Ok(()) => {
                     air_journal::note!("wlan0 {next:?}");
