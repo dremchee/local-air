@@ -559,7 +559,9 @@ impl Navigation {
         Some(match self.page {
             Page::TvocHelp => self.tvoc.max_scroll.get(),
             Page::Legend => self.legend_limit.get(),
-            Page::Diagnostics(Diagnostic::Overview) => settings::PITCH,
+            // Nine rows: five sensors, the screen test, the debug log, its
+            // clear button and the stock return.
+            Page::Diagnostics(Diagnostic::Overview) => 3. * settings::PITCH,
             Page::About => self.about.max_scroll.get(),
             Page::Addons => self.addons_max_scroll(),
             Page::HomeScreens => self.home_screens_max_scroll(),

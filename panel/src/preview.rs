@@ -335,6 +335,9 @@ pub fn languages(mut ui: Egui, dir: &Path) -> Result<()> {
             }
             gesture(&mut ui, 55, 55, 55, 55)?;
         }
+        // The debug log rows below the sensors and the screen test.
+        gesture(&mut ui, 300, 600, 300, 200)?;
+        shot(&mut ui, "diagnostics-bottom")?;
         gesture(&mut ui, 55, 55, 55, 55)?;
         if ui.nav.page != Page::About || ui.nav.screen.prefs != prefs || ui.nav.scroll != scroll {
             return Err("diagnostics changed settings or menu position".into());

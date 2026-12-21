@@ -13,6 +13,57 @@ pub enum Diagnostic {
     Sensor(usize),
     Screen,
     Restore,
+    /// Turns the debug log on or off without leaving the overview.
+    Journal,
+    /// Deletes the debug log without leaving the overview.
+    ClearJournal,
+}
+
+/// What the overview shows of the debug log. Only a program on the device
+/// has a journal directory; previews show the switch unavailable.
+#[derive(Default)]
+pub(crate) struct Journal {
+    on: bool,
+    size: u64,
+    checked: Option<std::time::Instant>,
+}
+
+impl Journal {
+    pub(crate) fn refresh(&mut self) {
+        if let Some(dir) = air_journal::dir() {
+            self.on = air_journal::enabled(dir);
+            self.size = air_journal::size(dir);
+        }
+        self.checked = Some(std::time::Instant::now());
+    }
+
+    /// The size grows while the log is on.
+    fn poll(&mut self, now: std::time::Instant) {
+        if self
+            .checked
+            .is_none_or(|t| now.duration_since(t) >= std::time::Duration::from_secs(2))
+        {
+            self.refresh();
+        }
+    }
+
+    fn toggle(&mut self) -> bool {
+        let Some(dir) = air_journal::dir() else {
+            return false;
+        };
+        let _ = air_journal::set_enabled(dir, !self.on);
+        self.refresh();
+        true
+    }
+
+    fn clear(&mut self) -> bool {
+        let Some(dir) = air_journal::dir() else {
+            return false;
+        };
+        let _ = air_journal::clear(dir);
+        self.refresh();
+        true
+    }
 }
 
 // Same sensor indices as the main page. The overview keeps the two climate
@@ -80,6 +131,22 @@ impl Navigation {
             Diagnostic::Screen,
         ));
         items.push(Item::new(
+            Line::Switch {
+                name: locale.text(Key::DebugJournal),
+                on: self.about.journal.on,
+                available: air_journal::dir().is_some(),
+            },
+            Diagnostic::Journal,
+        ));
+        items.push(Item::new(
+            Line::Button {
+                text: locale.text(Key::ClearJournal),
+                kind: air_ui::widget::Button::Secondary,
+                enabled: self.about.journal.size > 0,
+            },
+            Diagnostic::ClearJournal,
+        ));
+        items.push(Item::new(
             Line::Button {
                 text: locale.text(Key::StockRestore),
                 kind: air_ui::widget::Button::Secondary,
@@ -103,6 +170,9 @@ impl Navigation {
         );
         let active = self.screen.mode == crate::screen::Mode::Active
             && self.power == crate::system::Power::Closed;
+        if on_page && active {
+            self.about.journal.poll(now);
+        }
         let changed = self.firmware.poll(dir, now, on_page && active);
         if self.page == Page::Diagnostics(Diagnostic::Restore)
             && !matches!(
@@ -140,6 +210,13 @@ impl Navigation {
         let Some(&next) = list.tap(start, end) else {
             return false;
         };
+        match next {
+            Diagnostic::Journal => return self.about.journal.toggle(),
+            Diagnostic::ClearJournal => {
+                return self.about.journal.size > 0 && self.about.journal.clear()
+            }
+            _ => (),
+        }
         if next == Diagnostic::Restore
             && !(self.stock_action_enabled()
                 && self.firmware.confirm_stock(std::time::Instant::now()))
@@ -255,7 +332,9 @@ impl Egui {
                     self.plain_row(p, index, t(key), &text);
                 }
             }
-            Diagnostic::Restore => unreachable!(),
+            Diagnostic::Restore | Diagnostic::Journal | Diagnostic::ClearJournal => {
+                unreachable!()
+            }
             Diagnostic::Screen => test_pattern(p, self.nav.about.crosshair, locale),
         }
     }

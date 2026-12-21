@@ -15,6 +15,7 @@ pub struct About {
     pub(crate) crosshair: Option<egui::Pos2>,
     pub(crate) readings: crate::app::measurements::Readings,
     samples: [diagnostics::Sample; crate::KEYS.len()],
+    pub(crate) journal: diagnostics::Journal,
 }
 
 impl Default for About {
@@ -27,6 +28,7 @@ impl Default for About {
             crosshair: None,
             readings: Default::default(),
             samples: Default::default(),
+            journal: Default::default(),
         }
     }
 }

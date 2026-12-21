@@ -305,6 +305,7 @@ impl Navigation {
             Page::About if settings::footer_tapped(start, pos) => {
                 self.go_to(Page::Diagnostics(Diagnostic::Overview));
                 self.scroll = 0.;
+                self.about.journal.refresh();
             }
             Page::Diagnostics(view) => return self.diagnostic_input(view, start, pos),
             Page::Language => {

@@ -167,7 +167,13 @@ fn only_diagnostics_can_request_stock_and_a_double_tap_cancels() {
     tap(&mut nav, 60., 60.);
     nav.input(Pointer::Down(pos2(300., 600.)));
     nav.input(Pointer::Up(pos2(300., 300.)));
-    assert_eq!(nav.scroll, 100.);
+    // The debug log switch and its clear button come before the stock return.
+    assert_eq!(nav.scroll, 300.);
+    // Without a journal on this host, both do nothing and keep the overview.
+    for y in [460., 560.] {
+        assert!(!nav.diagnostic_input(Diagnostic::Overview, pos2(515., y), pos2(515., y)));
+        assert_eq!(nav.page, Page::Diagnostics(Diagnostic::Overview));
+    }
     for (x, y) in [(515., 660.), (60., 60.)] {
         assert_eq!(nav.page, Page::Diagnostics(Diagnostic::Overview));
         tap(&mut nav, 515., 660.);
