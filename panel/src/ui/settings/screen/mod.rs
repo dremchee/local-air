@@ -41,18 +41,6 @@ impl<'de> Deserialize<'de> for Effect {
     }
 }
 
-fn night_from() -> u16 {
-    1380
-}
-
-fn night_to() -> u16 {
-    420
-}
-
-fn quarter() -> u16 {
-    15
-}
-
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Preferences {
     version: u8,
@@ -68,27 +56,8 @@ pub struct Preferences {
     pub(crate) tvoc_warning_dismissed: bool,
     #[serde(default)]
     pub offsets: crate::offset::Offsets,
-    #[serde(default)]
-    pub pm25_enabled: bool,
-    /// Incremented only on a user start, including a fast off/on between UART polls.
-    #[serde(default)]
-    pub pm25_run: u64,
-    /// What the PM2.5 fan does inside the night window `from`..`to`.
-    #[serde(default)]
-    pub pm25_night: crate::settings::pm25::Night,
-    /// Interval of the periodic night runs: 15, 30 or 60 minutes.
-    #[serde(default = "quarter")]
-    pub pm25_night_minutes: u16,
-    /// The night interval kept while night measuring is switched off.
-    #[serde(default)]
-    pub pm25_night_last: crate::settings::pm25::Night,
-    /// Use `pm25_from`..`pm25_to` instead of the screen's night window.
-    #[serde(default)]
-    pub pm25_own_night: bool,
-    #[serde(default = "night_from")]
-    pub pm25_from: u16,
-    #[serde(default = "night_to")]
-    pub pm25_to: u16,
+    #[serde(flatten)]
+    pub pm25: profile::pm25::Settings,
     /// A confirmed fresh-air calibration, numbered like `pm25_run`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub co2_calibrate: bool,
@@ -149,14 +118,10 @@ impl Default for Preferences {
             tvoc_warning_dismissed: false,
             offsets: Default::default(),
             // The factory firmware measures PM2.5 from the first start.
-            pm25_enabled: true,
-            pm25_run: 0,
-            pm25_night: Default::default(),
-            pm25_night_minutes: 15,
-            pm25_night_last: Default::default(),
-            pm25_own_night: false,
-            pm25_from: night_from(),
-            pm25_to: night_to(),
+            pm25: profile::pm25::Settings {
+                enabled: true,
+                ..Default::default()
+            },
             co2_calibrate: false,
             co2_calibration_run: 0,
             co2_abc: None,
@@ -343,12 +308,7 @@ impl Preferences {
         result
     }
     pub fn at_night(&self, minute: u16) -> bool {
-        self.night
-            && if self.from <= self.to {
-                (self.from..self.to).contains(&minute)
-            } else {
-                minute >= self.from || minute < self.to
-            }
+        self.night && profile::in_night_window(self.from, self.to, minute)
     }
 }
 

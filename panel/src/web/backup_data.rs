@@ -58,7 +58,7 @@ pub(super) fn parse(body: &[u8]) -> Result<Backup, u16> {
 // The LCD thread handles only the small settings object.
 pub(super) fn snapshot(nav: &Navigation) -> Reply {
     let mut prefs = nav.screen.prefs;
-    prefs.pm25_enabled = nav.pm25_opt_in();
+    prefs.pm25.enabled = nav.pm25_opt_in();
     serde_json::to_value(Settings::from(prefs)).map_err(|_| 500)
 }
 
@@ -70,16 +70,16 @@ fn target(nav: &Navigation, body: &[u8]) -> Result<Preferences, u16> {
     let settings: Settings = serde_json::from_slice(body).map_err(|_| 422u16)?;
     settings.check()?;
     let mut prev = nav.screen.prefs;
-    prev.pm25_enabled = nav.pm25_opt_in();
+    prev.pm25.enabled = nav.pm25_opt_in();
     let mut next = settings.restored(prev);
     if next.locale.chinese() && !nav.cjk {
         return Err(422);
     }
     if !nav.can_pm25 {
-        if next.pm25_enabled != nav.pm25_opt_in() {
+        if next.pm25.enabled != nav.pm25_opt_in() {
             return Err(409);
         }
-        next.pm25_enabled = nav.screen.prefs.pm25_enabled;
+        next.pm25.enabled = nav.screen.prefs.pm25.enabled;
     }
     Ok(next)
 }

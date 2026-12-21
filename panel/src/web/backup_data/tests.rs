@@ -89,7 +89,7 @@ fn empty_preview_round_trip_preserves_private_settings_and_counters() {
     let mut source = Navigation::co2();
     source.screen.prefs.web_enabled = true;
     source.screen.prefs.tvoc_reset_run = 127;
-    source.screen.prefs.pm25_run = 19;
+    source.screen.prefs.pm25.run = 19;
     source.screen.prefs.manual = 750;
     source.screen.prefs.offsets.0[1].milli = 125;
     let bytes = export(&tmp.0, &snapshot(&source).unwrap()).unwrap();
@@ -122,7 +122,7 @@ fn empty_preview_round_trip_preserves_private_settings_and_counters() {
     assert_eq!(nav.screen.prefs.manual, 750);
     assert_eq!(nav.screen.prefs.offsets.0[1].milli, 125);
     assert_eq!(nav.screen.prefs.tvoc_reset_run, before.tvoc_reset_run);
-    assert_eq!(nav.screen.prefs.pm25_run, before.pm25_run);
+    assert_eq!(nav.screen.prefs.pm25.run, before.pm25.run);
     assert_eq!(nav.screen.prefs.web_enabled, before.web_enabled);
 }
 
@@ -283,12 +283,12 @@ fn backup_keeps_opt_in_while_the_station_masks_the_switch() {
     let mut nav = Navigation::co2();
     let saved = nav.screen.prefs;
     nav.sync_pm25(false, &saved);
-    assert!(!nav.screen.prefs.pm25_enabled);
+    assert!(!nav.screen.prefs.pm25.enabled);
     let mut data = snapshot(&nav).unwrap();
     assert_eq!(data["pm25_enabled"], true);
     apply(&mut nav, &serde_json::to_vec(&data).unwrap(), &mut |_| true).unwrap();
-    assert!(!nav.screen.prefs.pm25_enabled);
-    assert_eq!(nav.screen.prefs.pm25_run, saved.pm25_run);
+    assert!(!nav.screen.prefs.pm25.enabled);
+    assert_eq!(nav.screen.prefs.pm25.run, saved.pm25.run);
     data["pm25_enabled"] = json!(false);
     assert_eq!(
         apply(&mut nav, &serde_json::to_vec(&data).unwrap(), &mut |_| true),

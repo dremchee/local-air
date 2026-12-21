@@ -33,20 +33,15 @@ impl Navigation {
         use crate::settings::pm25::{self, Action};
         let p = &mut self.screen.prefs;
         match action {
-            Action::Sensor => {
-                p.pm25_enabled = !p.pm25_enabled;
-                if p.pm25_enabled {
-                    p.pm25_run = p.pm25_run.wrapping_add(1);
-                }
-            }
-            Action::Night => pm25::toggle(p),
+            Action::Sensor => p.pm25.set_enabled(!p.pm25.enabled),
+            Action::Night => p.pm25.toggle_night(),
             Action::OpenInterval => self.page = Page::Pm25Interval,
             Action::OpenWindow => self.page = Page::Pm25Window,
-            Action::OwnWindow => p.pm25_own_night = !p.pm25_own_night,
+            Action::OwnWindow => p.pm25.own_night = !p.pm25.own_night,
             Action::ScreenNight => self.go_to(Page::Night),
             Action::Edit { from } => {
                 self.datetime
-                    .begin_night(if from { p.pm25_from } else { p.pm25_to });
+                    .begin_night(if from { p.pm25.from } else { p.pm25.to });
                 self.page = Page::Pm25Time(from);
             }
             Action::Choose(row) => pm25::choose(p, row),

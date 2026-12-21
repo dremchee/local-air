@@ -258,7 +258,7 @@ impl Connection {
         if ui.update(&live.snapshot).is_err() {
             self.label = "Ошибка данных USB";
         } else {
-            ui.nav.screen.prefs.pm25_enabled =
+            ui.nav.screen.prefs.pm25.enabled =
                 live.snapshot["sensors"]["pm25"]["status"] != "disabled";
         }
         true

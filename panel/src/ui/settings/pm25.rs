@@ -5,86 +5,27 @@ use super::MUTED;
 use crate::locale::{Key, Locale};
 use crate::nav::Page;
 use crate::screen::Preferences;
+use air_offsets::profile::pm25::{minutes, Night, MINUTES};
 use air_ui::widget::list::{Item, Line, List};
 use egui::Color32;
-use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Night {
-    /// Off for the whole window.
-    Paused,
-    /// About 90 s around each interval boundary, so the history keeps a value.
-    Quarterly,
-    /// Unknown names read as continuous measuring.
-    #[default]
-    #[serde(other)]
-    Continuous,
-}
-
-/// Run intervals in minutes.
-pub const MINUTES: [u16; 3] = [15, 30, 60];
-
-/// The rows of the interval page: continuous, then each interval.
-pub const CHOICES: [(Night, u16); 4] = [
+/// The rows of the interval page: continuous, then each allowed interval.
+const CHOICES: [(Night, u16); 4] = [
     (Night::Continuous, 0),
-    (Night::Quarterly, 15),
-    (Night::Quarterly, 30),
-    (Night::Quarterly, 60),
+    (Night::Quarterly, MINUTES[0]),
+    (Night::Quarterly, MINUTES[1]),
+    (Night::Quarterly, MINUTES[2]),
 ];
-
-pub fn minutes(saved: u16) -> u16 {
-    MINUTES
-        .into_iter()
-        .find(|&m| m == saved)
-        .unwrap_or(MINUTES[0])
-}
-
-/// The night switch.
-pub fn measuring(prefs: &Preferences) -> bool {
-    prefs.pm25_night != Night::Paused
-}
-
-/// The interval shown and restored by the switch, never Paused.
-pub fn interval(prefs: &Preferences) -> Night {
-    match (prefs.pm25_night, prefs.pm25_night_last) {
-        (Night::Paused, Night::Paused) => Night::Continuous,
-        (Night::Paused, last) => last,
-        (night, _) => night,
-    }
-}
-
-pub fn toggle(prefs: &mut Preferences) {
-    if measuring(prefs) {
-        prefs.pm25_night_last = prefs.pm25_night;
-        prefs.pm25_night = Night::Paused;
-    } else {
-        prefs.pm25_night = interval(prefs);
-    }
-}
-
-/// The night window the station applies, in local minutes.
-pub fn window(prefs: &Preferences) -> (u16, u16) {
-    if prefs.pm25_own_night {
-        (prefs.pm25_from, prefs.pm25_to)
-    } else {
-        (prefs.from, prefs.to)
-    }
-}
 
 pub fn chosen(prefs: &Preferences, row: usize) -> bool {
     let (night, m) = CHOICES[row];
-    interval(prefs) == night
-        && (night != Night::Quarterly || minutes(prefs.pm25_night_minutes) == m)
+    prefs.pm25.interval() == night
+        && (night != Night::Quarterly || minutes(prefs.pm25.night_minutes) == m)
 }
 
 pub fn choose(prefs: &mut Preferences, row: usize) {
     let (night, m) = CHOICES[row];
-    if night == Night::Quarterly {
-        prefs.pm25_night_minutes = m;
-    }
-    prefs.pm25_night = night;
-    prefs.pm25_night_last = night;
+    prefs.pm25.choose_interval(night, m);
 }
 
 pub fn name(night: Night, saved_minutes: u16, locale: Locale) -> String {
@@ -155,38 +96,38 @@ pub fn list(
         Page::Pm25 => {
             items.push(switch(
                 Key::EnablePm25,
-                prefs.pm25_enabled,
-                can_pm25 || prefs.pm25_enabled,
+                prefs.pm25.enabled,
+                can_pm25 || prefs.pm25.enabled,
                 Action::Sensor,
             ));
             let (text, color) = status;
             items.push(Item::still(Line::Note { text, color }));
-            let night = measuring(prefs);
+            let night = prefs.pm25.measuring_at_night();
             items.push(switch(Key::Pm25MeasureAtNight, night, true, Action::Night));
             if night {
-                let value = name(interval(prefs), prefs.pm25_night_minutes, locale);
+                let value = name(prefs.pm25.interval(), prefs.pm25.night_minutes, locale);
                 items.push(link(Key::Pm25NightInterval, value, Action::OpenInterval));
             }
-            let (from, to) = window(prefs);
+            let (from, to) = prefs.pm25.window((prefs.from, prefs.to));
             let value = format!("{} - {}", clock(from), clock(to));
             items.push(link(Key::AtNight, value, Action::OpenWindow));
         }
         Page::Pm25Window => {
             items.push(switch(
                 Key::Pm25ScreenNight,
-                !prefs.pm25_own_night,
+                !prefs.pm25.own_night,
                 true,
                 Action::OwnWindow,
             ));
-            if prefs.pm25_own_night {
+            if prefs.pm25.own_night {
                 items.push(link(
                     Key::NightFrom,
-                    clock(prefs.pm25_from),
+                    clock(prefs.pm25.from),
                     Action::Edit { from: true },
                 ));
                 items.push(link(
                     Key::NightUntil,
-                    clock(prefs.pm25_to),
+                    clock(prefs.pm25.to),
                     Action::Edit { from: false },
                 ));
             } else {
@@ -242,22 +183,66 @@ mod tests {
     }
 
     #[test]
+    fn shared_settings_keep_the_flat_v1_profile_and_legacy_defaults() {
+        use air_offsets::profile::pm25::request;
+        let mut prefs = Preferences::default();
+        prefs.pm25.set_enabled(false);
+        prefs.pm25.set_enabled(true);
+        prefs.pm25.choose_interval(Night::Quarterly, 30);
+        prefs.pm25.own_night = true;
+        prefs.pm25.toggle_night();
+        let mut value = serde_json::to_value(prefs).unwrap();
+        assert!(value.get("pm25").is_none());
+        assert_eq!(value["pm25_enabled"], true);
+        assert_eq!(value["pm25_run"], 1);
+        assert_eq!(value["pm25_night"], "paused");
+        assert_eq!(value["pm25_night_last"], "quarterly");
+        assert_eq!(value["pm25_night_minutes"], 30);
+        assert_eq!(value["pm25_own_night"], true);
+        assert_eq!(value["pm25_from"], 1380);
+        assert_eq!(value["pm25_to"], 420);
+        assert_eq!(
+            serde_json::from_value::<Preferences>(value.clone()).unwrap(),
+            prefs
+        );
+
+        // Old profiles may omit the separate window endpoints and run number.
+        for field in ["pm25_from", "pm25_to", "pm25_run"] {
+            value.as_object_mut().unwrap().remove(field);
+        }
+        let old: Preferences = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(old.pm25.window((old.from, old.to)), (1380, 420));
+        let run = request(Some(&serde_json::to_vec(&value).unwrap())).unwrap();
+        assert_eq!(run.run, old.pm25.run);
+        assert!(!run.active(Some(0)));
+        assert!(run.active(None));
+        value.as_object_mut().unwrap().remove("pm25_enabled");
+        assert!(
+            !serde_json::from_value::<Preferences>(value.clone())
+                .unwrap()
+                .pm25
+                .enabled
+        );
+        assert!(request(Some(&serde_json::to_vec(&value).unwrap())).is_none());
+    }
+
+    #[test]
     fn the_switch_pauses_and_restores_the_chosen_interval() {
         let mut nav = Navigation::default();
         nav.page = Page::Pm25;
         let p = |nav: &Navigation| nav.screen.prefs;
-        assert!(measuring(&p(&nav)));
+        assert!(p(&nav).pm25.measuring_at_night());
         // The interval row opens its own page.
         tap(&mut nav, 360., crate::settings::row(3).center().y);
         assert_eq!(nav.page, Page::Pm25Interval);
         tap(&mut nav, 360., crate::settings::row(2).center().y);
-        assert_eq!(p(&nav).pm25_night, Night::Quarterly);
-        assert_eq!(p(&nav).pm25_night_minutes, 30);
+        assert_eq!(p(&nav).pm25.night, Night::Quarterly);
+        assert_eq!(p(&nav).pm25.night_minutes, 30);
         assert!(chosen(&p(&nav), 2) && !chosen(&p(&nav), 1));
         tap(&mut nav, 60., 60.);
         assert_eq!(nav.page, Page::Pm25);
         tap(&mut nav, 600., crate::settings::row(2).center().y);
-        assert_eq!(p(&nav).pm25_night, Night::Paused);
+        assert_eq!(p(&nav).pm25.night, Night::Paused);
         // While paused the window row moves up into the interval's place.
         let lines = list(Page::Pm25, &p(&nav), true, (String::new(), MUTED)).unwrap();
         assert_eq!(lines.items.len(), 4);
@@ -267,8 +252,8 @@ mod tests {
         tap(&mut nav, 60., 60.);
         assert_eq!(nav.page, Page::Pm25);
         tap(&mut nav, 600., crate::settings::row(2).center().y);
-        assert_eq!(p(&nav).pm25_night, Night::Quarterly);
-        assert_eq!(p(&nav).pm25_night_minutes, 30);
+        assert_eq!(p(&nav).pm25.night, Night::Quarterly);
+        assert_eq!(p(&nav).pm25.night_minutes, 30);
         assert_eq!(name(Night::Quarterly, 30, Locale::Ru), "Раз в 30 минут");
         assert_eq!(name(Night::Quarterly, 7, Locale::En), "Every 15 minutes");
     }
@@ -278,12 +263,12 @@ mod tests {
         let mut nav = Navigation::default();
         nav.page = Page::Pm25Window;
         let p = |nav: &Navigation| nav.screen.prefs;
-        assert_eq!(window(&p(&nav)), (1380, 420));
+        assert_eq!(p(&nav).pm25.window((p(&nav).from, p(&nav).to)), (1380, 420));
         // The time rows are hidden while the screen's window is used.
         tap(&mut nav, 360., crate::settings::row(2).center().y);
         assert_eq!(nav.page, Page::Pm25Window);
         tap(&mut nav, 600., crate::settings::row(0).center().y);
-        assert!(p(&nav).pm25_own_night);
+        assert!(p(&nav).pm25.own_night);
         tap(&mut nav, 360., crate::settings::row(2).center().y);
         assert_eq!(nav.page, Page::Pm25Time(false));
         // Back leaves the value unchanged.
@@ -294,11 +279,11 @@ mod tests {
         nav.datetime.begin_night(90);
         tap(&mut nav, 660., 60.);
         assert_eq!(nav.page, Page::Pm25Window);
-        assert_eq!((p(&nav).pm25_from, p(&nav).pm25_to), (90, 420));
+        assert_eq!((p(&nav).pm25.from, p(&nav).pm25.to), (90, 420));
         assert_eq!((p(&nav).from, p(&nav).to), (1380, 420), "screen untouched");
-        assert_eq!(window(&p(&nav)), (90, 420));
+        assert_eq!(p(&nav).pm25.window((p(&nav).from, p(&nav).to)), (90, 420));
         tap(&mut nav, 600., crate::settings::row(0).center().y);
-        assert_eq!(window(&p(&nav)), (1380, 420));
+        assert_eq!(p(&nav).pm25.window((p(&nav).from, p(&nav).to)), (1380, 420));
         // The screen's window opens from here and Back returns here.
         tap(&mut nav, 360., crate::settings::row(1).center().y);
         assert_eq!(nav.page, Page::Night);
@@ -309,10 +294,10 @@ mod tests {
     #[test]
     fn a_profile_paused_before_the_switch_resumes_continuously() {
         let mut prefs = Preferences::default();
-        prefs.pm25_night = Night::Paused;
-        assert_eq!(interval(&prefs), Night::Continuous);
-        toggle(&mut prefs);
-        assert_eq!(prefs.pm25_night, Night::Continuous);
+        prefs.pm25.night = Night::Paused;
+        assert_eq!(prefs.pm25.interval(), Night::Continuous);
+        prefs.pm25.toggle_night();
+        assert_eq!(prefs.pm25.night, Night::Continuous);
         assert!(chosen(&prefs, 0));
     }
 }

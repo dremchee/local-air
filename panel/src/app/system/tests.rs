@@ -35,7 +35,7 @@ fn reset_clears_all_settings_and_reopens_setup_without_touching_history() {
     }
     let mut nav = Navigation::co2();
     nav.screen.prefs.locale = Locale::It;
-    nav.screen.prefs.pm25_enabled = true;
+    nav.screen.prefs.pm25.enabled = true;
     nav.screen.prefs.web_enabled = true;
     nav.screen.prefs.tvoc_reset_run = 8;
     nav.screen.prefs.co2_calibration_run = 9;

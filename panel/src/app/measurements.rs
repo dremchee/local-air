@@ -42,7 +42,7 @@ impl Readings {
     }
 
     pub fn paused(&self, nav: &crate::nav::Navigation) -> bool {
-        self.pm25_paused && self.pm25_run == Some(nav.screen.prefs.pm25_run)
+        self.pm25_paused && self.pm25_run == Some(nav.screen.prefs.pm25.run)
     }
 
     pub fn pm25_override(
@@ -54,10 +54,10 @@ impl Readings {
             return None;
         }
         let prefs = &nav.screen.prefs;
-        if !prefs.pm25_enabled {
+        if !prefs.pm25.enabled {
             Some("disabled")
         } else if disabled && !self.paused(nav)
-            || self.pm25_run.is_some_and(|run| run != prefs.pm25_run)
+            || self.pm25_run.is_some_and(|run| run != prefs.pm25.run)
         {
             Some("preparing")
         } else {

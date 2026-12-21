@@ -334,19 +334,19 @@ impl Navigation {
     pub fn sync_pm25(&mut self, ready: bool, saved: &crate::screen::Preferences) -> bool {
         let changed = self.can_pm25 != ready;
         self.can_pm25 = ready;
-        self.pm25_masked = !ready && saved.pm25_enabled;
+        self.pm25_masked = !ready && saved.pm25.enabled;
         if !changed && ready {
             return false;
         }
         let p = &mut self.screen.prefs;
-        let previous = p.pm25_enabled;
-        p.pm25_enabled = ready && saved.pm25_enabled;
-        p.pm25_run = saved.pm25_run;
-        changed || previous != p.pm25_enabled
+        let previous = p.pm25.enabled;
+        p.pm25.enabled = ready && saved.pm25.enabled;
+        p.pm25.run = saved.pm25.run;
+        changed || previous != p.pm25.enabled
     }
 
     pub(crate) fn pm25_opt_in(&self) -> bool {
-        self.screen.prefs.pm25_enabled || self.pm25_masked
+        self.screen.prefs.pm25.enabled || self.pm25_masked
     }
 
     pub(crate) fn sync_tvoc_warning(&mut self) -> bool {
@@ -668,7 +668,7 @@ impl Navigation {
                     p.automatic,
                 ),
                 (160., before.percent, p.percent),
-                (160., before.pm25_enabled, p.pm25_enabled),
+                (160., before.pm25.enabled, p.pm25.enabled),
                 (160., before.night, p.night),
                 (160., before.wrap, p.wrap),
                 (160., before.clock.h24, p.clock.h24),

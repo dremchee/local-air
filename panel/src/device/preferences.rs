@@ -62,8 +62,8 @@ impl Writer {
         let mut p = nav.screen.prefs;
         // A temporary loss of hardware must not erase the stored opt-in.
         if self.station && !nav.can_pm25 && !nav.reset_pending {
-            p.pm25_enabled = self.saved.pm25_enabled;
-            p.pm25_run = self.saved.pm25_run;
+            p.pm25.enabled = self.saved.pm25.enabled;
+            p.pm25.run = self.saved.pm25.run;
         }
         p
     }

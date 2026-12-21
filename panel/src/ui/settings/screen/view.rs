@@ -17,7 +17,7 @@ impl Egui {
         if !self.nav.can_pm25 {
             return Key::Pm25ControlUnavailable;
         }
-        if !self.nav.screen.prefs.pm25_enabled || self.nav.screen.save_error {
+        if !self.nav.screen.prefs.pm25.enabled || self.nav.screen.save_error {
             // Save failures already have a persistent banner.
             return Key::Empty;
         }
@@ -202,7 +202,7 @@ mod tests {
         ui.nav.page = Page::Pm25;
         ui.nav.can_pm25 = true;
         // Start from a sensor the owner switched off.
-        ui.nav.screen.prefs.pm25_enabled = false;
+        ui.nav.screen.prefs.pm25.enabled = false;
         let tap = |ui: &mut Egui| {
             for down in [true, false] {
                 ui.nav.input(Pointer::button(600., 160., down));
@@ -257,7 +257,7 @@ mod tests {
         use std::time::Duration;
         let mut ui = Egui::new().unwrap();
         ui.nav.page = Page::Pm25;
-        ui.nav.screen.prefs.pm25_enabled = false;
+        ui.nav.screen.prefs.pm25.enabled = false;
         let sample = |status| {
             serde_json::json!({
                 "version":1,"now_ms":1500000000,
@@ -277,7 +277,7 @@ mod tests {
         ui.nav.can_pm25 = true;
         assert_eq!(ui.pm25_status(), Key::Empty);
         tap(&mut ui, 100);
-        assert!(ui.nav.screen.prefs.pm25_enabled);
+        assert!(ui.nav.screen.prefs.pm25.enabled);
         assert_eq!(ui.pm25_status(), Key::Pm25Starting);
         for (status, expected) in [
             ("disabled", Key::Pm25Starting),
@@ -292,7 +292,7 @@ mod tests {
             assert_eq!(ui.pm25_status(), expected);
         }
         tap(&mut ui, 500);
-        assert!(!ui.nav.screen.prefs.pm25_enabled);
+        assert!(!ui.nav.screen.prefs.pm25.enabled);
         assert_eq!(ui.pm25_status(), Key::Empty);
     }
 

@@ -57,7 +57,7 @@ mod tests {
     fn open() -> Navigation {
         let mut nav = Navigation::default();
         nav.page = Page::Reset(View::Main);
-        nav.screen.prefs.pm25_enabled = true;
+        nav.screen.prefs.pm25.enabled = true;
         nav.screen.prefs.locale = crate::locale::Locale::It;
         nav
     }

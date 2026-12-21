@@ -131,7 +131,7 @@ impl Demo {
         let mut ui = Egui::new()?;
         ui.battery = Some(83);
         ui.supply = Some(Supply::Charging);
-        ui.nav.screen.prefs.pm25_enabled = true;
+        ui.nav.screen.prefs.pm25.enabled = true;
         ui.nav.load_broker_profile(Default::default());
         ui.update(&state)?;
         Ok(Self {

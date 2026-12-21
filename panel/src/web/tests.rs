@@ -654,7 +654,7 @@ fn edit(data: &Value, key: &str) -> Value {
 fn web_display_and_sensors_preserve_other_settings_and_validate_ranges() {
     let dir = Temp::new();
     let mut nav = Navigation::co2();
-    nav.screen.prefs.pm25_enabled = false;
+    nav.screen.prefs.pm25.enabled = false;
     let load = |nav: &mut Navigation| apply(nav, &dir.0, "/api/settings", Value::Null).unwrap();
     let data = load(&mut nav);
     assert_eq!(data["info"]["panelVersion"], env!("CARGO_PKG_VERSION"));
@@ -681,13 +681,13 @@ fn web_display_and_sensors_preserve_other_settings_and_validate_ranges() {
         apply(&mut nav, &dir.0, "/api/sensors", sensors.clone()),
         Err(422)
     );
-    assert_eq!(nav.screen.prefs.pm25_run, 0);
+    assert_eq!(nav.screen.prefs.pm25.run, 0);
     sensors["after"]["offsets"][4]["percent"] = json!(false);
     apply(&mut nav, &dir.0, "/api/sensors", sensors.clone()).unwrap();
     assert_eq!(apply(&mut nav, &dir.0, "/api/sensors", sensors), Err(409));
     let p = crate::screen::Preferences::load(&dir.0, "").unwrap();
     assert_eq!(p, nav.screen.prefs);
-    assert_eq!((p.pm25_run, p.saver, p.from), (1, 2, 1350));
+    assert_eq!((p.pm25.run, p.saver, p.from), (1, 2, 1350));
     assert!(p.units.china && p.offsets.0[1].percent);
     assert_eq!(p.offsets.0[1].milli, -2350);
     let mut reset = load(&mut nav);
@@ -723,8 +723,8 @@ fn web_display_and_sensors_preserve_other_settings_and_validate_ranges() {
     for name in ["time.json", "mqtt.json", "weather.json"] {
         assert!(!dir.0.join(name).exists());
     }
-    assert_eq!(nav.screen.prefs.pm25_run, 1);
-    assert!(nav.screen.prefs.pm25_enabled);
+    assert_eq!(nav.screen.prefs.pm25.run, 1);
+    assert!(nav.screen.prefs.pm25.enabled);
     assert_eq!(nav.screen.prefs.offsets, Default::default());
 }
 

@@ -56,7 +56,7 @@ impl Setup {
         nav.screen.prefs.automatic = false;
         nav.screen.prefs.locale = Locale::Fr;
         nav.screen.prefs.offsets.0[1].milli = 125;
-        nav.screen.prefs.pm25_enabled = true;
+        nav.screen.prefs.pm25.enabled = true;
         nav.screen.prefs.percent = true;
         let body = export(&source.0, &snapshot(&nav).unwrap()).unwrap();
 
@@ -71,8 +71,8 @@ impl Setup {
 
         let mut original = Preferences::default();
         original.manual = 125;
-        original.pm25_enabled = false;
-        original.pm25_run = 41;
+        original.pm25.enabled = false;
+        original.pm25.run = 41;
         original.co2_calibration_run = 27;
         original.co2_abc = Some(false);
         original.tvoc_reset_run = 88;
@@ -87,8 +87,8 @@ impl Setup {
         restored.automatic = false;
         restored.locale = Locale::Fr;
         restored.offsets.0[1].milli = 125;
-        restored.pm25_enabled = true;
-        restored.pm25_run += 1;
+        restored.pm25.enabled = true;
+        restored.pm25.run += 1;
         restored.percent = true;
 
         let db = dir.archive();

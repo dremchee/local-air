@@ -139,7 +139,7 @@ fn main() -> air_display::Result<()> {
             for (key, value) in air_display::KEYS.into_iter().zip(values) {
                 let mut sample = serde_json::json!({"status":"collecting","value":value,
                     "raw":value,"age_ms":100,"polls":tick+1,"failures":0});
-                if key == "pm25" && !ui.nav.screen.prefs.pm25_enabled {
+                if key == "pm25" && !ui.nav.screen.prefs.pm25.enabled {
                     sample = serde_json::json!({"status":"disabled"});
                 }
                 sensors.insert(key.into(), sample);

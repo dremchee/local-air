@@ -63,7 +63,7 @@ impl From<Preferences> for Settings {
             china: p.units.china,
             fahrenheit: p.units.fahrenheit,
             tvoc: p.units.tvoc,
-            pm25_enabled: p.pm25_enabled,
+            pm25_enabled: p.pm25.enabled,
             offsets: p.offsets.0.map(|a| (a.milli, a.percent)),
         }
     }
@@ -71,7 +71,7 @@ impl From<Preferences> for Settings {
 
 impl Settings {
     pub(super) fn check(&self) -> Result<(), u16> {
-        self.patch(Preferences::default())
+        self.restored(Preferences::default())
             .valid()
             .then_some(())
             .ok_or(422)
@@ -79,15 +79,7 @@ impl Settings {
 
     /// Derive the run ID from the local switch. Reapplying an already saved
     /// profile cannot start a second PM2.5 run.
-    pub(super) fn restored(&self, current: Preferences) -> Preferences {
-        let mut next = self.patch(current);
-        if next.pm25_enabled && !current.pm25_enabled {
-            next.pm25_run = current.pm25_run.wrapping_add(1);
-        }
-        next
-    }
-
-    fn patch(&self, mut p: Preferences) -> Preferences {
+    pub(super) fn restored(&self, mut p: Preferences) -> Preferences {
         p.automatic = self.automatic;
         p.manual = self.manual;
         p.percent = self.percent;
@@ -105,7 +97,7 @@ impl Settings {
         p.units.china = self.china;
         p.units.fahrenheit = self.fahrenheit;
         p.units.tvoc = self.tvoc;
-        p.pm25_enabled = self.pm25_enabled;
+        p.pm25.set_enabled(self.pm25_enabled);
         p.offsets.0 = self
             .offsets
             .map(|(milli, percent)| air_offsets::Adjustment { milli, percent });

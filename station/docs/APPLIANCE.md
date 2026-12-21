@@ -219,7 +219,7 @@ Publishing via [local MQTT](NETWORK.md) is optional. Time, backlight, language, 
 
 ### PM2.5 restart
 
-When enabled from the display, the panel increments `pm25_run` in the same file as `pm25_enabled`. An old profile without a run number is read as run 0. Other settings do not restart the sensor. A UI reset restores the factory state with PM2.5 enabled.
+The LCD, web editor, backup restore, and settings reset use the [shared PM2.5 settings](../../crates/air-offsets/src/profile/pm25.rs). Enabling a previously disabled sensor increments `pm25_run` in the same file as `pm25_enabled`. An old profile without a run number is read as run 0. Other settings do not restart the sensor. A UI reset restores the factory state with PM2.5 enabled.
 
 The [collector](../src/live/particles.rs) checks the number after reading the UART. If the owner turned the sensor off and on between two polls, the previous frame is discarded. In `/v1/state`, the number is `sensors.pm25.pm25_run`. While the response belongs to an old run, the panel does not show its value.
 
@@ -235,9 +235,9 @@ On "Settings → PM2.5 sensor", the "Measure at night" switch and the "Interval"
 | `quarterly` | The sensor turns on 75 s before the interval boundary and off 15 s after it, 90 s per interval. `pm25_night_minutes` is 15, 30, or 60, any other value is read as 15. At 30 and 60, history has gaps between points. |
 | `paused` | The sensor is off until the end of the window. History has a gap at night. |
 
-The schedule in the [collector](../src/live/particles.rs) only decides whether a session is needed now. Each night shutdown is a full session: the `pm25.dirty` marker, power removal and reset, multiplexer restore, and marker removal, so supervisor recovery applies after any failure. Until the clock is trusted, the sensor runs continuously. A startup error stops attempts until the switch is toggled, so a faulty port is not powered on every 15 minutes.
+The shared schedule decides whether a session is needed now. The [collector](../src/live/particles.rs) controls the hardware session. Each night shutdown is a full session: the `pm25.dirty` marker, power removal and reset, multiplexer restore, and marker removal, so supervisor recovery applies after any failure. Until the clock is trusted, the sensor runs continuously. A startup error stops attempts until the switch is toggled, so a faulty port is not powered on every 15 minutes.
 
-During a pause, `/v1/state` returns PM2.5 with `disabled` status, the previous `pm25_run`, and `pm25_paused: true`, and `/v1/settings` still reports `pm25_enabled: true`. The panel shows "Night pause".
+During a pause, `/v1/state` returns PM2.5 with `disabled` status, the previous `pm25_run`, and `pm25_paused: true`, and `/v1/settings` still reports `pm25_enabled: true`. The panel shows "Night pause". Run `cargo test --offline --locked --lib particles` in `station` and `cargo test --offline --locked --lib pm25` in `panel` to check the schedule, run IDs and v1 profile compatibility.
 
 ### CO2 calibration and ABC
 

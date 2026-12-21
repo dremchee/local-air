@@ -60,7 +60,7 @@ pub(in crate::app::reset) fn checkpoint(label: &str) {
 fn defaults() -> Preferences {
     let mut defaults = Preferences::default();
     defaults.setup_pending = true;
-    defaults.pm25_run = 18;
+    defaults.pm25.run = 18;
     defaults.co2_calibration_run = 23;
     defaults.tvoc_reset_run = 37;
     defaults
@@ -88,8 +88,8 @@ impl Setup {
         let mut old = defaults();
         old.setup_pending = false;
         old.web_enabled = true;
-        old.pm25_enabled = false;
-        old.pm25_run -= 1;
+        old.pm25.enabled = false;
+        old.pm25.run -= 1;
         old.locale = crate::locale::Locale::Fr;
         old.save(&config).unwrap();
         let prior_display = fs::read(config.join("display.json")).unwrap();
@@ -138,7 +138,7 @@ impl Setup {
         let defaults = defaults();
         assert_eq!(bytes.len(), 64);
         assert_eq!(&bytes[..8], b"LAIRRST1");
-        assert_eq!(&bytes[8..16], &defaults.pm25_run.to_le_bytes());
+        assert_eq!(&bytes[8..16], &defaults.pm25.run.to_le_bytes());
         assert_eq!(&bytes[16..24], &defaults.co2_calibration_run.to_le_bytes());
         assert_eq!(&bytes[24..32], &defaults.tvoc_reset_run.to_le_bytes());
         assert_eq!(

@@ -266,7 +266,9 @@ impl Navigation {
         defaults.setup_pending = true;
         // These are protocol counters, not settings. Reusing an old ID can
         // suppress a future calibration or show readings from the previous run.
-        defaults.pm25_run = old.pm25_run.wrapping_add(u64::from(!self.pm25_opt_in()));
+        defaults.pm25.enabled = self.pm25_opt_in();
+        defaults.pm25.run = old.pm25.run;
+        defaults.pm25.set_enabled(true);
         defaults.co2_calibration_run = old.co2_calibration_run;
         defaults.tvoc_reset_run = old.tvoc_reset_run;
         let result = crate::wifi_driver::reset_networks(dir, &defaults, || {

@@ -100,7 +100,7 @@ mod tests {
         }}))
         .unwrap();
         let nav = &mut ui.nav;
-        nav.screen.prefs.pm25_run = 2;
+        nav.screen.prefs.pm25.run = 2;
         let data = nav.about.readings.public(nav);
         for item in &data {
             assert!(item["display"].is_null() && item["active"].is_null());
@@ -109,7 +109,7 @@ mod tests {
         assert_eq!(data[0]["label"], Locale::En.text(Key::Preparing));
         assert_eq!(data[1]["label"], Locale::En.text(Key::SensorResetRunning));
         assert_eq!(data[2]["label"], Locale::En.text(Key::NoData));
-        nav.screen.prefs.pm25_enabled = false;
+        nav.screen.prefs.pm25.enabled = false;
         assert_eq!(
             nav.about.readings.public(nav)[0]["label"],
             Locale::En.text(Key::Disabled)

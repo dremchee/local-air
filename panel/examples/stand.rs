@@ -45,7 +45,7 @@ fn apply(ui: &mut Egui, v: &Value, now: Duration) -> Result<()> {
     ui.update(v)?;
     let charging = v["device"]["charging"] == true;
     ui.update_supply(if charging { "Charging" } else { "Discharging" });
-    ui.nav.screen.prefs.pm25_enabled = v["sensors"]["pm25"]["status"] != "disabled";
+    ui.nav.screen.prefs.pm25.enabled = v["sensors"]["pm25"]["status"] != "disabled";
     ui.nav
         .screen
         .tick(now, (ui.nav.screen.unix % 86400) as u32, charging);

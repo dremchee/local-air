@@ -123,9 +123,9 @@ fn backoff_uses_only_the_latest_released_edit_and_keeps_pm25() {
     let root = Temp::new("deferred");
     let dir = root.0.join("settings");
     let mut nav = Navigation::co2();
-    nav.screen.prefs.pm25_enabled = true;
+    nav.screen.prefs.pm25.enabled = true;
     let mut writer = Writer::new(nav.screen.prefs, true, true);
-    nav.screen.prefs.pm25_enabled = false;
+    nav.screen.prefs.pm25.enabled = false;
     assert!(writer.is_saved(&nav));
     nav.screen.prefs.locale = Locale::Ru;
     for (now, due) in [
@@ -154,7 +154,7 @@ fn backoff_uses_only_the_latest_released_edit_and_keeps_pm25() {
     assert!(writer.is_saved(&nav));
     let stored = Preferences::load_station(&dir, "").unwrap();
     assert_eq!(stored.locale, Locale::Fr);
-    assert!(stored.pm25_enabled);
+    assert!(stored.pm25.enabled);
     assert!(!writer.flush(&mut nav, &dir, at(915)));
     assert_eq!(Preferences::load_station(&dir, "").unwrap(), stored);
 }
@@ -167,7 +167,7 @@ fn a_failed_explicit_reset_or_invalid_profile_is_never_replayed() {
     let mut nav = Navigation::co2();
     nav.screen.prefs.locale = Locale::Fr;
     // The owner had switched PM2.5 off: the reset turns it back on.
-    nav.screen.prefs.pm25_enabled = false;
+    nav.screen.prefs.pm25.enabled = false;
     let mut writer = Writer::new(nav.screen.prefs, true, true);
     nav.page = Page::Reset(View::Confirm);
     nav.reset_pending = true;
@@ -188,10 +188,10 @@ fn a_failed_explicit_reset_or_invalid_profile_is_never_replayed() {
     assert!(writer.commit_reset(&mut nav, &dir));
     // Without a ready worker the switch stays grey, but the stored opt-in is on.
     let stored = Preferences::load_station(&dir, "").unwrap();
-    assert_eq!((stored.pm25_enabled, stored.pm25_run), (true, 1));
+    assert_eq!((stored.pm25.enabled, stored.pm25.run), (true, 1));
     let mut grey = stored;
     assert_eq!(nav.page, Page::Language);
-    grey.pm25_enabled = false;
+    grey.pm25.enabled = false;
     assert_eq!(nav.screen.prefs, grey);
     assert!(writer.is_saved(&nav));
     fs::write(dir.join("display.json"), b"{").unwrap();
@@ -227,40 +227,40 @@ fn only_a_new_start_changes_the_persisted_pm25_run() {
     let mut nav = Navigation::co2();
     nav.page = Page::Pm25;
     nav.can_pm25 = true;
-    nav.screen.prefs.pm25_enabled = false;
+    nav.screen.prefs.pm25.enabled = false;
     let mut writer = Writer::new(nav.screen.prefs, true, true);
     for (tick, enabled, run) in [(0, true, 1), (1, false, 1), (2, true, 2)] {
         tap(&mut nav, 600., 160.);
         assert!(writer.flush(&mut nav, &root.0, at(tick)));
         let p = Preferences::load_station(&root.0, "").unwrap();
-        assert_eq!((p.pm25_enabled, p.pm25_run), (enabled, run));
+        assert_eq!((p.pm25.enabled, p.pm25.run), (enabled, run));
     }
     nav.screen.prefs.percent = !nav.screen.prefs.percent;
     assert!(writer.flush(&mut nav, &root.0, at(3)));
     assert!(writer.pm25_ready(&mut nav, false));
     assert!(!writer.flush(&mut nav, &root.0, at(4)));
     assert!(writer.pm25_ready(&mut nav, true));
-    assert_eq!(nav.screen.prefs.pm25_run, 2);
-    assert!(nav.screen.prefs.pm25_enabled);
+    assert_eq!(nav.screen.prefs.pm25.run, 2);
+    assert!(nav.screen.prefs.pm25.enabled);
     nav.page = Page::Reset(air_display::reset::View::Confirm);
     nav.reset_pending = true;
     assert!(writer.commit_reset(&mut nav, &root.0));
     // A running sensor keeps its run across a reset to factory state.
     let reset = Preferences::load_station(&root.0, "").unwrap();
-    assert_eq!((reset.pm25_enabled, reset.pm25_run), (true, 2));
-    assert!(nav.screen.prefs.pm25_enabled);
+    assert_eq!((reset.pm25.enabled, reset.pm25.run), (true, 2));
+    assert!(nav.screen.prefs.pm25.enabled);
     nav.page = Page::Pm25;
     tap(&mut nav, 600., 160.);
-    assert_eq!(nav.screen.prefs.pm25_run, 2);
+    assert_eq!(nav.screen.prefs.pm25.run, 2);
     tap(&mut nav, 600., 160.);
-    assert_eq!(nav.screen.prefs.pm25_run, 3);
+    assert_eq!(nav.screen.prefs.pm25.run, 3);
     // An idle sensor gets a new run when the reset turns it on.
-    nav.screen.prefs.pm25_enabled = false;
+    nav.screen.prefs.pm25.enabled = false;
     nav.page = Page::Reset(air_display::reset::View::Confirm);
     nav.reset_pending = true;
     assert!(writer.commit_reset(&mut nav, &root.0));
     let reset = Preferences::load_station(&root.0, "").unwrap();
-    assert_eq!((reset.pm25_enabled, reset.pm25_run), (true, 4));
+    assert_eq!((reset.pm25.enabled, reset.pm25.run), (true, 4));
 }
 
 #[test]
@@ -268,18 +268,18 @@ fn late_station_readiness_restores_only_the_saved_switch_without_an_extra_write(
     let root = Temp::new("late-particles");
     for enabled in [true, false] {
         let mut nav = Navigation::co2();
-        nav.screen.prefs.pm25_enabled = enabled;
+        nav.screen.prefs.pm25.enabled = enabled;
         let mut writer = Writer::new(nav.screen.prefs, true, true);
         assert_eq!(writer.pm25_ready(&mut nav, false), enabled);
-        assert!(!nav.screen.prefs.pm25_enabled);
+        assert!(!nav.screen.prefs.pm25.enabled);
         assert!(!writer.flush(&mut nav, &root.0, at(0)));
         assert!(writer.pm25_ready(&mut nav, true));
-        assert_eq!(nav.screen.prefs.pm25_enabled, enabled);
+        assert_eq!(nav.screen.prefs.pm25.enabled, enabled);
         assert!(!writer.flush(&mut nav, &root.0, at(1)));
         assert!(!root.0.join("display.json").exists());
-        nav.screen.prefs.pm25_enabled = !enabled;
+        nav.screen.prefs.pm25.enabled = !enabled;
         assert!(!writer.pm25_ready(&mut nav, true));
-        assert_eq!(nav.screen.prefs.pm25_enabled, !enabled);
+        assert_eq!(nav.screen.prefs.pm25.enabled, !enabled);
     }
 }
 
@@ -288,8 +288,8 @@ fn reset_while_worker_is_unavailable_only_restarts_an_opted_out_sensor_once() {
     let root = Temp::new("reset-particles");
     for enabled in [true, false] {
         let mut nav = Navigation::co2();
-        nav.screen.prefs.pm25_enabled = enabled;
-        nav.screen.prefs.pm25_run = 17;
+        nav.screen.prefs.pm25.enabled = enabled;
+        nav.screen.prefs.pm25.run = 17;
         let mut writer = Writer::new(nav.screen.prefs, true, true);
         writer.pm25_ready(&mut nav, false);
         for _ in 0..2 {
@@ -297,12 +297,12 @@ fn reset_while_worker_is_unavailable_only_restarts_an_opted_out_sensor_once() {
             nav.reset_pending = true;
             assert!(writer.commit_reset(&mut nav, &root.0));
             let stored = Preferences::load_station(&root.0, "").unwrap();
-            assert!(stored.pm25_enabled);
-            assert_eq!(stored.pm25_run, if enabled { 17 } else { 18 });
-            assert!(!nav.screen.prefs.pm25_enabled);
+            assert!(stored.pm25.enabled);
+            assert_eq!(stored.pm25.run, if enabled { 17 } else { 18 });
+            assert!(!nav.screen.prefs.pm25.enabled);
         }
         assert!(writer.pm25_ready(&mut nav, true));
-        assert!(nav.screen.prefs.pm25_enabled);
+        assert!(nav.screen.prefs.pm25.enabled);
         assert!(writer.is_saved(&nav));
     }
 }

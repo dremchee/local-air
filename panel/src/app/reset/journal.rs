@@ -9,7 +9,7 @@ const MAGIC: &[u8; 8] = b"LAIRRST1";
 fn encode(prefs: &Preferences) -> [u8; 64] {
     let mut bytes = [0; 64];
     bytes[..8].copy_from_slice(MAGIC);
-    bytes[8..16].copy_from_slice(&prefs.pm25_run.to_le_bytes());
+    bytes[8..16].copy_from_slice(&prefs.pm25.run.to_le_bytes());
     bytes[16..24].copy_from_slice(&prefs.co2_calibration_run.to_le_bytes());
     bytes[24..32].copy_from_slice(&prefs.tvoc_reset_run.to_le_bytes());
     let checksum = digest::digest(&digest::SHA256, &bytes[..32]);
@@ -30,7 +30,7 @@ pub(super) fn read(dir: &Path) -> Result<Option<Preferences>> {
     }
     let mut prefs = Preferences::default();
     prefs.setup_pending = true;
-    prefs.pm25_run = u64::from_le_bytes(bytes[8..16].try_into()?);
+    prefs.pm25.run = u64::from_le_bytes(bytes[8..16].try_into()?);
     prefs.co2_calibration_run = u64::from_le_bytes(bytes[16..24].try_into()?);
     prefs.tvoc_reset_run = u64::from_le_bytes(bytes[24..32].try_into()?);
     Ok(Some(prefs))

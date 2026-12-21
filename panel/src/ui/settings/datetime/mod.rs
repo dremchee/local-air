@@ -718,9 +718,9 @@ impl Navigation {
                 return false;
             }
             if from {
-                self.screen.prefs.pm25_from = e.night_minutes();
+                self.screen.prefs.pm25.from = e.night_minutes();
             } else {
-                self.screen.prefs.pm25_to = e.night_minutes();
+                self.screen.prefs.pm25.to = e.night_minutes();
             }
             self.step_back(Page::Pm25Window);
             return true;

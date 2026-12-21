@@ -1,5 +1,7 @@
 //! The shared v1 display fields needed to trust saved sensor corrections.
 //! New UI-only settings do not change the meaning of older measurements.
+pub mod pm25;
+
 use crate::Offsets;
 use rustix::fs::{open, Mode, OFlags};
 use std::{
@@ -8,6 +10,15 @@ use std::{
     os::unix::fs::MetadataExt,
     path::Path,
 };
+
+/// A local-time window can cross midnight; equal endpoints mean empty.
+pub fn in_night_window(from: u16, to: u16, minute: u16) -> bool {
+    if from <= to {
+        (from..to).contains(&minute)
+    } else {
+        minute >= from || minute < to
+    }
+}
 
 pub const NEVER: u32 = 99999;
 pub const OFF_DELAYS: [u32; 4] = [5, 15, 30, NEVER];

@@ -50,7 +50,7 @@ pub(super) struct Sensors {
 impl From<Preferences> for Sensors {
     fn from(p: Preferences) -> Self {
         Self {
-            pm25: p.pm25_enabled,
+            pm25: p.pm25.enabled,
             offsets: p.offsets.0,
         }
     }
@@ -224,15 +224,10 @@ pub(super) fn handle(
                 return Err(409);
             }
             let after = edit.after;
-            if p.pm25_enabled != after.pm25 {
-                if !nav.can_pm25 {
-                    return Err(409);
-                }
-                p.pm25_enabled = after.pm25;
-                if after.pm25 {
-                    p.pm25_run = p.pm25_run.wrapping_add(1);
-                }
+            if p.pm25.enabled != after.pm25 && !nav.can_pm25 {
+                return Err(409);
             }
+            p.pm25.set_enabled(after.pm25);
             p.offsets.0 = after.offsets;
             commit(nav, p, save)?;
             Ok(json!({"sensors":Sensors::from(p)}))

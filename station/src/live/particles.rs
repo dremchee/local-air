@@ -18,6 +18,7 @@ use crate::{
     model::{Reading, Status},
     sensors::{pm25, uart},
 };
+use air_offsets::profile::pm25::{request, Request};
 use rustix::fs::{flock, open, FlockOperation, Mode, OFlags};
 use std::{
     fs::{self, File, OpenOptions},
@@ -39,118 +40,6 @@ const POWER: &str = "/sys/devices/pwm-pm25.28/enable";
 const RESET: &str = "/sys/devices/pwm-sensor.27/pm25_rst";
 const DIRTY: &str = "pm25.dirty";
 const IO: &str = "/usr/bin/io";
-
-/// What the fan does inside the screen's night window.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(super) enum Night {
-    /// Off for the whole window.
-    Paused,
-    /// Short runs around a history boundary every `pm25_night_minutes`.
-    Quarterly,
-    /// No schedule. Unknown names from a newer panel also read as this.
-    #[default]
-    #[serde(other)]
-    Continuous,
-}
-
-/// Allowed run intervals. Each is a multiple of the history quarter.
-pub(super) const PERIODS_MIN: [u16; 3] = [15, 30, 60];
-/// A quarterly run starts this long before the boundary, so the history
-/// takes a value from a fan that has run for over a minute.
-pub(super) const LEAD_MS: u64 = 75_000;
-/// And ends this long after it.
-pub(super) const TAIL_MS: u64 = 15_000;
-
-/// One saved opt-in with its schedule.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Request {
-    pub run: u64,
-    night: Night,
-    /// The screen's night window in local minutes, as the panel's at_night.
-    from: u16,
-    to: u16,
-    offset_min: i16,
-    period_ms: u64,
-}
-
-impl Request {
-    /// Whether the sensor runs at this UTC time. Without a trusted clock
-    /// the window cannot be placed, and the sensor runs.
-    pub(super) fn active(self, utc_ms: Option<u64>) -> bool {
-        let Some(ms) = utc_ms else {
-            return true;
-        };
-        if self.night == Night::Continuous {
-            return true;
-        }
-        let local = (ms / 60_000) as i64 + i64::from(self.offset_min);
-        let minute = local.rem_euclid(1440) as u16;
-        let night = if self.from <= self.to {
-            (self.from..self.to).contains(&minute)
-        } else {
-            minute >= self.from || minute < self.to
-        };
-        if !night {
-            return true;
-        }
-        // Local time, so hourly runs fall on the hour in every zone. Zone
-        // offsets are whole quarters, so a run always covers a boundary.
-        let local_ms = ms as i64 + i64::from(self.offset_min) * 60_000;
-        let into = local_ms.rem_euclid(self.period_ms as i64) as u64;
-        self.night == Night::Quarterly && (into >= self.period_ms - LEAD_MS || into < TAIL_MS)
-    }
-}
-
-pub(super) fn request(snapshot: Option<&[u8]>) -> Option<Request> {
-    #[derive(serde::Deserialize)]
-    struct Zone {
-        #[serde(default)]
-        offset_min: i16,
-    }
-    #[derive(serde::Deserialize)]
-    struct OptIn {
-        version: u8,
-        pm25_enabled: bool,
-        #[serde(default)]
-        pm25_run: u64,
-        #[serde(default)]
-        pm25_night: Night,
-        #[serde(default)]
-        pm25_night_minutes: u16,
-        #[serde(default)]
-        from: u16,
-        #[serde(default)]
-        to: u16,
-        /// The PM2.5 page's own window instead of the screen's night.
-        #[serde(default)]
-        pm25_own_night: bool,
-        #[serde(default)]
-        pm25_from: u16,
-        #[serde(default)]
-        pm25_to: u16,
-        clock: Option<Zone>,
-    }
-    let p: OptIn = serde_json::from_slice(snapshot?).ok()?;
-    let (from, to) = if p.pm25_own_night {
-        (p.pm25_from, p.pm25_to)
-    } else {
-        (p.from, p.to)
-    };
-    (p.version == 1 && p.pm25_enabled).then_some(Request {
-        run: p.pm25_run,
-        night: p.pm25_night,
-        from,
-        to,
-        offset_min: p.clock.map_or(0, |c| c.offset_min),
-        period_ms: u64::from(
-            PERIODS_MIN
-                .into_iter()
-                .find(|&m| m == p.pm25_night_minutes)
-                .unwrap_or(PERIODS_MIN[0]),
-        ) * 60_000,
-    })
-}
 
 pub(super) fn requested(snapshot: Option<&[u8]>) -> Option<u64> {
     request(snapshot).map(|r| r.run)
