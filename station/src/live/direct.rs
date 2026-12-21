@@ -1,11 +1,7 @@
 //! One transaction per physical sampling cycle. No polling of SnowApp or its database.
 use super::clock::Stamp;
 use super::voc::Progress;
-use super::{
-    battery,
-    co2::{self, Co2},
-    create, device, heat, insert, particles, probe, text, Point, Result,
-};
+use super::{battery, co2, create, device, heat, insert, particles, probe, text, Point, Result};
 use crate::{
     history::archive::{Archive, Values, CHANNELS},
     sensors::{s8, trh, tvoc, uart},
@@ -400,11 +396,11 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     if owner.is_some() && duration.is_some_and(|s| !(60..=3600).contains(&s)) {
         return Err("invalid station trial duration".into());
     }
-    let mut trial = battery::Trial::configure(dev)?;
+    let trial = battery::Trial::configure(dev)?;
     let mut archive = board::if_installed()?.ok_or("run --setup-station first")?;
     let lock = std::fs::File::open(device_paths::ROOT)?;
     flock(&lock, FlockOperation::NonBlockingLockExclusive)?;
-    let mut session = session::RunSession::new(owner, dev, duration)?;
+    let mut session = session::RunSession::new(owner, dev, duration, trial)?;
     let Some((seed, warm, clock, kind)) =
         board::startup(&archive, owner, session.boot_mode(), || {
             session.stop_requested()
@@ -422,7 +418,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     }
     archive.set_sampling(true)?;
     let sensor = co2::Sensor::acquire(kind, owner)?;
-    let mut pm = particles::Worker::start(owner, dev, session.appliance_child, clock.origin)?;
+    let mut pm = particles::Worker::start(owner, dev, session.is_appliance(), clock.origin)?;
     let start = Instant::now();
     let until = duration.map(|s| start + Duration::from_secs(s));
     let mut next = start;
@@ -437,81 +433,30 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     let mut publisher = publisher::Publisher::new(
         clock,
         dev,
-        session.appliance_child,
+        session.is_appliance(),
         sensor.calibration_supported(),
         &archive,
     )?;
     let (runners, probes) =
         runner::Runners::start(sensor, publisher.calibration_control(), bus, start)?;
-    let mut runners_stalled = false;
-    let mut count = 0u64;
-    let mut valid = [0u64; 4];
     // Keep ownership of the ports and archive here even if a dev check fails.
     // Errors inside the loop must not bypass the last checkpoint or PM stop.
     let outcome = (|| -> Result<()> {
         while until.is_none_or(|end| next < end) {
-            let wake = trial
-                .as_ref()
-                .and_then(battery::Trial::deadline)
-                .map_or(next, |deadline| next.min(start + deadline));
             // Sensor results arrive on their own schedules and are published
             // at once. This cycle only reads the current values.
-            air.pump(feed, &archive, &probes, &runners, wake);
-            if session.should_stop(until, start, count, kind, trial.as_mut())? {
+            air.pump(feed, &archive, &probes, &runners, session.wake(next, start));
+            if session.should_stop(until, start, kind)? {
                 break;
             }
-            let publisher::Published {
-                stamp,
-                observed,
-                values,
-                boundary,
-            } = publisher.publish(feed, &mut air, &mut archive, &mut pm, &session)?;
-            count += 1;
-            for (n, v) in valid.iter_mut().zip(values) {
-                *n += u64::from(v.is_some());
-            }
-            // Do not let the other runners qualify a blind SCD30 trial.
-            if kind == Co2::Scd30 && (6..=20).contains(&count) && values[super::feed::CO2].is_none()
-            {
-                return Err("SCD30 did not deliver fresh CO2 during startup".into());
-            }
-            let battery_save = match &mut trial {
-                Some(test) => test.cycle(values, air.failures)?,
-                None => false,
-            };
-            air.recorder.checkpoint_cycle(
-                &mut archive,
-                stamp.trusted,
-                (count == 20 && !boundary) || battery_save,
-            )?;
-            if count == 1 && session.arm()? {
+            let cycle = publisher.publish(feed, &mut air, &mut archive, &mut pm, &session)?;
+            let checkpoint = session.accept_cycle(kind, &cycle, air.failures)?;
+            air.recorder
+                .checkpoint_cycle(&mut archive, cycle.stamp.trusted, checkpoint)?;
+            if session.arm_after_first_cycle()? {
                 publisher.start_recovery(&archive);
             }
-            let stalled =
-                observed.saturating_duration_since(air.last_probe) >= runner::RUNNERS_SILENCE;
-            if stalled != runners_stalled {
-                runners_stalled = stalled;
-                air_journal::report!("sensor runners stalled={stalled}");
-            }
-            if session.heartbeat(count, stalled)? {
-                break;
-            }
-            if dev {
-                let mut health = format!("cycle={count} errors={:?}", air.failures);
-                if let Some(test) = &trial {
-                    health.push_str(" battery=");
-                    health.push_str(test.name());
-                }
-                health.push('\n');
-                std::fs::write("worker.next", health)?;
-                std::fs::rename("worker.next", "worker.health")?;
-            } else if (duration.is_some() || boundary)
-                && session.log(format_args!(
-                    "cycle={count} at={} values={values:?} errors={:?} clock_trusted={}",
-                    stamp.ms, air.failures, stamp.trusted
-                ))?
-            {
-                session.appliance_stopped = true;
+            if session.report_cycle(&cycle, air.last_probe, air.failures)? {
                 break;
             }
             next += PERIOD;
@@ -526,29 +471,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     })();
     drop(publisher);
     runners.stop();
-    let outcome = outcome.and(pm.stop());
-    if outcome.is_err() {
-        // Only previously accepted cycles may be checkpointed here. An error
-        // must never acknowledge shutdown, even if a request is pending.
-        if let Err(e) = session.finish(archive, false) {
-            air_journal::report!("last checkpoint failed: {e}");
-        }
-        return outcome;
-    }
-    session.finish(archive, true)?;
-    if let Some(test) = &trial {
-        println!(
-            "battery end={} checkpoint=ok station_s={} result={outcome:?}",
-            test.name(),
-            start.elapsed().as_secs()
-        );
-    }
-
-    let _ = session.log(format_args!("cycles={count} valid={valid:?}"));
-    if session.check_coverage() && valid[..3].contains(&0) {
-        return Err("incomplete station coverage".into());
-    }
-    Ok(())
+    session.finish(archive, outcome.and(pm.stop()), start)
 }
 
 /// A reader briefly holding the lock is not worth losing sensor warm-up.

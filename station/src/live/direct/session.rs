@@ -1,4 +1,5 @@
-//! Runtime ownership checks and the supervisor shutdown protocol.
+//! Runtime guards, trial accounting, heartbeat and the supervisor shutdown protocol.
+use super::{publisher::Published, runner::RUNNERS_SILENCE};
 use crate::{
     history::archive::Archive,
     live::{
@@ -22,15 +23,24 @@ pub(super) struct RunSession {
     dev: bool,
     boot_trial: bool,
     supervised: bool,
-    pub appliance_child: bool,
+    timed: bool,
     appliance: Option<Appliance>,
     session: Option<Session>,
     shutdown: bool,
-    pub appliance_stopped: bool,
+    appliance_stopped: bool,
+    trial: Option<battery::Trial>,
+    count: u64,
+    valid: [u64; 4],
+    runners_stalled: bool,
 }
 
 impl RunSession {
-    pub fn new(owner: Option<Handoff>, dev: bool, duration: Option<u64>) -> Result<Self> {
+    pub fn new(
+        owner: Option<Handoff>,
+        dev: bool,
+        duration: Option<u64>,
+        trial: Option<battery::Trial>,
+    ) -> Result<Self> {
         let supervised = env::var_os("LOCAL_AIR_SUPERVISED");
         let appliance_child = owner.is_none()
             && duration.is_none()
@@ -62,16 +72,24 @@ impl RunSession {
             dev,
             boot_trial,
             supervised,
-            appliance_child,
+            timed: duration.is_some(),
             appliance,
             session,
             shutdown: false,
             appliance_stopped: false,
+            trial,
+            count: 0,
+            valid: [0; 4],
+            runners_stalled: false,
         })
     }
 
+    pub fn is_appliance(&self) -> bool {
+        self.appliance.is_some()
+    }
+
     pub fn boot_mode(&self) -> Boot {
-        if self.appliance_child {
+        if self.is_appliance() {
             Boot::Appliance {
                 rtc_failed: env::var_os("LOCAL_AIR_RTC_FAILED").is_some(),
             }
@@ -88,17 +106,22 @@ impl RunSession {
     }
 
     pub fn log(&self, message: fmt::Arguments<'_>) -> io::Result<bool> {
-        station_log(message, self.appliance_child)
+        station_log(message, self.is_appliance())
     }
 
-    /// Check stop requests before touching any sensor or acknowledging shutdown.
+    pub fn wake(&self, next: Instant, start: Instant) -> Instant {
+        self.trial
+            .as_ref()
+            .and_then(battery::Trial::deadline)
+            .map_or(next, |deadline| next.min(start + deadline))
+    }
+
+    /// Check stop requests before publishing the next cycle or acknowledging shutdown.
     pub fn should_stop(
         &mut self,
         until: Option<Instant>,
         start: Instant,
-        count: u64,
         kind: Co2,
-        trial: Option<&mut battery::Trial>,
     ) -> Result<bool> {
         if until.is_some_and(|end| Instant::now() >= end)
             || (self.dev && Path::new("dev.stop").exists())
@@ -111,42 +134,99 @@ impl RunSession {
             return Ok(true);
         }
         if let Some(s) = &self.session {
-            if count > 0 && s.requested()? {
+            if self.count > 0 && s.requested()? {
                 self.shutdown = true;
                 return Ok(true);
             }
         }
         if let Some(h) = self.owner {
             h.check(Path::new("/proc"))?;
-            if let Some(test) = trial {
+            if let Some(test) = &mut self.trial {
                 if test.poll(start.elapsed())? {
                     return Ok(true);
                 }
             } else {
                 battery::external_only()?;
             }
-        } else if count % 15 == 0 {
+        } else if self.count % 15 == 0 {
             co2::available(kind, None)?;
         }
         Ok(false)
     }
 
-    /// Arm shutdown after the first published cycle, then allow clock recovery.
-    pub fn arm(&self) -> Result<bool> {
-        if let Some(s) = &self.session {
-            s.arm()?;
-            return Ok(self.appliance_child);
+    /// Count accepted cycles and request the existing one-shot checkpoints.
+    pub fn accept_cycle(
+        &mut self,
+        kind: Co2,
+        cycle: &Published,
+        failures: [u8; 3],
+    ) -> Result<bool> {
+        self.count += 1;
+        for (n, v) in self.valid.iter_mut().zip(cycle.values) {
+            *n += u64::from(v.is_some());
+        }
+        // Do not let the other runners qualify a blind SCD30 trial.
+        if kind == Co2::Scd30
+            && (6..=20).contains(&self.count)
+            && cycle.values[crate::live::feed::CO2].is_none()
+        {
+            return Err("SCD30 did not deliver fresh CO2 during startup".into());
+        }
+        let battery_save = match &mut self.trial {
+            Some(test) => test.cycle(cycle.values, failures)?,
+            None => false,
+        };
+        Ok((self.count == 20 && !cycle.boundary) || battery_save)
+    }
+
+    /// Arm shutdown after the first published cycle and its checkpoint check,
+    /// then allow the appliance to start clock recovery.
+    pub fn arm_after_first_cycle(&self) -> Result<bool> {
+        if self.count == 1 {
+            if let Some(s) = &self.session {
+                s.arm()?;
+                return Ok(self.is_appliance());
+            }
         }
         Ok(false)
     }
 
-    pub fn heartbeat(&mut self, count: u64, stalled: bool) -> Result<bool> {
+    pub fn report_cycle(
+        &mut self,
+        cycle: &Published,
+        last_probe: Instant,
+        failures: [u8; 3],
+    ) -> Result<bool> {
+        let count = self.count;
+        let stalled = cycle.observed.saturating_duration_since(last_probe) >= RUNNERS_SILENCE;
+        if stalled != self.runners_stalled {
+            self.runners_stalled = stalled;
+            air_journal::report!("sensor runners stalled={stalled}");
+        }
         if self.supervised
             && !stalled
             && pipe_closed(
                 writeln!(io::stdout().lock(), "heartbeat {count}"),
-                self.appliance_child,
+                self.is_appliance(),
             )?
+        {
+            self.appliance_stopped = true;
+            return Ok(true);
+        }
+        if self.dev {
+            let mut health = format!("cycle={count} errors={failures:?}");
+            if let Some(test) = &self.trial {
+                health.push_str(" battery=");
+                health.push_str(test.name());
+            }
+            health.push('\n');
+            fs::write("worker.next", health)?;
+            fs::rename("worker.next", "worker.health")?;
+        } else if (self.timed || cycle.boundary)
+            && self.log(format_args!(
+                "cycle={count} at={} values={:?} errors={failures:?} clock_trusted={}",
+                cycle.stamp.ms, cycle.values, cycle.stamp.trusted
+            ))?
         {
             self.appliance_stopped = true;
             return Ok(true);
@@ -154,16 +234,29 @@ impl RunSession {
         Ok(false)
     }
 
-    pub fn finish(&self, archive: Archive, acknowledge: bool) -> Result<()> {
-        let session = self
-            .session
-            .as_ref()
-            .filter(|_| acknowledge && self.shutdown);
-        finish_station(archive, session, self.supervised)
-    }
-
-    pub fn check_coverage(&self) -> bool {
-        !self.dev && !self.appliance_stopped && !self.shutdown
+    pub fn finish(&self, archive: Archive, outcome: Result<()>, start: Instant) -> Result<()> {
+        if outcome.is_err() {
+            // Only previously accepted cycles may be checkpointed here. An error
+            // must never acknowledge shutdown, even if a request is pending.
+            if let Err(e) = finish_station(archive, None, self.supervised) {
+                air_journal::report!("last checkpoint failed: {e}");
+            }
+            return outcome;
+        }
+        let session = self.session.as_ref().filter(|_| self.shutdown);
+        finish_station(archive, session, self.supervised)?;
+        if let Some(test) = &self.trial {
+            println!(
+                "battery end={} checkpoint=ok station_s={} result={outcome:?}",
+                test.name(),
+                start.elapsed().as_secs()
+            );
+        }
+        let _ = self.log(format_args!("cycles={} valid={:?}", self.count, self.valid));
+        if !self.dev && !self.appliance_stopped && !self.shutdown && self.valid[..3].contains(&0) {
+            return Err("incomplete station coverage".into());
+        }
+        Ok(())
     }
 }
 
@@ -255,4 +348,49 @@ pub(super) fn finish_station(
         s.saved(supervised)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::live::clock::Stamp;
+
+    fn published(co2: Option<f32>, boundary: bool) -> Published {
+        Published {
+            stamp: Stamp::confirmed(1_797_336_000_000),
+            observed: Instant::now(),
+            values: [co2, Some(21.), Some(45.), Some(250.)],
+            boundary,
+        }
+    }
+
+    #[test]
+    fn startup_checkpoint_is_requested_once_unless_a_quarter_was_written() {
+        for boundary in [false, true] {
+            let mut session = RunSession::new(None, false, Some(60), None).unwrap();
+            for count in 1..=21 {
+                let cycle = published(Some(700.), count == 20 && boundary);
+                assert_eq!(
+                    session.accept_cycle(Co2::Scd30, &cycle, [0; 3]).unwrap(),
+                    count == 20 && !boundary
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn scd30_startup_requires_fresh_co2_beginning_with_cycle_six() {
+        let mut session = RunSession::new(None, false, Some(60), None).unwrap();
+        let cycle = published(None, false);
+        for _ in 1..=5 {
+            assert!(!session.accept_cycle(Co2::Scd30, &cycle, [0; 3]).unwrap());
+        }
+        let error = session
+            .accept_cycle(Co2::Scd30, &cycle, [0; 3])
+            .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "SCD30 did not deliver fresh CO2 during startup"
+        );
+    }
 }
