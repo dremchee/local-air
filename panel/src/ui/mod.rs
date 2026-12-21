@@ -138,6 +138,9 @@ pub struct Egui {
     tvoc_startup: Option<tvoc::Startup>,
     now_ms: i64,
     icons: icons::Icons,
+    /// Icons of the package quick buttons, off and on, in the order of
+    /// `Registry::quick_buttons`.
+    package_icons: Vec<[TextureHandle; 2]>,
     values: [Measurement; 5],
     originals: [Option<f64>; 5],
 }

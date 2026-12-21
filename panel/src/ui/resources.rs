@@ -103,6 +103,7 @@ impl Egui {
             axis: layers::Bitmap::load(png_bytes!("axis"))?,
             ctx,
             icons,
+            package_icons: Vec::new(),
             #[cfg(feature = "gpu-bench")]
             engine: Box::new(engine),
             #[cfg(not(feature = "gpu-bench"))]

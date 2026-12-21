@@ -119,6 +119,9 @@ impl Egui {
 
     pub(in crate::ui) fn quick_light(&self, p: &Painter, dx: f32, open: bool) {
         let (position, alpha) = self.nav.motion.light(open);
+        // The open slider has one place. Packages can move the closed icon.
+        let closed = self.nav.light_icon();
+        let open_at = nav::QUICK_LIGHT.icon - vec2(nav::LIGHT_SHIFT, nav::LIGHT_RISE);
         self.image(
             p,
             if self.nav.screen.prefs.automatic {
@@ -126,8 +129,8 @@ impl Egui {
             } else {
                 "quick-brightness"
             },
-            dx + (nav::QUICK_LIGHT.icon.x - nav::LIGHT_SHIFT * position).round(),
-            (nav::QUICK_LIGHT.icon.y - nav::LIGHT_RISE * position).round(),
+            dx + (closed.x + (open_at.x - closed.x) * position).round(),
+            (closed.y + (open_at.y - closed.y) * position).round(),
         );
         if alpha > 0. {
             let mut layer = p.clone();

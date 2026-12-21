@@ -17,7 +17,8 @@ const HISTORY_HEADER: usize = 110;
 enum Kind {
     /// The menu grid in a language, with or without the Add-ons tile.
     Menu(crate::locale::Locale, bool),
-    Cards(usize),
+    /// The cards and the quick panel, with the look of package buttons.
+    Cards(usize, u64),
     History(history::Metric, history::Window, crate::locale::Locale),
     Dial,
     Flip,
@@ -26,7 +27,8 @@ enum Kind {
 // neighbour is visible at a time, so share the other half between them.
 #[derive(Clone, Copy, PartialEq)]
 enum Neighbor {
-    Quick,
+    /// The quick panel, with the look of package buttons.
+    Quick(u64),
     Light(u16, f32),
     Summary(i64, u64, bool),
 }
@@ -233,7 +235,7 @@ impl Egui {
                     .switch(379., self.nav.screen.prefs.automatic),
             )
         } else {
-            Neighbor::Quick
+            Neighbor::Quick(self.nav.packages.quick_key())
         };
         if self.layer.as_ref().unwrap().neighbor == neighbor {
             return;
@@ -274,7 +276,7 @@ impl Egui {
             |ui| match neighbor {
                 Neighbor::Summary(..) => self.home_summary(ui.painter()),
                 Neighbor::Light(..) => self.quick_light(ui.painter(), 0., true),
-                Neighbor::Quick => self.quick_buttons(ui.painter(), 0.),
+                Neighbor::Quick(_) => self.quick_buttons(ui.painter(), 0.),
             },
         );
         let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
@@ -293,7 +295,9 @@ impl Egui {
                 frame.fill([0, 0, 0, 255]);
                 return;
             }
-            Mode::Active if self.use_cards() => Kind::Cards(self.nav.selected),
+            Mode::Active if self.use_cards() => {
+                Kind::Cards(self.nav.selected, self.nav.packages.quick_key())
+            }
             Mode::Active if self.use_history_controls() => Kind::History(
                 self.nav.history_metric(),
                 self.nav.window,
@@ -417,7 +421,7 @@ impl Egui {
                 card_prefs: card_prefs.copied(),
                 flip_face,
                 pixels,
-                neighbor: Neighbor::Quick,
+                neighbor: Neighbor::Quick(self.nav.packages.quick_key()),
                 far: Vec::new(),
                 far_key: None,
                 preparing,

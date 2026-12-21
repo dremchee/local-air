@@ -98,6 +98,9 @@ impl Egui {
             .localized_time(prefs.locale, local.hour(), local.minute())
     }
     pub(super) fn quick_buttons(&self, p: &Painter, dx: f32) {
+        if self.package_quick_buttons(p, dx) {
+            return;
+        }
         let icon = if self.link == Link::NoAddress {
             "quick-wifi-alert"
         } else {

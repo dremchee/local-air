@@ -15,6 +15,21 @@ pub(super) fn rasterize(bytes: &[u8]) -> Result<tiny_skia::Pixmap> {
     Ok(pixels)
 }
 
+/// A package icon at `side` pixels square, drawn white for tinting.
+pub(super) fn rasterize_icon(bytes: &[u8], side: u32) -> Result<tiny_skia::Pixmap> {
+    let text = std::str::from_utf8(bytes)?.replace("currentColor", "#fff");
+    let tree = usvg::Tree::from_data(text.as_bytes(), &usvg::Options::default())?;
+    let size = tree.size();
+    let scale = side as f32 / size.width().max(size.height());
+    let mut pixels = tiny_skia::Pixmap::new(side, side).ok_or("invalid icon size")?;
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixels.as_mut(),
+    );
+    Ok(pixels)
+}
+
 enum Icon {
     Png(TextureHandle),
     Svg {

@@ -817,6 +817,15 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
     for (locale, suffix) in [(Locale::En, "en"), (Locale::Ru, "ru")] {
         ui.nav.screen.prefs.locale = locale;
         ui.nav.packages.installed[0].values = defaults.clone();
+        // The quick panel with the package's buttons, then the first one
+        // pressed.
+        ui.nav.page = Page::Quick;
+        shot(&mut ui, Page::Quick, format!("quick-{suffix}"))?;
+        if let Some(centers) = ui.nav.quick_centers() {
+            tap(&mut ui, centers[3])?;
+            shot(&mut ui, Page::Quick, format!("quick-on-{suffix}"))?;
+        }
+        ui.nav.packages.installed[0].values = defaults.clone();
         ui.nav.page = Page::Menu;
         let (scroll, _) = air_display::nav::menu_tap(Page::Addons).ok_or("no Add-ons tile")?;
         ui.nav.scroll = scroll;

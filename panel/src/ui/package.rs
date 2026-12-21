@@ -4,6 +4,7 @@ use super::*;
 use crate::wifi::KeyboardKey;
 use air_package::{Kind, Package, Value as Setting};
 use air_ui::widget::list::{Item, Line, List};
+use air_ui::widget::quick;
 
 /// The settings page of a package: a switch for each toggle and a row with
 /// the current value for every other setting, scrolled by `scroll`. A tap
@@ -203,6 +204,24 @@ impl Navigation {
                 self.scroll = 0.;
                 Some(true)
             }
+            Page::Quick => {
+                let centers = self.quick_centers()?;
+                let index = quick::button_at(centers.len(), start, end);
+                match index {
+                    Some(0) => self.open_wifi(),
+                    Some(1) => self.page = Page::Light,
+                    Some(2) => {
+                        self.page = Page::Menu;
+                        self.scroll = 0.;
+                    }
+                    Some(index) => {
+                        let button = self.packages.quick_buttons()[index - 3];
+                        return Some(self.packages.press_quick(button));
+                    }
+                    None => return Some(false),
+                }
+                Some(true)
+            }
             Page::PackageText(package, setting) => {
                 let schema = self.text_setting(package, setting)?.clone();
                 let Kind::Text { max, .. } = schema.kind else {
@@ -256,6 +275,21 @@ impl Navigation {
         }
     }
 
+    /// Centers of the quick panel buttons while packages add some. `None`
+    /// keeps the stock layout of three buttons.
+    pub fn quick_centers(&self) -> Option<Vec<Pos2>> {
+        let extra = self.packages.quick_buttons().len();
+        (extra > 0).then(|| quick::centers(3 + extra))
+    }
+
+    /// Where the brightness icon sits while the slider is closed.
+    pub(crate) fn light_icon(&self) -> Pos2 {
+        match self.quick_centers() {
+            Some(centers) => centers[1] - vec2(40., 40.),
+            None => crate::nav::QUICK_LIGHT.icon,
+        }
+    }
+
     /// The label of the setting on a time page.
     pub(crate) fn package_time_title(&self) -> Option<&str> {
         let Page::PackageTime(package, setting) = self.page else {
@@ -287,6 +321,26 @@ impl Navigation {
     }
 }
 
+/// Every quick button icon must draw as an SVG.
+fn package_icon_problems(package: &Package) -> Vec<air_package::Problem> {
+    package
+        .manifest
+        .quick
+        .iter()
+        .enumerate()
+        .filter_map(|(index, quick)| {
+            let bytes = std::fs::read(package.dir.join(&quick.icon)).ok()?;
+            let error = icons::rasterize_icon(&bytes, quick::ICON as u32).err()?;
+            Some(air_package::Problem {
+                code: "bad_icon",
+                file: "manifest.json".into(),
+                path: format!("/quick/{index}/icon"),
+                message: format!("{}: {error}", quick.icon),
+            })
+        })
+        .collect()
+}
+
 /// Bytes for `max` characters of any script.
 fn text_limit(max: usize) -> usize {
     max * 4
@@ -306,14 +360,71 @@ impl Egui {
     pub fn set_packages(&mut self, mut registry: crate::app::packages::Registry) {
         let mut index = 0;
         while index < registry.installed.len() {
-            let problems = self.package_glyphs(&registry.installed[index].package);
+            let package = &registry.installed[index].package;
+            let mut problems = self.package_glyphs(package);
+            problems.extend(package_icon_problems(package));
             if problems.is_empty() {
                 index += 1;
             } else {
                 registry.fail(index, problems);
             }
         }
+        self.package_icons = registry
+            .quick_buttons()
+            .into_iter()
+            .map(|button| {
+                let package = &registry.installed[button.package].package;
+                let path = package
+                    .dir
+                    .join(&package.manifest.quick[button.button].icon);
+                let bytes = std::fs::read(path).unwrap_or_default();
+                [quick::ICON, quick::ICON_ON].map(|side| {
+                    let pixels = icons::rasterize_icon(&bytes, side as u32)
+                        .expect("checked by package_icon_problems");
+                    let size = [pixels.width() as usize, pixels.height() as usize];
+                    let image = egui::ColorImage::from_rgba_premultiplied(size, pixels.data());
+                    self.ctx
+                        .load_texture("package", image, egui::TextureOptions::LINEAR)
+                })
+            })
+            .collect();
         self.nav.packages = registry;
+    }
+
+    /// The quick panel with package buttons: Wi-Fi, brightness and
+    /// Settings first, then the package switches, on the air-ui grid.
+    pub(in crate::ui) fn package_quick_buttons(&self, p: &Painter, dx: f32) -> bool {
+        let Some(centers) = self.nav.quick_centers() else {
+            return false;
+        };
+        let wifi = if self.link == Link::NoAddress {
+            "quick-wifi-alert"
+        } else {
+            "quick-wifi"
+        };
+        for (name, center) in [(wifi, centers[0]), ("quick-settings", centers[2])] {
+            let size = self.icons[name].size_vec2();
+            let at = center + vec2(dx, 0.) - size / 2.;
+            self.image(p, name, at.x.round(), at.y.round());
+        }
+        self.quick_light(p, dx, false);
+        let buttons = self.nav.packages.quick_buttons();
+        for ((button, center), textures) in
+            buttons.iter().zip(&centers[3..]).zip(&self.package_icons)
+        {
+            let on = self.nav.packages.quick_on(*button);
+            let texture = &textures[usize::from(on)];
+            quick::QuickButton {
+                icon: air_ui::icon::Icon {
+                    texture: texture.id(),
+                    size: texture.size_vec2(),
+                    tint: Color32::WHITE,
+                },
+                on: Some(on),
+            }
+            .paint(p, *center + vec2(dx, 0.));
+        }
+        true
     }
 
     pub(in crate::ui) fn package_page(&self, p: &Painter) -> bool {
@@ -655,6 +766,43 @@ mod tests {
         tap(&mut ui, crate::nav::BACK.center());
         assert_eq!(ui.nav.page, Page::Menu);
         assert_eq!(ui.nav.scroll, scroll);
+    }
+
+    #[test]
+    fn package_buttons_join_the_quick_panel_grid() {
+        let mut ui = Egui::new().unwrap();
+        ui.nav.page = Page::Quick;
+        assert_eq!(ui.nav.quick_centers(), None);
+        assert_eq!(ui.nav.light_icon(), crate::nav::QUICK_LIGHT.icon);
+        ui.set_packages(Registry::load([rooms().dir]));
+        let centers = ui.nav.quick_centers().unwrap();
+        // Four buttons: two rows of two.
+        assert_eq!(centers.len(), 4);
+        assert_eq!(centers[0].y, centers[1].y);
+        assert_eq!(centers[2].y, centers[3].y);
+        assert!(centers[2].y > centers[0].y);
+        let mut pixels = vec![[0; 4]; SIDE * SIDE];
+        let lit = |pixels: &[[u8; 4]], center: Pos2| {
+            // Inside the circle, above the icon.
+            let (x, y) = (center.x as usize - 20, center.y as usize - 33);
+            pixels[y * SIDE + x][1] > 200
+        };
+        ui.render(&mut pixels).unwrap();
+        assert!(!lit(&pixels, centers[3]));
+        tap(&mut ui, centers[3]);
+        assert_eq!(ui.nav.page, Page::Quick);
+        assert_eq!(
+            ui.nav.packages.installed[0].values[0],
+            Setting::Toggle(true)
+        );
+        // The filled circle of a switch that is on, in a fresh frame.
+        ui.render(&mut pixels).unwrap();
+        assert!(lit(&pixels, centers[3]));
+        tap(&mut ui, centers[1]);
+        assert_eq!(ui.nav.page, Page::Light);
+        ui.nav.page = Page::Quick;
+        tap(&mut ui, centers[2]);
+        assert_eq!(ui.nav.page, Page::Menu);
     }
 
     #[test]

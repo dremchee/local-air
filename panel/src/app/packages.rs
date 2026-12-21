@@ -1,10 +1,20 @@
 //! Installed extension packages: the checked ones with the values of their
 //! settings, and the ones that failed with the reasons. See `EXTENSIONS.md`.
-use air_package::{Package, Problem, Value};
+use air_package::{Package, Problem, QuickKind, Value};
 use std::path::{Path, PathBuf};
 
 /// Packages one panel loads. Later ones are reported as failed.
 pub const MAX_PACKAGES: usize = 16;
+/// Package buttons in the quick panel, after the three stock ones, so the
+/// grid stays within three rows.
+pub const MAX_QUICK: usize = 6;
+
+/// A quick panel button of a package: the package and the button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QuickButton {
+    pub package: usize,
+    pub button: usize,
+}
 
 pub struct Installed {
     pub package: Package,
@@ -131,6 +141,61 @@ impl Registry {
             Some(&Value::Toggle(on)) => self.set(package, setting, Value::Toggle(!on)),
             _ => false,
         }
+    }
+
+    /// The quick panel buttons of the installed packages, in order. Only
+    /// switches for now: package screens do not exist yet.
+    pub fn quick_buttons(&self) -> Vec<QuickButton> {
+        let mut buttons = Vec::new();
+        for (package, installed) in self.installed.iter().enumerate() {
+            for (button, quick) in installed.package.manifest.quick.iter().enumerate() {
+                if matches!(quick.kind, QuickKind::Toggle { .. }) && buttons.len() < MAX_QUICK {
+                    buttons.push(QuickButton { package, button });
+                }
+            }
+        }
+        buttons
+    }
+
+    /// The setting a switch button flips.
+    fn quick_setting(&self, button: QuickButton) -> Option<usize> {
+        let installed = self.installed.get(button.package)?;
+        let QuickKind::Toggle { setting } =
+            &installed.package.manifest.quick.get(button.button)?.kind
+        else {
+            return None;
+        };
+        installed
+            .package
+            .settings
+            .items
+            .iter()
+            .position(|s| s.id == *setting)
+    }
+
+    /// Whether a switch button is on.
+    pub fn quick_on(&self, button: QuickButton) -> bool {
+        self.quick_setting(button)
+            .and_then(|setting| self.value(button.package, setting))
+            == Some(&Value::Toggle(true))
+    }
+
+    /// Press a quick panel button.
+    pub fn press_quick(&mut self, button: QuickButton) -> bool {
+        self.quick_setting(button)
+            .is_some_and(|setting| self.toggle(button.package, setting))
+    }
+
+    /// Changes whenever the quick panel buttons look different, so cached
+    /// frames of the panel know to repaint.
+    pub fn quick_key(&self) -> u64 {
+        let buttons = self.quick_buttons();
+        let on = buttons
+            .iter()
+            .enumerate()
+            .filter(|(_, &button)| self.quick_on(button))
+            .fold(0, |bits, (index, _)| bits | 1 << index);
+        (buttons.len() as u64) << 32 | on
     }
 
     /// Move a number setting by `steps` steps, within its range.
@@ -276,6 +341,26 @@ mod tests {
         assert!(!registry.set_text(rooms, 4, &"x".repeat(25)));
         assert!(!registry.set_text(rooms, 4, "two\nlines"));
         assert!(!registry.set_text(rooms, 3, "07:30"));
+    }
+
+    #[test]
+    fn a_quick_button_switches_its_setting() {
+        let mut registry = Registry::scan(&packages());
+        let buttons = registry.quick_buttons();
+        assert_eq!(
+            buttons,
+            [QuickButton {
+                package: 0,
+                button: 0
+            }]
+        );
+        let key = registry.quick_key();
+        assert!(!registry.quick_on(buttons[0]));
+        assert!(registry.press_quick(buttons[0]));
+        assert!(registry.quick_on(buttons[0]));
+        assert_eq!(registry.installed[0].values[0], Value::Toggle(true));
+        assert_ne!(registry.quick_key(), key);
+        assert_eq!(Registry::default().quick_key(), 0);
     }
 
     #[test]
