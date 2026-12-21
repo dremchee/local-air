@@ -1,7 +1,13 @@
 #!/bin/sh
 # The default is offline. Only --usb polls the CGS1 over ADB.
 # --tour [SCENE] replays ../site/screens.toml and rewrites the site screens.
+# --addon DIR runs the add-on emulator in this terminal: DIR is the only
+# add-on, loaded again after every save, with its problems printed here.
 set -eu
+addon=
+if [ "${1:-}" = --addon ]; then
+    addon=$(cd "${2:?usage: $0 --addon DIR}" && pwd)
+fi
 cd "$(dirname "$0")/.."
 test "$(uname -s)" = Darwin || { echo "macOS required" >&2; exit 1; }
 target="$PWD/target/desktop"
@@ -12,8 +18,8 @@ case "$*" in
         exec cargo test --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline -- --ignored --exact tests::replay_usb ;;
     "--usb"|"--usb --month")
         exec cargo run --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline -- "$@" ;;
-    ""|"--check"|"--tour"|"--tour "*) ;;
-    *) echo "usage: $0 [--check] [--usb [--month]] [--tour [SCENE]]" >&2; exit 2 ;;
+    ""|"--check"|"--tour"|"--tour "*|"--addon "*) ;;
+    *) echo "usage: $0 [--check] [--usb [--month]] [--tour [SCENE]] [--addon DIR]" >&2; exit 2 ;;
 esac
 build=$(mktemp -d "$target/demo.XXXXXX")
 trap 'rm -rf "$build"' EXIT
@@ -53,4 +59,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
+if [ -n "$addon" ]; then
+    exec "$app/Contents/MacOS/local-air-preview" --addon "$addon"
+fi
 open -n "$app"

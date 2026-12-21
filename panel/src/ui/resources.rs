@@ -19,8 +19,12 @@ impl Egui {
         #[cfg(not(feature = "device-assets"))]
         macro_rules! png_bytes {
             ($name:literal) => {
-                open_png(include_bytes!(concat!("../../assets/savers/", $name, ".svg")))?
-                    .as_slice()
+                open_png(include_bytes!(concat!(
+                    "../../assets/savers/",
+                    $name,
+                    ".svg"
+                )))?
+                .as_slice()
             };
         }
         let ctx = Context::default();

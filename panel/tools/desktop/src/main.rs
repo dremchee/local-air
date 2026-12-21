@@ -19,6 +19,7 @@ use winit::{
     window::{Window, WindowId},
 };
 
+mod addon;
 mod stand;
 mod tour;
 mod usb;
@@ -30,6 +31,9 @@ enum Source {
 
 struct Demo {
     ui: Egui,
+    /// The readings the demo shows, changed by keys in the add-on emulator.
+    state: Value,
+    addon: Option<addon::Addon>,
     weather: air_display::outdoor::Service,
     source: Source,
     pixels: Vec<Pixel>,
@@ -44,6 +48,8 @@ impl Demo {
             .load(air_display::weather_provider::Config::initial());
         Ok(Self {
             ui,
+            state: Value::Null,
+            addon: None,
             weather: Default::default(),
             source: Source::Usb(Box::new(usb::Connection::new())),
             pixels: vec![[0; 4]; SIDE * SIDE],
@@ -60,6 +66,13 @@ impl Demo {
     fn poll(&mut self, now: Instant) -> bool {
         match &mut self.source {
             Source::Offline { .. } => {
+                let reloaded = self
+                    .addon
+                    .as_mut()
+                    .is_some_and(|addon| addon.poll(&mut self.ui, now));
+                if reloaded {
+                    return true;
+                }
                 // Fixtures stay offline even when the editor is exercised.
                 let nav = &mut self.ui.nav;
                 if let Some((ticket, _)) = nav.weather.take_check() {
@@ -123,6 +136,8 @@ impl Demo {
         ui.update(&state)?;
         Ok(Self {
             ui,
+            state,
+            addon: None,
             weather: Default::default(),
             source: Source::Offline { day, month },
             pixels: vec![[0; 4]; SIDE * SIDE],
@@ -138,6 +153,14 @@ impl Demo {
             })?;
         }
         self.ui.render(&mut self.pixels)
+    }
+    /// Change the reading the add-on emulator selected and show it.
+    fn change_reading(&mut self, steps: i32) {
+        let Some(addon) = &self.addon else { return };
+        addon.change(&mut self.state, steps);
+        if let Err(e) = self.ui.update(&self.state) {
+            eprintln!("preview: {e}");
+        }
     }
     fn swipe(&mut self, right: bool, now: Duration) {
         let (from, to) = if right { (100., 620.) } else { (620., 100.) };
@@ -162,7 +185,7 @@ struct App {
     cursor: Option<Pos2>,
     down: bool,
     pinch: Option<(f32, f32)>,
-    last_title: Option<(Page, &'static str)>,
+    last_title: Option<String>,
 }
 impl App {
     fn draw(&mut self, window: &Window) -> Result<()> {
@@ -198,9 +221,13 @@ impl App {
             return Ok(());
         };
         let page = demo.ui.nav.page;
-        let key = (page, demo.label());
-        if self.last_title != Some(key) {
-            self.last_title = Some(key);
+        let full = if let Some(addon) = &demo.addon {
+            format!(
+                "Local Air emulator   /   {}     —     {}   ·   1–5 reading, ↑↓ value, 0 no data, Esc home",
+                addon.status,
+                addon.reading_line(&demo.state)
+            )
+        } else {
             let title = match page {
                 Page::Sensors => "Показания   ·   ← меню    → сводка",
                 Page::Quick => "Быстрое меню   ·   → показания",
@@ -208,10 +235,11 @@ impl App {
                 Page::History => "Масштаб двумя пальцами   ·   Esc на главный экран",
                 _ => "Esc  ·  на главный экран",
             };
-            window.set_title(&format!(
-                "Local Air   /   {}     —     {title}",
-                demo.label()
-            ));
+            format!("Local Air   /   {}     —     {title}", demo.label())
+        };
+        if self.last_title.as_ref() != Some(&full) {
+            window.set_title(&full);
+            self.last_title = Some(full);
         }
         Ok(())
     }
@@ -342,6 +370,20 @@ impl ApplicationHandler for App {
                     {
                         demo.swipe(dir == NamedKey::ArrowRight, now);
                     }
+                    Key::Named(dir @ (NamedKey::ArrowUp | NamedKey::ArrowDown))
+                        if demo.addon.is_some() =>
+                    {
+                        demo.change_reading(if dir == NamedKey::ArrowUp { 1 } else { -1 });
+                    }
+                    Key::Character(ref text) if demo.addon.is_some() => match text.as_str() {
+                        "0" => demo.change_reading(0),
+                        digit @ ("1" | "2" | "3" | "4" | "5") => {
+                            if let Some(addon) = &mut demo.addon {
+                                addon.reading = digit.parse::<usize>().unwrap_or(1) - 1;
+                            }
+                        }
+                        _ => return,
+                    },
                     _ => return,
                 }
                 window.request_redraw();
@@ -458,6 +500,12 @@ fn main() -> Result<()> {
             };
             let (data, script, out) = (path()?, path()?, path()?);
             return tour::run(&data, &script, &out, args.next().as_deref());
+        }
+        Some("--addon") => {
+            let folder = args.next().ok_or("usage: --addon DIR")?;
+            let mut demo = Demo::new(&dir)?;
+            demo.addon = Some(addon::Addon::new(std::path::PathBuf::from(folder)));
+            Backend::Local(Box::new(demo))
         }
         Some("--stand") => Backend::Stand(stand::Stand::connect(
             &args.next().ok_or("missing container ID")?,

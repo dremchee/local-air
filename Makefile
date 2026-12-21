@@ -1,8 +1,9 @@
-.PHONY: help check lair source tools-check paths preview preview-usb preview-check screens web-preview web-dev web-build web-format web-lint web-check panel panel-base status verify logs metrics weather
+.PHONY: help check emulator lair source tools-check paths preview preview-usb preview-check screens web-preview web-dev web-build web-format web-lint web-check panel panel-base status verify logs metrics weather
 
 help:
 	@echo "make check       Run all offline tests, ARM builds and web checks (STAND=1 adds Docker)"
 	@echo "make lair        Build the SDK tool in sdk/target/release/lair"
+	@echo "make emulator ADDON=DIR  Run the CGS1 window on a Mac with the add-on in DIR, reloaded on save"
 	@echo "make source      Package USB installer source without backups or private assets"
 	@echo "make firmware    Build only the two ARM programs for CGS1"
 	@echo "make installer   Build tools/target/release/local-air for USB installation and rollback"
@@ -35,6 +36,10 @@ help:
 check:
 	@STAND=$(STAND) SERIAL=$(SERIAL) sh tools/check.sh
 	@node tools/clean-debug.mjs
+
+emulator:
+	@test -n "$(ADDON)" || { echo "usage: make emulator ADDON=folder" >&2; exit 2; }
+	@sh panel/scripts/preview-mac.sh --addon "$(ADDON)"
 
 lair:
 	@cd sdk && cargo build --offline --locked --release

@@ -35,7 +35,7 @@ The preview uses the default local settings. Current readings are taken before u
 
 ### Demo data without USB
 
-From the `panel` directory, run `sh scripts/preview-mac.sh`. It needs only a local Rust dependency cache: the window builds from a clean clone. The [script](scripts/preview-mac.sh) builds a separate [window](tools/desktop/src/main.rs) and opens `target/desktop/Local Air Preview.app`. You can reopen it from Finder. After making changes, rerun the command. The window's dependencies are not part of the CGS1 build.
+From the `panel` directory, run `sh scripts/preview-mac.sh`. It needs only a local Rust dependency cache: the window builds from a clean clone. `sh scripts/preview-mac.sh --addon DIR`, or `make emulator ADDON=DIR` from the repository root, runs the window in the terminal as an [add-on emulator](../EXTENSIONS.md#working-today). The [script](scripts/preview-mac.sh) builds a separate [window](tools/desktop/src/main.rs) and opens `target/desktop/Local Air Preview.app`. You can reopen it from Finder. After making changes, rerun the command. The window's dependencies are not part of the CGS1 build.
 
 Dragging with the left button held simulates finger movement. From the readings, a swipe right or the → key opens the summary, and a swipe left or ← opens the quick menu. Tapping the bars opens the history, and tapping the number opens an explanation. Esc returns to the readings.
 

@@ -120,7 +120,7 @@ The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without r
 - [x] Start the [`lair` SDK tool](EXTENSIONS.md#working-today) in `sdk` with `new` and `check`.
 - [x] Install, list and remove add-ons with `lair` over the web panel routes.
 - [x] Replace the stock PNGs the panel embeds from `panel/private` with open graphics, so the desktop panel builds from a clean clone.
-- [ ] Turn the desktop panel into an add-on emulator: an add-on folder installed with reload on save, its problems on screen and controls for the readings.
+- [x] Turn the desktop panel into an add-on emulator: an add-on folder installed with reload on save, its problems on screen and controls for the readings.
 - [ ] Pack add-ons into `.lair` archives with checksums for delivery without the source folder.
 - [ ] Release the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents) with schemas, CLI, editor hints and examples. Test installation on one base build without firmware sources.
 - [ ] Evaluate the [visual builder](panel/docs/SCREENS.md#visual-editor), a [Nothing UI theme](panel/docs/LIUDON.md#first-display-in-nothing-ui-style) and separate permissions for controlling Home Assistant devices.

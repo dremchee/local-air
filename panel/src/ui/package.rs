@@ -461,6 +461,13 @@ impl Egui {
         let Some(registry) = self.nav.packages.rescan() else {
             return false;
         };
+        self.replace_packages(registry);
+        true
+    }
+
+    /// Show other packages in place of the loaded ones, such as a rescan
+    /// or an add-on edited in the desktop emulator.
+    pub fn replace_packages(&mut self, registry: crate::app::packages::Registry) {
         if matches!(
             self.nav.page,
             Page::PackageSettings(_)
@@ -478,7 +485,6 @@ impl Egui {
         if self.nav.page == Page::Addons && self.nav.packages.is_empty() {
             self.nav.page = Page::Menu;
         }
-        true
     }
 
     pub fn set_packages(&mut self, mut registry: crate::app::packages::Registry) {
