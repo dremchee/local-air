@@ -341,7 +341,6 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     check(&mut ui, cancel, SURFACE, true);
     check(&mut ui, proceed, ACCENT, true);
     ui.nav.page = Page::Update;
-    check(&mut ui, settings::row(5), SURFACE, false);
     #[cfg(not(target_arch = "arm"))]
     {
         ui.nav.update = crate::update::Checker::preview(std::path::Path::new("missing-bundle"));

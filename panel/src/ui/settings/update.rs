@@ -54,6 +54,15 @@ impl Egui {
         let confirm = matches!(phase, Phase::Confirm | Phase::ConfirmStock);
 
         use widgets::Button;
+        if !restore && phase == Phase::Disabled && !self.nav.needs_install_restart() {
+            // Without the update store nothing here works, so say how to
+            // turn it on instead of showing a button that does nothing.
+            self.back(p, 30., false);
+            let body = format!("{} {}", t(Key::LocalUpdate), t(Key::WebUpdateUnavailable));
+            let version = format!("Local Air {}", env!("CARGO_PKG_VERSION"));
+            self.dialog_message(p, Dialog::Install, &version, &body);
+            return;
+        }
         if !restore {
             let error = match phase {
                 Phase::CheckFailed(reason) | Phase::DownloadFailed(reason) => {
@@ -214,8 +223,7 @@ impl Egui {
             | Phase::Ready
             | Phase::CheckFailed(_)
             | Phase::DownloadFailed(_) => None,
-            Phase::Disabled if restart => Some(Key::InstallRestart),
-            Phase::Disabled => Some(Key::LocalUpdate),
+            Phase::Disabled => Some(Key::InstallRestart),
             Phase::Confirm => Some(Key::OtaAsk),
             Phase::ConfirmStock => Some(Key::StockQuestion),
             Phase::Returning => Some(Key::StockReturning),

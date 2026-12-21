@@ -12,6 +12,20 @@ fn unavailable_ota_ignores_the_button() {
 }
 
 #[test]
+fn unavailable_ota_is_a_message_without_a_button() {
+    let mut ui = Egui::new().unwrap();
+    ui.nav.page = Page::Update;
+    assert_eq!(ui.nav.firmware.phase, Phase::Disabled);
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    ui.render(&mut pixels).unwrap();
+    let footer = settings::FOOTER;
+    let background = pixels[footer.center().y as usize * SIDE + 30];
+    for x in [footer.left() as usize + 12, 360, footer.right() as usize - 12] {
+        assert_eq!(pixels[footer.center().y as usize * SIDE + x], background);
+    }
+}
+
+#[test]
 fn only_a_current_release_has_the_green_check() {
     let mut ui = Egui::new().unwrap();
     ui.nav.page = Page::Update;
