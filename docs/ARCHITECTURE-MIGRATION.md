@@ -97,21 +97,21 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 ## Phase 1 — Platform
 
-### ARCH-03 [ ] Consolidate the hardware profile and capability detection
+### ARCH-03 [x] Consolidate the hardware profile and capability detection
 
 **Prerequisite.** ARCH-01.
 
-**Already implemented.** The [vendor definitions](../crates/device-paths/src/vendor.rs) identify CO₂ variants. The [collector](../station/src/live/co2.rs) checks driver binding, ownership and calibration support. See [hardware notes](../HARDWARE.md).
+**Already implemented.**
 
-**Remaining work**
+- [HARDWARE.md](../HARDWARE.md#early-cgs1-with-sensirion-scd30) lists the differences between the S8 and SCD30 boards, including calibration support.
+- The [vendor definitions](../crates/device-paths/src/vendor.rs) hold the CO₂ selector and the driver rule. They stay separate from the installation paths in `device.toml`.
+- `Board` in the collector's [hardware module](../station/src/live/hardware.rs) checks the selector, drivers and power nodes. It returns one `Hardware` result with the CO₂ sensor and its calibration support. Startup, the CO₂ adapter, session checks and the published `co2_service` use this result.
+- UART and attribute ownership checks remain in the [port probe](../station/src/live/probe.rs). The PM2.5 worker still checks its own [board wiring](../station/src/live/particles.rs) before changing power.
+- The panel's About page shows the sensor name from the factory selector, because it also works without a collector.
 
-- Document the genuine CGS1 differences already handled in the code, especially the Senseair S8 and early Sensirion SCD30. Include which calibration paths and sensor features each profile can support.
-- Use one runtime result for detected board/sensor capabilities. Reuse the current `Co2` enum and its validation where appropriate. Keep installation path configuration independent of hardware detection.
-- Make the current hardware adapters and the status exposed to clients use that result. Retain the existing ownership and driver-binding checks.
+**Verification.** `cargo xtask test air-service live::hardware` detects virtual boards in a temporary directory. `cargo xtask test cgs1-appliance shell_checks_accept` runs the installer and boot guard checks on the same set of boards as the Rust rule. Run `cargo xtask arm-check` after changes to device code.
 
-**Verification.** `cargo test --locked --offline -p device-paths`, `cargo test --locked --offline -p air-service --lib live::co2`, and `cargo xtask arm-check` for changed Linux-specific code.
-
-**Acceptance.** Both known CO₂ variants and unsupported, ambiguous, or conflicting configurations are covered. An unavailable calibration capability is reported correctly. The virtual profile is selectable for tests without interacting with real hardware. Installer checks remain consistent with runtime detection.
+**Acceptance.** Both CO₂ variants and unsupported, ambiguous and conflicting configurations are covered. Without the SCD30 calibration files, the collector does not publish `co2_service`, and the panel offers no calibration. The installer, boot guard and collector accept the same boards. SCD30 detection has been tested only with simulated files, see the [hardware notes](../HARDWARE.md#early-cgs1-with-sensirion-scd30).
 
 ### ARCH-04 [ ] Clarify the physical sensor boundary
 

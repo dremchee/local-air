@@ -82,7 +82,7 @@ The counts refer to complete extracted frames. When recording simultaneously, li
 
 ### CO2
 
-[CO₂ acquisition](src/live/co2.rs) selects a single profile from the factory settings and checks it against the driver. Each profile has its own archive identifier.
+[Hardware detection](src/live/hardware.rs) selects a single profile from the factory settings and checks it against the driver. [CO₂ acquisition](src/live/co2.rs) then uses that profile. Each profile has its own archive identifier.
 
 **Sensirion SCD30 (experimental)** uses `co2_type=1`. The factory CO2SCD30::startWork sets a two-second interval and writes `1` to `scd30_triggle_measure`. On ready status `1`, refreshValue writes `0` to `scd30_read_data` and reads `scd30_co2` as four hexadecimal bytes encoding a big-endian float. [Tests](src/live/co2/tests.rs) use a simulated driver. This path assumes the factory driver has power and skips the S8 UART and ABC. Manual calibration uses the factory SCD30 reference of 405 ppm when the driver supports writing and reading it. The [PM2.5 worker](src/live/particles.rs) selects the early power sequence after checking the driver and device tree.
 

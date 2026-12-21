@@ -26,7 +26,7 @@ fn stock_formula_uses_mg_per_cubic_metre() {
 #[test]
 fn version_gate_and_humidity_write_failures_do_not_mask_measurements() {
     fixture("voc-compensate", |_, dir| {
-        let node = dir.join(station::VOC);
+        let node = dir.join(hardware::VOC);
         fs::create_dir(&node).unwrap();
         let version = node.join("featureset_version");
         let humidity = node.join("absolute_humidity");
@@ -78,7 +78,7 @@ fn version_gate_and_humidity_write_failures_do_not_mask_measurements() {
 #[test]
 fn due_baseline_waits_for_confirmed_time_without_stopping_compensation() {
     fixture("voc-clock", |_, dir| {
-        let node = dir.join(station::VOC);
+        let node = dir.join(hardware::VOC);
         fs::create_dir(&node).unwrap();
         fs::write(node.join("featureset_version"), "34").unwrap();
         fs::write(node.join("iaq_baseline"), "1234abcd").unwrap();
@@ -99,7 +99,7 @@ fn due_baseline_waits_for_confirmed_time_without_stopping_compensation() {
 #[test]
 fn cold_start_without_clock_qualifies_locally_then_reads_again_for_storage() {
     fixture("voc-undated", |_, dir| {
-        let node = dir.join(station::VOC);
+        let node = dir.join(hardware::VOC);
         fs::create_dir(&node).unwrap();
         let path = node.join("iaq_baseline");
         let db = Archive::open(&dir.join("history.sqlite3")).unwrap();
@@ -122,7 +122,7 @@ fn cold_start_without_clock_qualifies_locally_then_reads_again_for_storage() {
 #[test]
 fn storage_error_does_not_undo_driver_readiness_or_change_the_previous_baseline() {
     fixture("voc-store-error", |_, dir| {
-        let node = dir.join(station::VOC);
+        let node = dir.join(hardware::VOC);
         fs::create_dir(&node).unwrap();
         let db = Archive::open(&dir.join("history.sqlite3")).unwrap();
         let previous = r#"{"value":"abcdef12","saved_s":1577836800}"#;
@@ -150,7 +150,7 @@ fn storage_error_does_not_undo_driver_readiness_or_change_the_previous_baseline(
 #[test]
 fn hourly_baseline_only_after_ready_preserves_previous_on_failure() {
     fixture("voc-baseline", |_, dir| {
-        let node = dir.join(station::VOC);
+        let node = dir.join(hardware::VOC);
         fs::create_dir(&node).unwrap();
         let path = node.join("iaq_baseline");
         let db = Archive::open(&dir.join("history.sqlite3")).unwrap();
@@ -254,7 +254,7 @@ fn reset_runs_adopt_first_and_lower_runs_and_survive_restart() {
 #[test]
 fn reset_repeats_iaq_init_after_900_s_and_reads_after_four_hours() {
     fixture("voc-reset", |_, dir| {
-        let node = dir.join(station::VOC);
+        let node = dir.join(hardware::VOC);
         fs::create_dir(&node).unwrap();
         fs::write(node.join("iaq_baseline"), "1234abcd").unwrap();
         let db = Archive::open(&dir.join("history.sqlite3")).unwrap();

@@ -528,8 +528,8 @@ fn runners_publish_each_sensor_on_arrival_and_one_failure_blocks_no_other() {
         lifecycle::TvocStart,
         live::{
             feed,
+            hardware::VOC,
             station::HeatSeed,
-            station::VOC,
             voc::{Humidity, Sensor},
             Feed,
         },
@@ -841,7 +841,7 @@ fn a_hung_runner_does_not_delay_the_others() {
 fn cold_tvoc_waits_for_driver_retry_while_co2_keeps_its_quarters() {
     use crate::{
         lifecycle::TvocStart,
-        live::{station::VOC, voc::Sensor, Feed},
+        live::{hardware::VOC, voc::Sensor, Feed},
         model::Status,
     };
     crate::supervisor::shutdown::fixture("voc-retry", |_, dir| {

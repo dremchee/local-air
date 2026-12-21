@@ -7,9 +7,9 @@
 //! a known state.
 use super::{
     clock::Stamp,
-    co2::{self, Co2},
+    co2::Co2,
+    hardware::{Board, SENSOR_POWER as SENSOR},
     probe::{self, Handoff},
-    station::SENSOR,
     text, Result,
 };
 use crate::{
@@ -153,7 +153,10 @@ fn appliance_session() -> Result<u64> {
 }
 
 fn appliance_owner() -> Result<Owner> {
-    Ok(Owner::Appliance(appliance_session()?, co2::configured()?))
+    Ok(Owner::Appliance(
+        appliance_session()?,
+        Board::device().configured()?,
+    ))
 }
 
 impl Owner {
@@ -196,10 +199,11 @@ fn available(h: Owner) -> Result<()> {
 fn preflight(h: Owner) -> Result<()> {
     available(h)?;
     let kind = h.kind();
-    if co2::configured()? != kind {
+    let hardware = Board::device();
+    if hardware.configured()? != kind {
         return Err("PM2.5 board profile changed".into());
     }
-    co2::check(kind, &co2::driver())?;
+    hardware.check_co2(kind)?;
     board(Path::new("/proc/device-tree"), kind)?;
     for path in [POWER, RESET, IO]
         .into_iter()

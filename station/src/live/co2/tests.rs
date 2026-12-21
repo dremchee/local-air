@@ -1,10 +1,11 @@
 use super::*;
+use device_paths::vendor::SCD30_ATTRS;
 use std::os::unix::fs::symlink;
 
 fn driver_fixture(dir: &Path) {
     fs::create_dir_all(dir).unwrap();
     fs::write(dir.join("name"), "co2_scd30\n").unwrap();
-    for attr in ATTRS {
+    for attr in SCD30_ATTRS {
         fs::write(dir.join(attr), "").unwrap();
     }
 }
@@ -28,20 +29,20 @@ fn config_and_driver_must_agree() {
     crate::supervisor::shutdown::fixture("co2-profiles", |_, dir| {
         let d = dir.join("3-0061");
         driver_fixture(&d);
-        assert!(check(Co2::S8, &d).is_err());
-        assert!(check(Co2::Scd30, &d).is_ok());
+        assert!(Co2::S8.check_driver(&d).is_err());
+        assert!(Co2::Scd30.check_driver(&d).is_ok());
         fs::write(d.join("name"), "another").unwrap();
-        assert!(check(Co2::Scd30, &d).is_err());
+        assert!(Co2::Scd30.check_driver(&d).is_err());
         fs::write(d.join("name"), "co2_scd30").unwrap();
-        for attr in ATTRS {
+        for attr in SCD30_ATTRS {
             let path = d.join(attr);
             fs::remove_file(&path).unwrap();
-            assert!(check(Co2::Scd30, &d).is_err());
+            assert!(Co2::Scd30.check_driver(&d).is_err());
             if attr == "scd30_co2" {
-                assert!(check(Co2::S8, &d).is_ok());
+                assert!(Co2::S8.check_driver(&d).is_ok());
             }
             symlink(d.join("name"), &path).unwrap();
-            assert!(check(Co2::Scd30, &d).is_err());
+            assert!(Co2::Scd30.check_driver(&d).is_err());
             fs::remove_file(&path).unwrap();
             fs::write(path, "").unwrap();
         }
@@ -118,19 +119,16 @@ fn scd30_waits_for_ready_and_never_uses_stale_data_or_calibration() {
 fn scd30_calibration_requires_optional_driver_files_and_valid_readback() {
     crate::supervisor::shutdown::fixture("co2-reference", |_, dir| {
         driver_fixture(dir);
-        let sensor = Sensor::Scd30(Scd30::open(dir.to_owned()).unwrap());
+        let dev = Scd30::open(dir.to_owned()).unwrap();
         let set = dir.join(Scd30::SET);
         let read = dir.join(Scd30::READ);
-        assert!(!sensor.calibration_supported());
+        assert!(calibration_files(dir).is_err());
         fs::write(&set, "").unwrap();
         symlink(&set, &read).unwrap();
-        assert!(!sensor.calibration_supported());
+        assert!(calibration_files(dir).is_err());
         fs::remove_file(&read).unwrap();
         fs::write(&read, "").unwrap();
-        assert!(sensor.calibration_supported());
-        let Sensor::Scd30(dev) = sensor else {
-            unreachable!()
-        };
+        assert!(calibration_files(dir).is_ok());
         for bad in [
             "",
             "405",

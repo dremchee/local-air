@@ -2,8 +2,8 @@
 mod battery;
 mod calibration;
 mod co2;
+mod hardware;
 pub use battery::battery_preflight;
-pub(crate) use co2::co2_ready;
 mod clock;
 mod direct;
 mod feed;
@@ -42,7 +42,12 @@ pub fn check_ownership(parent: Option<[&str; 4]>) -> Result<()> {
     let owner = parent
         .map(|[w, t, a, s]| probe::handoff(w, t, a, s))
         .transpose()?;
-    co2::available(co2::configured()?, owner)
+    co2::available(hardware::Board::device().configured()?, owner)
+}
+
+/// The supervisor waits for the selected CO₂ driver during a cold start.
+pub(crate) fn co2_ready() -> Result<bool> {
+    hardware::Board::device().co2_ready()
 }
 
 fn text(path: &str) -> io::Result<String> {

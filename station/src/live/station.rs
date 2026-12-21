@@ -2,7 +2,8 @@
 use super::{
     clock::{Boot, Clock},
     co2::{self, Co2},
-    direct::{now_ms, BUS},
+    direct::now_ms,
+    hardware::{Board, Hardware, CO2_POWER, SENSOR_POWER, VOC},
     probe, text, Result,
 };
 use crate::{
@@ -25,9 +26,6 @@ use std::{
 
 const DIR: &str = device_paths::ROOT;
 const FILE: &str = device_paths::HISTORY;
-pub(super) const VOC: &str = "3-0058";
-pub(super) const SENSOR: &str = "/sys/devices/pwm-sensor.27/enable";
-const CO2: &str = "/sys/devices/pwm-co2.29/enable";
 fn profile(kind: Co2) -> &'static str {
     match kind {
         Co2::S8 => "CGS1-S8-SHT3x-SGPC10",
@@ -67,24 +65,6 @@ pub(super) fn if_installed() -> Result<Option<Archive>> {
     }
 }
 
-fn board(kind: Co2) -> Result<()> {
-    co2::check(kind, &co2::driver())?;
-    for (sensor, name) in [("3-0044", "sht3x_sensor"), (VOC, "voc_sgpc10")] {
-        if fs::read_to_string(Path::new(BUS).join(sensor).join("name"))?.trim() != name {
-            return Err("unexpected I2C device".into());
-        }
-    }
-    for node in [Some(SENSOR), (kind == Co2::S8).then_some(CO2)]
-        .into_iter()
-        .flatten()
-    {
-        if !fs::symlink_metadata(node)?.is_file() {
-            return Err("missing sensor power control".into());
-        }
-    }
-    Ok(())
-}
-
 #[derive(Serialize, Deserialize)]
 struct Baseline {
     saved_s: u64,
@@ -110,7 +90,7 @@ impl Baseline {
 /// estimate are copied, never account or network settings.
 pub fn setup() -> Result<()> {
     let ini = fs::read_to_string("/data/etc/setting.ini")?;
-    board(Co2::from_settings(&ini).ok_or("unsupported CO2 profile")?)?;
+    Board::device().detect()?;
     let db = persistent()?;
     provision(&db, &ini, now_ms()? / 1000, || {
         text("/data/etc/temp_fix.ini").ok()
@@ -285,8 +265,9 @@ pub(super) fn startup(
     owner: Option<probe::Handoff>,
     mode: Boot,
     stopped: impl Fn() -> std::io::Result<bool>,
-) -> Result<Option<(HeatSeed, TvocStart, Clock, Co2)>> {
-    let kind = co2::configured()?;
+) -> Result<Option<(HeatSeed, TvocStart, Clock, Hardware)>> {
+    let board = Board::device();
+    let kind = board.configured()?;
     if db.get("profile")?.as_deref() != Some(profile(kind)) {
         return Err("station not provisioned".into());
     }
@@ -297,7 +278,7 @@ pub(super) fn startup(
         if stopped()? {
             return Ok(None);
         }
-        if board(kind).is_ok() && (kind == Co2::Scd30 || Path::new("/dev/ttyS0").exists()) {
+        if board.verify(kind).is_ok() && board.port_present(kind).unwrap_or(false) {
             if let Some(clock) = Clock::start(db, now_ms().ok(), &mode) {
                 break clock;
             }
@@ -311,16 +292,17 @@ pub(super) fn startup(
     let seed = startup_seed(db, clock.confirmed_seconds())?;
     co2::available(kind, owner)?;
     let warm = initialize(
-        Path::new(SENSOR),
+        Path::new(SENSOR_POWER),
         kind,
-        Path::new(CO2),
-        Path::new(BUS),
+        Path::new(CO2_POWER),
+        &board.bus(),
         seed.baseline,
     )?;
     if stopped()? {
         return Ok(None);
     }
-    Ok(Some((seed.heat, warm, clock, kind)))
+    // Detect again with the sensors powered. The collector keeps this result.
+    Ok(Some((seed.heat, warm, clock, board.verify(kind)?)))
 }
 
 #[derive(Default)]
@@ -358,7 +340,7 @@ fn initialize(
     thread::sleep(Duration::from_millis(100));
     match kind {
         Co2::S8 => command(co2_power, "1")?,
-        Co2::Scd30 => co2::Scd30::start(&bus.join("3-0061"))?,
+        Co2::Scd30 => co2::Scd30::start(&Co2::driver(bus))?,
     }
     thread::sleep(Duration::from_millis(100));
     command(&bus.join(VOC).join("iaq_init"), "1")?;
@@ -372,9 +354,10 @@ fn initialize(
 }
 
 pub fn standalone_ready() -> Result<()> {
-    let kind = co2::configured()?;
+    let board = Board::device();
+    let kind = board.configured()?;
     co2::available(kind, None)?;
-    board(kind)?;
+    board.verify(kind)?;
     let db = if_installed()?.ok_or("run --setup-station first")?;
     if db.get("profile")?.as_deref() != Some(profile(kind)) {
         return Err("station not provisioned".into());

@@ -6,6 +6,7 @@ use crate::{
     history::archive::{Archive, Values, CHANNELS},
     sensors::{s8, trh, tvoc, uart},
 };
+use device_paths::vendor::I2C_BUS;
 use rusqlite::{params, Connection};
 
 mod publisher;
@@ -18,7 +19,6 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-pub(super) const BUS: &str = "/sys/devices/2005e000.i2c/i2c-3";
 const PERIOD: Duration = Duration::from_secs(2);
 
 pub(super) fn now_ms() -> Result<u64> {
@@ -309,9 +309,12 @@ pub fn record(
     let mut recorder = Recorder::new(heat(&text("/data/etc/temp_fix.ini")?, start / 1000)?.1);
     let mut db = create(Path::new("samples.sqlite3"))?;
     prepare(&db, start, seconds)?;
-    let bus = Path::new(BUS);
+    let bus = Path::new(I2C_BUS);
     let mut archive = super::station::if_installed()?;
-    let mut sensor = co2::Sensor::acquire(co2::configured()?, Some(handoff))?;
+    let mut sensor = co2::Sensor::acquire(
+        super::hardware::Board::device().configured()?,
+        Some(handoff),
+    )?;
     let begin = Instant::now();
     let end = begin + Duration::from_secs(seconds);
     let mut next = begin;
@@ -401,7 +404,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     let lock = std::fs::File::open(device_paths::ROOT)?;
     flock(&lock, FlockOperation::NonBlockingLockExclusive)?;
     let mut session = session::RunSession::new(owner, dev, duration, trial)?;
-    let Some((seed, warm, clock, kind)) =
+    let Some((seed, warm, clock, hardware)) =
         board::startup(&archive, owner, session.boot_mode(), || {
             session.stop_requested()
         })?
@@ -417,12 +420,12 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         return archive.checkpoint();
     }
     archive.set_sampling(true)?;
-    let sensor = co2::Sensor::acquire(kind, owner)?;
+    let sensor = co2::Sensor::acquire(hardware.co2, owner)?;
     let mut pm = particles::Worker::start(owner, dev, session.is_appliance(), clock.origin)?;
     let start = Instant::now();
     let until = duration.map(|s| start + Duration::from_secs(s));
     let mut next = start;
-    let bus = Path::new(BUS);
+    let bus = Path::new(I2C_BUS);
     let mut air = runner::Station::new(
         Recorder::new(trh::Heat::default()),
         super::voc::Sensor::new(bus, warm),
@@ -434,7 +437,7 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         clock,
         dev,
         session.is_appliance(),
-        sensor.calibration_supported(),
+        hardware.co2_calibration,
         &archive,
     )?;
     let (runners, probes) =
@@ -446,11 +449,11 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
             // Sensor results arrive on their own schedules and are published
             // at once. This cycle only reads the current values.
             air.pump(feed, &archive, &probes, &runners, session.wake(next, start));
-            if session.should_stop(until, start, kind)? {
+            if session.should_stop(until, start, hardware.co2)? {
                 break;
             }
             let cycle = publisher.publish(feed, &mut air, &mut archive, &mut pm, &session)?;
-            let checkpoint = session.accept_cycle(kind, &cycle, air.failures)?;
+            let checkpoint = session.accept_cycle(hardware.co2, &cycle, air.failures)?;
             air.recorder
                 .checkpoint_cycle(&mut archive, cycle.stamp.trusted, checkpoint)?;
             if session.arm_after_first_cycle()? {

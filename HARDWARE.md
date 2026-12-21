@@ -60,9 +60,22 @@ The system also has a `co2_scd30` entry at address `3-0061`. The entry in the I�
 
 ### Early CGS1 with Sensirion SCD30
 
-The [experimental driver](station/src/live/co2.rs) requires a unique `co2_type=1` in the factory settings and all five SCD30 attributes under `3-0061`. The S8 profile requires `co2_type=2` and no `scd30_co2` attribute. Both require SHT3x and SGPC10. Never edit the selector to force a match.
+Two sensor board variants are known. The collector [detects the variant](station/src/live/hardware.rs) once at startup and uses the result for the sensor adapters and the calibration status.
 
-The SCD30 implementation follows the factory application on 4.1.8_0287. Driver access, startup and decoding have been exercised with simulated files only. Cold-start power, live readings and rollback still need verification on a physical early board. The early profile skips the S8 power node. Manual calibration requires both `scd30_set_recalibration` and `scd30_read_recalibration`.
+| | Senseair S8 | Sensirion SCD30, early boards |
+| --- | --- | --- |
+| Factory selector in `setting.ini` | One line, `co2_type=2` | One line, `co2_type=1` |
+| Required driver state | No `scd30_co2` attribute under `3-0061` | Driver name `co2_scd30` and all five measurement attributes under `3-0061` |
+| CO₂ access | `/dev/ttyS0`, Modbus | Factory I²C driver attributes |
+| Power node for CO₂ | `pwm-co2.29/enable` | None, the driver is assumed to have power |
+| Fresh-air calibration | 400 ppm, always available | 405 ppm, only with both `scd30_set_recalibration` and `scd30_read_recalibration` |
+| Automatic calibration (ABC) | Can be switched on and off | Not controlled by Local Air |
+| PM2.5 power | PM2.5 power and reset lines | The same lines plus `pwm-sensor.27/enable`, after checking the factory device tree |
+| Temperature, humidity and TVOC | SHT3x and SGPC10 | SHT3x and SGPC10 |
+
+An unknown, missing or repeated selector, or a selector that disagrees with the driver, stops startup. The installer and the boot guard apply the same rule. Never edit the selector to force a match.
+
+The [SCD30 adapter](station/src/live/co2.rs) follows the factory application on 4.1.8_0287. Driver access, startup and decoding have been exercised with simulated files only. Cold-start power, live readings and rollback still need verification on a physical early board.
 
 The [PM2.5 worker](station/src/live/particles.rs) uses the factory PWM and reset layout. Both profiles require the expected UART2 pins, disabled SDMMC0 and a verified I/O helper. With SCD30, the worker also checks that `pwm-sensor/sensor_power_gpio` matches the factory device tree before using the extra enable line. Other layouts leave PM2.5 unavailable. Physical testing should check fan start and stop, fresh PM2.5 frames and uninterrupted CO₂, climate and TVOC readings across a night pause.
 

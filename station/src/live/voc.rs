@@ -1,5 +1,5 @@
 //! Optional humidity correction and hourly baseline storage for the station.
-use super::{station, Result};
+use super::{hardware, station, Result};
 use crate::{
     history::archive::{Archive, Values},
     lifecycle::TvocStart,
@@ -58,7 +58,7 @@ pub(super) fn measure(
     humidity: Option<u32>,
 ) -> (Option<Written>, io::Result<tvoc::Reading>) {
     let written = humidity.map(|value| {
-        let node = bus.join(station::VOC).join("absolute_humidity");
+        let node = bus.join(hardware::VOC).join("absolute_humidity");
         let result = station::command(&node, &value.to_string()).map_err(|e| e.to_string());
         (value, result)
     });
@@ -68,7 +68,7 @@ pub(super) fn measure(
 
 /// cleanBaseline: restart the driver's algorithm. SnowApp ignores the result.
 pub(super) fn clean(bus: &Path) {
-    if let Err(e) = station::command(&bus.join(station::VOC).join("iaq_init"), "1") {
+    if let Err(e) = station::command(&bus.join(hardware::VOC).join("iaq_init"), "1") {
         air_journal::report!("TVOC iaq_init failed: {e}");
     }
 }
@@ -136,7 +136,7 @@ pub(super) struct Sensor<'a> {
 
 impl<'a> Sensor<'a> {
     pub(super) fn new(bus: &'a Path, start: TvocStart) -> Self {
-        let version = fs::read_to_string(bus.join(station::VOC).join("featureset_version"))
+        let version = fs::read_to_string(bus.join(hardware::VOC).join("featureset_version"))
             .ok()
             .and_then(|v| v.trim().parse::<i32>().ok());
         Self {

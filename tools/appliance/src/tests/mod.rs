@@ -3,6 +3,7 @@ use super::*;
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 mod boot;
 mod guard;
+mod hardware;
 mod ota;
 mod restore;
 mod start;

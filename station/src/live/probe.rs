@@ -205,7 +205,7 @@ pub(super) fn acquire(handoff: Option<Handoff>) -> Result<uart::Co2> {
 }
 
 fn probe(handoff: Option<Handoff>) -> Result<()> {
-    let kind = co2::configured()?;
+    let kind = super::hardware::Board::device().configured()?;
     let mut sensor = co2::Sensor::acquire(kind, handoff)?;
     let reading = sensor
         .sample(std::time::Duration::from_secs(2))
