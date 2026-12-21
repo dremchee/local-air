@@ -1,5 +1,6 @@
 //! Power is modal: cancellation must preserve the page, its cursor and its draft.
 use crate::{app::App, nav::Page, screen::Mode, touch::Pointer, Result};
+use device_paths::session::{valid_ticket, SHUTDOWN_REQUEST, SHUTDOWN_TOKEN};
 use std::{fs, path::Path, time::Duration};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -181,20 +182,10 @@ fn ticket(dir: &Path, name: &str) -> Option<String> {
         return None;
     }
     let id = fs::read_to_string(file).ok()?;
-    if id.len() != 37 {
-        return None;
-    }
-    id.bytes()
-        .enumerate()
-        .all(|(i, b)| match i {
-            8 | 13 | 18 | 23 => b == b'-',
-            36 => b == b'\n',
-            _ => b.is_ascii_digit() || matches!(b, b'a'..=b'f'),
-        })
-        .then_some(id)
+    valid_ticket(id.as_bytes()).then_some(id)
 }
 pub fn supported(dir: &Path) -> bool {
-    ticket(dir, "shutdown.token").is_some()
+    ticket(dir, SHUTDOWN_TOKEN).is_some()
 }
 fn stopping(dir: &Path) -> bool {
     ["dev.stop", "panel.stop", "station.stop", "return.request"]
@@ -205,12 +196,12 @@ fn stopping(dir: &Path) -> bool {
 /// A supervisor can request the same orderly shutdown on low charge.
 /// Stale or partially published requests must not lock the screen.
 pub fn shutdown_pending(dir: &Path) -> bool {
-    ticket(dir, "shutdown.request")
-        .is_some_and(|id| ticket(dir, "shutdown.token").as_ref() == Some(&id) && !stopping(dir))
+    ticket(dir, SHUTDOWN_REQUEST)
+        .is_some_and(|id| ticket(dir, SHUTDOWN_TOKEN).as_ref() == Some(&id) && !stopping(dir))
 }
 
 pub(crate) fn request_usb_restart(dir: &Path) -> Result<()> {
-    if !supported(dir) || stopping(dir) || dir.join("shutdown.request").try_exists()? {
+    if !supported(dir) || stopping(dir) || dir.join(SHUTDOWN_REQUEST).try_exists()? {
         return Err("USB restart unavailable".into());
     }
     fs::File::create_new(dir.join("usb.restart"))?;
@@ -226,7 +217,7 @@ pub(crate) fn usb_restart_timed_out(dir: &Path) -> bool {
 
 pub fn request_shutdown(dir: &Path) -> Result<()> {
     use std::{io::Write, os::unix::fs::OpenOptionsExt};
-    let id = ticket(dir, "shutdown.token").ok_or("shutdown unavailable")?;
+    let id = ticket(dir, SHUTDOWN_TOKEN).ok_or("shutdown unavailable")?;
     let tmp = dir.join("shutdown.tmp");
     let mut file = fs::OpenOptions::new()
         .create_new(true)
@@ -236,10 +227,10 @@ pub fn request_shutdown(dir: &Path) -> Result<()> {
     let publish = || -> Result<()> {
         file.write_all(id.as_bytes())?;
         file.sync_all()?;
-        if ticket(dir, "shutdown.token").as_ref() != Some(&id) || stopping(dir) {
+        if ticket(dir, SHUTDOWN_TOKEN).as_ref() != Some(&id) || stopping(dir) {
             return Err("session ended".into());
         }
-        fs::hard_link(&tmp, dir.join("shutdown.request"))?;
+        fs::hard_link(&tmp, dir.join(SHUTDOWN_REQUEST))?;
         Ok(())
     };
     let result = {

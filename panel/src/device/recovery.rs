@@ -1,5 +1,10 @@
 //! File transport for clock recovery in the station's private working directory.
 use air_display::datetime::RecoveryOutcome;
+use air_sensors::archive::CLOCK;
+use device_paths::session::{
+    valid_ticket, CLOCK_OFFER, CLOCK_REQUEST, CLOCK_RESULT, CLOCK_VERSION as VERSION,
+    SHUTDOWN_REQUEST, SHUTDOWN_TOKEN,
+};
 use rustix::{
     fd::OwnedFd,
     fs::{self, AtFlags, FileType, Mode, OFlags},
@@ -13,13 +18,10 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-const VERSION: u8 = 1;
-const EARLIEST_S: u64 = 1_577_836_800; // 2020-01-01 UTC
-const END_S: u64 = 4_102_444_800; // 2100-01-01 UTC
 const JSON_LIMIT: u64 = 256;
 const STOPS: [&str; 4] = [
     "panel.stop",
-    "shutdown.request",
+    SHUTDOWN_REQUEST,
     "station.stop",
     "return.request",
 ];
@@ -68,9 +70,10 @@ pub(crate) fn send(dir: &Path, utc_s: i64) -> io::Result<u64> {
     let dir = directory(dir)?;
     let token = session(&dir)?;
     let offered = read_offer(&dir)?;
-    let valid_time = u64::try_from(utc_s).is_ok_and(|seconds| {
-        (EARLIEST_S..END_S).contains(&seconds) && seconds * 1000 >= offered.min_ms
-    });
+    let valid_time = u64::try_from(utc_s)
+        .ok()
+        .and_then(|seconds| seconds.checked_mul(1000))
+        .is_some_and(|ms| CLOCK.contains(&ms) && ms >= offered.min_ms);
     if !valid_time {
         return Err(io::Error::new(
             ErrorKind::InvalidInput,
@@ -104,7 +107,7 @@ pub(crate) fn send(dir: &Path, utc_s: i64) -> io::Result<u64> {
                 "clock offer or session changed",
             ));
         }
-        fs::linkat(&dir, temp.as_str(), &dir, "clock.request", AtFlags::empty())?;
+        fs::linkat(&dir, temp.as_str(), &dir, CLOCK_REQUEST, AtFlags::empty())?;
         Ok(offered.poll)
     })();
     let _ = fs::unlinkat(&dir, temp.as_str(), AtFlags::empty());
@@ -127,14 +130,8 @@ fn directory(dir: &Path) -> io::Result<OwnedFd> {
 }
 
 fn session(dir: &OwnedFd) -> io::Result<String> {
-    let bytes = read_small(dir, "shutdown.token", 37)?;
-    if bytes.len() != 37
-        || !bytes.iter().enumerate().all(|(i, &b)| match i {
-            8 | 13 | 18 | 23 => b == b'-',
-            36 => b == b'\n',
-            _ => matches!(b, b'0'..=b'9' | b'a'..=b'f'),
-        })
-    {
+    let bytes = read_small(dir, SHUTDOWN_TOKEN, 37)?;
+    if !valid_ticket(&bytes) {
         return Err(io::Error::new(
             ErrorKind::InvalidData,
             "invalid shutdown token",
@@ -157,11 +154,8 @@ fn session(dir: &OwnedFd) -> io::Result<String> {
 }
 
 fn read_offer(dir: &OwnedFd) -> io::Result<Offer> {
-    let offer: Offer = read_json(dir, "clock.offer")?;
-    if offer.version != VERSION
-        || offer.poll == 0
-        || !(EARLIEST_S * 1000..END_S * 1000).contains(&offer.min_ms)
-    {
+    let offer: Offer = read_json(dir, CLOCK_OFFER)?;
+    if offer.version != VERSION || offer.poll == 0 || !CLOCK.contains(&offer.min_ms) {
         return Err(io::Error::new(
             ErrorKind::InvalidData,
             "invalid clock offer",
@@ -171,7 +165,7 @@ fn read_offer(dir: &OwnedFd) -> io::Result<Offer> {
 }
 
 fn response(dir: &OwnedFd, poll: u64) -> Option<RecoveryOutcome> {
-    let response: Response = read_json(dir, "clock.result").ok()?;
+    let response: Response = read_json(dir, CLOCK_RESULT).ok()?;
     if response.version != VERSION || poll == 0 || response.poll != poll {
         return None;
     }

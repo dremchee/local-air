@@ -1,4 +1,5 @@
 //! Opt-in local shutdown handshake. Only a separate launcher manages power.
+use device_paths::session::{valid_ticket, SHUTDOWN_REQUEST as REQUEST, SHUTDOWN_TOKEN as TOKEN};
 use std::{
     env, fs,
     io::{self, Read, Write},
@@ -9,8 +10,6 @@ use std::{
 
 const DIR: &str = "LOCAL_AIR_SHUTDOWN_DIR";
 const CHILD_TICKET: &str = "LOCAL_AIR_CHILD_TICKET";
-const TOKEN: &str = "shutdown.token";
-const REQUEST: &str = "shutdown.request";
 const DONE: &str = "shutdown.done";
 const READY: &str = "shutdown.ready";
 
@@ -49,13 +48,7 @@ impl Session {
         if !m.is_dir() || m.uid() != uid || m.mode() & 0o777 != 0o700 {
             return Err(io::Error::other("expected private shutdown directory"));
         }
-        if ticket.len() != 37
-            || !ticket.bytes().enumerate().all(|(i, b)| match i {
-                8 | 13 | 18 | 23 => b == b'-',
-                36 => b == b'\n',
-                _ => b.is_ascii_hexdigit() && !b.is_ascii_uppercase(),
-            })
-        {
+        if !valid_ticket(ticket.as_bytes()) {
             return Err(io::Error::other("invalid shutdown ticket"));
         }
         Ok(Self { dir, ticket, uid })

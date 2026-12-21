@@ -4,6 +4,9 @@ use super::{
     policy, rtc,
 };
 use super::{Anchor, Archive, Clock, Reference, Stamp};
+use device_paths::session::{
+    CLOCK_OFFER, CLOCK_REQUEST, CLOCK_RESULT, CLOCK_VERSION, SHUTDOWN_REQUEST, SHUTDOWN_TOKEN,
+};
 use rustix::fs::OFlags;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -92,7 +95,7 @@ impl<'a> Recovery<'a> {
     }
 
     fn new(dir: &'a Path, uid: u32, ticket: String, clock: &Clock, db: &Archive) -> Option<Self> {
-        for name in ["clock.offer", "clock.request", "clock.result", "clock.next"] {
+        for name in [CLOCK_OFFER, CLOCK_REQUEST, CLOCK_RESULT, "clock.next"] {
             let _ = fs::remove_file(dir.join(name));
         }
         let mut panel = Self {
@@ -127,7 +130,7 @@ impl<'a> Recovery<'a> {
             .ok()?;
         // The panel publishes with linkat then unlinks its temporary name.
         // Leave that operation a scheduling opportunity, still require one link.
-        if name == "clock.request" && before.nlink() == 2 {
+        if name == CLOCK_REQUEST && before.nlink() == 2 {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         let m = file.metadata().ok()?;
@@ -157,11 +160,11 @@ impl<'a> Recovery<'a> {
     fn station_active(&self) -> bool {
         fs::symlink_metadata(self.dir)
             .is_ok_and(|m| m.is_dir() && m.uid() == self.uid && m.mode() & 0o7777 == 0o700)
-            && self.read("shutdown.token").as_deref() == Some(self.ticket.as_bytes())
+            && self.read(SHUTDOWN_TOKEN).as_deref() == Some(self.ticket.as_bytes())
             && [
                 "station.stop",
                 "return.request",
-                "shutdown.request",
+                SHUTDOWN_REQUEST,
                 "shutdown.done",
                 "shutdown.ready",
             ]
@@ -192,42 +195,43 @@ impl<'a> Recovery<'a> {
         self.offered = None;
         if clock.can_recover() && self.verifying.is_none() && self.active() {
             self.poll += 1;
-            let offer = json!({"version":1,"poll":self.poll,"min_ms":db.clock_floor_ms()});
-            if self.publish("clock.offer", &offer).is_ok() {
+            let offer =
+                json!({"version":CLOCK_VERSION,"poll":self.poll,"min_ms":db.clock_floor_ms()});
+            if self.publish(CLOCK_OFFER, &offer).is_ok() {
                 self.offered = Some(offer);
                 return;
             }
         }
-        let _ = fs::remove_file(self.dir.join("clock.offer"));
+        let _ = fs::remove_file(self.dir.join(CLOCK_OFFER));
     }
 
     fn reply(&self, poll: u64, status: &str, rtc_saved: Option<bool>) {
-        let mut result = json!({"version":1,"poll":poll,"status":status});
+        let mut result = json!({"version":CLOCK_VERSION,"poll":poll,"status":status});
         if let Some(saved) = rtc_saved {
             result["rtc_saved"] = saved.into();
         }
-        if self.publish("clock.result", &result).is_err() {
+        if self.publish(CLOCK_RESULT, &result).is_err() {
             air_journal::report!("unable to publish clock result");
         }
     }
 
     fn take(&self, db: &Archive) -> Option<Request> {
-        let path = self.dir.join("clock.request");
+        let path = self.dir.join(CLOCK_REQUEST);
         if fs::symlink_metadata(&path).is_err() {
             return None;
         }
         let request = self
-            .read("clock.request")
+            .read(CLOCK_REQUEST)
             .and_then(|b| serde_json::from_slice::<Request>(&b).ok());
         let current = self
             .offered
             .as_ref()
-            .is_some_and(|v| self.read("clock.offer").as_deref() == Some(v.to_string().as_bytes()));
-        let withdrawn = fs::remove_file(self.dir.join("clock.offer")).is_ok();
+            .is_some_and(|v| self.read(CLOCK_OFFER).as_deref() == Some(v.to_string().as_bytes()));
+        let withdrawn = fs::remove_file(self.dir.join(CLOCK_OFFER)).is_ok();
         let consumed = fs::remove_file(path).is_ok();
         if let Some(r) = &request {
             if consumed
-                && r.version == 1
+                && r.version == CLOCK_VERSION
                 && r.poll == self.poll
                 && Some(r.session.as_str()) == self.ticket.strip_suffix('\n')
                 && u64::try_from(r.utc_s)
@@ -482,7 +486,7 @@ impl<'a> Recovery<'a> {
 
 impl Drop for Recovery<'_> {
     fn drop(&mut self) {
-        let _ = fs::remove_file(self.dir.join("clock.offer"));
+        let _ = fs::remove_file(self.dir.join(CLOCK_OFFER));
     }
 }
 

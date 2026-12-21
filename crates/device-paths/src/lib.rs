@@ -1,5 +1,6 @@
 //! Paths on the CGS1, compiled from the same layout as the boot scripts.
 #![forbid(unsafe_code)]
+pub mod session;
 mod stages;
 pub mod vendor;
 pub use stages::{PAIR_STAGE, PANEL_STAGE};

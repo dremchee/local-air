@@ -90,9 +90,9 @@ fn rejects_times_outside_the_epoch_and_before_the_offer() {
     station.offer(3, UTC_S as u64 * 1000);
     for utc_s in [
         i64::MIN,
-        EARLIEST_S as i64 - 1,
+        (CLOCK.start / 1000) as i64 - 1,
         UTC_S - 1,
-        END_S as i64,
+        (CLOCK.end / 1000) as i64,
         i64::MAX,
     ] {
         assert_eq!(
@@ -193,7 +193,7 @@ fn rejects_stopping_stations_and_invalid_tokens() {
 #[test]
 fn rejects_special_oversized_and_invalid_offer_files() {
     let station = StationDir::new();
-    for (poll, min_ms) in [(0, MIN_MS), (3, EARLIEST_S * 1000 - 1), (3, END_S * 1000)] {
+    for (poll, min_ms) in [(0, MIN_MS), (3, CLOCK.start - 1), (3, CLOCK.end)] {
         station.offer(poll, min_ms);
         assert_eq!(offer(&station.0), None);
     }
