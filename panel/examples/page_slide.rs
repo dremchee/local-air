@@ -1,6 +1,9 @@
 //! Replay page slides and home swipes frame by frame, for every page turn
 //! effect, without LCD or network I/O.
-use air_display::{location::View, nav::Page, screen::Effect, Preview, Result, SIDE};
+use air_display::input::geometry::point;
+use air_display::{
+    location::View, nav::Page, screen::Effect, touch::Pointer, Preview, Result, SIDE,
+};
 use std::time::{Duration, Instant};
 
 const FRAME: Duration = Duration::from_micros(16_667);
@@ -25,7 +28,7 @@ fn main() -> Result<()> {
         slide_pages(&mut ui, &mut pixels, &mut now, &slides)?;
         swipe_home(&mut ui, &mut pixels, &mut now)?;
     }
-    Ok(())
+    turn_automatic_time(&mut ui, &mut pixels, &mut now)
 }
 
 fn report(name: &str, mut times: Vec<u128>) {
@@ -39,6 +42,32 @@ fn report(name: &str, mut times: Vec<u128>) {
         at(100),
         times.iter().filter(|&&v| v > 16667).count(),
     );
+}
+
+/// The date and time rows fade in and out below the automatic switch.
+fn turn_automatic_time(
+    ui: &mut Preview,
+    pixels: &mut [air_display::Pixel],
+    now: &mut Duration,
+) -> Result<()> {
+    ui.app.navigation.page = Page::DateTime(air_display::datetime::View::Main);
+    ui.app.navigation.motion.cancel();
+    let mut times = Vec::new();
+    for _ in 0..8 {
+        *now += Duration::from_secs(1);
+        let at = point(606., 260.);
+        ui.app.input_at(Pointer::Down(at), *now);
+        ui.app.input_at(Pointer::Up(at), *now);
+        while ui.app.navigation.motion.animating() {
+            *now += FRAME;
+            ui.app.tick_ui(*now);
+            let before = Instant::now();
+            ui.render(pixels)?;
+            times.push(before.elapsed().as_micros());
+        }
+    }
+    report("automatic time rows", times);
+    Ok(())
 }
 
 /// A finger dragging across the home pages: settled sensors to quick

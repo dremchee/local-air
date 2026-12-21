@@ -57,7 +57,14 @@ impl Egui {
             View::Main => {
                 let restore = unix.is_none() && editor.recovery.min_ms.is_some();
                 let list = main_list(&clock, locale, unix, restore);
-                list.paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
+                let motion = &app.navigation.motion;
+                list.paint_moving(
+                    p,
+                    self.marks(),
+                    |y, on| motion.switch(y, on),
+                    motion.rows(),
+                    motion.now,
+                );
                 // Without a clock the manual page has no room for a notice.
                 if unix.is_none() && !restore && !clock.automatic {
                     return true;
@@ -72,7 +79,10 @@ impl Egui {
                         }
                         _ => MUTED,
                     };
-                    p.text(
+                    // The date and time rows fade out in the same place.
+                    let mut layer = p.clone();
+                    layer.multiply_opacity(motion.rows().cleared(motion.now));
+                    layer.text(
                         row.center(),
                         Align2::CENTER_CENTER,
                         hint,

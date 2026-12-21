@@ -566,3 +566,42 @@ fn wheel_drag_cancel_and_release_snap() {
     assert!(!n.datetime_tick(Duration::from_millis(350)));
     assert!(n.editors.datetime.pending.is_none());
 }
+
+#[test]
+fn date_and_time_rows_fade_when_the_automatic_switch_turns() {
+    const MS: fn(u64) -> Duration = Duration::from_millis;
+    let mut ui = crate::Preview::new().unwrap();
+    ui.app.navigation.page = Page::DateTime(View::Main);
+    ui.app.screen.unix = 1_797_349_260;
+    ui.app.screen.prefs.clock.automatic = true;
+    let mut pixels = vec![[0; 4]; crate::SIDE * crate::SIDE];
+    let mut row = |ui: &mut crate::Preview, y: usize| {
+        ui.render(&mut pixels).unwrap();
+        // The tile of a row, left of its name.
+        pixels[y * crate::SIDE + 40]
+    };
+    let turn = |ui: &mut crate::Preview, ms| {
+        let at = Point { x: 606., y: 260. };
+        ui.app.input_at(Pointer::Down(at), MS(ms));
+        assert!(ui.app.input_at(Pointer::Up(at), MS(ms)));
+    };
+    let empty = row(&mut ui, 460);
+    turn(&mut ui, 1000);
+    assert!(!ui.app.screen.prefs.clock.automatic);
+    assert_eq!(row(&mut ui, 460), empty);
+    ui.app.tick_ui(MS(1060));
+    let half = row(&mut ui, 460);
+    // Turned back halfway, the rows fade out from the same shade.
+    turn(&mut ui, 1060);
+    assert_eq!(row(&mut ui, 460), half);
+    assert!(half != empty);
+    ui.app.tick_ui(MS(1500));
+    assert!(!ui.app.navigation.motion.animating());
+    assert_eq!(row(&mut ui, 460), empty);
+    turn(&mut ui, 2000);
+    ui.app.tick_ui(MS(2400));
+    assert!(!ui.app.navigation.motion.animating());
+    let tile = row(&mut ui, 460);
+    assert!(tile != half && tile != empty);
+    assert_eq!(row(&mut ui, 560), tile);
+}

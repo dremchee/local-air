@@ -658,6 +658,9 @@ impl App {
                     self.navigation.motion.switched(y, new);
                 }
             }
+            if before.clock.automatic != p.clock.automatic {
+                self.rearrange_clock_rows(&before.clock);
+            }
         }
         if self.navigation.page.keyboard() {
             self.navigation.motion.restart_caret();

@@ -185,18 +185,21 @@ pub(crate) fn main_list(
         items.push(link(Key::TimeZone, zone, MainAction::Zone));
         match unix {
             None => {
-                items.push(plain(Key::Date, "--"));
-                items.push(plain(Key::Time, NO_CLOCK));
+                items.push(plain(Key::Date, "--").key("date"));
+                items.push(plain(Key::Time, NO_CLOCK).key("time"));
             }
             Some(unix) => {
                 let d = clock.local(unix);
                 let time = clock.localized_time(locale, d.hour(), d.minute());
-                items.push(link(
-                    Key::Date,
-                    locale.date(d, true),
-                    MainAction::Pick(View::Date),
-                ));
-                items.push(link(Key::Time, time, MainAction::Pick(View::Time)));
+                items.push(
+                    link(
+                        Key::Date,
+                        locale.date(d, true),
+                        MainAction::Pick(View::Date),
+                    )
+                    .key("date"),
+                );
+                items.push(link(Key::Time, time, MainAction::Pick(View::Time)).key("time"));
             }
         }
     }
@@ -557,6 +560,16 @@ impl App {
         } else {
             None
         }
+    }
+
+    /// Fade the rows that the automatic switch shows or hides.
+    pub(crate) fn rearrange_clock_rows(&mut self, before: &Clock) {
+        let locale = self.screen.prefs.locale;
+        let unix = (!self.screen.clock_unavailable).then_some(self.screen.unix);
+        let restore = unix.is_none() && self.editors.datetime.recovery.min_ms.is_some();
+        let [before, after] =
+            [before, &self.screen.prefs.clock].map(|clock| main_list(clock, locale, unix, restore));
+        self.navigation.motion.rearrange(&before, &after);
     }
 
     pub(crate) fn open_zone_picker(&mut self) {
