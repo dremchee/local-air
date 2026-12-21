@@ -41,6 +41,7 @@ use egui::{
     Pos2, RawInput, Rect, TextureHandle,
 };
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
+#[cfg(test)]
 use serde_json::Value;
 use std::io;
 

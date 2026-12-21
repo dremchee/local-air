@@ -2,8 +2,9 @@ use crate::app::progress::ResetSensor;
 use crate::app::segments::Segments;
 use crate::locale::Key;
 use crate::offset::{key_area, View, KEYS as NUMBERS};
+use crate::screen::pages::interval;
 use crate::ui::settings::{self, INSET, MUTED};
-use crate::ui::widgets::{interval, label, Button};
+use crate::ui::widgets::{label, Button};
 use crate::ui::*;
 
 const WHITE: Color32 = Color32::WHITE;

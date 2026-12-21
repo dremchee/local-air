@@ -8,7 +8,6 @@ use crate::nav::Page;
 use crate::screen::Preferences;
 use air_offsets::profile::pm25::{minutes, Night, MINUTES};
 use air_ui::widget::list::{Item, Line, List};
-use egui::Color32;
 
 /// The rows of the interval page: continuous, then each allowed interval.
 const CHOICES: [(Night, u16); 4] = [
@@ -67,20 +66,15 @@ pub(crate) fn tapped(
     start: Point,
     end: Point,
 ) -> Option<Action> {
-    let status = (String::new(), Color32::TRANSPARENT);
-    list(page, prefs, can_pm25, status)?
-        .tap(start, end)
-        .copied()
+    list(page, prefs, can_pm25)?.tap(start, end).copied()
 }
 
-/// The lines of a PM2.5 page, or `None` for other pages. `status` is the
-/// note under the sensor switch.
-pub fn list(
-    page: Page,
-    prefs: &Preferences,
-    can_pm25: bool,
-    status: (String, Color32),
-) -> Option<List<'static, Action>> {
+/// The line under the sensor switch.
+pub(crate) const STATUS: usize = 1;
+
+/// The lines of a PM2.5 page, or `None` for other pages. The page
+/// writes the sensor status into the blank line [`STATUS`].
+pub fn list(page: Page, prefs: &Preferences, can_pm25: bool) -> Option<List<'static, Action>> {
     let locale = prefs.locale;
     let clock = |m: u16| {
         prefs
@@ -115,8 +109,7 @@ pub fn list(
                 can_pm25 || prefs.pm25.enabled,
                 Action::Sensor,
             ));
-            let (text, color) = status;
-            items.push(Item::still(Line::Note { text, color }));
+            items.push(Item::still(Line::Blank));
             let night = prefs.pm25.measuring_at_night();
             items.push(switch(Key::Pm25MeasureAtNight, night, true, Action::Night));
             if night {
@@ -259,7 +252,7 @@ mod tests {
         tap(&mut nav, 600., crate::settings::row(2).center().y);
         assert_eq!(p(&nav).pm25.night, Night::Paused);
         // While paused the window row moves up into the interval's place.
-        let lines = list(Page::Pm25, &p(&nav), true, (String::new(), MUTED)).unwrap();
+        let lines = list(Page::Pm25, &p(&nav), true).unwrap();
         assert_eq!(lines.items.len(), 4);
         assert_eq!(lines.items[3].action, Some(Action::OpenWindow));
         tap(&mut nav, 360., crate::settings::row(3).center().y);

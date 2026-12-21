@@ -1,10 +1,8 @@
 //! Shared labels, rows and switches for the touch interface.
 use super::*;
-use crate::{
-    locale::{Key, Locale},
-    screen::NEVER,
-    ui::settings::{self, SURFACE},
-};
+#[cfg(test)]
+use crate::locale::Locale;
+use crate::ui::settings::{self, SURFACE};
 use air_ui::widget::{
     list::Marks, Header, Keycap, OptionRow, PlainRow, Scroll, Spinner, Switch, SwitchRow, Trailing,
 };
@@ -88,13 +86,6 @@ pub(super) fn label(p: &Painter, x: f32, y: f32, align: Align2, text: &str, c: C
     );
 }
 pub(super) use air_ui::label::{fit_font, fit_label};
-pub(super) fn interval(locale: Locale, m: u32) -> String {
-    match m {
-        NEVER => locale.text(Key::Never).into(),
-        1 => locale.text(Key::OneMinute).into(),
-        _ => locale.text(Key::Minutes).replace("{n}", &m.to_string()),
-    }
-}
 pub(super) fn list_scrollbar(p: &Painter, bounds: Rect, offset: f32, limit: f32) {
     Scroll { offset, limit }.list_bar(p, bounds);
 }
@@ -330,7 +321,7 @@ fn text_actions_are_centered_and_keep_their_enabled_style() {
     ui.app.navigation.page = Page::Location(location::View::Main);
     check(&mut ui, settings::row(2), SURFACE, true);
     ui.app.navigation.page = Page::Reset(reset::View::Main);
-    let (cancel, proceed) = settings::dialog_buttons();
+    let (cancel, proceed) = crate::settings::dialog_buttons();
     check(&mut ui, cancel.into(), SURFACE, true);
     check(&mut ui, proceed.into(), ACCENT, true);
     ui.app.navigation.page = Page::Update;

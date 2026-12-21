@@ -130,7 +130,7 @@ impl Session {
             return;
         }
         let duration = if co2 {
-            widgets::interval(locale, 5)
+            crate::screen::pages::interval(locale, 5)
         } else {
             locale.text(Key::FourHours).into()
         };

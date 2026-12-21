@@ -1,8 +1,9 @@
 use crate::app::App;
+use crate::locale::Key;
+#[cfg(test)]
 use crate::locale::Locale;
 use crate::ui::settings;
 use crate::ui::*;
-use air_ui::widget::list::{Item, Line, List};
 
 #[cfg(test)]
 impl Locale {
@@ -11,26 +12,6 @@ impl Locale {
     }
 }
 
-impl App {
-    /// The languages in two columns, the current one marked. Chinese needs
-    /// the CJK font and comes last, so without it the list just ends early.
-    pub(crate) fn language_list(&self) -> List<'static, Locale> {
-        let current = self.screen.prefs.locale;
-        let items = Locale::ALL
-            .into_iter()
-            .filter(|locale| self.editors.cjk || !locale.chinese())
-            .map(|locale| {
-                let line = Line::Choice {
-                    name: locale.name().to_owned(),
-                    detail: "",
-                    chosen: locale == current,
-                };
-                Item::new(line, locale)
-            })
-            .collect();
-        List::new(settings::LIST_CELLS, items)
-    }
-}
 impl Egui {
     pub(in crate::ui) fn language_page(&self, app: &App, p: &Painter) -> bool {
         if app.navigation.page != Page::Language {
@@ -46,7 +27,7 @@ impl Egui {
             }
             .paint(p, settings::FOOTER);
         } else {
-            self.page_header(p, current.text(crate::locale::Key::Language));
+            self.page_header(p, current.text(Key::Language));
         }
         app.language_list().paint(p, self.marks(), |_, _| 0.);
         true

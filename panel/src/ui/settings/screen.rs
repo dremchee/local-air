@@ -1,14 +1,15 @@
 use crate::app::segments::Segments;
 use crate::locale::Key;
-use crate::ui::settings::{self, MUTED};
+use crate::settings::pm25;
+use crate::ui::settings::MUTED;
 use crate::ui::widgets::{fit_label, rect};
 use crate::ui::*;
 #[cfg(test)]
 use crate::{
     locale::Locale,
-    screen::{NEVER, SAVER_DELAYS},
-    ui::widgets::interval,
+    screen::{pages::interval, NEVER, SAVER_DELAYS},
 };
+use air_ui::widget::list::Line;
 
 const WHITE: Color32 = Color32::WHITE;
 
@@ -175,12 +176,11 @@ impl Egui {
             _ => return false,
         };
         self.page_header(p, locale.text(title));
-        let status = if page == Page::Pm25 {
-            self.pm25_status_text(app)
-        } else {
-            (String::new(), MUTED)
-        };
-        if let Some(list) = settings::pm25::list(page, &prefs, app.sensors.can_pm25, status) {
+        if let Some(mut list) = pm25::list(page, &prefs, app.sensors.can_pm25) {
+            if page == Page::Pm25 {
+                let (text, color) = self.pm25_status_text(app);
+                list.items[pm25::STATUS].line = Line::Note { text, color };
+            }
             list.paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
             return true;
         }
@@ -190,7 +190,7 @@ impl Egui {
             Page::OffTimer(adapter) => self.segments(app, p, Segments::Power, !adapter, 0.),
             _ => {}
         }
-        if let Some(list) = super::pages::list(page, &prefs) {
+        if let Some(list) = crate::screen::pages::list(page, &prefs) {
             list.paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
         }
         true

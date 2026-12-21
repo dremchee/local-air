@@ -1,47 +1,10 @@
 //! On-device updates and the separate diagnostic recovery prompt.
-use crate::input::geometry::Point;
 use crate::ui::widgets::fit_font;
 use crate::ui::*;
 
 const WHITE: Color32 = Color32::WHITE;
 
-use crate::{
-    app::installation::Phase as InstallPhase,
-    services::online::{lcd::Phase, Failure as OnlineFailure},
-};
-use std::time::Instant;
-
-impl App {
-    fn needs_install_restart(&self) -> bool {
-        self.maintenance.firmware.phase == Phase::Disabled
-            && self.maintenance.installation.phase == InstallPhase::Done
-    }
-
-    pub(crate) fn update_input(&mut self, start: Point, end: Point) -> bool {
-        let row = |i| settings::hit(i, start, end);
-        let phase = self.maintenance.firmware.phase;
-        if phase == Phase::Confirm {
-            if settings::footer_tapped(start, end) {
-                return self.maintenance.firmware.cancel();
-            }
-            return row(4) && self.maintenance.firmware.approve(Instant::now());
-        }
-        if settings::footer_tapped(start, end) {
-            if self.needs_install_restart() {
-                self.go_to(Page::Installation);
-                return true;
-            }
-            return if self.maintenance.firmware.can_download() {
-                self.maintenance.firmware.download()
-            } else if phase == Phase::Ready || self.maintenance.firmware.retry_install() {
-                self.maintenance.firmware.review(Instant::now())
-            } else {
-                self.maintenance.firmware.check()
-            };
-        }
-        false
-    }
-}
+use crate::services::online::{lcd::Phase, Failure as OnlineFailure};
 
 impl Egui {
     pub(in crate::ui) fn update_page(&self, app: &App, p: &Painter) -> bool {

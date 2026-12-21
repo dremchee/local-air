@@ -1,15 +1,5 @@
 use super::*;
-use crate::{locale::Locale, touch::Pointer};
-
-#[test]
-fn unavailable_ota_ignores_the_button() {
-    let mut n = App::co2();
-    n.navigation.page = Page::Update;
-    let point = pos2(360., 627.);
-    n.input(Pointer::Down(point.into()));
-    assert!(!n.input(Pointer::Up(point.into())));
-    assert_eq!(n.maintenance.firmware.phase, Phase::Disabled);
-}
+use crate::locale::Locale;
 
 #[test]
 fn unavailable_ota_is_a_message_without_a_button() {

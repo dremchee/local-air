@@ -1,11 +1,10 @@
 //! The lines of the screen settings pages. The same list paints a page and
 //! answers its taps. Rows the page paints itself, such as the brightness
 //! slider and the power segments, stay blank here.
-use super::{Effect, Preferences, EFFECTS, OFF_DELAYS, SAVERS, SAVER_DELAYS};
-use crate::locale::Key;
+use super::{Effect, Preferences, EFFECTS, NEVER, OFF_DELAYS, SAVERS, SAVER_DELAYS};
+use crate::locale::{Key, Locale};
 use crate::nav::Page;
 use crate::settings::MUTED;
-use crate::ui::widgets::interval;
 use air_ui::widget::{
     list::{Item, Line, List},
     Button,
@@ -53,6 +52,15 @@ fn saver_name(saver: u8) -> Key {
         Key::FlipClockWithReadings,
         Key::Eyes,
     ][saver as usize]
+}
+
+/// A delay in minutes, in words.
+pub(crate) fn interval(locale: Locale, m: u32) -> String {
+    match m {
+        NEVER => locale.text(Key::Never).into(),
+        1 => locale.text(Key::OneMinute).into(),
+        _ => locale.text(Key::Minutes).replace("{n}", &m.to_string()),
+    }
 }
 
 /// The lines of a screen settings page, or `None` for other pages.

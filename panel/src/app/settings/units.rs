@@ -1,9 +1,8 @@
 //! Display settings. Keep sensor readings, history and quality thresholds in native units.
 use crate::input::geometry::Point;
-use crate::Sensor;
-mod view;
 use crate::locale::{Key, Locale};
 use crate::settings;
+use crate::Sensor;
 use crate::{app::App, nav::Page};
 use air_ui::widget::list::{Item, Line, List};
 use serde::{Deserialize, Serialize};

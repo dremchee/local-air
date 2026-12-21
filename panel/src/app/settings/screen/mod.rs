@@ -2,7 +2,6 @@
 pub mod auto_light;
 mod fade;
 pub mod pages;
-mod view;
 pub use crate::app::preferences::{
     Effect, Preferences, EFFECTS, EYES, NEVER, OFF_DELAYS, SAVERS, SAVER_DELAYS,
 };

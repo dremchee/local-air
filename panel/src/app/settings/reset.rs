@@ -1,6 +1,5 @@
 //! Confirm a full settings reset. The navigation layer never writes
 //! preferences or changes the live profile before the save succeeds.
-mod view;
 use crate::input::geometry::Point;
 use crate::{app::App, nav::Page};
 

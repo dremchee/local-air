@@ -1,5 +1,13 @@
 //! The rows and buttons shared by the settings pages. Touch handling uses
 //! these areas, and the pages paint into the same ones.
+pub mod about;
+mod language;
+pub mod pm25;
+pub mod reset;
+pub mod screen;
+pub mod units;
+mod update;
+
 use crate::input::geometry::{Area, Point};
 use air_ui::{
     container::Grid,
@@ -7,7 +15,7 @@ use air_ui::{
     widget::{footer, InfoButton, Switch},
 };
 
-pub use crate::ui::settings::{pm25, weather};
+pub use crate::ui::settings::weather;
 
 pub(crate) const FOOTER: Area = row(5);
 pub(crate) const FOOTER_EDGE: f32 = top(5) - GAP;
