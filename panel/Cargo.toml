@@ -17,6 +17,7 @@ inherits = "release"
 [dependencies]
 device-assets = { path = "../crates/device-assets", optional = true }
 forecast-model = { path = "../crates/forecast-model" }
+air-journal = { path = "../crates/air-journal" }
 device-paths = { path = "../crates/device-paths" }
 rustls = { version = "0.23.46", default-features = false, features = ["std", "ring"] }
 ring = "0.17"

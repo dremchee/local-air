@@ -46,7 +46,7 @@ impl Writer {
                     profile: self.target(nav),
                     retry: None,
                 });
-                eprintln!("reset display preferences: {error}");
+                air_journal::report!("reset display preferences: {error}");
             }
         }
         true
@@ -102,7 +102,7 @@ impl Writer {
                     profile: p,
                     retry: Some((now.saturating_add(delay), delay)),
                 });
-                eprintln!("display preferences: {error}");
+                air_journal::report!("display preferences: {error}");
                 redraw
             }
         }

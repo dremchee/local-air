@@ -277,7 +277,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                         )
                         .env("AIR_DISPLAY_GENERATION", (generation + 1).to_string())
                         .exec();
-                    eprintln!("display reload failed: {err}");
+                    air_journal::report!("display reload failed: {err}");
                 }
             }
             next = now + Duration::from_millis(400);

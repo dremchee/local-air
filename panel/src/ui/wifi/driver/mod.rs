@@ -119,7 +119,7 @@ impl WifiDriver {
                     .migrate(&legacy, Path::new(CONF), &cancelled)
                     .is_err()
                 {
-                    eprintln!("wireless profiles not migrated");
+                    air_journal::report!("wireless profiles not migrated");
                 }
                 let _ = station.resume(Path::new(CONF), cancelled);
                 None
@@ -188,6 +188,29 @@ impl Default for WifiDriver {
 }
 
 fn execute(cmd: Command, cancelled: Arc<AtomicBool>, station: Option<&Station>) -> Result<Event> {
+    let kind = match &cmd {
+        Command::Scan => "scan",
+        Command::Connect { .. } => "join",
+        Command::Saved { .. } => "join saved",
+        Command::Forget { .. } => "forget",
+    };
+    let start = Instant::now();
+    let result = execute_inner(cmd, cancelled, station);
+    let outcome = match &result {
+        Ok(Event::Networks(rows)) => format!("{} networks", rows.len()),
+        Ok(Event::Connected) => "connected".into(),
+        Ok(Event::Forgotten) => "forgotten".into(),
+        Ok(Event::Error(e)) | Err(e) => format!("{e:?}"),
+    };
+    air_journal::note!("{kind}: {outcome} in {} ms", start.elapsed().as_millis());
+    result
+}
+
+fn execute_inner(
+    cmd: Command,
+    cancelled: Arc<AtomicBool>,
+    station: Option<&Station>,
+) -> Result<Event> {
     running()?;
     let mut ctrl = Control::open()?;
     ctrl.cancelled = cancelled;
@@ -295,7 +318,7 @@ fn dispatch(
         |c| save_if_active(path, &entries, Some(&selected), || c.running()),
     )?;
     if station.is_some() && ctrl.enable_saved(&entries, &selected).is_err() {
-        eprintln!("wireless saved networks not enabled");
+        air_journal::report!("wireless saved networks not enabled");
     }
     Ok(Event::Connected)
 }

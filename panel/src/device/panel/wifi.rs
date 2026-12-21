@@ -158,7 +158,7 @@ impl Drop for PanelWifi<'_> {
         // A failed render or lost HTTP connection can unwind the loop before
         // panel.stop. A successful exec deliberately bypasses this cleanup.
         if self.stop().is_err() {
-            eprintln!("wireless cleanup failed");
+            air_journal::report!("wireless cleanup failed");
         }
     }
 }

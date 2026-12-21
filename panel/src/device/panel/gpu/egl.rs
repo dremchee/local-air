@@ -302,7 +302,7 @@ impl Drop for Context {
                 if let Err(e) = presenter.restore() {
                     // Do not return an active buffer for reuse. End the trial
                     // without reusing a buffer still owned by the display controller.
-                    eprintln!("LCD restore failed: {e}");
+                    air_journal::report!("LCD restore failed: {e}");
                     std::process::exit(1);
                 }
                 for bo in [self.front, self.pending] {

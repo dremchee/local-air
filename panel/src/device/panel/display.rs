@@ -163,11 +163,11 @@ impl<'a> Panel<'a> {
                     }
                     // Some vendor kernels switch buffers but omit the event.
                     self.dedicated = self.back.take();
-                    eprintln!("no completion event, keeping active buffer");
+                    air_journal::report!("no completion event, keeping active buffer");
                     return Ok(());
                 }
                 Err(e) => {
-                    eprintln!("page flip unavailable, keeping active buffer: {e}");
+                    air_journal::report!("page flip unavailable, keeping active buffer: {e}");
                     self.back = None;
                 }
             }
@@ -191,7 +191,7 @@ impl<'a> Panel<'a> {
             let Some(fb) = &self.fb else {
                 return Err(format!("panel requires dedicated DRM scanout: {e}").into());
             };
-            eprintln!("KMS unavailable: {e}");
+            air_journal::report!("KMS unavailable: {e}");
             let c = screen(&self.card)?;
             if c.mode().map(|m| m.size()) != Some((720, 720)) || c.framebuffer().is_none() {
                 return Err("no active screen".into());
@@ -263,7 +263,7 @@ impl<'a> Panel<'a> {
         self.dedicated = Some((mapped, fb));
         match allocate(&self.card, back) {
             Ok(surface) => self.back = Some(surface),
-            Err(e) => eprintln!("second buffer unavailable: {e}"),
+            Err(e) => air_journal::report!("second buffer unavailable: {e}"),
         }
         println!("verified DRM readback fb={fb:?}");
         Ok(())

@@ -310,7 +310,10 @@ fn main() -> Result<()> {
     if let Some((flag, ids)) = args.split_first() {
         if flag == "--station-panel" {
             #[cfg(target_os = "linux")]
-            return panel::run_station(ids);
+            {
+                air_journal::init(Path::new(device_paths::ROOT), "panel");
+                return panel::run_station(ids);
+            }
             #[cfg(not(target_os = "linux"))]
             {
                 let _ = ids;

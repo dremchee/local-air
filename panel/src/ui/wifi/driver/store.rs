@@ -269,7 +269,7 @@ pub(super) fn save_if_active(
     if let Some(choice) = selected {
         // The stock firmware and the boot restore read the current name here.
         if remember(&path.with_file_name("wifi.conf"), uid, choice).is_err() {
-            eprintln!("wireless current network not recorded");
+            air_journal::report!("wireless current network not recorded");
         }
     }
     Ok(())
@@ -304,7 +304,7 @@ fn replace(path: &Path, data: &[u8], active: impl FnOnce() -> Result<()>) -> Res
             .parent()
             .is_none_or(|dir| File::open(dir).and_then(|dir| dir.sync_all()).is_err())
         {
-            eprintln!("wireless configuration directory sync failed");
+            air_journal::report!("wireless configuration directory sync failed");
         }
         Ok(())
     })();

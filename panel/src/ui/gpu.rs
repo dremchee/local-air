@@ -130,7 +130,7 @@ impl Lcd {
     }
 
     fn hold(&mut self, error: Box<dyn std::error::Error>) {
-        eprintln!(
+        air_journal::report!(
             "Mali presentation stopped after frame {}: {error}",
             self.frames
         );

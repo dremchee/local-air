@@ -13,6 +13,17 @@ pub(super) struct Control {
     pub(super) scan_only: bool,
 }
 
+/// The command without values: an SSID or a key never reaches the journal.
+fn verb(command: &str) -> String {
+    let words: Vec<_> = command.split(' ').collect();
+    let keep = match words[0] {
+        "SET_NETWORK" | "GET_NETWORK" => 3,
+        "ENABLE_NETWORK" | "DISABLE_NETWORK" | "REMOVE_NETWORK" | "SELECT_NETWORK" => 2,
+        _ => 1,
+    };
+    words[..keep.min(words.len())].join(" ")
+}
+
 pub(super) fn failure(e: io::Error) -> Failure {
     match e.kind() {
         io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => Failure::Timeout,
@@ -83,6 +94,7 @@ impl Control {
         // between requests can reset a peer's recvfrom on Darwin.
         let mut channel = self.command.borrow_mut();
         let name = format!("c{}", self.serial.get());
+        let start = Instant::now();
         let response = (|| {
             if channel.is_none() {
                 *channel = Some(self.socket(&name)?);
@@ -96,7 +108,12 @@ impl Control {
             }
             Ok(String::from_utf8_lossy(&buf[..n]).into_owned())
         })();
-        if response.is_err() {
+        if let Err(e) = &response {
+            air_journal::note!(
+                "{} failed after {} ms: {e:?}",
+                verb(command),
+                start.elapsed().as_millis()
+            );
             // A late reply must never be accepted as the next response.
             *channel = None;
             let _ = fs::remove_file(self.directory.join(name));

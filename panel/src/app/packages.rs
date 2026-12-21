@@ -246,7 +246,7 @@ impl Registry {
         *hidden = !shown;
         if let Some(store) = &self.store {
             if let Err(error) = save_home(store, installed) {
-                eprintln!("{} home screens: {error}", installed.package.manifest.id);
+                air_journal::report!("{} home screens: {error}", installed.package.manifest.id);
             }
         }
         true
@@ -361,7 +361,7 @@ impl Registry {
         installed.values[setting] = value;
         if let Some(store) = &self.store {
             if let Err(error) = save(store, installed) {
-                eprintln!("{} settings: {error}", installed.package.manifest.id);
+                air_journal::report!("{} settings: {error}", installed.package.manifest.id);
             }
         }
         true
@@ -401,7 +401,7 @@ fn stored(store: &Path, installed: &Installed, file: &str) -> PathBuf {
 fn read_json(path: &Path) -> Option<serde_json::Value> {
     let bytes = std::fs::read(path).ok()?;
     serde_json::from_slice(&bytes)
-        .map_err(|error| eprintln!("{}: {error}", path.display()))
+        .map_err(|error| air_journal::report!("{}: {error}", path.display()))
         .ok()
 }
 

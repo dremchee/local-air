@@ -318,7 +318,7 @@ pub(super) fn activate_with(
             || owned.iter().any(|(old, _)| ctrl.remove(*old).is_err())
             || s.finish().is_err()
         {
-            eprintln!("wireless cleanup pending");
+            air_journal::report!("wireless cleanup pending");
         }
     } else {
         for (old, _) in owned {

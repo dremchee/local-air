@@ -156,7 +156,7 @@ impl egl::Presenter for Scanout {
         // still locked. Drain its event before handing this fd back to CPU.
         if self.pending {
             if let Err(e) = self.wait_for_flip() {
-                eprintln!("GPU drain: {e}");
+                air_journal::report!("GPU drain: {e}");
             }
         }
         if self.bound {

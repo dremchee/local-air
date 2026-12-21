@@ -44,6 +44,7 @@ impl Station {
                 Err(_) => return Err(Failure::Unavailable),
             }
         }
+        air_journal::note!("wifi.lock still held after 10 s");
         Err(Failure::Timeout)
     }
 
