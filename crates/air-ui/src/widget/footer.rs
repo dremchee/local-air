@@ -2,8 +2,11 @@
 //! Cancel on the left and the action on the right. The same rectangles
 //! paint the buttons and answer taps.
 use super::Button;
-use crate::layout;
-use egui::{pos2, vec2, Painter, Pos2, Rect};
+use crate::{
+    geometry::{Area, Point},
+    layout,
+};
+use egui::{Painter, Rect};
 
 /// One button across the footer.
 pub struct Action<'a> {
@@ -21,27 +24,26 @@ impl Action<'_> {
 }
 
 /// Whether a tap from `start` to `end` stayed on the single footer button.
-pub fn tapped(footer: Rect, start: impl Into<Pos2>, end: impl Into<Pos2>) -> bool {
-    let (start, end) = (start.into(), end.into());
-    footer.contains(start) && footer.contains(end)
+pub fn tapped(footer: Area, start: impl Into<Point>, end: impl Into<Point>) -> bool {
+    footer.contains(start.into()) && footer.contains(end.into())
 }
 
 /// Cancel on the left and the action on the right of `footer`.
-pub fn buttons(footer: Rect) -> (Rect, Rect) {
+pub fn buttons(footer: Area) -> (Area, Area) {
     let width = (footer.width() - 4. * layout::INSET) / 2.;
-    let button = |x| Rect::from_min_size(pos2(x, footer.top()), vec2(width, footer.height()));
+    let button = |x| Area::new(x, footer.min.y, width, footer.height());
     (
-        button(footer.left() + layout::INSET),
-        button(footer.right() - layout::INSET - width),
+        button(footer.min.x + layout::INSET),
+        button(footer.max.x - layout::INSET - width),
     )
 }
 
 /// Which button of `footer` a tap from `start` to `end` landed on: `false`
 /// for Cancel, `true` for the action.
-pub fn choice(footer: Rect, start: impl Into<Pos2>, end: impl Into<Pos2>) -> Option<bool> {
+pub fn choice(footer: Area, start: impl Into<Point>, end: impl Into<Point>) -> Option<bool> {
     let (start, end) = (start.into(), end.into());
     let (cancel, action) = buttons(footer);
-    let hit = |r: Rect| r.contains(start) && r.contains(end);
+    let hit = |r: Area| r.contains(start) && r.contains(end);
     if hit(cancel) {
         Some(false)
     } else if hit(action) {
@@ -63,34 +65,36 @@ pub struct Actions<'a> {
 
 impl Actions<'_> {
     pub fn paint(&self, p: &Painter, footer: Rect) {
-        let (cancel, action) = buttons(footer);
-        Button::Secondary.paint(p, cancel, self.cancel, self.cancel_enabled);
-        self.kind.paint(p, action, self.action, self.action_enabled);
+        let (cancel, action) = buttons(footer.into());
+        Button::Secondary.paint(p, cancel.into(), self.cancel, self.cancel_enabled);
+        self.kind
+            .paint(p, action.into(), self.action, self.action_enabled);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geometry::point;
 
     #[test]
     fn a_single_action_needs_both_ends_on_it() {
-        let footer = Rect::from_min_size(pos2(30., 620.), vec2(660., 80.));
-        assert!(tapped(footer, footer.center(), footer.left_top()));
-        assert!(!tapped(footer, footer.center(), pos2(360., 610.)));
+        let footer = Area::new(30., 620., 660., 80.);
+        assert!(tapped(footer, footer.center(), footer.min));
+        assert!(!tapped(footer, footer.center(), point(360., 610.)));
     }
 
     #[test]
     fn taps_find_the_button_they_start_and_end_on() {
-        let footer = Rect::from_min_size(pos2(30., 620.), vec2(660., 80.));
+        let footer = Area::new(30., 620., 660., 80.);
         let (cancel, action) = buttons(footer);
         assert_eq!(cancel.width(), action.width());
-        assert_eq!(cancel.left(), 60.);
-        assert_eq!(action.right(), 660.);
+        assert_eq!(cancel.min.x, 60.);
+        assert_eq!(action.max.x, 660.);
         let (c, a) = (cancel.center(), action.center());
         assert_eq!(choice(footer, c, c), Some(false));
         assert_eq!(choice(footer, a, a), Some(true));
         assert_eq!(choice(footer, c, a), None);
-        assert_eq!(choice(footer, pos2(360., 660.), pos2(360., 660.)), None);
+        assert_eq!(choice(footer, point(360., 660.), point(360., 660.)), None);
     }
 }

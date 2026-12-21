@@ -51,8 +51,7 @@ pub const fn row(index: usize) -> Area {
 /// Cancel on the left, confirmation on the right. The same areas drive both
 /// touch handling and painting, including sensor reset dialogs.
 pub(crate) fn dialog_buttons() -> (Area, Area) {
-    let (cancel, confirm) = footer::buttons(FOOTER.into());
-    (cancel.into(), confirm.into())
+    footer::buttons(FOOTER)
 }
 
 /// Whether a tap started and ended on the button in the page header.
@@ -63,11 +62,11 @@ pub(crate) fn info_tapped(start: Point, end: Point) -> bool {
 
 /// Whether a tap stayed on the single button across the footer.
 pub(crate) fn footer_tapped(start: Point, end: Point) -> bool {
-    footer::tapped(FOOTER.into(), start, end)
+    footer::tapped(FOOTER, start, end)
 }
 
 pub(crate) fn dialog_choice(start: Point, end: Point) -> Option<bool> {
-    footer::choice(FOOTER.into(), start, end)
+    footer::choice(FOOTER, start, end)
 }
 
 pub fn hit(index: usize, start: Point, end: Point) -> bool {

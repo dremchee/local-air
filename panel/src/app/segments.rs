@@ -24,6 +24,6 @@ impl Segments {
     }
 
     pub fn pick(self, start: Point, end: Point) -> Option<bool> {
-        Segmented::pick(self.bounds().into(), start, end)
+        Segmented::pick(self.bounds(), start, end)
     }
 }

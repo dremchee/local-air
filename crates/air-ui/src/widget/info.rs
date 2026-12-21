@@ -1,5 +1,5 @@
-use crate::{color, layout};
-use egui::{pos2, Align2, FontId, Painter, Rect};
+use crate::{color, geometry::Area, layout};
+use egui::{pos2, Align2, FontId, Painter};
 
 const CENTER_X: f32 = 665.;
 const RADIUS: f32 = 20.;
@@ -24,7 +24,7 @@ impl InfoButton {
     }
 
     /// The corner of the header that answers a tap.
-    pub fn touch() -> Rect {
-        Rect::from_min_max(pos2(600., 0.), pos2(720., layout::HEADER))
+    pub fn touch() -> Area {
+        Area::new(600., 0., 120., layout::HEADER)
     }
 }

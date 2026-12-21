@@ -1,4 +1,10 @@
-use crate::{color, label::fit_font, layout, text, widget::chart::Pixel};
+use crate::{
+    color,
+    geometry::{Area, Point},
+    label::fit_font,
+    layout, text,
+    widget::chart::Pixel,
+};
 use egui::{pos2, vec2, Align2, FontId, Painter, Pos2, Rect};
 
 /// The gap between the tile and the selection that slides inside it.
@@ -32,9 +38,9 @@ impl Segmented<'_> {
 
     /// The choice a touch from `start` to `end` picks: true for the right
     /// one. Both ends must be on the tile and on the same half.
-    pub fn pick(bounds: Rect, start: impl Into<Pos2>, end: impl Into<Pos2>) -> Option<bool> {
+    pub fn pick(bounds: Area, start: impl Into<Point>, end: impl Into<Point>) -> Option<bool> {
         let (start, end) = (start.into(), end.into());
-        let right = |p: Pos2| p.x >= bounds.center().x;
+        let right = |p: Point| p.x >= bounds.center().x;
         (bounds.contains(start) && bounds.contains(end) && right(start) == right(end))
             .then(|| right(end))
     }

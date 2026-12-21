@@ -376,12 +376,7 @@ impl App {
     /// keeps the stock layout of three buttons.
     pub fn quick_centers(&self) -> Option<Vec<Point>> {
         let extra = self.packages.quick_buttons().len();
-        (extra > 0).then(|| {
-            quick::centers(3 + extra)
-                .into_iter()
-                .map(Point::from)
-                .collect()
-        })
+        (extra > 0).then(|| quick::centers(3 + extra))
     }
 
     /// Where the brightness icon sits while the slider is closed.
