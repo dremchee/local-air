@@ -10,7 +10,6 @@ pub mod preferences;
 pub(crate) mod segments;
 pub mod settings;
 pub mod system;
-pub mod update;
 
 mod guide;
 pub(crate) mod history;

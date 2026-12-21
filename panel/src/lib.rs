@@ -19,10 +19,10 @@ pub use app::settings::{
 };
 pub use app::{
     measurements::{decode, reading, Measurement},
-    nav, settings, system, update, wifi,
+    nav, settings, system, wifi,
 };
 pub use input::{keyboard, motion, touch};
-pub use services::wifi as wifi_driver;
+pub use services::{update, wifi as wifi_driver};
 pub use ui::{self as eg, history, quality, Egui, Preview};
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;

@@ -52,7 +52,7 @@ To check transitions between the three pages and both history periods without op
 | Change Wi-Fi or MQTT screens | [Wi-Fi editor](src/app/wifi/), [MQTT editor](src/app/mqtt/) |
 | Change network operations or MQTT profiles | [Wi-Fi service](src/services/wifi/), [MQTT operations](src/app/mqtt.rs) |
 | Change saved display settings | [Preferences](src/app/preferences.rs) |
-| Change firmware updates, diagnostics, or backup and recovery | [Device services](src/services/), [installation flow](src/app/installation.rs) |
+| Change firmware updates, diagnostics, or backup and recovery | [Device services](src/services/), [installation flow](src/app/installation.rs) and its [worker](src/services/installation.rs) |
 | Change web requests and authorization | [Web server](src/web/) |
 | Fix charts or screensavers | [History](src/ui/history/), [screensavers](src/ui/savers/) |
 | Change gestures, layouts, or translations | [Input](src/input/), [localization](src/locale/) |
@@ -403,7 +403,7 @@ To check on a Mac, run `../target/release/air-display --services-preview "$state
 
 The web panel shows the first eight characters of each program’s SHA-256. For the `air-service` collector and the main `air-display` panel, they are taken from the installed pair's manifest when the display starts. For the [trial panel](../station/docs/APPLIANCE.md#trial-display-update-without-stopping-sensors), the directory name of the running program is used. Different builds may share the same package number.
 
-The web panel’s "Verify files" button [checks the full checksums](src/app/update.rs) in a background thread. If the startup manifest could not be read, the numbers appear after the first successful check. If another pair with a valid manifest is swapped in for the known pair during operation, the check fails and the reported IDs remain unchanged. A successful check does not schedule an update and does not confirm the release's authenticity.
+The web panel’s "Verify files" button [checks the full checksums](src/services/update.rs) in a background thread. If the startup manifest could not be read, the numbers appear after the first successful check. If another pair with a valid manifest is swapped in for the known pair during operation, the check fails and the reported IDs remain unchanged. A successful check does not schedule an update and does not confirm the release's authenticity.
 
 To check on a Mac, build the panel and specify the [local copy of the bundle](../station/docs/APPLIANCE.md#checking-a-pair-without-the-device) directory. The command [starts the same local check](src/preview/bundle.rs) and saves both displays in the available languages. Only the program from the Mac is run. If verification fails, the command saves the frames and returns a nonzero exit code.
 
