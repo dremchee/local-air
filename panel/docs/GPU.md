@@ -31,6 +31,18 @@ The `sh scripts/gpu-bench.sh --verify` command from the `panel` directory runs t
 
 In the final check, 58 of 58 comparisons passed. The mean absolute error threshold across RGB channels is 2 out of 255. Up to 2% of pixels may deviate by more than 32 in any channel. The largest mean error was 0.97, on page shrink mid-swipe in Cover. In 3761 of 518400 pixels, the deviation exceeded 32. Anti-aliasing of scaled text differs from the software variant.
 
+## Settings rows
+
+`sh scripts/gpu-bench.sh --rows` [replays](../examples/gpu_bench/rows.rs) the automatic switch on the date and time page offscreen, next to the installed panel. It compares fading rows with a switch that moves only its knob on the same page. Each frame ends with `glFinish`, so the time covers layout and the Mali work, but not the wait for the display. Medians of three runs of 408 frames each, in milliseconds:
+
+| Animation | p50 | p95 |
+| --- | ---: | ---: |
+| Switch alone, 3 rows | 4.19 | 5.06 |
+| Switch alone, 5 rows | 5.89 | 7.09 |
+| Date and time rows fading | 5.32 | 6.81 |
+
+No frame with fading rows took longer than 16.667 ms; the longest was 9.4 ms. The software renderer needs about 20 ms for the same animation and 20–24 ms for the switch alone with five rows, because it paints the whole page every frame. The panel uses it only for previews and comparisons.
+
 ## LCD measurements
 
 In [test mode](../examples/gpu_bench/lcd.rs), the same ARMv7 glibc process replays synthetic gestures first on the CPU, then on Mali. Each pair uses one sequence from the [shared scenarios](../examples/gpu_bench/scene.rs). After three warm-up frames, we measure 24 intervals between page flip completions. The table shows the rate in frames per second and the median interval in milliseconds.

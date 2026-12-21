@@ -10,6 +10,8 @@ mod renderer;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod replay;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+mod rows;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod scene;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod verify;
@@ -18,13 +20,15 @@ mod verify;
 fn main() -> air_display::Result<()> {
     match std::env::args().nth(1).as_deref() {
         None => replay::run(),
+        Some("--rows") => rows::run(),
         Some("--load-cpu") => load::run(false),
         Some("--load-mali") => load::run(true),
         Some("--verify-pages") => verify::run(false),
         Some("--verify-charts") => verify::run(true),
-        Some(_) => {
-            Err("Usage: gpu_bench [--verify-pages|--verify-charts|--load-cpu|--load-mali]".into())
-        }
+        Some(_) => Err(
+            "Usage: gpu_bench [--rows|--verify-pages|--verify-charts|--load-cpu|--load-mali]"
+                .into(),
+        ),
     }
 }
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]

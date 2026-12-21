@@ -3,8 +3,8 @@ set -eu
 umask 077
 cd "$(dirname "$0")/.."
 case "$#:${1:-}" in
-    0:|1:--device|1:--load-build|1:--verify|1:--lcd-build) ;;
-    *) echo 'Usage: sh scripts/gpu-bench.sh [--device|--load-build|--verify|--lcd-build]' >&2; exit 2 ;;
+    0:|1:--device|1:--load-build|1:--verify|1:--rows|1:--lcd-build) ;;
+    *) echo 'Usage: sh scripts/gpu-bench.sh [--device|--load-build|--verify|--rows|--lcd-build]' >&2; exit 2 ;;
 esac
 target=armv7-unknown-linux-gnueabihf
 tools="$PWD/target/gpu-cross"
@@ -18,10 +18,13 @@ if test "${1:-}" = --verify; then
     # Release both atlases and the compositor before testing the charts.
     run_preview='./ui-preview --verify-pages && ./ui-preview --verify-charts'
 fi
+if test "${1:-}" = --rows; then
+    run_preview='./ui-preview --rows'
+fi
 sh scripts/arm-cargo.sh build --offline --locked --release \
     --features device-assets,gpu-bench --example gpu_bench
 case "${1:-}" in
-    --device|--verify) ;;
+    --device|--verify|--rows) ;;
     *) exit 0 ;;
 esac
 
