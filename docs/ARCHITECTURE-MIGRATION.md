@@ -129,7 +129,7 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 **Acceptance.** Sensor values, timing, freshness and error behavior are unchanged. A hung or slow sensor cannot stall independent channels. Faults can be injected into the driver files or directly as a `Probe`. Real-device sample comparisons remain part of the corresponding hardware acceptance work in [PLAN.md](../PLAN.md).
 
-### ARCH-05 [ ] Keep display and device integration behind a focused interface
+### ARCH-05 [x] Keep display and device integration behind a focused interface
 
 **Prerequisite.** ARCH-01. Independent of ARCH-04 when edits stay within the panel.
 
@@ -137,9 +137,7 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 Rendering decisions stay in the shared library: [App](../panel/src/app/system.rs) decides when the clock, brightness or screensaver needs a new frame, and [Lcd](../panel/src/ui/gpu.rs) decides when a failed output is held. Device code opens and checks the [touchscreen](../panel/src/device/panel/input.rs), power button, [backlight](../panel/src/device/panel/backlight.rs) and [DRM card](../panel/src/device/panel/display.rs). The unsafe driver bindings are in the [EGL and GBM adapter](../panel/src/device/panel/gpu/egl.rs), and its [GLES calls](../panel/src/device/panel/gpu/gles.rs) check buffer sizes and indices. The renderer, transitions and GPU benchmark contain no unsafe driver calls.
 
-**Remaining work**
-
-- Run `sh scripts/gpu-bench.sh --verify` from `panel` on a CGS1 to compare frames drawn through the GLES adapter with the software renderer.
+On a CGS1, `sh scripts/gpu-bench.sh --verify` matched all 58 frames drawn through the GLES adapter with the software renderer. Frame times from `--rows` stayed within the spread of the [earlier measurements](../panel/docs/GPU.md#settings-rows).
 
 **Verification.** `cargo test --locked --offline -p air-display --lib ui`, relevant GPU and input tests, `make preview-check`, and `cargo xtask arm-check`. Compare rendering performance on the physical display when the renderer path changes.
 
