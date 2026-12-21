@@ -50,7 +50,7 @@ Collector, simulator and panel share the [version 1 reading contract](crates/air
 | Key in `sensors` | Measurement | Base unit |
 | --- | --- | --- |
 | `co2` | Carbon dioxide | ppm |
-| `pm25` | PM2.5 particulate matter | µg/m³ |
+| `pm25` | PM2.5 particulate matter | μg/m³ |
 | `temperature` | Temperature | °C |
 | `humidity` | Relative humidity | % |
 | `tvoc` | Volatile organic compounds | ppb |
