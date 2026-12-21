@@ -1,6 +1,5 @@
 use super::*;
 use crate::app::App;
-use air_ui::widget::list::{Item, Line, List};
 use egui::{ColorImage, Id, TextureOptions};
 use qrcodegen::{QrCode, QrCodeEcc, QrSegment, Version};
 use widgets::{fit_label, Button};
@@ -46,19 +45,6 @@ fn qr_image(qr: &QrCode) -> ColorImage {
         }
     }
     image
-}
-
-impl App {
-    /// The web access page: one switch that starts the web interface. The
-    /// address, the QR code and approvals are drawn below it.
-    pub(crate) fn web_list(&self) -> List<'static, ()> {
-        let line = Line::Switch {
-            name: self.screen.prefs.locale.text(Key::WebStart),
-            on: self.screen.prefs.web_enabled,
-            available: true,
-        };
-        List::new(settings::LIST_ROWS, vec![Item::new(line, ())])
-    }
 }
 
 impl Egui {

@@ -850,7 +850,7 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             .iter()
             .position(|&button| ui.app.packages.quick_switch(button));
         if let (Some(centers), Some(switch)) = (ui.app.quick_centers(), switch) {
-            tap(&mut ui, centers[3 + switch])?;
+            tap(&mut ui, centers[3 + switch].into())?;
             shot(&mut ui, Page::Quick, format!("quick-on-{suffix}"))?;
         }
         ui.app.packages.installed[0].values = defaults.clone();

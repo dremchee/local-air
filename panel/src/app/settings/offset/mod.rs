@@ -8,11 +8,11 @@ pub(crate) mod calibration;
 pub(crate) mod demo;
 pub(crate) mod tvoc_reset;
 use crate::{
+    app::segments::Segments,
     app::App,
     locale::{Key, Locale},
     nav::Page,
     settings,
-    ui::segments::Segments,
     units::{Units, VocUnit},
 };
 pub use air_offsets::Offsets;

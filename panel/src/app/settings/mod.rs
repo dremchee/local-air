@@ -11,6 +11,7 @@ pub mod screen;
 pub mod units;
 mod update;
 pub mod weather;
+mod web;
 
 use crate::input::geometry::{Area, Point};
 use air_ui::{

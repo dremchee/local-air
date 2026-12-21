@@ -1,5 +1,6 @@
 //! CGS1 QAboutPage: the current value is independent of the selected history slot.
 use super::{Index, Metric};
+use crate::nav::STANDARD_Y;
 use crate::ui::typography::baseline;
 use crate::ui::*;
 use air_ui::text::{aligned, fitting};
@@ -9,8 +10,6 @@ const LEFT: f32 = 36.;
 const RIGHT: f32 = 684.;
 const BAR_Y: f32 = 388.;
 const TEXT_Y: f32 = 480.;
-/// Centre of the reference row when the reader reaches the end.
-pub(crate) const STANDARD_Y: f32 = 668.;
 
 const WHITE: Color32 = Color32::WHITE;
 use crate::ui::settings::MUTED;

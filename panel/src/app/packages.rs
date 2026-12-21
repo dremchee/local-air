@@ -1,5 +1,7 @@
 //! Installed extension packages: the checked ones with the values of their
 //! settings, and the ones that failed with the reasons. See `EXTENSIONS.md`.
+pub(crate) mod pages;
+
 use air_package::{Package, Problem, QuickKind, Value};
 use std::path::{Path, PathBuf};
 

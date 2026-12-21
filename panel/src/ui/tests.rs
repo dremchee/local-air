@@ -252,7 +252,7 @@ fn tapping_the_live_number_or_unit_returns_directly_to_its_card() {
             ui.render(&mut frame).unwrap();
             if i == 0 {
                 ui.app.navigation.scroll = ui.app.vertical_limit();
-                tap(&mut ui, 160., history::legend::STANDARD_Y);
+                tap(&mut ui, 160., crate::nav::STANDARD_Y);
                 assert_eq!(
                     ui.app.navigation.page,
                     Page::Units(units::View::HistoryStandard)

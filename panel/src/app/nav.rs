@@ -17,6 +17,8 @@ use std::time::Duration;
 mod pinch;
 mod tap;
 
+/// Centre of the reference row of a legend that is scrolled to its end.
+pub(crate) const STANDARD_Y: f32 = 668.;
 pub(crate) const BACK: Area = Area::new(0., 0., 120., 120.);
 pub const MENU_HEIGHT: f32 = crate::SIDE as f32 - MENU_TOP;
 pub const ROW_HEIGHT: f32 = layout::TILE_HEIGHT + layout::TILE_GAP;

@@ -366,7 +366,7 @@ impl App {
                     && self.navigation.legend_limit.get() > 0.
                     && hit(
                         30.,
-                        crate::ui::history::legend::STANDARD_Y + self.navigation.legend_limit.get()
+                        crate::nav::STANDARD_Y + self.navigation.legend_limit.get()
                             - scroll.round()
                             - 40.,
                         660.,

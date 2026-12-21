@@ -32,7 +32,6 @@ mod wifi;
 
 use super::*;
 use crate::app::grid::CARDS;
-use crate::input::geometry::Point;
 use crate::{app::App, nav::Page};
 use crate::{locale::Key, wifi_driver::Link};
 use dialog::Dialog;
