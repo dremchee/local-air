@@ -1,5 +1,6 @@
 //! Manual display corrections, separate from the sensor's heat compensation and baseline.
 //! Values are signed thousandths in KEYS order, in native units or relative percent.
+use crate::Sensor;
 use crate::SENSORS;
 pub(crate) mod calibration;
 #[cfg(feature = "reset-sim")]
@@ -86,8 +87,9 @@ pub(crate) fn from_vendor(ini: &str) -> Offsets {
     fixed
 }
 
+// TVOC keeps its stock percentage editor and temperature takes degrees.
 fn can_choose_amount_type(i: usize) -> bool {
-    matches!(i, 0 | 2 | 3)
+    matches!(SENSORS[i], Sensor::Pm25 | Sensor::Co2 | Sensor::Humidity)
 }
 
 fn compact(n: f64) -> String {
@@ -100,13 +102,13 @@ fn compact(n: f64) -> String {
 // These are differences, not measurements. In particular there is no 32°F
 // intercept, and zero tVOC stays zero rather than the 0.005 mg/m³ minimum.
 fn scale(i: usize, units: Units) -> f64 {
-    match i {
-        1 => match units.tvoc {
-            VocUnit::MgM3 => 1. / 218.77,
+    match SENSORS[i] {
+        Sensor::Tvoc => match units.tvoc {
+            VocUnit::MgM3 => 1. / air_sensors::tvoc::PPB_PER_MG_M3,
             VocUnit::Ppb => 1.,
             VocUnit::Ppm => 0.001,
         },
-        4 if units.fahrenheit => 1.8,
+        Sensor::Temperature if units.fahrenheit => 1.8,
         _ => 1.,
     }
 }
@@ -132,8 +134,11 @@ impl Magnitude for Adjustment {
         let n = f64::from(self.milli.unsigned_abs()) / 1000.;
         if self.percent {
             compact(n)
-        } else if i == 1 && units.tvoc == VocUnit::MgM3 && n == 2187. {
-            "9.999".into()
+        } else if SENSORS[i] == Sensor::Tvoc
+            && units.tvoc == VocUnit::MgM3
+            && n == air_sensors::tvoc::PPB_MAX
+        {
+            compact(air_sensors::tvoc::MG_M3_MAX)
         } else {
             compact(n * scale(i, units))
         }
@@ -159,7 +164,7 @@ impl Describe for Offsets {
 fn offset_unit(sensor: usize, percent: bool, units: Units, locale: Locale) -> &'static str {
     if percent {
         "%"
-    } else if sensor == 3 {
+    } else if SENSORS[sensor] == Sensor::Humidity {
         locale.text(Key::PercentagePoints)
     } else {
         units.localized_label(SENSORS[sensor], locale)
@@ -220,8 +225,8 @@ impl Editor {
         let units = self.units;
         if self.percent {
             100.
-        } else if self.sensor == 1 && units.tvoc == VocUnit::MgM3 {
-            9.999
+        } else if SENSORS[self.sensor] == Sensor::Tvoc && units.tvoc == VocUnit::MgM3 {
+            air_sensors::tvoc::MG_M3_MAX
         } else {
             f64::from(MAX[self.sensor]) * scale(self.sensor, units)
         }

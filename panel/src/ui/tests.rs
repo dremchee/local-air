@@ -242,7 +242,10 @@ fn tapping_the_live_number_or_unit_returns_directly_to_its_card() {
             tap(&mut ui, x, 250.);
             assert_eq!(ui.nav.page, Page::Legend);
             assert_eq!(ui.history_request(), None);
-            assert_eq!(ui.nav.history_metric(), history::Metric::Sensor(i));
+            assert_eq!(
+                ui.nav.history_metric(),
+                history::Metric::Sensor(crate::SENSORS[i])
+            );
             ui.render(&mut frame).unwrap();
             if i == 0 {
                 ui.nav.scroll = ui.nav.vertical_limit();

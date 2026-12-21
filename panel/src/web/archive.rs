@@ -43,7 +43,7 @@ impl Source {
             return Ok(json!({"pending":true}));
         }
         let series = query
-            .series(&data, window, Metric::Sensor(sensor))
+            .series(&data, window, Metric::Sensor(SENSORS[sensor]))
             .map_err(|_| 503u16)?;
         if series.loaded_ms.div_euclid(Window::Day.step())
             != query.now_ms.div_euclid(Window::Day.step())

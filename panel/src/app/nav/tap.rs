@@ -353,7 +353,7 @@ impl Navigation {
             }
             Page::History if info => self.open_legend(),
             Page::Legend
-                if self.history_metric() == Metric::Sensor(0)
+                if self.history_metric() == Metric::Sensor(crate::Sensor::Pm25)
                     && self.legend_limit.get() > 0.
                     && hit(
                         30.,

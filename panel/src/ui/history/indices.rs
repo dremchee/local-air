@@ -11,20 +11,32 @@ pub enum Index {
     Pmv,
 }
 
-impl Index {
-    pub fn for_card(sensor: usize) -> Option<Self> {
-        match sensor {
-            2 => Some(Self::Poa),
-            3 | 4 => Some(Self::Pmv),
-            _ => None,
+impl From<air_sensors::Index> for Index {
+    fn from(index: air_sensors::Index) -> Self {
+        match index {
+            air_sensors::Index::Poa => Self::Poa,
+            air_sensors::Index::Pmv => Self::Pmv,
         }
+    }
+}
+
+impl From<Index> for air_sensors::Index {
+    fn from(index: Index) -> Self {
+        match index {
+            Index::Poa => Self::Poa,
+            Index::Pmv => Self::Pmv,
+        }
+    }
+}
+
+impl Index {
+    /// The index shown with the card at this position, if any.
+    pub fn for_card(card: usize) -> Option<Self> {
+        crate::SENSORS.get(card)?.index().map(Self::from)
     }
 
     pub fn key(self) -> &'static str {
-        match self {
-            Self::Poa => "poa",
-            Self::Pmv => "pmv",
-        }
+        air_sensors::Index::from(self).key()
     }
 
     pub(super) fn label(self) -> Key {

@@ -27,6 +27,13 @@ pub use air_sensors::Sensor;
 /// The sensor of each card, in screen order. Card positions, display.json
 /// offsets and the service's indices share this order.
 pub const SENSORS: [Sensor; 5] = air_offsets::ORDER;
+/// The card position of a sensor.
+pub fn card(sensor: Sensor) -> usize {
+    SENSORS
+        .iter()
+        .position(|&s| s == sensor)
+        .unwrap_or_default()
+}
 pub const KEYS: [&str; 5] = [
     SENSORS[0].key(),
     SENSORS[1].key(),

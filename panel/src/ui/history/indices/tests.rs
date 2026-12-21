@@ -77,7 +77,7 @@ fn both_pmv_shortcuts_and_poa_preserve_parent_and_chart_selection() {
         tap(&mut ui, 60., 60.);
         assert_eq!((ui.nav.page, ui.nav.selected), (Page::Sensors, i));
         tap(&mut ui, 650., 180.);
-        assert_eq!(ui.nav.history_metric(), Metric::Sensor(i));
+        assert_eq!(ui.nav.history_metric(), Metric::Sensor(crate::SENSORS[i]));
         assert_eq!(ui.history_request(), Some(Window::Day));
         tap(&mut ui, 60., 60.);
     }
@@ -94,7 +94,7 @@ fn older_collector_has_no_link_and_expired_inputs_mask_only_their_index() {
     // Without a secondary metric, the history button moves down.
     tap(&mut ui, 636., 260.);
     assert_eq!(ui.nav.page, Page::History);
-    assert_eq!(ui.nav.history_metric(), Metric::Sensor(2));
+    assert_eq!(ui.nav.history_metric(), Metric::Sensor(crate::Sensor::Co2));
     tap(&mut ui, 60., 60.);
     for key in ["co2", "temperature", "humidity"] {
         let mut s = state();

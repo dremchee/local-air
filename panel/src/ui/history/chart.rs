@@ -102,7 +102,11 @@ impl Query {
             series.legacy_offsets = Some(offsets);
         }
         let correction = match metric {
-            Metric::Sensor(i) if series.legacy_offsets.is_some() && offsets.set_for(i) => Some(i),
+            Metric::Sensor(sensor)
+                if series.legacy_offsets.is_some() && offsets.set_for(crate::card(sensor)) =>
+            {
+                Some(crate::card(sensor))
+            }
             _ => None,
         };
         if let Some(i) = correction {
@@ -236,12 +240,21 @@ impl Egui {
         let legend = self.nav.page == Page::Legend;
         let units = self.nav.screen.prefs.units;
         let header = if legend { &self.fixed_header() } else { p };
-        if legend && matches!(metric, Metric::Sensor(3 | 4)) {
+        if legend
+            && matches!(
+                metric,
+                Metric::Sensor(Sensor::Humidity | Sensor::Temperature)
+            )
+        {
             self.comfort_page(p, header);
             return;
         }
         let (key, name, unit) = match metric {
-            Metric::Sensor(i) => (KEYS[i], NAMES[i], units.localized_label(SENSORS[i], locale)),
+            Metric::Sensor(sensor) => (
+                sensor.key(),
+                NAMES[crate::card(sensor)],
+                units.localized_label(sensor, locale),
+            ),
             Metric::Index(index) => (index.key(), index.label(), ""),
         };
         let title = if legend {
@@ -254,7 +267,7 @@ impl Egui {
             .large()
             .width(if legend { 540. } else { 470. })
             .paint(header);
-        if metric == Metric::Sensor(2) {
+        if metric == Metric::Sensor(Sensor::Co2) {
             header.text(
                 pos2(label.right(), 67.),
                 Align2::LEFT_CENTER,
@@ -380,7 +393,7 @@ impl Egui {
             center(p, 360., 139., 28., &when, muted);
             let value = s.slots[current].map(|r| r.max);
             let text = match (value, metric) {
-                (Some(n), Metric::Sensor(i)) => units.format(SENSORS[i], n),
+                (Some(n), Metric::Sensor(sensor)) => units.format(sensor, n),
                 (Some(n), Metric::Index(_)) => format!("{n:.0}"),
                 _ => "--".to_owned(),
             };
@@ -393,13 +406,13 @@ impl Egui {
                     .map(|v| quality::grade(key, v, units.china).0)
                     .unwrap_or(muted),
             );
-            if let Metric::Sensor(i) = metric {
+            if let Metric::Sensor(sensor) = metric {
                 center(
                     p,
                     360.,
                     242.,
                     27.,
-                    units.localized_label(SENSORS[i], locale),
+                    units.localized_label(sensor, locale),
                     muted,
                 );
             }

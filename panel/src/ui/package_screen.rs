@@ -114,7 +114,7 @@ impl Host for PanelHost<'_> {
             .unwrap_or(color::READING_INACTIVE);
         Some(Shown {
             name: locale.text(NAMES[i]).to_owned(),
-            subscript: (i == 2).then_some("2"),
+            subscript: crate::SENSORS[i].formula().map(|(_, sub)| sub),
             value: value.display.clone(),
             unit: prefs.units.localized_label(crate::SENSORS[i], locale).to_owned(),
             bar,

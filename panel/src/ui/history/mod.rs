@@ -6,7 +6,7 @@ mod indices;
 pub(crate) mod legend;
 mod plot;
 mod shares;
-use crate::{Result, KEYS};
+use crate::Result;
 pub use air_offsets::bands::BandCounts;
 pub use indices::Index;
 pub(crate) use indices::Indices;
@@ -102,18 +102,21 @@ pub struct Range {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Metric {
-    Sensor(usize),
+    Sensor(crate::Sensor),
     Index(Index),
 }
 
 impl Metric {
     fn uses_shares(self) -> bool {
-        matches!(self, Self::Sensor(0..=2))
+        matches!(
+            self,
+            Self::Sensor(crate::Sensor::Pm25 | crate::Sensor::Tvoc | crate::Sensor::Co2)
+        )
     }
 
     pub fn key(self) -> Option<&'static str> {
         match self {
-            Self::Sensor(i) => KEYS.get(i).copied(),
+            Self::Sensor(sensor) => Some(sensor.key()),
             Self::Index(index) => Some(index.key()),
         }
     }
@@ -139,7 +142,12 @@ fn number(v: &Value) -> Option<f64> {
 }
 impl Series {
     pub fn parse(data: &Value, window: Window, sensor: usize, simulated: bool) -> Result<Self> {
-        Self::for_metric(data, window, Metric::Sensor(sensor), simulated)
+        Self::for_metric(
+            data,
+            window,
+            Metric::Sensor(crate::SENSORS[sensor]),
+            simulated,
+        )
     }
     pub fn for_metric(
         data: &Value,

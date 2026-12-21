@@ -483,7 +483,7 @@ impl Navigation {
     }
     pub fn history_metric(&self) -> Metric {
         self.history_index
-            .map_or(Metric::Sensor(self.selected), Metric::Index)
+            .map_or(Metric::Sensor(crate::SENSORS[self.selected]), Metric::Index)
     }
     pub fn open_history(&mut self, window: Window) {
         self.history_index = None;

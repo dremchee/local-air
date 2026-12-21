@@ -149,7 +149,7 @@ impl Egui {
             FontId::proportional(air_ui::text::LABEL),
             WHITE,
         );
-        if e.sensor == 2 {
+        if crate::SENSORS[e.sensor].formula().is_some() {
             subscript(p, rect.right() + 1., y + 60.)
         }
     }

@@ -82,7 +82,7 @@ impl Egui {
         let value = &self.values[i];
         value.remaining_ms.is_none()
             && value.state == "preparing"
-            && !(i == 1 && self.nav.tvoc.initializing)
+            && !(SENSORS[i] == Sensor::Tvoc && self.nav.tvoc.initializing)
     }
 
     pub(super) fn sensors(&self, painter: &Painter, dx: f32) -> Vec<Pos2> {
@@ -154,7 +154,7 @@ impl Egui {
                 .map(|v| quality::grade(KEYS[i], v, self.nav.screen.prefs.units.china))
                 .unwrap_or((color::READING_INACTIVE, value.message()));
             let active = !value.display.is_empty();
-            let tvoc_init = i == 1 && self.nav.tvoc.initializing;
+            let tvoc_init = SENSORS[i] == Sensor::Tvoc && self.nav.tvoc.initializing;
             let val = if active {
                 value.display.as_str()
             } else if !tvoc_init && value.state == "preparing" {
@@ -165,7 +165,7 @@ impl Egui {
             let placed = Reading {
                 size: if big { Size::Large } else { Size::Small },
                 name,
-                subscript: (i == 2).then_some("2"),
+                subscript: SENSORS[i].formula().map(|(_, sub)| sub),
                 value: val,
                 unit,
                 active,
@@ -173,7 +173,12 @@ impl Egui {
             .paint(p, x, y);
             let (label, digits, unit_rect) = (placed.name, placed.value, placed.unit);
             if !big {
-                let left = label.right() + if i == 2 { 34. } else { 20. };
+                let left = label.right()
+                    + if SENSORS[i].formula().is_some() {
+                        34.
+                    } else {
+                        20.
+                    };
                 if let Some(ms) = value.remaining_ms {
                     let timer = crate::app::measurements::countdown(ms);
                     p.text(

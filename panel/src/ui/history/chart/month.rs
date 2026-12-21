@@ -67,12 +67,12 @@ fn readout(p: &Painter, n: usize, j: usize, value: &str, label: &str, tint: Colo
     );
 }
 
-fn band_label(i: usize, units: Units, tint: Color32) -> String {
-    let bands = quality::bands(KEYS[i], units.china);
+fn band_label(sensor: Sensor, units: Units, tint: Color32) -> String {
+    let bands = quality::bands(sensor.key(), units.china);
     let same = |b: &(f64, u32, Key)| quality::color(b.1) == tint;
     let first = bands.iter().position(same).unwrap();
     let upper = bands[bands.iter().rposition(same).unwrap()].0;
-    let limit = |v| units.limit(SENSORS[i], v);
+    let limit = |v| units.limit(sensor, v);
     if first == 0 {
         return format!("≤ {}", limit(upper));
     }
@@ -91,14 +91,15 @@ impl Egui {
         let day = self.nav.cursor;
         center(p, 360., 128., 26., date, MUTED);
         if s.metric.uses_shares() {
-            if let Metric::Sensor(i) = s.metric {
+            if let Metric::Sensor(sensor) = s.metric {
                 // Keep units out of the header cache shared with the 24-hour chart.
-                let title = format!("{} · {}", locale.text(Key::History), locale.text(NAMES[i]));
+                let name = NAMES[crate::card(sensor)];
+                let title = format!("{} · {}", locale.text(Key::History), locale.text(name));
                 let font = widgets::fit_font(p, &title, 31., 470.);
                 let x = 130.
                     + p.layout_no_wrap(title, font, WHITE).size().x
-                    + if i == 2 { 28. } else { 16. };
-                let unit = units.localized_label(SENSORS[i], locale);
+                    + if sensor.formula().is_some() { 28. } else { 16. };
+                let unit = units.localized_label(sensor, locale);
                 p.text(
                     pos2(x, 62.),
                     Align2::LEFT_CENTER,
@@ -122,12 +123,12 @@ impl Egui {
                 quality::grade(key, v, units.china).0
             }
         };
-        if let Metric::Sensor(i @ 0..=2) = s.metric {
+        if let Metric::Sensor(sensor @ (Sensor::Pm25 | Sensor::Tvoc | Sensor::Co2)) = s.metric {
             let shares = s.shares(day, units.china);
             if shares.total > 0 {
                 // Keep both sides of the CO₂ threshold visible on single-color days.
                 let threshold = air_offsets::bands::CO2[0];
-                if i == 2 && range.max <= air_offsets::bands::CO2[1] {
+                if sensor == Sensor::Co2 && range.max <= air_offsets::bands::CO2[1] {
                     for (j, c) in [tint(threshold + 1.), tint(threshold)]
                         .into_iter()
                         .enumerate()
@@ -153,7 +154,7 @@ impl Egui {
                             shares.parts().len(),
                             j,
                             &format!("{percent}%"),
-                            &band_label(i, units, c),
+                            &band_label(sensor, units, c),
                             history::shares::chart_color(c),
                         );
                     }
@@ -175,10 +176,10 @@ impl Egui {
                 (Some(v), PMV) => signed(v, if mean { 2 } else { 0 }),
                 (Some(v), POA) if mean => format!("{v:.1}%"),
                 (Some(v), POA) => format!("{v:.0}%"),
-                (Some(v), Metric::Sensor(i)) if i >= 3 => {
-                    format!("{}{}", units.format(SENSORS[i], v), units.label(SENSORS[i]))
+                (Some(v), Metric::Sensor(sensor @ (Sensor::Humidity | Sensor::Temperature))) => {
+                    format!("{}{}", units.format(sensor, v), units.label(sensor))
                 }
-                (Some(v), Metric::Sensor(i)) => units.format(SENSORS[i], v),
+                (Some(v), Metric::Sensor(sensor)) => units.format(sensor, v),
                 _ => "--".to_owned(),
             };
             readout(
@@ -222,7 +223,9 @@ impl Scale {
                 (-peak, peak, peak, 0.)
             }
             POA => (65_f64.min(bounds.min), 95_f64.max(bounds.max), 15., 80.),
-            Metric::Sensor(3) => (28_f64.min(bounds.min), 46_f64.max(bounds.max), 5., 40.),
+            Metric::Sensor(Sensor::Humidity) => {
+                (28_f64.min(bounds.min), 46_f64.max(bounds.max), 5., 40.)
+            }
             _ => (
                 units.convert(Sensor::Temperature, 2_f64.min(bounds.min)),
                 units.convert(Sensor::Temperature, 27_f64.max(bounds.max)),
@@ -248,11 +251,11 @@ impl Scale {
         let mut v = self.origin + ((self.low - self.origin) / self.step).ceil() * self.step;
         while v <= self.high {
             let y = self.y(v);
-            let strong = v == self.origin && metric != Metric::Sensor(4);
+            let strong = v == self.origin && metric != Metric::Sensor(Sensor::Temperature);
             let label = match metric {
                 PMV => signed(v, 0),
-                Metric::Sensor(3) => format!("{v:.0}%"),
-                Metric::Sensor(4) => format!("{v:.0}°"),
+                Metric::Sensor(Sensor::Humidity) => format!("{v:.0}%"),
+                Metric::Sensor(Sensor::Temperature) => format!("{v:.0}°"),
                 _ => format!("{v:.0}"),
             };
             p.text(
@@ -291,7 +294,7 @@ impl Egui {
         let p = &plot;
         let key = s.metric.key().unwrap();
         let y = |v| {
-            scale.y(if s.metric == Metric::Sensor(4) {
+            scale.y(if s.metric == Metric::Sensor(Sensor::Temperature) {
                 units.convert(Sensor::Temperature, v)
             } else {
                 v
@@ -408,9 +411,9 @@ mod tests {
     fn thresholds_follow_the_display_scale_and_merge_identical_colors() {
         let mut units = Units::default();
         let green = quality::color(0x00e400);
-        assert_eq!(band_label(0, units, green), "≤ 9");
-        assert_eq!(band_label(1, units, green), "≤ 220");
+        assert_eq!(band_label(Sensor::Pm25, units, green), "≤ 9");
+        assert_eq!(band_label(Sensor::Tvoc, units, green), "≤ 220");
         units.china = true;
-        assert_eq!(band_label(0, units, green), "≤ 35");
+        assert_eq!(band_label(Sensor::Pm25, units, green), "≤ 35");
     }
 }

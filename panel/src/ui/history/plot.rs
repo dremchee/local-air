@@ -1,7 +1,6 @@
 //! Render chart columns into the same opaque BGRA surface as the scrollable menu
 //! with the kit's raster capsules.
 use super::{Layout, Metric, Series, Window};
-use crate::SENSORS;
 use crate::{ui::quality, Pixel, SIDE};
 use air_ui::widget::chart::{blend, Capsule};
 
@@ -68,7 +67,7 @@ impl Series {
         // The mg/m³ scale has a non-linear floor and a special upper endpoint.
         // The color thresholds below still use the native value.
         let convert = |v| match self.metric {
-            Metric::Sensor(i) => units.convert(SENSORS[i], v),
+            Metric::Sensor(sensor) => units.convert(sensor, v),
             Metric::Index(_) => v,
         };
         let (min, max) = (convert(bounds.min), convert(bounds.max));
@@ -245,7 +244,8 @@ mod tests {
             data["band_counts"]["pm25"][i] = json!(counts);
         }
         let w = Window::Month;
-        let series = Series::for_metric(&data, w, Metric::Sensor(0), true).unwrap();
+        let series =
+            Series::for_metric(&data, w, Metric::Sensor(crate::Sensor::Pm25), true).unwrap();
         for width in [0., w.width(), 120.] {
             let layout = w.layout(width);
             let mut pixels = vec![BACKGROUND; SIDE * SIDE];

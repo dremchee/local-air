@@ -85,17 +85,19 @@ impl Egui {
         };
         row(y, &line);
         y += 40.;
-        if let (Metric::Sensor(i @ 0..=2), Some(r)) = (s.metric, s.slots[day]) {
+        if let (Metric::Sensor(sensor @ (Sensor::Pm25 | Sensor::Tvoc | Sensor::Co2)), Some(r)) =
+            (s.metric, s.slots[day])
+        {
             let units = prefs.units;
             row(
                 y,
                 &format!(
                     "{} {}   ·   {} {}  {}",
                     locale.text(Key::WebMin),
-                    units.format(SENSORS[i], r.min),
+                    units.format(sensor, r.min),
                     locale.text(Key::WebMax),
-                    units.format(SENSORS[i], r.max),
-                    units.localized_label(SENSORS[i], locale)
+                    units.format(sensor, r.max),
+                    units.localized_label(sensor, locale)
                 ),
             );
             y += 40.;
@@ -119,8 +121,8 @@ impl Egui {
                 let value = self.nav.indices.and_then(|v| v.get(index));
                 (index.display(value).0, value)
             }
-            Metric::Sensor(i) => {
-                let m = &self.values[i];
+            Metric::Sensor(sensor) => {
+                let m = &self.values[crate::card(sensor)];
                 match m.value {
                     Some(_) => (m.display.clone(), m.value),
                     None => ("--".to_string(), None),
@@ -169,7 +171,7 @@ impl Egui {
                 color: quality::color(rgb),
                 name: locale.text(name),
                 limit: upper.is_finite().then(|| match metric {
-                    Metric::Sensor(i) => units.limit(SENSORS[i], upper),
+                    Metric::Sensor(sensor) => units.limit(sensor, upper),
                     Metric::Index(_) => upper.to_string(),
                 }),
             })
@@ -186,7 +188,7 @@ impl Egui {
         let (reference, info) = match metric {
             Metric::Index(Index::Poa) => ("T/CABEE 011-2021", Key::PoaInfo),
             Metric::Index(Index::Pmv) => ("GB/T 50785-2012", Key::PmvInfo),
-            Metric::Sensor(0) => (
+            Metric::Sensor(Sensor::Pm25) => (
                 locale.text(if units.china {
                     Key::ChinaStandard
                 } else {
@@ -194,8 +196,8 @@ impl Egui {
                 }),
                 Key::Pm25Info,
             ),
-            Metric::Sensor(1) => (locale.text(Key::TvocSource), Key::TvocInfo),
-            Metric::Sensor(2) => ("GB/T 18883-2002", Key::Co2Info),
+            Metric::Sensor(Sensor::Tvoc) => (locale.text(Key::TvocSource), Key::TvocInfo),
+            Metric::Sensor(Sensor::Co2) => ("GB/T 18883-2002", Key::Co2Info),
             Metric::Sensor(_) => return, // Separate combined temperature/RH screen.
         };
         let info_y = self.month_details(p, TEXT_Y - scroll);
@@ -203,7 +205,7 @@ impl Egui {
             .layout(p, locale.text(info), RIGHT - LEFT, WHITE)
             .paint(p, pos2(LEFT, info_y));
         let standard_y = (bottom + 56.).max(STANDARD_Y - scroll);
-        let clickable = metric == Metric::Sensor(0);
+        let clickable = metric == Metric::Sensor(Sensor::Pm25);
         let bounds = p.text(
             pos2(LEFT, standard_y),
             Align2::LEFT_CENTER,
