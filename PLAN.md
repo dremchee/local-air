@@ -123,6 +123,7 @@ After [package support](EXTENSIONS.md) is added to the base version, the owner a
 
 ### Other ideas
 
+- [ ] **Compare 24-hour history lines with the current bars.** Keep bars as the default for now. Prototype a line colored by reading zone for CO₂, PM2.5, tVOC, temperature, humidity and POA. Show individual 15-minute points when zoomed in and break the line at missing readings. Keep PMV bars relative to zero and the 30-day charts unchanged. Compare how easily users can spot peaks and select a reading at both zoom levels.
 - [ ] **Compare Iced and egui on the CGS1** in a separate `air-display-iced` prototype (`iced_tiny_skia`, DRM/KMS, evdev). Reproduce the home screen, page turning, menu, toggle, and daily chart. Compare first frame, gesture latency, CPU, and RSS, and record them next to the [measurements](panel/docs/COMPARE.md).
 
 ## Backups and limitations
