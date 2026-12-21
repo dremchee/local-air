@@ -1,6 +1,6 @@
 use super::*;
 use crate::Demo;
-use egui::PointerButton;
+use egui::{Event, PointerButton};
 use std::path::Path;
 
 struct Panel {
@@ -44,10 +44,10 @@ impl Panel {
 
     fn click(&mut self, x: f32, y: f32) -> bool {
         let pos = pos2(x, y);
-        self.sidebar.input(Event::PointerMoved(pos));
+        self.sidebar.canvas.input(Event::PointerMoved(pos));
         let mut changed = self.draw();
         for pressed in [true, false] {
-            self.sidebar.input(Event::PointerButton {
+            self.sidebar.canvas.input(Event::PointerButton {
                 pos,
                 button: PointerButton::Primary,
                 pressed,
@@ -113,9 +113,12 @@ fn the_wheel_scrolls_a_long_log() {
         panel.draw();
     }
     // The newest entry is in view. The wheel goes back to the older ones.
-    let newest = panel.sidebar.pixels.clone();
-    panel.sidebar.input(Event::PointerMoved(pos2(150., 300.)));
-    panel.sidebar.input(Event::MouseWheel {
+    let newest = panel.sidebar.canvas.pixels.clone();
+    panel
+        .sidebar
+        .canvas
+        .input(Event::PointerMoved(pos2(150., 300.)));
+    panel.sidebar.canvas.input(Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,
         delta: vec2(0., 200.),
         phase: egui::TouchPhase::Move,
@@ -126,7 +129,7 @@ fn the_wheel_scrolls_a_long_log() {
     }
     let row = |y: usize| y * WIDTH as usize;
     let list = row(140)..row(500);
-    assert!(panel.sidebar.pixels[list.clone()] != newest[list]);
+    assert!(panel.sidebar.canvas.pixels[list.clone()] != newest[list]);
     let below = row(530)..row(720);
-    assert!(panel.sidebar.pixels[below.clone()] == newest[below]);
+    assert!(panel.sidebar.canvas.pixels[below.clone()] == newest[below]);
 }

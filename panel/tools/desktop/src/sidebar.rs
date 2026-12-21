@@ -2,6 +2,7 @@
 //! in the scale of the display and changes `Controls` and the readings.
 //! The tabs hold groups that fold. The screens stay at the bottom.
 use crate::{
+    canvas::Canvas,
     controls::{Choice, Controls, Sensor},
     log::Entry,
 };
@@ -11,33 +12,28 @@ use air_display::{
     nav::Page,
     screen::Mode,
     system::Power,
-    Pixel, KEYS,
+    KEYS,
 };
-use egui::{
-    pos2, vec2, CentralPanel, Color32, Context, Event, FontData, FontDefinitions, FontFamily,
-    Frame, Pos2, RawInput, Rect, ScrollArea, Ui, UiBuilder, ViewportId, Visuals,
-};
-use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
+use egui::{pos2, vec2, Color32, Pos2, Rect, ScrollArea, Ui, UiBuilder};
 use serde_json::Value;
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 #[cfg(test)]
 mod tests;
 mod widgets;
 use widgets::*;
+pub use widgets::{DIVIDER, LABEL, NAME, TEXT, WIDTH};
 
-pub use widgets::WIDTH;
 /// The line under the tabs.
 const TOP: f32 = 60.;
-/// The line above the screens, with the group open and folded.
-const SCREENS: [f32; 2] = [520., 656.];
+/// The height of the screens, with the group open and folded.
+const SCREENS: [f32; 2] = [200., 64.];
 /// The height of a folded group, and of a sensor open and folded.
 const FOLDED: f32 = 68.;
 const SENSOR: [f32; 2] = [92., 60.];
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/Roboto-Regular.ttf");
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Tab {
@@ -50,6 +46,8 @@ enum Tab {
 /// What the panel shows besides the device.
 struct View {
     tab: Tab,
+    /// The height of the panel in points.
+    height: f32,
     /// The names of the folded groups.
     folded: Vec<&'static str>,
     errors_only: bool,
@@ -60,7 +58,7 @@ struct View {
 impl View {
     /// The line above the screens.
     fn bottom(&self) -> f32 {
-        SCREENS[usize::from(self.folded.contains(&"Screens"))]
+        self.height - SCREENS[usize::from(self.folded.contains(&"Screens"))]
     }
 
     /// Draw the heading of a group. True when the group is open.
@@ -79,50 +77,31 @@ impl View {
 }
 
 pub struct Sidebar {
-    ctx: Context,
+    pub canvas: Canvas,
     view: View,
     /// A hash of the values drawn last.
     shown: u64,
-    engine: EguiSoftwareRender,
-    pub pixels: Vec<Pixel>,
-    events: Vec<Event>,
-    start: Instant,
-    /// When egui wants another frame, for hover and folding animations.
-    repaint: Option<Instant>,
 }
 
 impl Sidebar {
     pub fn new() -> Self {
-        let ctx = Context::default();
-        let mut fonts = FontDefinitions::empty();
-        fonts
-            .font_data
-            .insert("roboto".into(), FontData::from_static(FONT).into());
-        for family in [FontFamily::Proportional, FontFamily::Monospace] {
-            fonts.families.insert(family, vec!["roboto".into()]);
-        }
-        ctx.set_fonts(fonts);
-        ctx.set_visuals(Visuals::dark());
-        ctx.all_styles_mut(|style| style.animation_time = 0.);
         Self {
-            ctx,
+            canvas: Canvas::new(),
             view: View {
                 tab: Tab::Sensors,
+                height: 0.,
                 folded: Vec::new(),
                 errors_only: false,
                 unfolded: None,
             },
             shown: 0,
-            engine: EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false),
-            pixels: Vec::new(),
-            events: Vec::new(),
-            start: Instant::now(),
-            repaint: Some(Instant::now()),
         }
     }
 
-    pub fn input(&mut self, event: Event) {
-        self.events.push(event);
+    /// Show the events of the add-on.
+    pub fn open_log(&mut self) {
+        self.view.tab = Tab::Logs;
+        self.canvas.refresh();
     }
 
     /// True when a value changed since the last call: by a key, on the
@@ -153,12 +132,7 @@ impl Sidebar {
         std::mem::replace(&mut self.shown, shown) != shown
     }
 
-    /// True when the panel has something new to draw.
-    pub fn pending(&self, now: Instant) -> bool {
-        !self.events.is_empty() || self.repaint.is_some_and(|at| now >= at)
-    }
-
-    /// Draw the panel into `pixels`, `size` physical pixels large. Returns
+    /// Draw the panel, `size` physical pixels large. Returns
     /// true when a control changed the device.
     pub fn draw(
         &mut self,
@@ -169,46 +143,12 @@ impl Sidebar {
         state: &mut Value,
         log: Option<&[Entry]>,
     ) -> bool {
-        self.pixels.clear();
-        self.pixels.resize(
-            size[0] * size[1],
-            [BACKGROUND.b(), BACKGROUND.g(), BACKGROUND.r(), 255],
-        );
-        let mut input = RawInput {
-            screen_rect: Some(Rect::from_min_size(
-                Pos2::ZERO,
-                vec2(size[0] as f32, size[1] as f32) / scale,
-            )),
-            time: Some(self.start.elapsed().as_secs_f64()),
-            events: std::mem::take(&mut self.events),
-            ..Default::default()
-        };
-        input
-            .viewports
-            .entry(ViewportId::ROOT)
-            .or_default()
-            .native_pixels_per_point = Some(scale);
+        let view = &mut self.view;
+        view.height = size[1] as f32 / scale;
         let mut changed = false;
-        let out = self.ctx.run_ui(input, |ui| {
-            CentralPanel::default()
-                .frame(Frame::new().fill(BACKGROUND))
-                .show_inside(ui, |ui| {
-                    changed = contents(ui, &mut self.view, controls, app, state, log);
-                });
+        self.canvas.draw(size, scale, |ui| {
+            changed = contents(ui, view, controls, app, state, log);
         });
-        self.repaint = out
-            .viewport_output
-            .get(&ViewportId::ROOT)
-            .map(|v| v.repaint_delay)
-            .filter(|delay| *delay < Duration::from_secs(60))
-            .map(|delay| Instant::now() + delay);
-        let jobs = self.ctx.tessellate(out.shapes, out.pixels_per_point);
-        self.engine.render(
-            &mut BufferMutRef::new(&mut self.pixels, size[0], size[1]),
-            &jobs,
-            &out.textures_delta,
-            out.pixels_per_point,
-        );
         changed
     }
 }
@@ -520,6 +460,25 @@ fn shown_screen(app: &App) -> Option<usize> {
         Mode::Active if app.guide_pending() => Some(3),
         Mode::Active => None,
     }
+}
+
+/// The name of the screen on the display: one of the list, else its page.
+pub fn screen_name(app: &App) -> String {
+    if let Some(shown) = shown_screen(app) {
+        return NAMES[shown].into();
+    }
+    // `DateTime(Zone)` becomes `Date time`.
+    let page = format!("{:?}", app.navigation.page);
+    let mut name = String::new();
+    for c in page.chars().take_while(char::is_ascii_alphanumeric) {
+        if c.is_ascii_uppercase() && !name.is_empty() {
+            name.push(' ');
+            name.push(c.to_ascii_lowercase());
+        } else {
+            name.push(c);
+        }
+    }
+    name
 }
 
 fn screens(ui: &Ui, view: &mut View, app: &mut App) -> bool {

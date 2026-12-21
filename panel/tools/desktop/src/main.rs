@@ -23,8 +23,11 @@ use winit::{
 };
 
 mod addon;
+mod canvas;
 mod controls;
 mod log;
+mod scale;
+mod shell;
 mod sidebar;
 mod stand;
 mod tour;
@@ -183,6 +186,44 @@ impl Demo {
         }
         self.ui.render(&mut self.pixels)
     }
+    /// What the bars of the simulator window say.
+    fn bars(&self) -> shell::Bars {
+        let screen = self.screen_name();
+        let Some(addon) = &self.addon else {
+            return shell::Bars {
+                name: "Demo".into(),
+                screen,
+                ..Default::default()
+            };
+        };
+        let last = addon.log.last();
+        shell::Bars {
+            name: addon.name(),
+            event: last.map(log::Entry::line).unwrap_or_default(),
+            error: last.is_some_and(|entry| entry.error),
+            screen,
+        }
+    }
+
+    /// The screen on the display. An add-on calls its own by their ids.
+    fn screen_name(&self) -> String {
+        let app = &self.ui.app;
+        let at = match app.navigation.page {
+            Page::PackageScreen(package, screen) => Some((package.into(), screen.into())),
+            Page::Carousel(place) => app
+                .packages
+                .carousel()
+                .get(usize::from(place))
+                .map(|at| (at.package, at.screen)),
+            _ => None,
+        };
+        let own = at.and_then(|(package, screen): (usize, usize)| {
+            let package = &app.packages.installed.get(package)?.package;
+            Some(format!("Add-on screen {}", package.screens.get(screen)?.id))
+        });
+        own.unwrap_or_else(|| sidebar::screen_name(app))
+    }
+
     /// Change the reading the add-on emulator selected and show it.
     fn change_reading(&mut self, steps: i32) {
         let Some(addon) = &self.addon else { return };
@@ -211,8 +252,16 @@ struct App {
     boot: Option<(Instant, BootLogo)>,
     window: Option<Rc<Window>>,
     surface: Option<Surface<Rc<Window>, Rc<Window>>>,
+    /// The simulator window. The USB and stand views show the display only.
+    shell: Option<shell::Shell>,
     sidebar: Option<sidebar::Sidebar>,
+    /// The pointer on the display and in the window.
     cursor: Option<Pos2>,
+    pointer: Option<Pos2>,
+    /// When the size last changed, until the window settles.
+    resized: Option<Instant>,
+    /// The size the window settled at.
+    settled: egui::Vec2,
     down: bool,
     /// The pointer is over the side panel, or a drag began there.
     aside: bool,
@@ -226,24 +275,24 @@ impl App {
         let (Ok(w), Ok(h)) = (size.width.try_into(), size.height.try_into()) else {
             return Ok(());
         };
-        // The square display fills the height. The side panel takes the rest.
-        let side = if self.sidebar.is_some() {
-            size.height.min(size.width) as usize
-        } else {
-            size.width as usize
-        };
+        let place = self.place(window);
         if let (Some(sidebar), Backend::Local(demo)) = (&mut self.sidebar, &mut self.backend) {
-            let panel = [size.width as usize - side, size.height as usize];
-            let stale = sidebar.pixels.len() != panel[0] * panel[1];
+            let [_, _, width, height] = place.panel;
+            let stale = sidebar.canvas.pixels.len() != width * height;
             if let Some(controls) = &mut demo.controls {
                 let log = demo.addon.as_ref().map(|addon| addon.log.as_slice());
                 let app = &mut demo.ui.app;
                 let stale = sidebar.changed(controls, app, &demo.state, log) || stale;
-                if panel[0] > 0 && (stale || sidebar.pending(Instant::now())) {
-                    let scale = size.height as f32 / SIDE as f32;
-                    sidebar.draw(panel, scale, controls, app, &mut demo.state, log);
+                if stale || sidebar.canvas.pending(Instant::now()) {
+                    let size = [width, height];
+                    sidebar.draw(size, place.scale, controls, app, &mut demo.state, log);
                 }
             }
+        }
+        if let (Some(shell), Backend::Local(demo)) = (&mut self.shell, &self.backend) {
+            let size = [size.width as usize, size.height as usize];
+            let scale = window.scale_factor() as f32;
+            shell.draw(size, scale, Self::layout(window), demo.bars());
         }
         let pixels = match &mut self.backend {
             Backend::Local(demo) => {
@@ -258,17 +307,22 @@ impl App {
         surface.resize(w, h)?;
         let mut buffer = surface.buffer_mut()?;
         let width = size.width as usize;
-        for (y, row) in buffer.chunks_exact_mut(width).enumerate() {
-            let start = y * SIDE / size.height as usize * SIDE;
-            let (display, panel) = row.split_at_mut(side);
-            for (x, pixel) in display.iter_mut().enumerate() {
-                let [b, g, r, _] = pixels[start + x * SIDE / side];
-                *pixel = u32::from_le_bytes([b, g, r, 0]);
+        let color = |[b, g, r, _]: Pixel| u32::from_le_bytes([b, g, r, 0]);
+        if let Some(shell) = &self.shell {
+            for (to, from) in buffer.iter_mut().zip(shell.pixels()) {
+                *to = color(*from);
             }
-            if let Some(sidebar) = &self.sidebar {
-                let from = y * (width - side);
-                for (pixel, [b, g, r, _]) in panel.iter_mut().zip(&sidebar.pixels[from..]) {
-                    *pixel = u32::from_le_bytes([*b, *g, *r, 0]);
+        }
+        let [left, top, side, _] = place.display;
+        scale::copy(pixels, side, |x, y, pixel| {
+            buffer[(top + y) * width + left + x] = color(pixel);
+        });
+        if let Some(sidebar) = &self.sidebar {
+            let [left, top, wide, _] = place.panel;
+            for (y, from) in sidebar.canvas.pixels.chunks_exact(wide.max(1)).enumerate() {
+                let row = &mut buffer[(top + y) * width + left..][..wide];
+                for (to, from) in row.iter_mut().zip(from) {
+                    *to = color(*from);
                 }
             }
         }
@@ -279,15 +333,11 @@ impl App {
         let Backend::Local(demo) = &self.backend else {
             return Ok(());
         };
-        let page = demo.ui.app.navigation.page;
-        let full = if let Some(addon) = &demo.addon {
-            format!(
-                "Local Air emulator   /   {}     —     {}   ·   1–5 reading, ↑↓ value, 0 no data, Esc home",
-                addon.status,
-                addon.reading_line(&demo.state)
-            )
+        let full = if self.shell.is_some() {
+            // Hidden in the window, shown by Mission Control and the Dock.
+            format!("Local Air / {}", demo.bars().name)
         } else {
-            let title = match page {
+            let title = match demo.ui.app.navigation.page {
                 Page::Sensors => "Показания   ·   ← меню    → сводка",
                 Page::Quick => "Быстрое меню   ·   → показания",
                 Page::Summary => "Сводка   ·   ← показания",
@@ -303,45 +353,132 @@ impl App {
         Ok(())
     }
 }
+/// How long the size of the window must stay before it settles.
+const SETTLE: Duration = Duration::from_millis(250);
+
+/// Where the parts of the window are, in physical pixels: left, top, width
+/// and height.
+struct Place {
+    /// Physical pixels in a point of the side panel.
+    scale: f32,
+    display: [usize; 4],
+    panel: [usize; 4],
+}
+
 impl App {
+    fn layout(window: &Window) -> shell::Layout {
+        let size = window.inner_size().to_logical::<f32>(window.scale_factor());
+        let size = egui::vec2(size.width, size.height);
+        shell::Layout::new(size, window.fullscreen().is_some())
+    }
+
+    fn place(&self, window: &Window) -> Place {
+        let size = window.inner_size();
+        if self.shell.is_none() {
+            let side = size.width.min(size.height) as usize;
+            return Place {
+                scale: size.height as f32 / SIDE as f32,
+                display: [0, 0, side, side],
+                panel: [0; 4],
+            };
+        }
+        let scale = window.scale_factor() as f32;
+        let layout = Self::layout(window);
+        let place = |rect: egui::Rect| {
+            let to = |v: f32, end: u32| (v * scale).round().clamp(0., end as f32) as usize;
+            let left = to(rect.min.x, size.width);
+            let top = to(rect.min.y, size.height);
+            let right = to(rect.max.x, size.width);
+            let bottom = to(rect.max.y, size.height);
+            [left, top, right - left, bottom - top]
+        };
+        let mut display = place(layout.display);
+        display[2] = display[2].min(display[3]);
+        Place {
+            scale: scale * layout.zoom,
+            display,
+            panel: place(layout.panel),
+        }
+    }
+
+    /// Once the user stopped dragging an edge, give the window the size that
+    /// its parts fill.
+    fn settle(&mut self, window: &Window) {
+        if self.resized.is_none_or(|at| at.elapsed() < SETTLE) {
+            return;
+        }
+        self.resized = None;
+        if window.fullscreen().is_some() {
+            return;
+        }
+        let size = Self::layout(window).size;
+        let most = window.current_monitor().map_or(size, |monitor| {
+            let most = monitor.size().to_logical::<f32>(monitor.scale_factor());
+            egui::vec2(most.width, most.height)
+        });
+        let fit = shell::fit(size, self.settled, most);
+        self.settled = fit;
+        if (fit - size).length() >= 1. {
+            // A refusal keeps the size the user gave.
+            let _ = window.request_inner_size(LogicalSize::new(fit.x, fit.y));
+        }
+    }
+
     /// Give the side panel the events over it. True when it took `event`.
     fn sidebar_event(&mut self, window: &Window, event: &WindowEvent) -> bool {
+        let layout = Self::layout(window);
         let Some(sidebar) = &mut self.sidebar else {
             return false;
         };
-        let scale = window.inner_size().height.max(1) as f64 / SIDE as f64;
         match event {
             WindowEvent::CursorMoved { position, .. } => {
-                let at = pos2(
-                    (position.x / scale) as f32 - SIDE as f32,
-                    (position.y / scale) as f32,
-                );
-                let aside = self.aside_down || (at.x >= 0. && !self.down);
+                let scale = window.scale_factor();
+                let point = pos2((position.x / scale) as f32, (position.y / scale) as f32);
+                self.pointer = Some(point);
+                let at = ((point - layout.panel.min) / layout.zoom).to_pos2();
+                let over = layout.panel.contains(point);
+                let aside = self.aside_down || (over && !self.down);
                 let left = self.aside && !aside;
                 self.aside = aside;
-                self.cursor = Some(pos2(at.x + SIDE as f32, at.y));
                 if left {
-                    sidebar.input(egui::Event::PointerGone);
+                    sidebar.canvas.input(egui::Event::PointerGone);
                     window.request_redraw();
                 }
                 if aside {
-                    sidebar.input(egui::Event::PointerMoved(at));
+                    sidebar.canvas.input(egui::Event::PointerMoved(at));
                 }
-                aside
+                // The display takes a drag that began on it anywhere.
+                aside || !(self.down || layout.display.contains(point))
             }
             WindowEvent::MouseInput {
                 button: MouseButton::Left,
                 state,
                 ..
             } if self.aside => {
-                let Some(at) = self.cursor else { return true };
+                let Some(point) = self.pointer else {
+                    return true;
+                };
+                let at = ((point - layout.panel.min) / layout.zoom).to_pos2();
                 self.aside_down = *state == ElementState::Pressed;
-                sidebar.input(egui::Event::PointerButton {
-                    pos: pos2(at.x - SIDE as f32, at.y),
+                sidebar.canvas.input(egui::Event::PointerButton {
+                    pos: at,
                     button: egui::PointerButton::Primary,
                     pressed: self.aside_down,
                     modifiers: Default::default(),
                 });
+                true
+            }
+            WindowEvent::MouseInput {
+                button: MouseButton::Left,
+                state: ElementState::Pressed,
+                ..
+            } if self.pointer.is_some_and(|at| !layout.display.contains(at)) => {
+                if self.pointer.is_some_and(|at| layout.title(at)) {
+                    // The window stays where it is if the system refuses.
+                    let _ = window.drag_window();
+                } else if self.pointer.is_some_and(|at| layout.status(at)) {
+                    sidebar.open_log();
+                }
                 true
             }
             WindowEvent::MouseWheel { delta, .. } if self.aside => {
@@ -351,10 +488,11 @@ impl App {
                     }
                     MouseScrollDelta::PixelDelta(by) => (
                         egui::MouseWheelUnit::Point,
-                        egui::vec2((by.x / scale) as f32, (by.y / scale) as f32),
+                        egui::vec2(by.x as f32, by.y as f32)
+                            / (window.scale_factor() as f32 * layout.zoom),
                     ),
                 };
-                sidebar.input(egui::Event::MouseWheel {
+                sidebar.canvas.input(egui::Event::MouseWheel {
                     unit,
                     delta,
                     phase: egui::TouchPhase::Move,
@@ -364,7 +502,7 @@ impl App {
             }
             WindowEvent::CursorLeft { .. } if self.aside && !self.aside_down => {
                 self.aside = false;
-                sidebar.input(egui::Event::PointerGone);
+                sidebar.canvas.input(egui::Event::PointerGone);
                 true
             }
             _ => false,
@@ -376,20 +514,31 @@ impl ApplicationHandler for App {
         if self.window.is_some() {
             return;
         }
-        let mut width = SIDE as f32;
+        let (mut width, mut height) = (SIDE as f32, SIDE as f32);
         if matches!(&self.backend, Backend::Local(demo) if demo.controls.is_some()) {
             self.sidebar = Some(sidebar::Sidebar::new());
-            width += sidebar::WIDTH;
+            self.shell = Some(shell::Shell::new());
+            (width, height) = (shell::SIZE.x, shell::SIZE.y);
         }
-        let attrs = Window::default_attributes()
+        let mut attrs = Window::default_attributes()
             .with_title(match &self.backend {
                 Backend::Local(demo) => format!("Local Air  ·  {}", demo.label()),
                 Backend::Stand(_) => {
                     "CGS1  ·  Docker ARMv7     —     Пробел  ·  часы      Esc  ·  показания".into()
                 }
             })
-            .with_inner_size(LogicalSize::new(width, SIDE as f32))
-            .with_resizable(false);
+            .with_inner_size(LogicalSize::new(width, height))
+            .with_resizable(self.shell.is_some());
+        #[cfg(target_os = "macos")]
+        if self.shell.is_some() {
+            use winit::platform::macos::WindowAttributesExtMacOS;
+            // The system keeps its buttons, the shell draws the rest.
+            attrs = attrs
+                .with_min_inner_size(LogicalSize::new(shell::LEAST.x, shell::LEAST.y))
+                .with_titlebar_transparent(true)
+                .with_title_hidden(true)
+                .with_fullsize_content_view(true);
+        }
         let window = Rc::new(el.create_window(attrs).expect("preview window"));
         let context = Context::new(window.clone()).expect("window context");
         self.surface = Some(Surface::new(&context, window.clone()).expect("display surface"));
@@ -421,13 +570,18 @@ impl ApplicationHandler for App {
                 }
                 return;
             }
+            WindowEvent::Resized(_) if self.shell.is_some() => {
+                self.resized = Some(Instant::now());
+                window.request_redraw();
+                return;
+            }
             _ if self.boot.is_some() => return,
             WindowEvent::CursorMoved { position, .. } => {
-                let size = window.inner_size();
-                let point = pos2(
-                    (position.x * SIDE as f64 / size.height.max(1) as f64) as f32,
-                    (position.y * SIDE as f64 / size.height.max(1) as f64) as f32,
-                );
+                let [left, top, side, _] = self.place(&window).display;
+                let on = |v: f64, from: usize| {
+                    ((v - from as f64) * SIDE as f64 / side.max(1) as f64) as f32
+                };
+                let point = pos2(on(position.x, left), on(position.y, top));
                 self.cursor = Some(point);
                 if !self.down {
                     return;
@@ -559,10 +713,13 @@ impl ApplicationHandler for App {
                 window.request_redraw();
             }
         }
+        if let Some(window) = self.window.clone() {
+            self.settle(&window);
+        }
         let aside = self
             .sidebar
             .as_ref()
-            .is_some_and(|sidebar| sidebar.pending(Instant::now()));
+            .is_some_and(|sidebar| sidebar.canvas.pending(Instant::now()));
         let (redraw, interval) = match &mut self.backend {
             Backend::Local(demo) => {
                 let active = demo.ui.app.tick_ui(self.start.elapsed())
@@ -660,8 +817,12 @@ fn main() -> Result<()> {
         boot: None,
         window: None,
         surface: None,
+        shell: None,
         sidebar: None,
         cursor: None,
+        pointer: None,
+        resized: None,
+        settled: shell::SIZE,
         down: false,
         aside: false,
         aside_down: false,

@@ -1,6 +1,6 @@
 //! The controls of the side panel. Each one is drawn at a fixed place given
 //! by the baseline of its text, in points from the top left of the panel.
-use crate::log::Entry;
+use crate::{canvas::BACKGROUND, log::Entry};
 use egui::{
     pos2, text::LayoutJob, vec2, Align2, Color32, CornerRadius, FontId, Frame, Galley, Id,
     PointerButton, Popup, PopupCloseBehavior, Pos2, Rect, RectAlign, Response, Sense, Stroke,
@@ -21,7 +21,6 @@ const SIZE: f32 = 14.;
 const LINE: f32 = 24.;
 const OPTION: f32 = 30.;
 
-pub const BACKGROUND: Color32 = Color32::from_rgb(13, 13, 13);
 pub const DIVIDER: Color32 = Color32::from_rgb(57, 57, 57);
 pub const FAINT: Color32 = Color32::from_rgb(41, 41, 41);
 pub const LABEL: Color32 = Color32::from_rgb(161, 161, 161);

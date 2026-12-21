@@ -148,13 +148,13 @@ impl Addon {
         sensor["value"] = value;
     }
 
-    /// The selected reading and its value, for the title.
-    pub fn reading_line(&self, state: &Value) -> String {
-        let key = KEYS[self.reading];
-        match state["sensors"][key]["value"].as_f64() {
-            Some(value) => format!("{key} {value:.1}"),
-            None => format!("{key} --"),
+    /// The add-on, or its folder while it does not load.
+    pub fn name(&self) -> String {
+        if self.log.last().is_some_and(|entry| entry.error) {
+            let folder = self.dir.file_name().unwrap_or_default();
+            return folder.to_string_lossy().into_owned();
         }
+        self.status.clone()
     }
 }
 
@@ -212,13 +212,14 @@ mod tests {
         let mut addon = Addon::new(PathBuf::new());
         addon.reading = KEYS.iter().position(|k| *k == "co2").unwrap();
         let mut state = json!({"sensors": {"co2": {"raw": 640.0, "value": 640.0}}});
+        let value = |state: &Value| state["sensors"]["co2"]["value"].as_f64();
         addon.change(&mut state, 2);
-        assert_eq!(addon.reading_line(&state), "co2 740.0");
+        assert_eq!(value(&state), Some(740.));
         addon.change(&mut state, 0);
-        assert_eq!(addon.reading_line(&state), "co2 --");
+        assert_eq!(value(&state), None);
         addon.change(&mut state, 1);
-        assert_eq!(addon.reading_line(&state), "co2 --");
+        assert_eq!(value(&state), None);
         addon.change(&mut state, 0);
-        assert_eq!(addon.reading_line(&state), "co2 740.0");
+        assert_eq!(value(&state), Some(740.));
     }
 }

@@ -14,6 +14,13 @@ pub struct Entry {
     pub error: bool,
 }
 
+impl Entry {
+    /// The entry in one line for the status bar.
+    pub fn line(&self) -> String {
+        format!("{} at {}: {}", self.event, self.time, self.details)
+    }
+}
+
 /// Add an entry with the time of this computer.
 pub fn push(log: &mut Vec<Entry>, event: String, details: String, error: bool) {
     if log.len() == KEEP {

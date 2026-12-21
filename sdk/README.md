@@ -7,7 +7,7 @@ bin/lair new my-air --name "My air"
 bin/lair dev my-air
 ```
 
-`lair dev` opens the whole CGS1 interface in a window with your add-on installed. Save a file in `my-air` and the window loads it again. Problems are printed in the terminal.
+`lair dev` opens the whole CGS1 interface in a window with your add-on installed. Save a file in `my-air` and the window loads it again. The line at the bottom of the window shows the last load or the last problem with its file, and the screen on the display. Click it to open the log. Problems are printed in the terminal too. Drag an edge to resize the window: the display stays square.
 
 | Key | Action |
 | --- | --- |
