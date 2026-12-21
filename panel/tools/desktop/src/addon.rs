@@ -91,15 +91,9 @@ impl Addon {
             let name = format!("{} {}", manifest.id, manifest.version);
             let screens = installed.package.screens.len();
             let plural = if screens == 1 { "" } else { "s" };
-            log::push(
-                &mut self.log,
-                Entry {
-                    time: log::now(),
-                    title: if first { "Loaded" } else { "Reloaded" },
-                    error: false,
-                    details: vec![[name.clone(), format!("{screens} screen{plural}")]],
-                },
-            );
+            let event = if first { "Loaded" } else { "Reloaded" };
+            let details = format!("{name}, {screens} screen{plural}");
+            log::push(&mut self.log, event.into(), details, false);
             name
         } else {
             let problems: Vec<_> = packages
@@ -116,26 +110,16 @@ impl Addon {
                 };
                 eprintln!("  {}{path}: {} ({})", p.file, p.message, p.code);
             }
-            let status = format!("problems: {}", problems.len());
-            let details = problems
-                .iter()
-                .flat_map(|p| {
-                    [
-                        [p.file.to_string(), p.path.to_string()],
-                        [p.message.to_string(), p.code.to_string()],
-                    ]
-                })
-                .collect();
-            log::push(
-                &mut self.log,
-                Entry {
-                    time: log::now(),
-                    title: "Load failed",
-                    error: true,
-                    details,
-                },
-            );
-            status
+            for p in &problems {
+                let place = if p.path.is_empty() {
+                    String::new()
+                } else {
+                    format!("{}: ", p.path)
+                };
+                let event = format!("Load failed, {}", p.file);
+                log::push(&mut self.log, event, place + &p.message, true);
+            }
+            format!("problems: {}", problems.len())
         };
         true
     }
@@ -215,10 +199,11 @@ mod tests {
         let [loaded, failed] = &addon.log[..] else {
             panic!("expected two entries");
         };
-        assert_eq!((loaded.title, loaded.error), ("Loaded", false));
-        assert_eq!(loaded.details, [["home.rooms 1.0.0", "1 screen"]]);
-        assert_eq!((failed.title, failed.error), ("Load failed", true));
-        assert_eq!(failed.details[0][0], "settings.json");
+        assert_eq!(loaded.event, "Loaded");
+        assert_eq!(loaded.details, "home.rooms 1.0.0, 1 screen");
+        assert!(!loaded.error);
+        assert_eq!(failed.event, "Load failed, settings.json");
+        assert!(failed.error);
         fs::remove_dir_all(&dir).unwrap();
     }
 

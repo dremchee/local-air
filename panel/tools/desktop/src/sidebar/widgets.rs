@@ -1,5 +1,6 @@
 //! The controls of the side panel. Each one is drawn at a fixed place given
 //! by the baseline of its text, in points from the top left of the panel.
+use crate::log::Entry;
 use egui::{
     pos2, text::LayoutJob, vec2, Align2, Color32, CornerRadius, FontId, Frame, Galley, Id,
     PointerButton, Popup, PopupCloseBehavior, Pos2, Rect, RectAlign, Response, Sense, Stroke,
@@ -7,6 +8,7 @@ use egui::{
 };
 use std::{ops::RangeInclusive, sync::Arc};
 
+pub const WIDTH: f32 = 360.;
 pub const LEFT: f32 = 24.;
 pub const RIGHT: f32 = 336.;
 /// The end of a value with a chevron after it.
@@ -80,14 +82,48 @@ pub fn text_right(ui: &Ui, right: f32, baseline: f32, value: &str, color: Color3
 /// Draw text from `x` to the right edge and return the baseline of its last
 /// line.
 pub fn wrapped(ui: &Ui, x: f32, baseline: f32, text: &str, color: Color32) -> f32 {
-    let galley = layout(ui, text, color, ui.max_rect().right() - x, SIZE);
+    let galley = layout(ui, text, color, RIGHT - x, SIZE);
     let more = galley.rows.len().saturating_sub(1) as f32;
     paint(ui, galley, x, baseline, color);
     baseline + more * LINE
 }
 
+/// An entry of the log at `top`: the time and the event, and below them as
+/// much of the details as fits, or all of them when `open`. Returns the
+/// height and whether it was clicked.
+pub fn log_entry(ui: &Ui, id: usize, top: f32, entry: &Entry, open: bool) -> (f32, bool) {
+    const FROM: f32 = LEFT + 56.;
+    const GAP: f32 = 8.;
+    let line = |text: &str, rows| {
+        let mut job = LayoutJob::default();
+        job.wrap.max_width = RIGHT - FROM;
+        job.wrap.max_rows = rows;
+        job.wrap.break_anywhere = rows == 1;
+        let mut format = TextFormat::simple(FontId::proportional(12.), LABEL);
+        format.line_height = Some(16.);
+        job.append(text, 0., format);
+        ui.painter().layout_job(job)
+    };
+    let event = line(&entry.event, 1);
+    let details = line(&entry.details, if open { usize::MAX } else { 1 });
+    let second = top + event.size().y;
+    let height = event.size().y + details.size().y + GAP;
+    let area = Rect::from_min_size(pos2(LEFT, top), vec2(RIGHT - LEFT, height));
+    let response = ui.interact(area, Id::new(("log", id)), Sense::click());
+    let paint = |x, y, galley, color| {
+        ui.painter()
+            .galley_with_override_text_color(pos2(x, y), galley, color);
+    };
+    let bright = if entry.error { Color32::WHITE } else { NAME };
+    let quiet = if response.hovered() { TEXT } else { LABEL };
+    paint(LEFT, top, line(&entry.time, 1), LABEL);
+    paint(FROM, top, event, bright);
+    paint(FROM, second, details, quiet);
+    (height, response.clicked())
+}
+
 pub fn divider(ui: &Ui, y: f32, color: Color32) {
-    let line = Rect::from_min_size(pos2(LEFT, y), vec2(RIGHT - LEFT, 0.75));
+    let line = Rect::from_min_size(pos2(0., y), vec2(WIDTH, 0.75));
     ui.painter().rect_filled(line, 0., color);
 }
 

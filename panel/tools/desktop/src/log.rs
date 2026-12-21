@@ -7,21 +7,28 @@ const KEEP: usize = 200;
 pub struct Entry {
     /// The local time as HH:MM:SS.
     pub time: String,
-    pub title: &'static str,
+    /// The first line: what happened and to which file.
+    pub event: String,
+    /// The second line.
+    pub details: String,
     pub error: bool,
-    /// Pairs of a line and its quieter second line, which may be empty.
-    pub details: Vec<[String; 2]>,
 }
 
-pub fn push(log: &mut Vec<Entry>, entry: Entry) {
+/// Add an entry with the time of this computer.
+pub fn push(log: &mut Vec<Entry>, event: String, details: String, error: bool) {
     if log.len() == KEEP {
         log.remove(0);
     }
-    log.push(entry);
+    log.push(Entry {
+        time: now(),
+        event,
+        details,
+        error,
+    });
 }
 
 /// The local time of this computer. SQLite knows the time zone.
-pub fn now() -> String {
+fn now() -> String {
     rusqlite::Connection::open_in_memory()
         .and_then(|db| db.query_row("SELECT time('now', 'localtime')", [], |row| row.get(0)))
         .unwrap_or_default()

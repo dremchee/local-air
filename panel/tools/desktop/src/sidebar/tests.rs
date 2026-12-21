@@ -7,6 +7,7 @@ struct Panel {
     demo: Demo,
     controls: Controls,
     sidebar: Sidebar,
+    log: Vec<Entry>,
 }
 
 impl Panel {
@@ -21,6 +22,7 @@ impl Panel {
             demo,
             controls,
             sidebar: Sidebar::new(),
+            log: Vec::new(),
         };
         // Drawing alone leaves the recorded readings as they are.
         let before = panel.demo.state.clone();
@@ -36,7 +38,7 @@ impl Panel {
             &mut self.controls,
             &mut self.demo.ui.app,
             &mut self.demo.state,
-            None,
+            Some(&self.log),
         )
     }
 
@@ -96,4 +98,35 @@ fn each_screen_opens_and_gets_the_dot() {
         assert!(panel.click(x, 594. + 40. * (i / 2) as f32));
         assert_eq!(shown_screen(&panel.demo.ui.app), Some(i), "{}", NAMES[i]);
     }
+}
+
+#[test]
+fn the_wheel_scrolls_a_long_log() {
+    let Some(mut panel) = Panel::new() else {
+        return;
+    };
+    for i in 0..40 {
+        crate::log::push(&mut panel.log, format!("Event {i}"), String::new(), false);
+    }
+    panel.sidebar.view.tab = Tab::Logs;
+    for _ in 0..3 {
+        panel.draw();
+    }
+    // The newest entry is in view. The wheel goes back to the older ones.
+    let newest = panel.sidebar.pixels.clone();
+    panel.sidebar.input(Event::PointerMoved(pos2(150., 300.)));
+    panel.sidebar.input(Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0., 200.),
+        phase: egui::TouchPhase::Move,
+        modifiers: Default::default(),
+    });
+    for _ in 0..3 {
+        panel.draw();
+    }
+    let row = |y: usize| y * WIDTH as usize;
+    let list = row(140)..row(500);
+    assert!(panel.sidebar.pixels[list.clone()] != newest[list]);
+    let below = row(530)..row(720);
+    assert!(panel.sidebar.pixels[below.clone()] == newest[below]);
 }

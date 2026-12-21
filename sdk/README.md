@@ -23,7 +23,7 @@ The panel on the right sets what the device sees. A click on a name folds its gr
 | Sensors | The value of each reading, or a warm-up, missing data, an error and a sensor that is off |
 | Network | Wi-Fi signal, scan and join results, MQTT, web access with its requests, and every step of an update |
 | Device | Power, battery, clock, language and a failure to save settings |
-| Logs | Each load of the add-on with its time, and the problems with their file and place. The list can show errors only |
+| Logs | Each load of the add-on and each problem with its file and place. A click shows a long entry in full. The list can show errors only |
 
 Screens at the bottom opens the home screen, power menu, screen saver, first setup, screen off or USB installation. A dot marks the one on the display.
 

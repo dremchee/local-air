@@ -29,7 +29,7 @@ mod tests;
 mod widgets;
 use widgets::*;
 
-pub const WIDTH: f32 = 360.;
+pub use widgets::WIDTH;
 /// The line under the tabs.
 const TOP: f32 = 60.;
 /// The line above the screens, with the group open and folded.
@@ -37,11 +37,9 @@ const SCREENS: [f32; 2] = [520., 656.];
 /// The height of a folded group, and of a sensor open and folded.
 const FOLDED: f32 = 68.;
 const SENSOR: [f32; 2] = [92., 60.];
-/// Where the text of a log entry begins, after its time.
-const DETAILS: f32 = 112.;
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/Roboto-Regular.ttf");
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Tab {
     Sensors,
     Network,
@@ -55,9 +53,16 @@ struct View {
     /// The names of the folded groups.
     folded: Vec<&'static str>,
     errors_only: bool,
+    /// The log entry shown in full.
+    unfolded: Option<usize>,
 }
 
 impl View {
+    /// The line above the screens.
+    fn bottom(&self) -> f32 {
+        SCREENS[usize::from(self.folded.contains(&"Screens"))]
+    }
+
     /// Draw the heading of a group. True when the group is open.
     fn group(&mut self, ui: &Ui, baseline: f32, name: &'static str, color: Color32) -> bool {
         let open = !self.folded.contains(&name);
@@ -105,6 +110,7 @@ impl Sidebar {
                 tab: Tab::Sensors,
                 folded: Vec::new(),
                 errors_only: false,
+                unfolded: None,
             },
             shown: 0,
             engine: EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false),
@@ -139,8 +145,9 @@ impl Sidebar {
         (app.screen.clock_unavailable, app.screen.save_error).hash(&mut hasher);
         app.screen.prefs.locale.name().hash(&mut hasher);
         shown_screen(app).hash(&mut hasher);
+        log.map(<[_]>::len).hash(&mut hasher);
         log.and_then(|log| log.last())
-            .map(|entry| (&entry.time, entry.title))
+            .map(|entry| (&entry.time, &entry.details))
             .hash(&mut hasher);
         let shown = hasher.finish();
         std::mem::replace(&mut self.shown, shown) != shown
@@ -223,18 +230,22 @@ fn contents(
     ui.painter().rect_filled(edge, 0., DIVIDER);
     tabs(ui, &mut view.tab);
     let mut observe = false;
-    let mut changed = match view.tab {
-        Tab::Sensors => {
-            observe = sensors(ui, view, controls, state);
-            false
-        }
-        Tab::Network => network(ui, view, controls, app),
-        Tab::Device => device(ui, view, controls, app, state, &mut observe),
-        Tab::Logs => {
-            logs(ui, view, log);
-            false
-        }
-    };
+    let mut changed = false;
+    if view.tab == Tab::Logs {
+        logs(ui, view, log);
+    } else {
+        let tab = view.tab;
+        let area = Rect::from_min_max(pos2(0., TOP), pos2(WIDTH, view.bottom()));
+        let mut ui = ui.new_child(UiBuilder::new().max_rect(area));
+        ScrollArea::vertical()
+            .id_salt(tab)
+            .auto_shrink(false)
+            .show(&mut ui, |ui| match tab {
+                Tab::Sensors => observe = sensors(ui, view, controls, state),
+                Tab::Network => changed = network(ui, view, controls, app),
+                _ => changed = device(ui, view, controls, app, state, &mut observe),
+            });
+    }
     changed |= screens(ui, view, app);
     if observe {
         if let Err(e) = app.observe(state) {
@@ -282,9 +293,15 @@ fn options<T: Choice>(ui: &Ui, baseline: f32, id: &str, current: T) -> Option<T>
     menu(ui, id, baseline, current.label(), &labels).map(|i| T::ALL[i].0)
 }
 
-fn sensors(ui: &Ui, view: &mut View, controls: &mut Controls, state: &mut Value) -> bool {
+/// Tell the scroll area how much of it the tab fills.
+fn fill(ui: &mut Ui, height: f32) {
+    ui.allocate_space(vec2(RIGHT - LEFT, height));
+}
+
+fn sensors(ui: &mut Ui, view: &mut View, controls: &mut Controls, state: &mut Value) -> bool {
     let mut observe = false;
-    let mut y = TOP;
+    let top = ui.max_rect().top();
+    let mut y = top;
     for (i, key) in KEYS.into_iter().enumerate() {
         let (name, unit, range, step) = match key {
             "pm25" => ("PM2.5", "µg/m³", 0.0..=500., 1.),
@@ -327,12 +344,14 @@ fn sensors(ui: &Ui, view: &mut View, controls: &mut Controls, state: &mut Value)
         }
         y += SENSOR[0];
     }
+    fill(ui, y - top);
     observe
 }
 
-fn network(ui: &Ui, view: &mut View, controls: &mut Controls, app: &mut App) -> bool {
+fn network(ui: &mut Ui, view: &mut View, controls: &mut Controls, app: &mut App) -> bool {
     let mut changed = false;
-    let mut y = TOP;
+    let top = ui.max_rect().top();
+    let mut y = top;
     if view.group(ui, y + 39., "Wi-Fi", NAME) {
         if let Some(link) = pick(ui, y + 89., "Signal", controls.link) {
             controls.set_link(app, link, Instant::now());
@@ -362,12 +381,16 @@ fn network(ui: &Ui, view: &mut View, controls: &mut Controls, app: &mut App) -> 
             controls.set_update(app, update);
             changed = true;
         }
+        y += 230.;
+    } else {
+        y += FOLDED;
     }
+    fill(ui, y - top);
     changed
 }
 
 fn device(
-    ui: &Ui,
+    ui: &mut Ui,
     view: &mut View,
     controls: &mut Controls,
     app: &mut App,
@@ -375,7 +398,8 @@ fn device(
     observe: &mut bool,
 ) -> bool {
     let mut changed = false;
-    let mut y = TOP;
+    let top = ui.max_rect().top();
+    let mut y = top;
     if view.group(ui, y + 39., "Power", NAME) {
         if let Some(supply) = pick(ui, y + 85., "Power source", controls.supply) {
             controls.set_supply(app, supply);
@@ -420,13 +444,17 @@ fn device(
             *error = !*error;
             changed = true;
         }
+        y += 270.;
+    } else {
+        y += FOLDED;
     }
+    fill(ui, y - top);
     changed
 }
 
 fn logs(ui: &mut Ui, view: &mut View, log: Option<&[Entry]>) {
     const FILTERS: [&str; 2] = ["All events", "Errors"];
-    let bottom = SCREENS[usize::from(view.folded.contains(&"Screens"))];
+    let bottom = view.bottom();
     let filter = FILTERS[usize::from(view.errors_only)];
     if let Some(i) = menu(ui, "events", TOP + 39., filter, &FILTERS) {
         view.errors_only = i == 1;
@@ -435,12 +463,13 @@ fn logs(ui: &mut Ui, view: &mut View, log: Option<&[Entry]>) {
     if !view.group(ui, TOP + 39., "Add-on", NAME) {
         return;
     }
-    let area = Rect::from_min_max(pos2(LEFT, TOP + FOLDED), pos2(RIGHT, bottom));
+    let area = Rect::from_min_max(pos2(0., TOP + FOLDED), pos2(WIDTH, bottom));
     let mut ui = ui.new_child(UiBuilder::new().max_rect(area));
     let entries: Vec<_> = log
         .unwrap_or_default()
         .iter()
-        .filter(|entry| entry.error || !view.errors_only)
+        .enumerate()
+        .filter(|(_, entry)| entry.error || !view.errors_only)
         .collect();
     if entries.is_empty() {
         let note = match log {
@@ -455,24 +484,17 @@ fn logs(ui: &mut Ui, view: &mut View, log: Option<&[Entry]>) {
         .stick_to_bottom(true)
         .show(&mut ui, |ui| {
             let top = ui.max_rect().top();
-            let mut y = top + 21.;
-            for (i, entry) in entries.iter().enumerate() {
-                if i > 0 {
-                    divider(ui, y + 22., FAINT);
-                    y += 54.;
+            let mut y = top;
+            for (i, entry) in entries {
+                let open = view.unfolded == Some(i);
+                let (height, clicked) = log_entry(ui, i, y, entry, open);
+                if clicked {
+                    view.unfolded = (!open).then_some(i);
+                    ui.ctx().request_repaint();
                 }
-                text(ui, LEFT, y, &entry.time, LABEL);
-                text(ui, DETAILS, y, entry.title, Color32::WHITE);
-                y += 6.;
-                for (n, [line, note]) in entry.details.iter().enumerate() {
-                    y += if n == 0 { 24. } else { 32. };
-                    y = wrapped(ui, DETAILS, y, line, NAME);
-                    if !note.is_empty() {
-                        y = wrapped(ui, DETAILS, y + 24., note, LABEL);
-                    }
-                }
+                y += height;
             }
-            ui.allocate_space(vec2(RIGHT - LEFT, y + 22. - top));
+            fill(ui, y - top);
         });
 }
 
@@ -501,7 +523,7 @@ fn shown_screen(app: &App) -> Option<usize> {
 }
 
 fn screens(ui: &Ui, view: &mut View, app: &mut App) -> bool {
-    let top = SCREENS[usize::from(view.folded.contains(&"Screens"))];
+    let top = view.bottom();
     divider(ui, top, DIVIDER);
     if !view.group(ui, top + 37., "Screens", NAME) {
         return false;
