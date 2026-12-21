@@ -3,15 +3,15 @@ use super::clock::StationTime;
 use super::station_panel;
 use crate::*;
 use air_display::{
-    app::live::{station_cycle, Live},
     app::App,
     screen::Mode,
-    ui::{BootLogo, BOOT_DURATION},
+    ui::BootLogo,
     wifi::{Event as WifiEvent, Failure as WifiFailure},
     wifi_driver::{Link, Observation, WifiDriver},
 };
 mod background;
 mod backlight;
+mod boot;
 mod display;
 mod input;
 mod samples;
@@ -22,6 +22,7 @@ mod station_api;
 pub use station_api::check_display;
 use station_api::*;
 mod station_poll;
+mod supervisor;
 mod trace;
 mod wifi;
 use drm::{
@@ -38,6 +39,7 @@ use wifi::*;
 use std::{
     io::{Read, Write},
     net::TcpStream,
+    ops::ControlFlow,
     os::{
         fd::{AsFd, BorrowedFd},
         unix::fs::FileExt,
@@ -62,48 +64,21 @@ pub fn run_station(ids: &[String]) -> Result<()> {
     run_panel(&[], false, Some(&session))
 }
 
-fn boot_end(reason: &str, frames: u64, releases: u64, begin: Instant) {
-    println!(
-        "end reason={reason} frames={frames} releases={releases} elapsed_ms={}",
-        begin.elapsed().as_millis()
-    );
-}
-
 fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>) -> Result<()> {
     let station = session;
     let full = dev || station.is_some();
     let begin = Instant::now();
-    let wait = Duration::from_secs(if session.is_some() { 45 } else { 9 });
-    let live = loop {
-        let valid = if let Some(session) = session {
-            if let Some(reason) = session.stop_reason()? {
-                boot_end(reason, 0, 0, begin);
-                return Ok(());
-            }
-            true
-        } else {
-            if Path::new("panel.stop").exists() {
-                return Err("handoff timed out".into());
-            }
-            guard(ids).is_ok()
-        };
-        if begin.elapsed() > wait {
-            return Err("handoff timed out".into());
+    let live = match boot::wait_for_station(ids, session, begin)? {
+        ControlFlow::Continue(live) => live,
+        ControlFlow::Break(reason) => {
+            boot::end(reason, 0, 0, begin);
+            return Ok(());
         }
-        if valid {
-            let observed = Instant::now();
-            if let Ok(s) = state() {
-                if station_cycle(&s).is_some_and(|n| n != 0) {
-                    break Live::new(s, observed);
-                }
-            }
-        }
-        sleep(Duration::from_millis(80));
     };
     let station_time = StationTime::from_state(&live.snapshot, Instant::now());
     if let Some(session) = session {
         if let Some(reason) = session.stop_reason()? {
-            boot_end(reason, 0, 0, begin);
+            boot::end(reason, 0, 0, begin);
             return Ok(());
         }
     } else {
@@ -139,27 +114,12 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     } else {
         None
     };
-    if let Some(session) = station {
-        // Count initialization towards the first hold, but never skip the motion.
-        let start = boot_start + boot_start.elapsed().saturating_sub(logo.next_frame());
-        let mut check = Duration::ZERO;
-        while start.elapsed() < BOOT_DURATION {
-            // Keep the existing supervisor polling interval independent of frame rate.
-            if start.elapsed() >= check {
-                if let Some(reason) = session.stop_reason()? {
-                    boot_end(reason, 0, 0, begin);
-                    return Ok(());
-                }
-                check = start.elapsed() + Duration::from_millis(100);
-            }
-            if logo.advance(&mut pixels, start.elapsed())? {
-                output.present(&pixels)?;
-                if logo.next_frame() == BOOT_DURATION {
-                    // GPU shutdown can restore either of the two DRM buffers.
-                    output.present(&pixels)?;
-                }
-            }
-            sleep(logo.next_frame().min(check).saturating_sub(start.elapsed()));
+    if let Some(session) = session {
+        if let Some(reason) =
+            boot::animate(session, &mut output, &mut logo, &mut pixels, boot_start)?
+        {
+            boot::end(reason, 0, 0, begin);
+            return Ok(());
         }
     }
     drop(logo);
@@ -171,11 +131,10 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     let mut trace = report_dir.as_deref().and_then(trace::Trace::trial);
     let mut background = background::Background::new(outdoor, link_status);
     let start = Instant::now();
-    let mut next = start + Duration::from_millis(400);
+    let mut supervisor = supervisor::Supervisor::new(ids, session, dev, generation, start);
     let mut samples = samples::Samples::new(live, station_time, start)?;
     let mut trial = trial::Trial::new(station.is_some(), full, generation, begin, start);
     let mut boot_reason = "deadline";
-    let mut next_heartbeat = start;
     let limit = Duration::from_secs(128);
     let mut wifi = PanelWifi {
         ids,
@@ -189,59 +148,13 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     ui.app.connectivity.wifi.read_only = wifi.driver.as_ref().is_some_and(WifiDriver::read_only);
     while full || begin.elapsed() < limit {
         let frames = lcd.frames();
-        if Path::new("panel.stop").exists() {
-            boot_reason = "panel.stop";
-            break;
-        }
-        let now = Instant::now();
-        if now >= next {
-            if let Some(session) = session {
-                if let Some(reason) = session.stop_reason()? {
-                    boot_reason = reason;
-                    break;
-                }
-            } else if guard(ids).is_err() {
+        let now = match supervisor.poll(&ui, &wifi, controls.as_mut(), &mut samples)? {
+            ControlFlow::Continue(now) => now,
+            ControlFlow::Break(reason) => {
+                boot_reason = reason;
                 break;
             }
-            if let Some(c) = controls.as_mut().filter(|_| dev) {
-                if Path::new("screen.check").is_file() && fs::remove_file("screen.check").is_ok() {
-                    let report = if ui.app.touching()
-                        || ui.app.screen.mode != air_display::screen::Mode::Active
-                    {
-                        "BUSY wake the screen and release your finger".to_owned()
-                    } else {
-                        c.verify().unwrap_or_else(|e| format!("FAILED {e}"))
-                    };
-                    fs::write("screen.result.tmp", report)?;
-                    fs::rename("screen.result.tmp", "screen.result")?;
-                }
-            }
-            // exec keeps the PID and start time checked by the independent monitor.
-            // The host publishes a verified binary with an atomic rename.
-            if dev
-                && !ui.app.touching()
-                && !wifi.busy()
-                && ui.app.power == air_display::system::Power::Closed
-                && Path::new("panel.reload").is_file()
-                && !Path::new("dev.stop").exists()
-            {
-                use std::os::unix::process::CommandExt;
-                if fs::rename("panel.reload", "air-display").is_ok() {
-                    let err = std::process::Command::new("./air-display")
-                        .arg("--dev-panel")
-                        .args(ids)
-                        .env(
-                            "AIR_INITIAL_LIGHT",
-                            controls.as_ref().unwrap().initial().to_string(),
-                        )
-                        .env("AIR_DISPLAY_GENERATION", (generation + 1).to_string())
-                        .exec();
-                    air_journal::report!("display reload failed: {err}");
-                }
-            }
-            next = now + Duration::from_millis(400);
-            samples.request();
-        }
+        };
         if let Some(elapsed) = samples.receive(&ui, station.is_some())? {
             trial.poll_time(elapsed);
         }
@@ -290,19 +203,15 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         if !lcd.held() && (redraw || animate) {
             let before = Instant::now();
             if !lcd.draw(&mut ui, &mut pixels)? {
-                next_heartbeat = Instant::now();
+                supervisor.retry_heartbeat();
                 preparation_frame = None;
                 continue;
             }
             preparation_frame = ui.preparation_interval().map(|delay| before + delay);
             let render = before.elapsed();
-            if let Some(session) = session {
-                if frames == 0 {
-                    if let Some(reason) = session.stop_reason()? {
-                        boot_reason = reason;
-                        break;
-                    }
-                }
+            if let Some(reason) = supervisor.first_draw_stop(frames)? {
+                boot_reason = reason;
+                break;
             }
             if let Some(trace) = &mut trace {
                 trace.record(&ui.app, start);
@@ -315,52 +224,19 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             };
             let frames = lcd.frames();
             trial.frame(&ui, frames, before, render, animate, touch.new_touch);
-            if frames == 1 {
-                if let Some(station) = station {
-                    if let Some(reason) = station.stop_reason()? {
-                        boot_reason = reason;
-                        break;
-                    }
-                    station_heartbeat(
-                        &output,
-                        &ui,
-                        samples.cycle()?,
-                        &mut lcd,
-                        samples.display_polls,
-                    )?;
-                    next_heartbeat = Instant::now() + STATION_HEARTBEAT;
-                    wifi.resume();
-                }
-                if dev {
-                    guard(ids)?;
-                    wifi.resume();
-                }
+            if let Some(reason) =
+                supervisor.first_frame(&output, &ui, &mut lcd, &samples, &mut wifi)?
+            {
+                boot_reason = reason;
+                break;
             }
             trial.capture(&output, &ui, &mut pixels, frames, samples.snapshot())?;
         }
-        if let Some(station) = station {
-            if now >= next_heartbeat {
-                if let Some(reason) = station.stop_reason()? {
-                    boot_reason = reason;
-                    break;
-                }
-                station_heartbeat(
-                    &output,
-                    &ui,
-                    samples.cycle()?,
-                    &mut lcd,
-                    samples.display_polls,
-                )?;
-                next_heartbeat = Instant::now() + STATION_HEARTBEAT;
-                // The supervisor clears the local receipt only on a fresh
-                // supplicant. Also retry interrupted or late startup jobs
-                // when the user has left the Wi-Fi page, even with LCD off.
-                if !matches!(ui.app.navigation.page, Page::Wifi(_))
-                    && wifi.driver.as_ref().is_some_and(WifiDriver::needs_resume)
-                {
-                    wifi.resume();
-                }
-            }
+        if let Some(reason) =
+            supervisor.heartbeat(now, &output, &ui, &mut lcd, &samples, &mut wifi)?
+        {
+            boot_reason = reason;
+            break;
         }
         trial.settle(&ui, lcd.frames(), redraw, animate);
         trial.report(
@@ -392,7 +268,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         } else if let Some(c) = controls.as_ref().filter(|_| station.is_some()) {
             // Evdev wakes the same thread for either input. Check panel.stop
             // and the collector at least once per existing 400 ms interval.
-            let mut deadline = next.min(next_heartbeat);
+            let mut deadline = supervisor.deadline();
             if ui.app.installation_visible() {
                 deadline = deadline.min(Instant::now() + Duration::from_millis(100));
             }
@@ -441,39 +317,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         drop(output);
         let actions = input.releases;
         drop(input);
-        boot_end(boot_reason, frames, actions, begin);
+        boot::end(boot_reason, frames, actions, begin);
         return Ok(());
     }
     trial.end(frames, input.releases)
-}
-
-const STATION_HEARTBEAT: Duration = Duration::from_secs(5);
-
-// Count the last fresh worker poll accepted by the event loop. This sequence
-// survives a panel restart and still advances during continuous swipes. The
-// on-screen sample may briefly lag until the gesture settles.
-fn station_heartbeat(
-    output: &Panel<'_>,
-    ui: &Egui,
-    cycle: u64,
-    lcd: &mut air_display::ui::gpu::Lcd,
-    sample: u64,
-) -> Result<()> {
-    let nav = &ui.app;
-    let frames = lcd.frames();
-    let fb = lcd.framebuffer(|| output.verify_scanout())?;
-    let held = u8::from(lcd.held());
-    let light = ui
-        .eyes_light_status()
-        .map_or_else(String::new, |(base, focus, winks)| {
-            format!(" eyes_base={base} eyes_focus={focus} eyes_winks={winks}")
-        });
-    let health = format!(
-        "cycle={cycle} sample={sample} frames={frames} page={:?} mode={:?} fb={fb} renderer=mali held={held}{light}\n",
-        nav.navigation.page, nav.screen.mode
-    );
-    fs::write("panel.next", health)?;
-    fs::rename("panel.next", "panel.health")?;
-    writeln!(io::stdout().lock(), "panel_heartbeat {cycle}")?;
-    Ok(())
 }
