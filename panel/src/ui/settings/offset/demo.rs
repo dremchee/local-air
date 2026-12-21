@@ -65,16 +65,11 @@ impl Session {
         };
         let hit = |r: Rect| r.contains(start) && r.contains(end);
         let choice = match progress.phase {
-            Phase::Confirm => {
-                let (cancel, confirm) = settings::dialog_buttons();
-                if hit(cancel) {
-                    Decision::Cancel
-                } else if hit(confirm) {
-                    Decision::Confirm
-                } else {
-                    return Some(false);
-                }
-            }
+            Phase::Confirm => match settings::dialog_choice(start, end) {
+                Some(false) => Decision::Cancel,
+                Some(true) => Decision::Confirm,
+                None => return Some(false),
+            },
             Phase::Initializing => return None,
             _ if hit(crate::settings::FOOTER) => Decision::Open,
             _ => return None,
@@ -103,9 +98,14 @@ impl Session {
                 .replace("{sensor}", name(view)),
             locale.text(Key::SensorResetSimulation),
         );
-        let (cancel, confirm) = settings::dialog_buttons();
-        widgets::Button::Secondary.paint(p, cancel, locale.text(Key::Cancel), true);
-        widgets::Button::Destructive.paint(p, confirm, locale.text(Key::Reset), true);
+        air_ui::widget::dialog::Actions {
+            cancel: locale.text(Key::Cancel),
+            action: locale.text(Key::Reset),
+            kind: widgets::Button::Destructive,
+            cancel_enabled: true,
+            action_enabled: true,
+        }
+        .paint(p, settings::FOOTER);
         true
     }
 

@@ -431,9 +431,14 @@ impl Egui {
         self.dialog_message(p, icon, &elide(p, title, 540.), message);
         let (left, right) = e.button_keys(view);
         if let Some(right) = right {
-            let (first, second) = settings::dialog_buttons();
-            Button::Secondary.paint(p, first, locale.text(left), !e.busy());
-            Button::Primary.paint(p, second, locale.text(right), !e.busy());
+            air_ui::widget::dialog::Actions {
+                cancel: locale.text(left),
+                action: locale.text(right),
+                kind: Button::Primary,
+                cancel_enabled: !e.busy(),
+                action_enabled: !e.busy(),
+            }
+            .paint(p, settings::FOOTER);
         } else {
             Button::Primary.paint(p, settings::FOOTER, locale.text(left), !e.busy());
         }

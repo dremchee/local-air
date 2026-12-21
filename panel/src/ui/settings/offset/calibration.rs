@@ -257,14 +257,14 @@ impl Egui {
                 .map(|s| s.label(locale, Key::Co2CalibrateWarning))
                 .unwrap_or_else(|| locale.text(Key::SensorResetUnsupported).to_owned()),
         );
-        let (cancel, confirm) = crate::settings::dialog_buttons();
-        Button::Secondary.paint(p, cancel, locale.text(Key::Cancel), true);
-        Button::Primary.paint(
-            p,
-            confirm,
-            locale.text(Key::Co2CalibrateStart),
-            self.nav.offset.co2.is_some(),
-        );
+        air_ui::widget::dialog::Actions {
+            cancel: locale.text(Key::Cancel),
+            action: locale.text(Key::Co2CalibrateStart),
+            kind: Button::Primary,
+            cancel_enabled: true,
+            action_enabled: self.nav.offset.co2.is_some(),
+        }
+        .paint(p, crate::settings::FOOTER);
     }
 }
 
@@ -296,12 +296,13 @@ impl Navigation {
                 Some(true)
             }
             View::Co2Confirm => {
-                let (cancel, confirm) = crate::settings::dialog_buttons();
-                if hit(confirm) {
-                    prefs.co2_calibrate = true;
-                    prefs.co2_calibration_run = prefs.co2_calibration_run.wrapping_add(1);
-                } else if !hit(cancel) {
-                    return Some(false);
+                match crate::settings::dialog_choice(start, end) {
+                    Some(true) => {
+                        prefs.co2_calibrate = true;
+                        prefs.co2_calibration_run = prefs.co2_calibration_run.wrapping_add(1);
+                    }
+                    Some(false) => {}
+                    None => return Some(false),
                 }
                 self.step_back(Page::Offset(View::ResetCo2));
                 Some(true)

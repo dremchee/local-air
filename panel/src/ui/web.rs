@@ -118,9 +118,14 @@ impl Egui {
             };
             label(290., t(action), white);
             label(373., &req.peer, white);
-            let (deny, allow) = settings::dialog_buttons();
-            Button::Secondary.paint(p, deny, t(Key::WebDeny), true);
-            Button::Primary.paint(p, allow, t(Key::WebAllow), true);
+            air_ui::widget::dialog::Actions {
+                cancel: t(Key::WebDeny),
+                action: t(Key::WebAllow),
+                kind: Button::Primary,
+                cancel_enabled: true,
+                action_enabled: true,
+            }
+            .paint(p, settings::FOOTER);
         } else if self.nav.screen.save_error {
             label(342., t(Key::SaveError), muted);
         } else if web.failed {

@@ -60,9 +60,14 @@ impl Egui {
             &locale.text(Key::SensorResetAsk).replace("{sensor}", "tVOC"),
             locale.text(Key::TvocResetWarning),
         );
-        let (cancel, confirm) = crate::settings::dialog_buttons();
-        Button::Secondary.paint(p, cancel, locale.text(Key::Cancel), true);
-        Button::Destructive.paint(p, confirm, locale.text(Key::Reset), true);
+        air_ui::widget::dialog::Actions {
+            cancel: locale.text(Key::Cancel),
+            action: locale.text(Key::Reset),
+            kind: Button::Destructive,
+            cancel_enabled: true,
+            action_enabled: true,
+        }
+        .paint(p, crate::settings::FOOTER);
     }
 }
 
@@ -86,13 +91,14 @@ impl Navigation {
                 Some(true)
             }
             View::TvocConfirm => {
-                let (cancel, confirm) = crate::settings::dialog_buttons();
-                if hit(confirm) {
-                    let prefs = &mut self.screen.prefs;
-                    // Continue above the station's run after lost preferences.
-                    prefs.tvoc_reset_run = prefs.tvoc_reset_run.max(applied) + 1;
-                } else if !hit(cancel) {
-                    return Some(false);
+                match crate::settings::dialog_choice(start, end) {
+                    Some(true) => {
+                        let prefs = &mut self.screen.prefs;
+                        // Continue above the station's run after lost preferences.
+                        prefs.tvoc_reset_run = prefs.tvoc_reset_run.max(applied) + 1;
+                    }
+                    Some(false) => {}
+                    None => return Some(false),
                 }
                 self.step_back(Page::Offset(View::ResetTvoc));
                 Some(true)
