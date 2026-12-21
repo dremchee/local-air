@@ -210,7 +210,7 @@ impl Egui {
             }
             _ => Key::TempRhMissing,
         };
-        let mut y = 496. - scroll;
+        let mut y = self.month_details(p, 496. - scroll);
         for key in [message, Key::TempRhInfo] {
             y = typography::BODY
                 .layout(p, tr(key), 648., WHITE)

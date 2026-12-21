@@ -173,11 +173,11 @@ impl Database {
             FROM quarters WHERE scenario=? AND at_ms BETWEEN ? AND ? ORDER BY at_ms",
         )?;
         let rows = statement.query(params![scenario_key(scenario), start, now])?;
-        let (sensors, indices) = history::series(rows, window, now, 0)?;
-        Ok(
-            json!({"version":1, "simulated":true, "scenario":scenario, "now_ms":now,
-            "window":name, "end_ms":end, "step_ms":step, "sensors":sensors, "indices":indices}),
-        )
+        let columns = history::series(rows, window, now, 0)?;
+        let mut data = json!({"version":1, "simulated":true, "scenario":scenario, "now_ms":now,
+            "window":name, "end_ms":end, "step_ms":step});
+        columns.attach(&mut data);
+        Ok(data)
     }
 }
 

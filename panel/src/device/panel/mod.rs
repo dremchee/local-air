@@ -311,8 +311,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                     if lcd.held() {
                         continue;
                     }
-                    if let Some(event) = touch.event(e.event_type().0, e.code(), e.value()) {
-                        new_touch |= matches!(event, Pointer::Down(_));
+                    if let Some(event) = touch.frame(e.event_type().0, e.code(), e.value()) {
+                        new_touch |= matches!(event.primary, Some(Pointer::Down(_)));
                         // An entire flick can arrive in one read. Keep kernel inter-event
                         // intervals while scheduling animations on the monotonic timeline.
                         let timing = e.timestamp().elapsed().unwrap_or_default();
@@ -322,8 +322,8 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
                             Duration::ZERO
                         };
                         last_input = last_input.max(start.elapsed().saturating_sub(age));
-                        redraw |= ui.nav.input_at(event, last_input);
-                        if matches!(event, Pointer::Up(_)) {
+                        redraw |= ui.nav.touch_at(event, last_input);
+                        if matches!(event.primary, Some(Pointer::Up(_))) {
                             actions += 1;
                             if !full {
                                 println!(

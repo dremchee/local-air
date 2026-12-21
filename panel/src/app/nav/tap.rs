@@ -352,7 +352,7 @@ impl Navigation {
                 (self.cursor, self.scroll) = saved.unwrap_or((w.count() - 1, w.max_scroll()));
             }
             Page::History if hit(0., 268., 720., 342.) => {
-                self.focus_slot(self.window.index(pos.x, self.scroll));
+                self.focus_slot(self.history_layout().index(pos.x, self.scroll));
             }
             _ => return false,
         }

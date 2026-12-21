@@ -13,7 +13,7 @@ use std::{
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{ElementState, MouseButton, WindowEvent},
+    event::{ElementState, MouseButton, TouchPhase, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, NamedKey},
     window::{Window, WindowId},
@@ -157,6 +157,7 @@ struct App {
     surface: Option<Surface<Rc<Window>, Rc<Window>>>,
     cursor: Option<Pos2>,
     down: bool,
+    pinch: Option<(f32, f32)>,
     last_title: Option<(Page, &'static str)>,
 }
 impl App {
@@ -200,6 +201,7 @@ impl App {
                 Page::Sensors => "Показания   ·   ← меню    → сводка",
                 Page::Quick => "Быстрое меню   ·   → показания",
                 Page::Summary => "Сводка   ·   ← показания",
+                Page::History => "Масштаб двумя пальцами   ·   Esc на главный экран",
                 _ => "Esc  ·  на главный экран",
             };
             window.set_title(&format!(
@@ -264,6 +266,28 @@ impl ApplicationHandler for App {
                 }
                 Pointer::Move(point)
             }
+            WindowEvent::PinchGesture { delta, phase, .. } if !self.down => {
+                let Backend::Local(demo) = &mut self.backend else {
+                    return;
+                };
+                let nav = &mut demo.ui.nav;
+                if phase == TouchPhase::Started {
+                    let Some(point) = self.cursor else { return };
+                    self.pinch = nav.begin_pinch(point, 1., now).then_some((point.x, 1.));
+                }
+                if let Some((x, span)) = &mut self.pinch {
+                    if delta.is_finite() && delta != 0. && phase != TouchPhase::Cancelled {
+                        *span *= (1. + delta as f32).clamp(0.1, 10.);
+                        nav.pinch_to(*x, *span, now);
+                    }
+                    if matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+                        nav.end_pinch();
+                        self.pinch = None;
+                    }
+                    window.request_redraw();
+                }
+                return;
+            }
             WindowEvent::MouseInput {
                 button: MouseButton::Left,
                 state,
@@ -277,7 +301,8 @@ impl ApplicationHandler for App {
                 self.down = pressed;
                 Pointer::button(point.x, point.y, pressed)
             }
-            WindowEvent::Focused(false) if self.down => {
+            WindowEvent::Focused(false) if self.down || self.pinch.is_some() => {
+                self.pinch = None;
                 self.down = false;
                 Pointer::Cancel
             }
@@ -411,7 +436,14 @@ fn main() -> Result<()> {
         .join("../Resources");
     let mut args = std::env::args().skip(1);
     let backend = match args.next().as_deref() {
-        Some("--usb") => Backend::Local(Box::new(Demo::usb()?)),
+        Some("--usb") => {
+            let mut demo = Demo::usb()?;
+            if args.next().as_deref() == Some("--month") {
+                demo.ui.nav.selected = 2;
+                demo.ui.nav.open_history(history::Window::Month);
+            }
+            Backend::Local(Box::new(demo))
+        }
         Some("--tour") => {
             let mut path = || {
                 args.next()
@@ -434,6 +466,7 @@ fn main() -> Result<()> {
         surface: None,
         cursor: None,
         down: false,
+        pinch: None,
         last_title: None,
     };
     EventLoop::new()?.run_app(&mut app)?;
@@ -539,6 +572,15 @@ mod tests {
                 wait_until(&mut demo, |d| d.ui.history_request().is_none())?;
                 demo.render()?;
             }
+            assert_eq!(demo.ui.history_request(), None);
+            assert!(demo.ui.nav.begin_pinch(pos2(360., 410.), 1., now));
+            assert!(demo.ui.nav.pinch_to(360., 0.1, now));
+            demo.render()?;
+            assert_eq!(demo.ui.nav.scroll, 0.);
+            assert!(demo.ui.nav.pinch_to(360., 1., now));
+            demo.render()?;
+            assert!(demo.ui.nav.scroll > 0.);
+            assert!(demo.ui.nav.end_pinch());
             assert_eq!(demo.ui.history_request(), None);
         }
         Ok(())

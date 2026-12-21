@@ -5,9 +5,12 @@ mod comfort;
 mod indices;
 pub(crate) mod legend;
 mod plot;
+mod shares;
 use crate::{Result, KEYS};
+pub use air_offsets::bands::BandCounts;
 pub use indices::Index;
 pub(crate) use indices::Indices;
+use serde::Deserialize;
 use serde_json::Value;
 use time::OffsetDateTime;
 
@@ -39,23 +42,56 @@ impl Window {
     pub fn width(self) -> f32 {
         match self {
             Self::Day => 26.,
-            Self::Month => 124.,
+            Self::Month => 92.,
         }
     }
     pub fn margin(self) -> f32 {
         match self {
             Self::Day => 60.,
-            Self::Month => 30.,
+            Self::Month => 38.,
         }
     }
     pub fn max_scroll(self) -> f32 {
-        self.count() as f32 * self.width() + 2. * self.margin() - 720.
+        self.layout(self.width()).max_scroll()
     }
     pub fn center(self, index: usize, scroll: f32) -> f32 {
-        self.margin() + self.width() * (index as f32 + 0.5) - scroll
+        self.layout(self.width()).center(index, scroll)
     }
     pub fn index(self, x: f32, scroll: f32) -> usize {
-        (((x + scroll - self.margin()) / self.width()).floor() as usize).min(self.count() - 1)
+        self.layout(self.width()).index(x, scroll)
+    }
+    pub(crate) fn layout(self, width: f32) -> Layout {
+        let fit = (720. - 2. * self.margin()) / self.count() as f32;
+        let widest = match self {
+            Self::Day => 80.,
+            Self::Month => 120.,
+        };
+        Layout {
+            window: self,
+            width: width.clamp(fit, widest),
+        }
+    }
+}
+
+/// Shared horizontal geometry for drawing, hit-testing and scroll limits.
+#[derive(Clone, Copy)]
+pub(crate) struct Layout {
+    window: Window,
+    pub width: f32,
+}
+impl Layout {
+    pub fn max_scroll(self) -> f32 {
+        (self.window.count() as f32 * self.width + 2. * self.window.margin() - 720.).max(0.)
+    }
+    pub fn center(self, index: usize, scroll: f32) -> f32 {
+        self.window.margin() + self.width * (index as f32 + 0.5) - scroll
+    }
+    pub fn index(self, x: f32, scroll: f32) -> usize {
+        (((x + scroll - self.window.margin()) / self.width).floor() as usize)
+            .min(self.window.count() - 1)
+    }
+    pub fn inset(self) -> f32 {
+        self.window.margin() + self.width / 2.
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,6 +107,10 @@ pub enum Metric {
 }
 
 impl Metric {
+    fn uses_shares(self) -> bool {
+        matches!(self, Self::Sensor(0..=2))
+    }
+
     pub fn key(self) -> Option<&'static str> {
         match self {
             Self::Sensor(i) => KEYS.get(i).copied(),
@@ -84,6 +124,8 @@ pub struct Series {
     pub metric: Metric,
     pub slots: Vec<Option<Range>>,
     pub bounds: Option<Range>,
+    counts: shares::Month,
+    averages: Option<Box<[Option<f64>; 30]>>,
     pub end: i64,
     pub loaded_ms: i64,
     day_offset_s: Option<i64>,
@@ -188,6 +230,16 @@ impl Series {
             metric,
             slots,
             bounds,
+            averages: if window == Window::Month && !metric.uses_shares() {
+                Box::<[Option<f64>; 30]>::deserialize(&data["daily_averages"][key]).ok()
+            } else {
+                None
+            },
+            counts: if window == Window::Month {
+                shares::Month::read(data, key)
+            } else {
+                shares::Month::default()
+            },
             end,
             day_offset_s,
             day_starts_s,
@@ -197,6 +249,14 @@ impl Series {
             loaded_ms: now,
         })
     }
+    fn average(&self, day: usize) -> Option<f64> {
+        let r = self.slots[day]?;
+        if r.min == r.max {
+            return Some(r.min);
+        }
+        self.averages.as_ref()?[day].filter(|v| (r.min..=r.max).contains(v))
+    }
+
     pub fn label_time(
         &self,
         i: usize,

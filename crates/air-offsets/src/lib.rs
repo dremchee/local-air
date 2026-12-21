@@ -1,6 +1,7 @@
 //! Schema of display.json's offsets. Keep the v1 positions and signed thousandths.
 //! Raw acquisition, gas compensation, POA, PMV and MQTT never use these corrections.
 #![forbid(unsafe_code)]
+pub mod bands;
 pub mod profile;
 pub mod time;
 use serde::{Deserialize, Serialize};

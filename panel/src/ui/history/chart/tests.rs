@@ -429,9 +429,87 @@ fn full_and_flat_months_render_on_both_ends() {
             ui.render(&mut pixels).unwrap();
             let x = ui.nav.window.center(n, ui.nav.scroll) as usize;
             let top = if min == max { [0, 228, 0] } else { [0, 0, 255] };
-            assert_eq!(pixels[315 * SIDE + x][..3], top);
-            let y = if min == max { 343 } else { 507 };
+            assert_eq!(pixels[333 * SIDE + x][..3], top);
+            let y = if min == max { 337 } else { 513 };
             assert_eq!(&pixels[y * SIDE + x][..3], &[0, 228, 0]);
+        }
+    }
+}
+
+#[test]
+fn monthly_taps_move_only_the_outline_and_keep_seven_days_in_view() {
+    use crate::touch::Pointer;
+    let mut ui = Egui::new().unwrap();
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    let now = 30 * 86_400_000_i64;
+    ui.update(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))
+        .unwrap();
+    ui.nav.open_history(Window::Month);
+    ui.set_history(&json!({
+        "window":"30d", "now_ms":now, "end_ms":now, "step_ms":86400000, "simulated":true,
+        "sensors":{"co2":vec![json!({"min":460,"max":1269});30]},
+        "band_counts":{"co2":vec![[7,29,0,0,0,0,0];30]}
+    }))
+    .unwrap();
+    for cursor in [29, 26, 23] {
+        let x = 84. + 92. * (cursor - 23) as f32;
+        ui.nav.input(Pointer::Down(pos2(x, 415.)));
+        ui.nav.input(Pointer::Up(pos2(x, 415.)));
+        assert_eq!(ui.nav.cursor, cursor);
+        ui.render(&mut pixels).unwrap();
+        for day in 23..30 {
+            let x = 84 + 92 * (day - 23);
+            assert_eq!(pixels[375 * SIDE + x], [0, 214, 255, 255]);
+            assert_eq!(pixels[480 * SIDE + x], PANEL_BACKGROUND);
+            assert_eq!(pixels[505 * SIDE + x], [0, 228, 0, 255]);
+            assert_eq!(pixels[415 * SIDE + x + 18] == [255; 4], day == cursor);
+        }
+    }
+}
+
+#[test]
+fn pinch_renders_every_slot_at_fit_and_selected_capsule_at_max_zoom() {
+    use std::time::Duration;
+    let mut ui = Egui::new().unwrap();
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    let now = 30 * 86_400_000_i64;
+    ui.update(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))
+        .unwrap();
+    for w in [Window::Day, Window::Month] {
+        ui.nav.open_history(w);
+        let column = match w {
+            Window::Day => json!(vec![500; 96]),
+            Window::Month => json!(vec![json!({"min":460,"max":1269}); 30]),
+        };
+        ui.set_history(&json!({
+            "window":w.name(), "now_ms":now, "end_ms":now, "step_ms":w.step(), "simulated":true,
+            "sensors":{"co2":column}, "band_counts":{"co2":vec![[7,29,0,0,0,0,0];30]}
+        }))
+        .unwrap();
+        for factor in [0.1, 25.] {
+            assert!(ui.nav.begin_pinch(pos2(360., 410.), 1., Duration::ZERO));
+            assert!(ui.nav.pinch_to(360., factor, Duration::ZERO));
+            ui.nav.end_pinch();
+            let layout = ui.nav.history_layout();
+            ui.nav.focus_slot(w.count() / 2);
+            ui.render(&mut pixels).unwrap();
+            let row = &pixels[370 * SIDE..371 * SIDE];
+            let mut visible = 0;
+            for i in 0..w.count() {
+                let x = layout.center(i, ui.nav.visual_scroll()).round();
+                if (0.0..720.).contains(&x) {
+                    visible += 1;
+                    assert_ne!(row[x as usize], PANEL_BACKGROUND);
+                }
+            }
+            assert_eq!(visible == w.count(), factor < 1.);
+            assert_eq!(
+                row.iter().filter(|&&px| px == [255; 4]).count(),
+                match w {
+                    Window::Day if factor < 1. => 2,
+                    _ => 4,
+                }
+            );
         }
     }
 }

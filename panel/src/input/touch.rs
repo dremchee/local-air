@@ -1,4 +1,4 @@
-//! Single primary contact from the CGS1 fts_ts type B event stream.
+//! Synchronized primary and secondary contacts from the CGS1 fts_ts type B stream.
 use egui::{pos2, Pos2};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pointer {
@@ -42,58 +42,82 @@ pub fn input() -> crate::Result<evdev::raw_stream::RawDevice> {
 }
 
 #[derive(Default)]
+struct Contact {
+    active: bool,
+    position: Pos2,
+    changed: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Frame {
+    pub primary: Option<Pointer>,
+    pub pair: Option<[Pos2; 2]>,
+}
+
+#[derive(Default)]
 pub struct Touch {
     slot: i32,
-    active: bool,
+    contacts: [Contact; 2],
     pressed: bool,
-    x: i32,
-    y: i32,
-    changed: bool,
+    paired: bool,
     dropped: bool,
 }
 
 impl Touch {
+    /// Single-pointer consumers such as the host replay ignore secondary input.
     pub fn event(&mut self, kind: u16, code: u16, value: i32) -> Option<Pointer> {
+        self.frame(kind, code, value)?.primary
+    }
+
+    pub fn frame(&mut self, kind: u16, code: u16, value: i32) -> Option<Frame> {
         match (kind, code) {
             (0, 3) => {
-                // SYN_DROPPED. Cancel outside the window, ignore partial frames.
-                // The kernel resends only values that change and ABS_MT_SLOT
-                // only on a slot switch, so keep the last slot and position.
-                let pressed = self.pressed;
-                *self = Self {
-                    dropped: true,
-                    slot: self.slot,
-                    x: self.x,
-                    y: self.y,
-                    ..Self::default()
-                };
-                return pressed.then_some(Pointer::Cancel);
+                // SYN_DROPPED. Preserve each cached axis and the current slot.
+                // The driver only sends coordinates that changed.
+                let cancel = self.pressed || self.paired;
+                for c in &mut self.contacts {
+                    c.active = false;
+                    c.changed = false;
+                }
+                self.pressed = false;
+                self.paired = false;
+                self.dropped = true;
+                return cancel.then_some(Frame {
+                    primary: Some(Pointer::Cancel),
+                    pair: None,
+                });
             }
             (0, 0) if self.dropped => self.dropped = false,
             _ if self.dropped => (),
             (3, 47) => self.slot = value, // ABS_MT_SLOT
-            (3, 57) if self.slot == 0 => self.active = value >= 0, // ABS_MT_TRACKING_ID
-            (3, 53) if self.slot == 0 => {
-                self.x = value;
-                self.changed = true;
-            }
-            (3, 54) if self.slot == 0 => {
-                self.y = value;
-                self.changed = true;
+            (3, _) => {
+                let c = self.contacts.get_mut(self.slot as usize)?;
+                match code {
+                    57 => c.active = value >= 0, // ABS_MT_TRACKING_ID
+                    53 => c.position.x = value.clamp(0, 719) as f32,
+                    54 => c.position.y = value.clamp(0, 719) as f32,
+                    _ => return None,
+                }
+                c.changed = true;
             }
             (0, 0) => {
-                // SYN_REPORT
-                let position = pos2(self.x.clamp(0, 719) as f32, self.y.clamp(0, 719) as f32);
-
-                let e = match (self.pressed, self.active) {
-                    (false, true) => Some(Pointer::Down(position)),
-                    (true, true) if self.changed => Some(Pointer::Move(position)),
-                    (true, false) => Some(Pointer::Up(position)),
+                // SYN_REPORT. Either finger can move independently.
+                let [a, b] = &mut self.contacts;
+                let primary = match (self.pressed, a.active) {
+                    (false, true) => Some(Pointer::Down(a.position)),
+                    (true, true) if a.changed => Some(Pointer::Move(a.position)),
+                    (true, false) => Some(Pointer::Up(a.position)),
                     _ => None,
                 };
-                self.pressed = self.active;
-                self.changed = false;
-                return e;
+                let pair = (a.active && b.active).then_some([a.position, b.position]);
+                let report = primary.is_some()
+                    || self.paired != pair.is_some()
+                    || (pair.is_some() && b.changed);
+                self.pressed = a.active;
+                self.paired = pair.is_some();
+                a.changed = false;
+                b.changed = false;
+                return report.then_some(Frame { primary, pair });
             }
             _ => (),
         }

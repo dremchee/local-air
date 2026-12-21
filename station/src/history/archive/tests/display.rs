@@ -129,7 +129,14 @@ fn daily_extrema_use_each_quarter_before_grouping_and_preserve_missing_channels(
         assert_eq!(shown["day_offset_s"], 0);
         assert_eq!(calendar["day_starts_s"], json!(starts));
         assert!(calendar["step_ms"].is_null());
+        assert!(original.get("band_counts").is_none());
         for data in [shown, calendar] {
+            assert_eq!(data["band_counts"]["co2"][29], json!([2, 1, 0, 0, 0, 0, 0]));
+            assert_eq!(
+                data["band_counts"]["pm25"][29],
+                json!([1, 0, 0, 0, 0, 0, 0])
+            );
+            assert!(data["band_counts"]["tvoc"].is_null());
             assert_eq!(data["offsets_applied"], true);
             assert_eq!(data["sensors"]["co2"][28], json!({"min":450., "max":450.}));
             assert_eq!(data["sensors"]["co2"][29], json!({"min":400., "max":1300.}));

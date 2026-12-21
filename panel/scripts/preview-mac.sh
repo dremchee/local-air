@@ -10,10 +10,10 @@ mkdir -p "$target"
 case "$*" in
     "--check --usb")
         exec cargo test --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline -- --ignored --exact tests::replay_usb ;;
-    "--usb")
-        exec cargo run --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline -- --usb ;;
+    "--usb"|"--usb --month")
+        exec cargo run --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline -- "$@" ;;
     ""|"--check"|"--tour"|"--tour "*) ;;
-    *) echo "usage: $0 [--check] [--usb] [--tour [SCENE]]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--check] [--usb [--month]] [--tour [SCENE]]" >&2; exit 2 ;;
 esac
 build=$(mktemp -d "$target/demo.XXXXXX")
 trap 'rm -rf "$build"' EXIT

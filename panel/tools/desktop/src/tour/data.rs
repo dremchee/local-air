@@ -172,26 +172,42 @@ pub fn stage(
 
     // Each day of the month chart covers a UTC day, the last one up to `end_ms`.
     let midnight = end_ms.div_euclid(DAY_MS) * DAY_MS;
+    let first_quarter = quarters[0];
     let range = |d: i64| {
         let start = midnight - (29 - d) * DAY_MS;
         (0..96)
             .map(move |q| start + q * QUARTER_MS)
-            .filter(move |&at| at <= end_ms)
+            .filter(move |&at| at <= end_ms && (at < first_quarter || !blank(at)))
     };
-    let span = |values: Vec<f64>| {
+    let mut counts = air_display::history::BandCounts::default();
+    let mut span = |key, d: i64, values: Vec<f64>| {
+        if values.is_empty() {
+            return Value::Null;
+        }
+        for &v in &values {
+            counts.record(key, d as usize, v);
+        }
         let min = values.iter().cloned().fold(f64::MAX, f64::min);
         let max = values.iter().cloned().fold(f64::MIN, f64::max);
         json!({ "min": min, "max": max })
     };
     for (key, ..) in CURVES {
         month["sensors"][key] = (0..30)
-            .map(|d| span(range(d).map(|at| reading(key, at, offset_h)).collect()))
+            .map(|d| {
+                span(
+                    key,
+                    d,
+                    range(d).map(|at| reading(key, at, offset_h)).collect(),
+                )
+            })
             .collect();
     }
     for (index, pick) in [("pmv", 0), ("poa", 1)] {
         month["indices"][index] = (0..30)
             .map(|d| {
                 span(
+                    index,
+                    d,
                     range(d)
                         .map(|at| {
                             let i = indices(
@@ -205,6 +221,8 @@ pub fn stage(
             })
             .collect();
     }
+    month["daily_averages"] = json!(counts.daily_averages());
+    month["band_counts"] = json!(counts);
     // The panel expects the month chart to end where the current UTC day
     // starts, as the simulator reports it.
     day["end_ms"] = end_ms.into();

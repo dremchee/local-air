@@ -13,7 +13,19 @@ pub(super) fn shade_opacity(x: f32, strength: f32) -> f32 {
 
 /// Blend the horizontal scroll shadow over the plotted primitives.
 pub(super) fn paint_left_shade(p: &Painter, scroll: f32, top: usize, bottom: usize) {
-    let strength = (scroll / SHADE as f32).clamp(0., 1.);
+    paint_edge_shade(p, scroll, top, bottom, 0., SHADE as f32);
+}
+
+/// Fade one edge towards the plot. A negative width shades the right edge.
+pub(super) fn paint_edge_shade(
+    p: &Painter,
+    scroll: f32,
+    top: usize,
+    bottom: usize,
+    edge: f32,
+    width: f32,
+) {
+    let strength = (scroll / width.abs()).clamp(0., 1.);
     if strength <= 0. {
         return;
     }
@@ -21,8 +33,9 @@ pub(super) fn paint_left_shade(p: &Painter, scroll: f32, top: usize, bottom: usi
     let mut mesh = egui::Mesh::default();
     const STEPS: u32 = 30;
     for i in 0..=STEPS {
-        let x = SHADE as f32 * i as f32 / STEPS as f32;
-        let alpha = (shade_opacity(x, strength) * 255.).round() as u8;
+        let fraction = i as f32 / STEPS as f32;
+        let x = edge + width * fraction;
+        let alpha = (shade_opacity(SHADE as f32 * fraction, strength) * 255.).round() as u8;
         let color = Color32::from_rgba_unmultiplied(r, g, b, alpha);
         mesh.colored_vertex(pos2(x, top as f32), color);
         mesh.colored_vertex(pos2(x, bottom as f32), color);

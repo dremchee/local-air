@@ -205,6 +205,11 @@ impl Archive {
             resolve_parent(path)?,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?;
+        Self::read_only_connection(db)
+    }
+
+    /// The USB preview can supply a read-only in-memory snapshot of the same archive.
+    pub fn read_only_connection(db: Connection) -> Result<Self> {
         db.busy_timeout(Duration::from_millis(500))?;
         db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;")?;
         if db.query_row("PRAGMA application_id", [], |r| r.get::<_, u32>(0))? != ID
@@ -279,9 +284,10 @@ impl Archive {
         };
         let first = end.saturating_sub((count - 1) * step);
         let date = |ms: u64| ((ms + offset) / DAY) as i32;
-        let (sensors, indices) = self.quarters(first, now, window, &date, display)?;
+        let columns = self.quarters(first, now, window, &date, display)?;
         let mut data = json!({"simulated":false,"window":name,"now_ms":now,"start_ms":first,
-                "end_ms":end,"step_ms":step,"sensors":sensors,"indices":indices});
+                "end_ms":end,"step_ms":step});
+        columns.attach(&mut data);
         match (window, day_offset_s) {
             (_, Some(seconds)) => data["day_offset_s"] = json!(seconds),
             // The panel treats day_offset_s as an explicit request and rejects
@@ -312,10 +318,10 @@ impl Archive {
         }
         let first = starts[0] * 1000;
         let date = |ms: u64| starts.partition_point(|&start| start <= ms / 1000) as i32;
-        let (sensors, indices) = self.quarters(first, now, Window::Month, &date, display)?;
+        let columns = self.quarters(first, now, Window::Month, &date, display)?;
         let mut data = json!({"simulated":false,"window":"30d","now_ms":now,"start_ms":first,
-            "end_ms":starts[29] * 1000,"step_ms":null,"day_starts_s":starts,
-            "sensors":sensors,"indices":indices});
+            "end_ms":starts[29] * 1000,"step_ms":null,"day_starts_s":starts});
+        columns.attach(&mut data);
         if display {
             data["offsets_applied"] = json!(true);
         }
@@ -329,7 +335,7 @@ impl Archive {
         window: Window,
         date: &dyn Fn(u64) -> i32,
         display: bool,
-    ) -> rusqlite::Result<(Value, Value)> {
+    ) -> rusqlite::Result<super::Columns> {
         // An older writer can overwrite readings without updating either
         // companion table. Join only the same acquisition cycle.
         let particles = has_table(&self.db, "particles")?;
@@ -350,7 +356,7 @@ impl Archive {
         };
         let mut q = self.db.prepare(sql)?;
         let rows = q.query([first, now])?;
-        series_by_date(rows, window, now, date, changed)
+        series_by_date(rows, window, now, date, changed, display)
     }
 
     pub fn connection(&self) -> &Connection {

@@ -112,6 +112,23 @@ impl<T: Copy + PartialOrd> Column<T> {
     }
 }
 
+pub(crate) struct Columns {
+    sensors: Value,
+    indices: Value,
+    band_counts: Option<air_offsets::bands::BandCounts>,
+}
+
+impl Columns {
+    pub(crate) fn attach(self, data: &mut Value) {
+        data["sensors"] = self.sensors;
+        data["indices"] = self.indices;
+        if let Some(counts) = self.band_counts {
+            data["daily_averages"] = json!(counts.daily_averages());
+            data["band_counts"] = json!(counts);
+        }
+    }
+}
+
 /// Both databases select the slot time and the same five sensor columns.
 /// Derive each index before grouping quarters into local calendar days.
 pub(crate) fn series(
@@ -119,13 +136,14 @@ pub(crate) fn series(
     window: Window,
     now: u64,
     offset: u64,
-) -> rusqlite::Result<(Value, Value)> {
+) -> rusqlite::Result<Columns> {
     series_by_date(
         rows,
         window,
         now,
         &|ms| ((ms + offset) / 86_400_000) as i32,
         false,
+        true,
     )
 }
 
@@ -135,9 +153,12 @@ fn series_by_date(
     now: u64,
     date: &dyn Fn(u64) -> i32,
     with_changes: bool,
-) -> rusqlite::Result<(Value, Value)> {
+    display: bool,
+) -> rusqlite::Result<Columns> {
     // Keep only the output slots. All seven columns share each row's calendar lookup.
     let today = matches!(window, Window::Month).then(|| date(now));
+    let mut band_counts =
+        (display && today.is_some()).then(air_offsets::bands::BandCounts::default);
     let mut columns = [(); 5].map(|_| Column::new(window));
     let mut pmv = Column::new(window);
     let mut poa = Column::new(window);
@@ -164,6 +185,17 @@ fn series_by_date(
                 }
             }
         }
+        if let Some(counts) = &mut band_counts {
+            let keys = archive::CHANNELS.into_iter().chain(["pm25", "pmv", "poa"]);
+            let values = sensors
+                .into_iter()
+                .chain([indices.pmv.map(f64::from), indices.poa.map(f64::from)]);
+            for (key, value) in keys.zip(values) {
+                if let Some(v) = value {
+                    counts.record(key, slot, v);
+                }
+            }
+        }
         for (column, value) in columns.iter_mut().zip(sensors) {
             column.record(slot, value);
         }
@@ -175,5 +207,9 @@ fn series_by_date(
     for (key, column) in archive::CHANNELS.into_iter().chain(["pm25"]).zip(columns) {
         sensors[key] = json!(column);
     }
-    Ok((sensors, json!({"pmv": pmv, "poa": poa})))
+    Ok(Columns {
+        sensors,
+        indices: json!({"pmv": pmv, "poa": poa}),
+        band_counts,
+    })
 }

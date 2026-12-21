@@ -29,7 +29,55 @@ fn get(path: &str) -> Result<Value> {
     let bytes = shell(&format!(
         "curl --noproxy '*' -fsS -m 2 'http://127.0.0.1:18787/{path}'"
     ))?;
-    Ok(serde_json::from_slice(&bytes)?)
+    let mut data: Value = serde_json::from_slice(&bytes)?;
+    if data["window"] == "30d"
+        && data["offsets_applied"] == true
+        && data["history_pending"] != true
+        && (data.get("band_counts").is_none() || data.get("daily_averages").is_none())
+    {
+        // Old stations return extrema only. Keep those usable if USB drops
+        // or a new quarter commits while we are reading the archive.
+        if let Ok(mut local) = legacy_statistics(&data) {
+            for field in ["band_counts", "daily_averages"] {
+                if data.get(field).is_none() {
+                    data[field] = local[field].take();
+                }
+            }
+        }
+    }
+    Ok(data)
+}
+
+// Preserve the device's calendar and measurement-time corrections. The
+// collector's own query runs on a private RAM copy, never on a writable file.
+fn legacy_statistics(data: &Value) -> Result<Value> {
+    use air_service::{archive::Archive, history::Window};
+    let now = data["now_ms"].as_u64().ok_or("missing history time")?;
+    let bytes = adb(
+        &["pull", device_paths::HISTORY, "/dev/stdout"],
+        2 * 1024 * 1024,
+    )?;
+    if !bytes.starts_with(b"SQLite format 3\0") {
+        return Err("invalid USB archive".into());
+    }
+    let mut db = rusqlite::Connection::open_in_memory()?;
+    db.deserialize_read_exact(rusqlite::MAIN_DB, bytes.as_slice(), bytes.len(), true)?;
+    let archive = Archive::read_only_connection(db)?;
+    let local = if let Some(starts) = data.get("day_starts_s") {
+        archive.display_history_by_days(now, &serde_json::from_value(starts.clone())?)?
+    } else {
+        let offset = data
+            .get("day_offset_s")
+            .map(|v| serde_json::from_value(v.clone()))
+            .transpose()?;
+        archive.display_history_with_offset(now, Window::Month, offset)?
+    };
+    for key in ["start_ms", "end_ms", "sensors", "indices"] {
+        if local[key] != data[key] {
+            return Err("USB archive differs from the requested month".into());
+        }
+    }
+    Ok(local)
 }
 
 // The supplicant's own view: cached scan results, the association and the
@@ -49,15 +97,20 @@ fn networks() -> Result<Vec<Network>> {
 
 /// Run a fixed command on the CGS1 and collect its output.
 fn shell(command: &str) -> Result<Vec<u8>> {
+    adb(&["shell", command], 256 * 1024)
+}
+
+fn adb(args: &[&str], limit: u64) -> Result<Vec<u8>> {
     let mut child = Command::new("adb")
-        .args(["-d", "shell", command])
+        .arg("-d")
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
     // The device-side curl timeout doesn't cover an unresponsive USB connection.
     // Drain stdout concurrently so a large history reply cannot fill the pipe.
-    let mut stdout = child.stdout.take().unwrap().take(256 * 1024);
+    let mut stdout = child.stdout.take().unwrap().take(limit + 1);
     let mut bytes = Vec::new();
     thread::scope(|scope| -> Result<()> {
         let reader = scope.spawn(|| stdout.read_to_end(&mut bytes));
@@ -76,6 +129,9 @@ fn shell(command: &str) -> Result<Vec<u8>> {
         reader.join().map_err(|_| "USB reader stopped")??;
         Ok(())
     })?;
+    if bytes.len() as u64 > limit {
+        return Err("oversized USB reply".into());
+    }
     Ok(bytes)
 }
 
@@ -224,6 +280,20 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "needs a CGS1 on USB with archived CO2 readings"]
+    fn usb_month_has_display_counts() -> Result<()> {
+        let data = get("v1/history/display/30d")?;
+        assert!(data["band_counts"]["co2"].is_array());
+        assert!(data["daily_averages"]["temperature"].is_array());
+        for i in 0..30 {
+            let counts = data["band_counts"]["co2"][i].as_array().unwrap();
+            let total: u64 = counts.iter().map(|n| n.as_u64().unwrap()).sum();
+            assert_eq!(total > 0, !data["sensors"]["co2"][i].is_null());
+        }
+        Ok(())
+    }
 
     #[test]
     #[ignore = "needs a CGS1 on USB"]

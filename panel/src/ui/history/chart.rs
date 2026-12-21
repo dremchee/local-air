@@ -1,3 +1,4 @@
+mod month;
 use crate::locale::Key;
 use crate::ui::segments::Segments;
 use crate::ui::*;
@@ -16,10 +17,10 @@ fn center(p: &Painter, x: f32, y: f32, size: f32, text: &str, color: Color32) {
         color,
     );
 }
-fn pill(p: &Painter, x: f32, top: f32, bottom: f32, width: f32, color: Color32) {
+fn pill(p: &Painter, x: f32, top: f32, bottom: f32, width: f32, corner: f32, color: Color32) {
     p.rect_filled(
         Rect::from_min_max(pos2(x - width / 2., top), pos2(x + width / 2., bottom)),
-        width / 2.,
+        corner,
         color,
     );
 }
@@ -102,6 +103,11 @@ impl Query {
             _ => None,
         };
         if let Some(i) = correction {
+            if let Some(averages) = &mut series.averages {
+                for value in averages.iter_mut().flatten() {
+                    *value = offsets.apply(i, *value);
+                }
+            }
             for range in series
                 .slots
                 .iter_mut()
@@ -188,8 +194,9 @@ impl Egui {
                 // The device applies updates between gestures, so neither the
                 // finger origin nor a running coast can undo this translation.
                 let shift = index as f32 - self.nav.cursor as f32;
-                self.nav.scroll = (self.nav.scroll + shift * series.window.width())
-                    .clamp(0., series.window.max_scroll());
+                let layout = self.nav.history_layout();
+                self.nav.scroll =
+                    (self.nav.scroll + shift * layout.width).clamp(0., layout.max_scroll());
                 self.nav.focus_slot(index as usize);
             }
         } else if let Some(last) = series.slots.iter().rposition(Option::is_some) {
@@ -275,6 +282,7 @@ impl Egui {
             return;
         }
         if self.nav.page != Page::History
+            || self.nav.window == Window::Month
             || self.nav.screen.mode != crate::screen::Mode::Active
             || self.nav.power != crate::system::Power::Closed
             || self.visible_series().is_none_or(|s| s.bounds.is_none())
@@ -327,18 +335,21 @@ impl Egui {
             );
             return;
         };
+        let layout = self.nav.history_layout();
         if self.gpu_history() {
             s.column_parts(
+                layout,
                 self.nav.visual_scroll(),
                 self.nav.cursor,
                 prefs.units,
-                |x, top, bottom, radius, [b, g, r, _]| {
+                |x, top, bottom, radius, corner, [b, g, r, _]| {
                     pill(
                         p,
                         x as f32,
                         top as f32,
                         bottom as f32,
                         (radius * 2) as f32,
+                        corner as f32,
                         Color32::from_rgb(r, g, b),
                     );
                 },
@@ -365,54 +376,69 @@ impl Egui {
                 format!("{date}   {time}")
             }
         };
-        center(p, 360., 139., 28., &when, color::variant::MUTED_CHART);
-        if let Metric::Sensor(i) = metric {
-            center(
-                p,
-                360.,
-                242.,
-                27.,
-                units.localized_label(i, locale),
-                color::variant::MUTED_CHART,
-            );
-        }
-        let color = |n| quality::grade(key, n, units.china).0;
-        let number = |x, align, v: Option<f64>| {
-            let text = match v {
-                Some(n) => match metric {
-                    Metric::Sensor(i) => units.format(i, n),
-                    Metric::Index(_) => format!("{n:.0}"),
-                },
-                None => "--".to_string(),
+        if daily {
+            self.month_chart(p, s, &when);
+        } else {
+            let muted = color::variant::MUTED_CHART;
+            center(p, 360., 139., 28., &when, muted);
+            let value = s.slots[current].map(|r| r.max);
+            let text = match (value, metric) {
+                (Some(n), Metric::Sensor(i)) => units.format(i, n),
+                (Some(n), Metric::Index(_)) => format!("{n:.0}"),
+                _ => "--".to_owned(),
             };
             p.text(
-                pos2(x, 192.),
-                align,
+                pos2(360., 192.),
+                Align2::CENTER_CENTER,
                 text,
                 FontId::new(60., din()),
-                v.map(color).unwrap_or(color::variant::MUTED_CHART),
+                value
+                    .map(|v| quality::grade(key, v, units.china).0)
+                    .unwrap_or(muted),
             );
-        };
-        let sample = s.slots[current];
-        if daily {
-            number(333., Align2::RIGHT_CENTER, sample.map(|r| r.max));
-            pill(p, 360., 174., 210., 2., color::variant::MUTED_CHART);
-            number(387., Align2::LEFT_CENTER, sample.map(|r| r.min));
-        } else {
-            number(360., Align2::CENTER_CENTER, sample.map(|r| r.max));
+            if let Metric::Sensor(i) = metric {
+                center(p, 360., 242., 27., units.localized_label(i, locale), muted);
+            }
         }
         let scroll = self.nav.visual_scroll();
+        // Leave room for translated dates, the selected day and 12-hour labels.
+        let day_stride = (90. / layout.width).ceil() as usize;
+        let hour_stride = [1, 2, 3, 4]
+            .into_iter()
+            .find(|&hours| hours as f32 * 4. * layout.width >= 94.)
+            .unwrap_or(4);
         for n in 0..s.slots.len() {
-            let x = win.center(n, scroll);
+            let x = layout.center(n, scroll);
             if !(43.0..=677.0).contains(&x) {
                 continue;
             }
             let selected = n == current;
+            if daily
+                && !selected
+                && (!(s.slots.len() - 1 - n).is_multiple_of(day_stride)
+                    || n.abs_diff(current) as f32 * layout.width < 80.)
+            {
+                continue;
+            }
             let t = s.label_time(n, prefs, self.simulated);
-            if daily || t.minute() < 15 {
+            let half_hour =
+                prefs.clock.h24 && layout.width >= 47. && (30..45).contains(&t.minute());
+            if daily || half_hour || (t.minute() < 15 && t.hour().is_multiple_of(hour_stride)) {
                 let tick = if daily {
                     if n == 29 {
-                        locale.text(Key::Today).into()
+                        let today = locale.text(Key::Today);
+                        p.text(
+                            pos2(x, 570.),
+                            Align2::CENTER_CENTER,
+                            today,
+                            widgets::fit_font(p, today, 24., 84.),
+                            if selected {
+                                WHITE
+                            } else {
+                                color::variant::MUTED_CHART
+                            },
+                        );
+                        continue;
                     } else {
                         locale.date(t, false)
                     }
@@ -432,8 +458,8 @@ impl Egui {
                 center(
                     p,
                     x,
-                    567.,
-                    25.,
+                    if daily { 570. } else { 567. },
+                    if daily { 24. } else { 25. },
                     &tick,
                     if selected {
                         WHITE
@@ -443,7 +469,20 @@ impl Egui {
                 );
             }
         }
-        if self.gpu_history() {
+        if daily {
+            // Keep the first full day readable while hinting at adjacent days.
+            if metric.uses_shares() {
+                strip::paint_edge_shade(p, scroll, 305, SHADE_BOTTOM, 0., layout.width.min(40.));
+            }
+            strip::paint_edge_shade(
+                p,
+                layout.max_scroll() - scroll,
+                305,
+                SHADE_BOTTOM,
+                SIDE as f32,
+                -layout.width.min(40.),
+            );
+        } else if self.gpu_history() {
             strip::paint_left_shade(p, scroll, SHADE_TOP, SHADE_BOTTOM);
         }
     }

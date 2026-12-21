@@ -11,6 +11,7 @@ use air_ui::{container::Grid, layout};
 use egui::{pos2, vec2, Pos2, Rect};
 use std::time::Duration;
 
+mod pinch;
 mod tap;
 
 pub const CARDS: [(usize, f32, f32); 4] = [
@@ -268,6 +269,8 @@ pub struct Navigation {
     pub(crate) tvoc: crate::ui::tvoc::Tvoc,
     history_index: Option<Index>,
     history_session: u64,
+    pinch: Option<pinch::Pinch>,
+    history_width: [Option<f32>; 2],
     other_history_position: Option<(usize, f32)>,
     pub(crate) legend_limit: std::cell::Cell<f32>,
     // Layout knows the actual width in the current font, units and language.
@@ -353,6 +356,8 @@ impl Navigation {
         self.returns.clear();
         self.history_index = None;
         self.other_history_position = None;
+        self.history_width = [None; 2];
+        self.pinch = None;
         self.scroll = 0.;
     }
 
@@ -416,6 +421,14 @@ impl Navigation {
             220.
         }
     }
+    pub(crate) fn month_legend(&self) -> bool {
+        self.window == Window::Month
+            && self
+                .returns
+                .last()
+                .is_some_and(|r| r.page == Page::History && r.to == Page::Legend)
+    }
+
     fn open_legend(&mut self) {
         // Save horizontal chart position separately from vertical reading progress.
         self.go_to(Page::Legend);
@@ -439,6 +452,8 @@ impl Navigation {
     fn start_history(&mut self, window: Window) {
         self.history_session = self.history_session.wrapping_add(1);
         self.other_history_position = None;
+        self.history_width = [None; 2];
+        self.pinch = None;
         self.page = Page::History;
         self.window = window;
         self.scroll = window.max_scroll();
@@ -446,10 +461,11 @@ impl Navigation {
     }
     pub fn focus_slot(&mut self, index: usize) {
         self.cursor = index;
-        let x = self.window.center(index, self.scroll);
-        let margin = self.window.margin() + self.window.width() / 2.;
+        let layout = self.history_layout();
+        let x = layout.center(index, self.scroll);
+        let margin = layout.inset();
         self.scroll =
-            (self.scroll + x - x.clamp(margin, 720. - margin)).clamp(0., self.window.max_scroll());
+            (self.scroll + x - x.clamp(margin, 720. - margin)).clamp(0., layout.max_scroll());
     }
     pub fn co2() -> Self {
         Self {
@@ -487,6 +503,7 @@ impl Navigation {
     }
     pub fn touching(&self) -> bool {
         self.contact.is_some()
+            || self.pinch.is_some()
             || self.installation.press.is_some()
             || self.datetime.touching()
             || self.wifi.touching()
@@ -531,7 +548,7 @@ impl Navigation {
         if self.page == Page::Forecast {
             self.forecast.max_scroll()
         } else {
-            self.window.max_scroll()
+            self.history_layout().max_scroll()
         }
     }
     pub(crate) fn visual_scroll(&self) -> f32 {
@@ -541,13 +558,14 @@ impl Navigation {
     pub(crate) fn move_list(&mut self, x: f32) {
         self.scroll = x;
         if self.page == Page::History {
-            let w = self.window;
+            let w = self.history_layout();
             let x = w.center(self.cursor, self.scroll);
-            let margin = w.margin() + w.width() / 2.;
+            let margin = w.inset();
             self.cursor = w.index(x.clamp(margin, 720. - margin), self.scroll);
         }
     }
     pub fn input_at(&mut self, event: Pointer, now: Duration) -> bool {
+        self.end_pinch();
         self.motion.now = now;
         // Nothing is left to return to once the user is home by any route.
         if self.page.is_home() {
@@ -736,7 +754,7 @@ impl Navigation {
             && (self.page != Page::About || start.y < settings::FOOTER_EDGE)
             && self.vertical_range().is_some();
         let chart = active
-            && ((self.page == Page::History && (268.0..610.).contains(&start.y))
+            && ((self.page == Page::History && Self::on_plot(start))
                 || (self.page == Page::Forecast
                     && self.forecast.max_scroll() > 0.
                     && (120.0..610.).contains(&start.y)));

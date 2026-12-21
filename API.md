@@ -97,6 +97,10 @@ Do not publish the full `/health` response in integration logs. For a one-off re
 
 Series are in `sensors.<key>` and `indices.poa`, `indices.pmv`, oldest to newest. Indices are computed before offsets in both variants. In `24h`, an element is a number or `null`. In `30d`, it is an object of the form `{"min":450,"max":980}` or `null`. Gaps keep their position in the array.
 
+The display and simulation responses for `30d` also include `band_counts` when available. Each metric has 30 arrays of seven quarter-hour counts, ordered from the lowest reading band to the highest and padded with zeros. For example, `band_counts.co2[29]` of `[7,29,0,0,0,0,0]` means seven green and 29 yellow readings today. Missing samples do not count. A metric without readings can be absent. The two PM2.5 scales use `pm25` and `pm25_cn`. See the [inclusive upper bounds](crates/air-offsets/src/bands.rs). Older collectors can return extrema alone.
+
+For temperature, humidity, PMV and POA, the same responses include `daily_averages` keyed by metric. Each array holds 30 arithmetic means in native units, computed from the valid 15-minute samples used for that day’s extrema. Index averages can be fractional. A day without samples is `null`, and an entirely missing channel can be omitted.
+
 - `window` is `24h` or `30d`. `start_ms` and `end_ms` are the starts of the first and last intervals. `now_ms` is the request time. For a fixed step, an element's timestamp equals `start_ms + i × step_ms`. The last element is the latest quarter-hour boundary or the current calendar day.
 - `step_ms` equals 900000 or 86400000. Without parameters, the monthly request groups by UTC+3 and returns `default_day_offset_s:10800`.
 - Both `30d` routes accept one parameter. `?day_offset_s=-18000` sets the offset in seconds from −86399 to 86399. The response will include `day_offset_s`.

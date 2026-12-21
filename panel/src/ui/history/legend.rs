@@ -89,6 +89,69 @@ impl Egui {
         self.scroll_indicator(p, end);
     }
 
+    // Keep the live value and scale above, with the selected date clearly
+    // separated from them. The standard link must remain the last row.
+    pub(super) fn month_details(&self, p: &Painter, mut y: f32) -> f32 {
+        if !self.nav.month_legend() {
+            return y;
+        }
+        let Some(s) = self.visible_series() else {
+            return y;
+        };
+        let prefs = &self.nav.screen.prefs;
+        let locale = prefs.locale;
+        let day = self.nav.cursor;
+        let mut line = locale.date(s.label_time(day, prefs, self.simulated), true);
+        let count = s.shares(day, prefs.units.china).total;
+        if count > 0 {
+            let caption = if count == 1 {
+                Key::HistoryOneReading
+            } else {
+                Key::HistoryCount
+            };
+            line.push_str("   ·   ");
+            line.push_str(&locale.text(caption).replace("{n}", &count.to_string()));
+        } else if s.slots[day].is_none() {
+            line.push_str("   ·   ");
+            line.push_str(locale.text(Key::NoMeasurements));
+        }
+        let row = |y, text: &str| {
+            p.text(
+                pos2(LEFT, y),
+                Align2::LEFT_TOP,
+                text,
+                widgets::fit_font(p, text, 26., RIGHT - LEFT),
+                WHITE,
+            );
+        };
+        row(y, &line);
+        y += 40.;
+        if let (Metric::Sensor(i @ 0..=2), Some(r)) = (s.metric, s.slots[day]) {
+            let units = prefs.units;
+            row(
+                y,
+                &format!(
+                    "{} {}   ·   {} {}  {}",
+                    locale.text(Key::WebMin),
+                    units.format(i, r.min),
+                    locale.text(Key::WebMax),
+                    units.format(i, r.max),
+                    units.localized_label(i, locale)
+                ),
+            );
+            y += 40.;
+        }
+        let hint = match s.metric {
+            Metric::Index(Index::Pmv) => Key::HistoryPmv,
+            m if m.uses_shares() => Key::HistoryShare,
+            _ => Key::HistoryRange,
+        };
+        typography::BODY
+            .layout(p, locale.text(hint), RIGHT - LEFT, MUTED)
+            .paint(p, pos2(LEFT, y))
+            + typography::GAP
+    }
+
     pub(super) fn metric_legend(&self, p: &Painter, metric: Metric, key: &str, unit: &str) {
         let locale = self.nav.screen.prefs.locale;
         let units = self.nav.screen.prefs.units;
@@ -210,9 +273,10 @@ impl Egui {
             Metric::Sensor(2) => ("GB/T 18883-2002", Key::Co2Info),
             Metric::Sensor(_) => return, // Separate combined temperature/RH screen.
         };
+        let info_y = self.month_details(p, TEXT_Y - scroll);
         let bottom = typography::BODY
             .layout(p, locale.text(info), RIGHT - LEFT, WHITE)
-            .paint(p, pos2(LEFT, TEXT_Y - scroll));
+            .paint(p, pos2(LEFT, info_y));
         let standard_y = (bottom + 56.).max(STANDARD_Y - scroll);
         let clickable = metric == Metric::Sensor(0);
         let bounds = p.text(
