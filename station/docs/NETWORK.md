@@ -60,6 +60,26 @@ After the "Forget" command for the active network, an empty marker keeps the pan
 
 Mac checks run from `station` with `cargo test --release --locked --offline supervisor` and from `panel` with `cargo test --release --locked --offline wifi`. On the device, the A → B → A transitions, IP and DNS checks, turning off the test access point, and history retention while offline still need separate testing.
 
+### Operations and owners
+
+The [contract](../../panel/src/services/wifi/contract.rs) starts one operation at a time. It refuses a second one until the first has reported its result, and refuses what the session cannot do: without `wifi.lock` only scanning is available. Every accepted operation ends in one result. "Lock" is the shared `wifi.lock`, for which an operation waits up to 10 s.
+
+| Operation | Runs in | Lock | Commit point | Result | Time limit |
+| --- | --- | --- | --- | --- | --- |
+| Link status | Panel | No | None, reads only | Association, address, signal | Reply from the control socket |
+| Scan | Panel | Only to finish an interrupted operation | None | Network list | 12 s |
+| Connect, use saved | Panel | Whole operation | Rename of `wpa_supplicant.conf` after the address is confirmed | Connected | 22 s to associate, up to 3 s to release the old address, 12 s for the new one |
+| Forget | Panel | Whole operation | Rename of `wpa_supplicant.conf` | Forgotten | Replies from the control socket |
+| Reconnect | Panel | Only for the decision | None, the profile is unchanged | Connected | 16 s |
+| Settings reset | Panel | Whole file commit, without waiting | `.reset-v1` | Restart of the panel | None |
+| Radio start, lease, boot restore | Supervisor | Each 5 s check | None, the state is in memory | Journal entry | 20 s between attempts |
+
+The panel stops waiting for scan, connect and forget after 55 s and shows a timeout. The worker still finishes its rollback, and its late result is dropped.
+
+A failure is one of: wrong password, timeout, unavailable, unsupported security, failed connection, or failed removal. Cancellation is a request. Before the commit point it restores the previous network and reports "unavailable". After it, the operation completes. A client that goes away cancels its operation. If the panel process dies, `wifi.pending` makes the next panel reconcile the radio with the configuration on disk.
+
+The configuration file is the authority for saved networks, and `STATUS` together with `clock.lease` is the authority for the current connection. The handoff to a supervisor service keeps the lock, the marker and both of these.
+
 ### Recovery from "Private Cloud"
 
 In the original `ThirdMqttPage.qml`, the second row calls `reconnectNetworkWithCache()`. In the standalone panel, when Wi-Fi is available, tapping refreshes the MQTT status via the local `/health`. When the connection is lost or there is no IPv4 address, a "Restore Wi-Fi" action appears. Navigating to the page and the label changing during a tap do not trigger anything by themselves.

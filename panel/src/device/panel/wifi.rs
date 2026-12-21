@@ -1,5 +1,6 @@
 //! Wi-Fi driver ownership for the panel, kept off the input and render thread.
 use super::*;
+use air_display::wifi_driver::{Operation, PATIENCE};
 
 // Never run a network operation on the input/render thread. A preview or
 // short panel trial has no driver and cannot change the device's network.
@@ -109,10 +110,7 @@ impl PanelWifi<'_> {
             }
             // One final bound above the driver's association and DHCP timers.
             // Drain late replies without delivering them to a new request.
-            if self
-                .submitted
-                .is_some_and(|t| t.elapsed() > Duration::from_secs(55))
-            {
+            if self.submitted.is_some_and(|t| t.elapsed() > PATIENCE) {
                 driver.cancel();
                 self.submitted = None;
                 self.expired = true;
@@ -122,7 +120,7 @@ impl PanelWifi<'_> {
         if let (Some(station), Some(driver)) = (self.station.filter(|_| cloud), &self.driver) {
             redraw |= nav.connectivity.wifi_reconnect.expire(Instant::now());
             if nav.connectivity.wifi_reconnect.take_request() {
-                if station.stop_reason()?.is_none() && driver.reconnect_saved() {
+                if station.stop_reason()?.is_none() && driver.send(Operation::Reconnect).is_ok() {
                     self.reconnecting = true;
                 } else {
                     nav.connectivity.wifi_reconnect.finish(None, Instant::now());
@@ -140,7 +138,7 @@ impl PanelWifi<'_> {
                         guard(self.ids)?;
                         !Path::new("dev.stop").exists() && !Path::new("panel.stop").exists()
                     };
-                    running && !self.expired && driver.send(command)
+                    running && !self.expired && driver.send(command).is_ok()
                 } else {
                     false
                 };

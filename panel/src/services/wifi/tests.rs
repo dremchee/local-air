@@ -1,22 +1,29 @@
 use super::*;
 use std::os::unix::fs::{symlink, PermissionsExt};
 
+fn changes() -> [Operation; 4] {
+    let ssid = || "test".to_string();
+    [
+        Command::Connect {
+            ssid: ssid(),
+            password: String::new(),
+            security: Security::Open,
+            hidden: false,
+        }
+        .into(),
+        Command::Saved { ssid: ssid() }.into(),
+        Command::Forget { ssid: ssid() }.into(),
+        Operation::Reconnect,
+    ]
+}
+
 #[test]
 fn scan_only_rejects_profile_and_association_commands_before_io() {
     let driver = WifiDriver::scan_only();
     assert!(!driver.resume());
-    assert!(!driver.send(Command::Connect {
-        ssid: "test".into(),
-        password: String::new(),
-        security: Security::Open,
-        hidden: false,
-    }));
-    assert!(!driver.send(Command::Saved {
-        ssid: "test".into()
-    }));
-    assert!(!driver.send(Command::Forget {
-        ssid: "test".into()
-    }));
+    for operation in changes() {
+        assert_eq!(driver.send(operation), Err(Refusal::Unsupported));
+    }
     assert!(!driver.busy());
 
     let mut ctrl = Control::at(Path::new("/nonexistent")).ok().unwrap();
@@ -385,7 +392,7 @@ fn fake_scan_waits_for_the_monitor_and_keeps_ui_responsive() {
             .unwrap_or_else(Event::Error)
     )));
     assert!(worker.busy());
-    assert!(!worker.send(Command::Scan));
+    assert_eq!(worker.send(Command::Scan), Err(Refusal::Busy));
     let mut buf = [0; 256];
     let (n, monitor) = server.recv_from(&mut buf).unwrap();
     assert!(&buf[..n] == b"ATTACH");
@@ -445,4 +452,124 @@ fn preview_list_marks_listed_networks_saved_or_away() {
     assert_eq!(row(0), ("Connect", true, true, false));
     assert_eq!(row(1), ("Cafe", false, false, false));
     assert_eq!(row(2), ("Sobaka 2", false, true, true));
+}
+
+/// Wait for the terminal event of the only running job.
+fn terminal(driver: &WifiDriver) -> Option<Event> {
+    let start = Instant::now();
+    while !driver.job.borrow().as_ref()?.is_finished() {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        thread::sleep(Duration::from_millis(5));
+    }
+    driver.poll()
+}
+
+#[test]
+fn a_session_states_which_operations_it_supports() {
+    let supported = |driver: &WifiDriver| changes().map(|o| driver.supports(&o));
+    let development = WifiDriver::new();
+    assert_eq!(supported(&development), [true, true, true, false]);
+    assert_eq!(
+        development.send(Operation::Reconnect),
+        Err(Refusal::Unsupported)
+    );
+
+    let dir = scratch("supports");
+    let uid = fs::metadata(&dir).unwrap().uid();
+    let lock = dir.join("wifi.lock");
+    fs::write(&lock, "").unwrap();
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o600)).unwrap();
+    let session = WifiDriver::with(Station::detect(&dir, uid), false);
+    assert_eq!(supported(&session), [true; 4]);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_running_operation_refuses_others_and_ends_once() {
+    let driver = WifiDriver::new();
+    assert!(driver.spawn(|cancelled| {
+        while !cancelled.load(Ordering::Acquire) {
+            thread::sleep(Duration::from_millis(1));
+        }
+        Some(Event::Error(Failure::Unavailable))
+    }));
+    for operation in changes().into_iter().take(3) {
+        assert_eq!(driver.send(operation), Err(Refusal::Busy));
+    }
+    assert!(driver.poll().is_none());
+    driver.cancel();
+    assert!(matches!(
+        terminal(&driver),
+        Some(Event::Error(Failure::Unavailable))
+    ));
+    assert!(driver.poll().is_none() && !driver.busy());
+
+    assert!(driver.spawn(|_| panic!("a failed worker still reports a result")));
+    assert!(matches!(
+        terminal(&driver),
+        Some(Event::Error(Failure::Unavailable))
+    ));
+    assert!(driver.poll().is_none() && !driver.busy());
+}
+
+#[test]
+fn a_lost_client_cancels_its_operation() {
+    let (sent, seen) = std::sync::mpsc::channel();
+    let driver = WifiDriver::new();
+    assert!(driver.spawn(move |cancelled| {
+        let start = Instant::now();
+        while !cancelled.load(Ordering::Acquire) && start.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(1));
+        }
+        sent.send(cancelled.load(Ordering::Acquire)).unwrap();
+        None
+    }));
+    drop(driver);
+    assert!(seen.recv_timeout(Duration::from_secs(6)).unwrap());
+}
+
+#[test]
+fn malformed_input_ends_before_any_radio_command() {
+    let dir = scratch("malformed");
+    let uid = fs::metadata(&dir).unwrap().uid();
+    let conf = dir.join("wpa_supplicant.conf");
+    let run = |command| {
+        let mut ctrl = Control::at(Path::new("/nonexistent")).ok().unwrap();
+        let result = dispatch(command, &mut ctrl, &conf, uid, None, |_, _| panic!("lease"));
+        assert!(ctrl.command.borrow().is_none() && ctrl.events.is_none());
+        result.err().unwrap()
+    };
+    let connect = |ssid: &str, password: &str, security| Command::Connect {
+        ssid: ssid.into(),
+        password: password.into(),
+        security,
+        hidden: false,
+    };
+    for (command, expected) in [
+        (connect("", "", Security::Open), Failure::Unsupported),
+        (
+            connect(&"a".repeat(33), "", Security::Open),
+            Failure::Unsupported,
+        ),
+        (connect("a\nb", "", Security::Open), Failure::Unsupported),
+        (
+            connect("test", "password", Security::Wpa3),
+            Failure::Unsupported,
+        ),
+        (
+            connect("test", &"x".repeat(65), Security::Wpa2),
+            Failure::Password,
+        ),
+        (
+            Command::Saved {
+                ssid: "x".repeat(4096),
+            },
+            Failure::Unavailable,
+        ),
+        (Command::Forget { ssid: "\0".into() }, Failure::Forget),
+    ] {
+        assert_eq!(run(command), expected);
+    }
+    assert!(!conf.exists());
+    fs::remove_dir_all(dir).unwrap();
 }

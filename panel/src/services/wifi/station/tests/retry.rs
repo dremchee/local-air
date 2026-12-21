@@ -10,10 +10,7 @@ fn retry(s: &Station, steps: &[(&str, &str)], timeout: Duration) -> Event {
     server
         .set_read_timeout(Some(Duration::from_secs(2)))
         .unwrap();
-    let driver = WifiDriver {
-        station: Some(s.clone()),
-        ..WifiDriver::new()
-    };
+    let driver = WifiDriver::with(Some(s.clone()), false);
     let station = s.clone();
     let mut ctrl = Control::at(&path).ok().unwrap();
     assert!(driver.spawn(move |cancelled| {

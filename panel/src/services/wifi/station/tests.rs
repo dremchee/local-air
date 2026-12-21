@@ -448,10 +448,7 @@ fn cold_start_leaves_the_loaded_configuration_alone() {
             assert!(!s.dir.join(ACTIVE).exists());
             assert!(!s.needs_resume());
         }
-        let driver = WifiDriver {
-            station: Some(s.clone()),
-            ..Default::default()
-        };
+        let driver = WifiDriver::with(Some(s.clone()), false);
         assert!(driver.stop());
     });
 }

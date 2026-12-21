@@ -86,6 +86,8 @@ impl Security {
     }
 }
 
+mod contract;
+pub use contract::{Operation, Refusal, PATIENCE};
 mod link;
 use link::{bars, dbm};
 pub use link::{Association, Link, Observation};
@@ -120,28 +122,26 @@ pub struct WifiDriver {
 
 impl WifiDriver {
     pub fn new() -> Self {
-        Self {
-            job: RefCell::new(None),
-            cancelled: Arc::default(),
-            station: None,
-            scan_only: false,
-        }
+        Self::with(None, false)
     }
 
     pub fn scan_only() -> Self {
-        Self {
-            scan_only: true,
-            ..Self::new()
-        }
+        Self::with(None, true)
     }
 
     pub fn station() -> Self {
         match Station::detect(Path::new("."), 0) {
-            Some(station) => Self {
-                station: Some(station),
-                ..Self::new()
-            },
+            Some(station) => Self::with(Some(station), false),
             None => Self::scan_only(),
+        }
+    }
+
+    fn with(station: Option<Station>, scan_only: bool) -> Self {
+        Self {
+            job: RefCell::new(None),
+            cancelled: Arc::default(),
+            station,
+            scan_only,
         }
     }
 
@@ -149,15 +149,35 @@ impl WifiDriver {
         self.scan_only
     }
 
+    pub fn supports(&self, operation: &Operation) -> bool {
+        match operation {
+            Operation::Edit(Command::Scan) => true,
+            Operation::Edit(_) => !self.scan_only,
+            Operation::Reconnect => self.station.is_some(),
+        }
+    }
+
     pub fn busy(&self) -> bool {
         self.job.borrow().is_some()
     }
 
-    pub fn send(&self, command: Command) -> bool {
+    pub fn send(&self, operation: impl Into<Operation>) -> std::result::Result<(), Refusal> {
+        let operation = operation.into();
+        if !self.supports(&operation) {
+            return Err(Refusal::Unsupported);
+        }
+        if self.busy() {
+            return Err(Refusal::Busy);
+        }
+        let started = match operation {
+            Operation::Edit(command) => self.edit(command),
+            Operation::Reconnect => self.reconnect_saved(),
+        };
+        started.then_some(()).ok_or(Refusal::Unavailable)
+    }
+
+    fn edit(&self, command: Command) -> bool {
         if self.scan_only {
-            if !matches!(command, Command::Scan) {
-                return false;
-            }
             return self.spawn(|cancelled| {
                 let result = Control::open().and_then(|mut ctrl| {
                     ctrl.scan_only = true;
@@ -244,6 +264,14 @@ impl WifiDriver {
             let _ = job.join();
         }
         self.station.is_some() || self.scan_only || !Path::new(ACTIVE).exists() || restore().is_ok()
+    }
+}
+
+/// A lost client cancels its operation. The worker restores the previous
+/// network on its own, or `wifi.pending` leaves that to the next panel.
+impl Drop for WifiDriver {
+    fn drop(&mut self) {
+        self.cancel();
     }
 }
 

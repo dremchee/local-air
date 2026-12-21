@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 fn main() -> Result<(), &'static str> {
     let driver = WifiDriver::new();
     let start = Instant::now();
-    if !driver.send(Command::Scan) {
+    if driver.send(Command::Scan).is_err() {
         return Err("could not start scan");
     }
     loop {
