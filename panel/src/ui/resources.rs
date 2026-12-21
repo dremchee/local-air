@@ -15,10 +15,12 @@ impl Egui {
                     .as_slice()
             };
         }
+        // Builds without the stock firmware draw open stand-ins of its PNGs.
         #[cfg(not(feature = "device-assets"))]
         macro_rules! png_bytes {
             ($name:literal) => {
-                include_bytes!(concat!("../../private/", $name, ".png")).as_slice()
+                open_png(include_bytes!(concat!("../../assets/savers/", $name, ".svg")))?
+                    .as_slice()
             };
         }
         let ctx = Context::default();
@@ -131,4 +133,30 @@ impl Egui {
             originals: [None; 5],
         })
     }
+}
+
+/// A PNG of an SVG at its own size, for the places that load the stock
+/// PNGs of the device.
+#[cfg(not(feature = "device-assets"))]
+fn open_png(svg: &[u8]) -> Result<Vec<u8>> {
+    let tree = resvg::usvg::Tree::from_data(svg, &Default::default())?;
+    let size = tree.size().to_int_size();
+    let mut pixmap =
+        resvg::tiny_skia::Pixmap::new(size.width(), size.height()).ok_or("empty SVG")?;
+    resvg::render(&tree, Default::default(), &mut pixmap.as_mut());
+    // PNG stores straight alpha, the pixmap premultiplied.
+    let pixels: Vec<u8> = pixmap
+        .pixels()
+        .iter()
+        .flat_map(|p| {
+            let c = p.demultiply();
+            [c.red(), c.green(), c.blue(), c.alpha()]
+        })
+        .collect();
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, size.width(), size.height());
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header()?.write_image_data(&pixels)?;
+    Ok(png)
 }

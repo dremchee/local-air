@@ -47,6 +47,7 @@ dependencies = [
  "air-addon-ui",
  "air-offsets",
  "air-package",
+ "air-sensors",
  "air-ui",
  "device-paths",
  "drm",
@@ -88,6 +89,7 @@ dependencies = [
 name = "air-package"
 version = "0.1.0"
 dependencies = [
+ "air-sensors",
  "serde_json",
 ]
 

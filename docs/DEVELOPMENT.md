@@ -6,7 +6,7 @@ How to build, test and preview Local Air on a Mac. For what Local Air is and how
 
 Use `make firmware` for the two ARM programs, `make source` for the source archive or `make package` for the CGS1 payload and source archive. Packaging requires `rustup component add rust-docs`. See [release checks](RELEASE.md).
 
-To build from a fresh clone, follow the [installer build instructions](../INSTALL.md#building-from-source). In this mode, the panel reads fonts, screensaver graphics and the chart background from the CGS1. The Mac preview requires local assets in `panel/private/`. The repository excludes backups, device recordings and the separate Home Assistant QML dashboard (`dashboard/`).
+To build from a fresh clone, follow the [installer build instructions](../INSTALL.md#building-from-source). In this mode, the panel reads fonts, screensaver graphics and the chart background from the CGS1. The Mac preview and the panel tests use the open fonts and graphics in `panel/assets/` and need nothing from `panel/private/`. The repository excludes backups, device recordings and the separate Home Assistant QML dashboard (`dashboard/`).
 
 New USB installations use `air-service` and `air-display`. Wi-Fi updates keep the filenames required by the installed launcher. On devices provisioned through v0.2.5 these are `local-air` and `air-display`. The desktop USB installer is still called `local-air`.
 

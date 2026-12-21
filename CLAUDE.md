@@ -9,7 +9,7 @@ Read the [coding guidelines](RULES.md) before changing any code and follow them 
 `station`, `panel`, `tools`, `sdk` and `crates/*` are separate Cargo projects. Before committing, run `make check` from the repository root. It tests all projects, builds for ARM and checks the web code. Run `make check STAND=1` to include the Docker test environment. You can also run the tests separately.
 
 - In `station`, run `cargo test --offline --locked`.
-- In `panel`, run `cargo test --offline --locked`. This requires the `panel/private` directory, which Git does not track.
+- In `panel`, run `cargo test --offline --locked`.
 - For `tools`, run `sh tools/run.sh test` from the repository root.
 - In `sdk`, run `cargo test --offline --locked`.
 
