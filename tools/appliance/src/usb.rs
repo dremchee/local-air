@@ -191,7 +191,6 @@ test ! -e {BOOT}
 test ! -L {BOOT}
 test -f /data/etc/serial_flag
 test -f /usr/lib/fonts/Roboto-Regular.ttf
-test -f /data/lib/DNC57.OTF
 {CO2_CHECK}
 grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status
 test "$(cat /sys/class/power_supply/battery/capacity)" -ge 50

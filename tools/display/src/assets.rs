@@ -16,7 +16,6 @@ pub fn extract(dir: &Path) -> Result<()> {
         fonts.join("fonts/Roboto-Regular.ttf"),
         dir.join("Roboto-Regular.ttf"),
     )?;
-    fs::copy(fonts.join("DNC57.OTF"), dir.join("DNC57.otf"))?;
     Ok(())
 }
 #[test]

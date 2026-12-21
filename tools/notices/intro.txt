@@ -14,8 +14,11 @@ Additional sources
   The Beijing entry uses GeoNames record 1816670, credited below.
 - SQLite amalgamation bundled by libsqlite3-sys, https://sqlite.org/copyright.html
 - musl COPYRIGHT from the Zig 0.14.1 distribution, lib/libc/musl/COPYRIGHT
+- D-DIN Condensed font by Datto, embedded in the panel for its digits
+  https://www.datto.com/fonts/d-din (SIL OFL 1.1)
 - Rust standard library notices are included in the binary archive.
-- The device-assets build reads the device fonts and Qt icons at runtime.
+- The device-assets build reads the Roboto and Source Han Sans device fonts
+  and Qt icons at runtime.
   These assets and SnowApp are not included in the archives.
 
 Location and optional weather services

@@ -98,6 +98,11 @@ fn main() -> Result<()> {
         &extra.join("lucide/LICENSE"),
     )?;
     add(&mut texts, "musl".into(), &extra.join("musl-COPYRIGHT"))?;
+    add(
+        &mut texts,
+        "D-DIN Condensed font, Datto".into(),
+        Path::new("panel/assets/fonts/D-DIN-OFL.txt"),
+    )?;
     let mut lines = inventory.lines();
     ensure!(
         lines.next() == Some("crate\tversion\tdeclared_license"),

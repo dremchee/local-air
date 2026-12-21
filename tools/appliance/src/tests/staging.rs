@@ -715,7 +715,6 @@ fn usb_fixture() -> Result<(tempfile::TempDir, upgrade::Bundle)> {
     for (name, data) in [
         ("/data/etc/setting.ini", "co2_type=2\npm25_enabled=true\n"),
         ("/data/bin/SnowApp", "vendor app"),
-        ("/data/lib/DNC57.OTF", "font"),
         ("/data/etc/serial_flag", ""),
     ] {
         fs::create_dir_all(local(name).parent().unwrap())?;
