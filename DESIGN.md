@@ -130,9 +130,9 @@ Archivo Regular supplies Latin display type and numerals. The VitePress base sta
 
 ## Layout
 
-Use the full page width. On desktop, inset chapter copy by 4cqw and leave 9cqw between two equal columns. The opening directory gives the left column 58.33cqw. Guide articles use two columns with 9cqw between rows and 10cqw between columns.
+Use the full page width. On desktop, inset chapter copy by 4cqw and leave 9cqw between two equal columns. The opening directory pairs a short overview with the installation link and secondary navigation. Use a 1.1 to 1 column ratio on wide screens. Guide articles use two columns with 9cqw between rows and 10cqw between columns.
 
-The sticky stage is at least one small viewport tall and at least half the container width. Center the model at 44% of the stage height. At 1100px and below, move it to 39% and let the directory sit at the bottom in flow. At 999px and below, equalize the directory columns.
+Pin the stage only when it fits in the viewport. Center the model at 44% of the stage height on desktop. Reserve the central half of the width for the moving device and wrap side captions within 20cqw each. At 1100px and below, center the model at 43% and equalize the directory columns.
 
 At 760px and below, stack the descriptions, place the illustrations and preview controls below the model and replace the five sample channels with a count. Use 5cqw copy insets. Compact the stage for phones up to 829px tall. At 550px tall and below, keep the chapter text visible through transitions.
 
@@ -152,7 +152,7 @@ One damped scroll timeline starts with a close view of the assembled monitor. Th
 
 ### Chapter heading and directory
 
-Place a two-digit index opposite the heading. Hide the decorative number from assistive technology. Group the opening links by destination and keep the language switch beside installation. Underline links in white on hover and keyboard focus. Keyboard focus adds a 2px white outline with a 4px offset.
+Place the language switch opposite the product name. Set the installation link in the same type as the overview heading, with a thin rule and a single arrow beside the label. Group the comparison, documentation and release links below it as plain text links. Keyboard focus adds a 2px white outline with a 4px offset.
 
 ### Chapter previews and comparison rows
 

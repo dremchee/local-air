@@ -33,22 +33,18 @@ const { text, news, ru, href, alternate } = usePromo()
               </nav>
             </header>
             <div class="directory">
-              <div>
+              <div class="overview">
                 <h2>{{ text.intro.overview }}</h2>
                 <p>{{ text.intro.description }}</p>
               </div>
-              <div>
-                <h2><a :href="href('docs')">{{ text.nav.documentation }} <Arrow /></a></h2>
-                <div class="row">
-                  <a :href="href('setup')">{{ text.nav.install }}</a>
+              <nav class="destinations" :aria-label="text.intro.actions">
+                <a class="install" :href="href('setup')">{{ text.intro.install }} <Arrow /></a>
+                <div class="shortcuts">
+                  <a href="#compare">{{ text.intro.compare }}</a>
+                  <a :href="href('docs')">{{ text.nav.documentation }}</a>
                   <a v-if="news" href="#whats-new">{{ text.nav.whatsNew }}</a>
                 </div>
-              </div>
-              <a href="#compare" class="jump">
-                <h2>{{ text.intro.compare }} <Arrow down /></h2>
-                <p>{{ text.intro.comparison }}</p>
-              </a>
-              <a class="install" :href="href('setup')">{{ text.intro.install }} <Arrow /></a>
+              </nav>
             </div>
           </section>
         </div>

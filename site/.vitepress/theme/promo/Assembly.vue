@@ -47,7 +47,10 @@ onMounted(async () => {
   if (disposed) return model.dispose()
 
   const scene = model
-  const callouts = createCallouts(el.closest<HTMLElement>('.fixed-stage')!, el, scene, hardwareFacts)
+  const stage = el.closest<HTMLElement>('.fixed-stage')!
+  const directory = track.querySelector<HTMLElement>('.directory')!
+  const callouts = createCallouts(stage, el, scene, hardwareFacts)
+  let coverDrop = 0
   let frame = 0
   let lastTime = 0
   let position = 0
@@ -87,6 +90,8 @@ onMounted(async () => {
       slot.style.transform = 'translate3d(0,' + (shift * 7) + '%,0)'
       slot.style.setProperty('--reveal', String(strength))
     }
+    // Move the monitor and its leaders together, easing back for the next chapter.
+    stage.style.translate = '0 ' + coverDrop * (1 - ease(clamp(chapter))) + 'px'
     const progress = offset < returnAt
       ? 1 - clamp((offset - pullBack) / separate)
       : clamp((offset - returnAt) / assemble)
@@ -113,8 +118,14 @@ onMounted(async () => {
   function schedule() {
     if (!frame) frame = requestAnimationFrame(paint)
   }
+  // A pinned stage taller than the viewport would hide the bottom links.
+  const canPin = () => !reduce.matches && !short.matches && screen <= window.innerHeight + 1
+  function checkViewport() {
+    if (canPin() !== animated) measure()
+  }
   function measure() {
-    animated = !reduce.matches && !short.matches
+    screen = slots[0].getBoundingClientRect().height
+    animated = canPin()
     if (animated) el.style.removeProperty('opacity')
     track.classList.toggle('scripted', animated)
     track.style.setProperty('--travel', String(intro + stride * slots.length))
@@ -124,8 +135,11 @@ onMounted(async () => {
         slot.removeAttribute('style')
       }
     }
-    screen = slots[0].getBoundingClientRect().height
     const bounds = track.getBoundingClientRect()
+    const canvasBottom = el.parentElement!.offsetTop + el.clientHeight / 2
+    coverDrop = bounds.width > 760
+      ? Math.max(0, Math.min(screen * .06, directory.offsetTop - canvasBottom))
+      : 0
     start = bounds.top + window.scrollY
     travel = Math.max(0, bounds.height - screen)
     position = Math.min(travel, Math.max(0, -bounds.top))
@@ -138,12 +152,14 @@ onMounted(async () => {
   function stop() {
     cancelAnimationFrame(frame)
     window.removeEventListener('scroll', schedule)
+    window.removeEventListener('resize', checkViewport)
     reduce.removeEventListener('change', measure)
     short.removeEventListener('change', measure)
     el.removeEventListener('webglcontextlost', stop)
     stopPreview()
     resizer.disconnect()
     scene.dispose()
+    stage.style.removeProperty('translate')
     failed.value = true
     ready.value = false
     track.classList.remove('scripted')
@@ -155,8 +171,10 @@ onMounted(async () => {
   }
   cleanup = stop
   resizer.observe(el)
+  resizer.observe(directory)
   resizer.observe(track)
   window.addEventListener('scroll', schedule, { passive: true })
+  window.addEventListener('resize', checkViewport)
   reduce.addEventListener('change', measure)
   short.addEventListener('change', measure)
   el.addEventListener('webglcontextlost', stop)
