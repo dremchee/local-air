@@ -1,6 +1,6 @@
 # Lua and Canvas for Local Air
 
-**Design proposal for add-on API 2.** The current loader accepts [declarative API 1 add-ons](../EXTENSIONS.md#what-works-today) only. The Lua examples, capabilities and SDK commands here are proposed interfaces. No runtime or device support is implied.
+**Design of add-on API 2.** The [simulator and SDK](../sdk/README.md#write-the-screen-in-lua) run Lua add-ons with inline Canvas on a Mac. Fullscreen screens, animation and screensavers are proposals. A CGS1 accepts [declarative API 1 add-ons](../EXTENSIONS.md#what-works-today) only.
 
 [First add-on](#first-add-on) · [Logic and state](#logic-and-state) · [Canvas](#canvas) · [Input and animation](#input-and-animation) · [Implementation plan](#implementation-plan)
 
@@ -48,7 +48,7 @@ air.screen("climate", {
 })
 ```
 
-The SDK should provide `lair new my-air --template lua` and `lair dev ./my-air`. The first command writes the example. The second opens a 720 × 720 preview, watches files and reloads on save. The preview starts with sample readings and offers sliders, a clock, touch input, English and Russian, and missing, warming and stale samples. Saving a broken edit keeps the last good frame and points to the file and line.
+`lair new my-air --template lua` writes the gauge of the next section and `lair dev my-air` opens it in the simulator, which reloads it on save. The simulator has sliders for the readings, a clock, touch input, English and Russian, and missing, warming and stale samples. Saving a broken edit keeps the last good screen and points to the file and line.
 
 Use the [same CLI](../EXTENSIONS.md#proposed-workflow) for JSON and Lua. Include completion and type hints for the editor, a searchable component gallery, a single API reference generated from the capability definitions, and small projects with deterministic fixtures. Preview uses simulated actions. Device installation is always explicit.
 
@@ -240,7 +240,13 @@ Keep the collector independent. The panel owns [layout and rendering](../panel/d
 
 ## Implementation plan
 
-The manifest, the capability check and the permission check of step 1 are in [api2](../crates/air-package/src/api2.rs). The choice of a Lua runtime is open.
+The manifest, the capability check and the permission check of step 1 are in [api2](../crates/air-package/src/api2.rs).
+
+Steps 2 and 3 work on a Mac. [air-lua](../crates/air-lua/src/lib.rs) runs Lua 5.4 through `mlua`, which compiles the bundled interpreter. Its [prelude](../crates/air-lua/src/air.lua) holds the `air` module. The code declares an ordinary package, and each view replaces only the component tree of its screen, so the [panel](../panel/src/ui/package_screen.rs) needs no interpreter. `lair check` runs every screen with and without readings. A callback may take 2 million instructions and an add-on 16 MB.
+
+Still open on the Mac: `age_s` of a reading, Rooms rebuilt in Lua, editor hints, and a separate worker process. The interpreter now shares the process of the simulator. That stops loops and leaks but is not the isolation a device needs, so no firmware package may depend on `air-lua`.
+
+Repeat the checks with `cargo test --locked --offline -p air-lua` and `cargo test --locked --offline -p local-air-preview program::`. They cover the gauge at zero, missing, stale and over-limit readings, one log line per crossing, a tap, a broken edit, line numbers of errors, endless loops, memory and drawing limits.
 
 Each step has a demonstration or failure test. The authoring work can start on Mac while device recovery is developed separately. Device execution stays off until the isolation and recovery checks pass.
 

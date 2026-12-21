@@ -29,6 +29,33 @@ Screens at the bottom opens the home screen, power menu, screen saver, first set
 
 Click to tap and drag to swipe. The add-on's screens are in the home row and its settings under **Settings → Add-ons**.
 
+## Write the screen in Lua
+
+The `lua` template is two files, `manifest.json` and `main.lua`. The code builds the screen from the same components and can draw its own.
+
+```sh
+bin/lair new my-gauge --template lua --name "My gauge"
+bin/lair dev my-gauge
+```
+
+A CGS1 does not run Lua yet, so these add-ons work only in the simulator and `lair install` refuses them.
+
+A broken edit leaves the last working version on the display. The status bar and Logs show the error with its line, such as `Load failed, main.lua:19`. `air.log("text")` and `print` write to Logs too. `lair check` runs every screen with sample readings and then without any, so a forgotten missing value is found before the window opens.
+
+| In `main.lua` | What it does |
+| --- | --- |
+| `air.screen(id, { title, view, tap, show, hide })` | A screen. `view(ctx)` returns a component. The other handlers are optional |
+| `air.settings { id = ui.number { ... } }` | Settings on the add-on's page: `ui.toggle`, `ui.choice`, `ui.number`, `ui.time`, `ui.textInput` |
+| `air.quick(id, { kind, screen or setting, icon })` | A quick panel tile that opens a screen or switches a toggle |
+| `air.on("sensor.co2", fn)`, `air.on("setting.limit", fn)` | `fn(ctx, event)` with `event.previous` and `event.current`, while the add-on is on the display |
+| `air.open(id)`, `air.back()`, `air.openHistory("co2", "24h")` | Navigation, from handlers only |
+| `ui.column`, `ui.row`, `ui.grid`, `ui.text`, `ui.reading`, `ui.icon` | Stock components |
+| `ui.canvas { width, height, draw }` | A drawing. `draw(c, ctx)` calls `c:clear`, `c:line`, `c:arc`, `c:rect`, `c:circle`, `c:text`, `c:icon` and `c:hit` for a tap target |
+
+`ctx.sensors.co2` has `status`, `unit` and, while the status is `ok`, `value`. The manifest lists the sensors in `permissions.sensors`. `ctx.settings`, `ctx.locale` and `ctx.clock` hold the rest. Only `require("air")` works: there are no files, network or system functions. A callback that runs too long or takes too much memory ends with an error.
+
+## Install on a CGS1
+
 When the add-on is ready, send it to a CGS1 on your network.
 
 ```sh

@@ -336,7 +336,7 @@ A new action offered by both clients needs one operation and a parity test.
 - [API 1](../EXTENSIONS.md#contribution-points) provides declarative screens, settings and tiles. Its [parser](../crates/air-package/src/manifest.rs) rejects `requires` and `permissions`, and reports only the version for a package of another API.
 - The [API 2 contract](../crates/air-package/src/api2.rs) is a separate manifest parser with [fixtures](../crates/air-package/fixtures/api2/). It keeps the features of the host apart from the access an add-on asks for and the access the owner grants. It needs no interpreter.
 - `Instance::check` decides on a whole batch of requests: allowed, undeclared, denied, stale or canceled. The host keeps this state, so a worker cannot widen its own access. Requests carry sensors and periods, never credentials or paths.
-- The panel, the simulator and the [SDK](../sdk/) load packages through one function and report the same problems. All of them refuse API 2 today.
+- The panel, the simulator and the [SDK](../sdk/) load API 1 packages through one function and report the same problems. The simulator and SDK run API 2 through [air-lua](../crates/air-lua/). The panel refuses it.
 
 Execution belongs to ARCH-17. A new request type must be added to this check together with its tests.
 
@@ -348,11 +348,11 @@ Execution belongs to ARCH-17. A new request type must be added to this check tog
 
 **Prerequisites.** A Mac prototype can start independently with isolated fixtures. Device execution requires ARCH-16 and the isolation, recovery and measurement checks below.
 
-**Already implemented.** The [desktop preview](../panel/tools/desktop/) loads declarative add-ons. [Lua and Canvas](LUA-CANVAS.md#implementation-plan), offline disable, trial and rollback for add-ons are proposed features.
+**Already implemented.** The [desktop preview](../panel/tools/desktop/) runs [Lua add-ons](LUA-CANVAS.md#implementation-plan) with inline Canvas, limits on instructions, memory and drawing commands, and errors with source lines. The interpreter shares its process. Offline disable, trial and rollback for add-ons are proposed features.
 
 **Remaining work**
 
-- Prototype Lua on Mac with bounded inputs and outputs, scheduling, invalidation and error reporting. Measure memory and runtime cost before deciding whether to pursue a worker process on CGS1.
+- Measure memory and runtime cost before deciding whether to pursue a worker process on CGS1.
 - Define and verify the actual process restriction mechanism on the target Linux system, including access to inherited descriptors, credentials, the filesystem and network. Establish bounds on execution time, memory, queues and drawing operations.
 - Implement offline disable and recovery of the previous add-on revision and its compatible settings after an interrupted trial. Test an infinite loop, worker death and malformed output. Keep device execution disabled until the safety checks pass.
 

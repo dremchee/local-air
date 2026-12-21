@@ -7,7 +7,7 @@ Local Air is built to be extended by its users. A developer builds an add-on wit
 | A developer wants to | SDK part | Status |
 | --- | --- | --- |
 | Add screens, a settings page and quick panel tiles | [API 1](#what-works-today): JSON and SVG rendered with the stock UI kit | Works in this tree. Try [Rooms](sdk/examples/rooms) on Mac. The device loader and web installation were added after the v0.2.9 tag |
-| Add logic, state, touch handlers and their own drawing | [API 2](docs/LUA-CANVAS.md#first-add-on): Lua with native components, inline Canvas and fullscreen screens | Proposed. A Mac prototype comes first. Devices get it after isolation and recovery tests |
+| Add logic, state, touch handlers and their own drawing | [API 2](docs/LUA-CANVAS.md#first-add-on): Lua with native components, inline Canvas and fullscreen screens | Lua screens, settings, taps and inline Canvas [work in the simulator](sdk/README.md#write-the-screen-in-lua). Fullscreen is proposed. Devices get Lua after isolation and recovery tests |
 | Create, check, preview, pack and install a project | [`lair` CLI](#sdk-for-users-and-ai-agents), schemas, templates, simulator and structured errors | `lair new`, `check` and `install`, `list` and `remove` over the web panel work in [sdk](sdk). `make sdk` builds a folder with `lair` and the simulator, and `lair dev` runs the whole CGS1 interface on a Mac with the add-on, without the firmware sources. Packing into `.lair` archives is planned |
 | Show data from Home Assistant or an HTTP JSON service | [Named read-only connections](#integrations-and-custom-logic) | Planned |
 
@@ -162,7 +162,7 @@ On the CGS1 the panel loads the add-ons in `/data/.local-air/packages`, one fold
 
 [Lua and Canvas](docs/LUA-CANVAS.md) defines the proposed author API and [implementation plan](docs/LUA-CANVAS.md#implementation-plan). Keep API 1 for declarative add-ons. Add API 2 for authors who want computations, event handlers, state or custom drawing. A Lua view can use stock components, insert a canvas in the layout or fill the 720 × 720 screen. The panel validates and paints the output and retains control of system gestures.
 
-The first Mac milestone is a two-file CO2 gauge with a native threshold setting and a tap target. It uses only local readings. Fullscreen animation, an Eyes prototype and tests on ARM follow. This work can proceed independently of the external integration service.
+The two-file CO2 gauge of the `lua` template runs in the simulator with a native threshold setting and a tap target. It uses only local readings. Fullscreen animation, an Eyes prototype and tests on ARM follow. This work can proceed independently of the external integration service.
 
 ## SDK for users and AI agents
 
@@ -189,7 +189,7 @@ target/release/lair remove home.my_air
 target/release/lair logout
 ```
 
-`new` writes a project into a folder with no visible files from the `basic` template, or from `--template rooms`, a copy of the [Rooms example](sdk/examples/rooms). The id defaults to `home.` and the folder name, and `--id` sets another one. Every new project passes its own check. `check` runs the same schema check as the panel before installation and prints every problem with its file and JSON pointer. `--json` prints the answer of the web panel's install route. The exit code is 0 for a valid add-on, 1 for problems and 2 for bad arguments. Whether the panel's fonts draw every text and every icon renders is checked on the CGS1 during installation. Install the folder with `lair install` or from the **Add-ons** tab of the web panel.
+`new` writes a project into a folder with no visible files from the `basic` template, from `--template lua`, a [gauge drawn in code](sdk/README.md#write-the-screen-in-lua), or from `--template rooms`, a copy of the [Rooms example](sdk/examples/rooms). A Lua add-on runs in the simulator only, and `install` refuses it. The id defaults to `home.` and the folder name, and `--id` sets another one. Every new project passes its own check. `check` runs the same schema check as the panel before installation and prints every problem with its file and JSON pointer. `--json` prints the answer of the web panel's install route. The exit code is 0 for a valid add-on, 1 for problems and 2 for bad arguments. Whether the panel's fonts draw every text and every icon renders is checked on the CGS1 during installation. Install the folder with `lair install` or from the **Add-ons** tab of the web panel.
 
 `make sdk` builds `target/sdk` on a Mac: `bin/lair`, the simulator, the examples and a [guide](sdk/README.md). Copy the folder anywhere. `bin/lair dev my-air` opens the project in the simulator without the firmware sources. `LAIR_SIMULATOR` picks another simulator program. The SDK is not yet signed or published for download.
 
@@ -205,7 +205,6 @@ The commands below are planned.
 
 ```sh
 lair new rooms --template rooms
-lair new my-air --template lua
 lair capabilities --device home --json
 lair check ./rooms --json
 lair preview ./rooms --fixture stale --output rooms.png

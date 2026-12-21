@@ -109,12 +109,13 @@ The features have already been tested on the Mac and still need confirmation on 
 
 ### 5. Add-ons without rebuilding the firmware
 
-The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without rebuilding it. [API 1](EXTENSIONS.md#what-works-today) covers declarative add-ons. [Lua and Canvas](docs/LUA-CANVAS.md) is the proposed API 2 for custom logic and drawing. An add-on failure must leave measurements, history and stock navigation available.
+The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without rebuilding it. [API 1](EXTENSIONS.md#what-works-today) covers declarative add-ons. [Lua and Canvas](docs/LUA-CANVAS.md) is API 2 for custom logic and drawing. It runs in the simulator only. An add-on failure must leave measurements, history and stock navigation available.
 
 - [x] Move the panel to the [LCD UI kit](panel/docs/UI.md) without changing pixels: tokens in a separate crate, then components, then layout containers.
 - [x] Implement API 1 screens, native settings, quick tiles, [Rooms](sdk/examples/rooms) and the Mac snapshot preview.
 - [x] Implement the device loader, reload and web folder installation, update and removal.
-- [ ] Build the [first Lua milestone on Mac](docs/LUA-CANVAS.md#implementation-plan). Preview a two-file gauge with a threshold, touch and live reload. Verify two Rooms revisions and an invalid edit in one session.
+- [x] Run the two-file [Lua gauge](sdk/README.md#write-the-screen-in-lua) in the simulator with a threshold, touch, live reload and errors with source lines.
+- [ ] Rebuild Rooms in Lua with all five editors and both tiles, and reload two revisions in one session.
 - [x] Check fonts and SVG rendering of a staged add-on before it replaces the installed one.
 - [ ] Add offline disable, trial, rollback and backup. Verify the lifecycle on a CGS1 without restarting the panel or collector.
 - [ ] Prototype fullscreen Canvas, gestures and Eyes. Measure ARM resource use and test worker isolation and recovery before enabling Lua on devices.
