@@ -1,6 +1,7 @@
 //! Pages of extension packages, built from their checked descriptions with
 //! the same components as the stock pages. See `EXTENSIONS.md`.
 use super::*;
+use crate::wifi::KeyboardKey;
 use air_package::{Kind, Package, Value as Setting};
 use air_ui::widget::list::{Item, Line, List};
 
@@ -159,6 +160,18 @@ impl Navigation {
                 let editor = match kind {
                     Kind::Choice { .. } => Some(Page::PackageChoice(index as u8, setting as u8)),
                     Kind::Number { .. } => Some(Page::PackageNumber(index as u8, setting as u8)),
+                    Kind::Text { max, .. } => {
+                        let max = *max;
+                        let text = match &installed.values[setting] {
+                            Setting::Text(text) => text.clone(),
+                            _ => String::new(),
+                        };
+                        let keyboard = &mut self.package_keyboard;
+                        *keyboard = Default::default();
+                        keyboard.preset(&text, text_limit(max));
+                        keyboard.configure(self.screen.prefs.locale, self.english_input);
+                        Some(Page::PackageText(index as u8, setting as u8))
+                    }
                     Kind::Time { .. } => {
                         if let Setting::Time(minutes) = installed.values[setting] {
                             self.datetime.begin_night(minutes);
@@ -173,7 +186,6 @@ impl Navigation {
                     return Some(true);
                 }
                 if !self.packages.toggle(index, setting) {
-                    // The text editor comes later.
                     return Some(false);
                 }
                 let on = self.packages.installed[index].values[setting] == Setting::Toggle(true);
@@ -189,6 +201,41 @@ impl Navigation {
                     .choose(usize::from(package), usize::from(setting), option);
                 self.step_back(Page::PackageSettings(package));
                 self.scroll = 0.;
+                Some(true)
+            }
+            Page::PackageText(package, setting) => {
+                let schema = self.text_setting(package, setting)?.clone();
+                let Kind::Text { max, .. } = schema.kind else {
+                    return None;
+                };
+                let keyboard = &mut self.package_keyboard;
+                if keyboard.place_cursor(start, end) {
+                    return Some(true);
+                }
+                let key = keyboard.hit(start, end)?;
+                if key == KeyboardKey::Submit {
+                    let text = keyboard.text().to_owned();
+                    if !self
+                        .packages
+                        .set_text(usize::from(package), usize::from(setting), &text)
+                    {
+                        return Some(false);
+                    }
+                    self.package_keyboard = Default::default();
+                    self.step_back(Page::PackageSettings(package));
+                    self.scroll = 0.;
+                    return Some(true);
+                }
+                // The schema counts characters, the keyboard counts bytes.
+                let full = keyboard.text().chars().count() >= max;
+                if full && matches!(key, KeyboardKey::Char(_) | KeyboardKey::Space) {
+                    return Some(false);
+                }
+                self.motion.key_tapped(end);
+                keyboard.press(key, text_limit(max));
+                if key == KeyboardKey::Language {
+                    self.english_input = keyboard.language == crate::keyboard::Layout::En;
+                }
                 Some(true)
             }
             Page::PackageNumber(package, setting) => {
@@ -219,6 +266,13 @@ impl Navigation {
         Some(setting.label.get(self.russian()))
     }
 
+    /// The schema of the setting on a text page.
+    fn text_setting(&self, package: u8, setting: u8) -> Option<&air_package::Setting> {
+        let installed = self.packages.installed.get(usize::from(package))?;
+        let schema = installed.package.settings.items.get(usize::from(setting))?;
+        matches!(schema.kind, Kind::Text { .. }).then_some(schema)
+    }
+
     /// The setting and value of a number page.
     fn number_setting(
         &self,
@@ -231,6 +285,11 @@ impl Navigation {
         matches!(schema.kind, Kind::Number { .. })
             .then_some((schema, installed.values.get(setting)?))
     }
+}
+
+/// Bytes for `max` characters of any script.
+fn text_limit(max: usize) -> usize {
+    max * 4
 }
 
 /// The minus and plus buttons of a number page, by their step.
@@ -291,6 +350,12 @@ impl Egui {
                     self.nav.choice_max_scroll(package, setting),
                 );
             }
+            Page::PackageText(package, setting) => {
+                let Some(schema) = self.nav.text_setting(package, setting) else {
+                    return false;
+                };
+                self.text_page(p, schema);
+            }
             Page::PackageNumber(package, setting) => {
                 let Some((schema, value)) = self.nav.number_setting(package, setting) else {
                     return false;
@@ -300,6 +365,43 @@ impl Egui {
             _ => return false,
         }
         true
+    }
+
+    /// A text setting on the stock keyboard, with the setting's label as
+    /// the placeholder and the character count as the hint.
+    fn text_page(&self, p: &Painter, schema: &air_package::Setting) {
+        let Kind::Text { max, .. } = schema.kind else {
+            return;
+        };
+        let locale = self.nav.screen.prefs.locale;
+        let label = schema.label.get(self.nav.russian());
+        self.image(p, "back", 30., 30.);
+        widgets::fit_label(
+            p,
+            130.,
+            60.,
+            Align2::LEFT_CENTER,
+            label,
+            Color32::WHITE,
+            458.,
+        );
+        let keyboard = &self.nav.package_keyboard;
+        let count = keyboard.text().chars().count();
+        self.input_keyboard(
+            p,
+            keyboard,
+            false,
+            label,
+            locale.text(Key::Ok),
+            count <= max,
+        );
+        p.text(
+            pos2(360., 232.),
+            Align2::CENTER_CENTER,
+            format!("{count} / {max}"),
+            FontId::proportional(24.),
+            color::MUTED,
+        );
     }
 
     /// A number setting: its value between minus and plus buttons, and the
@@ -516,9 +618,38 @@ mod tests {
             ui.nav.packages.installed[0].values[3],
             Setting::Time(21 * 60 + 5)
         );
-        // Text does nothing yet.
+        // Text opens the keyboard with the current text. OK stores it.
         tap(&mut ui, settings::row(4).center());
+        assert_eq!(ui.nav.page, Page::PackageText(0, 4));
+        assert!(ui.nav.page.keyboard());
+        assert_eq!(ui.nav.package_keyboard.text(), "Office");
+        let mut keys = Vec::new();
+        ui.nav
+            .package_keyboard
+            .layout(|key, rect| keys.push((key, rect.center())));
+        let at = |wanted: KeyboardKey| keys.iter().find(|(key, _)| *key == wanted).unwrap().1;
+        tap(&mut ui, at(KeyboardKey::Delete));
+        tap(&mut ui, at(KeyboardKey::Space));
+        tap(&mut ui, at(KeyboardKey::Char('q')));
+        assert_eq!(ui.nav.package_keyboard.text(), "Offic q");
+        tap(&mut ui, at(KeyboardKey::Submit));
         assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(
+            ui.nav.packages.installed[0].values[4],
+            Setting::Text("Offic q".into())
+        );
+        // The limit counts characters: 24 for this setting.
+        tap(&mut ui, settings::row(4).center());
+        for _ in 0..30 {
+            tap(&mut ui, at(KeyboardKey::Char('q')));
+        }
+        assert_eq!(ui.nav.package_keyboard.text().chars().count(), 24);
+        tap(&mut ui, crate::nav::BACK.center());
+        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(
+            ui.nav.packages.installed[0].values[4],
+            Setting::Text("Offic q".into())
+        );
         tap(&mut ui, crate::nav::BACK.center());
         assert_eq!(ui.nav.page, Page::Addons);
         tap(&mut ui, crate::nav::BACK.center());

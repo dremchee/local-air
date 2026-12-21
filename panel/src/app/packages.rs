@@ -151,6 +151,15 @@ impl Registry {
         }
     }
 
+    /// Set a text setting. Text over the limit or with line breaks is
+    /// refused.
+    pub fn set_text(&mut self, package: usize, setting: usize, text: &str) -> bool {
+        match self.value(package, setting) {
+            Some(Value::Text(_)) => self.set(package, setting, Value::Text(text.to_owned())),
+            _ => false,
+        }
+    }
+
     fn value(&self, package: usize, setting: usize) -> Option<&Value> {
         self.installed.get(package)?.values.get(setting)
     }
@@ -259,6 +268,14 @@ mod tests {
         );
         assert!(!registry.set_time(rooms, 3, 24 * 60));
         assert!(!registry.set_time(rooms, 2, 60));
+        assert!(registry.set_text(rooms, 4, "Kitchen"));
+        assert_eq!(
+            registry.installed[rooms].values[4],
+            Value::Text("Kitchen".into())
+        );
+        assert!(!registry.set_text(rooms, 4, &"x".repeat(25)));
+        assert!(!registry.set_text(rooms, 4, "two\nlines"));
+        assert!(!registry.set_text(rooms, 3, "07:30"));
     }
 
     #[test]

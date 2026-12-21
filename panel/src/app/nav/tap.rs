@@ -111,6 +111,11 @@ impl Navigation {
                 self.step_back(Page::Addons);
                 self.scroll = 0.;
             }
+            Page::PackageText(package, _) => {
+                self.package_keyboard = Default::default();
+                self.step_back(Page::PackageSettings(package));
+                self.scroll = 0.;
+            }
             Page::PackageChoice(package, _) | Page::PackageNumber(package, _) => {
                 self.step_back(Page::PackageSettings(package));
                 self.scroll = 0.;

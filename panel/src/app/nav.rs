@@ -145,6 +145,8 @@ pub enum Page {
     PackageNumber(u8, u8),
     /// The time of a time setting, on the stock time wheels.
     PackageTime(u8, u8),
+    /// The text of a text setting, on the stock keyboard.
+    PackageText(u8, u8),
 }
 
 impl Page {
@@ -158,6 +160,7 @@ impl Page {
                 | Self::Wifi(Wifi::Name | Wifi::Password)
                 | Self::Location(crate::location::View::Search)
                 | Self::Broker(crate::mqtt_settings::View::Input(_))
+                | Self::PackageText(..)
         )
     }
     /// Only the handler that still owns the press may recognize a back swipe.
@@ -251,6 +254,8 @@ pub struct Navigation {
     /// Installed extension packages. The menu shows the Add-ons tile only
     /// while there is one.
     pub packages: crate::app::packages::Registry,
+    /// The keyboard of the package text page.
+    pub(crate) package_keyboard: crate::wifi::Keyboard,
     pub about: crate::about::About,
     pub update: crate::update::Checker,
     pub installation: crate::web::installation::Installation,
@@ -673,6 +678,7 @@ impl Navigation {
                 self.broker.keyboard.preview(contact)
             }
             Page::Offset(crate::offset::View::Keyboard) => self.offset.preview(contact),
+            Page::PackageText(..) => self.package_keyboard.preview(contact),
             _ => false,
         }
     }

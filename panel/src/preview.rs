@@ -876,6 +876,22 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             )?;
             tap(&mut ui, egui::pos2(60., 60.))?;
         }
+        // The first text setting, if there is one, on the keyboard.
+        let text = ui.nav.packages.installed[0]
+            .package
+            .settings
+            .items
+            .iter()
+            .position(|s| matches!(s.kind, air_package::Kind::Text { .. }));
+        if let Some(index) = text.filter(|&index| index < 6) {
+            tap(&mut ui, air_display::settings::row(index).center())?;
+            shot(
+                &mut ui,
+                Page::PackageText(0, index as u8),
+                format!("text-{suffix}"),
+            )?;
+            tap(&mut ui, egui::pos2(60., 60.))?;
+        }
         // The first time setting, if there is one, on the time wheels.
         let time = ui.nav.packages.installed[0]
             .package
