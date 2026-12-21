@@ -65,7 +65,9 @@ impl Control {
     pub(super) fn socket(&self, name: &str) -> Result<UnixDatagram> {
         let sock = UnixDatagram::bind(self.directory.join(name)).map_err(failure)?;
         sock.connect(&self.server).map_err(failure)?;
-        sock.set_read_timeout(Some(Duration::from_millis(650)))
+        // The supplicant answers from its event loop, which a scan or an
+        // association can stall for a while. wpa_cli waits up to 10 s.
+        sock.set_read_timeout(Some(Duration::from_secs(3)))
             .map_err(failure)?;
         sock.set_write_timeout(Some(Duration::from_millis(350)))
             .map_err(failure)?;

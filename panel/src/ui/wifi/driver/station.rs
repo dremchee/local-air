@@ -35,7 +35,8 @@ impl Station {
 
     pub(super) fn lock(&self, cancelled: &AtomicBool) -> Result<File> {
         let file = self.file()?;
-        for _ in 0..40 {
+        // The supervisor holds the lock while it queries a busy supplicant.
+        for _ in 0..200 {
             self.check(cancelled)?;
             match file.try_lock() {
                 Ok(()) => return Ok(file),
