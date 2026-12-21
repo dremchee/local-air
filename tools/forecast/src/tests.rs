@@ -38,7 +38,7 @@ fn addresses() {
 
 #[test]
 fn catalogue_tracks_panel() {
-    let lcd = include_str!("../../../panel/src/ui/settings/datetime/mod.rs");
+    let lcd = include_str!("../../../panel/src/app/settings/datetime/mod.rs");
     let keys: Vec<_> = lcd
         .split_once("zones! {")
         .unwrap()
