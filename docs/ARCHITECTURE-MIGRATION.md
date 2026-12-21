@@ -360,17 +360,17 @@ If ARCH-11 moves the Wi-Fi profiles to the supervisor, it must keep this order a
 
 ## Phase 5 — Simulator and systemic regression tests
 
-### ARCH-18 [ ] Reuse production contracts in simulated scenarios
+### ARCH-18 [x] Reuse production contracts in simulated scenarios
 
-**Prerequisites.** An existing contract and a reproducible scenario are sufficient. Start the regression test before moving the corresponding boundary and rerun it after each change.
+**Prerequisites.** An existing contract and a reproducible scenario.
 
-**Already implemented.** The [sensor simulator](../station/src/simulation/) supports virtual time and [scenarios](../station/docs/SIMULATION.md). The [Docker stand](../panel/scripts/stand.sh) and [desktop preview](../panel/tools/desktop/) exercise UI paths. The web preview generates its own data.
+**Already implemented.**
 
-**Remaining work**
+- [System scenarios](../station/docs/SIMULATION.md#system-scenarios) list the test for each event, from cold boot to shutdown, for the virtual sensors and for the device rules with controlled inputs.
+- The simulated and device packets are compared on the same readings in [state_contract](../station/tests/state_contract.rs). Both use the shared expiry and status rules from `air-sensors`.
+- The simulator answers HTTP 404 for display history and calendar parameters and does not advertise them. The device routes are tested for the same forms.
 
-- Supply virtual observations, failures and time to the same domain decisions used by real-device clients. Implement only the simulated behaviors needed by a current scenario or regression.
-- Add repeatable scenario traces for cold boot, one hung sensor, time loss and recovery, Wi-Fi failure and recovery, broker loss, panel restart, and power transitions. Reuse the existing scenarios and fixtures where they already cover the behavior.
-- Compare outputs for identical inputs on shared paths. Preserve the [simulator limits](../ARCHITECTURE.md#simulator-coverage). Check HTTP 404 for display history and calendar parameters in simulation and exercise their supported forms against the physical server implementation. Use acknowledgments for process behavior.
+Add a row to the table when a new boundary or regression needs a scenario. Radio, UART timing, power pins and battery behavior still need a CGS1.
 
 **Verification.** Select the appropriate `cargo test --locked --offline -p air-service` target. Use `--test simulation` for scenarios, `--test simulation_reset` for simulated CO₂ and TVOC dialogs, `--test state_contract` for packets, `--test service` for simulated HTTP and `--bin air-service server::physical` for device routes. Use `make preview-check`, `make stand-check` or `make stand-runners` when the affected behavior needs that environment.
 

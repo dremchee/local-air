@@ -121,6 +121,9 @@ fn cold_start_exposes_no_calendar_or_history_before_the_first_dated_poll() {
         "/v1/history/30d",
         "/v1/history/30d?day_offset_s=-28800",
         "/v1/history/30d?day_offset_s=20700",
+        "/v1/history/display/24h",
+        "/v1/history/display/30d",
+        "/v1/history/display/30d?day_offset_s=20700",
     ] {
         assert_eq!(
             get(path, "503 Service Unavailable")["error"],

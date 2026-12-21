@@ -246,5 +246,31 @@ fn read_only_routes_reject_invalid_requests_and_stay_available() {
     assert_eq!(s.request(STATE, 200)["scenario"], "warm");
 }
 
+/// The device tests in `server::physical` expect these same paths to be routed.
+/// Clients choose a form by the snapshot flags, so the simulator omits them.
+#[test]
+fn device_only_history_forms_are_absent_and_not_advertised() {
+    let s = Server::start();
+    let state = s.request(STATE, 200);
+    for flag in [
+        "history_display",
+        "history_day_offset",
+        "history_day_starts",
+    ] {
+        assert_ne!(state[flag], true, "{flag}");
+    }
+    for path in [
+        "display/24h",
+        "display/30d",
+        "30d?day_offset_s=0",
+        "display/30d?day_offset_s=20700",
+        "30d?day_starts_s=0",
+    ] {
+        let reply = s.request(&format!("GET /v1/history/{path} HTTP/1.1\r\n\r\n"), 404);
+        assert_eq!(reply["error"], "not_found", "{path}");
+    }
+    assert_eq!(s.request(STATE, 200)["scenario"], "warm");
+}
+
 #[path = "service/mqtt.rs"]
 mod mqtt;

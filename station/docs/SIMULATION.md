@@ -99,6 +99,25 @@ In `warm` at 0 ms, the separate `indices` field contains `{"pmv":0,"poa":85}`. W
 
 One [simulation](../src/simulation/mod.rs) cycle handles four independent schedules. Temperature and humidity come from a single sample. Each request reads a ready copy. Two [HTTP](../src/server/api.rs) handlers listen only on `127.0.0.1`, accept one GET per connection, and limit headers to 4096 bytes. Network handling happens outside the snapshot lock.
 
+## System scenarios
+
+Each row is a repeatable trace with checked results. The tests run in `cargo test --locked --offline -p air-service`.
+
+| Event | Virtual sensors | Device rules with controlled inputs |
+| --- | --- | --- |
+| Cold boot | `cold` and `day` in [simulation](../tests/simulation.rs) | `live::voc::tests::cold_start_without_clock_qualifies_locally_then_reads_again_for_storage`, `cold_start_exposes_no_calendar_or_history_before_the_first_dated_poll` |
+| One hung sensor | `faults`, `corrupt_co2_does_not_block_other_sources` | `a_hung_runner_does_not_delay_the_others`, and `make stand-runners` on ARM |
+| Time loss and recovery | None, virtual time is always known | `clock_loss_keeps_live_readings_but_never_dates_a_gap_or_expires_history`, `cold_clock_recovery_keeps_live_readings_and_resumes_only_with_new_samples` |
+| Wi-Fi failure and recovery | `day` changes only the heat model | `supervisor::wifi::tests::cold_start_without_ap_and_dhcp_outage_eventually_recover`, `short_radio_outage_during_dhcp_backoff_invalidates_the_old_lease` |
+| Broker loss | [Local broker](../tests/service/mqtt.rs) that stays silent or drops an acknowledgment | `pm_availability_uses_elapsed_age_across_clock_steps_and_reconnect` |
+| Panel restart | None, there is no panel process | `frozen_panel_is_replaced_without_restarting_station`, `two_crashes_hand_back_after_checkpoint` |
+| Sensor power loss | `power`, `shared_power_loss_clears_history_of_current_samples_and_restarts_in_order` | `live::particles` |
+| Shutdown and low battery | None | `shutdown_requires_both_clean_exits_and_a_matching_checkpoint_ticket`, `low_charge_uses_the_clean_pair_exit_even_with_a_queued_panel_change` |
+
+[state_contract](../tests/state_contract.rs) feeds the same readings to the simulated and the device packet and compares them. History in display units and by calendar day exists only on the device. The [service tests](../tests/service.rs) expect HTTP 404 for those forms, and `--bin air-service server::physical` checks them on the device routes.
+
+Radio, UART timing, sensor power pins and battery behavior need a CGS1. Their acceptance steps are in [Wi-Fi](NETWORK.md), [sensors](../../docs/SENSORS.md) and [shutdown](STATION.md).
+
 ## Origin and limitations
 
 The [recording](../src/simulation/recording.rs) cyclically repeats eight SHT3x pairs, eight TVOC values, and one [UART frame](../src/simulation/frames.rs) each for CO₂ and PM2.5. The source observations were taken at different times. The first three climate results reproduce [the 13:15 checkpoint](../README.md#history) after 71 preliminary temperature filter steps. UART values are constant, and the random component for PM2.5 is excluded. Faults, switches, and schedules are set for testing. The four hours for TVOC and the output of the first valid frame after power-on are simulation assumptions. Physical stabilization must be verified separately.
