@@ -148,7 +148,7 @@ impl Navigation {
             return self.power == Power::Waiting;
         }
         match self.page {
-            Page::DateTime(_) | Page::NightTime(_) | Page::Pm25Time(_) => {
+            Page::DateTime(_) | Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..) => {
                 self.datetime_tick(now) || moving
             }
             Page::Location(_) => self.location_tick(now) || moving,

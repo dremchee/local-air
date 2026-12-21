@@ -11,7 +11,7 @@ impl Egui {
     pub(in crate::ui) fn datetime_page(&self, p: &Painter) -> bool {
         let view = match self.nav.page {
             Page::DateTime(view) => view,
-            Page::NightTime(_) | Page::Pm25Time(_) => View::Time,
+            Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..) => View::Time,
             _ => return false,
         };
         let clock = self.nav.screen.prefs.clock;
@@ -45,7 +45,7 @@ impl Egui {
             130.,
             60.,
             Align2::LEFT_CENTER,
-            locale.text(title),
+            self.nav.package_time_title().unwrap_or(locale.text(title)),
             WHITE,
             480.,
         );
@@ -150,7 +150,10 @@ impl Egui {
                 .paint(p, settings::FOOTER);
             }
             View::Date | View::Time => {
-                if matches!(self.nav.page, Page::NightTime(_) | Page::Pm25Time(_)) {
+                if matches!(
+                    self.nav.page,
+                    Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..)
+                ) {
                     self.image(p, "confirm", 630., 30.);
                 } else if editor.recovering() && view == View::Date {
                     Button::Primary.paint(

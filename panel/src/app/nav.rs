@@ -143,6 +143,8 @@ pub enum Page {
     PackageChoice(u8, u8),
     /// The value of a number setting: the package and the setting.
     PackageNumber(u8, u8),
+    /// The time of a time setting, on the stock time wheels.
+    PackageTime(u8, u8),
 }
 
 impl Page {
@@ -700,7 +702,7 @@ impl Navigation {
         if self.power == Power::Closed {
             match self.page {
                 Page::DateTime(view) => return self.datetime_input(view, event, now),
-                Page::NightTime(_) | Page::Pm25Time(_) => {
+                Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..) => {
                     return self.datetime_input(crate::datetime::View::Time, event, now)
                 }
                 _ => (),

@@ -573,11 +573,14 @@ impl Navigation {
         editor.tick_wheel(now)
     }
     pub fn datetime_input(&mut self, view: View, event: Pointer, now: Duration) -> bool {
-        let night = matches!(self.page, Page::NightTime(_) | Page::Pm25Time(_));
-        let parent = if matches!(self.page, Page::Pm25Time(_)) {
-            Page::Pm25Window
-        } else {
-            Page::Night
+        let night = matches!(
+            self.page,
+            Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..)
+        );
+        let parent = match self.page {
+            Page::Pm25Time(_) => Page::Pm25Window,
+            Page::PackageTime(package, _) => Page::PackageSettings(package),
+            _ => Page::Night,
         };
         let e = &mut self.datetime;
         let clock = &mut self.screen.prefs.clock;
@@ -698,6 +701,16 @@ impl Navigation {
                 self.screen.prefs.to = e.night_minutes();
             }
             self.step_back(Page::Night);
+            return true;
+        }
+        if let Page::PackageTime(package, setting) = self.page {
+            if !hit(600., 0., 120., 120.) {
+                return false;
+            }
+            let minutes = e.night_minutes();
+            self.packages
+                .set_time(usize::from(package), usize::from(setting), minutes);
+            self.step_back(parent);
             return true;
         }
         if let Page::Pm25Time(from) = self.page {

@@ -143,6 +143,14 @@ impl Registry {
         stepped.is_some_and(|value| self.set(package, setting, value))
     }
 
+    /// Set a time setting to minutes after midnight.
+    pub fn set_time(&mut self, package: usize, setting: usize, minutes: u16) -> bool {
+        match self.value(package, setting) {
+            Some(Value::Time(_)) => self.set(package, setting, Value::Time(minutes)),
+            _ => false,
+        }
+    }
+
     fn value(&self, package: usize, setting: usize) -> Option<&Value> {
         self.installed.get(package)?.values.get(setting)
     }
@@ -244,6 +252,13 @@ mod tests {
         // Already at the top.
         assert!(!registry.step(rooms, 2, 1));
         assert!(!registry.step(rooms, 0, 1));
+        assert!(registry.set_time(rooms, 3, 22 * 60 + 15));
+        assert_eq!(
+            registry.installed[rooms].values[3],
+            Value::Time(22 * 60 + 15)
+        );
+        assert!(!registry.set_time(rooms, 3, 24 * 60));
+        assert!(!registry.set_time(rooms, 2, 60));
     }
 
     #[test]

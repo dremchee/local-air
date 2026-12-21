@@ -876,6 +876,22 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             )?;
             tap(&mut ui, egui::pos2(60., 60.))?;
         }
+        // The first time setting, if there is one, on the time wheels.
+        let time = ui.nav.packages.installed[0]
+            .package
+            .settings
+            .items
+            .iter()
+            .position(|s| matches!(s.kind, air_package::Kind::Time { .. }));
+        if let Some(index) = time.filter(|&index| index < 6) {
+            tap(&mut ui, air_display::settings::row(index).center())?;
+            shot(
+                &mut ui,
+                Page::PackageTime(0, index as u8),
+                format!("time-{suffix}"),
+            )?;
+            tap(&mut ui, egui::pos2(60., 60.))?;
+        }
     }
     let manifest = &ui.nav.packages.installed[0].package.manifest;
     println!(

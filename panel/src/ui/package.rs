@@ -159,6 +159,12 @@ impl Navigation {
                 let editor = match kind {
                     Kind::Choice { .. } => Some(Page::PackageChoice(index as u8, setting as u8)),
                     Kind::Number { .. } => Some(Page::PackageNumber(index as u8, setting as u8)),
+                    Kind::Time { .. } => {
+                        if let Setting::Time(minutes) = installed.values[setting] {
+                            self.datetime.begin_night(minutes);
+                        }
+                        Some(Page::PackageTime(index as u8, setting as u8))
+                    }
                     _ => None,
                 };
                 if let Some(page) = editor {
@@ -167,7 +173,7 @@ impl Navigation {
                     return Some(true);
                 }
                 if !self.packages.toggle(index, setting) {
-                    // Editors for times and text come later.
+                    // The text editor comes later.
                     return Some(false);
                 }
                 let on = self.packages.installed[index].values[setting] == Setting::Toggle(true);
@@ -201,6 +207,16 @@ impl Navigation {
             }
             _ => None,
         }
+    }
+
+    /// The label of the setting on a time page.
+    pub(crate) fn package_time_title(&self) -> Option<&str> {
+        let Page::PackageTime(package, setting) = self.page else {
+            return None;
+        };
+        let installed = self.packages.installed.get(usize::from(package))?;
+        let setting = installed.package.settings.items.get(usize::from(setting))?;
+        Some(setting.label.get(self.russian()))
     }
 
     /// The setting and value of a number page.
@@ -479,8 +495,29 @@ mod tests {
         );
         tap(&mut ui, crate::nav::BACK.center());
         assert_eq!(ui.nav.page, Page::PackageSettings(0));
-        // Times and text do nothing yet.
+        // A time opens the stock wheels at its value. Confirming stores
+        // the wheels' time, back leaves it.
         tap(&mut ui, settings::row(3).center());
+        assert_eq!(ui.nav.page, Page::PackageTime(0, 3));
+        assert_eq!(ui.nav.datetime.night_minutes(), 7 * 60 + 30);
+        assert_eq!(ui.nav.package_time_title(), Some("Airing reminder"));
+        ui.nav.datetime.begin_night(21 * 60 + 5);
+        tap(&mut ui, crate::nav::BACK.center());
+        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(
+            ui.nav.packages.installed[0].values[3],
+            Setting::Time(7 * 60 + 30)
+        );
+        tap(&mut ui, settings::row(3).center());
+        ui.nav.datetime.begin_night(21 * 60 + 5);
+        tap(&mut ui, pos2(660., 60.));
+        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        assert_eq!(
+            ui.nav.packages.installed[0].values[3],
+            Setting::Time(21 * 60 + 5)
+        );
+        // Text does nothing yet.
+        tap(&mut ui, settings::row(4).center());
         assert_eq!(ui.nav.page, Page::PackageSettings(0));
         tap(&mut ui, crate::nav::BACK.center());
         assert_eq!(ui.nav.page, Page::Addons);
