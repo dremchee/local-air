@@ -207,10 +207,9 @@ function createStation(initialLanguage: Language) {
       if ('info' in result && result.info) await syncLocale(result.info.locale);
     });
   }
-  const metric = (index: number) =>
-    ['PM2.5', 'tVOC', 'CO₂', words.value.Humidity, words.value.Temperature][index];
-  const unit = (index: number) =>
-    [words.value.Micrograms, 'ppb', 'ppm', words.value.PercentagePoints, '°C'][index];
+  const sensor = (index: number) => language.value.sensors[index];
+  const metric = (index: number) => sensor(index)?.name ?? '';
+  const unit = (index: number) => sensor(index)?.offsetUnit ?? '';
   function resume() {
     updates.start(live);
   }
@@ -274,6 +273,7 @@ function createStation(initialLanguage: Language) {
     run,
     ask,
     save,
+    sensor,
     metric,
     unit,
   };

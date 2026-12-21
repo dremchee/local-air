@@ -2,7 +2,7 @@
 //! label of each quality grade. The registry in `air-sensors` holds what a
 //! sensor is, including the grade limits; this module only dresses it.
 //! Colors and labels follow CGS1 4.1.8_0287, AirEvalution::initHash.
-use crate::locale::Key;
+use crate::locale::{Key, Locale};
 use air_sensors::{Index, Metric, Sensor, Standard};
 
 /// One quality grade: its inclusive upper limit in the stored unit, the
@@ -30,6 +30,38 @@ pub const fn name(sensor: Sensor) -> Key {
         Sensor::Co2 => Key::Co,
         Sensor::Humidity => Key::Humidity,
         Sensor::Temperature => Key::Temperature,
+    }
+}
+
+/// The name as one line of text, with the formula's subscript in Unicode
+/// digits, for the web panel where it is not drawn apart.
+pub fn text_name(sensor: Sensor, locale: Locale) -> String {
+    let mut text = locale.text(name(sensor)).to_owned();
+    if let Some((_, subscript)) = sensor.formula() {
+        let digits = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
+        text.extend(
+            subscript
+                .chars()
+                .filter_map(|c| c.to_digit(10).map(|d| digits[d as usize])),
+        );
+    }
+    text
+}
+
+/// The unit the collector stores, as the web panel shows it.
+pub fn stored_unit(sensor: Sensor, locale: Locale) -> &'static str {
+    match sensor {
+        Sensor::Pm25 => locale.text(Key::Micrograms),
+        _ => sensor.unit(),
+    }
+}
+
+/// The unit of a fixed correction. A humidity correction is in percentage
+/// points, so it cannot be mistaken for a relative one.
+pub fn offset_unit(sensor: Sensor, locale: Locale) -> &'static str {
+    match sensor {
+        Sensor::Humidity => locale.text(Key::PercentagePoints),
+        _ => stored_unit(sensor, locale),
     }
 }
 
@@ -153,6 +185,22 @@ mod tests {
                 assert_eq!(rest.iter().map(|g| g.0).collect::<Vec<_>>(), limits);
             }
         }
+    }
+
+    #[test]
+    fn web_names_and_units_match_the_old_web_panel() {
+        let en = Locale::En;
+        assert_eq!(
+            crate::SENSORS.map(|s| text_name(s, en)),
+            ["PM2.5", "tVOC", "CO₂", "Humidity", "Temperature"]
+        );
+        let units = crate::SENSORS.map(|s| offset_unit(s, en));
+        assert_eq!(
+            units[1..],
+            ["ppb", "ppm", en.text(Key::PercentagePoints), "°C"]
+        );
+        assert_eq!(units[0], en.text(Key::Micrograms));
+        assert_eq!(stored_unit(Sensor::Humidity, en), "%");
     }
 
     #[test]

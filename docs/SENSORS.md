@@ -1,6 +1,6 @@
 # Sensor registry
 
-**In progress.** Steps 1 to 4 of the [migration](#migration) are done: [air-sensors](../crates/air-sensors/src/lib.rs) holds the keys, formulas, stored units, limits, offset limits, Home Assistant names and TVOC conversion constants. `air-offsets` takes its limits and offset bounds from it, and the collector its MQTT keys and discovery, archive columns and TVOC conversion. In the panel, units and history metrics take a `Sensor`, and `SENSORS` in [lib.rs](../panel/src/lib.rs) gives the sensor of each card. [panel/src/sensor.rs](../panel/src/sensor.rs) gives each sensor its name and each grade its color and label, with the limits read from the registry; `quality.rs` looks grades up there by key. Card values and the offset editor still count positions, because display.json stores offsets in that order. The screensavers keep their own `LABELS` until their rework lands. Steps 5 and 6 are a proposal. It describes one place that knows what a sensor is, so the collector, the panel, the web panel, MQTT and packages stop keeping their own copies.
+**In progress.** Steps 1 to 5 of the [migration](#migration) are done: [air-sensors](../crates/air-sensors/src/lib.rs) holds the keys, formulas, stored units, limits, offset limits, Home Assistant names and TVOC conversion constants. `air-offsets` takes its limits and offset bounds from it, and the collector its MQTT keys and discovery, archive columns and TVOC conversion. In the panel, units and history metrics take a `Sensor`, and `SENSORS` in [lib.rs](../panel/src/lib.rs) gives the sensor of each card. [panel/src/sensor.rs](../panel/src/sensor.rs) gives each sensor its name and each grade its color and label, with the limits read from the registry; `quality.rs` looks grades up there by key. Card values and the offset editor still count positions, because display.json stores offsets in that order. The screensavers keep their own `LABELS` until their rework lands. The web panel takes sensor names, units and offset limits from `GET /api/locale`, and packages take their reading keys from the registry. Step 6 remains. It describes one place that knows what a sensor is, so the collector, the panel, the web panel, MQTT and packages stop keeping their own copies.
 
 [Today](#today) · [Design](#design) · [Stored orders](#stored-orders) · [Presentation](#presentation) · [Migration](#migration) · [Adding a sensor](#adding-a-sensor)
 
@@ -86,7 +86,7 @@ Names, colors and layout belong to the panel, not to the shared crate. One panel
 - The subscript comes from `formula()`. Its gap follows the measured width of the subscript instead of the 34 px literal, checked against the current screenshots.
 - `Index::for_card` becomes `Sensor::indices`.
 - Screen orders stay where the screen is designed, as lists of `Sensor`: the home cards, the diagnostics and the history. A list of sensors cannot hold a wrong number.
-- The web panel and packages read the registry from the device. `GET /api/sensors` returns each sensor's key, units, precision, bands of the current standard and whether this device has it, such as PM2.5 on a CGS1 without the particle sensor. `types.ts` keeps only the response type. API 1 package validation takes its `READINGS` from `Sensor::ALL`, and the Lua `ctx.sensors` follows the same list.
+- The web panel and packages read the registry from the device. `GET /api/locale` lists the sensors of the cards with their key, localized name, stored unit, offset unit and offset limits, so the web panel keeps no copy; bands of the current standard already come with `GET /api/readings`. `types.ts` keeps only the response type. API 1 package validation names its `READINGS` by `Sensor`, in their published order, and the Lua `ctx.sensors` will follow the registry too.
 
 ## Migration
 
@@ -96,7 +96,7 @@ Each step keeps the pixels, the stored files, the MQTT topics and the API respon
 2. **Collector.** Use `Sensor` and the shared TVOC conversion in the station, the MQTT adapter and the history archive. Keep the stored orders as tables.
 3. **Panel data.** Replace `i: usize` with `Sensor` in units, offsets, measurements, history and the web readings. `Metric::Sensor(usize)` becomes `Metric::Sensor(Sensor)`.
 4. **Panel presentation.** Add `panel/src/sensor.rs`, then move `NAMES`, `LABELS`, `quality.rs` names and colors, subscripts and `Index::for_card` onto it, screen by screen.
-5. **Web and packages.** Add `GET /api/sensors`, use it in the web panel, and derive the package `READINGS` from the registry.
+5. **Web and packages.** List the sensors in `GET /api/locale`, use them in the web panel, and derive the package `READINGS` from the registry.
 6. **Docs.** Point API.md and EXTENSIONS.md at the registry and list the steps below.
 
 ## Adding a sensor

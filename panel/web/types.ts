@@ -8,6 +8,16 @@ export interface Language {
   saverDelays: number[];
   offDelays: number[];
   limits: number[];
+  sensors: SensorInfo[];
+}
+/** A card's sensor, from the panel's sensor registry. */
+export interface SensorInfo {
+  key: string;
+  name: string;
+  unit: string;
+  offsetUnit: string;
+  offsetLimit: number;
+  percentOffset: boolean;
 }
 export interface Mqtt {
   revision: string;

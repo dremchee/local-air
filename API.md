@@ -139,7 +139,7 @@ The first three routes are available without a session. The rest require sign-in
 | Method and path | POST body | Response and action |
 | --- | --- | --- |
 | GET `/api/session` | — | `signed_in`, `locale`, `initial`. Checks sign-in without a 401 error |
-| GET `/api/locale` | — | `locale`, the `words` dictionary, the `zones` time zone list, the `cities` city indices, the `weatherProviders` weather catalog, the `saverDelays` and `offDelays` intervals, the `limits` offset limits |
+| GET `/api/locale` | — | `locale`, the `words` dictionary, the `zones` time zone list, the `cities` city indices, the `weatherProviders` weather catalog, the `saverDelays` and `offDelays` intervals, the `limits` offset limits, and `sensors`: for each card in order its `key`, localized `name`, stored `unit`, `offsetUnit`, `offsetLimit` and whether `percentOffset` is allowed, from the [sensor registry](docs/SENSORS.md) |
 | POST `/api/login` | `{"username":"root","password":"…"}` | `locale`, `initial`, and a `Set-Cookie` header. While the password is still the initial one, sign-in must be allowed on the LCD within 45 seconds |
 | POST `/api/logout` | `{}` | `{}`, the current cookie is removed |
 | POST `/api/password` | `{"current":"…","password":"…"}` | `{}`, all sessions are closed. The new password must differ from the old one, at least 10 characters, at most 128 bytes |
@@ -163,7 +163,7 @@ A successful response contains `window`, `sensor`, `unit`, the time until the ne
 
 The `readings` element contains the `display` string with offsets and display units applied, the `unit` unit, the localized rating or state `label`, the zero-based rating index `active`, and the `bands` scale. Each scale row contains an inclusive upper bound in display units, a color in `#RRGGBB` format, and a localized caption. The last row has a `null` bound. When a reading is missing, `display` and `active` are `null`. The rating is computed before rounding.
 
-**Array order** of `samples`, `readings`, `sensors.offsets`, and `limits` is the same. Indexes 0 through 4 correspond to `pm25`, `tvoc`, `co2`, `humidity`, `temperature`. The collector uses named fields.
+**Array order** of `samples`, `readings`, `sensors.offsets`, `limits` and the `/api/locale` `sensors` is the same. Indexes 0 through 4 correspond to `pm25`, `tvoc`, `co2`, `humidity`, `temperature`. The collector uses named fields.
 
 The main `info` fields are grouped by task.
 

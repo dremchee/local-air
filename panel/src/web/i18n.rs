@@ -16,11 +16,11 @@ web_keys! {
     ClockWait, ClockWarning, CurrentPassword, DateTime,
     DiagnosticAge, DiagnosticErrors, DiagnosticMs, DiagnosticPolls, DiagnosticRaw,
     Diagnostics, Disabled, EnablePm25, Eyes, FlipClock, FlipClockWithReadings,
-    Forget, ForgetNetworkQuestion, HidePassword, Humidity, IncorrectPassword,
+    Forget, ForgetNetworkQuestion, HidePassword, IncorrectPassword,
     History, HistoryLoading, HistoryUnavailable, DayRange, MonthRange, MetricHelp,
     NoMeasurements, NoData, TempRhNow, WebMin, WebMax,
     Join, Language, LocalMqtt,
-    LocationPlace, LocationQuery, LocationUnset, Micrograms,
+    LocationPlace, LocationQuery, LocationUnset,
     MinuteShort, MqttAnonymousHint, MqttApply, MqttApplyError, MqttApplying,
     MqttAuth, MqttBroker, MqttChecking, MqttConfirm, MqttConnected,
     MqttDisconnected, MqttDiscoveryOff, MqttFormat, MqttId, MqttInvalidAuth,
@@ -30,7 +30,7 @@ web_keys! {
     MqttUsername, NetworkName, Never, NewPassword, Next, NightFrom,
     NightUntil, NoSecurity, OffsetHint, Offsets, Ok,
     NetworkOutOfRange, OnBattery, OtherNetwork, Password, PasswordMismatch, PasswordSaved,
-    PasswordUnchanged, PercentagePoints, PluggedIn, Pm25ControlUnavailable, Preview,
+    PasswordUnchanged, PluggedIn, Pm25ControlUnavailable, Preview,
     Region, RepeatPassword, Reset,
     ResetPreserved, ResetQuestion, ResetScope, ResetSensors, ResetSettings,
     RestoreClock, Retry, SaveError, SavedNetworks, Screen, ScreenSaver, Security,
@@ -82,7 +82,19 @@ pub(super) fn dictionary(locale: Locale) -> Value {
         })
         .collect();
     providers.push(json!({"kind":"custom","label":locale.text(Key::WeatherCustom)}));
+    // The sensors of the cards in order, so the web panel keeps no copy.
+    let sensors: Vec<_> = crate::SENSORS
+        .into_iter()
+        .map(|s| {
+            json!({
+                "key":s.key(), "name":crate::sensor::text_name(s, locale),
+                "unit":crate::sensor::stored_unit(s, locale),
+                "offsetUnit":crate::sensor::offset_unit(s, locale),
+                "offsetLimit":s.max_offset(), "percentOffset":s.percent_offset()
+            })
+        })
+        .collect();
     json!({"locale": locale, "words": words, "zones":zones, "cities":cities,"weatherProviders":providers,
         "saverDelays":crate::screen::SAVER_DELAYS,"offDelays":crate::screen::OFF_DELAYS,
-        "limits":air_offsets::MAX})
+        "limits":air_offsets::MAX, "sensors":sensors})
 }

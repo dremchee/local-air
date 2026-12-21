@@ -14,7 +14,7 @@ function draft() {
       index,
       value: o.milli / 1000,
       percent: o.percent,
-      fixed: index === 4,
+      fixed: !language.value.sensors[index]?.percentOffset,
     })),
   };
 }
@@ -25,7 +25,7 @@ function undo() {
 watch(() => saved.value.sensors, undo);
 const sensorsDirty = computed(() => changed(sensors.value, draft()));
 type Row = ReturnType<typeof draft>['offsets'][number];
-const maximum = (row: Row) => (row.percent ? 100 : language.value.limits[row.index]);
+const maximum = (row: Row) => (row.percent ? 100 : (language.value.sensors[row.index]?.offsetLimit ?? 0));
 const minimum = (row: Row) => -maximum(row);
 function submitSensors() {
   const offsets = sensors.value.offsets.map((o) => ({

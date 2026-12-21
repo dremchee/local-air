@@ -7,7 +7,7 @@ import type { Maintenance, OnlineStatus, OtaStatus, Sample } from '../types';
 import FirmwareUpdate from './FirmwareUpdate.vue';
 import MaintenanceBackup from './MaintenanceBackup.vue';
 
-const { words, busy, operation, info, ask, toggleDiagnostics, metric, unit, failure, language, preview } =
+const { words, busy, operation, info, ask, toggleDiagnostics, metric, sensor, failure, language, preview } =
   useStation();
 const maintenance = shallowRef<Maintenance | null>(null);
 const unavailable = shallowRef(false);
@@ -103,7 +103,7 @@ const diagnosticRows = computed(() => {
   ];
 });
 function sampleLine(s: Sample, i: number) {
-  const reading = s.raw == null ? '—' : s.raw + ' ' + (i === 3 ? '%' : unit(i));
+  const reading = s.raw == null ? '—' : s.raw + ' ' + (sensor(i)?.unit ?? '');
   return [
     words.value.DiagnosticRaw + ' ' + reading,
     words.value.DiagnosticAge + ' ' + (s.age == null ? '—' : s.age + ' ' + words.value.DiagnosticMs),

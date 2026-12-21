@@ -15,8 +15,6 @@ const { chartSensor, animateOpen, liveCard } = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 const { words, metric, failure, language } = useStation();
 
-const sensors = ['pm25', 'tvoc', 'co2', 'humidity', 'temperature'];
-
 function columns(slots: Slot[]) {
   return slots.map(([label, tick, high, low]) => ({
     label,
@@ -91,7 +89,7 @@ onUnmounted(() => {
 async function loadChart(next: Period, refresh = false, attempt = 0) {
   cancel();
   const version = generation;
-  const key = sensors[chartSensor];
+  const key = language.value.sensors[chartSensor]?.key;
   const current = () => version === generation;
   period.value = next;
   if (!refresh) {
