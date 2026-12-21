@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "air-display"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "air-offsets",
  "air-package",
@@ -82,7 +82,7 @@ dependencies = [
 
 [[package]]
 name = "air-service"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "air-offsets",
  "device-paths",

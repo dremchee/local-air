@@ -1,7 +1,7 @@
 [package]
 name = "cgs1-appliance"
 edition = "2021"
-version = "0.2.8"
+version = "0.2.9"
 publish = false
 license = "GPL-3.0-or-later"
 default-run = "cgs1-appliance"
