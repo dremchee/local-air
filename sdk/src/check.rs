@@ -1,11 +1,15 @@
 //! `lair check`: the same schema check the panel runs before it installs
-//! an add-on.
+//! an add-on. An add-on with Lua code also runs once with sample readings.
 use air_package::{Package, Problem};
 use serde_json::{json, Value};
 use std::path::Path;
 
 pub fn check(dir: &Path) -> Result<Package, Vec<Problem>> {
-    Package::load(dir)
+    if air_lua::runs(dir) {
+        air_lua::check(dir)
+    } else {
+        Package::load(dir)
+    }
 }
 
 /// The result as JSON, in the shape the web panel answers with.

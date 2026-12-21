@@ -12,7 +12,7 @@ mkdir "$out"
 # Only project sources from explicitly selected directories. Reject links
 # even for an explicitly named file or a parent of a source directory.
 set -- panel/src panel/examples panel/tools/desktop/src station/src station/tests station/examples \
-    crates/air-addon-ui/src crates/air-journal/src crates/air-offsets/src crates/air-package/src \
+    crates/air-addon-ui/src crates/air-journal/src crates/air-lua/src crates/air-offsets/src crates/air-package/src \
     crates/air-sensors/src crates/air-ui/src crates/device-assets/src crates/device-paths/src \
     crates/forecast-model/src crates/mqtt-profile/src crates/device-paths/tests crates/mqtt-profile/tests \
     sdk/src xtask/src tools/appliance/src tools/appliance/examples tools/telemetry/src tools/telemetry/tests \
@@ -61,15 +61,15 @@ printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWA
     tools/appliance/build.rs tools/appliance/pins.txt tools/display/src/compare.html tools/display/src/resets.html \
     tools/forecast/src/zones.txt tools/diagnostics/src/mqtt/probe.yaml >>"$tmp/list"
 for dir in panel station panel/tools/desktop sdk xtask crates/air-addon-ui crates/air-journal \
-    crates/air-offsets crates/air-package crates/air-sensors crates/air-ui crates/device-assets \
+    crates/air-lua crates/air-offsets crates/air-package crates/air-sensors crates/air-ui crates/device-assets \
     crates/device-paths crates/forecast-model crates/mqtt-profile \
     tools/appliance tools/diagnostics tools/display tools/forecast tools/telemetry; do
     printf '%s\n' "${dir%/}/Cargo.toml" >>"$tmp/list"
 done
 # Public assets and SDK fixtures required by workspace members. The explicit roots
 # contain shipped assets only, and the same path and symlink checks apply below.
-find panel/assets/fonts panel/assets/savers sdk/templates/basic sdk/examples/rooms \
-    crates/air-package/fixtures \
+find panel/assets/fonts panel/assets/savers sdk/templates/basic sdk/templates/lua sdk/examples/rooms \
+    crates/air-lua/src crates/air-package/fixtures \
     \( -name '.*' -o -name target -o -name private \) -prune -o \
     -type f \( -name '*.svg' -o -name '*.ttf' -o -name '*.json' -o -name '*.txt' -o -name '*.lua' -o -name 'README.md' \) -print >>"$tmp/list"
 sort -u "$tmp/list" >"$tmp/files"

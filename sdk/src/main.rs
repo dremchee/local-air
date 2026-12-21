@@ -16,7 +16,7 @@ const USAGE: &str = "\
 lair, the Local Air SDK tool
 
 Usage:
-  lair new DIR [--template basic|rooms] [--id ID] [--name NAME]
+  lair new DIR [--template basic|lua|rooms] [--id ID] [--name NAME]
   lair dev [DIR]
   lair check [DIR] [--json]
   lair login ADDRESS
@@ -27,7 +27,8 @@ Usage:
   lair help | --version
 
 new    writes an add-on project into DIR, which must not exist or be empty.
-       The id defaults to home.<folder name>.
+       The id defaults to home.<folder name>. The lua template draws its
+       own screen in code and runs only in the simulator for now.
 dev    opens the project in DIR, the current folder by default, in the
        simulator and loads it again after every save. LAIR_SIMULATOR picks
        another simulator program.
@@ -203,6 +204,11 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
             let args = Args::parse(args, &["host"], &["json"])?;
             args.at_most(1)?;
             let dir = args.values.first().map_or(Path::new("."), Path::new);
+            if air_lua::runs(dir) {
+                return Err(failed(
+                    "the CGS1 does not run Lua add-ons yet. Open it with lair dev",
+                ));
+            }
             // Problems the schema check finds never leave the computer.
             let result = check::check(dir);
             if result.is_err() {

@@ -34,6 +34,17 @@ pub fn push(log: &mut Vec<Entry>, event: String, details: String, error: bool) {
     });
 }
 
+/// Add a problem of the add-on after `event`, such as `Load failed`.
+pub fn problem(log: &mut Vec<Entry>, event: &str, problem: &air_package::Problem) {
+    let place = if problem.path.is_empty() {
+        String::new()
+    } else {
+        format!("{}: ", problem.path)
+    };
+    let event = format!("{event}, {}", problem.file);
+    push(log, event, place + &problem.message, true);
+}
+
 /// The local time of this computer. SQLite knows the time zone.
 fn now() -> String {
     rusqlite::Connection::open_in_memory()

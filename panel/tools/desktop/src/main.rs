@@ -26,6 +26,7 @@ mod addon;
 mod canvas;
 mod controls;
 mod log;
+mod program;
 mod scale;
 mod shell;
 mod sidebar;

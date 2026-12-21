@@ -7,5 +7,6 @@ publish = false
 license = "MIT OR Apache-2.0"
 
 [dependencies]
+air-lua = { path = "../crates/air-lua" }
 air-package = { path = "../crates/air-package" }
 serde_json = "1"

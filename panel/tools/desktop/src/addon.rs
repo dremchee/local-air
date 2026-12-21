@@ -1,8 +1,15 @@
 //! The add-on emulator: the window shows one add-on folder as the only
 //! installed add-on, loads it again after every save and reports its
 //! problems in the terminal and the title. Keys change the readings.
-use crate::log::{self, Entry};
-use air_display::{app::packages::Registry, Preview, KEYS};
+use crate::{
+    log::{self, Entry},
+    program::Program,
+};
+use air_display::{
+    app::packages::{Failed, Registry},
+    Preview, KEYS,
+};
+use air_package::Problem;
 use serde_json::Value;
 use std::{
     fs,
@@ -18,6 +25,8 @@ pub struct Addon {
     /// Setting values, kept across reloads and runs of the emulator.
     store: PathBuf,
     signature: Option<u64>,
+    /// The running code of an add-on with API 2.
+    program: Option<Program>,
     checked: Instant,
     /// The title line: the add-on and whether it loaded.
     pub status: String,
@@ -57,6 +66,7 @@ impl Addon {
             dir,
             store,
             signature: None,
+            program: None,
             checked: Instant::now(),
             status: String::new(),
             log: Vec::new(),
@@ -64,8 +74,21 @@ impl Addon {
         }
     }
 
-    /// Load the add-on again when a file changed. True when it did.
+    /// Load the add-on again when a file changed and run its code. True when
+    /// the display may have changed.
     pub fn poll(&mut self, ui: &mut Preview, now: Instant) -> bool {
+        let reloaded = self.reload(ui, now);
+        let ran = match &mut self.program {
+            Some(program) => program.tick(ui, &mut self.log),
+            None => {
+                ui.app.packages.taps.clear();
+                false
+            }
+        };
+        reloaded || ran
+    }
+
+    fn reload(&mut self, ui: &mut Preview, now: Instant) -> bool {
         if self.signature.is_some() && now < self.checked + CHECK {
             return false;
         }
@@ -76,9 +99,27 @@ impl Addon {
         }
         let first = self.signature.is_none();
         self.signature = Some(signature);
-        let mut registry = Registry::load([self.dir.clone()]);
-        registry.store_in(&self.store);
-        ui.egui.replace_packages(&mut ui.app, registry);
+        if air_lua::runs(&self.dir) {
+            match Program::load(&self.dir, &self.store, ui, &mut self.log) {
+                Ok(program) => self.program = Some(program),
+                Err(problems) if self.program.is_some() => {
+                    // The last working version stays on the display.
+                    self.failed(problems.iter());
+                    return true;
+                }
+                Err(problems) => {
+                    let name = self.folder();
+                    let mut registry = Registry::default();
+                    registry.failed.push(Failed { name, problems });
+                    ui.egui.replace_packages(&mut ui.app, registry);
+                }
+            }
+        } else {
+            self.program = None;
+            let mut registry = Registry::load([self.dir.clone()]);
+            registry.store_in(&self.store);
+            ui.egui.replace_packages(&mut ui.app, registry);
+        }
         let packages = &ui.app.packages;
         self.status = if let Some(installed) = packages.installed.first() {
             let manifest = &installed.package.manifest;
@@ -101,27 +142,24 @@ impl Addon {
                 .iter()
                 .flat_map(|failed| &failed.problems)
                 .collect();
-            eprintln!("The add-on did not load:");
-            for p in &problems {
-                let path = if p.path.is_empty() {
-                    String::new()
-                } else {
-                    format!(" {}", p.path)
-                };
-                eprintln!("  {}{path}: {} ({})", p.file, p.message, p.code);
-            }
-            for p in &problems {
-                let place = if p.path.is_empty() {
-                    String::new()
-                } else {
-                    format!("{}: ", p.path)
-                };
-                let event = format!("Load failed, {}", p.file);
-                log::push(&mut self.log, event, place + &p.message, true);
-            }
-            format!("problems: {}", problems.len())
+            let status = format!("problems: {}", problems.len());
+            self.failed(problems.into_iter());
+            status
         };
         true
+    }
+
+    fn failed<'a>(&mut self, problems: impl Iterator<Item = &'a Problem>) {
+        eprintln!("The add-on did not load:");
+        for problem in problems {
+            eprintln!("  {problem}");
+            log::problem(&mut self.log, "Load failed", problem);
+        }
+    }
+
+    fn folder(&self) -> String {
+        let folder = self.dir.file_name().unwrap_or_default();
+        folder.to_string_lossy().into_owned()
     }
 
     /// Change the selected reading in `state` by `steps` of its step, or
@@ -150,11 +188,11 @@ impl Addon {
 
     /// The add-on, or its folder while it does not load.
     pub fn name(&self) -> String {
-        if self.log.last().is_some_and(|entry| entry.error) {
-            let folder = self.dir.file_name().unwrap_or_default();
-            return folder.to_string_lossy().into_owned();
+        if self.status.starts_with("problems") {
+            self.folder()
+        } else {
+            self.status.clone()
         }
-        self.status.clone()
     }
 }
 

@@ -29,6 +29,16 @@ pub const TEMPLATES: &[Template] = &[
             ),
         ],
     },
+    Template {
+        name: "lua",
+        files: &[
+            (
+                "manifest.json",
+                include_str!("../templates/lua/manifest.json"),
+            ),
+            ("main.lua", include_str!("../templates/lua/main.lua")),
+        ],
+    },
     // The working example of the repository, so it has one source.
     Template {
         name: "rooms",

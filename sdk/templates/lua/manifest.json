@@ -1,0 +1,9 @@
+{
+  "id": "__ID__",
+  "version": "0.1.0",
+  "api": 2,
+  "name": { "en": "__NAME__", "ru": "__NAME__" },
+  "entry": "main.lua",
+  "requires": ["lua", "ui", "canvas"],
+  "permissions": { "sensors": ["co2", "temperature", "humidity"] }
+}
