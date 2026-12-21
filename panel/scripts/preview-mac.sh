@@ -47,8 +47,8 @@ cp "$build/"*.json "$resources/"
 rm -rf "$resources/packages"
 cp -R ../sdk/examples "$resources/packages"
 # Add-ons from the local sandbox, next to the examples.
-for addon in ../packages/*/; do
-    [ -d "$addon" ] && cp -R "$addon" "$resources/packages/"
+for sandbox in ../packages/*/; do
+    [ -d "$sandbox" ] && cp -R "$sandbox" "$resources/packages/"
 done
 cp "$target/release/local-air-preview" "$build/preview"
 mv -f "$build/preview" "$app/Contents/MacOS/local-air-preview"
