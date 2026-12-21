@@ -366,6 +366,8 @@ When a local broker is connected, the [Send readings](../station/docs/MQTT.md#se
 
 While the collector reads the profile for the first time, the panel shows "Applying…". If the file is corrupted or the broker address and port match the local HTTP service, "Error" appears with the explanation "Could not apply settings." The "No connection" status means the settings were accepted, but the broker connection is not yet confirmed. The [states](src/ui/mqtt/panel.rs) are shared across all MQTT displays.
 
+Both editors use the [same profile commit](src/app/mqtt.rs). They reject a stale revision and preserve the saved file on a failed write. A pending directory flush can be retried without advancing the revision. Local HTTP ports 8787 and 18787 are reserved while MQTT publishing is enabled. Run `cargo test --offline --locked --lib mqtt` to check the editor, web requests, status, and report behavior.
+
 After saving, the display immediately hides the send button. While the service still reports the previous settings version, "Private Cloud" shows "Applying…". The button returns after the profile is applied and the broker connection is confirmed. When MQTT is disabled, it stays hidden.
 
 "Disk write not confirmed" means the service can already read the new profile, but the changes may be lost on power loss. Tap the checkmark again and leave the fields as they are. The panel will retry the directory sync without changing the profile or reconnecting. Check the connection status in "Private Cloud."

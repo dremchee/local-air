@@ -439,6 +439,24 @@ fn changing_broker_drops_credentials_and_back_discards_draft() {
 }
 
 #[test]
+fn local_http_ports_are_allowed_only_while_mqtt_is_disabled() {
+    fixture(|n, d| {
+        n.broker.draft.port = 18787;
+        tap(n, 660., 60.);
+        assert!(n.broker_io(d));
+        let saved = Profile::load(d).unwrap();
+        assert!(!saved.enabled && saved.port == 18787 && saved.revision == 1);
+
+        tap(n, 600., 160.);
+        tap(n, 660., 60.);
+        assert_eq!(n.broker.message, Some(Key::MqttInvalid));
+        assert_eq!(n.page, Page::Broker(View::Main));
+        assert!(!n.broker_io(d));
+        assert!(Profile::load(d).unwrap() == saved);
+    });
+}
+
+#[test]
 fn no_partial_auth_stale_write_or_implicit_publish() {
     fixture(|n, d| {
         tap(n, 300., 560.);

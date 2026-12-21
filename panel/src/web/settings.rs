@@ -1,4 +1,5 @@
 use crate::{
+    app::mqtt::SaveError,
     nav::{Navigation, Page},
     screen::Preferences,
     units::Units,
@@ -167,8 +168,8 @@ fn handle(
                 }
                 None => return Err(422),
             };
-            let next = Profile {
-                revision: old.revision.checked_add(1).ok_or(409u16)?,
+            let draft = Profile {
+                revision: old.revision,
                 enabled: b.enabled,
                 host: b.host,
                 port: b.port,
@@ -178,15 +179,15 @@ fn handle(
                 username: b.username,
                 password,
             };
-            if !next.valid() || (next.host.is_loopback() && matches!(next.port, 8787 | 18787)) {
-                return Err(422);
-            }
-            let committed = next.save_if_unchanged(dir, &old).map_err(|_| 500u16)?;
-            nav.mqtt_pending_revision = Some(next.revision);
-            nav.mqtt_refresh = true;
-            nav.mqtt = Default::default();
-            let synced = committed.directory_sync.is_ok() || next.confirm_saved(dir).is_ok();
-            nav.mqtt_unsynced_revision = (!synced).then_some(next.revision);
+            let (next, synced) = nav
+                .save_mqtt_profile(dir, &old, draft, Profile::save_if_unchanged)
+                .map_err(|error| match error {
+                    SaveError::InvalidAuth | SaveError::Invalid => 422u16,
+                    SaveError::Conflict => 409,
+                    SaveError::Storage => 500,
+                })?;
+            let synced =
+                synced || (next.revision != old.revision && nav.confirm_mqtt_profile(dir, &next));
             Ok(json!({"mqtt":public(&next),"synced":synced}))
         }
         "/api/display" => {

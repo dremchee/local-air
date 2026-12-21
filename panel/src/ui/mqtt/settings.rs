@@ -1,5 +1,6 @@
 //! Changes stay in the editor until the check mark is pressed. A change to
 //! an enabled publisher also requires a separate confirmation of the endpoint.
+use crate::app::mqtt::{self, SaveError};
 use crate::settings;
 use crate::{
     locale::{Key, Locale},
@@ -319,13 +320,12 @@ impl Navigation {
                 if retry_sync {
                     e.commit = true;
                     View::Main
-                } else if !p.valid_auth() {
-                    e.message = Some(Key::MqttInvalidAuth);
-                    View::Main
-                } else if !p.valid()
-                    || (p.enabled && p.host.is_loopback() && matches!(p.port, 8787 | 18787))
-                {
-                    e.message = Some(Key::MqttInvalid);
+                } else if let Err(error) = mqtt::validate(p) {
+                    e.message = Some(if error == SaveError::InvalidAuth {
+                        Key::MqttInvalidAuth
+                    } else {
+                        Key::MqttInvalid
+                    });
                     View::Main
                 } else if !e.changed() {
                     return false;
@@ -432,7 +432,6 @@ impl Navigation {
         dir: &Path,
         save: impl FnOnce(&Profile, &Path, &Profile) -> std::io::Result<mqtt_profile::Committed>,
     ) -> bool {
-        let retry_sync = self.broker_needs_sync();
         let touching = self.touching();
         let e = &mut self.broker;
         if !matches!(self.page, Page::Broker(_)) {
@@ -455,42 +454,19 @@ impl Navigation {
         }
         self.reply_page(Page::Broker(View::Main), true);
         let e = &mut self.broker;
-        if touching
-            || self.mqtt_cli
-            || e.failed
-            || !Profile::load(dir).is_ok_and(|current| current == e.original)
-        {
+        if touching || e.failed {
             e.message = Some(Key::MqttApplyError);
             return true;
         }
-        if retry_sync {
-            // The monitor already sees this revision. A second rename would
-            // disconnect the publisher and invalidate an active report token.
-            if e.original.confirm_saved(dir).is_ok() {
-                self.mqtt_unsynced_revision = None;
-                e.message = Some(Key::SettingsSaved);
+        let original = e.original.clone();
+        let draft = e.draft.clone();
+        match self.save_mqtt_profile(dir, &original, draft, save) {
+            Ok((profile, synced)) => {
+                self.broker.original = profile.clone();
+                self.broker.draft = profile;
+                self.broker.message = synced.then_some(Key::SettingsSaved);
             }
-            return true;
-        }
-        let mut profile = e.draft.clone();
-        profile.revision = profile.revision.saturating_add(1);
-        if let Ok(committed) = save(&profile, dir, &e.original) {
-            self.mqtt_unsynced_revision = committed
-                .directory_sync
-                .is_err()
-                .then_some(profile.revision);
-            self.mqtt_pending_revision = Some(profile.revision);
-            self.mqtt = crate::mqtt_panel::Status::Unknown;
-            self.mqtt_report = Default::default();
-            e.original = profile.clone();
-            e.draft = profile;
-            e.message = self
-                .mqtt_unsynced_revision
-                .is_none()
-                .then_some(Key::SettingsSaved);
-            self.mqtt_refresh = true;
-        } else {
-            e.message = Some(Key::MqttApplyError);
+            Err(_) => self.broker.message = Some(Key::MqttApplyError),
         }
         true
     }

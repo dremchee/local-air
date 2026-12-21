@@ -189,6 +189,58 @@ fn logout_cancels_a_queued_change_even_if_the_session_slot_is_reused() {
 }
 
 #[test]
+fn web_mqtt_save_clears_the_old_report_and_retries_without_replacing_the_profile() {
+    use crate::{locale::Key, mqtt_panel::Status, nav::Page};
+
+    let tmp = Temp::new();
+    let mut nav = Navigation::co2();
+    nav.page = Page::PrivateCloud;
+    let old = Profile {
+        enabled: true,
+        revision: 4,
+        ..Default::default()
+    };
+    old.save(&tmp.0).unwrap();
+    nav.update_mqtt(&json!({"simulated":false,"mqtt_source":"profile",
+        "mqtt_revision":4,"mqtt_profile_error":false,
+        "mqtt":{"id":"local_air_cgs1","port":1883,"connected":true,
+            "ha_discovery":false,"report_token":42}}));
+    assert_eq!(nav.mqtt_report.label(), Some(Key::MqttReport));
+    let mut draft = json!({"revision":"4","enabled":true,"host":"127.0.0.1",
+        "port":18787,"suffix":"cgs1","format":"local_air","discovery":false,
+        "username":"","password":""});
+    assert_eq!(
+        apply(&mut nav, &tmp.0, "/api/mqtt", draft.clone()),
+        Err(422)
+    );
+    assert!(Profile::load(&tmp.0).unwrap() == old);
+    assert_eq!(nav.mqtt_report.label(), Some(Key::MqttReport));
+
+    draft["enabled"] = json!(false);
+    let reply = apply(&mut nav, &tmp.0, "/api/mqtt", draft.clone()).unwrap();
+    assert_eq!(reply["mqtt"]["revision"], "5");
+    assert_eq!(reply["synced"], true);
+    assert_eq!(nav.mqtt_pending_revision, Some(5));
+    assert_eq!(nav.mqtt, Status::Unknown);
+    assert!(nav.mqtt_refresh);
+    assert!(nav.mqtt_report.label().is_none());
+    let (saved, file) = Profile::load_watched(&tmp.0).unwrap();
+    assert!(!saved.enabled && saved.port == 18787);
+
+    // Repeating the now-current draft confirms a pending directory flush
+    // without replacing the publisher's file or advancing its revision.
+    nav.mqtt_unsynced_revision = Some(5);
+    nav.mqtt_refresh = false;
+    draft["revision"] = json!("5");
+    let reply = apply(&mut nav, &tmp.0, "/api/mqtt", draft).unwrap();
+    assert_eq!(reply["mqtt"]["revision"], "5");
+    assert_eq!(reply["synced"], true);
+    assert!(file.unwrap().current());
+    assert_eq!(nav.mqtt_unsynced_revision, None);
+    assert!(!nav.mqtt_refresh);
+}
+
+#[test]
 fn never_leak_or_redirect_mqtt_credentials_or_overwrite_a_newer_edit() {
     let tmp = Temp::new();
     let mut nav = Navigation::co2();
