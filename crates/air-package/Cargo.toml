@@ -1,0 +1,10 @@
+[package]
+name = "air-package"
+description = "Reads and checks CGS1 extension packages: the manifest and the settings schema"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+serde_json = "1"

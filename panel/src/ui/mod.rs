@@ -12,6 +12,7 @@ mod installation;
 mod layers;
 mod menu;
 pub mod mqtt;
+mod package;
 pub mod quality;
 mod resources;
 mod savers;

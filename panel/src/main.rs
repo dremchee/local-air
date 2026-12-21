@@ -346,6 +346,7 @@ fn main() -> Result<()> {
     match args.as_slice(){
         #[cfg(not(target_arch = "arm"))]
         [flag,bundle,folder] if flag=="--bundle-preview"=>preview::bundle::run(Path::new(bundle),Path::new(folder))?,
+        [flag,dir,folder] if flag=="--package-preview"=>preview::package(Path::new(dir),Path::new(folder))?,
         [flag,file,folder] if flag=="--mqtt-preview"=>preview::mqtt(&serde_json::from_reader(fs::File::open(file)?)?,Path::new(folder))?,
         [flag,city,endpoint,folder] if flag=="--outdoor-preview"=>preview::forecast::outdoor(city,Path::new(endpoint),Path::new(folder))?,
         [flag,source,folder] if flag=="--forecast-preview"=>preview::forecast::run(Path::new(source),Path::new(folder))?,
@@ -370,7 +371,7 @@ fn main() -> Result<()> {
             ui.set_link(if link=="online" { Link::Online(Some(4)) } else { Link::Offline }, std::time::Duration::ZERO);
             preview(ui,Path::new(folder))?;
         }
-        _=>return Err("usage: air-display STATE.json OUTPUT_DIR BATTERY_PERCENT online|offline or --guide-preview STATE.json OUTPUT_DIR or --profile STATE.json cold|warm or --services-preview STATE.json OUTPUT_DIR or --mqtt-preview HEALTH.json OUTPUT_DIR or --reset-preview STATE.json OUTPUT_DIR".into())
+        _=>return Err("usage: air-display STATE.json OUTPUT_DIR BATTERY_PERCENT online|offline or --guide-preview STATE.json OUTPUT_DIR or --profile STATE.json cold|warm or --services-preview STATE.json OUTPUT_DIR or --mqtt-preview HEALTH.json OUTPUT_DIR or --reset-preview STATE.json OUTPUT_DIR or --package-preview PACKAGE_DIR OUTPUT_DIR".into())
     }
     if let Ok(status) = fs::read_to_string("/proc/self/status") {
         for line in status.lines().filter(|l| l.starts_with("VmHWM:")) {

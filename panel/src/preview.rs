@@ -775,3 +775,53 @@ pub fn guide(mut ui: Egui, dir: &Path) -> Result<()> {
     );
     Ok(())
 }
+
+/// Check the package in `dir` and paint its settings page in English and
+/// Russian. Problems are printed as JSON, so an author or an agent can fix
+/// the package without reading the panel's code.
+pub fn package(dir: &Path, out: &Path) -> Result<()> {
+    use air_display::locale::Locale;
+    let mut ui = Egui::new()?;
+    let checked = air_package::Package::load(dir).and_then(|package| {
+        let problems = ui.package_glyphs(&package);
+        if problems.is_empty() {
+            Ok(package)
+        } else {
+            Err(problems)
+        }
+    });
+    let package = match checked {
+        Ok(package) => package,
+        Err(problems) => {
+            let errors: Vec<_> = problems
+                .iter()
+                .map(|p| {
+                    serde_json::json!({
+                        "code": p.code, "file": p.file, "path": p.path, "message": p.message
+                    })
+                })
+                .collect();
+            println!("{}", serde_json::json!({ "ok": false, "errors": errors }));
+            return Err(format!("{} problems in the package", problems.len()).into());
+        }
+    };
+    let manifest = &package.manifest;
+    let values: Vec<_> = package
+        .settings
+        .items
+        .iter()
+        .map(|s| s.default_value())
+        .collect();
+    fs::create_dir_all(out)?;
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    for (locale, name) in [(Locale::En, "settings-en"), (Locale::Ru, "settings-ru")] {
+        ui.nav.screen.prefs.locale = locale;
+        ui.package_settings_frame(&package, &values, &mut pixels);
+        save(out, name, &pixels)?;
+    }
+    println!(
+        "{}",
+        serde_json::json!({ "ok": true, "id": manifest.id, "version": manifest.version.to_string() })
+    );
+    Ok(())
+}

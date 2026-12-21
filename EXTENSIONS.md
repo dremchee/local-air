@@ -134,6 +134,27 @@ Today the [settings menu](panel/src/ui/menu.rs) is a fixed grid of 15 tiles with
 
 Without code, package settings and quick panel tiles affect only the package's own screens. A setting can choose which readings a screen shows, and a tile can open a screen or switch its compact layout. A package cannot change device behaviour, call external services or compute values beyond what the stock elements offer. These need the integrations and the sandboxed logic described below, and each one requires a new `api` capability.
 
+### What works today
+
+The [air-package](crates/air-package/src/lib.rs) crate reads a package directory and checks the manifest and the settings schema. Screens are not read yet: a screen file only has to be JSON. The example in [packages/rooms](packages/rooms/manifest.json) declares five settings, one of each type, and a quick panel button that switches one of them. The panel builds the settings page from the schema with the stock list rows: a switch for a toggle and a row with the current value for every other type.
+
+Render the page of a package in English and Russian on the Mac. This only checks the package and writes pictures. It installs nothing.
+
+```sh
+cd panel
+cargo run --offline --bin air-display -- --package-preview ../packages/rooms /tmp/rooms
+```
+
+A package with problems is refused with every problem at once, each with its file and the JSON pointer of the failing value:
+
+```json
+{"ok": false, "errors": [{"code": "bad_value", "file": "settings.json", "path": "/items/1/default", "message": "the id of one of the options is expected"}]}
+```
+
+The check refuses an unknown field, a missing English or Russian string, an id that is not lowercase letters, digits and `_`, a duplicate id, a default outside its type, a number default that is not a whole number of steps from the minimum, and a quick button whose screen or toggle setting does not exist. Files must stay inside the package: absolute paths, `..`, links, JSON over 64 KiB and icons over 256 KiB are refused. The panel also refuses a string with a character its fonts cannot draw, such as the subscript in CO₂ or Chinese text without the CJK font.
+
+Settings values, the Add-ons tile, quick panel buttons and package screens come next.
+
 ## SDK for users and AI agents
 
 One shared format and one set of checks for every way of working. Documentation, schemas, examples, and tools ship separately from the device image.

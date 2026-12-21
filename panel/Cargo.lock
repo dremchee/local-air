@@ -36,6 +36,7 @@ name = "air-display"
 version = "0.2.8"
 dependencies = [
  "air-offsets",
+ "air-package",
  "air-service",
  "air-ui",
  "device-assets",
@@ -71,6 +72,13 @@ version = "0.1.0"
 dependencies = [
  "rustix 1.1.6",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "air-package"
+version = "0.1.0"
+dependencies = [
  "serde_json",
 ]
 

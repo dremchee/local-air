@@ -1,0 +1,11 @@
+{
+  "id": "home.rooms",
+  "version": "1.0.0",
+  "api": 1,
+  "name": { "en": "Rooms", "ru": "Комнаты" },
+  "icon": "assets/rooms.svg",
+  "settings": "settings.json",
+  "quick": [
+    { "id": "compact", "kind": "toggle", "setting": "compact", "icon": "assets/compact.svg" }
+  ]
+}
