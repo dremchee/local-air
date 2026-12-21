@@ -1,3 +1,4 @@
+import { readArchive } from './archive';
 import type { AddonInstall, OtaStatus, Responses } from './types';
 
 export const copy = <T>(obj: T): T => JSON.parse(JSON.stringify(obj));
@@ -95,13 +96,17 @@ export async function readPackage(files: FileList): Promise<Record<string, strin
   for (const file of Array.from(files)) {
     // Drop the chosen folder itself: manifest.json sits at the top.
     const path = (file.webkitRelativePath || file.name).split('/').slice(1).join('/') || file.name;
-    if (path.split('/').some((part) => part.startsWith('.'))) continue;
+    // Neither do archives made by `lair pack` in the project belong to it.
+    if (path.endsWith('.lair') || path.split('/').some((part) => part.startsWith('.'))) continue;
     total += file.size;
     if (total > ADDON_MAX_BYTES) return null;
     result[path] = await file.text();
   }
   return 'manifest.json' in result ? result : null;
 }
+
+/** The files of an add-on archive, by their path inside it. */
+export const readPackageFile = (file: File) => readArchive(file, ADDON_MAX_BYTES);
 
 export const installPackage = (files: Record<string, string>) => {
   const body = new Blob([JSON.stringify({ files })], { type: 'application/octet-stream' });

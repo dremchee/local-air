@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { onActivated, onMounted, shallowRef, useTemplateRef } from 'vue';
 
-import { installPackage, readPackage, request } from '../api';
+import { installPackage, readPackage, readPackageFile, request } from '../api';
 import { useStation } from '../station';
 import type { AddonProblem, Addons } from '../types';
 
 const { words, busy, operation, perform, toast, failure } = useStation();
 const addons = shallowRef<Addons | null>(null);
-const picker = useTemplateRef<HTMLInputElement>('picker');
+const archive = useTemplateRef<HTMLInputElement>('archive');
+const folder = useTemplateRef<HTMLInputElement>('folder');
 const files = shallowRef<Record<string, string> | null>(null);
 const problems = shallowRef<AddonProblem[]>([]);
 const removing = shallowRef('');
@@ -22,11 +23,19 @@ async function refresh() {
 onMounted(refresh);
 onActivated(refresh);
 
+function clear() {
+  files.value = null;
+  for (const input of [archive.value, folder.value]) if (input) input.value = '';
+}
 async function choose(event: Event) {
   const input = event.target as HTMLInputElement;
+  const other = input === archive.value ? folder.value : archive.value;
+  if (other) other.value = '';
   problems.value = [];
-  files.value = input.files?.length ? await readPackage(input.files) : null;
-  if (input.files?.length && !files.value) {
+  const chosen = input.files;
+  if (!chosen?.length) files.value = null;
+  else files.value = input === archive.value ? await readPackageFile(chosen[0]!) : await readPackage(chosen);
+  if (chosen?.length && !files.value) {
     input.value = '';
     toast.error('WebCheckFields');
   }
@@ -38,8 +47,7 @@ function install() {
     const result = await installPackage(selected);
     if (result.ok) {
       problems.value = [];
-      files.value = null;
-      if (picker.value) picker.value.value = '';
+      clear();
       toast.success('WebAddonsInstalled');
     } else {
       problems.value = result.errors;
@@ -100,9 +108,11 @@ const where = (p: AddonProblem) => [p.file, p.path].filter(Boolean).join(' ');
       </div>
     </fieldset>
     <div class="install">
+      <label for="addon-file">{{ words.WebAddonsFile }}</label>
+      <input ref="archive" id="addon-file" type="file" accept=".lair" :disabled="busy" @change="choose" />
       <label for="addon-folder">{{ words.WebAddonsFolder }}</label>
       <input
-        ref="picker"
+        ref="folder"
         id="addon-folder"
         type="file"
         webkitdirectory
