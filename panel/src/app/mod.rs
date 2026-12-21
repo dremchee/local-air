@@ -1,3 +1,4 @@
+pub(crate) mod forecast;
 pub mod history_loader;
 pub mod installation;
 pub mod live;

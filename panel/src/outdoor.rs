@@ -150,7 +150,7 @@ impl Endpoint {
         match self {
             Self::OpenMeteo(city) => {
                 let deadline = Instant::now() + DEADLINE;
-                crate::ui::forecast::open_meteo::load(**city, utc.ok_or(())?, |url| {
+                crate::app::forecast::open_meteo::load(**city, utc.ok_or(())?, |url| {
                     provider_http::fetch_json(
                         url,
                         remaining(deadline)?.min(Duration::from_secs(15)),

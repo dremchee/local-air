@@ -11,7 +11,7 @@ const DAY: i64 = 24 * HOUR;
 const MOSCOW: i64 = 3 * HOUR;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum State {
+pub(crate) enum State {
     Ready(Box<Report>),
     Loading,
     NoClock,
@@ -23,7 +23,7 @@ pub(super) enum State {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub(super) struct Report {
+pub(crate) struct Report {
     #[serde(skip)]
     pub city: Selection,
     #[serde(skip)]
@@ -39,7 +39,7 @@ pub(super) struct Report {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Hour {
+pub(crate) struct Hour {
     pub at_s: i64,
     pub temp: i16,
     pub sky: Sky,
@@ -48,7 +48,7 @@ pub(super) struct Hour {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Day {
+pub(crate) struct Day {
     pub at_s: i64,
     pub low: i16,
     pub high: i16,
@@ -63,7 +63,7 @@ pub(super) struct Day {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum Sky {
+pub(crate) enum Sky {
     #[serde(skip)]
     Unknown,
     Sun,
@@ -250,11 +250,11 @@ impl State {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
-    pub(in crate::ui::forecast) fn snapshot() -> Value {
+    pub(crate) fn snapshot() -> Value {
         let hourly: Vec<_> = (0..24)
             .map(|i| {
                 json!({

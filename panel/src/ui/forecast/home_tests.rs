@@ -48,7 +48,9 @@ fn initialized_time_adds_one_page_without_moving_quick_or_requiring_network() {
 #[test]
 fn direct_weather_and_aqi_return_to_summary_with_the_same_card() {
     let mut ui = Preview::new().unwrap();
-    ui.app.observe(&tests::state()).unwrap();
+    ui.app
+        .observe(&crate::app::forecast::tests::state())
+        .unwrap();
     let n = &mut ui.app;
     n.navigation.selected = 4;
     n.navigation.scroll = 193.;
@@ -180,7 +182,7 @@ fn clock_manual_year_changes_neither_summary_access_nor_the_outdoor_bulletin() {
     ui.app.sync_display_time(Some(UTC));
     ui.app.navigation.page = Page::Summary;
     let key = ui.app.outdoor_key().unwrap();
-    let f = tests::live();
+    let f = crate::app::forecast::tests::live();
     assert!(ui.app.outdoor_update(Some(Ok(&f))));
     let original = render(&mut ui);
     for (date, zone, year) in [
@@ -228,7 +230,7 @@ fn summary_cache_expires_by_minute_and_drops_stale_data_even_before_poll() {
     ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
     ui.app.sync_display_time(Some(UTC));
     let blank = render(&mut ui);
-    let f = tests::live();
+    let f = crate::app::forecast::tests::live();
     assert!(ui.app.outdoor_update(Some(Ok(&f))));
     let fresh = render(&mut ui);
     assert!(fresh[350 * SIDE..] != blank[350 * SIDE..]);
@@ -255,7 +257,7 @@ fn custom_place_replaces_only_the_name_when_the_report_changes() {
     let clock = ui.app.screen.prefs.clock;
     ui.app.sync_display_time(Some(UTC));
     ui.app.navigation.page = Page::Summary;
-    let mut feed = tests::live();
+    let mut feed = crate::app::forecast::tests::live();
     assert!(ui.app.outdoor_update(Some(Ok(&feed))));
     let standard = render(&mut ui);
     feed["source"] = "open_meteo_place_v1".into();
@@ -320,7 +322,7 @@ fn returning_from_weather_shows_the_new_temperature_on_the_first_frame() {
 #[test]
 fn an_unconfigured_station_explains_empty_weather_without_starting_a_feed() {
     let mut ui = Preview::new().unwrap();
-    let mut s = tests::state();
+    let mut s = crate::app::forecast::tests::state();
     s.as_object_mut().unwrap().remove("forecast");
     s["simulated"] = serde_json::json!(false);
     s["now_ms"] = serde_json::json!(UTC * 1000);
@@ -353,7 +355,7 @@ fn direct_rollover_shows_the_matching_hour_without_extending_the_issue_time() {
         ..Config::default()
     });
     ui.app.sync_display_time(Some(UTC + 3599));
-    let mut forecast = tests::live();
+    let mut forecast = crate::app::forecast::tests::live();
     forecast["hourly"][1]["temp"] = json!(5);
     forecast["hourly"][1]["aqi"] = json!(82);
     forecast["hourly"][1]["sky"] = json!("rain");
@@ -393,7 +395,7 @@ fn direct_rollover_respects_local_midnight_city_and_clock() {
     });
     let last = UTC + 11 * 3600;
     n.sync_display_time(Some(last));
-    let mut f = tests::live();
+    let mut f = crate::app::forecast::tests::live();
     f["issued_s"] = json!(last);
     for (i, h) in f["hourly"].as_array_mut().unwrap().iter_mut().enumerate() {
         h["at_s"] = json!(last + i as i64 * 3600);

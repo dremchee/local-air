@@ -1,4 +1,4 @@
-use super::data::Sky;
+use crate::app::forecast::data::Sky;
 use air_ui::color;
 use egui::{vec2, Color32, Painter, Pos2, Rect, Stroke, Vec2};
 

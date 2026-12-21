@@ -3,7 +3,7 @@ mod boot;
 mod cards;
 mod dialog;
 mod effect;
-pub(crate) mod forecast;
+mod forecast;
 mod geometry;
 pub mod gpu;
 mod gpu_home;

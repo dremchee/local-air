@@ -6,13 +6,13 @@ use crate::{
 use jiff::{tz::TimeZone, Timestamp};
 use std::cell::RefCell;
 
-pub(super) enum ForecastClock {
+pub(crate) enum ForecastClock {
     Device(Clock),
     City(&'static str, TimeZone),
 }
 
 impl ForecastClock {
-    pub(super) fn for_city(city: Selection) -> Option<Self> {
+    pub(crate) fn for_city(city: Selection) -> Option<Self> {
         let key = city.key()?;
         if let Some(index) = ZONES.iter().position(|z| z.0 == key) {
             let mut clock = Clock::default();
@@ -37,14 +37,14 @@ impl ForecastClock {
         })
     }
 
-    pub(super) fn key(&self) -> &'static str {
+    pub(crate) fn key(&self) -> &'static str {
         match self {
             Self::Device(clock) => ZONES.get(clock.zone as usize).map_or("", |zone| zone.0),
             Self::City(name, _) => name,
         }
     }
 
-    pub(super) fn local(&self, unix: i64) -> time::OffsetDateTime {
+    pub(crate) fn local(&self, unix: i64) -> time::OffsetDateTime {
         match self {
             Self::Device(clock) => clock.local(unix),
             Self::City(_, zone) => {

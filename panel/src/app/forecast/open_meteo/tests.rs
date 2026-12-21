@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::forecast::data::State;
+use crate::app::forecast::data::State;
 
 const NOON: i64 = 1_797_411_600;
 

@@ -1,20 +1,20 @@
 use super::*;
 use crate::input::geometry::point;
-use crate::{locale::Locale, touch::Pointer};
+use crate::{locale::Locale, touch::Pointer, Preview};
 use air_sensors::state::StationState;
 use serde_json::json;
 use std::time::Duration;
 
-pub(super) fn state() -> Value {
+pub(crate) fn state() -> Value {
     let mut s = data::tests::snapshot();
     s["version"] = json!(1);
     s["sensors"] = json!({"pm25":{"status":"collecting","value":255}});
     s
 }
 fn touch(n: &mut App, x: f32, y: f32) {
-    let pt = pos2(x, y);
-    n.input(Pointer::Down(pt.into()));
-    assert!(n.input(Pointer::Up(pt.into())));
+    let pt = point(x, y);
+    n.input(Pointer::Down(pt));
+    assert!(n.input(Pointer::Up(pt)));
 }
 
 #[test]
@@ -188,7 +188,7 @@ fn outdoor_pixels_do_not_depend_on_the_indoor_pm_value_or_clock_zone() {
     }
 }
 
-pub(super) fn live() -> Value {
+pub(crate) fn live() -> Value {
     let mut f = state()["forecast"].take();
     f["source"] = json!("open_meteo_v1");
     f["city"] = json!("Europe/Moscow");
@@ -494,9 +494,9 @@ fn online_city_zone_uses_local_noons_across_dst_without_changing_the_station() {
 
 #[test]
 fn an_empty_forecast_opens_the_missing_setting_and_back_returns() {
-    let tap = |nav: &mut App, p: Pos2| {
-        nav.input(Pointer::Down(p.into()));
-        nav.input(Pointer::Up(p.into()))
+    let tap = |nav: &mut App, p: Point| {
+        nav.input(Pointer::Down(p));
+        nav.input(Pointer::Up(p))
     };
     let mut nav = App::co2();
     nav.navigation.page = Page::Summary;
@@ -511,16 +511,16 @@ fn an_empty_forecast_opens_the_missing_setting_and_back_returns() {
         (Some(State::Offline), Page::Wifi(crate::wifi::View::List)),
     ] {
         nav.forecast.state = state;
-        assert!(tap(&mut nav, FIX.center()));
+        assert!(tap(&mut nav, settings::FOOTER.center().into()));
         assert_eq!(nav.navigation.page, page);
-        assert!(tap(&mut nav, pos2(60., 60.)));
+        assert!(tap(&mut nav, point(60., 60.)));
         assert_eq!(nav.navigation.page, Page::Forecast);
     }
     nav.forecast.state = Some(State::Loading);
     assert!(nav.forecast_fix().is_none());
-    assert!(!tap(&mut nav, FIX.center()));
+    assert!(!tap(&mut nav, settings::FOOTER.center().into()));
     // The forecast still returns to the page that opened it.
-    assert!(tap(&mut nav, pos2(60., 60.)));
+    assert!(tap(&mut nav, point(60., 60.)));
     assert_eq!(nav.navigation.page, Page::Summary);
 }
 

@@ -31,7 +31,7 @@ pub struct App {
     /// Installed extensions, including the home carousel and quick tiles.
     pub packages: crate::app::packages::Registry,
     pub about: crate::about::About,
-    pub(crate) forecast: crate::ui::forecast::Panel,
+    pub(crate) forecast: super::forecast::Panel,
     /// Counts changes to what the home cards show. The renderer compares it
     /// with the count of its cached surfaces.
     pub(crate) home_revision: u64,

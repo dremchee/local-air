@@ -88,7 +88,7 @@ fn mapped(city: Selection, fields: &Fields, now: i64, root: &Value) -> Option<Re
 }
 
 impl Report {
-    pub(super) fn label_override(&self) -> Option<&str> {
+    pub(crate) fn label_override(&self) -> Option<&str> {
         // A fixed URL does not follow changes to the panel's selected city.
         self.place_name
             .as_deref()

@@ -71,7 +71,7 @@ impl Egui {
     #[cfg(any(test, feature = "gpu-bench"))]
     #[doc(hidden)]
     pub fn gpu_sample_forecast(&mut self, app: &mut App, daily: bool, aqi: bool) {
-        use super::data::{Day, Hour, Sky};
+        use data::{Day, Hour, Sky};
         let now = 1_797_411_600;
         let sky = [
             Sky::Sun,
@@ -379,7 +379,7 @@ impl Egui {
         }
         if panel.live() {
             let area = app.credit_area();
-            self.weather_credit(app, p, area.right(), 60., true);
+            self.weather_credit(app, p, area.max.x, 60., true);
         } else {
             p.rect_filled(
                 Rect::from_center_size(pos2(534., 60.), vec2(128., 46.)),
