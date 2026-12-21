@@ -113,21 +113,21 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 **Acceptance.** Both CO₂ variants and unsupported, ambiguous and conflicting configurations are covered. Without the SCD30 calibration files, the collector does not publish `co2_service`, and the panel offers no calibration. The installer, boot guard and collector accept the same boards. SCD30 detection has been tested only with simulated files, see the [hardware notes](../HARDWARE.md#early-cgs1-with-sensirion-scd30).
 
-### ARCH-04 [ ] Clarify the physical sensor boundary
+### ARCH-04 [x] Clarify the physical sensor boundary
 
 **Prerequisite.** ARCH-03.
 
-**Already implemented.** [Independent runners](../station/src/live/direct/runner.rs) and [runner tests](../station/src/live/direct/tests.rs) coexist with [sensor protocol modules](../station/src/sensors/) and the [CO₂ adapter](../station/src/live/co2.rs).
+**Already implemented.**
 
-**Remaining work**
+- `Probe` in the [independent runners](../station/src/live/direct/runner.rs) is the observation boundary. It carries the measurement time and the typed result or error of one channel. Processing, freshness and history after it do not depend on the source.
+- `Runners::spawn` accepts any source. `Runners::start` supplies the production sources and takes the `Board` from ARCH-03, so a test can run them on virtual driver files. No additional trait is needed.
+- Decoding and calculation live in the [sensor protocol modules](../station/src/sensors/) for S8, SCD30, SHT3x, SGPC10 and PM2.5. They work on bytes or text. Serial transport is separate in `uart`, and the [CO₂ adapter](../station/src/live/co2.rs) owns the SCD30 attribute files.
+- The CO₂ adapter also routes a calibration step to the S8 or SCD30. The runner no longer distinguishes the two.
+- The diagnostic recorder and the runners read the climate sample and the device state through one function.
 
-- Identify the existing typed observation boundary used by the independent runners. Preserve their timing, per-channel error reporting, stop behavior, calibration handshake and humidity compensation.
-- Separate protocol decoding and domain calculation from Linux sysfs/UART access at the points needed by the supported drivers and simulator. Use the concrete sensor APIs and enums that already express these differences. Introduce a trait at a boundary only when the production and alternate implementations need it.
-- Handle CO₂ first, then apply the same pattern to the other sensors when doing so removes duplicated logic or improves testability. Keep real-device ownership in the collector.
+**Verification.** `cargo xtask test air-service sensors::`, `cargo xtask test air-service live::` and `cargo test --locked --offline -p air-service --test serial`. `production_runners_isolate_driver_faults_and_recover` runs the production sources on a virtual SCD30 board with a blocked, a damaged and a never-ready driver. `make stand-runners` covers delays, hangs and the quarter boundary on ARM. Run `cargo xtask arm-check` after changes to device code.
 
-**Verification.** `cargo test --locked --offline -p air-service --lib sensors`, `cargo test --locked --offline -p air-service --lib live::direct`, `cargo test --locked --offline -p air-service --test serial`, and the relevant ARM checks. Use `make stand-runners` for the delays, hangs and quarter-boundary scenarios when moving the runner boundary.
-
-**Acceptance.** Existing sensor values, timing, freshness and error behavior match the reference. A hung or slow sensor cannot stall independent channels. Simulation can inject faults at the same observation boundary. Real-device sample comparisons remain part of the corresponding hardware acceptance work in [PLAN.md](../PLAN.md).
+**Acceptance.** Sensor values, timing, freshness and error behavior are unchanged. A hung or slow sensor cannot stall independent channels. Faults can be injected into the driver files or directly as a `Probe`. Real-device sample comparisons remain part of the corresponding hardware acceptance work in [PLAN.md](../PLAN.md).
 
 ### ARCH-05 [ ] Keep display and device integration behind a focused interface
 
