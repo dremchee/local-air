@@ -14,12 +14,21 @@ use std::time::Duration;
 mod pinch;
 mod tap;
 
-pub const CARDS: [(usize, f32, f32); 4] = [
-    (1, 30., 433.),
-    (4, 375., 433.),
-    (2, 30., 583.),
-    (3, 375., 583.),
-];
+/// The four small sensor cards under the large one, two in a row.
+pub const CARD_GRID: Grid = Grid {
+    origin: pos2(30., 433.),
+    columns: 2,
+    cell: vec2(315., 104.),
+    gap: vec2(30., 46.),
+};
+/// Each small card: how far after the large card its sensor comes, and its
+/// top left corner.
+pub const CARDS: [(usize, f32, f32); 4] = [card(1, 0), card(4, 1), card(2, 2), card(3, 3)];
+
+const fn card(offset: usize, cell: usize) -> (usize, f32, f32) {
+    let rect = CARD_GRID.cell(cell);
+    (offset, rect.min.x, rect.min.y)
+}
 pub(crate) const BACK: Rect = Rect::from_min_max(pos2(0., 0.), pos2(120., 120.));
 pub const MENU_HEIGHT: f32 = crate::SIDE as f32 - MENU_TOP;
 pub const ROW_HEIGHT: f32 = layout::TILE_HEIGHT + layout::TILE_GAP;
