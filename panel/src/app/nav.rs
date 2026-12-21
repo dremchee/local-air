@@ -141,6 +141,8 @@ pub enum Page {
     PackageSettings(u8),
     /// The options of a choice setting: the package and the setting.
     PackageChoice(u8, u8),
+    /// The value of a number setting: the package and the setting.
+    PackageNumber(u8, u8),
 }
 
 impl Page {

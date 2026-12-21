@@ -111,7 +111,7 @@ impl Navigation {
                 self.step_back(Page::Addons);
                 self.scroll = 0.;
             }
-            Page::PackageChoice(package, _) => {
+            Page::PackageChoice(package, _) | Page::PackageNumber(package, _) => {
                 self.step_back(Page::PackageSettings(package));
                 self.scroll = 0.;
             }

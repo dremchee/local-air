@@ -133,6 +133,16 @@ impl Registry {
         }
     }
 
+    /// Move a number setting by `steps` steps, within its range.
+    pub fn step(&mut self, package: usize, setting: usize, steps: i32) -> bool {
+        let stepped = self.installed.get(package).and_then(|installed| {
+            let value = installed.values.get(setting)?;
+            let stepped = installed.package.settings.items[setting].stepped(value, steps)?;
+            (stepped != *value).then_some(stepped)
+        });
+        stepped.is_some_and(|value| self.set(package, setting, value))
+    }
+
     fn value(&self, package: usize, setting: usize) -> Option<&Value> {
         self.installed.get(package)?.values.get(setting)
     }
@@ -228,6 +238,12 @@ mod tests {
         assert_eq!(registry.installed[rooms].values[1], Value::Choice(2));
         assert!(!registry.choose(rooms, 1, 3));
         assert!(!registry.choose(rooms, 0, 0));
+        assert!(registry.step(rooms, 2, 1));
+        assert_eq!(registry.installed[rooms].values[2], Value::Number(1050.));
+        assert!(registry.step(rooms, 2, 100));
+        // Already at the top.
+        assert!(!registry.step(rooms, 2, 1));
+        assert!(!registry.step(rooms, 0, 1));
     }
 
     #[test]

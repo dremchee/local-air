@@ -859,6 +859,23 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
                 format!("chosen-{suffix}"),
             )?;
         }
+        // The first number setting, if there is one, one step up.
+        let number = ui.nav.packages.installed[0]
+            .package
+            .settings
+            .items
+            .iter()
+            .position(|s| matches!(s.kind, air_package::Kind::Number { .. }));
+        if let Some(index) = number.filter(|&index| index < 6) {
+            tap(&mut ui, air_display::settings::row(index).center())?;
+            tap(&mut ui, egui::pos2(570., 330.))?;
+            shot(
+                &mut ui,
+                Page::PackageNumber(0, index as u8),
+                format!("number-{suffix}"),
+            )?;
+            tap(&mut ui, egui::pos2(60., 60.))?;
+        }
     }
     let manifest = &ui.nav.packages.installed[0].package.manifest;
     println!(

@@ -156,13 +156,18 @@ impl Navigation {
                 };
                 let y = list.row(setting).center().y;
                 let kind = &installed.package.settings.items[setting].kind;
-                if matches!(kind, Kind::Choice { .. }) {
-                    self.page = Page::PackageChoice(index as u8, setting as u8);
+                let editor = match kind {
+                    Kind::Choice { .. } => Some(Page::PackageChoice(index as u8, setting as u8)),
+                    Kind::Number { .. } => Some(Page::PackageNumber(index as u8, setting as u8)),
+                    _ => None,
+                };
+                if let Some(page) = editor {
+                    self.page = page;
                     self.scroll = 0.;
                     return Some(true);
                 }
                 if !self.packages.toggle(index, setting) {
-                    // Editors for numbers, times and text come later.
+                    // Editors for times and text come later.
                     return Some(false);
                 }
                 let on = self.packages.installed[index].values[setting] == Setting::Toggle(true);
@@ -180,10 +185,41 @@ impl Navigation {
                 self.scroll = 0.;
                 Some(true)
             }
+            Page::PackageNumber(package, setting) => {
+                let steps = STEPPERS
+                    .iter()
+                    .find(|(_, center)| {
+                        [start, end]
+                            .iter()
+                            .all(|at| at.distance(*center) <= STEPPER_RADIUS + 14.)
+                    })
+                    .map(|(steps, _)| *steps)?;
+                Some(
+                    self.packages
+                        .step(usize::from(package), usize::from(setting), steps),
+                )
+            }
             _ => None,
         }
     }
+
+    /// The setting and value of a number page.
+    fn number_setting(
+        &self,
+        package: u8,
+        setting: u8,
+    ) -> Option<(&air_package::Setting, &Setting)> {
+        let installed = self.packages.installed.get(usize::from(package))?;
+        let setting = usize::from(setting);
+        let schema = installed.package.settings.items.get(setting)?;
+        matches!(schema.kind, Kind::Number { .. })
+            .then_some((schema, installed.values.get(setting)?))
+    }
 }
+
+/// The minus and plus buttons of a number page, by their step.
+const STEPPERS: [(i32, Pos2); 2] = [(-1, pos2(150., 330.)), (1, pos2(570., 330.))];
+const STEPPER_RADIUS: f32 = 56.;
 
 impl Egui {
     /// Load the packages in the directories of `root`. A package whose text
@@ -239,9 +275,68 @@ impl Egui {
                     self.nav.choice_max_scroll(package, setting),
                 );
             }
+            Page::PackageNumber(package, setting) => {
+                let Some((schema, value)) = self.nav.number_setting(package, setting) else {
+                    return false;
+                };
+                self.number_page(p, schema, value);
+            }
             _ => return false,
         }
         true
+    }
+
+    /// A number setting: its value between minus and plus buttons, and the
+    /// range under it. Each tap applies and stores the value at once.
+    fn number_page(&self, p: &Painter, schema: &air_package::Setting, value: &Setting) {
+        let Kind::Number { min, max, unit, .. } = &schema.kind else {
+            return;
+        };
+        let russian = self.nav.russian();
+        self.page_header(p, schema.label.get(russian));
+        let text = schema.number(value).unwrap_or_default();
+        let center = STEPPERS[0].1.y;
+        p.text(
+            pos2(360., center),
+            Align2::CENTER_CENTER,
+            &text,
+            widgets::fit_font(p, &text, 72., 300.),
+            Color32::WHITE,
+        );
+        if let Some(unit) = unit {
+            p.text(
+                pos2(360., center + 62.),
+                Align2::CENTER_CENTER,
+                unit,
+                FontId::proportional(30.),
+                color::MUTED,
+            );
+        }
+        for (steps, at) in STEPPERS {
+            let enabled = schema
+                .stepped(value, steps)
+                .is_some_and(|next| next != *value);
+            let ink = if enabled {
+                Color32::WHITE
+            } else {
+                color::MUTED
+            };
+            p.circle_filled(at, STEPPER_RADIUS, color::SURFACE);
+            let stroke = egui::Stroke::new(4_f32, ink);
+            p.line_segment([at - vec2(18., 0.), at + vec2(18., 0.)], stroke);
+            if steps > 0 {
+                p.line_segment([at - vec2(0., 18.), at + vec2(0., 18.)], stroke);
+            }
+        }
+        let shown = |number: f64| schema.number(&Setting::Number(number)).unwrap_or_default();
+        let range = format!("{} – {}", shown(*min), shown(*max));
+        p.text(
+            pos2(360., 520.),
+            Align2::CENTER_CENTER,
+            &range,
+            FontId::proportional(28.),
+            color::MUTED,
+        );
     }
 
     /// A page of one scrolling list under a fixed header.
@@ -365,8 +460,27 @@ mod tests {
         tap(&mut ui, crate::nav::BACK.center());
         assert_eq!(ui.nav.page, Page::PackageSettings(0));
         assert_eq!(ui.nav.packages.installed[0].values[1], Setting::Choice(2));
-        // Numbers, times and text do nothing yet.
+        // A number opens its page, where minus and plus step it.
         tap(&mut ui, settings::row(2).center());
+        assert_eq!(ui.nav.page, Page::PackageNumber(0, 2));
+        let [(_, minus), (_, plus)] = STEPPERS;
+        tap(&mut ui, plus);
+        tap(&mut ui, plus);
+        tap(&mut ui, minus);
+        assert_eq!(
+            ui.nav.packages.installed[0].values[2],
+            Setting::Number(1050.)
+        );
+        // Between the buttons nothing happens.
+        tap(&mut ui, pos2(360., 330.));
+        assert_eq!(
+            ui.nav.packages.installed[0].values[2],
+            Setting::Number(1050.)
+        );
+        tap(&mut ui, crate::nav::BACK.center());
+        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        // Times and text do nothing yet.
+        tap(&mut ui, settings::row(3).center());
         assert_eq!(ui.nav.page, Page::PackageSettings(0));
         tap(&mut ui, crate::nav::BACK.center());
         assert_eq!(ui.nav.page, Page::Addons);

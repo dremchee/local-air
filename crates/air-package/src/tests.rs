@@ -314,3 +314,33 @@ fn stored_values_round_trip_and_bad_ones_fall_back_to_defaults() {
         defaults[2]
     );
 }
+
+#[test]
+fn numbers_step_within_their_range() {
+    let package = Package::load(&example()).unwrap();
+    let limit = &package.settings.items[2];
+    let value = limit.default_value();
+    assert_eq!(limit.number(&value).as_deref(), Some("1000"));
+    assert_eq!(limit.stepped(&value, 1), Some(Value::Number(1050.)));
+    assert_eq!(limit.stepped(&value, -100), Some(Value::Number(600.)));
+    assert_eq!(limit.stepped(&value, 100), Some(Value::Number(2000.)));
+    assert_eq!(limit.stepped(&Value::Toggle(true), 1), None);
+    let fine = Setting {
+        id: "fine".into(),
+        label: limit.label.clone(),
+        kind: Kind::Number {
+            min: 0.,
+            max: 1.,
+            step: 0.1,
+            unit: None,
+            default: 0.,
+        },
+    };
+    let mut value = fine.default_value();
+    for _ in 0..3 {
+        value = fine.stepped(&value, 1).unwrap();
+    }
+    assert_eq!(value, Value::Number(0.3));
+    assert!(fine.accepts(&value));
+    assert_eq!(fine.show(&value, false), "0.3");
+}

@@ -20,7 +20,11 @@ fn unavailable_ota_is_a_message_without_a_button() {
     ui.render(&mut pixels).unwrap();
     let footer = settings::FOOTER;
     let background = pixels[footer.center().y as usize * SIDE + 30];
-    for x in [footer.left() as usize + 12, 360, footer.right() as usize - 12] {
+    for x in [
+        footer.left() as usize + 12,
+        360,
+        footer.right() as usize - 12,
+    ] {
         assert_eq!(pixels[footer.center().y as usize * SIDE + x], background);
     }
 }

@@ -77,9 +77,8 @@ impl Setting {
                 .get(*index)
                 .map(|(_, label)| label.get(russian).to_owned())
                 .unwrap_or_default(),
-            (Kind::Number { step, unit, .. }, Value::Number(number)) => {
-                let digits = decimals(*step);
-                let text = format!("{number:.digits$}");
+            (Kind::Number { unit, .. }, Value::Number(_)) => {
+                let text = self.number(value).unwrap_or_default();
                 match unit {
                     Some(unit) => format!("{text} {unit}"),
                     None => text,
@@ -95,6 +94,33 @@ impl Setting {
 }
 
 impl Setting {
+    /// A number with enough decimals for its step and without the unit.
+    pub fn number(&self, value: &Value) -> Option<String> {
+        match (&self.kind, value) {
+            (Kind::Number { step, .. }, Value::Number(number)) => {
+                let digits = decimals(*step);
+                Some(format!("{number:.digits$}"))
+            }
+            _ => None,
+        }
+    }
+
+    /// The number `steps` steps away from `value`, kept within the range.
+    pub fn stepped(&self, value: &Value, steps: i32) -> Option<Value> {
+        let (Kind::Number { min, max, step, .. }, Value::Number(number)) = (&self.kind, value)
+        else {
+            return None;
+        };
+        let last = ((max - min) / step).floor();
+        let index = ((number - min) / step).round() + f64::from(steps);
+        let index = index.clamp(0., last);
+        // Round away the error of adding many small steps.
+        let number = min + index * step;
+        let digits = decimals(*step) as i32 + 1;
+        let scale = 10f64.powi(digits);
+        Some(Value::Number((number * scale).round() / scale))
+    }
+
     /// Whether `value` fits this setting: the right type, an option that
     /// exists, a number on the grid and a text within the limit.
     pub fn accepts(&self, value: &Value) -> bool {
