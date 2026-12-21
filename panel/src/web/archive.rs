@@ -3,7 +3,8 @@
 use super::settings::Reply;
 use crate::SENSORS;
 use crate::{
-    history::{Metric, Query, Window},
+    app::history::Query,
+    history::{Metric, Window},
     quality, Egui, Result, KEYS,
 };
 use serde_json::{json, Value};
@@ -21,7 +22,7 @@ impl Source {
     pub fn update(&self, ui: &Egui, get: Fetch) {
         // Never block a frame on the web worker.
         if let Ok(mut current) = self.current.try_lock() {
-            *current = (!ui.app.screen.clock_unavailable).then(|| (ui.archive_query(), get));
+            *current = (!ui.app.screen.clock_unavailable).then(|| (ui.app.archive_query(), get));
         }
     }
 

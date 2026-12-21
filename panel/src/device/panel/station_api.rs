@@ -47,8 +47,8 @@ pub(super) fn configured_ui() -> Result<Egui> {
 pub fn check_display(dir: &Path) -> Result<()> {
     let mut ui = configured_ui()?;
     ui.app.observe_state(&state()?);
-    let day = get(&ui.history_path(air_display::history::Window::Day))?;
-    let month = get(&ui.history_path(air_display::history::Window::Month))?;
+    let day = get(&ui.app.history_path(air_display::history::Window::Day))?;
+    let month = get(&ui.app.history_path(air_display::history::Window::Month))?;
     crate::preview_history(ui, dir, &day, &month)
 }
 

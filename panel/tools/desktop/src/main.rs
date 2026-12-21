@@ -146,9 +146,9 @@ impl Demo {
     }
     fn render(&mut self) -> Result<()> {
         if let (Source::Offline { day, month }, Some(window)) =
-            (&self.source, self.ui.history_request())
+            (&self.source, self.ui.app.history_request())
         {
-            self.ui.set_history(match window {
+            self.ui.app.set_history(match window {
                 history::Window::Day => day,
                 history::Window::Month => month,
             })?;
@@ -630,10 +630,10 @@ mod tests {
             assert_eq!(demo.ui.app.navigation.page, Page::History);
             assert_eq!(demo.ui.app.history.window, period);
             if matches!(demo.source, Source::Usb(_)) {
-                wait_until(&mut demo, |d| d.ui.history_request().is_none())?;
+                wait_until(&mut demo, |d| d.ui.app.history_request().is_none())?;
                 demo.render()?;
             }
-            assert_eq!(demo.ui.history_request(), None);
+            assert_eq!(demo.ui.app.history_request(), None);
             assert!(demo.ui.app.begin_pinch(pos2(360., 410.), 1., now));
             assert!(demo.ui.app.pinch_to(360., 0.1, now));
             demo.render()?;
@@ -642,7 +642,7 @@ mod tests {
             demo.render()?;
             assert!(demo.ui.app.navigation.scroll > 0.);
             assert!(demo.ui.app.end_pinch());
-            assert_eq!(demo.ui.history_request(), None);
+            assert_eq!(demo.ui.app.history_request(), None);
         }
         Ok(())
     }

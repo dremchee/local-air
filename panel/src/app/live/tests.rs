@@ -161,7 +161,8 @@ fn expiry_preserves_the_saved_chart_and_cursor() {
     assert!(live.apply(t, true));
     ui.app.observe_state(&live.snapshot);
     ui.app.open_history(crate::history::Window::Day);
-    ui.set_history(&json!({"window":"24h","now_ms":90000000,"end_ms":90000000,
+    ui.app
+        .set_history(&json!({"window":"24h","now_ms":90000000,"end_ms":90000000,
             "simulated":false,"step_ms":900000,"sensors":{"co2":vec![600.;96]}}))
         .unwrap();
     ui.render(&mut frame).unwrap();
@@ -169,7 +170,7 @@ fn expiry_preserves_the_saved_chart_and_cursor() {
     let before = frame.clone();
     assert!(live.apply(t + MS(6000), false));
     ui.app.observe_state(&live.snapshot);
-    assert_eq!(ui.history_request(), None);
+    assert_eq!(ui.app.history_request(), None);
     assert_eq!(ui.app.history.cursor, cursor);
     ui.render(&mut frame).unwrap();
     assert!(frame == before);

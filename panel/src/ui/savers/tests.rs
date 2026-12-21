@@ -57,7 +57,7 @@ fn cold_state_shows_readings_without_a_clock_and_recovers() {
     assert_eq!(ui.app.station.values[2].display, "812");
     assert!(ui.display_time().is_none());
     ui.app.navigation.page = Page::History;
-    assert!(ui.history_request().is_none());
+    assert!(ui.app.history_request().is_none());
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     ui.app.screen.mode = screen::Mode::Saver;
@@ -73,7 +73,7 @@ fn cold_state_shows_readings_without_a_clock_and_recovers() {
     ui.app.observe(&state).unwrap();
     assert_ne!(ui.header_clock(), crate::datetime::NO_CLOCK);
     assert!(ui.display_time().is_some());
-    assert!(ui.history_request().is_some());
+    assert!(ui.app.history_request().is_some());
 }
 #[test]
 fn sample_scheduling_tracks_corrected_color_and_actual_clock_mode() {
@@ -155,7 +155,7 @@ fn clock_demo_matches_a_live_frame_without_relabeling_history_or_requesting_a_fe
         assert_eq!(demo.header_clock(), time);
         assert_eq!(demo.header_clock(), live.header_clock());
         assert_eq!(demo.display_time(), live.display_time());
-        assert_eq!(demo.history_quarter(), elapsed / 900);
+        assert_eq!(demo.app.history_quarter(), elapsed / 900);
         assert!(demo.app.outdoor_key().is_none());
         for kind in [0, 1, 2] {
             for ui in [&mut demo, &mut live] {

@@ -82,10 +82,10 @@ fn preview_history(
             if win == Window::Month {
                 gesture(&mut ui, 510, 659, 510, 659)?;
             }
-            if ui.history_request() != Some(win) || ui.app.history_metric().key() != Some(key) {
+            if ui.app.history_request() != Some(win) || ui.app.history_metric().key() != Some(key) {
                 return Err(format!("wrong chart requested for {key}").into());
             }
-            ui.set_history(data)?;
+            ui.app.set_history(data)?;
             ui.render(&mut pixels)?;
             save(dir, &format!("{key}-{}", win.name()), &pixels)?;
             gesture(&mut ui, 50, 415, 550, 415)?;
@@ -95,7 +95,7 @@ fn preview_history(
                 win,
                 ui.app.history.cursor,
                 ui.app.navigation.scroll,
-                ui.history_request(),
+                ui.app.history_request(),
             ));
         }
         gesture(&mut ui, 665, 60, 665, 60)?;
@@ -153,7 +153,7 @@ fn preview_history(
                 ui.app.history.window,
                 ui.app.history.cursor,
                 ui.app.navigation.scroll,
-                ui.history_request(),
+                ui.app.history_request(),
             ) != (win, cursor, scroll, request)
             {
                 return Err(format!("lost {key} {win:?} on tab roundtrip").into());

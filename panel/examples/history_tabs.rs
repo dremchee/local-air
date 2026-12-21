@@ -23,7 +23,8 @@ fn main() -> Result<()> {
             })
             .collect();
         ui.app.history.window = win;
-        ui.set_history(&json!({"simulated":true,"window":win.name(),"now_ms":at,
+        ui.app
+            .set_history(&json!({"simulated":true,"window":win.name(),"now_ms":at,
             "end_ms":at,"step_ms":win.step(),"sensors":{"co2":col}}))?;
     }
     ui.app.tick_ui(t);

@@ -164,7 +164,7 @@ fn help_button_and_scroll_work_in_each_language_without_leaking_into_history() {
             assert!(r.right() <= SIDE as f32 && r.left() > 120.);
             tap(&mut ui, r.center().x, r.center().y);
             assert_eq!(ui.app.navigation.page, Page::TvocHelp);
-            assert_eq!(ui.history_request(), None);
+            assert_eq!(ui.app.history_request(), None);
             assert_eq!(ui.app.navigation.scroll, 0.);
             ui.render(&mut frame).unwrap();
             let header = frame[..120 * SIDE].to_owned();

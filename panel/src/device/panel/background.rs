@@ -124,7 +124,7 @@ impl Background {
             self.link
                 .poll(ui, wifi, &mut self.outdoor, installed, self.mqtt_visible);
         redraw |= link_redraw;
-        redraw |= self.history.poll(ui, Instant::now(), get);
+        redraw |= self.history.poll(&mut ui.app, Instant::now(), get);
         Ok((redraw, link_frame, now))
     }
 

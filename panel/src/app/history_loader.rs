@@ -1,11 +1,12 @@
 //! Only the worker touches loopback HTTP. Keep a single bounded request in
 //! flight, even when the owner switches tabs faster than the archive replies.
 use crate::{
+    app::App,
     history::{Metric, Window},
     nav::Page,
     screen::Mode,
     system::Power,
-    Egui, Result,
+    Result,
 };
 use serde_json::Value;
 use std::{
@@ -35,33 +36,32 @@ pub struct Loader {
 impl Loader {
     pub fn poll(
         &mut self,
-        ui: &mut Egui,
+        app: &mut App,
         now: Instant,
         get: impl FnOnce(&str) -> Result<Value> + Send + 'static,
     ) -> bool {
-        if ui.app.navigation.page == Page::Sensors {
-            ui.app.clear_history();
+        if app.navigation.page == Page::Sensors {
+            app.clear_history();
         }
-        let wanted = ui
+        let wanted = app
             .history_request()
-            .filter(|_| ui.app.screen.mode == Mode::Active && ui.app.power == Power::Closed)
+            .filter(|_| app.screen.mode == Mode::Active && app.power == Power::Closed)
             .map(|window| Query {
-                session: ui.app.history.session(),
-                metric: ui.app.history_metric(),
+                session: app.history.session(),
+                metric: app.history_metric(),
                 window,
-                quarter: ui.history_quarter(),
+                quarter: app.history_quarter(),
             });
-        let loading = ui.app.history.loading;
-        ui.app.history.loading = wanted.is_some();
-        let changed = loading != ui.app.history.loading;
+        let loading = app.history.loading;
+        app.history.loading = wanted.is_some();
+        let changed = loading != app.history.loading;
         if let Some(job) = &mut self.job {
             // Invalidate permanently, even if the user goes A -> B -> A.
             if job.query != wanted {
                 job.query = None;
             }
             if !job.worker.is_finished()
-                || (job.query.is_some()
-                    && (ui.app.touching() || ui.app.navigation.motion.coasting()))
+                || (job.query.is_some() && (app.touching() || app.navigation.motion.coasting()))
             {
                 return changed;
             }
@@ -69,17 +69,17 @@ impl Loader {
             let reply = job.worker.join();
             if let Some(query) = job.query {
                 let Ok((path, data)) = reply else {
-                    return self.failed(ui, query, now);
+                    return self.failed(app, query, now);
                 };
                 // The month boundaries can change within a UTC quarter.
                 // Rebuild the 31 midnights only when a response arrives.
-                if path == ui.history_path(query.window) {
+                if path == app.history_path(query.window) {
                     let Some(data) = data.filter(|data| {
                         data["now_ms"]
                             .as_i64()
                             .is_some_and(|t| t.div_euclid(Window::Day.step()) == query.quarter)
                     }) else {
-                        return self.failed(ui, query, now);
+                        return self.failed(app, query, now);
                     };
                     // A boundary can be visible before the station commits
                     // the latest slot. Keep the previous graph while it writes.
@@ -87,10 +87,10 @@ impl Loader {
                         self.retry = Some((query, now + Duration::from_secs(2)));
                         return changed;
                     }
-                    if ui.set_history(&data).is_err() {
-                        return self.failed(ui, query, now);
+                    if app.set_history(&data).is_err() {
+                        return self.failed(app, query, now);
                     }
-                    ui.app.history.loading = false;
+                    app.history.loading = false;
                     return true;
                 }
             }
@@ -105,16 +105,16 @@ impl Loader {
         {
             // Preserve the spinner for a pending write and the error for a
             // failed request. Neither needs a repaint until the next attempt.
-            ui.app.history.loading = loading;
+            app.history.loading = loading;
             return false;
         }
         self.retry = None;
-        let path = ui.history_path(query.window);
+        let path = app.history_path(query.window);
         let Ok(worker) = Builder::new().name("history".into()).spawn(move || {
             let response = get(&path).ok();
             (path, response)
         }) else {
-            return self.failed(ui, query, now);
+            return self.failed(app, query, now);
         };
         self.job = Some(Job {
             query: Some(query),
@@ -123,9 +123,9 @@ impl Loader {
         changed
     }
 
-    fn failed(&mut self, ui: &mut Egui, query: Query, now: Instant) -> bool {
-        ui.app.clear_history_window();
-        ui.app.history.loading = false;
+    fn failed(&mut self, app: &mut App, query: Query, now: Instant) -> bool {
+        app.clear_history_window();
+        app.history.loading = false;
         self.retry = Some((query, now + Duration::from_secs(2)));
         true
     }

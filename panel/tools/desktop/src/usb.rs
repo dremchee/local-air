@@ -203,7 +203,7 @@ impl Connection {
         }
         let wifi = self.wifi(ui);
         let updated = self.apply(ui, now) || wifi;
-        let history = self.live.is_some() && self.history.poll(ui, now, get);
+        let history = self.live.is_some() && self.history.poll(&mut ui.app, now, get);
         updated || history || self.label != previous
     }
 

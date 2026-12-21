@@ -241,7 +241,7 @@ fn tapping_the_live_number_or_unit_returns_directly_to_its_card() {
         for x in [60., bounds.right() - 3.] {
             tap(&mut ui, x, 250.);
             assert_eq!(ui.app.navigation.page, Page::Legend);
-            assert_eq!(ui.history_request(), None);
+            assert_eq!(ui.app.history_request(), None);
             assert_eq!(
                 ui.app.history_metric(),
                 history::Metric::Sensor(crate::SENSORS[i])

@@ -112,8 +112,8 @@ fn main() -> Result<()> {
         input(&mut ui, "home", start.elapsed())?;
         for window in [Window::Day, Window::Month] {
             ui.app.open_history(window);
-            ui.set_history(&get(&ui.history_path(window))?)?;
-            assert!(ui.history_request().is_none());
+            ui.app.set_history(&get(&ui.app.history_path(window))?)?;
+            assert!(ui.app.history_request().is_none());
             ui.render(&mut pixels)?;
         }
         input(&mut ui, "flip", start.elapsed())?;
@@ -179,7 +179,7 @@ fn main() -> Result<()> {
         }
         dirty |= preparation.is_some_and(|at| tick >= at);
         dirty |= ui.app.tick_ui(start.elapsed()) || ui.saver_animating();
-        dirty |= history.poll(&mut ui, tick, get);
+        dirty |= history.poll(&mut ui.app, tick, get);
         if dirty {
             ui.render(&mut pixels)?;
             preparation = ui.preparation_interval().map(|delay| tick + delay);

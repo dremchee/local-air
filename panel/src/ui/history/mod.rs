@@ -1,6 +1,5 @@
 mod advice;
 mod chart;
-pub(crate) use chart::Query;
 mod comfort;
 mod indices;
 pub(crate) mod legend;
@@ -128,14 +127,14 @@ pub struct Series {
     pub slots: Vec<Option<Range>>,
     pub bounds: Option<Range>,
     counts: shares::Month,
-    averages: Option<Box<[Option<f64>; 30]>>,
+    pub(crate) averages: Option<Box<[Option<f64>; 30]>>,
     pub end: i64,
     pub loaded_ms: i64,
-    day_offset_s: Option<i64>,
-    day_starts_s: Option<[i64; 31]>,
-    calendar: Option<(u8, i64)>,
+    pub(crate) day_offset_s: Option<i64>,
+    pub(crate) day_starts_s: Option<[i64; 31]>,
+    pub(crate) calendar: Option<(u8, i64)>,
     pub(crate) legacy_offsets: Option<air_offsets::Offsets>,
-    offset: i64,
+    pub(crate) offset: i64,
 }
 fn number(v: &Value) -> Option<f64> {
     v.as_f64().filter(|n| n.is_finite() && n.abs() < 99999.)

@@ -40,12 +40,12 @@ fn both_pmv_shortcuts_and_poa_preserve_parent_and_chart_selection() {
         tap(&mut ui, 630., 293.);
         let metric = Metric::Index(index);
         assert_eq!(ui.app.history_metric(), metric);
-        assert_eq!(ui.history_request(), Some(Window::Day));
+        assert_eq!(ui.app.history_request(), Some(Window::Day));
         let mut d = json!({"simulated":false,"now_ms":90000000,"end_ms":90000000,
                 "step_ms":900000,"window":"24h","sensors":{},"indices":{}});
         d["indices"][index.key()] = json!(vec![Value::Null; 96]);
         d["indices"][index.key()][88] = json!(value);
-        ui.set_history(&d).unwrap();
+        ui.app.set_history(&d).unwrap();
         assert_eq!(ui.app.history.cursor, 88);
         assert_eq!(
             ui.app.visible_series().unwrap().bounds,
@@ -54,15 +54,15 @@ fn both_pmv_shortcuts_and_poa_preserve_parent_and_chart_selection() {
                 max: value
             })
         );
-        assert_eq!(ui.history_request(), None);
+        assert_eq!(ui.app.history_request(), None);
         tap(&mut ui, 520., 650.);
-        assert_eq!(ui.history_request(), Some(Window::Month));
+        assert_eq!(ui.app.history_request(), Some(Window::Month));
         assert_eq!(ui.app.history_metric(), metric);
         let mut m = json!({"simulated":false,"now_ms":90000000,"end_ms":75600000,
                 "step_ms":86400000,"window":"30d","sensors":{},"indices":{}});
         m["indices"][index.key()] = json!(vec![Value::Null; 30]);
         m["indices"][index.key()][26] = json!({"min":value,"max":value+1.});
-        ui.set_history(&m).unwrap();
+        ui.app.set_history(&m).unwrap();
         assert_eq!(ui.app.history.cursor, 26);
         let scroll = ui.app.navigation.scroll;
         tap(&mut ui, 665., 60.);
@@ -77,7 +77,7 @@ fn both_pmv_shortcuts_and_poa_preserve_parent_and_chart_selection() {
             ),
             (Page::History, 26, scroll)
         );
-        assert_eq!(ui.history_request(), None);
+        assert_eq!(ui.app.history_request(), None);
         tap(&mut ui, 60., 60.);
         assert_eq!(
             (ui.app.navigation.page, ui.app.navigation.selected),
@@ -85,7 +85,7 @@ fn both_pmv_shortcuts_and_poa_preserve_parent_and_chart_selection() {
         );
         tap(&mut ui, 650., 180.);
         assert_eq!(ui.app.history_metric(), Metric::Sensor(crate::SENSORS[i]));
-        assert_eq!(ui.history_request(), Some(Window::Day));
+        assert_eq!(ui.app.history_request(), Some(Window::Day));
         tap(&mut ui, 60., 60.);
     }
 }
@@ -116,7 +116,7 @@ fn older_collector_has_no_link_and_expired_inputs_mask_only_their_index() {
     ui.app.observe(&s).unwrap();
     tap(&mut ui, 636., 289.);
     assert_eq!(ui.app.history_metric(), Metric::Index(Index::Poa));
-    assert_eq!(ui.history_request(), Some(Window::Day));
+    assert_eq!(ui.app.history_request(), Some(Window::Day));
 }
 
 #[test]
