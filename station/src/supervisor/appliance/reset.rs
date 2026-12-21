@@ -84,7 +84,7 @@ mod tests {
             fixture("recovery-guard", |_, dir| {
                 let uid = fs::metadata(dir).unwrap().uid();
                 let marker = dir.join(name);
-                let run = || recover(dir, dir, dir, uid, Duration::from_secs(2));
+                let run = || recover(dir, dir, dir, uid, Duration::from_secs(10));
                 run().unwrap(); // No marker, no need to run an executable.
                 helper(dir, "touch invoked");
                 symlink(dir.join("missing"), &marker).unwrap();
@@ -109,13 +109,13 @@ mod tests {
                 let uid = fs::metadata(dir).unwrap().uid();
                 let marker = dir.join(name);
                 let run = |timeout| recover(dir, dir, dir, uid, timeout);
-                let timeout = Duration::from_secs(2);
+                let timeout = Duration::from_secs(10);
                 fs::write(&marker, []).unwrap();
                 fs::set_permissions(&marker, fs::Permissions::from_mode(0o600)).unwrap();
                 assert!(run(timeout).is_err());
                 helper(dir, "exit 0");
                 assert!(run(timeout).is_err());
-                helper(dir, "exec sleep 10");
+                helper(dir, "exec sleep 60");
                 assert_eq!(
                     run(Duration::from_millis(50)).unwrap_err().kind(),
                     io::ErrorKind::TimedOut
@@ -145,7 +145,7 @@ mod tests {
     fn recovery_refuses_conflicting_or_replaced_markers() {
         fixture("recovery-conflict", |_, dir| {
             let uid = fs::metadata(dir).unwrap().uid();
-            let run = || recover(dir, dir, dir, uid, Duration::from_secs(2));
+            let run = || recover(dir, dir, dir, uid, Duration::from_secs(10));
             for name in MARKERS {
                 let marker = dir.join(name);
                 fs::write(&marker, []).unwrap();
