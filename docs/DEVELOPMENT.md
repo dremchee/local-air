@@ -28,7 +28,7 @@ Use package checks and focused tests during development:
 ```sh
 cargo xtask check air-display
 cargo xtask test air-service history::
-cargo test --offline --locked -p air-display --lib ui::settings
+cargo test --offline --locked -p air-display --lib app::settings
 cargo test --offline --locked -p air-sensors
 ```
 
