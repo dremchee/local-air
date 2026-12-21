@@ -107,6 +107,10 @@ impl Navigation {
                 }
             }
             Page::Addons => self.go_back(Page::Menu),
+            Page::HomeScreens => {
+                self.step_back(Page::Addons);
+                self.scroll = 0.;
+            }
             Page::PackageSettings(_) => {
                 self.step_back(Page::Addons);
                 self.scroll = 0.;

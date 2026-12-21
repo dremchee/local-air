@@ -852,14 +852,21 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
         shot(&mut ui, Page::Menu, format!("menu-{suffix}"))?;
         open_tile(&mut ui, Page::Addons)?;
         shot(&mut ui, Page::Addons, format!("addons-{suffix}"))?;
-        tap(&mut ui, air_display::settings::row(0).center())?;
+        // The home screens row comes first while the package has screens.
+        let screens = ui.nav.packages.installed[0].package.screens.len();
+        if screens > 0 {
+            tap(&mut ui, air_display::settings::row(0).center())?;
+            shot(&mut ui, Page::HomeScreens, format!("home-screens-{suffix}"))?;
+            tap(&mut ui, egui::pos2(60., 60.))?;
+        }
+        let package_row = usize::from(screens > 0);
+        tap(&mut ui, air_display::settings::row(package_row).center())?;
         shot(
             &mut ui,
             Page::PackageSettings(0),
             format!("settings-{suffix}"),
         )?;
         // Each screen, from its row above the settings.
-        let screens = ui.nav.packages.installed[0].package.screens.len();
         for screen in 0..screens.min(6) {
             tap(&mut ui, air_display::settings::row(screen).center())?;
             shot(

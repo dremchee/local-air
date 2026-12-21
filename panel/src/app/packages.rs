@@ -30,6 +30,8 @@ pub struct Installed {
     pub package: Package,
     /// One value per setting, in the order of the schema.
     pub values: Vec<Value>,
+    /// One flag per screen: whether the user took it out of the home row.
+    pub hidden: Vec<bool>,
 }
 
 pub struct Failed {
@@ -106,7 +108,12 @@ impl Registry {
                         .iter()
                         .map(|setting| setting.default_value())
                         .collect();
-                    registry.installed.push(Installed { package, values });
+                    let hidden = vec![false; package.screens.len()];
+                    registry.installed.push(Installed {
+                        package,
+                        values,
+                        hidden,
+                    });
                 }
                 Err(problems) => registry.failed.push(Failed { name, problems }),
             }
@@ -166,28 +173,58 @@ impl Registry {
         buttons
     }
 
-    /// The screens of the installed packages in the home carousel, in
-    /// order.
-    pub fn carousel(&self) -> Vec<CarouselScreen> {
-        let all = self
-            .installed
+    /// Every screen of the installed packages, in order.
+    pub fn screens(&self) -> impl Iterator<Item = CarouselScreen> + '_ {
+        self.installed
             .iter()
             .enumerate()
             .flat_map(|(package, installed)| {
                 (0..installed.package.screens.len())
                     .map(move |screen| CarouselScreen { package, screen })
-            });
-        all.take(MAX_CAROUSEL).collect()
+            })
+    }
+
+    /// Whether a screen is in the home row, unless the row is full.
+    pub fn shown(&self, at: CarouselScreen) -> bool {
+        self.installed
+            .get(at.package)
+            .and_then(|installed| installed.hidden.get(at.screen))
+            == Some(&false)
+    }
+
+    /// The screens of the installed packages in the home carousel, in
+    /// order: the ones the user did not hide, at most `MAX_CAROUSEL`.
+    pub fn carousel(&self) -> Vec<CarouselScreen> {
+        self.screens()
+            .filter(|&at| self.shown(at))
+            .take(MAX_CAROUSEL)
+            .collect()
     }
 
     /// The number of screens in the home carousel.
     pub fn carousel_len(&self) -> u8 {
-        let screens = self
-            .installed
-            .iter()
-            .map(|i| i.package.screens.len())
-            .sum::<usize>();
-        screens.min(MAX_CAROUSEL) as u8
+        self.carousel().len() as u8
+    }
+
+    /// Put a screen in the home row or take it out. A full row takes no
+    /// more screens.
+    pub fn show_screen(&mut self, at: CarouselScreen, shown: bool) -> bool {
+        if shown && !self.shown(at) && self.carousel().len() >= MAX_CAROUSEL {
+            return false;
+        }
+        let Some(installed) = self.installed.get_mut(at.package) else {
+            return false;
+        };
+        let Some(hidden) = installed.hidden.get_mut(at.screen) else {
+            return false;
+        };
+        *hidden = !shown;
+        if let Some(store) = &self.store {
+            if let Err(error) = save_home(store, installed) {
+                eprintln!("{} home screens: {error}", installed.package.manifest.id);
+            }
+        }
+        true
     }
 
     /// Whether a button is a switch, as opposed to a shortcut to a screen.
@@ -308,38 +345,71 @@ impl Registry {
     /// Read the stored values of every package from `store`, and store
     /// changes there from now on. Each package has `ID/settings.json` with
     /// its values by setting id, written like the defaults in its schema.
+    ///
+    /// `ID/home.json` lists the ids of the screens the user took out of
+    /// the home row: `{"hidden": ["climate"]}`. Unknown ids are ignored.
     pub fn store_in(&mut self, store: &Path) {
         for installed in &mut self.installed {
-            let path = values_path(store, installed);
-            let Ok(bytes) = std::fs::read(&path) else {
+            if let Some(json) = read_json(&stored(store, installed, "settings.json")) {
+                installed.values = installed.package.settings.read_values(&json);
+            }
+            let Some(json) = read_json(&stored(store, installed, "home.json")) else {
                 continue;
             };
-            match serde_json::from_slice(&bytes) {
-                Ok(json) => installed.values = installed.package.settings.read_values(&json),
-                Err(error) => eprintln!("{}: {error}", path.display()),
+            let hidden = json["hidden"].as_array().into_iter().flatten();
+            for id in hidden.filter_map(|id| id.as_str()) {
+                let screens = &installed.package.screens;
+                if let Some(index) = screens.iter().position(|s| s.id == id) {
+                    installed.hidden[index] = true;
+                }
             }
         }
         self.store = Some(store.to_owned());
     }
 }
 
-fn values_path(store: &Path, installed: &Installed) -> PathBuf {
-    store
-        .join(&installed.package.manifest.id)
-        .join("settings.json")
+fn stored(store: &Path, installed: &Installed, file: &str) -> PathBuf {
+    store.join(&installed.package.manifest.id).join(file)
+}
+
+/// A stored JSON file, if there is one that parses.
+fn read_json(path: &Path) -> Option<serde_json::Value> {
+    let bytes = std::fs::read(path).ok()?;
+    serde_json::from_slice(&bytes)
+        .map_err(|error| eprintln!("{}: {error}", path.display()))
+        .ok()
 }
 
 fn save(store: &Path, installed: &Installed) -> crate::Result<()> {
+    let json = installed.package.settings.write_values(&installed.values);
+    write_json(&stored(store, installed, "settings.json"), &json)
+}
+
+fn save_home(store: &Path, installed: &Installed) -> crate::Result<()> {
+    let hidden: Vec<_> = installed
+        .package
+        .screens
+        .iter()
+        .zip(&installed.hidden)
+        .filter(|(_, &hidden)| hidden)
+        .map(|(screen, _)| screen.id.as_str())
+        .collect();
+    write_json(
+        &stored(store, installed, "home.json"),
+        &serde_json::json!({ "hidden": hidden }),
+    )
+}
+
+/// Write `json` to `target` atomically.
+fn write_json(target: &Path, json: &serde_json::Value) -> crate::Result<()> {
     use std::io::Write;
-    let target = values_path(store, installed);
     let dir = target.parent().ok_or("no directory")?;
     std::fs::create_dir_all(dir)?;
-    let json = installed.package.settings.write_values(&installed.values);
-    let (temporary, mut file) = crate::app::profile::temporary(&target)?;
+    let (temporary, mut file) = crate::app::profile::temporary(target)?;
     let mut commit = || -> crate::Result<()> {
-        file.write_all(&serde_json::to_vec_pretty(&json)?)?;
+        file.write_all(&serde_json::to_vec_pretty(json)?)?;
         file.sync_all()?;
-        std::fs::rename(&temporary, &target)?;
+        std::fs::rename(&temporary, target)?;
         std::fs::File::open(dir)?.sync_all()?;
         Ok(())
     };
@@ -460,5 +530,64 @@ mod tests {
         broken.store_in(&store);
         assert_eq!(broken.installed[rooms].values[0], Value::Toggle(false));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn hidden_screens_leave_the_home_row_and_are_remembered() {
+        let dir = std::env::temp_dir().join(format!("air-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = dir.join("values");
+        let mut registry = Registry::scan(&packages());
+        registry.store_in(&store);
+        let climate = CarouselScreen {
+            package: registry.find("home.rooms").unwrap(),
+            screen: 0,
+        };
+        assert_eq!(registry.carousel(), [climate]);
+        assert!(registry.show_screen(climate, false));
+        assert!(registry.carousel().is_empty());
+        let stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(store.join("home.rooms/home.json")).unwrap())
+                .unwrap();
+        assert_eq!(stored, serde_json::json!({ "hidden": ["climate"] }));
+        let mut again = Registry::scan(&packages());
+        again.store_in(&store);
+        assert!(!again.shown(climate));
+        assert!(again.show_screen(climate, true));
+        assert_eq!(again.carousel(), [climate]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_full_home_row_takes_no_more_screens() {
+        let mut registry = Registry::scan(&packages());
+        let installed = &mut registry.installed[0];
+        let screen = installed.package.screens[0].clone();
+        installed.package.screens = vec![screen; MAX_CAROUSEL + 1];
+        installed.hidden = vec![false; MAX_CAROUSEL + 1];
+        assert_eq!(registry.carousel().len(), MAX_CAROUSEL);
+        let last = CarouselScreen {
+            package: 0,
+            screen: MAX_CAROUSEL,
+        };
+        // Shown but past the end: hiding one brings it in.
+        assert!(registry.shown(last));
+        assert!(!registry.carousel().contains(&last));
+        assert!(registry.show_screen(
+            CarouselScreen {
+                package: 0,
+                screen: 0
+            },
+            false
+        ));
+        assert!(registry.carousel().contains(&last));
+        // With the row full again, a hidden screen cannot come back.
+        assert!(!registry.show_screen(
+            CarouselScreen {
+                package: 0,
+                screen: 0
+            },
+            true
+        ));
     }
 }

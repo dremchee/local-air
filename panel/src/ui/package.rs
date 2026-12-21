@@ -1,6 +1,7 @@
 //! Pages of extension packages, built from their checked descriptions with
 //! the same components as the stock pages. See `EXTENSIONS.md`.
 use super::*;
+use crate::app::packages::{CarouselScreen, MAX_CAROUSEL};
 use crate::wifi::KeyboardKey;
 use air_package::{Kind, Package, Value as Setting};
 use air_ui::widget::list::{Item, Line, List};
@@ -56,6 +57,13 @@ pub(crate) fn settings_list<'a>(
     List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, scroll)
 }
 
+/// A row of the Add-ons page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AddonRow {
+    HomeScreens,
+    Package(u8),
+}
+
 /// How far a list of `rows` settings rows scrolls.
 fn max_scroll(rows: usize) -> f32 {
     (rows as f32 * settings::PITCH - settings::LIST.height()).max(0.)
@@ -67,11 +75,20 @@ impl Navigation {
         self.screen.prefs.locale == crate::locale::Locale::Ru
     }
 
-    /// The installed packages, each opening its settings, then the ones
-    /// that failed to load.
-    pub(crate) fn addons_list(&self, scroll: f32) -> List<'_, u8> {
+    /// The home screens row while a package has screens, the installed
+    /// packages, each opening its settings, then the ones that failed to
+    /// load.
+    pub(crate) fn addons_list(&self, scroll: f32) -> List<'_, AddonRow> {
         let russian = self.russian();
         let registry = &self.packages;
+        let locale = self.screen.prefs.locale;
+        let screens = (registry.screens().next().is_some()).then(|| {
+            let line = Line::Link {
+                name: locale.text(Key::HomeScreens),
+                value: registry.carousel_len().to_string(),
+            };
+            Item::new(line, AddonRow::HomeScreens)
+        });
         let installed = registry
             .installed
             .iter()
@@ -82,7 +99,7 @@ impl Navigation {
                     name: manifest.name.get(russian),
                     value: manifest.version.to_string(),
                 };
-                Item::new(line, index as u8)
+                Item::new(line, AddonRow::Package(index as u8))
             });
         let failed = registry.failed.iter().map(|failed| {
             Item::still(Line::Info {
@@ -91,12 +108,39 @@ impl Navigation {
                 dimmed: true,
             })
         });
-        List::new(settings::LIST_ROWS, installed.chain(failed).collect())
-            .scrolled(settings::LIST, scroll)
+        let rows = screens.into_iter().chain(installed).chain(failed).collect();
+        List::new(settings::LIST_ROWS, rows).scrolled(settings::LIST, scroll)
     }
 
     pub(crate) fn addons_max_scroll(&self) -> f32 {
-        max_scroll(self.packages.installed.len() + self.packages.failed.len())
+        let screens = usize::from(self.packages.screens().next().is_some());
+        max_scroll(screens + self.packages.installed.len() + self.packages.failed.len())
+    }
+
+    /// Every package screen with a switch for the home row. A full row
+    /// leaves the switches of the other screens unavailable.
+    pub(crate) fn home_screens_list(&self, scroll: f32) -> List<'_, CarouselScreen> {
+        let russian = self.russian();
+        let registry = &self.packages;
+        let full = registry.carousel().len() >= MAX_CAROUSEL;
+        let items = registry
+            .screens()
+            .map(|at| {
+                let on = registry.shown(at);
+                let screen = &registry.installed[at.package].package.screens[at.screen];
+                let line = Line::Switch {
+                    name: screen.title.get(russian),
+                    on,
+                    available: on || !full,
+                };
+                Item::new(line, at)
+            })
+            .collect();
+        List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, scroll)
+    }
+
+    pub(crate) fn home_screens_max_scroll(&self) -> f32 {
+        max_scroll(self.packages.screens().count())
     }
 
     /// The options of a choice setting, the current one marked. A tap
@@ -153,13 +197,28 @@ impl Navigation {
     pub(crate) fn package_tap(&mut self, start: Pos2, end: Pos2) -> Option<bool> {
         match self.page {
             Page::Addons => {
-                let Some(&index) = self.addons_list(self.scroll).tap(start, end) else {
-                    return Some(false);
-                };
                 // Inside the section: back returns to the list at its top,
                 // and from there to the menu where it was.
-                self.page = Page::PackageSettings(index);
+                self.page = match self.addons_list(self.scroll).tap(start, end) {
+                    Some(&AddonRow::Package(index)) => Page::PackageSettings(index),
+                    Some(&AddonRow::HomeScreens) => Page::HomeScreens,
+                    None => return Some(false),
+                };
                 self.scroll = 0.;
+                Some(true)
+            }
+            Page::HomeScreens => {
+                let list = self.home_screens_list(self.scroll);
+                let Some(&at) = list.tap(start, end) else {
+                    return Some(false);
+                };
+                let index = self.packages.screens().position(|s| s == at)?;
+                let y = list.row(index).center().y;
+                let on = !self.packages.shown(at);
+                if !self.packages.show_screen(at, on) {
+                    return Some(false);
+                }
+                self.motion.switched(y, on);
                 Some(true)
             }
             Page::PackageSettings(index) => {
@@ -474,6 +533,12 @@ impl Egui {
                 self.nav.addons_list(scroll),
                 self.nav.addons_max_scroll(),
             ),
+            Page::HomeScreens => self.list_page(
+                p,
+                self.nav.screen.prefs.locale.text(Key::HomeScreens),
+                self.nav.home_screens_list(scroll),
+                self.nav.home_screens_max_scroll(),
+            ),
             Page::PackageSettings(index) => {
                 let Some(installed) = self.nav.packages.installed.get(usize::from(index)) else {
                     return false;
@@ -721,7 +786,8 @@ mod tests {
         tap(&mut ui, at);
         assert_eq!(ui.nav.page, Page::Addons);
         assert_eq!(ui.nav.scroll, 0.);
-        tap(&mut ui, settings::row(0).center());
+        // The home screens come first, then the package.
+        tap(&mut ui, settings::row(1).center());
         assert_eq!(ui.nav.page, Page::PackageSettings(0));
         // The screen comes first, then the settings.
         let setting = |index: usize| settings::row(index + 1);
@@ -907,6 +973,39 @@ mod tests {
         ui.nav.page = Page::Carousel(0);
         ui.set_packages(Registry::default());
         assert_eq!(ui.nav.page, Page::Sensors);
+    }
+
+    #[test]
+    fn the_home_screens_page_switches_screens_in_and_out_of_the_row() {
+        let mut ui = Egui::new().unwrap();
+        ui.set_packages(Registry::load([rooms().dir]));
+        ui.nav.page = Page::Addons;
+        let list = ui.nav.addons_list(0.);
+        assert_eq!(
+            list.items[0].line,
+            Line::Link {
+                name: "Home screens",
+                value: "1".into()
+            }
+        );
+        tap(&mut ui, settings::row(0).center());
+        assert_eq!(ui.nav.page, Page::HomeScreens);
+        let list = ui.nav.home_screens_list(0.);
+        assert_eq!(
+            list.items[0].line,
+            Line::Switch {
+                name: "Climate",
+                on: true,
+                available: true
+            }
+        );
+        let switch = settings::row(0).right_center() - vec2(60., 0.);
+        tap(&mut ui, switch);
+        assert_eq!(ui.nav.packages.carousel_len(), 0);
+        tap(&mut ui, switch);
+        assert_eq!(ui.nav.packages.carousel_len(), 1);
+        tap(&mut ui, crate::nav::BACK.center());
+        assert_eq!(ui.nav.page, Page::Addons);
     }
 
     #[test]

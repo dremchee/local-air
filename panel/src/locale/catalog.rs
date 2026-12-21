@@ -70,6 +70,7 @@ DiagnosticErrors => ["Ошибок подряд", "Consecutive errors", "Fehler 
 DiagnosticMs => ["мс", "ms", "ms", "ms", "ms", "ms", "ms", "毫秒", "毫秒"],
 DiagnosticTouch => ["Коснитесь экрана", "Touch the screen", "Bildschirm berühren", "Touchez l’écran", "Toca la pantalla", "Toque na tela", "Tocca lo schermo", "触摸屏幕", "觸碰螢幕"],
 Addons => ["Дополнения", "Add-ons", "Erweiterungen", "Extensions", "Complementos", "Complementos", "Estensioni", "扩展", "擴充功能"],
+HomeScreens => ["Экраны на главном", "Home screens", "Startbildschirme", "Écrans d’accueil", "Pantallas de inicio", "Telas iniciais", "Schermate home", "主屏幕页面", "主畫面頁面"],
 AddonFailed => ["Не загружено", "Not loaded", "Nicht geladen", "Non chargé", "No cargado", "Não carregado", "Non caricato", "未加载", "未載入"],
 PrivateCloud => ["Частное облако", "Private cloud", "Private Cloud", "Cloud privé", "Nube privada", "Nuvem privada", "Cloud privato", "私有云", "私有雲"],
 // Browser settings and sign-in. Reuse shared keys for existing LCD actions.

@@ -151,6 +151,8 @@ pub enum Page {
     PackageScreen(u8, u8),
     /// A package screen in the home carousel, by its place there.
     Carousel(u8),
+    /// The package screens, each with a switch for the home row.
+    HomeScreens,
 }
 
 impl Page {
@@ -551,6 +553,7 @@ impl Navigation {
             Page::Diagnostics(Diagnostic::Overview) => settings::PITCH,
             Page::About => self.about.max_scroll.get(),
             Page::Addons => self.addons_max_scroll(),
+            Page::HomeScreens => self.home_screens_max_scroll(),
             Page::PackageSettings(index) => self.package_max_scroll(index),
             Page::PackageChoice(package, setting) => self.choice_max_scroll(package, setting),
             Page::Menu => MAX_SCROLL,
