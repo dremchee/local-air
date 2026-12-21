@@ -39,7 +39,7 @@ Our [local measurements](../../station/docs/SIMULATION.md) already account for t
 
 [Examples from Nothing Playground](../../LINKS.md#nothing-ui) offer guidance for the next version. The proposed first display keeps the familiar device controls.
 
-- **Main reading.** Large dot-matrix CO₂ digits, with the unit and a text rating next to them in a regular font. A bar or a row of dots duplicates the rating. Take thresholds and semantic colors from [quality.rs](../src/ui/quality.rs).
+- **Main reading.** Large dot-matrix CO₂ digits, with the unit and a text rating next to them in a regular font. A bar or a row of dots duplicates the rating. Take thresholds and semantic colors from [sensor.rs](../src/sensor.rs).
 - **Four small tiles.** PM2.5, TVOC, temperature, and humidity. Tapping changes the main reading. For disabled PM2.5 and TVOC warm-up, show the corresponding status. Keep hiding an expired local measurement as before.
 - **Screensaver.** A dot-matrix clock and a compact readings line. Do not change brightness bypassing the existing night mode. When the display is off, stop decorative animations.
 

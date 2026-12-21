@@ -90,7 +90,7 @@ Each step keeps the pixels the same. Check it with the existing tests and with s
 
 1. **Tokens.** Create the crate with `Theme`, move every color, font size and spacing literal into it, and settle duplicate values such as the two muted grays.
    - Colors are done. Every fixed color of the screens now comes from `air_ui::color`, and screenshots of all preview modes match the previous build. Near-duplicates live in `color::variant` until the palette is settled, for example seven muted grays.
-   - Colors that stay in the screen code: the air quality bands from the stock firmware in [quality.rs](../src/ui/quality.rs), the diagnostics test pattern, colors computed from a token during animation, and expected values in tests.
+   - Colors that stay in the screen code: the air quality bands from the stock firmware in [sensor.rs](../src/sensor.rs), the diagnostics test pattern, colors computed from a token during animation, and expected values in tests.
    - Text styles and spacing are done for the shared roles: body and note paragraphs, the 30 px label, page margins, the header, settings rows, the switch and the menu tile grid. The settings list constants in [settings](../src/ui/settings/mod.rs) and the menu grid in [navigation](../src/app/nav.rs) now take their values from `air_ui::layout`.
    - Sizes that stay in the screen code: display sizes of readings, forecast and chart text, the DIN digits of the clock and screensavers, and coordinates of individual screens. They move with their screens in steps 2 and 3, when each screen gets components and containers.
 2. **Components.** Turn the existing widgets into components one at a time, on the screens that use them today.

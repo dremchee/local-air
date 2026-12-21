@@ -100,7 +100,7 @@ The manifest declares three optional sections. An add-on may provide any combina
 
 ### Data available to add-ons
 
-API 1 exposes local readings through the stock `reading` element. The supported keys are `co2`, `pm25`, `tvoc`, `temperature` and `humidity`. An add-on can insert its own settings in labels, select a reading or hide a node. History, device diagnostics, external connections and arbitrary tap handlers are outside API 1. The proposed [Lua snapshot](docs/LUA-CANVAS.md#what-a-callback-receives) specifies access to individual values.
+API 1 exposes local readings through the stock `reading` element. The supported keys are `co2`, `pm25`, `tvoc`, `temperature` and `humidity`, the keys of the [sensor registry](docs/SENSORS.md). An add-on can insert its own settings in labels, select a reading or hide a node. History, device diagnostics, external connections and arbitrary tap handlers are outside API 1. The proposed [Lua snapshot](docs/LUA-CANVAS.md#what-a-callback-receives) specifies access to individual values.
 
 ### Integration with the panel
 
