@@ -129,8 +129,7 @@ pub fn fitting(p: &Painter, text: &str, size: f32, width: f32, height: f32) -> f
             Align::LEFT,
         )
         .size()
-        .y
-            > height
+        .y > height
     {
         size -= 1.;
     }

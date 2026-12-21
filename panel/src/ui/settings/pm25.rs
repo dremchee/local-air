@@ -2,6 +2,7 @@
 //! the schedule with the same guarded power-off as a user stop. The page shows
 //! a switch for measuring at night and an interval chosen on its own page.
 use super::MUTED;
+use crate::input::geometry::Point;
 use crate::locale::{Key, Locale};
 use crate::nav::Page;
 use crate::screen::Preferences;
@@ -58,8 +59,22 @@ pub enum Action {
     Choose(usize),
 }
 
+/// The action of a tap that started and ended on one line of `page`.
+pub(crate) fn tapped(
+    page: Page,
+    prefs: &Preferences,
+    can_pm25: bool,
+    start: Point,
+    end: Point,
+) -> Option<Action> {
+    let status = (String::new(), Color32::TRANSPARENT);
+    list(page, prefs, can_pm25, status)?
+        .tap(start, end)
+        .copied()
+}
+
 /// The lines of a PM2.5 page, or `None` for other pages. `status` is the
-/// note under the sensor switch. Taps do not need it and pass an empty one.
+/// note under the sensor switch.
 pub fn list(
     page: Page,
     prefs: &Preferences,

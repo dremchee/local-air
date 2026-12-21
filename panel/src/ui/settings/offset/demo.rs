@@ -1,5 +1,6 @@
 //! Optional in-memory pairing with the simulator. No command transport.
 use super::View;
+use crate::input::geometry::Point;
 use crate::{
     app::App,
     locale::{Key, Locale},
@@ -11,7 +12,7 @@ use air_service::simulation::{
     reset::{Decision, Interactive, Phase, Progress, Report, Sensor},
     Snapshot,
 };
-use egui::{pos2, Align2, Color32, Painter, Pos2, Rect};
+use egui::{pos2, Align2, Color32, Painter, Rect};
 
 #[derive(Default)]
 pub(crate) struct Session {
@@ -57,14 +58,14 @@ impl Session {
                 .is_none_or(|(_, progress)| progress.phase == Phase::Confirm)
     }
 
-    pub(super) fn input(&mut self, view: View, start: Pos2, end: Pos2) -> Option<bool> {
+    pub(super) fn input(&mut self, view: View, start: Point, end: Point) -> Option<bool> {
         if !matches!(view, View::ResetCo2 | View::ResetTvoc) {
             return None;
         }
         let Some((sensor, progress)) = self.channel(view) else {
             return Some(false);
         };
-        let hit = |r: Rect| r.contains(start) && r.contains(end);
+        let hit = |r: Rect| start.inside(r) && end.inside(r);
         let choice = match progress.phase {
             Phase::Confirm => match settings::dialog_choice(start, end) {
                 Some(false) => Decision::Cancel,

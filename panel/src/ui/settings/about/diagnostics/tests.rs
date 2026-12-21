@@ -1,11 +1,12 @@
 use super::*;
+use crate::input::geometry::point;
 use crate::{system::Power, touch::Pointer};
 use serde_json::json;
 
 fn tap(nav: &mut App, x: f32, y: f32) {
     let pos = pos2(x, y);
-    nav.input(Pointer::Down(pos));
-    nav.input(Pointer::Up(pos));
+    nav.input(Pointer::Down(pos.into()));
+    nav.input(Pointer::Up(pos.into()));
 }
 
 #[test]
@@ -21,8 +22,8 @@ fn diagnostics_button_opens_the_local_view_and_back_keeps_menu_position() {
     assert_eq!(nav.navigation.page, Page::About);
     assert_eq!(nav.navigation.scroll, 0.);
     nav.about.max_scroll.set(195.);
-    nav.input(Pointer::Down(pos2(320., 460.)));
-    nav.input(Pointer::Up(pos2(320., 300.)));
+    nav.input(Pointer::Down(point(320., 460.)));
+    nav.input(Pointer::Up(point(320., 300.)));
     assert_eq!(nav.navigation.scroll, 160.);
     tap(&mut nav, 360., 660.);
     assert_eq!(nav.navigation.scroll, 0.);
@@ -71,18 +72,18 @@ fn grid_tracks_drag_but_cancel_wake_and_power_cannot_activate_a_row() {
     let screen = Page::Diagnostics(Diagnostic::Screen);
     assert_eq!(nav.navigation.page, screen);
     for event in [
-        Pointer::Down(pos2(135., 705.)),
-        Pointer::Move(pos2(655., 450.)),
+        Pointer::Down(point(135., 705.)),
+        Pointer::Move(point(655., 450.)),
     ] {
         assert!(nav.input(event));
     }
-    assert_eq!(nav.about.crosshair, Some(pos2(655., 450.)));
-    nav.input(Pointer::Up(pos2(60., 60.)));
+    assert_eq!(nav.about.crosshair, Some(point(655., 450.)));
+    nav.input(Pointer::Up(point(60., 60.)));
     assert_eq!(nav.navigation.page, screen);
     assert!(!nav.touching());
-    nav.input(Pointer::Down(pos2(455., 420.)));
+    nav.input(Pointer::Down(point(455., 420.)));
     nav.input(Pointer::Cancel);
-    nav.input(Pointer::Up(pos2(430., 430.)));
+    nav.input(Pointer::Up(point(430., 430.)));
     assert_eq!(nav.about.crosshair, None);
     nav.screen.mode = screen::Mode::Off;
     tap(&mut nav, 60., 60.);
@@ -112,11 +113,11 @@ fn grid_draws_contact_at_all_four_corners_and_preserves_colour_bars() {
         [0, 0, 255],
         [0, 0, 0],
     ];
-    ui.app.input(Pointer::Down(pos2(360., 450.)));
+    ui.app.input(Pointer::Down(point(360., 450.)));
     for (x, y) in [(0, 270), (719, 270), (719, 719), (0, 719)] {
         let pos = pos2(x as f32, y as f32);
-        assert!(ui.app.input(Pointer::Move(pos)));
-        assert_eq!(ui.app.about.crosshair, Some(pos));
+        assert!(ui.app.input(Pointer::Move(pos.into())));
+        assert_eq!(ui.app.about.crosshair, Some(pos.into()));
         ui.render(&mut pixels).unwrap();
         let rgb = |x: usize, y: usize| {
             let [b, g, r, _] = pixels[y * SIDE + x];
@@ -129,7 +130,7 @@ fn grid_draws_contact_at_all_four_corners_and_preserves_colour_bars() {
             assert_eq!(rgb(45 + 90 * i, 170), *color);
         }
     }
-    ui.app.input(Pointer::Up(pos2(0., 719.)));
+    ui.app.input(Pointer::Up(point(0., 719.)));
     tap(&mut ui.app, 60., 60.);
     assert_eq!(
         ui.app.navigation.page,
@@ -190,13 +191,13 @@ fn only_diagnostics_can_request_stock_and_a_double_tap_cancels() {
     tap(&mut nav, 515., 660.);
     assert_eq!(nav.navigation.page, Page::Diagnostics(Diagnostic::Screen));
     tap(&mut nav, 60., 60.);
-    nav.input(Pointer::Down(pos2(300., 600.)));
-    nav.input(Pointer::Up(pos2(300., 300.)));
+    nav.input(Pointer::Down(point(300., 600.)));
+    nav.input(Pointer::Up(point(300., 300.)));
     // The debug log switch and its clear button come before the stock return.
     assert_eq!(nav.navigation.scroll, 300.);
     // Without a journal on this host, both do nothing and keep the overview.
     for y in [460., 560.] {
-        assert!(!nav.diagnostic_input(Diagnostic::Overview, pos2(515., y), pos2(515., y)));
+        assert!(!nav.diagnostic_input(Diagnostic::Overview, point(515., y), point(515., y)));
         assert_eq!(nav.navigation.page, Page::Diagnostics(Diagnostic::Overview));
     }
     for (x, y) in [(515., 660.), (60., 60.)] {

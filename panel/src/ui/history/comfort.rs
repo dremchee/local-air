@@ -256,7 +256,7 @@ impl Egui {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{locale::Locale, touch::Pointer};
+    use crate::{input::geometry::point, locale::Locale, touch::Pointer};
     use serde_json::json;
 
     #[test]
@@ -282,8 +282,8 @@ mod tests {
         }});
         let mut frame = vec![[0; 4]; SIDE * SIDE];
         let tap = |nav: &mut App, x, y| {
-            nav.input(Pointer::Down(pos2(x, y)));
-            nav.input(Pointer::Up(pos2(x, y)));
+            nav.input(Pointer::Down(point(x, y)));
+            nav.input(Pointer::Up(point(x, y)));
         };
         ui.app.observe(&state).unwrap();
         let mut reference = None;
@@ -297,8 +297,8 @@ mod tests {
             assert!(&frame == reference.get_or_insert_with(|| frame.clone()));
             let limit = ui.app.vertical_limit();
             assert!(limit > 0.);
-            ui.app.input(Pointer::Down(pos2(360., 650.)));
-            ui.app.input(Pointer::Up(pos2(360., 180.)));
+            ui.app.input(Pointer::Down(point(360., 650.)));
+            ui.app.input(Pointer::Up(point(360., 180.)));
             assert!(ui.app.navigation.scroll > 0. && ui.app.navigation.scroll <= limit);
             tap(&mut ui.app, 55., 60.);
             assert_eq!(

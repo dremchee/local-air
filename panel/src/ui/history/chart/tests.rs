@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::geometry::point;
 use serde_json::json;
 #[test]
 fn history_negotiates_sample_corrections_and_never_reapplies_them() {
@@ -349,14 +350,14 @@ fn sparse_history_keeps_both_empty_ends_scrollable_and_selectable() {
             (680., 40., win.max_scroll(), win.count() - 1),
         ] {
             for _ in 0..5 {
-                ui.app.input(Pointer::Down(pos2(from, 407.)));
-                ui.app.input(Pointer::Move(pos2(to, 407.)));
-                ui.app.input(Pointer::Up(pos2(to, 407.)));
+                ui.app.input(Pointer::Down(point(from, 407.)));
+                ui.app.input(Pointer::Move(point(to, 407.)));
+                ui.app.input(Pointer::Up(point(to, 407.)));
             }
             assert_eq!(ui.app.navigation.scroll, edge);
             let x = win.center(slot, edge);
-            ui.app.input(Pointer::Down(pos2(x, 511.)));
-            ui.app.input(Pointer::Up(pos2(x, 511.)));
+            ui.app.input(Pointer::Down(point(x, 511.)));
+            ui.app.input(Pointer::Up(point(x, 511.)));
             assert_eq!(ui.app.history.cursor, slot);
             ui.render(&mut pixels).unwrap();
             assert_eq!(pixels[511 * SIDE + x as usize], [255; 4]);
@@ -474,8 +475,8 @@ fn monthly_taps_move_only_the_outline_and_keep_seven_days_in_view() {
         .unwrap();
     for cursor in [29, 26, 23] {
         let x = 84. + 92. * (cursor - 23) as f32;
-        ui.app.input(Pointer::Down(pos2(x, 415.)));
-        ui.app.input(Pointer::Up(pos2(x, 415.)));
+        ui.app.input(Pointer::Down(point(x, 415.)));
+        ui.app.input(Pointer::Up(point(x, 415.)));
         assert_eq!(ui.app.history.cursor, cursor);
         ui.render(&mut pixels).unwrap();
         for day in 23..30 {
@@ -510,7 +511,9 @@ fn pinch_renders_every_slot_at_fit_and_selected_capsule_at_max_zoom() {
             }))
             .unwrap();
         for factor in [0.1, 25.] {
-            assert!(ui.app.begin_pinch(pos2(360., 410.), 1., Duration::ZERO));
+            assert!(ui
+                .app
+                .begin_pinch(pos2(360., 410.).into(), 1., Duration::ZERO));
             assert!(ui.app.pinch_to(360., factor, Duration::ZERO));
             ui.app.end_pinch();
             let layout = ui.app.history.layout();

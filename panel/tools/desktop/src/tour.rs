@@ -120,7 +120,7 @@ impl Run {
                 from[0] + (to[0] - from[0]) * t,
                 from[1] + (to[1] - from[1]) * t,
             );
-            self.input(Pointer::Move(at))?;
+            self.input(Pointer::Move(at.into()))?;
         }
         self.input(Pointer::button(to[0], to[1], false))
     }

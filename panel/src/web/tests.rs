@@ -916,8 +916,8 @@ fn web_switch_survives_reload_waits_for_dhcp_and_stops_retrying_when_off() {
     let switch = |nav: &mut App| {
         nav.navigation.page = Page::Web;
         let pos = egui::pos2(600., 160.);
-        nav.input(Pointer::Down(pos));
-        nav.input(Pointer::Up(pos));
+        nav.input(Pointer::Down(pos.into()));
+        nav.input(Pointer::Up(pos.into()));
         nav.screen.prefs.save(&tmp.0).unwrap();
     };
     switch(&mut nav);

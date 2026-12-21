@@ -1,7 +1,9 @@
 use super::*;
+use crate::input::geometry::point;
 use crate::{touch::Pointer, wifi::KeyboardKey::*};
 
-fn tap(n: &mut App, p: Pos2) {
+fn tap(n: &mut App, p: impl Into<crate::input::geometry::Point>) {
+    let p = p.into();
     n.input(Pointer::Down(p));
     n.input(Pointer::Up(p));
 }
@@ -13,7 +15,7 @@ fn key(n: &App, target: KeyboardKey) -> Pos2 {
             center = Some(r.center());
         }
     });
-    center.expect("key missing")
+    center.expect("key missing").into()
 }
 
 fn type_key(n: &mut App, target: KeyboardKey) {
@@ -74,15 +76,15 @@ fn no_results_edit_back_and_cancel_leave_selection_untouched() {
     type_key(&mut n, Language);
     assert!(n.editors.english_input);
     let p = key(&n, Char('x'));
-    assert!(n.input(Pointer::Down(p)));
+    assert!(n.input(Pointer::Down(p.into())));
     assert!(n.editors.location.search.keyboard.pressed.is_some());
     assert!(n.input(Pointer::Cancel));
     assert!(n.editors.location.search.keyboard.pressed.is_none());
-    n.input(Pointer::Up(p));
+    n.input(Pointer::Up(p.into()));
     assert_eq!(n.editors.location.search.keyboard.text(), " ");
-    n.input(Pointer::Down(p));
-    n.input(Pointer::Move(pos2(680., p.y)));
-    n.input(Pointer::Up(pos2(680., p.y)));
+    n.input(Pointer::Down(p.into()));
+    n.input(Pointer::Move(point(680., p.y)));
+    n.input(Pointer::Up(point(680., p.y)));
     assert_eq!(n.navigation.page, Page::Location(View::Search));
     assert_eq!(n.editors.location.search.keyboard.text(), " ");
     for c in "mosx".chars() {
@@ -143,8 +145,8 @@ fn filtered_scroll_is_bounded_and_back_keeps_keyboard_without_momentum() {
     let limit = n.editors.location.max_scroll(View::Results);
     assert!(limit > 0. && limit < catalogue().count() as f32 * PITCH);
     n.editors.location.scroll = limit - 1.;
-    n.input_at(Pointer::Down(pos2(150., 600.)), Duration::from_millis(10));
-    n.input_at(Pointer::Up(pos2(150., 180.)), Duration::from_millis(60));
+    n.input_at(Pointer::Down(point(150., 600.)), Duration::from_millis(10));
+    n.input_at(Pointer::Up(point(150., 180.)), Duration::from_millis(60));
     assert_eq!(n.editors.location.scroll, limit);
     tap(&mut n, BACK.center());
     assert!(!n.editors.location.animating());
@@ -241,9 +243,9 @@ fn online_submit_select_restore_and_clear() {
         {"id":500096,"name":"Рязань","zone":"Europe/Moscow","country":"RU","region":"Рязанская область"}
     ]});
     let row = settings::row(1).center();
-    n.input(Pointer::Down(row));
+    n.input(Pointer::Down(row.into()));
     assert!(n.editors.location.finish_query(ticket, Some(&results)));
-    n.input(Pointer::Up(row));
+    n.input(Pointer::Up(row.into()));
     assert_eq!(n.navigation.page, Page::Location(View::Results));
     assert!(!n.editors.location.finish_query(ticket, None));
     let rows = &n.editors.location.search.online.as_ref().unwrap().results;
@@ -344,9 +346,9 @@ fn merge_catalogue_and_remote_preserves_coordinates_and_rejects_stale_tap() {
         {"id":2,"name":"Московский","zone":"Europe/Moscow","country":"RU"}
     ]});
     let row = settings::row(0).center();
-    n.input(Pointer::Down(row));
+    n.input(Pointer::Down(row.into()));
     assert!(n.editors.location.finish_query(ticket, Some(&results)));
-    n.input(Pointer::Up(row));
+    n.input(Pointer::Up(row.into()));
     assert_eq!(n.navigation.page, Page::Location(View::Results));
     assert_eq!(
         n.editors.location.online_at(1).unwrap().city.place_id(),

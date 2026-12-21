@@ -2,6 +2,7 @@
 //! the owner's request in the display profile. The station performs the
 //! writes and reports `co2_service` in its state.
 use super::View;
+use crate::input::geometry::Point;
 use crate::locale::Key;
 use crate::screen::Preferences;
 use crate::settings::{self, MUTED, SURFACE};
@@ -249,7 +250,7 @@ impl Egui {
 
 impl App {
     /// None: not a calibration tap, the caller continues.
-    pub(super) fn co2_input(&mut self, view: View, start: Pos2, end: Pos2) -> Option<bool> {
+    pub(super) fn co2_input(&mut self, view: View, start: Point, end: Point) -> Option<bool> {
         let service = self.editors.offset.co2?;
         let save_error = self.screen.save_error;
         let prefs = &mut self.screen.prefs;

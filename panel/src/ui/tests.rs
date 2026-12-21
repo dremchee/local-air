@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::geometry::point;
 use serde_json::json;
 
 #[test]
@@ -83,8 +84,9 @@ fn night_supply_changes_and_battery_wake_survive_missing_status() {
     assert_eq!(tick(&mut ui, dawn + 60, ""), Mode::Saver);
     assert_eq!(tick(&mut ui, dawn + 300, "Discharging"), Mode::Off);
     let graph = pos2(650., 170.);
-    ui.app.input_at(Pointer::Down(graph), sec(dawn + 301));
-    ui.app.input_at(Pointer::Up(graph), sec(dawn + 302));
+    ui.app
+        .input_at(Pointer::Down(graph.into()), sec(dawn + 301));
+    ui.app.input_at(Pointer::Up(graph.into()), sec(dawn + 302));
     assert_eq!(ui.app.screen.mode, Mode::Active);
     assert_eq!(ui.app.navigation.page, Page::Sensors);
     assert_eq!(tick(&mut ui, dawn + 362, "Discharging"), Mode::Saver);
@@ -235,6 +237,7 @@ fn tapping_the_live_number_or_unit_returns_directly_to_its_card() {
         ui.app.navigation.selected = i;
         ui.render(&mut frame).unwrap();
         let (_, bounds) = ui.app.navigation.reading_bounds.get().unwrap();
+        let bounds = Rect::from(bounds);
         assert!(bounds.width() > 80.);
         tap(&mut ui, bounds.right() + 5., 244.);
         assert_eq!(ui.app.navigation.page, Page::Sensors);
@@ -382,10 +385,10 @@ fn expanded_light_and_sensor_columns_move_together_without_shortcuts_underneath(
         ui.render(&mut light).unwrap();
         let mut frame = light.clone();
         ui.app
-            .input_at(Pointer::Down(pos2(40., 240.)), Duration::from_millis(10));
+            .input_at(Pointer::Down(point(40., 240.)), Duration::from_millis(10));
         for dx in [60_usize, 180, 360, 540, 180] {
             ui.app.input_at(
-                Pointer::Move(pos2(40. + dx as f32, 240.)),
+                Pointer::Move(point(40. + dx as f32, 240.)),
                 ui.app.navigation.motion.now + Duration::from_millis(20),
             );
             ui.render(&mut frame).unwrap();
@@ -403,7 +406,7 @@ fn expanded_light_and_sensor_columns_move_together_without_shortcuts_underneath(
             }
         }
         ui.app
-            .input_at(Pointer::Up(pos2(220., 240.)), Duration::from_millis(120));
+            .input_at(Pointer::Up(point(220., 240.)), Duration::from_millis(120));
         let released = frame.clone();
         ui.render(&mut frame).unwrap();
         assert!(released == frame);

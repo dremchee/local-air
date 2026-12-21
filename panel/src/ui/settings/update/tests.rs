@@ -6,8 +6,8 @@ fn unavailable_ota_ignores_the_button() {
     let mut n = App::co2();
     n.navigation.page = Page::Update;
     let point = pos2(360., 627.);
-    n.input(Pointer::Down(point));
-    assert!(!n.input(Pointer::Up(point)));
+    n.input(Pointer::Down(point.into()));
+    assert!(!n.input(Pointer::Up(point.into())));
     assert_eq!(n.maintenance.firmware.phase, Phase::Disabled);
 }
 

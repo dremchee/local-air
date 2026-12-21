@@ -261,7 +261,7 @@ pub(super) fn choose_paris(nav: &mut App, service: &mut Service) {
     };
     nav.navigation.page = Page::Location(View::Main);
     for _ in 0..2 {
-        tap(nav, settings::row(0).center());
+        tap(nav, settings::row(0).center().into());
     }
     assert_eq!(nav.navigation.page, Page::Location(View::Search));
     let mut keyboard = Keyboard::default();
@@ -273,7 +273,7 @@ pub(super) fn choose_paris(nav: &mut App, service: &mut Service) {
                 point = Some(rect.center());
             }
         });
-        tap(nav, point.unwrap());
+        tap(nav, point.unwrap().into());
     };
     for c in "paris".chars() {
         press(nav, KeyboardKey::Char(c));
@@ -287,12 +287,12 @@ pub(super) fn choose_paris(nav: &mut App, service: &mut Service) {
             thread::sleep(Duration::from_millis(2));
         }
         if back {
-            tap(nav, egui::pos2(60., 60.));
+            tap(nav, egui::pos2(60., 60.).into());
             assert_eq!(nav.navigation.page, Page::Location(View::Search));
             assert_eq!(nav.screen.prefs, initial);
         }
     }
-    tap(nav, settings::row(0).center());
+    tap(nav, settings::row(0).center().into());
     assert_eq!(nav.navigation.page, Page::Location(View::Main));
     assert_eq!(nav.screen.prefs.location.place_id(), Some(2988507));
     assert_eq!(nav.screen.prefs.clock, initial.clock);
@@ -425,8 +425,8 @@ fn relay_recovery_and_disabled_profile_make_no_more_requests_after_reload() {
     nav.navigation.page = Page::Location(crate::location::View::Main);
     for index in [1, 0] {
         let p = settings::row(index).center();
-        nav.input(Pointer::Down(p));
-        assert!(nav.input(Pointer::Up(p)));
+        nav.input(Pointer::Down(p.into()));
+        assert!(nav.input(Pointer::Up(p.into())));
     }
     assert!(service.update(&mut nav, now));
     assert_eq!(nav.editors.weather.current().kind, Kind::Off);
@@ -728,8 +728,8 @@ fn profile_override_and_disable_survive_restarts_including_bad_files() {
     assert_eq!(nav.editors.weather.current().kind, Kind::OpenMeteo);
     nav.open_weather();
     let open_meteo = settings::row(1).center();
-    nav.input(Pointer::Down(open_meteo));
-    assert!(nav.input(Pointer::Up(open_meteo)));
+    nav.input(Pointer::Down(open_meteo.into()));
+    assert!(nav.input(Pointer::Up(open_meteo.into())));
     let (ticket, draft) = nav.editors.weather.take_check().unwrap();
     assert_eq!(draft.kind, Kind::OpenMeteoDirect);
     assert!(nav
@@ -765,8 +765,8 @@ fn profile_override_and_disable_survive_restarts_including_bad_files() {
     assert!(!nav.outdoor_partial());
     nav.open_weather();
     let off = settings::row(0).center();
-    nav.input(Pointer::Down(off));
-    assert!(nav.input(Pointer::Up(off)));
+    nav.input(Pointer::Down(off.into()));
+    assert!(nav.input(Pointer::Up(off.into())));
     assert!(service.update(&mut nav, Instant::now()));
     assert!(!nav.outdoor_ready());
     assert_eq!(nav.editors.weather.current().kind, Kind::Off);

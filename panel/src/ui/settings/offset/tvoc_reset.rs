@@ -3,6 +3,7 @@
 //! the saved baseline, repeats iaq_init and reports the run it acted on as
 //! `tvoc_reset_run`. Its four-hour countdown is the regular TVOC startup page.
 use super::View;
+use crate::input::geometry::Point;
 use crate::locale::Key;
 use crate::screen::Preferences;
 use crate::ui::widgets::Button;
@@ -68,7 +69,7 @@ impl Egui {
 
 impl App {
     /// None: not a reset tap, the caller continues.
-    pub(super) fn tvoc_input(&mut self, view: View, start: Pos2, end: Pos2) -> Option<bool> {
+    pub(super) fn tvoc_input(&mut self, view: View, start: Point, end: Point) -> Option<bool> {
         let applied = self.editors.offset.tvoc?;
         match view {
             // The startup page replaces the button while the sensor warms up.

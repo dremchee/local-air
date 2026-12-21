@@ -4,8 +4,7 @@
 mod tests;
 mod view;
 
-#[cfg(test)]
-use crate::nav::BACK;
+use crate::input::geometry::Point;
 use crate::{
     app::App,
     locale::{Key, Locale},
@@ -16,9 +15,6 @@ use crate::{
     weather_provider::{source, Config, Kind, BUILTIN},
 };
 use air_ui::widget::list::{Item, Line, List};
-#[cfg(test)]
-use egui::pos2;
-use egui::Pos2;
 use std::time::Duration;
 
 /// What a tap on the provider list picks.
@@ -335,8 +331,8 @@ impl Editor {
         view: View,
         city: crate::location::Selection,
         locale: Locale,
-        start: Pos2,
-        point: Pos2,
+        start: Point,
+        point: Point,
     ) -> Option<View> {
         let row = |i| settings::hit(i, start, point);
         let kind = self.draft.kind;
@@ -439,7 +435,11 @@ impl App {
             }
             Pointer::Down(p) => {
                 let stopped = view == View::Kind && e.motion.down(now, e.scroll);
-                e.contact = Some(Contact::new(p, e.scroll, stopped && LIST.contains(p)));
+                e.contact = Some(Contact::new(
+                    p,
+                    e.scroll,
+                    stopped && LIST.contains(p.into()),
+                ));
                 return stopped;
             }
             Pointer::Move(p) | Pointer::Up(p) => p,
@@ -448,7 +448,7 @@ impl App {
             return false;
         };
         let start = contact.start;
-        contact.track(point, view == View::Kind && LIST.contains(start), 8.);
+        contact.track(point, view == View::Kind && start.inside(LIST), 8.);
         let released = matches!(event, Pointer::Up(_));
         if !released {
             e.contact = Some(contact);

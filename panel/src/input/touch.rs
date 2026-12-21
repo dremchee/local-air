@@ -1,18 +1,18 @@
 //! Synchronized primary and secondary contacts from the CGS1 fts_ts type B stream.
-use egui::{pos2, Pos2};
+use super::geometry::{point, Point};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pointer {
-    Down(Pos2),
-    Move(Pos2),
-    Up(Pos2),
+    Down(Point),
+    Move(Point),
+    Up(Point),
     Cancel,
 }
 impl Pointer {
     pub fn button(x: f32, y: f32, down: bool) -> Self {
         if down {
-            Self::Down(pos2(x, y))
+            Self::Down(point(x, y))
         } else {
-            Self::Up(pos2(x, y))
+            Self::Up(point(x, y))
         }
     }
 }
@@ -44,14 +44,14 @@ pub fn input() -> crate::Result<evdev::raw_stream::RawDevice> {
 #[derive(Default)]
 struct Contact {
     active: bool,
-    position: Pos2,
+    position: Point,
     changed: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct Frame {
     pub primary: Option<Pointer>,
-    pub pair: Option<[Pos2; 2]>,
+    pub pair: Option<[Point; 2]>,
 }
 
 #[derive(Default)]
@@ -135,13 +135,15 @@ mod tests {
             assert!(t.event(3, code, v).is_none());
         }
         assert!(
-            matches!(t.event(0,0,0),Some(Pointer::Down(position)) if position==pos2(719.,110.))
+            matches!(t.event(0,0,0),Some(Pointer::Down(position)) if position==point(719.,110.))
         );
         t.event(3, 57, -1);
         assert!(t.event(0, 0, 0).is_none());
         t.event(3, 47, 0);
         t.event(3, 53, 33);
-        assert!(matches!(t.event(0,0,0),Some(Pointer::Move(position)) if position==pos2(33.,110.)));
+        assert!(
+            matches!(t.event(0,0,0),Some(Pointer::Move(position)) if position==point(33.,110.))
+        );
         assert!(matches!(t.event(0, 3, 0), Some(Pointer::Cancel)));
         t.event(3, 57, 2);
         assert!(t.event(0, 0, 0).is_none());
@@ -169,7 +171,7 @@ mod tests {
         t.event(3, 57, 10);
         t.event(3, 53, 310);
         assert!(
-            matches!(t.event(0, 0, 0), Some(Pointer::Down(position)) if position == pos2(310., 500.))
+            matches!(t.event(0, 0, 0), Some(Pointer::Down(position)) if position == point(310., 500.))
         );
     }
 }

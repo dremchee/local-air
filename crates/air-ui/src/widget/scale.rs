@@ -37,7 +37,12 @@ impl Scale<'_> {
         let wrap = width + GAP - 4.;
         let fit = |b: &Band| text::fitting(p, b.name, LABEL, wrap, LABEL_HEIGHT);
         // One size for the row; a long word may still shrink its own label.
-        let row = self.bands.iter().map(fit).fold(LABEL, f32::min).max(LABEL_MIN);
+        let row = self
+            .bands
+            .iter()
+            .map(fit)
+            .fold(LABEL, f32::min)
+            .max(LABEL_MIN);
         for (i, band) in self.bands.iter().enumerate() {
             let x = self.left + i as f32 * (width + GAP);
             p.rect_filled(

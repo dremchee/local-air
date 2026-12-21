@@ -1,4 +1,5 @@
 //! Time-based motion on the 720 px panel. Only running effects request frames.
+use super::geometry::{Area, Point};
 use crate::{nav::Page, ui::segments::Segments};
 use std::time::Duration;
 
@@ -119,7 +120,7 @@ const STRETCH: f32 = 64.;
 #[derive(Default)]
 pub struct Motion {
     pub now: Duration,
-    key_flash: Option<(egui::Pos2, Tween)>,
+    key_flash: Option<(Point, Tween)>,
     caret_start: Duration,
     last: Option<(Duration, f32)>,
     speed: f32,
@@ -148,7 +149,7 @@ pub struct Motion {
 pub const TRANSITION_MS: u32 = 220;
 
 impl Motion {
-    pub(crate) fn key_tapped(&mut self, pos: egui::Pos2) {
+    pub(crate) fn key_tapped(&mut self, pos: Point) {
         // A complete tap can arrive between two LCD frames. Track only
         // the position, so a change of case still lights the same key.
         self.key_flash = Some((pos, Tween::new(1., 0., self.now, 130)));
@@ -158,7 +159,7 @@ impl Motion {
         self.key_flash = None;
     }
 
-    pub(crate) fn key_flash(&self, rect: egui::Rect) -> f32 {
+    pub(crate) fn key_flash(&self, rect: Area) -> f32 {
         self.key_flash
             .filter(|(pos, _)| rect.contains(*pos))
             .map_or(0., |(_, fade)| fade.quad(self.now))

@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::geometry::point;
 use crate::{app::preferences::Preferences, nav::MAX_SCROLL};
 fn event(n: &mut App, t: u64, x: f32, y: f32, down: bool) {
     n.input_at(Pointer::button(x, y, down), Duration::from_millis(t));
@@ -174,10 +175,7 @@ fn flick_coasts_and_interrupting_touch_does_not_open_row() {
     let mut n = App::co2();
     n.navigation.page = Page::Menu;
     event(&mut n, 100, 150., 560., true);
-    n.input_at(
-        Pointer::Move(egui::pos2(150., 470.)),
-        Duration::from_millis(155),
-    );
+    n.input_at(Pointer::Move(point(150., 470.)), Duration::from_millis(155));
     event(&mut n, 160, 150., 470., false);
     assert_eq!(n.navigation.scroll, 90.);
     assert!(n.tick_ui(Duration::from_millis(240)));
@@ -200,10 +198,7 @@ fn flick_coasts_and_interrupting_touch_does_not_open_row() {
 fn drag_follows_finger_and_uses_original_animation_times() {
     let mut n = App::co2();
     event(&mut n, 20, 600., 400., true);
-    n.input_at(
-        Pointer::Move(egui::pos2(240., 400.)),
-        Duration::from_millis(60),
-    );
+    n.input_at(Pointer::Move(point(240., 400.)), Duration::from_millis(60));
     assert_eq!(n.navigation.motion.position(false), 0.5);
     event(&mut n, 70, 240., 400., false);
     assert_eq!(n.navigation.page, Page::Quick);

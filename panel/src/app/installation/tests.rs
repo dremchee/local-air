@@ -1,11 +1,12 @@
 use super::*;
+use crate::input::geometry::point;
 use crate::{touch::Pointer, Preview, SIDE};
 use serde_json::json;
 
 #[test]
 fn successful_installation_only_accepts_restart() {
     let mut nav = App::default();
-    let tap = |nav: &mut App, rect: Rect| {
+    let tap = |nav: &mut App, rect: Area| {
         nav.input(Pointer::Down(rect.center()));
         nav.input(Pointer::Up(rect.center()));
     };
@@ -44,7 +45,7 @@ fn successful_installation_only_accepts_restart() {
     // The display can be relaunched in the same USB session.
     nav.maintenance.installation.phase = Phase::Done;
     nav.navigation.page = Page::Update;
-    tap(&mut nav, crate::settings::FOOTER);
+    tap(&mut nav, crate::settings::FOOTER.into());
     assert_eq!(nav.navigation.page, Page::Installation);
     assert_eq!(nav.maintenance.installation.phase, Phase::Done);
 
@@ -121,7 +122,7 @@ fn first_boot_covers_only_the_last_row_and_blocks_taps_underneath() {
     let split = OVERLAY_TOP as usize * SIDE;
     assert!(normal[..split] == overlay[..split]);
     // The labels still show through the shade above the button.
-    let labels = split..ENTRY.top() as usize * SIDE;
+    let labels = split..ENTRY.min.y as usize * SIDE;
     let brightest = |pixels: &[[u8; 4]]| pixels.iter().map(|p| p[2]).max().unwrap();
     let shaded = brightest(&overlay[labels.clone()]);
     assert!(shaded > 15 && shaded < brightest(&normal[labels]));
@@ -133,8 +134,8 @@ fn first_boot_covers_only_the_last_row_and_blocks_taps_underneath() {
     ] {
         let nav = &mut ui.app;
         let before = nav.navigation.selected;
-        nav.input(Pointer::Down(pos2(x, y)));
-        nav.input(Pointer::Up(pos2(x, y)));
+        nav.input(Pointer::Down(point(x, y)));
+        nav.input(Pointer::Up(point(x, y)));
         assert_eq!(nav.navigation.selected, (before + offset) % 5);
         assert!(nav.installation_visible());
     }
@@ -155,7 +156,7 @@ fn restart_dialog_fits_above_button_and_remains_in_update_settings() {
         for phase in [Phase::Done, Phase::RestartFailed, Phase::RestartPower] {
             ui.app.maintenance.installation.phase = phase;
             ui.render(&mut frame).unwrap();
-            let top = ENTRY.top() as usize;
+            let top = ENTRY.min.y as usize;
             assert!(
                 frame[(top - 15) * SIDE..top * SIDE]
                     .iter()
@@ -177,11 +178,11 @@ fn restart_dialog_fits_above_button_and_remains_in_update_settings() {
 }
 
 fn dismiss(nav: &mut App, now: Duration) {
-    let point = ENTRY.center();
-    nav.input_at(Pointer::Down(point), now);
-    nav.input_at(Pointer::Move(pos2(point.x, 680.)), now);
+    let center = ENTRY.center();
+    nav.input_at(Pointer::Down(center), now);
+    nav.input_at(Pointer::Move(point(center.x, 680.)), now);
     assert_eq!(nav.maintenance.installation.drag, 35.);
-    nav.input_at(Pointer::Up(pos2(point.x, 710.)), now);
+    nav.input_at(Pointer::Up(point(center.x, 710.)), now);
     assert!(!nav.installation_visible());
     assert!(!nav.touching());
 }
@@ -236,7 +237,7 @@ fn preview_swipe_frees_the_footer_until_navigation_or_eight_idle_seconds() {
     nav.maintenance.installation.phase = Phase::Offer;
     nav.navigation.page = Page::Reset(crate::reset::View::Main);
     dismiss(&mut nav, sec(1));
-    let p = pos2(525., 660.);
+    let p = point(525., 660.);
     nav.input_at(Pointer::Down(p), sec(3));
     nav.input_at(Pointer::Up(p), sec(3));
     assert_eq!(
@@ -246,7 +247,7 @@ fn preview_swipe_frees_the_footer_until_navigation_or_eight_idle_seconds() {
     assert!(nav.installation_visible());
     assert!(!nav.maintenance.reset_pending);
     dismiss(&mut nav, sec(4));
-    let top = pos2(360., 160.);
+    let top = point(360., 160.);
     nav.input_at(Pointer::Down(top), sec(10));
     nav.poll_installation(sec(20), |_| unreachable!());
     assert!(!nav.installation_visible());
@@ -297,8 +298,8 @@ fn preview_waits_for_the_wifi_reply_and_leaves_web_approval_buttons_reachable() 
     }));
     assert!(!nav.installation_visible());
     let allow = crate::settings::dialog_buttons().1.center();
-    nav.input(Pointer::Down(allow));
-    nav.input(Pointer::Up(allow));
+    nav.input(Pointer::Down(allow.into()));
+    nav.input(Pointer::Up(allow.into()));
     assert_eq!(result.try_recv(), Ok(true));
     assert_eq!(nav.navigation.page, Page::Web);
     assert!(nav.installation_visible());

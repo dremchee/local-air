@@ -14,6 +14,7 @@ pub(in crate::ui) mod view;
 pub(super) use view::Outside;
 
 use super::{segments::Segments, *};
+use crate::input::geometry::Point;
 use clock::ForecastClock;
 use data::State;
 
@@ -376,7 +377,7 @@ impl App {
         self.navigation.motion.cancel();
     }
 
-    pub(crate) fn open_summary_chart(&mut self, start: Pos2, end: Pos2) -> bool {
+    pub(crate) fn open_summary_chart(&mut self, start: Point, end: Point) -> bool {
         if matches!(self.forecast.state, Some(State::Ready(_)))
             && self.forecast.home_report(&self.screen).is_none()
         {
@@ -417,15 +418,14 @@ impl App {
         Rect::from_min_max(pos2(440., 20.), pos2(right, 100.))
     }
 
-    pub(crate) fn forecast_input(&mut self, start: Pos2, end: Pos2) -> bool {
-        let info = air_ui::widget::InfoButton::touch();
+    pub(crate) fn forecast_input(&mut self, start: Point, end: Point) -> bool {
         let credit = self.credit_area();
-        if self.forecast.live() && credit.contains(start) && credit.contains(end) {
+        if self.forecast.live() && start.inside(credit) && end.inside(credit) {
             self.go_to(Page::Weather(crate::settings::weather::View::Main));
             return true;
         }
         if let Some((_, page)) = self.forecast_fix() {
-            if FIX.contains(start) && FIX.contains(end) {
+            if start.inside(FIX) && end.inside(FIX) {
                 self.go_to(page);
                 return true;
             }
@@ -437,9 +437,7 @@ impl App {
             return false;
         }
         match self.forecast.view {
-            View::Aqi if info.contains(start) && info.contains(end) => {
-                self.forecast.view = View::About
-            }
+            View::Aqi if settings::info_tapped(start, end) => self.forecast.view = View::About,
             View::Weather | View::Aqi => {
                 let Some(daily) = Segments::Forecast.pick(start, end) else {
                     return false;
@@ -459,7 +457,7 @@ impl App {
     }
 }
 
-fn summary_hit(start: Pos2, end: Pos2) -> Option<View> {
+fn summary_hit(start: Point, end: Point) -> Option<View> {
     for (view, rect) in [
         (
             View::Weather,
@@ -470,7 +468,7 @@ fn summary_hit(start: Pos2, end: Pos2) -> Option<View> {
             Rect::from_min_size(pos2(83., 520.), vec2(146., 145.)),
         ),
     ] {
-        if rect.contains(start) && rect.contains(end) {
+        if start.inside(rect) && end.inside(rect) {
             return Some(view);
         }
     }

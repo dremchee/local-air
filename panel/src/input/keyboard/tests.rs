@@ -79,7 +79,8 @@ fn all_pages_fit_without_overlap_and_show_the_right_controls() {
                     symbols,
                     accents,
                     multilingual,
-                    |key, rect| {
+                    |key, area| {
+                        let rect = egui::Rect::from(area);
                         assert!(rect.left() >= 14. && rect.right() <= 706., "{rect:?}");
                         assert!(rect.top() >= 274. && rect.bottom() <= 706., "{rect:?}");
                         assert!(rect.width() >= 50. && rect.height() == 80., "{rect:?}");
@@ -111,7 +112,8 @@ fn bottom_letter_row_has_no_dead_space_beside_controls() {
     for layout in Layout::ALL {
         for (symbols, accents) in [(false, false), (true, false), (false, true)] {
             let mut row = Vec::new();
-            keys(layout, false, symbols, accents, true, |key, r| {
+            keys(layout, false, symbols, accents, true, |key, area| {
+                let r = egui::Rect::from(area);
                 if r.top() == 538. {
                     row.push((key, r));
                 }
@@ -150,6 +152,6 @@ fn english_keeps_the_existing_key_geometry() {
         (KeyboardKey::Submit, 572., 626., 134.),
     ] {
         let rect = page.iter().find(|(k, _)| *k == key).unwrap().1;
-        assert_eq!(rect, Rect::from_min_size(pos2(x, y), vec2(width, 80.)));
+        assert_eq!(rect, Area::new(x, y, width, 80.));
     }
 }

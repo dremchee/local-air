@@ -194,7 +194,7 @@ impl App {
     }
 
     /// A tap on a package page. `None`: not a package page.
-    pub(crate) fn package_tap(&mut self, start: Pos2, end: Pos2) -> Option<bool> {
+    pub(crate) fn package_tap(&mut self, start: Point, end: Point) -> Option<bool> {
         match self.navigation.page {
             Page::Addons => {
                 // Inside the section: back returns to the list at its top,
@@ -352,7 +352,7 @@ impl App {
                     .find(|(_, center)| {
                         [start, end]
                             .iter()
-                            .all(|at| at.distance(*center) <= STEPPER_RADIUS + 14.)
+                            .all(|at| (*at - (*center).into()).length() <= STEPPER_RADIUS + 14.)
                     })
                     .map(|(steps, _)| *steps)?;
                 Some(
@@ -375,7 +375,7 @@ impl App {
     pub(crate) fn light_icon(&self) -> Pos2 {
         match self.quick_centers() {
             Some(centers) => centers[1] - vec2(40., 40.),
-            None => crate::nav::QUICK_LIGHT.icon,
+            None => crate::nav::QUICK_LIGHT.icon.into(),
         }
     }
 
@@ -802,7 +802,8 @@ mod tests {
         Package::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../sdk/examples/rooms")).unwrap()
     }
 
-    fn tap(ui: &mut Preview, at: Pos2) {
+    fn tap(ui: &mut Preview, at: impl Into<crate::input::geometry::Point>) {
+        let at = at.into();
         ui.app.input(Pointer::Down(at));
         ui.app.input(Pointer::Up(at));
     }
@@ -970,7 +971,7 @@ mod tests {
         let mut ui = Preview::new().unwrap();
         ui.app.navigation.page = Page::Quick;
         assert_eq!(ui.app.quick_centers(), None);
-        assert_eq!(ui.app.light_icon(), crate::nav::QUICK_LIGHT.icon);
+        assert_eq!(ui.app.light_icon(), crate::nav::QUICK_LIGHT.icon.into());
         ui.egui
             .set_packages(&mut ui.app, Registry::load([rooms().dir]));
         let centers = ui.app.quick_centers().unwrap();
@@ -1019,9 +1020,9 @@ mod tests {
             ms += 1_000;
             let at = |x: f32| pos2(x, 400.);
             let time = |extra| std::time::Duration::from_millis(ms + extra);
-            ui.app.input_at(Pointer::Down(at(620.)), time(0));
-            ui.app.input_at(Pointer::Move(at(80.)), time(100));
-            ui.app.input_at(Pointer::Up(at(80.)), time(150));
+            ui.app.input_at(Pointer::Down(at(620.).into()), time(0));
+            ui.app.input_at(Pointer::Move(at(80.).into()), time(100));
+            ui.app.input_at(Pointer::Up(at(80.).into()), time(150));
             ui.app.tick_ui(time(2_000));
         };
         ui.app.navigation.page = Page::Sensors;

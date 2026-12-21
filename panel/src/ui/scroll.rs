@@ -148,8 +148,8 @@ mod tests {
         ui.app.navigation.page = Page::Location(View::Main);
         ui.app.screen.prefs.location = Selection::named("Europe/Moscow", 500096, "Рязань").unwrap();
         let pos = settings::row(0).center();
-        ui.app.input(Pointer::Down(pos));
-        ui.app.input(Pointer::Up(pos));
+        ui.app.input(Pointer::Down(pos.into()));
+        ui.app.input(Pointer::Up(pos.into()));
         assert_eq!(ui.app.navigation.page, Page::Location(View::List));
         let mut frame = vec![[0; 4]; SIDE * SIDE];
         ui.render(&mut frame).unwrap();

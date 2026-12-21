@@ -3,6 +3,7 @@
 //! whether the clock may safely be adjusted while measurements are active.
 mod calendar;
 mod recovery;
+use crate::input::geometry::Point;
 pub use recovery::RecoveryOutcome;
 use recovery::{Phase, Recovery};
 mod view;
@@ -17,7 +18,6 @@ use crate::{
 };
 use air_ui::widget::list::{Item, Line, List};
 pub(crate) use calendar::Choice;
-use egui::Pos2;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use time::{Date, OffsetDateTime};
@@ -460,7 +460,7 @@ impl Draft {
 
 #[derive(Clone, Copy)]
 struct Contact {
-    start: Pos2,
+    start: Point,
     stopped: bool,
     shift: f32,
     scrolling: bool,
@@ -502,7 +502,7 @@ impl Editor {
         self.shift = 0.;
         self.snap = None;
     }
-    fn begin(&mut self, point: Pos2, stopped: bool, wheel: Option<Field>) {
+    fn begin(&mut self, point: Point, stopped: bool, wheel: Option<Field>) {
         if stopped && wheel.is_some() && self.wheel == wheel {
             // Freeze the exact painted position until the finger moves or lifts.
             self.snap = None;
@@ -592,7 +592,7 @@ impl App {
             e.cancel();
             return false;
         }
-        let wheel_at = |point: Pos2| {
+        let wheel_at = |point: Point| {
             if !(60.0..660.).contains(&point.x) || !(210.0..630.).contains(&point.y) {
                 return None;
             }
@@ -611,7 +611,7 @@ impl App {
                 // Capture the last visible row. A tap to stop a moving
                 // selector should not pick the row under the fingertip.
                 let stopped = if view == View::Zone {
-                    self.navigation.motion.down(now, e.scroll) && settings::LIST.contains(point)
+                    self.navigation.motion.down(now, e.scroll) && point.inside(settings::LIST)
                 } else if wheel_at(point).is_some() {
                     self.navigation.motion.down(now, 0.);
                     e.snap.is_some_and(|s| s.kinetic)
@@ -634,7 +634,7 @@ impl App {
         if !contact.dragged
             && vertical
             && delta.y.abs() >= 8.
-            && ((view == View::Zone && settings::LIST.contains(start)) || wheel.is_some())
+            && ((view == View::Zone && start.inside(settings::LIST)) || wheel.is_some())
         {
             contact.scrolling = true;
         }

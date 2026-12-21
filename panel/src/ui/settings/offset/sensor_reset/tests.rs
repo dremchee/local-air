@@ -111,8 +111,8 @@ fn renders_progress_then_the_recovered_reading_with_the_same_timeout_message() {
     let prefs = ui.app.screen.prefs;
     let tap = |ui: &mut Preview, x, y| {
         let pos = pos2(x, y);
-        ui.app.input(Pointer::Down(pos));
-        ui.app.input(Pointer::Up(pos))
+        ui.app.input(Pointer::Down(pos.into()));
+        ui.app.input(Pointer::Up(pos.into()))
     };
     assert!(tap(&mut ui, 300., 260.));
     assert_eq!(ui.app.navigation.page, Page::Offset(View::ResetCo2));

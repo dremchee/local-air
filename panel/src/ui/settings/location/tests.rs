@@ -1,7 +1,9 @@
 use super::*;
+use crate::input::geometry::point;
 use settings::HEIGHT;
 
-fn tap(nav: &mut App, point: Pos2) -> bool {
+fn tap(nav: &mut App, point: impl Into<crate::input::geometry::Point>) -> bool {
+    let point = point.into();
     nav.input(Pointer::Down(point));
     nav.input(Pointer::Up(point))
 }
@@ -149,23 +151,23 @@ fn localized_catalog_selects_cities_and_keeps_clock_unchanged() {
 fn drag_flick_and_cancel_keep_scroll_bounded_and_do_not_select() {
     let mut nav = list();
     let ms = Duration::from_millis;
-    nav.input_at(Pointer::Down(pos2(200., 620.)), ms(10));
+    nav.input_at(Pointer::Down(point(200., 620.)), ms(10));
     assert!(nav.touching());
-    assert!(nav.input_at(Pointer::Move(pos2(200., 420.)), ms(60)));
-    assert!(nav.input_at(Pointer::Up(pos2(200., 320.)), ms(90)));
+    assert!(nav.input_at(Pointer::Move(point(200., 420.)), ms(60)));
+    assert!(nav.input_at(Pointer::Up(point(200., 320.)), ms(90)));
     assert!(!nav.touching());
     let released = nav.editors.location.scroll;
     assert_eq!(released, 300.);
     assert!(nav.location_tick(ms(140)));
     assert!(nav.editors.location.scroll > released);
-    nav.input_at(Pointer::Down(pos2(250., 260.)), ms(150));
-    assert!(!nav.input_at(Pointer::Up(pos2(250., 260.)), ms(180)));
+    nav.input_at(Pointer::Down(point(250., 260.)), ms(150));
+    assert!(!nav.input_at(Pointer::Up(point(250., 260.)), ms(180)));
     assert!(!nav.location_tick(ms(200)));
     assert_eq!(nav.screen.prefs.location.key(), None);
 
     let before = nav.editors.location.scroll;
-    nav.input_at(Pointer::Down(pos2(300., 620.)), ms(220));
-    assert!(nav.input_at(Pointer::Move(pos2(300., 360.)), ms(270)));
+    nav.input_at(Pointer::Down(point(300., 620.)), ms(220));
+    assert!(nav.input_at(Pointer::Move(point(300., 360.)), ms(270)));
     assert!(nav.editors.location.scroll > before);
     assert!(nav.input_at(Pointer::Cancel, ms(280)));
     assert_eq!(nav.editors.location.scroll, before);
@@ -173,9 +175,9 @@ fn drag_flick_and_cancel_keep_scroll_bounded_and_do_not_select() {
     assert_eq!(nav.navigation.page, Page::Location(View::List));
 
     nav.editors.location.scroll = nav.editors.location.max_scroll(View::List) - 5.;
-    nav.input_at(Pointer::Down(pos2(300., 420.)), ms(300));
-    nav.input_at(Pointer::Move(pos2(300., 220.)), ms(340));
-    nav.input_at(Pointer::Up(pos2(300., 180.)), ms(350));
+    nav.input_at(Pointer::Down(point(300., 420.)), ms(300));
+    nav.input_at(Pointer::Move(point(300., 220.)), ms(340));
+    nav.input_at(Pointer::Up(point(300., 180.)), ms(350));
     nav.location_tick(ms(950));
     assert_eq!(
         nav.editors.location.scroll,
@@ -193,15 +195,15 @@ fn drag_flick_and_cancel_keep_scroll_bounded_and_do_not_select() {
 fn a_touch_after_the_last_coast_frame_stops_without_selecting() {
     let mut nav = list();
     let ms = Duration::from_millis;
-    nav.input_at(Pointer::Down(pos2(300., 600.)), ms(10));
-    nav.input_at(Pointer::Up(pos2(300., 400.)), ms(60));
+    nav.input_at(Pointer::Down(point(300., 600.)), ms(10));
+    nav.input_at(Pointer::Up(point(300., 400.)), ms(60));
     assert!(nav.location_tick(ms(90)));
     let visible = nav.editors.location.scroll;
     // The animation's time has expired, but no new frame has been shown.
     let point = pos2(300., 380.);
-    assert!(nav.input_at(Pointer::Down(point), ms(2500)));
+    assert!(nav.input_at(Pointer::Down(point.into()), ms(2500)));
     assert_eq!(nav.editors.location.scroll, visible);
-    assert!(!nav.input_at(Pointer::Up(point), ms(2530)));
+    assert!(!nav.input_at(Pointer::Up(point.into()), ms(2530)));
     assert_eq!(nav.navigation.page, Page::Location(View::List));
     assert!(nav.screen.prefs.location.key().is_none());
 }
@@ -213,11 +215,11 @@ fn list_rejects_gaps_and_non_tap_gestures() {
         &mut nav,
         pos2(250., LIST.top() + HEIGHT + settings::GAP / 2.)
     ));
-    nav.input(Pointer::Down(pos2(28., 160.)));
-    assert!(!nav.input(Pointer::Up(pos2(35., 160.))));
-    nav.input(Pointer::Down(pos2(200., 160.)));
-    nav.input(Pointer::Move(pos2(250., 260.)));
-    assert!(!nav.input(Pointer::Up(pos2(210., 160.))));
+    nav.input(Pointer::Down(point(28., 160.)));
+    assert!(!nav.input(Pointer::Up(point(35., 160.))));
+    nav.input(Pointer::Down(point(200., 160.)));
+    nav.input(Pointer::Move(point(250., 260.)));
+    assert!(!nav.input(Pointer::Up(point(210., 160.))));
     assert_eq!(nav.screen.prefs.location.key(), None);
     assert_eq!(nav.navigation.page, Page::Location(View::List));
 }

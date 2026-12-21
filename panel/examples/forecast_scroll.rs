@@ -1,4 +1,5 @@
 //! Replay an identical drag through the forecast charts, without LCD or network I/O.
+use air_display::input::geometry::point;
 use air_display::{location::Selection, touch::Pointer, Preview, Result, SIDE};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -48,10 +49,10 @@ fn main() -> Result<()> {
                         45. + step as f32 * 15.
                     }
                 };
-                ui.app.input_at(Pointer::Down(egui::pos2(x(0), 360.)), t);
+                ui.app.input_at(Pointer::Down(point(x(0), 360.)), t);
                 for i in 1..=40 {
                     t += Duration::from_micros(16667);
-                    ui.app.input_at(Pointer::Move(egui::pos2(x(i), 360.)), t);
+                    ui.app.input_at(Pointer::Move(point(x(i), 360.)), t);
                     ui.app.tick_ui(t);
                     let before = Instant::now();
                     ui.render(&mut pixels)?;
@@ -59,7 +60,7 @@ fn main() -> Result<()> {
                     reach = reach.max(ui.app.navigation.scroll);
                     std::hint::black_box(&pixels);
                 }
-                ui.app.input_at(Pointer::Up(egui::pos2(x(40), 360.)), t);
+                ui.app.input_at(Pointer::Up(point(x(40), 360.)), t);
                 ui.app.navigation.motion.cancel();
                 t += Duration::from_secs(1);
             }

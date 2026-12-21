@@ -4,8 +4,10 @@ mod cards;
 mod dialog;
 mod effect;
 pub(crate) mod forecast;
+mod geometry;
 pub mod gpu;
 mod gpu_home;
+pub mod grid;
 pub mod history;
 mod icons;
 mod installation;
@@ -30,10 +32,8 @@ mod widgets;
 pub mod wifi;
 
 use super::*;
-use crate::{
-    app::App,
-    nav::{Page, CARDS},
-};
+use crate::input::geometry::Point;
+use crate::{app::App, nav::Page};
 use crate::{locale::Key, wifi_driver::Link};
 use dialog::Dialog;
 use egui::{
@@ -41,6 +41,7 @@ use egui::{
     Pos2, RawInput, Rect, TextureHandle,
 };
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
+use grid::CARDS;
 use serde_json::Value;
 use std::io;
 

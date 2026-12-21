@@ -239,7 +239,7 @@ impl App {
                 e.contact = Some(Contact::new(
                     point,
                     e.scroll,
-                    stopped && view.list().contains(point),
+                    stopped && point.inside(view.list()),
                 ));
                 if view == View::Search {
                     return e.search.keyboard.preview(Some((point, point)));
@@ -254,7 +254,7 @@ impl App {
         let start = contact.start;
         contact.track(
             point,
-            matches!(view, View::List | View::Results) && view.list().contains(start),
+            matches!(view, View::List | View::Results) && start.inside(view.list()),
             8.,
         );
         let released = matches!(event, Pointer::Up(_));
@@ -423,8 +423,8 @@ fn opening_a_named_city_never_highlights_its_zone_capital() {
     nav.navigation.page = Page::Location(View::Main);
     for row in [0, 1] {
         let point = settings::row(row).center();
-        nav.input(Pointer::Down(point));
-        assert!(nav.input(Pointer::Up(point)));
+        nav.input(Pointer::Down(point.into()));
+        assert!(nav.input(Pointer::Up(point.into())));
         if row == 0 {
             assert!(nav.editors.location.show_saved_city);
             assert_eq!(nav.editors.location.scroll, 0.);

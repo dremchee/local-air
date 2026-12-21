@@ -3,7 +3,7 @@ use super::*;
 #[cfg(not(target_arch = "arm"))]
 pub mod bundle;
 pub mod forecast;
-use air_display::{datetime::View, screen::Mode, system::Power};
+use air_display::{datetime::View, input::geometry, screen::Mode, system::Power};
 use std::time::Duration;
 
 /// Tap the settings tile of `page`, scrolling the menu to it first.
@@ -222,7 +222,7 @@ pub fn motion(mut ui: Preview, dir: Option<&Path>) -> Result<()> {
             }
             1000..=1160 => {
                 ui.app.input_at(
-                    Pointer::Move(egui::pos2(620. - (t - 960) as f32 * 2., 350.)),
+                    Pointer::Move(geometry::point(620. - (t - 960) as f32 * 2., 350.)),
                     Duration::from_millis(t),
                 );
             }
@@ -247,7 +247,7 @@ pub fn motion(mut ui: Preview, dir: Option<&Path>) -> Result<()> {
             }
             3960..=4080 => {
                 ui.app.input_at(
-                    Pointer::Move(egui::pos2(145., 580. - (t - 3920) as f32 * 1.35)),
+                    Pointer::Move(geometry::point(145., 580. - (t - 3920) as f32 * 1.35)),
                     Duration::from_millis(t),
                 );
             }

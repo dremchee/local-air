@@ -1,35 +1,23 @@
 use crate::about::Diagnostic;
+use crate::input::geometry::{point, Area, Point};
 use crate::settings;
 use crate::touch::Pointer;
-use crate::ui::segments::Segments;
+use crate::ui::{
+    grid::{menu_tile, CARDS},
+    segments::Segments,
+};
 use crate::{app::App, screen::Mode};
 use crate::{
     history::{Index, Metric, Series, Window},
     system::Power,
 };
-use air_ui::{container::Grid, layout};
-use egui::{pos2, vec2, Pos2, Rect};
+use air_ui::layout;
 use std::time::Duration;
 
 mod pinch;
 mod tap;
 
-/// The four small sensor cards under the large one, two in a row.
-pub const CARD_GRID: Grid = Grid {
-    origin: pos2(30., 433.),
-    columns: 2,
-    cell: vec2(315., 104.),
-    gap: vec2(30., 46.),
-};
-/// Each small card: how far after the large card its sensor comes, and its
-/// top left corner.
-pub const CARDS: [(usize, f32, f32); 4] = [card(1, 0), card(4, 1), card(2, 2), card(3, 3)];
-
-const fn card(offset: usize, cell: usize) -> (usize, f32, f32) {
-    let rect = CARD_GRID.cell(cell);
-    (offset, rect.min.x, rect.min.y)
-}
-pub(crate) const BACK: Rect = Rect::from_min_max(pos2(0., 0.), pos2(120., 120.));
+pub(crate) const BACK: Area = Area::new(0., 0., 120., 120.);
 pub const MENU_HEIGHT: f32 = crate::SIDE as f32 - MENU_TOP;
 pub const ROW_HEIGHT: f32 = layout::TILE_HEIGHT + layout::TILE_GAP;
 pub const MENU_TOP: f32 = layout::HEADER;
@@ -38,34 +26,27 @@ pub const ROWS: usize = 8;
 /// area that answers taps. Drawing and taps read the same constants.
 #[derive(Clone, Copy, Debug)]
 pub struct QuickButton {
-    pub icon: Pos2,
-    pub hit: Rect,
+    pub icon: Point,
+    pub hit: Area,
 }
 
 pub const QUICK_WIFI: QuickButton = QuickButton {
-    icon: pos2(124., 327.),
-    hit: Rect::from_min_max(pos2(96., 295.), pos2(221., 415.)),
+    icon: point(124., 327.),
+    hit: Area::new(96., 295., 125., 120.),
 };
 pub const QUICK_LIGHT: QuickButton = QuickButton {
-    icon: pos2(326., 316.),
-    hit: Rect::from_min_max(pos2(300., 296.), pos2(420., 416.)),
+    icon: point(326., 316.),
+    hit: Area::new(300., 296., 120., 120.),
 };
 pub const QUICK_SETTINGS: QuickButton = QuickButton {
-    icon: pos2(529., 319.),
-    hit: Rect::from_min_max(pos2(500., 295.), pos2(625., 415.)),
+    icon: point(529., 319.),
+    hit: Area::new(500., 295., 125., 120.),
 };
 /// How far the brightness button rises when the slider opens, and how far
 /// it moves left to stay centered over the slider.
 pub const LIGHT_RISE: f32 = 147.;
 pub const LIGHT_SHIFT: f32 = 6.;
 
-/// The settings menu: two columns of tiles below the header.
-pub const MENU_GRID: Grid = Grid {
-    origin: pos2(layout::TILE_GAP, MENU_TOP),
-    columns: 2,
-    cell: vec2(layout::TILE_WIDTH, layout::TILE_HEIGHT),
-    gap: vec2(layout::TILE_GAP, layout::TILE_GAP),
-};
 pub(crate) const GRID_HEIGHT: f32 = (ROWS - 1) as f32 * ROW_HEIGHT + layout::TILE_HEIGHT;
 pub const MAX_SCROLL: f32 = GRID_HEIGHT + settings::GAP - MENU_HEIGHT;
 /// Settings tiles in grid order, two per row.
@@ -92,15 +73,15 @@ pub const ADDONS_TILE: usize = MENU_PAGES.len();
 const _: () = assert!(ADDONS_TILE.div_ceil(2) == ROWS);
 
 /// Scroll and centre of the tile that opens `page`, for scripted taps.
-pub fn menu_tap(page: Page) -> Option<(f32, Pos2)> {
+pub fn menu_tap(page: Page) -> Option<(f32, Point)> {
     let i = MENU_PAGES
         .iter()
         .position(|&p| p == page)
         .or((page == Page::Addons).then_some(ADDONS_TILE))?;
     let top = (i / 2) as f32 * ROW_HEIGHT;
     let scroll = (top + 100. - MENU_HEIGHT).clamp(0., MAX_SCROLL);
-    let x = MENU_GRID.cell(i).left() + 166.;
-    Some((scroll, pos2(x, MENU_TOP + top - scroll + 50.)))
+    let x = menu_tile(i).min.x + 166.;
+    Some((scroll, point(x, MENU_TOP + top - scroll + 50.)))
 }
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,7 +160,7 @@ impl Page {
         )
     }
     /// Only the handler that still owns the press may recognize a back swipe.
-    pub(crate) fn swipes_back(self, from: Pos2, to: Pos2) -> bool {
+    pub(crate) fn swipes_back(self, from: Point, to: Point) -> bool {
         let delta = to - from;
         delta.x > 100.
             && delta.x >= 3. * delta.y.abs()
@@ -222,7 +203,7 @@ struct Return {
 /// vertical scrolling starts, turning right cannot turn it into Back.
 #[derive(Clone, Copy)]
 pub(crate) struct Contact {
-    pub start: Pos2,
+    pub start: Point,
     pub scroll: f32,
     pub stopped: bool,
     pub dragged: bool,
@@ -230,7 +211,7 @@ pub(crate) struct Contact {
 }
 
 impl Contact {
-    pub fn new(start: Pos2, scroll: f32, stopped: bool) -> Self {
+    pub fn new(start: Point, scroll: f32, stopped: bool) -> Self {
         Self {
             start,
             scroll,
@@ -240,7 +221,7 @@ impl Contact {
         }
     }
 
-    pub fn track(&mut self, point: Pos2, vertical: bool, threshold: f32) {
+    pub fn track(&mut self, point: Point, vertical: bool, threshold: f32) {
         let delta = point - self.start;
         if !self.dragged && vertical && delta.y.abs() >= threshold && delta.y.abs() > delta.x.abs()
         {
@@ -249,13 +230,13 @@ impl Contact {
         self.dragged |= self.scrolling || delta.x.abs().max(delta.y.abs()) >= 20.;
     }
 
-    pub fn back(self, page: Page, end: Pos2) -> bool {
+    pub fn back(self, page: Page, end: Point) -> bool {
         !self.scrolling
             && (page.swipes_back(self.start, end)
                 || (!self.dragged
                     && !self.stopped
                     && BACK.contains(self.start)
-                    && BACK.contains(end)))
+                    && end.inside(BACK)))
     }
 }
 
@@ -272,7 +253,7 @@ pub struct Navigation {
     held_level: u16,
     pub(crate) legend_limit: std::cell::Cell<f32>,
     // Layout knows the actual width in the current font, units and language.
-    pub(crate) reading_bounds: std::cell::Cell<Option<(usize, Rect)>>,
+    pub(crate) reading_bounds: std::cell::Cell<Option<(usize, Area)>>,
 }
 
 /// The selected history period and its own zoom and selection.
@@ -292,8 +273,8 @@ pub struct HistoryView {
     other_position: Option<(usize, f32)>,
 }
 
-fn in_box(pos: Pos2, x: f32, y: f32, w: f32, h: f32) -> bool {
-    Rect::from_min_size(pos2(x, y), vec2(w, h)).contains(pos)
+fn in_box(pos: Point, x: f32, y: f32, w: f32, h: f32) -> bool {
+    pos.inside(Area::new(x, y, w, h))
 }
 
 impl HistoryView {
@@ -754,7 +735,7 @@ impl App {
                 if self.power == Power::Closed
                     && self.navigation.page == Page::Reset(crate::reset::View::Confirm)
                     && now < self.maintenance.reset_ready_at
-                    && settings::dialog_buttons().1.contains(pos)
+                    && pos.inside(settings::dialog_buttons().1)
                 {
                     self.navigation.contact = None;
                     return false;
@@ -770,12 +751,12 @@ impl App {
                 }
                 self.navigation.held_level = self.screen.prefs.manual;
                 let home = self.power == Power::Closed && self.navigation.page.is_home();
-                let footer = self.navigation.page == Page::About && settings::FOOTER.contains(pos);
+                let footer = self.navigation.page == Page::About && pos.inside(settings::FOOTER);
                 let stopped =
                     !home && !footer && self.navigation.motion.down(now, self.navigation.scroll);
                 self.navigation.contact = Some(Contact::new(pos, self.navigation.scroll, stopped));
                 if self.tvoc_modal() {
-                    self.sensors.tvoc.pressed = crate::ui::tvoc::ok().contains(pos);
+                    self.sensors.tvoc.pressed = pos.inside(crate::ui::tvoc::ok());
                     return self.sensors.tvoc.pressed;
                 }
                 if home {
@@ -844,7 +825,7 @@ impl App {
         }
         if self.tvoc_modal() {
             let button = crate::ui::tvoc::ok();
-            let pressed = !contact.dragged && button.contains(start) && button.contains(pos);
+            let pressed = !contact.dragged && start.inside(button) && pos.inside(button);
             self.sensors.tvoc.pressed = !released && pressed;
             if released && pressed {
                 self.screen.prefs.tvoc_warning_dismissed = true;

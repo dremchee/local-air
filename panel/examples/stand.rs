@@ -1,4 +1,5 @@
 //! ARM virtual LCD. Only raw 720x720 BGRA frames go to stdout.
+use air_display::input::geometry::point;
 use air_display::{
     app::{
         history_loader::Loader,
@@ -10,7 +11,6 @@ use air_display::{
     touch::Pointer,
     Preview, Result, Sensor, SIDE,
 };
-use egui::pos2;
 use serde_json::Value;
 use std::{
     io::{self, BufRead, Write},
@@ -68,7 +68,7 @@ fn input(ui: &mut Preview, line: &str, now: Duration) -> Result<()> {
                 || -> Result<f32> { Ok(parts.next().ok_or("missing coordinate")?.parse()?) };
             let (x, y) = (coord()?, coord()?);
             if action == "move" {
-                Pointer::Move(pos2(x, y))
+                Pointer::Move(point(x, y))
             } else {
                 Pointer::button(x, y, action == "down")
             }

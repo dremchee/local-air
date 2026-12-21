@@ -1,12 +1,13 @@
 //! Two mutually exclusive choices on one settings tile. The editor can
 //! show two of these simultaneously, each with its own moving selection.
 use super::{layers::PANEL_BACKGROUND, App, Egui, SIDE};
+use crate::input::geometry::Point;
 use crate::{
     locale::{Key, Locale},
     settings, Pixel,
 };
 use air_ui::widget::Segmented;
-use egui::{vec2, Painter, Pos2, Rect};
+use egui::{vec2, Painter, Rect};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Segments {
@@ -27,7 +28,7 @@ impl Segments {
         }
     }
 
-    pub fn pick(self, start: Pos2, end: Pos2) -> Option<bool> {
+    pub fn pick(self, start: Point, end: Point) -> Option<bool> {
         Segmented::pick(self.bounds(), start, end)
     }
 
@@ -113,6 +114,7 @@ impl Egui {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::geometry::point;
     use crate::ui::ACCENT;
     use crate::Preview;
     use crate::{history::Window, locale::Locale, nav::Page, offset, touch::Pointer, SIDE};
@@ -122,8 +124,9 @@ mod tests {
     fn tap(ui: &mut Preview, x: f32, y: f32, ms: u64) {
         let p = pos2(x, y);
         ui.app
-            .input_at(Pointer::Down(p), Duration::from_millis(ms - 1));
-        ui.app.input_at(Pointer::Up(p), Duration::from_millis(ms));
+            .input_at(Pointer::Down(p.into()), Duration::from_millis(ms - 1));
+        ui.app
+            .input_at(Pointer::Up(p.into()), Duration::from_millis(ms));
     }
 
     #[test]
@@ -223,9 +226,9 @@ mod tests {
         ] {
             let r = pair.bounds();
             let y = r.center().y;
-            assert_eq!(pair.pick(pos2(359., y), pos2(361., y)), None);
-            assert_eq!(pair.pick(pos2(24., y), pos2(31., y)), None);
-            assert_eq!(pair.pick(pos2(640., y), pos2(643., y)), Some(true));
+            assert_eq!(pair.pick(point(359., y), point(361., y)), None);
+            assert_eq!(pair.pick(point(24., y), point(31., y)), None);
+            assert_eq!(pair.pick(point(640., y), point(643., y)), Some(true));
             for locale in Locale::ALL {
                 for key in pair.labels() {
                     let text = locale.text(key);

@@ -1,6 +1,7 @@
 //! Public product information and local diagnostics. No host inspection in preview.
 mod diagnostics;
 mod view;
+use crate::input::geometry::Point;
 use crate::locale::Key;
 use crate::{locale::Locale, SIDE};
 pub use diagnostics::Diagnostic;
@@ -12,7 +13,7 @@ pub struct About {
     system: String,
     co2: &'static str,
     resolution: String,
-    pub(crate) crosshair: Option<egui::Pos2>,
+    pub(crate) crosshair: Option<Point>,
     pub(crate) readings: crate::app::measurements::Readings,
     samples: [diagnostics::Sample; crate::KEYS.len()],
     pub(crate) journal: crate::services::diagnostics::Journal,

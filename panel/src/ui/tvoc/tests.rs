@@ -1,3 +1,4 @@
+use crate::input::geometry::point;
 use crate::{
     locale::Locale,
     nav::Page,
@@ -6,7 +7,6 @@ use crate::{
     touch::Pointer,
     Preview, SIDE,
 };
-use egui::pos2;
 use serde_json::json;
 use std::{fs, time::Duration};
 
@@ -19,8 +19,8 @@ fn sample(ui: &mut Preview, status: &str, ms: u64) {
 }
 
 fn gesture(ui: &mut Preview, start: (f32, f32), end: (f32, f32)) {
-    ui.app.input(Pointer::Down(pos2(start.0, start.1)));
-    ui.app.input(Pointer::Up(pos2(end.0, end.1)));
+    ui.app.input(Pointer::Down(point(start.0, start.1)));
+    ui.app.input(Pointer::Up(point(end.0, end.1)));
 }
 fn tap(ui: &mut Preview, x: f32, y: f32) {
     gesture(ui, (x, y), (x, y));
@@ -116,13 +116,13 @@ fn alert_latches_until_acknowledged_or_initialization_ends() {
 fn warning_blocks_other_controls_and_cancels_touches_across_transitions() {
     let mut ui = Preview::new().unwrap();
     sample(&mut ui, "initializing", 1_000_000);
-    ui.app.input(Pointer::Down(pos2(200., 601.)));
+    ui.app.input(Pointer::Down(point(200., 601.)));
     ui.app.update_supply("Discharging");
-    ui.app.input(Pointer::Up(pos2(200., 601.)));
+    ui.app.input(Pointer::Up(point(200., 601.)));
     tap(&mut ui, 645., 256.);
     gesture(&mut ui, (620., 310.), (45., 310.));
     gesture(&mut ui, (190., 600.), (470., 610.));
-    ui.app.input(Pointer::Down(pos2(330., 602.)));
+    ui.app.input(Pointer::Down(point(330., 602.)));
     assert!(ui.app.sensors.tvoc.pressed);
     ui.app.input(Pointer::Cancel);
     assert!(!ui.app.sensors.tvoc.pressed);
@@ -133,9 +133,9 @@ fn warning_blocks_other_controls_and_cancels_touches_across_transitions() {
     ui.app.power = Power::Menu;
     tap(&mut ui, 360., 600.);
     assert!(ui.app.tvoc_modal());
-    ui.app.input(Pointer::Down(pos2(200., 600.)));
+    ui.app.input(Pointer::Down(point(200., 600.)));
     sample(&mut ui, "collecting", 0);
-    ui.app.input(Pointer::Up(pos2(200., 600.)));
+    ui.app.input(Pointer::Up(point(200., 600.)));
     assert_eq!(
         (ui.app.navigation.page, ui.app.navigation.selected),
         (Page::Sensors, 2)
@@ -227,9 +227,9 @@ fn warning_is_live_above_card_cache_and_help_has_bounded_inertia() {
     tap(&mut ui, button.x, button.y);
     ui.render(&mut frame).unwrap();
     ui.app
-        .input_at(Pointer::Down(pos2(350., 550.)), Duration::from_millis(100));
+        .input_at(Pointer::Down(point(350., 550.)), Duration::from_millis(100));
     ui.app
-        .input_at(Pointer::Up(pos2(350., 470.)), Duration::from_millis(160));
+        .input_at(Pointer::Up(point(350., 470.)), Duration::from_millis(160));
     assert_eq!(ui.app.navigation.scroll, 80.);
     ui.app.tick_ui(Duration::from_millis(200));
     assert!(ui.app.navigation.scroll > 80.);
@@ -395,8 +395,9 @@ fn the_power_warning_leaves_the_way_it_entered() {
     assert!(ui.app.navigation.motion.transition().is_some_and(|t| !t.2));
     let button = super::ok().center();
     ui.app
-        .input_at(Pointer::Down(button), Duration::from_secs(2));
-    ui.app.input_at(Pointer::Up(button), Duration::from_secs(2));
+        .input_at(Pointer::Down(button.into()), Duration::from_secs(2));
+    ui.app
+        .input_at(Pointer::Up(button.into()), Duration::from_secs(2));
     assert!(!ui.app.tvoc_modal());
     assert!(ui.app.navigation.motion.transition().is_some_and(|t| t.2));
 }

@@ -235,6 +235,7 @@ impl Egui {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::geometry::point;
     use crate::{
         history::Window,
         locale::Locale,
@@ -244,8 +245,8 @@ mod tests {
     use serde_json::json;
 
     fn tap(nav: &mut App, x: f32, y: f32) {
-        nav.input(Pointer::Down(pos2(x, y)));
-        nav.input(Pointer::Up(pos2(x, y)));
+        nav.input(Pointer::Down(point(x, y)));
+        nav.input(Pointer::Up(point(x, y)));
     }
 
     #[test]
@@ -283,8 +284,8 @@ mod tests {
         ui.render(&mut frame).unwrap();
         let reference = frame[650 * SIDE..686 * SIDE].to_vec();
         assert!(reference.iter().any(|pixel| *pixel != bg));
-        ui.app.input(Pointer::Down(pos2(350., 400.)));
-        ui.app.input(Pointer::Up(pos2(350., 420.)));
+        ui.app.input(Pointer::Down(point(350., 400.)));
+        ui.app.input(Pointer::Up(point(350., 420.)));
         ui.render(&mut frame).unwrap();
         assert!(reference == frame[670 * SIDE..706 * SIDE]);
     }
@@ -303,13 +304,13 @@ mod tests {
         tap(&mut n, 665., 60.);
         assert_eq!(n.navigation.page, Page::Legend);
         n.navigation.legend_limit.set(600.);
-        n.input(Pointer::Down(pos2(300., 600.)));
-        n.input(Pointer::Up(pos2(300., 450.)));
+        n.input(Pointer::Down(point(300., 600.)));
+        n.input(Pointer::Up(point(300., 450.)));
         assert_eq!(n.navigation.scroll, 150.);
         tap(&mut n, 180., STANDARD_Y);
         assert_eq!(n.navigation.page, Page::Legend);
-        n.input(Pointer::Down(pos2(300., 650.)));
-        n.input(Pointer::Up(pos2(300., 200.)));
+        n.input(Pointer::Down(point(300., 650.)));
+        n.input(Pointer::Up(point(300., 200.)));
         assert_eq!(n.navigation.scroll, 600.);
         tap(&mut n, 180., STANDARD_Y);
         assert_eq!(n.navigation.page, Page::Units(View::HistoryStandard));

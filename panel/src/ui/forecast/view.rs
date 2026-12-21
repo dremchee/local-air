@@ -810,8 +810,8 @@ mod gpu_tests {
         // The real location navigation builds the catalogue and its order.
         ui.app.navigation.page = Page::Location(crate::location::View::Main);
         let point = settings::row(0).center();
-        ui.app.input(touch::Pointer::Down(point));
-        ui.app.input(touch::Pointer::Up(point));
+        ui.app.input(touch::Pointer::Down(point.into()));
+        ui.app.input(touch::Pointer::Up(point.into()));
         assert_eq!(
             ui.app.navigation.page,
             Page::Location(crate::location::View::List)

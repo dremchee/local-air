@@ -51,7 +51,8 @@ pub fn centers(count: usize) -> Vec<Pos2> {
 }
 
 /// The button under a tap from `start` to `end`, if both are on one button.
-pub fn button_at(count: usize, start: Pos2, end: Pos2) -> Option<usize> {
+pub fn button_at(count: usize, start: impl Into<Pos2>, end: impl Into<Pos2>) -> Option<usize> {
+    let (start, end) = (start.into(), end.into());
     centers(count).into_iter().position(|center| {
         let area = Rect::from_center_size(center, vec2(TOUCH, TOUCH));
         area.contains(start) && area.contains(end)

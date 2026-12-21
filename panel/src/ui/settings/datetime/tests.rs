@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::geometry::point;
 use egui::pos2;
 use time::Month;
 
@@ -221,11 +222,11 @@ fn a_lost_date_cancels_the_held_picker_before_exposing_the_automatic_switch() {
         n.screen.prefs.clock.automatic = false;
         tap(&mut n, 200., y);
         let held = pos2(605., 260.);
-        n.input_at(Pointer::Down(held), Duration::from_millis(10));
+        n.input_at(Pointer::Down(held.into()), Duration::from_millis(10));
         assert!(n.touching());
         n.sync_display_time(None);
         assert_eq!(n.navigation.page, Page::DateTime(View::Main));
-        n.input_at(Pointer::Up(held), Duration::from_millis(50));
+        n.input_at(Pointer::Up(held.into()), Duration::from_millis(50));
         assert!(!n.screen.prefs.clock.automatic);
         assert!(!n.touching());
     }
@@ -260,12 +261,12 @@ fn zone_flick_coasts_then_can_be_interrupted() {
     let view = View::Zone;
     n.datetime_input(
         view,
-        Pointer::Down(pos2(350., 650.)),
+        Pointer::Down(point(350., 650.)),
         Duration::from_millis(10),
     );
     n.datetime_input(
         view,
-        Pointer::Up(pos2(350., 450.)),
+        Pointer::Up(point(350., 450.)),
         Duration::from_millis(110),
     );
     assert_eq!(n.editors.datetime.scroll, y + 200.);
@@ -273,7 +274,7 @@ fn zone_flick_coasts_then_can_be_interrupted() {
     assert!(n.editors.datetime.scroll > y + 200.);
     n.datetime_input(
         view,
-        Pointer::Down(pos2(350., 400.)),
+        Pointer::Down(point(350., 400.)),
         Duration::from_millis(270),
     );
     assert!(n.editors.datetime.touching());
@@ -291,8 +292,8 @@ fn coasting_zone_list() -> App {
     let mut n = editor();
     tap(&mut n, 600., 260.);
     tap(&mut n, 200., 360.);
-    n.input_at(Pointer::Down(pos2(350., 650.)), Duration::from_millis(10));
-    n.input_at(Pointer::Up(pos2(350., 450.)), Duration::from_millis(110));
+    n.input_at(Pointer::Down(point(350., 650.)), Duration::from_millis(10));
+    n.input_at(Pointer::Up(point(350., 450.)), Duration::from_millis(110));
     assert!(n.tick_ui(Duration::from_millis(205)));
     n
 }
@@ -306,8 +307,8 @@ fn zone_flick_stop_does_not_change_the_saved_time_zone() {
     let point = settings::at(settings::top(row) - scroll).center();
     assert_ne!(row, clock.zone as usize);
     for at in [210, 510] {
-        n.input_at(Pointer::Down(point), Duration::from_millis(at));
-        n.input_at(Pointer::Up(point), Duration::from_millis(at + 40));
+        n.input_at(Pointer::Down(point.into()), Duration::from_millis(at));
+        n.input_at(Pointer::Up(point.into()), Duration::from_millis(at + 40));
         assert_eq!(n.editors.datetime.scroll, scroll);
         assert!(!n.tick_ui(Duration::from_millis(at + 100)));
         if at == 210 {
@@ -325,9 +326,9 @@ fn zone_scroll_regrab_keeps_the_axis_and_back_still_works_during_motion() {
     let scroll = n.editors.datetime.scroll;
     let clock = n.screen.prefs.clock;
     for (t, event) in [
-        (210, Pointer::Down(pos2(300., 350.))),
-        (225, Pointer::Move(pos2(300., 362.))),
-        (280, Pointer::Up(pos2(465., 430.))),
+        (210, Pointer::Down(point(300., 350.))),
+        (225, Pointer::Move(point(300., 362.))),
+        (280, Pointer::Up(point(465., 430.))),
     ] {
         n.input_at(event, Duration::from_millis(t));
     }
@@ -361,12 +362,12 @@ fn zone_selection_requires_press_and_release_inside_the_row() {
     let x = row.center().x;
     n.datetime_input(
         View::Zone,
-        Pointer::Down(pos2(x, row.top() - 1.)),
+        Pointer::Down(point(x, row.top() - 1.)),
         Duration::ZERO,
     );
     assert!(!n.datetime_input(
         View::Zone,
-        Pointer::Up(pos2(x, row.top() + 1.)),
+        Pointer::Up(point(x, row.top() + 1.)),
         Duration::ZERO,
     ));
     assert_eq!(n.screen.prefs.clock.zone, 42);
@@ -375,9 +376,9 @@ fn zone_selection_requires_press_and_release_inside_the_row() {
 }
 
 fn flick(n: &mut App, x: f32, delta: f32, duration: u64) {
-    n.input_at(Pointer::Down(pos2(x, 420.)), Duration::from_millis(10));
+    n.input_at(Pointer::Down(point(x, 420.)), Duration::from_millis(10));
     n.input_at(
-        Pointer::Up(pos2(x, 420. - delta)),
+        Pointer::Up(point(x, 420. - delta)),
         Duration::from_millis(10 + duration),
     );
 }
@@ -459,11 +460,11 @@ fn reversing_direction_retains_the_column_and_holding_brakes_the_flick() {
         let mut n = editor();
         n.screen.prefs.clock.automatic = false;
         tap(&mut n, 200., 560.);
-        n.input_at(Pointer::Down(pos2(510., 420.)), ms(10));
-        n.input_at(Pointer::Move(pos2(510., 300.)), ms(70));
-        n.input_at(Pointer::Move(pos2(210., 336.)), ms(100));
+        n.input_at(Pointer::Down(point(510., 420.)), ms(10));
+        n.input_at(Pointer::Move(point(510., 300.)), ms(70));
+        n.input_at(Pointer::Move(point(210., 336.)), ms(100));
         n.input_at(
-            Pointer::Up(pos2(210., 336.)),
+            Pointer::Up(point(210., 336.)),
             ms(if hold { 250 } else { 110 }),
         );
         n.tick_ui(ms(700));
@@ -483,13 +484,13 @@ fn power_cancel_during_night_drag_restores_the_original_draft() {
     for down in [true, false] {
         n.input(Pointer::button(140., 260., down));
     }
-    n.input_at(Pointer::Down(pos2(510., 420.)), ms(10));
-    n.input_at(Pointer::Move(pos2(510., 336.)), ms(40));
+    n.input_at(Pointer::Down(point(510., 420.)), ms(10));
+    n.input_at(Pointer::Move(point(510., 336.)), ms(40));
     assert_ne!(n.editors.datetime.night_minutes(), before.from);
     n.power_key(true, ms(60));
     assert!(n.power_key(false, ms(100)));
     assert!(!n.touching());
-    n.input_at(Pointer::Up(pos2(660., 60.)), ms(130));
+    n.input_at(Pointer::Up(point(660., 60.)), ms(130));
     n.tick_ui(ms(600));
     assert_eq!(n.editors.datetime.night_minutes(), before.from);
     assert_eq!(n.screen.prefs, before);
@@ -543,15 +544,15 @@ fn wheel_drag_cancel_and_release_snap() {
     tap(&mut n, 600., 260.);
     tap(&mut n, 200., 560.);
     let view = View::Time;
-    for event in [Pointer::Cancel, Pointer::Up(pos2(210., 350.))] {
+    for event in [Pointer::Cancel, Pointer::Up(point(210., 350.))] {
         n.datetime_input(
             view,
-            Pointer::Down(pos2(210., 420.)),
+            Pointer::Down(point(210., 420.)),
             Duration::from_millis(1),
         );
         n.datetime_input(
             view,
-            Pointer::Move(pos2(210., 350.)),
+            Pointer::Move(point(210., 350.)),
             Duration::from_millis(50),
         );
         assert_eq!(n.editors.datetime.draft.hour, 0);

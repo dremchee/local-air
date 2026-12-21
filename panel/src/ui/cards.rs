@@ -194,7 +194,7 @@ impl Egui {
                         pos2(digits.left() - dx, 172.),
                         pos2((unit_rect.right() - dx).min(585.), 313.),
                     );
-                    app.navigation.reading_bounds.set(Some((i, bounds)));
+                    app.navigation.reading_bounds.set(Some((i, bounds.into())));
                 }
                 if current {
                     self.image(still, "button_history", x + 580., app.history_button_y());

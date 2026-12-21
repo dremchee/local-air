@@ -13,12 +13,12 @@ fn short_swipe_switches_by_duration_and_bounces_by_velocity() {
         (400, 6, Page::Sensors, false),
     ] {
         let mut n = App::co2();
-        at(&mut n, 0, Pointer::Down(pos2(500., 380.)));
-        at(&mut n, elapsed / 4, Pointer::Move(pos2(494., 380.)));
+        at(&mut n, 0, Pointer::Down(point(500., 380.)));
+        at(&mut n, elapsed / 4, Pointer::Move(point(494., 380.)));
         assert!((n.navigation.motion.position(false) * 720. - 6.).abs() < 0.001);
-        at(&mut n, elapsed, Pointer::Move(pos2(452., 380.)));
+        at(&mut n, elapsed, Pointer::Move(point(452., 380.)));
         let release = elapsed + hold;
-        at(&mut n, release, Pointer::Up(pos2(452., 380.)));
+        at(&mut n, release, Pointer::Up(point(452., 380.)));
         assert_eq!(
             n.navigation.page, target,
             "move {elapsed} ms, hold {hold} ms"
@@ -66,9 +66,13 @@ fn fast_swipe_requires_twelve_pixels_and_includes_three_hundred_ms() {
         for (distance, elapsed, target) in [(11., 300, page), (12., 300, next), (12., 301, page)] {
             let mut n = App::co2();
             n.navigation.page = page;
-            let end = pos2(360. + direction * distance, 380.);
-            at(&mut n, 10, Pointer::Down(pos2(360., 380.)));
-            at(&mut n, 25, Pointer::Move(pos2(360. + direction * 5., 380.)));
+            let end = point(360. + direction * distance, 380.);
+            at(&mut n, 10, Pointer::Down(point(360., 380.)));
+            at(
+                &mut n,
+                25,
+                Pointer::Move(point(360. + direction * 5., 380.)),
+            );
             assert_eq!(n.navigation.motion.position(quick), origin);
             at(&mut n, 40, Pointer::Move(end));
             assert!(
@@ -93,11 +97,11 @@ fn slow_swipe_switches_only_after_crossing_half_the_screen() {
     ] {
         let quick = page == Page::Quick;
         let origin = f32::from(quick);
-        let start = pos2(360. - direction * 140., 380.);
+        let start = point(360. - direction * 140., 380.);
         for (distance, target) in [(359., page), (361., next)] {
             let mut n = App::co2();
             n.navigation.page = page;
-            let end = pos2(start.x + direction * distance, start.y);
+            let end = point(start.x + direction * distance, start.y);
             at(&mut n, 10, Pointer::Down(start));
             at(&mut n, 410, Pointer::Move(end));
             assert!(
@@ -118,8 +122,8 @@ fn pulling_past_either_edge_resists_and_returns_without_bouncing() {
         let origin = f32::from(quick);
         let mut n = App::co2();
         n.navigation.page = page;
-        at(&mut n, 10, Pointer::Down(pos2(360., 380.)));
-        let end = pos2(360. + direction * 120., 380.);
+        at(&mut n, 10, Pointer::Down(point(360., 380.)));
+        let end = point(360. + direction * 120., 380.);
         at(&mut n, 40, Pointer::Move(end));
         let pulled = n.navigation.motion.position(quick);
         let expected = 120_f32.powf(0.85) - 1.;
@@ -147,8 +151,8 @@ fn grabbing_edge_return_keeps_the_current_offset() {
         let origin = f32::from(quick);
         let mut n = App::co2();
         n.navigation.page = page;
-        let start = pos2(360., 380.);
-        let end = pos2(start.x + direction * 120., start.y);
+        let start = point(360., 380.);
+        let end = point(start.x + direction * 120., start.y);
         at(&mut n, 10, Pointer::Down(start));
         at(&mut n, 40, Pointer::Move(end));
         at(&mut n, 45, Pointer::Up(end));
@@ -173,25 +177,25 @@ fn grabbing_edge_return_keeps_the_current_offset() {
 #[test]
 fn grabbing_slide_keeps_offset_and_reverses_without_tapping_quick_controls() {
     let mut n = App::co2();
-    at(&mut n, 10, Pointer::Down(pos2(600., 350.)));
-    at(&mut n, 86, Pointer::Up(pos2(360., 350.)));
+    at(&mut n, 10, Pointer::Down(point(600., 350.)));
+    at(&mut n, 86, Pointer::Up(point(360., 350.)));
     assert_eq!(n.navigation.page, Page::Quick);
     n.tick_ui(Duration::from_millis(154));
     let x = n.navigation.motion.position(true);
     assert!((0.5..1.).contains(&x));
-    at(&mut n, 154, Pointer::Down(pos2(350., 350.)));
+    at(&mut n, 154, Pointer::Down(point(350., 350.)));
     n.tick_ui(Duration::from_millis(500));
     assert_eq!(n.navigation.motion.position(true), x);
-    at(&mut n, 500, Pointer::Up(pos2(350., 350.)));
+    at(&mut n, 500, Pointer::Up(point(350., 350.)));
     assert_eq!(n.navigation.page, Page::Quick);
     assert_eq!(n.navigation.motion.position(true), x);
     n.tick_ui(Duration::from_millis(523));
     let grab = n.navigation.motion.position(true);
-    at(&mut n, 523, Pointer::Down(pos2(350., 350.)));
-    at(&mut n, 550, Pointer::Move(pos2(394., 350.)));
+    at(&mut n, 523, Pointer::Down(point(350., 350.)));
+    at(&mut n, 550, Pointer::Move(point(394., 350.)));
     let y = n.navigation.motion.position(true);
     assert!(((grab - y) * 720. - 44.).abs() < 0.001);
-    at(&mut n, 556, Pointer::Up(pos2(394., 350.)));
+    at(&mut n, 556, Pointer::Up(point(394., 350.)));
     assert_eq!(n.navigation.page, Page::Sensors);
     assert_eq!(n.navigation.motion.position(false), y);
     n.tick_ui(Duration::from_millis(900));
@@ -211,11 +215,11 @@ fn menu_and_chart_flick_coast_only_after_a_fast_release() {
             }
             let start = n.navigation.scroll;
             let end = if menu {
-                pos2(300., 376.)
+                point(300., 376.)
             } else {
-                pos2(324., 400.)
+                point(324., 400.)
             };
-            at(&mut n, 10, Pointer::Down(pos2(300., 400.)));
+            at(&mut n, 10, Pointer::Down(point(300., 400.)));
             at(&mut n, 10 + elapsed, Pointer::Move(end));
             let release = 10 + elapsed + hold;
             at(&mut n, release, Pointer::Up(end));
@@ -337,9 +341,9 @@ fn a_vertical_scroll_keeps_the_contact_when_the_finger_turns_right() {
     ] {
         let mut n = App::co2();
         n.navigation.page = page;
-        n.input(Pointer::Down(pos2(200., 400.)));
-        n.input(Pointer::Move(pos2(200., 360.)));
-        n.input(Pointer::Up(pos2(500., 340.)));
+        n.input(Pointer::Down(point(200., 400.)));
+        n.input(Pointer::Move(point(200., 360.)));
+        n.input(Pointer::Up(point(500., 340.)));
         assert_eq!(n.navigation.page, page);
         assert!(!n.touching());
     }
@@ -359,7 +363,7 @@ fn button_cancel_does_not_count_as_a_touch_before_night() {
     nav.screen.tick(sec(100), 23 * 3600, false);
     assert_eq!(nav.screen.mode, Mode::Off);
 
-    let graph = pos2(650., 170.);
+    let graph = point(650., 170.);
     nav.input_at(Pointer::Down(graph), sec(101));
     nav.input_at(Pointer::Up(graph), sec(102));
     assert_eq!(nav.navigation.page, Page::Sensors);
@@ -378,10 +382,10 @@ fn wake_consumes_the_whole_touch_and_button_events() {
         assert_eq!(nav.screen.mode, Mode::Active);
         assert_eq!(nav.navigation.page, Page::Sensors);
     }
-    nav.input(Pointer::Down(pos2(650., 170.)));
+    nav.input(Pointer::Down(point(650., 170.)));
     nav.power_key(true, Duration::from_secs(1));
     nav.power_key(false, Duration::from_millis(1180));
-    nav.input(Pointer::Up(pos2(650., 170.)));
+    nav.input(Pointer::Up(point(650., 170.)));
     assert_eq!(nav.screen.mode, Mode::Off);
     assert_eq!(nav.navigation.page, Page::Sensors);
 }
@@ -390,17 +394,17 @@ fn regrab_light_on_the_way_out_and_return_without_activating_a_control() {
     let mut n = App::co2();
     n.navigation.page = Page::Light;
     let prefs = n.screen.prefs;
-    at(&mut n, 10, Pointer::Down(pos2(80., 290.)));
-    at(&mut n, 90, Pointer::Up(pos2(320., 290.)));
+    at(&mut n, 10, Pointer::Down(point(80., 290.)));
+    at(&mut n, 90, Pointer::Up(point(320., 290.)));
     assert_eq!(n.navigation.page, Page::Sensors);
     n.tick_ui(Duration::from_millis(100));
     let current = n.navigation.motion.position(false);
     assert!(n.navigation.motion.sliding_light());
-    at(&mut n, 100, Pointer::Down(pos2(550., 479.)));
+    at(&mut n, 100, Pointer::Down(point(550., 479.)));
     assert_eq!(n.navigation.motion.position(false), current);
-    at(&mut n, 190, Pointer::Move(pos2(270., 479.)));
+    at(&mut n, 190, Pointer::Move(point(270., 479.)));
     assert!(n.navigation.motion.sliding_light());
-    at(&mut n, 194, Pointer::Up(pos2(270., 479.)));
+    at(&mut n, 194, Pointer::Up(point(270., 479.)));
     n.tick_ui(Duration::from_secs(1));
     assert_eq!(n.navigation.page, Page::Light);
     assert!(!n.navigation.motion.sliding_light());
@@ -451,11 +455,11 @@ fn swipe_out_of_light_keeps_selection_and_does_not_move_the_slider() {
         n.screen.prefs.manual = 470;
         let selected = n.navigation.selected;
         let prefs = n.screen.prefs;
-        at(&mut n, 10, Pointer::Down(pos2(90., 330.)));
-        at(&mut n, 65, Pointer::Move(pos2(450., 330.)));
+        at(&mut n, 10, Pointer::Down(point(90., 330.)));
+        at(&mut n, 65, Pointer::Move(point(450., 330.)));
         assert_eq!(n.navigation.page, Page::Light);
         assert_eq!(n.navigation.motion.position(true), 0.5);
-        at(&mut n, 72, Pointer::Up(pos2(450., 330.)));
+        at(&mut n, 72, Pointer::Up(point(450., 330.)));
         assert_eq!(n.navigation.page, Page::Sensors);
         assert_eq!(n.navigation.motion.position(false), 0.5);
         n.tick_ui(Duration::from_millis(700));
@@ -474,14 +478,14 @@ fn light_drag_belongs_to_the_control_under_the_initial_touch() {
     n.navigation.page = Page::Light;
     n.screen.prefs.automatic = false;
     n.screen.prefs.manual = 600;
-    at(&mut n, 1, Pointer::Down(pos2(200., 479.)));
-    at(&mut n, 81, Pointer::Move(pos2(620., 315.)));
+    at(&mut n, 1, Pointer::Down(point(200., 479.)));
+    at(&mut n, 81, Pointer::Move(point(620., 315.)));
     assert_eq!(n.screen.prefs.manual, 1000);
     assert!(n.navigation.motion.drag.is_none());
     at(&mut n, 82, Pointer::Cancel);
     assert_eq!(n.screen.prefs.manual, 600);
-    at(&mut n, 120, Pointer::Down(pos2(100., 320.)));
-    at(&mut n, 230, Pointer::Move(pos2(460., 479.)));
+    at(&mut n, 120, Pointer::Down(point(100., 320.)));
+    at(&mut n, 230, Pointer::Move(point(460., 479.)));
     assert_eq!(n.navigation.motion.position(true), 0.5);
     at(&mut n, 240, Pointer::Cancel);
     assert_eq!(n.navigation.page, Page::Light);
@@ -501,8 +505,8 @@ fn brightness_drag_is_bounded_and_cancel_does_not_save() {
     drag(&mut nav, (540., 380.), (540., 380.));
     drag(&mut nav, (170., 479.), (690., 479.));
     assert_eq!(nav.screen.prefs.manual, 1000);
-    nav.input(Pointer::Down(pos2(540., 479.)));
-    nav.input(Pointer::Move(pos2(55., 479.)));
+    nav.input(Pointer::Down(point(540., 479.)));
+    nav.input(Pointer::Move(point(55., 479.)));
     assert_eq!(nav.screen.prefs.manual, 20);
     nav.input(Pointer::Cancel);
     assert_eq!(nav.screen.prefs.manual, 1000);
@@ -553,9 +557,9 @@ fn navigate_and_scroll() {
 #[test]
 fn cancellation_and_gaps_do_not_switch_cards() {
     let mut n = App::default();
-    n.input(Pointer::Down(pos2(125., 480.)));
+    n.input(Pointer::Down(point(125., 480.)));
     n.input(Pointer::Cancel);
-    n.input(Pointer::Up(pos2(125., 480.)));
+    n.input(Pointer::Up(point(125., 480.)));
     drag(&mut n, (354., 470.), (355., 471.));
     drag(&mut n, (122., 445.), (122., 525.));
     assert_eq!(n.navigation.selected, 0);
@@ -610,11 +614,14 @@ fn wrap_around_follows_the_finger_past_either_end_only_when_enabled() {
     let mut ms = 1_000;
     let mut swipe = |n: &mut App, from: f32, to: f32, release: bool| {
         ms += 1_000;
-        let at = |x: f32| egui::pos2(x, 400.);
-        n.input_at(Pointer::Down(at(from)), Duration::from_millis(ms));
-        n.input_at(Pointer::Move(at(to)), Duration::from_millis(ms + 100));
+        let at = |x: f32| point(x, 400.);
+        n.input_at(Pointer::Down(at(from).into()), Duration::from_millis(ms));
+        n.input_at(
+            Pointer::Move(at(to).into()),
+            Duration::from_millis(ms + 100),
+        );
         if release {
-            n.input_at(Pointer::Up(at(to)), Duration::from_millis(ms + 150));
+            n.input_at(Pointer::Up(at(to).into()), Duration::from_millis(ms + 150));
         }
         ms
     };
@@ -625,7 +632,7 @@ fn wrap_around_follows_the_finger_past_either_end_only_when_enabled() {
     let at = swipe(&mut n, 80., 440., false);
     assert_eq!(n.navigation.motion.drag, Some(-0.5));
     n.input_at(
-        Pointer::Up(egui::pos2(440., 400.)),
+        Pointer::Up(point(440., 400.)),
         Duration::from_millis(at + 150),
     );
     assert_eq!(n.navigation.page, Page::Quick);
@@ -738,9 +745,9 @@ fn every_back_button_slides_backwards() {
         let mut n = App::co2();
         n.navigation.page = page;
         let t = Duration::from_secs(10 + i as u64);
-        let p = egui::pos2(60., 60.);
-        n.input_at(Pointer::Down(p), t);
-        n.input_at(Pointer::Up(p), t + Duration::from_millis(50));
+        let p = point(60., 60.);
+        n.input_at(Pointer::Down(p.into()), t);
+        n.input_at(Pointer::Up(p.into()), t + Duration::from_millis(50));
         let back = n.navigation.motion.transition().map(|(_, _, back)| back);
         if n.navigation.page == page || back != Some(true) {
             wrong.push(format!("{page:?} -> {:?} back={back:?}", n.navigation.page));
@@ -748,8 +755,8 @@ fn every_back_button_slides_backwards() {
         if !page.keyboard() && page != Page::Diagnostics(Diagnostic::Screen) {
             let mut swipe = App::co2();
             swipe.navigation.page = page;
-            swipe.input_at(Pointer::Down(pos2(180., 60.)), t);
-            swipe.input_at(Pointer::Up(pos2(400., 60.)), t + Duration::from_millis(50));
+            swipe.input_at(Pointer::Down(point(180., 60.)), t);
+            swipe.input_at(Pointer::Up(point(400., 60.)), t + Duration::from_millis(50));
             assert_eq!(swipe.navigation.page, n.navigation.page, "{page:?}");
             assert_eq!(
                 swipe
@@ -789,8 +796,8 @@ fn the_large_card_is_kept_in_the_profile() {
 fn tap_page(n: &mut App, x: f32, y: f32, expected: Page, back: bool) {
     let old = n.navigation.page;
     let now = n.navigation.motion.now + Duration::from_secs(1);
-    n.input_at(Pointer::Down(pos2(x, y)), now);
-    n.input_at(Pointer::Up(pos2(x, y)), now + Duration::from_millis(40));
+    n.input_at(Pointer::Down(point(x, y)), now);
+    n.input_at(Pointer::Up(point(x, y)), now + Duration::from_millis(40));
     assert_eq!(n.navigation.page, expected, "from {old:?}");
     assert_eq!(
         n.navigation.motion.transition().map(|t| t.2),
@@ -857,8 +864,8 @@ fn wifi_dialogs_return_to_their_opener_after_taps_and_replies() {
     tap_page(&mut n, 200., 160., Page::Wifi(Error), false);
     tap_page(&mut n, 360., 660., Page::Wifi(List), true);
     let at = n.navigation.motion.now + Duration::from_secs(1);
-    n.input_at(Pointer::Down(pos2(200., 260.)), at);
-    n.input_at(Pointer::Up(pos2(200., 260.)), at);
+    n.input_at(Pointer::Down(point(200., 260.)), at);
+    n.input_at(Pointer::Up(point(200., 260.)), at);
     assert!(matches!(
         n.connectivity.wifi.take_request(),
         Some(Command::Saved { .. })
@@ -870,8 +877,8 @@ fn wifi_dialogs_return_to_their_opener_after_taps_and_replies() {
     tap_page(&mut n, 195., 660., Page::Wifi(Error), true);
     tap_page(&mut n, 195., 660., Page::Wifi(Confirm), false);
     let at = n.navigation.motion.now + Duration::from_secs(1);
-    n.input_at(Pointer::Down(pos2(525., 660.)), at);
-    n.input_at(Pointer::Up(pos2(525., 660.)), at);
+    n.input_at(Pointer::Down(point(525., 660.)), at);
+    n.input_at(Pointer::Up(point(525., 660.)), at);
     assert!(matches!(
         n.connectivity.wifi.take_request(),
         Some(Command::Forget { .. })
@@ -916,7 +923,7 @@ fn second_finger_cannot_zoom_a_chart_during_saver_dismissal() {
     let mut nav = App::co2();
     nav.navigation.page = Page::History;
     nav.screen.mode = Mode::Saver;
-    let center = pos2(360., 420.);
+    let center = point(360., 420.);
     at(&mut nav, 100, Pointer::Down(center));
     assert!(!nav.begin_pinch(center, 100., Duration::from_millis(150)));
     nav.screen.visible_frame(Duration::from_millis(420));

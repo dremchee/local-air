@@ -271,7 +271,8 @@ impl<'a, A> List<'a, A> {
     }
 
     /// The action of the line a tap from `start` to `end` landed on.
-    pub fn tap(&self, start: Pos2, end: Pos2) -> Option<&A> {
+    pub fn tap(&self, start: impl Into<Pos2>, end: impl Into<Pos2>) -> Option<&A> {
+        let (start, end) = (start.into(), end.into());
         if let Some(viewport) = self.viewport {
             let index = self.index_at(viewport, start)?;
             if self.index_at(viewport, end)? != index {

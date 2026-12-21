@@ -54,7 +54,8 @@ impl Switch {
     }
 
     /// Whether a tap from `start` to `end` lands on a switch in `row`.
-    pub fn hit(row: Rect, start: Pos2, end: Pos2) -> bool {
+    pub fn hit(row: Rect, start: impl Into<Pos2>, end: impl Into<Pos2>) -> bool {
+        let (start, end) = (start.into(), end.into());
         let touch = Self::touch_in(row);
         touch.contains(start) && touch.contains(end)
     }

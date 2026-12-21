@@ -134,10 +134,10 @@ impl App {
         true
     }
 
-    pub(super) fn tap(&mut self, start: Pos2, pos: Pos2, scroll: f32) -> bool {
+    pub(super) fn tap(&mut self, start: Point, pos: Point, scroll: f32) -> bool {
         if self.navigation.page == Page::Installation {
-            let top = PRIMARY.contains(start) && PRIMARY.contains(pos);
-            let bottom = ENTRY.contains(start) && ENTRY.contains(pos);
+            let top = start.inside(PRIMARY) && pos.inside(PRIMARY);
+            let bottom = start.inside(ENTRY) && pos.inside(ENTRY);
             self.maintenance.installation.phase = match self.maintenance.installation.phase {
                 Phase::Confirm if top => Phase::Installing,
                 Phase::Confirm if bottom && self.maintenance.installation.stock => Phase::Restore,
@@ -165,11 +165,10 @@ impl App {
         let p = &mut self.screen.prefs;
         let row = |index| settings::hit(index, start, pos);
         let hit = |x, y, w, h| in_box(pos, x, y, w, h) && in_box(start, x, y, w, h);
-        let touch = air_ui::widget::InfoButton::touch();
-        let info = touch.contains(pos) && touch.contains(start);
+        let info = settings::info_tapped(start, pos);
         let pressed = |button: QuickButton, dy: f32| {
-            let area = button.hit.translate(vec2(0., dy));
-            area.contains(pos) && area.contains(start)
+            let area = button.hit.lowered(dy);
+            pos.inside(area) && start.inside(area)
         };
         match self.navigation.page {
             Page::Sensors => {
@@ -198,8 +197,8 @@ impl App {
                     .get()
                     .is_some_and(|(sensor, bounds)| {
                         sensor == self.navigation.selected
-                            && bounds.contains(start)
-                            && bounds.contains(pos)
+                            && start.inside(bounds)
+                            && pos.inside(bounds)
                     })
                 {
                     self.history.index = None;
@@ -226,15 +225,10 @@ impl App {
             }
             Page::Light if hit(448., 339., 182., 80.) => p.automatic = !p.automatic,
             Page::Menu if pos.y >= MENU_TOP && pos.y < MENU_TOP + MENU_HEIGHT => {
-                let col = usize::from(pos.x >= MENU_GRID.cell(1).left());
+                let col = usize::from(pos.x >= menu_tile(1).min.x);
                 let row = ((pos.y - MENU_TOP + self.navigation.scroll) / ROW_HEIGHT) as usize;
-                let tile = MENU_GRID.cell(row * 2 + col);
-                if !hit(
-                    tile.left(),
-                    tile.top() - self.navigation.scroll,
-                    tile.width(),
-                    tile.height(),
-                ) {
+                let tile = menu_tile(row * 2 + col).lowered(-self.navigation.scroll);
+                if !start.inside(tile) || !pos.inside(tile) {
                     return false;
                 }
                 let index = row * 2 + col;
@@ -330,14 +324,13 @@ impl App {
             }
             Page::Offset(view) => return self.offset_input(view, start, pos),
             Page::Pm25 | Page::Pm25Window | Page::Pm25Interval => {
-                let empty = (String::new(), egui::Color32::TRANSPARENT);
-                let Some(action) = crate::settings::pm25::list(
+                let Some(action) = crate::settings::pm25::tapped(
                     self.navigation.page,
                     p,
                     self.sensors.can_pm25,
-                    empty,
-                )
-                .and_then(|list| list.tap(start, pos).copied()) else {
+                    start,
+                    pos,
+                ) else {
                     return false;
                 };
                 self.pm25_action(action);
@@ -383,7 +376,7 @@ impl App {
                 self.go_to(Page::Units(crate::units::View::HistoryStandard));
                 self.navigation.scroll = 0.;
             }
-            Page::History if Segments::History.bounds().contains(pos) => {
+            Page::History if pos.inside(Segments::History.bounds()) => {
                 let Some(right) = Segments::History.pick(start, pos) else {
                     return false;
                 };

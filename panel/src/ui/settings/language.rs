@@ -66,11 +66,11 @@ mod tests {
         let en = pixels[120 * SIDE..].to_vec();
         ui.app.navigation.page = Page::Language;
         let ru = Locale::Ru.slot().center();
-        ui.app.input(Pointer::Down(ru));
-        ui.app.input(Pointer::Up(ru + vec2(50., 0.)));
+        ui.app.input(Pointer::Down(ru.into()));
+        ui.app.input(Pointer::Up((ru + vec2(50., 0.)).into()));
         assert_eq!(ui.app.screen.prefs.locale, Locale::En);
-        ui.app.input(Pointer::Down(ru));
-        ui.app.input(Pointer::Up(ru));
+        ui.app.input(Pointer::Down(ru.into()));
+        ui.app.input(Pointer::Up(ru.into()));
         assert_eq!(ui.app.screen.prefs.locale, Locale::Ru);
         ui.app.navigation.page = Page::Menu;
         ui.render(&mut pixels).unwrap();

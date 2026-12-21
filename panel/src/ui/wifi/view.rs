@@ -276,7 +276,7 @@ impl Egui {
         let locale = app.screen.prefs.locale;
         if e.scanning() && e.networks.is_empty() && e.pull.is_none() {
             if e.setup.is_some() {
-                self.spinner(app, p, pos2(360., 324.), "loading", 72., 2000);
+                self.spinner(app, p, pos2(360., 324.).into(), "loading", 72., 2000);
                 fit_label(
                     p,
                     360.,
@@ -315,7 +315,7 @@ impl Egui {
             self.spinner(
                 app,
                 &p.with_clip_rect(list),
-                pos2(360., y),
+                pos2(360., y).into(),
                 "loading_small",
                 44.,
                 2000,
@@ -511,7 +511,8 @@ impl Egui {
             );
         }
         let mut preview = None;
-        k.layout(|key, r| {
+        k.layout(|key, area| {
+            let r = Rect::from(area);
             let active = k.pressed == Some(key) && (key != KeyboardKey::Submit || valid);
             let bright =
                 key == KeyboardKey::Shift && k.upper || key == KeyboardKey::Accent && k.accents;

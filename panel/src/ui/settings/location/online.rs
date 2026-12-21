@@ -139,7 +139,7 @@ impl Editor {
             }
         }
         // A release over newly loaded rows must never select an unseen place.
-        if self.contact.is_some_and(|c| LIST.contains(c.start)) {
+        if self.contact.is_some_and(|c| LIST.contains(c.start.into())) {
             self.cancel();
         }
         true

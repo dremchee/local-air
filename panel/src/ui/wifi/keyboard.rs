@@ -1,5 +1,6 @@
 //! On-screen keyboard state: layouts, shift, symbols, accents and the secret text buffer.
 use super::*;
+use crate::input::geometry::Area;
 use std::cell::{Cell, RefCell};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -54,9 +55,9 @@ impl Keyboard {
         self.offset.set(0.);
     }
 
-    pub(crate) fn place_cursor(&mut self, start: Pos2, end: Pos2) -> bool {
+    pub(crate) fn place_cursor(&mut self, start: Point, end: Point) -> bool {
         let field = Rect::from_min_max(pos2(150., 125.), pos2(570., 210.));
-        if !field.contains(start) || !field.contains(end) {
+        if !start.inside(field) || !end.inside(field) {
             return false;
         }
         if let Some(&(index, _)) = self
@@ -155,10 +156,10 @@ impl Keyboard {
         }
     }
 
-    pub(crate) fn hit(&self, start: Pos2, end: Pos2) -> Option<KeyboardKey> {
+    pub(crate) fn hit(&self, start: Point, end: Point) -> Option<KeyboardKey> {
         let mut key = None;
         self.layout(|button, r| {
-            if r.contains(start) && r.contains(end) {
+            if start.inside(r) && end.inside(r) {
                 key = Some(button);
             }
         });
@@ -167,14 +168,14 @@ impl Keyboard {
 
     // A small excursion into a gap can return to the same key. Once a
     // gesture becomes a drag, pass None until the next contact.
-    pub(crate) fn preview(&mut self, contact: Option<(Pos2, Pos2)>) -> bool {
+    pub(crate) fn preview(&mut self, contact: Option<(Point, Point)>) -> bool {
         let next = contact.and_then(|(start, end)| self.hit(start, end));
         std::mem::replace(&mut self.pressed, next) != next
     }
 
     /// The same key rectangles drive hit testing, pressed previews and painting.
-    pub(crate) fn layout(&self, mut visit: impl FnMut(KeyboardKey, Rect)) {
-        let mut add = |key, x, y, w| visit(key, Rect::from_min_size(pos2(x, y), vec2(w, 80.)));
+    pub(crate) fn layout(&self, mut visit: impl FnMut(KeyboardKey, Area)) {
+        let mut add = |key, x, y, w| visit(key, Area::new(x, y, w, 80.));
         if let Some(dot) = self.number_pad {
             for i in 0..9 {
                 let x = 30. + (i % 3) as f32 * 223.;

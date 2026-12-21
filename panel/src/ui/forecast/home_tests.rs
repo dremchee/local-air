@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::geometry::point;
 use crate::{location::Selection, touch::Pointer};
 use std::time::Duration;
 
@@ -88,13 +89,16 @@ fn lost_time_closes_the_chart_and_invalidates_an_in_progress_drag() {
     assert_eq!(n.navigation.page, Page::Sensors);
     assert!(!n.is_summary_chart());
     n.sync_display_time(Some(UTC));
-    n.input_at(Pointer::Down(pos2(40., 380.)), Duration::from_secs(2));
-    n.input_at(Pointer::Move(pos2(380., 380.)), Duration::from_millis(2100));
+    n.input_at(Pointer::Down(point(40., 380.)), Duration::from_secs(2));
+    n.input_at(
+        Pointer::Move(point(380., 380.)),
+        Duration::from_millis(2100),
+    );
     assert!(n.navigation.motion.position(0_i8) < 0.);
     n.sync_display_time(None);
     assert_eq!(n.navigation.motion.position(0_i8), 0.);
     assert!(!n.touching());
-    n.input_at(Pointer::Up(pos2(620., 380.)), Duration::from_millis(2120));
+    n.input_at(Pointer::Up(point(620., 380.)), Duration::from_millis(2120));
     assert_eq!(n.navigation.page, Page::Sensors);
 }
 
@@ -119,13 +123,13 @@ fn reusing_the_neighbor_surface_preserves_every_moving_pixel() {
     }
     ui.app.navigation.page = Page::Sensors;
     ui.app
-        .input_at(Pointer::Down(pos2(360., 350.)), Duration::from_secs(1));
+        .input_at(Pointer::Down(point(360., 350.)), Duration::from_secs(1));
     for (i, dx) in [300_i32, -300, 70, -190, 10, -10, 0]
         .into_iter()
         .enumerate()
     {
         ui.app.input_at(
-            Pointer::Move(pos2((360 + dx) as f32, 350.)),
+            Pointer::Move(point((360 + dx) as f32, 350.)),
             Duration::from_millis(1020 + i as u64 * 40),
         );
         let moving = render(&mut ui);
@@ -151,9 +155,11 @@ fn reusing_the_neighbor_surface_preserves_every_moving_pixel() {
     ui.app.input(Pointer::Cancel);
     ui.app.navigation.page = Page::Summary;
     ui.app
-        .input_at(Pointer::Down(pos2(60., 350.)), Duration::from_secs(3));
-    ui.app
-        .input_at(Pointer::Move(pos2(600., 350.)), Duration::from_millis(3080));
+        .input_at(Pointer::Down(point(60., 350.)), Duration::from_secs(3));
+    ui.app.input_at(
+        Pointer::Move(point(600., 350.)),
+        Duration::from_millis(3080),
+    );
     let moved = render(&mut ui);
     let extra = (-720. * ui.app.navigation.motion.position(-1_i8)).round() as usize - SIDE;
     assert!((1..540).contains(&extra));
@@ -237,7 +243,7 @@ fn summary_cache_expires_by_minute_and_drops_stale_data_even_before_poll() {
     assert!(stale[350 * SIDE..] == blank[350 * SIDE..]);
     assert!(!ui
         .app
-        .open_summary_chart(pos2(156., 580.), pos2(156., 580.)));
+        .open_summary_chart(point(156., 580.), point(156., 580.)));
 }
 
 #[test]
@@ -327,9 +333,9 @@ fn an_unconfigured_station_explains_empty_weather_without_starting_a_feed() {
         assert!(ui.app.is_summary_chart());
         assert!(render(&mut ui) != no_feed);
         assert!(!ui.app.forecast.live() && !ui.app.forecast.available());
-        ui.app.input(Pointer::Down(pos2(60., 60.)));
+        ui.app.input(Pointer::Down(point(60., 60.)));
         ui.app.observe(&s).unwrap();
-        assert!(ui.app.input(Pointer::Up(pos2(60., 60.))));
+        assert!(ui.app.input(Pointer::Up(point(60., 60.))));
         assert_eq!(ui.app.navigation.page, Page::Summary);
         assert_eq!(render(&mut ui), no_feed);
     }

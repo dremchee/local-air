@@ -1,5 +1,6 @@
 //! Manual display corrections, separate from the sensor's heat compensation and baseline.
 //! Values are signed thousandths in KEYS order, in native units or relative percent.
+use crate::input::geometry::Point;
 use crate::Sensor;
 use crate::SENSORS;
 pub(crate) mod calibration;
@@ -19,7 +20,7 @@ use crate::{
 pub use air_offsets::Offsets;
 use air_offsets::{Adjustment, MAX, TVOC};
 use air_ui::widget::list::{Item, Line, List};
-use egui::{pos2, vec2, Pos2, Rect};
+use egui::{pos2, vec2, Rect};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -265,14 +266,14 @@ impl Editor {
         out.valid(self.sensor).then_some(out)
     }
 
-    fn hit(start: Pos2, end: Pos2) -> Option<usize> {
+    fn hit(start: Point, end: Point) -> Option<usize> {
         (0..KEYS.len()).find(|&k| {
             let rect = key_rect(k);
-            rect.contains(start) && rect.contains(end)
+            start.inside(rect) && end.inside(rect)
         })
     }
 
-    pub(crate) fn preview(&mut self, contact: Option<(Pos2, Pos2)>) -> bool {
+    pub(crate) fn preview(&mut self, contact: Option<(Point, Point)>) -> bool {
         let next = contact.and_then(|(start, end)| Self::hit(start, end));
         std::mem::replace(&mut self.pressed, next) != next
     }
@@ -441,8 +442,8 @@ impl App {
         true
     }
 
-    pub(crate) fn offset_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
-        let hit = |r: Rect| r.contains(start) && r.contains(end);
+    pub(crate) fn offset_input(&mut self, view: View, start: Point, end: Point) -> bool {
+        let hit = |r: Rect| start.inside(r) && end.inside(r);
         let tap = |x, y, w, h| hit(Rect::from_min_size(pos2(x, y), vec2(w, h)));
         #[cfg(feature = "reset-sim")]
         if let Some(session) = &mut self.sensors.reset_demo {

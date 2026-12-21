@@ -1,4 +1,5 @@
 //! On-device updates and the separate diagnostic recovery prompt.
+use crate::input::geometry::Point;
 use crate::ui::widgets::fit_font;
 use crate::ui::*;
 
@@ -16,7 +17,7 @@ impl App {
             && self.maintenance.installation.phase == InstallPhase::Done
     }
 
-    pub(crate) fn update_input(&mut self, start: Pos2, end: Pos2) -> bool {
+    pub(crate) fn update_input(&mut self, start: Point, end: Point) -> bool {
         let row = |i| settings::hit(i, start, end);
         let phase = self.maintenance.firmware.phase;
         if phase == Phase::Confirm {

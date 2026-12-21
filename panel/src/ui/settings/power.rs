@@ -25,7 +25,7 @@ impl Egui {
                 }
             }
             Power::Requested | Power::Waiting => {
-                self.spinner(app, p, center, "loading", 100., 1000);
+                self.spinner(app, p, center.into(), "loading", 100., 1000);
             }
             Power::Unavailable | Power::Failed => {
                 text(

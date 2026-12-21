@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::geometry::point;
 use crate::{locale::Locale, touch::Pointer};
 use air_sensors::state::StationState;
 use serde_json::json;
@@ -12,8 +13,8 @@ pub(super) fn state() -> Value {
 }
 fn touch(n: &mut App, x: f32, y: f32) {
     let pt = pos2(x, y);
-    n.input(Pointer::Down(pt));
-    assert!(n.input(Pointer::Up(pt)));
+    n.input(Pointer::Down(pt.into()));
+    assert!(n.input(Pointer::Up(pt.into())));
 }
 
 #[test]
@@ -30,9 +31,9 @@ fn forecast_scroll_and_legend_return_preserve_summary_and_indoor_selection() {
         assert_eq!(n.navigation.scroll, 0.);
         assert!(!n.forecast.daily);
         assert_eq!(n.horizontal_limit(), 2314.);
-        n.input_at(Pointer::Down(pos2(500., 337.)), Duration::from_millis(100));
-        n.input_at(Pointer::Move(pos2(300., 337.)), Duration::from_millis(165));
-        n.input_at(Pointer::Up(pos2(240., 337.)), Duration::from_millis(185));
+        n.input_at(Pointer::Down(point(500., 337.)), Duration::from_millis(100));
+        n.input_at(Pointer::Move(point(300., 337.)), Duration::from_millis(165));
+        n.input_at(Pointer::Up(point(240., 337.)), Duration::from_millis(185));
         assert_eq!(n.navigation.scroll, 260.);
         n.tick_ui(Duration::from_millis(265));
         assert!(n.navigation.scroll > 260.);
@@ -43,8 +44,8 @@ fn forecast_scroll_and_legend_return_preserve_summary_and_indoor_selection() {
         assert_eq!(n.navigation.scroll, 0.);
         assert_eq!(n.horizontal_limit(), 1198.);
         for _ in 0..3 {
-            n.input(Pointer::Down(pos2(630., 340.)));
-            n.input(Pointer::Up(pos2(90., 340.)));
+            n.input(Pointer::Down(point(630., 340.)));
+            n.input(Pointer::Up(point(90., 340.)));
         }
         assert_eq!(n.navigation.scroll, 1198.);
         if view == View::Aqi {
@@ -108,10 +109,10 @@ fn losing_the_chart_during_a_drag_does_not_turn_it_into_back() {
     let mut n = App::co2();
     n.forecast_update(&StationState::decode(&state()).unwrap());
     n.open_forecast(View::Weather);
-    n.input(Pointer::Down(pos2(150., 330.)));
+    n.input(Pointer::Down(point(150., 330.)));
     n.set_forecast(Some(State::Offline));
     assert!(!n.touching());
-    n.input(Pointer::Up(pos2(500., 330.)));
+    n.input(Pointer::Up(point(500., 330.)));
     assert_eq!(n.navigation.page, Page::Forecast);
 }
 
@@ -143,7 +144,7 @@ fn losing_a_bulletin_discards_data_and_cancels_the_active_gesture() {
     let mut s = state();
     ui.app.observe(&s).unwrap();
     ui.app.open_forecast(View::Aqi);
-    ui.app.input(Pointer::Down(pos2(490., 660.)));
+    ui.app.input(Pointer::Down(point(490., 660.)));
     s["forecast"]["status"] = json!("offline");
     ui.app.observe(&s).unwrap();
     assert_eq!(ui.app.forecast.state, Some(State::Offline));
@@ -151,7 +152,7 @@ fn losing_a_bulletin_discards_data_and_cancels_the_active_gesture() {
     assert_eq!(ui.app.horizontal_limit(), 0.);
     s["forecast"]["status"] = json!("ready");
     ui.app.observe(&s).unwrap();
-    assert!(!ui.app.input(Pointer::Up(pos2(490., 660.))));
+    assert!(!ui.app.input(Pointer::Up(point(490., 660.))));
     assert!(!ui.app.forecast.daily);
     assert_eq!(ui.app.forecast.view, View::Aqi);
     s["simulated"] = json!(false);
@@ -494,8 +495,8 @@ fn online_city_zone_uses_local_noons_across_dst_without_changing_the_station() {
 #[test]
 fn an_empty_forecast_opens_the_missing_setting_and_back_returns() {
     let tap = |nav: &mut App, p: Pos2| {
-        nav.input(Pointer::Down(p));
-        nav.input(Pointer::Up(p))
+        nav.input(Pointer::Down(p.into()));
+        nav.input(Pointer::Up(p.into()))
     };
     let mut nav = App::co2();
     nav.navigation.page = Page::Summary;

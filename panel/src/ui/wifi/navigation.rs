@@ -70,7 +70,7 @@ impl App {
                     if let Some(c) = e
                         .contact
                         .as_mut()
-                        .filter(|c| c.start.y < bounds.bottom() && bounds.contains(c.start))
+                        .filter(|c| c.start.y < bounds.bottom() && c.start.inside(bounds))
                     {
                         c.stopped = true;
                     }
@@ -120,7 +120,7 @@ impl App {
                 && matches!(pending, Pending::Scan | Pending::Discard)
                 && !c.dragged
                 && !c.stopped
-                && settings::FOOTER.contains(c.start)
+                && c.start.inside(settings::FOOTER)
         });
         let pull = e.pull.take();
         let scroll = e.scroll;
@@ -228,8 +228,7 @@ impl App {
                 return true;
             }
             Pointer::Down(p) => {
-                let footer =
-                    view == View::List && e.setup.is_some() && settings::FOOTER.contains(p);
+                let footer = view == View::List && e.setup.is_some() && p.inside(settings::FOOTER);
                 let stopped = !footer
                     && (e.motion.down(now, e.scroll) || (e.pull.is_some() && p.y >= settings::TOP));
                 e.contact = Some(Contact::new(p, e.scroll, stopped));
@@ -292,7 +291,7 @@ impl App {
                 return true;
             }
             if e.failed_scan() {
-                if RETRY_SCAN.contains(start) && RETRY_SCAN.contains(pos) {
+                if start.inside(RETRY_SCAN) && pos.inside(RETRY_SCAN) {
                     e.send(Command::Scan);
                 }
                 return true;

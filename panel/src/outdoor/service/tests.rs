@@ -4,8 +4,8 @@ use std::time::Duration;
 
 fn choose(nav: &mut App, index: usize) {
     let p = settings::row(index).center();
-    nav.input(Pointer::Down(p));
-    assert!(nav.input(Pointer::Up(p)));
+    nav.input(Pointer::Down(p.into()));
+    assert!(nav.input(Pointer::Up(p.into())));
     assert_eq!(
         nav.navigation.page,
         Page::Weather(settings::weather::View::Kind)

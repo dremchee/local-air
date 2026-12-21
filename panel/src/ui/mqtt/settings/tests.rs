@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::geometry::point;
 use crate::{nav::MAX_SCROLL, touch::Pointer};
 use std::{
     fs,
@@ -69,8 +70,8 @@ fn fixture(action: impl FnOnce(&mut App, &Path)) {
     fs::remove_dir_all(dir).unwrap();
 }
 fn tap(n: &mut App, x: f32, y: f32) {
-    n.input(Pointer::Down(pos2(x, y)));
-    n.input(Pointer::Up(pos2(x, y)));
+    n.input(Pointer::Down(point(x, y)));
+    n.input(Pointer::Up(point(x, y)));
 }
 fn key(n: &mut App, wanted: KeyboardKey) {
     let mut point = None;
@@ -184,8 +185,8 @@ fn mqtt_switches_animate_only_on_control_taps() {
             }
             let t = Duration::from_secs(i as u64 + 1);
             let p = pos2(605., y);
-            n.input_at(Pointer::Down(p), t);
-            assert!(n.input_at(Pointer::Up(p), t));
+            n.input_at(Pointer::Down(p.into()), t);
+            assert!(n.input_at(Pointer::Up(p.into()), t));
             assert_eq!(n.navigation.motion.switch(y, true), 0.);
             n.navigation.motion.now = t + Duration::from_millis(100);
             assert!((n.navigation.motion.switch(y, true) - 0.5).abs() < 0.01);

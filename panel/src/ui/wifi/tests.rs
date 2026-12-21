@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::geometry::point;
 
 fn network() -> Network {
     Network {
@@ -19,7 +20,7 @@ fn list(items: Vec<Network>) -> App {
     nav
 }
 
-fn point(nav: &mut App, event: Pointer, millis: u64) {
+fn send(nav: &mut App, event: Pointer, millis: u64) {
     let Page::Wifi(v) = nav.navigation.page else {
         panic!()
     };
@@ -27,8 +28,8 @@ fn point(nav: &mut App, event: Pointer, millis: u64) {
 }
 fn tap(nav: &mut App, x: f32, y: f32) {
     let p = pos2(x, y);
-    point(nav, Pointer::Down(p), 1);
-    point(nav, Pointer::Up(p), 2);
+    send(nav, Pointer::Down(p.into()), 1);
+    send(nav, Pointer::Up(p.into()), 2);
 }
 
 fn press(nav: &mut App, want: KeyboardKey) {
@@ -46,10 +47,10 @@ fn press(nav: &mut App, want: KeyboardKey) {
 fn a_scan_reply_cancels_the_swipe_that_started_on_the_old_list() {
     let mut nav = App::co2();
     nav.open_wifi();
-    nav.input(Pointer::Down(pos2(100., 330.)));
+    nav.input(Pointer::Down(point(100., 330.)));
     assert!(nav.wifi_reply(Event::Networks(vec![network()])));
     assert!(!nav.touching());
-    nav.input(Pointer::Up(pos2(450., 330.)));
+    nav.input(Pointer::Up(point(450., 330.)));
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
 }
 
@@ -136,7 +137,7 @@ fn passwords_are_masked_and_consumed_only_on_valid_submit() {
     assert!(!nav.connectivity.wifi.keyboard.reveal);
     tap(&mut nav, 615., 170.);
     assert!(nav.connectivity.wifi.keyboard.reveal);
-    point(&mut nav, Pointer::Cancel, 10);
+    send(&mut nav, Pointer::Cancel, 10);
     assert!(!nav.connectivity.wifi.keyboard.reveal);
     press(&mut nav, KeyboardKey::Char('9'));
     press(&mut nav, KeyboardKey::Submit);
@@ -475,13 +476,13 @@ fn passive_address_changes_follow_the_association_without_rerouting_a_tap() {
     assert!(observe(&mut nav, Link::Online(None), home()));
     tap(&mut nav, 60., 60.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
-    point(&mut nav, Pointer::Down(pos2(230., 160.)), 100);
+    send(&mut nav, Pointer::Down(point(230., 160.)), 100);
     assert!(observe(
         &mut nav,
         Link::NoAddress,
         Association::Connected("other".into())
     ));
-    point(&mut nav, Pointer::Up(pos2(230., 160.)), 120);
+    send(&mut nav, Pointer::Up(point(230., 160.)), 120);
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
     assert!(!nav.connectivity.wifi.networks[0].connected);
     assert!(
@@ -497,10 +498,10 @@ fn refresh_settles_then_holds_and_returns_without_activating_a_row() {
         ..network()
     }]);
     let ms = Duration::from_millis;
-    point(&mut nav, Pointer::Down(pos2(200., 160.)), 10);
-    point(&mut nav, Pointer::Move(pos2(200., 320.)), 30);
+    send(&mut nav, Pointer::Down(point(200., 160.)), 10);
+    send(&mut nav, Pointer::Move(point(200., 320.)), 30);
     assert!(nav.connectivity.wifi.take_request().is_none());
-    point(&mut nav, Pointer::Up(pos2(200., 320.)), 40);
+    send(&mut nav, Pointer::Up(point(200., 320.)), 40);
     assert_eq!(nav.connectivity.wifi.scroll, -160.);
     assert!(matches!(
         nav.connectivity.wifi.take_request(),
@@ -518,9 +519,9 @@ fn refresh_settles_then_holds_and_returns_without_activating_a_row() {
     assert_eq!(nav.connectivity.wifi.scroll, -80.);
     assert!(nav.tick_ui(ms(475)));
     assert!((-80.0..0.).contains(&nav.connectivity.wifi.scroll));
-    point(&mut nav, Pointer::Down(pos2(240., 218.)), 475);
+    send(&mut nav, Pointer::Down(point(240., 218.)), 475);
     nav.tick_ui(ms(590));
-    point(&mut nav, Pointer::Up(pos2(240., 218.)), 590);
+    send(&mut nav, Pointer::Up(point(240., 218.)), 590);
     assert_eq!(nav.connectivity.wifi.scroll, 0.);
     assert!(!nav.tick_ui(ms(700)));
     assert!(nav.connectivity.wifi.take_request().is_none());
@@ -530,13 +531,13 @@ fn refresh_settles_then_holds_and_returns_without_activating_a_row() {
 #[test]
 fn short_pull_reverses_and_cancel_clears_the_animation() {
     let mut nav = list(vec![network(); 10]);
-    point(&mut nav, Pointer::Down(pos2(200., 160.)), 10);
-    point(&mut nav, Pointer::Move(pos2(200., 335.)), 40);
-    point(&mut nav, Pointer::Up(pos2(200., 319.)), 60);
+    send(&mut nav, Pointer::Down(point(200., 160.)), 10);
+    send(&mut nav, Pointer::Move(point(200., 335.)), 40);
+    send(&mut nav, Pointer::Up(point(200., 319.)), 60);
     assert!(nav.connectivity.wifi.take_request().is_none());
     assert!(nav.tick_ui(Duration::from_millis(140)));
     assert!((-159.0..0.).contains(&nav.connectivity.wifi.scroll));
-    point(&mut nav, Pointer::Cancel, 155);
+    send(&mut nav, Pointer::Cancel, 155);
     assert_eq!(nav.connectivity.wifi.scroll, 0.);
     assert!(!nav.tick_ui(Duration::from_millis(310)));
     assert!(nav.connectivity.wifi.take_request().is_none());
@@ -545,16 +546,16 @@ fn short_pull_reverses_and_cancel_clears_the_animation() {
 #[test]
 fn pull_to_refresh_and_scroll_do_not_connect() {
     let mut nav = list(vec![network(); 10]);
-    point(&mut nav, Pointer::Down(pos2(200., 160.)), 0);
-    point(&mut nav, Pointer::Up(pos2(200., 340.)), 60);
+    send(&mut nav, Pointer::Down(point(200., 160.)), 0);
+    send(&mut nav, Pointer::Up(point(200., 340.)), 60);
     assert!(matches!(
         nav.connectivity.wifi.take_request(),
         Some(Command::Scan)
     ));
     nav.wifi_reply(Event::Networks(vec![network(); 10]));
-    point(&mut nav, Pointer::Down(pos2(200., 400.)), 110);
-    point(&mut nav, Pointer::Move(pos2(200., 300.)), 160);
-    point(&mut nav, Pointer::Up(pos2(200., 280.)), 172);
+    send(&mut nav, Pointer::Down(point(200., 400.)), 110);
+    send(&mut nav, Pointer::Move(point(200., 300.)), 160);
+    send(&mut nav, Pointer::Up(point(200., 280.)), 172);
     assert!(nav.connectivity.wifi.tick(Duration::from_millis(220)));
     assert!(nav.connectivity.wifi.scroll > 120.);
     assert!(nav.connectivity.wifi.take_request().is_none());
@@ -564,12 +565,12 @@ fn pull_to_refresh_and_scroll_do_not_connect() {
 #[test]
 fn reversing_a_pull_into_a_list_retains_its_velocity() {
     let mut nav = list(vec![network(); 10]);
-    point(&mut nav, Pointer::Down(pos2(200., 400.)), 10);
-    point(&mut nav, Pointer::Move(pos2(200., 520.)), 50);
+    send(&mut nav, Pointer::Down(point(200., 400.)), 10);
+    send(&mut nav, Pointer::Move(point(200., 520.)), 50);
     assert_eq!(nav.connectivity.wifi.scroll, -120.);
-    point(&mut nav, Pointer::Move(pos2(200., 380.)), 90);
+    send(&mut nav, Pointer::Move(point(200., 380.)), 90);
     assert_eq!(nav.connectivity.wifi.scroll, 20.);
-    point(&mut nav, Pointer::Up(pos2(200., 380.)), 100);
+    send(&mut nav, Pointer::Up(point(200., 380.)), 100);
     assert!(nav.connectivity.wifi.tick(Duration::from_millis(140)));
     assert!(nav.connectivity.wifi.scroll > 20.);
     assert!(nav.connectivity.wifi.take_request().is_none());
@@ -613,8 +614,8 @@ fn setup_keeps_the_footer_out_of_the_scrollable_networks() {
     assert_eq!(nav.connectivity.wifi.limit(), 400.);
     tap(&mut nav, 630., 60.);
     assert_eq!(nav.navigation.page, Page::Wifi(View::List));
-    point(&mut nav, Pointer::Down(pos2(300., 660.)), 10);
-    point(&mut nav, Pointer::Up(pos2(300., 460.)), 60);
+    send(&mut nav, Pointer::Down(point(300., 660.)), 10);
+    send(&mut nav, Pointer::Up(point(300., 460.)), 60);
     assert_eq!(nav.connectivity.wifi.scroll, 0.);
     nav.connectivity.wifi.scroll = nav.connectivity.wifi.limit();
     tap(&mut nav, 300., 560.);

@@ -1,8 +1,8 @@
 //! Confirm a full settings reset. The navigation layer never writes
 //! preferences or changes the live profile before the save succeeds.
 mod view;
+use crate::input::geometry::Point;
 use crate::{app::App, nav::Page};
-use egui::Pos2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum View {
@@ -13,7 +13,7 @@ pub enum View {
 }
 
 impl App {
-    pub(crate) fn reset_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
+    pub(crate) fn reset_input(&mut self, view: View, start: Point, end: Point) -> bool {
         if self.navigation.page != Page::Reset(view) || self.maintenance.reset_pending {
             return false;
         }
@@ -46,14 +46,13 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::geometry::point;
     use crate::touch::Pointer;
-    use egui::pos2;
-
     use std::time::Duration;
-    const ACTION: Pos2 = pos2(525., 660.);
-    const CANCEL: Pos2 = pos2(195., 660.);
+    const ACTION: Point = point(525., 660.);
+    const CANCEL: Point = point(195., 660.);
     const READY: Duration = Duration::from_millis(500);
-    const BACK: Pos2 = pos2(60., 60.);
+    const BACK: Point = point(60., 60.);
 
     fn open() -> App {
         let mut nav = App::default();
@@ -63,7 +62,7 @@ mod tests {
         nav
     }
 
-    fn tap(nav: &mut App, pos: Pos2) -> bool {
+    fn tap(nav: &mut App, pos: Point) -> bool {
         nav.input(Pointer::Down(pos));
         nav.input(Pointer::Up(pos))
     }
@@ -110,8 +109,8 @@ mod tests {
         nav.input_at(Pointer::Move(CANCEL), READY);
         nav.input_at(Pointer::Move(ACTION), READY);
         assert!(!nav.input_at(Pointer::Up(ACTION), READY));
-        nav.input_at(Pointer::Down(pos2(385., 660.)), READY);
-        assert!(!nav.input_at(Pointer::Up(pos2(394., 660.)), READY));
+        nav.input_at(Pointer::Down(point(385., 660.)), READY);
+        assert!(!nav.input_at(Pointer::Up(point(394., 660.)), READY));
         nav.input_at(Pointer::Down(ACTION), READY);
         nav.input_at(Pointer::Cancel, READY);
         assert!(!nav.input_at(Pointer::Up(ACTION), READY));

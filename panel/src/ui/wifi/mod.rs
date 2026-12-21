@@ -6,6 +6,7 @@ pub mod reconnect;
 pub(crate) use keyboard::{Keyboard, KeyboardKey};
 mod navigation;
 mod view;
+use crate::input::geometry::Point;
 use crate::keyboard::Layout;
 use crate::{
     app::App,
@@ -16,7 +17,7 @@ use crate::{
     touch::Pointer,
 };
 use air_ui::widget::list::{Item, Line, List};
-use egui::{pos2, vec2, Pos2, Rect};
+use egui::{pos2, vec2, Rect};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -383,10 +384,10 @@ impl Editor {
         }
     }
 
-    fn keyboard_tap(&mut self, view: View, start: Pos2, end: Pos2, motion: &mut Motion) -> View {
+    fn keyboard_tap(&mut self, view: View, start: Point, end: Point, motion: &mut Motion) -> View {
         let secret = view == View::Password;
         let eye = Keyboard::eye_rect();
-        if secret && eye.contains(start) && eye.contains(end) {
+        if secret && start.inside(eye) && end.inside(eye) {
             self.keyboard.reveal = !self.keyboard.reveal;
             return view;
         }
@@ -496,7 +497,7 @@ impl Editor {
         }
     }
 
-    fn tap(&mut self, view: View, start: Pos2, end: Pos2, motion: &mut Motion) -> View {
+    fn tap(&mut self, view: View, start: Point, end: Point, motion: &mut Motion) -> View {
         if self.busy() {
             return view;
         }

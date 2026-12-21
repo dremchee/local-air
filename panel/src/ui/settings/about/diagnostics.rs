@@ -1,5 +1,6 @@
 //! Sensor and touch diagnostics, with a separate confirmation for OEM recovery.
 use super::About;
+use crate::input::geometry::Point;
 use crate::locale::{Key, Locale};
 use crate::ui::widgets::fit_label;
 use crate::ui::*;
@@ -144,7 +145,7 @@ impl App {
         changed
     }
 
-    pub(crate) fn diagnostic_input(&mut self, view: Diagnostic, start: Pos2, end: Pos2) -> bool {
+    pub(crate) fn diagnostic_input(&mut self, view: Diagnostic, start: Point, end: Point) -> bool {
         if view == Diagnostic::Restore {
             if self.maintenance.firmware.phase != Phase::ConfirmStock {
                 return false;
@@ -298,7 +299,7 @@ impl Egui {
             Diagnostic::Restore | Diagnostic::Journal | Diagnostic::ClearJournal => {
                 unreachable!()
             }
-            Diagnostic::Screen => test_pattern(p, app.about.crosshair, locale),
+            Diagnostic::Screen => test_pattern(p, app.about.crosshair.map(Into::into), locale),
         }
     }
 }

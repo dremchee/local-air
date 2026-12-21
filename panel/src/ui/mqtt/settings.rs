@@ -1,6 +1,7 @@
 //! Changes stay in the editor until the check mark is pressed. A change to
 //! an enabled publisher also requires a separate confirmation of the endpoint.
 use crate::app::mqtt::{self, SaveError};
+use crate::input::geometry::Point;
 use crate::settings;
 use crate::{
     app::App,
@@ -12,7 +13,7 @@ use air_ui::widget::{
     list::{Item, Line, List},
     Button,
 };
-use egui::{pos2, vec2, Pos2, Rect};
+use egui::{pos2, vec2, Rect};
 use mqtt_profile::{Format, Profile};
 use std::net::Ipv4Addr;
 
@@ -306,10 +307,10 @@ impl App {
         self.navigation.step_back(Page::Broker(parent));
     }
 
-    pub(crate) fn broker_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
+    pub(crate) fn broker_input(&mut self, view: View, start: Point, end: Point) -> bool {
         let hit = |x, y, w, h| {
             let r = Rect::from_min_size(pos2(x, y), vec2(w, h));
-            r.contains(start) && r.contains(end)
+            start.inside(r) && end.inside(r)
         };
         let locale = self.screen.prefs.locale;
         if self.broker_unavailable() {
@@ -384,7 +385,7 @@ impl App {
             View::Input(f) => {
                 let k = &mut e.keyboard;
                 let eye = Keyboard::eye_rect();
-                if f == Field::Password && eye.contains(start) && eye.contains(end) {
+                if f == Field::Password && start.inside(eye) && end.inside(eye) {
                     k.reveal = !k.reveal;
                     return true;
                 }

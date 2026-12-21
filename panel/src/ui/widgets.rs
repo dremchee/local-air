@@ -68,7 +68,7 @@ impl Egui {
         let flash = if pressed {
             1.
         } else {
-            app.navigation.motion.key_flash(rect)
+            app.navigation.motion.key_flash(rect.into())
         };
         Keycap { selected, flash }.paint(p, rect);
     }
@@ -377,7 +377,7 @@ fn keyboard_faces_share_the_settings_tile_color() {
             .connectivity
             .wifi
             .keyboard
-            .layout(|_, rect| keys.push(rect));
+            .layout(|_, area| keys.push(area.into()));
         check(&mut ui, &keys);
     }
     for (field, pad) in [
@@ -393,7 +393,7 @@ fn keyboard_faces_share_the_settings_tile_color() {
             .mqtt
             .broker
             .keyboard
-            .layout(|_, rect| keys.push(rect));
+            .layout(|_, area| keys.push(area.into()));
         check(&mut ui, &keys);
     }
     ui.app.navigation.page = Page::Offset(offset::View::Keyboard);
@@ -440,7 +440,7 @@ fn keyboard_feedback_follows_the_original_key_and_clears_on_cancel() {
         let gap = pos2(edge + 3., y);
         ui.render(&mut frame).unwrap();
         let idle = frame.clone();
-        assert!(ui.app.input(Pointer::Down(inside)), "{page:?}");
+        assert!(ui.app.input(Pointer::Down(inside.into())), "{page:?}");
         ui.render(&mut frame).unwrap();
         let pressed = frame.clone();
         let sample = (y as usize - 30) * SIDE + edge as usize - 10;
@@ -450,29 +450,29 @@ fn keyboard_feedback_follows_the_original_key_and_clears_on_cancel() {
             assert!(pressed[..274 * SIDE] == idle[..274 * SIDE], "{page:?}");
         }
         for (event, expected) in [
-            (Pointer::Move(gap), &idle),
-            (Pointer::Move(inside), &pressed),
+            (Pointer::Move(gap.into()), &idle),
+            (Pointer::Move(inside.into()), &pressed),
             (Pointer::Cancel, &idle),
         ] {
             assert!(ui.app.input(event), "{page:?}");
             ui.render(&mut frame).unwrap();
             assert!(frame == *expected, "{page:?} {event:?}");
         }
-        ui.app.input(Pointer::Up(inside));
+        ui.app.input(Pointer::Up(inside.into()));
         ui.render(&mut frame).unwrap();
         assert!(frame == idle, "{page:?}");
         // Lifting in the gap or returning after a drag must not type.
         for (movement, up) in [(gap, gap), (inside + vec2(25., 0.), inside)] {
-            ui.app.input(Pointer::Down(inside));
-            ui.app.input(Pointer::Move(movement));
-            ui.app.input(Pointer::Up(up));
+            ui.app.input(Pointer::Down(inside.into()));
+            ui.app.input(Pointer::Move(movement.into()));
+            ui.app.input(Pointer::Up(up.into()));
             ui.render(&mut frame).unwrap();
             assert!(frame == idle, "{page:?}");
         }
-        ui.app.input(Pointer::Down(inside));
-        ui.app.input(Pointer::Move(gap));
-        ui.app.input(Pointer::Move(inside));
-        assert!(ui.app.input(Pointer::Up(inside)));
+        ui.app.input(Pointer::Down(inside.into()));
+        ui.app.input(Pointer::Move(gap.into()));
+        ui.app.input(Pointer::Move(inside.into()));
+        assert!(ui.app.input(Pointer::Up(inside.into())));
         ui.render(&mut frame).unwrap();
         assert_eq!(frame[sample], idle[sample], "{page:?}");
         assert!(frame[..274 * SIDE] != idle[..274 * SIDE], "{page:?}");
@@ -503,8 +503,8 @@ fn quick_key_taps_leave_a_highlight_until_the_last_animation_frame() {
         ui.app.navigation.page = page;
         let sample = (y - 28) * SIDE + x;
         let point = pos2(x as f32, y as f32);
-        ui.app.input_at(Pointer::Down(point), ms(10));
-        ui.app.input_at(Pointer::Up(point), ms(18));
+        ui.app.input_at(Pointer::Down(point.into()), ms(10));
+        ui.app.input_at(Pointer::Up(point.into()), ms(18));
         let mut brightness = |time| {
             ui.app.tick_ui(ms(time));
             ui.render(&mut pixels).unwrap();
@@ -535,10 +535,10 @@ fn power_off_drops_a_held_key_and_hides_passwords_before_wake() {
         n.navigation.page = page;
         let point = pos2(45., 314.);
         let eye = pos2(615., 170.);
-        n.input(Pointer::Down(eye));
-        n.input(Pointer::Up(eye));
+        n.input(Pointer::Down(eye.into()));
+        n.input(Pointer::Up(eye.into()));
         assert!(n.connectivity.wifi.keyboard.reveal || n.connectivity.mqtt.broker.keyboard.reveal);
-        n.input(Pointer::Down(point));
+        n.input(Pointer::Down(point.into()));
         n.power_key(true, Duration::from_secs(1));
         n.power_key(false, Duration::from_millis(1100));
         assert_eq!(n.screen.mode, Mode::Off);
@@ -546,8 +546,8 @@ fn power_off_drops_a_held_key_and_hides_passwords_before_wake() {
         assert!(
             !n.connectivity.wifi.keyboard.reveal && !n.connectivity.mqtt.broker.keyboard.reveal
         );
-        n.input(Pointer::Down(point));
-        n.input(Pointer::Up(point));
+        n.input(Pointer::Down(point.into()));
+        n.input(Pointer::Up(point.into()));
         assert_eq!(n.screen.mode, Mode::Active);
         assert!(
             n.connectivity.wifi.keyboard.text().is_empty()

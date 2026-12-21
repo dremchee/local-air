@@ -128,7 +128,7 @@ impl Egui {
         let (position, alpha) = app.navigation.motion.light(open);
         // The open slider has one place. Packages can move the closed icon.
         let closed = app.light_icon();
-        let open_at = nav::QUICK_LIGHT.icon - vec2(nav::LIGHT_SHIFT, nav::LIGHT_RISE);
+        let open_at = Pos2::from(nav::QUICK_LIGHT.icon) - vec2(nav::LIGHT_SHIFT, nav::LIGHT_RISE);
         self.image(
             p,
             if app.screen.prefs.automatic {
@@ -274,9 +274,9 @@ mod tests {
         let tap = |ui: &mut Preview, ms| {
             let point = pos2(600., 160.);
             ui.app
-                .input_at(Pointer::Down(point), Duration::from_millis(ms));
+                .input_at(Pointer::Down(point.into()), Duration::from_millis(ms));
             ui.app
-                .input_at(Pointer::Up(point), Duration::from_millis(ms + 50));
+                .input_at(Pointer::Up(point.into()), Duration::from_millis(ms + 50));
         };
         ui.app.observe(&sample("disabled")).unwrap();
         ui.app.sensors.can_pm25 = false;

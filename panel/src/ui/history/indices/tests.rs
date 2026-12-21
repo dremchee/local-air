@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::geometry::point;
 use crate::Preview;
 use crate::{
     history::{Metric, Range, Series, Window},
@@ -18,8 +19,8 @@ fn state() -> Value {
 }
 
 fn tap(ui: &mut Preview, x: f32, y: f32) {
-    ui.app.input(Pointer::Down(pos2(x, y)));
-    ui.app.input(Pointer::Up(pos2(x, y)));
+    ui.app.input(Pointer::Down(point(x, y)));
+    ui.app.input(Pointer::Up(point(x, y)));
 }
 
 #[test]

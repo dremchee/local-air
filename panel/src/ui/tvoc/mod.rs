@@ -1,6 +1,7 @@
 //! UI-only policy. An alert never resets the sensor or changes its timer.
+use crate::input::geometry::Point;
 use crate::{app::App, nav::Page, system::Power, Measurement};
-use egui::{pos2, vec2, Pos2, Rect};
+use egui::{pos2, vec2, Rect};
 use std::cell::Cell;
 mod startup;
 #[cfg(test)]
@@ -35,12 +36,12 @@ impl Tvoc {
         }
     }
 
-    pub(crate) fn hit_help(&self, start: Pos2, end: Pos2) -> bool {
+    pub(crate) fn hit_help(&self, start: Point, end: Point) -> bool {
         self.initializing
             && self
                 .help
                 .get()
-                .is_some_and(|r| r.contains(start) && r.contains(end))
+                .is_some_and(|r| start.inside(r) && end.inside(r))
     }
 
     pub(crate) fn sync_warning(&mut self, dismissed: bool) -> bool {

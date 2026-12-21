@@ -1,5 +1,5 @@
+use super::geometry::Area;
 use crate::locale::Locale;
-use egui::{pos2, vec2, Rect};
 
 use crate::wifi::KeyboardKey;
 
@@ -100,13 +100,10 @@ pub(crate) fn keys(
     symbols: bool,
     accents: bool,
     multilingual: bool,
-    mut visit: impl FnMut(KeyboardKey, Rect),
+    mut visit: impl FnMut(KeyboardKey, Area),
 ) {
     let mut add = |key, x, y, width| {
-        visit(
-            key,
-            Rect::from_min_size(pos2(x, y), vec2(width, KEY_HEIGHT)),
-        );
+        visit(key, Area::new(x, y, width, KEY_HEIGHT));
     };
 
     let right = SCREEN - MARGIN;

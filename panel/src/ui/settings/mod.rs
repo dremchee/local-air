@@ -11,8 +11,9 @@ pub mod screen;
 pub mod units;
 mod update;
 pub mod weather;
+use crate::input::geometry::Point;
 use air_ui::{container::Grid, layout};
-use egui::{pos2, vec2, Pos2, Rect};
+use egui::{pos2, vec2, Rect};
 
 pub(crate) const FOOTER: Rect = row(5);
 pub(crate) const FOOTER_EDGE: f32 = top(5) - GAP;
@@ -56,27 +57,33 @@ pub(crate) fn dialog_buttons() -> (Rect, Rect) {
 }
 
 /// Whether a tap stayed on the single button across the footer.
-pub(crate) fn footer_tapped(start: Pos2, end: Pos2) -> bool {
+/// Whether a tap started and ended on the button in the page header.
+pub(crate) fn info_tapped(start: Point, end: Point) -> bool {
+    let area = air_ui::widget::InfoButton::touch();
+    start.inside(area) && end.inside(area)
+}
+
+pub(crate) fn footer_tapped(start: Point, end: Point) -> bool {
     air_ui::widget::footer::tapped(FOOTER, start, end)
 }
 
-pub(crate) fn dialog_choice(start: Pos2, end: Pos2) -> Option<bool> {
+pub(crate) fn dialog_choice(start: Point, end: Point) -> Option<bool> {
     air_ui::widget::footer::choice(FOOTER, start, end)
 }
 
 pub fn cell(index: usize) -> Rect {
     LIST_CELLS.cell(index)
 }
-pub fn hit(index: usize, start: Pos2, end: Pos2) -> bool {
+pub fn hit(index: usize, start: Point, end: Point) -> bool {
     let r = row(index);
-    r.contains(start) && r.contains(end)
+    start.inside(r) && end.inside(r)
 }
-pub fn switch_hit(index: usize, start: Pos2, end: Pos2) -> bool {
+pub fn switch_hit(index: usize, start: Point, end: Point) -> bool {
     air_ui::widget::Switch::hit(row(index), start, end)
 }
-pub fn list_index(pos: Pos2, scroll: f32) -> Option<usize> {
+pub fn list_index(pos: Point, scroll: f32) -> Option<usize> {
     let y = pos.y + scroll - TOP;
-    (LIST.contains(pos)
+    (pos.inside(LIST)
         && pos.y < LIST.bottom()
         && pos.x < LIST.right()
         && y >= 0.

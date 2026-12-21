@@ -8,7 +8,7 @@ impl Egui {
         // Shade the content without changing its layout.
         let [b, g, r, _] = layers::PANEL_BACKGROUND;
         let mut shade = egui::Mesh::default();
-        for (y, alpha) in [(OVERLAY_TOP, 0), (ENTRY.top(), 190), (720., 240)] {
+        for (y, alpha) in [(OVERLAY_TOP, 0), (ENTRY.min.y, 190), (720., 240)] {
             let color = Color32::from_rgba_unmultiplied(r, g, b, alpha);
             let i = shade.vertices.len() as u32;
             shade.colored_vertex(pos2(0., y + dy), color);
@@ -21,7 +21,7 @@ impl Egui {
         p.add(shade);
         let t = |key| app.screen.prefs.locale.text(key);
         p.rect_filled(
-            ENTRY.translate(vec2(0., dy)),
+            ENTRY.lowered(dy).into(),
             settings::RADIUS,
             settings::SURFACE,
         );
@@ -62,10 +62,10 @@ impl Egui {
                     t(Key::InstallCheck),
                     259.,
                 );
-                Button::Primary.paint(p, PRIMARY, t(Key::OtaInstall), true);
+                Button::Primary.paint(p, PRIMARY.into(), t(Key::OtaInstall), true);
                 Button::Secondary.paint(
                     p,
-                    ENTRY,
+                    ENTRY.into(),
                     t(if app.maintenance.installation.stock {
                         Key::InstallRestore
                     } else {
@@ -82,8 +82,8 @@ impl Egui {
                     t(Key::InstallPreserve),
                     259.,
                 );
-                Button::Primary.paint(p, PRIMARY, t(Key::StockShort), true);
-                Button::Secondary.paint(p, ENTRY, t(Key::Cancel), true);
+                Button::Primary.paint(p, PRIMARY.into(), t(Key::StockShort), true);
+                Button::Secondary.paint(p, ENTRY.into(), t(Key::Cancel), true);
             }
             Phase::Installing => {
                 self.dialog_message(p, Dialog::Install, t(Key::Installation), t(Key::OtaPending))
@@ -103,7 +103,7 @@ impl Egui {
                     _ => (Dialog::Success, Key::InstallFinished, Key::InstallRestart),
                 };
                 self.dialog_message(p, icon, t(title), t(body));
-                Button::Primary.paint(p, ENTRY, t(Key::Restart), true);
+                Button::Primary.paint(p, ENTRY.into(), t(Key::Restart), true);
             }
             Phase::RestartRequested | Phase::Restarting => {
                 self.spinner(app, p, pos2(360., 360.), "loading", 100., 1000)
@@ -115,7 +115,7 @@ impl Egui {
                     t(Key::InstallFinished),
                     t(Key::LocalUpdate),
                 );
-                Button::Primary.paint(p, ENTRY, t(Key::Done), true);
+                Button::Primary.paint(p, ENTRY.into(), t(Key::Done), true);
             }
             _ => {
                 let title = if phase == Phase::RestoreFailed {
@@ -133,7 +133,7 @@ impl Egui {
                         Key::OtaRequirements
                     }),
                 );
-                Button::Secondary.paint(p, ENTRY, t(Key::Back), true);
+                Button::Secondary.paint(p, ENTRY.into(), t(Key::Back), true);
             }
         }
         true

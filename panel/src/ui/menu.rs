@@ -1,6 +1,7 @@
+use super::grid::MENU_GRID;
 use super::*;
 use crate::locale::Key;
-use crate::nav::{MENU_GRID, MENU_TOP, ROWS};
+use crate::nav::{MENU_TOP, ROWS};
 use air_ui::container::Grid;
 pub(super) const MENU: [(Key, &str); 15] = [
     (Key::Screen, "screen"),

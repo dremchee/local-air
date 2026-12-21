@@ -1,11 +1,11 @@
 //! Display settings. Keep sensor readings, history and quality thresholds in native units.
+use crate::input::geometry::Point;
 use crate::Sensor;
 mod view;
 use crate::locale::{Key, Locale};
 use crate::settings;
 use crate::{app::App, nav::Page};
 use air_ui::widget::list::{Item, Line, List};
-use egui::Pos2;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -150,7 +150,7 @@ impl App {
         });
     }
 
-    pub(crate) fn units_input(&mut self, view: View, start: Pos2, end: Pos2) -> bool {
+    pub(crate) fn units_input(&mut self, view: View, start: Point, end: Point) -> bool {
         let prefs = &self.screen.prefs;
         let Some(action) = list(view, &prefs.units, prefs.locale)
             .tap(start, end)
@@ -235,8 +235,8 @@ pub fn list(view: View, units: &Units, locale: Locale) -> List<'static, Action> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::geometry::point;
     use crate::SENSORS;
-    use egui::pos2;
 
     #[test]
     fn imports_application_settings_and_rejects_invalid_json_units() {
@@ -330,13 +330,13 @@ mod tests {
     #[test]
     fn choices_persist_when_returning_and_gaps_are_inert() {
         fn tap(nav: &mut App, x: f32, y: f32) -> bool {
-            nav.input(crate::touch::Pointer::Down(pos2(x, y)));
-            nav.input(crate::touch::Pointer::Up(pos2(x, y)))
+            nav.input(crate::touch::Pointer::Down(point(x, y)));
+            nav.input(crate::touch::Pointer::Up(point(x, y)))
         }
         let mut nav = App::co2();
         nav.navigation.page = Page::Units(View::Main);
         assert!(!tap(&mut nav, 300., 210.));
-        assert!(!nav.units_input(View::Main, pos2(300., 199.), pos2(300., 202.)));
+        assert!(!nav.units_input(View::Main, point(300., 199.), point(300., 202.)));
         assert!(tap(&mut nav, 300., 160.));
         assert!(tap(&mut nav, 300., 260.));
         assert_eq!(nav.navigation.page, Page::Units(View::Temperature));

@@ -18,7 +18,7 @@ impl HistoryView {
 impl App {
     pub fn touch_at(&mut self, frame: Frame, now: Duration) -> bool {
         if let Some([a, b]) = frame.pair {
-            let center = pos2((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+            let center = point((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
             let span = (a - b).length().max(24.);
             if self.history.pinch.is_some() {
                 return self.pinch_to(center.x, span, now);
@@ -34,7 +34,7 @@ impl App {
         frame.primary.is_some_and(|p| self.input_at(p, now))
     }
 
-    pub(super) fn on_plot(p: Pos2) -> bool {
+    pub(super) fn on_plot(p: Point) -> bool {
         (268.0..610.).contains(&p.y)
     }
 
@@ -45,7 +45,7 @@ impl App {
             && !self.screen.fading()
     }
 
-    pub fn begin_pinch(&mut self, center: Pos2, span: f32, now: Duration) -> bool {
+    pub fn begin_pinch(&mut self, center: Point, span: f32, now: Duration) -> bool {
         if !self.can_zoom()
             || !Self::on_plot(center)
             || self
@@ -119,8 +119,8 @@ mod tests {
     }
 
     fn tap(nav: &mut App, x: f32, y: f32) {
-        nav.input(Pointer::Down(pos2(x, y)));
-        nav.input(Pointer::Up(pos2(x, y)));
+        nav.input(Pointer::Down(point(x, y)));
+        nav.input(Pointer::Up(point(x, y)));
     }
 
     #[test]
@@ -149,9 +149,9 @@ mod tests {
             assert!(!n.touching() && !n.navigation.motion.coasting());
             tap(&mut n, 420., 400.);
             assert_eq!(n.history.cursor, 21);
-            n.input(Pointer::Down(pos2(300., 400.)));
-            n.input(Pointer::Move(pos2(380., 400.)));
-            n.input(Pointer::Up(pos2(380., 400.)));
+            n.input(Pointer::Down(point(300., 400.)));
+            n.input(Pointer::Move(point(380., 400.)));
+            n.input(Pointer::Up(point(380., 400.)));
             assert_eq!(n.navigation.scroll, scroll - 80.);
         }
     }
@@ -160,13 +160,13 @@ mod tests {
     fn pinch_full_period_limits_tabs_and_help_keep_independent_scales() {
         let mut n = App::co2();
         let now = Duration::from_secs(1);
-        assert!(!n.begin_pinch(pos2(360., 410.), 100., now));
+        assert!(!n.begin_pinch(point(360., 410.), 100., now));
         n.open_history(Window::Day);
-        assert!(!n.begin_pinch(pos2(360., 650.), 100., now));
+        assert!(!n.begin_pinch(point(360., 650.), 100., now));
         for w in [Window::Day, Window::Month] {
             assert_eq!(n.history.window, w);
             assert_eq!(n.history.layout().width, w.width());
-            assert!(n.begin_pinch(pos2(360., 410.), 100., now));
+            assert!(n.begin_pinch(point(360., 410.), 100., now));
             n.pinch_to(360., 1., now);
             let layout = n.history.layout();
             assert_eq!((layout.max_scroll(), n.navigation.scroll), (0., 0.));
@@ -182,7 +182,7 @@ mod tests {
                 tap(&mut n, 520., 650.);
             }
         }
-        n.begin_pinch(pos2(360., 410.), 1., now);
+        n.begin_pinch(point(360., 410.), 1., now);
         n.pinch_to(360., 100., now);
         n.end_pinch();
         assert_eq!(n.history.layout().width, 120.);

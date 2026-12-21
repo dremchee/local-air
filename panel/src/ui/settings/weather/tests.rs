@@ -1,23 +1,25 @@
 use super::*;
+use crate::input::geometry::point;
+use crate::nav::BACK;
 
-fn tap(nav: &mut App, p: Pos2) -> bool {
+fn tap(nav: &mut App, p: Point) -> bool {
     nav.input(Pointer::Down(p));
     nav.input(Pointer::Up(p))
 }
 
 fn row(nav: &mut App, i: usize) -> bool {
-    tap(nav, settings::row(i).center())
+    tap(nav, settings::row(i).center().into())
 }
 
 fn choose(nav: &mut App, index: usize) -> bool {
     assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
-    let mut point = settings::row(index).center();
-    if point.y - nav.editors.weather.scroll >= LIST.bottom() {
-        nav.input(Pointer::Down(pos2(250., 620.)));
-        nav.input(Pointer::Up(pos2(250., 320.)));
+    let mut target = Point::from(settings::row(index).center());
+    if target.y - nav.editors.weather.scroll >= LIST.bottom() {
+        nav.input(Pointer::Down(point(250., 620.)));
+        nav.input(Pointer::Up(point(250., 320.)));
     }
-    point.y -= nav.editors.weather.scroll;
-    tap(nav, point)
+    target.y -= nav.editors.weather.scroll;
+    tap(nav, target)
 }
 
 #[test]
@@ -27,21 +29,21 @@ fn source_list_coasts_and_preserves_both_scroll_positions() {
     nav.navigation.scroll = 80.;
     nav.open_weather();
     assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
-    nav.input_at(Pointer::Down(pos2(200., 620.)), ms(10));
-    assert!(nav.input_at(Pointer::Move(pos2(200., 580.)), ms(60)));
-    assert!(nav.input_at(Pointer::Up(pos2(200., 555.)), ms(90)));
+    nav.input_at(Pointer::Down(point(200., 620.)), ms(10));
+    assert!(nav.input_at(Pointer::Move(point(200., 580.)), ms(60)));
+    assert!(nav.input_at(Pointer::Up(point(200., 555.)), ms(90)));
     let released = nav.editors.weather.scroll;
     assert!(nav.editors.weather.animating());
     assert!(nav.weather_tick(ms(110)));
     assert!(nav.editors.weather.scroll > released);
-    let stop = pos2(220., 180.);
+    let stop = point(220., 180.);
     nav.input_at(Pointer::Down(stop), ms(120));
     assert!(!nav.input_at(Pointer::Up(stop), ms(130)));
     assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
     assert!(!nav.weather_tick(ms(200)));
     let before = nav.editors.weather.scroll;
-    nav.input_at(Pointer::Down(pos2(200., 620.)), ms(210));
-    nav.input_at(Pointer::Move(pos2(200., 320.)), ms(250));
+    nav.input_at(Pointer::Down(point(200., 620.)), ms(210));
+    nav.input_at(Pointer::Move(point(200., 320.)), ms(250));
     assert_eq!(nav.editors.weather.scroll, MAX_SCROLL);
     assert!(nav.input_at(Pointer::Cancel, ms(270)));
     assert_eq!(nav.editors.weather.scroll, before);
@@ -50,8 +52,8 @@ fn source_list_coasts_and_preserves_both_scroll_positions() {
     assert_eq!(nav.navigation.page, Page::Weather(View::Main));
     assert_eq!(nav.editors.weather.draft.kind, Kind::Json);
     assert_eq!(nav.editors.weather.current().kind, Kind::Off);
-    nav.input(Pointer::Down(pos2(120., 250.)));
-    assert!(nav.input(Pointer::Up(pos2(360., 255.))));
+    nav.input(Pointer::Down(point(120., 250.)));
+    assert!(nav.input(Pointer::Up(point(360., 255.))));
     assert_eq!(nav.navigation.page, Page::Weather(View::Kind));
     assert_eq!(nav.editors.weather.scroll, selected_scroll);
     assert!(tap(&mut nav, BACK.center()));

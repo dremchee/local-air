@@ -1,4 +1,5 @@
 //! The LCD is the sole confirmation surface for a signed USB first boot.
+use crate::input::geometry::Area;
 use crate::services::{
     diagnostics,
     ota::{Slot, BUSY},
@@ -12,7 +13,6 @@ use crate::{
     touch::Pointer,
     Result,
 };
-use egui::{pos2, Rect};
 use serde_json::Value;
 use std::{
     fs,
@@ -26,8 +26,8 @@ const SCRIPT: &str = "/tmp/air-appliance/install.sh";
 const READY: &str = "/tmp/air-appliance/ready";
 const HIDE_FOR: Duration = Duration::from_secs(8);
 pub(crate) const OVERLAY_TOP: f32 = 562.;
-pub(crate) const ENTRY: Rect = Rect::from_min_max(pos2(30., 600.), pos2(690., 690.));
-pub(crate) const PRIMARY: Rect = Rect::from_min_max(pos2(30., 494.), pos2(690., 584.));
+pub(crate) const ENTRY: Area = Area::new(30., 600., 660., 90.);
+pub(crate) const PRIMARY: Area = Area::new(30., 494., 660., 90.);
 #[derive(Default, Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Phase {
     #[default]

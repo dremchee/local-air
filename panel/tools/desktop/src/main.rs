@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+use air_display::input::geometry::point;
 use air_display::ui::{BootLogo, BOOT_DURATION};
 use air_display::{
     history, nav::Page, system::Supply, touch::Pointer, Pixel, Preview, Result, SIDE,
@@ -171,7 +172,7 @@ impl Demo {
         let (from, to) = if right { (100., 620.) } else { (620., 100.) };
         let nav = &mut self.ui.app;
         nav.input_at(Pointer::button(from, 350., true), now);
-        nav.input_at(Pointer::Move(pos2(to, 350.)), now);
+        nav.input_at(Pointer::Move(point(to, 350.)), now);
         nav.input_at(Pointer::button(to, 350., false), now);
     }
 }
@@ -301,7 +302,7 @@ impl ApplicationHandler for App {
                 if !self.down {
                     return;
                 }
-                Pointer::Move(point)
+                Pointer::Move(point.into())
             }
             WindowEvent::PinchGesture { delta, phase, .. } if !self.down => {
                 let Backend::Local(demo) = &mut self.backend else {
@@ -310,7 +311,9 @@ impl ApplicationHandler for App {
                 let nav = &mut demo.ui.app;
                 if phase == TouchPhase::Started {
                     let Some(point) = self.cursor else { return };
-                    self.pinch = nav.begin_pinch(point, 1., now).then_some((point.x, 1.));
+                    self.pinch = nav
+                        .begin_pinch(point.into(), 1., now)
+                        .then_some((point.x, 1.));
                 }
                 if let Some((x, span)) = &mut self.pinch {
                     if delta.is_finite() && delta != 0. && phase != TouchPhase::Cancelled {
@@ -638,7 +641,7 @@ mod tests {
                 demo.render()?;
             }
             assert_eq!(demo.ui.app.history_request(), None);
-            assert!(demo.ui.app.begin_pinch(pos2(360., 410.), 1., now));
+            assert!(demo.ui.app.begin_pinch(pos2(360., 410.).into(), 1., now));
             assert!(demo.ui.app.pinch_to(360., 0.1, now));
             demo.render()?;
             assert_eq!(demo.ui.app.navigation.scroll, 0.);

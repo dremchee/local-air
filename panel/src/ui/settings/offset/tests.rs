@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::geometry::point;
 
 #[test]
 fn import_uses_sensor_ids_and_percentage_priority_only_in_sensors_section() {
@@ -46,8 +47,8 @@ fn localized_humidity_hints_distinguish_points_and_percent() {
 }
 
 fn tap(nav: &mut App, x: f32, y: f32) -> bool {
-    nav.input(crate::touch::Pointer::Down(pos2(x, y)));
-    nav.input(crate::touch::Pointer::Up(pos2(x, y)))
+    nav.input(crate::touch::Pointer::Down(point(x, y)));
+    nav.input(crate::touch::Pointer::Up(point(x, y)))
 }
 
 fn key(nav: &mut App, k: usize) {
@@ -264,16 +265,16 @@ fn touch_during_slide_cannot_type_or_save_on_release() {
         n.input_at(Pointer::Down(p), ms(down));
         n.input_at(Pointer::Up(p), ms(up));
     };
-    touch(&mut n, row, 1, 15);
+    touch(&mut n, row.into(), 1, 15);
     assert_eq!(n.navigation.page, Page::Offset(View::Keyboard));
     let key = key_rect(0).center();
-    touch(&mut n, key, 40, 350);
+    touch(&mut n, key.into(), 40, 350);
     assert_eq!(n.editors.offset.text, "0");
-    touch(&mut n, key, 351, 390);
+    touch(&mut n, key.into(), 351, 390);
     assert_eq!(n.editors.offset.text, "1");
-    touch(&mut n, pos2(60., 60.), 410, 440);
+    touch(&mut n, pos2(60., 60.).into(), 410, 440);
     assert_eq!(n.navigation.page, Page::Offset(View::Edit));
-    touch(&mut n, pos2(660., 60.), 455, 820);
+    touch(&mut n, pos2(660., 60.).into(), 455, 820);
     assert_eq!(n.navigation.page, Page::Offset(View::Edit));
     assert_eq!(n.screen.prefs.offsets, Offsets::default());
 }

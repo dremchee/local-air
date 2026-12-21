@@ -32,7 +32,8 @@ impl Segmented<'_> {
 
     /// The choice a touch from `start` to `end` picks: true for the right
     /// one. Both ends must be on the tile and on the same half.
-    pub fn pick(bounds: Rect, start: Pos2, end: Pos2) -> Option<bool> {
+    pub fn pick(bounds: Rect, start: impl Into<Pos2>, end: impl Into<Pos2>) -> Option<bool> {
+        let (start, end) = (start.into(), end.into());
         let right = |p: Pos2| p.x >= bounds.center().x;
         (bounds.contains(start) && bounds.contains(end) && right(start) == right(end))
             .then(|| right(end))

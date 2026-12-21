@@ -21,7 +21,8 @@ impl Action<'_> {
 }
 
 /// Whether a tap from `start` to `end` stayed on the single footer button.
-pub fn tapped(footer: Rect, start: Pos2, end: Pos2) -> bool {
+pub fn tapped(footer: Rect, start: impl Into<Pos2>, end: impl Into<Pos2>) -> bool {
+    let (start, end) = (start.into(), end.into());
     footer.contains(start) && footer.contains(end)
 }
 
@@ -37,7 +38,8 @@ pub fn buttons(footer: Rect) -> (Rect, Rect) {
 
 /// Which button of `footer` a tap from `start` to `end` landed on: `false`
 /// for Cancel, `true` for the action.
-pub fn choice(footer: Rect, start: Pos2, end: Pos2) -> Option<bool> {
+pub fn choice(footer: Rect, start: impl Into<Pos2>, end: impl Into<Pos2>) -> Option<bool> {
+    let (start, end) = (start.into(), end.into());
     let (cancel, action) = buttons(footer);
     let hit = |r: Rect| r.contains(start) && r.contains(end);
     if hit(cancel) {

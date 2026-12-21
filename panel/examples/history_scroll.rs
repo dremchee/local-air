@@ -1,4 +1,5 @@
 //! Replay an identical drag through populated and sparse history, without LCD or API I/O.
+use air_display::input::geometry::point;
 use air_display::{history::Window, touch::Pointer, Preview, Result, SIDE};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
@@ -41,17 +42,17 @@ fn main() -> Result<()> {
                         645. - step as f32 * 15.
                     }
                 };
-                ui.app.input_at(Pointer::Down(egui::pos2(x(0), 407.)), t);
+                ui.app.input_at(Pointer::Down(point(x(0), 407.)), t);
                 for i in 1..=40 {
                     t += Duration::from_micros(16667);
-                    ui.app.input_at(Pointer::Move(egui::pos2(x(i), 407.)), t);
+                    ui.app.input_at(Pointer::Move(point(x(i), 407.)), t);
                     ui.app.tick_ui(t);
                     let before = Instant::now();
                     ui.render(&mut pixels)?;
                     times.push(before.elapsed().as_micros());
                     std::hint::black_box(&pixels);
                 }
-                ui.app.input_at(Pointer::Up(egui::pos2(x(40), 407.)), t);
+                ui.app.input_at(Pointer::Up(point(x(40), 407.)), t);
                 ui.app.navigation.motion.cancel();
                 t += Duration::from_secs(1);
             }

@@ -56,6 +56,7 @@ impl Egui {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::geometry::point;
     use crate::locale::Locale;
     #[test]
     fn about_table_scrolls_between_fixed_controls() {
@@ -77,12 +78,13 @@ mod tests {
             let before = pixels.clone();
             let limit = ui.app.vertical_limit();
             assert!(limit > 0.);
-            ui.app.input(Pointer::Down(settings::FOOTER.center()));
-            ui.app.input(Pointer::Up(pos2(320., 140.)));
+            ui.app
+                .input(Pointer::Down(settings::FOOTER.center().into()));
+            ui.app.input(Pointer::Up(point(320., 140.)));
             assert_eq!(ui.app.navigation.scroll, 0.);
             assert_eq!(ui.app.navigation.page, Page::About);
-            ui.app.input(Pointer::Down(pos2(320., 590.)));
-            ui.app.input(Pointer::Up(pos2(320., 140.)));
+            ui.app.input(Pointer::Down(point(320., 590.)));
+            ui.app.input(Pointer::Up(point(320., 140.)));
             assert_eq!(ui.app.navigation.scroll, limit);
             ui.render(&mut pixels).unwrap();
             assert_eq!(ui.app.vertical_limit(), limit);
