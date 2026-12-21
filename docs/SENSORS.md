@@ -1,6 +1,6 @@
 # Sensor registry
 
-**In progress.** Steps 1 and 2 of the [migration](#migration) are done: [air-sensors](../crates/air-sensors/src/lib.rs) holds the keys, formulas, stored units, limits, offset limits, Home Assistant names and TVOC conversion constants. `air-offsets` takes its limits and offset bounds from it, and the collector its MQTT keys and discovery, archive columns and TVOC conversion. The rest is a proposal. It describes one place that knows what a sensor is, so the collector, the panel, the web panel, MQTT and packages stop keeping their own copies.
+**In progress.** Steps 1 to 3 of the [migration](#migration) are done: [air-sensors](../crates/air-sensors/src/lib.rs) holds the keys, formulas, stored units, limits, offset limits, Home Assistant names and TVOC conversion constants. `air-offsets` takes its limits and offset bounds from it, and the collector its MQTT keys and discovery, archive columns and TVOC conversion. In the panel, units and history metrics take a `Sensor`, and `SENSORS` in [lib.rs](../panel/src/lib.rs) gives the sensor of each card. Card values and the offset editor still count positions, because display.json stores offsets in that order. Steps 4 to 6 are a proposal. It describes one place that knows what a sensor is, so the collector, the panel, the web panel, MQTT and packages stop keeping their own copies.
 
 [Today](#today) · [Design](#design) · [Stored orders](#stored-orders) · [Presentation](#presentation) · [Migration](#migration) · [Adding a sensor](#adding-a-sensor)
 
