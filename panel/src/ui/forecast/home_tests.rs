@@ -47,7 +47,7 @@ fn initialized_time_adds_one_page_without_moving_quick_or_requiring_network() {
 #[test]
 fn direct_weather_and_aqi_return_to_summary_with_the_same_card() {
     let mut ui = Egui::new().unwrap();
-    ui.update(&tests::state()).unwrap();
+    ui.app.observe(&tests::state()).unwrap();
     let n = &mut ui.app;
     n.navigation.selected = 4;
     n.navigation.scroll = 193.;
@@ -277,7 +277,7 @@ fn returning_from_weather_shows_the_new_temperature_on_the_first_frame() {
         "version": 1, "simulated": false, "now_ms": UTC * 1000,
         "sensors": {"temperature": {"status": "collecting", "value": 21.0}}
     });
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     tap(&mut ui.app, 180., 635.);
     let old = render(&mut ui);
     swipe(&mut ui.app, 80., 630.);
@@ -285,7 +285,7 @@ fn returning_from_weather_shows_the_new_temperature_on_the_first_frame() {
     assert_eq!(ui.app.navigation.page, Page::Forecast);
     state["now_ms"] = ((UTC + 2) * 1000).into();
     state["sensors"]["temperature"]["value"] = 24.5.into();
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     tap(&mut ui.app, 60., 60.);
     assert_eq!(ui.app.navigation.page, Page::Summary);
     swipe(&mut ui.app, 630., 80.);
@@ -297,7 +297,7 @@ fn returning_from_weather_shows_the_new_temperature_on_the_first_frame() {
 
     // Compare the main reading with a fresh panel that never saw the old sample.
     let mut fresh = Egui::new().unwrap();
-    fresh.update(&state).unwrap();
+    fresh.app.observe(&state).unwrap();
     tap(&mut fresh.app, 180., 635.);
     let expected = render(&mut fresh);
     let reading = 160 * SIDE..330 * SIDE;
@@ -318,7 +318,7 @@ fn an_unconfigured_station_explains_empty_weather_without_starting_a_feed() {
     s.as_object_mut().unwrap().remove("forecast");
     s["simulated"] = serde_json::json!(false);
     s["now_ms"] = serde_json::json!(UTC * 1000);
-    ui.update(&s).unwrap();
+    ui.app.observe(&s).unwrap();
     swipe(&mut ui.app, 80., 630.);
     assert_eq!(ui.app.navigation.page, Page::Summary);
     let no_feed = render(&mut ui);
@@ -328,7 +328,7 @@ fn an_unconfigured_station_explains_empty_weather_without_starting_a_feed() {
         assert!(render(&mut ui) != no_feed);
         assert!(!ui.app.forecast.live() && !ui.app.forecast.available());
         ui.app.input(Pointer::Down(pos2(60., 60.)));
-        ui.update(&s).unwrap();
+        ui.app.observe(&s).unwrap();
         assert!(ui.app.input(Pointer::Up(pos2(60., 60.))));
         assert_eq!(ui.app.navigation.page, Page::Summary);
         assert_eq!(render(&mut ui), no_feed);

@@ -68,7 +68,7 @@ impl Run {
         let mut live = self.state.clone();
         live["simulated"] = false.into();
         live["now_ms"] = (clock * 1000).into();
-        self.demo.ui.update(&live)?;
+        self.demo.ui.app.observe(&live)?;
         // A station feed is accepted only for the city it was fetched for.
         let nav = &mut self.demo.ui.app;
         // Outside the demo the savers read the device's local clock.
@@ -245,7 +245,7 @@ impl Run {
                 if let Some(v) = state["forecast"]["clock_s"].as_i64() {
                     state["forecast"]["clock_s"] = (v + seconds).into();
                 }
-                self.demo.ui.update(state)?;
+                self.demo.ui.app.observe(state)?;
                 self.feed_outdoor()?;
                 self.frame()
             }

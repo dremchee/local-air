@@ -133,11 +133,11 @@ impl Egui {
     pub(crate) fn archive_query(&self) -> Query {
         Query {
             prefs: self.app.screen.prefs,
-            now_ms: self.now_ms,
-            history_display: self.history_display,
-            history_day_offset: self.history_day_offset,
-            history_day_starts: self.history_day_starts,
-            simulated: self.simulated,
+            now_ms: self.app.station.now_ms,
+            history_display: self.app.station.history_display,
+            history_day_offset: self.app.station.history_day_offset,
+            history_day_starts: self.app.station.history_day_starts,
+            simulated: self.app.station.simulated,
         }
     }
 
@@ -156,9 +156,9 @@ impl Egui {
                 // A manual clock correction can put midnight between two quarters.
                 && s.calendar == query.calendar(s.window)
                 && match &s.day_starts_s {
-                    Some(starts) => (starts[29]..starts[30]).contains(&(self.now_ms / 1000)),
+                    Some(starts) => (starts[29]..starts[30]).contains(&(self.app.station.now_ms / 1000)),
                     None => s.window != Window::Month
-                        || (self.now_ms + s.offset).div_euclid(s.window.step())
+                        || (self.app.station.now_ms + s.offset).div_euclid(s.window.step())
                             == (s.end + s.offset).div_euclid(s.window.step())
                 }
                 && self.history_quarter() == s.loaded_ms.div_euclid(Window::Day.step())
@@ -170,7 +170,7 @@ impl Egui {
 
     /// The station and panel identify the same UTC quarter, regardless of zone.
     pub fn history_quarter(&self) -> i64 {
-        self.now_ms.div_euclid(Window::Day.step())
+        self.app.station.now_ms.div_euclid(Window::Day.step())
     }
 
     pub fn set_history(&mut self, data: &Value) -> Result<()> {
@@ -353,14 +353,14 @@ impl Egui {
         let metric = s.metric;
         let key = metric.key().expect("verified history metric");
         let units = prefs.units;
-        let t = s.label_time(current, prefs, self.simulated);
+        let t = s.label_time(current, prefs, self.app.station.simulated);
         let daily = win == Window::Month;
         let date = locale.date(t, true);
         let when = if daily {
             date
         } else {
             let time = prefs.clock.localized_time(locale, t.hour(), t.minute());
-            if !self.simulated && prefs.clock.repeated(t) {
+            if !self.app.station.simulated && prefs.clock.repeated(t) {
                 format!(
                     "{date}   {time}   {}",
                     crate::datetime::gmt(t.offset().whole_minutes())
@@ -420,7 +420,7 @@ impl Egui {
             {
                 continue;
             }
-            let t = s.label_time(n, prefs, self.simulated);
+            let t = s.label_time(n, prefs, self.app.station.simulated);
             let half_hour =
                 prefs.clock.h24 && layout.width >= 47. && (30..45).contains(&t.minute());
             if daily || half_hour || (t.minute() < 15 && t.hour().is_multiple_of(hour_stride)) {

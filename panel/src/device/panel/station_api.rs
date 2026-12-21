@@ -46,7 +46,7 @@ pub(super) fn configured_ui() -> Result<Egui> {
 // Exercise the real loopback API and software renderer without opening DRM/input.
 pub fn check_display(dir: &Path) -> Result<()> {
     let mut ui = configured_ui()?;
-    ui.update_state(&state()?);
+    ui.app.observe_state(&state()?);
     let day = get(&ui.history_path(air_display::history::Window::Day))?;
     let month = get(&ui.history_path(air_display::history::Window::Month))?;
     crate::preview_history(ui, dir, &day, &month)

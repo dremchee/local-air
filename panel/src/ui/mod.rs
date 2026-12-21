@@ -34,7 +34,6 @@ use crate::{
     nav::{Page, CARDS},
 };
 use crate::{locale::Key, wifi_driver::Link};
-use air_sensors::state::StationState;
 use dialog::Dialog;
 use egui::{
     pos2, vec2, Align2, Color32, Context, FontData, FontDefinitions, FontFamily, FontId, Painter,
@@ -42,7 +41,6 @@ use egui::{
 };
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 use serde_json::Value;
-use settings::offset::sensor_reset::{ResetSensor, SensorReset};
 use std::io;
 
 pub use boot::{render_boot, BootLogo, BOOT_DURATION};
@@ -121,21 +119,12 @@ pub struct Egui {
     home_revision: u64,
     saver_motion: savers::SaverMotion,
     transition: transition::Frame,
-    simulated: bool,
-    history_day_offset: bool,
-    history_day_starts: bool,
-    history_display: bool,
-    sensor_resets: [Option<SensorReset>; 2],
-    tvoc_startup: Option<tvoc::Startup>,
-    now_ms: i64,
     icons: icons::Icons,
     /// Icons of the package quick buttons, off and on, in the order of
     /// `Registry::quick_buttons`.
     package_icons: Vec<[TextureHandle; 2]>,
     /// Icons of package screens.
     screen_icons: package_screen::ScreenIcons,
-    values: [Measurement; 5],
-    originals: [Option<f64>; 5],
 }
 
 fn rgba(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>)> {
@@ -174,112 +163,6 @@ impl Egui {
         return Self::with_resources(fonts, assets);
         #[cfg(not(feature = "device-assets"))]
         Self::with_resources(fonts)
-    }
-
-    /// Compare the visible timers on all five cards. The collector already subtracts time
-    /// since the last sample, including when the wall clock is unavailable.
-    pub fn countdown_changed(&self, state: &Value) -> bool {
-        StationState::decode(state).is_ok_and(|state| self.countdown_changed_state(&state))
-    }
-
-    pub fn countdown_changed_state(&self, state: &StationState) -> bool {
-        if self.app.screen.mode != screen::Mode::Active || self.app.power != system::Power::Closed {
-            return false;
-        }
-        if self.app.navigation.page == Page::Offset(offset::View::ResetTvoc) {
-            return self.tvoc_startup != tvoc::Startup::from_state(state);
-        }
-        if self.app.navigation.page != Page::Sensors {
-            return false;
-        }
-        let seconds = |ms: u64| ms.div_ceil(1000);
-        crate::SENSORS.iter().enumerate().any(|(i, &sensor)| {
-            self.values[i].remaining_ms.map(seconds)
-                != Measurement::remaining(sensor.key(), state.sensors.get(sensor)).map(seconds)
-        })
-    }
-
-    pub fn update(&mut self, s: &Value) -> Result<()> {
-        #[cfg(feature = "reset-sim")]
-        {
-            self.app.sensors.reset_demo = None;
-        }
-        self.update_state(&StationState::decode(s)?);
-        Ok(())
-    }
-
-    pub fn update_state(&mut self, s: &StationState) {
-        // A regular snapshot never authorizes interactive simulation, even
-        // when replaying a scripted reset with a confirmation on screen.
-        #[cfg(feature = "reset-sim")]
-        {
-            self.app.sensors.reset_demo = None;
-        }
-        self.values = app::measurements::decode_state(s);
-        self.app.editors.offset.co2 = s
-            .co2_service
-            .as_ref()
-            .map(settings::offset::calibration::Service::from_report);
-        self.app.about.observe(s);
-        let had_summary = self.app.has_summary();
-        self.app.forecast_update(s);
-        self.app
-            .update_time_sync(s.time_sync.as_deref(), s.time_sync_error.as_deref());
-        self.sensor_resets = [None; 2];
-        if s.reset_replay() {
-            for sensor in ResetSensor::ALL {
-                let i = sensor.measurement_index();
-                let reset = match sensor {
-                    ResetSensor::Co2 => &s.co2_reset,
-                    ResetSensor::Tvoc => &s.tvoc_reset,
-                }
-                .as_ref()
-                .map(|report| SensorReset::from_report(report, sensor));
-                if reset.is_some_and(|reset| reset.initializing(&self.values[i])) {
-                    self.values[i] = Measurement {
-                        state: "initializing".into(),
-                        remaining_ms: reset.and_then(SensorReset::remaining),
-                        ..Default::default()
-                    };
-                }
-                self.sensor_resets[sensor as usize] = reset;
-            }
-        }
-        self.tvoc_startup = tvoc::Startup::from_state(s);
-        self.app.editors.offset.tvoc = s.tvoc_reset_run;
-        self.app.editors.offset.tvoc_warming = self.tvoc_startup.is_some();
-        self.app.sensors.tvoc.observe(&self.values[1]);
-        self.app.sync_tvoc_warning();
-        self.app.sensors.indices = history::Indices::read(s, &self.values);
-        self.invalidate_cards();
-        self.originals = self.values.each_ref().map(|m| m.value);
-        self.now_ms = s.now_ms;
-        self.simulated = s.simulated();
-        self.app.about.readings = app::measurements::Readings::new(s, &self.values);
-        if self.app.sensors.tvoc.initializing {
-            self.app.about.readings.states[1] = Some(Key::SensorResetRunning);
-        }
-        let display = !self.simulated && s.history_display;
-        if display != self.history_display {
-            self.app.clear_history();
-            self.history_display = display;
-        }
-        self.history_day_offset = !self.simulated && s.history_day_offset;
-        self.history_day_starts = !self.simulated && s.history_day_starts;
-        if s.clock_available == Some(false) {
-            self.app.sync_display_time(None);
-            self.app.clear_history();
-        } else {
-            let screen = &mut self.app.screen;
-            screen.clock_unavailable = false;
-            // Demo packets carry elapsed sensor time plus a checked civil
-            // clock. Keep now_ms relative for the indoor history cursor.
-            let demo = self.app.forecast.demo_clock();
-            screen.unix = demo.unwrap_or(self.now_ms / 1000) + screen.prefs.correction;
-        }
-        if had_summary {
-            self.app.reconcile_summary();
-        }
     }
 
     fn image(&self, p: &Painter, key: &str, x: f32, y: f32) {
@@ -336,31 +219,6 @@ impl Egui {
         self.render(pixels)
     }
 
-    fn adjusted_value(&self, i: usize) -> Option<f64> {
-        self.originals[i].map(|raw| self.app.about.readings.adjust(&self.app, i, raw))
-    }
-
-    // The local switch is immediate. Old snapshots may still be in flight
-    // for several seconds, even after the worker has stopped the previous run.
-    fn sync_pm25_card(&mut self) {
-        let Some(state) = self
-            .app
-            .about
-            .readings
-            .pm25_override(&self.app, self.values[0].state == "disabled")
-        else {
-            return;
-        };
-        if self.values[0].state != state {
-            self.values[0] = Measurement {
-                state: state.into(),
-                ..Default::default()
-            };
-            self.originals[0] = None;
-            self.invalidate_cards();
-        }
-    }
-
     #[cfg(feature = "gpu-bench")]
     pub fn with_bench_renderer(mut self, engine: impl BenchRenderer + 'static) -> Self {
         self.engine = Box::new(engine);
@@ -383,13 +241,7 @@ impl Egui {
         if pixels.len() != SIDE * SIDE {
             return Err("invalid BGRA buffer".into());
         }
-        self.sync_pm25_card();
-        for (i, sensor) in SENSORS.into_iter().enumerate() {
-            if let Some(n) = self.adjusted_value(i) {
-                self.values[i].value = Some(n);
-                self.values[i].display = self.app.screen.prefs.units.format(sensor, n);
-            }
-        }
+        self.app.refresh_readings();
         if self.home_revision != self.app.home_revision {
             self.home_revision = self.app.home_revision;
             self.invalidate_cards();

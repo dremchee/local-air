@@ -36,7 +36,7 @@ fn sync_notice_follows_station_status_and_yields_to_the_rtc_warning() {
         ("unknown", None),
     ] {
         state["time_sync"] = status.into();
-        ui.update(&state).unwrap();
+        ui.app.observe(&state).unwrap();
         assert_eq!(ui.app.clock_notice(), expected);
     }
     state["time_sync"] = "unavailable".into();
@@ -49,12 +49,12 @@ fn sync_notice_follows_station_status_and_yields_to_the_rtc_warning() {
         ("unknown", Key::TimeServerUnavailable),
     ] {
         state["time_sync_error"] = error.into();
-        ui.update(&state).unwrap();
+        ui.app.observe(&state).unwrap();
         assert_eq!(ui.app.clock_notice(), Some(expected));
     }
     state["time_sync_error"] = "retry_wait".into();
     state["time_sync"] = "synced".into();
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     assert_eq!(ui.app.clock_notice(), Some(Key::TimeSynced));
     tap(&mut ui.app, 600., 260.);
     assert_eq!(ui.app.clock_notice(), None);
@@ -64,7 +64,7 @@ fn sync_notice_follows_station_status_and_yields_to_the_rtc_warning() {
     assert_eq!(ui.app.clock_notice(), Some(Key::ClockMayReset));
     ui.app.editors.datetime.rtc_unconfirmed = false;
     state.as_object_mut().unwrap().remove("time_sync");
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     assert_eq!(ui.app.clock_notice(), None);
 }
 

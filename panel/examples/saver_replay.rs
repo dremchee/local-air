@@ -28,7 +28,7 @@ fn main() -> air_display::Result<()> {
         last = Some(ms);
         let mut clock = false;
         for ui in [&mut full, &mut station] {
-            ui.update(&data)?;
+            ui.app.observe(&data)?;
             let s = &mut ui.app.screen;
             s.mode = Mode::Saver;
             s.prefs.saver = 1;

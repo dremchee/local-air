@@ -31,7 +31,7 @@ fn direct_home_tracks_swipes_and_updates_without_bitmaps() {
             "sensors": {"co2": {"status": "collecting", "value": reading}}
         });
         for renderer in [&mut ui, &mut reference] {
-            renderer.update(&state).unwrap();
+            renderer.app.observe(&state).unwrap();
             renderer.app.sync_display_time(Some(1_797_411_600));
             renderer.app.screen.prefs.effect = effect;
             renderer.app.screen.prefs.wrap = true;
@@ -51,9 +51,9 @@ fn direct_home_tracks_swipes_and_updates_without_bitmaps() {
         }
     }
     assert!(pixels.borrow()[100 * SIDE..400 * SIDE] != initial[100 * SIDE..400 * SIDE]);
-    ui.values[0].state = "preparing".into();
+    ui.app.station.values[0].state = "preparing".into();
     assert!(ui.preparation_interval().is_some());
-    ui.values[0].remaining_ms = Some(500);
+    ui.app.station.values[0].remaining_ms = Some(500);
     assert!(ui.preparation_interval().is_none());
 }
 
@@ -73,7 +73,7 @@ fn live_readings_refresh_both_card_sizes_mid_swipe() {
         })
     };
     let updated = sample(1_797_340_187_700, 1800, 115);
-    ui.update(&sample(1_797_340_186_700, 750, 7)).unwrap();
+    ui.app.observe(&sample(1_797_340_186_700, 750, 7)).unwrap();
     for renderer in [&mut ui, &mut reference] {
         renderer.app.navigation.selected = 2;
         renderer.app.screen.prefs.effect = Effect::Slide;
@@ -83,7 +83,7 @@ fn live_readings_refresh_both_card_sizes_mid_swipe() {
     let before = pixels.borrow().clone();
 
     // Hold the finger still while the collector sends another packet.
-    ui.update(&updated).unwrap();
+    ui.app.observe(&updated).unwrap();
     ui.render(&mut scratch).unwrap();
     assert!(ui.gpu_active() && ui.layer.is_none());
     assert_eq!(ui.app.navigation.motion.drag, Some(0.25));
@@ -103,7 +103,7 @@ fn live_readings_refresh_both_card_sizes_mid_swipe() {
     }
 
     // A cold CPU UI has never seen the first sample.
-    reference.update(&updated).unwrap();
+    reference.app.observe(&updated).unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     reference.render(&mut frame).unwrap();
     let diff = changed_pixels(&frame, &after);

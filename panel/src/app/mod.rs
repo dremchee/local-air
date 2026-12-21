@@ -15,5 +15,7 @@ pub(crate) mod profile;
 pub(crate) mod reset;
 
 mod state;
+mod station;
 pub use mqtt::Mqtt;
 pub use state::{App, Connectivity, Editors, Maintenance, SensorState};
+pub use station::Station;

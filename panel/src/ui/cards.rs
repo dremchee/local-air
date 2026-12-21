@@ -52,8 +52,8 @@ impl Egui {
         if screen.clock_unavailable {
             return None;
         }
-        if self.simulated && self.app.forecast.demo_clock().is_none() {
-            time::OffsetDateTime::from_unix_timestamp(self.now_ms.div_euclid(1000)).ok()
+        if self.app.station.simulated && self.app.forecast.demo_clock().is_none() {
+            time::OffsetDateTime::from_unix_timestamp(self.app.station.now_ms.div_euclid(1000)).ok()
         } else {
             Some(screen.prefs.clock.local(screen.unix))
         }
@@ -83,7 +83,7 @@ impl Egui {
         self.quick_light(p, dx, false);
     }
     pub(super) fn preparing_spinner(&self, i: usize) -> bool {
-        let value = &self.values[i];
+        let value = &self.app.station.values[i];
         value.remaining_ms.is_none()
             && value.state == "preparing"
             && !(SENSORS[i] == Sensor::Tvoc && self.app.sensors.tvoc.initializing)
@@ -153,7 +153,7 @@ impl Egui {
                 .prefs
                 .units
                 .localized_label(SENSORS[i], locale);
-            let value = &self.values[i];
+            let value = &self.app.station.values[i];
             let (bar, message) = value
                 .value
                 .map(|v| quality::grade(KEYS[i], v, self.app.screen.prefs.units.china))

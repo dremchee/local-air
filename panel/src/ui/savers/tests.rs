@@ -22,7 +22,7 @@ fn cached_flip_matches_fresh_face_through_midnight_and_live_samples() {
                 "sensors": {"co2": {"status": "collecting", "value": ppm}}
             });
             for ui in [&mut cached, &mut fresh] {
-                ui.update(&sample).unwrap();
+                ui.app.observe(&sample).unwrap();
                 ui.app.screen.mode = screen::Mode::Saver;
                 ui.app.screen.prefs.saver = kind;
                 ui.app.screen.prefs.clock.offset_min = 0;
@@ -52,9 +52,9 @@ fn cold_state_shows_readings_without_a_clock_and_recovers() {
         "now_ms": 0,
         "sensors": {"co2": {"status": "collecting", "value": 812.0}}
     });
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     assert_eq!(ui.header_clock(), crate::datetime::NO_CLOCK);
-    assert_eq!(ui.values[2].display, "812");
+    assert_eq!(ui.app.station.values[2].display, "812");
     assert!(ui.display_time().is_none());
     ui.app.navigation.page = Page::History;
     assert!(ui.history_request().is_none());
@@ -70,7 +70,7 @@ fn cold_state_shows_readings_without_a_clock_and_recovers() {
     state["clock_available"] = true.into();
     state["clock_trusted"] = true.into();
     state["now_ms"] = 1_797_336_000_000_i64.into();
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     assert_ne!(ui.header_clock(), crate::datetime::NO_CLOCK);
     assert!(ui.display_time().is_some());
     assert!(ui.history_request().is_some());
@@ -87,10 +87,10 @@ fn sample_scheduling_tracks_corrected_color_and_actual_clock_mode() {
     };
     ui.app.screen.mode = screen::Mode::Saver;
     ui.app.screen.prefs.saver = 1;
-    ui.update(&sample(998., "collecting", false)).unwrap();
+    ui.app.observe(&sample(998., "collecting", false)).unwrap();
     assert!(ui.sample_needs_frame());
     ui.render(&mut frame).unwrap();
-    ui.update(&sample(1000., "collecting", false)).unwrap();
+    ui.app.observe(&sample(1000., "collecting", false)).unwrap();
     assert!(!ui.sample_needs_frame());
     let stable = frame.clone();
     ui.render(&mut frame).unwrap();
@@ -102,12 +102,12 @@ fn sample_scheduling_tracks_corrected_color_and_actual_clock_mode() {
     ui.render(&mut frame).unwrap();
     assert!(ui.saver_animating());
     assert!(!ui.sample_needs_frame());
-    ui.update(&sample(1000., "collecting", true)).unwrap();
+    ui.app.observe(&sample(1000., "collecting", true)).unwrap();
     assert!(ui.sample_needs_frame());
-    ui.update(&sample(1001., "stale", true)).unwrap();
+    ui.app.observe(&sample(1001., "stale", true)).unwrap();
     assert!(ui.sample_needs_frame());
     ui.render(&mut frame).unwrap();
-    ui.update(&sample(1001., "collecting", false)).unwrap();
+    ui.app.observe(&sample(1001., "collecting", false)).unwrap();
     assert!(ui.sample_needs_frame());
     ui.render(&mut frame).unwrap();
     ui.app.screen.unix += 86400;
@@ -146,9 +146,10 @@ fn clock_demo_matches_a_live_frame_without_relabeling_history_or_requesting_a_fe
             ui.app.screen.prefs.correction = correction;
             ui.app.screen.prefs.location = Selection::from_key("Europe/Moscow");
         }
-        demo.update(&json!({"version":1,"simulated":true,"now_ms":elapsed * 1000,
+        demo.app.observe(&json!({"version":1,"simulated":true,"now_ms":elapsed * 1000,
                 "sensors":{},"forecast":{"source":"moscow_demo_v1","clock_s":stamp,"status":"offline"}})).unwrap();
-        live.update(&json!({"version":1,"simulated":false,"now_ms":stamp * 1000,"sensors":{}}))
+        live.app
+            .observe(&json!({"version":1,"simulated":false,"now_ms":stamp * 1000,"sensors":{}}))
             .unwrap();
         live.app.screen.seconds = clock.seconds_since_midnight(stamp + correction);
         assert_eq!(demo.header_clock(), time);
@@ -180,7 +181,7 @@ fn clock_replay_keeps_minute_deadlines_and_discarded_dates_off_the_face() {
     for sec in [58, 59, 60] {
         sample["now_ms"] = (sec * 1000).into();
         sample["forecast"]["clock_s"] = (1_797_411_600 + sec).into();
-        ui.update(&sample).unwrap();
+        ui.app.observe(&sample).unwrap();
         let s = &mut ui.app.screen;
         let tick = D::from_secs(sec as u64);
         let seconds = s.prefs.clock.seconds_since_midnight(s.unix);
@@ -191,7 +192,7 @@ fn clock_replay_keeps_minute_deadlines_and_discarded_dates_off_the_face() {
     }
     assert!(ui.saver_animating());
     sample["clock_available"] = false.into();
-    ui.update(&sample).unwrap();
+    ui.app.observe(&sample).unwrap();
     assert!(ui.sample_needs_frame());
     ui.render(&mut pixels).unwrap();
     assert!(!ui.saver_animating());
@@ -200,7 +201,7 @@ fn clock_replay_keeps_minute_deadlines_and_discarded_dates_off_the_face() {
     assert!(!ui.app.has_summary());
     sample["clock_available"] = true.into();
     sample["forecast"]["clock_s"] = 1_797_411_599.into();
-    ui.update(&sample).unwrap();
+    ui.app.observe(&sample).unwrap();
     assert!(!ui.app.has_summary());
     assert_eq!(ui.header_clock(), "00:01");
     assert_eq!(ui.saver_seconds(), 60);
@@ -219,12 +220,12 @@ fn date_uses_user_offset_and_simulation_uses_utc() {
     let mut ui = Egui::new().unwrap();
     ui.app.screen.unix = 23 * 3600;
     ui.app.screen.prefs.clock.offset_min = 90;
-    ui.now_ms = 23 * 3600 * 1000;
+    ui.app.station.now_ms = 23 * 3600 * 1000;
     assert_eq!(ui.display_time().unwrap().day(), 2);
     ui.app.screen.prefs.clock.offset_min = 0;
     assert_eq!(ui.display_time().unwrap().day(), 1);
     ui.app.screen.prefs.clock.offset_min = 90;
-    ui.simulated = true;
+    ui.app.station.simulated = true;
     assert_eq!(ui.display_time().unwrap().day(), 1);
 }
 

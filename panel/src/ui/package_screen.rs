@@ -107,7 +107,7 @@ impl Host for PanelHost<'_> {
         let i = crate::KEYS.iter().position(|k| *k == key)?;
         let prefs = &self.ui.app.screen.prefs;
         let locale = prefs.locale;
-        let value = &self.ui.values[i];
+        let value = &self.ui.app.station.values[i];
         let bar = value
             .value
             .map(|v| quality::grade(crate::KEYS[i], v, prefs.units.china).0)

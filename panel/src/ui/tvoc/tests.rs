@@ -11,10 +11,11 @@ use serde_json::json;
 use std::{fs, time::Duration};
 
 fn sample(ui: &mut Egui, status: &str, ms: u64) {
-    ui.update(&json!({"version":1,"now_ms":0,"sensors":{
-        "tvoc":{"status":status,"remaining_ms":ms,"value":65}
-    }}))
-    .unwrap();
+    ui.app
+        .observe(&json!({"version":1,"now_ms":0,"sensors":{
+            "tvoc":{"status":status,"remaining_ms":ms,"value":65}
+        }}))
+        .unwrap();
 }
 
 fn gesture(ui: &mut Egui, start: (f32, f32), end: (f32, f32)) {
@@ -249,10 +250,10 @@ fn compact_warmup_ticks_in_place_without_starting_a_spinner() {
         let data = json!({"version":1,"now_ms":0,"sensors":{
             "tvoc":{"status":state,"remaining_ms":ms - 1000}
         }});
-        assert!(ui.countdown_changed(&data));
-        ui.update(&data).unwrap();
+        assert!(ui.app.countdown_changed(&data));
+        ui.app.observe(&data).unwrap();
         ui.render(&mut frame).unwrap();
-        assert!(!ui.countdown_changed(&data));
+        assert!(!ui.app.countdown_changed(&data));
         let mut changed = 0;
         for (i, (a, b)) in frame.iter().zip(&before).enumerate() {
             if a != b {
@@ -261,7 +262,7 @@ fn compact_warmup_ticks_in_place_without_starting_a_spinner() {
             }
         }
         assert!(changed > 10);
-        assert!(ui.values[1].value.is_none());
+        assert!(ui.app.station.values[1].value.is_none());
         assert_eq!(ui.preparation_interval(), None);
     }
 }
@@ -283,30 +284,30 @@ fn reset_countdown_survives_switching_from_tvoc_to_co2() {
             "reset":{"tvoc":{"phase":phase,"remaining_ms":ms}}})
     };
     ui.app.navigation.selected = 1;
-    ui.update(&reset(250_000)).unwrap();
+    ui.app.observe(&reset(250_000)).unwrap();
     ui.render(&mut frame).unwrap();
-    assert!(ui.values[1].value.is_none());
+    assert!(ui.app.station.values[1].value.is_none());
     tap(&mut ui, 150., 470.);
     assert_eq!(ui.app.navigation.selected, 2);
     ui.app.tick_ui(Duration::from_secs(1));
     ui.render(&mut frame).unwrap();
     let before = frame.clone();
     let next = reset(249_000);
-    assert!(ui.countdown_changed(&next));
-    ui.update(&next).unwrap();
+    assert!(ui.app.countdown_changed(&next));
+    ui.app.observe(&next).unwrap();
     ui.render(&mut frame).unwrap();
-    assert!(!ui.countdown_changed(&next));
+    assert!(!ui.app.countdown_changed(&next));
     assert!(frame[..420 * SIDE] == before[..420 * SIDE]);
     assert!((430..466).any(|y| {
         let timer = y * SIDE + 460..y * SIDE + 690;
         frame[timer.clone()] != before[timer]
     }));
-    assert_eq!(ui.values[2].value, Some(750.));
-    assert_eq!(ui.values[1].remaining_ms, Some(249_000));
-    assert!(ui.values[1].value.is_none());
-    ui.update(&reset(0)).unwrap();
-    assert_eq!(ui.values[1].value, Some(300.));
-    assert_eq!(ui.values[2].value, Some(750.));
+    assert_eq!(ui.app.station.values[2].value, Some(750.));
+    assert_eq!(ui.app.station.values[1].remaining_ms, Some(249_000));
+    assert!(ui.app.station.values[1].value.is_none());
+    ui.app.observe(&reset(0)).unwrap();
+    assert_eq!(ui.app.station.values[1].value, Some(300.));
+    assert_eq!(ui.app.station.values[2].value, Some(750.));
 }
 
 #[test]
@@ -320,11 +321,13 @@ fn preparing_icon_tracks_the_card_and_only_wakes_visible_sensors() {
         "humidity":{"status":"preparing","remaining_ms":12_000},
         "co2":{"status":"collecting","value":750}
     }});
-    ui.update(&data).unwrap();
+    ui.app.observe(&data).unwrap();
     ui.render(&mut frame).unwrap();
     let first = frame.clone();
     assert_eq!(ui.preparation_interval(), Some(Duration::from_millis(50)));
-    assert!(ui.values[3].value.is_none() && ui.values[3].display.is_empty());
+    assert!(
+        ui.app.station.values[3].value.is_none() && ui.app.station.values[3].display.is_empty()
+    );
     ui.app.tick_ui(Duration::from_millis(500));
     ui.render(&mut frame).unwrap();
     let mut changed = 0;
@@ -374,7 +377,7 @@ fn preparing_icon_tracks_the_card_and_only_wakes_visible_sensors() {
     ] {
         let mut next = data.clone();
         next["sensors"]["humidity"] = json!({"status":status,"value":45});
-        ui.update(&next).unwrap();
+        ui.app.observe(&next).unwrap();
         ui.render(&mut frame).unwrap();
         assert_eq!(ui.preparation_interval(), None);
     }

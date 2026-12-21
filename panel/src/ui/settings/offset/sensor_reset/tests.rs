@@ -89,18 +89,18 @@ fn masks_only_the_initializing_sensor_and_clears_state_outside_the_scenario() {
         status("initializing", 250_000, None),
         status("idle", 0, None),
     );
-    ui.update(&state).unwrap();
-    assert!(ui.values[2].display.is_empty());
-    assert_eq!(ui.originals[2], None);
-    assert_eq!(ui.values[2].state, "initializing");
-    assert_eq!(ui.values[1].value, Some(300.));
+    ui.app.observe(&state).unwrap();
+    assert!(ui.app.station.values[2].display.is_empty());
+    assert_eq!(ui.app.station.originals[2], None);
+    assert_eq!(ui.app.station.values[2].state, "initializing");
+    assert_eq!(ui.app.station.values[1].value, Some(300.));
 
     for (simulated, scenario) in [(false, "reset"), (true, "default")] {
         state["simulated"] = json!(simulated);
         state["scenario"] = json!(scenario);
-        ui.update(&state).unwrap();
-        assert_eq!(ui.values[2].value, Some(750.));
-        assert!(ui.sensor_resets.iter().all(Option::is_none));
+        ui.app.observe(&state).unwrap();
+        assert_eq!(ui.app.station.values[2].value, Some(750.));
+        assert!(ui.app.station.sensor_resets.iter().all(Option::is_none));
     }
 }
 
@@ -122,16 +122,16 @@ fn renders_progress_then_the_recovered_reading_with_the_same_timeout_message() {
         status("failed", 150_000, Some("timeout")),
         status("idle", 0, None),
     );
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     ui.render(&mut pixels).unwrap();
     let during = pixels.clone();
-    assert_eq!(ui.values[2].value, None);
+    assert_eq!(ui.app.station.values[2].value, None);
     assert_ne!(during[360 * SIDE + 200], during[360 * SIDE + 500]);
 
     state["reset"]["co2"]["remaining_ms"] = json!(0);
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     ui.render(&mut pixels).unwrap();
-    assert_eq!(ui.values[2].display, "750");
+    assert_eq!(ui.app.station.values[2].display, "750");
     assert_eq!(pixels[360 * SIDE + 200], pixels[360 * SIDE + 500]);
     assert_ne!(
         pixels[280 * SIDE..327 * SIDE],
@@ -143,7 +143,7 @@ fn renders_progress_then_the_recovered_reading_with_the_same_timeout_message() {
     );
 
     state["reset"]["co2"] = status("finished", 0, None);
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     ui.render(&mut pixels).unwrap();
     assert_ne!(
         pixels[487 * SIDE..550 * SIDE],
@@ -166,9 +166,9 @@ fn tvoc_baseline_error_renders_with_unavailable_reading_in_every_language() {
         status("failed", 0, Some("baseline_save")),
     );
     state["sensors"]["tvoc"]["status"] = json!("initializing");
-    ui.update(&state).unwrap();
-    let reset = ui.sensor_resets[ResetSensor::Tvoc as usize].unwrap();
-    assert!(reset.initializing(&ui.values[1]));
+    ui.app.observe(&state).unwrap();
+    let reset = ui.app.station.sensor_resets[ResetSensor::Tvoc as usize].unwrap();
+    assert!(reset.initializing(&ui.app.station.values[1]));
     assert_eq!(reset.countdown(), "00:00");
     for locale in Locale::ALL {
         ui.app.screen.prefs.locale = locale;
@@ -178,6 +178,6 @@ fn tvoc_baseline_error_renders_with_unavailable_reading_in_every_language() {
             .iter()
             .any(|pixel| pixel[2] == 255 && pixel[1] == 164));
     }
-    assert_eq!(ui.values[1].value, None);
-    assert_eq!(ui.values[2].value, Some(750.));
+    assert_eq!(ui.app.station.values[1].value, None);
+    assert_eq!(ui.app.station.values[2].value, Some(750.));
 }

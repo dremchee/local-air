@@ -67,7 +67,7 @@ impl Panel {
         matches!(self.source, Source::Lan)
     }
 
-    pub(super) fn demo_clock(&self) -> Option<i64> {
+    pub(crate) fn demo_clock(&self) -> Option<i64> {
         match self.source {
             Source::Replay(utc) => utc,
             _ => None,
@@ -128,7 +128,7 @@ impl Panel {
 }
 
 impl App {
-    pub(super) fn forecast_update(&mut self, snapshot: &air_sensors::state::StationState) {
+    pub(crate) fn forecast_update(&mut self, snapshot: &air_sensors::state::StationState) {
         let now = u64::try_from(snapshot.now_ms).ok();
         self.forecast.source = if snapshot.simulated() {
             Source::Replay(

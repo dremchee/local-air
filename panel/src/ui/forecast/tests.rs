@@ -141,37 +141,37 @@ fn a_shorter_forecast_while_in_settings_clamps_both_periods_on_return() {
 fn losing_a_bulletin_discards_data_and_cancels_the_active_gesture() {
     let mut ui = Egui::new().unwrap();
     let mut s = state();
-    ui.update(&s).unwrap();
+    ui.app.observe(&s).unwrap();
     ui.app.open_forecast(View::Aqi);
     ui.app.input(Pointer::Down(pos2(490., 660.)));
     s["forecast"]["status"] = json!("offline");
-    ui.update(&s).unwrap();
+    ui.app.observe(&s).unwrap();
     assert_eq!(ui.app.forecast.state, Some(State::Offline));
     assert!(!ui.app.touching());
     assert_eq!(ui.app.horizontal_limit(), 0.);
     s["forecast"]["status"] = json!("ready");
-    ui.update(&s).unwrap();
+    ui.app.observe(&s).unwrap();
     assert!(!ui.app.input(Pointer::Up(pos2(490., 660.))));
     assert!(!ui.app.forecast.daily);
     assert_eq!(ui.app.forecast.view, View::Aqi);
     s["simulated"] = json!(false);
-    ui.update(&s).unwrap();
+    ui.app.observe(&s).unwrap();
     assert_eq!(ui.app.navigation.page, Page::Sensors);
     assert!(!ui.app.forecast.available());
-    assert_eq!(ui.values[0].value, Some(255.));
+    assert_eq!(ui.app.station.values[0].value, Some(255.));
 }
 
 #[test]
 fn outdoor_pixels_do_not_depend_on_the_indoor_pm_value_or_clock_zone() {
     let mut ui = Egui::new().unwrap();
     let mut s = state();
-    ui.update(&s).unwrap();
+    ui.app.observe(&s).unwrap();
     ui.app.open_forecast(View::Weather);
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut frame).unwrap();
     let before = frame.clone();
     s["sensors"]["pm25"]["value"] = json!(1);
-    ui.update(&s).unwrap();
+    ui.app.observe(&s).unwrap();
     ui.app.screen.prefs.clock =
         crate::datetime::Clock::from_vendor("[datetime]\ntimezone=Europe/Amsterdam");
     ui.render(&mut frame).unwrap();

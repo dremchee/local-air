@@ -159,7 +159,7 @@ fn expiry_preserves_the_saved_chart_and_cursor() {
     let mut ui = Egui::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     assert!(live.apply(t, true));
-    ui.update_state(&live.snapshot);
+    ui.app.observe_state(&live.snapshot);
     ui.app.open_history(crate::history::Window::Day);
     ui.set_history(&json!({"window":"24h","now_ms":90000000,"end_ms":90000000,
             "simulated":false,"step_ms":900000,"sensors":{"co2":vec![600.;96]}}))
@@ -168,7 +168,7 @@ fn expiry_preserves_the_saved_chart_and_cursor() {
     let cursor = ui.app.history.cursor;
     let before = frame.clone();
     assert!(live.apply(t + MS(6000), false));
-    ui.update_state(&live.snapshot);
+    ui.app.observe_state(&live.snapshot);
     assert_eq!(ui.history_request(), None);
     assert_eq!(ui.app.history.cursor, cursor);
     ui.render(&mut frame).unwrap();
@@ -186,13 +186,13 @@ fn expiry_refreshes_the_saver_without_waking_a_dark_screen() {
         assert!(live.apply(t, true));
         ui.app.screen.mode = mode;
         ui.app.screen.prefs.saver = 1;
-        ui.update_state(&live.snapshot);
+        ui.app.observe_state(&live.snapshot);
         if mode == Mode::Saver {
             ui.render(&mut frame).unwrap();
         }
         assert!(!ui.sample_needs_frame());
         assert!(live.apply(t + MS(6000), false));
-        ui.update_state(&live.snapshot);
+        ui.app.observe_state(&live.snapshot);
         assert_eq!(ui.app.screen.mode, mode);
         assert_eq!(ui.sample_needs_frame(), mode == Mode::Saver);
     }
@@ -205,7 +205,7 @@ fn status_change_clears_a_cached_card_and_its_index_during_a_hold() {
     let mut ui = Egui::new().unwrap();
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     assert!(live.apply(t, true));
-    ui.update_state(&live.snapshot);
+    ui.app.observe_state(&live.snapshot);
     ui.render(&mut frame).unwrap();
     let prior = frame.clone();
     ui.app
@@ -215,12 +215,12 @@ fn status_change_clears_a_cached_card_and_its_index_during_a_hold() {
     lost["sensors"]["co2"] = json!({"status":"stale","polls":4});
     assert!(receive(&mut live, lost.clone(), t + MS(300), false));
     assert!(live.apply(t + MS(300), false));
-    ui.update_state(&live.snapshot);
+    ui.app.observe_state(&live.snapshot);
     ui.render(&mut frame).unwrap();
     assert!(frame != prior);
     assert!(ui.app.touching());
     lost["indices"]["poa"] = Value::Null;
-    ui.update(&lost).unwrap();
+    ui.app.observe(&lost).unwrap();
     let mut expected = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut expected).unwrap();
     assert!(frame == expected);

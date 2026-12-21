@@ -5,7 +5,7 @@ use crate::SENSORS;
 pub(crate) mod calibration;
 #[cfg(feature = "reset-sim")]
 pub(crate) mod demo;
-pub(in crate::ui) mod sensor_reset;
+pub(crate) mod sensor_reset;
 pub(crate) mod tvoc_reset;
 mod view;
 use crate::{

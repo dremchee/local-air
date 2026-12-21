@@ -144,7 +144,7 @@ fn main() -> air_display::Result<()> {
                 }
                 sensors.insert(key.into(), sample);
             }
-            ui.update(
+            ui.app.observe(
                 &serde_json::json!({"version":1,"now_ms":demo_ms(),"history_day_starts":true,
                 "sensors":sensors}),
             )?;

@@ -110,7 +110,8 @@ mod tests {
 
     fn device() -> Egui {
         let mut ui = Egui::new().unwrap();
-        ui.update(&json!({"version":1,"now_ms":NOW,"history_display":true,
+        ui.app
+            .observe(&json!({"version":1,"now_ms":NOW,"history_display":true,
             "history_day_starts":true,"sensors":{}}))
             .unwrap();
         ui

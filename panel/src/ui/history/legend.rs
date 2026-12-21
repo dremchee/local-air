@@ -60,7 +60,7 @@ impl Egui {
         let prefs = &self.app.screen.prefs;
         let locale = prefs.locale;
         let day = self.app.history.cursor;
-        let mut line = locale.date(s.label_time(day, prefs, self.simulated), true);
+        let mut line = locale.date(s.label_time(day, prefs, self.app.station.simulated), true);
         let count = s.shares(day, prefs.units.china).total;
         if count > 0 {
             let caption = if count == 1 {
@@ -122,7 +122,7 @@ impl Egui {
                 (index.display(value).0, value)
             }
             Metric::Sensor(sensor) => {
-                let m = &self.values[crate::card(sensor)];
+                let m = &self.app.station.values[crate::card(sensor)];
                 match m.value {
                     Some(_) => (m.display.clone(), m.value),
                     None => ("--".to_string(), None),
@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn poa_scale_and_reference_scroll_with_the_full_explanation() {
         let mut ui = Egui::new().unwrap();
-        ui.update(&json!({"version":1,"now_ms":90000000,"indices":{"pmv":-1,"poa":85},"sensors":{"co2":{"status":"collecting","value":750}}})).unwrap();
+        ui.app.observe(&json!({"version":1,"now_ms":90000000,"indices":{"pmv":-1,"poa":85},"sensors":{"co2":{"status":"collecting","value":750}}})).unwrap();
         ui.app.navigation.page = Page::Sensors;
         ui.app.navigation.selected = 2;
         ui.app.screen.prefs.locale = Locale::Ru;
@@ -336,12 +336,13 @@ mod tests {
     #[test]
     fn all_sensor_legends_fit_and_only_pm_links_to_standard() {
         let mut ui = Egui::new().unwrap();
-        ui.update(&json!({"version":1,"now_ms":90000000,"sensors":{
-            "pm25":{"status":"collecting","value":35.},
-            "tvoc":{"status":"collecting","value":335.},
-            "co2":{"status":"collecting","value":1075.}
-        }}))
-        .unwrap();
+        ui.app
+            .observe(&json!({"version":1,"now_ms":90000000,"sensors":{
+                "pm25":{"status":"collecting","value":35.},
+                "tvoc":{"status":"collecting","value":335.},
+                "co2":{"status":"collecting","value":1075.}
+            }}))
+            .unwrap();
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         ui.app.navigation.page = Page::Legend;
         for locale in Locale::ALL {

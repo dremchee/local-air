@@ -5,7 +5,7 @@ fn history_negotiates_sample_corrections_and_never_reapplies_them() {
     let mut ui = Egui::new().unwrap();
     let mut state = json!({"version":1,"now_ms":90000000,"sensors":{}});
     let mut data = json!({"window":"24h","now_ms":90000000,"end_ms":90000000,"simulated":false,"step_ms":900000,"sensors":{"co2":vec![600.;96]}});
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     ui.app.open_history(Window::Day);
     ui.set_history(&data).unwrap();
     ui.app.screen.prefs.offsets.0[2].milli = 50_000;
@@ -13,7 +13,7 @@ fn history_negotiates_sample_corrections_and_never_reapplies_them() {
     ui.set_history(&data).unwrap();
     assert_eq!(ui.app.visible_series().unwrap().bounds.unwrap().min, 650.);
     state["history_display"] = json!(true);
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     assert!(ui.app.visible_series().is_none());
     assert_eq!(ui.history_path(Window::Day), "v1/history/display/24h");
     assert_eq!(ui.history_path(Window::Month), "v1/history/display/30d");
@@ -24,7 +24,7 @@ fn history_negotiates_sample_corrections_and_never_reapplies_them() {
     assert_eq!(ui.history_request(), None);
     assert_eq!(ui.app.visible_series().unwrap().bounds.unwrap().min, 600.);
     state["history_display"] = json!(false);
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     assert_eq!(ui.history_request(), Some(Window::Day));
     ui.set_history(&data).unwrap();
     assert_eq!(ui.app.visible_series().unwrap().bounds.unwrap().min, 600.);
@@ -46,7 +46,7 @@ fn quarter_rollover_preserves_visible_position_and_keeps_empty_slots() {
     ] {
         ui.app.clear_history();
         ui.app.open_history(Window::Day);
-        ui.update(&state(90_000_000)).unwrap();
+        ui.app.observe(&state(90_000_000)).unwrap();
         let mut first = data(90_000_000);
         first["sensors"]["co2"][95] = json!(750);
         ui.set_history(&first).unwrap();
@@ -54,7 +54,7 @@ fn quarter_rollover_preserves_visible_position_and_keeps_empty_slots() {
         ui.app.focus_slot(index);
         let x = Window::Day.center(index, ui.app.navigation.scroll);
         let stamp = ui.app.visible_series().unwrap().time(index);
-        ui.update(&state(90_900_000)).unwrap();
+        ui.app.observe(&state(90_900_000)).unwrap();
         let mut next = data(90_900_000);
         next["sensors"]["co2"][94] = json!(750);
         ui.set_history(&next).unwrap();
@@ -77,7 +77,7 @@ fn quarter_rollover_preserves_visible_position_and_keeps_empty_slots() {
 fn history_caches_per_quarter_and_preserves_selected_time() {
     let mut ui = Egui::new().unwrap();
     let mut state = json!({"version":1,"now_ms":90000000,"sensors":{}});
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     ui.app.open_history(Window::Day);
     let mut data = json!({"window":"24h","now_ms":90000000,"end_ms":90000000,"simulated":false,"step_ms":900000,"sensors":{"co2":vec![Value::Null;96]}});
     data["sensors"]["co2"][82] = json!(1060);
@@ -85,7 +85,7 @@ fn history_caches_per_quarter_and_preserves_selected_time() {
     assert_eq!(ui.app.history.cursor, 82);
     assert_eq!(ui.history_request(), None);
     state["now_ms"] = json!(90900000);
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     assert_eq!(ui.history_request(), Some(Window::Day));
     data["now_ms"] = state["now_ms"].clone();
     data["end_ms"] = state["now_ms"].clone();
@@ -102,12 +102,12 @@ fn month_matches_panel_dates_and_reloads_when_local_midnight_is_between_slots() 
     let mut ui = Egui::new().unwrap();
     let midnight = 20_000_i64 * 86_400_000 - 20_700_000;
     let mut state = json!({"version":1,"now_ms":midnight,"sensors":{}});
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     ui.app.open_history(Window::Month);
     ui.app.screen.prefs.clock.offset_min = 345;
     assert_eq!(ui.history_path(Window::Month), "v1/history/30d");
     state["history_day_offset"] = json!(true);
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     assert_eq!(ui.history_path(Window::Day), "v1/history/24h");
     assert_eq!(
         ui.history_path(Window::Month),
@@ -141,14 +141,14 @@ fn month_matches_panel_dates_and_reloads_when_local_midnight_is_between_slots() 
         "v1/history/30d?day_offset_s=20760"
     );
     state["now_ms"] = json!(midnight - 60001);
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     month["day_offset_s"] = json!(20760);
     month["now_ms"] = state["now_ms"].clone();
     month["end_ms"] = json!(midnight - 60000 - 86400000);
     ui.set_history(&month).unwrap();
     assert_eq!(ui.history_request(), None);
     state["now_ms"] = json!(midnight - 60000);
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     assert_eq!(ui.history_request(), Some(Window::Month));
     month["now_ms"] = state["now_ms"].clone();
     month["end_ms"] = state["now_ms"].clone();
@@ -204,15 +204,15 @@ fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
             .unwrap()
             .assume_utc()
             .unix_timestamp();
-        ui.update(&state(noon * 1000)).unwrap();
+        ui.app.observe(&state(noon * 1000)).unwrap();
         ui.app.open_history(Window::Month);
         let request = ui.history_path(Window::Month);
-        ui.history_display = true;
+        ui.app.station.history_display = true;
         assert_eq!(
             ui.history_path(Window::Month),
             request.replace("/30d", "/display/30d")
         );
-        ui.history_display = false;
+        ui.app.station.history_display = false;
         let starts: [i64; 31] = request
             .strip_prefix("v1/history/30d?day_starts_s=")
             .unwrap()
@@ -229,7 +229,7 @@ fn selected_calendar_day_survives_a_23_or_25_hour_midnight_rollover() {
         let selected = ui.app.visible_series().unwrap().time(18);
         assert_eq!(ui.history_request(), None);
         let next = starts[30] * 1000;
-        ui.update(&state(next)).unwrap();
+        ui.app.observe(&state(next)).unwrap();
         assert_eq!(ui.history_request(), Some(Window::Month));
         assert!(ui.set_history(&data).is_err());
         let tomorrow = ui.archive_query().day_starts(Window::Month).unwrap();
@@ -257,11 +257,12 @@ fn half_unit_offset_matches_integer_reference_on_card_legend_and_both_charts() {
     fn panel(raw: u32, milli: i32) -> Egui {
         let mut ui = Egui::new().unwrap();
         ui.app.screen.prefs.offsets.0[2].milli = milli;
-        ui.update(
-            &json!({"version":1,"now_ms":90000000,"history_display":true,
+        ui.app
+            .observe(
+                &json!({"version":1,"now_ms":90000000,"history_display":true,
                 "sensors":{"co2":{"status":"collecting","value":raw}}}),
-        )
-        .unwrap();
+            )
+            .unwrap();
         ui
     }
     let mut corrected = panel(800, 500);
@@ -274,9 +275,9 @@ fn half_unit_offset_matches_integer_reference_on_card_legend_and_both_charts() {
         corrected.render(&mut left).unwrap();
         reference.render(&mut right).unwrap();
         assert!(left == right, "{page:?}");
-        assert_eq!(corrected.values[2].display, "801");
-        assert_eq!(corrected.values[2].value, Some(800.5));
-        assert_eq!(corrected.originals[2], Some(800.));
+        assert_eq!(corrected.app.station.values[2].display, "801");
+        assert_eq!(corrected.app.station.values[2].value, Some(800.5));
+        assert_eq!(corrected.app.station.originals[2], Some(800.));
     }
     for window in [Window::Day, Window::Month] {
         for (ui, value) in [(&mut corrected, 800.5), (&mut reference, 801.)] {
@@ -302,7 +303,7 @@ fn half_unit_offset_matches_integer_reference_on_card_legend_and_both_charts() {
 #[test]
 fn live_and_selected_bar_use_same_grade_and_disabled_is_grey() {
     let mut ui = Egui::new().unwrap();
-    ui.update(&json!({"version":1,"now_ms":90000000,"sensors":{"co2":{"status":"collecting","value":1055},"pm25":{"status":"disabled","value":90}}})).unwrap();
+    ui.app.observe(&json!({"version":1,"now_ms":90000000,"sensors":{"co2":{"status":"collecting","value":1055},"pm25":{"status":"disabled","value":90}}})).unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     assert_eq!(&pixels[397 * SIDE + 300][..3], &[0, 214, 255]);
@@ -325,7 +326,8 @@ fn sparse_history_keeps_both_empty_ends_scrollable_and_selectable() {
     let mut ui = Egui::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let now = 30_i64 * 86_400_000;
-    ui.update(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))
+    ui.app
+        .observe(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))
         .unwrap();
     for win in [Window::Day, Window::Month] {
         ui.app.open_history(win);
@@ -432,7 +434,8 @@ fn history_layer_tracks_metric_language_and_switch_animation() {
 fn full_and_flat_months_render_on_both_ends() {
     let mut ui = Egui::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    ui.update(&json!({"version":1,"now_ms":90000000,"sensors":{}}))
+    ui.app
+        .observe(&json!({"version":1,"now_ms":90000000,"sensors":{}}))
         .unwrap();
     ui.app.open_history(Window::Month);
     for (min, max) in [(800, 800), (800, 2150)] {
@@ -456,7 +459,8 @@ fn monthly_taps_move_only_the_outline_and_keep_seven_days_in_view() {
     let mut ui = Egui::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let now = 30 * 86_400_000_i64;
-    ui.update(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))
+    ui.app
+        .observe(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))
         .unwrap();
     ui.app.open_history(Window::Month);
     ui.set_history(&json!({
@@ -487,7 +491,8 @@ fn pinch_renders_every_slot_at_fit_and_selected_capsule_at_max_zoom() {
     let mut ui = Egui::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let now = 30 * 86_400_000_i64;
-    ui.update(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))
+    ui.app
+        .observe(&json!({"version":1,"simulated":true,"now_ms":now,"sensors":{}}))
         .unwrap();
     for w in [Window::Day, Window::Month] {
         ui.app.open_history(w);

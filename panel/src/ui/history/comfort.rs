@@ -72,7 +72,7 @@ impl Egui {
             (4, 420., Key::Temperature, Key::TemperatureShort),
             (3, 568., Key::Humidity, Key::HumidityShort),
         ] {
-            let m = &self.values[i];
+            let m = &self.app.station.values[i];
             let value = if m.value.is_some() {
                 m.display.as_str()
             } else {
@@ -202,7 +202,10 @@ impl Egui {
             150.,
             color::variant::MUTED_COMFORT,
         );
-        let message = match (self.values[4].value, self.values[3].value) {
+        let message = match (
+            self.app.station.values[4].value,
+            self.app.station.values[3].value,
+        ) {
             (Some(t), Some(h)) => {
                 let point = marker(t, h);
                 self.image(p, "point", point.x.round(), point.y.round() - scroll);
@@ -285,7 +288,7 @@ mod tests {
             nav.input(Pointer::Down(pos2(x, y)));
             nav.input(Pointer::Up(pos2(x, y)));
         };
-        ui.update(&state).unwrap();
+        ui.app.observe(&state).unwrap();
         let mut reference = None;
         for i in [3, 4] {
             ui.app.navigation.selected = i;
@@ -321,7 +324,7 @@ mod tests {
         assert_eq!(frame[dot], lit);
         for key in ["humidity", "temperature"] {
             state["sensors"][key]["status"] = json!("stale");
-            ui.update(&state).unwrap();
+            ui.app.observe(&state).unwrap();
             ui.render(&mut frame).unwrap();
             assert_ne!(frame[dot], lit);
             state["sensors"][key]["status"] = json!("collecting");
@@ -383,8 +386,8 @@ mod tests {
                 (25., 50.),
                 (25., 65.),
             ] {
-                ui.originals[4] = Some(temp);
-                ui.originals[3] = Some(humidity);
+                ui.app.station.originals[4] = Some(temp);
+                ui.app.station.originals[3] = Some(humidity);
                 ui.render(&mut pixels).unwrap();
                 assert!(ui.app.vertical_limit() > 0.);
             }

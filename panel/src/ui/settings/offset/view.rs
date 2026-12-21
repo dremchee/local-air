@@ -98,7 +98,7 @@ impl Egui {
                     session.page(view, p, locale);
                     return true;
                 }
-                if let Some(reset) = self.sensor_resets[sensor as usize] {
+                if let Some(reset) = self.app.station.sensor_resets[sensor as usize] {
                     self.sensor_reset_simulation(p, sensor, reset);
                     return true;
                 }
@@ -106,7 +106,7 @@ impl Egui {
                     return true;
                 }
                 if !co2 {
-                    if let Some(startup) = self.tvoc_startup {
+                    if let Some(startup) = self.app.station.tvoc_startup {
                         startup.paint(p, locale);
                         return true;
                     }

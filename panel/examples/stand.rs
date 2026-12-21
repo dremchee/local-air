@@ -49,7 +49,7 @@ fn state() -> Result<StationState> {
 }
 
 fn apply(ui: &mut Egui, v: &StationState, now: Duration) {
-    ui.update_state(v);
+    ui.app.observe_state(v);
     let charging = v.charging;
     ui.app
         .update_supply(if charging { "Charging" } else { "Discharging" });
@@ -164,7 +164,7 @@ fn main() -> Result<()> {
         }
         if let Ok((packet, observed)) = readings.try_recv() {
             let packet = packet?;
-            let countdown = ui.countdown_changed_state(&packet);
+            let countdown = ui.app.countdown_changed_state(&packet);
             let minute = u64::try_from(packet.now_ms).unwrap_or_default() / 60_000;
             let clock_tick = minute
                 != u64::try_from(live.snapshot.now_ms).unwrap_or_default() / 60_000

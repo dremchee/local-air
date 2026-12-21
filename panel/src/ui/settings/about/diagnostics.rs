@@ -211,7 +211,7 @@ impl Egui {
         // Both values refer to the same snapshot in the driver's native
         // units, before applying the panel's preferences for the cards.
         let unit = units::Units::default().localized_label(crate::SENSORS[i], locale);
-        let value = self.originals[i];
+        let value = self.app.station.originals[i];
         let raw = value.and(sample.raw);
         let count = |n: Option<u64>| n.map_or_else(|| "—".into(), |x| x.to_string());
         let age = sample.age_ms.map_or_else(
@@ -221,7 +221,7 @@ impl Egui {
         Some([
             (
                 Key::DiagnosticStatus,
-                status(&self.values[i], locale).to_owned(),
+                status(&self.app.station.values[i], locale).to_owned(),
             ),
             (Key::DiagnosticRaw, number(raw, unit)),
             (Key::DiagnosticValue, number(value, unit)),
@@ -257,7 +257,7 @@ impl Egui {
                 let scroll = self.app.visual_scroll();
                 let p = &self.scrolling_body(p, settings::LIST);
                 let value = |i: usize| {
-                    let m = &self.values[i];
+                    let m = &self.app.station.values[i];
                     if m.value.is_some() {
                         format!(
                             "{} {}",

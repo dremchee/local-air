@@ -147,7 +147,7 @@ fn snapshot_numbers_stay_in_native_units_and_expire_with_the_reading() {
     let mut state = json!({"version":1,"now_ms":10000,"sensors":{"temperature":{
             "status":"collecting","raw":25.789,"value":25.3,"polls":380,
             "age_ms":1067,"failures":0,"error":"private text","unit":"private text"}}});
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     let details = |ui: &Egui| {
@@ -159,16 +159,16 @@ fn snapshot_numbers_stay_in_native_units_and_expire_with_the_reading() {
         details(&ui),
         ["Измерение", "25.789 °C", "25.3 °C", "1067 мс", "380", "0"]
     );
-    assert_eq!(ui.values[4].value, Some(26.3));
+    assert_eq!(ui.app.station.values[4].value, Some(26.3));
     state["sensors"]["temperature"]["status"] = json!("stale");
     state["sensors"]["temperature"]["failures"] = json!(2);
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     assert_eq!(
         details(&ui),
         ["Нет данных", "—", "—", "1067 мс", "380", "2"]
     );
     state["sensors"]["temperature"] = json!({"status":"disabled"});
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     assert_eq!(details(&ui), ["Отключено", "—", "—", "—", "—", "—"]);
 }
 

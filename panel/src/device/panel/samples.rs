@@ -41,7 +41,7 @@ impl Samples {
             Ok(s) => {
                 let received = reply.started + reply.elapsed;
                 self.time = StationTime::from_state(&s, received);
-                let countdown = installed && ui.countdown_changed_state(&s);
+                let countdown = installed && ui.app.countdown_changed_state(&s);
                 self.dirty |= self.live.receive(s, reply.started, countdown);
             }
             // Installed panels keep polling and let stale readings expire.
@@ -61,7 +61,7 @@ impl Samples {
         let mut clock_changed = false;
         if changed {
             let clock_unavailable = ui.app.screen.clock_unavailable;
-            ui.update_state(&self.live.snapshot);
+            ui.app.observe_state(&self.live.snapshot);
             clock_changed = clock_unavailable != ui.app.screen.clock_unavailable;
             self.display_polls = self.live.snapshot.station_cycle().unwrap_or(0);
             ui.app.battery = fs::read_to_string("/sys/class/power_supply/battery/capacity")

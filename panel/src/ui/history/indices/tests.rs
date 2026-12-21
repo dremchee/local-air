@@ -24,7 +24,7 @@ fn tap(ui: &mut Egui, x: f32, y: f32) {
 #[test]
 fn both_pmv_shortcuts_and_poa_preserve_parent_and_chart_selection() {
     let mut ui = Egui::new().unwrap();
-    ui.update(&state()).unwrap();
+    ui.app.observe(&state()).unwrap();
     let mut offsets = vec![json!({"milli":0,"percent":false}); 5];
     for i in [2, 3, 4] {
         offsets[i]["milli"] = json!(1000);
@@ -95,7 +95,7 @@ fn older_collector_has_no_link_and_expired_inputs_mask_only_their_index() {
     let mut ui = Egui::new().unwrap();
     let mut old = state();
     old.as_object_mut().unwrap().remove("indices");
-    ui.update(&old).unwrap();
+    ui.app.observe(&old).unwrap();
     tap(&mut ui, 636., 180.);
     assert_eq!(ui.app.navigation.page, Page::Sensors);
     // Without a secondary metric, the history button moves down.
@@ -106,14 +106,14 @@ fn older_collector_has_no_link_and_expired_inputs_mask_only_their_index() {
     for key in ["co2", "temperature", "humidity"] {
         let mut s = state();
         s["sensors"][key]["status"] = json!("stale");
-        ui.update(&s).unwrap();
+        ui.app.observe(&s).unwrap();
         let indices = ui.app.sensors.indices.unwrap();
         assert_eq!(indices.poa.is_none(), key == "co2");
         assert_eq!(indices.pmv.is_none(), key != "co2");
     }
     let mut s = state();
     s["indices"] = json!({"poa": null, "pmv":null});
-    ui.update(&s).unwrap();
+    ui.app.observe(&s).unwrap();
     tap(&mut ui, 636., 289.);
     assert_eq!(ui.app.history_metric(), Metric::Index(Index::Poa));
     assert_eq!(ui.history_request(), Some(Window::Day));
@@ -144,7 +144,7 @@ fn index_legends_render_in_all_locales_and_are_live_during_history() {
     let mut ui = Egui::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     for (i, index) in [(2, Index::Poa), (4, Index::Pmv)] {
-        ui.update(&state()).unwrap();
+        ui.app.observe(&state()).unwrap();
         ui.app.navigation.selected = i;
         tap(&mut ui, 620., 290.);
         tap(&mut ui, 660., 60.);
@@ -155,7 +155,7 @@ fn index_legends_render_in_all_locales_and_are_live_during_history() {
         let previous = pixels.clone();
         let mut next = state();
         next["indices"][index.key()] = Value::Null;
-        ui.update(&next).unwrap();
+        ui.app.observe(&next).unwrap();
         ui.render(&mut pixels).unwrap();
         // The reading, its level and the scale marker follow the live value.
         assert!(pixels[100 * SIDE..384 * SIDE] != previous[100 * SIDE..384 * SIDE]);
@@ -170,7 +170,7 @@ fn returning_from_the_usb_offer_keeps_the_selected_index() {
     use crate::web::installation::{Phase, ENTRY};
 
     let mut ui = Egui::new().unwrap();
-    ui.update(&state()).unwrap();
+    ui.app.observe(&state()).unwrap();
     ui.app.maintenance.installation.phase = Phase::Offer;
     tap(&mut ui, 630., 293.);
     assert_eq!(ui.app.history_metric(), Metric::Index(Index::Poa));

@@ -61,7 +61,7 @@ mod tests {
             "tvoc":{"status":"collecting","value":128},
             "pm25":{"status":"collecting","value":20}
         }});
-        ui.update(&frame).unwrap();
+        ui.app.observe(&frame).unwrap();
         let nav = &mut ui.app;
         nav.screen.prefs.offsets.0[4].milli = 1000;
         nav.screen.prefs.units.fahrenheit = true;
@@ -81,7 +81,7 @@ mod tests {
         }
         nav.screen.prefs.units.china = true;
         frame["offsets_applied"] = true.into();
-        ui.update(&frame).unwrap();
+        ui.app.observe(&frame).unwrap();
         let data = ui.app.about.readings.public(&ui.app);
         assert_eq!(data[0]["active"], 0);
         assert_eq!(data[4]["display"], "73.4");
@@ -92,13 +92,14 @@ mod tests {
         let mut ui = Egui::new().unwrap();
         ui.app.sensors.can_pm25 = true;
         ui.app.screen.prefs.locale = Locale::En;
-        ui.update(&json!({"version":1,"now_ms":10000,"sensors":{
-            "pm25":{"status":"collecting","pm25_run":1,"value":13},
-            "co2":{"status":"stale","raw":700,"value":700},
-            "tvoc":{"status":"preparing","remaining_ms":1200},
-            "humidity":{"status":"abnormal","error":"private text"}
-        }}))
-        .unwrap();
+        ui.app
+            .observe(&json!({"version":1,"now_ms":10000,"sensors":{
+                "pm25":{"status":"collecting","pm25_run":1,"value":13},
+                "co2":{"status":"stale","raw":700,"value":700},
+                "tvoc":{"status":"preparing","remaining_ms":1200},
+                "humidity":{"status":"abnormal","error":"private text"}
+            }}))
+            .unwrap();
         let nav = &mut ui.app;
         nav.screen.prefs.pm25.run = 2;
         let data = nav.about.readings.public(nav);

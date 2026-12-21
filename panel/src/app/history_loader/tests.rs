@@ -15,7 +15,7 @@ fn day(now: i64, slot: usize) -> Value {
 }
 fn frame() -> Egui {
     let mut ui = Egui::new().unwrap();
-    ui.update(&state(T)).unwrap();
+    ui.app.observe(&state(T)).unwrap();
     ui.app.open_history(Window::Day);
     ui
 }
@@ -37,7 +37,7 @@ fn pending_quarter_is_retried_without_caching_a_temporary_gap() {
     let now = Instant::now();
     let next = T + 900_000;
     ui.set_history(&day(T, 95)).unwrap();
-    ui.update(&state(next)).unwrap();
+    ui.app.observe(&state(next)).unwrap();
     loader.poll(&mut ui, now, move |_| {
         let mut response = day(next, 94);
         response["history_pending"] = json!(true);
@@ -111,7 +111,7 @@ fn tab_roundtrip_preserves_both_positions_and_refreshes_the_hidden_quarter() {
     tap(&mut ui, 525., 660.);
     assert_eq!((ui.app.history.cursor, ui.app.navigation.scroll), monthly);
     assert_eq!(ui.history_request(), None);
-    ui.update(&state(T + 900_000)).unwrap();
+    ui.app.observe(&state(T + 900_000)).unwrap();
     tap(&mut ui, 180., 660.);
     assert_eq!(ui.history_request(), Some(Window::Day));
     ui.set_history(&day(T + 900_000, 82)).unwrap();
@@ -203,7 +203,7 @@ fn slow_archive_does_not_block_touch_and_old_reply_cannot_win_a_tab_roundtrip() 
 fn received_quarter_waits_for_both_finger_and_coast_to_stop() {
     let mut ui = frame();
     ui.set_history(&day(T, 88)).unwrap();
-    ui.update(&state(T + 900_000)).unwrap();
+    ui.app.observe(&state(T + 900_000)).unwrap();
     let mut loader = Loader::default();
     let now = Instant::now();
     loader.poll(&mut ui, now, |_| Ok(day(T + 900_000, 87)));
@@ -252,7 +252,7 @@ fn failure_has_a_backoff_and_closing_or_losing_time_discards_the_reply() {
         assert!(loader.poll(&mut ui, next, unexpected));
         assert!(!ui.app.history.loading);
         assert_eq!(ui.app.history.cursor, 95);
-        ui.update(&state(T)).unwrap();
+        ui.app.observe(&state(T)).unwrap();
         ui.app.open_history(Window::Day);
         assert_eq!(ui.history_request(), Some(Window::Day));
     }
@@ -265,7 +265,7 @@ fn a_changed_calendar_and_quarter_invalidate_pending_requests() {
     let now = Instant::now();
     loader.poll(&mut ui, now, |_| Ok(day(T, 80)));
     done(&loader);
-    ui.update(&state(T + 900_000)).unwrap();
+    ui.app.observe(&state(T + 900_000)).unwrap();
     loader.poll(&mut ui, now, |_| Ok(day(T + 900_000, 85)));
     done(&loader);
     assert_eq!(ui.app.history.cursor, 95);

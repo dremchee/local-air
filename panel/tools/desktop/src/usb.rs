@@ -239,7 +239,7 @@ impl Connection {
         };
         self.label = "USB · онлайн";
         if let Some(live) = &mut self.live {
-            let countdown = ui.countdown_changed_state(&packet);
+            let countdown = ui.app.countdown_changed_state(&packet);
             live.receive(packet, observed, countdown);
         } else {
             self.live = Some(Live::new(packet, observed));
@@ -255,7 +255,7 @@ impl Connection {
         if !live.apply(now, settled) {
             return false;
         }
-        ui.update_state(&live.snapshot);
+        ui.app.observe_state(&live.snapshot);
         ui.app.screen.prefs.pm25.enabled =
             live.snapshot.sensors.pm25.status != Some(Status::Disabled);
         true

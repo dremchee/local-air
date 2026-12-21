@@ -8,7 +8,8 @@ fn main() -> Result<()> {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut t = Duration::from_secs(1);
     let at = 30_i64 * 86_400_000;
-    ui.update(&json!({"version":1,"simulated":true,"now_ms":at,"sensors":{}}))?;
+    ui.app
+        .observe(&json!({"version":1,"simulated":true,"now_ms":at,"sensors":{}}))?;
     ui.app.open_history(Window::Day);
     for win in [Window::Month, Window::Day] {
         let col: Vec<Value> = (0..win.count())

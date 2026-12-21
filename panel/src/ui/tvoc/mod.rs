@@ -8,11 +8,11 @@ mod tests;
 mod view;
 #[cfg(feature = "reset-sim")]
 pub(super) use startup::paint_progress;
-pub(super) use startup::Startup;
+pub(crate) use startup::Startup;
 
 #[derive(Default)]
 pub(crate) struct Tvoc {
-    pub(super) initializing: bool,
+    pub(crate) initializing: bool,
     pub(crate) battery: bool,
     warning: bool,
     pub(crate) pressed: bool,
@@ -25,7 +25,7 @@ pub(crate) fn ok() -> Rect {
 }
 
 impl Tvoc {
-    pub(super) fn observe(&mut self, reading: &Measurement) {
+    pub(crate) fn observe(&mut self, reading: &Measurement) {
         // The OEM runner presents both a restored baseline with a short
         // timer and a full initialization as Initializing to the display.
         self.initializing = reading.state == "initializing"

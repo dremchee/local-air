@@ -248,7 +248,7 @@ impl Egui {
     fn saver_seconds(&self) -> u32 {
         // Replays can render without device controls. Leave the previous
         // tick intact so Screen::tick can still detect minute boundaries.
-        if self.simulated {
+        if self.app.station.simulated {
             self.display_time().map_or(0, |d| {
                 u32::from(d.hour()) * 3600 + u32::from(d.minute()) * 60 + u32::from(d.second())
             })
@@ -258,7 +258,8 @@ impl Egui {
     }
 
     fn sensor_color(&self, i: usize) -> Color32 {
-        self.adjusted_value(i)
+        self.app
+            .adjusted_value(i)
             .map(|v| quality::grade(KEYS[i], v, self.app.screen.prefs.units.china).0)
             .unwrap_or(color::READING_INACTIVE)
     }
@@ -301,7 +302,7 @@ impl Egui {
             };
         }
         if kind == screen::EYES {
-            let readings = std::array::from_fn(|i| self.adjusted_value(i));
+            let readings = std::array::from_fn(|i| self.app.adjusted_value(i));
             self.saver_motion
                 .eyes
                 .update(now, readings, screen.prefs.units.china);
@@ -397,7 +398,7 @@ impl Egui {
     }
 
     fn saver_reading(&self, i: usize) -> &str {
-        let value = &self.values[i];
+        let value = &self.app.station.values[i];
         if value.value.is_some() {
             &value.display
         } else if i == 1 && matches!(value.state.as_str(), "initializing" | "preparing") {

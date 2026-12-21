@@ -8,7 +8,8 @@ fn main() -> Result<()> {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut t = Duration::from_secs(1);
     let at = 30_i64 * 86_400_000;
-    ui.update(&json!({"version":1,"simulated":true,"now_ms":at,"sensors":{}}))?;
+    ui.app
+        .observe(&json!({"version":1,"simulated":true,"now_ms":at,"sensors":{}}))?;
     for win in [Window::Day, Window::Month] {
         for sparse in [false, true] {
             ui.app.clear_history();

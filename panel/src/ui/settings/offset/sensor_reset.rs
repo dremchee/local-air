@@ -4,15 +4,15 @@ use crate::ui::widgets::fit_label;
 use crate::ui::*;
 
 #[derive(Clone, Copy)]
-pub(in crate::ui) enum ResetSensor {
+pub(crate) enum ResetSensor {
     Co2,
     Tvoc,
 }
 
 impl ResetSensor {
-    pub(in crate::ui) const ALL: [Self; 2] = [Self::Co2, Self::Tvoc];
+    pub(crate) const ALL: [Self; 2] = [Self::Co2, Self::Tvoc];
 
-    pub(in crate::ui) fn measurement_index(self) -> usize {
+    pub(crate) fn measurement_index(self) -> usize {
         let sensor = match self {
             Self::Co2 => crate::Sensor::Co2,
             Self::Tvoc => crate::Sensor::Tvoc,
@@ -34,7 +34,7 @@ impl ResetSensor {
 use air_sensors::state::{ResetPhase as Phase, ResetProgress};
 
 #[derive(Clone, Copy)]
-pub(in crate::ui) struct SensorReset {
+pub(crate) struct SensorReset {
     phase: Phase,
     remaining_ms: u64,
     error: Option<Key>,
@@ -48,7 +48,7 @@ impl SensorReset {
             .map(|report| Self::from_report(report, sensor))
     }
 
-    pub(in crate::ui) fn from_report(report: &ResetProgress, sensor: ResetSensor) -> Self {
+    pub(crate) fn from_report(report: &ResetProgress, sensor: ResetSensor) -> Self {
         let error = report.error.as_deref().map(|message| match message {
             "timeout" => Key::SensorResetTimedOut,
             "rejected" => Key::SensorResetRejected,
@@ -62,13 +62,13 @@ impl SensorReset {
         }
     }
 
-    pub(in crate::ui) fn initializing(self, current: &Measurement) -> bool {
+    pub(crate) fn initializing(self, current: &Measurement) -> bool {
         self.phase == Phase::Initializing
             || self.phase == Phase::Failed
                 && (self.remaining_ms > 0 || current.state == "initializing")
     }
 
-    pub(in crate::ui) fn remaining(self) -> Option<u64> {
+    pub(crate) fn remaining(self) -> Option<u64> {
         (self.remaining_ms > 0).then_some(self.remaining_ms)
     }
 
@@ -108,7 +108,7 @@ impl Egui {
         let locale = prefs.locale;
         let white = Color32::WHITE;
         let i = sensor.measurement_index();
-        let current = &self.values[i];
+        let current = &self.app.station.values[i];
         fit_label(
             p,
             60.,

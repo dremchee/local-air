@@ -5,7 +5,7 @@ pub fn run(source: &Path, dir: &Path) -> Result<()> {
     let mut ui = Egui::new()?;
     let read = |ui: &mut Egui, name: &str| -> Result<()> {
         let file = fs::File::open(source.join(format!("{name}.json")))?;
-        ui.update(&serde_json::from_reader(file)?)?;
+        ui.app.observe(&serde_json::from_reader(file)?)?;
         Ok(())
     };
     read(&mut ui, "ready")?;

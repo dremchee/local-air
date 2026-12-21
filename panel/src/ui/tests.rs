@@ -187,35 +187,35 @@ fn countdown_refresh_only_when_a_visible_second_changes() {
     let mut ui = Egui::new().unwrap();
     let mut snapshot = json!({"version":1,"now_ms":0,"clock_available":false,
           "sensors":{"tvoc":{"status":"preparing","remaining_ms":15400}}});
-    ui.update(&snapshot).unwrap();
+    ui.app.observe(&snapshot).unwrap();
     snapshot["sensors"]["tvoc"]["remaining_ms"] = json!(15000);
-    assert!(ui.countdown_changed(&snapshot)); // CO₂ is large, tVOC still has a timer.
+    assert!(ui.app.countdown_changed(&snapshot)); // CO₂ is large, tVOC still has a timer.
     ui.app.navigation.selected = 1;
-    assert!(ui.countdown_changed(&snapshot));
-    ui.update(&snapshot).unwrap();
+    assert!(ui.app.countdown_changed(&snapshot));
+    ui.app.observe(&snapshot).unwrap();
     snapshot["sensors"]["tvoc"]["remaining_ms"] = json!(14001);
-    assert!(!ui.countdown_changed(&snapshot));
+    assert!(!ui.app.countdown_changed(&snapshot));
     snapshot["sensors"]["tvoc"]["remaining_ms"] = json!(14000);
-    assert!(ui.countdown_changed(&snapshot));
+    assert!(ui.app.countdown_changed(&snapshot));
     for page in [Page::Quick, Page::Menu, Page::Legend] {
         ui.app.navigation.page = page;
-        assert!(!ui.countdown_changed(&snapshot));
+        assert!(!ui.app.countdown_changed(&snapshot));
     }
     ui.app.navigation.page = Page::Sensors;
     ui.app.power = system::Power::Menu;
-    assert!(!ui.countdown_changed(&snapshot));
+    assert!(!ui.app.countdown_changed(&snapshot));
     ui.app.power = system::Power::Closed;
     for mode in [screen::Mode::Off, screen::Mode::Saver] {
         ui.app.screen.mode = mode;
-        assert!(!ui.countdown_changed(&snapshot));
+        assert!(!ui.app.countdown_changed(&snapshot));
     }
     ui.app.screen.mode = screen::Mode::Active;
     snapshot["sensors"]["tvoc"] = json!({"status":"collecting","value":12});
-    assert!(ui.countdown_changed(&snapshot));
-    ui.update(&snapshot).unwrap();
-    assert_eq!(ui.values[1].value, Some(12.));
-    assert_eq!(ui.values[1].remaining_ms, None);
-    assert!(!ui.countdown_changed(&snapshot));
+    assert!(ui.app.countdown_changed(&snapshot));
+    ui.app.observe(&snapshot).unwrap();
+    assert_eq!(ui.app.station.values[1].value, Some(12.));
+    assert_eq!(ui.app.station.values[1].remaining_ms, None);
+    assert!(!ui.app.countdown_changed(&snapshot));
 }
 
 #[test]
@@ -226,7 +226,7 @@ fn tapping_the_live_number_or_unit_returns_directly_to_its_card() {
     for (i, key) in KEYS.iter().enumerate() {
         data["sensors"][key] = json!({"status":"collecting","value":if i==2 {789.0} else {25.0}});
     }
-    ui.update(&data).unwrap();
+    ui.app.observe(&data).unwrap();
     let tap = |ui: &mut Egui, x, y| {
         ui.app.input(touch::Pointer::button(x, y, true));
         ui.app.input(touch::Pointer::button(x, y, false));
@@ -332,10 +332,10 @@ fn repeated_rendering_never_compounds_an_offset() {
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     for (applied, expected) in [(false, 825.), (true, 750.)] {
         state["offsets_applied"] = json!(applied);
-        ui.update(&state).unwrap();
+        ui.app.observe(&state).unwrap();
         for _ in 0..3 {
             ui.render(&mut pixels).unwrap();
-            assert_eq!(ui.values[2].value, Some(expected));
+            assert_eq!(ui.app.station.values[2].value, Some(expected));
         }
     }
 }
@@ -344,7 +344,7 @@ fn repeated_rendering_never_compounds_an_offset() {
 fn swipe_translates_the_cached_cards_and_refreshes_new_samples() {
     let mut ui = Egui::new().unwrap();
     let mut state = json!({"version":1,"now_ms":1797340186700_i64,"sensors":{"co2":{"status":"collecting","value":750}}});
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     let initial = pixels.clone();
@@ -361,7 +361,7 @@ fn swipe_translates_the_cached_cards_and_refreshes_new_samples() {
     ui.render(&mut pixels).unwrap();
     assert!(pixels == initial);
     state["sensors"]["co2"]["value"] = json!(1800);
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     ui.render(&mut pixels).unwrap();
     assert!(pixels[100 * SIDE..400 * SIDE] != initial[100 * SIDE..400 * SIDE]);
 }
@@ -485,7 +485,7 @@ fn prewarm_restores_visible_pixels_and_live_selection() {
                 "humidity":{"status":"collecting","value":32.8},
                 "temperature":{"status":"collecting","value":24.0},
                 "tvoc":{"status":"preparing"},"pm25":{"status":"disabled"}}});
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     let initial = pixels.clone();
@@ -498,7 +498,7 @@ fn prewarm_restores_visible_pixels_and_live_selection() {
     ui.render(&mut pixels).unwrap();
     let previous = pixels.clone();
     state["sensors"]["temperature"]["value"] = json!(26.);
-    ui.update(&state).unwrap();
+    ui.app.observe(&state).unwrap();
     ui.render(&mut pixels).unwrap();
     assert!(pixels != previous);
     assert_eq!(ui.app.navigation.selected, 4);

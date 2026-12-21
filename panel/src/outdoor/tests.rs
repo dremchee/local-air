@@ -538,7 +538,7 @@ fn replay_cannot_start_a_lan_query_or_change_its_clock_via_an_outdoor_refresh() 
             "forecast":{"source":"moscow_demo_v1","clock_s":stamp,"status":"offline"}}),
         json!({"simulated":true,"version":1,"now_ms":stamp*1000,"sensors":{}}),
     ] {
-        ui.update(&sample).unwrap();
+        ui.app.observe(&sample).unwrap();
         for _ in 0..3 {
             assert!(ui.app.outdoor_key().is_none());
             assert!(!outdoor.update(&mut ui.app, tick));
@@ -546,7 +546,8 @@ fn replay_cannot_start_a_lan_query_or_change_its_clock_via_an_outdoor_refresh() 
             tick += Duration::from_secs(1);
         }
     }
-    ui.update(&json!({"simulated":false,"version":1,"now_ms":stamp*1000,"sensors":{}}))
+    ui.app
+        .observe(&json!({"simulated":false,"version":1,"now_ms":stamp*1000,"sensors":{}}))
         .unwrap();
     assert!(ui.app.outdoor_key().is_some());
     assert!(outdoor.update(&mut ui.app, tick));

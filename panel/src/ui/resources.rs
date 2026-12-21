@@ -119,15 +119,6 @@ impl Egui {
             home_revision: 0,
             saver_motion: Default::default(),
             transition: Default::default(),
-            simulated: false,
-            history_day_offset: false,
-            history_day_starts: false,
-            history_display: false,
-            sensor_resets: [None; 2],
-            tvoc_startup: None,
-            now_ms: 0,
-            values: Default::default(),
-            originals: [None; 5],
         })
     }
 }

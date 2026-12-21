@@ -4,7 +4,8 @@ use serde_json::json;
 
 fn set_clock(ui: &mut Egui, kind: u8, ms: u64) {
     let sec = if ms == 0 { 86_399 } else { 86_400 };
-    ui.update(&json!({"version":1,"simulated":true,"now_ms":sec*1000,"sensors":{}}))
+    ui.app
+        .observe(&json!({"version":1,"simulated":true,"now_ms":sec*1000,"sensors":{}}))
         .unwrap();
     ui.app.screen.mode = screen::Mode::Saver;
     ui.app.screen.prefs.select_saver(kind);

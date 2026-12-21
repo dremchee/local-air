@@ -10,7 +10,7 @@ use egui::{pos2, Align2, Color32, Painter};
 use serde_json::Value;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::ui) struct Startup {
+pub(crate) struct Startup {
     total_ms: u64,
     remaining_seconds: u64,
     cold: bool,
@@ -22,7 +22,7 @@ impl Startup {
         Self::from_state(&StationState::decode(state).ok()?)
     }
 
-    pub(in crate::ui) fn from_state(state: &StationState) -> Option<Self> {
+    pub(crate) fn from_state(state: &StationState) -> Option<Self> {
         if state.reset_replay() {
             return None;
         }
@@ -63,7 +63,7 @@ impl Startup {
         self.total_ms.saturating_sub(self.remaining_seconds * 1000) as f32 / self.total_ms as f32
     }
 
-    pub(in crate::ui) fn paint(self, p: &Painter, locale: Locale) {
+    pub(crate) fn paint(self, p: &Painter, locale: Locale) {
         paint_progress(
             p,
             locale,
@@ -74,13 +74,7 @@ impl Startup {
     }
 }
 
-pub(in crate::ui) fn paint_progress(
-    p: &Painter,
-    locale: Locale,
-    note: &str,
-    seconds: u64,
-    fraction: f32,
-) {
+pub(crate) fn paint_progress(p: &Painter, locale: Locale, note: &str, seconds: u64, fraction: f32) {
     let white = Color32::WHITE;
     typography::BODY
         .layout(p, note, 660., white)
@@ -178,24 +172,28 @@ mod tests {
     #[test]
     fn only_a_visible_timer_requests_a_frame_between_polls() {
         let mut ui = Egui::new().unwrap();
-        ui.update(&frame("initializing", 1001, 14_400_000)).unwrap();
+        ui.app
+            .observe(&frame("initializing", 1001, 14_400_000))
+            .unwrap();
         let next = frame("initializing", 1000, 14_400_000);
-        assert!(ui.countdown_changed(&next)); // Compact tVOC alongside the main CO₂ card.
+        assert!(ui.app.countdown_changed(&next)); // Compact tVOC alongside the main CO₂ card.
         ui.app.navigation.page = Page::Quick;
-        assert!(!ui.countdown_changed(&next));
+        assert!(!ui.app.countdown_changed(&next));
         ui.app.navigation.page = Page::Offset(View::ResetTvoc);
-        assert!(ui.countdown_changed(&next));
-        ui.update(&next).unwrap();
-        assert!(!ui.countdown_changed(&frame("initializing", 1, 14_400_000)));
+        assert!(ui.app.countdown_changed(&next));
+        ui.app.observe(&next).unwrap();
+        assert!(!ui
+            .app
+            .countdown_changed(&frame("initializing", 1, 14_400_000)));
         let last = frame("initializing", 0, 14_400_000);
-        assert!(ui.countdown_changed(&last));
+        assert!(ui.app.countdown_changed(&last));
         for mode in [Mode::Saver, Mode::Off] {
             ui.app.screen.mode = mode;
-            assert!(!ui.countdown_changed(&last));
+            assert!(!ui.app.countdown_changed(&last));
         }
         ui.app.screen.mode = Mode::Active;
         ui.app.navigation.page = Page::Offset(View::ResetCo2);
-        assert!(!ui.countdown_changed(&last));
+        assert!(!ui.app.countdown_changed(&last));
     }
 
     #[test]
@@ -210,15 +208,15 @@ mod tests {
                 ("initializing", 7_200_000, 14_400_000),
                 ("initializing", 0, 14_400_000),
             ] {
-                ui.update(&frame(status, left, total)).unwrap();
+                ui.app.observe(&frame(status, left, total)).unwrap();
                 ui.render(&mut pixels).unwrap();
                 assert_eq!(pixels[SIDE * 603 + 100], [255; 4]);
                 assert_eq!(pixels[SIDE * 603 + 620] == [255; 4], left == 0);
                 assert!(pixels[SIDE * 627..SIDE * 701]
                     .iter()
                     .any(|pixel| pixel[1] > 180));
-                assert_eq!(ui.values[1].value, None);
-                assert_eq!(ui.values[2].value, Some(750.));
+                assert_eq!(ui.app.station.values[1].value, None);
+                assert_eq!(ui.app.station.values[2].value, Some(750.));
             }
         }
         let before = ui.app.screen.prefs;
@@ -230,10 +228,10 @@ mod tests {
         assert_eq!(ui.app.navigation.page, Page::Offset(View::ResetTvoc));
         let mut ready = frame("collecting", 0, 720_000);
         ready["sensors"]["tvoc"]["value"] = json!(231.);
-        ui.update(&ready).unwrap();
+        ui.app.observe(&ready).unwrap();
         ui.render(&mut pixels).unwrap();
-        assert!(ui.tvoc_startup.is_none());
+        assert!(ui.app.station.tvoc_startup.is_none());
         assert_ne!(pixels[SIDE * 603 + 100], [255; 4]);
-        assert_eq!(ui.values[1].value, Some(231.));
+        assert_eq!(ui.app.station.values[1].value, Some(231.));
     }
 }

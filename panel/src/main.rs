@@ -353,7 +353,7 @@ fn main() -> Result<()> {
         if let Some(fields) = state.as_object_mut() {
             fields.remove("history_display");
         }
-        ui.update(&state)?;
+        ui.app.observe(&state)?;
         Ok(ui)
     };
     match args.as_slice(){

@@ -26,16 +26,16 @@ impl Egui {
         }
         // The switch changes immediately. The worker reads the saved preference
         // asynchronously, so the latest sample can still predate the tap.
-        match self.values[0].state.as_str() {
+        match self.app.station.values[0].state.as_str() {
             "disabled" | "initializing" | "preparing" => Key::Pm25Starting,
-            _ => self.values[0].message(),
+            _ => self.app.station.values[0].message(),
         }
     }
 
     /// The current reading when there is one, otherwise the status.
     fn pm25_status_text(&self) -> (String, Color32) {
         let key = self.pm25_status();
-        let current = &self.values[0];
+        let current = &self.app.station.values[0];
         let prefs = &self.app.screen.prefs;
         match current.value {
             Some(value) if key == current.message() => (
@@ -221,27 +221,27 @@ mod tests {
             })
         };
         tap(&mut ui);
-        ui.update(&sample(1, 21)).unwrap();
+        ui.app.observe(&sample(1, 21)).unwrap();
         ui.render(&mut frame).unwrap();
-        assert_eq!(ui.values[0].value, Some(21.));
+        assert_eq!(ui.app.station.values[0].value, Some(21.));
         tap(&mut ui);
         ui.render(&mut frame).unwrap();
-        assert_eq!(ui.values[0].message(), Key::Disabled);
-        assert_eq!(ui.values[0].value, None);
+        assert_eq!(ui.app.station.values[0].message(), Key::Disabled);
+        assert_eq!(ui.app.station.values[0].value, None);
         tap(&mut ui);
         ui.render(&mut frame).unwrap();
         assert_eq!(ui.pm25_status(), Key::Pm25Starting);
-        ui.update(&sample(1, 22)).unwrap();
+        ui.app.observe(&sample(1, 22)).unwrap();
         ui.render(&mut frame).unwrap();
         assert_eq!(ui.pm25_status(), Key::Pm25Starting);
-        assert_eq!(ui.values[0].value, None);
-        assert_eq!(ui.values[2].value, Some(750.));
-        ui.update(&sample(2, 0)).unwrap();
+        assert_eq!(ui.app.station.values[0].value, None);
+        assert_eq!(ui.app.station.values[2].value, Some(750.));
+        ui.app.observe(&sample(2, 0)).unwrap();
         ui.render(&mut frame).unwrap();
         assert_eq!(ui.pm25_status(), Key::Measuring);
-        assert_eq!(ui.values[0].value, Some(0.));
+        assert_eq!(ui.app.station.values[0].value, Some(0.));
         // The page shows the reading itself instead of "Measuring".
-        ui.update(&sample(2, 12)).unwrap();
+        ui.app.observe(&sample(2, 12)).unwrap();
         ui.render(&mut frame).unwrap();
         let (text, ink) = ui.pm25_status_text();
         assert!(text.starts_with("12 "), "{text}");
@@ -249,10 +249,10 @@ mod tests {
         let mut paused = sample(2, 0);
         paused["sensors"]["pm25"] =
             serde_json::json!({"status":"disabled","pm25_run":2,"pm25_paused":true});
-        ui.update(&paused).unwrap();
+        ui.app.observe(&paused).unwrap();
         ui.render(&mut frame).unwrap();
         assert_eq!(ui.pm25_status(), Key::Pm25NightPause);
-        assert_eq!(ui.values[0].message(), Key::Disabled);
+        assert_eq!(ui.app.station.values[0].message(), Key::Disabled);
     }
 
     #[test]
@@ -275,7 +275,7 @@ mod tests {
             ui.app
                 .input_at(Pointer::Up(point), Duration::from_millis(ms + 50));
         };
-        ui.update(&sample("disabled")).unwrap();
+        ui.app.observe(&sample("disabled")).unwrap();
         ui.app.sensors.can_pm25 = false;
         assert_eq!(ui.pm25_status(), Key::Pm25ControlUnavailable);
         ui.app.sensors.can_pm25 = true;
@@ -291,7 +291,7 @@ mod tests {
             ("abnormal", Key::Error),
             ("collecting", Key::Measuring),
         ] {
-            ui.update(&sample(status)).unwrap();
+            ui.app.observe(&sample(status)).unwrap();
             assert!(ui.sample_needs_frame());
             assert_eq!(ui.pm25_status(), expected);
         }

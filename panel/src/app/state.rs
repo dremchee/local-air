@@ -3,6 +3,7 @@
 use super::{
     mqtt::Mqtt,
     nav::{HistoryView, Navigation},
+    station::Station,
 };
 use crate::{
     history::Indices,
@@ -26,6 +27,7 @@ pub struct App {
     pub maintenance: Maintenance,
     pub editors: Editors,
     pub sensors: SensorState,
+    pub station: Station,
     /// Installed extensions, including the home carousel and quick tiles.
     pub packages: crate::app::packages::Registry,
     pub about: crate::about::About,

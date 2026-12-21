@@ -24,7 +24,7 @@ impl Egui {
     pub fn reset_demo_at(&mut self, now_ms: u64) -> Result<Snapshot> {
         let mut session = self.app.sensors.reset_demo.take().unwrap_or_default();
         let state = session.sim.advance_to(now_ms);
-        self.update(&serde_json::to_value(state)?)?;
+        self.app.observe(&serde_json::to_value(state)?)?;
         session.displayed = state.reset;
         self.app.sensors.reset_demo = Some(session);
         Ok(state)

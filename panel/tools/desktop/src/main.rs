@@ -134,7 +134,7 @@ impl Demo {
         ui.app.supply = Some(Supply::Charging);
         ui.app.screen.prefs.pm25.enabled = true;
         ui.app.load_broker_profile(Default::default());
-        ui.update(&state)?;
+        ui.app.observe(&state)?;
         Ok(Self {
             ui,
             state,
@@ -159,7 +159,7 @@ impl Demo {
     fn change_reading(&mut self, steps: i32) {
         let Some(addon) = &self.addon else { return };
         addon.change(&mut self.state, steps);
-        if let Err(e) = self.ui.update(&self.state) {
+        if let Err(e) = self.ui.app.observe(&self.state) {
             eprintln!("preview: {e}");
         }
     }
