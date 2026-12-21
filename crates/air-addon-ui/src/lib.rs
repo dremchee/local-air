@@ -6,6 +6,10 @@
 //! The panel and the SDK preview share this code, so a preview shows what
 //! the CGS1 draws. Each of them supplies the readings and the icon textures
 //! through [`Host`].
+mod canvas;
+
+pub use canvas::{hit, Region};
+
 use air_package::screen::{self, Element, Node, Size, TextStyle};
 use air_package::{Package, Value};
 use air_ui::color;
@@ -37,21 +41,6 @@ pub trait Host {
     fn reading(&self, key: &str) -> Option<Shown>;
     /// The texture of an icon file of the add-on, rasterized at `size`.
     fn icon(&self, file: &str, size: u32) -> Option<TextureId>;
-}
-
-/// Every icon of a screen tree, with its size and JSON pointer.
-pub fn icons(node: &Node) -> Vec<(String, f32, String)> {
-    fn walk(node: &Node, out: &mut Vec<(String, f32, String)>) {
-        if let Element::Icon { file, size } = &node.element {
-            out.push((file.clone(), *size, node.path.clone()));
-        }
-        for child in node.children() {
-            walk(child, out);
-        }
-    }
-    let mut out = Vec::new();
-    walk(node, &mut out);
-    out
 }
 
 /// One screen of an add-on with the values of its settings.
@@ -106,21 +95,24 @@ fn reading_size(large: bool) -> Vec2 {
 }
 
 impl View<'_> {
-    /// Paint the body of screen `screen` in `area`.
-    pub fn paint_screen(&self, p: &Painter, screen: usize, area: Rect) {
+    /// Paint the body of screen `screen` in `area`. The areas of its
+    /// drawings that take a tap come back in the order they were painted.
+    pub fn paint_screen(&self, p: &Painter, screen: usize, area: Rect) -> Vec<Region> {
+        let mut regions = Vec::new();
         let Some(screen) = self.package.screens.get(screen) else {
-            return;
+            return regions;
         };
         let body = p.with_clip_rect(area.intersect(p.clip_rect()));
         if !screen.body.shown(self.values) {
-            return;
+            return regions;
         }
         let size = self.measure(&body, &screen.body, area.width());
         let area = match screen.body.element {
             Element::Column(_) | Element::Row(_) | Element::Grid { .. } => area,
             _ => Rect::from_min_size(area.min, vec2(area.width(), size.y)),
         };
-        self.paint(&body, &screen.body, area);
+        self.paint(&body, &screen.body, area, &mut regions);
+        regions
     }
 
     fn visible<'n>(&self, children: &'n [Node]) -> Vec<&'n Node> {
@@ -156,6 +148,10 @@ impl View<'_> {
             }
             Element::Reading { large, .. } => reading_size(*large),
             Element::Icon { size, .. } => vec2(*size, *size),
+            Element::Canvas(canvas) => {
+                let size = vec2(canvas.width, canvas.height);
+                size * (width / size.x).min(1.)
+            }
             Element::Column(c) => {
                 let children = self.visible(&c.children);
                 let sizes: Vec<_> = children.iter().map(|n| self.measure(p, n, width)).collect();
@@ -241,7 +237,7 @@ impl View<'_> {
             .collect()
     }
 
-    fn paint(&self, p: &Painter, node: &Node, area: Rect) {
+    fn paint(&self, p: &Painter, node: &Node, area: Rect, regions: &mut Vec<Region>) {
         match &node.element {
             Element::Column(c) => {
                 let nodes = self.visible(&c.children);
@@ -252,7 +248,7 @@ impl View<'_> {
                     align: align(c.align),
                 };
                 for (node, place) in nodes.iter().zip(column.place(area, &children)) {
-                    self.paint(p, node, place.into());
+                    self.paint(p, node, place.into(), regions);
                 }
             }
             Element::Row(c) => {
@@ -264,7 +260,7 @@ impl View<'_> {
                     align: align(c.align),
                 };
                 for (node, place) in nodes.iter().zip(row.place(area, &children)) {
-                    self.paint(p, node, place.into());
+                    self.paint(p, node, place.into(), regions);
                 }
             }
             Element::Grid {
@@ -280,7 +276,7 @@ impl View<'_> {
                         let left = area.left() + column as f32 * (cell + gap);
                         let rect = Rect::from_min_size(pos2(left, top), vec2(cell, height));
                         let rect = Rect::from_min_max(rect.min.round(), rect.max.round());
-                        self.paint(p, node, rect);
+                        self.paint(p, node, rect, regions);
                     }
                     top += height + gap;
                 }
@@ -321,6 +317,9 @@ impl View<'_> {
                 let at = pos2(area.left(), area.center().y - size / 2.);
                 icon.paint(p, at.round());
             }
+            Element::Canvas(canvas) => {
+                regions.extend(canvas::paint(p, canvas, area, self.russian, self.host));
+            }
         }
     }
 }
@@ -355,11 +354,11 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk/examples/rooms");
         let package = Package::load(&dir).unwrap();
         assert_eq!(
-            icons(&package.screens[0].body),
+            package.screens[0].body.icons(),
             [(
                 "assets/rooms.svg".to_owned(),
                 40.,
-                "/body/column/children/3/row/children/0".to_owned()
+                "/body/column/children/3/row/children/0/icon/file".to_owned()
             )]
         );
     }

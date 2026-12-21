@@ -64,6 +64,11 @@ impl Egui {
             .clock
             .localized_time(prefs.locale, local.hour(), local.minute())
     }
+    /// The time and the date as the owner reads them, none without a clock.
+    pub fn clock_texts(&self, app: &App) -> Option<(String, String)> {
+        let date = app.screen.prefs.locale.date(self.display_time(app)?, false);
+        Some((self.header_clock(app), date))
+    }
     pub(super) fn quick_buttons(&self, app: &App, p: &Painter, dx: f32) {
         if self.package_quick_buttons(app, p, dx) {
             return;

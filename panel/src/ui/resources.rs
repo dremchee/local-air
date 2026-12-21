@@ -111,6 +111,7 @@ impl Egui {
             icons,
             package_icons: Vec::new(),
             screen_icons: Default::default(),
+            screen_targets: Default::default(),
             #[cfg(feature = "gpu-bench")]
             engine: Box::new(engine),
             #[cfg(not(feature = "gpu-bench"))]

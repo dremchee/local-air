@@ -127,6 +127,7 @@ pub struct Egui {
     package_icons: Vec<[TextureHandle; 2]>,
     /// Icons of package screens.
     screen_icons: package_screen::ScreenIcons,
+    screen_targets: package_screen::ScreenTargets,
 }
 
 fn rgba(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>)> {

@@ -114,9 +114,7 @@ impl App {
                 self.navigation.step_back(Page::Addons);
                 self.navigation.scroll = 0.;
             }
-            Page::PackageScreen(package, _) => {
-                self.navigation.go_back(Page::PackageSettings(package))
-            }
+            Page::PackageScreen(..) => self.leave_package_screen(),
             Page::PackageText(package, _) => {
                 self.editors.package_keyboard = Default::default();
                 self.navigation.step_back(Page::PackageSettings(package));

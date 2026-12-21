@@ -80,11 +80,17 @@ impl Egui {
         }
     }
 
+    /// What the panel cannot draw in a checked package. The fonts must be
+    /// loaded.
+    pub fn package_problems(&self, package: &Package) -> Vec<air_package::Problem> {
+        drawing_problems(&self.ctx, package)
+    }
+
     pub fn set_packages(&mut self, app: &mut App, mut registry: crate::app::packages::Registry) {
         self.ensure_fonts();
         let mut index = 0;
         while index < registry.installed.len() {
-            let problems = drawing_problems(&self.ctx, &registry.installed[index].package);
+            let problems = self.package_problems(&registry.installed[index].package);
             if problems.is_empty() {
                 index += 1;
             } else {
@@ -330,7 +336,7 @@ impl Egui {
 
     /// The fonts are set up by the first pass. It goes through the renderer,
     /// so the font texture it creates is not lost.
-    fn ensure_fonts(&mut self) {
+    pub(super) fn ensure_fonts(&mut self) {
         if self.ctx.cumulative_pass_nr() == 0 {
             self.raster_strip(&mut [PANEL_BACKGROUND; SIDE], |_, _| {});
         }

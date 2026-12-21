@@ -3,11 +3,13 @@
 //! are named, and the panel lays the tree out with the air-ui containers.
 //! Settings reach a screen in three ways: `{id}` in a text shows a setting's
 //! value, a reading can follow a choice setting, and `when` or `unless`
-//! shows a node only while a toggle setting is on or off.
-use air_sensors::Sensor;
+//! shows a node only while a toggle setting is on or off. An add-on program
+//! builds the same tree and may add drawings to it.
+use crate::canvas::{Canvas, Command};
 use crate::json::{self, optional, required, Node as Json};
 use crate::settings::{Kind, Settings};
 use crate::{Problem, Text};
+use air_sensors::Sensor;
 
 /// Nodes in one screen, containers included.
 pub const MAX_NODES: usize = 48;
@@ -69,6 +71,8 @@ pub enum Element {
         file: String,
         size: f32,
     },
+    /// A drawing of an add-on program.
+    Canvas(Canvas),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -149,6 +153,26 @@ impl Node {
             .is_none_or(|(setting, on)| values.get(setting) == Some(&crate::Value::Toggle(on)))
     }
 
+    /// Every icon file of the tree, with its size and JSON pointer.
+    pub fn icons(&self) -> Vec<(String, f32, String)> {
+        let mut icons = Vec::new();
+        match &self.element {
+            Element::Icon { file, size } => {
+                icons.push((file.clone(), *size, format!("{}/icon/file", self.path)));
+            }
+            Element::Canvas(canvas) => {
+                for (index, command) in canvas.commands.iter().enumerate() {
+                    if let Command::Icon { file, size, .. } = command {
+                        icons.push((file.clone(), *size, format!("{}/canvas/{index}", self.path)));
+                    }
+                }
+            }
+            _ => {}
+        }
+        icons.extend(self.children().iter().flat_map(Node::icons));
+        icons
+    }
+
     /// The children of a container, none for an element.
     pub fn children(&self) -> &[Node] {
         match &self.element {
@@ -160,12 +184,17 @@ impl Node {
 }
 
 /// Replace every `{id}` in `text` with `value(id)`. Ids were checked when the
-/// screen was read.
+/// screen was read. `{{` is a plain `{` in the text of a program.
 pub fn fill(text: &str, mut value: impl FnMut(&str) -> String) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(start) = rest.find('{') {
         out.push_str(&rest[..start]);
+        if rest[start + 1..].starts_with('{') {
+            out.push('{');
+            rest = &rest[start + 2..];
+            continue;
+        }
         let Some(end) = rest[start..].find('}') else {
             break;
         };
@@ -179,6 +208,36 @@ pub fn fill(text: &str, mut value: impl FnMut(&str) -> String) -> String {
 struct Reader<'s> {
     settings: &'s Settings,
     nodes: usize,
+    /// The drawings a `canvas` node names by index. A screen file has none.
+    canvases: Option<&'s [Canvas]>,
+}
+
+impl Node {
+    /// The tree an add-on program built, written like the body of a screen
+    /// file. Its texts are literal and `{"canvas": 0}` places the first of
+    /// `canvases`.
+    pub fn build(
+        file: &str,
+        body: &serde_json::Value,
+        settings: &Settings,
+        canvases: &[Canvas],
+    ) -> Result<Self, Vec<Problem>> {
+        let mut problems = Vec::new();
+        let mut reader = Reader {
+            settings,
+            nodes: 0,
+            canvases: Some(canvases),
+        };
+        let root = Json {
+            file,
+            path: "/body",
+            value: body,
+        };
+        reader
+            .node(root, 0, &mut problems)
+            .filter(|_| problems.is_empty())
+            .ok_or(problems)
+    }
 }
 
 impl Screen {
@@ -191,7 +250,11 @@ impl Screen {
         let root = Json::root(file, value);
         let map = root.object(&["title", "body"], problems)?;
         let title = required(&root, map, "title", problems, |n, p| n.text(p));
-        let mut reader = Reader { settings, nodes: 0 };
+        let mut reader = Reader {
+            settings,
+            nodes: 0,
+            canvases: None,
+        };
         let body = required(&root, map, "body", problems, |n, p| reader.node(n, 0, p));
         let id = file.rsplit('/').next()?.strip_suffix(".json")?.to_owned();
         Some(Self {
@@ -211,17 +274,22 @@ impl Reader<'_> {
         if self.nodes == MAX_NODES + 1 {
             problems.push(node.problem("too_many", format!("at most {MAX_NODES} nodes")));
         }
-        let mut allowed = ELEMENTS.to_vec();
+        let mut elements = ELEMENTS.to_vec();
+        if self.canvases.is_some() {
+            elements.push("canvas");
+        }
+        let mut allowed = elements.clone();
         allowed.extend(["size", "fill", "when", "unless"]);
         let map = node.object(&allowed, problems)?;
-        let kinds: Vec<&str> = ELEMENTS
-            .into_iter()
+        let kinds: Vec<&str> = elements
+            .iter()
+            .copied()
             .filter(|kind| map.contains_key(*kind))
             .collect();
         let [kind] = kinds[..] else {
             problems.push(node.problem(
                 "bad_node",
-                format!("exactly one of {} is expected", ELEMENTS.join(", ")),
+                format!("exactly one of {} is expected", elements.join(", ")),
             ));
             return None;
         };
@@ -279,6 +347,10 @@ impl Reader<'_> {
             }
             "text" => self.text(n, p),
             "reading" => self.reading(n, p),
+            "canvas" => {
+                let index = n.value.as_u64()? as usize;
+                self.canvases?.get(index).cloned().map(Element::Canvas)
+            }
             _ => icon(n, p),
         })?;
         Some(Node {
@@ -384,7 +456,12 @@ impl Reader<'_> {
     fn text(&self, node: Json<'_>, problems: &mut Vec<Problem>) -> Option<Element> {
         let map = node.object(&["value", "style", "muted", "center"], problems)?;
         let text = required(&node, map, "value", problems, |n, p| {
-            let text = n.text(p)?;
+            let mut text = n.text(p)?;
+            if self.canvases.is_some() {
+                text.en = text.en.replace('{', "{{");
+                text.ru = text.ru.replace('{', "{{");
+                return Some(text);
+            }
             for (language, value) in [("en", &text.en), ("ru", &text.ru)] {
                 let path = json::child(n.path, language);
                 let at = Json {

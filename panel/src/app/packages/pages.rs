@@ -1,6 +1,6 @@
 //! The rows of the package pages and their taps. A page is built from the
 //! checked description of its package. See `EXTENSIONS.md`.
-use super::{CarouselScreen, MAX_CAROUSEL};
+use super::{CarouselScreen, ScreenTap, MAX_CAROUSEL};
 use crate::{
     app::App,
     input::geometry::{point, Point},
@@ -243,8 +243,10 @@ impl App {
                 let setting = match list.tap(start, end) {
                     Some(&PackageRow::Setting(setting)) => setting,
                     Some(&PackageRow::Screen(screen)) => {
-                        self.go_to(Page::PackageScreen(index as u8, screen as u8));
-                        self.navigation.scroll = 0.;
+                        self.open_package_screen(CarouselScreen {
+                            package: index,
+                            screen,
+                        });
                         return Some(true);
                     }
                     None => return Some(false),
@@ -368,8 +370,53 @@ impl App {
                         .step(usize::from(package), usize::from(setting), steps),
                 )
             }
+            Page::PackageScreen(..) | Page::Carousel(_) => {
+                let at = self.package_screen_at()?;
+                // Nobody takes them while no add-on program runs.
+                if self.packages.taps.len() < 8 {
+                    self.packages.taps.push(ScreenTap { at, start, end });
+                }
+                Some(false)
+            }
             _ => None,
         }
+    }
+
+    /// The package screen on the display.
+    pub fn package_screen_at(&self) -> Option<CarouselScreen> {
+        match self.navigation.page {
+            Page::PackageScreen(package, screen) => Some(CarouselScreen {
+                package: package.into(),
+                screen: screen.into(),
+            }),
+            Page::Carousel(place) => self.packages.carousel().get(usize::from(place)).copied(),
+            _ => None,
+        }
+    }
+
+    /// Open a package screen, as a tile of the quick panel does.
+    pub fn open_package_screen(&mut self, at: CarouselScreen) {
+        self.go_to(Page::PackageScreen(at.package as u8, at.screen as u8));
+        self.navigation.scroll = 0.;
+    }
+
+    /// Go back from an open package screen. A home screen has no way back.
+    pub fn leave_package_screen(&mut self) {
+        if let Page::PackageScreen(package, _) = self.navigation.page {
+            self.navigation.go_back(Page::PackageSettings(package));
+        }
+    }
+
+    /// A reading in card order as an add-on may use it: the value with the
+    /// offsets in the unit of the collector, and the state without one.
+    pub fn package_reading(&self, card: usize) -> (Option<f64>, &str) {
+        (self.adjusted_value(card), &self.station.values[card].state)
+    }
+
+    /// Open the chart of a reading in card order.
+    pub fn open_package_history(&mut self, card: usize, window: crate::history::Window) {
+        self.navigation.selected = card;
+        self.open_history(window);
     }
 
     /// Centers of the quick panel buttons while packages add some. `None`

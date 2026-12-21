@@ -6,13 +6,14 @@
 //! Every problem names its file and the JSON pointer of the failing value,
 //! so an author or an agent can fix the package without reading Rust.
 pub mod api2;
+pub mod canvas;
 mod json;
 pub mod manifest;
 pub mod screen;
 pub mod settings;
 
 pub use manifest::{Manifest, Quick, QuickKind, Version};
-pub use screen::Screen;
+pub use screen::{Node, Screen};
 pub use settings::{Kind, Setting, Settings, Value};
 
 use std::fmt;
@@ -122,6 +123,20 @@ impl Package {
 }
 
 impl Package {
+    /// Problems of the icon files the package names. [`Package::load`] finds
+    /// them for a package made of files, a program calls this for its own.
+    pub fn icon_problems(&self) -> Vec<Problem> {
+        let mut problems = Vec::new();
+        let quick = self.manifest.quick.iter().map(|quick| &quick.icon);
+        for file in self.manifest.icon.iter().chain(quick) {
+            inside(&self.dir, file, MAX_ICON, &mut problems);
+        }
+        for screen in &self.screens {
+            check_icons(&self.dir, screen, &screen.body, &mut problems);
+        }
+        problems
+    }
+
     /// Every string the panel may show, with where it is: the panel checks
     /// that its fonts can draw them.
     pub fn visible_texts(&self) -> Vec<(String, String, &str)> {
@@ -176,6 +191,14 @@ impl Package {
             if let screen::Element::Text { text: value, .. } = &node.element {
                 text(texts, file, format!("{}/text/value", node.path), value);
             }
+            if let screen::Element::Canvas(canvas) = &node.element {
+                for (index, command) in canvas.commands.iter().enumerate() {
+                    if let canvas::Command::Text { text: value, .. } = command {
+                        let path = format!("{}/canvas/{index}", node.path);
+                        text(texts, file, path, value);
+                    }
+                }
+            }
             for child in node.children() {
                 screen_texts(texts, file, child);
             }
@@ -190,16 +213,13 @@ impl Package {
 
 /// Icons of a screen must stay inside the package.
 fn check_icons(dir: &Path, screen: &Screen, node: &screen::Node, problems: &mut Vec<Problem>) {
-    if let screen::Element::Icon { file, .. } = &node.element {
+    for (file, _, path) in node.icons() {
         let before = problems.len();
-        inside(dir, file, MAX_ICON, problems);
+        inside(dir, &file, MAX_ICON, problems);
         for problem in &mut problems[before..] {
             problem.file = screen.file.clone();
-            problem.path = format!("{}/icon/file", node.path);
+            problem.path = path.clone();
         }
-    }
-    for child in node.children() {
-        check_icons(dir, screen, child, problems);
     }
 }
 

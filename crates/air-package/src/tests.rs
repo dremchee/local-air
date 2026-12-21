@@ -483,3 +483,46 @@ fn api_1_has_no_requirements_or_permissions() {
         );
     }
 }
+
+#[test]
+fn a_program_builds_drawings_and_literal_texts_that_files_cannot() {
+    use canvas::Canvas;
+    let settings = Settings::default();
+    let drawing = Canvas {
+        width: 100.,
+        height: 50.,
+        ..Default::default()
+    };
+    let body = serde_json::json!({ "column": { "children": [
+        { "canvas": 0 },
+        { "text": { "value": { "en": "{x} {{", "ru": "{x}" } } },
+    ] } });
+    let node = Node::build("main.lua", &body, &settings, &[drawing.clone()]).unwrap();
+    let children = node.children();
+    assert_eq!(children[0].element, screen::Element::Canvas(drawing));
+    let screen::Element::Text { text, .. } = &children[1].element else {
+        panic!("a text is expected");
+    };
+    let shown = screen::fill(&text.en, |id| panic!("{id} is not a setting"));
+    assert_eq!(shown, "{x} {{");
+    // A drawing that was not made has no number.
+    assert!(Node::build(
+        "main.lua",
+        &serde_json::json!({ "canvas": 1 }),
+        &settings,
+        &[]
+    )
+    .is_err());
+
+    let dir = package("canvas", |dir| {
+        fs::write(
+            dir.join("screens/climate.json"),
+            serde_json::json!({ "title": { "en": "A", "ru": "A" }, "body": { "canvas": 0 } })
+                .to_string(),
+        )
+        .unwrap();
+    });
+    let problems = Package::load(&dir).unwrap_err();
+    assert!(problems.iter().any(|p| p.path.starts_with("/body")));
+    fs::remove_dir_all(dir).unwrap();
+}

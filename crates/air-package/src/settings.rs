@@ -209,6 +209,15 @@ fn decimals(step: f64) -> usize {
 }
 
 impl Settings {
+    /// The settings an add-on program declared in `file`, written like a
+    /// settings file.
+    pub fn build(file: &str, value: &serde_json::Value) -> Result<Self, Vec<Problem>> {
+        let mut problems = Vec::new();
+        Self::parse(file, value, &mut problems)
+            .filter(|_| problems.is_empty())
+            .ok_or(problems)
+    }
+
     pub(crate) fn parse(
         file: &str,
         value: &serde_json::Value,

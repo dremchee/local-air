@@ -2,6 +2,7 @@
 //! settings, and the ones that failed with the reasons. See `EXTENSIONS.md`.
 pub(crate) mod pages;
 
+use crate::input::geometry::Point;
 use air_package::{Package, Problem, QuickKind, Value};
 use std::path::{Path, PathBuf};
 
@@ -34,6 +35,14 @@ pub struct CarouselScreen {
     pub screen: usize,
 }
 
+/// A tap on a package screen that the panel itself does not use.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScreenTap {
+    pub at: CarouselScreen,
+    pub start: Point,
+    pub end: Point,
+}
+
 pub struct Installed {
     pub package: Package,
     /// One value per setting, in the order of the schema.
@@ -60,6 +69,8 @@ pub struct Registry {
     /// Set when the packages in `root` changed, such as after an
     /// installation from the web panel. The panel then scans them again.
     pub reload: bool,
+    /// Taps on package screens for a program that runs an add-on.
+    pub taps: Vec<ScreenTap>,
 }
 
 fn problem(code: &'static str, message: impl Into<String>) -> Problem {
@@ -128,24 +139,21 @@ impl Registry {
                         )],
                     })
                 }
-                Ok(package) => {
-                    let values = package
-                        .settings
-                        .items
-                        .iter()
-                        .map(|setting| setting.default_value())
-                        .collect();
-                    let hidden = vec![false; package.screens.len()];
-                    registry.installed.push(Installed {
-                        package,
-                        values,
-                        hidden,
-                    });
-                }
+                Ok(package) => registry.add(package),
                 Err(problems) => registry.failed.push(Failed { name, problems }),
             }
         }
         registry
+    }
+
+    /// Add a checked package with the defaults of its settings.
+    pub fn add(&mut self, package: Package) {
+        let settings = package.settings.items.iter();
+        self.installed.push(Installed {
+            values: settings.map(|setting| setting.default_value()).collect(),
+            hidden: vec![false; package.screens.len()],
+            package,
+        });
     }
 
     pub fn is_empty(&self) -> bool {
