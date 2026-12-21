@@ -25,7 +25,7 @@ pub(crate) mod segments;
 pub mod settings;
 mod strip;
 mod transition;
-pub(crate) mod tvoc;
+mod tvoc;
 mod typography;
 mod web;
 mod widgets;

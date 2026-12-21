@@ -103,7 +103,7 @@ impl Egui {
             locale.text(Key::Tvoc),
             locale.text(Key::TvocPower),
         );
-        let r = super::ok();
+        let r = crate::app::tvoc::OK.into();
         let mut button = p.clone();
         if app.sensors.tvoc.pressed {
             button.multiply_opacity(0.5);

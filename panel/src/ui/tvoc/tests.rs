@@ -161,7 +161,7 @@ fn help_button_and_scroll_work_in_each_language_without_leaking_into_history() {
             sample(&mut ui, status, ms);
             ui.render(&mut frame).unwrap();
             let r = ui.app.sensors.tvoc.help.get().unwrap();
-            assert!(r.right() <= SIDE as f32 && r.left() > 120.);
+            assert!(r.max.x <= SIDE as f32 && r.min.x > 120.);
             tap(&mut ui, r.center().x, r.center().y);
             assert_eq!(ui.app.navigation.page, Page::TvocHelp);
             assert_eq!(ui.app.history_request(), None);
@@ -393,7 +393,7 @@ fn the_power_warning_leaves_the_way_it_entered() {
     ui.app.update_supply("Discharging");
     sample(&mut ui, "initializing", 14_400_000);
     assert!(ui.app.navigation.motion.transition().is_some_and(|t| !t.2));
-    let button = super::ok().center();
+    let button = crate::app::tvoc::OK.center();
     ui.app
         .input_at(Pointer::Down(button.into()), Duration::from_secs(2));
     ui.app

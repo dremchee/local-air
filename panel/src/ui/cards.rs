@@ -224,7 +224,9 @@ impl Egui {
                     self.image(p, "tvoc_about", left, 341.);
                     if progress >= 1. && current {
                         app.sensors.tvoc.help.set(Some(
-                            Rect::from_min_size(pos2(left - dx, 341.), vec2(36., 36.)).expand(20.),
+                            Rect::from_min_size(pos2(left - dx, 341.), vec2(36., 36.))
+                                .expand(20.)
+                                .into(),
                         ));
                     }
                 }

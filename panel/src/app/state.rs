@@ -120,7 +120,7 @@ pub struct SensorState {
     pub can_pm25: bool,
     pub(super) pm25_masked: bool,
     pub(crate) indices: Option<Indices>,
-    pub(crate) tvoc: crate::ui::tvoc::Tvoc,
+    pub(crate) tvoc: super::tvoc::Tvoc,
     #[cfg(feature = "reset-sim")]
     pub(crate) reset_demo: Option<Box<crate::offset::demo::Session>>,
 }

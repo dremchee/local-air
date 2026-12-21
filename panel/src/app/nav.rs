@@ -756,7 +756,7 @@ impl App {
                     !home && !footer && self.navigation.motion.down(now, self.navigation.scroll);
                 self.navigation.contact = Some(Contact::new(pos, self.navigation.scroll, stopped));
                 if self.tvoc_modal() {
-                    self.sensors.tvoc.pressed = pos.inside(crate::ui::tvoc::ok());
+                    self.sensors.tvoc.pressed = pos.inside(crate::app::tvoc::OK);
                     return self.sensors.tvoc.pressed;
                 }
                 if home {
@@ -824,7 +824,7 @@ impl App {
             return true;
         }
         if self.tvoc_modal() {
-            let button = crate::ui::tvoc::ok();
+            let button = crate::app::tvoc::OK;
             let pressed = !contact.dragged && start.inside(button) && pos.inside(button);
             self.sensors.tvoc.pressed = !released && pressed;
             if released && pressed {
