@@ -1,23 +1,83 @@
 //! The side panel of the simulator window. It draws the controls with egui
 //! in the scale of the display and changes `Controls` and the readings.
-use crate::controls::{Choice, Controls, Sensor};
-use air_display::{app::App, locale::Locale, nav::Page, system::Power, Pixel, KEYS};
+//! The tabs hold groups that fold. The screens stay at the bottom.
+use crate::{
+    controls::{Choice, Controls, Sensor},
+    log::Entry,
+};
+use air_display::{
+    app::{installation::Phase, App},
+    locale::Locale,
+    nav::Page,
+    screen::Mode,
+    system::Power,
+    Pixel, KEYS,
+};
 use egui::{
-    vec2, Align, CentralPanel, CollapsingHeader, Color32, ComboBox, Context, Event, FontData,
-    FontDefinitions, FontFamily, Frame, Layout, Pos2, RawInput, Rect, ScrollArea, Slider, Ui,
-    ViewportId, Visuals,
+    pos2, vec2, CentralPanel, Color32, Context, Event, FontData, FontDefinitions, FontFamily,
+    Frame, Pos2, RawInput, Rect, ScrollArea, Ui, UiBuilder, ViewportId, Visuals,
 };
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 use serde_json::Value;
-use std::time::{Duration, Instant};
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    time::{Duration, Instant},
+};
 
-pub const WIDTH: f32 = 320.;
-const FIELD: f32 = 172.;
-const BACKGROUND: Color32 = Color32::from_rgb(30, 32, 34);
+#[cfg(test)]
+mod tests;
+mod widgets;
+use widgets::*;
+
+pub const WIDTH: f32 = 360.;
+/// The line under the tabs.
+const TOP: f32 = 60.;
+/// The line above the screens, with the group open and folded.
+const SCREENS: [f32; 2] = [520., 656.];
+/// The height of a folded group, and of a sensor open and folded.
+const FOLDED: f32 = 68.;
+const SENSOR: [f32; 2] = [92., 60.];
+/// Where the text of a log entry begins, after its time.
+const DETAILS: f32 = 112.;
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/Roboto-Regular.ttf");
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Sensors,
+    Network,
+    Device,
+    Logs,
+}
+
+/// What the panel shows besides the device.
+struct View {
+    tab: Tab,
+    /// The names of the folded groups.
+    folded: Vec<&'static str>,
+    errors_only: bool,
+}
+
+impl View {
+    /// Draw the heading of a group. True when the group is open.
+    fn group(&mut self, ui: &Ui, baseline: f32, name: &'static str, color: Color32) -> bool {
+        let open = !self.folded.contains(&name);
+        if heading(ui, baseline, name, color, open) {
+            if open {
+                self.folded.push(name);
+            } else {
+                self.folded.retain(|folded| *folded != name);
+            }
+            ui.ctx().request_repaint();
+        }
+        open
+    }
+}
 
 pub struct Sidebar {
     ctx: Context,
+    view: View,
+    /// A hash of the values drawn last.
+    shown: u64,
     engine: EguiSoftwareRender,
     pub pixels: Vec<Pixel>,
     events: Vec<Event>,
@@ -38,8 +98,15 @@ impl Sidebar {
         }
         ctx.set_fonts(fonts);
         ctx.set_visuals(Visuals::dark());
+        ctx.all_styles_mut(|style| style.animation_time = 0.);
         Self {
             ctx,
+            view: View {
+                tab: Tab::Sensors,
+                folded: Vec::new(),
+                errors_only: false,
+            },
+            shown: 0,
             engine: EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false),
             pixels: Vec::new(),
             events: Vec::new(),
@@ -50,6 +117,33 @@ impl Sidebar {
 
     pub fn input(&mut self, event: Event) {
         self.events.push(event);
+    }
+
+    /// True when a value changed since the last call: by a key, on the
+    /// display or in a running update.
+    pub fn changed(
+        &mut self,
+        controls: &Controls,
+        app: &App,
+        state: &Value,
+        log: Option<&[Entry]>,
+    ) -> bool {
+        let mut hasher = DefaultHasher::new();
+        for i in 0..KEYS.len() {
+            Controls::sensor(state, i).label().hash(&mut hasher);
+            reading(state, i).map(f64::to_bits).hash(&mut hasher);
+        }
+        (controls.link.label(), controls.broker.label()).hash(&mut hasher);
+        (controls.web.label(), controls.update.label()).hash(&mut hasher);
+        (controls.supply.label(), app.battery).hash(&mut hasher);
+        (app.screen.clock_unavailable, app.screen.save_error).hash(&mut hasher);
+        app.screen.prefs.locale.name().hash(&mut hasher);
+        shown_screen(app).hash(&mut hasher);
+        log.and_then(|log| log.last())
+            .map(|entry| (&entry.time, entry.title))
+            .hash(&mut hasher);
+        let shown = hasher.finish();
+        std::mem::replace(&mut self.shown, shown) != shown
     }
 
     /// True when the panel has something new to draw.
@@ -66,6 +160,7 @@ impl Sidebar {
         controls: &mut Controls,
         app: &mut App,
         state: &mut Value,
+        log: Option<&[Entry]>,
     ) -> bool {
         self.pixels.clear();
         self.pixels.resize(
@@ -89,11 +184,9 @@ impl Sidebar {
         let mut changed = false;
         let out = self.ctx.run_ui(input, |ui| {
             CentralPanel::default()
-                .frame(Frame::new().fill(BACKGROUND).inner_margin(12.))
+                .frame(Frame::new().fill(BACKGROUND))
                 .show_inside(ui, |ui| {
-                    ScrollArea::vertical().show(ui, |ui| {
-                        changed |= contents(ui, controls, app, state);
-                    });
+                    changed = contents(ui, &mut self.view, controls, app, state, log);
                 });
         });
         self.repaint = out
@@ -113,164 +206,36 @@ impl Sidebar {
     }
 }
 
-/// A label on the left and a control on the right.
-fn row<R>(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.horizontal(|ui| {
-        ui.label(name);
-        ui.with_layout(Layout::right_to_left(Align::Center), add)
-            .inner
-    })
-    .inner
+/// The value of a sensor while it has one.
+fn reading(state: &Value, i: usize) -> Option<f64> {
+    state["sensors"][KEYS[i]]["value"].as_f64()
 }
 
-/// A drop-down list. Returns the option picked now, the shown one included,
-/// so a finished state can be started again.
-fn pick<T: Choice>(ui: &mut Ui, name: &str, current: T) -> Option<T> {
-    row(ui, name, |ui| {
-        let mut picked = None;
-        ComboBox::from_id_salt(name)
-            .width(FIELD)
-            .height(420.)
-            .selected_text(current.label())
-            .show_ui(ui, |ui| {
-                for (choice, label) in T::ALL {
-                    if ui.selectable_label(*choice == current, *label).clicked() {
-                        picked = Some(*choice);
-                    }
-                }
-            });
-        picked
-    })
-}
-
-fn section(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui)) {
-    CollapsingHeader::new(name)
-        .default_open(true)
-        .show_unindented(ui, add);
-    ui.add_space(4.);
-}
-
-/// The title, range and shown decimals of a sensor.
-fn scale(key: &str) -> (&'static str, std::ops::RangeInclusive<f64>, usize) {
-    match key {
-        "pm25" => ("PM2.5", 0.0..=500., 0),
-        "tvoc" => ("tVOC", 0.0..=5000., 0),
-        "co2" => ("CO2", 400.0..=5000., 0),
-        "humidity" => ("Humidity", 0.0..=100., 0),
-        _ => ("Temperature", -10.0..=50., 1),
-    }
-}
-
-fn contents(ui: &mut Ui, controls: &mut Controls, app: &mut App, state: &mut Value) -> bool {
-    ui.spacing_mut().slider_width = 104.;
-    let now = Instant::now();
-    let mut changed = false;
+fn contents(
+    ui: &mut Ui,
+    view: &mut View,
+    controls: &mut Controls,
+    app: &mut App,
+    state: &mut Value,
+    log: Option<&[Entry]>,
+) -> bool {
+    let edge = Rect::from_min_size(Pos2::ZERO, vec2(0.8, ui.max_rect().height()));
+    ui.painter().rect_filled(edge, 0., DIVIDER);
+    tabs(ui, &mut view.tab);
     let mut observe = false;
-    section(ui, "Sensors", |ui| {
-        for (i, key) in KEYS.into_iter().enumerate() {
-            let (name, range, decimals) = scale(key);
-            let current = Controls::sensor(state, i);
-            if let Some(sensor) = pick(ui, name, current) {
-                controls.set_sensor(state, i, sensor);
-                observe = true;
-            }
-            if current != Sensor::Live {
-                continue;
-            }
-            // The arrow keys of the add-on emulator change the same number.
-            if let Some(value) = state["sensors"][key]["value"].as_f64() {
-                controls.live[i] = value;
-            }
-            // The slider rounds what it shows. Keep the recorded reading
-            // until the slider moves to another number.
-            let scale = 10_f64.powi(decimals as i32);
-            let rounded = (controls.live[i] * scale).round() / scale;
-            let mut shown = rounded;
-            let slider = Slider::new(&mut shown, range).fixed_decimals(decimals);
-            row(ui, "", |ui| ui.add(slider));
-            if shown != rounded {
-                controls.live[i] = shown;
-                controls.set_sensor(state, i, Sensor::Live);
-                observe = true;
-            }
+    let mut changed = match view.tab {
+        Tab::Sensors => {
+            observe = sensors(ui, view, controls, state);
+            false
         }
-    });
-    section(ui, "Network", |ui| {
-        if let Some(link) = pick(ui, "Wi-Fi", controls.link) {
-            controls.set_link(app, link, now);
-            changed = true;
+        Tab::Network => network(ui, view, controls, app),
+        Tab::Device => device(ui, view, controls, app, state, &mut observe),
+        Tab::Logs => {
+            logs(ui, view, log);
+            false
         }
-        if let Some(scan) = pick(ui, "Scan finds", controls.scan) {
-            controls.scan = scan;
-        }
-        if let Some(join) = pick(ui, "Joining", controls.join) {
-            controls.join = join;
-        }
-        if let Some(broker) = pick(ui, "MQTT", controls.broker) {
-            controls.set_broker(app, broker);
-            changed = true;
-        }
-        if let Some(web) = pick(ui, "Web access", controls.web) {
-            controls.set_web(app, web);
-            changed = true;
-        }
-        if let Some(update) = pick(ui, "Update", controls.update) {
-            controls.set_update(app, update);
-            changed = true;
-        }
-    });
-    section(ui, "Device", |ui| {
-        if let Some(supply) = pick(ui, "Power", controls.supply) {
-            controls.set_supply(app, supply);
-            changed = true;
-        }
-        let mut battery = app.battery.unwrap_or_default();
-        if row(ui, "Battery, %", |ui| {
-            ui.add(Slider::new(&mut battery, 0..=100))
-        })
-        .changed()
-        {
-            app.battery = Some(battery);
-            changed = true;
-        }
-        let mut hours = controls.clock;
-        let mut clock = !app.screen.clock_unavailable;
-        let moved = row(ui, "Clock, +h", |ui| {
-            ui.add_enabled(clock, Slider::new(&mut hours, 0.0..=24.).step_by(0.25))
-        });
-        if moved.changed() | ui.checkbox(&mut clock, "Clock is set").changed() {
-            controls.set_clock(state, hours, clock);
-            observe = true;
-        }
-        changed |= language(ui, app);
-        let error = &mut app.screen.save_error;
-        changed |= ui.checkbox(error, "Settings cannot be saved").changed();
-    });
-    section(ui, "Show", |ui| {
-        ui.horizontal_wrapped(|ui| {
-            let mut show = |name: &str, act: &mut dyn FnMut(&mut App)| {
-                if ui.button(name).clicked() {
-                    app.power = Power::Closed;
-                    let now = app.navigation.motion.now;
-                    app.screen.wake(now);
-                    app.navigation.motion.cancel();
-                    act(app);
-                    changed = true;
-                }
-            };
-            show("Home", &mut |app| {
-                app.navigation.page = Page::Sensors;
-                app.navigation.scroll = 0.;
-            });
-            show("Screen saver", &mut |app| app.screen.show_saver());
-            show("Screen off", &mut |app| {
-                app.screen.mode = air_display::screen::Mode::Off;
-            });
-            show("Power button", &mut |app| app.power = Power::Menu);
-            show("First setup", &mut App::begin_guide);
-            show("USB install", &mut Controls::offer_install);
-        });
-    });
+    };
+    changed |= screens(ui, view, app);
     if observe {
         if let Err(e) = app.observe(state) {
             eprintln!("simulator: {e}");
@@ -279,76 +244,302 @@ fn contents(ui: &mut Ui, controls: &mut Controls, app: &mut App, state: &mut Val
     changed | observe
 }
 
-fn language(ui: &mut Ui, app: &mut App) -> bool {
-    let current = app.screen.prefs.locale;
-    row(ui, "Language", |ui| {
-        let mut changed = false;
-        ComboBox::from_id_salt("language")
-            .width(FIELD)
-            .selected_text(current.name())
-            .show_ui(ui, |ui| {
-                // The bundled font has no Chinese characters.
-                for locale in Locale::ALL.into_iter().filter(|l| !l.chinese()) {
-                    if ui
-                        .selectable_label(locale == current, locale.name())
-                        .clicked()
-                    {
-                        app.screen.prefs.locale = locale;
-                        changed = true;
-                    }
-                }
-            });
-        changed
-    })
+fn tabs(ui: &Ui, active: &mut Tab) {
+    divider(ui, TOP, DIVIDER);
+    let tabs = [
+        (Tab::Sensors, "Sensors"),
+        (Tab::Network, "Network"),
+        (Tab::Device, "Device"),
+        (Tab::Logs, "Logs"),
+    ];
+    let widths = tabs.map(|(_, name)| width(ui, name));
+    let gap = (RIGHT - LEFT - widths.iter().sum::<f32>()) / (tabs.len() - 1) as f32;
+    let mut x = LEFT;
+    for ((tab, name), width) in tabs.into_iter().zip(widths) {
+        let color = if tab == *active {
+            let line = Rect::from_min_size(pos2(x, TOP - 1.5), vec2(width, 2.));
+            ui.painter().rect_filled(line, 0., Color32::WHITE);
+            Color32::WHITE
+        } else {
+            LABEL
+        };
+        if link(ui, x, 36., name, color) {
+            *active = tab;
+            ui.ctx().request_repaint();
+        }
+        x += width + gap;
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::Demo;
-    use egui::{pos2, PointerButton};
-    use std::path::Path;
+/// A drop-down list with a name on the left.
+fn pick<T: Choice>(ui: &Ui, baseline: f32, name: &str, current: T) -> Option<T> {
+    text(ui, LEFT, baseline, name, LABEL);
+    options(ui, baseline, name, current)
+}
 
-    #[test]
-    fn a_click_picks_an_option_and_changes_the_reading() {
-        let Some(dir) = std::env::var_os("DEMO_DATA") else {
-            eprintln!("Run scripts/preview-mac.sh --check with the simulated day");
-            return;
+fn options<T: Choice>(ui: &Ui, baseline: f32, id: &str, current: T) -> Option<T> {
+    let labels: Vec<_> = T::ALL.iter().map(|(_, label)| *label).collect();
+    menu(ui, id, baseline, current.label(), &labels).map(|i| T::ALL[i].0)
+}
+
+fn sensors(ui: &Ui, view: &mut View, controls: &mut Controls, state: &mut Value) -> bool {
+    let mut observe = false;
+    let mut y = TOP;
+    for (i, key) in KEYS.into_iter().enumerate() {
+        let (name, unit, range, step) = match key {
+            "pm25" => ("PM2.5", "µg/m³", 0.0..=500., 1.),
+            "tvoc" => ("tVOC", "ppb", 0.0..=5000., 1.),
+            "co2" => ("CO₂", "ppm", 400.0..=5000., 1.),
+            "humidity" => ("Humidity", "%", 0.0..=100., 1.),
+            _ => ("Temperature", "°C", -10.0..=50., 0.1),
         };
-        let mut demo = Demo::with_controls(Path::new(&dir)).unwrap();
-        let mut controls = demo.controls.take().unwrap();
-        let mut sidebar = Sidebar::new();
-        let mut draw = |sidebar: &mut Sidebar| {
-            sidebar.draw(
-                [320, 720],
-                1.,
-                &mut controls,
-                &mut demo.ui.app,
-                &mut demo.state,
-            )
+        if i > 0 {
+            divider(ui, y, FAINT);
+        }
+        let current = Controls::sensor(state, i);
+        // The arrow keys of the add-on emulator change the same number.
+        if let Some(value) = reading(state, i) {
+            controls.live[i] = value;
+        }
+        let live = current == Sensor::Live && reading(state, i).is_some();
+        let value = if live {
+            let decimals = usize::from(step < 1.);
+            format!("{:.decimals$} {unit}", controls.live[i])
+        } else {
+            format!("-- {unit}")
         };
-        // Drawing alone leaves the recorded readings as they are.
-        assert!(!draw(&mut sidebar));
-        // Open the first list, PM2.5, and click down through its options
-        // until one of them reports a change.
-        let mut click = |sidebar: &mut Sidebar, at| {
-            let mut changed = false;
-            sidebar.input(Event::PointerMoved(at));
-            changed |= draw(sidebar);
-            for pressed in [true, false] {
-                sidebar.input(Event::PointerButton {
-                    pos: at,
-                    button: PointerButton::Primary,
-                    pressed,
-                    modifiers: Default::default(),
-                });
-                changed |= draw(sidebar);
-            }
-            changed
-        };
-        assert!(!click(&mut sidebar, pos2(200., 42.)));
-        // The second option is below the first one.
-        assert!(click(&mut sidebar, pos2(200., 85.)));
-        assert!(Controls::sensor(&demo.state, 0) != Sensor::Live);
+        let open = view.group(ui, y + 35., name, LABEL);
+        if !open {
+            let value = if live { &value } else { current.label() };
+            text_right(ui, RIGHT, y + 35., value, TEXT);
+            y += SENSOR[1];
+            continue;
+        }
+        let picked = options(ui, y + 35., name, current);
+        let moved = slider(ui, name, y + 62., controls.live[i], range, step, live);
+        text_right(ui, RIGHT, y + 67., &value, if live { TEXT } else { LABEL });
+        if let Some(value) = moved {
+            controls.live[i] = value;
+        }
+        if let Some(sensor) = picked.or(moved.map(|_| Sensor::Live)) {
+            controls.set_sensor(state, i, sensor);
+            observe = true;
+        }
+        y += SENSOR[0];
     }
+    observe
+}
+
+fn network(ui: &Ui, view: &mut View, controls: &mut Controls, app: &mut App) -> bool {
+    let mut changed = false;
+    let mut y = TOP;
+    if view.group(ui, y + 39., "Wi-Fi", NAME) {
+        if let Some(link) = pick(ui, y + 89., "Signal", controls.link) {
+            controls.set_link(app, link, Instant::now());
+            changed = true;
+        }
+        if let Some(scan) = pick(ui, y + 143., "Scan results", controls.scan) {
+            controls.scan = scan;
+        }
+        if let Some(join) = pick(ui, y + 197., "Joining", controls.join) {
+            controls.join = join;
+        }
+        y += 230.;
+    } else {
+        y += FOLDED;
+    }
+    divider(ui, y, DIVIDER);
+    if view.group(ui, y + 39., "Services", NAME) {
+        if let Some(broker) = pick(ui, y + 89., "MQTT", controls.broker) {
+            controls.set_broker(app, broker);
+            changed = true;
+        }
+        if let Some(web) = pick(ui, y + 143., "Web access", controls.web) {
+            controls.set_web(app, web);
+            changed = true;
+        }
+        if let Some(update) = pick(ui, y + 197., "Update", controls.update) {
+            controls.set_update(app, update);
+            changed = true;
+        }
+    }
+    changed
+}
+
+fn device(
+    ui: &Ui,
+    view: &mut View,
+    controls: &mut Controls,
+    app: &mut App,
+    state: &mut Value,
+    observe: &mut bool,
+) -> bool {
+    let mut changed = false;
+    let mut y = TOP;
+    if view.group(ui, y + 39., "Power", NAME) {
+        if let Some(supply) = pick(ui, y + 85., "Power source", controls.supply) {
+            controls.set_supply(app, supply);
+            changed = true;
+        }
+        text(ui, LEFT, y + 131., "Battery level", LABEL);
+        let battery = app.battery.unwrap_or_default();
+        let level = f64::from(battery);
+        if let Some(level) = slider(ui, "battery", y + 158., level, 0.0..=100., 1., true) {
+            app.battery = Some(level as u8);
+            changed = true;
+        }
+        text_right(ui, RIGHT, y + 163., &format!("{battery} %"), TEXT);
+        y += 190.;
+    } else {
+        y += FOLDED;
+    }
+    divider(ui, y, DIVIDER);
+    if view.group(ui, y + 39., "Time & language", NAME) {
+        let mut clock = !app.screen.clock_unavailable;
+        let toggled = checkbox(ui, y + 85., "Clock is set", clock);
+        clock ^= toggled;
+        text(ui, LEFT, y + 131., "Time offset", LABEL);
+        let hours = controls.clock;
+        let moved = slider(ui, "offset", y + 158., hours, 0.0..=24., 0.25, clock);
+        text_right(ui, RIGHT, y + 163., &format!("{hours:.2} h"), TEXT);
+        if toggled || moved.is_some() {
+            controls.set_clock(state, moved.unwrap_or(hours), clock);
+            *observe = true;
+        }
+        // The LCD font of the simulator has no Chinese characters.
+        let locales: Vec<_> = Locale::ALL.into_iter().filter(|l| !l.chinese()).collect();
+        let names: Vec<_> = locales.iter().map(|locale| locale.name()).collect();
+        let current = app.screen.prefs.locale.name();
+        text(ui, LEFT, y + 203., "Language", LABEL);
+        if let Some(i) = menu(ui, "Language", y + 203., current, &names) {
+            app.screen.prefs.locale = locales[i];
+            changed = true;
+        }
+        let error = &mut app.screen.save_error;
+        if checkbox(ui, y + 245., "Settings cannot be saved", *error) {
+            *error = !*error;
+            changed = true;
+        }
+    }
+    changed
+}
+
+fn logs(ui: &mut Ui, view: &mut View, log: Option<&[Entry]>) {
+    const FILTERS: [&str; 2] = ["All events", "Errors"];
+    let bottom = SCREENS[usize::from(view.folded.contains(&"Screens"))];
+    let filter = FILTERS[usize::from(view.errors_only)];
+    if let Some(i) = menu(ui, "events", TOP + 39., filter, &FILTERS) {
+        view.errors_only = i == 1;
+        ui.ctx().request_repaint();
+    }
+    if !view.group(ui, TOP + 39., "Add-on", NAME) {
+        return;
+    }
+    let area = Rect::from_min_max(pos2(LEFT, TOP + FOLDED), pos2(RIGHT, bottom));
+    let mut ui = ui.new_child(UiBuilder::new().max_rect(area));
+    let entries: Vec<_> = log
+        .unwrap_or_default()
+        .iter()
+        .filter(|entry| entry.error || !view.errors_only)
+        .collect();
+    if entries.is_empty() {
+        let note = match log {
+            None => "No add-on is open. Start the simulator with lair dev and a folder.",
+            Some(_) => "No errors since the start.",
+        };
+        wrapped(&ui, LEFT, area.top() + 21., note, LABEL);
+        return;
+    }
+    ScrollArea::vertical()
+        .auto_shrink(false)
+        .stick_to_bottom(true)
+        .show(&mut ui, |ui| {
+            let top = ui.max_rect().top();
+            let mut y = top + 21.;
+            for (i, entry) in entries.iter().enumerate() {
+                if i > 0 {
+                    divider(ui, y + 22., FAINT);
+                    y += 54.;
+                }
+                text(ui, LEFT, y, &entry.time, LABEL);
+                text(ui, DETAILS, y, entry.title, Color32::WHITE);
+                y += 6.;
+                for (n, [line, note]) in entry.details.iter().enumerate() {
+                    y += if n == 0 { 24. } else { 32. };
+                    y = wrapped(ui, DETAILS, y, line, NAME);
+                    if !note.is_empty() {
+                        y = wrapped(ui, DETAILS, y + 24., note, LABEL);
+                    }
+                }
+            }
+            ui.allocate_space(vec2(RIGHT - LEFT, y + 22. - top));
+        });
+}
+
+const NAMES: [&str; 6] = [
+    "Home",
+    "Power menu",
+    "Screen saver",
+    "First setup",
+    "Screen off",
+    "USB install",
+];
+
+/// The place in `NAMES` of the screen the display shows.
+fn shown_screen(app: &App) -> Option<usize> {
+    let page = app.navigation.page;
+    let offer = app.maintenance.installation.phase == Phase::Offer;
+    match app.screen.mode {
+        Mode::Saver => Some(2),
+        Mode::Off => Some(4),
+        Mode::Active if app.power != Power::Closed => Some(1),
+        Mode::Active if page == Page::Installation || offer => Some(5),
+        Mode::Active if page == Page::Sensors => Some(0),
+        Mode::Active if app.guide_pending() => Some(3),
+        Mode::Active => None,
+    }
+}
+
+fn screens(ui: &Ui, view: &mut View, app: &mut App) -> bool {
+    let top = SCREENS[usize::from(view.folded.contains(&"Screens"))];
+    divider(ui, top, DIVIDER);
+    if !view.group(ui, top + 37., "Screens", NAME) {
+        return false;
+    }
+    let shown = shown_screen(app);
+    let mut picked = None;
+    for (i, name) in NAMES.into_iter().enumerate() {
+        let x = if i % 2 == 0 { LEFT } else { 172. };
+        let y = top + 79. + 40. * (i / 2) as f32;
+        let color = if shown == Some(i) {
+            let dot = pos2(x + width(ui, name) + 10.4, y - 5.);
+            ui.painter().circle_filled(dot, 2.6, Color32::WHITE);
+            Color32::WHITE
+        } else {
+            NAME
+        };
+        if link(ui, x, y, name, color) {
+            picked = Some(i);
+        }
+    }
+    let Some(picked) = picked else {
+        return false;
+    };
+    app.power = Power::Closed;
+    app.maintenance.installation.phase = Phase::Hidden;
+    let now = app.navigation.motion.now;
+    app.screen.wake(now);
+    app.navigation.motion.cancel();
+    match picked {
+        0 => {
+            app.navigation.page = Page::Sensors;
+            app.navigation.scroll = 0.;
+        }
+        1 => app.power = Power::Menu,
+        2 => app.screen.show_saver(),
+        3 => app.begin_guide(),
+        4 => app.screen.mode = Mode::Off,
+        _ => Controls::offer_install(app),
+    }
+    true
 }

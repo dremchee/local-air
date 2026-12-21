@@ -24,6 +24,7 @@ use winit::{
 
 mod addon;
 mod controls;
+mod log;
 mod sidebar;
 mod stand;
 mod tour;
@@ -235,9 +236,12 @@ impl App {
             let panel = [size.width as usize - side, size.height as usize];
             let stale = sidebar.pixels.len() != panel[0] * panel[1];
             if let Some(controls) = &mut demo.controls {
+                let log = demo.addon.as_ref().map(|addon| addon.log.as_slice());
+                let app = &mut demo.ui.app;
+                let stale = sidebar.changed(controls, app, &demo.state, log) || stale;
                 if panel[0] > 0 && (stale || sidebar.pending(Instant::now())) {
                     let scale = size.height as f32 / SIDE as f32;
-                    sidebar.draw(panel, scale, controls, &mut demo.ui.app, &mut demo.state);
+                    sidebar.draw(panel, scale, controls, app, &mut demo.state, log);
                 }
             }
         }

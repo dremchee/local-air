@@ -1,6 +1,7 @@
 //! The add-on emulator: the window shows one add-on folder as the only
 //! installed add-on, loads it again after every save and reports its
 //! problems in the terminal and the title. Keys change the readings.
+use crate::log::{self, Entry};
 use air_display::{app::packages::Registry, Preview, KEYS};
 use serde_json::Value;
 use std::{
@@ -20,6 +21,8 @@ pub struct Addon {
     checked: Instant,
     /// The title line: the add-on and whether it loaded.
     pub status: String,
+    /// Every load since the start, for the side panel.
+    pub log: Vec<Entry>,
     /// The reading the arrow keys change, in card order.
     pub reading: usize,
 }
@@ -56,6 +59,7 @@ impl Addon {
             signature: None,
             checked: Instant::now(),
             status: String::new(),
+            log: Vec::new(),
             reading: 2,
         }
     }
@@ -70,6 +74,7 @@ impl Addon {
         if self.signature == Some(signature) {
             return false;
         }
+        let first = self.signature.is_none();
         self.signature = Some(signature);
         let mut registry = Registry::load([self.dir.clone()]);
         registry.store_in(&self.store);
@@ -83,7 +88,19 @@ impl Addon {
                 manifest.version,
                 installed.package.screens.len()
             );
-            format!("{} {}", manifest.id, manifest.version)
+            let name = format!("{} {}", manifest.id, manifest.version);
+            let screens = installed.package.screens.len();
+            let plural = if screens == 1 { "" } else { "s" };
+            log::push(
+                &mut self.log,
+                Entry {
+                    time: log::now(),
+                    title: if first { "Loaded" } else { "Reloaded" },
+                    error: false,
+                    details: vec![[name.clone(), format!("{screens} screen{plural}")]],
+                },
+            );
+            name
         } else {
             let problems: Vec<_> = packages
                 .failed
@@ -99,7 +116,26 @@ impl Addon {
                 };
                 eprintln!("  {}{path}: {} ({})", p.file, p.message, p.code);
             }
-            format!("problems: {}", problems.len())
+            let status = format!("problems: {}", problems.len());
+            let details = problems
+                .iter()
+                .flat_map(|p| {
+                    [
+                        [p.file.to_string(), p.path.to_string()],
+                        [p.message.to_string(), p.code.to_string()],
+                    ]
+                })
+                .collect();
+            log::push(
+                &mut self.log,
+                Entry {
+                    time: log::now(),
+                    title: "Load failed",
+                    error: true,
+                    details,
+                },
+            );
+            status
         };
         true
     }
@@ -176,6 +212,13 @@ mod tests {
         assert!(addon.poll(&mut ui, start + CHECK * 3));
         assert_eq!(addon.status, "problems: 1");
         assert!(ui.app.packages.installed.is_empty());
+        let [loaded, failed] = &addon.log[..] else {
+            panic!("expected two entries");
+        };
+        assert_eq!((loaded.title, loaded.error), ("Loaded", false));
+        assert_eq!(loaded.details, [["home.rooms 1.0.0", "1 screen"]]);
+        assert_eq!((failed.title, failed.error), ("Load failed", true));
+        assert_eq!(failed.details[0][0], "settings.json");
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -1,0 +1,258 @@
+//! The controls of the side panel. Each one is drawn at a fixed place given
+//! by the baseline of its text, in points from the top left of the panel.
+use egui::{
+    pos2, text::LayoutJob, vec2, Align2, Color32, CornerRadius, FontId, Frame, Galley, Id,
+    PointerButton, Popup, PopupCloseBehavior, Pos2, Rect, RectAlign, Response, Sense, Stroke,
+    StrokeKind, TextFormat, Ui, Vec2,
+};
+use std::{ops::RangeInclusive, sync::Arc};
+
+pub const LEFT: f32 = 24.;
+pub const RIGHT: f32 = 336.;
+/// The end of a value with a chevron after it.
+const VALUE: f32 = 312.;
+/// From the baseline up to the middle of the text.
+const MIDDLE: f32 = 5.;
+const RAIL: f32 = 222.;
+const KNOB: f32 = 6.;
+const SIZE: f32 = 14.;
+const LINE: f32 = 24.;
+const OPTION: f32 = 30.;
+
+pub const BACKGROUND: Color32 = Color32::from_rgb(13, 13, 13);
+pub const DIVIDER: Color32 = Color32::from_rgb(57, 57, 57);
+pub const FAINT: Color32 = Color32::from_rgb(41, 41, 41);
+pub const LABEL: Color32 = Color32::from_rgb(161, 161, 161);
+pub const NAME: Color32 = Color32::from_rgb(215, 215, 215);
+pub const TEXT: Color32 = Color32::from_rgb(241, 241, 241);
+const ON: Color32 = Color32::from_rgb(235, 235, 235);
+const FILL: Color32 = Color32::from_rgb(222, 222, 222);
+const TRACK: Color32 = Color32::from_rgb(80, 80, 80);
+
+fn layout(ui: &Ui, text: &str, color: Color32, width: f32, size: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = width;
+    let mut format = TextFormat::simple(FontId::proportional(size), color);
+    format.line_height = Some(LINE);
+    job.append(text, 0., format);
+    ui.painter().layout_job(job)
+}
+
+fn paint(ui: &Ui, galley: Arc<Galley>, x: f32, baseline: f32, color: Color32) {
+    let ascent = galley
+        .rows
+        .first()
+        .and_then(|row| row.glyphs.first().map(|glyph| row.pos.y + glyph.pos.y))
+        .unwrap_or_default();
+    ui.painter()
+        .galley(pos2(x, baseline - ascent), galley, color);
+}
+
+/// The parts of a line. Roboto has no "₂", so a small lowered digit stands
+/// for the one at the end of CO₂.
+fn parts(ui: &Ui, text: &str, color: Color32) -> (Arc<Galley>, Option<Arc<Galley>>) {
+    let line = |text, size| layout(ui, text, color, f32::INFINITY, size);
+    match text.strip_suffix('₂') {
+        Some(text) => (line(text, SIZE), Some(line("2", 10.))),
+        None => (line(text, SIZE), None),
+    }
+}
+
+/// Draw one line from `x`.
+pub fn text(ui: &Ui, x: f32, baseline: f32, text: &str, color: Color32) {
+    let (line, digit) = parts(ui, text, color);
+    if let Some(digit) = digit {
+        paint(ui, digit, x + line.size().x, baseline + 2.5, color);
+    }
+    paint(ui, line, x, baseline, color);
+}
+
+pub fn width(ui: &Ui, text: &str) -> f32 {
+    let (line, digit) = parts(ui, text, TEXT);
+    line.size().x + digit.map_or(0., |digit| digit.size().x)
+}
+
+/// Draw one line that ends at `right`.
+pub fn text_right(ui: &Ui, right: f32, baseline: f32, value: &str, color: Color32) {
+    text(ui, right - width(ui, value), baseline, value, color);
+}
+
+/// Draw text from `x` to the right edge and return the baseline of its last
+/// line.
+pub fn wrapped(ui: &Ui, x: f32, baseline: f32, text: &str, color: Color32) -> f32 {
+    let galley = layout(ui, text, color, ui.max_rect().right() - x, SIZE);
+    let more = galley.rows.len().saturating_sub(1) as f32;
+    paint(ui, galley, x, baseline, color);
+    baseline + more * LINE
+}
+
+pub fn divider(ui: &Ui, y: f32, color: Color32) {
+    let line = Rect::from_min_size(pos2(LEFT, y), vec2(RIGHT - LEFT, 0.75));
+    ui.painter().rect_filled(line, 0., color);
+}
+
+fn chevron(ui: &Ui, center: Pos2, down: bool, size: f32, stroke: Stroke) {
+    let points = if down {
+        [vec2(-6., -3.), vec2(0., 3.), vec2(6., -3.)]
+    } else {
+        [vec2(-3., -6.), vec2(3., 0.), vec2(-3., 6.)]
+    };
+    let points = points.map(|p: Vec2| center + p * size);
+    ui.painter().line(points.to_vec(), stroke);
+}
+
+/// The clickable area around a line of text.
+fn area(ui: &Ui, id: &str, from: f32, to: f32, baseline: f32) -> Response {
+    let rect = Rect::from_x_y_ranges(
+        from - 8.0..=to + 8.,
+        baseline - MIDDLE - 16.0..=baseline - MIDDLE + 16.,
+    );
+    ui.interact(rect, Id::new(id), Sense::click())
+}
+
+/// The name of a group with a chevron that folds it. True on a click.
+pub fn heading(ui: &Ui, baseline: f32, name: &str, color: Color32, open: bool) -> bool {
+    let end = 46. + width(ui, name);
+    let response = area(ui, name, LEFT, end, baseline);
+    let shown = if response.hovered() { TEXT } else { color };
+    let stroke = Stroke::new(1.33_f32, if response.hovered() { TEXT } else { LABEL });
+    chevron(ui, pos2(30., baseline - MIDDLE), open, 0.667, stroke);
+    text(ui, 46., baseline, name, shown);
+    response.clicked()
+}
+
+/// A tab or a screen name. True on a click.
+pub fn link(ui: &Ui, x: f32, baseline: f32, name: &str, color: Color32) -> bool {
+    let end = x + width(ui, name);
+    let response = area(ui, name, x, end, baseline);
+    let color = if response.hovered() { TEXT } else { color };
+    text(ui, x, baseline, name, color);
+    response.clicked()
+}
+
+/// The chosen option at the right edge. A click opens the list. Returns the
+/// option picked now, the shown one included, so that a finished state can be
+/// started again.
+pub fn menu(ui: &Ui, id: &str, baseline: f32, current: &str, options: &[&str]) -> Option<usize> {
+    let from = VALUE - width(ui, current);
+    let response = area(ui, &format!("{id} menu"), from, RIGHT, baseline);
+    let color = if response.hovered() {
+        Color32::WHITE
+    } else {
+        TEXT
+    };
+    text(ui, from, baseline, current, color);
+    let stroke = Stroke::new(1.19_f32, NAME);
+    chevron(ui, pos2(330., baseline - MIDDLE), true, 0.625, stroke);
+    let wide = options.iter().map(|o| width(ui, o)).fold(0., f32::max) + 28.;
+    let mut picked = None;
+    Popup::menu(&response)
+        .align(RectAlign::BOTTOM_END)
+        // A long list moves up instead of to the side.
+        .align_alternatives(&[])
+        .gap(2.)
+        .close_behavior(PopupCloseBehavior::CloseOnClick)
+        .frame(
+            Frame::new()
+                .fill(Color32::from_rgb(24, 24, 24))
+                .stroke(Stroke::new(1_f32, DIVIDER))
+                .corner_radius(4)
+                .inner_margin(4.),
+        )
+        .show(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            for (i, option) in options.iter().enumerate() {
+                let (rect, response) = ui.allocate_exact_size(vec2(wide, OPTION), Sense::click());
+                if response.hovered() {
+                    ui.painter().rect_filled(rect, 3., FAINT);
+                }
+                let color = if *option == current || response.hovered() {
+                    Color32::WHITE
+                } else {
+                    LABEL
+                };
+                text(
+                    ui,
+                    rect.left() + 14.,
+                    rect.center().y + MIDDLE,
+                    option,
+                    color,
+                );
+                if response.clicked() {
+                    picked = Some(i);
+                }
+            }
+        });
+    picked
+}
+
+/// A rail with a round knob, `y` at its middle. Returns the value under the
+/// pointer while it is held, rounded to `step`.
+pub fn slider(
+    ui: &Ui,
+    id: &str,
+    y: f32,
+    value: f64,
+    range: RangeInclusive<f64>,
+    step: f64,
+    enabled: bool,
+) -> Option<f64> {
+    let rail = Rect::from_min_size(pos2(LEFT, y - 1.), vec2(RAIL, 2.));
+    ui.painter()
+        .rect_filled(rail, 0., if enabled { TRACK } else { FAINT });
+    if !enabled {
+        return None;
+    }
+    let (low, high) = (*range.start(), *range.end());
+    let (start, length) = (LEFT + KNOB, RAIL - 2. * KNOB);
+    let touch = rail.expand2(vec2(KNOB, 12.));
+    let response = ui.interact(
+        touch,
+        Id::new(format!("{id} slider")),
+        Sense::click_and_drag(),
+    );
+    let mut shown = value;
+    let mut moved = None;
+    if response.is_pointer_button_down_on() || response.dragged_by(PointerButton::Primary) {
+        if let Some(at) = response.interact_pointer_pos() {
+            let part = f64::from(((at.x - start) / length).clamp(0., 1.));
+            shown = ((low + part * (high - low)) / step).round() * step;
+            moved = (shown != value).then_some(shown);
+        }
+    }
+    let part = ((shown - low) / (high - low)).clamp(0., 1.) as f32;
+    let knob = pos2(start + part * length, y);
+    ui.painter()
+        .rect_filled(Rect::from_min_max(rail.min, pos2(knob.x, y + 1.)), 0., FILL);
+    let color = if response.hovered() || response.dragged() {
+        Color32::WHITE
+    } else {
+        ON
+    };
+    ui.painter().circle_filled(knob, KNOB, color);
+    moved
+}
+
+/// A name with a box at the right edge. True on a click.
+pub fn checkbox(ui: &Ui, baseline: f32, name: &str, on: bool) -> bool {
+    text(ui, LEFT, baseline, name, LABEL);
+    let response = area(ui, name, LEFT, RIGHT, baseline);
+    let middle = pos2(RIGHT - 7.67, baseline - MIDDLE);
+    let square = Align2::CENTER_CENTER.anchor_size(middle, vec2(15.33, 15.33));
+    let corners = CornerRadius::same(3);
+    if on {
+        ui.painter().rect_filled(square, corners, ON);
+        let tick = [vec2(4.3, -3.), vec2(-1.6, 3.), vec2(-4.3, 0.3)].map(|p| middle + p);
+        ui.painter()
+            .line(tick.to_vec(), Stroke::new(1.5_f32, BACKGROUND));
+    } else {
+        let color = if response.hovered() { TEXT } else { LABEL };
+        ui.painter().rect_stroke(
+            square,
+            corners,
+            Stroke::new(1_f32, color),
+            StrokeKind::Inside,
+        );
+    }
+    response.clicked()
+}

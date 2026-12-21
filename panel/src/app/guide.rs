@@ -7,6 +7,11 @@ impl App {
         self.navigation.page = Page::Language;
     }
 
+    /// The first setup is not finished yet.
+    pub fn guide_pending(&self) -> bool {
+        self.screen.prefs.setup_pending
+    }
+
     pub fn resume_guide(&mut self) {
         if self.screen.prefs.setup_pending {
             self.begin_guide();
