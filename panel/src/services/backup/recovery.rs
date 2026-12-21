@@ -22,7 +22,7 @@ fn checksum(record: &[u8]) -> String {
     crate::hex(digest::digest(&digest::SHA256, record).as_ref())
 }
 
-pub(super) fn present(dir: &Path) -> io::Result<bool> {
+pub(crate) fn present(dir: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(dir.join(RESTORE_MARKER)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
         result => result.map(|_| true),

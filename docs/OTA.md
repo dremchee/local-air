@@ -68,6 +68,21 @@ The [format](../panel/src/services/package.rs) defines the field order. All leng
 
 The [receiver](../panel/src/services/ota.rs) verifies the signature before writing programs, then reads in blocks of up to 16 KiB. The verified `original`, `appliance-guard.sh`, and `launcher` template are taken from the current installation. The manifest is rebuilt from scratch. 12,544 KiB of free space is reserved, and receiving also requires space for the package, a 256 KiB margin, and 24 free inodes. When re-uploading, account for the copy already stored. On confirmation, the signature, file contents, session, power, and space are checked again. The release number is stored locally and protects against replay through the web interface. Anyone with root access or physical access to the storage is outside this threat model.
 
+## Stages of an update
+
+| Stage | Done by | Durable result | If it stops here |
+| --- | --- | --- | --- |
+| Check | Panel, header only | None, the offer stays in memory | The next check starts over |
+| Download or upload | Panel, after the signature check | `ready` and `signed`, state `ready` | `incoming` is discarded, an earlier `ready` pair stays |
+| Confirmation | Owner on the LCD, or in the browser over USB | None | The offer returns after 45 seconds |
+| Request | Panel, after it checks the signature, both images, session, power and space again | `candidate`, then `install`, state `pending` | Without `install`, the pair stays `ready` |
+| Trial | Boot manager | `trial`, state `trial` | The next boot commits or rolls back |
+| Outcome | Watcher after a healthy trial, or the manager | `result`, state `installed` or `rollback` | `trial` is removed last, so the outcome is recorded again |
+
+The states are the `Stage` type in the [panel](../panel/src/services/ota.rs) and appear under the same names in the web API. While an update is pending or in trial, another check, upload or installation, a settings reset, and backup export and restore are refused. The release number can be used once, whatever the outcome.
+
+This is a trial of the pair. A [display-only trial](../station/docs/APPLIANCE.md#trial-display-update-without-stopping-sensors) replaces one program without a restart, never touches these files, and turns updates off while it runs.
+
 ## Switchover and recovery
 
 The [manager](../station/scripts/appliance/appliance-ota.sh.in) and [supervisor](../station/scripts/appliance/appliance-ota-watch.sh.in) are outside the replaceable pair. For standard paths, the journal is in `/data/.local-air/ota`. Renaming the pair's directories is not allowed in the running system. Markers on disk are published via a temporary file, sync, and rename.
@@ -91,7 +106,7 @@ The `local-air.cgs1.v1` JSON contains settings for the display, units, language,
 
 The HTTP worker validates the archive and asks the owner to confirm on the LCD. The panel checks the requested settings before importing history. A settings-only backup uses the existing atomic display profile writer and requires no history database.
 
-For a backup with measurements, the [restore code](../panel/src/services/backup.rs) requires the supervisor to advertise support for `.restore-v1`. The update and reset paths share the same maintenance reservation. The panel syncs a private marker containing a SHA-256 digest of the allowed settings. It then [commits](../panel/src/services/backup/history.rs) the settings record and missing quarter-hours in one SQLite transaction with `synchronous=EXTRA`. Existing measurements, corrections and recorder checkpoints stay intact. The pending record is limited to 4096 bytes. No uploaded archive or credentials are copied into the marker.
+For a backup with measurements, the [restore code](../panel/src/services/backup.rs) requires the supervisor to advertise support for `.restore-v1`. The update and reset paths share the same maintenance reservation. A restore and a reset each refuse to start while the other has a marker on disk. The panel syncs a private marker containing a SHA-256 digest of the allowed settings. It then [commits](../panel/src/services/backup/history.rs) the settings record and missing quarter-hours in one SQLite transaction with `synchronous=EXTRA`. Existing measurements, corrections and recorder checkpoints stay intact. The pending record is limited to 4096 bytes. No uploaded archive or credentials are copied into the marker.
 
 After saving the display profile, the panel deletes the matching record from `panel_restore` and removes the marker last. On the next start the [supervisor](../station/src/supervisor/appliance/reset.rs) invokes the base panel before starting Wi-Fi or the collector. A live panel restart runs the same [recovery](../panel/src/services/backup/recovery.rs) before reading preferences. SQLite first rolls back any unfinished transaction. An empty pending table means there is no profile to apply. A matching record completes the approved settings change while preserving local fields and avoiding a second PM2.5 start. Conflicting reset and restore markers, a malformed record or a mismatched digest stop recovery. Keep the files intact for investigation.
 

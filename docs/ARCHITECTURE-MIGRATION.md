@@ -133,11 +133,11 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 **Prerequisite.** ARCH-01. Independent of ARCH-04 when edits stay within the panel.
 
-**Already implemented.** [Panel device integration](../panel/src/device/) supports the [GPU backend](../panel/src/ui/gpu.rs) and software fallback. The [desktop preview](../panel/tools/desktop/) exercises the UI. See [GPU documentation](../panel/docs/GPU.md). [App](../panel/src/app/state.rs) holds readings, history, battery, power supply and Wi-Fi link state. The panel loop owns `App` and passes it to `Egui::render` for each frame. `Egui` holds rendering resources and drops cached home cards when the `App` revision counter changes. Touch input and `App` use their own [geometry types](../panel/src/input/geometry.rs), and the renderer converts them to egui. The state and touch handling of every page, including the settings, Wi-Fi, MQTT and package editors, are in [app](../panel/src/app/). [ui](../panel/src/ui/) paints the pages.
+**Already implemented.** [Panel device integration](../panel/src/device/) supports the [GPU backend](../panel/src/ui/gpu.rs) and software fallback. The [desktop preview](../panel/tools/desktop/) exercises the UI. See [GPU documentation](../panel/docs/GPU.md). [App](../panel/src/app/state.rs) holds readings, history, battery, power supply and Wi-Fi link state. The panel loop owns `App` and passes it to `Egui::render` for each frame. `Egui` holds rendering resources and drops cached home cards when the `App` revision counter changes. Touch input and `App` use their own [geometry types](../panel/src/input/geometry.rs), and the renderer converts them to egui. The forecast and TVOC state is in [app](../panel/src/app/).
 
 **Remaining work**
 
-- `App` builds page rows with the `List` description from [air-ui](../crates/air-ui/src/widget/list.rs), so it still depends on egui through that crate. Decide whether the description needs its own geometry and color types.
+- Move the state and touch handling of the settings, Wi-Fi and MQTT editors out of [ui](../panel/src/ui/). `App` still reads touch areas from the shared layout there.
 - Trace the boundary between rendering input, UI state, and Linux-specific DRM/Mali, touch, backlight, and display power operations.
 - Reuse the existing renderer backend and isolate any remaining direct device operations that prevent the normal preview from exercising interface behavior. Preserve the target-specific ABI and resource lifetime checks.
 - Where unsafe driver bindings exist, keep validation and lifetime handling in the associated adapter and expose narrow safe operations to callers.
@@ -264,33 +264,39 @@ The endpoint between processes belongs to ARCH-11: negotiation through a restric
 
 **Acceptance.** Each changed operation satisfies its row independently. Keep the existing authority for all other operations.
 
-### ARCH-13 [ ] Make update and recovery requests explicit
+### ARCH-13 [x] Make update and recovery requests explicit
 
-**Prerequisite.** ARCH-09. Coordinate with active trial, reset and backup work.
+**Prerequisite.** ARCH-09.
 
-**Already implemented.** The [panel service](../panel/src/services/ota.rs) verifies updates and the [UI](../panel/src/app/update.rs) collects confirmation. The [OTA manager](../station/scripts/appliance/appliance-ota.sh.in) and [watcher](../station/scripts/appliance/appliance-ota-watch.sh.in) run outside the replaceable pair.
+**Already implemented.**
 
-**Remaining work**
+- [Stages of an update](OTA.md#stages-of-an-update) name who acts, what is durable and what an interruption leaves. The panel reads them as one [typed state](../panel/src/services/ota.rs), and the web API keeps the same names.
+- The [panel service](../panel/src/services/ota.rs) verifies the signature, sequence, both images, session, power and storage again after [LCD confirmation](../panel/src/services/online/lcd.rs). The [manager](../station/scripts/appliance/appliance-ota.sh.in) and [watcher](../station/scripts/appliance/appliance-ota-watch.sh.in) stay outside the replaceable pair.
+- `an_attempt_keeps_one_outcome_and_blocks_every_other_change` covers replay and competing changes at each stage. Settings reset and backup check the same journal.
 
-- Identify the boundaries for download, package validation, confirmation, activation and subsequent recovery. Define the visible state and idempotent outcomes of each stage.
-- Preserve the [signed update protocol](OTA.md). Recheck the signature, sequence, session, power and storage at LCD confirmation. Keep activation, pair health verification and rollback outside the replaceable pair.
-- Distinguish an OTA pair trial from a display-only trial. Check mutual exclusion with reset and import and preserve the [supervisor's restart policy](../ARCHITECTURE.md#runtime-model).
+Upgrades and power interruptions on a device have not been run.
 
 **Verification.** Run `cargo test --locked --offline -p air-display --lib ota`, `cargo test --locked --offline -p cgs1-appliance --lib tests::ota`, `cargo test --locked --offline -p air-service --lib supervisor::appliance`, `cargo xtask arm-check` and the local package/signing checks in [RELEASE.md](RELEASE.md). Include the full appliance suite when changing boot scripts. Use the test device for physical upgrades and interruptions.
 
 **Acceptance.** An interrupted update retains a recoverable verified pair and rejects replay. A failed trial display returns to the base panel without spending its restart allowance. One base failure leaves the collector recording. A second within 120 seconds or loss of the collector ends the session. A responsive collector saves a checkpoint.
 
-### ARCH-14 [ ] Coordinate history import and settings recovery through their owners
+### ARCH-14 [x] Coordinate history import and settings recovery through their owners
 
-**Prerequisites.** ARCH-08 and ARCH-09. Schedule this separately from OTA changes because both affect startup recovery.
+**Prerequisites.** ARCH-08 and ARCH-09.
 
-**Already implemented.** [Backup import](../panel/src/services/backup/) and [settings reset](../panel/src/app/reset.rs) have durable markers. The [supervisor](../station/src/supervisor/appliance/reset.rs) invokes the pinned base panel for [startup recovery](OTA.md#backup).
+**Already implemented.**
 
-**Remaining work**
+| | Writer | Recovery on cold boot | Recovery on a panel restart |
+| --- | --- | --- | --- |
+| [Backup import](../panel/src/services/backup/) | Panel, in one [SQLite transaction](OTA.md#backup) | Base panel with `--recover-settings` | Panel, before it reads preferences |
+| [Settings reset](../panel/src/app/reset.rs) | Panel, under `wifi.lock` | Base panel with `--recover-settings` | Panel, under `wifi.lock` |
 
-- Separate live requests from recovery. On cold boot, finish `.reset-v1` or `.restore-v1` with `--recover-settings` before Wi-Fi and the collector start. Require a clean exit and removal of both markers. Block startup on conflicting, damaged or uncleared markers, failure or timeout.
-- For a live panel restart, recover before loading preferences. Use `wifi.lock` for reset. Exercise the ARCH-11 profile handoff and reject reset with incompatible supervisor support or an OTA install or trial pending.
-- Keep settings validation and physical confirmation at the interface. Coordinate import with Core through the existing transaction. Preserve SQLite commit, profile publication and marker cleanup order. Move a writer only if recovery becomes simpler and still works without the collector API.
+- The panel stays the writer. Moving the import to the collector would add a request between processes to a recovery that must also work before the collector starts.
+- The [supervisor](../station/src/supervisor/appliance/reset.rs) starts recovery before Wi-Fi and the collector. It requires a clean exit and no markers, and blocks startup on conflicting, damaged or remaining markers, failure or timeout.
+- A reset and a restore each check the other's marker on disk, so both cannot be pending. A reset also needs a supervisor that can recover it and no update in progress.
+- Validation and physical confirmation stay in the interface. Run counters advance once, however often recovery repeats.
+
+If ARCH-11 moves the Wi-Fi profiles to the supervisor, it must keep this order and repeat the reset tests.
 
 **Verification.** For reset run `cargo test --locked --offline -p air-display --lib app::reset` and `cargo test --locked --offline -p air-display --lib services::wifi::station`. For import run `cargo test --locked --offline -p air-display --features reset-sim --lib services::backup` including the ARCH-08 round trip. For both run `cargo test --locked --offline -p air-service --lib supervisor::appliance::reset`. Include process interruption tests and track physical power-loss acceptance in [PLAN.md](../PLAN.md).
 

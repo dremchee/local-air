@@ -147,3 +147,26 @@ fn failed_rollback_blocks_writes_until_recovery_can_finish() {
         assert_eq!(fs::read(mqtt).unwrap(), b"new");
     });
 }
+
+#[test]
+fn an_unfinished_restore_blocks_a_reset_before_any_change() {
+    fixture("restore", |dir| {
+        fs::write(dir.join("mqtt.json"), b"profile").unwrap();
+        let marker = dir.join(device_paths::RESTORE_MARKER);
+        fs::write(&marker, b"{}").unwrap();
+        let run = |saved: &mut bool| {
+            execute(dir, None, &Preferences::default(), || {
+                *saved = true;
+                Ok(())
+            })
+        };
+        let mut saved = false;
+        let error = run(&mut saved).unwrap_err();
+        assert!(busy(error.as_ref()) && !requires_restart(dir, error.as_ref()));
+        assert!(!saved && !pending(dir).unwrap());
+        assert_eq!(fs::read(dir.join("mqtt.json")).unwrap(), b"profile");
+        fs::remove_file(marker).unwrap();
+        run(&mut saved).unwrap();
+        assert!(saved && !dir.join("mqtt.json").exists());
+    });
+}

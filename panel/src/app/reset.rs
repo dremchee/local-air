@@ -189,6 +189,10 @@ pub(crate) fn execute(
     defaults: &Preferences,
     save: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
+    // Startup refuses to choose between two unfinished operations.
+    if crate::services::backup::restore_pending(dir)? {
+        return Err(io::Error::from(io::ErrorKind::WouldBlock).into());
+    }
     let mut changes = Changes::prepare(dir, wifi)?;
     let display = dir.join("display.json");
     let prior = snapshot(&display)?;

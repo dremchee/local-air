@@ -7,6 +7,7 @@ mod recovery;
 use crate::app::preferences::Preferences;
 use history::Quarter;
 pub(crate) use profile::Settings;
+pub(crate) use recovery::present as restore_pending;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
