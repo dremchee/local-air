@@ -44,34 +44,25 @@ make firmware
 
 | Результат | Путь |
 | --- | --- |
-| Сборщик датчиков для ARM | `station/target/portable/armv7-unknown-linux-musleabihf/release/air-service` |
-| Панель с Mali | `panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display` |
+| Сборщик датчиков для ARM | `target/armv7-unknown-linux-musleabihf/firmware/air-service` |
+| Панель с Mali | `target/armv7-unknown-linux-gnueabihf/firmware/air-display` |
 
 При новой установке по USB обе программы попадают в `/data/.local-air/appliance/` под именами из таблицы. Обновление по Wi-Fi сохраняет имена из установленного манифеста. Для установок до v0.2.5 включительно это `local-air` и `air-display`.
 
-Эта пара нужна для [подписи обновления](./signing). Для обслуживания через терминал команда `make installer` дополнительно собирает `tools/target/release/local-air`. При её запуске нужен ADB на компьютере.
+Эта пара нужна для [подписи обновления](./signing). Для обслуживания через терминал команда `make installer` дополнительно собирает `target/release/local-air`. При её запуске нужен ADB на компьютере.
 
 ## Проверки после клонирования {#checks}
 
-Для проверок Cargo работает без доступа к сети. Заранее загрузите зависимости каждого проекта.
+Пакеты Rust используют общий Cargo workspace, файл блокировки зависимостей и каталог сборки. Загрузите зависимости один раз с доступом к сети, затем запускайте проверки изменённых пакетов без сети.
 
 ```sh
-sh tools/run.sh fetch
-for dir in station panel crates/air-offsets crates/air-ui crates/device-assets crates/mqtt-profile; do
-  cargo fetch --locked --manifest-path "$dir/Cargo.toml"
-done
-```
-
-Без закрытых ресурсов экрана можно проверить код веб-панели, запустить тесты утилит и сборщика датчиков, собрать обе ARM-программы.
-
-```sh
+cargo fetch --locked
+cargo xtask check air-display
+cargo xtask test air-service history::
 make web-check
-make tools-check
-(cd station && cargo test --offline --locked)
-make firmware
 ```
 
-Для полного набора проверок восстановите свои локальные шрифты и изображения в `panel/private`. Команда `make check` проверяет сценарии оболочки, запускает тесты Rust, проверяет код под ARM и веб-панель. Без каталога с ресурсами тесты панели завершатся ошибкой. Тесты GPU и сборка для Mali входят в проверку. Добавьте `STAND=1` для симуляции в Docker. Производительность на самом приборе нужно измерять отдельно.
+Команда `make check` запускает тесты на компьютере, проверки сценариев оболочки и веб-панели. Команда `make check-all` дополнительно проверяет цели ARM, а `make check-all STAND=1` включает симуляцию в Docker. Для сборки установочной пары выполните `make firmware`. Производительность на самом приборе измеряется отдельно.
 
 ## Разработка веб-панели {#develop-the-web-panel}
 

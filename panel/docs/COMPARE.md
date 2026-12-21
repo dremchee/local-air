@@ -107,7 +107,7 @@ To reproduce, build the [observer](../examples/scanout_intervals.rs) for ARMv7, 
 ```sh
 (cd ../panel && cargo build --release --locked --offline --example scanout_intervals --target armv7-unknown-linux-musleabihf)
 sh ../tools/run.sh measure-scanout --seconds 60 \
-  --probe ../panel/target/armv7-unknown-linux-musleabihf/release/examples/scanout_intervals \
+  --probe ../target/armv7-unknown-linux-musleabihf/release/examples/scanout_intervals \
   --save target/swipe.log
 sh ../tools/run.sh measure-scanout --trace target/swipe.log
 ```
@@ -225,7 +225,7 @@ On CGS1, `/dev/fb0` is not shown on the LCD. The panel outputs frames through it
 ```sh
 (cd ../panel && sh scripts/arm-cargo.sh build --release --offline --locked --example scanout_snapshot)
 T=$(adb shell 'mktemp -d /tmp/air-snap.XXXXXX' | tr -d '\r')
-adb push ../panel/target/armv7-unknown-linux-gnueabihf/release/examples/scanout_snapshot "$T/"
+adb push ../target/armv7-unknown-linux-gnueabihf/release/examples/scanout_snapshot "$T/"
 adb shell "$T/scanout_snapshot $T/screen.png"
 adb pull "$T/screen.png" target/screen.png
 adb shell "rm -rf $T"

@@ -89,12 +89,12 @@ Run `make firmware` at the project root. From `station`, `build` and `inspect` w
 old=recordings/paired-AK1EgZ/bundle
 dir=$(mktemp -d "$PWD/target/recovery-pair.XXXXXX")
 sh ../tools/run.sh appliance-upgrade build --bundle "$dir/bundle" --original "$old/original" \
-  --station target/portable/armv7-unknown-linux-musleabihf/release/air-service \
-  --display ../panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display
+  --station ../target/armv7-unknown-linux-musleabihf/firmware/air-service \
+  --display ../target/armv7-unknown-linux-gnueabihf/firmware/air-display
 sh ../tools/run.sh appliance-upgrade inspect --bundle "$dir/bundle"
 ```
 
-Only bundles built with the current startup scripts and program names pass inspection. Build both programs with installer settings: fat LTO, `codegen-units=1`, `target/portable`. The collector build is reproducible byte for byte.
+Only bundles built with the current startup scripts and program names pass inspection. Build both programs with installer settings: fat LTO, `codegen-units=1`, the `firmware` profile. The collector build is reproducible byte for byte.
 
 ### Restoring a pinned pair after a fallback
 
@@ -172,7 +172,7 @@ The [container test](../../panel/examples/guard_loss.rs) runs the real panel bin
 
 ```sh
 cargo build --release --locked --offline --bin air-display --example guard_loss
-out="$PWD/target/release"
+out="$PWD/../target/release"
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
   --tmpfs /tmp:rw,noexec,nosuid,size=1m \
   -v "$out/examples/guard_loss:/data/.local-air/appliance/air-service:ro" \

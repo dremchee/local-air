@@ -61,10 +61,10 @@ fn root() -> PathBuf {
         .into()
 }
 fn station() -> PathBuf {
-    root().join("station").join("target").join(STATION_ARM)
+    root().join("target").join(STATION_ARM)
 }
 fn display() -> PathBuf {
-    root().join("panel").join("target").join(DISPLAY_ARM)
+    root().join("target").join(DISPLAY_ARM)
 }
 fn template(name: &str) -> Result<String> {
     // The standalone USB installer has no source checkout on the user's computer.

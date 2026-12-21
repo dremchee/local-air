@@ -24,7 +24,7 @@ Reuse the key for subsequent releases. Changing the trusted key or startup dispa
 
 ## Prepare a release {#release}
 
-[Build both programs](./build#renderer) from the same revision. Save the build IDs from `tools/target/release/local-air info`. The example uses the ARM outputs of `make installer`.
+[Build both programs](./build#renderer) from the same revision. Save the build IDs from `target/release/local-air info`. The example uses the ARM outputs of `make installer`.
 
 | Argument | Rule |
 | --- | --- |
@@ -38,8 +38,8 @@ The numbers and notes below are examples. Choose a new output filename for every
 ```sh
 cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
   pack "$HOME/local-air-signing/release.pk8" 17 0.2.0 "Release notes" \
-  station/target/portable/armv7-unknown-linux-musleabihf/release/air-service \
-  panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display \
+  target/armv7-unknown-linux-musleabihf/firmware/air-service \
+  target/armv7-unknown-linux-gnueabihf/firmware/air-display \
   local-air-17.lair
 ```
 

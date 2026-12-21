@@ -30,4 +30,4 @@ The server handles up to four connections at once. Concurrent password checks wa
 
 ## Reproducing the checks
 
-In the `panel` directory, run `cargo test --offline --locked --lib web::`. From the project root, run `make check` for the Rust tests, the ARM check, and the web code checks.
+In the `panel` directory, run `cargo test --offline --locked --lib web::`. From the project root, run `make check-all` for the Rust tests, the ARM check, and the web code checks.

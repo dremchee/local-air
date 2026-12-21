@@ -6,11 +6,6 @@ edition = "2021"
 publish = false
 license = "GPL-3.0-or-later"
 
-[profile.release]
-opt-level = "s"
-panic = "abort"
-strip = true
-
 [dependencies]
 air-journal = { path = "../crates/air-journal" }
 device-paths = { path = "../crates/device-paths" }

@@ -24,7 +24,7 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
 
 ## Подготовьте выпуск {#release}
 
-[Соберите обе программы](./build#renderer) из одной ревизии исходников. Запишите идентификаторы из вывода `tools/target/release/local-air info`. В примере использованы ARM-файлы после `make installer`.
+[Соберите обе программы](./build#renderer) из одной ревизии исходников. Запишите идентификаторы из вывода `target/release/local-air info`. В примере использованы ARM-файлы после `make installer`.
 
 | Аргумент | Требования |
 | --- | --- |
@@ -38,8 +38,8 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
 ```sh
 cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
   pack "$HOME/local-air-signing/release.pk8" 17 0.2.0 "Описание выпуска" \
-  station/target/portable/armv7-unknown-linux-musleabihf/release/air-service \
-  panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display \
+  target/armv7-unknown-linux-musleabihf/firmware/air-service \
+  target/armv7-unknown-linux-gnueabihf/firmware/air-display \
   local-air-17.lair
 ```
 

@@ -27,21 +27,19 @@ quota_for() {
 quota=$(quota_for "$cpus")
 target=target/armv7-unknown-linux-musleabihf/release
 docker version --format 'Docker {{.Server.Version}}'
-(cd station && sh scripts/arm-cargo.sh build --release --locked --offline --bin air-service --target-dir target)
 if [ "$mode" = perf ] || [ "$mode" = calibrate ]; then
     examples="settings_scroll flip_clock"
 else
     examples=stand
 fi
-set --
+set -- -p air-service -p air-display --bin air-service
 for example in $examples; do set -- "$@" --example "$example"; done
 # Docker runs only static simulation examples, never the CGS1 LCD executable.
-(cd station && sh scripts/arm-cargo.sh build --manifest-path ../panel/Cargo.toml \
-    --release --locked --offline --target-dir ../panel/target "$@")
+(cd station && sh scripts/arm-cargo.sh build --release --locked --offline "$@")
 if [ "$mode" = run ]; then
-    (cd panel && cargo build --manifest-path tools/desktop/Cargo.toml --target-dir target/desktop --release --locked --offline)
+    (cd panel && cargo build --manifest-path tools/desktop/Cargo.toml --release --locked --offline)
 fi
-bin=$(mktemp -d "$PWD/panel/target/stand.XXXXXX")
+bin=$(mktemp -d "$PWD/target/stand.XXXXXX")
 id=
 cleanup() {
     if [ -n "$id" ]; then docker rm -f "$id" >/dev/null 2>&1 || true; fi
@@ -49,8 +47,8 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-cp "station/$target/air-service" "$bin/"
-for example in $examples; do cp "panel/$target/examples/$example" "$bin/"; done
+cp "$target/air-service" "$bin/"
+for example in $examples; do cp "$target/examples/$example" "$bin/"; done
 id=$(docker run -d --platform linux/arm/v7 --label cgs1.stand \
     --env QEMU_CPU=cortex-a7 --cpuset-cpus "${CPUSET:-0-3}" \
     --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
@@ -81,11 +79,11 @@ measure() {
         -f panel/scripts/stand-perf.awk "$bin/frames"
 }
 case "$mode" in
-    run) panel/target/desktop/release/local-air-preview --stand "$id" ;;
+    run) target/release/local-air-preview --stand "$id" ;;
     check)
         docker exec "$id" /app/stand --check
         (cd panel && CGS1_STAND_ID="$id" cargo test --manifest-path tools/desktop/Cargo.toml \
-            --target-dir target/desktop --release --locked --offline -- --ignored --exact stand::replay_lcd)
+            --release --locked --offline -- --ignored --exact stand::replay_lcd)
         ;;
     perf)
         measure "$cpus" 1

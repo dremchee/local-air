@@ -6,18 +6,15 @@ Read the [coding guidelines](RULES.md) before changing any code and follow them 
 
 ## Projects and checks
 
-`station`, `panel`, `tools`, `sdk` and `crates/*` are separate Cargo projects. Before committing, run `make check` from the repository root. It tests all projects, builds for ARM and checks the web code. Run `make check STAND=1` to include the Docker test environment. You can also run the tests separately.
-
-- In `station`, run `cargo test --offline --locked`.
-- In `panel`, run `cargo test --offline --locked`.
-- For `tools`, run `sh tools/run.sh test` from the repository root.
-- In `sdk`, run `cargo test --offline --locked`.
-
-The code in `panel/src/device/panel` builds only on Linux, so tests on a Mac skip it. After changing it, check the ARM build from the `panel` directory.
+All Rust packages share the root Cargo workspace, `Cargo.lock` and `target/`. During development, check the changed package and run the relevant tests. For example:
 
 ```sh
-sh scripts/arm-cargo.sh check --offline --locked --features device-assets --all-targets
+cargo xtask check air-display
+cargo test --locked --offline -p air-display --lib ui::settings
+cargo xtask test air-service history::
 ```
+
+Run `make check` for the full host suite when changes span packages, and `make check-all` for host and ARM checks before a release. The host suite uses nextest when available and runs doctests separately. `make check-all STAND=1` also runs Docker simulation. For Linux-specific device code, run `cargo xtask arm-check`. Build firmware with `make firmware` when testing or preparing installable binaries.
 
 ARM builds require Zig. See [README.md](README.md) for details.
 

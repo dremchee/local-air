@@ -14,7 +14,7 @@ Completed items and details of earlier checks have moved to the [log](docs/HISTO
 
 ## How to test
 
-1. `make check` — tests for all projects, ARM build, and web checks. Run before every commit. `make check STAND=1` adds the test rig in Docker.
+1. `cargo xtask check PACKAGE` and focused tests for routine development. `make check-all STAND=1` includes the host, ARM and Docker checks.
 2. `make stand`, `make stand-runners` — virtual CGS1 for sensor and smoothness scenarios.
 3. `make panel` — trial panel on the device until reboot, then `make verify`.
 4. Enable automatic startup for the pair and check the history using the [instructions](tools/README.md#verifying-history-after-restarting-with-the-same-pair).

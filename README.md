@@ -33,7 +33,7 @@ Local Air replaces the stock software on the first-generation Qingping CGS1 air 
 
 ## Development
 
-[Development guide](docs/DEVELOPMENT.md) · building, tests, the virtual CGS1 in Docker and device paths. Run `make check` before committing.
+[Development guide](docs/DEVELOPMENT.md) · building, tests, the virtual CGS1 in Docker and device paths. Use package-level Cargo checks and tests during development.
 
 ## License
 

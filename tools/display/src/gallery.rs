@@ -84,7 +84,7 @@ pub fn resets() -> Result<()> {
     let mut nav = String::new();
     let mut screens = String::new();
     for (i, &(at, title, note)) in CASES.iter().enumerate() {
-        let result = Command::new(root().join("station/target/release/air-service"))
+        let result = Command::new(root().join("target/release/air-service"))
             .args([
                 "--simulate",
                 "--scenario",
@@ -104,7 +104,7 @@ pub fn resets() -> Result<()> {
         fs::write(&path, &result.stdout)?;
         let dest = folder.path().join(at.to_string());
         ensure!(
-            Command::new(root().join("panel/target/release/air-display"))
+            Command::new(root().join("target/release/air-display"))
                 .arg("--reset-preview")
                 .arg(&path)
                 .arg(&dest)

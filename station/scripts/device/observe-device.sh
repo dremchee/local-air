@@ -6,8 +6,9 @@ seconds=${1:-60}
 case "$seconds" in ''|*[!0-9]*) echo 'expected seconds' >&2; exit 2;; esac
 test "$seconds" -ge 5 && test "$seconds" -le 300 || exit 2
 umask 077
-bin=target/armv7-unknown-linux-musleabihf/release/air-service
+bin=../target/armv7-unknown-linux-musleabihf/release/air-service
 test -f "$bin"
+mkdir -p target
 out=$(mktemp -d target/cgs1-live.XXXXXX)
 echo "$out"
 dir=$(remote 'test -f /data/bin/SnowApp && test -x /usr/bin/strace && umask 077 && mktemp -d /tmp/air-live.XXXXXX')

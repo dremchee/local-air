@@ -1,6 +1,6 @@
 # CGS1 tools for Mac
 
-Run the commands below from the project root. You need Rust, Cargo and a shell that supports `sh`. Five packages share a [Cargo.lock](Cargo.lock) file and the tools/target build directory. The ARM builds for [panel](../panel/README.md) and [station](../station/README.md) remain separate.
+Run the commands below from the project root. You need Rust, Cargo and a shell that supports `sh`. All Rust packages share the [workspace lockfile](../Cargo.lock) and root `target/` directory. The ARM builds for [panel](../panel/README.md) and [station](../station/README.md) use their respective target triples.
 
 ## First run
 
@@ -18,7 +18,7 @@ You can run these checks without a connected CGS1. The following examples show h
 sh tools/run.sh test appliance staging
 sh tools/run.sh test telemetry history
 sh tools/run.sh test forecast
-cargo clippy --manifest-path tools/Cargo.toml --workspace --all-targets --locked --offline -- -D warnings
+cargo clippy -p cgs1-appliance -p cgs1-diagnostics -p cgs1-display-tools -p cgs1-forecast -p telemetry --all-targets --locked --offline -- -D warnings
 ~~~
 
 The [security report](SECURITY.md) covers backup verification, input restrictions and changes to the package build process. For rollback, run the installer as the user who created the backup.
@@ -73,7 +73,7 @@ If `make status` shows `next=promotion` and the tested panel is still running fr
 ~~~sh
 snapshot="promotion-$(date +%Y%m%d-%H%M%S).json"
 sh tools/run.sh appliance-history --before-restart "$snapshot" \
-  --display panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display
+  --display target/armv7-unknown-linux-gnueabihf/release/air-display
 ~~~
 
 For the first snapshot, the checksums of the panel binary on your computer, the running panel and the file in `next` must match.

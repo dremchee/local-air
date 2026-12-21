@@ -32,8 +32,8 @@ Sign the pair locally after `make installer`. In the example, the release number
 ```sh
 cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
   pack "$HOME/local-air-signing/release.pk8" 17 0.2.0 "Changes in this release" \
-  station/target/portable/armv7-unknown-linux-musleabihf/release/air-service \
-  panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display \
+  target/armv7-unknown-linux-musleabihf/firmware/air-service \
+  target/armv7-unknown-linux-gnueabihf/firmware/air-display \
   local-air-17.lair
 ```
 

@@ -19,7 +19,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 cp tests/qml/tst_simulation.qml "$stage/"
-bin="${CARGO_TARGET_DIR:-target}/debug/air-service"
+bin="${CARGO_TARGET_DIR:-../target}/debug/air-service"
 # Seven quarters end at exactly 75 complete fault cycles.
 "$bin" --simulate --db "$stage/history.sqlite3" --scenario faults --at-ms 6300000 > /dev/null
 "$bin" --simulate --db "$stage/history.sqlite3" \

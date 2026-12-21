@@ -5,9 +5,9 @@ cd "$(dirname "$0")/.."
 sh tools/source.sh
 out=$(mktemp -d tools/target/package.XXXXXX)
 trap 'rm -rf "$out"' EXIT
-cp station/target/portable/armv7-unknown-linux-musleabihf/release/air-service "$out/"
-cp panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display "$out/"
-cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin web-usb -- "$out"
+cp target/armv7-unknown-linux-musleabihf/firmware/air-service "$out/"
+cp target/armv7-unknown-linux-gnueabihf/firmware/air-display "$out/"
+cargo run --quiet --locked --manifest-path tools/appliance/Cargo.toml --bin web-usb -- "$out"
 for name in RUST-DEPENDENCIES.tsv THIRD-PARTY-NOTICES.txt; do
     tar -xOf tools/target/local-air-source.tar.gz "local-air/$name" >"$out/$name"
     test -s "$out/$name"

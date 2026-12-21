@@ -5,15 +5,6 @@ edition = "2021"
 publish = false
 license = "GPL-3.0-or-later"
 
-[profile.release]
-opt-level = "s"
-panic = "abort"
-strip = true
-
-# Never overwrite the installable air-display binary with an LCD test.
-[profile.lcd]
-inherits = "release"
-
 [dependencies]
 device-assets = { path = "../crates/device-assets", optional = true }
 forecast-model = { path = "../crates/forecast-model" }

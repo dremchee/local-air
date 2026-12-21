@@ -225,7 +225,7 @@ impl Remote {
         );
         let folder = Self(dir);
         let binary =
-            station().join("target/armv7-unknown-linux-musleabihf/release/examples/mqtt-usb");
+            station().join("../target/armv7-unknown-linux-musleabihf/release/examples/mqtt-usb");
         adb(&[
             "push",
             binary.to_str().context("binary path")?,

@@ -27,7 +27,7 @@ The [Makefile](../Makefile) commands are available from the `Qingping CGS1` dire
 
 Run `sh panel/scripts/preview-mac.sh --usb --month` to open the monthly CO₂ chart directly. The [USB preview](tools/desktop/src/usb.rs) reads `GET /v1/state` every two seconds through `adb -d shell` from address `127.0.0.1:18787` inside the CGS1. When a chart opens, the [history loader](src/app/history_loader.rs) requests the needed period through `GET /v1/history/display/24h` or `GET /v1/history/display/30d`. When the time crosses a quarter-hour mark, the open chart refreshes. Requests run in the background, and the data stays in the Mac's RAM.
 
-If the connected station supplies daily extrema without `band_counts` or `daily_averages`, the preview reads a bounded copy of the history database into RAM over USB. It uses the station's display query with the original calendar and corrections. Locally calculated counts and averages are shown only when the resulting ranges and dates match the device reply. If the copy is unavailable, the chart still shows the extrema. To verify with a CGS1 containing CO₂ history, run `cargo test --manifest-path tools/desktop/Cargo.toml --target-dir target/desktop --release --locked --offline -- --ignored --exact usb::tests::usb_month_has_display_counts` from `panel`.
+If the connected station supplies daily extrema without `band_counts` or `daily_averages`, the preview reads a bounded copy of the history database into RAM over USB. It uses the station's display query with the original calendar and corrections. Locally calculated counts and averages are shown only when the resulting ranges and dates match the device reply. If the copy is unavailable, the chart still shows the extrema. To verify with a CGS1 containing CO₂ history, run `cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- --ignored --exact usb::tests::usb_month_has_display_counts` from `panel`.
 
 The window can be opened before the device is connected. The connection status is shown in the title bar. When USB is disconnected, the [code shared with the panel](src/app/live.rs) hides stale values no later than six seconds after the measurement. After reconnecting, readings resume automatically. To stop polling, close the window.
 
@@ -35,7 +35,7 @@ The preview uses the default local settings. Current readings are taken before u
 
 ### Demo data without USB
 
-From the `panel` directory, run `sh scripts/preview-mac.sh`. It needs only a local Rust dependency cache: the window builds from a clean clone. `sh scripts/preview-mac.sh --addon DIR`, or `make emulator ADDON=DIR` from the repository root, runs the window in the terminal as an [add-on emulator](../EXTENSIONS.md#working-today). The [script](scripts/preview-mac.sh) builds a separate [window](tools/desktop/src/main.rs) and opens `target/desktop/Local Air Preview.app`. You can reopen it from Finder. After making changes, rerun the command. The window's dependencies are not part of the CGS1 build.
+From the `panel` directory, run `sh scripts/preview-mac.sh`. It needs only a local Rust dependency cache: the window builds from a clean clone. `sh scripts/preview-mac.sh --addon DIR`, or `make emulator ADDON=DIR` from the repository root, runs the window in the terminal as an [add-on emulator](../EXTENSIONS.md#working-today). The [script](scripts/preview-mac.sh) builds a separate [window](tools/desktop/src/main.rs) and opens `../target/Local Air Preview.app`. You can reopen it from Finder. After making changes, rerun the command. The window's dependencies are not part of the CGS1 build.
 
 Dragging with the left button held simulates finger movement. From the readings, a swipe right or the → key opens the summary, and a swipe left or ← opens the quick menu. Tapping the bars opens the history, and tapping the number opens an explanation. Esc returns to the readings.
 
@@ -122,8 +122,8 @@ To check on a Mac with the programs built and the panel's private resources in p
 
 ```sh
 dir=$(mktemp -d)
-../station/target/release/air-service --simulate --scenario restart --at-ms 360000 > "$dir/state.json"
-target/release/air-display --reset-preview "$dir/state.json" "$dir/frames"
+../target/release/air-service --simulate --scenario restart --at-ms 360000 > "$dir/state.json"
+../target/release/air-display --reset-preview "$dir/state.json" "$dir/frames"
 ```
 
 The `$dir/frames/ResetTvoc.png` file shows a half-filled bar and 06:00 remaining.
@@ -335,7 +335,7 @@ The [full catalog check](../tools/forecast/src/smoke.rs) substitutes test respon
 
 ```sh
 cargo build --release --locked --offline
-sh ../tools/run.sh check-forecast target/release/air-display
+sh ../tools/run.sh check-forecast ../target/release/air-display
 ```
 
 The server works over HTTP on a trusted local network. The catalog uses `GET /v1/forecast`, search calls `GET /v1/places?name=...&language=ru`, and for the selected result the panel requests `GET /v1/forecast?id=500096`. To connect to a local Open-Meteo server, the panel accepts RFC 1918 and loopback addresses, limits the request time to 20 seconds, and limits JSON to 12 KiB.
@@ -386,7 +386,7 @@ After saving, the display immediately hides the send button. While the service s
 
 The [profile](../crates/mqtt-profile/src/lib.rs) is stored separately from the display settings. Resetting settings removes it and disables MQTT. The [service](../station/docs/NETWORK.md#mqtt-profile) picks it up without a restart. The binary previously packaged in `/data/.local-air` and the current development session may have different versions. In development mode on December 15, the loaded versions of both components and opening the numeric keypad by finger were verified. The actual profile was left disabled. The connection to the home broker was not tested.
 
-To preview the MQTT displays on a Mac, save the `/health` response to `health.json` and run `target/release/air-display --mqtt-preview health.json target/mqtt-preview` with a new directory. It uses empty settings and simulated taps, and profile files are not opened.
+To preview the MQTT displays on a Mac, save the `/health` response to `health.json` and run `../target/release/air-display --mqtt-preview health.json target/mqtt-preview` with a new directory. It uses empty settings and simulated taps, and profile files are not opened.
 
 ### Local settings
 
@@ -397,7 +397,7 @@ The menu follows the stock `SettingMenu.qml` and uses embedded Lucide icons. The
 | System update | On an OTA-enabled installation, check the signed release channel, show an available version and confirm installation on the touchscreen. |
 | Location | City selection for all weather sources with inertial scrolling and [unified search](#city-search). A stable identifier is saved in `display.json`, the selection is shown in the summary, and it is reset separately or together with the display settings. The time zone and clock are not changed. Geolocation is not used. Search works directly or through the selected local server. The [Weather source](#weather-source) row opens a list with scrolling, checking, and saving. The address and custom JSON fields are set in the browser |
 
-To check on a Mac, run `target/release/air-display --services-preview "$state" "$(mktemp -d target/services.XXXXXX)"`. Ten frames for each of nine languages, including system update, loading and MQTT profile error, keyboard, no matches, and search results. The examples use a test city and ID, and access to the broker and the real profile is not required.
+To check on a Mac, run `../target/release/air-display --services-preview "$state" "$(mktemp -d target/services.XXXXXX)"`. Ten frames for each of nine languages, including system update, loading and MQTT profile error, keyboard, no matches, and search results. The examples use a test city and ID, and access to the broker and the real profile is not required.
 
 ### How to identify a build
 
@@ -410,7 +410,7 @@ To check on a Mac, build the panel and specify the [local copy of the bundle](..
 ```sh
 cargo build --release --locked --offline
 out=$(mktemp -d "$PWD/target/version.XXXXXX")
-target/release/air-display --bundle-preview ../station/recordings/paired-AK1EgZ/bundle "$out"
+../target/release/air-display --bundle-preview ../station/recordings/paired-AK1EgZ/bundle "$out"
 ```
 
 ### Diagnostics
@@ -608,7 +608,7 @@ For local comparison, Qt 5 rendered copies of the original QML from the 4.1.8_02
 Commands for a fresh frame directory from `panel` after preparing assets and building
 
 ```sh
-target/release/air-display --screen-preview STATE.json private/new-screen
+../target/release/air-display --screen-preview STATE.json private/new-screen
 sh ../tools/run.sh compare-screen private/reference-screen private/new-screen private/compare.html
 ```
 
@@ -640,9 +640,9 @@ cargo test --release --locked
 cargo clippy --release --locked --all-targets -- -D warnings
 sh scripts/arm-cargo.sh clippy --release --locked --all-targets -- -D warnings
 state=../station/recordings/20261215-153128.6bKsb1/state.json
-target/release/air-display --locale-preview "$state" "$(mktemp -d target/locales.XXXXXX)"
-target/release/air-display --system-preview "$state" "$(mktemp -d target/system.XXXXXX)"
-target/release/air-display "$state" "$(mktemp -d target/frames.XXXXXX)" 100 online
+../target/release/air-display --locale-preview "$state" "$(mktemp -d target/locales.XXXXXX)"
+../target/release/air-display --system-preview "$state" "$(mktemp -d target/system.XXXXXX)"
+../target/release/air-display "$state" "$(mktemp -d target/frames.XXXXXX)" 100 online
 sh scripts/check-arm.sh "$state" 100 online --profile
 sh scripts/check-arm.sh ../station/recordings/boot-cor3t444/20-state.json 37 offline
 ```
@@ -659,8 +659,8 @@ To repeat the check of seven charts against a saved Snow.db, choose a new export
 
 ```sh
 (cd ../station && cargo run --release --locked --offline --example reference -- --export ../panel/target/indices-reference)
-sh scripts/arm-cargo.sh build --release --locked --offline --target-dir target/network-next
-ARM_DISPLAY=target/network-next/armv7-unknown-linux-gnueabihf/release/air-display \
+sh scripts/arm-cargo.sh build --release --locked --offline
+ARM_DISPLAY=../target/armv7-unknown-linux-gnueabihf/release/air-display \
   sh scripts/check-arm.sh target/indices-reference/state.json 100 offline --history
 ```
 
@@ -678,7 +678,7 @@ The `--station-panel` mode installed on CGS1 works with a [Rust parent process](
 
 ## Development mode on the LCD
 
-Run the commands from the `station` directory over USB, one at a time. The script builds `target/armv7-unknown-linux-musleabihf/release/air-service` and `../panel/target/armv7-unknown-linux-gnueabihf/release/air-display`. The display requires [glibc for Mali](docs/GPU.md).
+Run the commands from the `station` directory over USB, one at a time. The script builds `../target/armv7-unknown-linux-musleabihf/release/air-service` and `../target/armv7-unknown-linux-gnueabihf/release/air-display`. The display requires [glibc for Mali](docs/GPU.md).
 
 | Command | Action |
 | --- | --- |

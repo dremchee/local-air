@@ -102,7 +102,7 @@ Testing without Docker requires `mosquitto`, `mosquitto_pub`, and `mosquitto_sub
 
 ```sh
 cargo build --release --locked --offline
-sh ../tools/run.sh check-mqtt --native --binary target/release/air-service
+sh ../tools/run.sh check-mqtt --native --binary ../target/release/air-service
 ```
 
 In this mode, the script starts a separate Mosquitto instance on temporary port 127.0.0.1. The client configuration, broker, and database are created in a temporary directory. The script simulates an HA startup with an `online` message. Checking the registry in HA itself requires a separate run with `--ha`. On a Mac with Mosquitto 2.0.23, eight checks passed. After a crash, the simulator starts with the previous database and no broker. The script checks the saved settings, SQLite integrity, and all 96 intervals for each of the five channels over HTTP, including gaps. After the virtual PM2.5 is enabled, the earlier intervals remain empty. At normal speed, the script compares values, units, and sample timestamps for all five channels between MQTT and HTTP.
@@ -116,8 +116,8 @@ With a 350 ms CONNACK delay, the old version dropped the TCP connection before r
 The [ARM network test](../../tools/diagnostics/src/mqtt/offline.rs) requires the two images from the previous section, Docker with ARMv7 support, and [configured cross-compilation](../scripts/arm-cargo.sh). It uses `socat`, `wget`, `awk`, and `sh` from the HA image. Home Assistant itself runs only in the separate check with `--ha`.
 
 ```sh
-sh scripts/arm-cargo.sh build --release --locked --offline --target-dir target/network-next --bin air-service
-sh ../tools/run.sh check-offline --binary target/network-next/armv7-unknown-linux-musleabihf/release/air-service
+sh scripts/arm-cargo.sh build --release --locked --offline --bin air-service
+sh ../tools/run.sh check-offline --binary ../target/armv7-unknown-linux-musleabihf/release/air-service
 ```
 
 On December 16, the ARM binary `2bc72504` was tested on a Mac. Its SHA-256 matched the binary of the running collector on the CGS1. In Docker, this binary was run with `--simulate`, a 120x speedup, and PM2.5 disabled. Both networks are isolated from the internet.

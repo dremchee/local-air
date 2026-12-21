@@ -1,0 +1,8 @@
+[build]
+target-dir = "target"
+
+[alias]
+xtask = "run --locked --offline --package xtask --"
+
+[target.armv7-unknown-linux-musleabihf]
+linker = "rust-lld"

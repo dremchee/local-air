@@ -46,8 +46,8 @@ elif test "$1" != start; then
     exit 1
 fi
 
-service=target/armv7-unknown-linux-musleabihf/release/air-service
-display=../panel/target/armv7-unknown-linux-gnueabihf/release/air-display
+service=../target/armv7-unknown-linux-musleabihf/release/air-service
+display=../target/armv7-unknown-linux-gnueabihf/release/air-display
 build_display() {
     (cd ../panel && sh scripts/arm-cargo.sh build --release --locked --offline --bin air-display)
 }
@@ -57,13 +57,14 @@ preview_update() (
     set -eu
     cd ../panel
     cargo build --release --locked --offline
+    mkdir -p target
     out=$(mktemp -d target/reload.XXXXXX)
     trap 'rm -f "$out"/*.json "$out"/*.json.raw "$out"/history/*.png "$out"/mqtt/*.png; rmdir "$out/history" "$out/mqtt" "$out" 2>/dev/null || :' EXIT
     for route in v1/state v1/history/24h v1/history/30d health; do
         remote_log "$out/${route##*/}.json" "curl --noproxy '*' -fsS -m 3 http://127.0.0.1:18787/$route"
     done
-    target/release/air-display --history-preview "$out/state.json" "$out/24h.json" "$out/30d.json" "$out/history"
-    target/release/air-display --mqtt-preview "$out/health.json" "$out/mqtt"
+    ../target/release/air-display --history-preview "$out/state.json" "$out/24h.json" "$out/30d.json" "$out/history"
+    ../target/release/air-display --mqtt-preview "$out/health.json" "$out/mqtt"
 )
 generation=
 case "$1" in

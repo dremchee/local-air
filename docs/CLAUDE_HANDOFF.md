@@ -37,17 +37,16 @@ Keep the portable settings allowlist, local credentials, calibration IDs, record
 
 ## Reproduce the checks
 
-Run from the repository root with the dependencies described in [CLAUDE.md](../CLAUDE.md). The panel needs its private assets and installed npm dependencies. Run these commands sequentially because `make check` may clean debug artifacts.
+Run from the repository root with the dependencies described in [CLAUDE.md](../CLAUDE.md). Install the panel npm dependencies before running these commands. The root workspace keeps the shared build cache.
 
 ```sh
 export CARGO_PROFILE_TEST_DEBUG=0
 (cd station && cargo test --offline --locked --lib supervisor::appliance::reset)
 (cd panel && cargo test --offline --locked --lib app::reset)
 (cd panel && cargo test --offline --locked --features reset-sim --lib -- web::backup_data:: http_requires_origin_login_and_panel_approval)
-(cd panel && cargo fmt --all -- --check)
-(cd station && cargo fmt --all -- --check)
+cargo fmt -p air-display -p air-service -- --check
 (cd site && npm test)
-make check
+make check-all
 git diff --check
 git diff --cached --check
 ```

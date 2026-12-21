@@ -8,18 +8,18 @@ case "${1:-}" in
         action=$1
         shift
         case "${1:-}" in
-            '') manifests="../crates/device-paths ../crates/forecast-model .";;
-            device-paths|forecast-model) manifests="../crates/$1"; shift;;
-            appliance|diagnostics|display|forecast|telemetry) manifests=$1; shift;;
+            '') packages="device-paths forecast-model cgs1-appliance cgs1-diagnostics cgs1-display-tools cgs1-forecast telemetry";;
+            device-paths|forecast-model|telemetry) packages=$1; shift;;
+            appliance|diagnostics|forecast) packages="cgs1-$1"; shift;;
+            display) packages=cgs1-display-tools; shift;;
             *) echo "Unknown package: $1" >&2; exit 2;;
         esac
-        for dir in $manifests; do
-            if [ "$action" = fetch ]; then
-                cargo fetch --locked --manifest-path "$tools/$dir/Cargo.toml"
-            else
-                cargo test --offline --locked --manifest-path "$tools/$dir/Cargo.toml" "$@"
-            fi
-        done
+        if [ "$action" = fetch ]; then
+            cargo fetch --locked --manifest-path "$tools/../Cargo.toml"
+        else
+            for package in $packages; do set -- -p "$package" "$@"; done
+            cargo test --offline --locked --manifest-path "$tools/../Cargo.toml" --lib --bins --tests "$@"
+        fi
         exit 0;;
     paths)
         shift

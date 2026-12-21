@@ -11,7 +11,7 @@ mkdir -p target
 dir=$(mktemp -d "$PWD/target/stand-runners.XXXXXX")
 trap 'rm -rf "$dir"' EXIT
 sh scripts/arm-cargo.sh test --release --locked --offline --lib --no-run \
-    --target-dir target --message-format=json >"$dir/build.jsonl"
+    --message-format=json >"$dir/build.jsonl"
 # --lib must produce a single test binary.
 bin=$(sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' "$dir/build.jsonl")
 test -x "$bin"

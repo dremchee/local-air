@@ -179,14 +179,14 @@ One shared format and one set of checks for every way of working. Documentation,
 `lair` lives in [sdk](sdk) and needs neither the firmware sources nor a CGS1. Build it once with `make lair`.
 
 ```sh
-sdk/target/release/lair new my-air --name "My air"
-sdk/target/release/lair check my-air
-sdk/target/release/lair check my-air --json
-sdk/target/release/lair login 192.168.1.20
-sdk/target/release/lair install my-air
-sdk/target/release/lair list
-sdk/target/release/lair remove home.my_air
-sdk/target/release/lair logout
+target/release/lair new my-air --name "My air"
+target/release/lair check my-air
+target/release/lair check my-air --json
+target/release/lair login 192.168.1.20
+target/release/lair install my-air
+target/release/lair list
+target/release/lair remove home.my_air
+target/release/lair logout
 ```
 
 `new` writes a project into a folder with no visible files from the `basic` template, or from `--template rooms`, a copy of the [Rooms example](sdk/examples/rooms). The id defaults to `home.` and the folder name, and `--id` sets another one. Every new project passes its own check. `check` runs the same schema check as the panel before installation and prints every problem with its file and JSON pointer. `--json` prints the answer of the web panel's install route. The exit code is 0 for a valid add-on, 1 for problems and 2 for bad arguments. Whether the panel's fonts draw every text and every icon renders is checked on the CGS1 during installation. Install the folder with `lair install` or from the **Add-ons** tab of the web panel.

@@ -15,9 +15,10 @@ case "$mode" in
     *) echo "expected timeout, stall, panel-stall, dev-stall, dev-stop, failure, live, panel or record/stream/station SECONDS" >&2; exit 2;;
 esac
 root=$(sh ../tools/run.sh paths ROOT)
-bin=target/armv7-unknown-linux-musleabihf/release/air-service
+bin=../target/armv7-unknown-linux-musleabihf/release/air-service
 test -x "$bin"
 sh ../tools/run.sh paths check "$bin"
+mkdir -p target
 if test "$mode" = record || test "$mode" = stream || test "$mode" = panel; then
     mkdir -p recordings
     out=$(mktemp -d "recordings/$(date +%Y%m%d-%H%M%S).XXXXXX")
@@ -30,7 +31,7 @@ sh ../tools/run.sh paths render scripts/dev/co2-trial.sh > "$trial_scripts/co2-t
 set -- "$bin" "$trial_scripts/co2-trial.sh"
 executables=air-service
 if test "$mode" = panel; then
-    display=../panel/target/armv7-unknown-linux-gnueabihf/release/air-display
+    display=../target/armv7-unknown-linux-gnueabihf/release/air-display
     test -x "$display"
     sh ../tools/run.sh paths check "$display"
     set -- "$@" "$display"

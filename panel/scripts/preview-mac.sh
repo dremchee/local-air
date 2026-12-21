@@ -10,22 +10,22 @@ if [ "${1:-}" = --addon ]; then
 fi
 cd "$(dirname "$0")/.."
 test "$(uname -s)" = Darwin || { echo "macOS required" >&2; exit 1; }
-target="$PWD/target/desktop"
+target="$PWD/../target"
 app="$target/Local Air Preview.app"
 mkdir -p "$target"
 case "$*" in
     "--check --usb")
-        exec cargo test --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline -- --ignored --exact tests::replay_usb ;;
+        exec cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- --ignored --exact tests::replay_usb ;;
     "--usb"|"--usb --month")
-        exec cargo run --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline -- "$@" ;;
+        exec cargo run --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- "$@" ;;
     ""|"--check"|"--tour"|"--tour "*|"--addon "*) ;;
     *) echo "usage: $0 [--check] [--usb [--month]] [--tour [SCENE]] [--addon DIR]" >&2; exit 2 ;;
 esac
 build=$(mktemp -d "$target/demo.XXXXXX")
 trap 'rm -rf "$build"' EXIT
-(cd ../station && cargo build --offline --locked --release --example forecast --bin air-service)
-cargo build --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline
-bin=../station/target/release
+cargo build --release --locked --offline -p air-service -p local-air-preview \
+    --bin air-service --bin local-air-preview --example forecast
+bin=../target/release
 "$bin/examples/forecast" "$build/forecast"
 "$bin/air-service" --simulate --db "$build/demo.db" --scenario day --at-ms 86400000 >"$build/state.json"
 for window in 24h 30d; do
@@ -37,7 +37,7 @@ if [ "${1:-}" = --tour ]; then
     exit 0
 fi
 if [ "${1:-}" = --check ]; then
-    DEMO_DATA="$build" cargo test --manifest-path tools/desktop/Cargo.toml --target-dir "$target" --release --locked --offline
+    DEMO_DATA="$build" cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline
     exit 0
 fi
 resources="$app/Contents/Resources"

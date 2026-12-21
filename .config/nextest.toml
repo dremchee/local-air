@@ -1,0 +1,5 @@
+# Start the two measured long-running shell integration tests early so their
+# device-timing waits overlap with CPU-bound UI and library tests.
+[[profile.default.overrides]]
+filter = 'test(=supervisor_guards) | test(=tests::wifi::wifi_restore)'
+priority = 100

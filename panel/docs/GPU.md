@@ -10,10 +10,10 @@ From the project root, after installing dependencies and the `rustup target add 
 
 | Command | Result |
 | --- | --- |
-| `make check` | Standard checks, GPU tests on the computer, and the ARM panel build |
-| `make installer` | Installer `tools/target/release/local-air` with the GNU panel and the musl collector |
+| `make check-all` | Host checks and ARM target checks |
+| `make installer` | Installer `target/release/local-air` with the GNU panel and the musl collector |
 | `make panel` | In-RAM trial until reboot when a development slot is available |
-| `cd panel && sh scripts/arm-cargo.sh build --release --locked --features device-assets --bin air-display` | Production file `target/armv7-unknown-linux-gnueabihf/release/air-display` |
+| `make firmware-panel` | Production file `target/armv7-unknown-linux-gnueabihf/firmware/air-display` |
 
 On an already running system, you can verify a standalone file with `sh tools/run.sh appliance-panel check --display PATH` and launch it via `sh tools/run.sh appliance-panel try --display PATH`. The `try` command places the slot in flash memory and leaves the next boot selection unchanged. To return to the baseline version, use `make panel-base`.
 

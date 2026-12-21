@@ -76,18 +76,18 @@ pack)
     (umask 077 && printf '%s' "$key" | openssl base64 -d -A >"$secret/release.pk8")
     cargo run --quiet --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
         pack "$secret/release.pk8" "$n" "$v" "$(cat "$out/notes.md")" \
-        station/target/portable/armv7-unknown-linux-musleabihf/release/air-service \
-        panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display \
+        target/armv7-unknown-linux-musleabihf/firmware/air-service \
+        target/armv7-unknown-linux-gnueabihf/firmware/air-display \
         "$out/local-air-cgs1.lair"
     (cd "$out" && shasum -a 256 local-air-cgs1.lair >local-air-cgs1.lair.sha256)
     # Files for the browser installer on Pages, with a plan signed by the same key.
     usb=$secret/usb
     mkdir "$usb"
-    cp station/target/portable/armv7-unknown-linux-musleabihf/release/air-service \
-        panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display "$usb/"
+    cp target/armv7-unknown-linux-musleabihf/firmware/air-service \
+        target/armv7-unknown-linux-gnueabihf/firmware/air-display "$usb/"
     cargo run --quiet --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
         public "$secret/release.pk8" "$secret/release.pub"
-    cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin web-usb -- "$usb" "$secret/release.pub"
+    cargo run --quiet --locked --manifest-path tools/appliance/Cargo.toml --bin web-usb -- "$usb" "$secret/release.pub"
     cargo run --quiet --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
         sign "$secret/release.pk8" "$usb/plan.json" "$usb/plan.sig"
     sh tools/notices.sh "$usb"

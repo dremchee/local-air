@@ -3,13 +3,14 @@
 set -eu
 umask 077
 . "$(dirname "$0")/../../tools/adb.sh"
-bin=${ARM_DISPLAY:-target/armv7-unknown-linux-gnueabihf/release/air-display}
+bin=${ARM_DISPLAY:-../target/armv7-unknown-linux-gnueabihf/release/air-display}
 state=${1:?provide an existing /v1/state JSON file}
 battery=${2:-100}
 link=${3:-offline}
 case "$battery" in ''|*[!0-9]*) exit 2;; esac
 test "$battery" -le 100
 case "$link" in online|offline) ;; *) exit 2;; esac
+mkdir -p target
 out=$(mktemp -d target/verify.XXXXXX)
 echo "$out"
 cp "$state" "$out/state.json"
@@ -17,23 +18,23 @@ cp "$state" "$out/state.json"
 cp "$bin" "$out/ui-preview"
 inputs="ui-preview state.json"
 case "${4:-}" in
-    --guide) target/release/air-display --guide-preview "$out/state.json" "$out/mac/guide";;
+    --guide) ../target/release/air-display --guide-preview "$out/state.json" "$out/mac/guide";;
     --segments|--history)
         cp "$(dirname "$state")/24h.json" "$out/24h.json"
         cp "$(dirname "$state")/30d.json" "$out/30d.json"
         inputs="$inputs 24h.json 30d.json"
-        target/release/air-display --history-preview "$out/state.json" "$out/24h.json" "$out/30d.json" "$out/mac/history";;
+        ../target/release/air-display --history-preview "$out/state.json" "$out/24h.json" "$out/30d.json" "$out/mac/history";;
     ''|--profile) ;;
     *) exit 2;;
 esac
 if test "${4:-}" = --segments; then
     echo '{"simulated":true,"mqtt":null}' >"$out/health.json"
     inputs="$inputs health.json"
-    target/release/air-display --mqtt-preview "$out/health.json" "$out/mac/mqtt"
-    target/release/air-display --screen-preview "$out/state.json" "$out/mac/screen"
-    target/release/air-display --system-preview "$out/state.json" "$out/mac/system"
+    ../target/release/air-display --mqtt-preview "$out/health.json" "$out/mac/mqtt"
+    ../target/release/air-display --screen-preview "$out/state.json" "$out/mac/screen"
+    ../target/release/air-display --system-preview "$out/state.json" "$out/mac/system"
 fi
-target/release/air-display "$out/state.json" "$out/mac" "$battery" "$link"
+../target/release/air-display "$out/state.json" "$out/mac" "$battery" "$link"
 dir=$(remote 'test -x /data/bin/SnowApp && umask 077 && mktemp -d /tmp/air-ui.XXXXXX')
 session_dir ui "$dir"
 cleanup() {

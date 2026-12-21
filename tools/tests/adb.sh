@@ -93,19 +93,21 @@ reject adb_files verify "$dir" state.json
 
 scripts="$root/station/scripts/device"
 reject sh "$scripts/inspect-device.sh"
-bin=target/armv7-unknown-linux-musleabihf/release
+mkdir station
+cd station
+bin=../target/armv7-unknown-linux-musleabihf/release
 mkdir -p "$bin"
 echo binary > "$bin/air-service"
 export fault
 for fault in disconnect pull sqlite; do
     reject sh "$scripts/observe-device.sh" 5
-    test -f device/samples.sqlite3
-    test ! -f device/air-service
-    rm device/samples.sqlite3
+    test -f ../device/samples.sqlite3
+    test ! -f ../device/air-service
+    rm ../device/samples.sqlite3
 done
 fault=none
 sh "$scripts/observe-device.sh" 5 >stdout
 grep -qx AIR_LIVE_CLEAN stdout
-test ! -f device/samples.sqlite3
-test ! -f device/air-service
+test ! -f ../device/samples.sqlite3
+test ! -f ../device/air-service
 echo 'USB staging, transport failures and recording retention passed.'

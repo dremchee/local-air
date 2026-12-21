@@ -21,15 +21,26 @@ The [documentation site](../site/README.md) uses VitePress. Run `npm ci --prefix
 
 ## Working on a Mac
 
-Run `make help` from the root of `Qingping CGS1`. Before committing, run `make check`. It tests all Cargo projects, builds both applications for ARM, checks the web code and lists any failed steps at the end. Projects with their own build directories run side by side: the station, the panel, the tools with the shared crates, and the scripts with the web code. The output of a passing step stays hidden, and a failing step prints its whole log. With a warm build cache the check takes about 80 seconds, from scratch about 4 minutes. `make check SERIAL=1` runs the steps one at a time with their output on the terminal. You can run it offline without a device. Use `make check STAND=1` to include the Docker test environment. Run `make preview` to open the panel preview and `make web-preview` to start the local test web server. Before building the panel for the first time, install its dependencies by running `npm ci` in `panel`. Run `make web-check` from the repository root to check formatting and lint the web code.
+Run `make help` from the root of `Qingping CGS1`. All Rust packages belong to the root Cargo workspace and share its lockfile and target directory. Fetch dependencies with `cargo fetch --locked` and install the web panel dependencies with `npm ci --prefix panel`.
 
-After a successful `make check`, if local Cargo `target/debug` directories total more than 10 GiB, Cargo clears those debug builds. The next check rebuilds them. Release builds, cross-compilation tools and backups stay in place.
+Use package checks and focused tests during development:
+
+```sh
+cargo xtask check air-display
+cargo xtask test air-service history::
+cargo test --offline --locked -p air-display --lib ui::settings
+cargo test --offline --locked -p air-sensors
+```
+
+`cargo xtask check` and `cargo xtask test` default to both main application packages. `make check` runs the full host test suite, shell checks and web checks. It uses [nextest](https://nexte.st/docs/installation/pre-built-binaries/) when installed, with the two longest integration tests [prioritized](../.config/nextest.toml), and falls back to `cargo test` otherwise. Doctests run separately with Cargo. `make check-all` additionally checks the two ARM targets, and `make check-all STAND=1` includes the Docker test environment. `make firmware` builds the optimized installable ARM pair using the `firmware` profile. The desktop preview and normal host builds reuse `target/release`. USB trial builds use the ARM release profile for faster iteration, and the LCD experiment uses its own profile. The dev profile uses reduced debug information and retains incremental build artifacts between runs.
+
+Run `make preview` to open the panel preview and `make web-preview` to start the local test web server. Run `make web-check` for formatting, lint and type checks of the web panel.
 
 ### Virtual CGS1 in Docker
 
 Run `make stand` to open a 720 × 720 window on your Mac. A single ARMv7 container runs `air-service --simulate`, SQLite and a [virtual panel](../panel/examples/stand.rs) that uses the same egui renderer as the device. The Mac displays rendered frames and sends touch events. Click and drag to swipe. Press Space to open the flip clock with sensor readings and Esc to return to the home screen. When you close the window, the script removes the container and its history. The container has no access to USB or external networks.
 
-You need the [ARM build tools](../INSTALL.md#building-from-source), assets in `panel/private/`, a local Docker installation with `linux/arm/v7` support and four available CPUs. This setup has been tested with OrbStack. Docker downloads `busybox:1.37` on the first run. Cargo runs offline. To populate its cache, run `cargo fetch --locked --manifest-path <path>` from the project root for each of `station/Cargo.toml`, `panel/Cargo.toml` and `panel/tools/desktop/Cargo.toml`.
+You need the [ARM build tools](../INSTALL.md#building-from-source), assets in `panel/private/`, a local Docker installation with `linux/arm/v7` support and four available CPUs. This setup has been tested with OrbStack. Docker downloads `busybox:1.37` on the first run. Cargo runs offline. Populate its cache with `cargo fetch --locked` from the project root.
 
 ```sh
 make stand
@@ -100,7 +111,7 @@ Editing the TOML file leaves history, passwords, keys, settings and the installe
 
 ## Editors
 
-For Rust development, open `Qingping CGS1`, `panel` or `station` as the project folder. On save, Zed and VS Code use rustfmt to format Rust files and rust-analyzer to run Clippy diagnostics. All packages share the same [Rust version](../rust-toolchain.toml).
+For Rust development, open `Qingping CGS1`, `panel` or `station` as the project folder. On save, Zed and VS Code use rustfmt for Rust formatting and rust-analyzer to check the active package. All packages share the same [Rust version](../rust-toolchain.toml).
 
 The web panel uses Oxfmt, Oxlint and vue-tsc. The [development guide](../panel/docs/WEB.md#how-the-interface-works) covers running Vite, building the panel and configuring your editor.
 

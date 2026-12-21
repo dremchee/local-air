@@ -8,7 +8,7 @@ case "${1:-}:$#" in
     --arm:1)
         sh scripts/gpu-bench.sh --load-build
         run=$(mktemp -d target/gpu-cross/power.XXXXXX)
-        cp target/armv7-unknown-linux-gnueabihf/release/examples/gpu_bench "$run/ui-preview"
+        cp ../target/armv7-unknown-linux-gnueabihf/release/examples/gpu_bench "$run/ui-preview"
         dir=$(remote 'test -c /dev/mali && test -r /sys/class/power_supply/battery/current_now &&
             test -s /tmp/air-appliance/ready && test "$(cat /sys/class/power_supply/usb/online)" = 1 &&
             umask 077 && mktemp -d /tmp/air-ui.XXXXXX')

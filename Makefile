@@ -1,12 +1,13 @@
 .PHONY: help check emulator lair source tools-check paths preview preview-usb preview-check screens web-preview web-dev web-build web-format web-lint web-check panel panel-base status verify logs metrics weather
 
 help:
-	@echo "make check       Run all offline tests, ARM builds and web checks (STAND=1 adds Docker)"
-	@echo "make lair        Build the SDK tool in sdk/target/release/lair"
+	@echo "make check       Run host tests and web/script checks"
+	@echo "make check-all   Add ARM checks (STAND=1 adds Docker)"
+	@echo "make lair        Build the SDK tool in target/release/lair"
 	@echo "make emulator ADDON=DIR  Run the CGS1 window on a Mac with the add-on in DIR, reloaded on save"
 	@echo "make source      Package USB installer source without backups or private assets"
 	@echo "make firmware    Build only the two ARM programs for CGS1"
-	@echo "make installer   Build tools/target/release/local-air for USB installation and rollback"
+	@echo "make installer   Build target/release/local-air for USB installation and rollback"
 	@echo "make package     Build the CGS1 web payload and source archive"
 	@echo "make tools-check Test host utilities without a connected CGS1"
 	@echo "make paths       Show the CGS1 directories configured in device.toml"
@@ -34,8 +35,11 @@ help:
 	@echo "make metrics     Follow RAM and /data writes every minute (ONCE=1 for one snapshot)"
 
 check:
-	@STAND=$(STAND) SERIAL=$(SERIAL) sh tools/check.sh
-	@node tools/clean-debug.mjs
+	@cargo xtask ci
+
+.PHONY: check-all
+check-all: check
+	@STAND=$(STAND) cargo xtask arm-check
 
 emulator:
 	@test -n "$(ADDON)" || { echo "usage: make emulator ADDON=folder" >&2; exit 2; }
@@ -97,7 +101,7 @@ web-check:
 	@cd panel && npm run check
 
 panel:
-	cd panel && sh scripts/arm-cargo.sh build --release --locked --offline --features device-assets --bin air-display --target-dir target
+	cd panel && sh scripts/arm-cargo.sh build --release --locked --offline --features device-assets --bin air-display
 	sh tools/run.sh appliance-panel dev
 
 panel-base:

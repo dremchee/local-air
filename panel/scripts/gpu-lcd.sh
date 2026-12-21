@@ -7,7 +7,7 @@ test "$#" = 1 && test "$1" = --device || { echo 'Usage: sh scripts/gpu-lcd.sh --
 sh scripts/gpu-bench.sh --lcd-build
 . ../tools/adb.sh
 root=/data/.local-air/appliance
-panel=target/armv7-unknown-linux-gnueabihf/lcd/air-display
+panel=../target/armv7-unknown-linux-gnueabihf/lcd/air-display
 run=$(mktemp -d "$PWD/target/gpu-cross/lcd.XXXXXX")
 echo "LCD run: $run"
 cp "$panel" "$run/trial"

@@ -44,34 +44,25 @@ The firmware includes one display application for Mali-400. It uses the system g
 
 | Output | Path |
 | --- | --- |
-| ARM collector | `station/target/portable/armv7-unknown-linux-musleabihf/release/air-service` |
-| Mali display | `panel/target/portable/armv7-unknown-linux-gnueabihf/release/air-display` |
+| ARM collector | `target/armv7-unknown-linux-musleabihf/firmware/air-service` |
+| Mali display | `target/armv7-unknown-linux-gnueabihf/firmware/air-display` |
 
 A new USB installation places both programs in `/data/.local-air/appliance/` under the filenames shown above. A Wi-Fi update preserves the names in the installed manifest, including `local-air` and `air-display` on devices provisioned through v0.2.5.
 
-Use this ARM pair for [signing an update](./signing). Only for terminal maintenance, `make installer` additionally builds `tools/target/release/local-air` and requires host ADB at runtime.
+Use this ARM pair for [signing an update](./signing). Only for terminal maintenance, `make installer` additionally builds `target/release/local-air` and requires host ADB at runtime.
 
 ## Check a clean checkout {#checks}
 
-The checks use offline Cargo commands. Populate each dependency cache once while online.
+The Rust packages share one Cargo workspace, lockfile and build directory. Fetch dependencies once while online, then use offline checks for the packages you change.
 
 ```sh
-sh tools/run.sh fetch
-for dir in station panel crates/air-offsets crates/air-ui crates/device-assets crates/mqtt-profile; do
-  cargo fetch --locked --manifest-path "$dir/Cargo.toml"
-done
-```
-
-Without the private display assets you can still check the web sources, test the host tools and collector, and compile both ARM programs.
-
-```sh
+cargo fetch --locked
+cargo xtask check air-display
+cargo xtask test air-service history::
 make web-check
-make tools-check
-(cd station && cargo test --offline --locked)
-make firmware
 ```
 
-For the complete suite, restore your own local fonts and images in `panel/private`. Run `make check` for shell checks, Rust tests, ARM target checks and web checks. A missing private directory causes the panel tests to fail. GPU tests and the Mali build run by default. Add `STAND=1` for the Docker simulation. These checks do not measure performance on a physical CGS1.
+Run `make check` for host tests and shell and web checks. Run `make check-all` to also check ARM targets, or `make check-all STAND=1` to include Docker simulation. Use `make firmware` to build the installable pair. Physical-device performance is measured separately.
 
 ## Develop the web panel {#develop-the-web-panel}
 

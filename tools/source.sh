@@ -11,16 +11,17 @@ out=$tmp/local-air
 mkdir "$out"
 # Only project sources from explicitly selected directories. Reject links
 # even for an explicitly named file or a parent of a source directory.
-set -- panel/src panel/examples station/src station/tests station/examples \
-    crates/air-offsets/src crates/air-package/src crates/air-sensors/src crates/air-ui/src crates/device-assets/src crates/device-paths/src \
-    crates/device-paths/tests crates/forecast-model/src crates/mqtt-profile/src \
-    crates/mqtt-profile/tests tools/appliance/src tools/telemetry/src tools/telemetry/tests \
+set -- panel/src panel/examples panel/tools/desktop/src station/src station/tests station/examples \
+    crates/air-addon-ui/src crates/air-journal/src crates/air-offsets/src crates/air-package/src \
+    crates/air-sensors/src crates/air-ui/src crates/device-assets/src crates/device-paths/src \
+    crates/forecast-model/src crates/mqtt-profile/src crates/device-paths/tests crates/mqtt-profile/tests \
+    sdk/src xtask/src tools/appliance/src tools/appliance/examples tools/telemetry/src tools/telemetry/tests \
     tools/diagnostics/src tools/diagnostics/tests tools/display/src tools/forecast/src
 find "$@" \( -name '.*' -o -name target -o -name backups -o -name recordings -o -name private -o -name node_modules \) -prune -o -type f -name '*.rs' -print >"$tmp/list"
 (cd panel && npm run --silent build) >&2
 find panel/web \( -name '.*' -o -name node_modules \) -prune -o -type f \( -name '*.ts' -o -name '*.vue' -o -name '*.html' -o -name '*.css' \) -print >>"$tmp/list"
 printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWARE.md docs/OTA.md rust-toolchain.toml device.toml \
-    station/.cargo/config.toml panel/.cargo/config.toml panel/build.rs \
+    Cargo.toml Cargo.lock .cargo/config.toml panel/build.rs \
     panel/assets/local-air.svg panel/assets/navigation.svg panel/assets/web.svg panel/assets/addons.svg \
     panel/assets/quick-wifi.svg panel/assets/quick-wifi-alert.svg panel/assets/quick-settings.svg \
     panel/assets/quick-brightness.svg panel/assets/quick-brightness-auto.svg \
@@ -59,13 +60,17 @@ printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWA
     crates/device-paths/build.rs crates/device-paths/layout.rs crates/device-assets/src/assets.txt \
     tools/appliance/build.rs tools/appliance/pins.txt tools/display/src/compare.html tools/display/src/resets.html \
     tools/forecast/src/zones.txt tools/diagnostics/src/mqtt/probe.yaml >>"$tmp/list"
-for dir in panel station crates/air-offsets crates/air-package crates/air-sensors crates/air-ui crates/device-assets crates/device-paths \
-    crates/forecast-model crates/mqtt-profile tools; do
-    printf '%s\n' "$dir/Cargo.toml" "$dir/Cargo.lock" >>"$tmp/list"
+for dir in panel station panel/tools/desktop sdk xtask crates/air-addon-ui crates/air-journal \
+    crates/air-offsets crates/air-package crates/air-sensors crates/air-ui crates/device-assets \
+    crates/device-paths crates/forecast-model crates/mqtt-profile \
+    tools/appliance tools/diagnostics tools/display tools/forecast tools/telemetry; do
+    printf '%s\n' "${dir%/}/Cargo.toml" >>"$tmp/list"
 done
-for dir in appliance diagnostics display forecast telemetry; do
-    echo "tools/$dir/Cargo.toml" >>"$tmp/list"
-done
+# Public assets and SDK fixtures required by workspace members. The explicit roots
+# contain shipped assets only, and the same path and symlink checks apply below.
+find panel/assets/fonts panel/assets/savers sdk/templates/basic sdk/examples/rooms \
+    \( -name '.*' -o -name target -o -name private \) -prune -o \
+    -type f \( -name '*.svg' -o -name '*.ttf' -o -name '*.json' -o -name '*.txt' -o -name 'README.md' \) -print >>"$tmp/list"
 sort -u "$tmp/list" >"$tmp/files"
 while IFS= read -r f; do
     case "$f" in *[!a-zA-Z0-9./_-]*|*/../*|*/private/*|*/target/*|*/recordings/*|*/backups/*|*/node_modules/*) echo "Unexpected path: $f" >&2; exit 1;; esac

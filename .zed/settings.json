@@ -58,7 +58,9 @@
       "initialization_options": {
         "checkOnSave": true,
         "check": {
-          "command": "clippy"
+          "command": "check",
+          "workspace": false,
+          "allTargets": false
         }
       }
     }

@@ -36,4 +36,4 @@ When a request completes or the sender disconnects, [path cleanup](mqtt-profile/
 
 ## Checks
 
-From the project root, `make check` runs the tests and the ARM build and web code checks. To check resources against local backups, run `cargo test --locked --offline --features device-assets --lib load_device_resources_from_local_backup` from `panel`. If the original copy is missing, this test skips the comparison. Operation counts were collected locally. Startup time and memory usage on a physical device were not measured.
+From the project root, `make check-all` runs the tests, ARM target checks and web code checks. To check resources against local backups, run `cargo test --locked --offline --features device-assets --lib load_device_resources_from_local_backup` from `panel`. If the original copy is missing, this test skips the comparison. Operation counts were collected locally. Startup time and memory usage on a physical device were not measured.

@@ -10,10 +10,10 @@
 
 ```sh
 cargo build --release --locked --offline
-target/release/air-service --simulate --db demo.sqlite3 --scenario day --pm25-off --at-ms 86400000
-target/release/air-service --simulate --db demo.sqlite3 --history 24h
-target/release/air-service --simulate --db demo.sqlite3 --history 30d
-target/release/air-service --simulate --db demo.sqlite3 --speed 120
+../target/release/air-service --simulate --db demo.sqlite3 --scenario day --pm25-off --at-ms 86400000
+../target/release/air-service --simulate --db demo.sqlite3 --history 24h
+../target/release/air-service --simulate --db demo.sqlite3 --history 30d
+../target/release/air-service --simulate --db demo.sqlite3 --speed 120
 ```
 
 The first simulator command fills one day and prints the current snapshot. The next two read the history. The last one starts the service with the saved scenario and PM2.5 state. At ×120 speed, each new quarter hour arrives every 7.5 real seconds. Ctrl+C stops the process. Points already written remain in the file.
@@ -48,7 +48,7 @@ In the new build, the snapshot and both windows also contain `indices`. In the s
 ```sh
 cargo test --locked --offline storage
 QMLTESTRUNNER=/opt/homebrew/opt/qt@5/bin/qmltestrunner sh scripts/checks/check-qml.sh
-target/release/air-service --simulate --db month.sqlite3 --scenario day --pm25-off --at-ms 2592000000 --history 30d
+../target/release/air-service --simulate --db month.sqlite3 --scenario day --pm25-off --at-ms 2592000000 --history 30d
 sqlite3 -readonly month.sqlite3 'PRAGMA quick_check; SELECT count(*), count(pm25), count(tvoc) FROM quarters;'
 ```
 

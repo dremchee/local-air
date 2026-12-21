@@ -437,16 +437,10 @@ pub fn run(
             &out,
             &original,
             station.unwrap_or_else(|| {
-                root()
-                    .join("station")
-                    .join("target/network-next")
-                    .join(STATION_ARM)
+                root().join("target/armv7-unknown-linux-musleabihf/firmware/air-service")
             }),
             display.unwrap_or_else(|| {
-                root()
-                    .join("panel")
-                    .join("target/network-next")
-                    .join(DISPLAY_ARM)
+                root().join("target/armv7-unknown-linux-gnueabihf/firmware/air-display")
             }),
         )?;
         release(&out, false)?;

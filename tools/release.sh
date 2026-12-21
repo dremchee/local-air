@@ -11,7 +11,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 MANIFESTS="panel/Cargo.toml station/Cargo.toml tools/appliance/Cargo.toml"
-LOCKS="panel/Cargo.lock station/Cargo.lock tools/Cargo.lock panel/tools/desktop/Cargo.lock"
+LOCKS="Cargo.lock"
 
 die() {
     echo "release: $*" >&2
@@ -80,17 +80,13 @@ for m in $MANIFESTS; do
     perl -0pi -e "s/^version = \"\\Q$current\\E\"/version = \"$next\"/m" "$m"
 done
 # Rewrite only the workspace's own entries in the lock files.
-for m in panel/Cargo.toml station/Cargo.toml tools/Cargo.toml; do
-    cargo update --quiet --offline --workspace --manifest-path "$m"
-done
-# The desktop preview pins the panel as a path dependency.
-cargo update --quiet --offline -p air-display --manifest-path panel/tools/desktop/Cargo.toml
+cargo update --quiet --offline --workspace
 changed=$(git diff --name-only -- $MANIFESTS $LOCKS | sort | tr '\n' ' ')
 expected=$(echo $MANIFESTS $LOCKS | tr ' ' '\n' | sort | tr '\n' ' ')
 [ "$changed" = "$expected" ] || die "unexpected changes: $changed"
 
 if [ $check -eq 1 ]; then
-    make check || { git checkout -- $MANIFESTS $LOCKS; die "make check failed, version restored"; }
+    make check-all || { git checkout -- $MANIFESTS $LOCKS; die "make check failed, version restored"; }
 fi
 
 git commit -q -m "Release $tag" -- $MANIFESTS $LOCKS

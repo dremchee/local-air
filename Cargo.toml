@@ -1,0 +1,45 @@
+[workspace]
+resolver = "2"
+members = [
+    "station",
+    "panel",
+    "panel/tools/desktop",
+    "sdk",
+    "crates/air-addon-ui",
+    "crates/air-journal",
+    "crates/air-offsets",
+    "crates/air-package",
+    "crates/air-sensors",
+    "crates/air-ui",
+    "crates/device-assets",
+    "crates/device-paths",
+    "crates/forecast-model",
+    "crates/mqtt-profile",
+    "tools/appliance",
+    "tools/diagnostics",
+    "tools/display",
+    "tools/forecast",
+    "tools/telemetry",
+    "xtask",
+]
+default-members = ["station", "panel"]
+
+[profile.dev]
+debug = 1
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+strip = true
+
+[profile.release.package.local-air-preview]
+opt-level = 2
+
+[profile.firmware]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+
+# Keep experimental LCD binaries separate from the installable pair.
+[profile.lcd]
+inherits = "release"
