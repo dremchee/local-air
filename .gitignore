@@ -46,6 +46,8 @@ test-results/
 .zed/*
 !.zed/settings.json
 .idea/
+# Local Claude Code settings. The shared reviewer agent stays tracked.
+/.claude/
 *.code-workspace
 .DS_Store
 ._*
