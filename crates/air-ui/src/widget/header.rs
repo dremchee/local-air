@@ -61,3 +61,50 @@ impl<'a> Header<'a> {
         )
     }
 }
+
+/// The header of a setup guide: a large title and a dot for each step with
+/// the current one lit. After the first step the page draws a back chevron
+/// at the left, and the title starts after it.
+pub struct StepHeader<'a> {
+    pub title: &'a str,
+    /// The current step, from 1.
+    pub step: usize,
+    pub steps: usize,
+}
+
+impl StepHeader<'_> {
+    const SIZE: f32 = 40.;
+    /// Where the title starts after the back chevron.
+    const AFTER_BACK: f32 = 120.;
+    /// The first dot and the distance between dots.
+    const DOTS: f32 = 612.;
+    const PITCH: f32 = 32.;
+
+    pub fn paint(&self, p: &Painter) {
+        let x = if self.step == 1 {
+            layout::MARGIN
+        } else {
+            Self::AFTER_BACK
+        };
+        let y = layout::HEADER / 2.;
+        p.text(
+            pos2(x, y),
+            Align2::LEFT_CENTER,
+            self.title,
+            fit_font(p, self.title, Self::SIZE, Self::DOTS - 27. - x),
+            color::TEXT,
+        );
+        for i in 1..=self.steps {
+            let lit = self.step == i;
+            p.circle_filled(
+                pos2(Self::DOTS + (i - 1) as f32 * Self::PITCH, y),
+                7.,
+                if lit {
+                    color::TEXT
+                } else {
+                    color::STEP_INACTIVE
+                },
+            );
+        }
+    }
+}

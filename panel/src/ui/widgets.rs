@@ -8,7 +8,6 @@ use crate::{
 use air_ui::widget::{
     list::Marks, Header, Keycap, OptionRow, PlainRow, Scroll, Spinner, Switch, SwitchRow, Trailing,
 };
-const WHITE: Color32 = Color32::WHITE;
 const FADE_HEIGHT: usize = 156;
 
 fn fade_color(y: usize, height: usize) -> Color32 {
@@ -102,26 +101,15 @@ pub(super) fn list_scrollbar(p: &Painter, bounds: Rect, offset: f32, limit: f32)
 
 impl Egui {
     pub(super) fn guide_header(&self, p: &Painter, title: &str, step: usize) {
-        let x = if step == 1 { settings::LEFT } else { 120. };
-        let y = settings::TOP / 2.;
         if step != 1 {
             self.back(p, 30., false);
         }
-        p.text(
-            pos2(x, y),
-            Align2::LEFT_CENTER,
+        air_ui::widget::StepHeader {
             title,
-            fit_font(p, title, 40., 585. - x),
-            WHITE,
-        );
-        for i in 1..=3 {
-            let color = if step == i {
-                WHITE
-            } else {
-                color::STEP_INACTIVE
-            };
-            p.circle_filled(pos2(612. + (i - 1) as f32 * 32., y), 7., color);
+            step,
+            steps: 3,
         }
+        .paint(p);
     }
 
     pub(super) fn page_header(&self, p: &Painter, title: &str) {

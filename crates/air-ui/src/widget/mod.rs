@@ -23,7 +23,7 @@ mod table;
 pub mod tile;
 
 pub use button::Button;
-pub use header::Header;
+pub use header::{Header, StepHeader};
 pub use info::InfoButton;
 pub use keycap::Keycap;
 pub use list::List;
