@@ -10,7 +10,7 @@ Reference for the standalone firmware from this repository as of December 17, 20
 | Read diagnostics and change settings over Wi-Fi | `http://<device IPv4>/api/…` | Enable on the LCD, sign in, keep the cookie |
 | Test a client on a Mac without the device | [Simulator and web preview](#testing-without-a-device) | Two independent processes on the Mac |
 
-**For widget authors.** In standalone mode, the address `127.0.0.1` refers to the CGS1. The web panel does not expose `/v1/state` or the collector archive directly. After sign-in, it serves the chart for the selected sensor through `/api/history/{period}/{sensor}`. Its `/api/samples` contains raw samples and readings for the summary. For current values on the home network, use MQTT. Package uploads and the SDK are so far described only in the [extension system plan](EXTENSIONS.md). The `/api/preview` method shows the saved screensaver.
+**For widget authors.** In standalone mode, the address `127.0.0.1` refers to the CGS1. The web panel does not expose `/v1/state` or the collector archive directly. After sign-in, it serves the chart for the selected sensor through `/api/history/{period}/{sensor}`. Its `/api/samples` contains raw samples and readings for the summary. For current values on the home network, use MQTT. The web panel manages [API 1 package folders](EXTENSIONS.md#what-works-today) through the `/api/addons` routes below. The [Lua and Canvas SDK](docs/LUA-CANVAS.md) is a proposal. The `/api/preview` method shows the saved screensaver.
 
 ## air-service collector
 

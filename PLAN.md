@@ -106,16 +106,17 @@ The features have already been tested on the Mac and still need confirmation on 
 
 ### 5. Extensions without rebuilding the firmware
 
-After [package support](EXTENSIONS.md) is added to the base version, the owner and an AI agent will be able to release compatible extensions separately from the firmware. Stability of measurements and history remains the top priority.
+[API 1](EXTENSIONS.md#what-works-today) covers declarative packages. [Lua and Canvas](docs/LUA-CANVAS.md) is the proposed API 2 for custom logic and drawing. A package failure must leave measurements, history and stock navigation available.
 
 - [x] Move the panel to the [LCD UI kit](panel/docs/UI.md) without changing pixels: tokens in a separate crate, then components, then layout containers.
-- [ ] On the Mac, build [version 1 of declarative packages](EXTENSIONS.md#version-1-declarative-packages): own screens, a settings section and quick panel tiles, without package code. Test two versions of the "Rooms" package in a single running preview.
-- [ ] On the Mac, prepare the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents).
-- [ ] Add a loader and package management via HTTPS, CLI, and the web panel. On the CGS1, test installation, update, disabling, rollback, and removal without replacing or restarting programs.
-- [ ] Connect external JSON and Home Assistant through named connections. Test isolation of user Lua logic on ARM and failures without measurement loss.
-- [ ] Release SDK v1 with examples of a standalone widget, an integration, a screen, a [Nothing UI theme, and a screensaver](panel/docs/LIUDON.md#first-display-in-nothing-ui-style). Test compatibility on a single base build.
-
-- [ ] Based on experience with the SDK, evaluate a [visual builder](panel/docs/SCREENS.md#visual-editor) and separate permissions for controlling Home Assistant devices.
+- [x] Implement API 1 screens, native settings, quick tiles, [Rooms](packages/rooms) and the Mac snapshot preview.
+- [x] Implement the device loader, reload and web folder installation, update and removal.
+- [ ] Build the [first Lua milestone on Mac](docs/LUA-CANVAS.md#implementation-plan). Preview a two-file gauge with a threshold, touch and live reload. Verify two Rooms revisions and an invalid edit in one session.
+- [ ] Validate fonts and SVG rendering before replacement. Add offline disable, trial, rollback and backup. Verify the lifecycle on a CGS1 without restarting the panel or collector.
+- [ ] Prototype fullscreen Canvas, gestures and Eyes. Measure ARM resource use and test worker isolation and recovery before enabling Lua on devices.
+- [ ] Connect external JSON and Home Assistant through named read-only connections. Verify the two-room example with missing and stale inputs.
+- [ ] Release the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents) with schemas, CLI, editor hints and examples. Test installation on one base build without firmware sources.
+- [ ] Evaluate the [visual builder](panel/docs/SCREENS.md#visual-editor), a [Nothing UI theme](panel/docs/LIUDON.md#first-display-in-nothing-ui-style) and separate permissions for controlling Home Assistant devices.
 
 ### 6. Custom Linux
 

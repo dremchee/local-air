@@ -1,14 +1,20 @@
 # CGS1 extensions without rebuilding the firmware
 
-Draft plan dated December 17, 2026. [Shared tasks](PLAN.md#5-extensions-without-rebuilding-the-firmware) · ["Rooms" example](panel/docs/SCREENS.md) · [Current API](API.md)
+[Current package format](#version-1-declarative-packages) · [Lua and Canvas proposal](docs/LUA-CANVAS.md) · [Roadmap](PLAN.md#5-extensions-without-rebuilding-the-firmware) · [Device API](API.md)
 
-**Goal**: the owner downloads a ready-made extension or creates one themselves or with an AI agent. They see the result before installing, bind their own data sources, and enable the package on a running CGS1. An update only requires a new package. The monitor keeps measuring the air and recording history.
+An owner can install an add-on or build one with an AI agent. The goal is to preview, configure and update it independently of the firmware while the monitor keeps measuring the air and recording history.
 
-The firmware cannot load such packages yet. The format, commands, and operations below are proposals for development. The first deliverable will be a demo of two versions of the same extension in a single running panel.
+| Status | What to use |
+| --- | --- |
+| Implemented in this tree | [API 1](#what-works-today) loads JSON and SVG folders. Try [Rooms](packages/rooms) on Mac. The device loader and web installation were added after the v0.2.9 tag |
+| Proposed for programmable packages | [API 2](docs/LUA-CANVAS.md#first-package) adds Lua logic, native UI components, inline Canvas and fullscreen drawing. Start with a Mac prototype. Device support depends on isolation and recovery tests |
+| Planned across both formats | [SDK and CLI](#sdk-for-users-and-ai-agents), portable archives, trial installation, rollback, named connections and author tools |
+
+The next two sections describe the target platform. For a package that works with the current loader, start with the [API 1 manifest](#contribution-points).
 
 ## What changes in the base version
 
-A one-time install of a version with the loader, rendering from display descriptions, permission management, and the package API will be required. All capabilities promised for SDK v1 are verified on a single base build. Developing the platform itself will require test builds.
+A one-time install of a version with the loader, rendering from display descriptions, permission management, and the package API will be required. Verify each SDK release against one base build. SDK releases and package API generations are versioned independently. Developing the platform itself will require test builds.
 
 | The owner wants to | What is needed after the base version ships |
 | --- | --- |
@@ -43,27 +49,7 @@ rooms/
   tests/                 touch and failure scenarios
 ```
 
-Example source `manifest.json` for the [two-room project](panel/docs/SCREENS.md#display-description). This package needs no scripts.
-
-```json
-{
-  "id": "home.rooms",
-  "name": "Rooms",
-  "version": "1.0.0",
-  "api": 1,
-  "entry": "ui.json",
-  "exports": {
-    "screens": ["climate"],
-    "widgets": ["room"]
-  },
-  "requires": ["ui.grid", "sensor.read", "history.open", "http.json"],
-  "permissions": {
-    "sensors": ["co2", "temperature", "humidity"],
-    "connections": ["bedroom_sensor"],
-    "actions": ["history.open"]
-  }
-}
-```
+This is the proposed layout for the [two-room design study](panel/docs/SCREENS.md#display-description). Its `ui.json` and reusable widget fields are exploratory. For executable packages, see the [proposed Lua manifest](docs/LUA-CANVAS.md#first-package).
 
 - `id` stays the same across updates. `version` identifies the package release, and `api` is the extension API generation. Panel and collector versions are accounted for through published capabilities.
 - `requires` describes platform capabilities. `permissions` limits a specific package's access. A capability being present on the device does not by itself grant the right to use it.
@@ -73,11 +59,11 @@ Example source `manifest.json` for the [two-room project](panel/docs/SCREENS.md#
 
 ## Version 1: declarative packages
 
-Design agreed on December 20, 2026. The first version lets a developer add their own screens, a settings section and quick panel tiles. A package contains descriptions, strings and icons only. It has no code, and the panel renders everything in Rust with stock elements. Integrations, Lua, permissions for system actions, signing and the CLI come later under the same `api` field.
+API 1 lets authors add screens, a settings section and quick panel tiles using JSON, bilingual labels and SVG icons. The panel renders them in Rust. Packages contain no executable code.
 
 ### Contribution points
 
-The manifest declares three optional sections. A package may provide any combination of them. They replace the `entry` and `exports` fields of the earlier example, and `requires` and `permissions` are not needed until packages read external sources.
+The manifest declares three optional sections. A package may provide any combination of them.
 
 ```json
 {
@@ -97,38 +83,25 @@ The manifest declares three optional sections. A package may provide any combina
 
 | Section | What the developer describes | What the panel does |
 | --- | --- | --- |
-| `screens` | A layout of containers and elements, data bindings and tap actions | Adds the screens to the swipe carousel next to the home screen and renders them with the device typography and colors |
+| `screens` | A layout of containers and elements with local data bindings | Adds the screens to the swipe carousel next to the home screen and renders them with the device typography and colors |
 | `settings` | Typed settings with defaults, limits and labels in both languages | Builds the settings page from the shared 660 × 80 rows, stores the values and passes them to the package's screens |
-| `quick` | Tiles that open a package screen or switch a package setting | Shows the tiles the user picked in the quick panel |
+| `quick` | Tiles that open a package screen or switch a package setting | Adds tiles in package order up to the shared limit |
 
-**Screens.** A screen is a tree of rows, columns and grids. Elements are text, a reading value, an icon or image, a mini chart and a bar. Styles refer to named typography sizes and air quality colors, not to raw pixels and fonts, so package screens match the stock ones. The user enables screens and sets their order in the carousel.
+**Screens.** Combine rows, columns and grids with text, readings and SVG icons. The owner picks which screens appear in the carousel. The [node reference](#what-works-today) lists the available fields and limits.
 
-**Settings.** The types are `toggle`, `choice`, `number` with a minimum, maximum and step, `time` and `text`. The panel builds the page itself, so every package gets the same look and touch handling as the stock settings. Values live in `/data/.local-air/extensions/<id>/settings.json`, apart from `display.json`. A package cannot change system settings, and removing it removes its values. The web panel can render the same schema later.
+**Settings.** The types are `toggle`, `choice`, `number` with a minimum, maximum and step, `time` and `text`. The panel builds the page and keeps values in `/data/.local-air/package-values/<id>/settings.json`. Removing a package preserves its values for reinstallation.
 
-**Quick panel tiles.** A tile is either a shortcut to a package screen (`open`) or a switch bound to a `toggle` setting of the same package (`toggle`). A tile is a round icon button like the stock Wi-Fi, brightness and Settings buttons, and a switch that is on is drawn on a filled circle. The stock buttons come first and the tiles the user picked follow them in one grid of up to three buttons per row: four buttons make two rows of two, five and six make rows of three, and so on. A shorter last row is centered, and so is the whole grid. A tile icon follows the stock ones: an SVG on a 24 by 24 grid with 1.85 wide strokes, round caps and joins, no fill and one color, such as a [Lucide](https://lucide.dev) icon. The panel draws it at 76 px, so the strokes match the stock buttons, and at 48 px inside the circle while the switch is on.
+**Quick panel tiles.** A tile is either a shortcut to a package screen (`open`) or a switch bound to a `toggle` setting of the same package (`toggle`). A tile is a round icon button like the stock Wi-Fi, brightness and Settings buttons, and a switch that is on is drawn on a filled circle. The stock buttons come first and the package tiles follow them in one grid of up to three buttons per row: four buttons make two rows of two, five and six make rows of three, and so on. A shorter last row is centered, and so is the whole grid. A tile icon follows the stock ones: an SVG on a 24 by 24 grid with 1.85 wide strokes, round caps and joins, no fill and one color, such as a [Lucide](https://lucide.dev) icon. The panel draws it at 76 px, so the strokes match the stock buttons, and at 48 px inside the circle while the switch is on.
 
-**Shared parts.** Screens, settings pages and quick panel tiles are built from the [LCD UI kit](panel/docs/UI.md), the same tokens, components and layout rules as the stock screens. A package may override color and text tokens for its own screens. Every user-visible string has English and Russian text. Icons are SVG and go through the existing `resvg` renderer. Tap actions come from a fixed list: open a package screen, open the stock history of a reading, switch or set a package setting, and go back.
+**Shared parts.** Screens, settings and tiles use the [LCD UI kit](panel/docs/UI.md). Labels have English and Russian text. Icons use the existing SVG renderer.
 
 ### Data available to packages
 
-Packages can read all device data: every sensor, including sensors added in later base versions, and the system information shown in diagnostics. They cannot write data or control the device. The contract is versioned with `api`, and the device publishes the names it supports.
-
-| Name | Contents |
-| --- | --- |
-| `reading.<key>` | Current value of every sensor (CO₂, PM2.5, temperature, humidity, TVOC and any later one) with its state: warming up, no data or stale. Values are in the user's units and include their offsets |
-| `history.<key>` | 24-hour and 30-day series for charts |
-| `clock` | Local time and date in the user's format |
-| `device` | Battery level, external power, Wi-Fi state, uptime, memory, storage, renderer and polling loop status |
-| `settings.<name>` | Values of the package's own settings |
+API 1 exposes local readings through the stock `reading` element. The supported keys are `co2`, `pm25`, `tvoc`, `temperature` and `humidity`. A package can insert its own settings in labels, select a reading or hide a node. History, device diagnostics, external connections and arbitrary tap handlers are outside API 1. The proposed [Lua snapshot](docs/LUA-CANVAS.md#what-a-callback-receives) specifies access to individual values.
 
 ### Integration with the panel
 
-Today the [settings menu](panel/src/ui/menu.rs) is a fixed grid of 15 tiles with one free cell, and the [quick panel](panel/src/ui/cards.rs) draws two buttons and the brightness slider at fixed positions.
-
-- The free menu cell becomes an **Add-ons** tile, so the stock grid stays the same. It lists installed packages and lets the user enable or disable each one, order its screens, pick quick panel tiles and open its settings. It shows why a package failed to load and has a **Disable all** control that works without Wi-Fi.
-- Navigation gets `Page::Extension(screen)` and `Page::ExtensionSettings(package)`. Both hold indices into the package registry, so `Page` stays `Copy`.
-- The registry loads and validates packages at startup and when their files change. A package that fails validation stays disabled with a reason. Stock screens and the collector never depend on packages.
-- The first delivery path is a package directory uploaded through the web panel or copied over USB, followed by a reload without restarting the panel. Trial installation with LCD confirmation and rollback follow in stage 2.
+The [registry](panel/src/app/packages.rs) loads up to 16 packages. The menu exposes **Add-ons** when it has installed or failed entries. The web panel handles folder uploads and removals. Ordering screens, choosing individual quick tiles, disabling all packages offline, trial installation and rollback remain planned.
 
 ### Limits of version 1
 
@@ -140,7 +113,7 @@ The [air-package](crates/air-package/src/lib.rs) crate reads a package directory
 
 The panel keeps a [registry](panel/src/app/packages.rs) of the packages in the directories of one folder. While it holds at least one package, the free menu cell shows an **Add-ons** tile. Without packages the menu and every stock screen stay exactly as before. The Add-ons page lists each package with its version and each package that failed to load, dimmed. A package opens its settings page, built from the schema with the stock list rows: a switch for a toggle and a row with the current value for every other type. Switches work. A choice opens a page of its options with the current one marked. A number opens a page with its value between minus and plus buttons and its range below. Each tap moves it one step and applies at once. A time opens the stock hour and minute wheels of the night schedule, in 12 or 24 hours as the clock is set, and the check mark stores it. Text opens the stock keyboard with the current text and a character count, and OK stores it.
 
-Quick panel buttons that switch a setting join the stock Wi-Fi, brightness and Settings buttons on the [shared grid](crates/air-ui/src/widget/quick.rs), up to six package buttons. A tap flips the setting, and a switch that is on is drawn on a filled circle. Without package buttons the quick panel keeps its stock layout. A button with `"kind": "open"` opens its screen, and back returns to the quick panel. For now every button of every installed package is shown: picking them on the Add-ons page comes later. An icon that does not draw as an SVG fails the package with `bad_icon`. Given a folder for values, the panel writes `<id>/settings.json` there after each change, written like the defaults in the schema, and reads it back when it loads the package. A value that no longer fits the schema, such as a removed option after an update, falls back to its default. The Mac preview keeps values until it quits.
+Quick panel buttons that switch a setting join the stock Wi-Fi, brightness and Settings buttons on the [shared grid](crates/air-ui/src/widget/quick.rs), up to six package buttons. A tap flips the setting, and a switch that is on is drawn on a filled circle. Without package buttons the quick panel keeps its stock layout. A button with `"kind": "open"` opens its screen, and back returns to the quick panel. The first six buttons appear automatically. Choosing individual tiles comes later. An icon that does not draw as an SVG fails the package with `bad_icon`. Given a folder for values, the panel writes `<id>/settings.json` there after each change, written like the defaults in the schema, and reads it back when it loads the package. A value that no longer fits the schema, such as a removed option after an update, falls back to its default. The Mac preview keeps values until it quits.
 
 `make preview` on the Mac loads the packages in [packages](packages). To render the pages of one package in English and Russian, run the command below. It checks the package, shows each screen in the home row and halfway there from the quick panel, opens the menu, the Add-ons page, the home screens page, the package's page and each of its screens, flips the first switch, picks the second option of the first choice and moves the first number one step up, opens the first time and the first text, and presses the first quick panel switch, writing a picture of each step. It installs nothing.
 
@@ -180,7 +153,13 @@ A screen file has a `title` and a `body`, one node of the tree below. The packag
 
 Every node may also have `size` in pixels or `fill` with a weight along its container, and `when` or `unless` with the id of a toggle setting. A hidden node takes no space. A screen has at most 48 nodes, 6 levels deep. A mistake is reported with the JSON pointer of the node, and a `{id}` that names no setting with the pointer of the text. Charts, bars and tap actions on screens come later, as does ordering the screens in the row: they follow the order of the packages and of their screens.
 
-On the CGS1 the panel loads the packages in `/data/.local-air/packages`, one folder per package named by its id, and keeps the values of their settings and the hidden home screens in `/data/.local-air/package-values`. The **Add-ons** tab of the web panel lists them and the ones that failed with every problem, installs a package from a chosen folder and removes one after a second click. The browser sends the text of each file, up to 1 MiB in all. The panel writes them to a hidden folder, checks them like the preview does and only then moves the package in place of the installed version, so a package with problems leaves the installed one as it was. Removing a package keeps its values for a later installation. After each change the panel scans its packages again without a restart; a package page that is open returns to the Add-ons page. Packages are not part of backups yet, and a settings reset leaves them installed.
+On the CGS1 the panel loads the packages in `/data/.local-air/packages`, one folder per package named by its id, and keeps the values of their settings and the hidden home screens in `/data/.local-air/package-values`. The **Add-ons** tab of the web panel lists them and the ones that failed with every problem, installs a package from a chosen folder and removes one after a second click. The browser sends the text of each file, up to 1 MiB in all. The [installer](panel/src/web/addons.rs) stages files and checks the package schema before replacement. Invalid JSON leaves the old version in place. The [panel](panel/src/ui/package.rs) still checks glyph coverage and SVG rendering after replacement. Move those checks into staging before promising recovery from every rejected update. Removing a package keeps its values for a later installation. After each change the panel scans its packages again without a restart. An open package page returns to the Add-ons page. Packages are not part of backups yet, and a settings reset leaves them installed.
+
+## Version 2 proposal for Lua and Canvas
+
+[Lua and Canvas](docs/LUA-CANVAS.md) defines the proposed author API and [implementation plan](docs/LUA-CANVAS.md#implementation-plan). Keep API 1 for declarative packages. Add API 2 for authors who want computations, event handlers, state or custom drawing. A Lua view can use stock components, insert a canvas in the layout or fill the 720 × 720 screen. The panel validates and paints the output and retains control of system gestures.
+
+The first Mac milestone is a two-file CO2 gauge with a native threshold setting and a tap target. It uses only local readings. Fullscreen animation, an Eyes prototype and tests on ARM follow. This work can proceed independently of the external integration service.
 
 ## SDK for users and AI agents
 
@@ -198,6 +177,8 @@ Example of future commands. These commands are not yet available on the current 
 
 ```sh
 cgs ext init rooms --template rooms
+cgs ext init my-air --template lua
+cgs ext dev ./my-air
 cgs ext capabilities --device home --json
 cgs ext check ./rooms --json
 cgs ext preview ./rooms --fixture stale --output rooms.png
@@ -230,6 +211,8 @@ The check result should make it possible to fix the project without reading Rust
 
 ## How the device works
 
+The following table assigns responsibilities for the proposed platform. Only the [current implementation](#what-works-today) is available today.
+
 | Component | Responsibility |
 | --- | --- |
 | `air-service` | Existing sensor polling, history storage, and MQTT publishing. Does not load package code |
@@ -244,13 +227,13 @@ The manager and service in the table are areas of responsibility. Verify the num
 
 1. First support data descriptions in JSON. Each field has a type, unit, measurement time, and availability status. A shared source is polled once for all its cards. Reloading old JSON does not extend the freshness period. If one room is unavailable, the others keep updating.
 2. The owner creates a connection on a specific device. It links a name to a permitted address, method, set of fields, or HA entities. The integration service stores the credentials. Secrets are excluded from exports, error messages, and data available to scripts. When importing to another CGS1, bindings are requested again.
-3. For non-standard calculations and event reactions, trial Lua as an optional capability. The first example is calculating the temperature difference between two rooms and hiding it when either input goes stale. The package receives only its declared inputs and its own limited state. Rendering stays in Rust.
+3. Use the [Lua and Canvas contract](docs/LUA-CANVAS.md#logic-and-state) for custom logic and drawing. Once named sources work, compute the temperature difference between two rooms and hide it when either input goes stale.
 4. Accept handler source code. Disallow arbitrary OS access, running commands, loading native modules, direct network access, and the file system. Limit time, memory, result size, and event rate. Test hangs, memory exhaustion, and executor termination. Until sandboxing is confirmed on ARM, the device rejects packages that require Lua. An external adapter remains an option for complex integrations.
 5. Start with reading from Home Assistant. For control, later provide separate permissions for specific actions and entities, confirmation of the result via HA state, and a ban on replaying commands after the connection is restored. Tests and preview run on mocks.
 
 ### Package management
 
-The web panel and CLI use the same operations through the existing authenticated HTTPS server. Keep the description of future operations separate from the [reference of working methods](API.md) until they are implemented.
+The proposed CLI should share the authenticated web panel operations. Keep the description of future operations separate from the [reference of working methods](API.md) until they are implemented.
 
 | Operation | Rules |
 | --- | --- |
@@ -263,7 +246,7 @@ The web panel and CLI use the same operations through the existing authenticated
 
 ### Storage and recovery
 
-- Store packages in a separate data directory, for example `/data/.local-air/extensions/` under the current [layout](device.toml). Do not mix them with executables, `display.json`, or the measurement archive. Store device settings separately from the portable package.
+- Keep packages in `/data/.local-air/packages/` under the current [layout](device.toml). Do not mix them with executables, `display.json`, or the measurement archive. Store device settings separately from the portable package.
 - Validate the archive contents before activation. Limit the number of files, the unpacked size, and the dimensions of decoded images and fonts. Reject paths that escape the package directory, links, duplicate names, and corrupted files. The hash confirms the package contents. For distribution through a catalog, work out author signing separately.
 - On the [verified CGS1](HARDWARE.md), the `/data` partition is 112 MiB. Before installing, account for the actual free space, the draft, the active and previous versions, and headroom for history and [database updates](tools/appliance/src/releases.rs). If space is insufficient, refuse before writing. Do not evict history or the stock rollback.
 - Prepare the version in a separate directory and validate it in full. After confirmation, sync the files and atomically switch the active version record. On power loss, exactly one complete version must boot. If it crashes again, disable the faulty package. If the registry is corrupted, open the stock readings.
@@ -273,11 +256,10 @@ The web panel and CLI use the same operations through the existing authenticated
 
 | Stage | What to do | How to accept |
 | --- | --- | --- |
-| 1. Mac prototype | [v1 format](#version-1-declarative-packages) with screens, settings and quick panel tiles, loader, validation, "Room" template, snapshots, and package reload between frames | In a single window, replace 1.0.0 with 1.1.0, see the changes in two cards, reject a faulty version, and revert to 1.0.0 |
-| 2. CGS1 trial | Install the test base. Add the manager, HTTPS, install from file, CLI, and recovery | Run the full cycle on the LCD without USB after installing the base. Test an interrupted transfer, insufficient space, a concurrent edit, and power loss |
-| 3. Integrations | Data types, local sensors, HTTP JSON, and HA reads | Switch the bedroom from JSON to HA without changing the widget. Disconnect HA and check local readings and recovery |
-| 4. Programmable packages | Test Lua, limits, and isolation on ARM | A hung script gets disabled, and a healthy package updates. Based on measurements, decide whether Lua ships in the base release or stays experimental |
-| 5. SDK v1 release | Freeze the API, schemas, CLI, agent documentation, and examples of a widget, display, integration, theme, and screensaver | A user and an agent independently build and install packages from the published SDK onto a single base build without the firmware source code |
+| 1. CGS1 trial | Install the test base. Add the manager, HTTPS, install from file, CLI, and recovery | Run the full cycle on the LCD without USB after installing the base. Test an interrupted transfer, insufficient space, a concurrent edit, and power loss |
+| 2. Integrations | Data types, local sensors, HTTP JSON, and HA reads | Switch the bedroom from JSON to HA without changing the widget. Disconnect HA and check local readings and recovery |
+| 3. Programmable packages | Build the [Lua prototype on Mac](docs/LUA-CANVAS.md#implementation-plan) alongside stage 1. Verify recovery, limits and isolation on ARM before enabling Lua on devices | A hung script gets disabled, and a healthy package updates. Based on measurements, decide whether Lua ships in the base release or stays experimental |
+| 4. SDK v1 release | Freeze the API, schemas, CLI, agent documentation, and examples of a widget, display, integration, theme, and screensaver | A user and an agent independently build and install packages from the published SDK onto a single base build without the firmware source code |
 
 **Verification without rebuilding.** Before and after install, update, disable, rollback, and removal, compare the hashes and PIDs of `air-display` and `air-service`. They must stay the same across the whole cycle unless a reboot is intentional. Check that polling counters increase, calibration offsets persist, and the next quarter-hour is written to history. Separately, after a cold start, verify that the confirmed package persists and an unfinished trial is canceled.
 

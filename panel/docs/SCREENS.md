@@ -1,6 +1,6 @@
 # "Rooms" package for CGS1
 
-A test scenario for the [extension system and SDK](../../EXTENSIONS.md). The example describes future capabilities. The current firmware does not load packages yet. [Current panel guide](../README.md).
+A test scenario for the [extension system and SDK](../../EXTENSIONS.md). This two-room design uses future capabilities. The [working API 1 example](../../packages/rooms) uses local readings only. See the [Lua and Canvas proposal](../../docs/LUA-CANVAS.md) for programmable screens. [Current panel guide](../README.md).
 
 ## First "Rooms" project
 
@@ -27,7 +27,7 @@ The example shows a lost connection to the bedroom. For fresh data, the age labe
 
 ## Display description
 
-The [package manifest](../../EXTENSIONS.md#extension-contents) specifies the ID `home.rooms`, the version, permissions, and the `ui.json` entry point. Below are the contents of `ui.json`. The built-in `reading` widget opens the CO₂ history. The `desk` and `bed` keys denote two independent instances of the custom `room` widget. The `title` input is set as a string, while `t` and `rh` are bound to typed source fields.
+This [design study](../../EXTENSIONS.md#extension-contents) assumes a package named `home.rooms` with a version, permissions and a `ui.json` entry point. Below are the contents of `ui.json`. The built-in `reading` widget opens the CO₂ history. The `desk` and `bed` keys denote two independent instances of the custom `room` widget. The `title` input is set as a string, while `t` and `rh` are bound to typed source fields.
 
 ```json
 {
