@@ -1,8 +1,8 @@
 //! Containers that place children, so screens do not compute coordinates by
 //! hand. The rules are in `panel/docs/UI.md`: children are measured first,
-//! then the container assigns rectangles. All of it is pure geometry.
+//! then the container assigns areas. All of it is pure geometry and names no
+//! egui types.
 use crate::geometry::{offset, point, Area, Offset, Point};
-use egui::{pos2, vec2, Rect};
 
 /// Equal cells in rows, filled left to right. A list is a grid of one
 /// column. The same grid answers which cell a touch landed on.
@@ -149,27 +149,41 @@ pub struct Row {
 }
 
 impl Column {
-    pub fn place(&self, area: Rect, children: &[Child]) -> Vec<Rect> {
-        place(area, children, self.gap, self.justify, self.align, false)
+    pub fn place(&self, area: impl Into<Area>, children: &[Child]) -> Vec<Area> {
+        place(
+            area.into(),
+            children,
+            self.gap,
+            self.justify,
+            self.align,
+            false,
+        )
     }
 }
 
 impl Row {
-    pub fn place(&self, area: Rect, children: &[Child]) -> Vec<Rect> {
-        place(area, children, self.gap, self.justify, self.align, true)
+    pub fn place(&self, area: impl Into<Area>, children: &[Child]) -> Vec<Area> {
+        place(
+            area.into(),
+            children,
+            self.gap,
+            self.justify,
+            self.align,
+            true,
+        )
     }
 }
 
-/// Lay out `children` along one axis of `area`. Rectangles are rounded to
+/// Lay out `children` along one axis of `area`. Their areas are rounded to
 /// whole pixels.
 fn place(
-    area: Rect,
+    area: Area,
     children: &[Child],
     gap: f32,
     justify: Justify,
     align: Align,
     horizontal: bool,
-) -> Vec<Rect> {
+) -> Vec<Area> {
     let (main, cross) = if horizontal {
         (area.width(), area.height())
     } else {
@@ -224,25 +238,15 @@ fn place(
                 Align::Center => (cross - size) / 2.,
                 Align::End => cross - size,
             };
-            let rect = if horizontal {
-                Rect::from_min_size(
-                    pos2(area.left() + at, area.top() + offset),
-                    vec2(length, size),
-                )
+            let place = if horizontal {
+                Area::new(area.min.x + at, area.min.y + offset, length, size)
             } else {
-                Rect::from_min_size(
-                    pos2(area.left() + offset, area.top() + at),
-                    vec2(size, length),
-                )
+                Area::new(area.min.x + offset, area.min.y + at, size, length)
             };
             at += length + between;
-            round(rect)
+            place.rounded()
         })
         .collect()
-}
-
-fn round(rect: Rect) -> Rect {
-    Rect::from_min_max(rect.min.round(), rect.max.round())
 }
 
 #[cfg(test)]

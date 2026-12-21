@@ -251,8 +251,8 @@ impl View<'_> {
                     justify: justify(c.justify),
                     align: align(c.align),
                 };
-                for (node, rect) in nodes.iter().zip(column.place(area, &children)) {
-                    self.paint(p, node, rect);
+                for (node, place) in nodes.iter().zip(column.place(area, &children)) {
+                    self.paint(p, node, place.into());
                 }
             }
             Element::Row(c) => {
@@ -263,8 +263,8 @@ impl View<'_> {
                     justify: justify(c.justify),
                     align: align(c.align),
                 };
-                for (node, rect) in nodes.iter().zip(row.place(area, &children)) {
-                    self.paint(p, node, rect);
+                for (node, place) in nodes.iter().zip(row.place(area, &children)) {
+                    self.paint(p, node, place.into());
                 }
             }
             Element::Grid {

@@ -25,7 +25,7 @@ fn touches_in_gaps_and_outside_find_no_cell() {
 
 #[test]
 fn fill_children_share_what_fixed_children_leave() {
-    let area = Rect::from_min_size(pos2(30., 0.), vec2(660., 80.));
+    let area = Area::new(30., 0., 660., 80.);
     let row = Row {
         gap: 20.,
         ..Default::default()
@@ -34,20 +34,14 @@ fn fill_children_share_what_fixed_children_leave() {
         area,
         &[Child::fixed(100.), Child::fill(1.), Child::fill(3.)],
     );
-    assert_eq!(rects[0], Rect::from_min_max(pos2(30., 0.), pos2(130., 80.)));
-    assert_eq!(
-        rects[1],
-        Rect::from_min_max(pos2(150., 0.), pos2(280., 80.))
-    );
-    assert_eq!(
-        rects[2],
-        Rect::from_min_max(pos2(300., 0.), pos2(690., 80.))
-    );
+    assert_eq!(rects[0], Area::between(point(30., 0.), point(130., 80.)));
+    assert_eq!(rects[1], Area::between(point(150., 0.), point(280., 80.)));
+    assert_eq!(rects[2], Area::between(point(300., 0.), point(690., 80.)));
 }
 
 #[test]
 fn justify_and_align_place_children_that_do_not_fill() {
-    let area = Rect::from_min_size(pos2(0., 0.), vec2(100., 400.));
+    let area = Area::new(0., 0., 100., 400.);
     let children = [Child::fixed(80.).cross(60.), Child::fixed(80.).cross(40.)];
     let column = |justify, align| {
         Column {
@@ -60,31 +54,28 @@ fn justify_and_align_place_children_that_do_not_fill() {
     let centered = column(Justify::Center, Align::Center);
     assert_eq!(
         centered[0],
-        Rect::from_min_max(pos2(20., 110.), pos2(80., 190.))
+        Area::between(point(20., 110.), point(80., 190.))
     );
     assert_eq!(
         centered[1],
-        Rect::from_min_max(pos2(30., 210.), pos2(70., 290.))
+        Area::between(point(30., 210.), point(70., 290.))
     );
     let spread = column(Justify::SpaceBetween, Align::End);
-    assert_eq!(
-        spread[0],
-        Rect::from_min_max(pos2(40., 0.), pos2(100., 80.))
-    );
+    assert_eq!(spread[0], Area::between(point(40., 0.), point(100., 80.)));
     assert_eq!(
         spread[1],
-        Rect::from_min_max(pos2(60., 320.), pos2(100., 400.))
+        Area::between(point(60., 320.), point(100., 400.))
     );
     let stretched = column(Justify::End, Align::Stretch);
     assert_eq!(
         stretched[1],
-        Rect::from_min_max(pos2(0., 320.), pos2(100., 400.))
+        Area::between(point(0., 320.), point(100., 400.))
     );
 }
 
 #[test]
 fn children_that_overflow_keep_their_size() {
-    let area = Rect::from_min_size(pos2(0., 0.), vec2(100., 100.));
+    let area = Area::new(0., 0., 100., 100.);
     let rects = Column::default().place(
         area,
         &[Child::fixed(80.), Child::fixed(80.), Child::fill(1.)],

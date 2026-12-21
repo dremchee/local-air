@@ -88,6 +88,14 @@ impl Area {
         self.min.x <= p.x && p.x <= self.max.x && self.min.y <= p.y && p.y <= self.max.y
     }
 
+    /// The same area with its corners on whole pixels.
+    pub fn rounded(self) -> Self {
+        Self {
+            min: point(self.min.x.round(), self.min.y.round()),
+            max: point(self.max.x.round(), self.max.y.round()),
+        }
+    }
+
     /// The same area moved down by `dy`.
     pub fn lowered(self, dy: f32) -> Self {
         Self {
