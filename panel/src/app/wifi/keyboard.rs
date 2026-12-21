@@ -96,11 +96,10 @@ impl Keyboard {
     }
 
     pub(crate) fn valid(&self, secret: bool) -> bool {
-        let n = self.text.len();
         if secret {
-            (8..=63).contains(&n) || (n == 64 && self.text.iter().all(u8::is_ascii_hexdigit))
+            crate::wifi_driver::valid_password(&self.text)
         } else {
-            (1..=32).contains(&n)
+            std::str::from_utf8(&self.text).is_ok_and(crate::wifi_driver::valid_ssid)
         }
     }
 

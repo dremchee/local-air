@@ -87,6 +87,8 @@ impl Security {
 }
 
 mod contract;
+use contract::valid_psk;
+pub(crate) use contract::{valid_password, valid_ssid};
 pub use contract::{Operation, Refusal, PATIENCE};
 mod link;
 use link::{bars, dbm};

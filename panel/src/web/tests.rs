@@ -1101,3 +1101,5 @@ fn eyes_round_trip_without_invalidating_legacy_station_offsets() {
         assert_eq!(data["display"]["saver"], kind);
     }
 }
+
+mod parity;

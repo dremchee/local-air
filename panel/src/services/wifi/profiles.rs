@@ -10,10 +10,6 @@ pub(super) struct Profile {
     pub(super) psk: Option<String>,
 }
 
-pub(super) fn valid_ssid(s: &str) -> bool {
-    (1..=32).contains(&s.len()) && !s.chars().any(char::is_control)
-}
-
 pub(super) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -21,10 +17,6 @@ pub(super) fn hex(bytes: &[u8]) -> String {
         let _ = write!(out, "{b:02x}");
     }
     out
-}
-
-pub(super) fn valid_psk(s: &str) -> bool {
-    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 impl Profile {
@@ -37,23 +29,22 @@ impl Profile {
         if !valid_ssid(&ssid) || !security.supported() {
             return Err(Failure::Unsupported);
         }
+        if !security.accepts(&password) {
+            return Err(Failure::Password);
+        }
         let mut bytes = password.into_bytes();
         let psk = match security {
-            Security::Open if bytes.is_empty() => None,
-            Security::Open => return Err(Failure::Password),
-            _ if bytes.len() == 64 && bytes.iter().all(u8::is_ascii_hexdigit) => {
+            Security::Open => None,
+            _ if valid_psk(&bytes) => {
                 Some(String::from_utf8(bytes.clone()).map_err(|_| Failure::Password)?)
             }
-            _ if (8..=63).contains(&bytes.len())
-                && bytes.iter().all(|b| (32..=126).contains(b)) =>
-            {
+            _ => {
                 let mut key =
                     pbkdf2::pbkdf2_hmac_array::<sha1::Sha1, 32>(&bytes, ssid.as_bytes(), 4096);
                 let key_hex = hex(&key);
                 key.fill(0);
                 Some(key_hex)
             }
-            _ => return Err(Failure::Password),
         };
         bytes.fill(0);
         Ok(Self {
@@ -69,7 +60,7 @@ impl Profile {
             && self.security.supported()
             && match (&self.security, &self.psk) {
                 (Security::Open, None) => true,
-                (Security::Wpa | Security::Wpa2, Some(key)) => valid_psk(key),
+                (Security::Wpa | Security::Wpa2, Some(key)) => valid_psk(key.as_bytes()),
                 _ => false,
             }
     }

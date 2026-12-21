@@ -132,9 +132,7 @@ impl App {
         match (pending, event) {
             (Pending::Discard, _) => e.send(Command::Scan),
             (Pending::Scan | Pending::WebScan, Event::Networks(mut networks)) => {
-                networks.retain(|n| {
-                    (1..=32).contains(&n.ssid.len()) && !n.ssid.chars().any(char::is_control)
-                });
+                networks.retain(|n| crate::wifi_driver::valid_ssid(&n.ssid));
                 if e.setup.is_some() {
                     networks.sort_by_key(|n| (n.away, !n.connected, !n.saved));
                 } else {

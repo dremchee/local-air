@@ -274,9 +274,7 @@ pub(super) fn handle(
             p.clock.h24 = r.h24;
             p.clock.automatic = r.automatic;
             let source = nav.screen.source_utc();
-            if p.clock.automatic {
-                p.correction = 0;
-            }
+            p.correct_clock(None);
             if let Some(fields) = edit.local {
                 if source.is_none() {
                     if nav.connectivity.web.pending.is_some()
@@ -299,7 +297,7 @@ pub(super) fn handle(
                     return Err(422);
                 }
                 let utc = instant(p.clock, fields, edit.second).ok_or(422u16)?;
-                p.correction = utc - source.ok_or(409u16)?;
+                p.correct_clock(Some((utc, source.ok_or(409u16)?)));
             }
             commit(nav, p, save)?;
             if let Some(raw) = source {
@@ -418,9 +416,7 @@ fn wifi(body: &[u8], nav: &mut App) -> Reply {
         "forget" if saved => Command::Forget { ssid: e.ssid },
         "saved" if saved => Command::Saved { ssid: e.ssid },
         "connect" => {
-            if !(1..=32).contains(&e.ssid.len())
-                || e.ssid.chars().any(char::is_control)
-                || !e.security.supported()
+            if !crate::wifi_driver::valid_ssid(&e.ssid)
                 || !(e.hidden
                     || nav
                         .connectivity
@@ -428,14 +424,7 @@ fn wifi(body: &[u8], nav: &mut App) -> Reply {
                         .networks
                         .iter()
                         .any(|n| n.ssid == e.ssid && n.security == e.security))
-                || !(if e.security == Security::Open {
-                    e.password.is_empty()
-                } else {
-                    ((8..=63).contains(&e.password.len())
-                        && e.password.bytes().all(|b| (32..=126).contains(&b)))
-                        || (e.password.len() == 64
-                            && e.password.bytes().all(|b| b.is_ascii_hexdigit()))
-                })
+                || !e.security.accepts(&e.password)
             {
                 return Err(422);
             }

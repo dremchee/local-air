@@ -110,12 +110,7 @@ impl App {
         // Keep acquisition on UTC even if the user moves the displayed clock back.
         // Stepping CLOCK_REALTIME would terminate the station's monotonicity check.
         let p = &mut self.screen.prefs;
-        if let Some(chosen) = chosen.filter(|_| !p.clock.automatic) {
-            p.correction = chosen - raw;
-        }
-        if p.clock.automatic {
-            p.correction = 0;
-        }
+        p.correct_clock(chosen.map(|chosen| (chosen, raw)));
         self.screen.unix = raw + p.correction;
         if had_summary {
             self.reconcile_summary();

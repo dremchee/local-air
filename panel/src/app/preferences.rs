@@ -180,6 +180,16 @@ impl Preferences {
         self.tvoc_reset_run = old.tvoc_reset_run;
     }
 
+    /// Shift the displayed clock to the `chosen` time while the station reads
+    /// `raw`. An automatic clock never keeps a shift.
+    pub(crate) fn correct_clock(&mut self, chosen: Option<(i64, i64)>) {
+        if self.clock.automatic {
+            self.correction = 0;
+        } else if let Some((chosen, raw)) = chosen {
+            self.correction = chosen - raw;
+        }
+    }
+
     pub fn valid(&self) -> bool {
         let display = profile::Display {
             version: self.version,
