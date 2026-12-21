@@ -4,6 +4,7 @@
 //! arrive as parameters.
 mod button;
 pub mod dialog;
+pub mod footer;
 mod header;
 mod keycap;
 pub mod list;

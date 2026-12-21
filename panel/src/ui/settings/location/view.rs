@@ -215,7 +215,12 @@ impl Egui {
         } else {
             (widgets::Button::Secondary, Key::Skip)
         };
-        button.paint(p, settings::FOOTER, locale.text(key), true);
+        air_ui::widget::footer::Action {
+            text: locale.text(key),
+            kind: button,
+            enabled: true,
+        }
+        .paint(p, settings::FOOTER);
     }
 
     pub(in crate::ui) fn location_page(&self, p: &Painter) -> bool {

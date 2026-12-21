@@ -373,7 +373,7 @@ impl Egui {
                     hint(380., "qingping/<MAC>/up");
                 }
                 hint(427., text(Key::MqttPlain));
-                air_ui::widget::dialog::Actions {
+                air_ui::widget::footer::Actions {
                     cancel: text(Key::Cancel),
                     action: text(Key::MqttApply),
                     kind: Button::Primary,

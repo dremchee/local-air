@@ -714,7 +714,7 @@ impl Navigation {
         }
         if view == View::Review {
             if let Phase::Review(utc) | Phase::Failed(utc) = e.recovery.phase {
-                if restore && e.recovery.valid(utc) && settings::hit(5, start, pos) {
+                if restore && e.recovery.valid(utc) && settings::footer_tapped(start, pos) {
                     e.recovery.phase = Phase::Queued(utc);
                     return true;
                 }

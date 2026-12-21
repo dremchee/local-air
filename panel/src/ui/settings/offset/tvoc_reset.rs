@@ -34,19 +34,19 @@ impl Egui {
             .layout(p, &info, 660., Color32::WHITE)
             .paint(p, pos2(30., 120.));
         if starting(prefs, applied) {
-            Button::Secondary.paint(
-                p,
-                crate::settings::FOOTER,
-                locale.text(Key::SensorResetRunning),
-                false,
-            );
+            air_ui::widget::footer::Action {
+                text: locale.text(Key::SensorResetRunning),
+                kind: Button::Secondary,
+                enabled: false,
+            }
+            .paint(p, crate::settings::FOOTER);
         } else {
-            Button::Primary.paint(
-                p,
-                crate::settings::FOOTER,
-                locale.text(Key::Reset),
-                !self.nav.screen.save_error,
-            );
+            air_ui::widget::footer::Action {
+                text: locale.text(Key::Reset),
+                kind: Button::Primary,
+                enabled: !self.nav.screen.save_error,
+            }
+            .paint(p, crate::settings::FOOTER);
         }
         true
     }
@@ -60,7 +60,7 @@ impl Egui {
             &locale.text(Key::SensorResetAsk).replace("{sensor}", "tVOC"),
             locale.text(Key::TvocResetWarning),
         );
-        air_ui::widget::dialog::Actions {
+        air_ui::widget::footer::Actions {
             cancel: locale.text(Key::Cancel),
             action: locale.text(Key::Reset),
             kind: Button::Destructive,
@@ -75,13 +75,12 @@ impl Navigation {
     /// None: not a reset tap, the caller continues.
     pub(super) fn tvoc_input(&mut self, view: View, start: Pos2, end: Pos2) -> Option<bool> {
         let applied = self.offset.tvoc?;
-        let hit = |r: Rect| r.contains(start) && r.contains(end);
         match view {
             // The startup page replaces the button while the sensor warms up.
             View::ResetTvoc if self.offset.tvoc_warming => Some(false),
             View::ResetTvoc => {
                 let prefs = &self.screen.prefs;
-                if !hit(crate::settings::FOOTER)
+                if !crate::settings::footer_tapped(start, end)
                     || starting(prefs, applied)
                     || self.screen.save_error
                 {

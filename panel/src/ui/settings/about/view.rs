@@ -43,7 +43,12 @@ impl Egui {
         self.fade_under_header(body, settings::TOP, scroll);
         self.fade_above_footer(body, end, info.max_scroll.get() - scroll);
         self.scroll_indicator(p, end);
-        widgets::Button::Secondary.paint(header, footer, locale.text(Key::Diagnostics), true);
+        air_ui::widget::footer::Action {
+            text: locale.text(Key::Diagnostics),
+            kind: widgets::Button::Secondary,
+            enabled: true,
+        }
+        .paint(header, footer);
         true
     }
 }

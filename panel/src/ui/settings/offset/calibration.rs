@@ -224,21 +224,24 @@ impl Egui {
             typography::BODY.layout(p, &detail, 600., ink).paint(p, at);
         }
         match state {
-            Shown::Starting | Shown::Waiting(_) => {
-                Button::Secondary.paint(p, crate::settings::FOOTER, locale.text(Key::Cancel), true)
+            Shown::Starting | Shown::Waiting(_) => air_ui::widget::footer::Action {
+                text: locale.text(Key::Cancel),
+                kind: Button::Secondary,
+                enabled: true,
             }
-            Shown::Applying(_) => Button::Secondary.paint(
-                p,
-                crate::settings::FOOTER,
-                &service.label(locale, Key::Co2Calibrate),
-                false,
-            ),
-            _ => Button::Primary.paint(
-                p,
-                crate::settings::FOOTER,
-                &service.label(locale, Key::Co2Calibrate),
-                !self.nav.screen.save_error,
-            ),
+            .paint(p, crate::settings::FOOTER),
+            Shown::Applying(_) => air_ui::widget::footer::Action {
+                text: &service.label(locale, Key::Co2Calibrate),
+                kind: Button::Secondary,
+                enabled: false,
+            }
+            .paint(p, crate::settings::FOOTER),
+            _ => air_ui::widget::footer::Action {
+                text: &service.label(locale, Key::Co2Calibrate),
+                kind: Button::Primary,
+                enabled: !self.nav.screen.save_error,
+            }
+            .paint(p, crate::settings::FOOTER),
         }
         true
     }
@@ -257,7 +260,7 @@ impl Egui {
                 .map(|s| s.label(locale, Key::Co2CalibrateWarning))
                 .unwrap_or_else(|| locale.text(Key::SensorResetUnsupported).to_owned()),
         );
-        air_ui::widget::dialog::Actions {
+        air_ui::widget::footer::Actions {
             cancel: locale.text(Key::Cancel),
             action: locale.text(Key::Co2CalibrateStart),
             kind: Button::Primary,
@@ -272,7 +275,6 @@ impl Navigation {
     /// None: not a calibration tap, the caller continues.
     pub(super) fn co2_input(&mut self, view: View, start: Pos2, end: Pos2) -> Option<bool> {
         let service = self.offset.co2?;
-        let hit = |r: Rect| r.contains(start) && r.contains(end);
         let save_error = self.screen.save_error;
         let prefs = &mut self.screen.prefs;
         match view {
@@ -284,7 +286,7 @@ impl Navigation {
                     prefs.co2_abc = Some(!current);
                     return Some(true);
                 }
-                if !hit(crate::settings::FOOTER) {
+                if !crate::settings::footer_tapped(start, end) {
                     return Some(false);
                 }
                 match shown(prefs, service) {

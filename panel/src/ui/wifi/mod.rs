@@ -560,13 +560,12 @@ impl Editor {
     }
 
     fn tap(&mut self, view: View, start: Pos2, end: Pos2, motion: &mut Motion) -> View {
-        let hit = |r: Rect| r.contains(start) && r.contains(end);
         if self.busy() {
             return view;
         }
         if view == View::Details && self.details_page() {
             let forget = !self.read_only && self.selected.saved;
-            if forget && hit(settings::FOOTER) {
+            if forget && settings::footer_tapped(start, end) {
                 return View::Confirm;
             }
             return view;
@@ -584,7 +583,7 @@ impl Editor {
                 if let Some(&mode) = self.security_list(Locale::En).tap(start, end) {
                     self.selected.security = mode;
                 }
-                if hit(settings::FOOTER) {
+                if settings::footer_tapped(start, end) {
                     return if self.selected.security == Security::Open {
                         self.join(false)
                     } else {
@@ -597,7 +596,7 @@ impl Editor {
                     if let Some(right) = settings::dialog_choice(start, end) {
                         return self.dialog(view, right);
                     }
-                } else if hit(settings::FOOTER) {
+                } else if settings::footer_tapped(start, end) {
                     return self.dialog(view, false);
                 }
             }

@@ -13,9 +13,9 @@ use crate::{
     settings::{self, LIST, PITCH},
     touch::Pointer,
 };
+use egui::Rect;
 #[cfg(test)]
 use egui::{pos2, Pos2};
-use egui::Rect;
 use search::Search;
 use std::time::Duration;
 pub(in crate::ui) use view::city_line;
@@ -324,7 +324,7 @@ impl Navigation {
                     }
                 } else if settings::hit(4, start, point) {
                     self.open_zone_picker();
-                } else if settings::hit(5, start, point) {
+                } else if settings::footer_tapped(start, point) {
                     self.finish_guide();
                 } else {
                     return false;

@@ -287,10 +287,7 @@ impl Navigation {
             return !key || preview;
         }
         if self.screen.prefs.setup_pending && view == View::List {
-            if (!e.busy() || e.scanning())
-                && settings::FOOTER.contains(start)
-                && settings::FOOTER.contains(pos)
-            {
+            if (!e.busy() || e.scanning()) && settings::footer_tapped(start, pos) {
                 self.guide_location();
                 return true;
             }

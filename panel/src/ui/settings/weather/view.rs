@@ -95,7 +95,12 @@ impl Egui {
                     text(Key::WeatherCheck),
                     e.can_check(city),
                 );
-                Button::Primary.paint(p, settings::row(5), text(Key::MqttApply), can_save);
+                air_ui::widget::footer::Action {
+                    text: text(Key::MqttApply),
+                    kind: Button::Primary,
+                    enabled: can_save,
+                }
+                .paint(p, settings::FOOTER);
             }
             View::Kind => {
                 let list = self.scrolling_body(p, LIST);

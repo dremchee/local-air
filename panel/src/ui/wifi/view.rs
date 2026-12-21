@@ -203,26 +203,26 @@ impl Egui {
                     } else {
                         (Button::Secondary, Key::Skip)
                     };
-                    button.paint(
-                        header,
-                        settings::FOOTER,
-                        locale.text(action),
-                        !e.busy() || e.scanning(),
-                    );
+                    air_ui::widget::footer::Action {
+                        text: locale.text(action),
+                        kind: button,
+                        enabled: !e.busy() || e.scanning(),
+                    }
+                    .paint(header, settings::FOOTER);
                 }
                 self.wifi_list(p);
             }
             View::Security => {
-                Button::Primary.paint(
-                    p,
-                    settings::FOOTER,
-                    locale.text(if e.selected.security == Security::Open {
+                air_ui::widget::footer::Action {
+                    text: locale.text(if e.selected.security == Security::Open {
                         Key::Join
                     } else {
                         Key::Next
                     }),
-                    true,
-                );
+                    kind: Button::Primary,
+                    enabled: true,
+                }
+                .paint(p, settings::FOOTER);
                 e.security_list(locale)
                     .paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
             }
@@ -262,12 +262,12 @@ impl Egui {
         List::<()>::new(settings::LIST_ROWS, items)
             .paint(p, self.marks(), |y, on| self.nav.motion.switch(y, on));
         if net.saved && !e.read_only {
-            Button::Primary.paint(
-                p,
-                settings::FOOTER,
-                locale.text(Key::ForgetNetwork),
-                !e.busy(),
-            );
+            air_ui::widget::footer::Action {
+                text: locale.text(Key::ForgetNetwork),
+                kind: Button::Primary,
+                enabled: !e.busy(),
+            }
+            .paint(p, settings::FOOTER);
         }
     }
 
@@ -431,7 +431,7 @@ impl Egui {
         self.dialog_message(p, icon, &elide(p, title, 540.), message);
         let (left, right) = e.button_keys(view);
         if let Some(right) = right {
-            air_ui::widget::dialog::Actions {
+            air_ui::widget::footer::Actions {
                 cancel: locale.text(left),
                 action: locale.text(right),
                 kind: Button::Primary,
@@ -440,7 +440,12 @@ impl Egui {
             }
             .paint(p, settings::FOOTER);
         } else {
-            Button::Primary.paint(p, settings::FOOTER, locale.text(left), !e.busy());
+            air_ui::widget::footer::Action {
+                text: locale.text(left),
+                kind: Button::Primary,
+                enabled: !e.busy(),
+            }
+            .paint(p, settings::FOOTER);
         }
     }
 

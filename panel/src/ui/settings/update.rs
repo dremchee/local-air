@@ -16,12 +16,12 @@ impl Navigation {
         let row = |i| settings::hit(i, start, end);
         let phase = self.firmware.phase;
         if phase == Phase::Confirm {
-            if row(5) {
+            if settings::footer_tapped(start, end) {
                 return self.firmware.cancel();
             }
             return row(4) && self.firmware.approve(Instant::now());
         }
-        if row(5) {
+        if settings::footer_tapped(start, end) {
             if self.needs_install_restart() {
                 self.go_to(Page::Installation);
                 return true;
@@ -83,7 +83,12 @@ impl Egui {
                 } else {
                     Key::Retry
                 };
-                Button::Primary.paint(p, settings::FOOTER, t(action), true);
+                air_ui::widget::footer::Action {
+                    text: t(action),
+                    kind: Button::Primary,
+                    enabled: true,
+                }
+                .paint(p, settings::FOOTER);
                 return;
             }
         }
@@ -133,16 +138,16 @@ impl Egui {
                 let galley = p.layout_job(notes);
                 p.galley(pos2(60., 328.), galley, color::variant::MUTED_COOL);
             }
-            Button::Primary.paint(
-                p,
-                settings::FOOTER,
-                t(if available {
+            air_ui::widget::footer::Action {
+                text: t(if available {
                     Key::OtaDownload
                 } else {
                     Key::OtaInstall
                 }),
-                true,
-            );
+                kind: Button::Primary,
+                enabled: true,
+            }
+            .paint(p, settings::FOOTER);
             return;
         }
         let restart = !restore && self.nav.needs_install_restart();
@@ -260,25 +265,30 @@ impl Egui {
                 (Button::Primary, Key::OtaConfirm)
             };
             button.paint(p, settings::row(4), t(key), true);
-            Button::Secondary.paint(p, settings::FOOTER, t(Key::Cancel), true);
+            air_ui::widget::footer::Action {
+                text: t(Key::Cancel),
+                kind: Button::Secondary,
+                enabled: true,
+            }
+            .paint(p, settings::FOOTER);
         } else if !restore {
             let button = if restart {
                 Button::Primary
             } else {
                 Button::Secondary
             };
-            button.paint(
-                p,
-                settings::FOOTER,
-                t(if restart {
+            air_ui::widget::footer::Action {
+                text: t(if restart {
                     Key::Restart
                 } else if phase == Phase::Downloading {
                     Key::OtaDownload
                 } else {
                     Key::OtaCheck
                 }),
-                restart || fw.can_check(),
-            );
+                kind: button,
+                enabled: restart || fw.can_check(),
+            }
+            .paint(p, settings::FOOTER);
         }
     }
 }

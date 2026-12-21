@@ -142,7 +142,12 @@ impl Egui {
                     fit_label(p, 360., 520., Align2::CENTER_CENTER, &text, WHITE, 640.);
                 }
                 let enabled = !r.busy() && r.valid(utc);
-                Button::Primary.paint(p, settings::row(5), locale.text(action), enabled);
+                air_ui::widget::footer::Action {
+                    text: locale.text(action),
+                    kind: Button::Primary,
+                    enabled: enabled,
+                }
+                .paint(p, settings::FOOTER);
             }
             View::Date | View::Time => {
                 if matches!(self.nav.page, Page::NightTime(_) | Page::Pm25Time(_)) {

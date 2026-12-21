@@ -345,7 +345,7 @@ impl Editor {
                 self.start_check();
                 Some(view)
             }
-            View::Main if row(5) && self.can_save() => {
+            View::Main if settings::footer_tapped(start, point) && self.can_save() => {
                 self.save_draft();
                 Some(view)
             }

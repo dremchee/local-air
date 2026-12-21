@@ -15,7 +15,12 @@ impl Egui {
         let current = self.nav.screen.prefs.locale;
         if self.nav.screen.prefs.setup_pending {
             self.guide_header(p, current.text(Key::ChooseLanguage), 1);
-            widgets::Button::Primary.paint(p, settings::FOOTER, current.text(Key::Next), true);
+            air_ui::widget::footer::Action {
+                text: current.text(Key::Next),
+                kind: widgets::Button::Primary,
+                enabled: true,
+            }
+            .paint(p, settings::FOOTER);
         } else {
             self.page_header(p, current.text(crate::locale::Key::Language));
         }

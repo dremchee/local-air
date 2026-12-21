@@ -129,12 +129,12 @@ impl Egui {
                 typography::BODY
                     .layout(p, &message, 660., WHITE)
                     .paint(p, pos2(30., 120.));
-                Button::Secondary.paint(
-                    p,
-                    settings::FOOTER,
-                    locale.text(Key::ResetUnavailable),
-                    false,
-                );
+                air_ui::widget::footer::Action {
+                    text: locale.text(Key::ResetUnavailable),
+                    kind: Button::Secondary,
+                    enabled: false,
+                }
+                .paint(p, settings::FOOTER);
             }
             View::Edit | View::Keyboard | View::Co2Confirm | View::TvocConfirm => {
                 unreachable!()

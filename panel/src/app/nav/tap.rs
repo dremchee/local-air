@@ -264,8 +264,10 @@ impl Navigation {
                 }
             }
             Page::Reset(view) => return self.reset_input(view, start, pos),
-            Page::Language if p.setup_pending && row(5) => self.open_wifi(),
-            Page::About if row(5) => {
+            Page::Language if p.setup_pending && settings::footer_tapped(start, pos) => {
+                self.open_wifi()
+            }
+            Page::About if settings::footer_tapped(start, pos) => {
                 self.go_to(Page::Diagnostics(Diagnostic::Overview));
                 self.scroll = 0.;
             }

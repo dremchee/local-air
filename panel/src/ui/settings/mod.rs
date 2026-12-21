@@ -52,11 +52,16 @@ pub const fn row(index: usize) -> Rect {
 /// Cancel on the left, confirmation on the right. The same rectangles
 /// drive both touch handling and painting, including sensor reset dialogs.
 pub(crate) fn dialog_buttons() -> (Rect, Rect) {
-    air_ui::widget::dialog::buttons(FOOTER)
+    air_ui::widget::footer::buttons(FOOTER)
+}
+
+/// Whether a tap stayed on the single button across the footer.
+pub(crate) fn footer_tapped(start: Pos2, end: Pos2) -> bool {
+    air_ui::widget::footer::tapped(FOOTER, start, end)
 }
 
 pub(crate) fn dialog_choice(start: Pos2, end: Pos2) -> Option<bool> {
-    air_ui::widget::dialog::choice(FOOTER, start, end)
+    air_ui::widget::footer::choice(FOOTER, start, end)
 }
 
 pub fn cell(index: usize) -> Rect {

@@ -118,7 +118,7 @@ impl Egui {
             };
             label(290., t(action), white);
             label(373., &req.peer, white);
-            air_ui::widget::dialog::Actions {
+            air_ui::widget::footer::Actions {
                 cancel: t(Key::WebDeny),
                 action: t(Key::WebAllow),
                 kind: Button::Primary,

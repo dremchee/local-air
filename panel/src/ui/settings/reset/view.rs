@@ -2,7 +2,7 @@ use crate::locale::Key;
 use crate::reset::View;
 use crate::ui::widgets::Button;
 use crate::ui::*;
-use air_ui::widget::dialog::Actions;
+use air_ui::widget::footer::Actions;
 
 impl Egui {
     pub(in crate::ui) fn reset_page(&self, p: &Painter) -> bool {

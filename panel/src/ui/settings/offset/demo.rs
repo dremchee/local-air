@@ -71,7 +71,7 @@ impl Session {
                 None => return Some(false),
             },
             Phase::Initializing => return None,
-            _ if hit(crate::settings::FOOTER) => Decision::Open,
+            _ if settings::footer_tapped(start, end) => Decision::Open,
             _ => return None,
         };
         let accepted = self.sim.decide(sensor, choice);
@@ -98,7 +98,7 @@ impl Session {
                 .replace("{sensor}", name(view)),
             locale.text(Key::SensorResetSimulation),
         );
-        air_ui::widget::dialog::Actions {
+        air_ui::widget::footer::Actions {
             cancel: locale.text(Key::Cancel),
             action: locale.text(Key::Reset),
             kind: widgets::Button::Destructive,
@@ -157,6 +157,11 @@ impl Session {
             crate::settings::MUTED,
             600.,
         );
-        widgets::Button::Secondary.paint(p, crate::settings::FOOTER, locale.text(Key::Reset), true);
+        air_ui::widget::footer::Action {
+            text: locale.text(Key::Reset),
+            kind: widgets::Button::Secondary,
+            enabled: true,
+        }
+        .paint(p, crate::settings::FOOTER);
     }
 }

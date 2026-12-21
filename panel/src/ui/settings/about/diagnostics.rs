@@ -119,7 +119,7 @@ impl Navigation {
             if self.firmware.phase != Phase::ConfirmStock {
                 return false;
             }
-            if settings::hit(5, start, end) {
+            if settings::footer_tapped(start, end) {
                 self.firmware.cancel();
                 self.step_back(Page::Diagnostics(Diagnostic::Overview));
                 return true;
