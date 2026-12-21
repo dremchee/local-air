@@ -361,7 +361,15 @@ fn station_serializes_network_actions_and_acknowledges_completed_leases() {
     let lease = exclusive(&dir).unwrap();
     assert!(exclusive(&dir).is_err());
     drop(lease);
-    let _parent = exclusive(&dir).unwrap();
+    // A child that another test spawns at this moment shares the open lock
+    // until it executes, so the lock can stay taken for an instant.
+    let _parent = (0..200)
+        .find_map(|_| {
+            exclusive(&dir)
+                .map_err(|_| std::thread::sleep(std::time::Duration::from_millis(10)))
+                .ok()
+        })
+        .unwrap();
     let mut monitor = Monitor {
         previous: Some(5),
         released: Some(9),
