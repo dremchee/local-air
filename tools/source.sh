@@ -69,8 +69,9 @@ done
 # Public assets and SDK fixtures required by workspace members. The explicit roots
 # contain shipped assets only, and the same path and symlink checks apply below.
 find panel/assets/fonts panel/assets/savers sdk/templates/basic sdk/examples/rooms \
+    crates/air-package/fixtures \
     \( -name '.*' -o -name target -o -name private \) -prune -o \
-    -type f \( -name '*.svg' -o -name '*.ttf' -o -name '*.json' -o -name '*.txt' -o -name 'README.md' \) -print >>"$tmp/list"
+    -type f \( -name '*.svg' -o -name '*.ttf' -o -name '*.json' -o -name '*.txt' -o -name '*.lua' -o -name 'README.md' \) -print >>"$tmp/list"
 sort -u "$tmp/list" >"$tmp/files"
 while IFS= read -r f; do
     case "$f" in *[!a-zA-Z0-9./_-]*|*/../*|*/private/*|*/target/*|*/recordings/*|*/backups/*|*/node_modules/*) echo "Unexpected path: $f" >&2; exit 1;; esac
