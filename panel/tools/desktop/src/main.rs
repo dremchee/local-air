@@ -130,8 +130,8 @@ impl Demo {
 
     fn from_data(state: Value, day: Value, month: Value) -> Result<Self> {
         let mut ui = Egui::new()?;
-        ui.battery = Some(83);
-        ui.supply = Some(Supply::Charging);
+        ui.app.battery = Some(83);
+        ui.app.supply = Some(Supply::Charging);
         ui.app.screen.prefs.pm25.enabled = true;
         ui.app.load_broker_profile(Default::default());
         ui.update(&state)?;

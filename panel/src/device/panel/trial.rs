@@ -200,7 +200,7 @@ impl Trial {
                 let health = format!(
                     "{sample} frames={frames} touches={actions} page={:?} selected={} window={} slot={} fb={fb} renderer=mali held={held} readbacks={readbacks} mode={:?} light={} auto={} lux={:?} key={} save_error={} power={:?} charge={} percent={} clock={} motion_frames={motion_frames} motion_us={motion_us} render_us={render_us} flips={} generation={generation}\n",
                     ui.app.navigation.page, KEYS[ui.app.navigation.selected], ui.app.history.window.name(), ui.app.history.cursor,
-                    ui.app.screen.mode,c.actual,ui.app.screen.prefs.automatic,c.lux,system.short_presses,ui.app.screen.save_error,ui.app.power,ui.supply == Some(air_display::system::Supply::Charging),ui.app.screen.prefs.percent,ui.app.screen.unix,frames.saturating_sub(1),
+                    ui.app.screen.mode,c.actual,ui.app.screen.prefs.automatic,c.lux,system.short_presses,ui.app.screen.save_error,ui.app.power,ui.app.supply == Some(air_display::system::Supply::Charging),ui.app.screen.prefs.percent,ui.app.screen.unix,frames.saturating_sub(1),
                     readbacks=self.readbacks, motion_frames=self.motion_frames, motion_us=self.motion_us, render_us=self.render_us, generation=self.generation
                 );
                 fs::write("panel.next", health)?;

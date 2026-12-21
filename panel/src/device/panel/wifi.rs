@@ -178,7 +178,7 @@ pub(super) struct WifiStatus {
 impl WifiStatus {
     pub fn new(ui: &mut Egui) -> Self {
         let link = Link::from_kernel();
-        ui.set_link(link, Duration::ZERO);
+        ui.app.set_link(link, Duration::ZERO);
         let next = Instant::now();
         Self {
             link,
@@ -246,7 +246,7 @@ impl WifiStatus {
         }
         if header_visible {
             let elapsed = now.duration_since(self.since);
-            redraw |= ui.set_link(self.link, elapsed);
+            redraw |= ui.app.set_link(self.link, elapsed);
             if self.link == Link::Joining {
                 link_frame =
                     Some(now + Duration::from_millis(500 - (elapsed.as_millis() % 500) as u64));

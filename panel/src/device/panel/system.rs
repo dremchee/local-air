@@ -188,7 +188,7 @@ impl System {
         {
             self.last_read = Some(now);
             let status = fs::read_to_string(POWER).unwrap_or_default();
-            redraw |= ui.update_supply(&status);
+            redraw |= ui.app.update_supply(&status);
             let nav = &mut ui.app;
             if self.station
                 && nav.can_shutdown
@@ -212,7 +212,7 @@ impl System {
         let seconds = utc.map_or(0, |_| s.prefs.clock.seconds_since_midnight(s.unix));
         let minute = s.seconds / 60;
         let old_mode = s.mode;
-        let changed = s.tick_with_supply(now, seconds, ui.supply.map(Supply::external));
+        let changed = s.tick_with_supply(now, seconds, nav.supply.map(Supply::external));
         if self.station {
             let read_due = self.last_read.unwrap_or(now) + Duration::from_secs(1);
             self.next_update = read_due

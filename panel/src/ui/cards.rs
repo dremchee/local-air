@@ -5,9 +5,9 @@ use air_ui::widget::{reading::Size, Reading};
 impl Egui {
     pub(super) fn header(&self, p: &Painter) {
         let white = Color32::WHITE;
-        if self.link == Link::Online(None) {
+        if self.app.connectivity.link.link == Link::Online(None) {
             // The driver reported association without a usable signal reading.
-            let icon = &self.icons[self.wifi_icon];
+            let icon = &self.icons[self.app.connectivity.link.icon];
             p.image(
                 icon.id(),
                 Rect::from_min_size(pos2(24., 24.), icon.size_vec2()),
@@ -15,13 +15,13 @@ impl Egui {
                 color::STATUS_ICON,
             );
         } else {
-            self.image(p, self.wifi_icon, 24., 24.);
+            self.image(p, self.app.connectivity.link.icon, 24., 24.);
         }
         air_ui::widget::Battery {
             frame: self.icon("battery-frame"),
             bolt: self.icon("battery_charging"),
-            level: self.battery,
-            charging: self.supply == Some(system::Supply::Charging),
+            level: self.app.battery,
+            charging: self.app.supply == Some(system::Supply::Charging),
             percent: self.app.screen.prefs.percent,
         }
         .paint(p);
@@ -72,7 +72,7 @@ impl Egui {
         if self.package_quick_buttons(p, dx) {
             return;
         }
-        let icon = if self.link == Link::NoAddress {
+        let icon = if self.app.connectivity.link.link == Link::NoAddress {
             "quick-wifi-alert"
         } else {
             "quick-wifi"

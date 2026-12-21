@@ -116,13 +116,9 @@ impl Egui {
             #[cfg(not(feature = "gpu-bench"))]
             engine,
             app: nav,
-            battery: None,
-            supply: None,
+            home_revision: 0,
             saver_motion: Default::default(),
             transition: Default::default(),
-            link: Link::Online(Some(4)),
-            wifi_icon: "wifi_signal4",
-
             series: [None, None],
             series_session: 0,
             history_loading: false,

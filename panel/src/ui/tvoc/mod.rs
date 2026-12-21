@@ -13,7 +13,7 @@ pub(super) use startup::Startup;
 #[derive(Default)]
 pub(crate) struct Tvoc {
     pub(super) initializing: bool,
-    pub(super) battery: bool,
+    pub(crate) battery: bool,
     warning: bool,
     pub(crate) pressed: bool,
     pub(super) help: Cell<Option<Rect>>,

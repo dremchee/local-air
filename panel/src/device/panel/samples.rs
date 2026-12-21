@@ -64,11 +64,11 @@ impl Samples {
             ui.update_state(&self.live.snapshot);
             clock_changed = clock_unavailable != ui.app.screen.clock_unavailable;
             self.display_polls = self.live.snapshot.station_cycle().unwrap_or(0);
-            ui.battery = fs::read_to_string("/sys/class/power_supply/battery/capacity")
+            ui.app.battery = fs::read_to_string("/sys/class/power_supply/battery/capacity")
                 .ok()
                 .and_then(|raw| crate::device::battery::capacity(&raw));
             if !installed {
-                ui.set_link(Link::from_kernel(), Duration::ZERO);
+                ui.app.set_link(Link::from_kernel(), Duration::ZERO);
             }
         }
         SampleUpdate {

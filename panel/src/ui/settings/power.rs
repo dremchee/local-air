@@ -20,7 +20,7 @@ impl Egui {
             Power::Menu => {
                 self.image(p, "poweroff", 320., 320.);
                 text(448., Key::PowerOff, 30., 179);
-                if self.app.can_shutdown && self.supply.is_some_and(system::Supply::external) {
+                if self.app.can_shutdown && self.app.supply.is_some_and(system::Supply::external) {
                     text(531., Key::ChargingMode, 24., 170);
                 }
             }

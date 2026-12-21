@@ -535,7 +535,7 @@ impl Egui {
         let Some(centers) = self.app.quick_centers() else {
             return false;
         };
-        let wifi = if self.link == Link::NoAddress {
+        let wifi = if self.app.connectivity.link.link == Link::NoAddress {
             "quick-wifi-alert"
         } else {
             "quick-wifi"

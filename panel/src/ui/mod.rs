@@ -117,13 +117,10 @@ pub struct Egui {
     hands: [savers::Hand; 3],
     axis: layers::Bitmap,
     pub app: App,
-    pub battery: Option<u8>,
-    pub supply: Option<system::Supply>,
+    /// `App::home_revision` of the cached home surfaces.
+    home_revision: u64,
     saver_motion: savers::SaverMotion,
     transition: transition::Frame,
-    link: Link,
-    wifi_icon: &'static str,
-
     series: [Option<history::Series>; 2],
     series_session: u64,
     pub history_loading: bool,
@@ -325,30 +322,6 @@ impl Egui {
         p.add(mesh);
     }
 
-    /// The icon, TVOC warning and idle timers all use the last confirmed supply.
-    pub fn update_supply(&mut self, status: &str) -> bool {
-        let Some(supply) = system::Supply::parse(status) else {
-            return false;
-        };
-        let changed = self.supply.replace(supply) != Some(supply);
-        self.app.sensors.tvoc.battery = supply == system::Supply::Battery;
-        self.app.sync_tvoc_warning() || (changed && self.app.screen.mode == screen::Mode::Active)
-    }
-
-    /// The header is live, but the quick menu shares the cached swipe surface.
-    pub fn set_link(&mut self, link: Link, elapsed: std::time::Duration) -> bool {
-        let icon = link.icon(elapsed);
-        if self.link == link && self.wifi_icon == icon {
-            return false;
-        }
-        if (self.link == Link::NoAddress) != (link == Link::NoAddress) {
-            self.invalidate_cards();
-        }
-        self.link = link;
-        self.wifi_icon = icon;
-        true
-    }
-
     /// Warm the glyph atlas in the same BGRA buffer. Do not present these frames.
     /// Return to the real selection even if rendering fails.
     pub fn prepare_cards(&mut self, pixels: &mut [Pixel]) -> Result<()> {
@@ -419,6 +392,10 @@ impl Egui {
                 self.values[i].value = Some(n);
                 self.values[i].display = self.app.screen.prefs.units.format(sensor, n);
             }
+        }
+        if self.home_revision != self.app.home_revision {
+            self.home_revision = self.app.home_revision;
+            self.invalidate_cards();
         }
         let mode = self.app.screen.mode;
         let (visible, level) = self

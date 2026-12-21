@@ -243,7 +243,7 @@ fn preview_settings(mut ui: Egui, dir: &Path) -> Result<()> {
         save(dir, name, &pixels)
     };
     let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
-    ui.battery = Some(80);
+    ui.app.battery = Some(80);
     ui.app.screen.level = 510;
     ui.app.screen.prefs.manual = 510;
     ui.app.screen.seconds = 18 * 3600 + 41 * 60 + 25;
@@ -379,9 +379,9 @@ fn main() -> Result<()> {
             let mut ui=load(file)?;
             let percent = battery.parse::<u8>()?;
             if percent>100{return Err("invalid battery".into())}
-            ui.battery=Some(percent);
+            ui.app.battery=Some(percent);
             use air_display::wifi_driver::Link;
-            ui.set_link(if link=="online" { Link::Online(Some(4)) } else { Link::Offline }, std::time::Duration::ZERO);
+            ui.app.set_link(if link=="online" { Link::Online(Some(4)) } else { Link::Offline }, std::time::Duration::ZERO);
             preview(ui,Path::new(folder))?;
         }
         _=>return Err("usage: air-display STATE.json OUTPUT_DIR BATTERY_PERCENT online|offline or --guide-preview STATE.json OUTPUT_DIR or --profile STATE.json cold|warm or --services-preview STATE.json OUTPUT_DIR or --mqtt-preview HEALTH.json OUTPUT_DIR or --reset-preview STATE.json OUTPUT_DIR or --package-preview PACKAGE_DIR OUTPUT_DIR".into())

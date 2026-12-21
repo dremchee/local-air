@@ -31,7 +31,7 @@ fn charge_mode_hint_follows_external_supply_even_at_full_capacity() {
     ui.app.can_shutdown = true;
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut hint = |supply| {
-        ui.supply = supply;
+        ui.app.supply = supply;
         ui.render(&mut pixels).unwrap();
         pixels[504 * SIDE..558 * SIDE].to_vec()
     };
@@ -50,33 +50,33 @@ fn night_supply_changes_and_battery_wake_survive_missing_status() {
     let mut ui = Egui::new().unwrap();
     let sec = Duration::from_secs;
     ui.app.screen.prefs.saver_min = 1;
-    ui.battery = Some(51);
-    assert!(!ui.update_supply("Unknown"));
-    assert_eq!(ui.supply, None);
-    assert!(ui.update_supply("Charging\n"));
+    ui.app.battery = Some(51);
+    assert!(!ui.app.update_supply("Unknown"));
+    assert_eq!(ui.app.supply, None);
+    assert!(ui.app.update_supply("Charging\n"));
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     let header = pixels[..72 * SIDE].to_owned();
-    assert!(!ui.update_supply(""));
+    assert!(!ui.app.update_supply(""));
     ui.render(&mut pixels).unwrap();
     assert!(pixels[..72 * SIDE] == header);
 
     let tick = |ui: &mut Egui, t, status| {
-        ui.update_supply(status);
+        ui.app.update_supply(status);
         let wall = (23 * 3600 - 120 + t) % 86400;
         ui.app
             .screen
-            .tick_with_supply(sec(t), wall as u32, ui.supply.map(Supply::external));
+            .tick_with_supply(sec(t), wall as u32, ui.app.supply.map(Supply::external));
         ui.app.screen.mode
     };
     assert_eq!(tick(&mut ui, 0, "Charging"), Mode::Active);
     assert_eq!(tick(&mut ui, 60, "Full"), Mode::Saver);
     assert_eq!(tick(&mut ui, 120, "Full"), Mode::Off);
     assert_eq!(tick(&mut ui, 121, "Unknown"), Mode::Off);
-    assert_eq!(ui.supply, Some(Supply::Full));
+    assert_eq!(ui.app.supply, Some(Supply::Full));
     assert_eq!(tick(&mut ui, 122, "Discharging"), Mode::Active);
     assert_eq!(tick(&mut ui, 182, ""), Mode::Off);
-    assert_eq!(ui.supply, Some(Supply::Battery));
+    assert_eq!(ui.app.supply, Some(Supply::Battery));
     let dawn = 120 + 8 * 3600;
     assert_eq!(tick(&mut ui, dawn - 1, "Discharging"), Mode::Off);
     assert_eq!(tick(&mut ui, dawn, "Unknown"), Mode::Active);
@@ -96,8 +96,8 @@ fn header_distinguishes_unavailable_empty_charging_and_full() {
     let mut ui = Egui::new().unwrap();
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     let mut icon = |battery, supply| {
-        ui.battery = battery;
-        ui.supply = supply;
+        ui.app.battery = battery;
+        ui.app.supply = supply;
         ui.render(&mut pixels).unwrap();
         [654, 668, 682].map(|x| pixels[36 * SIDE + x])
     };
@@ -135,7 +135,7 @@ fn load_device_resources_from_local_backup() -> Result<()> {
 #[test]
 fn icons_keep_their_source_pixels_at_native_size() {
     let mut ui = Egui::new().unwrap();
-    ui.battery = Some(0); // isolate the frame from the dynamic charge level
+    ui.app.battery = Some(0); // isolate the frame from the dynamic charge level
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut pixels).unwrap();
     for (name, bytes, x, y) in [
@@ -286,8 +286,8 @@ fn header_tracks_signal_and_the_two_reachable_pages() {
         Link::Online(Some(3)),
         Link::Online(Some(4)),
     ] {
-        assert!(ui.set_link(link, Duration::ZERO));
-        assert!(!ui.set_link(link, Duration::from_secs(1)));
+        assert!(ui.app.set_link(link, Duration::ZERO));
+        assert!(!ui.app.set_link(link, Duration::from_secs(1)));
         ui.render(&mut frame).unwrap();
         let icon: Vec<_> = frame
             .as_chunks::<SIDE>()
@@ -311,13 +311,13 @@ fn header_tracks_signal_and_the_two_reachable_pages() {
         assert!(row[active][0] > row[other][0]);
     }
     let normal = frame.clone();
-    ui.set_link(Link::NoAddress, Duration::ZERO);
+    ui.app.set_link(Link::NoAddress, Duration::ZERO);
     ui.render(&mut frame).unwrap();
     assert_ne!(
         &frame[345 * SIDE + 124..345 * SIDE + 196],
         &normal[345 * SIDE + 124..345 * SIDE + 196]
     );
-    ui.set_link(Link::Online(Some(4)), Duration::ZERO);
+    ui.app.set_link(Link::Online(Some(4)), Duration::ZERO);
     ui.render(&mut frame).unwrap();
     assert!(normal == frame);
 }
@@ -520,11 +520,13 @@ fn home_comes_back_from_the_menu_as_it_was_or_as_it_changed() {
     ui.app.navigation.page = Page::Menu;
     ui.render(&mut frame).unwrap();
     assert!(frame == menu);
-    ui.set_link(Link::NoAddress, std::time::Duration::ZERO);
+    ui.app.set_link(Link::NoAddress, std::time::Duration::ZERO);
     ui.app.navigation.page = Page::Quick;
     ui.render(&mut frame).unwrap();
     let mut fresh = Egui::new().unwrap();
-    fresh.set_link(Link::NoAddress, std::time::Duration::ZERO);
+    fresh
+        .app
+        .set_link(Link::NoAddress, std::time::Duration::ZERO);
     fresh.app.navigation.page = Page::Quick;
     let mut expected = home.clone();
     fresh.render(&mut expected).unwrap();

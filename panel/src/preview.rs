@@ -66,8 +66,8 @@ pub fn system(mut ui: Egui, dir: &Path) -> Result<()> {
     };
     let tap = |ui: &mut Egui, x, y| gesture(ui, x, y, x, y);
     ui.app.screen.unix = 1797349260;
-    ui.battery = Some(83);
-    ui.supply = Some(air_display::system::Supply::Charging);
+    ui.app.battery = Some(83);
+    ui.app.supply = Some(air_display::system::Supply::Charging);
     gesture(&mut ui, 630, 360, 120, 360)?;
     tap(&mut ui, 550, 350)?;
     open_tile(&mut ui, Page::DateTime(View::Main))?;
@@ -172,8 +172,8 @@ pub fn motion(mut ui: Egui, dir: Option<&Path>) -> Result<()> {
         fs::create_dir_all(dir)?;
     }
     let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    ui.battery = Some(83);
-    ui.supply = Some(air_display::system::Supply::Charging);
+    ui.app.battery = Some(83);
+    ui.app.supply = Some(air_display::system::Supply::Charging);
     ui.app.screen.prefs.percent = true;
     ui.prepare_cards(&mut pixels)?;
     let mut times = Vec::new();

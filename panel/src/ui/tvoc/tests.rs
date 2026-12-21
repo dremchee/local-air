@@ -44,7 +44,7 @@ fn acknowledgment_migrates_once_and_survives_restart() {
     fs::write(dir.join("display.json"), old.to_string()).unwrap();
     let mut ui = Egui::new().unwrap();
     ui.app.screen.prefs = Preferences::load_station(&dir, disabled).unwrap();
-    ui.update_supply("Discharging");
+    ui.app.update_supply("Discharging");
     sample(&mut ui, "initializing", 14_400_000);
     assert!(!ui.app.tvoc_modal());
     assert_eq!(
@@ -63,7 +63,7 @@ fn acknowledgment_migrates_once_and_survives_restart() {
     let mut next = Egui::new().unwrap();
     next.app.screen.prefs =
         Preferences::load_station(&dir, "[sensors]\ntvoc_warning_enabled=1").unwrap();
-    next.update_supply("Discharging");
+    next.app.update_supply("Discharging");
     sample(&mut next, "initializing", 14_400_000);
     assert!(!next.app.tvoc_modal());
     assert!(next.app.screen.prefs.tvoc_warning_dismissed);
@@ -74,9 +74,9 @@ fn acknowledgment_migrates_once_and_survives_restart() {
 fn missing_supply_during_warmup_keeps_the_battery_warning() {
     let mut ui = Egui::new().unwrap();
     sample(&mut ui, "collecting", 0);
-    ui.update_supply("Discharging");
+    ui.app.update_supply("Discharging");
     for status in ["", "Unknown", "Not charging"] {
-        ui.update_supply(status);
+        ui.app.update_supply(status);
     }
     sample(&mut ui, "initializing", 720_000);
     assert!(ui.app.tvoc_modal());
@@ -86,23 +86,23 @@ fn missing_supply_during_warmup_keeps_the_battery_warning() {
 fn alert_latches_until_acknowledged_or_initialization_ends() {
     let mut ui = Egui::new().unwrap();
     sample(&mut ui, "preparing", 0);
-    ui.update_supply("Discharging");
+    ui.app.update_supply("Discharging");
     assert!(!ui.app.tvoc_modal());
     for power in ["Full", "Charging", "Unknown", "Not charging"] {
-        ui.update_supply(power);
+        ui.app.update_supply(power);
         sample(&mut ui, "preparing", 720_000);
         assert!(!ui.app.tvoc_modal());
     }
-    assert!(ui.update_supply("Discharging"));
+    assert!(ui.app.update_supply("Discharging"));
     assert!(ui.app.tvoc_modal());
-    ui.update_supply("Charging");
+    ui.app.update_supply("Charging");
     assert!(ui.app.tvoc_modal());
     sample(&mut ui, "preparing", 0);
     assert!(ui.app.tvoc_modal());
     sample(&mut ui, "collecting", 0);
     assert!(!ui.app.tvoc_modal());
     assert!(!ui.app.screen.prefs.tvoc_warning_dismissed);
-    ui.update_supply("Discharging");
+    ui.app.update_supply("Discharging");
     for state in ["collecting", "disabled", "stale", "abnormal"] {
         sample(&mut ui, "initializing", 14_400_000);
         assert!(ui.app.tvoc_modal());
@@ -116,7 +116,7 @@ fn warning_blocks_other_controls_and_cancels_touches_across_transitions() {
     let mut ui = Egui::new().unwrap();
     sample(&mut ui, "initializing", 1_000_000);
     ui.app.input(Pointer::Down(pos2(200., 601.)));
-    ui.update_supply("Discharging");
+    ui.app.update_supply("Discharging");
     ui.app.input(Pointer::Up(pos2(200., 601.)));
     tap(&mut ui, 645., 256.);
     gesture(&mut ui, (620., 310.), (45., 310.));
@@ -205,7 +205,7 @@ fn warning_is_live_above_card_cache_and_help_has_bounded_inertia() {
     let mut frame = vec![[0; 4]; SIDE * SIDE];
     ui.render(&mut frame).unwrap();
     let plain = frame.clone();
-    ui.update_supply("Discharging");
+    ui.app.update_supply("Discharging");
     for locale in Locale::ALL {
         ui.app.screen.prefs.locale = locale;
         ui.render(&mut frame).unwrap();
@@ -384,7 +384,7 @@ fn preparing_icon_tracks_the_card_and_only_wakes_visible_sensors() {
 fn the_power_warning_leaves_the_way_it_entered() {
     let mut ui = Egui::new().unwrap();
     ui.app.tick_ui(Duration::from_secs(1));
-    ui.update_supply("Discharging");
+    ui.app.update_supply("Discharging");
     sample(&mut ui, "initializing", 14_400_000);
     assert!(ui.app.navigation.motion.transition().is_some_and(|t| !t.2));
     let button = super::ok().center();

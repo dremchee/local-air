@@ -51,7 +51,8 @@ fn state() -> Result<StationState> {
 fn apply(ui: &mut Egui, v: &StationState, now: Duration) {
     ui.update_state(v);
     let charging = v.charging;
-    ui.update_supply(if charging { "Charging" } else { "Discharging" });
+    ui.app
+        .update_supply(if charging { "Charging" } else { "Discharging" });
     ui.app.screen.prefs.pm25.enabled = v.sensors.pm25.status != Some(Status::Disabled);
     ui.app
         .screen

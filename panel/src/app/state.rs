@@ -4,7 +4,12 @@ use super::{
     mqtt::Mqtt,
     nav::{HistoryView, Navigation},
 };
-use crate::{history::Indices, screen::Screen, system::Power};
+use crate::{
+    history::Indices,
+    screen::{Mode, Screen},
+    system::{Power, Supply},
+    wifi_driver::Link,
+};
 use std::time::Duration;
 
 #[derive(Default)]
@@ -14,6 +19,9 @@ pub struct App {
     pub screen: Screen,
     pub power: Power,
     pub can_shutdown: bool,
+    /// Charge percent, None until the gauge has been read.
+    pub battery: Option<u8>,
+    pub supply: Option<Supply>,
     pub connectivity: Connectivity,
     pub maintenance: Maintenance,
     pub editors: Editors,
@@ -22,10 +30,60 @@ pub struct App {
     pub packages: crate::app::packages::Registry,
     pub about: crate::about::About,
     pub(crate) forecast: crate::ui::forecast::Panel,
+    /// Counts changes to what the home cards show. The renderer compares it
+    /// with the count of its cached surfaces.
+    pub(crate) home_revision: u64,
+}
+
+impl App {
+    pub(crate) fn touch_home(&mut self) {
+        self.home_revision = self.home_revision.wrapping_add(1);
+    }
+
+    /// The icon, TVOC warning and idle timers all use the last confirmed supply.
+    pub fn update_supply(&mut self, status: &str) -> bool {
+        let Some(supply) = Supply::parse(status) else {
+            return false;
+        };
+        let changed = self.supply.replace(supply) != Some(supply);
+        self.sensors.tvoc.battery = supply == Supply::Battery;
+        self.sync_tvoc_warning() || (changed && self.screen.mode == Mode::Active)
+    }
+
+    /// The header is live, but the quick menu shares the cached swipe surface.
+    pub fn set_link(&mut self, link: Link, elapsed: Duration) -> bool {
+        let icon = link.icon(elapsed);
+        let shown = &mut self.connectivity.link;
+        if shown.link == link && shown.icon == icon {
+            return false;
+        }
+        let address_changed = (shown.link == Link::NoAddress) != (link == Link::NoAddress);
+        *shown = LinkStatus { link, icon };
+        if address_changed {
+            self.touch_home();
+        }
+        true
+    }
+}
+
+/// The Wi-Fi link of the header and its current icon frame.
+pub(crate) struct LinkStatus {
+    pub link: Link,
+    pub icon: &'static str,
+}
+
+impl Default for LinkStatus {
+    fn default() -> Self {
+        Self {
+            link: Link::Online(Some(4)),
+            icon: "wifi_signal4",
+        }
+    }
 }
 
 #[derive(Default)]
 pub struct Connectivity {
+    pub(crate) link: LinkStatus,
     pub wifi: crate::wifi::Editor,
     pub wifi_reconnect: crate::wifi::reconnect::Reconnect,
     pub mqtt: Mqtt,
