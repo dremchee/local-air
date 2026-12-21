@@ -64,4 +64,12 @@ bin/lair login 192.168.1.20
 bin/lair install my-air
 ```
 
+To share it, pack it into one file.
+
+```sh
+bin/lair pack my-air
+```
+
+This checks the add-on and writes a file such as `home.my_air-0.1.0.lair` with only the files it uses, then names the ones it left out. The owner installs it on the **Add-ons** page of the web panel, also from a phone, or with `bin/lair install FILE.lair`. `lair dev` and `lair check` open the file too. It is an ordinary ZIP archive, without a signature. Firmware updates also end in `.lair`, but neither can be installed in place of the other.
+
 See `examples/rooms` for an add-on with several settings and quick panel tiles, and `bin/lair help` for every command.

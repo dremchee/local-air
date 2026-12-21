@@ -325,6 +325,13 @@ fn lair_signs_in_installs_lists_and_removes_over_the_web_panel() {
         run(args(&format!("install {}", dir.display()))),
         Ok(ExitCode::SUCCESS)
     );
+    // An archive sends the same files as its folder.
+    let archive = home.join("a.lair");
+    pack::write(&archive, &pack::pack(&dir).unwrap().bytes).unwrap();
+    assert_eq!(
+        run(args(&format!("install {}", archive.display()))),
+        Ok(ExitCode::SUCCESS)
+    );
     assert_eq!(run(args("remove home.a")), Ok(ExitCode::SUCCESS));
     // A broken add-on never reaches the panel.
     fs::write(dir.join("settings.json"), "{").unwrap();
@@ -344,6 +351,7 @@ fn lair_signs_in_installs_lists_and_removes_over_the_web_panel() {
             "/api/login",
             "/api/addons",
             "/api/addons",
+            "/api/addons/install",
             "/api/addons/install",
             "/api/addons/remove",
             "/api/logout"
@@ -369,7 +377,8 @@ fn lair_signs_in_installs_lists_and_removes_over_the_web_panel() {
         upload["files"]["manifest.json"].as_str().unwrap(),
         fs::read_to_string(dir.join("manifest.json")).unwrap()
     );
-    assert_eq!(seen[5].1, r#"{"name":"home.a"}"#);
+    assert_eq!(seen[5].1, seen[4].1);
+    assert_eq!(seen[6].1, r#"{"name":"home.a"}"#);
     fs::remove_dir_all(&dir).unwrap();
     fs::remove_dir_all(&home).unwrap();
 }
@@ -383,4 +392,95 @@ fn new_writes_next_to_hidden_files_only() {
     new::write(basic, &dir, "home.a", "A").unwrap();
     assert!(new::write(basic, &dir, "home.a", "A").is_err());
     fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A project of `template` with files that do not belong in its archive.
+fn project(test: &str, template: &str) -> PathBuf {
+    let dir = temp(test);
+    new::write(new::template(template).unwrap(), &dir, "home.a", "A").unwrap();
+    fs::write(dir.join("notes.md"), "mine").unwrap();
+    fs::write(dir.join(".env"), "secret").unwrap();
+    dir
+}
+
+#[test]
+fn every_template_packs_into_an_archive_that_passes_the_check() {
+    for template in new::TEMPLATES {
+        let dir = project(&format!("pack-{}", template.name), template.name);
+        let packed = pack::pack(&dir).unwrap();
+        assert_eq!(packed.left_out, ["notes.md"], "{}", template.name);
+        let unpacked = pack::Unpacked::new(&packed.bytes).unwrap();
+        let folder = unpacked.0.clone();
+        assert_eq!(files::files(&folder), packed.files);
+        for file in &packed.files {
+            assert_eq!(
+                fs::read(folder.join(file)).unwrap(),
+                fs::read(dir.join(file)).unwrap()
+            );
+        }
+        // The same files give the same bytes, whenever they were written.
+        let manifest = fs::read(dir.join("manifest.json")).unwrap();
+        fs::write(dir.join("manifest.json"), manifest).unwrap();
+        assert_eq!(pack::pack(&dir).unwrap().bytes, packed.bytes);
+        drop(unpacked);
+        assert!(!folder.exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[test]
+fn an_archive_takes_the_place_of_a_folder() {
+    let dir = project("archive", "rooms");
+    let out = dir.join("rooms.lair");
+    let (from, to) = (dir.display(), out.display());
+    let pack = format!("pack {from} --output {to}");
+    assert_eq!(run(args(&pack)), Ok(ExitCode::SUCCESS));
+    assert_eq!(run(args(&format!("check {to}"))), Ok(ExitCode::SUCCESS));
+    // An archive inside the project is not one of its files.
+    assert!(!files::files(&dir).contains(&"rooms.lair".to_owned()));
+    assert_eq!(run(args(&pack)), Ok(ExitCode::SUCCESS));
+    // A project with problems leaves the earlier archive alone.
+    let before = fs::read(&out).unwrap();
+    fs::write(dir.join("settings.json"), "{").unwrap();
+    assert_eq!(run(args(&pack)), Ok(ExitCode::FAILURE));
+    assert_eq!(fs::read(&out).unwrap(), before);
+    assert!(matches!(
+        run(args(&format!("pack {from} --output {from}/manifest.json"))),
+        Err(Failure::Usage(_))
+    ));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_strange_archive_is_refused() {
+    use std::io::Write;
+    let archive = |name: &str, data: &[u8]| {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file(name, options).unwrap();
+        zip.write_all(data).unwrap();
+        zip.finish().unwrap().into_inner()
+    };
+    let refused = |bytes: &[u8]| pack::Unpacked::new(bytes).unwrap_err();
+    assert!(refused(b"LAIRPKG1....").contains("firmware"));
+    assert!(refused(b"hello").contains("not an add-on"));
+    for name in [
+        "../out.json",
+        "/etc/out.json",
+        ".hidden",
+        "a/../../out",
+        "a\\b",
+    ] {
+        assert!(
+            refused(&archive(name, b"x")).contains("unexpected"),
+            "{name}"
+        );
+    }
+    // Two megabytes of zeros are a few kilobytes in the archive.
+    let bomb = archive("a.json", &vec![0; 2 << 20]);
+    assert!(refused(&bomb).contains("1 MiB"));
+    let mut damaged = pack::pack(&project("damaged", "basic")).unwrap().bytes;
+    damaged[60] ^= 0xff;
+    assert!(pack::Unpacked::new(&damaged).is_err());
+    fs::remove_dir_all(temp("damaged")).ok();
 }

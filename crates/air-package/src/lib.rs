@@ -16,6 +16,7 @@ pub use manifest::{Manifest, Quick, QuickKind, Version};
 pub use screen::{Node, Screen};
 pub use settings::{Kind, Setting, Settings, Value};
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
@@ -123,6 +124,20 @@ impl Package {
 }
 
 impl Package {
+    /// The files the package uses, `manifest.json` included.
+    pub fn files(&self) -> BTreeSet<String> {
+        let manifest = &self.manifest;
+        let mut files = BTreeSet::from(["manifest.json".to_owned()]);
+        files.extend(manifest.settings.iter().cloned());
+        files.extend(manifest.screens.iter().cloned());
+        files.extend(manifest.icon.iter().cloned());
+        files.extend(manifest.quick.iter().map(|quick| quick.icon.clone()));
+        for screen in &self.screens {
+            files.extend(screen.body.icons().into_iter().map(|(file, ..)| file));
+        }
+        files
+    }
+
     /// Problems of the icon files the package names. [`Package::load`] finds
     /// them for a package made of files, a program calls this for its own.
     pub fn icon_problems(&self) -> Vec<Problem> {

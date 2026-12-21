@@ -497,7 +497,7 @@ fn a_program_builds_drawings_and_literal_texts_that_files_cannot() {
         { "canvas": 0 },
         { "text": { "value": { "en": "{x} {{", "ru": "{x}" } } },
     ] } });
-    let node = Node::build("main.lua", &body, &settings, &[drawing.clone()]).unwrap();
+    let node = Node::build("main.lua", &body, &settings, std::slice::from_ref(&drawing)).unwrap();
     let children = node.children();
     assert_eq!(children[0].element, screen::Element::Canvas(drawing));
     let screen::Element::Text { text, .. } = &children[1].element else {

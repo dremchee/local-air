@@ -6,6 +6,7 @@ mod dev;
 mod device;
 mod files;
 mod new;
+mod pack;
 
 use std::{
     path::{Path, PathBuf},
@@ -17,10 +18,11 @@ lair, the Local Air SDK tool
 
 Usage:
   lair new DIR [--template basic|lua|rooms] [--id ID] [--name NAME]
-  lair dev [DIR]
-  lair check [DIR] [--json]
+  lair dev [DIR|FILE.lair]
+  lair check [DIR|FILE.lair] [--json]
+  lair pack [DIR] [--output FILE.lair]
   lair login ADDRESS
-  lair install [DIR] [--host ADDRESS] [--json]
+  lair install [DIR|FILE.lair] [--host ADDRESS] [--json]
   lair list [--host ADDRESS] [--json]
   lair remove NAME [--host ADDRESS]
   lair logout
@@ -34,6 +36,10 @@ dev    opens the project in DIR, the current folder by default, in the
        another simulator program.
 check  checks the project in DIR, the current folder by default, like the
        panel does before it installs it. --json prints the panel's answer.
+pack   checks the project in DIR, the current folder by default, and puts
+       the files it uses into one archive, named ID-VERSION.lair in the
+       current folder unless --output names another file. dev, check and
+       install take the archive in place of a folder.
 login  signs in to the web panel of the CGS1 at ADDRESS, such as
        192.168.1.20, and keeps the session in ~/.config/lair. The password
        is typed or taken from LAIR_PASSWORD.
@@ -168,13 +174,15 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
                 .map_err(failed)?;
             let simulator =
                 dev::simulator(std::env::var_os("LAIR_SIMULATOR"), &exe).map_err(failed)?;
-            Ok(exit(dev::run(&simulator, dir).map_err(failed)?))
+            let source = pack::Source::open(dir).map_err(failed)?;
+            Ok(exit(dev::run(&simulator, source.dir()).map_err(failed)?))
         }
         Some("check") => {
             let args = Args::parse(args, &[], &["json"])?;
             args.at_most(1)?;
             let dir = args.values.first().map_or(Path::new("."), Path::new);
-            let result = check::check(dir);
+            let source = pack::Source::open(dir).map_err(failed)?;
+            let result = check::check(source.dir());
             if args.flag("json") {
                 println!("{}", check::report(&result));
             } else if result.is_ok() {
@@ -187,6 +195,44 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
             } else {
                 ExitCode::FAILURE
             })
+        }
+        Some("pack") => {
+            let args = Args::parse(args, &["output"], &[])?;
+            args.at_most(1)?;
+            let dir = args.values.first().map_or(Path::new("."), Path::new);
+            let output = args.option("output").map(PathBuf::from);
+            if output.as_ref().is_some_and(|file| {
+                !file
+                    .extension()
+                    .is_some_and(|end| end.eq_ignore_ascii_case("lair"))
+            }) {
+                return Err("--output needs a file name that ends in .lair".into());
+            }
+            let packed = match pack::pack(dir) {
+                Ok(packed) => packed,
+                Err(pack::Refused::Error(error)) => return Err(failed(error)),
+                Err(pack::Refused::Problems(problems)) => {
+                    eprint!("{}", check::text(&Err(problems)));
+                    return Ok(ExitCode::FAILURE);
+                }
+            };
+            let manifest = &packed.package.manifest;
+            let output = output.unwrap_or_else(|| {
+                PathBuf::from(format!("{}-{}.lair", manifest.id, manifest.version))
+            });
+            pack::write(&output, &packed.bytes).map_err(failed)?;
+            println!(
+                "Packed {} {} into {}: {} files, {:.1} KB.",
+                manifest.id,
+                manifest.version,
+                output.display(),
+                packed.files.len(),
+                packed.bytes.len() as f64 / 1000.
+            );
+            if !packed.left_out.is_empty() {
+                println!("Not used and left out: {}.", packed.left_out.join(", "));
+            }
+            Ok(ExitCode::SUCCESS)
         }
         Some("login") => {
             let args = Args::parse(args, &[], &[])?;
@@ -204,6 +250,8 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
             let args = Args::parse(args, &["host"], &["json"])?;
             args.at_most(1)?;
             let dir = args.values.first().map_or(Path::new("."), Path::new);
+            let source = pack::Source::open(dir).map_err(failed)?;
+            let dir = source.dir();
             if air_lua::runs(dir) {
                 return Err(failed(
                     "the CGS1 does not run Lua add-ons yet. Open it with lair dev",

@@ -1,5 +1,5 @@
 //! The files of an add-on folder that `lair install` sends: what the panel
-//! reads, without hidden files and links.
+//! reads, without hidden files, links and archives made by `lair pack`.
 use std::{fs, path::Path};
 
 /// The largest file of an add-on.
@@ -29,7 +29,7 @@ pub fn files(dir: &Path) -> Vec<String> {
                 if prefix.matches('/').count() < 3 {
                     dirs.push((entry.path(), format!("{path}/")));
                 }
-            } else if meta.len() <= MAX_FILE {
+            } else if meta.len() <= MAX_FILE && !name.ends_with(".lair") {
                 found.push(path);
             }
         }
