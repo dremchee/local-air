@@ -147,6 +147,8 @@ pub enum Page {
     PackageTime(u8, u8),
     /// The text of a text setting, on the stock keyboard.
     PackageText(u8, u8),
+    /// A screen of a package: the package and the screen.
+    PackageScreen(u8, u8),
 }
 
 impl Page {

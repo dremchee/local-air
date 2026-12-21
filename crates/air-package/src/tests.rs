@@ -10,9 +10,11 @@ fn package(name: &str, edit: impl FnOnce(&Path)) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("air-package-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join("assets")).unwrap();
+    fs::create_dir_all(dir.join("screens")).unwrap();
     for file in [
         "manifest.json",
         "settings.json",
+        "screens/climate.json",
         "assets/rooms.svg",
         "assets/compact.svg",
     ] {
@@ -198,18 +200,16 @@ fn ids_are_unique() {
 fn quick_buttons_switch_toggle_settings_only() {
     let dir = package("quick", |dir| {
         edit_json(dir, "manifest.json", |m| {
-            m["quick"][0]["setting"] = "room".into()
+            m["quick"][1]["setting"] = "room".into()
         })
     });
     assert_eq!(
         problems(&dir),
-        one("unknown_target", "manifest.json", "/quick/0")
+        one("unknown_target", "manifest.json", "/quick/1")
     );
     let dir = package("open", |dir| {
         edit_json(dir, "manifest.json", |m| {
-            m["quick"][0] = serde_json::json!({
-                "id": "climate", "kind": "open", "screen": "climate", "icon": "assets/rooms.svg"
-            })
+            m["quick"][0]["screen"] = "nowhere".into()
         })
     });
     assert_eq!(
@@ -238,11 +238,11 @@ fn files_stay_inside_the_package() {
 #[test]
 fn links_are_refused() {
     let dir = package("link", |dir| {
-        fs::remove_file(dir.join("assets/rooms.svg")).unwrap();
-        std::os::unix::fs::symlink(dir.join("assets/compact.svg"), dir.join("assets/rooms.svg"))
+        fs::remove_file(dir.join("assets/compact.svg")).unwrap();
+        std::os::unix::fs::symlink(dir.join("assets/rooms.svg"), dir.join("assets/compact.svg"))
             .unwrap();
     });
-    assert_eq!(problems(&dir), one("link", "assets/rooms.svg", ""));
+    assert_eq!(problems(&dir), one("link", "assets/compact.svg", ""));
 }
 
 #[test]
@@ -343,4 +343,121 @@ fn numbers_step_within_their_range() {
     assert_eq!(value, Value::Number(0.3));
     assert!(fine.accepts(&value));
     assert_eq!(fine.show(&value, false), "0.3");
+}
+
+#[test]
+fn the_example_screen_follows_its_settings() {
+    use screen::{fill, Element, Source};
+    let package = Package::load(&example()).unwrap();
+    let [climate] = &package.screens[..] else {
+        panic!("one screen expected");
+    };
+    assert_eq!(climate.id, "climate");
+    assert_eq!(climate.title.get(true), "Климат");
+    let children = climate.body.children();
+    assert_eq!(children.len(), 4);
+    let Element::Reading { source, large } = children[1].element else {
+        panic!("a reading expected");
+    };
+    assert!(large);
+    let mut values: Vec<_> = package
+        .settings
+        .items
+        .iter()
+        .map(|s| s.default_value())
+        .collect();
+    assert_eq!(source, Source::Setting(1));
+    assert_eq!(source.key(&package.settings, &values), Some("co2"));
+    values[1] = Value::Choice(2);
+    assert_eq!(source.key(&package.settings, &values), Some("humidity"));
+    // The compact switch hides the large reading.
+    assert!(children[1].shown(&values));
+    values[0] = Value::Toggle(true);
+    assert!(!children[1].shown(&values));
+    assert!(children[2].shown(&values));
+    assert_eq!(
+        fill("Air it at {airing}!", |id| format!("<{id}>")),
+        "Air it at <airing>!"
+    );
+    let texts = package.visible_texts();
+    assert!(texts.contains(&("screens/climate.json".into(), "/title/ru".into(), "Климат")));
+    assert!(texts.contains(&(
+        "screens/climate.json".into(),
+        "/body/column/children/3/row/children/1/text/value/en".into(),
+        "Air it at {airing}"
+    )));
+}
+
+#[test]
+fn screens_point_at_their_mistakes() {
+    let dir = package("screen", |dir| {
+        edit_json(dir, "screens/climate.json", |s| {
+            let children = &mut s["body"]["column"]["children"];
+            children[0]["text"]["value"]["en"] = "{nowhere}".into();
+            children[1]["unless"] = "room".into();
+            children[2]["row"]["children"][0] = serde_json::json!({"reading": {"key": "co3"}});
+            children[3]["size"] = 10.into();
+            children[3]["fill"] = 1.into();
+            s["body"]["column"]["gap"] = 100.into();
+            s["body"]["column"]["children"]
+                .as_array_mut()
+                .unwrap()
+                .push(serde_json::json!({"text": {"value": {"en": "a", "ru": "б"}}, "icon": {"file": "a.svg"}}));
+        })
+    });
+    let file = "screens/climate.json";
+    let found = problems(&dir);
+    let expected = [
+        ("bad_value", "/body/column/gap"),
+        ("unknown_target", "/body/column/children/0/text/value/en"),
+        ("unknown_target", "/body/column/children/1/unless"),
+        (
+            "bad_value",
+            "/body/column/children/2/row/children/0/reading/key",
+        ),
+        ("bad_node", "/body/column/children/3"),
+        ("bad_node", "/body/column/children/4"),
+    ];
+    for (code, path) in expected {
+        assert!(
+            found.contains(&(code, file.into(), path.into())),
+            "{code} {path} in {found:?}"
+        );
+    }
+    assert_eq!(found.len(), expected.len(), "{found:?}");
+    let dir = package("screen-icon", |dir| {
+        edit_json(dir, "screens/climate.json", |s| {
+            s["body"]["column"]["children"][3]["row"]["children"][0]["icon"]["file"] =
+                "assets/missing.svg".into();
+        })
+    });
+    assert_eq!(
+        problems(&dir),
+        one(
+            "missing_file",
+            "screens/climate.json",
+            "/body/column/children/3/row/children/0/icon/file"
+        )
+    );
+}
+
+#[test]
+fn deep_and_large_screens_are_refused() {
+    let mut node = serde_json::json!({"text": {"value": {"en": "a", "ru": "б"}}});
+    for _ in 0..8 {
+        node = serde_json::json!({"column": {"children": [node]}});
+    }
+    let dir = package("deep", |dir| {
+        edit_json(dir, "screens/climate.json", |s| s["body"] = node)
+    });
+    assert!(problems(&dir).iter().any(|p| p.0 == "too_deep"));
+    let many: Vec<_> = (0..60)
+        .map(|_| serde_json::json!({"text": {"value": {"en": "a", "ru": "б"}}}))
+        .collect();
+    let dir = package("many", |dir| {
+        edit_json(dir, "screens/climate.json", |s| {
+            s["body"] = serde_json::json!({"column": {"children": many}})
+        })
+    });
+    assert!(problems(&dir).iter().any(|p| p.0 == "too_many"));
 }

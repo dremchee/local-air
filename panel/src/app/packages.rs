@@ -143,18 +143,32 @@ impl Registry {
         }
     }
 
-    /// The quick panel buttons of the installed packages, in order. Only
-    /// switches for now: package screens do not exist yet.
+    /// The quick panel buttons of the installed packages, in order.
     pub fn quick_buttons(&self) -> Vec<QuickButton> {
         let mut buttons = Vec::new();
         for (package, installed) in self.installed.iter().enumerate() {
-            for (button, quick) in installed.package.manifest.quick.iter().enumerate() {
-                if matches!(quick.kind, QuickKind::Toggle { .. }) && buttons.len() < MAX_QUICK {
+            for button in 0..installed.package.manifest.quick.len() {
+                if buttons.len() < MAX_QUICK {
                     buttons.push(QuickButton { package, button });
                 }
             }
         }
         buttons
+    }
+
+    /// Whether a button is a switch, as opposed to a shortcut to a screen.
+    pub fn quick_switch(&self, button: QuickButton) -> bool {
+        self.quick_setting(button).is_some()
+    }
+
+    /// The screen a shortcut button opens.
+    pub fn quick_screen(&self, button: QuickButton) -> Option<usize> {
+        let installed = self.installed.get(button.package)?;
+        let QuickKind::Open { screen } = &installed.package.manifest.quick.get(button.button)?.kind
+        else {
+            return None;
+        };
+        installed.package.screens.iter().position(|s| s.id == *screen)
     }
 
     /// The setting a switch button flips.
@@ -347,17 +361,16 @@ mod tests {
     fn a_quick_button_switches_its_setting() {
         let mut registry = Registry::scan(&packages());
         let buttons = registry.quick_buttons();
-        assert_eq!(
-            buttons,
-            [QuickButton {
-                package: 0,
-                button: 0
-            }]
-        );
+        let at = |button| QuickButton { package: 0, button };
+        assert_eq!(buttons, [at(0), at(1)]);
+        assert_eq!(registry.quick_screen(buttons[0]), Some(0));
+        assert!(!registry.quick_switch(buttons[0]));
+        assert!(!registry.press_quick(buttons[0]));
         let key = registry.quick_key();
-        assert!(!registry.quick_on(buttons[0]));
-        assert!(registry.press_quick(buttons[0]));
-        assert!(registry.quick_on(buttons[0]));
+        assert!(registry.quick_switch(buttons[1]));
+        assert!(!registry.quick_on(buttons[1]));
+        assert!(registry.press_quick(buttons[1]));
+        assert!(registry.quick_on(buttons[1]));
         assert_eq!(registry.installed[0].values[0], Value::Toggle(true));
         assert_ne!(registry.quick_key(), key);
         assert_eq!(Registry::default().quick_key(), 0);

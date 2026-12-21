@@ -136,13 +136,13 @@ Without code, package settings and quick panel tiles affect only the package's o
 
 ### What works today
 
-The [air-package](crates/air-package/src/lib.rs) crate reads a package directory and checks the manifest and the settings schema. Screens are not read yet: a screen file only has to be JSON. The example in [packages/rooms](packages/rooms/manifest.json) declares five settings, one of each type, and a quick panel button that switches one of them.
+The [air-package](crates/air-package/src/lib.rs) crate reads a package directory and checks the manifest, the settings schema and the [screens](crates/air-package/src/screen.rs). The example in [packages/rooms](packages/rooms/manifest.json) declares five settings, one of each type, a [screen](packages/rooms/screens/climate.json), a quick panel button that opens it and one that switches a setting.
 
 The panel keeps a [registry](panel/src/app/packages.rs) of the packages in the directories of one folder. While it holds at least one package, the free menu cell shows an **Add-ons** tile. Without packages the menu and every stock screen stay exactly as before. The Add-ons page lists each package with its version and each package that failed to load, dimmed. A package opens its settings page, built from the schema with the stock list rows: a switch for a toggle and a row with the current value for every other type. Switches work. A choice opens a page of its options with the current one marked. A number opens a page with its value between minus and plus buttons and its range below. Each tap moves it one step and applies at once. A time opens the stock hour and minute wheels of the night schedule, in 12 or 24 hours as the clock is set, and the check mark stores it. Text opens the stock keyboard with the current text and a character count, and OK stores it.
 
-Quick panel buttons that switch a setting join the stock Wi-Fi, brightness and Settings buttons on the [shared grid](crates/air-ui/src/widget/quick.rs), up to six package buttons. A tap flips the setting, and a switch that is on is drawn on a filled circle. Without package buttons the quick panel keeps its stock layout. For now every switch button of every installed package is shown: picking them on the Add-ons page comes later, and buttons that open a screen wait for package screens. An icon that does not draw as an SVG fails the package with `bad_icon`. Given a folder for values, the panel writes `<id>/settings.json` there after each change, written like the defaults in the schema, and reads it back when it loads the package. A value that no longer fits the schema, such as a removed option after an update, falls back to its default. The Mac preview keeps values until it quits.
+Quick panel buttons that switch a setting join the stock Wi-Fi, brightness and Settings buttons on the [shared grid](crates/air-ui/src/widget/quick.rs), up to six package buttons. A tap flips the setting, and a switch that is on is drawn on a filled circle. Without package buttons the quick panel keeps its stock layout. A button with `"kind": "open"` opens its screen, and back returns to the quick panel. For now every button of every installed package is shown: picking them on the Add-ons page comes later. An icon that does not draw as an SVG fails the package with `bad_icon`. Given a folder for values, the panel writes `<id>/settings.json` there after each change, written like the defaults in the schema, and reads it back when it loads the package. A value that no longer fits the schema, such as a removed option after an update, falls back to its default. The Mac preview keeps values until it quits.
 
-`make preview` on the Mac loads the packages in [packages](packages). To render the pages of one package in English and Russian, run the command below. It checks the package, opens the menu, the Add-ons page and the package's settings, flips the first switch, picks the second option of the first choice and moves the first number one step up opens the first time and the first text, and presses the first quick panel button, writing a picture of each step. It installs nothing.
+`make preview` on the Mac loads the packages in [packages](packages). To render the pages of one package in English and Russian, run the command below. It checks the package, opens the menu, the Add-ons page, the package's page and each of its screens, flips the first switch, picks the second option of the first choice and moves the first number one step up, opens the first time and the first text, and presses the first quick panel switch, writing a picture of each step. It installs nothing.
 
 ```sh
 cd panel
@@ -157,7 +157,30 @@ A package with problems is refused with every problem at once, each with its fil
 
 The check refuses an unknown field, a missing English or Russian string, an id that is not lowercase letters, digits and `_`, a duplicate id, a default outside its type, a number default that is not a whole number of steps from the minimum, and a quick button whose screen or toggle setting does not exist. Files must stay inside the package: absolute paths, `..`, links, JSON over 64 KiB and icons over 256 KiB are refused. The panel also refuses a string with a character its fonts cannot draw, such as the subscript in CO₂ or Chinese text without the CJK font.
 
-Package screens come next. The panel on the CGS1 does not load packages yet.
+A screen file has a `title` and a `body`, one node of the tree below. The package page lists its screens above the settings, and a screen opens under the stock header with its title and back button.
+
+```json
+{
+  "title": { "en": "Climate", "ru": "Климат" },
+  "body": { "column": { "gap": 20, "children": [
+    { "text": { "value": { "en": "{room}", "ru": "{room}" }, "style": "title" } },
+    { "reading": { "setting": "reading", "size": "large" }, "unless": "compact" },
+    { "row": { "children": [{ "reading": { "key": "temperature" } }, { "reading": { "key": "humidity" } }] } }
+  ] } }
+}
+```
+
+| Node | Fields | Drawn as |
+| --- | --- | --- |
+| `column`, `row` | `children`, `gap` 0–60 (20), `justify` start, center, end or space_between, `align` start, center, end or stretch | The air-ui [containers](crates/air-ui/src/container.rs) |
+| `grid` | `children`, `columns` 1–4, `gap` | Equal columns, each row as high as its tallest cell |
+| `text` | `value` in both languages, `style` title, label, body or note, `muted`, `center` | The stock text styles, wrapped to the width. `{id}` shows the value of a setting |
+| `reading` | `key` co2, pm25, tvoc, temperature or humidity, or `setting`, the id of a choice whose option ids are those keys; `size` small or large | The home screen reading with its unit and air quality bar |
+| `icon` | `file`, an SVG in the package, `size` 16–240 (48) | White, like the quick panel icons |
+
+Every node may also have `size` in pixels or `fill` with a weight along its container, and `when` or `unless` with the id of a toggle setting. A hidden node takes no space. A screen has at most 48 nodes, 6 levels deep. A mistake is reported with the JSON pointer of the node, and a `{id}` that names no setting with the pointer of the text. Charts, bars and tap actions on screens come later, as does the carousel next to the home screen.
+
+The panel on the CGS1 does not load packages yet.
 
 ## SDK for users and AI agents
 

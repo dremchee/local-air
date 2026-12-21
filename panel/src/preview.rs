@@ -817,12 +817,16 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
     for (locale, suffix) in [(Locale::En, "en"), (Locale::Ru, "ru")] {
         ui.nav.screen.prefs.locale = locale;
         ui.nav.packages.installed[0].values = defaults.clone();
-        // The quick panel with the package's buttons, then the first one
-        // pressed.
+        // The quick panel with the package's buttons, then its first
+        // switch pressed.
         ui.nav.page = Page::Quick;
         shot(&mut ui, Page::Quick, format!("quick-{suffix}"))?;
-        if let Some(centers) = ui.nav.quick_centers() {
-            tap(&mut ui, centers[3])?;
+        let buttons = ui.nav.packages.quick_buttons();
+        let switch = buttons
+            .iter()
+            .position(|&button| ui.nav.packages.quick_switch(button));
+        if let (Some(centers), Some(switch)) = (ui.nav.quick_centers(), switch) {
+            tap(&mut ui, centers[3 + switch])?;
             shot(&mut ui, Page::Quick, format!("quick-on-{suffix}"))?;
         }
         ui.nav.packages.installed[0].values = defaults.clone();
@@ -838,9 +842,23 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             Page::PackageSettings(0),
             format!("settings-{suffix}"),
         )?;
-        // The switch of the first row, if the first setting is a toggle.
-        let row = air_display::settings::row(0);
-        tap(&mut ui, egui::pos2(row.right() - 60., row.center().y))?;
+        // Each screen, from its row above the settings.
+        let screens = ui.nav.packages.installed[0].package.screens.len();
+        for screen in 0..screens.min(6) {
+            tap(&mut ui, air_display::settings::row(screen).center())?;
+            shot(
+                &mut ui,
+                Page::PackageScreen(0, screen as u8),
+                format!("screen-{screen}-{suffix}"),
+            )?;
+            tap(&mut ui, egui::pos2(60., 60.))?;
+        }
+        // The settings rows follow the screens.
+        let row = |index: usize| air_display::settings::row(screens + index);
+        let fits = |index: &usize| screens + index < 6;
+        // The switch of the first setting, if it is a toggle.
+        let row0 = row(0);
+        tap(&mut ui, egui::pos2(row0.right() - 60., row0.center().y))?;
         shot(
             &mut ui,
             Page::PackageSettings(0),
@@ -854,8 +872,8 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             .items
             .iter()
             .position(|s| matches!(s.kind, air_package::Kind::Choice { .. }));
-        if let Some(index) = choice.filter(|&index| index < 6) {
-            tap(&mut ui, air_display::settings::row(index).center())?;
+        if let Some(index) = choice.filter(fits) {
+            tap(&mut ui, row(index).center())?;
             shot(
                 &mut ui,
                 Page::PackageChoice(0, index as u8),
@@ -875,8 +893,8 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             .items
             .iter()
             .position(|s| matches!(s.kind, air_package::Kind::Number { .. }));
-        if let Some(index) = number.filter(|&index| index < 6) {
-            tap(&mut ui, air_display::settings::row(index).center())?;
+        if let Some(index) = number.filter(fits) {
+            tap(&mut ui, row(index).center())?;
             tap(&mut ui, egui::pos2(570., 330.))?;
             shot(
                 &mut ui,
@@ -892,8 +910,8 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             .items
             .iter()
             .position(|s| matches!(s.kind, air_package::Kind::Text { .. }));
-        if let Some(index) = text.filter(|&index| index < 6) {
-            tap(&mut ui, air_display::settings::row(index).center())?;
+        if let Some(index) = text.filter(fits) {
+            tap(&mut ui, row(index).center())?;
             shot(
                 &mut ui,
                 Page::PackageText(0, index as u8),
@@ -908,8 +926,8 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             .items
             .iter()
             .position(|s| matches!(s.kind, air_package::Kind::Time { .. }));
-        if let Some(index) = time.filter(|&index| index < 6) {
-            tap(&mut ui, air_display::settings::row(index).center())?;
+        if let Some(index) = time.filter(fits) {
+            tap(&mut ui, row(index).center())?;
             shot(
                 &mut ui,
                 Page::PackageTime(0, index as u8),

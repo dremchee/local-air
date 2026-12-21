@@ -13,6 +13,7 @@ mod layers;
 mod menu;
 pub mod mqtt;
 mod package;
+mod package_screen;
 pub mod quality;
 mod resources;
 mod savers;
@@ -141,6 +142,8 @@ pub struct Egui {
     /// Icons of the package quick buttons, off and on, in the order of
     /// `Registry::quick_buttons`.
     package_icons: Vec<[TextureHandle; 2]>,
+    /// Icons of package screens.
+    screen_icons: package_screen::ScreenIcons,
     values: [Measurement; 5],
     originals: [Option<f64>; 5],
 }

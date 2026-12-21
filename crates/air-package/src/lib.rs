@@ -7,9 +7,11 @@
 //! so an author or an agent can fix the package without reading Rust.
 mod json;
 pub mod manifest;
+pub mod screen;
 pub mod settings;
 
 pub use manifest::{Manifest, Quick, QuickKind, Version};
+pub use screen::Screen;
 pub use settings::{Kind, Setting, Settings, Value};
 
 use std::fmt;
@@ -68,6 +70,8 @@ pub struct Package {
     pub dir: PathBuf,
     pub manifest: Manifest,
     pub settings: Settings,
+    /// In the order of the manifest.
+    pub screens: Vec<Screen>,
 }
 
 impl Package {
@@ -80,19 +84,35 @@ impl Package {
         let Some(manifest) = manifest else {
             return Err(problems);
         };
+        let before = problems.len();
         let settings = match &manifest.settings {
             Some(file) => json::read(dir, file, &mut problems)
                 .and_then(|value| Settings::parse(file, &value, &mut problems)),
             None => Some(Settings::default()),
         };
+        // Screens refer to settings: broken settings are reported once,
+        // not again by every screen that uses them.
+        let settings_ok = problems.len() == before;
         // Unreadable settings are one problem, not one more per quick button.
         manifest.check_files(dir, settings.as_ref(), &mut problems);
+        let mut screens = Vec::new();
+        if let Some(settings) = settings.as_ref().filter(|_| settings_ok) {
+            for file in &manifest.screens {
+                let screen = json::read(dir, file, &mut problems)
+                    .and_then(|value| Screen::parse(file, &value, settings, &mut problems));
+                screens.extend(screen);
+            }
+        }
+        for screen in &screens {
+            check_icons(dir, screen, &screen.body, &mut problems);
+        }
         let settings = settings.unwrap_or_default();
         if problems.is_empty() {
             Ok(Self {
                 dir: dir.to_owned(),
                 manifest,
                 settings,
+                screens,
             })
         } else {
             Err(problems)
@@ -147,7 +167,38 @@ impl Package {
                 _ => {}
             }
         }
+        fn screen_texts<'a>(
+            texts: &mut Vec<(String, String, &'a str)>,
+            file: &str,
+            node: &'a screen::Node,
+        ) {
+            if let screen::Element::Text { text: value, .. } = &node.element {
+                text(texts, file, format!("{}/text/value", node.path), value);
+            }
+            for child in node.children() {
+                screen_texts(texts, file, child);
+            }
+        }
+        for screen in &self.screens {
+            text(&mut texts, &screen.file, "/title".into(), &screen.title);
+            screen_texts(&mut texts, &screen.file, &screen.body);
+        }
         texts
+    }
+}
+
+/// Icons of a screen must stay inside the package.
+fn check_icons(dir: &Path, screen: &Screen, node: &screen::Node, problems: &mut Vec<Problem>) {
+    if let screen::Element::Icon { file, .. } = &node.element {
+        let before = problems.len();
+        inside(dir, file, MAX_ICON, problems);
+        for problem in &mut problems[before..] {
+            problem.file = screen.file.clone();
+            problem.path = format!("{}/icon/file", node.path);
+        }
+    }
+    for child in node.children() {
+        check_icons(dir, screen, child, problems);
     }
 }
 

@@ -6,16 +6,31 @@ use air_package::{Kind, Package, Value as Setting};
 use air_ui::widget::list::{Item, Line, List};
 use air_ui::widget::quick;
 
-/// The settings page of a package: a switch for each toggle and a row with
-/// the current value for every other setting, scrolled by `scroll`. A tap
-/// gives the setting's index. `values` holds one value per setting.
+/// A row of a package page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PackageRow {
+    Screen(usize),
+    Setting(usize),
+}
+
+/// The page of a package: a row for each of its screens, then its
+/// settings, a switch for each toggle and a row with the current value for
+/// every other setting, scrolled by `scroll`. `values` holds one value per
+/// setting.
 pub(crate) fn settings_list<'a>(
     package: &'a Package,
     values: &[Setting],
     russian: bool,
     scroll: f32,
-) -> List<'a, usize> {
-    let items = package
+) -> List<'a, PackageRow> {
+    let screens = package.screens.iter().enumerate().map(|(index, screen)| {
+        let line = Line::Link {
+            name: screen.title.get(russian),
+            value: String::new(),
+        };
+        Item::new(line, PackageRow::Screen(index))
+    });
+    let settings = package
         .settings
         .items
         .iter()
@@ -34,9 +49,9 @@ pub(crate) fn settings_list<'a>(
                     value: setting.show(value, russian),
                 },
             };
-            Item::new(line, index)
-        })
-        .collect();
+            Item::new(line, PackageRow::Setting(index))
+        });
+    let items = screens.chain(settings).collect();
     List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, scroll)
 }
 
@@ -128,7 +143,9 @@ impl Navigation {
 
     pub(crate) fn package_max_scroll(&self, index: u8) -> f32 {
         let installed = self.packages.installed.get(usize::from(index));
-        max_scroll(installed.map_or(0, |installed| installed.values.len()))
+        max_scroll(installed.map_or(0, |installed| {
+            installed.package.screens.len() + installed.values.len()
+        }))
     }
 
     /// A tap on a package page. `None`: not a package page.
@@ -153,10 +170,17 @@ impl Navigation {
                     self.russian(),
                     self.scroll,
                 );
-                let Some(&setting) = list.tap(start, end) else {
-                    return Some(false);
+                let screens = installed.package.screens.len();
+                let setting = match list.tap(start, end) {
+                    Some(&PackageRow::Setting(setting)) => setting,
+                    Some(&PackageRow::Screen(screen)) => {
+                        self.go_to(Page::PackageScreen(index as u8, screen as u8));
+                        self.scroll = 0.;
+                        return Some(true);
+                    }
+                    None => return Some(false),
                 };
-                let y = list.row(setting).center().y;
+                let y = list.row(screens + setting).center().y;
                 let kind = &installed.package.settings.items[setting].kind;
                 let editor = match kind {
                     Kind::Choice { .. } => Some(Page::PackageChoice(index as u8, setting as u8)),
@@ -216,6 +240,10 @@ impl Navigation {
                     }
                     Some(index) => {
                         let button = self.packages.quick_buttons()[index - 3];
+                        if let Some(screen) = self.packages.quick_screen(button) {
+                            self.go_to(Page::PackageScreen(button.package as u8, screen as u8));
+                            return Some(true);
+                        }
                         return Some(self.packages.press_quick(button));
                     }
                     None => return Some(false),
@@ -363,6 +391,7 @@ impl Egui {
             let package = &registry.installed[index].package;
             let mut problems = self.package_glyphs(package);
             problems.extend(package_icon_problems(package));
+            problems.extend(package_screen::icon_problems(package));
             if problems.is_empty() {
                 index += 1;
             } else {
@@ -389,6 +418,7 @@ impl Egui {
             })
             .collect();
         self.nav.packages = registry;
+        self.load_screen_icons();
     }
 
     /// The quick panel with package buttons: Wi-Fi, brightness and
@@ -420,7 +450,7 @@ impl Egui {
                     size: texture.size_vec2(),
                     tint: Color32::WHITE,
                 },
-                on: Some(on),
+                on: self.nav.packages.quick_switch(*button).then_some(on),
             }
             .paint(p, *center + vec2(dx, 0.));
         }
@@ -460,6 +490,9 @@ impl Egui {
                     list,
                     self.nav.choice_max_scroll(package, setting),
                 );
+            }
+            Page::PackageScreen(package, screen) => {
+                return self.package_screen(p, usize::from(package), usize::from(screen));
             }
             Page::PackageText(package, setting) => {
                 let Some(schema) = self.nav.text_setting(package, setting) else {
@@ -638,9 +671,18 @@ mod tests {
             .map(|s| s.default_value())
             .collect();
         let list = settings_list(&package, &values, true, 0.);
-        assert_eq!(list.items.len(), 5);
+        assert_eq!(list.items.len(), 6);
         assert_eq!(
             list.items[0].line,
+            Line::Link {
+                name: "Климат",
+                value: String::new()
+            }
+        );
+        assert_eq!(list.items[0].action, Some(PackageRow::Screen(0)));
+        let list = settings_list(&package, &values, true, settings::PITCH);
+        assert_eq!(
+            list.items[1].line,
             Line::Switch {
                 name: "Компактный вид",
                 on: false,
@@ -648,16 +690,16 @@ mod tests {
             }
         );
         assert_eq!(
-            list.items[2].line,
+            list.items[3].line,
             Line::Link {
                 name: "Порог CO2",
                 value: "1000 ppm".into()
             }
         );
         // Every row answers its own taps, the switch only on the switch.
-        let row = list.row(3).center();
-        assert_eq!(list.tap(row, row), Some(&3));
-        let row = list.row(0).center();
+        let row = list.row(4).center();
+        assert_eq!(list.tap(row, row), Some(&PackageRow::Setting(3)));
+        let row = list.row(1).center();
         assert_eq!(list.tap(row, row), None);
     }
 
@@ -673,24 +715,30 @@ mod tests {
         assert_eq!(ui.nav.scroll, 0.);
         tap(&mut ui, settings::row(0).center());
         assert_eq!(ui.nav.page, Page::PackageSettings(0));
-        let switch = settings::row(0).right_center() - vec2(60., 0.);
+        // The screen comes first, then the settings.
+        let setting = |index: usize| settings::row(index + 1);
+        tap(&mut ui, settings::row(0).center());
+        assert_eq!(ui.nav.page, Page::PackageScreen(0, 0));
+        tap(&mut ui, crate::nav::BACK.center());
+        assert_eq!(ui.nav.page, Page::PackageSettings(0));
+        let switch = setting(0).right_center() - vec2(60., 0.);
         tap(&mut ui, switch);
         assert_eq!(
             ui.nav.packages.installed[0].values[0],
             Setting::Toggle(true)
         );
         // A choice opens its options, and picking one returns.
-        tap(&mut ui, settings::row(1).center());
+        tap(&mut ui, setting(1).center());
         assert_eq!(ui.nav.page, Page::PackageChoice(0, 1));
         tap(&mut ui, settings::row(2).center());
         assert_eq!(ui.nav.page, Page::PackageSettings(0));
         assert_eq!(ui.nav.packages.installed[0].values[1], Setting::Choice(2));
-        tap(&mut ui, settings::row(1).center());
+        tap(&mut ui, setting(1).center());
         tap(&mut ui, crate::nav::BACK.center());
         assert_eq!(ui.nav.page, Page::PackageSettings(0));
         assert_eq!(ui.nav.packages.installed[0].values[1], Setting::Choice(2));
         // A number opens its page, where minus and plus step it.
-        tap(&mut ui, settings::row(2).center());
+        tap(&mut ui, setting(2).center());
         assert_eq!(ui.nav.page, Page::PackageNumber(0, 2));
         let [(_, minus), (_, plus)] = STEPPERS;
         tap(&mut ui, plus);
@@ -710,7 +758,7 @@ mod tests {
         assert_eq!(ui.nav.page, Page::PackageSettings(0));
         // A time opens the stock wheels at its value. Confirming stores
         // the wheels' time, back leaves it.
-        tap(&mut ui, settings::row(3).center());
+        tap(&mut ui, setting(3).center());
         assert_eq!(ui.nav.page, Page::PackageTime(0, 3));
         assert_eq!(ui.nav.datetime.night_minutes(), 7 * 60 + 30);
         assert_eq!(ui.nav.package_time_title(), Some("Airing reminder"));
@@ -721,7 +769,7 @@ mod tests {
             ui.nav.packages.installed[0].values[3],
             Setting::Time(7 * 60 + 30)
         );
-        tap(&mut ui, settings::row(3).center());
+        tap(&mut ui, setting(3).center());
         ui.nav.datetime.begin_night(21 * 60 + 5);
         tap(&mut ui, pos2(660., 60.));
         assert_eq!(ui.nav.page, Page::PackageSettings(0));
@@ -730,7 +778,7 @@ mod tests {
             Setting::Time(21 * 60 + 5)
         );
         // Text opens the keyboard with the current text. OK stores it.
-        tap(&mut ui, settings::row(4).center());
+        tap(&mut ui, setting(4).center());
         assert_eq!(ui.nav.page, Page::PackageText(0, 4));
         assert!(ui.nav.page.keyboard());
         assert_eq!(ui.nav.package_keyboard.text(), "Office");
@@ -750,7 +798,7 @@ mod tests {
             Setting::Text("Offic q".into())
         );
         // The limit counts characters: 24 for this setting.
-        tap(&mut ui, settings::row(4).center());
+        tap(&mut ui, setting(4).center());
         for _ in 0..30 {
             tap(&mut ui, at(KeyboardKey::Char('q')));
         }
@@ -776,11 +824,11 @@ mod tests {
         assert_eq!(ui.nav.light_icon(), crate::nav::QUICK_LIGHT.icon);
         ui.set_packages(Registry::load([rooms().dir]));
         let centers = ui.nav.quick_centers().unwrap();
-        // Four buttons: two rows of two.
-        assert_eq!(centers.len(), 4);
-        assert_eq!(centers[0].y, centers[1].y);
-        assert_eq!(centers[2].y, centers[3].y);
-        assert!(centers[2].y > centers[0].y);
+        // Five buttons: a row of three and a row of two.
+        assert_eq!(centers.len(), 5);
+        assert_eq!(centers[0].y, centers[2].y);
+        assert_eq!(centers[4].y, centers[4].y);
+        assert!(centers[4].y > centers[0].y);
         let mut pixels = vec![[0; 4]; SIDE * SIDE];
         let lit = |pixels: &[[u8; 4]], center: Pos2| {
             // Inside the circle, above the icon.
@@ -788,8 +836,8 @@ mod tests {
             pixels[y * SIDE + x][1] > 200
         };
         ui.render(&mut pixels).unwrap();
-        assert!(!lit(&pixels, centers[3]));
-        tap(&mut ui, centers[3]);
+        assert!(!lit(&pixels, centers[4]));
+        tap(&mut ui, centers[4]);
         assert_eq!(ui.nav.page, Page::Quick);
         assert_eq!(
             ui.nav.packages.installed[0].values[0],
@@ -797,7 +845,12 @@ mod tests {
         );
         // The filled circle of a switch that is on, in a fresh frame.
         ui.render(&mut pixels).unwrap();
-        assert!(lit(&pixels, centers[3]));
+        assert!(lit(&pixels, centers[4]));
+        // The shortcut opens the screen, and back returns to the panel.
+        tap(&mut ui, centers[3]);
+        assert_eq!(ui.nav.page, Page::PackageScreen(0, 0));
+        tap(&mut ui, crate::nav::BACK.center());
+        assert_eq!(ui.nav.page, Page::Quick);
         tap(&mut ui, centers[1]);
         assert_eq!(ui.nav.page, Page::Light);
         ui.nav.page = Page::Quick;

@@ -207,11 +207,6 @@ impl Manifest {
         if let Some(file) = &self.icon {
             icon(file, problems);
         }
-        for file in &self.screens {
-            // The screen layout is read with the screens. For now the file
-            // must be JSON.
-            json::read(dir, file, problems);
-        }
         for (index, button) in self.quick.iter().enumerate() {
             icon(&button.icon, problems);
             let problem = |message: String| Problem {

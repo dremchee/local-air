@@ -1,0 +1,39 @@
+{
+  "title": { "en": "Climate", "ru": "Климат" },
+  "body": {
+    "column": {
+      "children": [
+        {
+          "text": {
+            "value": { "en": "{room}", "ru": "{room}" },
+            "style": "title"
+          }
+        },
+        { "reading": { "setting": "reading", "size": "large" }, "unless": "compact" },
+        {
+          "row": {
+            "children": [
+              { "reading": { "key": "temperature" } },
+              { "reading": { "key": "humidity" } }
+            ]
+          }
+        },
+        {
+          "row": {
+            "align": "center",
+            "children": [
+              { "icon": { "file": "assets/rooms.svg", "size": 40 } },
+              {
+                "text": {
+                  "value": { "en": "Air it at {airing}", "ru": "Проветрить в {airing}" },
+                  "muted": true
+                }
+              }
+            ]
+          },
+          "unless": "compact"
+        }
+      ]
+    }
+  }
+}
