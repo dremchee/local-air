@@ -373,20 +373,27 @@ impl Motion {
         dx: f32,
         page: Page,
         summary: bool,
+        carousel: u8,
         wrap: bool,
         released: bool,
     ) -> Page {
         let current = f32::from(page.home_index());
         let first = if summary { -1. } else { 0. };
+        // Package screens follow the quick panel.
+        let last = 1. + f32::from(carousel);
         // A wrap-around swipe continues past either end: the first page
-        // follows the last one at index 2, and the last one precedes the
+        // follows the last one at `last + 1`, and the last one precedes the
         // first one at `first - 1`.
-        let (lo, hi) = if wrap { (first - 1., 2.) } else { (first, 1.) };
+        let (lo, hi) = if wrap {
+            (first - 1., last + 1.)
+        } else {
+            (first, last)
+        };
         let (origin, pressed) = self.origin.unwrap_or((current, self.now));
         // A re-grab during a wrapped slide starts from its own side.
         let current = match () {
-            _ if wrap && origin > 1. && current == first => 2.,
-            _ if wrap && origin < first && current == 1. => first - 1.,
+            _ if wrap && origin > last && current == first => last + 1.,
+            _ if wrap && origin < first && current == last => first - 1.,
             _ => current,
         };
         // Swiper Slide resistance, in panel pixels. A re-grab starts at the
@@ -402,7 +409,7 @@ impl Motion {
         let x = if wrap {
             x.clamp(lo, hi)
         } else {
-            x.clamp(first - 1., 2.)
+            x.clamp(first - 1., last + 1.)
         };
         if summary && (x < 0. || x > 1.) {
             // Settle in-card effects before rasterizing the two visible pages.
@@ -442,10 +449,10 @@ impl Motion {
         });
         self.origin = None;
         self.drag = None;
-        let index = if to > 1. {
+        let index = if to > last {
             first
         } else if to < first {
-            1.
+            last
         } else {
             to
         };
@@ -457,6 +464,8 @@ impl Motion {
             Page::Summary
         } else if index == 0. {
             Page::Sensors
+        } else if index > 1. {
+            Page::Carousel(index as u8 - 2)
         } else if expanded {
             Page::Light
         } else {

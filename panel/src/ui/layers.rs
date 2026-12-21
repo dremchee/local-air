@@ -147,6 +147,9 @@ impl Egui {
             && self.nav.power == Power::Closed
             && self.nav.motion.card() >= 1.
             && self.nav.motion.light(false).1 == 0.
+            // Package screens are painted directly: the cached layer holds
+            // only the stock home pages.
+            && self.nav.packages.carousel_len() == 0
     }
 
     pub(super) fn use_history_controls(&self) -> bool {

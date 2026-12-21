@@ -40,15 +40,17 @@ impl Slice {
 }
 
 // Use integer edges so adjacent scissor rectangles never leave a seam.
-// The first index is -1 with a clock/weather summary and 0 without one.
+// The first index is -1 with a clock/weather summary and 0 without one. The
+// last is 1, the quick panel, or the last package screen after it.
 fn slices(
     position: f32,
     first: i32,
+    last: i32,
     wrap: bool,
     effect: Effect,
     slide: Option<(f32, f32)>,
 ) -> [Option<Slice>; 2] {
-    let page = |i: i32| first + (i - first).rem_euclid(2 - first);
+    let page = |i: i32| first + (i - first).rem_euclid(last + 1 - first);
     let x = (position * WIDTH as f32).round() as i32;
     if effect != Effect::Slide {
         if let Some((from, to)) = slide.filter(|(from, to)| (position - to) * (to - from) > 0.) {
@@ -61,14 +63,14 @@ fn slices(
                 0
             };
             let edge = WIDTH - extra;
-            let under = (extra > 0 && effect == Effect::Cover && (wrap || dst < 1))
+            let under = (extra > 0 && effect == Effect::Cover && (wrap || dst < last))
                 .then(|| Slice::new(page(dst - 1), 0, edge, WIDTH).under(effect, WIDTH));
             return [under, Some(Slice::new(page(dst), -extra, 0, edge))];
         }
     }
-    if !wrap && !(first * WIDTH..=WIDTH).contains(&x) {
+    if !wrap && !(first * WIDTH..=last * WIDTH).contains(&x) {
         // At an unwrapped end only a strip of background is exposed.
-        let end = if x < 0 { first } else { 1 };
+        let end = if x < 0 { first } else { last };
         let dx = end * WIDTH - x;
         return [
             Some(Slice::new(end, dx, dx.max(0), (WIDTH + dx).min(WIDTH))),
@@ -91,6 +93,7 @@ impl Egui {
         let visible = slices(
             nav.motion.position(nav.page.home_index()),
             if nav.has_summary() { -1 } else { 0 },
+            1 + i32::from(nav.packages.carousel_len()),
             nav.screen.prefs.wrap,
             effect,
             nav.motion.slide_ends(),
@@ -117,9 +120,12 @@ impl Egui {
         };
         // Most slides only need a horizontal offset. Avoid cloning and
         // scaling glyph meshes when the painter already accepts that offset.
-        let transform = scale != 1. || (slice.page == -1 && slice.dx != 0);
+        // The summary and package screens paint at their own place only.
+        let fixed = slice.page == -1 || slice.page > 1;
+        let transform = scale != 1. || (fixed && slice.dx != 0);
         let draw = |layer: &Painter, dx| match slice.page {
             -1 => self.home_summary(layer),
+            2.. => self.carousel_screen(layer, (slice.page - 2) as usize),
             0 => {
                 let centers = self.sensors(layer, dx);
                 self.preparing_icons(layer, &centers, 0.);

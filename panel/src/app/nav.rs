@@ -149,6 +149,8 @@ pub enum Page {
     PackageText(u8, u8),
     /// A screen of a package: the package and the screen.
     PackageScreen(u8, u8),
+    /// A package screen in the home carousel, by its place there.
+    Carousel(u8),
 }
 
 impl Page {
@@ -178,14 +180,17 @@ impl Page {
     pub fn is_home(self) -> bool {
         matches!(
             self,
-            Self::Summary | Self::Sensors | Self::Quick | Self::Light
+            Self::Summary | Self::Sensors | Self::Quick | Self::Light | Self::Carousel(_)
         )
     }
 
+    /// The place of a home page in the row: the summary, the readings, the
+    /// quick panel, then the package screens.
     pub(crate) fn home_index(self) -> i8 {
         match self {
             Self::Summary => -1,
             Self::Quick | Self::Light => 1,
+            Self::Carousel(place) => 2 + place as i8,
             _ => 0,
         }
     }
@@ -846,9 +851,10 @@ impl Navigation {
         if self.page.is_home() && (self.motion.drag.is_some() || (horizontal && slider.is_none())) {
             let summary = self.has_summary();
             let wrap = self.screen.prefs.wrap;
+            let carousel = self.packages.carousel_len();
             let target = self
                 .motion
-                .swipe(delta.x, self.page, summary, wrap, released);
+                .swipe(delta.x, self.page, summary, carousel, wrap, released);
             if released {
                 self.page = target;
             }

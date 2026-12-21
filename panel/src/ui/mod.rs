@@ -486,7 +486,7 @@ impl Egui {
                     self.menu(p);
                     return;
                 }
-                if self.gpu_active() {
+                if self.gpu_active() || self.nav.packages.carousel_len() > 0 {
                     self.gpu_home(p);
                     return;
                 }

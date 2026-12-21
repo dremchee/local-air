@@ -143,7 +143,7 @@ fn wraps_join_the_same_page_pair_on_both_ends() {
     for first in [-1, 0] {
         for effect in EFFECTS {
             for pos in [1.25, first as f32 - 0.75] {
-                let [Some(a), Some(b)] = slices(pos, first, true, effect, None) else {
+                let [Some(a), Some(b)] = slices(pos, first, 1, true, effect, None) else {
                     panic!()
                 };
                 assert_eq!((a.page, b.page), (1, first));
@@ -164,19 +164,34 @@ fn wraps_join_the_same_page_pair_on_both_ends() {
 fn unwrapped_overscroll_and_cover_rebound_preserve_the_correct_edge() {
     for effect in EFFECTS {
         for (pos, page, dx) in [(-1.25, -1, 180), (1.25, 1, -180)] {
-            let [Some(a), None] = slices(pos, -1, false, effect, None) else {
+            let [Some(a), None] = slices(pos, -1, 1, false, effect, None) else {
                 panic!()
             };
             assert_eq!((a.page, a.dx, a.end - a.start), (page, dx, 540));
         }
     }
-    let [Some(a), Some(b)] = slices(0.05, -1, false, Effect::Cover, Some((-0.3, 0.))) else {
+    let [Some(a), Some(b)] = slices(0.05, -1, 1, false, Effect::Cover, Some((-0.3, 0.))) else {
         panic!()
     };
     assert_eq!((a.page, a.start, a.cover), (-1, 684, 1.));
     assert_eq!((b.page, b.dx, b.end), (0, -36, 684));
-    let [None, Some(b)] = slices(-0.05, -1, false, Effect::Parallax, Some((0.3, 0.))) else {
+    let [None, Some(b)] = slices(-0.05, -1, 1, false, Effect::Parallax, Some((0.3, 0.))) else {
         panic!()
     };
     assert_eq!((b.page, b.dx, b.end), (0, 0, 720));
+}
+
+#[test]
+fn package_screens_extend_the_row_after_the_quick_panel() {
+    let pages = |pos, wrap| {
+        let [a, b] = slices(pos, 0, 3, wrap, Effect::Slide, None);
+        (a.map(|s| s.page), b.map(|s| s.page))
+    };
+    assert_eq!(pages(1.5, false), (Some(1), Some(2)));
+    assert_eq!(pages(2.5, false), (Some(2), Some(3)));
+    // Past the last screen: background without wrap-around, the readings
+    // with it.
+    assert_eq!(pages(3.25, false), (Some(3), None));
+    assert_eq!(pages(3.5, true), (Some(3), Some(0)));
+    assert_eq!(pages(-0.5, true), (Some(3), Some(0)));
 }

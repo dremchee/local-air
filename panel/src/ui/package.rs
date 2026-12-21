@@ -30,27 +30,28 @@ pub(crate) fn settings_list<'a>(
         };
         Item::new(line, PackageRow::Screen(index))
     });
-    let settings = package
-        .settings
-        .items
-        .iter()
-        .zip(values)
-        .enumerate()
-        .map(|(index, (setting, value))| {
-            let name = setting.label.get(russian);
-            let line = match (&setting.kind, value) {
-                (Kind::Toggle { .. }, &Setting::Toggle(on)) => Line::Switch {
-                    name,
-                    on,
-                    available: true,
-                },
-                _ => Line::Link {
-                    name,
-                    value: setting.show(value, russian),
-                },
-            };
-            Item::new(line, PackageRow::Setting(index))
-        });
+    let settings =
+        package
+            .settings
+            .items
+            .iter()
+            .zip(values)
+            .enumerate()
+            .map(|(index, (setting, value))| {
+                let name = setting.label.get(russian);
+                let line = match (&setting.kind, value) {
+                    (Kind::Toggle { .. }, &Setting::Toggle(on)) => Line::Switch {
+                        name,
+                        on,
+                        available: true,
+                    },
+                    _ => Line::Link {
+                        name,
+                        value: setting.show(value, russian),
+                    },
+                };
+                Item::new(line, PackageRow::Setting(index))
+            });
     let items = screens.chain(settings).collect();
     List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, scroll)
 }
@@ -419,6 +420,13 @@ impl Egui {
             .collect();
         self.nav.packages = registry;
         self.load_screen_icons();
+        // A carousel screen that is gone leaves for the readings.
+        if let Page::Carousel(place) = self.nav.page {
+            if place >= self.nav.packages.carousel_len() {
+                self.nav.page = Page::Sensors;
+                self.nav.motion.cancel();
+            }
+        }
     }
 
     /// The quick panel with package buttons: Wi-Fi, brightness and
@@ -856,6 +864,49 @@ mod tests {
         ui.nav.page = Page::Quick;
         tap(&mut ui, centers[2]);
         assert_eq!(ui.nav.page, Page::Menu);
+    }
+
+    #[test]
+    fn package_screens_follow_the_quick_panel_in_the_home_row() {
+        let mut ui = Egui::new().unwrap();
+        ui.set_packages(Registry::load([rooms().dir]));
+        assert_eq!(ui.nav.packages.carousel_len(), 1);
+        let mut ms: u64 = 1_000;
+        let mut swipe = |ui: &mut Egui| {
+            ms += 1_000;
+            let at = |x: f32| pos2(x, 400.);
+            let time = |extra| std::time::Duration::from_millis(ms + extra);
+            ui.nav.input_at(Pointer::Down(at(620.)), time(0));
+            ui.nav.input_at(Pointer::Move(at(80.)), time(100));
+            ui.nav.input_at(Pointer::Up(at(80.)), time(150));
+            ui.nav.tick_ui(time(2_000));
+        };
+        ui.nav.page = Page::Sensors;
+        swipe(&mut ui);
+        assert_eq!(ui.nav.page, Page::Quick);
+        swipe(&mut ui);
+        assert_eq!(ui.nav.page, Page::Carousel(0));
+        // The last page stays put without wrap-around.
+        swipe(&mut ui);
+        assert_eq!(ui.nav.page, Page::Carousel(0));
+        let mut pixels = vec![[0; 4]; SIDE * SIDE];
+        ui.render(&mut pixels).unwrap();
+        // The title of the screen is left to its own page: the room name
+        // starts the body below the status bar.
+        let lit = |pixels: &[[u8; 4]], x0: usize, y0: usize, x1: usize, y1: usize| {
+            (y0..y1).any(|y| (x0..x1).any(|x| pixels[y * SIDE + x][1] > 200))
+        };
+        assert!(lit(&pixels, 30, 90, 200, 140));
+        // Three dots, the last one current.
+        let dot = |pixels: &[[u8; 4]], x: usize| pixels[36 * SIDE + x][1];
+        assert!(dot(&pixels, 378) > dot(&pixels, 342));
+        ui.nav.screen.prefs.wrap = true;
+        swipe(&mut ui);
+        assert_eq!(ui.nav.page, Page::Sensors);
+        // Without the package the carousel page is gone.
+        ui.nav.page = Page::Carousel(0);
+        ui.set_packages(Registry::default());
+        assert_eq!(ui.nav.page, Page::Sensors);
     }
 
     #[test]

@@ -294,7 +294,12 @@ impl Controls {
                 && minute != s.seconds / 60
                 && matches!(
                     nav.page,
-                    Page::Sensors | Page::Quick | Page::Light | Page::Summary | Page::DateTime(_)
+                    Page::Sensors
+                        | Page::Quick
+                        | Page::Light
+                        | Page::Summary
+                        | Page::Carousel(_)
+                        | Page::DateTime(_)
                 ));
         redraw |=
             changed && (s.mode != Mode::Active || matches!(nav.page, Page::Screen | Page::Light));

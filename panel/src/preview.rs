@@ -830,6 +830,22 @@ pub fn package(dir: &Path, out: &Path) -> Result<()> {
             shot(&mut ui, Page::Quick, format!("quick-on-{suffix}"))?;
         }
         ui.nav.packages.installed[0].values = defaults.clone();
+        // Each package screen in the home carousel, after the quick panel.
+        for place in 0..ui.nav.packages.carousel_len() {
+            ui.nav.page = Page::Carousel(place);
+            shot(
+                &mut ui,
+                Page::Carousel(place),
+                format!("carousel-{place}-{suffix}"),
+            )?;
+        }
+        // Halfway from the quick panel to the first screen.
+        if ui.nav.packages.carousel_len() > 0 {
+            ui.nav.page = Page::Quick;
+            ui.nav.motion.drag = Some(1.5);
+            shot(&mut ui, Page::Quick, format!("carousel-swipe-{suffix}"))?;
+            ui.nav.motion.drag = None;
+        }
         ui.nav.page = Page::Menu;
         let (scroll, _) = air_display::nav::menu_tap(Page::Addons).ok_or("no Add-ons tile")?;
         ui.nav.scroll = scroll;

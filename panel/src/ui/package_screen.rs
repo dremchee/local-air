@@ -13,6 +13,8 @@ use std::collections::BTreeMap;
 
 /// Where a screen body goes: below the header, inside the side margins.
 pub(super) const BODY: Rect = Rect::from_min_max(pos2(30., 130.), pos2(690., 700.));
+/// Where a screen body goes in the home carousel, below the status bar.
+pub(super) const CAROUSEL_BODY: Rect = Rect::from_min_max(pos2(30., 90.), pos2(690., 700.));
 
 /// Rasterized screen icons by package, file and size.
 pub(super) type ScreenIcons = BTreeMap<(usize, String, u32), TextureHandle>;
@@ -63,15 +65,18 @@ impl Egui {
                     if loaded.contains_key(&key) {
                         continue;
                     }
-                    let bytes = std::fs::read(installed.package.dir.join(&key.1)).unwrap_or_default();
+                    let bytes =
+                        std::fs::read(installed.package.dir.join(&key.1)).unwrap_or_default();
                     let Ok(pixels) = icons::rasterize_icon(&bytes, key.2) else {
                         continue;
                     };
                     let size = [pixels.width() as usize, pixels.height() as usize];
                     let image = egui::ColorImage::from_rgba_premultiplied(size, pixels.data());
-                    let texture = self
-                        .ctx
-                        .load_texture("package-screen", image, egui::TextureOptions::LINEAR);
+                    let texture = self.ctx.load_texture(
+                        "package-screen",
+                        image,
+                        egui::TextureOptions::LINEAR,
+                    );
                     loaded.insert(key, texture);
                 }
             }
@@ -84,8 +89,28 @@ impl Egui {
         let Some(installed) = self.nav.packages.installed.get(package) else {
             return false;
         };
-        let Some(screen) = installed.package.screens.get(screen) else {
+        let Some(title) = installed.package.screens.get(screen).map(|s| &s.title) else {
             return false;
+        };
+        let russian = self.nav.screen.prefs.locale == crate::locale::Locale::Ru;
+        self.page_header(p, title.get(russian));
+        self.screen_body(p, package, screen, BODY);
+        true
+    }
+
+    /// A package screen of the home carousel, without its title.
+    pub(super) fn carousel_screen(&self, p: &Painter, place: usize) {
+        if let Some(at) = self.nav.packages.carousel().get(place) {
+            self.screen_body(p, at.package, at.screen, CAROUSEL_BODY);
+        }
+    }
+
+    fn screen_body(&self, p: &Painter, package: usize, screen: usize, area: Rect) {
+        let Some(installed) = self.nav.packages.installed.get(package) else {
+            return;
+        };
+        let Some(screen) = installed.package.screens.get(screen) else {
+            return;
         };
         let view = View {
             ui: self,
@@ -93,18 +118,16 @@ impl Egui {
             package,
             russian: self.nav.screen.prefs.locale == crate::locale::Locale::Ru,
         };
-        self.page_header(p, screen.title.get(view.russian));
-        let body = p.with_clip_rect(BODY.intersect(p.clip_rect()));
+        let body = p.with_clip_rect(area.intersect(p.clip_rect()));
         if !screen.body.shown(&installed.values) {
-            return true;
+            return;
         }
-        let size = view.measure(&body, &screen.body, BODY.width());
+        let size = view.measure(&body, &screen.body, area.width());
         let area = match screen.body.element {
-            Element::Column(_) | Element::Row(_) | Element::Grid { .. } => BODY,
-            _ => Rect::from_min_size(BODY.min, vec2(BODY.width(), size.y)),
+            Element::Column(_) | Element::Row(_) | Element::Grid { .. } => area,
+            _ => Rect::from_min_size(area.min, vec2(area.width(), size.y)),
         };
         view.paint(&body, &screen.body, area);
-        true
     }
 }
 
@@ -238,7 +261,14 @@ impl View<'_> {
     }
 
     /// The height of each row of a grid.
-    fn grid_rows(&self, p: &Painter, columns: usize, gap: f32, children: &[Node], width: f32) -> Vec<f32> {
+    fn grid_rows(
+        &self,
+        p: &Painter,
+        columns: usize,
+        gap: f32,
+        children: &[Node],
+        width: f32,
+    ) -> Vec<f32> {
         let cell = (width - gap * (columns - 1) as f32) / columns as f32;
         self.visible(children)
             .chunks(columns)
@@ -368,11 +398,7 @@ impl View<'_> {
             .map(|v| quality::grade(crate::KEYS[i], v, prefs.units.china))
             .unwrap_or((color::READING_INACTIVE, value.message()));
         let active = !value.display.is_empty();
-        let shown = if active {
-            value.display.as_str()
-        } else {
-            "--"
-        };
+        let shown = if active { value.display.as_str() } else { "--" };
         let size = if large {
             ReadingSize::Large
         } else {

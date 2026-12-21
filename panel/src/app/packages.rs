@@ -16,6 +16,16 @@ pub struct QuickButton {
     pub button: usize,
 }
 
+/// Package screens in the home carousel, after the quick panel.
+pub const MAX_CAROUSEL: usize = 6;
+
+/// A package screen in the home carousel: the package and the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CarouselScreen {
+    pub package: usize,
+    pub screen: usize,
+}
+
 pub struct Installed {
     pub package: Package,
     /// One value per setting, in the order of the schema.
@@ -156,6 +166,30 @@ impl Registry {
         buttons
     }
 
+    /// The screens of the installed packages in the home carousel, in
+    /// order.
+    pub fn carousel(&self) -> Vec<CarouselScreen> {
+        let all = self
+            .installed
+            .iter()
+            .enumerate()
+            .flat_map(|(package, installed)| {
+                (0..installed.package.screens.len())
+                    .map(move |screen| CarouselScreen { package, screen })
+            });
+        all.take(MAX_CAROUSEL).collect()
+    }
+
+    /// The number of screens in the home carousel.
+    pub fn carousel_len(&self) -> u8 {
+        let screens = self
+            .installed
+            .iter()
+            .map(|i| i.package.screens.len())
+            .sum::<usize>();
+        screens.min(MAX_CAROUSEL) as u8
+    }
+
     /// Whether a button is a switch, as opposed to a shortcut to a screen.
     pub fn quick_switch(&self, button: QuickButton) -> bool {
         self.quick_setting(button).is_some()
@@ -168,7 +202,11 @@ impl Registry {
         else {
             return None;
         };
-        installed.package.screens.iter().position(|s| s.id == *screen)
+        installed
+            .package
+            .screens
+            .iter()
+            .position(|s| s.id == *screen)
     }
 
     /// The setting a switch button flips.

@@ -54,9 +54,10 @@ impl Egui {
         }
         let selected = self.nav.motion.dot(self.nav.page.home_index());
         let first = if self.nav.has_summary() { -1 } else { 0 };
-        let center = if first == 0 { 351. } else { 360. };
-        for index in first..=1 {
-            let x = center + 18. * index as f32;
+        let last = 1 + self.nav.packages.carousel_len() as i8;
+        let middle = f32::from(first + last) / 2.;
+        for index in first..=last {
+            let x = 360. + 18. * (index as f32 - middle);
             let weight = (1. - (index as f32 - selected).abs()).max(0.);
             p.circle_filled(
                 pos2(x, 36.),
