@@ -737,3 +737,48 @@ fn normal_stop_and_recovery_follow_the_factory_pin_order() {
         }
     });
 }
+
+/// The device stream and the simulated channel share the monitor. Switching
+/// PM2.5 off forgets the sample, and a late frame cannot bring it back.
+#[test]
+fn simulated_pm25_follows_the_device_stream_through_faults_and_a_switch() {
+    use crate::simulation::{Channel, Sample};
+    let good = pm25::decode(&PM).unwrap();
+    let recorded = || Sample {
+        raw: good.raw_ug_m3,
+        value: good.corrected_ug_m3,
+    };
+    let mut stream = Stream::new(1);
+    // The device allows 6 s for a 1 s stream. Use the same limit here.
+    let mut simulated = Channel::new(air_sensors::Sensor::Pm25, 2000, 0);
+    let mut last = reading(Status::Preparing);
+    for second in 1..=20 {
+        let at = second * 1000;
+        let ok = matches!(second, 3..=5 | 18..);
+        let result = if ok {
+            Ok(good)
+        } else {
+            Err(uart::Error::Particle(pm25::Error::Checksum))
+        };
+        last = stream.sample(Duration::from_millis(at), at, result);
+        simulated.record(at, if ok { Ok(recorded()) } else { Err("checksum") });
+        let r = simulated.reading(at, at);
+        assert_eq!(
+            (last.status, last.value, last.raw, last.sampled_ms),
+            (r.status, r.value, r.raw, r.sampled_ms),
+            "{second} s"
+        );
+        assert_eq!(
+            (last.unit, last.polls, last.failures, last.error),
+            (r.unit, r.polls, r.failures, r.error)
+        );
+    }
+    let off = for_request(last, None);
+    simulated.disable();
+    simulated.record(21_000, Ok(recorded()));
+    let r = simulated.reading(21_000, 21_000);
+    for r in [off, r] {
+        assert_eq!((r.status, r.powered), (Status::Disabled, false));
+        assert_eq!((r.value, r.raw, r.sampled_ms), (None, None, None));
+    }
+}

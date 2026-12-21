@@ -11,7 +11,8 @@ use crate::{
     model::{Reading, Sensors, Status},
     sensors::{indices::Indices, trh},
 };
-use recording::Sample;
+use air_sensors::Sensor;
+pub(crate) use recording::Sample;
 use serde::Serialize;
 use std::time::Duration;
 
@@ -40,9 +41,9 @@ pub struct Snapshot {
     pub reset: Option<reset::Report>,
 }
 
-struct Channel {
+pub(crate) struct Channel {
     monitor: Monitor,
-    unit: &'static str,
+    sensor: Sensor,
     period: u64,
     raw: Option<f32>,
     polls: u64,
@@ -51,10 +52,10 @@ struct Channel {
 }
 
 impl Channel {
-    fn new(unit: &'static str, period: u64, start: u64) -> Self {
+    pub(crate) fn new(sensor: Sensor, period: u64, start: u64) -> Self {
         Self {
             monitor: Monitor::new(Duration::from_millis(start)),
-            unit,
+            sensor,
             period,
             raw: None,
             polls: 0,
@@ -63,14 +64,14 @@ impl Channel {
         }
     }
 
-    fn disable(&mut self) {
+    pub(crate) fn disable(&mut self) {
         self.monitor.disable();
         self.raw = None;
         self.error = None;
         self.failures = 0;
     }
 
-    fn record(&mut self, at: u64, result: Result<Sample, &'static str>) {
+    pub(crate) fn record(&mut self, at: u64, result: Result<Sample, &'static str>) {
         self.polls += 1;
         match result {
             Ok(s) => {
@@ -87,7 +88,7 @@ impl Channel {
             .sample(Duration::from_millis(at), result.ok().map(|s| s.value));
     }
 
-    fn reading(&mut self, now_ms: u64, next: u64) -> Reading {
+    pub(crate) fn reading(&mut self, now_ms: u64, next: u64) -> Reading {
         let now = Duration::from_millis(now_ms);
         let stale_after_ms = 3 * self.period;
         let value = self
@@ -105,7 +106,7 @@ impl Channel {
         Reading {
             status,
             powered: status != Status::Disabled,
-            unit: self.unit,
+            unit: self.sensor.unit(),
             raw: value.and(self.raw),
             value,
             sampled_ms,
@@ -160,12 +161,12 @@ impl Simulation {
             Scenario::Cold | Scenario::Day => tvoc_delay(None),
             Scenario::Restart => tvoc_delay(Some(Duration::from_secs(850))),
         };
-        let mut pm25 = Channel::new("µg/m³", 1000, 0);
+        let mut pm25 = Channel::new(Sensor::Pm25, 1000, 0);
         if !pm_enabled {
             pm25.disable();
         }
-        let co2 = Channel::new("ppm", 2100, 0);
-        let temperature = Channel::new("°C", 2000, 0);
+        let co2 = Channel::new(Sensor::Co2, 2100, 0);
+        let temperature = Channel::new(Sensor::Temperature, 2000, 0);
         Self {
             scenario,
             now: 0,
@@ -179,8 +180,8 @@ impl Simulation {
             co2,
             pm25,
             temperature,
-            humidity: Channel::new("%", 2000, 0),
-            tvoc: Channel::new("ppb", 2000, tvoc_ready),
+            humidity: Channel::new(Sensor::Humidity, 2000, 0),
+            tvoc: Channel::new(Sensor::Tvoc, 2000, tvoc_ready),
             filter: recording::filter(cold),
         }
     }

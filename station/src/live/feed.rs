@@ -10,6 +10,7 @@ use crate::{
     mqtt::Frame,
     sensors::indices::Indices,
 };
+use air_sensors::Sensor;
 use serde::Serialize;
 use std::{
     fs,
@@ -253,12 +254,18 @@ impl Default for Feed {
             at: 0,
             history_quarter: None,
             clock_trusted: false,
-            channels: ["ppm", "°C", "%", "ppb"].map(|u| empty(u, Status::Initializing)),
+            channels: [
+                Sensor::Co2,
+                Sensor::Temperature,
+                Sensor::Humidity,
+                Sensor::Tvoc,
+            ]
+            .map(|s| empty(s.unit(), Status::Initializing)),
             polled: [updated; 4],
             seen: [None; 4],
             previous: [None; 4],
             collected: [false; 4],
-            pm25: empty("μg/m³", Status::Disabled),
+            pm25: empty(Sensor::Pm25.unit(), Status::Disabled),
             time_sync: None,
             compensation: None,
             co2_service: None,
@@ -376,7 +383,6 @@ impl Feed {
     pub(super) fn values_at(&self, at: Instant) -> Values {
         let state = self.0.lock().unwrap();
         std::array::from_fn(|i| {
-            let limit = state.channels[i].stale_after_ms;
             [
                 state.seen[i].zip(state.channels[i].value),
                 state.previous[i],
@@ -385,7 +391,7 @@ impl Feed {
             .flatten()
             .find(|&(seen, _)| {
                 at.checked_duration_since(seen)
-                    .is_some_and(|age| millis(age) < limit)
+                    .is_some_and(|age| !state.channels[i].expired(Some(millis(age))))
             })
             .map(|(_, v)| v)
         })
@@ -447,67 +453,65 @@ impl Feed {
     fn snapshot_with(&self, current: impl FnOnce(u64) -> Option<u64>) -> Snapshot {
         // Release the station lock before checking the committed panel profile.
         // A report, reconnect or HTTP request can arrive between two polls.
-        let state = *self.0.lock().unwrap();
-        let mut pm25 = state.pm25;
-        if pm25.pm25_run.is_some() {
-            pm25 = particles::for_request(pm25, current(state.generation));
+        let mut state = *self.0.lock().unwrap();
+        if state.pm25.pm25_run.is_some() {
+            state.pm25 = particles::for_request(state.pm25, current(state.generation));
         }
-        let at = Instant::now();
-        let elapsed = at.duration_since(state.updated).as_millis() as u64;
-        let now = if state.at == 0 {
+        state.snapshot(Instant::now())
+    }
+}
+
+impl State {
+    /// Everything published at `at`. The clock is an argument, so freshness
+    /// can be compared with the simulator at the same timestamps.
+    fn snapshot(&self, at: Instant) -> Snapshot {
+        let mut pm25 = self.pm25;
+        let elapsed = at.duration_since(self.updated).as_millis() as u64;
+        let now = if self.at == 0 {
             0
         } else {
-            state.at.saturating_add(elapsed)
+            self.at.saturating_add(elapsed)
         };
         // UART age was measured before the I²C/S8 reads, not at publication.
-        let pm_elapsed = at.duration_since(state.pm25_at).as_millis() as u64;
+        let pm_elapsed = at.duration_since(self.pm25_at).as_millis() as u64;
         pm25.age_ms = pm25
             .age_ms
             .map(|age| age.saturating_add(pm_elapsed))
             .or_else(|| pm25.sampled_ms.and_then(|t| now.checked_sub(t)));
         pm25.remaining_ms = pm25.remaining_ms.saturating_sub(pm_elapsed);
-        if pm25.status == Status::Collecting
-            && pm25.age_ms.is_none_or(|age| age >= pm25.stale_after_ms)
-        {
-            pm25.status = Status::Stale;
-            pm25.raw = None;
-            pm25.value = None;
-            pm25.error = Some("poll_stalled");
+        if pm25.status == Status::Collecting && pm25.expired(pm25.age_ms) {
+            pm25.stall();
         }
         // Keep relative ages and live values for the LCD. MQTT requires a
         // confirmed sample timestamp and therefore publishes no guessed dates.
-        if !state.clock_trusted {
+        if !self.clock_trusted {
             pm25.sampled_ms = None;
         }
         // Each channel ages on its own. A stalled runner or an expired sample
         // hides only that number, even while the other sensors keep updating.
-        let attempt = |i: usize| millis(at.saturating_duration_since(state.polled[i]));
+        let attempt = |i: usize| millis(at.saturating_duration_since(self.polled[i]));
         let [co2, temperature, humidity, tvoc] = std::array::from_fn(|i| {
-            let mut c = state.channels[i];
+            let mut c = self.channels[i];
             let since = attempt(i);
-            let age = state.seen[i]
+            let age = self.seen[i]
                 .filter(|_| c.value.is_some())
                 .map(|seen| millis(at.saturating_duration_since(seen)));
             c.age_ms = age.or_else(|| c.sampled_ms.and_then(|t| now.checked_sub(t)));
-            if !state.clock_trusted {
+            if !self.clock_trusted {
                 c.sampled_ms = None;
             }
             c.remaining_ms = c.remaining_ms.saturating_sub(since);
-            if since >= c.stale_after_ms {
-                c.status = Status::Stale;
+            if c.expired(Some(since)) {
+                c.stall();
                 c.startup_ms = None;
-                c.raw = None;
-                c.value = None;
-                c.error = Some("poll_stalled");
-            } else if age.is_some_and(|age| age >= c.stale_after_ms) {
-                c.raw = None;
-                c.value = None;
-                c.status = if c.failures > 0 {
-                    Status::Abnormal
+            } else if age.is_some_and(|age| c.expired(Some(age))) {
+                if c.failures > 0 {
+                    c.status = Status::Abnormal;
+                    c.raw = None;
+                    c.value = None;
                 } else {
-                    c.error = Some("poll_stalled");
-                    Status::Stale
-                };
+                    c.stall();
+                }
             }
             c
         });
@@ -520,30 +524,32 @@ impl Feed {
         };
         Snapshot {
             version: air_sensors::state::VERSION,
-            cycle: state.generation,
+            cycle: self.generation,
             simulated: false,
             source: "direct",
             now_ms: now,
-            clock_available: state.at != 0,
-            clock_trusted: state.clock_trusted,
-            time_sync: state.time_sync.map(|s| s.status),
-            time_sync_source: state.time_sync.and_then(|s| s.source),
-            time_sync_error: state.time_sync.and_then(|s| s.error),
-            compensation: state
+            clock_available: self.at != 0,
+            clock_trusted: self.clock_trusted,
+            time_sync: self.time_sync.map(|s| s.status),
+            time_sync_source: self.time_sync.and_then(|s| s.source),
+            time_sync_error: self.time_sync.and_then(|s| s.error),
+            compensation: self
                 .compensation
-                .filter(|_| attempt(TVOC) < tvoc.stale_after_ms),
+                .filter(|_| !tvoc.expired(Some(attempt(TVOC)))),
             history_day_offset: true,
             history_day_starts: true,
             history_display: true,
-            history_pending: state.clock_trusted
-                && state.history_quarter != Some(now / crate::archive::STEP),
+            history_pending: self.clock_trusted
+                && self.history_quarter != Some(now / crate::archive::STEP),
             sensors,
             indices: crate::model::indices(&sensors),
-            co2_service: state.co2_service,
-            tvoc_reset_run: state.tvoc_reset_run,
+            co2_service: self.co2_service,
+            tvoc_reset_run: self.tvoc_reset_run,
         }
     }
 }
 
+#[cfg(test)]
+mod parity;
 #[cfg(test)]
 mod tests;

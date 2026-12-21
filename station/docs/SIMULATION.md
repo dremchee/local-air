@@ -86,14 +86,14 @@ In `warm` at 0 ms, the separate `indices` field contains `{"pmv":0,"poa":85}`. W
 | Key in `sensors` | Unit | Period | `warm` at 0 ms |
 |---|---|---:|---:|
 | `co2` | ppm | 2100 ms | 747 |
-| `pm25` | µg/m³ | 1000 ms | 8.5128 |
+| `pm25` | μg/m³ | 1000 ms | 8.5128 |
 | `temperature` | °C | 2000 ms | 22.7 |
 | `humidity` | % | 2000 ms | 32.9 |
 | `tvoc` | ppb | 2000 ms | 291.479 |
 
 - `value` contains the corrected value and `raw` the value before correction. Show the number only when `status == "collecting"` and `value !== null`. Zero is valid.
 - `disabled` means turned off, `preparing` means waiting, `initializing` means TVOC initialization or a sensor reset, `stale` means the age limit has expired, and `abnormal` means a failure. In these states both values are `null`. `powered` reflects the power model. `remaining_ms` gives the countdown to the scheduled first sample.
-- `sampled_ms` and `age_ms` refer to the last successful sample. Until there is one, they are `null`. After a single error, the previous number is kept until `stale_after_ms` is reached. Three `period_ms` periods are chosen. A new error does not reset the age. Six in a row move a working channel to `abnormal`. The first valid response restores readings. Before the first response after startup, missed reads count as warm-up: the channel stays in `preparing` until six consecutive errors accumulate. Before the first station snapshot, the panel also shows “Measuring…”, not “Error”.
+- `sampled_ms` and `age_ms` refer to the last successful sample. Until there is one, they are `null`. After a single error, the previous number is kept until `stale_after_ms` is reached. Three `period_ms` periods are chosen. A new error does not reset the age. Six in a row move a working channel to `abnormal`. The first valid response restores readings. Before the first response after startup, missed reads count as warm-up and the channel stays in `preparing`, for 30 s in the simulator and until six consecutive errors on the device. The device also reports `abnormal` instead of `stale` when a sample expires after a failed read. The number disappears at the same age in both, as the [parity tests](../src/live/feed/parity.rs) check. Before the first station snapshot, the panel also shows “Measuring…”, not “Error”.
 - `polls` counts attempts over the whole run, `failures` counts consecutive failures, and `error` contains the reason for the last error or `null`.
 - `GET /health` confirms that the process is available. Channel state is checked separately. If the service is unavailable, the client must clear old values. The QML example limits the response wait to 750 ms.
 

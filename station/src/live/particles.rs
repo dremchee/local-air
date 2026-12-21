@@ -422,7 +422,7 @@ fn reading(status: Status) -> Reading {
     Reading {
         status,
         powered: false,
-        unit: "μg/m³",
+        unit: air_sensors::Sensor::Pm25.unit(),
         raw: None,
         value: None,
         sampled_ms: None,
@@ -725,11 +725,8 @@ impl Worker {
         }
         let mut r = *self.latest.lock().unwrap();
         r.age_ms = r.sampled_ms.and_then(|t| at.checked_sub(t));
-        if r.status == Status::Collecting && r.age_ms.is_none_or(|age| age >= r.stale_after_ms) {
-            r.status = Status::Stale;
-            r.raw = None;
-            r.value = None;
-            r.error = Some("poll_stalled");
+        if r.status == Status::Collecting && r.expired(r.age_ms) {
+            r.stall();
         }
         Ok(r)
     }

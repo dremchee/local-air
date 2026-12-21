@@ -72,11 +72,24 @@ pub fn valid_reading(value: f32) -> bool {
 }
 
 impl Reading {
+    /// The one age limit of a sample. A sample without a known age is too old.
+    pub fn expired(&self, age_ms: Option<u64>) -> bool {
+        age_ms.is_none_or(|age| age >= self.stale_after_ms)
+    }
+
+    /// Hide the number of a reader that stopped answering.
+    pub fn stall(&mut self) {
+        self.status = Status::Stale;
+        self.raw = None;
+        self.value = None;
+        self.error = Some("poll_stalled");
+    }
+
     pub fn fresh_value(&self, age_ms: Option<u64>) -> Option<f32> {
         self.value.filter(|&x| {
             self.powered
                 && self.status == Status::Collecting
-                && age_ms.is_some_and(|age| age < self.stale_after_ms)
+                && !self.expired(age_ms)
                 && valid_reading(x)
         })
     }

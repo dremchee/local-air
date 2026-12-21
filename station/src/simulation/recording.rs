@@ -62,7 +62,7 @@ const TRH: [&str; 8] = [
 const VOC: [u16; 8] = [531, 536, 539, 529, 527, 542, 539, 521];
 
 #[derive(Clone, Copy)]
-pub(super) struct Sample {
+pub(crate) struct Sample {
     pub raw: f32,
     pub value: f32,
 }
