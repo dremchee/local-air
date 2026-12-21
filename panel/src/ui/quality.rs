@@ -1,81 +1,17 @@
-//! Display bands from CGS1 4.1.8_0287, AirEvalution::initHash.
-//! The first matching upper bound wins, including exact boundaries.
+//! Quality grades by key, for screens and packages that name a metric by its
+//! key. The first matching upper limit wins, including exact boundaries.
 use crate::locale::Key;
-use air_offsets::bands as limits;
+use crate::sensor::{self, Grade};
+use air_sensors::{Metric, Standard};
 use egui::Color32;
+#[cfg(test)]
 const GREEN: u32 = 0x00e400;
+#[cfg(test)]
 const YELLOW: u32 = 0xffd600;
-const RED: u32 = 0xff0000;
-const CYAN: u32 = 0x00e5ff;
-const MINT: u32 = 0x02ffae;
-const SPRING_GREEN: u32 = 0x00ff69;
-const OLIVE: u32 = 0xa3b202;
-const ORANGE: u32 = 0xff7e00;
-const MAROON: u32 = 0x7e0023;
-const PURPLE: u32 = 0xcc0065;
-const END: f64 = f64::INFINITY;
-type Band = (f64, u32, Key);
 
-pub fn bands(key: &str, china: bool) -> &'static [Band] {
-    match key {
-        "poa" => &[
-            (limits::POA[0], YELLOW, Key::Uncomfortable),
-            (END, GREEN, Key::Comfortable),
-        ],
-        "pmv" => &[
-            (limits::PMV[0], CYAN, Key::PmvCold),
-            (limits::PMV[1], MINT, Key::PmvCool),
-            (limits::PMV[2], SPRING_GREEN, Key::PmvSlightlyCool),
-            (limits::PMV[3], GREEN, Key::PmvNeutral),
-            (limits::PMV[4], OLIVE, Key::PmvSlightlyWarm),
-            (limits::PMV[5], ORANGE, Key::PmvWarm),
-            (END, RED, Key::PmvHot),
-        ],
-        "co2" => &[
-            (limits::CO2[0], GREEN, Key::Normal),
-            (limits::CO2[1], YELLOW, Key::SlightlyHigh),
-            (limits::CO2[2], RED, Key::High),
-            (END, MAROON, Key::VeryHigh),
-        ],
-        "tvoc" => &[
-            (limits::TVOC[0], GREEN, Key::Excellent),
-            (limits::TVOC[1], GREEN, Key::Good),
-            (limits::TVOC[2], YELLOW, Key::SlightlyHigh),
-            (limits::TVOC[3], RED, Key::High),
-            (END, MAROON, Key::VeryHigh),
-        ],
-        "temperature" => &[
-            (limits::TEMPERATURE[0], CYAN, Key::Cold),
-            (limits::TEMPERATURE[1], CYAN, Key::SlightlyCool),
-            (limits::TEMPERATURE[2], GREEN, Key::Comfortable),
-            (limits::TEMPERATURE[3], YELLOW, Key::SlightlyHot),
-            (END, ORANGE, Key::Hot),
-        ],
-        "humidity" => &[
-            (limits::HUMIDITY[0], ORANGE, Key::VeryDry),
-            (limits::HUMIDITY[1], YELLOW, Key::Dry),
-            (limits::HUMIDITY[2], GREEN, Key::Comfortable),
-            (limits::HUMIDITY[3], CYAN, Key::Humid),
-            (END, CYAN, Key::VeryHumid),
-        ],
-        "pm25" if china => &[
-            (limits::PM25_CN[0], GREEN, Key::Excellent),
-            (limits::PM25_CN[1], YELLOW, Key::Good),
-            (limits::PM25_CN[2], ORANGE, Key::LightPollution),
-            (limits::PM25_CN[3], RED, Key::ModeratePollution),
-            (limits::PM25_CN[4], PURPLE, Key::HeavyPollution),
-            (END, MAROON, Key::SeverePollution),
-        ],
-        "pm25" => &[
-            (limits::PM25[0], GREEN, Key::Good),
-            (limits::PM25[1], YELLOW, Key::Moderate),
-            (limits::PM25[2], ORANGE, Key::SlightlyUnhealthy),
-            (limits::PM25[3], RED, Key::Unhealthy),
-            (limits::PM25[4], PURPLE, Key::VeryUnhealthy),
-            (END, MAROON, Key::Hazardous),
-        ],
-        _ => &[],
-    }
+pub fn bands(key: &str, china: bool) -> &'static [Grade] {
+    let standard = if china { Standard::China } else { Standard::Us };
+    Metric::from_key(key).map_or(&[], |metric| sensor::grades(metric, standard))
 }
 pub fn color(rgb: u32) -> Color32 {
     let [_, r, g, b] = rgb.to_be_bytes();

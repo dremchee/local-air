@@ -93,7 +93,7 @@ impl Egui {
         if s.metric.uses_shares() {
             if let Metric::Sensor(sensor) = s.metric {
                 // Keep units out of the header cache shared with the 24-hour chart.
-                let name = NAMES[crate::card(sensor)];
+                let name = crate::sensor::name(sensor);
                 let title = format!("{} · {}", locale.text(Key::History), locale.text(name));
                 let font = widgets::fit_font(p, &title, 31., 470.);
                 let x = 130.

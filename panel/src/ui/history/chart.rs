@@ -252,7 +252,7 @@ impl Egui {
         let (key, name, unit) = match metric {
             Metric::Sensor(sensor) => (
                 sensor.key(),
-                NAMES[crate::card(sensor)],
+                crate::sensor::name(sensor),
                 units.localized_label(sensor, locale),
             ),
             Metric::Index(index) => (index.key(), index.label(), ""),

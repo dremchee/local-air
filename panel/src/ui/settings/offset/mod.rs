@@ -377,7 +377,8 @@ impl Navigation {
             Item::new(Line::Link { name, value }, action)
         };
         let items = match view {
-            View::Main => crate::ui::NAMES
+            View::Main => crate::SENSORS
+                .map(crate::sensor::name)
                 .into_iter()
                 .enumerate()
                 .map(|(i, name)| {

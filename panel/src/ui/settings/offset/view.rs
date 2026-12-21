@@ -145,7 +145,11 @@ impl Egui {
         let rect = p.text(
             pos2(130., y + 59.),
             Align2::LEFT_CENTER,
-            self.nav.screen.prefs.locale.text(NAMES[e.sensor]),
+            self.nav
+                .screen
+                .prefs
+                .locale
+                .text(crate::sensor::name(crate::SENSORS[e.sensor])),
             FontId::proportional(air_ui::text::LABEL),
             WHITE,
         );

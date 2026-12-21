@@ -113,10 +113,15 @@ impl Host for PanelHost<'_> {
             .map(|v| quality::grade(crate::KEYS[i], v, prefs.units.china).0)
             .unwrap_or(color::READING_INACTIVE);
         Some(Shown {
-            name: locale.text(NAMES[i]).to_owned(),
+            name: locale
+                .text(crate::sensor::name(crate::SENSORS[i]))
+                .to_owned(),
             subscript: crate::SENSORS[i].formula().map(|(_, sub)| sub),
             value: value.display.clone(),
-            unit: prefs.units.localized_label(crate::SENSORS[i], locale).to_owned(),
+            unit: prefs
+                .units
+                .localized_label(crate::SENSORS[i], locale)
+                .to_owned(),
             bar,
         })
     }

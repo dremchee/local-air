@@ -66,7 +66,13 @@ impl Navigation {
         let link = |name, value, action| Item::new(Line::Link { name, value }, action);
         let mut items: Vec<_> = ORDER
             .into_iter()
-            .map(|i| link(locale.text(NAMES[i]), value(i), Diagnostic::Sensor(i)))
+            .map(|i| {
+                link(
+                    locale.text(crate::sensor::name(crate::SENSORS[i])),
+                    value(i),
+                    Diagnostic::Sensor(i),
+                )
+            })
             .collect();
         items.push(link(
             locale.text(Key::DiagnosticScreen),
@@ -199,7 +205,7 @@ impl Egui {
         let t = |k| locale.text(k);
         let title = match view {
             Diagnostic::Screen => t(Key::DiagnosticScreen),
-            Diagnostic::Sensor(i) if i < KEYS.len() => t(NAMES[i]),
+            Diagnostic::Sensor(i) if i < KEYS.len() => t(crate::sensor::name(crate::SENSORS[i])),
             _ => t(Key::Diagnostics),
         };
         let header = if view == Diagnostic::Overview {

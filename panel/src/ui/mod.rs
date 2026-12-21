@@ -49,14 +49,6 @@ pub const PANEL_BACKGROUND: Pixel = [BACKGROUND.b(), BACKGROUND.g(), BACKGROUND.
 pub(crate) use air_ui::color::{self, ACCENT};
 pub(crate) use air_ui::text;
 
-const NAMES: [Key; 5] = [
-    Key::Pm25,
-    Key::Tvoc,
-    Key::Co,
-    Key::Humidity,
-    Key::Temperature,
-];
-
 /// Only the GPU benchmarks substitute the rasterizer. The production
 /// panel retains static dispatch and has no dependency on the Mali driver.
 #[cfg(feature = "gpu-bench")]

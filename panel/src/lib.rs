@@ -5,6 +5,7 @@ pub mod app;
 pub mod input;
 pub mod locale;
 pub mod outdoor;
+pub mod sensor;
 pub mod ui;
 pub mod weather_provider;
 pub mod web;

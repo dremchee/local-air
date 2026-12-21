@@ -141,7 +141,7 @@ impl Egui {
             let (x, bar_y, y) = (x + dx, y, y + shift);
             let p = &painter;
             let locale = self.nav.screen.prefs.locale;
-            let name = locale.text(NAMES[i]);
+            let name = locale.text(crate::sensor::name(crate::SENSORS[i]));
             let unit = self
                 .nav
                 .screen
