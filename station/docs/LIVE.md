@@ -86,11 +86,23 @@ The separate [`--probe-co2`](../src/live/probe.rs) mode is intended for a single
 
 ## Independent polling on the test rig
 
-Check of the [sensor handlers](../src/live/direct/runner.rs) on a virtual CGS1. The `station()` loop does not run in Docker: the station works only with a real `/dev/ttyS0` (4:64). So the [script](../src/live/direct.rs) runs the same handler threads, sample processing in `Station`, the `publish_cycle` cycle function, and a real SQLite. Scheduled fake reads replace the sensors. The threads start 0.5 s after the cycle timer so that no attempt coincides with a cycle. From the project directory:
+The [station loop](../src/live/direct.rs) pumps independent sensor results, checks the active [run session](../src/live/direct/session.rs), then publishes a cycle through the [publisher](../src/live/direct/publisher.rs). The publisher pins the appliance's saved display profile for calibration, PM2.5, clock and history. The run session owns trial accounting, heartbeat checks and shutdown completion.
+
+Check of the [sensor handlers](../src/live/direct/runner.rs) on a virtual CGS1. The `station()` loop works with the physical `/dev/ttyS0` (4:64). The [stand test](../src/live/direct/tests.rs) runs the same handler threads, sample processing in `Station`, the `publish_cycle` function and a real SQLite archive. Scheduled fake reads replace the sensors. The threads start 0.5 s after the cycle timer so that no attempt coincides with a cycle. From the project directory:
 
 ```sh
 make stand-runners
 ```
+
+For the host check of the collector and the same independent-runner scenario, run:
+
+```sh
+cargo test --locked --offline -p air-service --lib --bins --tests
+cargo test --locked --offline -p air-service --lib live::direct::tests::stand_independent_runners_delays_hangs_and_quarter_boundary -- --ignored --exact --nocapture
+cargo xtask arm-check
+```
+
+The host suite and the independent-runner scenario pass, and the ARM device path compiles. The scenario verifies that a delayed CO₂ answer cannot replace the sample selected for the quarter-hour slot, stalled channels expire independently, and resumed runners deliver fresh readings.
 
 ARMv7 ran under QEMU with a Cortex-A7 model, a quota of 2.8 ms out of 4 ms (0.70 CPU), and a 220 MB memory limit. The root was read-only, and there was no network. The full set of 232 library tests is then run on ARM without a quota. The supervisor tests run shell scripts and are tuned for Mac speed: with a 0.70 quota, three of them do not fit within their limits, although the supervisor code did not change.
 
