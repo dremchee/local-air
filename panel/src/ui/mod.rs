@@ -4,7 +4,6 @@ mod cards;
 mod dialog;
 mod effect;
 mod forecast;
-mod geometry;
 pub mod gpu;
 mod gpu_home;
 pub mod history;

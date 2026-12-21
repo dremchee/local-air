@@ -263,7 +263,7 @@ impl Editor {
                 _ => Item::new(Line::Custom, row),
             })
             .collect();
-        List::new(settings::LIST_ROWS, items).scrolled(area.into(), offset)
+        List::new(settings::LIST_ROWS, items).scrolled(area, offset)
     }
 
     /// The security choices. Modes the panel cannot join are dimmed rows,

@@ -1,6 +1,9 @@
 //! Screen coordinates of touches and touch areas, in pixels from the top
-//! left corner. Application state uses these types. The renderer converts
-//! them to its own.
+//! left corner. Application state and page descriptions use these types.
+//! Painting code converts them to the ones of egui.
+mod convert;
+
+pub use convert::rect;
 use std::ops::Sub;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -26,11 +29,15 @@ impl From<(f32, f32)> for Point {
     }
 }
 
-/// The distance between two points.
+/// The distance between two points, or a size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Offset {
     pub x: f32,
     pub y: f32,
+}
+
+pub const fn offset(x: f32, y: f32) -> Offset {
+    Offset { x, y }
 }
 
 impl Offset {
@@ -63,6 +70,14 @@ impl Area {
             min: point(x, y),
             max: point(x + width, y + height),
         }
+    }
+
+    pub const fn between(min: Point, max: Point) -> Self {
+        Self { min, max }
+    }
+
+    pub const fn width(self) -> f32 {
+        self.max.x - self.min.x
     }
 
     pub const fn height(self) -> f32 {

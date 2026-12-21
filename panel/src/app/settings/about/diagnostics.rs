@@ -105,7 +105,7 @@ impl App {
             },
             Diagnostic::Restore,
         ));
-        List::new(settings::LIST_ROWS, items).scrolled(settings::LIST.into(), offset)
+        List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, offset)
     }
 
     fn stock_action_enabled(&self) -> bool {

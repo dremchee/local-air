@@ -191,7 +191,7 @@ impl Editor {
             }
         };
         items.push(Item::new(custom, Pick::Custom));
-        List::new(settings::LIST_ROWS, items).scrolled(LIST.into(), offset)
+        List::new(settings::LIST_ROWS, items).scrolled(LIST, offset)
     }
 
     fn select(&mut self, kind: Kind) {

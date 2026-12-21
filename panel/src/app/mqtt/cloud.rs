@@ -1,12 +1,9 @@
 //! The private cloud page and the MQTT details.
 use super::status::Status;
 use crate::{app::App, locale::Key, settings};
-use air_ui::{
-    color,
-    widget::{
-        list::{Item, Line, List},
-        Button,
-    },
+use air_ui::widget::{
+    list::{Item, Line, List, Tone},
+    Button,
 };
 
 /// What a tap on the private cloud page or the MQTT details does.
@@ -63,7 +60,7 @@ impl App {
             _ => match self.connectivity.mqtt.hint() {
                 Some(hint) => Item::still(Line::Note {
                     text: text(hint).into(),
-                    color: color::variant::MUTED_MQTT_LIST,
+                    tone: Tone::MutedMqtt,
                 }),
                 None => Item::still(Line::Blank),
             },

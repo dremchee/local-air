@@ -4,9 +4,8 @@
 use super::{Effect, Preferences, EFFECTS, NEVER, OFF_DELAYS, SAVERS, SAVER_DELAYS};
 use crate::locale::{Key, Locale};
 use crate::nav::Page;
-use crate::settings::MUTED;
 use air_ui::widget::{
-    list::{Item, Line, List},
+    list::{Item, Line, List, Tone},
     Button,
 };
 
@@ -103,7 +102,7 @@ pub fn list(page: Page, prefs: &Preferences) -> Option<List<'static, Action>> {
     let note = |name: Key| {
         Item::still(Line::Note {
             text: locale.text(name).into(),
-            color: MUTED,
+            tone: Tone::Muted,
         })
     };
     let blank = || Item::still(Line::Blank);

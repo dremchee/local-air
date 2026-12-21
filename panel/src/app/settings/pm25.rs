@@ -1,13 +1,12 @@
 //! What the PM2.5 fan does in the screen's night window. The station applies
 //! the schedule with the same guarded power-off as a user stop. The page shows
 //! a switch for measuring at night and an interval chosen on its own page.
-use super::MUTED;
 use crate::input::geometry::Point;
 use crate::locale::{Key, Locale};
 use crate::nav::Page;
 use crate::screen::Preferences;
 use air_offsets::profile::pm25::{minutes, Night, MINUTES};
-use air_ui::widget::list::{Item, Line, List};
+use air_ui::widget::list::{Item, Line, List, Tone};
 
 /// The rows of the interval page: continuous, then each allowed interval.
 const CHOICES: [(Night, u16); 4] = [
@@ -144,7 +143,7 @@ pub fn list(page: Page, prefs: &Preferences, can_pm25: bool) -> Option<List<'sta
                 if !prefs.night {
                     items.push(Item::still(Line::Note {
                         text: locale.text(Key::Pm25ScreenNightOff).into(),
-                        color: MUTED,
+                        tone: Tone::Muted,
                     }));
                 }
             }

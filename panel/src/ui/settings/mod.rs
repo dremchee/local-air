@@ -11,10 +11,10 @@ mod units;
 mod update;
 mod weather;
 pub(crate) use crate::app::settings::{
-    top, FOOTER_EDGE, GAP, INSET, LEFT, LIST_CELLS, LIST_ROWS, MUTED, PITCH, TOP, WIDTH,
+    top, FOOTER_EDGE, GAP, INSET, LEFT, LIST_CELLS, LIST_ROWS, PITCH, TOP, WIDTH,
 };
-use crate::{app::settings as layout, ui::geometry::rect};
-pub use air_ui::color::SURFACE;
+use crate::{app::settings as layout, input::geometry::rect};
+pub use air_ui::color::{MUTED, SURFACE};
 use egui::Rect;
 
 pub const RADIUS: f32 = air_ui::layout::RADIUS;
@@ -29,5 +29,5 @@ pub const fn row(index: usize) -> Rect {
     rect(layout::row(index))
 }
 pub fn cell(index: usize) -> Rect {
-    LIST_CELLS.cell(index)
+    LIST_CELLS.cell(index).into()
 }

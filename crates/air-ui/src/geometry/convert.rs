@@ -1,9 +1,10 @@
-//! Conversions between touch coordinates and egui geometry.
-use crate::input::geometry::{point, Area, Point};
+//! Conversions between this geometry and the one of egui. Nothing else in
+//! `geometry` names an egui type.
+use super::{point, Area, Point};
 use egui::{pos2, Pos2, Rect};
 
 /// `Area::into` for constants.
-pub(super) const fn rect(area: Area) -> Rect {
+pub const fn rect(area: Area) -> Rect {
     Rect::from_min_max(pos2(area.min.x, area.min.y), pos2(area.max.x, area.max.y))
 }
 

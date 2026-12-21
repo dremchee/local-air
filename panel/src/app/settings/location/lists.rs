@@ -121,7 +121,7 @@ impl App {
         );
         let mut list = List::new(grid, items)
             .starting_at(first)
-            .scrolled(bounds.into(), scroll);
+            .scrolled(bounds, scroll);
         // Every row from the first one under the fade is laid out, as before.
         list.paint_hidden = true;
         list

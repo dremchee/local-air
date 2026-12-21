@@ -23,5 +23,5 @@ pub const MENU_GRID: Grid = Grid::new(
 
 /// The tile of the settings menu before it scrolls.
 pub fn menu_tile(index: usize) -> Area {
-    MENU_GRID.cell(index).into()
+    MENU_GRID.cell(index)
 }

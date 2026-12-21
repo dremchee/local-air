@@ -29,7 +29,6 @@ pub const HEIGHT: f32 = layout::ROW;
 pub const GAP: f32 = layout::GAP;
 pub const PITCH: f32 = HEIGHT + GAP;
 pub const INSET: f32 = layout::INSET;
-pub use air_ui::color::MUTED;
 pub const LIST: Area = Area::new(LEFT, TOP, WIDTH, crate::SIDE as f32 - TOP);
 /// The settings list: full-width rows one under another.
 pub const LIST_ROWS: Grid = Grid::new((LEFT, TOP), 1, (WIDTH, HEIGHT), (0., GAP));
@@ -77,7 +76,7 @@ pub fn hit(index: usize, start: Point, end: Point) -> bool {
 }
 
 pub fn switch_hit(index: usize, start: Point, end: Point) -> bool {
-    Switch::hit(row(index).into(), start, end)
+    Switch::hit(row(index), start, end)
 }
 
 pub fn list_index(pos: Point, scroll: f32) -> Option<usize> {

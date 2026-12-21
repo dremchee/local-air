@@ -49,11 +49,11 @@ impl Egui {
         let addons = (!app.packages.is_empty()).then_some((Key::Addons, "addons"));
         for (index, (title, key)) in MENU.into_iter().chain(addons).enumerate() {
             let tile = Grid {
-                origin: pos2(MENU_GRID.origin.x, offset),
+                origin: crate::input::geometry::point(MENU_GRID.origin.x, offset),
                 ..MENU_GRID
             }
             .cell(index);
-            if self.gpu_active() && !p.clip_rect().intersects(tile) {
+            if self.gpu_active() && !p.clip_rect().intersects(tile.into()) {
                 continue;
             }
 
@@ -61,7 +61,7 @@ impl Egui {
                 title: app.screen.prefs.locale.text(title),
                 icon: self.icon(key),
             }
-            .paint(p, tile);
+            .paint(p, tile.into());
         }
     }
 }

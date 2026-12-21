@@ -223,7 +223,7 @@ pub(crate) fn zones(
             Item::new(line, i)
         })
         .collect();
-    List::new(settings::LIST_ROWS, items).scrolled(settings::LIST.into(), offset)
+    List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, offset)
 }
 
 pub(crate) fn gmt(minutes: i16) -> String {

@@ -2,6 +2,7 @@
 //! and spacing from the tokens and draw shared elements with the components.
 pub mod color;
 pub mod container;
+pub mod geometry;
 pub mod icon;
 pub mod label;
 pub mod layout;

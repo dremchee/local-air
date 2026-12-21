@@ -9,7 +9,7 @@ use crate::{
     locale::Locale,
     screen::{pages::interval, NEVER, SAVER_DELAYS},
 };
-use air_ui::widget::list::Line;
+use air_ui::widget::list::{Line, Tone};
 
 const WHITE: Color32 = Color32::WHITE;
 
@@ -34,7 +34,7 @@ impl Egui {
     }
 
     /// The current reading when there is one, otherwise the status.
-    fn pm25_status_text(&self, app: &App) -> (String, Color32) {
+    fn pm25_status_text(&self, app: &App) -> (String, Tone) {
         let key = self.pm25_status(app);
         let current = &app.station.values[0];
         let prefs = &app.screen.prefs;
@@ -45,9 +45,9 @@ impl Egui {
                     prefs.units.format(Sensor::Pm25, value),
                     prefs.units.localized_label(Sensor::Pm25, prefs.locale)
                 ),
-                Color32::WHITE,
+                Tone::Text,
             ),
-            _ => (prefs.locale.text(key).into(), MUTED),
+            _ => (prefs.locale.text(key).into(), Tone::Muted),
         }
     }
 
@@ -178,8 +178,8 @@ impl Egui {
         self.page_header(p, locale.text(title));
         if let Some(mut list) = pm25::list(page, &prefs, app.sensors.can_pm25) {
             if page == Page::Pm25 {
-                let (text, color) = self.pm25_status_text(app);
-                list.items[pm25::STATUS].line = Line::Note { text, color };
+                let (text, tone) = self.pm25_status_text(app);
+                list.items[pm25::STATUS].line = Line::Note { text, tone };
             }
             list.paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
             return true;
@@ -248,7 +248,7 @@ mod tests {
         ui.render(&mut frame).unwrap();
         let (text, ink) = ui.egui.pm25_status_text(&ui.app);
         assert!(text.starts_with("12 "), "{text}");
-        assert_eq!(ink, Color32::WHITE);
+        assert_eq!(ink, Tone::Text);
         let mut paused = sample(2, 0);
         paused["sensors"]["pm25"] =
             serde_json::json!({"status":"disabled","pm25_run":2,"pm25_paused":true});

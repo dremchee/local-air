@@ -1,22 +1,22 @@
 //! Containers that place children, so screens do not compute coordinates by
 //! hand. The rules are in `panel/docs/UI.md`: children are measured first,
 //! then the container assigns rectangles. All of it is pure geometry.
-use egui::{pos2, vec2, Pos2, Rect, Vec2};
+use crate::geometry::{offset, point, Area, Offset, Point};
+use egui::{pos2, vec2, Rect};
 
 /// Equal cells in rows, filled left to right. A list is a grid of one
 /// column. The same grid answers which cell a touch landed on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Grid {
     /// The top left corner of the first cell.
-    pub origin: Pos2,
+    pub origin: Point,
     pub columns: usize,
-    pub cell: Vec2,
+    pub cell: Offset,
     /// The gaps between columns (`x`) and between rows (`y`).
-    pub gap: Vec2,
+    pub gap: Offset,
 }
 
 impl Grid {
-    /// A grid from plain numbers, for code that does not use egui types.
     /// Each pair is horizontal, then vertical.
     pub const fn new(
         origin: (f32, f32),
@@ -25,10 +25,10 @@ impl Grid {
         gap: (f32, f32),
     ) -> Self {
         Self {
-            origin: pos2(origin.0, origin.1),
+            origin: point(origin.0, origin.1),
             columns,
-            cell: vec2(cell.0, cell.1),
-            gap: vec2(gap.0, gap.1),
+            cell: offset(cell.0, cell.1),
+            gap: offset(gap.0, gap.1),
         }
     }
 
@@ -42,17 +42,17 @@ impl Grid {
         self.origin.y + self.pitch() * row as f32
     }
 
-    /// The rectangle of a cell.
-    pub const fn cell(&self, index: usize) -> Rect {
+    /// The area of a cell.
+    pub const fn cell(&self, index: usize) -> Area {
         let x = self.origin.x + (index % self.columns) as f32 * (self.cell.x + self.gap.x);
         let y = self.top(index / self.columns);
-        Rect::from_min_max(pos2(x, y), pos2(x + self.cell.x, y + self.cell.y))
+        Area::new(x, y, self.cell.x, self.cell.y)
     }
 
     /// The same grid moved down by `dy`, such as a scrolled list.
     pub const fn shifted(self, dy: f32) -> Self {
         Self {
-            origin: pos2(self.origin.x, self.origin.y + dy),
+            origin: point(self.origin.x, self.origin.y + dy),
             ..self
         }
     }
@@ -60,7 +60,8 @@ impl Grid {
     /// The cell under `pos`, if it is inside a cell and not in a gap. A cell
     /// includes its top and left edges but not its bottom and right edges,
     /// so a point on a shared edge belongs to one cell only.
-    pub fn index_at(&self, pos: Pos2) -> Option<usize> {
+    pub fn index_at(&self, pos: impl Into<Point>) -> Option<usize> {
+        let pos = pos.into();
         let y = pos.y - self.origin.y;
         if y < 0. || pos.x < self.origin.x {
             return None;
@@ -69,11 +70,8 @@ impl Grid {
         let column = ((pos.x - self.origin.x) / (self.cell.x + self.gap.x)) as usize;
         let index = row * self.columns + column;
         let cell = self.cell(index);
-        (column < self.columns
-            && pos.x < cell.right()
-            && pos.y < cell.bottom()
-            && cell.contains(pos))
-        .then_some(index)
+        (column < self.columns && pos.x < cell.max.x && pos.y < cell.max.y && cell.contains(pos))
+            .then_some(index)
     }
 }
 

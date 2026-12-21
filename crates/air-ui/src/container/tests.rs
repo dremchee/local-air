@@ -1,42 +1,26 @@
 use super::*;
 
-const LIST: Grid = Grid {
-    origin: pos2(30., 120.),
-    columns: 1,
-    cell: vec2(660., 80.),
-    gap: vec2(0., 20.),
-};
+const LIST: Grid = Grid::new((30., 120.), 1, (660., 80.), (0., 20.));
 
-const MENU: Grid = Grid {
-    origin: pos2(18., 120.),
-    columns: 2,
-    cell: vec2(333., 100.),
-    gap: vec2(18., 18.),
-};
+const MENU: Grid = Grid::new((18., 120.), 2, (333., 100.), (18., 18.));
 
 #[test]
 fn grid_cells_follow_the_pitch() {
-    assert_eq!(
-        LIST.cell(2),
-        Rect::from_min_max(pos2(30., 320.), pos2(690., 400.))
-    );
-    assert_eq!(
-        MENU.cell(3),
-        Rect::from_min_max(pos2(369., 238.), pos2(702., 338.))
-    );
+    assert_eq!(LIST.cell(2), Area::new(30., 320., 660., 80.));
+    assert_eq!(MENU.cell(3), Area::new(369., 238., 333., 100.));
 }
 
 #[test]
 fn touches_in_gaps_and_outside_find_no_cell() {
-    assert_eq!(LIST.index_at(pos2(100., 130.)), Some(0));
-    assert_eq!(LIST.index_at(pos2(100., 210.)), None);
-    assert_eq!(LIST.index_at(pos2(100., 230.)), Some(1));
-    assert_eq!(LIST.index_at(pos2(10., 130.)), None);
-    assert_eq!(LIST.index_at(pos2(100., 100.)), None);
-    assert_eq!(MENU.index_at(pos2(360., 130.)), None);
-    assert_eq!(MENU.index_at(pos2(400., 130.)), Some(1));
-    assert_eq!(MENU.index_at(pos2(710., 130.)), None);
-    assert_eq!(LIST.shifted(-100.).index_at(pos2(100., 130.)), Some(1));
+    assert_eq!(LIST.index_at(point(100., 130.)), Some(0));
+    assert_eq!(LIST.index_at(point(100., 210.)), None);
+    assert_eq!(LIST.index_at(point(100., 230.)), Some(1));
+    assert_eq!(LIST.index_at(point(10., 130.)), None);
+    assert_eq!(LIST.index_at(point(100., 100.)), None);
+    assert_eq!(MENU.index_at(point(360., 130.)), None);
+    assert_eq!(MENU.index_at(point(400., 130.)), Some(1));
+    assert_eq!(MENU.index_at(point(710., 130.)), None);
+    assert_eq!(LIST.shifted(-100.).index_at(point(100., 130.)), Some(1));
 }
 
 #[test]
@@ -63,7 +47,7 @@ fn fill_children_share_what_fixed_children_leave() {
 
 #[test]
 fn justify_and_align_place_children_that_do_not_fill() {
-    let area = Rect::from_min_size(Pos2::ZERO, vec2(100., 400.));
+    let area = Rect::from_min_size(pos2(0., 0.), vec2(100., 400.));
     let children = [Child::fixed(80.).cross(60.), Child::fixed(80.).cross(40.)];
     let column = |justify, align| {
         Column {
@@ -100,7 +84,7 @@ fn justify_and_align_place_children_that_do_not_fill() {
 
 #[test]
 fn children_that_overflow_keep_their_size() {
-    let area = Rect::from_min_size(Pos2::ZERO, vec2(100., 100.));
+    let area = Rect::from_min_size(pos2(0., 0.), vec2(100., 100.));
     let rects = Column::default().place(
         area,
         &[Child::fixed(80.), Child::fixed(80.), Child::fill(1.)],

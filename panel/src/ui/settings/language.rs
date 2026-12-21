@@ -66,7 +66,7 @@ mod tests {
             assert_eq!(list.items.len(), if cjk { 9 } else { 7 });
             for (index, item) in list.items.iter().enumerate() {
                 let locale = item.action.unwrap();
-                assert_eq!(list.row(index), locale.slot());
+                assert_eq!(list.row(index), locale.slot().into());
                 let at = locale.slot().center();
                 assert_eq!(list.tap(at, at), Some(&locale));
             }

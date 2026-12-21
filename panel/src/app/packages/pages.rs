@@ -62,7 +62,7 @@ pub(crate) fn settings_list<'a>(
                 Item::new(line, PackageRow::Setting(index))
             });
     let items = screens.chain(settings).collect();
-    List::new(settings::LIST_ROWS, items).scrolled(settings::LIST.into(), scroll)
+    List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, scroll)
 }
 
 /// A row of the Add-ons page.
@@ -117,7 +117,7 @@ impl App {
             })
         });
         let rows = screens.into_iter().chain(installed).chain(failed).collect();
-        List::new(settings::LIST_ROWS, rows).scrolled(settings::LIST.into(), scroll)
+        List::new(settings::LIST_ROWS, rows).scrolled(settings::LIST, scroll)
     }
 
     pub(crate) fn addons_max_scroll(&self) -> f32 {
@@ -144,7 +144,7 @@ impl App {
                 Item::new(line, at)
             })
             .collect();
-        List::new(settings::LIST_ROWS, items).scrolled(settings::LIST.into(), scroll)
+        List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, scroll)
     }
 
     pub(crate) fn home_screens_max_scroll(&self) -> f32 {
@@ -179,7 +179,7 @@ impl App {
                 Item::new(line, index)
             })
             .collect();
-        Some(List::new(settings::LIST_ROWS, items).scrolled(settings::LIST.into(), scroll))
+        Some(List::new(settings::LIST_ROWS, items).scrolled(settings::LIST, scroll))
     }
 
     pub(crate) fn choice_max_scroll(&self, package: u8, setting: u8) -> f32 {
