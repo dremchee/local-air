@@ -113,12 +113,6 @@ fn open(path: &Path, mode: OpenFlags) -> Result<Connection, u16> {
     db.busy_timeout(Duration::from_millis(500)).map_err(sql)?;
     db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA cache_size=-256;")
         .map_err(sql)?;
-    if mode == OpenFlags::SQLITE_OPEN_READ_WRITE {
-        // Persist deletion of the rollback journal before the display writer
-        // can observe a successful commit, even if its directory is separate.
-        db.execute_batch("PRAGMA synchronous=EXTRA; PRAGMA max_page_count=512;")
-            .map_err(sql)?;
-    }
     let id: u32 = db
         .query_row("PRAGMA application_id", [], |r| r.get(0))
         .map_err(sql)?;
@@ -127,6 +121,18 @@ fn open(path: &Path, mode: OpenFlags) -> Result<Connection, u16> {
         .map_err(sql)?;
     if id != u32::from_be_bytes(*b"LAH1") || version != 1 {
         return Err(500);
+    }
+    if mode == OpenFlags::SQLITE_OPEN_READ_WRITE {
+        let journal: String = db
+            .query_row("PRAGMA journal_mode=DELETE", [], |r| r.get(0))
+            .map_err(sql)?;
+        if journal != "delete" {
+            return Err(409);
+        }
+        // Persist deletion of the rollback journal before the display writer
+        // can observe a successful commit, even if its directory is separate.
+        db.execute_batch("PRAGMA synchronous=EXTRA; PRAGMA max_page_count=512;")
+            .map_err(sql)?;
     }
     Ok(db)
 }

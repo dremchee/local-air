@@ -143,6 +143,11 @@ impl Archive {
     pub fn open(path: &Path) -> Result<Self> {
         let mut db = open_file(path, ID)?;
         db.busy_timeout(WRITE_BUSY)?;
+        // Recovery and the read-only snapshots depend on rollback journals.
+        let mode: String = db.query_row("PRAGMA journal_mode=DELETE", [], |r| r.get(0))?;
+        if mode != "delete" {
+            return Err("history requires DELETE journal mode".into());
+        }
         db.execute_batch(
             "PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; PRAGMA max_page_count=512;",
         )?;

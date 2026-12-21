@@ -132,3 +132,35 @@ fn interrupted_cleanup_recovers_the_committed_profile_from_the_hot_journal() {
     assert_eq!(pending(&copy.0), Ok(None));
     assert_eq!(read(&copy.0).unwrap().len(), 1);
 }
+
+#[test]
+fn restore_writer_recovers_wal_before_committing_in_delete_mode() {
+    use rusqlite::config::DbConfig;
+
+    let tmp = Temp::new();
+    let db = tmp.archive();
+    let mode: String = db
+        .query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mode, "wal");
+    db.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+        .unwrap();
+    db.execute("INSERT INTO state VALUES('wal-test','committed')", [])
+        .unwrap();
+    drop(db);
+    assert!(tmp.path().with_extension("sqlite3-wal").exists());
+    assert_eq!(merge_pending(&tmp.0, &[quarter(recent())], b"saved"), Ok(1));
+    let db = Connection::open(tmp.path()).unwrap();
+    let mode: String = db
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mode, "delete");
+    let value: String = db
+        .query_row("SELECT value FROM state WHERE key='wal-test'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(value, "committed");
+    assert!(!tmp.path().with_extension("sqlite3-wal").exists());
+    assert!(!tmp.path().with_extension("sqlite3-shm").exists());
+}
