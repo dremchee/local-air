@@ -60,6 +60,8 @@ For display, use `value` when `powered == true`, `status == "collecting"`, the v
 - `value` is the processed result before user display offsets. `raw` is the original sample for diagnostics. LCD units do not change the API format.
 - `status` takes `disabled`, `preparing`, `initializing`, `collecting` (measuring), `stale`, or `abnormal` (fault).
 - `sampled_ms` is the sample time in Unix milliseconds or `null`. `age_ms` is the age in milliseconds or `null`. `period_ms` is the polling period. `remaining_ms` is the remaining warm-up time. `startup_ms` with the full startup duration and `pm25_run` with the PM2.5 power-on count may also be present.
+- `pm25_paused:true` in `sensors.pm25` means the [night schedule](station/docs/APPLIANCE.md#pm25-night-mode) switched the sensor off. The field is omitted otherwise.
+- `co2_service` reports [CO₂ calibration](station/docs/APPLIANCE.md#co2-calibration-and-abc) progress, and `tvoc_reset_run` the last accepted [TVOC reset](station/docs/APPLIANCE.md#tvoc-reset). Older collectors omit both.
 - `polls`, `failures`, `error` are channel diagnostics. After an isolated error, the previous fresh sample may still be available. `cycle` refers to the collector as a whole.
 - `indices.poa` is calculated from CO₂, and `indices.pmv` from the temperature and humidity pair. A missing index is `null`. [Index calculation](station/src/sensors/indices.rs).
 - `now_ms` is the snapshot time in Unix milliseconds. With `clock_available:false`, it equals 0. With `clock_trusted:false`, the collector hides `sampled_ms`. Live readings keep the relative age. Do not write a zero date to history.

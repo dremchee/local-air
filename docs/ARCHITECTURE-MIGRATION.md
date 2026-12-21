@@ -51,16 +51,32 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 ## Phase 0 — Baseline and compatibility map
 
-### ARCH-01 [ ] Verify current boundaries
+### ARCH-01 [x] Verify current boundaries
 
-**Already implemented.** The root [workspace](../Cargo.toml), [device configuration](../device.toml) and [ownership table](../ARCHITECTURE.md#resource-ownership) document the starting point.
+**Already implemented.** The root [workspace](../Cargo.toml), [device configuration](../device.toml) and [ownership table](../ARCHITECTURE.md#resource-ownership) match the code. The table now covers every process that writes shared device state. The [sensor request rules](../ARCHITECTURE.md#sensor-requests) and [state fields](../API.md#get-v1state) follow the collector.
 
-**Remaining work**
+**Reference.** Compare later steps with these results, using a checkout that no other task is editing.
 
-- Confirm the current Cargo members, both firmware target triples, the process tree and existing virtual device entry points.
-- Check the table against current readers, writers and recovery paths, including sensor requests, clock trust, settings and updates. Record gaps in ownership, locks, tickets, file versions or markers where they affect the next migration.
-- Cross-check private data, stored formats and public fixtures against [API](../API.md), [SENSORS](SENSORS.md), [NETWORK](../station/docs/NETWORK.md), [OTA](OTA.md) and [EXTENSIONS](../EXTENSIONS.md). Update only the entries that differ.
-- Establish a reference on the current checkout using `make check`, relevant ARM checks, and existing recorded resource measurements. Note the reproducible commands and workload. Collect physical-device measurements on the designated test device when evaluating a runtime-cost change.
+| Environment | Command | Result |
+| --- | --- | --- |
+| Host (macOS) | `make check` | Passes. Seven tests are skipped because they need public internet, a CGS1 on USB or the stand. |
+| Host (macOS) | `make preview-check` and the ARCH-08 archive round trip | Pass |
+| ARM type check | `cargo xtask arm-check` | Passes for `armv7-unknown-linux-musleabihf` (`air-service`) and `armv7-unknown-linux-gnueabihf` (`air-display`) |
+| Virtual device | `make stand-check` | Passes for sensors, LCD, touch, both history windows and the flip clock |
+| Virtual device | `make stand-runners` | The independent runner scenario passes. Supervisor tests can fail, see below. |
+| Physical device | [Recorded load and memory measurements](../panel/docs/COMPARE.md#load-with-the-display-off) | Not repeated for this task. Measure again when a change affects runtime cost. |
+
+**Existing failures.** Up to four `supervisor::appliance::tests` fail in `make stand-runners` with `station stalled` or a missed deadline. The affected tests vary between runs. They allow 380 ms without a heartbeat, while starting one process in the shell fixture takes about 60 ms under QEMU. The same tests pass natively, and the device limit is 12 s. On a heavily loaded host, `check-display-return` in `supervisor_guards` can also exceed its 5 s limit. ARCH-02 covers both.
+
+**Gaps for later tasks**
+
+| Gap | Current safeguard | Task |
+| --- | --- | --- |
+| Four independent sources publish `shutdown.request` | One-use session ticket and exclusive creation | ARCH-12 |
+| The panel and the browser USB updater both stage a pair and publish `ota/install` without a shared lock | Marker checks before staging. The dispatcher verifies the pair against `candidate` before activation. | ARCH-13 |
+| The maintenance slot for updates, backup and restart exists only in the panel process | Durable markers and the session files | ARCH-13, ARCH-14 |
+| The collector and panel both write the history database | SQLite locking. The collector defers a busy quarter, and the panel reports a conflict. | ARCH-08, ARCH-14 |
+| An older trial panel drops `display.json` fields it does not know when it saves | The collector only records a lower TVOC run without starting a reset | ARCH-15 |
 
 **Acceptance.** The boundary mapping identifies a current owner or an existing coordinated handoff for each resource. Existing failures are recorded separately from migration regressions. The reference result distinguishes host, ARM, virtual device, and physical-device observations.
 
@@ -72,6 +88,7 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 - Give independently executed Wi-Fi restore and supervisor guard scenarios individually identifiable test cases where this improves reporting and scheduling. Reuse their existing scripts, shell interpreter coverage, fixtures and assertions.
 - Where a fixture currently waits for device timing, prefer explicit completion signals or virtual elapsed time when the intended assertion is about state transitions. Preserve real-process termination, timeout, PID identity, lock, and cleanup tests that verify operating-system behavior.
+- Give the supervisor process fixtures enough time under QEMU so that `make stand-runners` passes reliably. Keep the device limits unchanged.
 - Measure focused and full-suite durations on a warm cache if the harness changes. Update Nextest priorities based on the observed bottlenecks.
 
 **Verification.** Run `cargo xtask test cgs1-appliance wifi_restore` and `cargo xtask test cgs1-diagnostics supervisor_guards` before splitting the cases. Adapt the filters to select all resulting cases, then compare warm `make check` runs.
@@ -303,7 +320,7 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 | --- | --- | --- |
 | PM2.5 off/on | `live::particles` | A new `pm25_run` discards the previous frame even when both changes happen between polls. |
 | CO₂ calibration | `live::calibration` | Never replay a `co2_calibration_run` with `co2_calibrate` already set at startup. |
-| TVOC reset | `live::voc` | Compare `tvoc_reset_run` with the archived completion counter. A restart preserves a pending reset and cannot repeat a completed one. |
+| TVOC reset | `live::voc` | Compare `tvoc_reset_run` with the last accepted run in the archive. A restart preserves a pending reset and cannot repeat an accepted one. |
 
 **Acceptance.** Each migrated request satisfies its restart rule. Equivalent LCD and web operations return compatible results and errors. A slow operation cannot delay navigation or rendering. Device access and confirmation remain enforced by the operation owner.
 

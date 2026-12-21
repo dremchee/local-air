@@ -255,9 +255,9 @@ Progress is published in `/v1/state` as `co2_service`: `phase` (`idle`, `waiting
 
 ### TVOC reset
 
-"Settings → Sensor calibration → tVOC" replicates the stock `TVOCRunner::restoreSensor` ([analysis](LIFECYCLE.md#channel-preparation)). After confirmation, the panel increments `tvoc_reset_run`. The [collector](../src/live/voc.rs) compares it with the last completed number in the archive. For a new number, it deletes the saved baseline, records the number, and starts a 14,400 s initialization. After 900 s it repeats `iaq_init`. When the countdown ends, it reads and saves the new baseline from `iaq_baseline`, retrying in an hour on failure.
+"Settings → Sensor calibration → tVOC" replicates the stock `TVOCRunner::restoreSensor` ([analysis](LIFECYCLE.md#channel-preparation)). After confirmation, the panel increments `tvoc_reset_run`. The [collector](../src/live/voc.rs) compares it with the last accepted number in the archive. For a new number, it deletes the saved baseline, records the number, and starts a 14,400 s initialization. After 900 s it repeats `iaq_init`. When the countdown ends, it reads and saves the new baseline from `iaq_baseline`, retrying in an hour on failure.
 
-A profile without the field is read as 0. The first number after installation and a number lower than the completed one are only recorded. A collector restart neither repeats nor loses a reset. The completed number is published as `tvoc_reset_run`. While the panel number is higher, the button shows "Initializing sensor". The reset runs only in standalone mode and has not yet been tested on the device.
+A profile without the field is read as 0. The first number after installation and a number lower than the accepted one are only recorded. A collector restart neither repeats nor loses a reset. The accepted number is published as `tvoc_reset_run`. While the panel number is higher, the button shows "Initializing sensor". The reset runs only in standalone mode and has not yet been tested on the device.
 
 ## Build and first installation
 

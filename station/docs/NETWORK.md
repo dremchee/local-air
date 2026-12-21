@@ -103,7 +103,7 @@ The `mqtt_source` field in `/health` takes `profile`, `cli`, or `unavailable`. T
 | Path | Data |
 |---|---|
 | `/v1/state` | `simulated=false`, `source=direct`, device time in Unix ms, latest snapshot, and channel statuses |
-| `/v1/settings` | 2000 ms period, PM2.5 disabled |
+| `/v1/settings` | Polling period and whether PM2.5 is enabled |
 | `/v1/history/24h` and `/v1/history/30d` | Local SQLite windows, gaps represented as `null` |
 | `/health` | Poll count, sensor status, wlan0 link flag, and MQTT status |
 
