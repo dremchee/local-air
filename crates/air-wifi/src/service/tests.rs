@@ -232,3 +232,42 @@ fn the_supervisor_commits_or_restores_like_the_panel() {
         }
     });
 }
+
+#[test]
+fn a_restarted_panel_finishes_a_reset_through_the_supervisor() {
+    fixture("service-reset", |s| {
+        let path = s.dir.join("wpa_supplicant.conf");
+        let original = "country=US\nnetwork={\nssid=\"first\"\nkey_mgmt=NONE\n}\n";
+        fs::write(&path, original).unwrap();
+        fs::write(s.dir.join(ACTIVE), []).unwrap();
+        let quiet = AtomicBool::new(false);
+        let recovered = || {
+            radio(s, Some("saved"), |ctrl| {
+                let ctrl = std::sync::Mutex::new(ctrl);
+                let run = |operation: Option<Operation>, cancelled: Arc<AtomicBool>| {
+                    assert!(operation.is_none());
+                    let mut ctrl = ctrl.lock().unwrap();
+                    ctrl.cancelled = cancelled.clone();
+                    let _guard = s.lock(&cancelled)?;
+                    s.recover(&ctrl, &path).map(|()| None)
+                };
+                assert!(served(s, 1, run, || recover(s, &quiet)));
+            })
+        };
+        let stopped = || Err(io::Error::other("panel stopped"));
+
+        // Stopped before the disk commit: the networks stay.
+        assert!(s.reset(stopped, |_| true).is_err());
+        assert!(recovered().is_empty());
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        assert!(!s.interrupted().ok().unwrap());
+
+        // Stopped halfway. The new panel completes the files under the lock,
+        // and only then the supervisor drops the loaded networks.
+        assert!(s.reset(stopped, |_| true).is_err());
+        s.recover_reset(|| fs::write(&path, without_networks(original).unwrap()))
+            .unwrap();
+        assert_eq!(recovered(), ["REMOVE_NETWORK all"]);
+        assert!(!s.needs_resume());
+    });
+}
