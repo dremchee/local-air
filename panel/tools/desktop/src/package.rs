@@ -133,14 +133,23 @@ pub fn upload(program: &Path, manifest: &Path) -> Outcome<()> {
     ))
     .map_err(|_| "the panel of the monitor cannot run add-ons yet")?;
     let next = format!("{installed}.next");
-    let text = |path: &Path| {
-        path.to_str()
-            .map(str::to_owned)
-            .ok_or("the path is not UTF-8")
-    };
-    // What it is, to tell it apart from the project on this computer.
-    adb(&["push", &text(manifest)?, &format!("{installed}.json")])?;
-    adb(&["push", &text(program)?, &next])?;
+    let (dir, _) = installed
+        .rsplit_once('/')
+        .ok_or("the add-on has no folder on the monitor")?;
+    // The adbd of the CGS1 cannot stat a path that does not exist yet, so the
+    // files go into the folder under the names they have there.
+    let staged = program.with_file_name("monitor");
+    fs::create_dir_all(&staged).map_err(|e| e.to_string())?;
+    // The first one says what it is, to tell it apart from the project here.
+    for (from, name) in [
+        (manifest, format!("{installed}.json")),
+        (program, next.clone()),
+    ] {
+        let to = staged.join(name.rsplit('/').next().unwrap_or_default());
+        fs::copy(from, &to).map_err(|e| e.to_string())?;
+        let to = to.to_str().ok_or("the path is not UTF-8")?;
+        adb(&["push", to, &format!("{dir}/")])?;
+    }
     shell(&format!("chmod 700 {next} && mv {next} {installed}"))
 }
 
