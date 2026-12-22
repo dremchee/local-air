@@ -15,6 +15,7 @@ export default {
     mqtt: 'MQTT and Home Assistant',
     backup: 'Backup and restore',
     ota: 'Wi-Fi updates',
+    addons: 'Add-ons',
     develop: 'Your own screen',
     reference: 'HTTP API',
     build: 'Build from source',

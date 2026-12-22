@@ -1,0 +1,159 @@
+---
+title: Add-ons
+description: Add screens, a home page, a screensaver and settings to a CGS1 with a program of your own in Rust, without building the firmware.
+---
+
+# Write an add-on {#addon}
+
+An add-on is a small program in Rust that runs next to the panel. It adds screens, a page of the home screen, a screensaver and settings of its own. You do not build the firmware, and an update of Local Air keeps the add-on. The monitor runs one add-on at a time.
+
+The add-on does not draw pixels. You call the methods of the library, such as `canvas.text` or `canvas.switch_row`, and they make a list of commands that the panel draws with its own fonts. A package holds only your code.
+
+Add-ons built with the current library need Local Air newer than 0.2.14 on the monitor. Version 0.2.14 refuses them with “needs a newer panel”.
+
+To change the firmware itself instead, see [Your own screen](./develop).
+
+## Create a project {#create}
+
+You need a Mac, [rustup](https://rustup.rs) and a [full checkout](./build#full-checkout). Start the simulator from the root of the repository.
+
+```sh
+make emulator
+```
+
+Open the **Project** tab, choose **Open…** and pick an empty folder. The simulator writes a first add-on there, builds it and runs it. Edit `src/main.rs` in your editor: after every save the add-on is built again and restarted. A failed build shows its errors in **Logs**.
+
+**Open on the display** in the same tab jumps to the home page, a screen, the screensaver or the menu of the add-on. On the display itself the add-on has a tile in **Settings**.
+
+## The parts of an add-on {#parts}
+
+An add-on implements the `Addon` trait. `manifest` says what it has, and the other methods draw it.
+
+```rust
+use air_addon::{Addon, Canvas, Color, Data, Kind, Manifest, Setting, TOP};
+
+struct App;
+
+impl Addon for App {
+    fn manifest(&self) -> Manifest {
+        Manifest {
+            name: "My add-on".into(),
+            screens: vec!["Air".into()],
+            home: true,
+            saver: true,
+            settings: vec![Setting {
+                key: "unit".into(),
+                title: "Show the unit".into(),
+                kind: Kind::Toggle(true),
+            }],
+            ..Default::default()
+        }
+    }
+
+    fn screen(&mut self, _screen: usize, canvas: &mut Canvas<'_>, data: &Data) {
+        let Some(reading) = data.readings.first() else {
+            return;
+        };
+        let mut text = reading.text.clone();
+        if data.toggle("unit") {
+            text = format!("{text} {}", reading.unit);
+        }
+        canvas.text(360., TOP + 200., 120., Color::WHITE, &text);
+    }
+}
+
+fn main() -> std::io::Result<()> {
+    air_addon::run(App)
+}
+```
+
+| In the manifest | Method | What it draws |
+| --- | --- | --- |
+| `screens` | `screen` | Screens opened from the tile. The number says which one. |
+| `home` | `home` | A page of the home screen, left of the clock and weather |
+| `saver` | `saver` | A screensaver, chosen in **Settings → Screensaver** |
+| `settings` | — | Switches and choices that the panel draws and keeps |
+| `history` | — | Asks for the last day of each sensor |
+
+Screens and settings together fill at most six rows. The display is 720 × 720 points. The panel keeps the title and the back arrow, `TOP` high.
+
+A method runs when something changed: a touch, a reading, a setting or the minute. For an animation, ask for the next frame with `canvas.repaint_after`.
+
+## Draw and touch {#canvas}
+
+| Method | Result |
+| --- | --- |
+| `text`, `text_left`, `text_right` | One line of text |
+| `digits` | The condensed digits of the panel |
+| `paragraph` | Wrapped text |
+| `rect`, `frame`, `circle`, `ring` | Rectangles and circles, filled or outlined |
+| `line`, `arc`, `polygon` | A line through points, a part of a circle, a filled shape without dents |
+| `image` | A picture of your own, up to 512 points a side |
+| `clip`, `unclip` | Draw only inside a rectangle |
+| `width`, `digits_width`, `fit` | Measure text and shrink it to fit |
+
+`canvas.tap()` says where the finger tapped, `canvas.finger()` where it is, and `canvas.drag()` how far it moved. `canvas.button`, `canvas.toggle` and `canvas.slider` are controls that you place yourself.
+
+## Use the controls of the firmware {#controls}
+
+The rows, buttons and dialogs of the settings pages are ready to use. `Area` cuts the page into places for them.
+
+```rust
+use air_addon::{ui, Area, Button};
+
+let mut page = Area::page();
+canvas.switch_row(page.take_top(ui::ROW), "Sound", &mut self.sound);
+canvas.segmented(page.take_top(ui::ROW), &["Day", "Week"], &mut self.span);
+let [left, right] = page.take_bottom(ui::ROW).columns();
+if canvas.action(left, Button::Destructive, "Delete") {
+    self.asking = true;
+}
+canvas.action(right, Button::Primary, "Done");
+```
+
+| Method | Control |
+| --- | --- |
+| `action` | A primary, secondary or destructive button |
+| `info_row` | A name and a value |
+| `link_row` | A row with an arrow |
+| `check_row` | A choice with a mark |
+| `switch_row` | A name and a switch |
+| `segmented` | Choices side by side |
+| `dialog` | A question over the whole page. Draw it instead of the page. |
+| `list` | Rows that the finger scrolls |
+
+The [gallery example](https://github.com/dremchee/local-air/blob/main/crates/air-addon/examples/gallery.rs) shows all of them.
+
+## Data of the monitor {#data}
+
+| In `Data` | What it holds |
+| --- | --- |
+| `readings` | The sensors: key, value, text and unit |
+| `values` | The settings of the add-on. Read them with `toggle` and `choice`. |
+| `locale` | The language, such as `en` or `ru` |
+| `time`, `date()` | The local time to the minute, when the monitor knows it |
+| `weather` | City, temperature, sky, the range of today, UV and AQI, when there is a current forecast |
+| `history` | The last 24 hours, a value for every 15 minutes, when the manifest has `history: true` |
+
+The simulator takes the history from its demo data. While it shows the data of a connected monitor, the history can be empty.
+
+## Keep data {#store}
+
+The panel keeps the settings of the manifest. Anything else goes into the file of the add-on.
+
+```rust
+let saved = air_addon::load();
+air_addon::save(&saved)?;
+```
+
+The file stays across restarts and new uploads. Write when the user changes something, not on every frame: the memory of the monitor wears with writing.
+
+The add-on is an ordinary program, so it can also open files and network connections. Network access from an add-on has not been tried on a monitor.
+
+## Put it on the monitor {#upload}
+
+Connect the CGS1 by USB with [USB debugging](./install#stock-debug) on. The computer also needs [Zig and the ARM target](./build#prepare-a-mac).
+
+In the **Project** tab, **Package and upload** builds the add-on for the monitor and copies it there. **Package** only writes a `.addon` file into the project folder. **Remove add-on** in the **Device** tab takes it off the monitor, together with its settings and data.
+
+An add-on runs with the rights of the panel. Upload only programs whose source you trust.
