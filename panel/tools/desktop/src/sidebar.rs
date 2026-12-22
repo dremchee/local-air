@@ -149,7 +149,7 @@ impl Sidebar {
                 value.hash(&mut hasher);
             }
         }
-        (&app.addon.error, app.addon.uses_saver()).hash(&mut hasher);
+        (&app.addon.error, app.screen.prefs.addon_saver).hash(&mut hasher);
         if let Some(manifest) = &app.addon.manifest {
             (&manifest.name, &manifest.screens).hash(&mut hasher);
             (manifest.home, manifest.saver).hash(&mut hasher);

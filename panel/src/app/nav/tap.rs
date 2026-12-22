@@ -7,7 +7,13 @@ impl App {
         use crate::screen::pages::Action;
         let p = &mut self.screen.prefs;
         match action {
-            Action::Open(page) => self.navigation.page = page,
+            Action::Open(page) => {
+                // The list of screensavers may scroll, from its top.
+                if page == Page::Saver {
+                    self.navigation.scroll = 0.;
+                }
+                self.navigation.page = page;
+            }
             Action::Percent => p.percent = !p.percent,
             Action::Wrap => p.wrap = !p.wrap,
             Action::Effect(effect) => p.effect = effect,
@@ -26,6 +32,7 @@ impl App {
                 }
             }
             Action::Saver(saver) => p.select_saver(saver),
+            Action::AddonSaver => p.select_addon_saver(),
             Action::SaverDelay(minutes) => p.saver_min = minutes,
             Action::PreviewSaver => self.screen.show_saver(),
         }
@@ -40,20 +47,16 @@ impl App {
         let screens = self.addon.manifest.as_ref().map_or(0, |m| m.screens.len());
         let row = settings::row(index).center().y;
         // A row borrows the manifest, so take what the tap needs from it.
-        let (open, toggle, saver) = match self.addon.rows().nth(index) {
-            Some(Row::Screen(screen, _)) => (Some(screen), false, false),
+        let (open, toggle) = match self.addon.rows().nth(index) {
+            Some(Row::Screen(screen, _)) => (Some(screen), false),
             Some(Row::Setting(s)) => {
                 let toggle = matches!(s.kind, air_addon::wire::Kind::Toggle(_));
-                (None, toggle, false)
+                (None, toggle)
             }
-            Some(Row::Saver) => (None, false, true),
             None => return false,
         };
         if let Some(screen) = open {
             self.navigation.page = Page::Addon(screen);
-        } else if saver {
-            self.addon.use_saver = !self.addon.use_saver;
-            self.navigation.motion.switched(row, self.addon.use_saver);
         } else if let Some(value) = self.addon.change(index - screens) {
             if toggle {
                 self.navigation.motion.switched(row, value != 0);
@@ -361,7 +364,13 @@ impl App {
             | Page::OffTimer(_)
             | Page::Saver
             | Page::SaverTimer => {
-                let Some(action) = crate::screen::pages::list(self.navigation.page, p)
+                let addon = self.addon.saver_name();
+                let scrolls = self.navigation.page == Page::Saver && addon.is_some();
+                let Some(action) = crate::screen::pages::list(self.navigation.page, p, addon)
+                    .map(|list| match scrolls {
+                        true => list.scrolled(crate::settings::LIST, scroll),
+                        false => list,
+                    })
                     .and_then(|list| list.tap(start, pos).copied())
                 else {
                     return false;

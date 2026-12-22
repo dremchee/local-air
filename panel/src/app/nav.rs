@@ -526,6 +526,8 @@ impl App {
             // clear button and the stock return.
             Page::Diagnostics(Diagnostic::Overview) => 3. * settings::PITCH,
             Page::About => self.about.max_scroll.get(),
+            // The screensaver of an add-on is one row more than fits.
+            Page::Saver if self.addon.saver_name().is_some() => settings::PITCH,
             Page::Menu => MAX_SCROLL,
             _ => return None,
         })

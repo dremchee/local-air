@@ -191,8 +191,17 @@ impl Egui {
             Page::OffTimer(adapter) => self.segments(app, p, Segments::Power, !adapter, 0.),
             _ => {}
         }
-        if let Some(list) = crate::screen::pages::list(page, &prefs) {
-            list.paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
+        let addon = app.addon.saver_name();
+        if let Some(mut list) = crate::screen::pages::list(page, &prefs, addon) {
+            let mut within = p.clone();
+            if page == Page::Saver && addon.is_some() {
+                list = list.scrolled(crate::settings::LIST, app.visual_scroll());
+                // The rows that scroll up stay below the title.
+                within = p.with_clip_rect(Rect::from(crate::settings::LIST));
+            }
+            list.paint(&within, self.marks(), |y, on| {
+                app.navigation.motion.switch(y, on)
+            });
         }
         true
     }

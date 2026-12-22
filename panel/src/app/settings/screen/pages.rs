@@ -31,6 +31,7 @@ pub enum Action {
         minutes: u32,
     },
     Saver(u8),
+    AddonSaver,
     SaverDelay(u32),
     /// Show the chosen screensaver now.
     PreviewSaver,
@@ -63,7 +64,7 @@ pub(crate) fn interval(locale: Locale, m: u32) -> String {
 }
 
 /// The lines of a screen settings page, or `None` for other pages.
-pub fn list(page: Page, prefs: &Preferences) -> Option<List<'static, Action>> {
+pub fn list(page: Page, prefs: &Preferences, addon: Option<&str>) -> Option<List<'static, Action>> {
     let locale = prefs.locale;
     let clock = |m: u16| {
         prefs
@@ -193,12 +194,16 @@ pub fn list(page: Page, prefs: &Preferences) -> Option<List<'static, Action>> {
                 interval(locale, prefs.saver_min),
                 Action::Open(Page::SaverTimer),
             ));
+            let own = addon.is_some() && prefs.addon_saver;
             for saver in SAVERS {
                 items.push(choice(
                     locale.text(saver_name(saver)).into(),
-                    prefs.saver_kind() == saver,
+                    !own && prefs.saver_kind() == saver,
                     Action::Saver(saver),
                 ));
+            }
+            if let Some(name) = addon {
+                items.push(choice(name.into(), own, Action::AddonSaver));
             }
             items.push(Item::new(
                 Line::Button {

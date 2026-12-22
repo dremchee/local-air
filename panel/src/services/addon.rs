@@ -165,7 +165,7 @@ fn view(app: &App) -> View {
                 false => View::Hidden,
             }
         }
-        _ if open && app.screen.mode == Mode::Saver && app.addon.saver_active() => View::Saver,
+        _ if open && app.screen.mode == Mode::Saver && app.addon_saver_active() => View::Saver,
         _ => View::Hidden,
     }
 }

@@ -15,8 +15,6 @@ pub struct Addon {
     pub error: Option<String>,
     /// The settings the user changed, by key. They survive a restart.
     values: BTreeMap<String, u32>,
-    /// The user chose its screensaver.
-    pub(crate) use_saver: bool,
     pub(crate) touches: Vec<Touch>,
     pub(crate) draws: Vec<Draw>,
 }
@@ -26,8 +24,6 @@ pub struct Addon {
 pub(crate) enum Row<'a> {
     Screen(u8, &'a str),
     Setting(&'a Setting),
-    /// Whether to show its screensaver instead of the chosen one.
-    Saver,
 }
 
 impl Addon {
@@ -53,7 +49,6 @@ impl Addon {
                 .zip(&m.screens)
                 .map(|(i, title)| Row::Screen(i, title))
                 .chain(m.settings.iter().map(Row::Setting))
-                .chain(m.saver.then_some(Row::Saver))
         })
     }
 
@@ -78,15 +73,6 @@ impl Addon {
         }
     }
 
-    /// The user chose its screensaver.
-    pub fn uses_saver(&self) -> bool {
-        self.use_saver
-    }
-
-    pub fn toggle_saver(&mut self) {
-        self.use_saver = !self.use_saver;
-    }
-
     /// Turn a toggle or take the next option. Returns the new value.
     pub fn change(&mut self, index: usize) -> Option<u32> {
         let setting = self.manifest.as_ref()?.settings.get(index)?;
@@ -100,9 +86,10 @@ impl Addon {
         Some(value)
     }
 
-    /// Its screensaver stands in for the chosen one.
-    pub fn saver_active(&self) -> bool {
-        self.use_saver && self.error.is_none() && self.manifest.as_ref().is_some_and(|m| m.saver)
+    /// The name in the list of screensavers, if the add-on draws one.
+    pub(crate) fn saver_name(&self) -> Option<&str> {
+        let manifest = self.manifest.as_ref().filter(|m| m.saver)?;
+        self.error.is_none().then_some(&manifest.name)
     }
 
     /// Forget the add-on altogether, before opening another one.
@@ -121,8 +108,14 @@ impl Addon {
         *self = Self {
             manifest: self.manifest.take(),
             values: std::mem::take(&mut self.values),
-            use_saver: self.use_saver,
             ..Default::default()
         };
+    }
+}
+
+impl crate::app::App {
+    /// The screensaver of the add-on is chosen and it can draw it.
+    pub fn addon_saver_active(&self) -> bool {
+        self.screen.prefs.addon_saver && self.addon.saver_name().is_some()
     }
 }

@@ -310,7 +310,7 @@ impl Egui {
                 }
 
                 if app.screen.mode == screen::Mode::Saver {
-                    if !eyes && app.addon.saver_active() {
+                    if !eyes && app.addon_saver_active() {
                         self.addon_drawing(app, p, rect);
                         return;
                     }

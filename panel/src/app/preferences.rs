@@ -90,6 +90,10 @@ pub struct Preferences {
     pub saver: u8,
     #[serde(default)]
     pub eyes: bool,
+    /// The screensaver of the add-on stands in for the one above, which shows
+    /// again while the add-on is missing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub addon_saver: bool,
     pub saver_min: u32,
     pub adapter_min: u32,
     pub battery_min: u32,
@@ -133,6 +137,7 @@ impl Default for Preferences {
             manual: 20,
             saver: 1,
             eyes: false,
+            addon_saver: false,
             saver_min: 5,
             adapter_min: NEVER,
             battery_min: 5,
@@ -154,6 +159,13 @@ impl Preferences {
     pub fn select_saver(&mut self, kind: u8) {
         self.eyes = kind == EYES;
         self.saver = if self.eyes { 1 } else { kind };
+        self.addon_saver = false;
+    }
+
+    pub fn select_addon_saver(&mut self) {
+        // The eyes are drawn above every other screensaver.
+        self.eyes = false;
+        self.addon_saver = true;
     }
 
     /// Number a confirmed fresh-air calibration for the station.

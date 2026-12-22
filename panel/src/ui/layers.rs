@@ -328,7 +328,7 @@ impl Egui {
                 }
                 Kind::Menu(app.screen.prefs.locale)
             }
-            Mode::Saver if app.screen.prefs.eyes || app.addon.saver_active() => {
+            Mode::Saver if app.screen.prefs.eyes || app.addon_saver_active() => {
                 frame.fill([0, 0, 0, 255]);
                 return;
             }

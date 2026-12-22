@@ -38,8 +38,7 @@ pub struct Reading {
     pub unit: String,
 }
 
-/// The rows of the page of an add-on: its screens, its settings and the
-/// switch of its screensaver share them.
+/// The rows of the page of an add-on: its screens and settings share them.
 pub const MAX_ROWS: usize = 6;
 const MAX_OPTIONS: usize = 16;
 
@@ -74,7 +73,7 @@ pub enum Kind {
 
 impl Manifest {
     fn check(&self) -> io::Result<()> {
-        if self.screens.len() + self.settings.len() + usize::from(self.saver) > MAX_ROWS {
+        if self.screens.len() + self.settings.len() > MAX_ROWS {
             return Err(invalid("too many screens and settings"));
         }
         let fits = |kind: &Kind| match kind {

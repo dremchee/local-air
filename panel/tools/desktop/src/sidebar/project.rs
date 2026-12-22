@@ -148,7 +148,7 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
     } else {
         y += HEAD;
     }
-    if !manifest.settings.is_empty() || manifest.saver {
+    if !manifest.settings.is_empty() {
         divider(ui, y, DIVIDER);
         if view.group(ui, title(y), "Add-on settings", NAME) {
             y += HEAD;
@@ -179,14 +179,6 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
                     }
                 }
             }
-            if manifest.saver {
-                let at = row(ui, &mut y, manifest.settings.is_empty());
-                let on = app.addon.uses_saver();
-                if checkbox(ui, at, "Use its screensaver", on) {
-                    app.addon.toggle_saver();
-                    changed = true;
-                }
-            }
         } else {
             y += HEAD;
         }
@@ -205,9 +197,7 @@ fn show(app: &mut App, place: Place) {
         Place::Home => air_journal::report!("add-on: set the clock first"),
         Place::Screen(i) => app.navigation.page = Page::Addon(i),
         Place::Saver => {
-            if !app.addon.uses_saver() {
-                app.addon.toggle_saver();
-            }
+            app.screen.prefs.select_addon_saver();
             app.screen.show_saver();
         }
         Place::Menu => app.navigation.page = Page::AddonMenu,

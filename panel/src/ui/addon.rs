@@ -66,10 +66,6 @@ impl Egui {
                     }
                     .paint(p, rect),
                 },
-                Row::Saver => {
-                    let on = app.addon.use_saver;
-                    self.switch_row(app, p, index, "Use its screensaver", on, true);
-                }
             }
         }
     }
