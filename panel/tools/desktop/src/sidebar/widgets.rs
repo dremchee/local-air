@@ -120,15 +120,16 @@ pub fn log_entry(ui: &Ui, id: usize, top: f32, entry: &Entry, open: bool) -> (f3
     (height, response.clicked())
 }
 
-/// A line across the panel. A [`FAINT`] one parts the rows of a group and
-/// keeps the margins of their text.
+/// A line across the panel.
 pub fn divider(ui: &Ui, y: f32, color: Color32) {
-    let (left, right) = match color == FAINT {
-        true => (LEFT, RIGHT),
-        false => (0., WIDTH),
-    };
-    let line = Rect::from_min_max(pos2(left, y), pos2(right, y + 0.75));
+    let line = Rect::from_min_size(pos2(0., y), vec2(WIDTH, 0.75));
     ui.painter().rect_filled(line, 0., color);
+}
+
+/// A line between the rows of a group, with the margins of their text.
+pub fn separator(ui: &Ui, y: f32) {
+    let line = Rect::from_min_max(pos2(LEFT, y), pos2(RIGHT, y + 0.75));
+    ui.painter().rect_filled(line, 0., FAINT);
 }
 
 fn chevron(ui: &Ui, center: Pos2, down: bool, size: f32, stroke: Stroke) {

@@ -377,7 +377,7 @@ fn title(top: f32) -> f32 {
 /// with a thin line after the one before.
 fn row(ui: &Ui, y: &mut f32, first: bool) -> f32 {
     if !first {
-        divider(ui, *y, FAINT);
+        separator(ui, *y);
     }
     let baseline = *y + ROW / 2. + BASE;
     *y += ROW;
@@ -397,7 +397,7 @@ fn measure(
     enabled: bool,
     shown: &str,
 ) -> Option<f64> {
-    divider(ui, *y, FAINT);
+    separator(ui, *y);
     let top = *y;
     *y += SLIDER;
     text(ui, LEFT, top + 27., name, LABEL);

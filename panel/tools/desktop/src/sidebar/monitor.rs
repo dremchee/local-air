@@ -23,7 +23,7 @@ pub(super) fn group(ui: &Ui, view: &mut View, info: project::Info, top: f32) -> 
     }
     for (i, (name, value)) in monitor.facts.iter().enumerate() {
         if i > 0 {
-            divider(ui, y, FAINT);
+            separator(ui, y);
         }
         let at = y + FACT / 2. + BASE;
         y += FACT;
@@ -45,7 +45,7 @@ pub(super) fn readings(ui: &mut Ui, app: &App) {
     let top = ui.max_rect().top();
     text(ui, LEFT, title(top), "Measured by the monitor", NAME);
     let mut y = top + HEAD;
-    divider(ui, y, FAINT);
+    separator(ui, y);
     for (i, (_, value, unit)) in app.readings().enumerate() {
         let name = match KEYS[i] {
             "pm25" => "PM2.5",
