@@ -89,6 +89,7 @@ A method runs when something changed: a touch, a reading, a setting or the minut
 | `rect`, `frame`, `circle`, `ring` | Rectangles and circles, filled or outlined |
 | `line`, `arc`, `polygon` | A line through points, a part of a circle, a filled shape without dents |
 | `image` | A picture of your own, up to 512 points a side |
+| `shader` | An effect of your own on the graphics processor |
 | `clip`, `unclip` | Draw only inside a rectangle |
 | `width`, `digits_width`, `fit` | Measure text and shrink it to fit |
 
@@ -123,6 +124,34 @@ canvas.action(right, Button::Primary, "Done");
 | `list` | Rows that the finger scrolls |
 
 The [gallery example](https://github.com/dremchee/local-air/blob/main/crates/air-addon/examples/gallery.rs) shows all of them.
+
+## Shaders {#shaders}
+
+For flames, plasma and other effects, write a fragment shader in GLSL ES 2.0. The graphics processor of the CGS1 computes every point, and the add-on sends only four numbers for a frame.
+
+```glsl
+// src/wave.frag
+void main() {
+    float t = values.x;
+    gl_FragColor = vec4(0.5 + 0.5 * sin(at.x * 10.0 + t), at.y, 0.5, 1.0);
+}
+```
+
+```rust
+use air_addon::{Area, Shader};
+
+// Keep it in your struct, made once.
+let wave = Shader::new(include_str!("wave.frag"));
+let t = (canvas.now().as_millis() % 600_000) as f32 / 1000.;
+canvas.shader(&wave, Area::page(), [t, 0., 0., 0.]);
+canvas.repaint_after(std::time::Duration::from_millis(33));
+```
+
+The panel declares `at`, which runs from 0 to 1 across the rectangle and down it, and `values`, so the file holds only your functions and `main`. An add-on has at most eight shaders of 16 KB each.
+
+A heavy shader is too slow for the whole display. `Shader::new(source).at_most(360)` computes it at most 360 points a side and stretches the result. The [effects example](https://github.com/dremchee/local-air/tree/main/crates/air-addon/examples) has a plasma over the page and a fire at this size; on a CGS1 a frame of each took about 20 ms.
+
+The simulator runs shaders on a Mac with OpenGL. It is much faster than the monitor and accepts some code that the monitor refuses, such as `1.0 + 1`, so try every shader on the CGS1. A shader that does not compile or keeps the display busy too long is replaced by a message, and the reason goes to the log.
 
 ## Data of the monitor {#data}
 

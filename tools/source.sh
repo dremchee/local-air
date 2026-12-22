@@ -11,7 +11,7 @@ out=$tmp/local-air
 mkdir "$out"
 # Only project sources from explicitly selected directories. Reject links
 # even for an explicitly named file or a parent of a source directory.
-set -- panel/src panel/examples panel/tools/desktop/src panel/tools/desktop/template station/src station/tests station/examples \
+set -- panel/src panel/examples panel/tools/desktop/src panel/tools/desktop/template panel/tools/shaders/src station/src station/tests station/examples \
     crates/air-addon/src crates/air-addon/examples \
     crates/air-files/src crates/air-journal/src core/air-offsets/src \
     core/air-sensors/src interface/air-ui/src services/air-wifi/src platform/device-assets/src platform/device-paths/src \
@@ -44,6 +44,7 @@ printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWA
     panel/assets/tvoc_about.svg panel/assets/unit.svg panel/assets/upgrade.svg \
     panel/assets/wifi_disconnected.svg panel/assets/wifi_signal1.svg panel/assets/wifi_signal2.svg \
     panel/assets/wifi_signal3.svg panel/assets/wifi_signal4.svg panel/assets/wifi_unusable.svg \
+    crates/air-addon/examples/effects/plasma.frag crates/air-addon/examples/effects/fire.frag \
     panel/assets/temperature.svg panel/assets/humidity.svg \
     panel/assets/dialog-air.svg panel/assets/dialog-clock.svg panel/assets/dialog-power.svg \
     panel/assets/dialog-reset.svg panel/assets/dialog-sensor.svg panel/assets/dialog-warning.svg \
@@ -61,7 +62,7 @@ printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWA
     platform/device-paths/build.rs platform/device-paths/layout.rs platform/device-assets/src/assets.txt \
     tools/appliance/build.rs tools/appliance/pins.txt tools/display/src/compare.html tools/display/src/resets.html \
     tools/forecast/src/zones.txt tools/diagnostics/src/mqtt/probe.yaml >>"$tmp/list"
-for dir in panel station panel/tools/desktop xtask crates/air-addon crates/air-files crates/air-journal \
+for dir in panel station panel/tools/desktop panel/tools/shaders xtask crates/air-addon crates/air-files crates/air-journal \
     core/air-offsets core/air-sensors interface/air-ui services/air-wifi platform/device-assets \
     platform/device-paths crates/forecast-model services/mqtt-profile \
     tools/appliance tools/diagnostics tools/display tools/forecast tools/telemetry; do

@@ -16,6 +16,8 @@ const MAGIC: &[u8; 4] = b"AIRA";
 const MAX_MESSAGE: usize = 4 << 20;
 /// The side of the largest picture.
 pub const MAX_IMAGE_SIDE: u32 = 512;
+/// The most text of a shader, in bytes.
+pub const MAX_SHADER: usize = 16 << 10;
 /// What a frame may draw, so that a broken add-on does not stall the panel.
 const MAX_DRAWS: usize = 2048;
 const MAX_POINTS: usize = 4096;
@@ -324,6 +326,19 @@ pub enum Draw {
         rect: [f32; 4],
         tint: Color,
         pixels: Option<Pixels>,
+    },
+    /// A rectangle that the graphics processor fills. The text of the shader
+    /// comes once, with the first frame that draws it, and `key` stands for
+    /// it after.
+    Shader {
+        key: u64,
+        /// Left, top, width, height.
+        rect: [f32; 4],
+        /// The most points a side it is computed at, then stretched.
+        side: u32,
+        /// Numbers that the shader reads as `values`.
+        values: [f32; 4],
+        source: Option<String>,
     },
 }
 
@@ -802,6 +817,24 @@ impl Draw {
                     out.extend_from_slice(&pixels.rgba);
                 }
             }
+            Self::Shader {
+                key,
+                rect,
+                side,
+                values,
+                source,
+            } => {
+                out.push(7);
+                out.extend_from_slice(&Color::default().0);
+                out.extend_from_slice(&key.to_le_bytes());
+                floats(out, rect);
+                put_u32(out, *side);
+                floats(out, values);
+                out.push(u8::from(source.is_some()));
+                if let Some(source) = source {
+                    put_str(out, source);
+                }
+            }
         }
     }
 
@@ -905,6 +938,26 @@ impl Draw {
                     pixels,
                 }
             }
+            7 => {
+                let key = b.u64()?;
+                let rect = [b.f32()?, b.f32()?, b.f32()?, b.f32()?];
+                let side = b.u32()?;
+                let values = [b.f32()?, b.f32()?, b.f32()?, b.f32()?];
+                let source = match b.u8()? {
+                    0 => None,
+                    _ => Some(b.str()?),
+                };
+                if source.as_ref().is_some_and(|s| s.len() > MAX_SHADER) {
+                    return Err(invalid("the shader is too long"));
+                }
+                Self::Shader {
+                    key,
+                    rect,
+                    side,
+                    values,
+                    source,
+                }
+            }
             _ => return Err(invalid("unknown drawing")),
         })
     }
@@ -961,6 +1014,13 @@ mod tests {
                         height: 2,
                         rgba: vec![9; 8],
                     }),
+                },
+                Draw::Shader {
+                    key: 8,
+                    rect: [1., 2., 3., 4.],
+                    side: 360,
+                    values: [1., 2., 3., 4.],
+                    source: Some("void main(){}".into()),
                 },
             ],
         }

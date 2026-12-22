@@ -30,7 +30,7 @@ mod run;
 pub mod ui;
 pub mod wire;
 
-pub use canvas::{Canvas, Finger, Image};
+pub use canvas::{Canvas, Finger, Image, Shader};
 pub use run::run;
 pub use ui::{Area, Button};
 pub use wire::{

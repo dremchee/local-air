@@ -52,7 +52,7 @@ No frame with fading rows took longer than 16.667 ms; the longest was 9.4 ms. Th
 | Plasma: a few sines | 3.0 / 4.1 | 4.3 / 5.1 | 9.0 / 9.8 |
 | Fire: three octaves of noise | 6.7 / 7.5 | 18.0 / 18.6 | 62.0 / 62.5 |
 
-The times leave out stretching a smaller result over the display, the rest of the page and the wait for the display. The pictures were not looked at. Add-ons cannot send shaders yet.
+The times leave out stretching a smaller result over the display, the rest of the page and the wait for the display. The pictures were not looked at. `sh scripts/gpu-bench.sh --load-build` builds the `--addon` mode, which runs the [effects add-on](../../crates/air-addon/examples/effects.rs) through the path of the panel offscreen: copy the benchmark as `ui-preview` and the add-on built for ARMv7 musl as `addon` into one directory on the CGS1 and run `./ui-preview --addon`. A whole frame took 16.6 ms at p50 and 20.9 ms at p95 with the plasma over the page, and 20.5 and 21.6 ms with the fire at 360 × 360. The add-on asks for a frame every 33 ms and got 27 a second. The pictures matched the simulator.
 
 ## LCD measurements
 

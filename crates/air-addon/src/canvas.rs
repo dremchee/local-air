@@ -53,6 +53,35 @@ impl Image {
     }
 }
 
+/// A program for the graphics processor: the body of a fragment shader in
+/// GLSL ES 2.0. It declares its functions and `void main()`; `at` runs from 0
+/// to 1 across the rectangle and down it, and `values` are the numbers of
+/// [`Canvas::shader`].
+pub struct Shader {
+    key: u64,
+    source: String,
+    side: u32,
+}
+
+impl Shader {
+    pub fn new(source: &str) -> Self {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        source.hash(&mut hasher);
+        Self {
+            key: hasher.finish(),
+            source: source.into(),
+            side: 720,
+        }
+    }
+
+    /// Compute at most `side` points across and down, then stretch: a heavy
+    /// effect is too slow for the whole display of the CGS1.
+    pub fn at_most(mut self, side: u32) -> Self {
+        self.side = side.clamp(16, 720);
+        self
+    }
+}
+
 /// What a canvas keeps from frame to frame.
 #[derive(Default)]
 pub(crate) struct Memory {
@@ -290,6 +319,19 @@ impl<'a> Canvas<'a> {
             rect: [x, y, width, height],
             tint,
             pixels: new.then(|| image.pixels.clone()),
+        });
+    }
+
+    /// Fill the rectangle with `shader`, which reads `values`. It costs
+    /// little to send, so animate it with [`Canvas::repaint_after`].
+    pub fn shader(&mut self, shader: &Shader, area: crate::Area, values: [f32; 4]) {
+        let new = self.memory.sent.insert(shader.key);
+        self.draws.push(Draw::Shader {
+            key: shader.key,
+            rect: [area.x, area.y, area.width, area.height],
+            side: shader.side,
+            values,
+            source: new.then(|| shader.source.clone()),
         });
     }
 

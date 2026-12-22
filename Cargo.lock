@@ -1238,11 +1238,20 @@ dependencies = [
  "device-paths",
  "egui",
  "egui_software_backend",
+ "local-air-shaders",
  "rusqlite",
  "serde_json",
  "softbuffer",
  "toml",
  "winit",
+]
+
+[[package]]
+name = "local-air-shaders"
+version = "0.1.0"
+dependencies = [
+ "air-display",
+ "egui",
 ]
 
 [[package]]

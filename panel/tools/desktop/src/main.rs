@@ -81,7 +81,7 @@ struct Demo {
 
 impl Demo {
     fn usb() -> Result<Self> {
-        let mut ui = Preview::new()?;
+        let mut ui = Preview::new()?.with_shaders(local_air_shaders::Gl::default());
         ui.app.sync_display_time(None);
         ui.app
             .editors
@@ -294,7 +294,7 @@ impl Demo {
     }
 
     fn from_data(state: Value, day: Value, month: Value) -> Result<Self> {
-        let mut ui = Preview::new()?;
+        let mut ui = Preview::new()?.with_shaders(local_air_shaders::Gl::default());
         ui.app.battery = Some(83);
         ui.app.supply = Some(Supply::Charging);
         ui.app.screen.prefs.pm25.enabled = true;

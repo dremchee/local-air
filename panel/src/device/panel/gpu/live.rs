@@ -4,9 +4,13 @@
 use super::*;
 use air_display::{
     screen::Effect,
-    ui::gpu::{Backend, Frame, Turn},
+    ui::gpu::{Backend, Frame, ShaderJob, Turn},
 };
 use std::{cell::RefCell, rc::Rc};
+
+#[path = "effects.rs"]
+mod effects;
+use effects::Effects;
 
 const N: i32 = SIDE as i32;
 const S: f32 = SIDE as f32;
@@ -26,6 +30,7 @@ pub struct Live {
     spare: u32,
     turn: Option<Turn>,
     last: Option<Page>,
+    effects: Effects,
     capture: Option<Rc<RefCell<Vec<Pixel>>>>,
 }
 
@@ -44,6 +49,7 @@ impl Live {
             spare: 0,
             turn: None,
             last: None,
+            effects: Effects::default(),
             capture: None,
         })
     }
@@ -161,6 +167,10 @@ impl Live {
 }
 
 impl Backend for Live {
+    fn effect(&mut self, effect: &ShaderJob<'_>) -> Result<()> {
+        self.effects.render(&mut self.core, self.fbo, effect)
+    }
+
     fn present(&mut self, frame: Frame<'_>) -> Result<()> {
         self.prepare_turn(frame.turn)?;
         self.core.update_textures(frame.delta)?;

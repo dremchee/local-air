@@ -99,6 +99,8 @@ pub struct Egui {
     /// The name on the add-on tile of the cached menu.
     addon_tile: Option<String>,
     addon_images: std::collections::HashMap<u64, TextureHandle>,
+    addon_effects: std::collections::HashMap<u64, addon::Computed>,
+    shaders: Option<Box<dyn gpu::Shaders>>,
     gpu: Option<Box<dyn gpu::Backend>>,
     /// Textures the CPU drew with that the GPU driver has yet to receive.
     missed_textures: egui::TexturesDelta,
@@ -305,6 +307,7 @@ impl Egui {
         app.refresh_readings();
         self.addon_images(app);
         self.addon_tile(app);
+        self.addon_shaders(app);
         if self.home_revision != app.home_revision {
             self.home_revision = app.home_revision;
             self.invalidate_cards();

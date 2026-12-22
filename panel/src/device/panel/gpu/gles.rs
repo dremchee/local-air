@@ -72,6 +72,35 @@ impl Api {
         unsafe { (self.glUniform1i)(uniform, on as i32) }
     }
 
+    pub fn set_four(&self, uniform: i32, [a, b, c, d]: [f32; 4]) {
+        unsafe { (self.glUniform4f)(uniform, a, b, c, d) }
+    }
+
+    /// Select a program that [`Api::use_program`] built.
+    pub fn select(&self, program: u32) {
+        unsafe { (self.glUseProgram)(program) }
+    }
+
+    /// Make `id` an empty picture that can be drawn into and stretched.
+    pub fn allocate_picture(&self, id: u32, [width, height]: [i32; 2]) {
+        self.bind_texture(id);
+        self.sampling([0x2601; 2]);
+        // SAFETY: no pixels are read.
+        unsafe {
+            (self.glTexImage2D)(
+                TEXTURE,
+                0,
+                RGBA as i32,
+                width,
+                height,
+                0,
+                RGBA,
+                BYTE,
+                null(),
+            )
+        }
+    }
+
     pub fn set_pair(&self, uniform: i32, [x, y]: [f32; 2]) {
         unsafe { (self.glUniform2f)(uniform, x, y) }
     }

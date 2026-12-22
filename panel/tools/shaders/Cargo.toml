@@ -1,0 +1,11 @@
+[package]
+name = "local-air-shaders"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-or-later"
+description = "Shaders of add-ons in the simulator, on the OpenGL of a Mac."
+
+[dependencies]
+air-display = { path = "../.." }
+egui = { version = "=0.34.3", default-features = false }

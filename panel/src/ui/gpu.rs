@@ -21,9 +21,41 @@ pub struct Frame<'a> {
 
 pub trait Backend {
     fn present(&mut self, frame: Frame<'_>) -> Result<()>;
+
+    /// Compute a shader into the texture `TextureId::User(effect.key)`.
+    fn effect(&mut self, effect: &ShaderJob<'_>) -> Result<()> {
+        let _ = effect;
+        Err("this display runs no shaders".into())
+    }
+}
+
+/// One rectangle of a shader of an add-on.
+pub struct ShaderJob<'a> {
+    pub key: u64,
+    /// The body of a fragment shader, see [`SHADER_HEADER`].
+    pub source: &'a str,
+    /// Width and height to compute it at.
+    pub size: [u32; 2],
+    pub values: [f32; 4],
+}
+
+/// What comes before the text of a shader in OpenGL ES 2.0.
+pub const SHADER_HEADER: &str =
+    "precision mediump float;\nuniform vec4 values;\nvarying mediump vec2 at;\n";
+
+/// Computes shaders where the panel draws on the CPU, as in the simulator.
+pub trait Shaders {
+    /// The pixels row by row from the top.
+    fn render(&mut self, effect: &ShaderJob<'_>) -> Result<egui::ColorImage>;
 }
 
 impl Egui {
+    /// Let a panel that draws on the CPU compute shaders.
+    pub fn with_shaders(mut self, shaders: impl Shaders + 'static) -> Self {
+        self.shaders = Some(Box::new(shaders));
+        self
+    }
+
     /// Install before the first egui frame so the driver sees the initial atlas.
     pub fn with_gpu(mut self, driver: impl Backend + 'static) -> Self {
         self.gpu = Some(Box::new(driver));

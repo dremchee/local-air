@@ -18,6 +18,12 @@ impl Preview {
         self
     }
 
+    /// See [`Egui::with_shaders`].
+    pub fn with_shaders(mut self, shaders: impl gpu::Shaders + 'static) -> Self {
+        self.egui = self.egui.with_shaders(shaders);
+        self
+    }
+
     pub fn render(&mut self, pixels: &mut [Pixel]) -> Result<()> {
         self.egui.render(&mut self.app, pixels)
     }

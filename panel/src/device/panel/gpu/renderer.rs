@@ -39,6 +39,7 @@ pub struct Renderer {
     scale: i32,
     passthrough: i32,
     textures: HashMap<TextureId, u32>,
+    program: u32,
     indices: Vec<u16>,
 }
 
@@ -60,6 +61,7 @@ impl Renderer {
             scale,
             passthrough,
             textures: HashMap::new(),
+            program,
             indices: Vec::new(),
         })
     }

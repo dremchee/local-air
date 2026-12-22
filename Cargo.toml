@@ -4,6 +4,7 @@ members = [
     "station",
     "panel",
     "panel/tools/desktop",
+    "panel/tools/shaders",
     "crates/air-addon",
     "crates/air-files",
     "crates/air-journal",

@@ -82,6 +82,8 @@ impl Egui {
             gpu: None,
             addon_tile: None,
             addon_images: Default::default(),
+            addon_effects: Default::default(),
+            shaders: None,
             missed_textures: Default::default(),
             layer: None,
             spare: Vec::new(),

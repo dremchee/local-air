@@ -6,6 +6,14 @@ use air_ui::widget::{OptionRow, PlainRow, Trailing};
 use egui::{ColorImage, StrokeKind, TextureHandle, TextureOptions};
 use std::collections::HashMap;
 
+/// Where a shader of the add-on ended up.
+pub(super) enum Computed {
+    /// In a texture of the display driver.
+    Display,
+    Memory(TextureHandle),
+    Failed,
+}
+
 /// The largest text of an add-on. Larger ones would fill the font atlas.
 const MAX_SIZE: f32 = 320.;
 
@@ -18,6 +26,7 @@ impl Egui {
         let addon = &mut app.addon;
         if std::mem::take(&mut addon.restarted) {
             self.addon_images.clear();
+            self.addon_effects.clear();
         }
         for (key, pixels) in addon.images.drain(..) {
             if self.addon_images.len() >= crate::app::addon::MAX_IMAGES {
@@ -29,6 +38,58 @@ impl Egui {
                 .ctx
                 .load_texture("add-on", image, TextureOptions::LINEAR);
             self.addon_images.insert(key, handle);
+        }
+    }
+
+    /// Compute the shaders of the frame that is about to be drawn.
+    pub(super) fn addon_shaders(&mut self, app: &App) {
+        let shown = match app.screen.mode {
+            screen::Mode::Off => false,
+            screen::Mode::Saver => app.addon_saver_active(),
+            _ => matches!(app.navigation.page, Page::Addon(_)) || app.navigation.page.is_home(),
+        };
+        if !shown {
+            return;
+        }
+        for draw in &app.addon.draws {
+            let wire::Draw::Shader {
+                key,
+                rect: [_, _, width, height],
+                side,
+                values,
+                ..
+            } = *draw
+            else {
+                continue;
+            };
+            let Some(source) = app.addon.shaders.get(&key) else {
+                continue;
+            };
+            let scale = (side as f32 / width.max(height).max(1.)).min(1.);
+            let size = [width, height].map(|v| ((v * scale).round() as u32).clamp(1, 720));
+            let effect = gpu::ShaderJob {
+                key,
+                source,
+                size,
+                values,
+            };
+            // A shader that failed once is not tried again.
+            if matches!(self.addon_effects.get(&key), Some(Computed::Failed)) {
+                continue;
+            }
+            let computed = match (&mut self.gpu, &mut self.shaders) {
+                (Some(gpu), _) => gpu.effect(&effect).map(|()| Computed::Display),
+                (None, Some(shaders)) => shaders.render(&effect).map(|image| {
+                    let options = TextureOptions::LINEAR;
+                    Computed::Memory(self.ctx.load_texture("shader", image, options))
+                }),
+                (None, None) => Err("this display runs no shaders".into()),
+            };
+            let computed = computed.unwrap_or_else(|e| {
+                air_journal::report!("add-on shader: {e}");
+                Computed::Failed
+            });
+            self.addon_effects.insert(key, computed);
         }
     }
 
@@ -101,6 +162,33 @@ impl Egui {
                     let rect = Rect::from_min_size(pos2(*x, *y), egui::vec2(*width, *height));
                     within = p.with_clip_rect(rect.intersect(bounds));
                 }
+                wire::Draw::Shader {
+                    key,
+                    rect: [x, y, width, height],
+                    ..
+                } => {
+                    let rect = Rect::from_min_size(pos2(*x, *y), egui::vec2(*width, *height));
+                    let texture = match self.addon_effects.get(key) {
+                        Some(Computed::Display) => Some(egui::TextureId::User(*key)),
+                        Some(Computed::Memory(handle)) => Some(handle.id()),
+                        _ => None,
+                    };
+                    match texture {
+                        Some(id) => {
+                            let whole = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
+                            within.image(id, rect, whole, Color32::WHITE);
+                        }
+                        None => {
+                            within.text(
+                                rect.center(),
+                                Align2::CENTER_CENTER,
+                                "The shader does not run, see Logs",
+                                FontId::proportional(24.),
+                                color::MUTED,
+                            );
+                        }
+                    }
+                }
                 draw => paint(&within, &self.addon_images, draw),
             }
         }
@@ -118,8 +206,8 @@ fn point([x, y]: [f32; 2]) -> egui::Pos2 {
 
 fn paint(p: &Painter, images: &HashMap<u64, TextureHandle>, draw: &wire::Draw) {
     match draw {
-        // The caller moves the painter.
-        wire::Draw::Clip { .. } => {}
+        // The caller moves the painter and draws the shaders.
+        wire::Draw::Clip { .. } | wire::Draw::Shader { .. } => {}
         wire::Draw::Polygon {
             points,
             color: tint,

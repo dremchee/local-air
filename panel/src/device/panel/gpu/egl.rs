@@ -90,6 +90,7 @@ api! {
     glGetUniformLocation(u32,*const c_char) -> i32;
     glUniform1i(i32,i32);
     glUniform2f(i32,f32,f32);
+    glUniform4f(i32,f32,f32,f32,f32);
     glEnableVertexAttribArray(u32);
     glVertexAttribPointer(u32,i32,u32,u8,i32,*const c_void);
     glDrawElements(u32,i32,u32,*const c_void);

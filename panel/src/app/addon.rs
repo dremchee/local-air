@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 const MAX_TOUCHES: usize = 128;
 /// The pictures an add-on may have.
 pub(crate) const MAX_IMAGES: usize = 32;
+/// The shaders an add-on may have.
+pub(crate) const MAX_SHADERS: usize = 8;
 
 #[derive(Default)]
 pub struct Addon {
@@ -21,6 +23,8 @@ pub struct Addon {
     pub(crate) draws: Vec<Draw>,
     /// Pictures that arrived and are not drawn yet.
     pub(crate) images: Vec<(u64, Pixels)>,
+    /// The texts of the shaders, which come once.
+    pub(crate) shaders: std::collections::HashMap<u64, String>,
     /// The last day of each sensor, while the add-on asks for it.
     pub(crate) history: Vec<(String, Vec<Option<f32>>)>,
     /// The pictures of an earlier run are gone.
@@ -52,6 +56,13 @@ impl Addon {
         // A later frame may replace this one before the panel draws it, so
         // the pixels, which come once, are kept apart.
         for draw in &mut self.draws {
+            if let Draw::Shader { key, source, .. } = draw {
+                if let Some(source) = source.take() {
+                    if self.shaders.len() < MAX_SHADERS {
+                        self.shaders.insert(*key, source);
+                    }
+                }
+            }
             if let Draw::Image { key, pixels, .. } = draw {
                 if let Some(pixels) = pixels.take() {
                     if self.images.len() < MAX_IMAGES {
