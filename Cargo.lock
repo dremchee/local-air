@@ -42,7 +42,7 @@ dependencies = [
 
 [[package]]
 name = "air-display"
-version = "0.2.11"
+version = "0.2.12"
 dependencies = [
  "air-files",
  "air-journal",
@@ -107,7 +107,7 @@ dependencies = [
 
 [[package]]
 name = "air-service"
-version = "0.2.11"
+version = "0.2.12"
 dependencies = [
  "air-journal",
  "air-offsets",
@@ -326,7 +326,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "cgs1-appliance"
-version = "0.2.11"
+version = "0.2.12"
 dependencies = [
  "anyhow",
  "device-paths",
