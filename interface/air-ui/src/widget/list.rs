@@ -91,6 +91,9 @@ pub struct Item<'a, A> {
     /// The name of a row that `Rows` moves when the list changes. Keys are
     /// unique within a list.
     pub key: Option<&'static str>,
+    /// The key of the row this one slides out from under when it appears,
+    /// and back under when it leaves. Other rows fade in place.
+    pub under: Option<&'static str>,
 }
 
 impl<'a, A> Item<'a, A> {
@@ -99,6 +102,7 @@ impl<'a, A> Item<'a, A> {
             line,
             action: Some(action),
             key: None,
+            under: None,
         }
     }
 
@@ -108,12 +112,20 @@ impl<'a, A> Item<'a, A> {
             line,
             action: None,
             key: None,
+            under: None,
         }
     }
 
     pub fn key(self, key: &'static str) -> Self {
         Self {
             key: Some(key),
+            ..self
+        }
+    }
+
+    pub fn under(self, key: &'static str) -> Self {
+        Self {
+            under: Some(key),
             ..self
         }
     }

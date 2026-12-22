@@ -128,6 +128,13 @@ impl Line<'_> {
     }
 }
 
+/// The part of the painter below `edge`.
+fn below(p: &Painter, edge: f32) -> Painter {
+    let mut clip = p.clip_rect();
+    clip.min.y = clip.min.y.max(edge);
+    p.with_clip_rect(clip)
+}
+
 impl<A> List<'_, A> {
     /// Paint the lines. Rows outside the painter's clip are skipped.
     /// `switch` gives the knob position of a switch in the row centred at
@@ -174,30 +181,53 @@ impl<A> List<'_, A> {
             layer.multiply_opacity(alpha);
             layer
         };
-        for (line, area, alpha) in rows.left(now) {
+        for (left, area, alpha) in rows.left(now).filter(|(left, ..)| left.edge.is_none()) {
             let row = Rect::from(area);
             if self.shows(p, row) {
-                line.paint(&faded(alpha), row, marks, |_, on| f32::from(on));
+                left.line
+                    .paint(&faded(alpha), row, marks, |_, on| f32::from(on));
             }
         }
-        // Rows that fade in stay below the solid rows sliding over them.
-        for fading in [true, false] {
-            for (index, item) in self.items.iter().enumerate() {
-                let (shift, alpha) = rows.place(item.key, now);
-                let place = self.row(index);
-                let row = Rect::from(place.lowered(shift));
-                if (alpha < 1.) != fading || !self.shows(p, row) {
+        // From back to front: rows that fade in, rows sliding out from under
+        // another row, the lowest first, and solid rows that cover both.
+        let mut fading = Vec::new();
+        let mut sliding = Vec::new();
+        let mut solid = Vec::new();
+        for (index, item) in self.items.iter().enumerate() {
+            let (shift, alpha) = rows.place(item.key, now);
+            let cover = item.under.filter(|_| shift != 0.);
+            let edge = cover.and_then(|key| Some(self.row(self.find(key)?).max.y));
+            let layer = match edge {
+                Some(edge) => {
+                    sliding.push((below(p, edge), index, shift));
                     continue;
                 }
+                None if alpha < 1. => &mut fading,
+                None => &mut solid,
+            };
+            layer.push((faded(alpha), index, shift));
+        }
+        let line = |(layer, index, shift): &(Painter, usize, f32)| {
+            let place = self.row(*index);
+            let row = Rect::from(place.lowered(*shift));
+            if self.shows(layer, row) {
                 // The page knows a switch by the place of its row.
                 let knob = |_, on| switch(place.center().y, on);
-                if fading {
-                    item.line.paint(&faded(alpha), row, marks, knob);
-                } else {
-                    item.line.paint(p, row, marks, knob);
-                }
+                self.items[*index].line.paint(layer, row, marks, knob);
+            }
+        };
+        fading.iter().for_each(line);
+        let mut leaving: Vec<_> = rows.left(now).collect();
+        leaving.reverse();
+        for (left, area, _) in leaving {
+            let Some(edge) = left.edge else { continue };
+            let (layer, row) = (below(p, edge), Rect::from(area));
+            if self.shows(&layer, row) {
+                left.line.paint(&layer, row, marks, |_, on| f32::from(on));
             }
         }
+        sliding.iter().rev().for_each(line);
+        solid.iter().for_each(line);
     }
 
     /// Whether to paint `row`. Rows that only touch the clip edge are

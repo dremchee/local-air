@@ -11,8 +11,17 @@ struct Row {
     /// The distance from the place the list gives the row.
     shift: Spring,
     alpha: Spring,
-    /// A row that is no longer in the list, painted until it fades out.
-    left: Option<(Line<'static>, Area)>,
+    left: Option<Left>,
+}
+
+/// A row that is no longer in the list, painted until it is out of sight.
+#[derive(Clone, Debug)]
+pub(super) struct Left {
+    pub line: Line<'static>,
+    /// Its place in the list it was in.
+    place: Area,
+    /// The bottom of the row it slides under. A row without one fades out.
+    pub edge: Option<f32>,
 }
 
 impl Row {
@@ -36,7 +45,8 @@ pub struct Rows {
 
 impl Rows {
     /// The list turned from `before` into `after`. Rows with the same key
-    /// slide, new rows fade in and missing rows fade out in place.
+    /// slide, new rows fade in and missing rows fade out in place. Rows that
+    /// belong `under` another row stay opaque and slide out from it and back.
     pub fn change<A>(
         &mut self,
         before: &List<'static, A>,
@@ -55,10 +65,12 @@ impl Rows {
             // A row that comes back continues from where it was fading out.
             let from = match &known {
                 Some(Row {
-                    left: Some((_, rect)),
-                    ..
-                }) => Some(*rect),
-                _ => before.find(key).map(|i| before.row(i)),
+                    left: Some(left), ..
+                }) => Some(left.place),
+                _ => before
+                    .find(key)
+                    .or_else(|| before.find(item.under?))
+                    .map(|i| before.row(i)),
             };
             let alpha = Spring::at(if from.is_some() { 1. } else { 0. });
             let (shift, alpha) =
@@ -66,7 +78,7 @@ impl Rows {
             let by = from.map_or(0., |rect| rect.min.y - after.row(index).min.y);
             self.rows.push(Row {
                 key,
-                shift: shift.displaced(by, now),
+                shift: shift.retarget(0., now).displaced(by, now),
                 alpha: alpha.retarget(1., now),
                 left: None,
             });
@@ -78,14 +90,21 @@ impl Rows {
             let (shift, alpha) = take(key).map_or((Spring::pixels(0.), Spring::at(1.)), |row| {
                 (row.shift, row.alpha)
             });
+            let place = before.row(index);
+            let cover = item.under.and_then(|key| after.find(key));
+            let cover = cover.map(|index| after.row(index));
             self.rows.push(Row {
                 key,
-                shift,
-                alpha: alpha.retarget(0., now),
-                left: Some((item.line.clone(), before.row(index))),
+                shift: shift.retarget(cover.map_or(0., |c| c.min.y - place.min.y), now),
+                alpha: alpha.retarget(if cover.is_some() { 1. } else { 0. }, now),
+                left: Some(Left {
+                    line: item.line.clone(),
+                    place,
+                    edge: cover.map(|c| c.max.y),
+                }),
             });
         }
-        // Rows that left in an earlier change are still fading.
+        // Rows that left in an earlier change are still on their way.
         self.rows
             .extend(old.into_iter().filter(|row| row.left.is_some()));
         self.rows.retain(|row| row.moving(now));
@@ -96,11 +115,11 @@ impl Rows {
     }
 
     /// The rows that left, where they are now and how opaque.
-    pub(super) fn left(&self, now: Duration) -> impl Iterator<Item = (&Line<'static>, Area, f32)> {
+    pub(super) fn left(&self, now: Duration) -> impl Iterator<Item = (&Left, Area, f32)> {
         self.rows.iter().filter_map(move |row| {
-            let (line, place) = row.left.as_ref()?;
-            let area = place.lowered(row.shift.position(now).round());
-            Some((line, area, row.opacity(now)))
+            let left = row.left.as_ref()?;
+            let area = left.place.lowered(row.shift.position(now).round());
+            Some((left, area, row.opacity(now)))
         })
     }
 
@@ -116,7 +135,7 @@ impl Rows {
 }
 
 impl<A> List<'_, A> {
-    fn find(&self, key: &str) -> Option<usize> {
+    pub(super) fn find(&self, key: &str) -> Option<usize> {
         self.items.iter().position(|item| item.key == Some(key))
     }
 }

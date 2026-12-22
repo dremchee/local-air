@@ -191,7 +191,10 @@ pub(crate) fn main_list(
                 ]
             }
         };
-        manual.extend([date.key("date").into(), time.key("time").into()]);
+        manual.extend([
+            date.key("date").under("zone").into(),
+            time.key("time").under("zone").into(),
+        ]);
         link(Key::TimeZone, zone, MainAction::Zone)
     };
     let notice = notice.map(|key| {
@@ -217,7 +220,7 @@ pub(crate) fn main_list(
             MainAction::Automatic,
         )
         .into(),
-        zone.into(),
+        zone.key("zone").into(),
         Node::column(manual),
         Node::column(notice.into_iter().collect()),
     ])
@@ -584,7 +587,7 @@ impl App {
         }
     }
 
-    /// Fade the rows that the automatic switch shows or hides.
+    /// Slide the rows that the automatic switch shows or hides.
     pub(crate) fn rearrange_clock_rows(&mut self, before: &Clock) {
         let locale = self.screen.prefs.locale;
         let unix = (!self.screen.clock_unavailable).then_some(self.screen.unix);

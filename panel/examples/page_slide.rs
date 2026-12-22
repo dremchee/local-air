@@ -44,7 +44,7 @@ fn report(name: &str, mut times: Vec<u128>) {
     );
 }
 
-/// The date and time rows fade in and out below the automatic switch.
+/// The date and time rows slide out below the automatic switch and back.
 fn turn_automatic_time(
     ui: &mut Preview,
     pixels: &mut [air_display::Pixel],
