@@ -30,6 +30,33 @@ default-members = ["station", "panel"]
 [profile.dev]
 debug = 1
 
+# Screen tests draw thousands of frames on the CPU. Optimizing only the
+# libraries that draw them shortens the tests more than it slows the build.
+[profile.dev.package.ecolor]
+opt-level = 1
+[profile.dev.package.egui]
+opt-level = 1
+[profile.dev.package.egui_software_backend]
+opt-level = 1
+[profile.dev.package.emath]
+opt-level = 1
+[profile.dev.package.epaint]
+opt-level = 1
+[profile.dev.package.miniz_oxide]
+opt-level = 1
+[profile.dev.package.png]
+opt-level = 1
+[profile.dev.package.skrifa]
+opt-level = 1
+[profile.dev.package.tiny-skia]
+opt-level = 1
+[profile.dev.package.tiny-skia-path]
+opt-level = 1
+[profile.dev.package.vello_common]
+opt-level = 1
+[profile.dev.package.vello_cpu]
+opt-level = 1
+
 [profile.release]
 opt-level = "s"
 panic = "abort"

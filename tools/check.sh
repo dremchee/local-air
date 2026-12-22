@@ -1,5 +1,10 @@
 #!/bin/sh
 # Full host verification, or ARM type checks on demand.
+#
+#   sh tools/check.sh [host [screen|rest]|arm]
+#
+# "screen" and "rest" are the two halves of the host checks on a Mac, about
+# equally long. The release workflow runs them side by side.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -13,12 +18,20 @@ run_tests() {
 
 case "${1:-host}" in
     host)
-        set --
+        part=${2:-all}
+        case $part in
+            all) set -- --workspace ;;
+            screen) set -- -p air-display -p local-air-preview ;;
+            rest) set -- --workspace --exclude air-display --exclude local-air-preview ;;
+            *) echo "unknown part: $part" >&2; exit 2 ;;
+        esac
         if [ "$(uname -s)" != Darwin ]; then
-            set -- --exclude local-air-preview --exclude air-display
+            [ "$part" = all ] || { echo "only a Mac runs the checks in parts" >&2; exit 2; }
+            set -- "$@" --exclude local-air-preview --exclude air-display
         fi
-        run_tests --workspace "$@" --lib --bins --tests
-        cargo test --offline --locked --workspace "$@" --doc
+        run_tests "$@" --lib --bins --tests
+        cargo test --offline --locked "$@" --doc
+        [ "$part" != screen ] || exit 0
         if [ "$(uname -s)" != Darwin ]; then
             cargo test --offline --locked -p air-display --features device-assets,reset-sim \
                 --lib -- web::backup_data web::ota web::diagnostics
@@ -38,5 +51,5 @@ case "${1:-host}" in
             --bin air-display --example gpu_bench)
         if [ "${STAND:-}" = 1 ]; then sh panel/scripts/stand.sh check; fi
         ;;
-    *) echo "Usage: sh tools/check.sh [host|arm]" >&2; exit 2 ;;
+    *) echo "Usage: sh tools/check.sh [host [screen|rest]|arm]" >&2; exit 2 ;;
 esac

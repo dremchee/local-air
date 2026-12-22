@@ -28,15 +28,17 @@ fn main() -> ExitCode {
         Some("ci" | "arm-check") => {
             let mut command = Command::new("sh");
             command.arg("tools/check.sh");
-            if task.as_deref() == Some("arm-check") {
-                command.arg("arm");
-            }
+            command.arg(if task.as_deref() == Some("ci") {
+                "host"
+            } else {
+                "arm"
+            });
             command.args(args);
             command
         }
         _ => {
             eprintln!(
-                "Usage: cargo xtask check [PACKAGE] | test [PACKAGE] [FILTER] | ci | arm-check"
+                "Usage: cargo xtask check [PACKAGE] | test [PACKAGE] [FILTER] | ci [screen|rest] | arm-check"
             );
             return ExitCode::from(2);
         }
