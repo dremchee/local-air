@@ -16,6 +16,8 @@ pub struct Monitor {
     pub facts: Vec<(&'static str, String)>,
     pub addon: bool,
     pub battery: Option<u8>,
+    /// The state of the battery driver, as the panel reads it.
+    pub supply: String,
     /// Its `display.json`: units, language, location and the rest.
     pub settings: String,
     pub log: Vec<Entry>,
@@ -69,7 +71,8 @@ fn read() -> Option<Monitor> {
     let installed = installed.to_string_lossy();
     let script = format!(
         "ifconfig wlan0; echo @@; cat /proc/uptime; echo @@; \
-         cat /sys/class/power_supply/battery/capacity; echo @@; \
+         cat /sys/class/power_supply/battery/capacity; \
+         cat /sys/class/power_supply/battery/status; echo @@; \
          cat /proc/meminfo; echo @@; df /data; echo @@; \
          cat {root}/appliance/manifest; echo @@; \
          test -f {installed} && echo yes; echo @@; \
@@ -109,8 +112,11 @@ fn parse(text: &str) -> Option<Monitor> {
             format!("{} h {} min", minutes / 60, minutes % 60)
         }),
     );
-    let level = battery.trim().parse::<u8>().ok();
+    let mut battery = battery.lines();
+    let level = battery.next().and_then(|v| v.trim().parse::<u8>().ok());
+    let supply = battery.next().unwrap_or_default().trim().to_owned();
     fact("Battery", level.map(|level| format!("{level} %")));
+    fact("Power", Some(supply.clone()).filter(|s| !s.is_empty()));
     let free = word(memory, "MemAvailable:").or_else(|| {
         // The kernel of the CGS1 is too old to say what is available.
         word(memory, "MemFree:")
@@ -143,6 +149,7 @@ fn parse(text: &str) -> Option<Monitor> {
         facts,
         addon: installed,
         battery: level,
+        supply,
         settings: settings.trim().into(),
         log: lines.into_iter().map(|(_, entry)| entry).collect(),
     })
@@ -169,7 +176,7 @@ mod tests {
 
     #[test]
     fn the_answer_of_a_monitor_is_read() {
-        let text = "  inet addr:192.168.1.5  Mask:x\n@@\n3720.5 1\n@@\n93\n\
+        let text = "  inet addr:192.168.1.5  Mask:x\n@@\n3720.5 1\n@@\n93\nCharging\n\
             @@\nMemTotal: 9 kB\nMemFree: 71680 kB\n@@\nhead\n\
             /dev/x 108674 38571 62464 38% /data\n@@\n\
             0432dd22603dc839  air-display\n@@\nyes\n@@\n\
@@ -184,6 +191,7 @@ mod tests {
                 "192.168.1.5",
                 "1 h 2 min",
                 "93 %",
+                "Charging",
                 "70 MB",
                 "61 MB",
                 "0432dd22",

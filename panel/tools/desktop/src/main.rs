@@ -212,6 +212,7 @@ impl Demo {
         let told = self.monitor.as_mut().is_some_and(|m| m.poll(now));
         if let Some(watch) = self.monitor.as_mut().filter(|_| told) {
             self.ui.app.battery = watch.monitor.battery;
+            self.ui.app.supply = Supply::parse(&watch.monitor.supply);
             // Units, language, clock and the location of the weather.
             if let Some(settings) = watch.new_settings() {
                 match serde_json::from_str(settings) {
