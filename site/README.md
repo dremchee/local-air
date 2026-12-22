@@ -24,7 +24,7 @@ npm run build --prefix site
 npm run preview --prefix site
 ```
 
-The [GitHub Actions workflow](../.github/workflows/pre-release.yml) tests and builds the site on pull requests. Manual runs on `main`, release commits and pushes to `main` whose last commit has `[ci]` in its message also deploy `site/.vitepress/dist` to GitHub Pages. To reproduce the project path locally, set `SITE_BASE` with both leading and trailing slashes.
+The [GitHub Actions workflow](../.github/workflows/pre-release.yml) tests and builds the site for release commits and in manual runs. On `main` both also deploy `site/.vitepress/dist` to GitHub Pages. To reproduce the project path locally, set `SITE_BASE` with both leading and trailing slashes.
 
 ```sh
 SITE_BASE=/local-air/ npm run build --prefix site

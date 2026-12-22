@@ -2,6 +2,12 @@
 
 Create add-ons for the CGS1 and try them on a Mac. No device or firmware sources are needed.
 
+The archive is for a Mac with Apple silicon. It has no Apple developer signature, so macOS blocks a copy downloaded with a browser. If you trust where it came from, allow the unpacked folder once:
+
+```sh
+xattr -dr com.apple.quarantine local-air-sdk
+```
+
 ```sh
 bin/lair new my-air --name "My air"
 bin/lair dev my-air

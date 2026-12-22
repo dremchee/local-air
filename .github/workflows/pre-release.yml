@@ -1,9 +1,10 @@
 name: CGS1 checks and pre-release
 
 on:
-  pull_request:
   push:
     branches: [main]
+    # Every release commit changes this version.
+    paths: [panel/Cargo.toml]
   workflow_dispatch:
 
 permissions:
@@ -13,11 +14,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# A push to main runs nothing unless its last commit is a release commit or
-# says [ci]. Pull requests and manual runs always run.
+# Only a release commit on main runs these jobs. Nothing else starts them
+# except a manual run.
 jobs:
   checks:
-    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[ci]') || startsWith(github.event.head_commit.message, 'Release v')
+    if: github.event_name != 'push' || startsWith(github.event.head_commit.message, 'Release v')
     strategy:
       fail-fast: false
       matrix:
@@ -71,7 +72,7 @@ jobs:
         run: cargo xtask arm-check
 
   site:
-    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[ci]') || startsWith(github.event.head_commit.message, 'Release v')
+    if: github.event_name != 'push' || startsWith(github.event.head_commit.message, 'Release v')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -117,14 +118,14 @@ jobs:
           npm test
           npm run build
       - name: Upload the site for GitHub Pages
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site/.vitepress/dist
 
   pages:
     needs: [site, checks]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -141,9 +142,7 @@ jobs:
   # Independent of the checks, so it runs beside them. The release workflow
   # builds the pair of a release commit itself.
   package:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]'))
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -189,6 +188,51 @@ jobs:
           path: |
             tools/target/cgs1/
             tools/target/local-air-source.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  # The add-on SDK for a Mac with Apple silicon. The archive keeps the
+  # executable bits, which an uploaded folder would lose.
+  sdk:
+    if: github.event_name != 'push' || startsWith(github.event.head_commit.message, 'Release v')
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: . -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build the SDK archive
+        run: |
+          npm ci --prefix panel
+          cargo fetch --locked
+          make sdk-archive
+      - name: Try the SDK away from the sources
+        run: |
+          archive=$PWD/target/local-air-sdk-macos-arm64.tar.gz
+          mkdir "$RUNNER_TEMP/try"
+          cd "$RUNNER_TEMP/try"
+          tar -xzf "$archive"
+          codesign --verify --strict "local-air-sdk/Local Air Simulator.app"
+          test -x "local-air-sdk/Local Air Simulator.app/Contents/MacOS/local-air-preview"
+          for template in basic lua rooms; do
+            local-air-sdk/bin/lair new "my-$template" --template "$template"
+            local-air-sdk/bin/lair pack "my-$template" --output "$template.lair"
+            local-air-sdk/bin/lair check "$template.lair"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: local-air-sdk-macos-arm64-${{ github.sha }}
+          path: target/local-air-sdk-macos-arm64.tar.gz
           if-no-files-found: error
           retention-days: 7
           compression-level: 0

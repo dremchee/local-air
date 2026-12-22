@@ -2,11 +2,11 @@
 
 ## From a clean clone
 
-[GitHub Actions](../.github/workflows/pre-release.yml) checks the code and builds the [VitePress site](../site/README.md) on pull requests, in manual runs, for a `Release v…` commit and for a push to main whose last commit has `[ci]` in its message. Other pushes to main run nothing. In manual runs and `[ci]` pushes, `make package` builds one CGS1 device package alongside the checks. Cargo and npm caches are saved only from main. Stable `v*` tags run only the [release workflow](OTA.md#online-channel). The collector uses musl. The display requires the CGS1 system glibc and the Mali-400 driver. Verify the first frame and check that the web diagnostics report `displayHeld: false` on a test device.
+[GitHub Actions](../.github/workflows/pre-release.yml) runs only for a `Release v…` commit on main and in manual runs. Pull requests and other pushes start nothing, so run `make check-all` before a release. [release.sh](../tools/release.sh) does it by default. A run checks the code, builds the [VitePress site](../site/README.md) and runs `make sdk-archive`, which builds the [add-on SDK](../sdk/README.md) for a Mac with Apple silicon. The SDK is tried in an empty folder and its archive is kept with the run for seven days. Manual runs also build one CGS1 device package with `make package`. Cargo and npm caches are saved only from main. Stable `v*` tags run only the [release workflow](OTA.md#online-channel). The collector uses musl. The display requires the CGS1 system glibc and the Mali-400 driver. Verify the first frame and check that the web diagnostics report `displayHeld: false` on a test device.
 
 The `local-air-cgs1-<commit SHA>` artifact contains the source archive and a `cgs1/` folder with `air-service`, `air-display`, the startup guard, the WebUSB plan, license notices and checksums. The optional maintenance CLI is built only by an explicit `make installer`. GitHub retains it for seven days. Signing updates and publishing releases are separate steps.
 
-After the site checks pass in such a run on `main`, the Pages job publishes the [website](https://dremchee.github.io/local-air/) and the [English](https://dremchee.github.io/local-air/docs) and [Russian](https://dremchee.github.io/local-air/ru/docs) guides. Only that job gets Pages and OIDC write permissions. Pull requests and tags do not deploy the site.
+After the site checks pass in such a run on `main`, the Pages job publishes the [website](https://dremchee.github.io/local-air/) and the [English](https://dremchee.github.io/local-air/docs) and [Russian](https://dremchee.github.io/local-air/ru/docs) guides. Only that job gets Pages and OIDC write permissions. Tags do not deploy the site.
 
 ### Checking a clean clone
 
@@ -19,7 +19,7 @@ Complete the following checks before the first public release.
 - Choose a project license and add it to the root and the distribution. Verify the provenance of assets, dependency terms, and notices in both archives.
 - Review the entire published Git history, author names and addresses, test logs, network addresses, and snapshots. A secret scanner does not detect all personal data. Exclude OEM archives, local profiles, recordings, and private keys.
 - Build from scratch without `panel/private`, run `make package` and verify the files, dependencies, and checksums. Perform a USB installation, OTA, and rollback on a separate device. A power loss at any stage must leave a path to a working system.
-- Define the versioning and signing rules for [packages](OTA.md), the channel for verifying the public key fingerprint, and the procedure for replacing it over USB. Store the private key separately from Git and the pull request checking environment.
+- Define the versioning and signing rules for [packages](OTA.md), the channel for verifying the public key fingerprint, and the procedure for replacing it over USB. Store the private key separately from Git and the environment that runs the checks.
 - Verify the deployed routes with `SITE_BASE=/local-air/`, HTTPS and no analytics on the installation page. Review access to prior artifacts and logs.
 
 ## First installation directly from the site

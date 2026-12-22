@@ -81,6 +81,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 if [ "${1:-}" = --sdk ]; then
+    # An ad hoc signature over the whole app. It names no developer.
+    codesign --force --sign - "$app"
     echo "SDK ready: $(cd "$sdk" && pwd)"
     exit 0
 fi
