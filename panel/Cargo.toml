@@ -1,6 +1,6 @@
 [package]
 name = "air-display"
-version = "0.2.13"
+version = "0.2.14"
 edition = "2021"
 publish = false
 license = "GPL-3.0-or-later"
