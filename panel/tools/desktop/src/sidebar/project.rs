@@ -1,5 +1,6 @@
 //! The tab of the add-on: its folder, the places it draws and its settings.
 use super::*;
+use crate::monitor::Monitor;
 use air_addon::wire::Kind;
 use std::path::Path;
 
@@ -16,6 +17,11 @@ pub enum Action {
     Package,
     /// Pack it and put it on the monitor.
     Upload,
+    /// Show the monitor on USB instead of the simulation.
+    Connect,
+    Disconnect,
+    /// Take the add-on off the monitor.
+    Remove,
 }
 
 /// What the tab knows about the opened project.
@@ -28,6 +34,8 @@ pub struct Info<'a> {
     pub packing: bool,
     /// What became of the last package.
     pub status: Option<&'a str>,
+    /// What the monitor on USB says, while the display shows it.
+    pub monitor: Option<&'a Monitor>,
 }
 
 const ROW: f32 = 40.;

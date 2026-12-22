@@ -1,0 +1,178 @@
+//! What a monitor on USB says about itself: its system, the add-on on it and
+//! the end of its journals. All of it is only read.
+use crate::{log::Entry, package, usb};
+use std::{
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+const PERIOD: Duration = Duration::from_secs(5);
+/// Lines of each journal.
+const LINES: usize = 40;
+
+#[derive(Default, Hash)]
+pub struct Monitor {
+    /// A name and a value for each fact.
+    pub facts: Vec<(&'static str, String)>,
+    pub addon: bool,
+    pub battery: Option<u8>,
+    pub log: Vec<Entry>,
+}
+
+#[derive(Default)]
+pub struct Watch {
+    next: Option<Instant>,
+    job: Option<JoinHandle<Option<Monitor>>>,
+    pub monitor: Monitor,
+}
+
+impl Watch {
+    /// Call often. True when something new arrived.
+    pub fn poll(&mut self, now: Instant) -> bool {
+        let mut changed = false;
+        if self.job.as_ref().is_some_and(|job| job.is_finished()) {
+            let job = self.job.take().and_then(|job| job.join().ok());
+            self.monitor = job.flatten().unwrap_or_default();
+            changed = true;
+        }
+        if self.job.is_none() && self.next.is_none_or(|next| now >= next) {
+            self.next = Some(now + PERIOD);
+            self.job = Some(thread::spawn(read));
+        }
+        changed
+    }
+
+    /// Ask again at once, after a change on the monitor.
+    pub fn refresh(&mut self) {
+        self.next = None;
+    }
+}
+
+fn read() -> Option<Monitor> {
+    let root = device_paths::CONFIG;
+    let installed = package::installed_path();
+    let installed = installed.to_string_lossy();
+    let script = format!(
+        "ifconfig wlan0; echo @@; cat /proc/uptime; echo @@; \
+         cat /sys/class/power_supply/battery/capacity; echo @@; \
+         cat /proc/meminfo; echo @@; df /data; echo @@; \
+         cat {root}/appliance/manifest; echo @@; \
+         test -f {installed} && echo yes; echo @@; \
+         cat {installed}.json; echo @@; \
+         tail -n {LINES} {root}/debug/panel.log; \
+         tail -n {LINES} {root}/debug/station.log"
+    );
+    let text = String::from_utf8_lossy(&usb::shell(&script).ok()?).replace("\r\n", "\n");
+    parse(&text)
+}
+
+fn parse(text: &str) -> Option<Monitor> {
+    let parts: Vec<_> = text.split("@@\n").collect();
+    let [network, uptime, battery, memory, space, files, addon, described, log] = parts.as_slice()
+    else {
+        return None;
+    };
+    let mut facts = Vec::new();
+    let mut fact = |name, value: Option<String>| {
+        if let Some(value) = value {
+            facts.push((name, value));
+        }
+    };
+    let word = |text: &str, after: &str| {
+        let rest = &text[text.find(after)? + after.len()..];
+        rest.split_whitespace().next().map(str::to_owned)
+    };
+    fact("Address", word(network, "inet addr:"));
+    let seconds = uptime.split_whitespace().next();
+    let seconds = seconds.and_then(|s| s.parse::<f64>().ok());
+    fact(
+        "Running for",
+        seconds.map(|s| {
+            let minutes = s as u64 / 60;
+            format!("{} h {} min", minutes / 60, minutes % 60)
+        }),
+    );
+    let level = battery.trim().parse::<u8>().ok();
+    fact("Battery", level.map(|level| format!("{level} %")));
+    let free = word(memory, "MemAvailable:").or_else(|| {
+        // The kernel of the CGS1 is too old to say what is available.
+        word(memory, "MemFree:")
+    });
+    let free = free.and_then(|kb| kb.parse::<u64>().ok());
+    fact("Free memory", free.map(|kb| format!("{} MB", kb / 1024)));
+    let free = space
+        .lines()
+        .last()
+        .and_then(|line| line.split_whitespace().nth(3)?.parse::<u64>().ok());
+    fact("Free storage", free.map(|kb| format!("{} MB", kb / 1024)));
+    let build = files.lines().find_map(|line| {
+        let hash = line.strip_suffix("air-display")?.trim();
+        hash.get(..8).map(str::to_owned)
+    });
+    fact("Panel build", build);
+    let installed = addon.trim() == "yes";
+    let described: Option<serde_json::Value> = serde_json::from_str(described.trim()).ok();
+    let named = described.and_then(|d| {
+        let name = d["name"].as_str()?;
+        let version = d["version"].as_str()?;
+        Some(format!("{name} {version}"))
+    });
+    let named = named.filter(|_| installed);
+    let none = if installed { "Unnamed" } else { "None" };
+    fact("Add-on", named.or_else(|| Some(none.into())));
+    let mut lines: Vec<_> = log.lines().filter_map(entry).collect();
+    lines.sort_by(|a, b| a.0.cmp(b.0));
+    Some(Monitor {
+        facts,
+        addon: installed,
+        battery: level,
+        log: lines.into_iter().map(|(_, entry)| entry).collect(),
+    })
+}
+
+/// A line of a journal: the time, the program, the module and the message.
+fn entry(line: &str) -> Option<(&str, Entry)> {
+    let (stamp, rest) = line.split_once(' ')?;
+    let (area, message) = rest.split_once(": ")?;
+    let time = stamp.get(11..19)?;
+    Some((
+        stamp,
+        Entry {
+            time: time.into(),
+            area: area.into(),
+            message: message.into(),
+        },
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_answer_of_a_monitor_is_read() {
+        let text = "  inet addr:192.168.1.5  Mask:x\n@@\n3720.5 1\n@@\n93\n\
+            @@\nMemTotal: 9 kB\nMemFree: 71680 kB\n@@\nhead\n\
+            /dev/x 108674 38571 62464 38% /data\n@@\n\
+            0432dd22603dc839  air-display\n@@\nyes\n@@\n\
+            {\"name\":\"Mine\",\"version\":\"0.1.0\"}\n@@\n\
+            2026-12-22T16:52:30.093Z panel air_wifi: scan: 17 networks\n";
+        let monitor = parse(text).unwrap();
+        let facts: Vec<_> = monitor.facts.iter().map(|(_, v)| v.as_str()).collect();
+        assert_eq!(
+            facts,
+            [
+                "192.168.1.5",
+                "1 h 2 min",
+                "93 %",
+                "70 MB",
+                "61 MB",
+                "0432dd22",
+                "Mine 0.1.0"
+            ]
+        );
+        assert!(monitor.addon);
+        assert_eq!(monitor.log[0].area, "panel air_wifi");
+        assert_eq!(monitor.log[0].message, "scan: 17 networks");
+    }
+}

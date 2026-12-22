@@ -26,6 +26,7 @@ use winit::{
 mod canvas;
 mod controls;
 mod log;
+mod monitor;
 mod package;
 mod project;
 mod scale;
@@ -53,6 +54,7 @@ fn info(project: &Option<project::Project>) -> sidebar::project::Info<'_> {
         building: project.as_ref().is_some_and(project::Project::building),
         packing: project.as_ref().is_some_and(project::Project::packing),
         status: project.as_ref().and_then(project::Project::status),
+        monitor: None,
     }
 }
 
@@ -68,6 +70,10 @@ struct Demo {
     source: Source,
     /// The process of the add-on page.
     addon: Option<project::Project>,
+    /// The monitor on USB, while the window shows it.
+    monitor: Option<monitor::Watch>,
+    /// The folder of the simulated day, to go back to.
+    fixtures: PathBuf,
     /// The folder the user is choosing.
     choosing: Option<mpsc::Receiver<PathBuf>>,
     pixels: Vec<Pixel>,
@@ -89,9 +95,30 @@ impl Demo {
             weather: Default::default(),
             source: Source::Usb(Box::new(usb::Connection::new())),
             addon: None,
+            monitor: None,
+            fixtures: PathBuf::new(),
             choosing: None,
             pixels: vec![[0; 4]; SIDE * SIDE],
         })
+    }
+
+    /// Show the monitor on USB, or go back to the simulation.
+    fn switch(&mut self, usb: bool) -> Result<()> {
+        let mut next = match usb {
+            true => Self::usb()?,
+            false => Self::with_controls(&self.fixtures)?,
+        };
+        // The side panel stays, with nothing of the simulation changing.
+        next.monitor = usb.then(Default::default);
+        next.controls = next.controls.or(self.controls.take());
+        next.fixtures = std::mem::take(&mut self.fixtures);
+        let project = self.addon.take();
+        *self = next;
+        // The new display has none of the textures of the add-on.
+        if let Some(project) = project {
+            self.open_addon(&project.path().to_owned());
+        }
+        Ok(())
     }
 
     fn label(&self) -> &'static str {
@@ -117,6 +144,20 @@ impl Demo {
         use sidebar::project::Action;
         match (action, &mut self.addon) {
             (Action::Open, _) => self.choose_addon(),
+            (Action::Connect | Action::Disconnect, _) => {
+                let usb = action == Action::Connect;
+                if let Err(e) = self.switch(usb) {
+                    air_journal::report!("usb: {e}");
+                }
+            }
+            (Action::Remove, _) => {
+                if let Err(e) = package::remove() {
+                    air_journal::report!("add-on: {e}");
+                }
+                if let Some(monitor) = &mut self.monitor {
+                    monitor.refresh();
+                }
+            }
             (Action::Rebuild, Some(project)) => project.rebuild(),
             (Action::Package, Some(project)) => project.pack(false),
             (Action::Upload, Some(project)) => project.pack(true),
@@ -168,7 +209,11 @@ impl Demo {
                 missing
             }
         };
-        self.poll_source(now) || drew || chosen.is_some()
+        let told = self.monitor.as_mut().is_some_and(|m| m.poll(now));
+        if let Some(watch) = self.monitor.as_ref().filter(|_| told) {
+            self.ui.app.battery = watch.monitor.battery;
+        }
+        self.poll_source(now) || drew || told || chosen.is_some()
     }
 
     fn poll_source(&mut self, now: Instant) -> bool {
@@ -254,6 +299,8 @@ impl Demo {
             controls: None,
             weather: Default::default(),
             source: Source::Offline { day, month },
+            monitor: None,
+            fixtures: PathBuf::new(),
             addon: None,
             choosing: None,
             pixels: vec![[0; 4]; SIDE * SIDE],
@@ -356,7 +403,8 @@ impl App {
             if let Some(controls) = &mut demo.controls {
                 let log = log::entries();
                 let app = &mut demo.ui.app;
-                let info = info(&demo.addon);
+                let mut info = info(&demo.addon);
+                info.monitor = demo.monitor.as_ref().map(|m| &m.monitor);
                 let stale = sidebar.changed(controls, app, &demo.state, &log, info) || stale;
                 if stale || sidebar.canvas.pending(Instant::now()) {
                     let size = [width, height];
@@ -899,6 +947,7 @@ fn main() -> Result<()> {
         _ => {
             log::listen();
             let mut demo = Demo::with_controls(&dir)?;
+            demo.fixtures = dir.clone();
             if let Some(path) = project::at_start() {
                 demo.open_addon(&path);
             }

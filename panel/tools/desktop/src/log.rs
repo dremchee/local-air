@@ -8,6 +8,7 @@ const KEEP: usize = 200;
 
 static LOG: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
 
+#[derive(Hash)]
 pub struct Entry {
     /// The local time as HH:MM:SS.
     pub time: String,

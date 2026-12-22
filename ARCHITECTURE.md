@@ -155,6 +155,8 @@ An update replaces the panel together with such a screen, so the simulator also 
 
 `make emulator` builds the [test add-on](crates/air-addon/examples/pulse.rs) and runs it: open its tile in Settings or the **Project** tab, which also opens its places and changes its settings. **Project → Open…** takes the folder of a cargo project. An empty folder gets a [first add-on](panel/tools/desktop/template/main.rs), which depends on `air-addon` and reaches egui and the UI kit through it. The simulator builds the project, runs it and builds it again after every change. A failed build shows its errors in **Logs**. The computer needs Rust from rustup. A new project pins the version of this repository in `rust-toolchain.toml`. An add-on with `home` in its manifest also draws a page of the home screen, left of the clock and weather summary, below the status line. Like the summary it needs a trusted clock. With four home pages the panel draws every page during a swipe instead of using its page cache; on the CGS1 this has to be measured.
 
+**Device → Connect** shows the monitor on USB: its readings and history on the display, facts about it, its journals under **Logs** and the installed add-on, which can be removed. The project keeps running and sees the readings of the monitor. All else is only read.
+
 **Project → Package** builds the add-on for the CGS1, a static ARM program, and packs it with a `manifest.json` into `NAME.addon` in the project folder. **Package and upload** also puts it on the monitor over USB, which needs a panel that runs add-ons.
 
 The simulator opens the chosen folder again at the next start. `LOCAL_AIR_ADDON=/path make emulator` opens another folder or a program.

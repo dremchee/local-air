@@ -32,6 +32,20 @@ pub struct Station {
 }
 
 impl App {
+    /// The sensors in card order, each with its value as the display writes
+    /// it and the unit.
+    pub fn readings(&self) -> impl Iterator<Item = (crate::Sensor, Option<&str>, &str)> {
+        let prefs = &self.screen.prefs;
+        crate::SENSORS
+            .iter()
+            .zip(&self.station.values)
+            .map(move |(&sensor, reading)| {
+                let value = reading.value.map(|_| reading.display.as_str());
+                let unit = prefs.units.localized_label(sensor, prefs.locale);
+                (sensor, value, unit)
+            })
+    }
+
     /// Compare the visible timers on all five cards. The collector already subtracts time
     /// since the last sample, including when the wall clock is unavailable.
     pub fn countdown_changed(&self, state: &Value) -> bool {

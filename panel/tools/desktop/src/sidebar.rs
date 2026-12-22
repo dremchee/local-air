@@ -21,6 +21,7 @@ use std::{
     time::Instant,
 };
 
+mod monitor;
 pub mod project;
 #[cfg(test)]
 mod tests;
@@ -134,6 +135,11 @@ impl Sidebar {
         app.screen.prefs.locale.name().hash(&mut hasher);
         shown_screen(app).hash(&mut hasher);
         info.hash(&mut hasher);
+        if info.monitor.is_some() {
+            for (_, value, _) in app.readings() {
+                value.hash(&mut hasher);
+            }
+        }
         (&app.addon.error, app.addon.uses_saver()).hash(&mut hasher);
         if let Some(manifest) = &app.addon.manifest {
             (&manifest.name, &manifest.screens).hash(&mut hasher);
@@ -193,7 +199,8 @@ fn contents(
     let mut observe = false;
     let mut changed = false;
     if view.tab == Tab::Logs {
-        logs(ui, view, log);
+        // The journal of the monitor while the display shows it.
+        logs(ui, view, info.monitor.map_or(log, |m| &m.log));
     } else {
         let tab = view.tab;
         let area = Rect::from_min_max(pos2(0., TOP), pos2(WIDTH, view.bottom()));
@@ -202,10 +209,35 @@ fn contents(
             .id_salt(tab)
             .auto_shrink(false)
             .show(&mut ui, |ui| match tab {
+                Tab::Sensors if info.monitor.is_some() => monitor::readings(ui, app),
                 Tab::Sensors => observe = sensors(ui, view, controls, state),
-                Tab::Network => changed = network(ui, view, controls, app),
                 Tab::Project => changed = project::draw(ui, view, info, app),
-                _ => changed = device(ui, view, controls, app, state, &mut observe),
+                // The simulated device is out of the picture.
+                Tab::Network if info.monitor.is_some() => {
+                    let top = ui.max_rect().top();
+                    let note = "The monitor's network is on its own screen: \
+                                open Settings there.";
+                    wrapped(ui, LEFT, top + 39., note, LABEL);
+                }
+                Tab::Network => changed = network(ui, view, controls, app),
+                _ => {
+                    let top = ui.max_rect().top();
+                    let height = monitor::group(ui, view, info, top);
+                    if info.monitor.is_some() {
+                        fill(ui, height);
+                    } else {
+                        divider(ui, top + height, DIVIDER);
+                        let rest = Rect::from_min_max(pos2(0., top + height), ui.max_rect().max);
+                        fill(ui, height);
+                        let mut ui = ui.new_child(UiBuilder::new().max_rect(rest));
+                        changed = device(&mut ui, view, controls, app, state, &mut observe);
+                        let below = ui.min_rect().height();
+                        ui.advance_cursor_after_rect(Rect::from_min_size(
+                            rest.min,
+                            vec2(0., below),
+                        ));
+                    }
+                }
             });
     }
     changed |= screens(ui, view, app);

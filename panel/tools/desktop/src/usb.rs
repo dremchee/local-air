@@ -99,7 +99,7 @@ fn networks() -> Result<Vec<Network>> {
 }
 
 /// Run a fixed command on the CGS1 and collect its output.
-fn shell(command: &str) -> Result<Vec<u8>> {
+pub(crate) fn shell(command: &str) -> Result<Vec<u8>> {
     adb(&["shell", command], 256 * 1024)
 }
 
