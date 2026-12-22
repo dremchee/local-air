@@ -1,9 +1,0 @@
-{
-  "id": "home.gauge",
-  "name": { "en": "CO2 gauge", "ru": "Датчик CO2" },
-  "version": "1.0.0",
-  "api": 2,
-  "entry": "main.lua",
-  "requires": ["lua", "ui", "history.open"],
-  "permissions": { "sensors": ["co2", "temperature"], "actions": ["history.open"] }
-}

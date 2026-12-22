@@ -180,18 +180,3 @@ fn unwrapped_overscroll_and_cover_rebound_preserve_the_correct_edge() {
     };
     assert_eq!((b.page, b.dx, b.end), (0, 0, 720));
 }
-
-#[test]
-fn package_screens_extend_the_row_after_the_quick_panel() {
-    let pages = |pos, wrap| {
-        let [a, b] = slices(pos, 0, 3, wrap, Effect::Slide, None);
-        (a.map(|s| s.page), b.map(|s| s.page))
-    };
-    assert_eq!(pages(1.5, false), (Some(1), Some(2)));
-    assert_eq!(pages(2.5, false), (Some(2), Some(3)));
-    // Past the last screen: background without wrap-around, the readings
-    // with it.
-    assert_eq!(pages(3.25, false), (Some(3), None));
-    assert_eq!(pages(3.5, true), (Some(3), Some(0)));
-    assert_eq!(pages(-0.5, true), (Some(3), Some(0)));
-}

@@ -1,28 +1,21 @@
 #!/bin/sh
 # The default is offline. Only --usb polls the CGS1 over ADB.
 # --tour [SCENE] replays ../site/screens.toml and rewrites the site screens.
-# --addon DIR runs the add-on emulator in this terminal: DIR is the only
-# add-on, loaded again after every save, with its problems printed here.
-# --sdk builds the add-on SDK in target/sdk: lair, the simulator and examples.
+# --watch stays in this terminal: after every save it builds the panel again
+# and restarts the simulator. A build error leaves the old window open.
 set -eu
-addon=
-if [ "${1:-}" = --addon ]; then
-    addon=$(cd "${2:?usage: $0 --addon DIR}" && pwd)
-fi
 cd "$(dirname "$0")/.."
 test "$(uname -s)" = Darwin || { echo "macOS required" >&2; exit 1; }
 target="$PWD/../target"
-sdk="$target/sdk"
-name="Local Air Preview"
-app="$target/$name.app"
+app="$target/Local Air Preview.app"
 mkdir -p "$target"
 case "$*" in
     "--check --usb")
         exec cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- --ignored --exact tests::replay_usb ;;
     "--usb"|"--usb --month")
         exec cargo run --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- "$@" ;;
-    ""|"--check"|"--sdk"|"--tour"|"--tour "*|"--addon "*) ;;
-    *) echo "usage: $0 [--check] [--usb [--month]] [--tour [SCENE]] [--addon DIR] [--sdk]" >&2; exit 2 ;;
+    ""|"--check"|"--watch"|"--tour"|"--tour "*) ;;
+    *) echo "usage: $0 [--check] [--usb [--month]] [--tour [SCENE]] [--watch]" >&2; exit 2 ;;
 esac
 build=$(mktemp -d "$target/demo.XXXXXX")
 trap 'rm -rf "$build"' EXIT
@@ -43,36 +36,23 @@ if [ "${1:-}" = --check ]; then
     DEMO_DATA="$build" cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline
     exit 0
 fi
-if [ "${1:-}" = --sdk ]; then
-    cargo build --release --locked --offline -p lair
-    # Start over, so files of an earlier build do not stay in the SDK.
-    rm -rf "$sdk"
-    mkdir -p "$sdk/bin"
-    cp "$target/release/lair" "$sdk/bin/"
-    cp -R ../sdk/examples "$sdk/examples"
-    cp ../sdk/README.md ../LICENSE "$sdk/"
-    name="Local Air Simulator"
-    app="$sdk/$name.app"
-fi
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources/forecast"
 cp "$build/forecast/ready.json" "$resources/forecast/"
 cp "$build/"*.json "$resources/"
 rm -rf "$resources/packages"
-cp -R ../sdk/examples "$resources/packages"
-# Add-ons from the local sandbox, next to the examples. The SDK is for other
-# people and leaves them out.
-if [ "${1:-}" != --sdk ]; then
-    for sandbox in ../packages/*/; do
-        [ -d "$sandbox" ] && cp -R "$sandbox" "$resources/packages/"
-    done
+preview=$target/release/local-air-preview
+if [ "${1:-}" = --watch ]; then
+    # Four times faster to build after a change than the release profile.
+    cargo build --locked --offline -p local-air-preview
+    preview=$target/debug/local-air-preview
 fi
-cp "$target/release/local-air-preview" "$build/preview"
+cp "$preview" "$build/preview"
 mv -f "$build/preview" "$app/Contents/MacOS/local-air-preview"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>$name</string>
+<key>CFBundleName</key><string>Local Air Preview</string>
 <key>CFBundleExecutable</key><string>local-air-preview</string>
 <key>CFBundleIdentifier</key><string>local.air.local-air-preview</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -80,13 +60,35 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
-if [ "${1:-}" = --sdk ]; then
-    # An ad hoc signature over the whole app. It names no developer.
-    codesign --force --sign - "$app"
-    echo "SDK ready: $(cd "$sdk" && pwd)"
+if [ "${1:-}" != --watch ]; then
+    open -n "$app"
     exit 0
 fi
-if [ -n "$addon" ]; then
-    exec "$app/Contents/MacOS/local-air-preview" --addon "$addon"
-fi
-open -n "$app"
+sources="src assets tools/desktop/src ../interface ../core ../crates ../services ../station/src"
+simulator=
+trap 'kill $simulator 2>/dev/null || true; rm -rf "$build"' EXIT
+trap 'exit 130' INT TERM
+start() {
+    "$app/Contents/MacOS/local-air-preview" &
+    simulator=$!
+}
+start
+touch "$build/built"
+echo "The simulator is open. Save a source file to see the change, close the window to stop."
+# Closing the window ends the loop.
+while kill -0 "$simulator" 2>/dev/null; do
+    sleep 0.5
+    # shellcheck disable=SC2086
+    changed=$(find $sources -name target -prune -o -type f -newer "$build/built" -print | head -n 1)
+    [ -n "$changed" ] || continue
+    # The time from before the build, so a save during it counts.
+    touch "$build/built"
+    echo "Changed: $changed"
+    cargo build --locked --offline -p local-air-preview || continue
+    cmp -s "$preview" "$app/Contents/MacOS/local-air-preview" && continue
+    kill "$simulator" 2>/dev/null || break
+    wait "$simulator" 2>/dev/null || true
+    cp "$preview" "$build/preview"
+    mv -f "$build/preview" "$app/Contents/MacOS/local-air-preview"
+    start
+done

@@ -15,10 +15,9 @@ const HISTORY_HEADER: usize = 110;
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Kind {
-    /// The menu grid in a language, with or without the Add-ons tile.
-    Menu(crate::locale::Locale, bool),
-    /// The cards and the quick panel, with the look of package buttons.
-    Cards(usize, u64),
+    /// The menu grid in a language.
+    Menu(crate::locale::Locale),
+    Cards(usize),
     History(history::Metric, history::Window, crate::locale::Locale),
     Dial,
     Flip,
@@ -27,8 +26,7 @@ enum Kind {
 // neighbour is visible at a time, so share the other half between them.
 #[derive(Clone, Copy, PartialEq)]
 enum Neighbor {
-    /// The quick panel, with the look of package buttons.
-    Quick(u64),
+    Quick,
     Light(u16, f32),
     Summary(i64, u64, bool),
 }
@@ -142,14 +140,13 @@ impl Egui {
     }
 
     pub(super) fn use_cards(&self, app: &App) -> bool {
-        (matches!(app.navigation.page, Page::Sensors | Page::Quick | Page::Summary)
-            || app.navigation.motion.sliding_light())
+        (matches!(
+            app.navigation.page,
+            Page::Sensors | Page::Quick | Page::Summary
+        ) || app.navigation.motion.sliding_light())
             && app.power == Power::Closed
             && app.navigation.motion.card() >= 1.
             && app.navigation.motion.light(false).1 == 0.
-            // Package screens are painted directly: the cached layer holds
-            // only the stock home pages.
-            && app.packages.carousel_len() == 0
     }
 
     pub(super) fn use_history_controls(&self, app: &App) -> bool {
@@ -238,7 +235,7 @@ impl Egui {
                     .switch(379., app.screen.prefs.automatic),
             )
         } else {
-            Neighbor::Quick(app.packages.quick_key())
+            Neighbor::Quick
         };
         if self.layer.as_ref().unwrap().neighbor == neighbor {
             return;
@@ -279,7 +276,7 @@ impl Egui {
             |ui| match neighbor {
                 Neighbor::Summary(..) => self.home_summary(app, ui.painter()),
                 Neighbor::Light(..) => self.quick_light(app, ui.painter(), 0., true),
-                Neighbor::Quick(_) => self.quick_buttons(app, ui.painter(), 0.),
+                Neighbor::Quick => self.quick_buttons(app, ui.painter(), 0.),
             },
         );
         let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
@@ -298,9 +295,7 @@ impl Egui {
                 frame.fill([0, 0, 0, 255]);
                 return;
             }
-            Mode::Active if self.use_cards(app) => {
-                Kind::Cards(app.navigation.selected, app.packages.quick_key())
-            }
+            Mode::Active if self.use_cards(app) => Kind::Cards(app.navigation.selected),
             Mode::Active if self.use_history_controls(app) => Kind::History(
                 app.history_metric(),
                 app.history.window,
@@ -318,7 +313,7 @@ impl Egui {
                     self.draw_segments(app, frame, segments::Segments::History, right);
                     return;
                 }
-                Kind::Menu(app.screen.prefs.locale, !app.packages.is_empty())
+                Kind::Menu(app.screen.prefs.locale)
             }
             Mode::Saver if app.screen.prefs.eyes => {
                 frame.fill([0, 0, 0, 255]);
@@ -429,7 +424,7 @@ impl Egui {
                 card_prefs: card_prefs.copied(),
                 flip_face,
                 pixels,
-                neighbor: Neighbor::Quick(app.packages.quick_key()),
+                neighbor: Neighbor::Quick,
                 far: Vec::new(),
                 far_key: None,
                 preparing,

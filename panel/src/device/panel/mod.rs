@@ -102,12 +102,6 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     if station.is_some() {
         app.maintenance.update = air_display::update::Checker::device();
         app.maintenance.installation.detect();
-        let config = Path::new(device_paths::CONFIG);
-        ui.install_packages(
-            &mut app,
-            &config.join(air_display::app::packages::ROOT),
-            &config.join(air_display::app::packages::VALUES),
-        );
     }
     let generation = std::env::var("AIR_DISPLAY_GENERATION")
         .ok()
@@ -167,7 +161,6 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         redraw |= sample.clock_changed;
         redraw |= background.maintenance(
             &mut app,
-            &mut ui,
             system.as_mut(),
             full,
             start,

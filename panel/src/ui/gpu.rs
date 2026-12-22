@@ -175,9 +175,9 @@ impl Lcd {
     }
 }
 
-/// The panel checks the fonts for add-ons before its first frame.
+/// The first pass creates the font texture, whoever draws it.
 #[test]
-fn textures_of_a_check_before_the_first_frame_reach_the_driver() {
+fn textures_of_a_pass_on_the_cpu_reach_the_driver() {
     use egui::epaint::Primitive;
     #[derive(Default)]
     struct Strict(std::collections::HashSet<egui::TextureId>);
@@ -201,8 +201,8 @@ fn textures_of_a_check_before_the_first_frame_reach_the_driver() {
     }
 
     let mut ui = Preview::new().unwrap().with_gpu(Strict::default());
-    let none = crate::app::packages::Registry::default();
-    ui.egui.set_packages(&mut ui.app, none);
+    ui.egui
+        .raster_strip(&mut [PANEL_BACKGROUND; SIDE], |_, _| {});
     let mut scratch = vec![[0; 4]; SIDE * SIDE];
     for page in [Page::Sensors, Page::History, Page::Legend, Page::Menu] {
         ui.app.navigation.page = page;

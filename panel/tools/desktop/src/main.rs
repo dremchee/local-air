@@ -2,7 +2,7 @@
 use air_display::input::geometry::point;
 use air_display::ui::{BootLogo, BOOT_DURATION};
 use air_display::{
-    history, nav::Page, system::Supply, touch::Pointer, Pixel, Preview, Result, SIDE,
+    history, nav::Page, system::Supply, touch::Pointer, Pixel, Preview, Result, KEYS, SIDE,
 };
 use egui::{pos2, Pos2};
 use serde_json::Value;
@@ -22,12 +22,9 @@ use winit::{
     window::{Window, WindowId},
 };
 
-mod addon;
 mod canvas;
 mod controls;
-mod install;
 mod log;
-mod program;
 mod scale;
 mod shell;
 mod sidebar;
@@ -42,9 +39,10 @@ enum Source {
 
 struct Demo {
     ui: Preview,
-    /// The readings the demo shows, changed by keys in the add-on emulator.
+    /// The readings the demo shows, changed by the side panel and keys.
     state: Value,
-    addon: Option<addon::Addon>,
+    /// The reading the arrow keys change, in card order.
+    reading: usize,
     /// The simulated device of the side panel. The tour and tests have none.
     controls: Option<controls::Controls>,
     weather: air_display::outdoor::Service,
@@ -63,7 +61,7 @@ impl Demo {
         Ok(Self {
             ui,
             state: Value::Null,
-            addon: None,
+            reading: 2,
             controls: None,
             weather: Default::default(),
             source: Source::Usb(Box::new(usb::Connection::new())),
@@ -81,13 +79,6 @@ impl Demo {
     fn poll(&mut self, now: Instant) -> bool {
         match &mut self.source {
             Source::Offline { .. } => {
-                let reloaded = self
-                    .addon
-                    .as_mut()
-                    .is_some_and(|addon| addon.poll(&mut self.ui, now));
-                if reloaded {
-                    return true;
-                }
                 if let Some(controls) = &mut self.controls {
                     if controls.tick(&mut self.ui.app, now) {
                         return true;
@@ -113,13 +104,7 @@ impl Demo {
 
     fn new(dir: &Path) -> Result<Self> {
         let (state, day, month) = Self::load(dir)?;
-        let mut demo = Self::from_data(state, day, month)?;
-        // The example extension packages, under Settings > Add-ons. The
-        // tour and the tests leave them out, so the site screens stay stock.
-        demo.ui
-            .egui
-            .load_packages(&mut demo.ui.app, &dir.join("packages"));
-        Ok(demo)
+        Self::from_data(state, day, month)
     }
 
     /// The demo of the window, with the side panel.
@@ -170,7 +155,7 @@ impl Demo {
         Ok(Self {
             ui,
             state,
-            addon: None,
+            reading: 2,
             controls: None,
             weather: Default::default(),
             source: Source::Offline { day, month },
@@ -190,48 +175,38 @@ impl Demo {
     }
     /// What the bars of the simulator window say.
     fn bars(&self) -> shell::Bars {
-        let screen = self.screen_name();
-        let Some(addon) = &self.addon else {
-            return shell::Bars {
-                name: "Demo".into(),
-                screen,
-                ..Default::default()
-            };
-        };
-        let last = addon.log.last();
+        let log = log::entries();
+        let last = log.last();
         shell::Bars {
-            name: addon.name(),
+            name: "Demo".into(),
             event: last.map(log::Entry::line).unwrap_or_default(),
-            error: last.is_some_and(|entry| entry.error),
-            screen,
+            screen: sidebar::screen_name(&self.ui.app),
         }
     }
 
-    /// The screen on the display. An add-on calls its own by their ids.
-    fn screen_name(&self) -> String {
-        let app = &self.ui.app;
-        let at = match app.navigation.page {
-            Page::PackageScreen(package, screen) => Some((package.into(), screen.into())),
-            Page::Carousel(place) => app
-                .packages
-                .carousel()
-                .get(usize::from(place))
-                .map(|at| (at.package, at.screen)),
-            _ => None,
-        };
-        let own = at.and_then(|(package, screen): (usize, usize)| {
-            let package = &app.packages.installed.get(package)?.package;
-            Some(format!("Add-on screen {}", package.screens.get(screen)?.id))
-        });
-        own.unwrap_or_else(|| sidebar::screen_name(app))
-    }
-
-    /// Change the reading the add-on emulator selected and show it.
+    /// Change the selected reading by `steps` of its step and show it, or
+    /// take its data away and give it back with `steps == 0`.
     fn change_reading(&mut self, steps: i32) {
-        let Some(addon) = &self.addon else { return };
-        addon.change(&mut self.state, steps);
+        let key = KEYS[self.reading];
+        let sensor = &mut self.state["sensors"][key];
+        let step = match key {
+            "temperature" => 0.5,
+            "humidity" => 2.,
+            "pm25" => 5.,
+            _ => 50.,
+        };
+        let value = match (steps, sensor["value"].as_f64()) {
+            (0, Some(_)) => Value::Null,
+            (0, None) => sensor["raw"].clone(),
+            (_, Some(value)) => (value + step * f64::from(steps)).max(0.).into(),
+            (_, None) => return,
+        };
+        if !value.is_null() {
+            sensor["raw"] = value.clone();
+        }
+        sensor["value"] = value;
         if let Err(e) = self.ui.app.observe(&self.state) {
-            eprintln!("preview: {e}");
+            air_journal::report!("readings: {e}");
         }
     }
     fn swipe(&mut self, right: bool, now: Duration) {
@@ -282,16 +257,13 @@ impl App {
             let [_, _, width, height] = place.panel;
             let stale = sidebar.canvas.pixels.len() != width * height;
             if let Some(controls) = &mut demo.controls {
-                let log = demo.addon.as_ref().map(addon::Addon::events);
+                let log = log::entries();
                 let app = &mut demo.ui.app;
-                let stale = sidebar.changed(controls, app, &demo.state, log.as_ref()) || stale;
+                let stale = sidebar.changed(controls, app, &demo.state, &log) || stale;
                 if stale || sidebar.canvas.pending(Instant::now()) {
                     let size = [width, height];
                     let state = &mut demo.state;
-                    sidebar.draw(size, place.scale, controls, app, state, log.as_ref());
-                }
-                if let Some(addon) = demo.addon.as_mut().filter(|_| sidebar.take_install()) {
-                    addon.install();
+                    sidebar.draw(size, place.scale, controls, app, state, &log);
                 }
             }
         }
@@ -673,16 +645,14 @@ impl ApplicationHandler for App {
                         demo.swipe(dir == NamedKey::ArrowRight, now);
                     }
                     Key::Named(dir @ (NamedKey::ArrowUp | NamedKey::ArrowDown))
-                        if demo.addon.is_some() =>
+                        if demo.controls.is_some() =>
                     {
                         demo.change_reading(if dir == NamedKey::ArrowUp { 1 } else { -1 });
                     }
-                    Key::Character(ref text) if demo.addon.is_some() => match text.as_str() {
+                    Key::Character(ref text) if demo.controls.is_some() => match text.as_str() {
                         "0" => demo.change_reading(0),
                         digit @ ("1" | "2" | "3" | "4" | "5") => {
-                            if let Some(addon) = &mut demo.addon {
-                                addon.reading = digit.parse::<usize>().unwrap_or(1) - 1;
-                            }
+                            demo.reading = digit.parse::<usize>().unwrap_or(1) - 1;
                         }
                         _ => return,
                     },
@@ -734,8 +704,7 @@ impl ApplicationHandler for App {
             Backend::Local(demo) => {
                 let active = demo.ui.app.tick_ui(self.start.elapsed())
                     || demo.ui.egui.saver_animating(&demo.ui.app)
-                    || self.down
-                    || demo.addon.as_ref().is_some_and(addon::Addon::busy);
+                    || self.down;
                 (
                     demo.poll(Instant::now()) || active || aside,
                     if active || aside { 16 } else { 100 },
@@ -811,18 +780,13 @@ fn main() -> Result<()> {
             let (data, script, out) = (path()?, path()?, path()?);
             return tour::run(&data, &script, &out, args.next().as_deref());
         }
-        // The process of an add-on program, started by the emulator.
-        Some(program::WORKER) => return Ok(air_lua::serve()?),
-        Some("--addon") => {
-            let folder = args.next().ok_or("usage: --addon DIR")?;
-            let mut demo = Demo::with_controls(&dir)?;
-            demo.addon = Some(addon::Addon::new(std::path::PathBuf::from(folder)));
-            Backend::Local(Box::new(demo))
-        }
         Some("--stand") => Backend::Stand(stand::Stand::connect(
             &args.next().ok_or("missing container ID")?,
         )?),
-        _ => Backend::Local(Box::new(Demo::with_controls(&dir)?)),
+        _ => {
+            log::listen();
+            Backend::Local(Box::new(Demo::with_controls(&dir)?))
+        }
     };
     let mut app = App {
         backend,
@@ -896,6 +860,23 @@ mod tests {
         demo.render()
     }
 
+    #[test]
+    fn keys_change_a_reading_and_take_its_data_away() {
+        let state = serde_json::json!({"version":1,"now_ms":86_400_000,"sensors":{
+            "co2":{"status":"collecting","value":600.0,"raw":600.0}}});
+        let mut demo = Demo::from_data(state, Value::Null, Value::Null).unwrap();
+        let co2 = |demo: &Demo| demo.state["sensors"]["co2"]["value"].as_f64();
+        demo.change_reading(2);
+        assert_eq!(co2(&demo), Some(700.));
+        demo.change_reading(0);
+        assert_eq!(co2(&demo), None);
+        // Nothing to change without data.
+        demo.change_reading(1);
+        assert_eq!(co2(&demo), None);
+        demo.change_reading(0);
+        assert_eq!(co2(&demo), Some(700.));
+    }
+
     fn replay(mut demo: Demo) -> Result<()> {
         let mut now = Duration::from_secs(1);
         demo.render()?;
@@ -904,10 +885,7 @@ mod tests {
         now += Duration::from_secs(1);
         demo.ui.app.tick_ui(now);
         demo.render()?;
-        assert_eq!(
-            air_display::KEYS[demo.ui.app.navigation.selected],
-            "temperature"
-        );
+        assert_eq!(KEYS[demo.ui.app.navigation.selected], "temperature");
         for (right, expected) in [
             (true, Page::Summary),
             (false, Page::Sensors),
@@ -933,10 +911,7 @@ mod tests {
                 tap(&mut demo, &mut now, 60., 60.)?;
                 assert_eq!(demo.ui.app.navigation.page, Page::Summary);
             }
-            assert_eq!(
-                air_display::KEYS[demo.ui.app.navigation.selected],
-                "temperature"
-            );
+            assert_eq!(KEYS[demo.ui.app.navigation.selected], "temperature");
         }
         let y = demo.ui.app.history_button_y() + 40.;
         for (x, y, period) in [

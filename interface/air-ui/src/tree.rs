@@ -1,7 +1,6 @@
 //! A screen as a tree of columns, rows and grids around leaves of any kind.
-//! Settings pages put list lines in it and add-on screens their texts,
-//! readings and drawings. The leaves are measured first, then every one gets
-//! its area. All of it is pure geometry and names no egui types.
+//! Settings pages put list lines in it. The leaves are measured first, then
+//! every one gets its area. All of it is pure geometry and names no egui types.
 use crate::{
     container::{Child, Column, Row},
     geometry::{offset, Area, Offset},

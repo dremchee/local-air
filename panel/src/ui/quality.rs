@@ -1,5 +1,4 @@
-//! Quality grades by key, for screens and packages that name a metric by its
-//! key. The first matching upper limit wins, including exact boundaries.
+//! Quality grades by key, for screens that name a metric by its key. The first matching upper limit wins, including exact boundaries.
 use crate::locale::Key;
 use crate::sensor::{self, Grade};
 use air_sensors::{Metric, Standard};

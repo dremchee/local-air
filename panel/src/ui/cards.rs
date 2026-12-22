@@ -27,7 +27,7 @@ impl Egui {
         .paint(p);
         air_ui::widget::PageDots {
             first: if app.has_summary() { -1 } else { 0 },
-            last: 1 + app.packages.carousel_len() as i8,
+            last: 1,
             selected: app.navigation.motion.dot(app.navigation.page.home_index()),
         }
         .paint(p);
@@ -70,9 +70,6 @@ impl Egui {
         Some((self.header_clock(app), date))
     }
     pub(super) fn quick_buttons(&self, app: &App, p: &Painter, dx: f32) {
-        if self.package_quick_buttons(app, p, dx) {
-            return;
-        }
         let icon = if app.connectivity.link.link == Link::NoAddress {
             "quick-wifi-alert"
         } else {

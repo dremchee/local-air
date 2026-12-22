@@ -1,6 +1,6 @@
 use super::*;
 use crate::services::backup::{self, RestoreStep};
-use crate::web::{addons, auth::Permit, diagnostics, online, ota, ota::BUSY, Purpose};
+use crate::web::{auth::Permit, diagnostics, online, ota, ota::BUSY, Purpose};
 
 struct Upload<'a, R> {
     site: &'a Site,
@@ -93,17 +93,6 @@ impl Site {
         }
         let mut body = vec![0; req.len];
         upload.read_exact(&mut body).map_err(status)?;
-        if req.route == "/api/addons/install" {
-            // The LCD loop checks the staged add-on against its fonts.
-            let reply = addons::install(&addons::root(&self.dir), &body, || {
-                self.request(permit.clone(), "addons.check".into(), Vec::new())
-            })?;
-            if reply["ok"] == true {
-                // The panel scans its packages again on its own thread.
-                self.request(permit, "addons.reload".into(), Vec::new())?;
-            }
-            return Ok(reply);
-        }
         let backup = backup::parse(&body)?;
         drop(body);
         if ota::updating(&self.dir) {

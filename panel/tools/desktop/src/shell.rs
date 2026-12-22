@@ -10,9 +10,8 @@ use egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Ui, Vec2};
 /// The title bar of macOS is as high, so its buttons stand in the middle.
 pub const TITLE: f32 = 32.;
 const STATUS: f32 = 28.;
-/// The dot before the last event, in the colors of the display.
-const LOADED: Color32 = Color32::from_rgb(87, 220, 166);
-const PROBLEM: Color32 = Color32::from_rgb(244, 67, 54);
+/// The dot before the last message.
+const DOT: Color32 = Color32::from_rgb(87, 220, 166);
 const LCD: f32 = SIDE as f32;
 /// The display and the side panel at their full size.
 const BODY: Vec2 = vec2(LCD + sidebar::WIDTH, LCD);
@@ -85,9 +84,8 @@ pub fn fit(size: Vec2, before: Vec2, most: Vec2) -> Vec2 {
 #[derive(Clone, Default, PartialEq)]
 pub struct Bars {
     pub name: String,
-    /// The last event of the add-on and whether it is a problem.
+    /// The last message of the panel.
     pub event: String,
-    pub error: bool,
     /// The screen on the display.
     pub screen: String,
 }
@@ -161,12 +159,7 @@ fn contents(ui: &mut Ui, layout: &Layout, bars: &Bars) {
     if bars.event.is_empty() {
         return;
     }
-    let (dot, color) = if bars.error {
-        (PROBLEM, TEXT)
-    } else {
-        (LOADED, LABEL)
-    };
-    ui.painter().circle_filled(pos2(22., y), 3.5, dot);
+    ui.painter().circle_filled(pos2(22., y), 3.5, DOT);
     // A long message ends before the name of the screen.
     let room = Rect::from_min_max(pos2(0., 0.), pos2(screen.left() - 16., size.y));
     ui.painter().with_clip_rect(room).text(
@@ -174,7 +167,7 @@ fn contents(ui: &mut Ui, layout: &Layout, bars: &Bars) {
         Align2::LEFT_CENTER,
         &bars.event,
         FontId::proportional(13.),
-        color,
+        LABEL,
     );
 }
 

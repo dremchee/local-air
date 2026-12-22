@@ -181,26 +181,6 @@ export interface Maintenance {
   diagnostics: Diagnostics;
   backup: boolean;
 }
-export interface AddonProblem {
-  code: string;
-  file: string;
-  path: string;
-  message: string;
-}
-export interface Addon {
-  name: string;
-  id: string;
-  title: string;
-  version: string;
-  screens: number;
-  settings: number;
-  quick: number;
-}
-export interface Addons {
-  installed: Addon[];
-  failed: { name: string; errors: AddonProblem[] }[];
-}
-export type AddonInstall = { ok: true; id: string; version: string } | { ok: false; errors: AddonProblem[] };
 export interface Responses {
   locale: Language;
   session: { signed_in: boolean; initial: boolean };
@@ -223,8 +203,6 @@ export interface Responses {
   wifi: Info;
   verify: Info;
   maintenance: Maintenance;
-  addons: Addons;
-  'addons/remove': { ok: true };
   'ota/install': { ok: true };
   'ota/online': OnlineStatus;
   'ota/check': { ok: true };

@@ -13,7 +13,7 @@ impl Egui {
     pub(in crate::ui) fn datetime_page(&self, app: &App, p: &Painter) -> bool {
         let view = match app.navigation.page {
             Page::DateTime(view) => view,
-            Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..) => View::Time,
+            Page::NightTime(_) | Page::Pm25Time(_) => View::Time,
             _ => return false,
         };
         let clock = app.screen.prefs.clock;
@@ -46,11 +46,7 @@ impl Egui {
         let header = &self.fixed_header();
         air_ui::widget::Header {
             back: (!editor.recovery.busy()).then(|| self.icon("back")),
-            ..air_ui::widget::Header::new(
-                app.package_time_title().unwrap_or(locale.text(title)),
-                self.icon("back"),
-            )
-            .width(480.)
+            ..air_ui::widget::Header::new(locale.text(title), self.icon("back")).width(480.)
         }
         .paint(header);
         match view {
@@ -140,10 +136,7 @@ impl Egui {
                 .paint(p, settings::FOOTER);
             }
             View::Date | View::Time => {
-                if matches!(
-                    app.navigation.page,
-                    Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..)
-                ) {
+                if matches!(app.navigation.page, Page::NightTime(_) | Page::Pm25Time(_)) {
                     self.image(p, "confirm", 630., 30.);
                 } else if editor.recovering() && view == View::Date {
                     Button::Primary.paint(

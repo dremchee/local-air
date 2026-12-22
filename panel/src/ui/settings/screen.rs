@@ -127,9 +127,8 @@ impl Egui {
 
     pub(in crate::ui) fn quick_light(&self, app: &App, p: &Painter, dx: f32, open: bool) {
         let (position, alpha) = app.navigation.motion.light(open);
-        // The open slider has one place. Packages can move the closed icon.
-        let closed = app.light_icon();
-        let open_at = Pos2::from(nav::QUICK_LIGHT.icon) - vec2(nav::LIGHT_SHIFT, nav::LIGHT_RISE);
+        let closed = Pos2::from(nav::QUICK_LIGHT.icon);
+        let open_at = closed - vec2(nav::LIGHT_SHIFT, nav::LIGHT_RISE);
         self.image(
             p,
             if app.screen.prefs.automatic {

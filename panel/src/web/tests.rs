@@ -158,9 +158,7 @@ fn apply(nav: &mut App, dir: &Path, path: &str, data: Value) -> settings::Reply 
         deadline: Instant::now() + Duration::from_secs(2),
         reply,
     }
-    .apply(nav, dir, &mut |n| n.screen.prefs.save(dir).is_ok(), &|_| {
-        Vec::new()
-    });
+    .apply(nav, dir, &mut |n| n.screen.prefs.save(dir).is_ok());
     rx.recv().unwrap()
 }
 
@@ -183,7 +181,7 @@ fn logout_cancels_a_queued_change_even_if_the_session_slot_is_reused() {
     auth.logout(session);
     let replacement = auth.issue().unwrap();
     assert_eq!(auth.session(&replacement), Some(session));
-    assert!(!request.apply(&mut nav, &tmp.0, &mut |_| true, &|_| Vec::new()));
+    assert!(!request.apply(&mut nav, &tmp.0, &mut |_| true));
     assert_eq!(result.recv().unwrap(), Err(401));
     assert!(nav.screen.prefs.web_enabled);
 }
@@ -344,7 +342,6 @@ fn http_requires_origin_login_and_panel_approval() {
             "/regional",
             "/mqtt",
             "/system",
-            "/addons",
             "/account",
             "/wifi",
             "/wifi/?page=1",
@@ -440,32 +437,6 @@ fn http_requires_origin_login_and_panel_approval() {
         let result: Value =
             serde_json::from_str(restored.split_once("\r\n\r\n").unwrap().1).unwrap();
         assert_eq!(result["inserted"], usize::from(cfg!(feature = "reset-sim")));
-        // A package goes through the same authenticated upload and is
-        // checked before it is put in place.
-        assert!(upload("addons/install", "", "{}").starts_with("HTTP/1.1 401"));
-        assert!(upload("addons/install", token, "{}").starts_with("HTTP/1.1 422"));
-        let rooms = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sdk/examples/rooms");
-        let files: serde_json::Map<String, Value> = [
-            "manifest.json",
-            "settings.json",
-            "screens/climate.json",
-            "assets/rooms.svg",
-            "assets/compact.svg",
-        ]
-        .into_iter()
-        .map(|f| {
-            (
-                f.to_owned(),
-                std::fs::read_to_string(rooms.join(f)).unwrap().into(),
-            )
-        })
-        .collect();
-        let installed = upload(
-            "addons/install",
-            token,
-            &json!({ "files": files }).to_string(),
-        );
-        assert!(installed.contains(r#""id":"home.rooms""#), "{installed}");
         // Two live views must leave capacity for a settings read and reject
         // another stream without emitting credentials or the list of networks.
         let events = |topic: &str| {
@@ -510,12 +481,7 @@ fn http_requires_origin_login_and_panel_approval() {
     let end = Instant::now() + Duration::from_secs(20);
     while !tester.is_finished() {
         assert!(Instant::now() < end);
-        server.poll(
-            &mut nav,
-            &dir.0,
-            |n| n.screen.prefs.save(&dir.0).is_ok(),
-            &|_| Vec::new(),
-        );
+        server.poll(&mut nav, &dir.0, |n| n.screen.prefs.save(&dir.0).is_ok());
         if nav.connectivity.web.pending.is_some() {
             approvals += 1;
             if approvals == 3 {
@@ -525,12 +491,7 @@ fn http_requires_origin_login_and_panel_approval() {
                 ));
             }
             nav.screen.prefs.locale = crate::locale::Locale::ZhHant;
-            server.poll(
-                &mut nav,
-                &dir.0,
-                |n| n.screen.prefs.save(&dir.0).is_ok(),
-                &|_| Vec::new(),
-            );
+            server.poll(&mut nav, &dir.0, |n| n.screen.prefs.save(&dir.0).is_ok());
             assert_eq!(nav.navigation.page, crate::nav::Page::Web);
             assert_eq!(nav.screen.mode, crate::screen::Mode::Active);
             let x = if approvals == 1 { 195. } else { 525. };

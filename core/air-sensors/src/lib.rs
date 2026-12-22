@@ -1,5 +1,5 @@
 //! One place that knows what a CGS1 measurement is. The collector, the
-//! panel, the web panel, MQTT and packages read these facts instead of
+//! panel, the web panel and MQTT read these facts instead of
 //! keeping their own copies. Names, colors and screen order stay in the
 //! panel. See `docs/SENSORS.md`.
 #![forbid(unsafe_code)]
@@ -62,7 +62,7 @@ impl Sensor {
         Self::Temperature,
     ];
 
-    /// The stable key of JSON, MQTT topics, history columns and packages.
+    /// The stable key of JSON, MQTT topics and history columns.
     pub const fn key(self) -> &'static str {
         match self {
             Self::Pm25 => "pm25",

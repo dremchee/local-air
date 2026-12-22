@@ -11,7 +11,7 @@ use air_display::{
     outdoor,
     screen::Mode,
     services::online::Channel,
-    web, Egui,
+    web,
 };
 use serde_json::Value;
 use std::{
@@ -51,7 +51,6 @@ impl Background {
     pub fn maintenance(
         &mut self,
         app: &mut App,
-        ui: &mut Egui,
         system: Option<&mut System>,
         full: bool,
         start: Instant,
@@ -66,11 +65,10 @@ impl Background {
             redraw |= app.poll_firmware(dir, now);
             redraw |= app.poll_installation(start.elapsed(), get);
             if let Some(system) = system {
-                redraw |= self.web.poll(app, ui, dir, mqtt_status, get, |nav| {
+                redraw |= self.web.poll(app, dir, mqtt_status, get, |nav| {
                     system.save_settings(nav, start.elapsed())
                 });
             }
-            redraw |= ui.reload_packages(app);
             if app.navigation.page == Page::Update {
                 redraw |= app.maintenance.update.poll();
             }

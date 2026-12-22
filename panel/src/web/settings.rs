@@ -78,7 +78,6 @@ impl Request {
         nav: &mut App,
         dir: &Path,
         save: &mut impl FnMut(&mut App) -> bool,
-        check: &super::addons::Check<'_>,
     ) -> bool {
         let now = Instant::now();
         if !self.permit.valid(now) {
@@ -90,15 +89,9 @@ impl Request {
         }
         let changed = !matches!(
             self.route.as_str(),
-            "/api/settings"
-                | "/api/info"
-                | "/api/samples"
-                | "/api/addons"
-                | "addons.check"
-                | "backup.snapshot"
-                | "backup.check"
+            "/api/settings" | "/api/info" | "/api/samples" | "backup.snapshot" | "backup.check"
         );
-        let result = handle(&self.route, &self.body, nav, dir, save, check);
+        let result = handle(&self.route, &self.body, nav, dir, save);
         let _ = self.reply.send(result);
         changed
     }
@@ -109,29 +102,12 @@ fn handle(
     nav: &mut App,
     dir: &Path,
     save: &mut impl FnMut(&mut App) -> bool,
-    check: &super::addons::Check<'_>,
 ) -> Reply {
     match route {
         "backup.snapshot" => super::backups::snapshot(nav),
         "backup.check" => super::backups::check(nav, body),
         "backup.apply" => super::backups::apply(nav, body, save),
         "/api/weather" => super::weather::start(nav, body),
-        "/api/addons" => Ok(super::addons::list(nav)),
-        "addons.check" => Ok(super::addons::check_staged(
-            &super::addons::root(dir),
-            check,
-        )),
-        "addons.reload" => {
-            nav.packages.reload = true;
-            Ok(json!({}))
-        }
-        "/api/addons/remove" => {
-            // Never remove a folder while an installation writes next to it.
-            let _slot = super::Slot::claim(&super::ota::BUSY).ok_or(503u16)?;
-            let reply = super::addons::remove(&super::addons::root(dir), body)?;
-            nav.packages.reload = true;
-            Ok(reply)
-        }
         "/api/weather/result" => super::weather::result(nav, dir, body),
         "/api/time" => super::time::apply(dir, body),
         "/api/samples" => Ok(json!({

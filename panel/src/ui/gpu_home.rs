@@ -41,7 +41,7 @@ impl Slice {
 
 // Use integer edges so adjacent scissor rectangles never leave a seam.
 // The first index is -1 with a clock/weather summary and 0 without one. The
-// last is 1, the quick panel, or the last package screen after it.
+// last is 1, the quick panel.
 fn slices(
     position: f32,
     first: i32,
@@ -95,7 +95,7 @@ impl Egui {
                 .motion
                 .position(nav.navigation.page.home_index()),
             if nav.has_summary() { -1 } else { 0 },
-            1 + i32::from(nav.packages.carousel_len()),
+            1,
             nav.screen.prefs.wrap,
             effect,
             nav.navigation.motion.slide_ends(),
@@ -122,12 +122,11 @@ impl Egui {
         };
         // Most slides only need a horizontal offset. Avoid cloning and
         // scaling glyph meshes when the painter already accepts that offset.
-        // The summary and package screens paint at their own place only.
-        let fixed = slice.page == -1 || slice.page > 1;
+        // The summary paints at its own place only.
+        let fixed = slice.page == -1;
         let transform = scale != 1. || (fixed && slice.dx != 0);
         let draw = |layer: &Painter, dx| match slice.page {
             -1 => self.home_summary(app, layer),
-            2.. => self.carousel_screen(app, layer, (slice.page - 2) as usize),
             0 => {
                 let centers = self.sensors(app, layer, dx);
                 self.preparing_icons(app, layer, &centers, 0.);

@@ -70,16 +70,9 @@ pub const MENU_PAGES: [Page; 15] = [
     Page::About,
 ];
 
-/// The Add-ons tile takes the free cell after the stock tiles.
-pub const ADDONS_TILE: usize = MENU_PAGES.len();
-const _: () = assert!(ADDONS_TILE.div_ceil(2) == ROWS);
-
 /// Scroll and centre of the tile that opens `page`, for scripted taps.
 pub fn menu_tap(page: Page) -> Option<(f32, Point)> {
-    let i = MENU_PAGES
-        .iter()
-        .position(|&p| p == page)
-        .or((page == Page::Addons).then_some(ADDONS_TILE))?;
+    let i = MENU_PAGES.iter().position(|&p| p == page)?;
     let top = (i / 2) as f32 * ROW_HEIGHT;
     let scroll = (top + 100. - MENU_HEIGHT).clamp(0., MAX_SCROLL);
     let x = menu_tile(i).min.x + 166.;
@@ -127,24 +120,6 @@ pub enum Page {
     Offset(crate::offset::View),
     Units(crate::units::View),
     DateTime(crate::datetime::View),
-    /// The installed extension packages.
-    Addons,
-    /// The settings of the installed package with this index.
-    PackageSettings(u8),
-    /// The options of a choice setting: the package and the setting.
-    PackageChoice(u8, u8),
-    /// The value of a number setting: the package and the setting.
-    PackageNumber(u8, u8),
-    /// The time of a time setting, on the stock time wheels.
-    PackageTime(u8, u8),
-    /// The text of a text setting, on the stock keyboard.
-    PackageText(u8, u8),
-    /// A screen of a package: the package and the screen.
-    PackageScreen(u8, u8),
-    /// A package screen in the home carousel, by its place there.
-    Carousel(u8),
-    /// The package screens, each with a switch for the home row.
-    HomeScreens,
 }
 
 impl Page {
@@ -158,7 +133,6 @@ impl Page {
                 | Self::Wifi(Wifi::Name | Wifi::Password)
                 | Self::Location(crate::location::View::Search)
                 | Self::Broker(crate::mqtt_settings::View::Input(_))
-                | Self::PackageText(..)
         )
     }
     /// Only the handler that still owns the press may recognize a back swipe.
@@ -174,17 +148,16 @@ impl Page {
     pub fn is_home(self) -> bool {
         matches!(
             self,
-            Self::Summary | Self::Sensors | Self::Quick | Self::Light | Self::Carousel(_)
+            Self::Summary | Self::Sensors | Self::Quick | Self::Light
         )
     }
 
     /// The place of a home page in the row: the summary, the readings, the
-    /// quick panel, then the package screens.
+    /// quick panel.
     pub(crate) fn home_index(self) -> i8 {
         match self {
             Self::Summary => -1,
             Self::Quick | Self::Light => 1,
-            Self::Carousel(place) => 2 + place as i8,
             _ => 0,
         }
     }
@@ -536,10 +509,6 @@ impl App {
             // clear button and the stock return.
             Page::Diagnostics(Diagnostic::Overview) => 3. * settings::PITCH,
             Page::About => self.about.max_scroll.get(),
-            Page::Addons => self.addons_max_scroll(),
-            Page::HomeScreens => self.home_screens_max_scroll(),
-            Page::PackageSettings(index) => self.package_max_scroll(index),
-            Page::PackageChoice(package, setting) => self.choice_max_scroll(package, setting),
             Page::Menu => MAX_SCROLL,
             _ => return None,
         })
@@ -685,7 +654,6 @@ impl App {
                 self.connectivity.mqtt.broker.keyboard.preview(contact)
             }
             Page::Offset(crate::offset::View::Keyboard) => self.editors.offset.preview(contact),
-            Page::PackageText(..) => self.editors.package_keyboard.preview(contact),
             _ => false,
         }
     }
@@ -720,7 +688,7 @@ impl App {
         if self.power == Power::Closed {
             match self.navigation.page {
                 Page::DateTime(view) => return self.datetime_input(view, event, now),
-                Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..) => {
+                Page::NightTime(_) | Page::Pm25Time(_) => {
                     return self.datetime_input(crate::datetime::View::Time, event, now)
                 }
                 _ => (),
@@ -860,12 +828,10 @@ impl App {
         {
             let summary = self.has_summary();
             let wrap = self.screen.prefs.wrap;
-            let carousel = self.packages.carousel_len();
             let target = self.navigation.motion.swipe(
                 delta.x,
                 self.navigation.page,
                 summary,
-                carousel,
                 wrap,
                 released,
             );

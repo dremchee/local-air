@@ -12,8 +12,6 @@ mod installation;
 mod layers;
 mod menu;
 mod mqtt;
-mod package;
-mod package_screen;
 mod preview;
 pub mod quality;
 mod resources;
@@ -125,12 +123,6 @@ pub struct Egui {
     saver_motion: savers::SaverMotion,
     transition: transition::Frame,
     icons: icons::Icons,
-    /// Icons of the package quick buttons, off and on, in the order of
-    /// `Registry::quick_buttons`.
-    package_icons: Vec<[TextureHandle; 2]>,
-    /// Icons of package screens.
-    screen_icons: package_screen::ScreenIcons,
-    screen_targets: package_screen::ScreenTargets,
 }
 
 fn rgba(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>)> {
@@ -369,7 +361,6 @@ impl Egui {
                     || self.reset_page(app, p)
                     || self.datetime_page(app, p)
                     || self.display_page(app, p)
-                    || self.package_page(app, p)
                 {
                     return;
                 }
@@ -381,7 +372,7 @@ impl Egui {
                     self.menu(app, p);
                     return;
                 }
-                if self.gpu_active() || app.packages.carousel_len() > 0 {
+                if self.gpu_active() {
                     self.gpu_home(app, p);
                     return;
                 }

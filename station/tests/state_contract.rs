@@ -81,7 +81,7 @@ fn simulated(at: u64) -> Value {
     serde_json::to_value(Simulation::new(Scenario::Warm, true).advance_to(at)).unwrap()
 }
 
-/// Installed panels, integrations and add-ons read these names. Add a field
+/// Installed panels and integrations read these names. Add a field
 /// if needed, but never rename or remove one in version 1.
 #[test]
 fn version_1_field_names_are_fixed() {

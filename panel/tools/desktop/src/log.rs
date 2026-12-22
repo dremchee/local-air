@@ -1,54 +1,50 @@
-//! What happened to the add-on since the simulator started. The side panel
-//! lists it under Logs, with the same problems the terminal prints.
-
-/// The list with the text of the install button under it.
-pub struct Events<'a> {
-    pub entries: &'a [Entry],
-    pub install: Option<String>,
-}
+//! Messages of the panel since the simulator started. `air_journal::report!`
+//! and `note!` in the panel's code write them, on the device into the debug
+//! journal and here into the side panel, under Logs.
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Older entries leave the list.
 const KEEP: usize = 200;
 
+static LOG: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
+
 pub struct Entry {
     /// The local time as HH:MM:SS.
     pub time: String,
-    /// The first line: what happened and to which file.
-    pub event: String,
+    /// The first line: the module the message comes from.
+    pub area: String,
     /// The second line.
-    pub details: String,
-    pub error: bool,
+    pub message: String,
 }
 
 impl Entry {
     /// The entry in one line for the status bar.
     pub fn line(&self) -> String {
-        format!("{} at {}: {}", self.event, self.time, self.details)
+        format!("{} at {}: {}", self.area, self.time, self.message)
     }
+}
+
+/// Listen to the messages of the panel from now on.
+pub fn listen() {
+    air_journal::listen(push);
+}
+
+pub fn entries() -> MutexGuard<'static, Vec<Entry>> {
+    LOG.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Add an entry with the time of this computer.
-pub fn push(log: &mut Vec<Entry>, event: String, details: String, error: bool) {
+pub fn push(area: &str, message: &str) {
+    let entry = Entry {
+        time: now(),
+        area: area.into(),
+        message: message.into(),
+    };
+    let mut log = entries();
     if log.len() == KEEP {
         log.remove(0);
     }
-    log.push(Entry {
-        time: now(),
-        event,
-        details,
-        error,
-    });
-}
-
-/// Add a problem of the add-on after `event`, such as `Load failed`.
-pub fn problem(log: &mut Vec<Entry>, event: &str, problem: &air_package::Problem) {
-    let place = if problem.path.is_empty() {
-        String::new()
-    } else {
-        format!("{}: ", problem.path)
-    };
-    let event = format!("{event}, {}", problem.file);
-    push(log, event, place + &problem.message, true);
+    log.push(entry);
 }
 
 /// The local time of this computer. SQLite knows the time zone.

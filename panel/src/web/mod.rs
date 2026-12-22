@@ -1,6 +1,5 @@
 //! The LCD owns configuration. HTTP workers can only submit bounded requests
 //! while an operator has enabled pairing on the physical panel.
-mod addons;
 mod archive;
 mod auth;
 pub(crate) mod backup_data;
@@ -204,13 +203,7 @@ impl Server {
         self.worker.is_finished() || !self.active.load(Ordering::Acquire)
     }
 
-    pub fn poll(
-        &self,
-        nav: &mut App,
-        dir: &Path,
-        mut save: impl FnMut(&mut App) -> bool,
-        check: &addons::Check<'_>,
-    ) -> bool {
+    pub fn poll(&self, nav: &mut App, dir: &Path, mut save: impl FnMut(&mut App) -> bool) -> bool {
         // Clear before reading the queue, so a later request leaves a wake-up.
         self.wake.clear();
         if self.finished() || !nav.screen.prefs.web_enabled {
@@ -244,7 +237,7 @@ impl Server {
             let Ok(request) = self.incoming.try_recv() else {
                 break;
             };
-            redraw |= request.apply(nav, dir, &mut save, check);
+            redraw |= request.apply(nav, dir, &mut save);
             if !nav.screen.prefs.web_enabled {
                 break;
             }
@@ -377,7 +370,7 @@ mod queue_tests {
         };
         send.try_send(request()).unwrap();
         assert!(woken(server.wake()));
-        server.poll(&mut nav, &dir, |_| true, &|_| Vec::new());
+        server.poll(&mut nav, &dir, |_| true);
         assert!(replies.try_recv().unwrap().is_ok());
         assert!(!woken(server.wake()));
         for _ in 0..MAX_REQUESTS + 2 {
@@ -390,7 +383,7 @@ mod queue_tests {
         while answered < MAX_REQUESTS + 2 {
             assert!(Instant::now() < end);
             if woken(server.wake()) {
-                server.poll(&mut nav, &dir, |_| true, &|_| Vec::new());
+                server.poll(&mut nav, &dir, |_| true);
                 turns += 1;
                 let n = replies.try_iter().count();
                 assert!(n <= MAX_REQUESTS);
@@ -406,7 +399,7 @@ mod queue_tests {
         })
         .unwrap();
         send.try_send(request()).unwrap();
-        server.poll(&mut nav, &dir, |_| true, &|_| Vec::new());
+        server.poll(&mut nav, &dir, |_| true);
         assert!(!nav.screen.prefs.web_enabled);
         assert!(replies.try_recv().unwrap().is_ok());
         assert!(replies.try_recv().is_err());

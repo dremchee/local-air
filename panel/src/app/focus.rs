@@ -8,8 +8,7 @@ use crate::{
     touch::Pointer,
     wifi::{self, Keyboard, KeyboardKey},
 };
-use air_package::Kind;
-use air_ui::{geometry::Point, widget::field::Limit};
+use air_ui::geometry::Point;
 use std::time::Duration;
 
 #[derive(Clone, Copy)]
@@ -17,7 +16,6 @@ enum Owner {
     Wifi,
     City,
     Broker,
-    Package,
 }
 
 #[derive(Clone, Copy)]
@@ -25,24 +23,18 @@ pub(crate) struct Focus {
     owner: Owner,
     /// Hidden until the eye is tapped.
     pub secret: bool,
-    limit: Limit,
+    limit: usize,
 }
 
 impl App {
     pub(crate) fn focus(&self) -> Option<Focus> {
         let (owner, secret, limit) = match self.navigation.page {
-            Page::Wifi(wifi::View::Name) => (Owner::Wifi, false, Limit::Bytes(32)),
-            Page::Wifi(wifi::View::Password) => (Owner::Wifi, true, Limit::Bytes(64)),
-            Page::Location(location::View::Search) => (Owner::City, false, Limit::Bytes(64)),
+            Page::Wifi(wifi::View::Name) => (Owner::Wifi, false, 32),
+            Page::Wifi(wifi::View::Password) => (Owner::Wifi, true, 64),
+            Page::Location(location::View::Search) => (Owner::City, false, 64),
             Page::Broker(mqtt_settings::View::Input(field)) => {
                 let secret = field == mqtt_settings::Field::Password;
-                (Owner::Broker, secret, Limit::Bytes(field.limit()))
-            }
-            Page::PackageText(package, setting) => {
-                let Kind::Text { max, .. } = self.text_setting(package, setting)?.kind else {
-                    return None;
-                };
-                (Owner::Package, false, Limit::Chars(max))
+                (Owner::Broker, secret, field.limit())
             }
             _ => return None,
         };
@@ -59,7 +51,6 @@ impl App {
             Owner::Wifi => &self.connectivity.wifi.keyboard,
             Owner::City => &self.editors.location.search.keyboard,
             Owner::Broker => &self.connectivity.mqtt.broker.keyboard,
-            Owner::Package => &self.editors.package_keyboard,
         }
     }
 
@@ -68,7 +59,6 @@ impl App {
             Owner::Wifi => &mut self.connectivity.wifi.keyboard,
             Owner::City => &mut self.editors.location.search.keyboard,
             Owner::Broker => &mut self.connectivity.mqtt.broker.keyboard,
-            Owner::Package => &mut self.editors.package_keyboard,
         }
     }
 

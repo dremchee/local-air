@@ -12,17 +12,17 @@ mkdir "$out"
 # Only project sources from explicitly selected directories. Reject links
 # even for an explicitly named file or a parent of a source directory.
 set -- panel/src panel/examples panel/tools/desktop/src station/src station/tests station/examples \
-    extensions/air-addon-ui/src crates/air-files/src crates/air-journal/src extensions/air-lua/src core/air-offsets/src extensions/air-package/src extensions/air-worker/src \
+    crates/air-files/src crates/air-journal/src core/air-offsets/src \
     core/air-sensors/src interface/air-ui/src services/air-wifi/src platform/device-assets/src platform/device-paths/src \
     crates/forecast-model/src services/mqtt-profile/src platform/device-paths/tests services/mqtt-profile/tests \
-    sdk/src xtask/src tools/appliance/src tools/appliance/examples tools/telemetry/src tools/telemetry/tests \
+    xtask/src tools/appliance/src tools/appliance/examples tools/telemetry/src tools/telemetry/tests \
     tools/diagnostics/src tools/diagnostics/tests tools/display/src tools/forecast/src
 find "$@" \( -name '.*' -o -name target -o -name backups -o -name recordings -o -name private -o -name node_modules \) -prune -o -type f -name '*.rs' -print >"$tmp/list"
 (cd panel && npm run --silent build) >&2
 find panel/web \( -name '.*' -o -name node_modules \) -prune -o -type f \( -name '*.ts' -o -name '*.vue' -o -name '*.html' -o -name '*.css' \) -print >>"$tmp/list"
 printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWARE.md docs/OTA.md rust-toolchain.toml device.toml \
     Cargo.toml Cargo.lock .cargo/config.toml panel/build.rs \
-    panel/assets/local-air.svg panel/assets/navigation.svg panel/assets/web.svg panel/assets/addons.svg \
+    panel/assets/local-air.svg panel/assets/navigation.svg panel/assets/web.svg \
     panel/assets/quick-wifi.svg panel/assets/quick-wifi-alert.svg panel/assets/quick-settings.svg \
     panel/assets/quick-brightness.svg panel/assets/quick-brightness-auto.svg \
     panel/assets/back.svg panel/assets/battery-frame.svg \
@@ -60,18 +60,17 @@ printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWA
     platform/device-paths/build.rs platform/device-paths/layout.rs platform/device-assets/src/assets.txt \
     tools/appliance/build.rs tools/appliance/pins.txt tools/display/src/compare.html tools/display/src/resets.html \
     tools/forecast/src/zones.txt tools/diagnostics/src/mqtt/probe.yaml >>"$tmp/list"
-for dir in panel station panel/tools/desktop sdk xtask extensions/air-addon-ui crates/air-files crates/air-journal \
-    extensions/air-lua core/air-offsets extensions/air-package extensions/air-worker core/air-sensors interface/air-ui services/air-wifi platform/device-assets \
+for dir in panel station panel/tools/desktop xtask crates/air-files crates/air-journal \
+    core/air-offsets core/air-sensors interface/air-ui services/air-wifi platform/device-assets \
     platform/device-paths crates/forecast-model services/mqtt-profile \
     tools/appliance tools/diagnostics tools/display tools/forecast tools/telemetry; do
     printf '%s\n' "${dir%/}/Cargo.toml" >>"$tmp/list"
 done
-# Public assets and SDK fixtures required by workspace members. The explicit roots
+# Public assets required by workspace members. The explicit roots
 # contain shipped assets only, and the same path and symlink checks apply below.
-find panel/assets/fonts panel/assets/savers sdk/templates/basic sdk/templates/lua sdk/examples/rooms \
-    extensions/air-lua/src extensions/air-package/fixtures \
+find panel/assets/fonts panel/assets/savers \
     \( -name '.*' -o -name target -o -name private \) -prune -o \
-    -type f \( -name '*.svg' -o -name '*.ttf' -o -name '*.json' -o -name '*.txt' -o -name '*.lua' -o -name 'README.md' \) -print >>"$tmp/list"
+    -type f \( -name '*.svg' -o -name '*.ttf' -o -name '*.json' -o -name '*.txt' -o -name 'README.md' \) -print >>"$tmp/list"
 sort -u "$tmp/list" >"$tmp/files"
 while IFS= read -r f; do
     case "$f" in *[!a-zA-Z0-9./_-]*|*/../*|*/private/*|*/target/*|*/recordings/*|*/backups/*|*/node_modules/*) echo "Unexpected path: $f" >&2; exit 1;; esac

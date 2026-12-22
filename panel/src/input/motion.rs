@@ -379,14 +379,12 @@ impl Motion {
         dx: f32,
         page: Page,
         summary: bool,
-        carousel: u8,
         wrap: bool,
         released: bool,
     ) -> Page {
         let current = f32::from(page.home_index());
         let first = if summary { -1. } else { 0. };
-        // Package screens follow the quick panel.
-        let last = 1. + f32::from(carousel);
+        let last = 1.;
         // A wrap-around swipe continues past either end: the first page
         // follows the last one at `last + 1`, and the last one precedes the
         // first one at `first - 1`.
@@ -470,8 +468,6 @@ impl Motion {
             Page::Summary
         } else if index == 0. {
             Page::Sensors
-        } else if index > 1. {
-            Page::Carousel(index as u8 - 2)
         } else if expanded {
             Page::Light
         } else {

@@ -72,7 +72,6 @@ fn only_a_page_with_a_field_has_the_focus() {
         Page::Wifi(wifi::View::List),
         Page::Broker(View::Main),
         Page::Offset(crate::offset::View::Keyboard),
-        Page::PackageText(9, 0),
     ] {
         ui.app.navigation.page = page;
         assert!(ui.app.focus().is_none(), "{page:?}");

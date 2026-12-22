@@ -25,19 +25,6 @@ const DRAG: f32 = 20.;
 const DOUBLE: Duration = Duration::from_millis(400);
 const NEAR: f32 = 30.;
 
-/// The longest text a field accepts.
-#[derive(Clone, Copy)]
-pub enum Limit {
-    Bytes(usize),
-    Chars(usize),
-}
-
-impl From<usize> for Limit {
-    fn from(bytes: usize) -> Self {
-        Self::Bytes(bytes)
-    }
-}
-
 #[derive(Default)]
 pub struct Field {
     /// Overwritten when it is dropped, because it may hold a password.
@@ -104,24 +91,17 @@ impl Field {
     }
 
     /// Put `c` in place of the selection or at the caret. `false` when the
-    /// text would grow past the limit; nothing changes then.
-    pub fn insert(&mut self, c: char, limit: impl Into<Limit>) -> bool {
+    /// text would grow past `limit` bytes; nothing changes then.
+    pub fn insert(&mut self, c: char, limit: usize) -> bool {
         let selected = self.selection();
         let size = c.len_utf8();
-        let (length, limit, room) = match limit.into() {
-            Limit::Bytes(limit) => (self.text.len() - selected.len() + size, limit, limit),
-            Limit::Chars(limit) => {
-                let text = self.text();
-                let kept = text.chars().count() - text[selected.clone()].chars().count();
-                (kept + 1, limit, limit * 4)
-            }
-        };
+        let length = self.text.len() - selected.len() + size;
         if c.is_control() || length > limit {
             return false;
         }
         // Room for every edit, so that no copy of a password stays behind.
-        if self.text.capacity() < room {
-            let mut text = Vec::with_capacity(room);
+        if self.text.capacity() < limit {
+            let mut text = Vec::with_capacity(limit);
             text.extend_from_slice(&self.text);
             self.text.fill(0);
             self.text = text;

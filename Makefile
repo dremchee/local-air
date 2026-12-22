@@ -1,12 +1,9 @@
-.PHONY: help check emulator lair sdk sdk-archive source tools-check paths preview preview-usb preview-check screens web-preview web-dev web-build web-format web-lint web-check panel panel-base status verify logs metrics weather
+.PHONY: help check emulator source tools-check paths preview preview-usb preview-check screens web-preview web-dev web-build web-format web-lint web-check panel panel-base status verify logs metrics weather
 
 help:
 	@echo "make check       Run host tests and web/script checks"
 	@echo "make check-all   Add ARM checks (STAND=1 adds Docker)"
-	@echo "make lair        Build the SDK tool in target/release/lair"
-	@echo "make sdk         Build the add-on SDK for a Mac in target/sdk: lair, the simulator and examples"
-	@echo "make sdk-archive Pack that SDK into target/local-air-sdk-macos-ARCH.tar.gz"
-	@echo "make emulator ADDON=DIR  Run the CGS1 window on a Mac with the add-on in DIR, reloaded on save"
+	@echo "make emulator    Run the CGS1 simulator on a Mac, built again and restarted after every save"
 	@echo "make source      Package USB installer source without backups or private assets"
 	@echo "make firmware    Build only the two ARM programs for CGS1"
 	@echo "make installer   Build target/release/local-air for USB installation and rollback"
@@ -44,19 +41,7 @@ check-all: check
 	@STAND=$(STAND) cargo xtask arm-check
 
 emulator:
-	@test -n "$(ADDON)" || { echo "usage: make emulator ADDON=folder" >&2; exit 2; }
-	@sh panel/scripts/preview-mac.sh --addon "$(ADDON)"
-
-lair:
-	@cd sdk && cargo build --offline --locked --release
-
-sdk:
-	@sh panel/scripts/preview-mac.sh --sdk
-
-sdk-archive: sdk
-	@archive="target/local-air-sdk-macos-$$(uname -m).tar.gz"; \
-	COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname root --gname root --no-xattrs --no-acls --no-mac-metadata \
-		-s '/^sdk/local-air-sdk/' -czf "$$archive" -C target sdk && echo "$$archive"
+	@sh panel/scripts/preview-mac.sh --watch
 
 tools-check:
 	@sh tools/run.sh test

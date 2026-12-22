@@ -108,14 +108,14 @@ fn a_cancelled_touch_stops_selecting() {
 }
 
 #[test]
-fn a_limit_in_characters_counts_the_selection_as_free_room() {
+fn a_limit_counts_the_selection_as_free_room() {
     let mut f = field("ёё");
-    assert!(!f.insert('я', Limit::Chars(2)));
+    assert!(!f.insert('я', 4));
     f.press(point(200., 166.));
     f.drag(point(240., 166.));
-    assert!(f.insert('北', Limit::Chars(2)));
-    assert!(f.insert('b', Limit::Chars(2)));
-    assert!(!f.insert('c', Limit::Chars(2)));
+    assert!(f.insert('北', 4));
+    assert!(f.insert('b', 4));
+    assert!(!f.insert('c', 4));
     assert_eq!(f.text(), "北b");
 }
 

@@ -32,6 +32,17 @@ struct Journal {
 }
 
 static JOURNAL: OnceLock<Journal> = OnceLock::new();
+static LISTENER: OnceLock<fn(&str, &str)> = OnceLock::new();
+
+/// Pass every record to `listener` with its area. The simulator shows them.
+pub fn listen(listener: fn(&str, &str)) {
+    let _ = LISTENER.set(listener);
+}
+
+/// Whether anyone keeps the records.
+pub fn active() -> bool {
+    JOURNAL.get().is_some() || LISTENER.get().is_some()
+}
 
 /// Called once by a program running on the device. Without it, records only
 /// go to standard error, as in tests, previews and on a Mac.
@@ -143,6 +154,9 @@ fn private(path: &Path) -> io::Result<File> {
 /// Append one record while the journal is on. Errors are ignored: the
 /// journal must never disturb the program it describes.
 pub fn record(area: &str, message: &str) {
+    if let Some(listener) = LISTENER.get() {
+        listener(short(area), message);
+    }
     let Some(journal) = JOURNAL.get() else {
         return;
     };
@@ -176,8 +190,13 @@ fn line(millis: u128, process: &str, area: &str, message: &str) -> String {
         .take(MESSAGE)
         .collect();
     text.truncate(text.trim_end().len());
-    let area = area.split_once("::").map_or(area, |(_, rest)| rest);
+    let area = short(area);
     format!("{} {process} {area}: {text}\n", time(millis))
+}
+
+/// A module path without its crate.
+fn short(area: &str) -> &str {
+    area.split_once("::").map_or(area, |(_, rest)| rest)
 }
 
 /// UTC in ISO 8601 with milliseconds, 24 characters.
@@ -217,7 +236,7 @@ macro_rules! report {
 #[macro_export]
 macro_rules! note {
     ($($arg:tt)*) => {{
-        if $crate::dir().is_some() {
+        if $crate::active() {
             $crate::record(module_path!(), &format!($($arg)*));
         }
     }};

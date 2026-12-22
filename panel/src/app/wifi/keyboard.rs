@@ -1,7 +1,7 @@
 //! The on-screen keyboard: its layouts, shift, symbols and accents, and the
 //! text field that its keys edit.
 use super::*;
-use air_ui::widget::field::{self, Field, Limit};
+use air_ui::widget::field::{self, Field};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeyboardKey {
@@ -90,8 +90,7 @@ impl Keyboard {
         self.field.cancel();
     }
 
-    pub(crate) fn preset(&mut self, text: &str, limit: impl Into<Limit>) {
-        let limit = limit.into();
+    pub(crate) fn preset(&mut self, text: &str, limit: usize) {
         self.field = Field::default();
         self.reveal = false;
         let mut text = text.chars().filter(|c| !c.is_control());
@@ -114,7 +113,7 @@ impl Keyboard {
         }
     }
 
-    pub(crate) fn press(&mut self, key: KeyboardKey, limit: impl Into<Limit>) {
+    pub(crate) fn press(&mut self, key: KeyboardKey, limit: usize) {
         match key {
             KeyboardKey::Shift => self.upper = !self.upper,
             KeyboardKey::Symbols => {

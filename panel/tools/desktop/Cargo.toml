@@ -7,10 +7,8 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 air-display = { path = "../.." }
-air-lua = { path = "../../../extensions/air-lua" }
-air-package = { path = "../../../extensions/air-package" }
-air-worker = { path = "../../../extensions/air-worker" }
 air-service = { path = "../../../station" }
+air-journal = { path = "../../../crates/air-journal" }
 device-paths = { path = "../../../platform/device-paths" }
 rusqlite = { version = "0.40.2", features = ["serialize"] }
 egui = { version = "=0.34.3", default-features = false }

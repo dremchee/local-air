@@ -4,7 +4,7 @@
 use crate::{
     canvas::Canvas,
     controls::{Choice, Controls, Sensor},
-    log::Events,
+    log::Entry,
 };
 use air_display::{
     app::{installation::Phase, App},
@@ -33,8 +33,6 @@ const TOP: f32 = 60.;
 const SCREENS: [f32; 2] = [200., 64.];
 /// The height of a folded group, and of a sensor open and folded.
 const FOLDED: f32 = 68.;
-/// The height of the install button under the log.
-const INSTALL: f32 = 52.;
 const SENSOR: [f32; 2] = [92., 60.];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -52,11 +50,8 @@ struct View {
     height: f32,
     /// The names of the folded groups.
     folded: Vec<&'static str>,
-    errors_only: bool,
     /// The log entry shown in full.
     unfolded: Option<usize>,
-    /// The install button was clicked.
-    install: bool,
 }
 
 impl View {
@@ -95,23 +90,16 @@ impl Sidebar {
                 tab: Tab::Sensors,
                 height: 0.,
                 folded: Vec::new(),
-                errors_only: false,
                 unfolded: None,
-                install: false,
             },
             shown: 0,
         }
     }
 
-    /// Show the events of the add-on.
+    /// Show the messages of the panel.
     pub fn open_log(&mut self) {
         self.view.tab = Tab::Logs;
         self.canvas.refresh();
-    }
-
-    /// True once after a click on the install button.
-    pub fn take_install(&mut self) -> bool {
-        std::mem::take(&mut self.view.install)
     }
 
     /// True when a value changed since the last call: by a key, on the
@@ -121,7 +109,7 @@ impl Sidebar {
         controls: &Controls,
         app: &App,
         state: &Value,
-        log: Option<&Events>,
+        log: &[Entry],
     ) -> bool {
         let mut hasher = DefaultHasher::new();
         for i in 0..KEYS.len() {
@@ -134,10 +122,9 @@ impl Sidebar {
         (app.screen.clock_unavailable, app.screen.save_error).hash(&mut hasher);
         app.screen.prefs.locale.name().hash(&mut hasher);
         shown_screen(app).hash(&mut hasher);
-        log.map(|log| (log.entries.len(), &log.install))
-            .hash(&mut hasher);
-        log.and_then(|log| log.entries.last())
-            .map(|entry| (&entry.time, &entry.details))
+        log.len().hash(&mut hasher);
+        log.last()
+            .map(|entry| (&entry.time, &entry.message))
             .hash(&mut hasher);
         let shown = hasher.finish();
         std::mem::replace(&mut self.shown, shown) != shown
@@ -152,7 +139,7 @@ impl Sidebar {
         controls: &mut Controls,
         app: &mut App,
         state: &mut Value,
-        log: Option<&Events>,
+        log: &[Entry],
     ) -> bool {
         let view = &mut self.view;
         view.height = size[1] as f32 / scale;
@@ -175,7 +162,7 @@ fn contents(
     controls: &mut Controls,
     app: &mut App,
     state: &mut Value,
-    log: Option<&Events>,
+    log: &[Entry],
 ) -> bool {
     let edge = Rect::from_min_size(Pos2::ZERO, vec2(0.8, ui.max_rect().height()));
     ui.painter().rect_filled(edge, 0., DIVIDER);
@@ -265,7 +252,7 @@ fn sensors(ui: &mut Ui, view: &mut View, controls: &mut Controls, state: &mut Va
             divider(ui, y, FAINT);
         }
         let current = Controls::sensor(state, i);
-        // The arrow keys of the add-on emulator change the same number.
+        // The arrow keys change the same number.
         if let Some(value) = reading(state, i) {
             controls.live[i] = value;
         }
@@ -403,35 +390,14 @@ fn device(
     changed
 }
 
-fn logs(ui: &mut Ui, view: &mut View, log: Option<&Events>) {
-    const FILTERS: [&str; 2] = ["All events", "Errors"];
-    let mut bottom = view.bottom();
-    if let Some(label) = log.and_then(|log| log.install.as_ref()) {
-        bottom -= INSTALL;
-        divider(ui, bottom, DIVIDER);
-        view.install |= link(ui, LEFT, bottom + INSTALL / 2. + 5., label, NAME);
-    }
-    let filter = FILTERS[usize::from(view.errors_only)];
-    if let Some(i) = menu(ui, "events", TOP + 39., filter, &FILTERS) {
-        view.errors_only = i == 1;
-        ui.ctx().request_repaint();
-    }
-    if !view.group(ui, TOP + 39., "Add-on", NAME) {
+fn logs(ui: &mut Ui, view: &mut View, log: &[Entry]) {
+    if !view.group(ui, TOP + 39., "Messages", NAME) {
         return;
     }
-    let area = Rect::from_min_max(pos2(0., TOP + FOLDED), pos2(WIDTH, bottom));
+    let area = Rect::from_min_max(pos2(0., TOP + FOLDED), pos2(WIDTH, view.bottom()));
     let mut ui = ui.new_child(UiBuilder::new().max_rect(area));
-    let entries: Vec<_> = log
-        .map_or(&[][..], |log| log.entries)
-        .iter()
-        .enumerate()
-        .filter(|(_, entry)| entry.error || !view.errors_only)
-        .collect();
-    if entries.is_empty() {
-        let note = match log {
-            None => "No add-on is open. Start the simulator with lair dev and a folder.",
-            Some(_) => "No errors since the start.",
-        };
+    if log.is_empty() {
+        let note = "No messages yet. Write one from the code of a screen with air_journal::report!";
         wrapped(&ui, LEFT, area.top() + 21., note, LABEL);
         return;
     }
@@ -441,7 +407,7 @@ fn logs(ui: &mut Ui, view: &mut View, log: Option<&Events>) {
         .show(&mut ui, |ui| {
             let top = ui.max_rect().top();
             let mut y = top;
-            for (i, entry) in entries {
+            for (i, entry) in log.iter().enumerate() {
                 let open = view.unfolded == Some(i);
                 let (height, clicked) = log_entry(ui, i, y, entry, open);
                 if clicked {

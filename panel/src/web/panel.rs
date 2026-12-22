@@ -245,7 +245,6 @@ pub(super) fn handle(
                         | Page::Weather(_)
                         | Page::NightTime(_)
                         | Page::Pm25Time(_)
-                        | Page::PackageTime(..)
                         | Page::Language
                 )
             {

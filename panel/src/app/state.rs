@@ -28,8 +28,6 @@ pub struct App {
     pub editors: Editors,
     pub sensors: SensorState,
     pub station: Station,
-    /// Installed extensions, including the home carousel and quick tiles.
-    pub packages: crate::app::packages::Registry,
     pub about: crate::about::About,
     pub(crate) forecast: super::forecast::Panel,
     /// Counts changes to what the home cards show. The renderer compares it
@@ -114,7 +112,6 @@ pub struct Editors {
     // Remember the last text layout during this session without writing to flash.
     pub(crate) english_input: bool,
     pub cjk: bool,
-    pub(crate) package_keyboard: crate::wifi::Keyboard,
 }
 
 #[derive(Default)]

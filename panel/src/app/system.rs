@@ -137,12 +137,7 @@ impl App {
         let page = self.navigation.page;
         let shows_time = matches!(
             page,
-            Page::Sensors
-                | Page::Quick
-                | Page::Light
-                | Page::Summary
-                | Page::Carousel(_)
-                | Page::DateTime(_)
+            Page::Sensors | Page::Quick | Page::Light | Page::Summary | Page::DateTime(_)
         );
         shows_time && minute != screen.seconds / 60
             || changed && matches!(page, Page::Screen | Page::Light)
@@ -169,7 +164,7 @@ impl App {
             return self.power == Power::Waiting;
         }
         match self.navigation.page {
-            Page::DateTime(_) | Page::NightTime(_) | Page::Pm25Time(_) | Page::PackageTime(..) => {
+            Page::DateTime(_) | Page::NightTime(_) | Page::Pm25Time(_) => {
                 self.datetime_tick(now) || moving
             }
             Page::Location(_) => self.location_tick(now) || moving,

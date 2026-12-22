@@ -105,25 +105,6 @@ impl App {
                         .step_back(Page::Diagnostics(Diagnostic::Overview));
                 }
             }
-            Page::Addons => self.navigation.go_back(Page::Menu),
-            Page::HomeScreens => {
-                self.navigation.step_back(Page::Addons);
-                self.navigation.scroll = 0.;
-            }
-            Page::PackageSettings(_) => {
-                self.navigation.step_back(Page::Addons);
-                self.navigation.scroll = 0.;
-            }
-            Page::PackageScreen(..) => self.leave_package_screen(),
-            Page::PackageText(package, _) => {
-                self.editors.package_keyboard = Default::default();
-                self.navigation.step_back(Page::PackageSettings(package));
-                self.navigation.scroll = 0.;
-            }
-            Page::PackageChoice(package, _) | Page::PackageNumber(package, _) => {
-                self.navigation.step_back(Page::PackageSettings(package));
-                self.navigation.scroll = 0.;
-            }
             Page::Units(view) => self.units_back(view),
             Page::Broker(view) => self.broker_back(view),
             Page::Offset(view) => return self.offset_back(view),
@@ -154,9 +135,6 @@ impl App {
         }
         let web_switch =
             self.navigation.page == Page::Web && self.web_list().tap(start, pos).is_some();
-        if let Some(handled) = self.package_tap(start, pos) {
-            return handled;
-        }
         let language = (self.navigation.page == Page::Language)
             .then(|| self.language_list().tap(start, pos).copied())
             .flatten();
@@ -230,21 +208,16 @@ impl App {
                     return false;
                 }
                 let index = row * 2 + col;
-                let addons = index == ADDONS_TILE && !self.packages.is_empty();
-                let Some(page) = MENU_PAGES
-                    .get(index)
-                    .copied()
-                    .or(addons.then_some(Page::Addons))
-                else {
+                let Some(&page) = MENU_PAGES.get(index) else {
                     return false;
                 };
                 if page == Page::PrivateCloud {
                     self.connectivity.mqtt.status = Default::default();
                     self.connectivity.mqtt.refresh = true;
                 }
-                // Scrolling pages start at the top and return to the menu
-                // where it was.
-                if matches!(page, Page::About | Page::Addons) {
+                // The page scrolls: it starts at the top and returns to the
+                // menu where it was.
+                if page == Page::About {
                     self.go_to(page);
                     self.navigation.scroll = 0.;
                 } else {

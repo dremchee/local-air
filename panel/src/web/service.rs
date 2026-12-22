@@ -18,7 +18,6 @@ impl Service {
     pub fn poll(
         &mut self,
         app: &mut App,
-        ui: &mut crate::Egui,
         dir: &Path,
         health: fn() -> Value,
         get: fn(&str) -> crate::Result<Value>,
@@ -27,9 +26,8 @@ impl Service {
         let changed = self.reconcile(app, dir, health, Instant::now(), || {
             wlan_address().ok().map(|ip| SocketAddrV4::new(ip, 80))
         });
-        let check = ui.package_check();
         let redraw = self.listener.as_ref().is_some_and(|(_, s)| {
-            let redraw = s.poll(app, dir, save, &check);
+            let redraw = s.poll(app, dir, save);
             s.sync_history(app, get);
             redraw
         });

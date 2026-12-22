@@ -6,7 +6,6 @@ pub mod installation;
 pub mod live;
 pub mod measurements;
 pub mod nav;
-pub mod packages;
 pub mod preferences;
 pub(crate) mod segments;
 pub mod settings;

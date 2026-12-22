@@ -87,8 +87,8 @@ pub fn wrapped(ui: &Ui, x: f32, baseline: f32, text: &str, color: Color32) -> f3
     baseline + more * LINE
 }
 
-/// An entry of the log at `top`: the time and the event, and below them as
-/// much of the details as fits, or all of them when `open`. Returns the
+/// An entry of the log at `top`: the time and the module, and below them as
+/// much of the message as fits, or all of them when `open`. Returns the
 /// height and whether it was clicked.
 pub fn log_entry(ui: &Ui, id: usize, top: f32, entry: &Entry, open: bool) -> (f32, bool) {
     const FROM: f32 = LEFT + 56.;
@@ -103,21 +103,20 @@ pub fn log_entry(ui: &Ui, id: usize, top: f32, entry: &Entry, open: bool) -> (f3
         job.append(text, 0., format);
         ui.painter().layout_job(job)
     };
-    let event = line(&entry.event, 1);
-    let details = line(&entry.details, if open { usize::MAX } else { 1 });
-    let second = top + event.size().y;
-    let height = event.size().y + details.size().y + GAP;
+    let area_name = line(&entry.area, 1);
+    let message = line(&entry.message, if open { usize::MAX } else { 1 });
+    let second = top + area_name.size().y;
+    let height = area_name.size().y + message.size().y + GAP;
     let area = Rect::from_min_size(pos2(LEFT, top), vec2(RIGHT - LEFT, height));
     let response = ui.interact(area, Id::new(("log", id)), Sense::click());
     let paint = |x, y, galley, color| {
         ui.painter()
             .galley_with_override_text_color(pos2(x, y), galley, color);
     };
-    let bright = if entry.error { Color32::WHITE } else { NAME };
     let quiet = if response.hovered() { TEXT } else { LABEL };
     paint(LEFT, top, line(&entry.time, 1), LABEL);
-    paint(FROM, top, event, bright);
-    paint(FROM, second, details, quiet);
+    paint(FROM, top, area_name, NAME);
+    paint(FROM, second, message, quiet);
     (height, response.clicked())
 }
 

@@ -56,7 +56,3 @@ test-results/
 *.pk8
 *.pkcs8
 *.lair
-
-# Local add-on sandbox
-/packages/*
-!/packages/README.md
