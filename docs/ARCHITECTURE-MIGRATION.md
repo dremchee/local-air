@@ -414,9 +414,10 @@ The complete pair was then installed as a signed update. The boot manager confir
 
 Over the next 16 minutes the pair wrote 68 KiB to `/data` in 28 operations, with one quarter-hour saved to the history and the debug log on. At this rate it would write about 6 MB a day. Repeat it by comparing the `rknand_data` line of `/proc/diskstats` before and after the interval: the counters include the file system journal. The supervisor used 0.85 % of one core, the collector 2.05 %, and the memory of both stayed the same. There is no such figure for the pair installed before.
 
+With the display off on the menu page, 100 s used 8.71 % of one core for the panel, 1.96 % for the collector and 0.81 % for the supervisor. The [December 16 panel](../panel/docs/COMPARE.md#installed-74dedf0a-panel-december-16) used 8.35 %, 1.44 % and 0.89 % on the same page. The collector used 2.0 % before the migrated update, so its increase is older. The three processes use 38,589 KiB PSS, as against 38,268 KiB. The driver holds another 8,088 KiB, where the earlier measurement showed none.
+
 **Remaining work**
 
-- On the test CGS1, compare the load with the display off with the [recorded measurements](../panel/docs/COMPARE.md#load-with-the-display-off), using a comparable workload. The stand cannot replace these figures.
 - Follow the matching product-roadmap acceptance steps on the device for the migrated update, backup, restart and Wi-Fi operations.
 - Repeat the installer and source packaging checks when those paths change and before a release.
 
