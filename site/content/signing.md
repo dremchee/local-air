@@ -71,7 +71,7 @@ Start a release from an up-to-date `main` with one command:
 sh tools/release.sh patch
 ```
 
-Use `minor`, `major` or an exact `X.Y.Z` instead of `patch`. The script takes the newer of the Cargo version and the latest stable tag, raises it, updates the versions of `air-display`, `air-service` and the installer with their lock files and runs `make check`. It then commits `Release vX.Y.Z`, tags the commit, shows the release notes and asks before pushing `main` and the tag. `--dry-run` prints only the next version, `--no-check` skips `make check` and `--yes` pushes without asking. Commits named `Release v…` are left out of the notes.
+Use `minor`, `major` or an exact `X.Y.Z` instead of `patch`. The script takes the newer of the Cargo version and the latest stable tag, raises it, updates the versions of `air-display`, `air-service` and the installer with their lock files. It then commits `Release vX.Y.Z`, tags the commit, shows the release notes and asks before pushing `main` and the tag. `--dry-run` prints only the next version, `--check` runs `make check-all` on your computer first and `--yes` pushes without asking. Commits named `Release v…` are left out of the notes.
 
 ## Verify before distributing {#verify}
 

@@ -14,8 +14,8 @@ concurrency:
 
 # Nothing else starts the checks. The jobs run side by side, and the longest
 # one sets the time of a release, so the tests are in two halves. A Mac
-# is not used: release.sh runs everything on one before it pushes, and free
-# machines for macOS can be missing for a long time.
+# is not used: free machines for macOS can be missing for a long time, and only
+# the simulator needs one.
 jobs:
   checks:
     name: ${{ matrix.name }}

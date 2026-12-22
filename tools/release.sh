@@ -3,11 +3,12 @@
 # The tag starts .github/workflows/release.yml, which checks, signs
 # and publishes.
 #
-#   sh tools/release.sh patch|minor|major|X.Y.Z [--dry-run] [--no-check] [--yes]
+#   sh tools/release.sh patch|minor|major|X.Y.Z [--dry-run] [--check] [--yes]
 #
 # The next version follows the newer of the Cargo version and the latest
-# stable tag. --dry-run only prints it. --no-check skips `make check`.
-# --yes pushes without asking.
+# stable tag. --dry-run only prints it. GitHub runs the tests before it
+# publishes. --check runs `make check-all` here first, which also tests the
+# simulator. --yes pushes without asking.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -21,11 +22,11 @@ die() {
 
 bump=${1:-}
 shift || true
-dry=0 check=1 yes=0
+dry=0 check=0 yes=0
 for arg in "$@"; do
     case $arg in
     --dry-run) dry=1 ;;
-    --no-check) check=0 ;;
+    --check) check=1 ;;
     --yes) yes=1 ;;
     *) die "unknown option $arg" ;;
     esac
@@ -58,7 +59,7 @@ major) next=$((major + 1)).0.0 ;;
 minor) next=$major.$((minor + 1)).0 ;;
 patch) next=$major.$minor.$((patch + 1)) ;;
 [0-9]*.[0-9]*.[0-9]*) next=$bump ;;
-*) sed -n '2,9p' "$0" >&2; exit 2 ;;
+*) sed -n '2,11p' "$0" >&2; exit 2 ;;
 esac
 tag=v$next
 sequence=$(sh tools/ota-release.sh sequence "$tag") || die "$tag is not a valid release tag"
@@ -87,7 +88,7 @@ expected=$(echo $MANIFESTS $LOCKS | tr ' ' '\n' | sort | tr '\n' ' ')
 [ "$changed" = "$expected" ] || die "unexpected changes: $changed"
 
 if [ $check -eq 1 ]; then
-    make check-all || { git checkout -- $MANIFESTS $LOCKS; die "make check failed, version restored"; }
+    make check-all || { git checkout -- $MANIFESTS $LOCKS; die "make check-all failed, version restored"; }
 fi
 
 git commit -q -m "Release $tag" -- $MANIFESTS $LOCKS
