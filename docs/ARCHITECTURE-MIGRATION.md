@@ -412,9 +412,11 @@ The collector kept its process through both switches and the return to the insta
 
 The complete pair was then installed as a signed update. The boot manager confirmed it within a minute of the restart, the Wi-Fi link returned without help, and every earlier reading stayed in the history. Shortly after that start, the supervisor used 0.82 % of one core and 807 KiB PSS, and the collector 2.12 % and 1380 KiB. Before the update they used about 0.83 % and 374 KiB, and 2.0 % and 1,626 KiB.
 
+Over the next 16 minutes the pair wrote 68 KiB to `/data` in 28 operations, with one quarter-hour saved to the history and the debug log on. At this rate it would write about 6 MB a day. Repeat it by comparing the `rknand_data` line of `/proc/diskstats` before and after the interval: the counters include the file system journal. The supervisor used 0.85 % of one core, the collector 2.05 %, and the memory of both stayed the same. There is no such figure for the pair installed before.
+
 **Remaining work**
 
-- On the test CGS1, compare flash writes and the load with the display off with the [recorded measurements](../panel/docs/COMPARE.md#load-with-the-display-off), using a comparable workload. The stand cannot replace these figures.
+- On the test CGS1, compare the load with the display off with the [recorded measurements](../panel/docs/COMPARE.md#load-with-the-display-off), using a comparable workload. The stand cannot replace these figures.
 - Follow the matching product-roadmap acceptance steps on the device for the migrated update, backup, restart and Wi-Fi operations.
 - Repeat the installer and source packaging checks when those paths change and before a release.
 
