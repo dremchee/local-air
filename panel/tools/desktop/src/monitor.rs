@@ -16,6 +16,8 @@ pub struct Monitor {
     pub facts: Vec<(&'static str, String)>,
     pub addon: bool,
     pub battery: Option<u8>,
+    /// Its `display.json`: units, language, location and the rest.
+    pub settings: String,
     pub log: Vec<Entry>,
 }
 
@@ -24,6 +26,8 @@ pub struct Watch {
     next: Option<Instant>,
     job: Option<JoinHandle<Option<Monitor>>>,
     pub monitor: Monitor,
+    /// The settings the display already has.
+    applied: String,
 }
 
 impl Watch {
@@ -40,6 +44,17 @@ impl Watch {
             self.job = Some(thread::spawn(read));
         }
         changed
+    }
+
+    /// The settings of the monitor, when they changed there. What the user
+    /// changes in the window stays until then.
+    pub fn new_settings(&mut self) -> Option<&str> {
+        let settings = &self.monitor.settings;
+        if settings.is_empty() || *settings == self.applied {
+            return None;
+        }
+        self.applied.clone_from(settings);
+        Some(&self.applied)
     }
 
     /// Ask again at once, after a change on the monitor.
@@ -59,6 +74,7 @@ fn read() -> Option<Monitor> {
          cat {root}/appliance/manifest; echo @@; \
          test -f {installed} && echo yes; echo @@; \
          cat {installed}.json; echo @@; \
+         cat {root}/display.json; echo @@; \
          tail -n {LINES} {root}/debug/panel.log; \
          tail -n {LINES} {root}/debug/station.log"
     );
@@ -68,7 +84,8 @@ fn read() -> Option<Monitor> {
 
 fn parse(text: &str) -> Option<Monitor> {
     let parts: Vec<_> = text.split("@@\n").collect();
-    let [network, uptime, battery, memory, space, files, addon, described, log] = parts.as_slice()
+    let [network, uptime, battery, memory, space, files, addon, described, settings, log] =
+        parts.as_slice()
     else {
         return None;
     };
@@ -126,6 +143,7 @@ fn parse(text: &str) -> Option<Monitor> {
         facts,
         addon: installed,
         battery: level,
+        settings: settings.trim().into(),
         log: lines.into_iter().map(|(_, entry)| entry).collect(),
     })
 }
@@ -156,6 +174,7 @@ mod tests {
             /dev/x 108674 38571 62464 38% /data\n@@\n\
             0432dd22603dc839  air-display\n@@\nyes\n@@\n\
             {\"name\":\"Mine\",\"version\":\"0.1.0\"}\n@@\n\
+            {\"version\":1}\n@@\n\
             2026-12-22T16:52:30.093Z panel air_wifi: scan: 17 networks\n";
         let monitor = parse(text).unwrap();
         let facts: Vec<_> = monitor.facts.iter().map(|(_, v)| v.as_str()).collect();

@@ -210,8 +210,15 @@ impl Demo {
             }
         };
         let told = self.monitor.as_mut().is_some_and(|m| m.poll(now));
-        if let Some(watch) = self.monitor.as_ref().filter(|_| told) {
+        if let Some(watch) = self.monitor.as_mut().filter(|_| told) {
             self.ui.app.battery = watch.monitor.battery;
+            // Units, language, clock and the location of the weather.
+            if let Some(settings) = watch.new_settings() {
+                match serde_json::from_str(settings) {
+                    Ok(prefs) => self.ui.app.screen.prefs = prefs,
+                    Err(e) => air_journal::report!("monitor settings: {e}"),
+                }
+            }
         }
         self.poll_source(now) || drew || told || chosen.is_some()
     }
