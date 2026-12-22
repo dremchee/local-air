@@ -41,8 +41,6 @@ const LINK: f32 = 40.;
 const BASE: f32 = 5.;
 /// The height of the screens, with the group open and folded.
 const SCREENS: [f32; 2] = [HEAD + 3. * LINK + 16., HEAD];
-/// The height of a folded group, and of a sensor open and folded.
-const SENSOR: [f32; 2] = [92., 60.];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Tab {
@@ -83,9 +81,8 @@ impl View {
             }
             ui.ctx().request_repaint();
         }
-        // A line between the name of a group and its controls. The name of a
-        // sensor is a control itself.
-        if open && color == NAME {
+        // A line between the name of a group and its controls.
+        if open {
             divider(ui, baseline - BASE + UNDER, FAINT);
         }
         open
@@ -318,7 +315,7 @@ fn sensors(ui: &mut Ui, view: &mut View, controls: &mut Controls, state: &mut Va
             _ => ("Temperature", "°C", -10.0..=50., 0.1),
         };
         if i > 0 {
-            divider(ui, y, FAINT);
+            divider(ui, y, DIVIDER);
         }
         let current = Controls::sensor(state, i);
         // The arrow keys change the same number.
@@ -332,16 +329,29 @@ fn sensors(ui: &mut Ui, view: &mut View, controls: &mut Controls, state: &mut Va
         } else {
             format!("-- {unit}")
         };
-        let open = view.group(ui, y + 35., name, LABEL);
-        if !open {
+        if !view.group(ui, title(y), name, NAME) {
+            // A folded sensor still says what it reads.
             let value = if live { &value } else { current.label() };
-            text_right(ui, RIGHT, y + 35., value, TEXT);
-            y += SENSOR[1];
+            text_right(ui, RIGHT - 26., title(y), value, LABEL);
+            y += HEAD;
             continue;
         }
-        let picked = options(ui, y + 35., name, current);
-        let moved = slider(ui, name, y + 62., controls.live[i], range, step, live);
-        text_right(ui, RIGHT, y + 67., &value, if live { TEXT } else { LABEL });
+        y += HEAD;
+        let at = row(ui, &mut y, true);
+        text(ui, LEFT, at, "State", LABEL);
+        // Every sensor has its own lists and sliders.
+        let picked = options(ui, at, name, current);
+        let moved = measure(
+            ui,
+            &mut y,
+            "Value",
+            name,
+            controls.live[i],
+            range,
+            step,
+            live,
+            &value,
+        );
         if let Some(value) = moved {
             controls.live[i] = value;
         }
@@ -349,7 +359,6 @@ fn sensors(ui: &mut Ui, view: &mut View, controls: &mut Controls, state: &mut Va
             controls.set_sensor(state, i, sensor);
             observe = true;
         }
-        y += SENSOR[0];
     }
     fill(ui, y - top);
     observe

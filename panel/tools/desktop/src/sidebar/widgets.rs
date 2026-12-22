@@ -148,20 +148,13 @@ fn area(ui: &Ui, id: &str, from: f32, to: f32, baseline: f32) -> Response {
     ui.interact(rect, Id::new((id, place)), Sense::click())
 }
 
-/// The name of a group with a chevron that folds it, at the right edge. A
-/// sensor has its list there, so its chevron follows the name. True on a
-/// click.
+/// The name of a group with a chevron that folds it, at the right edge. True
+/// on a click.
 pub fn heading(ui: &Ui, baseline: f32, name: &str, color: Color32, open: bool) -> bool {
-    let group = color == NAME;
-    let after = LEFT + width(ui, name) + 14.;
-    let (end, mark) = match group {
-        true => (RIGHT, 330.),
-        false => (after + 6., after),
-    };
-    let response = area(ui, name, LEFT, end, baseline);
+    let response = area(ui, name, LEFT, RIGHT, baseline);
     let shown = if response.hovered() { TEXT } else { color };
     let stroke = Stroke::new(1.33_f32, if response.hovered() { TEXT } else { LABEL });
-    chevron(ui, pos2(mark, baseline - MIDDLE), open, 0.667, stroke);
+    chevron(ui, pos2(330., baseline - MIDDLE), open, 0.667, stroke);
     text(ui, LEFT, baseline, name, shown);
     response.clicked()
 }

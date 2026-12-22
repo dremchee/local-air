@@ -65,12 +65,12 @@ fn a_click_picks_an_option_and_moves_a_slider() {
     let Some(mut panel) = Panel::new() else {
         return;
     };
-    // The middle of the CO2 slider.
-    assert!(panel.click(135., 306.));
-    assert_eq!(reading(&panel.demo.state, 2), Some(2700.));
-    // Open the first list, PM2.5, and take the second option.
-    assert!(!panel.click(290., 90.));
-    assert!(panel.click(290., 160.));
+    // The middle of the PM2.5 slider.
+    assert!(panel.click(135., 212.));
+    assert_eq!(reading(&panel.demo.state, 0), Some(250.));
+    // Open its list of states and take the second one.
+    assert!(!panel.click(290., 140.));
+    assert!(panel.click(290., 210.));
     assert!(Controls::sensor(&panel.demo.state, 0) != Sensor::Live);
 }
 
@@ -79,13 +79,13 @@ fn a_folded_group_moves_the_next_one_up() {
     let Some(mut panel) = Panel::new() else {
         return;
     };
-    // Fold PM2.5 and tVOC. The CO2 slider then stands 64 points higher.
-    assert!(!panel.click(60., 90.));
-    assert!(!panel.click(60., 150.));
+    // Fold PM2.5 and tVOC. The CO2 slider then stands right below them.
+    assert!(!panel.click(60., 96.));
+    assert!(!panel.click(60., 152.));
     assert_eq!(panel.sidebar.view.folded, ["PM2.5", "tVOC"]);
-    assert!(panel.click(135., 242.));
+    assert!(panel.click(135., 324.));
     assert_eq!(reading(&panel.demo.state, 2), Some(2700.));
-    assert!(!panel.click(60., 90.));
+    assert!(!panel.click(60., 96.));
     assert_eq!(panel.sidebar.view.folded, ["tVOC"]);
 }
 
