@@ -4,7 +4,7 @@ import { withBase } from 'vitepress'
 import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
 
 const props = defineProps<{
-  clip: 'cards' | 'history' | 'explain' | 'swipe' | 'flip' | 'effects' | 'sdk-reload'
+  clip: 'cards' | 'history' | 'explain' | 'swipe' | 'flip' | 'effects'
   caption: string
 }>()
 const posters = {
@@ -14,9 +14,7 @@ const posters = {
   swipe: 'swipe',
   flip: 'flip',
   effects: 'menu',
-  'sdk-reload': 'sdk-reload',
 }
-const height = props.clip === 'sdk-reload' ? 567 : 720
 const copy = useDocsCopy()
 const effects = ['slide', 'cover', 'parallax'] as const
 type Effect = (typeof effects)[number]
@@ -60,7 +58,7 @@ function play(effect: Effect) {
 <template>
   <figure>
     <a :href="playing ? gif : poster" target="_blank" rel="noopener">
-      <img ref="frame" :src="playing ? gif : poster" :alt="caption" width="720" :height="height" loading="lazy">
+      <img ref="frame" :src="playing ? gif : poster" :alt="caption" width="720" height="720" loading="lazy">
     </a>
     <div v-if="clip === 'effects'" role="group" :aria-label="copy.clip.transitions">
       <button v-for="id in effects" :key="id" type="button"

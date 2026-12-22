@@ -291,7 +291,6 @@
 
 .vp-doc .screens.wide { grid-template-columns: minmax(0, 1fr); }
 .vp-doc .screens.wide img { aspect-ratio: 1080 / 780; }
-.vp-doc .screens.wide img[src*="/screens/cgs1-sdk-"] { aspect-ratio: 1080 / 850; }
 .vp-doc .screens img[src*="/screens/web-"] { aspect-ratio: 1280 / 1126; }
 
 .vp-doc .screens figcaption,

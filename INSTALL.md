@@ -135,7 +135,7 @@ The desktop installer `target/release/local-air` embeds both ARM programs. A new
 
 ## Third-Party components
 
-Local Air itself is licensed under GPL-3.0-or-later, and every archive includes its `LICENSE`. The shared libraries in `platform/`, `core/`, `services/`, `interface/`, `extensions/` and `crates/` are available under MIT OR Apache-2.0.
+Local Air itself is licensed under GPL-3.0-or-later, and every archive includes its `LICENSE`. The shared libraries in `platform/`, `core/`, `services/`, `interface/` and `crates/` are available under MIT OR Apache-2.0.
 
 Both archives include `RUST-DEPENDENCIES.tsv` with versions and licenses of regular Cargo dependencies, and `THIRD-PARTY-NOTICES.txt` with license texts and sources, including Vue and Vue Router. The prebuilt ZIP also contains the Rust standard library notices in `COPYRIGHT-library.html`. The metadata for `drm-fourcc 2.2.0` lists MIT. The release has no license file, so the notices use the text the project added later.
 

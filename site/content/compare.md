@@ -64,7 +64,7 @@ Before writing Local Air, we described 41 features of the stock firmware in a [f
 - A [PM2.5 standard switch](./interface/readings#details) and a shared temperature and humidity diagram.
 - A diagnostics page: sensor status, battery, memory, storage and a file integrity check.
 - The [web panel](./web), [JSON backup](./backup), [Home Assistant Discovery](./mqtt/home-assistant), your own time servers and [signed updates over Wi-Fi](./ota).
-- [Add-ons](./web#addons) with their own screens and settings, installed from the web panel. You can [create your own](./sdk).
+- [Your own screens](./develop) in Rust, written in a simulator on a Mac.
 
 ## What stays local {#network}
 

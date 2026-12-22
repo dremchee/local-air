@@ -1,6 +1,6 @@
 # Sensor registry
 
-The CGS1 measures PM2.5, TVOC, CO2, humidity and temperature, and Local Air derives the PMV and POA comfort indices from them. One crate, [air-sensors](../core/air-sensors/src/lib.rs), knows what each measurement is. The collector, the panel, the web panel, MQTT and add-ons read it instead of keeping their own copies. Names and colors stay in the panel, and stored files keep their own fixed orders.
+The CGS1 measures PM2.5, TVOC, CO2, humidity and temperature, and Local Air derives the PMV and POA comfort indices from them. One crate, [air-sensors](../core/air-sensors/src/lib.rs), knows what each measurement is. The collector, the panel, the web panel and MQTT read it instead of keeping their own copies. Names and colors stay in the panel, and stored files keep their own fixed orders.
 
 [What the registry holds](#what-the-registry-holds) · [Stored orders](#stored-orders) · [Who reads it](#who-reads-it) · [What stays apart](#what-stays-apart) · [Adding a sensor](#adding-a-sensor)
 
@@ -10,7 +10,7 @@ The CGS1 measures PM2.5, TVOC, CO2, humidity and temperature, and Local Air deri
 
 | Method | Contents |
 | --- | --- |
-| `key()`, `from_key()` | The stable key of JSON, MQTT topics, history columns and add-ons: `pm25`, `tvoc`, `co2`, `humidity`, `temperature`, and `pmv`, `poa` for the indices |
+| `key()`, `from_key()` | The stable key of JSON, MQTT topics and history columns: `pm25`, `tvoc`, `co2`, `humidity`, `temperature`, and `pmv`, `poa` for the indices |
 | `formula()` | The formula with its subscript, `("CO", "2")` for CO2, so every screen draws CO₂ the same way |
 | `unit()` | The unit the collector stores and the history keeps |
 | `bands(standard)` | The inclusive upper limits of the quality grades under the US or Chinese PM2.5 scale. Other sensors have one scale |
@@ -29,7 +29,6 @@ Some orders are already written on devices, in backups and in Home Assistant. Ch
 | `display.json` offsets and the card positions | pm25, tvoc, co2, humidity, temperature | `ORDER` in [air-offsets](../core/air-offsets/src/lib.rs), `SENSORS` in [panel/src/lib.rs](../panel/src/lib.rs) |
 | History archive columns | co2, temperature, humidity, tvoc, with PM2.5 in its own table | `SENSORS` in the [archive](../station/src/history/archive.rs) |
 | MQTT discovery, topics and the Qingping payload | co2, pm25, temperature, humidity, tvoc | `ORDER` in the [MQTT adapter](../station/src/mqtt/mod.rs) |
-| Add-on `reading` keys | co2, pm25, tvoc, temperature, humidity | `READINGS` in [air-package](../extensions/air-package/src/screen.rs) |
 
 `Sensor::ALL` is only for loops. No stored format depends on it. New formats store keys, not positions.
 
@@ -37,9 +36,8 @@ Some orders are already written on devices, in backups and in Home Assistant. Ch
 
 - **Collector.** MQTT keys, discovery names and classes, archive columns and the TVOC conversion come from the registry.
 - **Panel data.** Units, history metrics and the comfort index of a card take a `Sensor`. Grade limits and offset limits come from the registry through `air-offsets`.
-- **Panel presentation.** [panel/src/sensor.rs](../panel/src/sensor.rs) gives each sensor its name and each grade its color and label, after the stock AirEvalution tables. A test checks that its grades end at the registry's limits. [quality.rs](../panel/src/ui/quality.rs) looks grades up there by key for screens and add-ons that name a metric by its key.
+- **Panel presentation.** [panel/src/sensor.rs](../panel/src/sensor.rs) gives each sensor its name and each grade its color and label, after the stock AirEvalution tables. A test checks that its grades end at the registry's limits. [quality.rs](../panel/src/ui/quality.rs) looks grades up there by key for screens that name a metric by its key.
 - **Web panel.** `GET /api/locale` lists the card sensors with their key, localized name, stored unit, offset unit and offset limits; `GET /api/readings` brings the grades of the current scale. The [web code](../panel/web/types.ts) keeps only the response types. See [API.md](../API.md).
-- **Add-ons.** API 1 validation names its reading keys by `Sensor`. The proposed [Lua snapshot](LUA-CANVAS.md#what-a-callback-receives) will take `ctx.sensors` from the registry as well.
 
 ## What stays apart
 
@@ -57,6 +55,6 @@ A new sensor, such as formaldehyde, takes these steps:
 2. Give it a name and grade colors in `panel/src/sensor.rs`, and its display units if the owner can choose them.
 3. Place it on the screens that should show it: the cards, diagnostics and history.
 4. Add the collector's reader, and a new keyed history column if it is archived.
-5. Add it to the stored orders that should carry it. MQTT discovery and add-on readings take a new entry at the end. Offsets need a new keyed format, because version 1 of `display.json` holds exactly five positions.
+5. Add it to the stored orders that should carry it. MQTT discovery takes a new entry at the end. Offsets need a new keyed format, because version 1 of `display.json` holds exactly five positions.
 
 The web panel then shows its name, units and offset limits from `/api/locale` without changes.

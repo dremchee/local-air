@@ -107,32 +107,12 @@ The features have already been tested on the Mac and still need confirmation on 
 
 ## Backlog
 
-### 5. Add-ons without rebuilding the firmware
+### 5. Own screens
 
-The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without rebuilding it. [API 1](EXTENSIONS.md#what-works-today) covers declarative add-ons. [Lua and Canvas](docs/LUA-CANVAS.md) is API 2 for custom logic and drawing. It runs in the simulator only. An add-on failure must leave measurements, history and stock navigation available.
+Screens are written in Rust as part of the panel. The [guide](https://dremchee.github.io/local-air/develop) shows the way from the simulator to the device.
 
-- [x] Move the panel to the [LCD UI kit](panel/docs/UI.md) without changing pixels: tokens in a separate crate, then components, then layout containers.
-- [x] Implement API 1 screens, native settings, quick tiles, [Rooms](sdk/examples/rooms) and the Mac snapshot preview.
-- [x] Implement the device loader, reload and web folder installation, update and removal.
-- [x] Run the two-file [Lua gauge](sdk/README.md#write-the-screen-in-lua) in the simulator with a threshold, touch, live reload and errors with source lines.
-- [ ] Rebuild Rooms in Lua with all five editors and both tiles, and reload two revisions in one session.
-- [x] Check fonts and SVG rendering of a staged add-on before it replaces the installed one.
-- [ ] Add offline disable, trial, rollback and backup. Verify the lifecycle on a CGS1 without restarting the panel or collector.
-- [x] Run Lua add-ons of the simulator in a [process of their own](docs/LUA-CANVAS.md#worker-process) that is stopped when it hangs and started again after a crash.
-- [ ] Run the worker on a CGS1: measure memory and time, limit what the process may do, and repeat the hang, crash and memory tests before enabling Lua on devices.
-- [ ] Prototype fullscreen Canvas, gestures and Eyes.
-- [ ] Connect external JSON and Home Assistant through named read-only connections. Verify the two-room example with missing and stale inputs.
-- [x] Start the [`lair` SDK tool](EXTENSIONS.md#working-today) in `sdk` with `new` and `check`.
-- [x] Install, list and remove add-ons with `lair` over the web panel routes.
-- [x] Replace the stock PNGs the panel embeds from `panel/private` with open graphics, so the desktop panel builds from a clean clone.
-- [x] Turn the desktop panel into an add-on emulator: an add-on folder installed with reload on save, its problems on screen and controls for the readings.
-- [x] Build the SDK as one folder with `make sdk` and open add-ons in its simulator with `lair dev`, without the firmware sources.
-- [x] Add simulator controls for Wi-Fi, MQTT, web access, updates, battery, sensor faults, time and language, so every screen can be seen.
-- [x] Pack add-ons into [`.lair` archives](EXTENSIONS.md#working-today) with checksums and install them with `lair` or from the web panel.
-- [x] Install the open add-on on a CGS1 from the simulator window.
-- [x] Build the SDK archive for a Mac in CI and [release it](docs/RELEASE.md#sdk) apart from the firmware.
-- [ ] Release the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents) with schemas, CLI, editor hints and examples. Test installation on one base build without firmware sources.
-- [ ] Evaluate the [visual builder](panel/docs/SCREENS.md#visual-editor), a [Nothing UI theme](panel/docs/LIUDON.md#first-display-in-nothing-ui-style) and separate permissions for controlling Home Assistant devices.
+- [ ] Show readings from another room on a screen, from external JSON or Home Assistant, with missing and stale values.
+- [ ] Evaluate a [Nothing UI theme](panel/docs/LIUDON.md#first-display-in-nothing-ui-style).
 
 ### LCD UI kit
 

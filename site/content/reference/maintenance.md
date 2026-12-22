@@ -20,9 +20,6 @@ The maintenance routes require a normal [web session](./web-api.md#web-api-authe
 | GET `/api/debug-log` | No body | The [debug log](../web.md#debug-log) as text, up to 768 KiB |
 | GET `/api/backup` | No body | JSON attachment up to 512 KiB |
 | POST `/api/restore` | Backup JSON as binary file bytes, up to 512 KiB | `{"ok":true,"inserted":42}`, where inserted is the number of added history quarters |
-| POST `/api/addons` | `{}` | Installed extension packages and the ones that failed to load, with their problems |
-| POST `/api/addons/install` | `{"files":{…}}` as binary bytes, up to 1 MiB: the text of each file of a package folder by its path | `{"ok":true,"id":…,"version":…}`, or `{"ok":false,"errors":[…]}` with the file and JSON pointer of each problem |
-| POST `/api/addons/remove` | `{"name":"home.rooms"}` | `{"ok":true}`. The values of its settings are kept |
 
 The upload routes require `Content-Type: application/octet-stream`, exact `Content-Length` and the same Origin as [other POST requests](./web-api.md#web-api-authentication). Uploads are raw files; multipart and chunked uploads are unsupported. Only one maintenance operation runs at any moment. Upload reception has a 120-second deadline. Install and restore confirmation expires after 45 seconds. An approved install also checks power, battery charge, active session, package authenticity and space.
 

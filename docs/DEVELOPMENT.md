@@ -20,7 +20,6 @@ The [documentation site](../site/README.md) uses VitePress. Run `npm ci --prefix
 | [platform](../platform/) | Rust libraries for the [device paths](../platform/device-paths/) and the [stock graphics](../platform/device-assets/) read from the CGS1 |
 | [services](../services/) | Rust libraries for the [Wi-Fi driver](../services/air-wifi/) and the [MQTT profile](../services/mqtt-profile/) |
 | [interface](../interface/) | The [LCD UI kit](../interface/air-ui/) |
-| [extensions](../extensions/) | Rust libraries for the add-on [package format](../extensions/air-package/), [screens](../extensions/air-addon-ui/), [worker process](../extensions/air-worker/) and [Lua runtime](../extensions/air-lua/) |
 | [crates](../crates/) | Rust libraries for [temporary files](../crates/air-files/), the [debug journal](../crates/air-journal/) and [forecasts](../crates/forecast-model/) |
 | [tools](../tools/README.md) | Rust utilities for maintenance, diagnostics and previews on a Mac |
 
@@ -39,7 +38,7 @@ cargo test --offline --locked -p air-sensors
 
 `cargo xtask check` and `cargo xtask test` default to both main application packages. `make check` runs the full host test suite, shell checks and web checks. It uses [nextest](https://nexte.st/docs/installation/pre-built-binaries/) when installed, with the two longest integration tests [prioritized](../.config/nextest.toml), and falls back to `cargo test` otherwise. Doctests run separately with Cargo. `make check-all` additionally checks the two ARM targets, and `make check-all STAND=1` includes the Docker test environment. `make firmware` builds the optimized installable ARM pair using the `firmware` profile. The desktop preview and normal host builds reuse `target/release`. USB trial builds use the ARM release profile for faster iteration, and the LCD experiment uses its own profile. The dev profile uses reduced debug information and retains incremental build artifacts between runs.
 
-Run `make preview` to open the panel preview and `make web-preview` to start the local test web server. Run `make web-check` for formatting, lint and type checks of the web panel.
+Run `make emulator` to work on the screens: the [simulator](https://dremchee.github.io/local-air/develop#simulator) is built again and restarted after every save. Run `make preview` to open the same window once and `make web-preview` to start the local test web server. Run `make web-check` for formatting, lint and type checks of the web panel.
 
 ### Virtual CGS1 in Docker
 

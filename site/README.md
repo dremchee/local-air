@@ -24,7 +24,7 @@ npm run build --prefix site
 npm run preview --prefix site
 ```
 
-[Deploy the site](../.github/workflows/site.yml) tests and builds the site and publishes `site/.vitepress/dist` to GitHub Pages. Start it after pushing changes of the texts to `main`. It builds no firmware and no SDK. On another branch it only tests and builds.
+[Deploy the site](../.github/workflows/site.yml) tests and builds the site and publishes `site/.vitepress/dist` to GitHub Pages. Start it after pushing changes of the texts to `main`. It builds no firmware. On another branch it only tests and builds.
 
 ```sh
 gh workflow run site.yml

@@ -10,7 +10,7 @@ Reference for the standalone firmware from this repository as of December 17, 20
 | Read diagnostics and change settings over Wi-Fi | `http://<device IPv4>/api/…` | Enable on the LCD, sign in, keep the cookie |
 | Test a client on a Mac without the device | [Simulator and web preview](#testing-without-a-device) | Two independent processes on the Mac |
 
-**For widget authors.** In standalone mode, the address `127.0.0.1` refers to the CGS1. The web panel does not expose `/v1/state` or the collector archive directly. After sign-in, it serves the chart for the selected sensor through `/api/history/{period}/{sensor}`. Its `/api/samples` contains raw samples and readings for the summary. For current values on the home network, use MQTT. The web panel manages [API 1 add-on folders](EXTENSIONS.md#what-works-today) through the `/api/addons` routes below. The [Lua and Canvas SDK](docs/LUA-CANVAS.md) is a proposal. The `/api/preview` method shows the saved screensaver.
+**For widget authors.** In standalone mode, the address `127.0.0.1` refers to the CGS1. The web panel does not expose `/v1/state` or the collector archive directly. After sign-in, it serves the chart for the selected sensor through `/api/history/{period}/{sensor}`. Its `/api/samples` contains raw samples and readings for the summary. For current values on the home network, use MQTT. The `/api/preview` method shows the saved screensaver.
 
 ## air-service collector
 
@@ -375,9 +375,6 @@ All methods require an active session. File uploads need the same `Origin`, an e
 | GET `/api/backup` | — | JSON file with settings and history, up to 512 KiB |
 | GET `/api/debug-log` | — | The debug log as `local-air-debug.log` text, all processes merged by time, up to 768 KiB. 404 off the device. `journalKiB` in the diagnostics of `/api/maintenance` gives its size |
 | POST `/api/restore` | Binary upload of a JSON file up to 512 KiB | After confirmation on the LCD, `{"ok":true,"inserted":42}` and the number of 15-minute intervals added |
-| POST `/api/addons` | `{}` | `installed` add-ons with `name, id, title, version, screens, settings, quick`, and `failed` ones with `name` and `errors` |
-| POST `/api/addons/install` | Binary upload of `{"files":{"manifest.json":"…"}}` up to 1 MiB: the text of each file of an add-on folder by its path | `{"ok":true,"id":"home.rooms","version":"1.0.0"}`, or `{"ok":false,"errors":[…]}` with the file and JSON pointer of each problem |
-| POST `/api/addons/remove` | JSON `{"name":"home.rooms"}`, the add-on folder | `{"ok":true}`. The values of its settings are kept |
 
 Update states are `disabled`, `idle`, `ready`, `pending`, `trial`, `installed`, and `rollback`. The session is lost after a restart. Diagnostics return `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging` (external power present, including when fully charged), `renderer`, `displayHeld`, and `cycles`. When `displayHeld` is true the LCD has stopped updating, even if sensor cycles continue. Unavailable numbers are returned as `null`.
 

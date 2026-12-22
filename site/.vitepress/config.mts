@@ -35,11 +35,7 @@ function navigation(prefix: string, copy: typeof en, { topics }: typeof enDocs):
       },
       { text: copy.usage, items: [page('sensors'), page('web'), section('mqtt')] },
       { text: copy.maintenance, items: [page('backup'), page('ota'), page('cli'), page('troubleshooting')] },
-      { text: copy.addons, items: [page('sdk'), ...chapters.sdk.map(({ slug }) => ({
-        link: prefix + 'sdk/' + slug,
-        text: topics[slug].title,
-      }))] },
-      { text: copy.development, items: [section('reference'), page('build'), page('signing')] },
+      { text: copy.development, items: [page('develop'), section('reference'), page('build'), page('signing')] },
     ],
     outline: { level: [2, 3], label: copy.outline },
     footer: { message: copy.footer },

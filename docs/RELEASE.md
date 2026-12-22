@@ -1,26 +1,19 @@
 # Preparing a public release
 
-The firmware, the SDK and the site are released separately. None of them builds the others. All three take the code from `main`.
+The firmware and the site are released separately. Both take the code from `main`.
 
 | What | Start | Result |
 | --- | --- | --- |
 | [Firmware](../.github/workflows/release.yml) | `sh tools/release.sh patch` | Signed release `vX.Y.Z`, then the site is deployed |
-| [SDK](../.github/workflows/sdk.yml) | `sh tools/release-sdk.sh patch` | Release `sdk-vX.Y.Z` |
 | [Site](../.github/workflows/site.yml) | `gh workflow run site.yml` | [Website](https://dremchee.github.io/local-air/) and guides |
 
-Pull requests and ordinary pushes start nothing. The SDK and the site can also be started on the Actions page.
+Pull requests and ordinary pushes start nothing. The site can also be started on the Actions page.
 
 ## Firmware
 
 [release.sh](../tools/release.sh) runs `make check-all`, raises the version, commits, tags and pushes. The tag starts the [release workflow](OTA.md#online-channel), which signs and publishes the ARM pair. Its last job starts the site workflow, because the browser installer on the site carries a copy of the latest firmware.
 
 The release workflow runs the [checks](../.github/workflows/checks.yml) on Ubuntu and macOS while it builds the firmware. It signs and publishes only after all of them pass. If one fails, the tag stays without a release and monitors see no update. Rerun the failed jobs, or fix the cause and release the next version. The tests on a Mac run in two halves, `cargo xtask ci screen` and `cargo xtask ci rest`. A manual run of the checks also builds a device package, described [below](#from-a-clean-clone).
-
-## SDK
-
-[release-sdk.sh](../tools/release-sdk.sh) raises the version in `sdk/Cargo.toml`, commits and pushes it, and starts the workflow. `current` in place of `patch` releases the version that is already there. The workflow runs the tests of `lair`, `air-lua` and `air-package`, builds the [SDK](../sdk/README.md) for a Mac with Apple silicon and tries it in an empty folder. A separate job publishes the archive and its SHA-256. Only that job can write to releases.
-
-Monitors look for firmware in the latest release of the repository, so an SDK release is never marked as the latest. To try a build without a release, run `gh workflow run sdk.yml -f publish=false`. The archive stays with the run for seven days.
 
 ## Site
 

@@ -1,15 +1,15 @@
 # Local Air architecture
 
-Use the six logical groups to locate a change, then check [resource ownership](#resource-ownership) before moving code. **Current** describes the implementation in this repository. **Target** describes the intended design. **Invariants** are the guarantees each migration step must preserve. The [migration plan](docs/ARCHITECTURE-MIGRATION.md) identifies the implementation steps and their acceptance criteria. The [product roadmap](PLAN.md) tracks releases and device acceptance.
+Use the five logical groups to locate a change, then check [resource ownership](#resource-ownership) before moving code. **Current** describes the implementation in this repository. **Target** describes the intended design. **Invariants** are the guarantees each migration step must preserve. The [migration plan](docs/ARCHITECTURE-MIGRATION.md) identifies the implementation steps and their acceptance criteria. The [product roadmap](PLAN.md) tracks releases and device acceptance.
 
 ## Goals
 
 Local Air is an offline-first embedded platform for the Qingping CGS1. It runs on its existing Linux system, using the stock hardware interfaces and preserving the supported installation and recovery paths.
 
-- Keep polling and recording through network outages, recoverable display failures and add-on updates. Preserve the archive when the supervisor must end a session.
+- Keep polling and recording through network outages and recoverable display failures. Preserve the archive when the supervisor must end a session.
 - Support the existing CGS1 hardware variants and allow another device to be added when there is a concrete implementation to support.
 - Keep the LCD and web interface responsive, with bounded memory, CPU time, storage writes, and background operations.
-- Enable extensions through a small, versioned SDK with explicit capabilities, permissions, and resource limits.
+- Let people add their own screens in Rust and see them in a simulator before they reach a device.
 - Keep the architecture understandable for a single maintainer and agents working on focused changes.
 
 ## Design principles
@@ -23,7 +23,7 @@ Prefer concrete Rust types, enums, functions, and modules. Add a crate when it p
 
 ## Logical structure
 
-The six groups provide the shared vocabulary for product development and reviews. The names describe the intended ownership of code and data. Physical directories can follow these groups as the migration progresses.
+The five groups provide the shared vocabulary for product development and reviews. The names describe the intended ownership of code and data. Physical directories can follow these groups as the migration progresses.
 
 ```text
 Local Air
@@ -31,11 +31,10 @@ Local Air
 ├── core/           # Sensor processing, domain state and history
 ├── services/       # Supervision, Wi-Fi, MQTT, power, updates and maintenance
 ├── interface/      # LCD, web interface and client-side application state
-├── extensions/     # Package format, permissions, runtime and SDK
 └── simulator/      # Virtual sensors, clocks, scenarios and desktop preview
 ```
 
-The Cargo workspace in [Cargo.toml](Cargo.toml) is the common build graph. Host maintenance tools, `xtask`, release scripts, the installation site, and documentation support these six groups.
+The Cargo workspace in [Cargo.toml](Cargo.toml) is the common build graph. Host maintenance tools, `xtask`, release scripts, the installation site, and documentation support these five groups.
 
 ### Responsibilities and current code
 
@@ -45,7 +44,6 @@ The Cargo workspace in [Cargo.toml](Cargo.toml) is the common build graph. Host 
 | Core | Sensor definitions, measurement processing, lifecycle and freshness, compensation, calibration state, history and the canonical reading model | [air-sensors](core/air-sensors/), [air-offsets](core/air-offsets/), [model](station/src/model.rs), [lifecycle](station/src/lifecycle.rs), [feed](station/src/live/feed.rs), [clock trust](station/src/live/clock.rs), [history](station/src/history/) |
 | Services | Manage system resources and long-running operations, report status, enforce prerequisites, coordinate recovery | [supervisor](station/src/supervisor/), [MQTT](station/src/mqtt/), [physical API](station/src/server/physical/), [panel services](panel/src/services/), [Wi-Fi driver](services/air-wifi/), [launcher scripts](station/scripts/appliance/) |
 | Interface | Present information and collect user intent, manage navigation and presentation preferences, authenticate web requests and forward approved actions | [application state](panel/src/app/), [LCD UI](panel/src/ui/), [web API](panel/src/web/), [web frontend](panel/web/) and [air-ui](interface/air-ui/) |
-| Extensions | Validate packages, publish capabilities, grant restricted access to services, enforce runtime limits and support authoring | [air-package](extensions/air-package/), [air-addon-ui](extensions/air-addon-ui/), [air-worker](extensions/air-worker/), [air-lua](extensions/air-lua/), [SDK](sdk/), [extension contract](EXTENSIONS.md) and [Lua and Canvas](docs/LUA-CANVAS.md) |
 | Simulator | Supply deterministic hardware events, accelerated time, replay, and real application previews against the shared contracts | [simulation](station/src/simulation/), [desktop preview](panel/tools/desktop/), [Docker stand](panel/scripts/stand.sh), [simulation guide](station/docs/SIMULATION.md) |
 
 Some existing directories contain responsibilities from multiple groups. Resolve their dependencies and ownership before moving the files. A logical group may consist of several existing modules or crates.
@@ -58,7 +56,7 @@ Some existing directories contain responsibilities from multiple groups. Resolve
 Linux launcher
 └── air-service --appliance                 supervisor
     ├── air-service --station --port 18787  collector and read-only HTTP API
-    └── air-display --station-panel         LCD, web and declarative add-ons
+    └── air-display --station-panel         LCD, web and
 ```
 
 Each program links the Platform adapters it needs. The [firmware builds](docs/DEVELOPMENT.md) use ARMv7 musl for `air-service` and ARMv7 glibc for `air-display` to match the device's Mali ABI.
@@ -71,7 +69,7 @@ Each program links the Platform adapters it needs. The [firmware builds](docs/DE
 
 - Core owns the domain model and processing rules. It receives observations with explicit status and timing, and persists history through its storage implementation. Keep the mathematical and state-transition logic independent of Linux, egui, web and extension runtime dependencies.
 - System services coordinate Core, Platform and their own resource access. Existing protected functions and state machines provide the initial service implementations.
-- Interface and Extensions depend on typed service requests, results and snapshots. Interface-specific state such as scrolling and layout belongs to Interface. Permission enforcement belongs to the host service or extension host.
+- Interface depends on typed service requests, results and snapshots. Interface-specific state such as scrolling and layout belongs to Interface. Permission enforcement belongs to the host service.
 - Simulator supplies controlled observations and time. Reuse the same domain rules for shared scenarios and document which device operations each simulator supports.
 
 Begin with typed Rust calls at boundaries inside the same process. For operations that cross the existing supervisor, collector and display process boundaries, use the existing protocols where they fit. In particular, keep the collector's public read API separate from privileged command handling. A private Unix socket in the session directory is a candidate for local control if a service needs a request/reply transport. Add it when the first concrete client requires it. Bound requests, replies and outstanding operations, handle disconnects, and validate client and session identity and compatibility before granting access to mutations.
@@ -95,7 +93,6 @@ An owner defines how a resource is read, changed and recovered. Keep existing lo
 | LCD and navigation | Panel renders with GPU or software and controls brightness. | Interface owns presentation and uses Platform for device access. | Keep software fallback and a single display hardware owner. |
 | [Web access](API.md) | Panel authenticates web clients and routes approved requests. | Interface handles sessions. Services enforce operation prerequisites. | Preserve required physical confirmation and keep the collector API read-only. |
 | Diagnostic journal | Off by default. The panel turns it on and clears it. Each process appends to its own bounded file. | Keep the shared [air-journal](crates/air-journal/) implementation. | No network names, credentials or keys. Bounded flash writes. |
-| Add-ons | Panel validates and renders declarative API 1 packages. | Extension host enforces permissions for supported actions. | Keep API 1 compatible and add-on data separate from application settings and history. |
 
 ### Sensor requests
 
@@ -144,21 +141,17 @@ The names, the ticket format and the clock file version come from [device_paths:
 
 When [clock trust is lost](station/docs/STATION.md#clock-failure-during-polling), keep polling and computing sample age from monotonic time. The display can show fresh readings while MQTT reports unavailable channels. Resume dated recording only after the collector validates UTC. Leave missed quarters empty.
 
-The collector already uses independent polling runners, timestamped observations, and a shared feed. Preserve this pattern when introducing new services. A slower Wi-Fi request, weather source, rendering callback or add-on should have its own bounded operation with a terminal outcome. Process the outcome through the owning service. Release resource ownership when work completes, is canceled or the process exits.
+The collector already uses independent polling runners, timestamped observations, and a shared feed. Preserve this pattern when introducing new services. A slower Wi-Fi request, weather source or rendering callback should have its own bounded operation with a terminal outcome. Process the outcome through the owning service. Release resource ownership when work completes, is canceled or the process exits.
 
 The device has limited RAM and NAND. Use the existing measured [hardware characteristics](HARDWARE.md), [service measurements](station/docs/STATION.md) and [GPU comparisons](panel/docs/COMPARE.md) as the reference when evaluating an architectural change. Measure the combined firmware and its representative workload on the same target before adding a service process or a runtime. Keep flash writes bounded, including logs, while preserving the durability required by the archive and update protocol. The existing [air-journal](crates/air-journal/) is the starting point for diagnostics.
 
-## Extension contract
+## Own screens
 
-**Current.** [API 1](EXTENSIONS.md#contribution-points) describes screens, settings and quick panel tiles in JSON with SVG assets. The panel renders them without executing add-on code. The [manifest parser](extensions/air-package/src/manifest.rs) rejects `requires` and `permissions` as unknown fields.
-
-**Target.** The proposed [SDK](EXTENSIONS.md) separates device capabilities from permissions granted to each add-on. The host supplies snapshots of declared inputs and checks each requested action and its scope. [Lua and Canvas](docs/LUA-CANVAS.md) run in the simulator through [air-lua](extensions/air-lua/), in a process of their own behind [air-worker](extensions/air-worker/). No firmware package uses either yet.
-
-**Invariants.** The collector owns measurements and history. The panel retains navigation, alerts and drawing. Any executable worker requires measured memory and timing budgets, enforced restrictions at the Linux process boundary and demonstrated failure recovery.
+A screen is a module of the panel, compiled into the firmware. There is no plug-in format and no interpreter: each would be a second interface to keep compatible, and an interpreter would also need its own process and limits on a device with 256 MiB of RAM. A person who wants another screen changes the sources, works in the [desktop preview](panel/tools/desktop/) and builds the firmware, as the [guide](https://dremchee.github.io/local-air/develop) shows.
 
 ## Compatibility and development
 
-- Preserve documented sensor values, units and [stored orders](docs/SENSORS.md), the existing history format, MQTT topics, and the web and add-on APIs during structural migration.
+- Preserve documented sensor values, units and [stored orders](docs/SENSORS.md), the existing history format, MQTT topics, and the web API during structural migration.
 - Keep the two firmware targets, the installer format, signatures, trial activation, rollback, and the existing installation paths compatible. Use the documented compatibility behavior when the collector and panel versions differ during a trial.
 - Make changes in small reviewable slices and test the behavior at the affected boundary. Use `cargo xtask check PACKAGE` and focused tests during development. Run the broader host suite when responsibilities or contracts cross crates. Device-specific changes require the appropriate ARM and simulator checks.
 - Keep architecture decisions here, migration task status in the [migration plan](docs/ARCHITECTURE-MIGRATION.md), and product work in [PLAN.md](PLAN.md). Existing protocol and format documentation is authoritative for the corresponding contracts.

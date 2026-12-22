@@ -43,7 +43,6 @@ When readings disappear, check the current address on the CGS1 and use **Retry**
 | **Location** | Save a city, then test the weather provider below. |
 | **Wi-Fi** | Scan, select a saved network, add a hidden network or forget a profile. After switching, reconnect to the new address shown on the device. Other saved networks stay available: if the selected one is out of range, the monitor joins another. |
 | **MQTT** | Use the [broker setup guide](./mqtt) to configure publishing and check delivery. |
-| **Add-ons** | Install or remove [extra screens and settings](#addons). |
 
 Select **Save** in the section you changed. A tab can hold unsaved edits while you switch sections. If a conflict appears, close the editor on the CGS1, reload current settings and reapply your change. Reloading can discard drafts.
 
@@ -56,18 +55,6 @@ Select **Save** in the section you changed. A tab can hold unsaved edits while y
 For a custom JSON service, enter a URL the CGS1 can reach. For a response like `{"temperature":17.5,"city":"Leeds"}`, use `temperature` for temperature and `city` for the name. A constant such as `=Leeds` also works. If the endpoint provides Local Air's native forecast, leave the mapping fields empty. A current reading alone cannot populate a forecast chart.
 
 The browser does not receive saved URLs or keys. Leave a field blank to reuse a stored value only when the form offers that option.
-
-## Install an add-on {#addons}
-
-An add-on brings its own screens, settings and quick control buttons. You can [make one with the SDK](./sdk). The monitor installs add-ons that describe their screens in JSON and contain no program code.
-
-1. Open **Add-ons**. Choose the add-on's `.lair` file under **Package file**, or its folder with `manifest.json` under **Package folder**.
-2. Select **Install**. If the package does not pass the check, the page lists each problem with its file, and the monitor keeps the version it had.
-3. Find the new screens on the CGS1. Restarting is not needed.
-
-To remove an add-on, select **Remove**, then select the button again to confirm. The values of its settings are kept for the next installation.
-
-Firmware updates also use the `.lair` extension but are signed and belong under **System**. See [Update over Wi-Fi](./ota).
 
 ## Read diagnostics {#diagnostics}
 

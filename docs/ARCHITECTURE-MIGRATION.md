@@ -1,6 +1,6 @@
 # Architecture migration plan
 
-This backlog applies the six groups in [ARCHITECTURE.md](../ARCHITECTURE.md) to the existing workspace. ARCH-06 and ARCH-07 are partly implemented. An unchecked task can contain working code. Mark it complete only after verifying its acceptance criteria.
+This backlog applies the five groups in [ARCHITECTURE.md](../ARCHITECTURE.md) to the existing workspace. ARCH-06 and ARCH-07 are partly implemented. An unchecked task can contain working code. Mark it complete only after verifying its acceptance criteria.
 
 The [product roadmap](../PLAN.md) tracks functionality and acceptance on real devices. Architectural migration can proceed in small slices while release validation continues. Device reliability takes priority when the two activities conflict.
 
@@ -43,11 +43,11 @@ Run the examples from the repository root with the documented toolchain and depe
 | 1. Platform | Hardware selection and adapters with existing driver behavior | ARCH-01 |
 | 2. Core | Shared measurement rules and stable storage/API contracts | ARCH-01, Platform contracts as needed |
 | 3. Services | Explicit resource ownership, starting with Wi-Fi | ARCH-01 and the contracts used by each operation |
-| 4. Interface and Extensions | LCD and web adapters, compatible add-on contracts | Relevant client and service contracts. ARCH-17 is optional. |
+| 4. Interface | LCD and web adapters | Relevant client and service contracts |
 | 5. Simulator and validation | Repeatable parity and failure scenarios for each migrated boundary | ARCH-18 runs alongside the work. ARCH-19 validates each completed boundary. |
 | 6. Repository layout | Physical organization that reflects the stabilized logical groups | Verified migrations for the groups being moved |
 
-Follow task prerequisites for the affected operation. Start ARCH-18 from an existing contract before changing it. Validate each group with ARCH-19 before moving its files in ARCH-20. Neither test scheduling (ARCH-02) nor the optional Lua runtime (ARCH-17) blocks unrelated work.
+Follow task prerequisites for the affected operation. Start ARCH-18 from an existing contract before changing it. Validate each group with ARCH-19 before moving its files in ARCH-20. Test scheduling (ARCH-02) blocks no other work.
 
 ## Phase 0 — Baseline and compatibility map
 
@@ -168,12 +168,12 @@ On a CGS1, `sh scripts/gpu-bench.sh --verify` matched all 58 frames drawn throug
 **Already implemented.**
 
 - [StationState](../core/air-sensors/src/state.rs) decodes v1 snapshots once, before [panel caching](../panel/src/app/live.rs). The LCD and the [web overview](../panel/src/web/readings.rs) use that decoded state.
-- MQTT publishes from the collector's typed readings through the same freshness rule. Its topics, Home Assistant fields and the Qingping packet stay in the [MQTT adapters](../station/src/mqtt/). [Add-on](../extensions/air-package/) reading keys come from the sensor registry. No further parsing is worth merging.
+- MQTT publishes from the collector's typed readings through the same freshness rule. Its topics, Home Assistant fields and the Qingping packet stay in the [MQTT adapters](../station/src/mqtt/). No further parsing is worth merging.
 - [Contract tests](../station/tests/state_contract.rs) pin the v1 field names and cover live, simulated and older packets, missing channels and unsupported versions. A panel older than the collector ignores unknown fields and channels. A newer panel accepts a packet without any single optional field. Only `version`, `now_ms` and `sensors` are mandatory. The simulator scenarios never publish a number that is not powered, collecting and fresh.
 
 **Verification.** Run `cargo test --locked --offline -p air-service --test state_contract` and `cargo test --locked --offline -p air-display --lib app::live`. For HTTP changes run `cargo test --locked --offline -p air-service --bin air-service server::physical` for the [device routes](../station/src/server/physical/) and `cargo test --locked --offline -p air-service --test service` for the simulator. For web changes run `cargo test --locked --offline -p air-display --lib web` and `make web-check`.
 
-**Acceptance.** Existing `/v1` and web API clients, MQTT discovery and add-on reading keys remain compatible. Missing channels and stale or old snapshots fail safely. A panel-only trial retains normal sensor recording and the supported rollback path. Release 0.2.9 and the migrated code pass `stand --check` in both combinations on the simulated CGS1, with an older panel on a newer collector and the reverse. A trial of mixed versions on a device has not been run.
+**Acceptance.** Existing `/v1` and web API clients and MQTT discovery remain compatible. Missing channels and stale or old snapshots fail safely. A panel-only trial retains normal sensor recording and the supported rollback path. Release 0.2.9 and the migrated code pass `stand --check` in both combinations on the simulated CGS1, with an older panel on a newer collector and the reverse. A trial of mixed versions on a device has not been run.
 
 ### ARCH-08 [x] Clarify the history and persistence boundary
 
@@ -308,7 +308,7 @@ If ARCH-11 moves the Wi-Fi profiles to the supervisor, it must keep this order a
 
 **Acceptance.** Repeating recovery preserves existing measurements, approved settings, offsets and calibration without advancing run counters twice. Verify cleared networks stay cleared after interrupted reset, invalid markers block startup, and stock rollback remains available. Record the final writer and recovery owner.
 
-## Phase 4 — Interface and Extensions
+## Phase 4 — Interface
 
 ### ARCH-15 [x] Keep UI state and service adapters distinct
 
@@ -334,38 +334,9 @@ A new action offered by both clients needs one operation and a parity test.
 
 **Acceptance.** Each migrated request satisfies its restart rule. Equivalent LCD and web operations return compatible results and errors. A slow operation cannot delay navigation or rendering. Device access and confirmation remain enforced by the operation owner.
 
-### ARCH-16 [x] Define and enforce the extension host capabilities
+### ARCH-16 and ARCH-17 Extensions, withdrawn
 
-**Prerequisites.** ARCH-07 and ARCH-09.
-
-**Already implemented.**
-
-- [API 1](../EXTENSIONS.md#contribution-points) provides declarative screens, settings and tiles. Its [parser](../extensions/air-package/src/manifest.rs) rejects `requires` and `permissions`, and reports only the version for a package of another API.
-- The [API 2 contract](../extensions/air-package/src/api2.rs) is a separate manifest parser with [fixtures](../extensions/air-package/fixtures/api2/). It keeps the features of the host apart from the access an add-on asks for and the access the owner grants. It needs no interpreter.
-- `Instance::check` decides on a whole batch of requests: allowed, undeclared, denied, stale or canceled. The host keeps this state, so a worker cannot widen its own access. Requests carry sensors and periods, never credentials or paths.
-- The panel, the simulator and the [SDK](../sdk/) load API 1 packages through one function and report the same problems. The SDK runs API 2 through [air-lua](../extensions/air-lua/). The simulator runs it in a separate process behind [air-worker](../extensions/air-worker/), which checks every answer again. The panel refuses it.
-
-Execution belongs to ARCH-17. A new request type must be added to this check together with its tests.
-
-**Verification.** `cargo test --locked --offline -p air-package`, `cargo test --locked --offline -p air-addon-ui`, `cargo test --locked --offline -p lair`, and the panel package-loader and add-on preview tests.
-
-**Acceptance.** Rooms still installs and renders. API 1 rejects both new fields. Unsupported versions and unknown required capabilities fail before activation. API 2 fixtures cover allowed, undeclared, denied, stale and canceled requests. SDK and host agree on validation errors.
-
-### ARCH-17 [ ] Evaluate executable extensions as an optional product feature
-
-**Prerequisites.** A Mac prototype can start independently with isolated fixtures. Device execution requires ARCH-16 and the isolation, recovery and measurement checks below.
-
-**Already implemented.** The [desktop preview](../panel/tools/desktop/) runs [Lua add-ons](LUA-CANVAS.md#implementation-plan) with inline Canvas, limits on instructions, memory and drawing commands, and errors with source lines. The interpreter shares its process. Offline disable, trial and rollback for add-ons are proposed features.
-
-**Remaining work**
-
-- Measure memory and runtime cost before deciding whether to pursue a worker process on CGS1.
-- Define and verify the actual process restriction mechanism on the target Linux system, including access to inherited descriptors, credentials, the filesystem and network. Establish bounds on execution time, memory, queues and drawing operations.
-- Implement offline disable and recovery of the previous add-on revision and its compatible settings after an interrupted trial. Test an infinite loop, worker death and malformed output. Keep device execution disabled until the safety checks pass.
-
-**Verification.** Execute the extension-specific plan's preview, resource, timeout, permission, and recovery suites. Check ARM builds and representative device measurements before shipping executable add-ons.
-
-**Acceptance.** API 1 stays usable. Before enabling API 2 on devices, demonstrate enforced limits and isolation, offline disable, interrupted trial rollback with settings, responsive stock navigation and uninterrupted polling and history on a test CGS1. Record the measured memory and frame-time costs. A Mac demo alone leaves device execution disabled.
+Add-ons in JSON and Lua were removed. [Own screens](../ARCHITECTURE.md#own-screens) are written in Rust as part of the panel.
 
 ## Phase 5 — Simulator and systemic regression tests
 
@@ -387,7 +358,7 @@ Add a row to the table when a new boundary or regression needs a scenario. Radio
 
 ### ARCH-19 [ ] Validate the completed system boundaries
 
-**Prerequisites.** The changed operation and its ARCH-18 scenarios. Validate one boundary at a time. Include executable extensions only when shipping that feature.
+**Prerequisites.** The changed operation and its ARCH-18 scenarios. Validate one boundary at a time.
 
 **Already implemented.** [Workspace checks](../tools/check.sh), ARM checks, the virtual stand and [packaging targets](../tools/installer.mk) are available for combined validation.
 
@@ -443,13 +414,12 @@ With the display off on the menu page, 100 s used 8.71 % of one core for the pan
 | Platform | [device-paths](../platform/device-paths/), [device-assets](../platform/device-assets/) in [platform](../platform/) | Sensor protocols and hardware detection in [station](../station/src/), [panel device integration](../panel/src/device/) |
 | Services | [air-wifi](../services/air-wifi/), [mqtt-profile](../services/mqtt-profile/) in [services](../services/) | Supervisor and MQTT in [station](../station/src/), [panel services](../panel/src/services/) |
 | Interface | [air-ui](../interface/air-ui/) in [interface](../interface/) | [Panel](../panel/) |
-| Extensions | [air-package](../extensions/air-package/), [air-addon-ui](../extensions/air-addon-ui/), [air-worker](../extensions/air-worker/), [air-lua](../extensions/air-lua/) in [extensions](../extensions/) | [SDK](../sdk/), which authors use by this path |
 
 Package names did not change. The temporary files, the journal and the forecast model serve several groups and stay in [crates](../crates/).
 
 **Remaining work**
 
-- Use the six logical groups in [ARCHITECTURE.md](../ARCHITECTURE.md) as the target map. Begin with existing modules and crates whose ownership is now clear. Retain package names and the two firmware entry points through the move. Decide the crate boundaries based on actual compile-time dependencies, reuse, and target requirements.
+- Use the five logical groups in [ARCHITECTURE.md](../ARCHITECTURE.md) as the target map. Begin with existing modules and crates whose ownership is now clear. Retain package names and the two firmware entry points through the move. Decide the crate boundaries based on actual compile-time dependencies, reuse, and target requirements.
 - Before moving files, locate their references in `Cargo.toml`, `.cargo/config.toml`, `Makefile`, `xtask`, shell scripts, `.github/workflows/`, source exports, examples, tests, generated web assets and documentation. Include `include_str!`, `include_bytes!`, `env!("CARGO_MANIFEST_DIR")`, and runtime asset paths in the review.
 - Update members, inherited profiles, paths and source-package allowlists as a coordinated change. Preserve the single root Cargo lockfile and target cache. Validate paths for both repository and standalone source builds, including paths with spaces.
 - Link development documentation to the new locations. Update user-facing bilingual pages together when a referenced path or command changes. Keep [PLAN.md](../PLAN.md) focused on product and release work.
@@ -463,7 +433,6 @@ Package names did not change. The temporary files, the journal and the forecast 
 - [ ] Each architectural group has a clear responsibility and dependency direction.
 - [ ] Device-specific code lives behind the appropriate Platform or service boundary.
 - [ ] Each shared system resource has a documented owner and an exercised recovery contract.
-- [ ] The LCD, web, SDK and simulator use defined operations and compatible data contracts.
-- [ ] API 1 validation and compatibility hold. If executable add-ons are enabled, verify permissions, resource limits, isolation, offline disable and recovery on the target.
+- [ ] The LCD, web and simulator use defined operations and compatible data contracts.
 - [ ] Host, ARM and relevant virtual and physical-device acceptance results are recorded.
 - [ ] Build and installer entry points, public API formats, history, signed updates and rollback are compatible with the supported deployment model.

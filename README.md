@@ -29,7 +29,7 @@ Local Air replaces the stock software on the first-generation Qingping CGS1 air 
 - [Hardware](HARDWARE.md) · RK3128, 256 MiB RAM and NAND, 720 × 720 display, partitions and sensor wiring.
 - [Updates and backups](docs/OTA.md) · package signing, Wi-Fi updates, rollback and history retention.
 - [Maintenance and recovery](INSTALL.md) · the USB command-line installer.
-- [SDK](EXTENSIONS.md) · extend the firmware with your own screens, settings and tiles without rebuilding it. Lua with your own drawing runs in the simulator. Lua on the device and integrations are planned.
+- [Your own screen](https://dremchee.github.io/local-air/develop) · write a screen in Rust and see it in the simulator on a Mac after every save.
 
 ## Development
 
@@ -37,6 +37,6 @@ Local Air replaces the stock software on the first-generation Qingping CGS1 air 
 
 ## License
 
-Local Air is free software under the [GNU GPL v3 or later](LICENSE). The shared libraries in [platform](platform/), [core](core/), [services](services/), [interface](interface/), [extensions](extensions/) and [crates](crates/) are available under [MIT](crates/LICENSE-MIT) or [Apache 2.0](crates/LICENSE-APACHE), at your choice.
+Local Air is free software under the [GNU GPL v3 or later](LICENSE). The shared libraries in [platform](platform/), [core](core/), [services](services/), [interface](interface/) and [crates](crates/) are available under [MIT](crates/LICENSE-MIT) or [Apache 2.0](crates/LICENSE-APACHE), at your choice.
 
 [Roadmap](PLAN.md) · [Project history](docs/HISTORY.md) · [References](LINKS.md) · [Standalone mode internals](station/docs/APPLIANCE.md)

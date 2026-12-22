@@ -29,7 +29,7 @@ Local Air заменяет штатные программы монитора в
 - [Устройство](HARDWARE.md) · RK3128, 256 МиБ ОЗУ и NAND, экран 720 × 720, разделы и подключение датчиков.
 - [Обновления и резервные копии](docs/OTA.md) · подпись пакетов, обновления по Wi-Fi, откат и сохранение истории.
 - [Обслуживание и восстановление](INSTALL.md) · установщик для командной строки.
-- [SDK](EXTENSIONS.md) · свои экраны, настройки и плитки в прошивке без её пересборки. Lua с собственным рисованием работает в симуляторе. Lua на устройстве и интеграции в планах.
+- [Свой экран](https://dremchee.github.io/local-air/ru/develop) · как написать экран на Rust и сразу видеть его в симуляторе на Mac.
 
 ## Разработка
 
@@ -37,6 +37,6 @@ Local Air заменяет штатные программы монитора в
 
 ## Лицензия
 
-Local Air — свободная программа под лицензией [GNU GPL версии 3 или более поздней](LICENSE). Общие библиотеки в [platform](platform/), [core](core/), [services](services/), [interface](interface/), [extensions](extensions/) и [crates](crates/) доступны на выбор под [MIT](crates/LICENSE-MIT) или [Apache 2.0](crates/LICENSE-APACHE).
+Local Air — свободная программа под лицензией [GNU GPL версии 3 или более поздней](LICENSE). Общие библиотеки в [platform](platform/), [core](core/), [services](services/), [interface](interface/) и [crates](crates/) доступны на выбор под [MIT](crates/LICENSE-MIT) или [Apache 2.0](crates/LICENSE-APACHE).
 
 [План](PLAN.md) · [История проекта](docs/HISTORY.md) · [Ссылки](LINKS.md) · [Устройство автономного режима](station/docs/APPLIANCE.md)
