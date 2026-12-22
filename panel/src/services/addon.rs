@@ -34,10 +34,14 @@ struct Run {
     due: Option<Instant>,
     view: View,
     data: Data,
+    /// The version of the protocol the add-on speaks.
+    version: u32,
+    /// The add-on has the widths of the characters.
+    told: bool,
 }
 
 enum Message {
-    Hello(Manifest),
+    Hello(u32, Manifest),
     Frame(Frame),
 }
 
@@ -61,7 +65,8 @@ impl Run {
         let (tx, messages) = mpsc::sync_channel(1);
         std::thread::spawn(move || {
             let mut output = BufReader::new(output);
-            let hello = wire::read_hello(&mut output).map(Message::Hello);
+            let hello = wire::read_hello(&mut output)
+                .map(|(version, manifest)| Message::Hello(version, manifest));
             let failed = hello.is_err();
             if tx.send(hello).is_err() || failed {
                 return;
@@ -83,6 +88,8 @@ impl Run {
             due: None,
             view: View::Hidden,
             data: Data::default(),
+            version: wire::OLDEST,
+            told: false,
         })
     }
 
@@ -92,8 +99,9 @@ impl Run {
         let now = Instant::now();
         let mut changed = false;
         match self.messages.try_recv() {
-            Ok(Ok(Message::Hello(manifest))) => {
+            Ok(Ok(Message::Hello(version, manifest))) => {
                 self.sent = None;
+                self.version = version;
                 app.addon.manifest = Some(manifest);
                 // A new build may have dropped the page in sight.
                 if app.navigation.page == Page::AddonHome && app.first_home() > -2 {
@@ -139,13 +147,17 @@ impl Run {
             return Ok(changed);
         }
         self.data = data.clone();
+        let tell = self.version >= 2 && !std::mem::replace(&mut self.told, true);
+        let metrics = tell.then(crate::ui::metrics).transpose();
+        let metrics = metrics.map_err(|e| e.to_string())?;
         Input {
+            metrics,
             now_ms,
             view,
             touches: std::mem::take(&mut app.addon.touches),
             data,
         }
-        .write(&mut self.input)
+        .write(&mut self.input, self.version)
         .map_err(|_| "stopped")?;
         self.sent = Some(now);
         Ok(changed)

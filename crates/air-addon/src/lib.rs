@@ -15,7 +15,7 @@
 //!             ..Default::default()
 //!         }
 //!     }
-//!     fn screen(&mut self, _: usize, canvas: &mut Canvas, _: &Data) {
+//!     fn screen(&mut self, _: usize, canvas: &mut Canvas<'_>, _: &Data) {
 //!         canvas.text(360., 360., 60., Color::WHITE, "Hello");
 //!     }
 //! }
@@ -29,9 +29,11 @@ mod canvas;
 mod run;
 pub mod wire;
 
-pub use canvas::{Canvas, Finger};
+pub use canvas::{Canvas, Finger, Image};
 pub use run::run;
-pub use wire::{Align, Color, Data, Date, Draw, Font, Kind, Manifest, Reading, Setting, Touch};
+pub use wire::{
+    Align, Color, Data, Date, Draw, Font, Kind, Manifest, Metrics, Pixels, Reading, Setting, Touch,
+};
 
 /// Drawing goes to a display of 720 × 720 points, `x` to the right and `y`
 /// down.
@@ -41,14 +43,14 @@ pub trait Addon {
 
     /// Draw a screen of the manifest. It has the display below the title,
     /// which the panel draws, [`TOP`] high.
-    fn screen(&mut self, screen: usize, canvas: &mut Canvas, data: &Data);
+    fn screen(&mut self, screen: usize, canvas: &mut Canvas<'_>, data: &Data);
 
     /// Draw the page of the home screen. The panel keeps the status line at
     /// the top, [`TOP`] high.
-    fn home(&mut self, _canvas: &mut Canvas, _data: &Data) {}
+    fn home(&mut self, _canvas: &mut Canvas<'_>, _data: &Data) {}
 
     /// Draw the screensaver on the whole display.
-    fn saver(&mut self, _canvas: &mut Canvas, _data: &Data) {}
+    fn saver(&mut self, _canvas: &mut Canvas<'_>, _data: &Data) {}
 }
 
 /// The height of the title of the panel.

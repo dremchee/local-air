@@ -8,10 +8,14 @@
 //! an [`Input`] and waits for the [`Frame`] that answers it.
 use std::io::{self, Read, Write};
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
+/// The first version, which [`Input::write`] still speaks.
+pub const OLDEST: u32 = 1;
 const MAGIC: &[u8; 4] = b"AIRA";
-/// Far more than any frame needs.
-const MAX_MESSAGE: usize = 1 << 20;
+/// A frame with a few pictures.
+const MAX_MESSAGE: usize = 4 << 20;
+/// The side of the largest picture.
+pub const MAX_IMAGE_SIDE: u32 = 512;
 /// What a frame may draw, so that a broken add-on does not stall the panel.
 const MAX_DRAWS: usize = 2048;
 const MAX_POINTS: usize = 4096;
@@ -184,6 +188,15 @@ pub struct Input {
     pub view: View,
     pub touches: Vec<Touch>,
     pub data: Data,
+    /// The widths of the characters of the two fonts, for a text of size 1.
+    /// Sent with the first input, to an add-on of version 2.
+    pub metrics: Option<Metrics>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Metrics {
+    pub body: Vec<(char, f32)>,
+    pub digits: Vec<(char, f32)>,
 }
 
 /// Red, green, blue and alpha, not premultiplied.
@@ -251,6 +264,30 @@ pub enum Draw {
         stroke: f32,
         color: Color,
     },
+    /// A filled shape without dents.
+    Polygon { points: Vec<[f32; 2]>, color: Color },
+    /// What follows shows only inside this rectangle, until the next one.
+    Clip {
+        /// Left, top, width, height.
+        rect: [f32; 4],
+    },
+    /// A picture stretched over a rectangle and tinted. Its pixels come once,
+    /// with the first frame that draws it, and `key` stands for them after.
+    Image {
+        key: u64,
+        /// Left, top, width, height.
+        rect: [f32; 4],
+        tint: Color,
+        pixels: Option<Pixels>,
+    },
+}
+
+/// Red, green, blue and alpha of each pixel, not premultiplied.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pixels {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -309,14 +346,16 @@ pub fn hello(w: &mut impl Write, manifest: &Manifest) -> io::Result<()> {
     send(w, &out)
 }
 
-/// What the add-on has, when this panel can talk to it.
-pub fn read_hello(r: &mut impl Read) -> io::Result<Manifest> {
+/// The version the add-on speaks and what it has, when this panel can talk to
+/// it.
+pub fn read_hello(r: &mut impl Read) -> io::Result<(u32, Manifest)> {
     let body = receive(r)?;
     let mut b = Bytes(&body);
     if b.take(4)? != MAGIC {
         return Err(invalid("not an add-on"));
     }
-    if b.u32()? != VERSION {
+    let version = b.u32()?;
+    if !(OLDEST..=VERSION).contains(&version) {
         return Err(invalid("the add-on needs a newer panel"));
     }
     let name = b.str()?;
@@ -346,7 +385,7 @@ pub fn read_hello(r: &mut impl Read) -> io::Result<Manifest> {
         settings,
     };
     manifest.check()?;
-    Ok(manifest)
+    Ok((version, manifest))
 }
 
 struct Bytes<'a>(&'a [u8]);
@@ -418,7 +457,8 @@ fn put_strs(out: &mut Vec<u8>, v: &[String]) {
 }
 
 impl Input {
-    pub fn write(&self, w: &mut impl Write) -> io::Result<()> {
+    /// In the form of `version`, the one the add-on said it speaks.
+    pub fn write(&self, w: &mut impl Write, version: u32) -> io::Result<()> {
         let mut out = self.now_ms.to_le_bytes().to_vec();
         let (view, screen) = match self.view {
             View::Hidden => (0, 0),
@@ -455,6 +495,18 @@ impl Input {
         for (key, value) in &self.data.values {
             put_str(&mut out, key);
             put_u32(&mut out, *value);
+        }
+        if version >= 2 {
+            out.push(u8::from(self.metrics.is_some()));
+            if let Some(metrics) = &self.metrics {
+                for table in [&metrics.body, &metrics.digits] {
+                    put_u32(&mut out, table.len() as u32);
+                    for &(c, width) in table {
+                        put_u32(&mut out, c.into());
+                        put_f32(&mut out, width);
+                    }
+                }
+            }
         }
         send(w, &out)
     }
@@ -500,8 +552,26 @@ impl Input {
         let values = (0..b.count(8)?)
             .map(|_| Ok((b.str()?, b.u32()?)))
             .collect::<io::Result<_>>()?;
+        let metrics = match b.u8()? {
+            0 => None,
+            _ => {
+                let mut table = || {
+                    (0..b.count(8)?)
+                        .map(|_| {
+                            let c = char::from_u32(b.u32()?);
+                            Ok((c.ok_or_else(|| invalid("not a character"))?, b.f32()?))
+                        })
+                        .collect::<io::Result<Vec<_>>>()
+                };
+                Some(Metrics {
+                    body: table()?,
+                    digits: table()?,
+                })
+            }
+        };
         b.end()?;
         Ok(Self {
+            metrics,
             now_ms,
             view,
             touches,
@@ -602,6 +672,34 @@ impl Draw {
                 put_u32(out, points.len() as u32);
                 points.iter().for_each(|p| floats(out, p));
             }
+            Self::Polygon { points, color } => {
+                out.push(4);
+                out.extend_from_slice(&color.0);
+                put_u32(out, points.len() as u32);
+                points.iter().for_each(|p| floats(out, p));
+            }
+            Self::Clip { rect } => {
+                out.push(5);
+                out.extend_from_slice(&Color::default().0);
+                floats(out, rect);
+            }
+            Self::Image {
+                key,
+                rect,
+                tint,
+                pixels,
+            } => {
+                out.push(6);
+                out.extend_from_slice(&tint.0);
+                out.extend_from_slice(&key.to_le_bytes());
+                floats(out, rect);
+                out.push(u8::from(pixels.is_some()));
+                if let Some(pixels) = pixels {
+                    put_u32(out, pixels.width);
+                    put_u32(out, pixels.height);
+                    out.extend_from_slice(&pixels.rgba);
+                }
+            }
         }
     }
 
@@ -664,6 +762,47 @@ impl Draw {
                     color,
                 }
             }
+            4 => {
+                let count = b.count(8)?;
+                if count > MAX_POINTS {
+                    return Err(invalid("too many points"));
+                }
+                let points = (0..count)
+                    .map(|_| Ok([b.f32()?, b.f32()?]))
+                    .collect::<io::Result<_>>()?;
+                Self::Polygon { points, color }
+            }
+            5 => Self::Clip {
+                rect: [b.f32()?, b.f32()?, b.f32()?, b.f32()?],
+            },
+            6 => {
+                let key = b.u64()?;
+                let rect = [b.f32()?, b.f32()?, b.f32()?, b.f32()?];
+                let pixels = match b.u8()? {
+                    0 => None,
+                    _ => {
+                        let (width, height) = (b.u32()?, b.u32()?);
+                        if [width, height]
+                            .iter()
+                            .any(|&side| side == 0 || side > MAX_IMAGE_SIDE)
+                        {
+                            return Err(invalid("picture size"));
+                        }
+                        let rgba = b.take(width as usize * height as usize * 4)?.to_vec();
+                        Some(Pixels {
+                            width,
+                            height,
+                            rgba,
+                        })
+                    }
+                };
+                Self::Image {
+                    key,
+                    rect,
+                    tint: color,
+                    pixels,
+                }
+            }
             _ => return Err(invalid("unknown drawing")),
         })
     }
@@ -704,6 +843,23 @@ mod tests {
                     stroke: 2.,
                     color,
                 },
+                Draw::Polygon {
+                    points: vec![[1., 2.], [3., 4.], [5., 6.]],
+                    color,
+                },
+                Draw::Clip {
+                    rect: [1., 2., 3., 4.],
+                },
+                Draw::Image {
+                    key: 7,
+                    rect: [1., 2., 3., 4.],
+                    tint: color,
+                    pixels: Some(Pixels {
+                        width: 1,
+                        height: 2,
+                        rgba: vec![9; 8],
+                    }),
+                },
             ],
         }
     }
@@ -714,6 +870,10 @@ mod tests {
             now_ms: 5,
             view: View::Screen(1),
             touches: vec![Touch::Down(1., 2.), Touch::Cancel],
+            metrics: Some(Metrics {
+                body: vec![('ж', 0.6)],
+                digits: vec![('1', 0.4)],
+            }),
             data: Data {
                 locale: "ru".into(),
                 time: Some(1_798_000_000),
@@ -727,7 +887,7 @@ mod tests {
             },
         };
         let mut bytes = Vec::new();
-        input.write(&mut bytes).unwrap();
+        input.write(&mut bytes, VERSION).unwrap();
         frame().write(&mut bytes).unwrap();
         let mut read = &bytes[..];
         assert_eq!(Input::read(&mut read).unwrap(), input);
@@ -771,7 +931,10 @@ mod tests {
         };
         let mut bytes = Vec::new();
         hello(&mut bytes, &manifest).unwrap();
-        assert_eq!(read_hello(&mut &bytes[..]).unwrap(), manifest);
+        assert_eq!(
+            read_hello(&mut &bytes[..]).unwrap(),
+            (VERSION, manifest.clone())
+        );
         manifest.screens = vec!["Chart".into(); MAX_ROWS];
         assert!(hello(&mut bytes, &manifest).is_err());
     }

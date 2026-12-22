@@ -1,7 +1,11 @@
 //! What an add-on draws on. It only lists what to draw, the panel does the
 //! drawing.
-use crate::wire::{self, Align, Color, Draw, Font, Touch};
-use std::time::Duration;
+use crate::wire::{self, Align, Color, Draw, Font, Metrics, Pixels, Touch};
+use std::{
+    collections::HashSet,
+    hash::{Hash, Hasher},
+    time::Duration,
+};
 
 /// A finger that moved farther did not tap.
 const SLOP: f32 = 20.;
@@ -17,8 +21,51 @@ pub struct Finger {
     pub moved: bool,
 }
 
+/// A picture of the add-on, such as an icon.
+pub struct Image {
+    key: u64,
+    pixels: Pixels,
+}
+
+impl Image {
+    /// `rgba` has red, green, blue and alpha for each pixel, row by row. None
+    /// when it does not have that many, or a side is over
+    /// [`wire::MAX_IMAGE_SIDE`].
+    pub fn new(width: u32, height: u32, rgba: Vec<u8>) -> Option<Self> {
+        let sides = 1..=wire::MAX_IMAGE_SIDE;
+        if !sides.contains(&width) || !sides.contains(&height) {
+            return None;
+        }
+        if rgba.len() != width as usize * height as usize * 4 {
+            return None;
+        }
+        // Equal pictures share their pixels in the panel.
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (width, height, &rgba).hash(&mut hasher);
+        Some(Self {
+            key: hasher.finish(),
+            pixels: Pixels {
+                width,
+                height,
+                rgba,
+            },
+        })
+    }
+}
+
+/// What a canvas keeps from frame to frame.
+#[derive(Default)]
+pub(crate) struct Memory {
+    /// The finger that is down.
+    pub(crate) held: Option<Finger>,
+    pub(crate) metrics: Metrics,
+    /// The pictures the panel already has.
+    pub(crate) sent: HashSet<u64>,
+}
+
 /// One frame: the touches since the last one and the list of what to draw.
-pub struct Canvas {
+pub struct Canvas<'a> {
+    memory: &'a mut Memory,
     now_ms: u64,
     touches: Vec<Touch>,
     tap: Option<[f32; 2]>,
@@ -30,8 +77,9 @@ pub struct Canvas {
     pub(crate) repaint_ms: u32,
 }
 
-impl Canvas {
-    pub(crate) fn new(now_ms: u64, touches: Vec<Touch>, held: &mut Option<Finger>) -> Self {
+impl<'a> Canvas<'a> {
+    pub(crate) fn new(now_ms: u64, touches: Vec<Touch>, memory: &'a mut Memory) -> Self {
+        let held = &mut memory.held;
         let mut tap = None;
         let mut finger = *held;
         let mut motion = [0., 0.];
@@ -67,6 +115,7 @@ impl Canvas {
             }
         }
         Self {
+            memory,
             now_ms,
             touches,
             tap,
@@ -75,6 +124,11 @@ impl Canvas {
             draws: Vec::new(),
             repaint_ms: wire::NEVER,
         }
+    }
+
+    /// A finger that went down on what is now out of sight is not down here.
+    pub(crate) fn forget_finger(&mut self) {
+        self.memory.held = None;
     }
 
     /// The finger that is down, or was lifted just now.
@@ -202,6 +256,49 @@ impl Canvas {
         });
     }
 
+    /// A filled shape with corners at `points`, without dents.
+    pub fn polygon(&mut self, points: &[[f32; 2]], color: Color) {
+        self.draws.push(Draw::Polygon {
+            points: points.into(),
+            color,
+        });
+    }
+
+    /// Show what follows only inside the rectangle, such as a list that
+    /// scrolls. [`Canvas::unclip`] ends it.
+    pub fn clip(&mut self, x: f32, y: f32, width: f32, height: f32) {
+        self.draws.push(Draw::Clip {
+            rect: [x, y, width, height],
+        });
+    }
+
+    pub fn unclip(&mut self) {
+        self.clip(0., 0., 720., 720.);
+    }
+
+    /// `image` stretched over the rectangle. A `tint` of white keeps its
+    /// colors.
+    pub fn image(&mut self, image: &Image, x: f32, y: f32, width: f32, height: f32, tint: Color) {
+        let new = self.memory.sent.insert(image.key);
+        self.draws.push(Draw::Image {
+            key: image.key,
+            rect: [x, y, width, height],
+            tint,
+            pixels: new.then(|| image.pixels.clone()),
+        });
+    }
+
+    /// How wide the panel draws a line of `text` of this size, before it wraps
+    /// or cuts it. 0 on a panel that does not say.
+    pub fn width(&self, size: f32, text: &str) -> f32 {
+        measure(&self.memory.metrics.body, size, text)
+    }
+
+    /// As [`Canvas::width`], for [`Canvas::digits`].
+    pub fn digits_width(&self, size: f32, text: &str) -> f32 {
+        measure(&self.memory.metrics.digits, size, text)
+    }
+
     /// A line through `points`, `stroke` wide.
     pub fn line(&mut self, points: &[[f32; 2]], stroke: f32, color: Color) {
         self.draws.push(Draw::Line {
@@ -285,6 +382,14 @@ impl Canvas {
     }
 }
 
+/// The panel kerns too, so a long line may differ by a few points.
+fn measure(table: &[(char, f32)], size: f32, text: &str) -> f32 {
+    let one = |c| table.iter().find(|(t, _)| *t == c).map(|(_, w)| *w);
+    // A character the panel did not list is about as wide as a letter.
+    let other = one('n').or_else(|| one('0')).unwrap_or_default();
+    size * text.chars().map(|c| one(c).unwrap_or(other)).sum::<f32>()
+}
+
 fn within([px, py]: [f32; 2], x: f32, y: f32, width: f32, height: f32) -> bool {
     (x..=x + width).contains(&px) && (y..=y + height).contains(&py)
 }
@@ -295,7 +400,7 @@ mod tests {
 
     #[test]
     fn a_tap_presses_the_button_under_it_even_across_frames() {
-        let mut down = None;
+        let mut down = Memory::default();
         let mut first = Canvas::new(0, vec![Touch::Down(100., 100.)], &mut down);
         assert!(!first.button(0., 0., 200., 200., "a"));
         let mut second = Canvas::new(1, vec![Touch::Up(105., 100.)], &mut down);
@@ -305,29 +410,51 @@ mod tests {
 
     #[test]
     fn a_slider_and_a_list_follow_the_finger() {
-        let mut held = None;
+        let mut memory = Memory::default();
         let mut value = 0.;
-        let mut frame = Canvas::new(0, vec![Touch::Down(100., 50.)], &mut held);
+        let mut frame = Canvas::new(0, vec![Touch::Down(100., 50.)], &mut memory);
         assert!(frame.slider(0., 50., 200., &mut value, 0., 10.));
         assert_eq!(value, 5.);
-        let mut frame = Canvas::new(1, vec![Touch::Move(150., 90.)], &mut held);
+        let mut frame = Canvas::new(1, vec![Touch::Move(150., 90.)], &mut memory);
         assert!(frame.slider(0., 50., 200., &mut value, 0., 10.));
         assert_eq!(value, 7.5);
         assert_eq!(frame.drag(0., 0., 200., 100.), [50., 40.]);
         // A finger that went down elsewhere is not its own.
         assert_eq!(frame.drag(300., 0., 200., 100.), [0., 0.]);
-        let frame = Canvas::new(2, vec![Touch::Up(150., 90.)], &mut held);
+        let frame = Canvas::new(2, vec![Touch::Up(150., 90.)], &mut memory);
         assert_eq!(frame.tap(), None);
-        let frame = Canvas::new(3, Vec::new(), &mut held);
+        let frame = Canvas::new(3, Vec::new(), &mut memory);
         assert_eq!(frame.finger(), None);
     }
 
     #[test]
+    fn a_picture_is_sent_once_and_text_is_measured() {
+        let mut memory = Memory::default();
+        memory.metrics.body = vec![('a', 0.5), ('n', 0.6)];
+        let image = Image::new(1, 1, vec![255; 4]).unwrap();
+        assert!(Image::new(1, 2, vec![255; 4]).is_none());
+        for first in [true, false] {
+            let mut frame = Canvas::new(0, Vec::new(), &mut memory);
+            frame.image(&image, 0., 0., 10., 10., Color::WHITE);
+            let sent = matches!(
+                &frame.draws[0],
+                Draw::Image {
+                    pixels: Some(_),
+                    ..
+                }
+            );
+            assert_eq!(sent, first);
+            // `?` is not listed and counts as an `n`.
+            assert_eq!(frame.width(10., "a?"), 11.);
+        }
+    }
+
+    #[test]
     fn a_tap_turns_a_switch() {
-        let mut held = None;
+        let mut memory = Memory::default();
         let touches = vec![Touch::Down(10., 10.), Touch::Up(10., 10.)];
         let mut on = false;
-        assert!(Canvas::new(0, touches, &mut held).toggle(0., 0., &mut on));
+        assert!(Canvas::new(0, touches, &mut memory).toggle(0., 0., &mut on));
         assert!(on);
     }
 
@@ -338,6 +465,6 @@ mod tests {
             Touch::Move(400., 100.),
             Touch::Up(100., 100.),
         ];
-        assert_eq!(Canvas::new(0, touches, &mut None).tap(), None);
+        assert_eq!(Canvas::new(0, touches, &mut Memory::default()).tap(), None);
     }
 }

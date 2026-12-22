@@ -23,7 +23,7 @@ impl Addon for App {
         }
     }
 
-    fn screen(&mut self, _: usize, canvas: &mut Canvas, data: &Data) {
+    fn screen(&mut self, _: usize, canvas: &mut Canvas<'_>, data: &Data) {
         if canvas.button(210., 500., 300., 90., "Tap me") {
             self.taps += 1;
         }
@@ -36,11 +36,11 @@ impl Addon for App {
     }
 
     // A page of the home screen, to the left of the summary.
-    fn home(&mut self, canvas: &mut Canvas, _: &Data) {
+    fn home(&mut self, canvas: &mut Canvas<'_>, _: &Data) {
         canvas.text(360., TOP + 300., 60., Color::WHITE, "My home screen");
     }
 
-    fn saver(&mut self, canvas: &mut Canvas, data: &Data) {
+    fn saver(&mut self, canvas: &mut Canvas<'_>, data: &Data) {
         // The readings come in the order of the home screen.
         if let Some(reading) = data.readings.first() {
             let value = format!("{} {}", reading.text, reading.unit);

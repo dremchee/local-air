@@ -14,7 +14,7 @@ struct Pulse {
 }
 
 impl Pulse {
-    fn sample(&mut self, canvas: &mut Canvas, data: &Data) {
+    fn sample(&mut self, canvas: &mut Canvas<'_>, data: &Data) {
         let second = Duration::from_secs(1);
         self.history.resize_with(data.readings.len(), VecDeque::new);
         if canvas.now().saturating_sub(self.sampled) >= second {
@@ -56,11 +56,11 @@ impl Addon for Pulse {
     }
 
     // The page of the home screen shows the same as the screensaver.
-    fn home(&mut self, canvas: &mut Canvas, data: &Data) {
+    fn home(&mut self, canvas: &mut Canvas<'_>, data: &Data) {
         self.saver(canvas, data);
     }
 
-    fn saver(&mut self, canvas: &mut Canvas, data: &Data) {
+    fn saver(&mut self, canvas: &mut Canvas<'_>, data: &Data) {
         self.sample(canvas, data);
         let shown = self.shown.checked_rem(data.readings.len());
         let Some(reading) = shown.map(|i| &data.readings[i]) else {
@@ -71,7 +71,7 @@ impl Addon for Pulse {
         canvas.text(360., 520., 40., Color::WHITE, &reading.unit);
     }
 
-    fn screen(&mut self, _: usize, canvas: &mut Canvas, data: &Data) {
+    fn screen(&mut self, _: usize, canvas: &mut Canvas<'_>, data: &Data) {
         self.sample(canvas, data);
         if canvas.tap().is_some() {
             self.shown += 1;

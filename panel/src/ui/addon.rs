@@ -3,7 +3,8 @@ use super::*;
 use crate::app::addon::Row;
 use air_addon::wire;
 use air_ui::widget::{OptionRow, PlainRow, Trailing};
-use egui::StrokeKind;
+use egui::{ColorImage, StrokeKind, TextureHandle, TextureOptions};
+use std::collections::HashMap;
 
 /// The largest text of an add-on. Larger ones would fill the font atlas.
 const MAX_SIZE: f32 = 320.;
@@ -12,6 +13,25 @@ const MAX_SIZE: f32 = 320.;
 const _: () = assert!(air_addon::TOP == nav::MENU_TOP);
 
 impl Egui {
+    /// Upload the pictures that arrived since the last frame.
+    pub(super) fn addon_images(&mut self, app: &mut App) {
+        let addon = &mut app.addon;
+        if std::mem::take(&mut addon.restarted) {
+            self.addon_images.clear();
+        }
+        for (key, pixels) in addon.images.drain(..) {
+            if self.addon_images.len() >= crate::app::addon::MAX_IMAGES {
+                break;
+            }
+            let size = [pixels.width, pixels.height].map(|side| side as usize);
+            let image = ColorImage::from_rgba_unmultiplied(size, &pixels.rgba);
+            let handle = self
+                .ctx
+                .load_texture("add-on", image, TextureOptions::LINEAR);
+            self.addon_images.insert(key, handle);
+        }
+    }
+
     /// The cached menu has a tile for the add-on.
     pub(super) fn addon_tile(&mut self, app: &App) {
         let tile = app.addon.manifest.as_ref().map(|m| m.name.clone());
@@ -72,9 +92,17 @@ impl Egui {
 
     /// What the add-on listed, inside `bounds`.
     pub(super) fn addon_drawing(&self, app: &App, p: &Painter, bounds: Rect) {
-        let p = p.with_clip_rect(bounds);
+        let mut within = p.with_clip_rect(bounds);
         for draw in &app.addon.draws {
-            paint(&p, draw);
+            match draw {
+                wire::Draw::Clip {
+                    rect: [x, y, width, height],
+                } => {
+                    let rect = Rect::from_min_size(pos2(*x, *y), egui::vec2(*width, *height));
+                    within = p.with_clip_rect(rect.intersect(bounds));
+                }
+                draw => paint(&within, &self.addon_images, draw),
+            }
         }
     }
 }
@@ -88,8 +116,30 @@ fn point([x, y]: [f32; 2]) -> egui::Pos2 {
     pos2(x, y)
 }
 
-fn paint(p: &Painter, draw: &wire::Draw) {
+fn paint(p: &Painter, images: &HashMap<u64, TextureHandle>, draw: &wire::Draw) {
     match draw {
+        // The caller moves the painter.
+        wire::Draw::Clip { .. } => {}
+        wire::Draw::Polygon {
+            points,
+            color: tint,
+        } => {
+            let points = points.iter().copied().map(point).collect();
+            let shape = egui::Shape::convex_polygon(points, color(*tint), egui::Stroke::NONE);
+            p.add(shape);
+        }
+        wire::Draw::Image {
+            key,
+            rect: [x, y, width, height],
+            tint,
+            ..
+        } => {
+            if let Some(texture) = images.get(key) {
+                let rect = Rect::from_min_size(pos2(*x, *y), egui::vec2(*width, *height));
+                let whole = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
+                p.image(texture.id(), rect, whole, color(*tint));
+            }
+        }
         wire::Draw::Text {
             at,
             size,

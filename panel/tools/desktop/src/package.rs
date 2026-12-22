@@ -82,7 +82,9 @@ fn hello(program: &Path) -> Outcome<Manifest> {
     let _ = child.kill();
     let _ = child.wait();
     let hello = reader.join().map_err(|_| "add-on: no hello")?;
-    hello.map_err(|e| format!("add-on: {e}"))
+    hello
+        .map(|(_, manifest)| manifest)
+        .map_err(|e| format!("add-on: {e}"))
 }
 
 fn version(dir: &Path) -> Outcome<String> {

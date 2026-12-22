@@ -1,11 +1,13 @@
 //! What the open add-on drew and the touches it has yet to receive. The
 //! process itself is in `services::addon`.
 use crate::touch::Pointer;
-use air_addon::wire::{Draw, Frame, Kind, Manifest, Setting, Touch};
+use air_addon::wire::{Draw, Frame, Kind, Manifest, Pixels, Setting, Touch};
 use std::collections::BTreeMap;
 
 /// More than a second of touches nobody has taken.
 const MAX_TOUCHES: usize = 128;
+/// The pictures an add-on may have.
+pub(crate) const MAX_IMAGES: usize = 32;
 
 #[derive(Default)]
 pub struct Addon {
@@ -17,6 +19,10 @@ pub struct Addon {
     pub(crate) values: BTreeMap<String, u32>,
     pub(crate) touches: Vec<Touch>,
     pub(crate) draws: Vec<Draw>,
+    /// Pictures that arrived and are not drawn yet.
+    pub(crate) images: Vec<(u64, Pixels)>,
+    /// The pictures of an earlier run are gone.
+    pub(crate) restarted: bool,
 }
 
 /// A row of the page of the add-on.
@@ -41,6 +47,17 @@ impl Addon {
 
     pub(crate) fn receive(&mut self, frame: Frame) {
         self.draws = frame.draws;
+        // A later frame may replace this one before the panel draws it, so
+        // the pixels, which come once, are kept apart.
+        for draw in &mut self.draws {
+            if let Draw::Image { key, pixels, .. } = draw {
+                if let Some(pixels) = pixels.take() {
+                    if self.images.len() < MAX_IMAGES {
+                        self.images.push((*key, pixels));
+                    }
+                }
+            }
+        }
     }
 
     pub(crate) fn rows(&self) -> impl Iterator<Item = Row<'_>> {
@@ -94,7 +111,10 @@ impl Addon {
 
     /// Forget the add-on altogether, before opening another one.
     pub fn close(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            restarted: true,
+            ..Default::default()
+        };
     }
 
     /// Say why there is nothing to show.
@@ -108,6 +128,7 @@ impl Addon {
         *self = Self {
             manifest: self.manifest.take(),
             values: std::mem::take(&mut self.values),
+            restarted: true,
             ..Default::default()
         };
     }

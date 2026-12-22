@@ -41,6 +41,7 @@ use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 #[cfg(test)]
 use serde_json::Value;
 use std::io;
+use std::sync::OnceLock;
 
 pub use boot::{render_boot, BootLogo, BOOT_DURATION};
 pub use preview::Preview;
@@ -97,6 +98,7 @@ pub struct Egui {
     ctx: Context,
     /// The name on the add-on tile of the cached menu.
     addon_tile: Option<String>,
+    addon_images: std::collections::HashMap<u64, TextureHandle>,
     gpu: Option<Box<dyn gpu::Backend>>,
     /// Textures the CPU drew with that the GPU driver has yet to receive.
     missed_textures: egui::TexturesDelta,
@@ -142,6 +144,59 @@ fn rgba(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>)> {
 /// It is embedded, so the panel needs no stock font for its digits.
 const DIGITS: &[u8] = include_bytes!("../../assets/fonts/D-DINCondensed.ttf");
 
+/// The widths of the characters an add-on is likely to write, so that it can
+/// measure its text without the fonts.
+pub(crate) fn metrics() -> Result<air_addon::wire::Metrics> {
+    static METRICS: OnceLock<air_addon::wire::Metrics> = OnceLock::new();
+    if let Some(metrics) = METRICS.get() {
+        return Ok(metrics.clone());
+    }
+    // A context of its own: the widths do not depend on what is on screen.
+    let ctx = egui::Context::default();
+    let mut definitions = egui::FontDefinitions::empty();
+    let [body, digits] = font_files()?;
+    for (name, family, file) in [
+        ("body", FontFamily::Proportional, body),
+        ("din", din(), digits),
+    ] {
+        let font = FontData::from_owned(file.into_owned());
+        definitions.font_data.insert(name.into(), font.into());
+        definitions.families.insert(family, vec![name.into()]);
+    }
+    ctx.set_fonts(definitions);
+    // The fonts are there after the first frame.
+    let _ = ctx.run_ui(Default::default(), |_| {});
+    // Large, so that rounding to pixels does not show.
+    const SIZE: f32 = 100.;
+    let widths = |family: FontFamily, chars: &mut dyn Iterator<Item = char>| {
+        let font = FontId::new(SIZE, family);
+        ctx.fonts_mut(|fonts| {
+            chars
+                .map(|c| (c, fonts.glyph_width(&font, c) / SIZE))
+                .collect()
+        })
+    };
+    let printable = (' '..='~').chain('\u{a0}'..='ÿ').chain('Ѐ'..='џ');
+    let mut body = printable.chain("„–—‘’“”…№₂‹›".chars());
+    let mut digits = "0123456789:.,-+% °/".chars();
+    let metrics = air_addon::wire::Metrics {
+        body: widths(FontFamily::Proportional, &mut body),
+        digits: widths(din(), &mut digits),
+    };
+    Ok(METRICS.get_or_init(|| metrics).clone())
+}
+
+/// The files of the fonts of the text and of the digits.
+fn font_files() -> Result<[std::borrow::Cow<'static, [u8]>; 2]> {
+    use std::borrow::Cow;
+    // The monitor has Roboto of its own.
+    #[cfg(feature = "device-assets")]
+    let body = Cow::Owned(std::fs::read("/usr/lib/fonts/Roboto-Regular.ttf")?);
+    #[cfg(not(feature = "device-assets"))]
+    let body = Cow::Borrowed(&include_bytes!("../../assets/fonts/Roboto-Regular.ttf")[..]);
+    Ok([body, Cow::Borrowed(DIGITS)])
+}
+
 fn din() -> FontFamily {
     air_ui::text::digits()
 }
@@ -150,16 +205,10 @@ impl Egui {
     pub fn new() -> Result<Self> {
         #[cfg(feature = "device-assets")]
         let assets = device_assets::icons(std::path::Path::new("/data/bin/SnowApp"))?;
-        #[cfg(feature = "device-assets")]
-        let fonts = [
-            FontData::from_owned(std::fs::read("/usr/lib/fonts/Roboto-Regular.ttf")?),
-            FontData::from_static(DIGITS),
-        ];
-        #[cfg(not(feature = "device-assets"))]
-        let fonts = [
-            FontData::from_static(include_bytes!("../../assets/fonts/Roboto-Regular.ttf")),
-            FontData::from_static(DIGITS),
-        ];
+        let fonts = font_files()?.map(|file| match file {
+            std::borrow::Cow::Borrowed(file) => FontData::from_static(file),
+            std::borrow::Cow::Owned(file) => FontData::from_owned(file),
+        });
         #[cfg(feature = "device-assets")]
         return Self::with_resources(fonts, assets);
         #[cfg(not(feature = "device-assets"))]
@@ -254,6 +303,7 @@ impl Egui {
             return Err("invalid BGRA buffer".into());
         }
         app.refresh_readings();
+        self.addon_images(app);
         self.addon_tile(app);
         if self.home_revision != app.home_revision {
             self.home_revision = app.home_revision;

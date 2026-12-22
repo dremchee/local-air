@@ -1,11 +1,14 @@
 //! The side of the add-on: one list of drawings for every input of the panel.
-use crate::{wire, Addon, Canvas, Finger};
+use crate::{canvas::Memory, wire, Addon, Canvas};
 use std::io;
 
 /// Draws `addon` until the panel closes the pipe.
 pub fn run(addon: impl Addon) -> io::Result<()> {
     let manifest = addon.manifest();
-    let mut screen = Screen { addon, held: None };
+    let mut screen = Screen {
+        addon,
+        memory: Memory::default(),
+    };
     let (mut input, mut output) = (io::stdin().lock(), io::stdout().lock());
     wire::hello(&mut output, &manifest)?;
     loop {
@@ -20,8 +23,7 @@ pub fn run(addon: impl Addon) -> io::Result<()> {
 
 struct Screen<A> {
     addon: A,
-    /// The finger that is down.
-    held: Option<Finger>,
+    memory: Memory,
 }
 
 impl<A: Addon> Screen<A> {
@@ -30,12 +32,18 @@ impl<A: Addon> Screen<A> {
             .touches
             .iter()
             .any(|t| matches!(t, wire::Touch::Up(..)));
-        let mut canvas = Canvas::new(input.now_ms, input.touches, &mut self.held);
+        if let Some(metrics) = input.metrics {
+            self.memory.metrics = metrics;
+        }
+        let mut canvas = Canvas::new(input.now_ms, input.touches, &mut self.memory);
         match input.view {
-            wire::View::Hidden => self.held = None,
+            wire::View::Hidden => {}
             wire::View::Screen(i) => self.addon.screen(i as usize, &mut canvas, &input.data),
             wire::View::Saver => self.addon.saver(&mut canvas, &input.data),
             wire::View::Home => self.addon.home(&mut canvas, &input.data),
+        }
+        if input.view == wire::View::Hidden {
+            canvas.forget_finger();
         }
         // A widget may change what was listed before it.
         if lifted {
