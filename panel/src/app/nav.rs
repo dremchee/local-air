@@ -124,6 +124,8 @@ pub enum Page {
     AddonMenu,
     /// A screen of an add-on.
     Addon(u8),
+    /// The page of the home screen an add-on draws, left of the summary.
+    AddonHome,
 }
 
 impl Page {
@@ -152,7 +154,7 @@ impl Page {
     pub fn is_home(self) -> bool {
         matches!(
             self,
-            Self::Summary | Self::Sensors | Self::Quick | Self::Light
+            Self::AddonHome | Self::Summary | Self::Sensors | Self::Quick | Self::Light
         )
     }
 
@@ -160,6 +162,7 @@ impl Page {
     /// quick panel.
     pub(crate) fn home_index(self) -> i8 {
         match self {
+            Self::AddonHome => -2,
             Self::Summary => -1,
             Self::Quick | Self::Light => 1,
             _ => 0,
@@ -335,6 +338,16 @@ impl App {
 
     pub(crate) fn has_summary(&self) -> bool {
         self.screen.source_utc().is_some()
+    }
+
+    /// The place of the first home page. The add-on stands left of the
+    /// summary, so it needs a trusted clock too.
+    pub(crate) fn first_home(&self) -> i8 {
+        match (self.has_summary(), &self.addon.manifest) {
+            (false, _) => 0,
+            (true, Some(manifest)) if manifest.home => -2,
+            (true, _) => -1,
+        }
     }
 
     // Drop a partial swipe as well as a nested weather page if the
@@ -670,7 +683,9 @@ impl App {
             return true;
         }
         // The panel still handles Back and the swipe to it.
-        if self.power == Power::Closed && matches!(self.navigation.page, Page::Addon(_)) {
+        if self.power == Power::Closed
+            && matches!(self.navigation.page, Page::Addon(_) | Page::AddonHome)
+        {
             self.addon.touch(event);
         }
         if self.power == Power::Closed || event == Pointer::Cancel {
@@ -834,15 +849,12 @@ impl App {
         if self.navigation.page.is_home()
             && (self.navigation.motion.drag.is_some() || (horizontal && slider.is_none()))
         {
-            let summary = self.has_summary();
+            let first = self.first_home();
             let wrap = self.screen.prefs.wrap;
-            let target = self.navigation.motion.swipe(
-                delta.x,
-                self.navigation.page,
-                summary,
-                wrap,
-                released,
-            );
+            let target =
+                self.navigation
+                    .motion
+                    .swipe(delta.x, self.navigation.page, first, wrap, released);
             if released {
                 self.navigation.page = target;
             }

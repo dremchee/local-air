@@ -26,12 +26,12 @@ impl Egui {
         }
         .paint(p);
         air_ui::widget::PageDots {
-            first: if app.has_summary() { -1 } else { 0 },
+            first: app.first_home(),
             last: 1,
             selected: app.navigation.motion.dot(app.navigation.page.home_index()),
         }
         .paint(p);
-        if app.navigation.page == Page::Summary {
+        if matches!(app.navigation.page, Page::Summary | Page::AddonHome) {
             return;
         }
         p.text(

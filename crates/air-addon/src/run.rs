@@ -83,6 +83,7 @@ impl<A: Addon> Screen<A> {
             wire::View::Hidden => {}
             wire::View::Screen(i) => self.addon.screen(i as usize, ui, &input.data),
             wire::View::Saver => self.addon.saver(ui, &input.data),
+            wire::View::Home => self.addon.home(ui, &input.data),
         });
         let repaint_ms = out
             .viewport_output

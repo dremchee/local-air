@@ -38,6 +38,7 @@ impl Addon for Pulse {
             name: "Pulse".into(),
             screens: vec!["Live chart".into()],
             saver: true,
+            home: true,
             settings: vec![
                 Setting {
                     key: "chart".into(),
@@ -54,6 +55,11 @@ impl Addon for Pulse {
                 },
             ],
         }
+    }
+
+    // The page of the home screen shows the same as the screensaver.
+    fn home(&mut self, ui: &mut Ui, data: &Data) {
+        self.saver(ui, data);
     }
 
     fn saver(&mut self, ui: &mut Ui, data: &Data) {

@@ -374,16 +374,9 @@ impl Motion {
         self.down(self.now, x * 720.);
         moving
     }
-    pub fn swipe(
-        &mut self,
-        dx: f32,
-        page: Page,
-        summary: bool,
-        wrap: bool,
-        released: bool,
-    ) -> Page {
+    pub fn swipe(&mut self, dx: f32, page: Page, first: i8, wrap: bool, released: bool) -> Page {
         let current = f32::from(page.home_index());
-        let first = if summary { -1. } else { 0. };
+        let first = f32::from(first);
         let last = 1.;
         // A wrap-around swipe continues past either end: the first page
         // follows the last one at `last + 1`, and the last one precedes the
@@ -415,7 +408,7 @@ impl Motion {
         } else {
             x.clamp(first - 1., last + 1.)
         };
-        if summary && (x < 0. || x > 1.) {
+        if first < 0. && (x < 0. || x > 1.) {
             // Settle in-card effects before rasterizing the two visible pages.
             self.card = Tween::default();
             self.light = Tween::default();
@@ -464,7 +457,9 @@ impl Motion {
         if index != shown {
             self.dot = Tween::new(self.dot(shown), index, self.now, 150);
         }
-        if index < 0. {
+        if index < -1. {
+            Page::AddonHome
+        } else if index < 0. {
             Page::Summary
         } else if index == 0. {
             Page::Sensors

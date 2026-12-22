@@ -39,6 +39,10 @@ pub trait Addon {
     /// title, which the panel draws.
     fn screen(&mut self, screen: usize, ui: &mut egui::Ui, data: &Data);
 
+    /// Draw the page of the home screen. The panel keeps the status line at
+    /// the top, [`TOP`] high.
+    fn home(&mut self, _ui: &mut egui::Ui, _data: &Data) {}
+
     /// Draw the screensaver on the whole display.
     fn saver(&mut self, _ui: &mut egui::Ui, _data: &Data) {}
 }

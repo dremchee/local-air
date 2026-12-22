@@ -773,7 +773,13 @@ impl ApplicationHandler for App {
                     || self.down;
                 (
                     demo.poll(Instant::now()) || active || aside,
-                    if active || aside || matches!(demo.ui.app.navigation.page, Page::Addon(_)) {
+                    if active
+                        || aside
+                        || matches!(
+                            demo.ui.app.navigation.page,
+                            Page::Addon(_) | Page::AddonHome
+                        )
+                    {
                         16
                     } else {
                         100

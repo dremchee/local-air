@@ -14,6 +14,7 @@ impl Addon for App {
             name: "My add-on".into(),
             screens: vec!["Hello".into()],
             saver: true,
+            home: true,
             settings: vec![Setting {
                 key: "count".into(),
                 title: "Count taps".into(),
@@ -32,6 +33,11 @@ impl Addon for App {
             "Hello".into()
         };
         center(ui, TOP + 300., 60., &text);
+    }
+
+    // A page of the home screen, to the left of the summary.
+    fn home(&mut self, ui: &mut Ui, _: &Data) {
+        center(ui, TOP + 300., 60., "My home screen");
     }
 
     fn saver(&mut self, ui: &mut Ui, data: &Data) {

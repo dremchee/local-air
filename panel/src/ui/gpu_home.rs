@@ -94,7 +94,7 @@ impl Egui {
             nav.navigation
                 .motion
                 .position(nav.navigation.page.home_index()),
-            if nav.has_summary() { -1 } else { 0 },
+            i32::from(nav.first_home()),
             1,
             nav.screen.prefs.wrap,
             effect,
@@ -123,9 +123,20 @@ impl Egui {
         // Most slides only need a horizontal offset. Avoid cloning and
         // scaling glyph meshes when the painter already accepts that offset.
         // The summary paints at its own place only.
-        let fixed = slice.page == -1;
+        let fixed = slice.page < 0;
         let transform = scale != 1. || (fixed && slice.dx != 0);
         let draw = |layer: &Painter, dx| match slice.page {
+            -2 => {
+                let body = Rect::from_min_max(pos2(0., nav::MENU_TOP), pos2(720., 720.));
+                match &app.addon.error {
+                    Some(error) => {
+                        let at = body.center() + vec2(dx, 0.);
+                        let font = FontId::proportional(air_ui::text::LABEL);
+                        layer.text(at, Align2::CENTER_CENTER, error, font, Color32::WHITE);
+                    }
+                    None => self.addon_meshes(app, layer, body),
+                }
+            }
             -1 => self.home_summary(app, layer),
             0 => {
                 let centers = self.sensors(app, layer, dx);

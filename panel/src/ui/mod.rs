@@ -382,7 +382,9 @@ impl Egui {
                     self.menu(app, p);
                     return;
                 }
-                if self.gpu_active() {
+                // The cached home pages have no room for a fourth one, so
+                // the add-on takes the path that draws every page.
+                if self.gpu_active() || app.first_home() < -1 {
                     self.gpu_home(app, p);
                     return;
                 }

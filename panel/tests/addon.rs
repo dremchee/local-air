@@ -1,11 +1,16 @@
 //! The panel drives the test add-on through its pipes.
-use air_display::{nav::Page, services::addon::Host, settings, touch::Pointer, Preview, SIDE};
+use air_display::{
+    input::geometry::point, nav::Page, services::addon::Host, settings, touch::Pointer, Preview,
+    SIDE,
+};
 use std::time::{Duration, Instant};
 
 struct Panel {
     ui: Preview,
     host: Host,
     pixels: Vec<[u8; 4]>,
+    /// The time of the last swipe in milliseconds.
+    clock: u64,
 }
 
 impl Panel {
@@ -28,6 +33,32 @@ impl Panel {
         }
     }
 
+    /// The add-on has a page of its own left of the summary.
+    fn swipe_home(&mut self) {
+        self.ui.app.screen.unix = 1_797_349_260;
+        self.settle("sensors");
+        for (from, to, page) in [(100., 620., Page::Summary), (100., 620., Page::AddonHome)] {
+            self.swipe(from, to);
+            assert_eq!(self.ui.app.navigation.page, page);
+        }
+        let home = self.settle("home");
+        self.swipe(620., 100.);
+        assert_eq!(self.ui.app.navigation.page, Page::Summary);
+        assert!(self.settle("summary") != home);
+    }
+
+    fn swipe(&mut self, from: f32, to: f32) {
+        self.clock += 1000;
+        let at = |ms| Duration::from_millis(ms);
+        let app = &mut self.ui.app;
+        app.input_at(Pointer::button(from, 400., true), at(self.clock));
+        app.input_at(Pointer::Move(point(to, 400.)), at(self.clock + 100));
+        app.input_at(Pointer::button(to, 400., false), at(self.clock + 200));
+        // The slide ends.
+        self.clock += 2000;
+        app.tick_ui(at(self.clock));
+    }
+
     fn tap_row(&mut self, index: usize) {
         let at = settings::row(index).center();
         self.tap(at.x, at.y);
@@ -45,6 +76,7 @@ fn the_add_on_has_a_screen_settings_and_a_screensaver() {
         ui: Preview::new().unwrap(),
         host: Host::new(path.into()),
         pixels: vec![[0; 4]; SIDE * SIDE],
+        clock: 0,
     };
     panel.ui.app.navigation.page = Page::Menu;
     panel.ui.app.navigation.scroll = air_display::nav::menu_tap(Page::About).unwrap().0;
@@ -52,6 +84,11 @@ fn the_add_on_has_a_screen_settings_and_a_screensaver() {
     let without = panel.pixels.clone();
     // The tile appears once the add-on said what it has.
     assert!(panel.settle("menu") != without);
+    let scroll = panel.ui.app.navigation.scroll;
+    panel.ui.app.navigation.page = Page::Sensors;
+    panel.swipe_home();
+    panel.ui.app.navigation.page = Page::Menu;
+    panel.ui.app.navigation.scroll = scroll;
     let (_, about) = air_display::nav::menu_tap(Page::About).unwrap();
     panel.tap(720. - about.x, about.y);
     assert_eq!(panel.ui.app.navigation.page, Page::AddonMenu);

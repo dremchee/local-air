@@ -152,10 +152,11 @@ impl Egui {
     }
 
     pub(super) fn use_cards(&self, app: &App) -> bool {
-        (matches!(
-            app.navigation.page,
-            Page::Sensors | Page::Quick | Page::Summary
-        ) || app.navigation.motion.sliding_light())
+        app.first_home() >= -1
+            && (matches!(
+                app.navigation.page,
+                Page::Sensors | Page::Quick | Page::Summary
+            ) || app.navigation.motion.sliding_light())
             && app.power == Power::Closed
             && app.navigation.motion.card() >= 1.
             && app.navigation.motion.light(false).1 == 0.

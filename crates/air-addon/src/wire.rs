@@ -48,6 +48,8 @@ pub struct Manifest {
     pub screens: Vec<String>,
     /// It draws a screensaver.
     pub saver: bool,
+    /// It draws a page of the home screen, reached by a swipe.
+    pub home: bool,
     pub settings: Vec<Setting>,
 }
 
@@ -94,6 +96,8 @@ pub enum View {
     Screen(u32),
     /// The whole display.
     Saver,
+    /// The page of the home screen, below its status line.
+    Home,
 }
 
 /// What an add-on knows about the device.
@@ -199,6 +203,7 @@ pub fn hello(w: &mut impl Write, manifest: &Manifest) -> io::Result<()> {
     put_str(&mut out, &manifest.name);
     put_strs(&mut out, &manifest.screens);
     out.push(u8::from(manifest.saver));
+    out.push(u8::from(manifest.home));
     put_u32(&mut out, manifest.settings.len() as u32);
     for setting in &manifest.settings {
         put_str(&mut out, &setting.key);
@@ -228,6 +233,7 @@ pub fn read_hello(r: &mut impl Read) -> io::Result<Manifest> {
     let name = b.str()?;
     let screens = b.strs()?;
     let saver = b.u8()? != 0;
+    let home = b.u8()? != 0;
     let settings = (0..b.count(10)?)
         .map(|_| {
             let (key, title) = (b.str()?, b.str()?);
@@ -247,6 +253,7 @@ pub fn read_hello(r: &mut impl Read) -> io::Result<Manifest> {
         name,
         screens,
         saver,
+        home,
         settings,
     };
     manifest.check()?;
@@ -328,6 +335,7 @@ impl Input {
             View::Hidden => (0, 0),
             View::Screen(i) => (1, i),
             View::Saver => (2, 0),
+            View::Home => (3, 0),
         };
         out.push(view);
         put_u32(&mut out, screen);
@@ -368,6 +376,7 @@ impl Input {
             (0, _) => View::Hidden,
             (1, i) => View::Screen(i),
             (2, _) => View::Saver,
+            (3, _) => View::Home,
             _ => return Err(invalid("unknown view")),
         };
         let touches = (0..b.count(9)?)
@@ -575,6 +584,7 @@ mod tests {
             name: "Pulse".into(),
             screens: vec!["Chart".into()],
             saver: true,
+            home: true,
             settings: vec![Setting {
                 key: "span".into(),
                 title: "Span".into(),

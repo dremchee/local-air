@@ -92,6 +92,11 @@ impl Run {
             Ok(Ok(Message::Hello(manifest))) => {
                 self.sent = None;
                 app.addon.manifest = Some(manifest);
+                // A new build may have dropped the page in sight.
+                if app.navigation.page == Page::AddonHome && app.first_home() > -2 {
+                    app.navigation.page = Page::Sensors;
+                    app.navigation.motion.cancel();
+                }
                 changed = true;
             }
             Ok(Ok(Message::Frame(frame))) => {
@@ -149,6 +154,16 @@ fn view(app: &App) -> View {
     match app.navigation.page {
         Page::Addon(screen) if open && app.screen.mode == Mode::Active => {
             View::Screen(screen.into())
+        }
+        page if open && app.screen.mode == Mode::Active && page.is_home() => {
+            // It is in sight during a swipe too, and past the last page when
+            // the pages wrap around.
+            let at = app.navigation.motion.position(page.home_index());
+            let shown = at < -1. || (app.screen.prefs.wrap && at > 1.);
+            match shown && app.first_home() < -1 {
+                true => View::Home,
+                false => View::Hidden,
+            }
         }
         _ if open && app.screen.mode == Mode::Saver && app.addon.saver_active() => View::Saver,
         _ => View::Hidden,
