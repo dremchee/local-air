@@ -27,10 +27,12 @@
 
 mod canvas;
 mod run;
+pub mod ui;
 pub mod wire;
 
 pub use canvas::{Canvas, Finger, Image};
 pub use run::run;
+pub use ui::{Area, Button};
 pub use wire::{
     Align, Color, Data, Date, Draw, Font, Kind, Manifest, Metrics, Pixels, Reading, Setting, Touch,
 };

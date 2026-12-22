@@ -160,9 +160,13 @@ fn paint(p: &Painter, images: &HashMap<u64, TextureHandle>, draw: &wire::Draw) {
                 wire::Align::Right => Align2::RIGHT_CENTER,
             };
             let width = if *width > 0. { *width } else { f32::INFINITY };
-            let galley = p.layout(text.clone(), font, color(*tint), width);
+            let text = text.clone();
+            let mut job = egui::text::LayoutJob::simple(text, font, color(*tint), width);
+            // Each line of a paragraph, not only the whole of it.
+            job.halign = align.x();
+            let galley = p.layout_job(job);
             let place = align.anchor_size(point(*at), galley.size());
-            p.galley(place.min, galley, color(*tint));
+            p.galley(place.min - galley.rect.min.to_vec2(), galley, color(*tint));
         }
         wire::Draw::Rect {
             rect: [x, y, width, height],

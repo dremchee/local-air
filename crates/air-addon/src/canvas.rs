@@ -75,6 +75,8 @@ pub struct Canvas<'a> {
     motion: [f32; 2],
     pub(crate) draws: Vec<Draw>,
     pub(crate) repaint_ms: u32,
+    /// The rectangle that is drawn into, which also takes the taps.
+    clipped: Option<[f32; 4]>,
 }
 
 impl<'a> Canvas<'a> {
@@ -123,6 +125,7 @@ impl<'a> Canvas<'a> {
             motion,
             draws: Vec::new(),
             repaint_ms: wire::NEVER,
+            clipped: None,
         }
     }
 
@@ -267,6 +270,7 @@ impl<'a> Canvas<'a> {
     /// Show what follows only inside the rectangle, such as a list that
     /// scrolls. [`Canvas::unclip`] ends it.
     pub fn clip(&mut self, x: f32, y: f32, width: f32, height: f32) {
+        self.clipped = Some([x, y, width, height]);
         self.draws.push(Draw::Clip {
             rect: [x, y, width, height],
         });
@@ -274,6 +278,7 @@ impl<'a> Canvas<'a> {
 
     pub fn unclip(&mut self) {
         self.clip(0., 0., 720., 720.);
+        self.clipped = None;
     }
 
     /// `image` stretched over the rectangle. A `tint` of white keeps its
@@ -313,20 +318,29 @@ impl<'a> Canvas<'a> {
         self.rect(x, y, width, height, 16., Color::FAINT);
         let (cx, cy) = (x + width / 2., y + height / 2.);
         self.text(cx, cy, 32., Color::WHITE, label);
-        self.tap.is_some_and(|at| within(at, x, y, width, height))
+        self.tapped_in(x, y, width, height)
     }
 
-    /// A switch of 104 × 56 from its left top corner. True when the finger
+    /// Whether the finger tapped inside the rectangle, where it is in sight.
+    pub(crate) fn tapped_in(&self, x: f32, y: f32, width: f32, height: f32) -> bool {
+        self.tap.is_some_and(|at| {
+            let clip = self.clipped;
+            let seen = clip.is_none_or(|[x, y, w, h]| within(at, x, y, w, h));
+            seen && within(at, x, y, width, height)
+        })
+    }
+
+    /// A switch of 108 × 60 from its left top corner. True when the finger
     /// turned it.
     pub fn toggle(&mut self, x: f32, y: f32, on: &mut bool) -> bool {
-        let turned = self.tap.is_some_and(|at| within(at, x, y, 104., 56.));
+        let turned = self.tapped_in(x - 10., y - 10., 128., 80.);
         *on ^= turned;
         let (ground, knob, at) = match *on {
-            true => (Color::WHITE, Color::BLACK, x + 76.),
-            false => (Color::FAINT, Color::GRAY, x + 28.),
+            true => (Color::WHITE, crate::ui::BACKGROUND, x + 78.),
+            false => (Color::rgb(66, 71, 74), Color::WHITE, x + 30.),
         };
-        self.rect(x, y, 104., 56., 28., ground);
-        self.circle(at, y + 28., 22., knob);
+        self.rect(x, y, 108., 60., 30., ground);
+        self.circle(at, y + 30., 24., knob);
         turned
     }
 
