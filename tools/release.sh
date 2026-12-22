@@ -1,6 +1,7 @@
 #!/bin/sh
 # Bump the product version, commit it, tag it and push both to origin.
-# The tag starts .github/workflows/release.yml, which signs and publishes.
+# The tag starts .github/workflows/release.yml, which checks, signs
+# and publishes.
 #
 #   sh tools/release.sh patch|minor|major|X.Y.Z [--dry-run] [--no-check] [--yes]
 #
@@ -109,4 +110,4 @@ if [ $yes -eq 0 ]; then
 fi
 git push -q origin main
 git push -q origin "$tag"
-echo "Pushed $tag. The release workflow signs and publishes it."
+echo "Pushed $tag. The release workflow checks, signs and publishes it."
