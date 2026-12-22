@@ -285,7 +285,7 @@ impl Egui {
 
     pub(super) fn update_saver_motion(&mut self, app: &App) {
         let screen = &app.screen;
-        if screen.mode != screen::Mode::Saver {
+        if screen.mode != screen::Mode::Saver || app.addon.saver_active() {
             if self.saver_motion.kind.is_some() {
                 self.saver_motion = SaverMotion::default();
             }

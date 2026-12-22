@@ -85,7 +85,7 @@ impl Demo {
         let drew = match &mut self.addon {
             Some(host) => host.pump(app),
             None => {
-                let missing = app.navigation.page == Page::Addon && app.addon.error.is_none();
+                let missing = app.navigation.page == Page::AddonMenu && app.addon.error.is_none();
                 if missing {
                     app.addon.error = Some("Set LOCAL_AIR_ADDON to its file".into());
                 }
@@ -728,7 +728,7 @@ impl ApplicationHandler for App {
                     || self.down;
                 (
                     demo.poll(Instant::now()) || active || aside,
-                    if active || aside || demo.ui.app.navigation.page == Page::Addon {
+                    if active || aside || matches!(demo.ui.app.navigation.page, Page::Addon(_)) {
                         16
                     } else {
                         100

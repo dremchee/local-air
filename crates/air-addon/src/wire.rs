@@ -4,8 +4,8 @@
 //! the older ones.
 //!
 //! A message is its length as a `u32` and then its fields, little-endian. The
-//! add-on starts with [`hello`]. Then the panel sends an [`Input`] and waits
-//! for the [`Frame`] that answers it.
+//! add-on starts with [`hello`], which says what it has. Then the panel sends
+//! an [`Input`] and waits for the [`Frame`] that answers it.
 use std::io::{self, Read, Write};
 
 pub const VERSION: u32 = 1;
@@ -35,18 +35,98 @@ pub struct Reading {
     pub unit: String,
 }
 
+/// The rows of the page of an add-on: its screens, its settings and the
+/// switch of its screensaver share them.
+pub const MAX_ROWS: usize = 6;
+const MAX_OPTIONS: usize = 16;
+
+/// What an add-on has. The panel builds its menus from this.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Manifest {
+    pub name: String,
+    /// The titles of its screens.
+    pub screens: Vec<String>,
+    /// It draws a screensaver.
+    pub saver: bool,
+    pub settings: Vec<Setting>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Setting {
+    pub key: String,
+    pub title: String,
+    pub kind: Kind,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Kind {
+    Toggle(bool),
+    Choice {
+        options: Vec<String>,
+        default: usize,
+    },
+}
+
+impl Manifest {
+    fn check(&self) -> io::Result<()> {
+        if self.screens.len() + self.settings.len() + usize::from(self.saver) > MAX_ROWS {
+            return Err(invalid("too many screens and settings"));
+        }
+        let fits = |kind: &Kind| match kind {
+            Kind::Toggle(_) => true,
+            Kind::Choice { options, default } => {
+                options.len() <= MAX_OPTIONS && *default < options.len()
+            }
+        };
+        match self.settings.iter().all(|s| fits(&s.kind)) {
+            true => Ok(()),
+            false => Err(invalid("options of a setting")),
+        }
+    }
+}
+
+/// What the panel shows of the add-on.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum View {
+    #[default]
+    Hidden,
+    /// A screen of the manifest, below the title.
+    Screen(u32),
+    /// The whole display.
+    Saver,
+}
+
 /// What an add-on knows about the device.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Data {
     /// `en`, `ru` and so on.
     pub locale: String,
     pub readings: Vec<Reading>,
+    /// The settings of the add-on by key: 0 or 1 for a toggle, the number of
+    /// the option for a choice.
+    pub values: Vec<(String, u32)>,
+}
+
+impl Data {
+    fn value(&self, key: &str) -> u32 {
+        self.values
+            .iter()
+            .find(|(k, _)| k == key)
+            .map_or(0, |(_, v)| *v)
+    }
+    pub fn toggle(&self, key: &str) -> bool {
+        self.value(key) != 0
+    }
+    pub fn choice(&self, key: &str) -> usize {
+        self.value(key) as usize
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Input {
     /// A steady clock in milliseconds.
     pub now_ms: u64,
+    pub view: View,
     pub touches: Vec<Touch>,
     pub data: Data,
 }
@@ -113,21 +193,64 @@ fn receive(r: &mut impl Read) -> io::Result<Vec<u8>> {
 }
 
 /// The first message of an add-on.
-pub fn hello(w: &mut impl Write) -> io::Result<()> {
-    send(w, &[&MAGIC[..], &VERSION.to_le_bytes()].concat())
+pub fn hello(w: &mut impl Write, manifest: &Manifest) -> io::Result<()> {
+    manifest.check()?;
+    let mut out = [&MAGIC[..], &VERSION.to_le_bytes()].concat();
+    put_str(&mut out, &manifest.name);
+    put_strs(&mut out, &manifest.screens);
+    out.push(u8::from(manifest.saver));
+    put_u32(&mut out, manifest.settings.len() as u32);
+    for setting in &manifest.settings {
+        put_str(&mut out, &setting.key);
+        put_str(&mut out, &setting.title);
+        match &setting.kind {
+            Kind::Toggle(on) => out.extend_from_slice(&[0, u8::from(*on)]),
+            Kind::Choice { options, default } => {
+                out.push(1);
+                put_strs(&mut out, options);
+                put_u32(&mut out, *default as u32);
+            }
+        }
+    }
+    send(w, &out)
 }
 
-/// The version of the add-on, when this panel can talk to it.
-pub fn read_hello(r: &mut impl Read) -> io::Result<u32> {
+/// What the add-on has, when this panel can talk to it.
+pub fn read_hello(r: &mut impl Read) -> io::Result<Manifest> {
     let body = receive(r)?;
     let mut b = Bytes(&body);
     if b.take(4)? != MAGIC {
         return Err(invalid("not an add-on"));
     }
-    match b.u32()? {
-        VERSION => Ok(VERSION),
-        _ => Err(invalid("the add-on needs a newer panel")),
+    if b.u32()? != VERSION {
+        return Err(invalid("the add-on needs a newer panel"));
     }
+    let name = b.str()?;
+    let screens = b.strs()?;
+    let saver = b.u8()? != 0;
+    let settings = (0..b.count(10)?)
+        .map(|_| {
+            let (key, title) = (b.str()?, b.str()?);
+            let kind = match b.u8()? {
+                0 => Kind::Toggle(b.u8()? != 0),
+                1 => Kind::Choice {
+                    options: b.strs()?,
+                    default: b.u32()? as usize,
+                },
+                _ => return Err(invalid("unknown setting")),
+            };
+            Ok(Setting { key, title, kind })
+        })
+        .collect::<io::Result<_>>()?;
+    b.end()?;
+    let manifest = Manifest {
+        name,
+        screens,
+        saver,
+        settings,
+    };
+    manifest.check()?;
+    Ok(manifest)
 }
 
 struct Bytes<'a>(&'a [u8]);
@@ -165,6 +288,9 @@ impl<'a> Bytes<'a> {
         let n = self.u32()? as usize;
         String::from_utf8(self.take(n)?.to_vec()).map_err(|_| invalid("not UTF-8"))
     }
+    fn strs(&mut self) -> io::Result<Vec<String>> {
+        (0..self.count(4)?).map(|_| self.str()).collect()
+    }
     /// A count of items of at least `size` bytes each.
     fn count(&mut self, size: usize) -> io::Result<usize> {
         let n = self.u32()? as usize;
@@ -190,10 +316,21 @@ fn put_str(out: &mut Vec<u8>, v: &str) {
     put_u32(out, v.len() as u32);
     out.extend_from_slice(v.as_bytes());
 }
+fn put_strs(out: &mut Vec<u8>, v: &[String]) {
+    put_u32(out, v.len() as u32);
+    v.iter().for_each(|v| put_str(out, v));
+}
 
 impl Input {
     pub fn write(&self, w: &mut impl Write) -> io::Result<()> {
         let mut out = self.now_ms.to_le_bytes().to_vec();
+        let (view, screen) = match self.view {
+            View::Hidden => (0, 0),
+            View::Screen(i) => (1, i),
+            View::Saver => (2, 0),
+        };
+        out.push(view);
+        put_u32(&mut out, screen);
         put_u32(&mut out, self.touches.len() as u32);
         for touch in &self.touches {
             let (kind, x, y) = match *touch {
@@ -215,6 +352,11 @@ impl Input {
             put_str(&mut out, &reading.text);
             put_str(&mut out, &reading.unit);
         }
+        put_u32(&mut out, self.data.values.len() as u32);
+        for (key, value) in &self.data.values {
+            put_str(&mut out, key);
+            put_u32(&mut out, *value);
+        }
         send(w, &out)
     }
 
@@ -222,6 +364,12 @@ impl Input {
         let body = receive(r)?;
         let mut b = Bytes(&body);
         let now_ms = b.u64()?;
+        let view = match (b.u8()?, b.u32()?) {
+            (0, _) => View::Hidden,
+            (1, i) => View::Screen(i),
+            (2, _) => View::Saver,
+            _ => return Err(invalid("unknown view")),
+        };
         let touches = (0..b.count(9)?)
             .map(|_| {
                 let (kind, x, y) = (b.u8()?, b.f32()?, b.f32()?);
@@ -247,11 +395,19 @@ impl Input {
                 })
             })
             .collect::<io::Result<_>>()?;
+        let values = (0..b.count(8)?)
+            .map(|_| Ok((b.str()?, b.u32()?)))
+            .collect::<io::Result<_>>()?;
         b.end()?;
         Ok(Self {
             now_ms,
+            view,
             touches,
-            data: Data { locale, readings },
+            data: Data {
+                locale,
+                readings,
+                values,
+            },
         })
     }
 }
@@ -392,6 +548,7 @@ mod tests {
     fn messages_survive_the_trip() {
         let input = Input {
             now_ms: 5,
+            view: View::Screen(1),
             touches: vec![Touch::Down(1., 2.), Touch::Cancel],
             data: Data {
                 locale: "ru".into(),
@@ -401,6 +558,7 @@ mod tests {
                     text: "600".into(),
                     unit: "ppm".into(),
                 }],
+                values: vec![("chart".into(), 1)],
             },
         };
         let mut bytes = Vec::new();
@@ -409,6 +567,28 @@ mod tests {
         let mut read = &bytes[..];
         assert_eq!(Input::read(&mut read).unwrap(), input);
         assert_eq!(Frame::read(&mut read).unwrap(), frame(2));
+    }
+
+    #[test]
+    fn a_manifest_survives_the_trip_and_must_fit_the_page() {
+        let mut manifest = Manifest {
+            name: "Pulse".into(),
+            screens: vec!["Chart".into()],
+            saver: true,
+            settings: vec![Setting {
+                key: "span".into(),
+                title: "Span".into(),
+                kind: Kind::Choice {
+                    options: vec!["1".into(), "2".into()],
+                    default: 1,
+                },
+            }],
+        };
+        let mut bytes = Vec::new();
+        hello(&mut bytes, &manifest).unwrap();
+        assert_eq!(read_hello(&mut &bytes[..]).unwrap(), manifest);
+        manifest.screens = vec!["Chart".into(); MAX_ROWS];
+        assert!(hello(&mut bytes, &manifest).is_err());
     }
 
     #[test]

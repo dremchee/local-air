@@ -12,9 +12,10 @@ const DIGITS: &[u8] = include_bytes!("../../../panel/assets/fonts/D-DINCondensed
 
 /// Draws `addon` until the panel closes the pipe.
 pub fn run(addon: impl Addon) -> io::Result<()> {
+    let manifest = addon.manifest();
     let mut screen = Screen::new(addon);
     let (mut input, mut output) = (io::stdin().lock(), io::stdout().lock());
-    wire::hello(&mut output)?;
+    wire::hello(&mut output, &manifest)?;
     loop {
         let next = match wire::Input::read(&mut input) {
             Ok(next) => next,
@@ -78,7 +79,11 @@ impl<A: Addon> Screen<A> {
             events,
             ..Default::default()
         };
-        let out = self.ctx.run_ui(raw, |ui| self.addon.draw(ui, &input.data));
+        let out = self.ctx.run_ui(raw, |ui| match input.view {
+            wire::View::Hidden => {}
+            wire::View::Screen(i) => self.addon.screen(i as usize, ui, &input.data),
+            wire::View::Saver => self.addon.saver(ui, &input.data),
+        });
         let repaint_ms = out
             .viewport_output
             .get(&egui::ViewportId::ROOT)

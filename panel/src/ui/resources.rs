@@ -81,6 +81,7 @@ impl Egui {
         Ok(Self {
             gpu: None,
             addon_textures: Default::default(),
+            addon_tile: None,
             missed_textures: Default::default(),
             layer: None,
             spare: Vec::new(),

@@ -1,8 +1,8 @@
-//! Runs the add-on of the open page as a process of its own. It can crash or
+//! Runs an add-on as a process of its own. It can crash or
 //! hang without taking the panel with it: there is one input in flight at a
 //! time, and a thread reads the answers.
 use crate::{app::App, nav::Page, screen::Mode, system::Power, KEYS, SENSORS};
-use air_addon::wire::{self, Data, Frame, Input, Reading};
+use air_addon::wire::{self, Data, Frame, Input, Manifest, Reading, View};
 use std::{
     io::{self, BufReader},
     path::PathBuf,
@@ -24,12 +24,18 @@ pub struct Host {
 struct Run {
     child: Child,
     input: ChildStdin,
-    frames: Receiver<io::Result<Frame>>,
+    messages: Receiver<io::Result<Message>>,
     /// When the input without an answer was sent.
     sent: Option<Instant>,
     /// When the add-on wants a frame without input.
     due: Option<Instant>,
+    view: View,
     data: Data,
+}
+
+enum Message {
+    Hello(Manifest),
+    Frame(Frame),
 }
 
 impl Drop for Run {
@@ -49,15 +55,16 @@ impl Run {
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(io::Error::other("no pipes"));
         };
-        let (tx, frames) = mpsc::sync_channel(1);
+        let (tx, messages) = mpsc::sync_channel(1);
         std::thread::spawn(move || {
             let mut output = BufReader::new(output);
-            if let Err(e) = wire::read_hello(&mut output) {
-                let _ = tx.send(Err(e));
+            let hello = wire::read_hello(&mut output).map(Message::Hello);
+            let failed = hello.is_err();
+            if tx.send(hello).is_err() || failed {
                 return;
             }
             loop {
-                let frame = Frame::read(&mut output);
+                let frame = Frame::read(&mut output).map(Message::Frame);
                 let failed = frame.is_err();
                 if tx.send(frame).is_err() || failed {
                     return;
@@ -67,9 +74,11 @@ impl Run {
         Ok(Self {
             child,
             input,
-            frames,
-            sent: None,
-            due: Some(Instant::now()),
+            messages,
+            // The hello is the first answer.
+            sent: Some(Instant::now()),
+            due: None,
+            view: View::Hidden,
             data: Data::default(),
         })
     }
@@ -79,8 +88,13 @@ impl Run {
     fn pump(&mut self, app: &mut App, now_ms: u64) -> Result<bool, String> {
         let now = Instant::now();
         let mut changed = false;
-        match self.frames.try_recv() {
-            Ok(Ok(frame)) => {
+        match self.messages.try_recv() {
+            Ok(Ok(Message::Hello(manifest))) => {
+                self.sent = None;
+                app.addon.manifest = Some(manifest);
+                changed = true;
+            }
+            Ok(Ok(Message::Frame(frame))) => {
                 if self.sent.take().is_none() {
                     return Err("sent a frame nobody asked for".into());
                 }
@@ -100,14 +114,26 @@ impl Run {
                 false => Ok(changed),
             };
         }
+        let view = view(app);
         let data = data(app);
-        if app.addon.touches.is_empty() && data == self.data && self.due.is_none_or(|due| now < due)
-        {
+        let moved = view != self.view;
+        if moved {
+            // What was drawn belongs to the view that was left.
+            app.addon.meshes.clear();
+            app.addon.touches.clear();
+            self.view = view;
+            changed = true;
+        }
+        let idle = app.addon.touches.is_empty()
+            && data == self.data
+            && self.due.is_none_or(|due| now < due);
+        if view == View::Hidden || (idle && !moved) {
             return Ok(changed);
         }
         self.data = data.clone();
         Input {
             now_ms,
+            view,
             touches: std::mem::take(&mut app.addon.touches),
             data,
         }
@@ -115,6 +141,17 @@ impl Run {
         .map_err(|_| "stopped")?;
         self.sent = Some(now);
         Ok(changed)
+    }
+}
+
+fn view(app: &App) -> View {
+    let open = app.power == Power::Closed;
+    match app.navigation.page {
+        Page::Addon(screen) if open && app.screen.mode == Mode::Active => {
+            View::Screen(screen.into())
+        }
+        _ if open && app.screen.mode == Mode::Saver && app.addon.saver_active() => View::Saver,
+        _ => View::Hidden,
     }
 }
 
@@ -139,6 +176,13 @@ fn data(app: &App) -> Data {
                 unit: prefs.units.localized_label(sensor, prefs.locale).into(),
             })
             .collect(),
+        values: app
+            .addon
+            .manifest
+            .iter()
+            .flat_map(|m| &m.settings)
+            .map(|s| (s.key.clone(), app.addon.value(s)))
+            .collect(),
     }
 }
 
@@ -152,20 +196,9 @@ impl Host {
         }
     }
 
-    /// Call often. It starts the add-on when its page opens, stops it when
-    /// the page closes and starts it again when its file changes. True when
-    /// the display needs a new frame.
+    /// Call often. It starts the add-on and starts it again when its file
+    /// changes. True when the display needs a new frame.
     pub fn pump(&mut self, app: &mut App) -> bool {
-        if app.navigation.page != Page::Addon {
-            if self.run.take().is_some() || app.addon.error.is_some() {
-                app.addon.restart();
-            }
-            self.modified = None;
-            return false;
-        }
-        if app.screen.mode != Mode::Active || app.power != Power::Closed {
-            return false;
-        }
         let modified = std::fs::metadata(&self.path)
             .and_then(|m| m.modified())
             .ok();
@@ -173,11 +206,6 @@ impl Host {
             self.modified = Some(modified.unwrap_or(SystemTime::UNIX_EPOCH));
             self.run = None;
             app.addon.restart();
-            app.addon.name = self
-                .path
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
             match Run::start(&self.path) {
                 Ok(run) => self.run = Some(run),
                 Err(e) => self.fail(app, &e.to_string()),

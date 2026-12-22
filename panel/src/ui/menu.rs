@@ -61,6 +61,18 @@ impl Egui {
             }
             .paint(p, tile.into());
         }
+        if let Some(manifest) = &app.addon.manifest {
+            let tile = Grid {
+                origin: crate::input::geometry::point(MENU_GRID.origin.x, offset),
+                ..MENU_GRID
+            }
+            .cell(MENU.len());
+            MenuTile {
+                title: &manifest.name,
+                icon: self.icon("sensor"),
+            }
+            .paint(p, tile.into());
+        }
     }
 }
 

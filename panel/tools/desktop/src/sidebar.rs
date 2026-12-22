@@ -440,7 +440,7 @@ fn shown_screen(app: &App) -> Option<usize> {
         Mode::Active if app.power != Power::Closed => Some(1),
         Mode::Active if page == Page::Installation || offer => Some(5),
         Mode::Active if page == Page::Sensors => Some(0),
-        Mode::Active if page == Page::Addon => Some(6),
+        Mode::Active if page == Page::AddonMenu => Some(6),
         Mode::Active if app.guide_pending() => Some(3),
         Mode::Active => None,
     }
@@ -505,7 +505,7 @@ fn screens(ui: &Ui, view: &mut View, app: &mut App) -> bool {
         3 => app.begin_guide(),
         4 => app.screen.mode = Mode::Off,
         5 => Controls::offer_install(app),
-        _ => app.navigation.page = Page::Addon,
+        _ => app.navigation.page = Page::AddonMenu,
     }
     true
 }

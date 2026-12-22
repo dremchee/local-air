@@ -95,6 +95,18 @@ impl Bitmap {
 }
 
 impl Egui {
+    pub(super) fn invalidate_menu(&mut self) {
+        if self
+            .layer
+            .as_ref()
+            .is_some_and(|l| matches!(l.kind, Kind::Menu(..)))
+        {
+            self.discard_layer();
+        }
+        self.previous_layer = None;
+        self.scroll_cache = None;
+    }
+
     pub(super) fn invalidate_cards(&mut self) {
         if self
             .layer
@@ -315,7 +327,7 @@ impl Egui {
                 }
                 Kind::Menu(app.screen.prefs.locale)
             }
-            Mode::Saver if app.screen.prefs.eyes => {
+            Mode::Saver if app.screen.prefs.eyes || app.addon.saver_active() => {
                 frame.fill([0, 0, 0, 255]);
                 return;
             }

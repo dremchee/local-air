@@ -96,6 +96,8 @@ impl BenchRenderer for EguiSoftwareRender {
 pub struct Egui {
     ctx: Context,
     addon_textures: std::collections::HashMap<u64, TextureHandle>,
+    /// The name on the add-on tile of the cached menu.
+    addon_tile: Option<String>,
     gpu: Option<Box<dyn gpu::Backend>>,
     /// Textures the CPU drew with that the GPU driver has yet to receive.
     missed_textures: egui::TexturesDelta,
@@ -309,6 +311,10 @@ impl Egui {
                 }
 
                 if app.screen.mode == screen::Mode::Saver {
+                    if !eyes && app.addon.saver_active() {
+                        self.addon_meshes(app, p, rect);
+                        return;
+                    }
                     if eyes {
                         self.paint_eyes(p, level);
                         return;

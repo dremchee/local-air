@@ -31,6 +31,37 @@ impl App {
         }
     }
 
+    fn addon_tap(&mut self, start: Point, pos: Point) -> bool {
+        use crate::app::addon::Row;
+        let hit = |i: &usize| settings::hit(*i, start, pos);
+        let Some(index) = (0..self.addon.rows().count()).find(hit) else {
+            return false;
+        };
+        let screens = self.addon.manifest.as_ref().map_or(0, |m| m.screens.len());
+        let row = settings::row(index).center().y;
+        // A row borrows the manifest, so take what the tap needs from it.
+        let (open, toggle, saver) = match self.addon.rows().nth(index) {
+            Some(Row::Screen(screen, _)) => (Some(screen), false, false),
+            Some(Row::Setting(s)) => {
+                let toggle = matches!(s.kind, air_addon::wire::Kind::Toggle(_));
+                (None, toggle, false)
+            }
+            Some(Row::Saver) => (None, false, true),
+            None => return false,
+        };
+        if let Some(screen) = open {
+            self.navigation.page = Page::Addon(screen);
+        } else if saver {
+            self.addon.use_saver = !self.addon.use_saver;
+            self.navigation.motion.switched(row, self.addon.use_saver);
+        } else if let Some(value) = self.addon.change(index - screens) {
+            if toggle {
+                self.navigation.motion.switched(row, value != 0);
+            }
+        }
+        true
+    }
+
     fn pm25_action(&mut self, action: crate::settings::pm25::Action) {
         use crate::settings::pm25::{self, Action};
         let p = &mut self.screen.prefs;
@@ -70,7 +101,8 @@ impl App {
                 _ => return false,
             },
             Page::Menu => self.navigation.step_back(Page::Quick),
-            Page::Addon => self.navigation.step_back(Page::Sensors),
+            Page::Addon(_) => self.navigation.step_back(Page::AddonMenu),
+            Page::AddonMenu => self.navigation.go_back(Page::Menu),
             Page::TvocHelp => self.navigation.step_back(Page::Sensors),
             Page::History => self.navigation.go_back(Page::Sensors),
             Page::Legend => self.close_legend(),
@@ -209,7 +241,10 @@ impl App {
                     return false;
                 }
                 let index = row * 2 + col;
-                let Some(&page) = MENU_PAGES.get(index) else {
+                // The add-on takes the free cell after the other tiles.
+                let addon = (index == MENU_PAGES.len() && self.addon.manifest.is_some())
+                    .then_some(&Page::AddonMenu);
+                let Some(&page) = MENU_PAGES.get(index).or(addon) else {
                     return false;
                 };
                 if page == Page::PrivateCloud {
@@ -225,6 +260,7 @@ impl App {
                     self.navigation.page = page;
                 }
             }
+            Page::AddonMenu => return self.addon_tap(start, pos),
             Page::Summary => {
                 if !self.open_summary_chart(start, pos) {
                     return false;

@@ -1,46 +1,93 @@
 //! The panel drives the test add-on through its pipes.
-use air_display::{nav::Page, services::addon::Host, touch::Pointer, Preview, SIDE};
+use air_display::{nav::Page, services::addon::Host, settings, touch::Pointer, Preview, SIDE};
 use std::time::{Duration, Instant};
+
+struct Panel {
+    ui: Preview,
+    host: Host,
+    pixels: Vec<[u8; 4]>,
+}
+
+impl Panel {
+    /// Let the add-on answer and draw the display.
+    fn settle(&mut self, name: &str) -> Vec<[u8; 4]> {
+        let until = Instant::now() + Duration::from_millis(600);
+        while Instant::now() < until {
+            self.host.pump(&mut self.ui.app);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        self.ui.render(&mut self.pixels).unwrap();
+        assert_eq!(self.ui.app.addon.error, None);
+        save(name, &self.pixels);
+        self.pixels.clone()
+    }
+
+    fn tap(&mut self, x: f32, y: f32) {
+        for down in [true, false] {
+            self.ui.app.input(Pointer::button(x, y, down));
+        }
+    }
+
+    fn tap_row(&mut self, index: usize) {
+        let at = settings::row(index).center();
+        self.tap(at.x, at.y);
+    }
+}
 
 #[test]
 #[ignore = "needs: cargo build -p air-addon --example pulse"]
-fn the_add_on_draws_and_answers_taps() {
+fn the_add_on_has_a_screen_settings_and_a_screensaver() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../target/debug/examples/pulse"
     );
-    let mut ui = Preview::new().unwrap();
-    let mut host = Host::new(path.into());
-    let mut pixels = vec![[0; 4]; SIDE * SIDE];
-    ui.render(&mut pixels).unwrap();
-    ui.app.navigation.page = Page::Addon;
-    let mut settle = |ui: &mut Preview, pixels: &mut Vec<[u8; 4]>| {
-        let until = Instant::now() + Duration::from_millis(600);
-        while Instant::now() < until {
-            host.pump(&mut ui.app);
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        ui.render(pixels).unwrap();
-        assert_eq!(ui.app.addon.error, None);
+    let mut panel = Panel {
+        ui: Preview::new().unwrap(),
+        host: Host::new(path.into()),
+        pixels: vec![[0; 4]; SIDE * SIDE],
     };
-    settle(&mut ui, &mut pixels);
-    let first = pixels.clone();
-    save("addon-first.rgb", &first);
-    for down in [true, false] {
-        ui.app.input(Pointer::button(360., 500., down));
+    panel.ui.app.navigation.page = Page::Menu;
+    panel.ui.app.navigation.scroll = air_display::nav::menu_tap(Page::About).unwrap().0;
+    panel.ui.render(&mut panel.pixels).unwrap();
+    let without = panel.pixels.clone();
+    // The tile appears once the add-on said what it has.
+    assert!(panel.settle("menu") != without);
+    let (_, about) = air_display::nav::menu_tap(Page::About).unwrap();
+    panel.tap(720. - about.x, about.y);
+    assert_eq!(panel.ui.app.navigation.page, Page::AddonMenu);
+    let rows = panel.settle("rows");
+
+    panel.tap_row(0);
+    assert_eq!(panel.ui.app.navigation.page, Page::Addon(0));
+    let screen = panel.settle("screen");
+    panel.tap(360., 500.);
+    assert!(panel.settle("tapped") != screen);
+    panel.tap(55., 55.);
+    assert_eq!(panel.ui.app.navigation.page, Page::AddonMenu);
+
+    // The toggle, the next option and the screensaver.
+    for index in 1..4 {
+        panel.tap_row(index);
     }
-    settle(&mut ui, &mut pixels);
-    save("addon-tapped.rgb", &pixels);
-    assert!(first != pixels);
-    for down in [true, false] {
-        ui.app.input(Pointer::button(55., 55., down));
+    std::thread::sleep(Duration::from_millis(300));
+    panel.ui.app.tick_ui(Duration::from_secs(5));
+    assert!(panel.settle("changed") != rows);
+    assert!(panel.ui.app.addon.saver_active());
+    panel.ui.app.screen.show_saver();
+    // Drawing moves the fade to the screensaver.
+    for seconds in 6..10 {
+        panel.ui.app.tick_ui(Duration::from_secs(seconds));
+        panel.ui.render(&mut panel.pixels).unwrap();
     }
-    assert_eq!(ui.app.navigation.page, Page::Sensors);
+    let saver = panel.settle("saver");
+    // The title of the page is gone, the screensaver has the whole display.
+    let title = |frame: &[[u8; 4]]| frame[..120 * SIDE].to_vec();
+    assert!(title(&saver) != title(&rows));
 }
 
 fn save(name: &str, pixels: &[[u8; 4]]) {
     if let Ok(dir) = std::env::var("SHOTS") {
         let rgb: Vec<u8> = pixels.iter().flat_map(|p| [p[2], p[1], p[0]]).collect();
-        std::fs::write(format!("{dir}/{name}"), rgb).unwrap();
+        std::fs::write(format!("{dir}/{name}.rgb"), rgb).unwrap();
     }
 }
