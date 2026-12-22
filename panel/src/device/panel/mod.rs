@@ -147,6 +147,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         let path = Path::new(device_paths::CONFIG).join("addon");
         air_display::services::addon::Installed::new(path)
     });
+    let mut addon_history = air_display::services::addon::History::default();
     while full || begin.elapsed() < limit {
         let frames = lcd.frames();
         let now = match supervisor.poll(&app, &wifi, system.as_mut(), &mut samples)? {
@@ -194,6 +195,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         )?;
         redraw |= environment_changed;
         if let Some(addon) = &mut addon {
+            addon_history.poll(&mut app, get);
             redraw |= addon.pump(&mut app);
         }
         redraw |= frame_clock.preparation_due();

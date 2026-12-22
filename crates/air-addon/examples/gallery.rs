@@ -1,5 +1,5 @@
 //! The controls of `air_addon::ui`, one screen for each group.
-use air_addon::{ui, Addon, Area, Button, Canvas, Data, Manifest};
+use air_addon::{ui, Addon, Area, Button, Canvas, Color, Data, Manifest};
 
 #[derive(Default)]
 struct Gallery {
@@ -14,13 +14,18 @@ impl Addon for Gallery {
     fn manifest(&self) -> Manifest {
         Manifest {
             name: "Gallery".into(),
-            screens: vec!["Controls".into(), "List".into()],
+            screens: vec!["Controls".into(), "List".into(), "Today".into()],
+            history: true,
             ..Default::default()
         }
     }
 
-    fn screen(&mut self, screen: usize, canvas: &mut Canvas<'_>, _data: &Data) {
+    fn screen(&mut self, screen: usize, canvas: &mut Canvas<'_>, data: &Data) {
         let mut page = Area::page();
+        if screen == 2 {
+            today(canvas, page, data);
+            return;
+        }
         if screen == 1 {
             canvas.list(page, 12, &mut self.offset, |canvas, i, row| {
                 if canvas.check_row(row, &format!("Choice {}", i + 1), self.picked == i) {
@@ -30,15 +35,25 @@ impl Addon for Gallery {
             return;
         }
         if self.asking {
-            let buttons = [("Cancel", Button::Secondary), ("Delete", Button::Destructive)];
+            let buttons = [
+                ("Cancel", Button::Secondary),
+                ("Delete", Button::Destructive),
+            ];
             let body = "All samples of this add-on will be removed from the device.";
-            if canvas.dialog("Delete the history?", body, buttons).is_some() {
+            if canvas
+                .dialog("Delete the history?", body, buttons)
+                .is_some()
+            {
                 self.asking = false;
             }
             return;
         }
         canvas.switch_row(page.take_top(ui::ROW), "Sound", &mut self.on);
-        canvas.segmented(page.take_top(ui::ROW), &["Day", "Week", "Month"], &mut self.span);
+        canvas.segmented(
+            page.take_top(ui::ROW),
+            &["Day", "Week", "Month"],
+            &mut self.span,
+        );
         canvas.info_row(page.take_top(ui::ROW), "Address", "192.168.1.20");
         canvas.link_row(page.take_top(ui::ROW), "Network", "Home");
         let [left, right] = page.take_bottom(ui::ROW).columns();
@@ -46,6 +61,31 @@ impl Addon for Gallery {
             self.asking = true;
         }
         canvas.action(right, Button::Primary, "Done");
+    }
+}
+
+/// The weather outside and a day of CO₂.
+fn today(canvas: &mut Canvas<'_>, mut page: Area, data: &Data) {
+    let outside = data.weather.as_ref();
+    let value = outside.map(|w| format!("{:.0}°", w.temp));
+    let city = outside.map_or("Outside", |w| w.city.as_str());
+    canvas.info_row(
+        page.take_top(ui::ROW),
+        city,
+        value.as_deref().unwrap_or("--"),
+    );
+    let Some((_, day)) = data.history.iter().find(|(key, _)| key == "co2") else {
+        return;
+    };
+    let top = day.iter().flatten().fold(1000_f32, |top, &v| top.max(v));
+    let width = page.width / day.len().max(1) as f32;
+    for (i, value) in day.iter().enumerate() {
+        if let Some(value) = value {
+            let height = page.height * value / top;
+            let x = page.x + width * i as f32;
+            let y = page.y + page.height - height;
+            canvas.rect(x, y, width - 2., height, 2., Color::WHITE);
+        }
     }
 }
 

@@ -15,6 +15,7 @@ impl Addon for App {
             screens: vec!["Hello".into()],
             saver: true,
             home: true,
+            history: false,
             settings: vec![Setting {
                 key: "count".into(),
                 title: "Count taps".into(),

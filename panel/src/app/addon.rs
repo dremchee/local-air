@@ -21,6 +21,8 @@ pub struct Addon {
     pub(crate) draws: Vec<Draw>,
     /// Pictures that arrived and are not drawn yet.
     pub(crate) images: Vec<(u64, Pixels)>,
+    /// The last day of each sensor, while the add-on asks for it.
+    pub(crate) history: Vec<(String, Vec<Option<f32>>)>,
     /// The pictures of an earlier run are gone.
     pub(crate) restarted: bool,
 }
@@ -138,5 +140,29 @@ impl crate::app::App {
     /// The screensaver of the add-on is chosen and it can draw it.
     pub fn addon_saver_active(&self) -> bool {
         self.screen.prefs.addon_saver && self.addon.saver_name().is_some()
+    }
+}
+impl crate::app::App {
+    /// The add-on asks for the last day and has none.
+    pub fn addon_needs_history(&self) -> bool {
+        let asks = self.addon.manifest.as_ref().is_some_and(|m| m.history);
+        asks && self.addon.history.is_empty()
+    }
+
+    /// Where the station has the last day.
+    pub fn addon_history_path(&self) -> String {
+        self.history_path(crate::history::Window::Day)
+    }
+
+    /// Take the last day out of what the station answered.
+    pub fn set_addon_history(&mut self, day: &serde_json::Value) {
+        self.addon.history = crate::KEYS
+            .iter()
+            .filter_map(|&key| {
+                let slots = day["sensors"][key].as_array()?;
+                let slots = slots.iter().map(|v| v.as_f64().map(|v| v as f32));
+                Some((key.to_owned(), slots.collect()))
+            })
+            .collect();
     }
 }

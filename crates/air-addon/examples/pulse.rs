@@ -37,6 +37,7 @@ impl Addon for Pulse {
             screens: vec!["Live chart".into()],
             saver: true,
             home: true,
+            history: false,
             settings: vec![
                 Setting {
                     key: "chart".into(),

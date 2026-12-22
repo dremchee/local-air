@@ -57,6 +57,8 @@ pub struct Manifest {
     /// It draws a page of the home screen, reached by a swipe.
     pub home: bool,
     pub settings: Vec<Setting>,
+    /// It wants the readings of the last day in [`Data::history`].
+    pub history: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -118,7 +120,50 @@ pub struct Data {
     /// The settings of the add-on by key: 0 or 1 for a toggle, the number of
     /// the option for a choice.
     pub values: Vec<(String, u32)>,
+    /// The last 24 hours of each sensor by key, a value for every quarter of
+    /// an hour, the oldest first, in the unit of [`Reading::value`]. Empty
+    /// unless [`Manifest::history`] asks for it and the panel has it.
+    pub history: Vec<(String, Vec<Option<f32>>)>,
+    /// Outside, when the panel has a current forecast.
+    pub weather: Option<Weather>,
 }
+
+/// The forecast of the panel. Temperatures are in the unit the user chose.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Weather {
+    /// The name of the city.
+    pub city: String,
+    pub temp: f32,
+    pub sky: Sky,
+    /// The lowest and highest temperature of today.
+    pub range: Option<(f32, f32)>,
+    pub uv: Option<u8>,
+    pub aqi: Option<u16>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sky {
+    #[default]
+    Unknown,
+    Sun,
+    Moon,
+    Cloud,
+    Rain,
+    Snow,
+    PartlyCloudy,
+    PartlyCloudyNight,
+}
+
+const SKIES: [Sky; 8] = [
+    Sky::Unknown,
+    Sky::Sun,
+    Sky::Moon,
+    Sky::Cloud,
+    Sky::Rain,
+    Sky::Snow,
+    Sky::PartlyCloudy,
+    Sky::PartlyCloudyNight,
+];
 
 /// A moment of local time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -343,6 +388,7 @@ pub fn hello(w: &mut impl Write, manifest: &Manifest) -> io::Result<()> {
             }
         }
     }
+    out.push(u8::from(manifest.history));
     send(w, &out)
 }
 
@@ -376,8 +422,10 @@ pub fn read_hello(r: &mut impl Read) -> io::Result<(u32, Manifest)> {
             Ok(Setting { key, title, kind })
         })
         .collect::<io::Result<_>>()?;
+    let history = version >= 2 && b.u8()? != 0;
     b.end()?;
     let manifest = Manifest {
+        history,
         name,
         screens,
         saver,
@@ -451,6 +499,14 @@ fn put_str(out: &mut Vec<u8>, v: &str) {
     put_u32(out, v.len() as u32);
     out.extend_from_slice(v.as_bytes());
 }
+fn put_maybe(out: &mut Vec<u8>, v: Option<f32>) {
+    out.push(u8::from(v.is_some()));
+    put_f32(out, v.unwrap_or_default());
+}
+fn take_maybe(b: &mut Bytes) -> io::Result<Option<f32>> {
+    let (present, value) = (b.u8()? != 0, b.f32()?);
+    Ok(present.then_some(value))
+}
 fn put_strs(out: &mut Vec<u8>, v: &[String]) {
     put_u32(out, v.len() as u32);
     v.iter().for_each(|v| put_str(out, v));
@@ -497,6 +553,24 @@ impl Input {
             put_u32(&mut out, *value);
         }
         if version >= 2 {
+            put_u32(&mut out, self.data.history.len() as u32);
+            for (key, slots) in &self.data.history {
+                put_str(&mut out, key);
+                put_u32(&mut out, slots.len() as u32);
+                for slot in slots {
+                    put_maybe(&mut out, *slot);
+                }
+            }
+            out.push(u8::from(self.data.weather.is_some()));
+            if let Some(weather) = &self.data.weather {
+                put_str(&mut out, &weather.city);
+                put_f32(&mut out, weather.temp);
+                out.push(weather.sky as u8);
+                put_maybe(&mut out, weather.range.map(|r| r.0));
+                put_maybe(&mut out, weather.range.map(|r| r.1));
+                put_maybe(&mut out, weather.uv.map(f32::from));
+                put_maybe(&mut out, weather.aqi.map(f32::from));
+            }
             out.push(u8::from(self.metrics.is_some()));
             if let Some(metrics) = &self.metrics {
                 for table in [&metrics.body, &metrics.digits] {
@@ -552,6 +626,32 @@ impl Input {
         let values = (0..b.count(8)?)
             .map(|_| Ok((b.str()?, b.u32()?)))
             .collect::<io::Result<_>>()?;
+        let history = (0..b.count(8)?)
+            .map(|_| {
+                let key = b.str()?;
+                let slots = (0..b.count(5)?)
+                    .map(|_| take_maybe(&mut b))
+                    .collect::<io::Result<_>>()?;
+                Ok((key, slots))
+            })
+            .collect::<io::Result<_>>()?;
+        let weather = match b.u8()? {
+            0 => None,
+            _ => {
+                let (city, temp) = (b.str()?, b.f32()?);
+                let sky = SKIES.get(usize::from(b.u8()?)).copied();
+                let sky = sky.unwrap_or_default();
+                let (low, high) = (take_maybe(&mut b)?, take_maybe(&mut b)?);
+                Some(Weather {
+                    city,
+                    temp,
+                    sky,
+                    range: low.zip(high),
+                    uv: take_maybe(&mut b)?.map(|v| v as u8),
+                    aqi: take_maybe(&mut b)?.map(|v| v as u16),
+                })
+            }
+        };
         let metrics = match b.u8()? {
             0 => None,
             _ => {
@@ -580,6 +680,8 @@ impl Input {
                 time,
                 readings,
                 values,
+                history,
+                weather,
             },
         })
     }
@@ -884,6 +986,15 @@ mod tests {
                     unit: "ppm".into(),
                 }],
                 values: vec![("chart".into(), 1)],
+                history: vec![("co2".into(), vec![Some(1.), None])],
+                weather: Some(Weather {
+                    city: "Oslo".into(),
+                    temp: -3.,
+                    sky: Sky::Snow,
+                    range: Some((-5., 1.)),
+                    uv: Some(2),
+                    aqi: None,
+                }),
             },
         };
         let mut bytes = Vec::new();
@@ -916,6 +1027,7 @@ mod tests {
     #[test]
     fn a_manifest_survives_the_trip_and_must_fit_the_page() {
         let mut manifest = Manifest {
+            history: true,
             name: "Pulse".into(),
             screens: vec!["Chart".into()],
             saver: true,

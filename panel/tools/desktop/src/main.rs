@@ -315,6 +315,11 @@ impl Demo {
         })
     }
     fn render(&mut self) -> Result<()> {
+        if let Source::Offline { day, .. } = &self.source {
+            if self.ui.app.addon_needs_history() {
+                self.ui.app.set_addon_history(day);
+            }
+        }
         if let (Source::Offline { day, month }, Some(window)) =
             (&self.source, self.ui.app.history_request())
         {

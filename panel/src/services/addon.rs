@@ -1,14 +1,17 @@
 //! Runs an add-on as a process of its own. It can crash or
 //! hang without taking the panel with it: there is one input in flight at a
 //! time, and a thread reads the answers.
+use crate::app::forecast::data::Sky;
 use crate::{app::App, nav::Page, screen::Mode, system::Power, KEYS, SENSORS};
-use air_addon::wire::{self, Data, Frame, Input, Manifest, Reading, View};
+use air_addon::wire::{self, Data, Frame, Input, Manifest, Reading, View, Weather};
+use serde_json::Value;
 use std::{
     collections::BTreeMap,
     io::{self, BufReader},
     path::PathBuf,
     process::{Child, ChildStdin, Command, Stdio},
     sync::mpsc::{self, Receiver, TryRecvError},
+    thread::JoinHandle,
     time::{Duration, Instant, SystemTime},
 };
 
@@ -212,6 +215,8 @@ fn data(app: &App) -> Data {
                 unit: prefs.units.localized_label(sensor, prefs.locale).into(),
             })
             .collect(),
+        history: app.addon.history.clone(),
+        weather: weather(app),
         values: app
             .addon
             .manifest
@@ -219,6 +224,69 @@ fn data(app: &App) -> Data {
             .flat_map(|m| &m.settings)
             .map(|s| (s.key.clone(), app.addon.value(s)))
             .collect(),
+    }
+}
+
+fn weather(app: &App) -> Option<Weather> {
+    let report = app.forecast.home_report(&app.screen)?;
+    let prefs = &app.screen.prefs;
+    let degrees = |n: i16| prefs.units.convert(crate::Sensor::Temperature, n.into()) as f32;
+    let now = report.hourly.first()?;
+    Some(Weather {
+        city: report
+            .place_name
+            .clone()
+            .unwrap_or_else(|| report.city.label(prefs.locale).into()),
+        temp: degrees(now.temp),
+        sky: match now.sky {
+            Sky::Unknown => air_addon::Sky::Unknown,
+            Sky::Sun => air_addon::Sky::Sun,
+            Sky::Moon => air_addon::Sky::Moon,
+            Sky::Cloud => air_addon::Sky::Cloud,
+            Sky::Rain => air_addon::Sky::Rain,
+            Sky::Snow => air_addon::Sky::Snow,
+            Sky::PartlyCloudy => air_addon::Sky::PartlyCloudy,
+            Sky::PartlyCloudyNight => air_addon::Sky::PartlyCloudyNight,
+        },
+        range: report
+            .daily
+            .first()
+            .map(|d| (degrees(d.low), degrees(d.high))),
+        uv: report.uv,
+        aqi: now.aqi,
+    })
+}
+
+/// Asks the station for the last day while the add-on wants it: at once, then
+/// every quarter of an hour.
+#[derive(Default)]
+pub struct History {
+    job: Option<JoinHandle<Option<Value>>>,
+    next: Option<Instant>,
+}
+
+impl History {
+    /// Call on every turn of the panel with the way to ask the station.
+    pub fn poll(&mut self, app: &mut App, get: fn(&str) -> crate::Result<Value>) {
+        if let Some(job) = self.job.take_if(|job| job.is_finished()) {
+            if let Ok(Some(day)) = job.join() {
+                app.set_addon_history(&day);
+            }
+        }
+        let asks = app.addon.manifest.as_ref().is_some_and(|m| m.history);
+        let due = app.addon_needs_history() || self.next.is_some_and(|n| Instant::now() >= n);
+        let waits = self.next.is_some_and(|n| Instant::now() < n);
+        if !asks || self.job.is_some() || !due || (app.addon_needs_history() && waits) {
+            return;
+        }
+        // Soon again when it failed, the station may still be starting.
+        let pause = if app.addon_needs_history() { 10 } else { 900 };
+        self.next = Some(Instant::now() + Duration::from_secs(pause));
+        let path = app.addon_history_path();
+        self.job = std::thread::Builder::new()
+            .name("add-on history".into())
+            .spawn(move || get(&path).ok())
+            .ok();
     }
 }
 
@@ -348,5 +416,27 @@ impl Host {
         self.run = None;
         app.addon.restart();
         app.addon.error = Some(why.into());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_add_on_gets_the_weather_and_the_last_day() {
+        let mut ui = crate::Preview::new().unwrap();
+        let day = serde_json::json!({"sensors": {"co2": [400.0, null, 420.0]}});
+        ui.app.set_addon_history(&day);
+        ui.app.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
+        let feed = crate::app::forecast::tests::live();
+        ui.app.sync_display_time(feed["issued_s"].as_i64());
+        ui.app.outdoor_update(Some(Ok(&feed)));
+        let data = data(&ui.app);
+        assert_eq!(
+            data.history,
+            [("co2".into(), vec![Some(400.), None, Some(420.)])]
+        );
+        assert!(data.weather.is_some_and(|w| !w.city.is_empty()));
     }
 }

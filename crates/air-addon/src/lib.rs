@@ -34,8 +34,29 @@ pub use canvas::{Canvas, Finger, Image};
 pub use run::run;
 pub use ui::{Area, Button};
 pub use wire::{
-    Align, Color, Data, Date, Draw, Font, Kind, Manifest, Metrics, Pixels, Reading, Setting, Touch,
+    Align, Color, Data, Date, Draw, Font, Kind, Manifest, Metrics, Pixels, Reading, Setting, Sky,
+    Touch, Weather,
 };
+
+/// A file of the add-on's own, next to its program: it stays across restarts
+/// and uploads of a new version.
+fn data_file() -> std::io::Result<std::path::PathBuf> {
+    Ok(std::env::current_exe()?.with_extension("data"))
+}
+
+/// What [`save`] stored last, empty at first.
+pub fn load() -> Vec<u8> {
+    data_file().and_then(std::fs::read).unwrap_or_default()
+}
+
+/// Keep `bytes` for the next start. The memory of the CGS1 wears with
+/// writing: save what the user changed, not every frame.
+pub fn save(bytes: &[u8]) -> std::io::Result<()> {
+    let file = data_file()?;
+    let next = file.with_extension("data.next");
+    std::fs::write(&next, bytes)?;
+    std::fs::rename(next, file)
+}
 
 /// Drawing goes to a display of 720 × 720 points, `x` to the right and `y`
 /// down.
