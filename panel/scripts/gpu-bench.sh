@@ -3,8 +3,8 @@ set -eu
 umask 077
 cd "$(dirname "$0")/.."
 case "$#:${1:-}" in
-    0:|1:--device|1:--load-build|1:--verify|1:--rows|1:--lcd-build) ;;
-    *) echo 'Usage: sh scripts/gpu-bench.sh [--device|--load-build|--verify|--rows|--lcd-build]' >&2; exit 2 ;;
+    0:|1:--device|1:--load-build|1:--verify|1:--rows|1:--shader|1:--lcd-build) ;;
+    *) echo 'Usage: sh scripts/gpu-bench.sh [--device|--load-build|--verify|--rows|--shader|--lcd-build]' >&2; exit 2 ;;
 esac
 target=armv7-unknown-linux-gnueabihf
 tools="$PWD/target/gpu-cross"
@@ -21,10 +21,13 @@ fi
 if test "${1:-}" = --rows; then
     run_preview='./ui-preview --rows'
 fi
+if test "${1:-}" = --shader; then
+    run_preview='./ui-preview --shader'
+fi
 sh scripts/arm-cargo.sh build --offline --locked --release \
     --features device-assets,gpu-bench --example gpu_bench
 case "${1:-}" in
-    --device|--verify|--rows) ;;
+    --device|--verify|--rows|--shader) ;;
     *) exit 0 ;;
 esac
 

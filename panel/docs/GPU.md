@@ -43,6 +43,17 @@ In the final check, 58 of 58 comparisons passed. The mean absolute error thresho
 
 No frame with fading rows took longer than 16.667 ms; the longest was 9.4 ms. The software renderer needs about 20 ms for the same animation and 20–24 ms for the switch alone with five rows, because it paints the whole page every frame. The panel uses it only for previews and comparisons.
 
+## Fragment shaders
+
+`sh scripts/gpu-bench.sh --shader` [draws](../examples/gpu_bench/shader.rs) two full-rectangle fragment shaders offscreen, next to the installed panel, to see what effects of an [add-on](../../site/content/addons.md) could cost. Each frame ends with `glFinish`. One run of 120 frames each, in milliseconds:
+
+| Shader | 180 × 180, p50 / p95 | 360 × 360, p50 / p95 | 720 × 720, p50 / p95 |
+| --- | ---: | ---: | ---: |
+| Plasma: a few sines | 3.0 / 4.1 | 4.3 / 5.1 | 9.0 / 9.8 |
+| Fire: three octaves of noise | 6.7 / 7.5 | 18.0 / 18.6 | 62.0 / 62.5 |
+
+The times leave out stretching a smaller result over the display, the rest of the page and the wait for the display. The pictures were not looked at. Add-ons cannot send shaders yet.
+
 ## LCD measurements
 
 In [test mode](../examples/gpu_bench/lcd.rs), the same ARMv7 glibc process replays synthetic gestures first on the CPU, then on Mali. Each pair uses one sequence from the [shared scenarios](../examples/gpu_bench/scene.rs). After three warm-up frames, we measure 24 intervals between page flip completions. The table shows the rate in frames per second and the median interval in milliseconds.
