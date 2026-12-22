@@ -305,7 +305,10 @@ fn main() -> ExitCode {
                 air_service::live::window(Window::Month)
             }
             [flag] if flag == "--device-history" => air_service::live::summary(),
-            [flag] if flag == "--appliance" => air_service::supervisor::appliance::run(),
+            [flag] if flag == "--appliance" => {
+                journal("supervisor");
+                air_service::supervisor::appliance::run()
+            }
             [flag] if flag == "--wifi-status" => air_service::supervisor::status(),
             [flag, args @ ..] if flag == "--supervise" => {
                 if let Err(e) = physical::parse(args) {

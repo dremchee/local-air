@@ -234,7 +234,8 @@ The supervisor publishes what it sees of wlan0 in [`wifi.status`](../crates/devi
 
 **Remaining work**
 
-- Check connect, cancellation, forget, saved-profile selection and reconnect on a test CGS1 with a second access point, including a panel restart during a connection.
+- On a test CGS1, check cancellation, forget and a panel restart during a connection. A join to a second access point, the return to the saved network and the return after a rejected password already work there: each took 4 to 13 s, the collector and the panel kept running, and the panel journal shows that it did not run the joins itself.
+- Confirm the join records in `supervisor.log` with the next installed build. The build tested there did not start the supervisor journal in `--appliance` mode.
 - Keep the supported stock configuration format, unknown network blocks, static IP behavior, DHCP lease semantics and rollback compatibility in every later change.
 - Before removing a profile writer, verify the reset paths described in ARCH-14. Test interrupted reset both before `wifi.lock` exists and during a panel restart under the lock. Keep cold recovery independent of the new endpoint. Only this handoff needs coordination with ARCH-14.
 - Exercise a mixed-version panel trial and restart before deleting the legacy implementation. Advertise only supported operations in a valid session.
