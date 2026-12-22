@@ -34,7 +34,7 @@ import LcdClip from "../../.vitepress/theme/LcdClip.vue"
 
 Понадобится Mac с процессором Apple.
 
-1. Скачайте `local-air-sdk-macos-arm64.tar.gz` из [последнего выпуска](https://github.com/dremchee/local-air/releases/latest) и распакуйте его.
+1. Скачайте `local-air-sdk-macos-arm64.tar.gz` из последнего [выпуска SDK](https://github.com/dremchee/local-air/releases?q=sdk-v) и распакуйте его.
 2. У SDK нет подписи разработчика Apple, поэтому macOS блокирует копию, скачанную браузером. Если вы доверяете этому выпуску, откройте терминал рядом с распакованной папкой и один раз снимите блокировку.
 
    ```sh

@@ -1,0 +1,104 @@
+name: Release the SDK
+
+# Builds the add-on SDK of main and publishes it as its own GitHub release,
+# sdk-vX.Y.Z, with the version of sdk/Cargo.toml. tools/release-sdk.sh sets
+# that version and starts this workflow. Without "publish", and on another
+# branch, it only builds, and the archive stays with the run for a week.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a GitHub release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # The add-on SDK for a Mac with Apple silicon. The archive keeps the
+  # executable bits, which an uploaded folder would lose.
+  sdk:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The tags of earlier SDK releases.
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: . -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check the version
+        if: inputs.publish
+        run: sh tools/release-sdk.sh check
+      - name: Test the SDK
+        run: |
+          npm ci --prefix panel
+          npm run build --prefix panel
+          cargo fetch --locked
+          cargo test --locked --offline -p lair -p air-lua -p air-package
+      - name: Build the SDK archive
+        run: make sdk-archive
+      - name: Try the SDK away from the sources
+        run: |
+          archive=$PWD/target/local-air-sdk-macos-arm64.tar.gz
+          mkdir "$RUNNER_TEMP/try"
+          cd "$RUNNER_TEMP/try"
+          tar -xzf "$archive"
+          codesign --verify --strict "local-air-sdk/Local Air Simulator.app"
+          test -x "local-air-sdk/Local Air Simulator.app/Contents/MacOS/local-air-preview"
+          for template in basic lua rooms; do
+            local-air-sdk/bin/lair new "my-$template" --template "$template"
+            local-air-sdk/bin/lair pack "my-$template" --output "$template.lair"
+            local-air-sdk/bin/lair check "$template.lair"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: local-air-sdk-macos-arm64-${{ github.sha }}
+          path: target/local-air-sdk-macos-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  # A job of its own, so nothing that builds code can write to a release.
+  publish:
+    needs: sdk
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: local-air-sdk-macos-arm64-${{ github.sha }}
+          path: release
+      # The monitors look for firmware in the latest release of the
+      # repository, so an SDK release must never become the latest.
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sh tools/release-sdk.sh check)
+          sh tools/release-sdk.sh notes > notes.md
+          cd release
+          sha256sum local-air-sdk-macos-arm64.tar.gz > local-air-sdk-macos-arm64.tar.gz.sha256
+          gh release create "sdk-v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --latest=false --title "Local Air SDK $version" --notes-file ../notes.md \
+            local-air-sdk-macos-arm64.tar.gz local-air-sdk-macos-arm64.tar.gz.sha256

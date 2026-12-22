@@ -1,10 +1,10 @@
-name: CGS1 release
+name: Release the firmware
 
 # A stable tag vMAJOR.MINOR.PATCH builds the pair, signs it for the online
 # channel and publishes a GitHub release. Devices with daily checks enabled
-# read local-air-cgs1.lair from releases/latest/download. The checks run of
-# the release commit on main waits for this release, then rebuilds the
-# browser installer on Pages from its local-air-cgs1-usb.tar.
+# read local-air-cgs1.lair from releases/latest/download. The last job then
+# starts the site workflow, which puts local-air-cgs1-usb.tar into the browser
+# installer.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -58,6 +58,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd "$RUNNER_TEMP/release"
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
             --title "Local Air ${GITHUB_REF_NAME#v}" --notes-file notes.md \
             local-air-cgs1.lair local-air-cgs1.lair.sha256 local-air-cgs1-usb.tar
+
+  # Pages can be deployed from main only, so the site is a run of its own.
+  site:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Update the browser installer on the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main

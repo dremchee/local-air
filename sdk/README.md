@@ -2,7 +2,7 @@
 
 Create add-ons for the CGS1 and try them on a Mac. No device or firmware sources are needed. The [website](https://dremchee.github.io/local-air/sdk) has a step-by-step guide with pictures and a full Lua reference.
 
-The SDK is the file `local-air-sdk-macos-arm64.tar.gz` of each [release](https://github.com/dremchee/local-air/releases/latest), starting with 0.2.11. It is for a Mac with Apple silicon. It has no Apple developer signature, so macOS blocks a copy downloaded with a browser. If you trust where it came from, allow the unpacked folder once:
+The SDK is the file `local-air-sdk-macos-arm64.tar.gz` of the newest [SDK release](https://github.com/dremchee/local-air/releases?q=sdk-v). It is for a Mac with Apple silicon. It has no Apple developer signature, so macOS blocks a copy downloaded with a browser. If you trust where it came from, allow the unpacked folder once:
 
 ```sh
 xattr -dr com.apple.quarantine local-air-sdk

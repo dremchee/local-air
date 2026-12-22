@@ -1,0 +1,70 @@
+name: Deploy the site
+
+# Publishes the website and the guides from main. Start it by hand after a
+# change of the texts. A firmware release starts it too, because the browser
+# installer on the site carries a copy of the latest firmware.
+#
+#   gh workflow run site.yml
+#
+# A run on another branch only tests and builds.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Fetch the latest CGS1 release for WebUSB
+        run: |
+          mkdir -p site/content/public/usb
+          curl -fsSL --retry 3 https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1-usb.tar |
+            tar -x -C site/content/public/usb
+          # The signed OTA receipt accompanies the USB pair during an upgrade.
+          curl -fsSL --retry 3 --range 0-4171 --max-filesize 4172 \
+            https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1.lair \
+            -o site/content/public/usb/header
+      - name: Build VitePress
+        working-directory: site
+        env:
+          SITE_BASE: /${{ github.event.repository.name }}/
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Upload the site for GitHub Pages
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/.vitepress/dist
+
+  pages:
+    needs: site
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish documentation
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

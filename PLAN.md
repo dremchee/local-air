@@ -39,7 +39,7 @@ The table lists implemented features. Acceptance on a real device is tracked sep
 
 ### Public release and first installation
 
-- [x] Prepare the [GitHub Actions build process](.github/workflows/pre-release.yml) and [VitePress documentation](site/README.md) separately from the device web panel.
+- [x] Prepare the [GitHub Actions build process](.github/workflows/checks.yml) and [VitePress documentation](site/README.md) separately from the device web panel.
 - [x] Check the release build [from a clean clone](docs/RELEASE.md#checking-a-clean-clone): host and ARM checks, both archives, the absence of private assets, and package signing.
 - [x] Review Git history, personal information, licenses, and dependency notices. The [public key fingerprint](site/content/signing.md#fingerprint) is published on the site.
 - [ ] [Installation from the website via WebUSB](docs/RELEASE.md). The ADB interface is confirmed on the device. The browser wizard supports a trial and activation with a release plan signed in the release workflow. Simulated USB tests cover staging and confirmation. On a physical device, test browser selection, backup import, and comparison with the USB installer.
@@ -128,7 +128,7 @@ The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without r
 - [x] Add simulator controls for Wi-Fi, MQTT, web access, updates, battery, sensor faults, time and language, so every screen can be seen.
 - [x] Pack add-ons into [`.lair` archives](EXTENSIONS.md#working-today) with checksums and install them with `lair` or from the web panel.
 - [x] Install the open add-on on a CGS1 from the simulator window.
-- [x] Build the SDK archive for a Mac in CI and add it to each GitHub release.
+- [x] Build the SDK archive for a Mac in CI and [release it](docs/RELEASE.md#sdk) apart from the firmware.
 - [ ] Release the [SDK for users and agents](EXTENSIONS.md#sdk-for-users-and-ai-agents) with schemas, CLI, editor hints and examples. Test installation on one base build without firmware sources.
 - [ ] Evaluate the [visual builder](panel/docs/SCREENS.md#visual-editor), a [Nothing UI theme](panel/docs/LIUDON.md#first-display-in-nothing-ui-style) and separate permissions for controlling Home Assistant devices.
 

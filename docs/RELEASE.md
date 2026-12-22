@@ -1,12 +1,36 @@
 # Preparing a public release
 
+The firmware, the SDK and the site are released separately. None of them builds the others. All three take the code from `main`.
+
+| What | Start | Result |
+| --- | --- | --- |
+| [Firmware](../.github/workflows/release.yml) | `sh tools/release.sh patch` | Signed release `vX.Y.Z`, then the site is deployed |
+| [SDK](../.github/workflows/sdk.yml) | `sh tools/release-sdk.sh patch` | Release `sdk-vX.Y.Z` |
+| [Site](../.github/workflows/site.yml) | `gh workflow run site.yml` | [Website](https://dremchee.github.io/local-air/) and guides |
+
+Pull requests and ordinary pushes start nothing. The SDK and the site can also be started on the Actions page.
+
+## Firmware
+
+[release.sh](../tools/release.sh) runs `make check-all`, raises the version, commits, tags and pushes. The tag starts the [release workflow](OTA.md#online-channel), which signs and publishes the ARM pair. Its last job starts the site workflow, because the browser installer on the site carries a copy of the latest firmware.
+
+The `Release v…` commit also starts the [checks](../.github/workflows/checks.yml) on Ubuntu and macOS. The release does not wait for them. A manual run of the checks also builds a device package, described [below](#from-a-clean-clone).
+
+## SDK
+
+[release-sdk.sh](../tools/release-sdk.sh) raises the version in `sdk/Cargo.toml`, commits and pushes it, and starts the workflow. `current` in place of `patch` releases the version that is already there. The workflow runs the tests of `lair`, `air-lua` and `air-package`, builds the [SDK](../sdk/README.md) for a Mac with Apple silicon and tries it in an empty folder. A separate job publishes the archive and its SHA-256. Only that job can write to releases.
+
+Monitors look for firmware in the latest release of the repository, so an SDK release is never marked as the latest. To try a build without a release, run `gh workflow run sdk.yml -f publish=false`. The archive stays with the run for seven days.
+
+## Site
+
+The [site workflow](../.github/workflows/site.yml) fetches the signed USB files of the latest firmware release, then tests, builds and publishes the site. Only its Pages job gets the Pages and OIDC write permissions. GitHub Pages accepts deployments from `main` only. A deployment publishes all texts on `main`, including those about features that are not released yet.
+
 ## From a clean clone
 
-[GitHub Actions](../.github/workflows/pre-release.yml) runs only for a `Release v…` commit on main and in manual runs. Pull requests and other pushes start nothing, so run `make check-all` before a release. [release.sh](../tools/release.sh) does it by default. A run checks the code, builds the [VitePress site](../site/README.md) and runs `make sdk-archive`, which builds the [add-on SDK](../sdk/README.md) for a Mac with Apple silicon. The SDK is tried in an empty folder and its archive is kept with the run for seven days. For a release commit, a separate job then adds `local-air-sdk-macos-arm64.tar.gz` and its SHA-256 to the published GitHub release. The release does not wait for it. If no Mac runner is free, rerun the failed jobs. Manual runs also build one CGS1 device package with `make package`. Cargo and npm caches are saved only from main. Stable `v*` tags run only the [release workflow](OTA.md#online-channel). The collector uses musl. The display requires the CGS1 system glibc and the Mali-400 driver. Verify the first frame and check that the web diagnostics report `displayHeld: false` on a test device.
+A manual run of the [checks](../.github/workflows/checks.yml) builds one CGS1 device package with `make package`. The `local-air-cgs1-<commit SHA>` artifact contains the source archive and a `cgs1/` folder with `air-service`, `air-display`, the startup guard, the WebUSB plan, license notices and checksums. GitHub retains it for seven days. The optional maintenance CLI is built only by an explicit `make installer`. Cargo and npm caches are saved only from main.
 
-The `local-air-cgs1-<commit SHA>` artifact contains the source archive and a `cgs1/` folder with `air-service`, `air-display`, the startup guard, the WebUSB plan, license notices and checksums. The optional maintenance CLI is built only by an explicit `make installer`. GitHub retains it for seven days. Signing updates and publishing releases are separate steps.
-
-After the site checks pass in such a run on `main`, the Pages job publishes the [website](https://dremchee.github.io/local-air/) and the [English](https://dremchee.github.io/local-air/docs) and [Russian](https://dremchee.github.io/local-air/ru/docs) guides. Only that job gets Pages and OIDC write permissions, and only the SDK upload can write to a release. Tags do not deploy the site.
+The collector uses musl. The display requires the CGS1 system glibc and the Mali-400 driver. Verify the first frame and check that the web diagnostics report `displayHeld: false` on a test device.
 
 ### Checking a clean clone
 
@@ -34,7 +58,7 @@ A separate click on "Download boot backup" makes the [ADB client](../site/.vitep
 
 [UsbInstaller](../site/.vitepress/theme/UsbInstaller.vue) runs the [installation flow](../site/.vitepress/theme/usb-install.ts) over legacy ADB. The [plan generator](../tools/appliance/src/usb/web.rs) reuses the CLI shell templates. The selected monitor supplies the verified OEM file and the browser embeds it in its launcher. Neither the file nor the serial number goes to the server.
 
-The Pages installer always serves the latest stable release. The [release workflow](../.github/workflows/release.yml) builds `local-air-cgs1-usb.tar` next to the OTA package: the ARM pair, the guard, the generated `plan.json`, license notices and `plan.sig`. The signature covers `LAIRUSB1` followed by the plan and uses the OTA release key, whose public half is pinned in `usb-pin.ts`. The run on main for the `Release v…` commit waits until that release is published, then builds Pages, which unpacks that archive. The site checks the signature before sending commands, and the plan binds the hashes and lengths of the ARM pair and guard. The wizard shows the version from the plan.
+The Pages installer always serves the latest stable release. The [release workflow](../.github/workflows/release.yml) builds `local-air-cgs1-usb.tar` next to the OTA package: the ARM pair, the guard, the generated `plan.json`, license notices and `plan.sig`. The signature covers `LAIRUSB1` followed by the plan and uses the OTA release key, whose public half is pinned in `usb-pin.ts`. After publishing, it starts the site workflow, which unpacks that archive. The site checks the signature before sending commands, and the plan binds the hashes and lengths of the ARM pair and guard. The wizard shows the version from the plan.
 
 Before tagging, review the candidate from the main branch in `tools/target/cgs1/` and verify the checksums, license files and hardware tests. Pages also fetches the first 4172 bytes of the OTA package to verify the signed header against the USB files. Before supporting updates from a new installed base, register its two signed manifest hashes and follow the [USB update checks](OTA.md#usb-updates-on-an-installed-monitor). Rotating the release key means replacing `usb-pin.ts` and enabling OTA again with the new public key.
 

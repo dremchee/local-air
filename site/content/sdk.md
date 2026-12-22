@@ -34,7 +34,7 @@ Add-ons see the five indoor readings. History data, weather, Home Assistant and 
 
 You need a Mac with Apple silicon.
 
-1. Download `local-air-sdk-macos-arm64.tar.gz` from the [latest release](https://github.com/dremchee/local-air/releases/latest) and unpack it.
+1. Download `local-air-sdk-macos-arm64.tar.gz` from the newest [SDK release](https://github.com/dremchee/local-air/releases?q=sdk-v) and unpack it.
 2. The SDK has no Apple developer signature, so macOS blocks a copy downloaded with a browser. If you trust the release, open a terminal beside the unpacked folder and allow it once.
 
    ```sh
