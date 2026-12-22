@@ -157,7 +157,9 @@ pub fn upload(program: &Path, manifest: &Path) -> Outcome<()> {
 pub fn remove() -> Outcome<()> {
     let installed = installed_path();
     let installed = installed.to_string_lossy();
-    shell(&format!("rm -f {installed} {installed}.json"))
+    shell(&format!(
+        "rm -f {installed} {installed}.json {installed}.settings {installed}.data"
+    ))
 }
 
 #[cfg(test)]

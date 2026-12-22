@@ -13,8 +13,8 @@ pub struct Addon {
     pub manifest: Option<Manifest>,
     /// Why there is nothing to show.
     pub error: Option<String>,
-    /// The settings the user changed, by key. They survive a restart.
-    values: BTreeMap<String, u32>,
+    /// The settings the user changed, by key. The host keeps them in a file.
+    pub(crate) values: BTreeMap<String, u32>,
     pub(crate) touches: Vec<Touch>,
     pub(crate) draws: Vec<Draw>,
 }

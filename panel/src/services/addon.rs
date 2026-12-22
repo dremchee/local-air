@@ -4,6 +4,7 @@
 use crate::{app::App, nav::Page, screen::Mode, system::Power, KEYS, SENSORS};
 use air_addon::wire::{self, Data, Frame, Input, Manifest, Reading, View};
 use std::{
+    collections::BTreeMap,
     io::{self, BufReader},
     path::PathBuf,
     process::{Child, ChildStdin, Command, Stdio},
@@ -19,6 +20,8 @@ pub struct Host {
     modified: Option<SystemTime>,
     run: Option<Run>,
     started: Instant,
+    /// The settings of the add-on as they are in the file next to it.
+    saved: BTreeMap<String, u32>,
 }
 
 struct Run {
@@ -263,6 +266,35 @@ impl Host {
             modified: None,
             run: None,
             started: Instant::now(),
+            saved: BTreeMap::new(),
+        }
+    }
+
+    /// The settings the user chose, kept across restarts of the panel.
+    fn settings(&self) -> PathBuf {
+        self.path.with_extension("settings")
+    }
+
+    fn load(&mut self, app: &mut App) {
+        // No file is the usual case: nothing was changed yet.
+        let text = std::fs::read(self.settings()).unwrap_or_default();
+        self.saved = serde_json::from_slice(&text).unwrap_or_default();
+        app.addon.values = self.saved.clone();
+    }
+
+    fn save(&mut self, app: &App) {
+        if app.addon.values == self.saved {
+            return;
+        }
+        self.saved.clone_from(&app.addon.values);
+        let file = self.settings();
+        let next = file.with_extension("settings.next");
+        let written = serde_json::to_vec(&self.saved)
+            .map_err(io::Error::from)
+            .and_then(|text| std::fs::write(&next, text))
+            .and_then(|()| std::fs::rename(&next, &file));
+        if let Err(e) = written {
+            air_journal::report!("add-on settings: {e}");
         }
     }
 
@@ -272,6 +304,10 @@ impl Host {
         let modified = std::fs::metadata(&self.path)
             .and_then(|m| m.modified())
             .ok();
+        if self.modified.is_none() {
+            self.load(app);
+        }
+        self.save(app);
         if self.modified.is_none() || modified != self.modified {
             self.modified = Some(modified.unwrap_or(SystemTime::UNIX_EPOCH));
             self.run = None;

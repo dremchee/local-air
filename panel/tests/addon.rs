@@ -77,6 +77,8 @@ fn the_add_on_has_a_screen_settings_and_a_screensaver() {
         env!("CARGO_MANIFEST_DIR"),
         "/../target/debug/examples/pulse"
     );
+    // An earlier run may have left changed settings.
+    let _ = std::fs::remove_file(format!("{path}.settings"));
     let mut panel = Panel {
         ui: Preview::new().unwrap(),
         host: Host::new(path.into()),
@@ -149,6 +151,42 @@ fn save(name: &str, pixels: &[[u8; 4]]) {
         let rgb: Vec<u8> = pixels.iter().flat_map(|p| [p[2], p[1], p[0]]).collect();
         std::fs::write(format!("{dir}/{name}.rgb"), rgb).unwrap();
     }
+}
+
+#[test]
+#[ignore = "needs `cargo build -p air-addon --example pulse`"]
+fn the_settings_of_an_add_on_outlive_the_panel() {
+    let dir = std::env::temp_dir().join(format!("local-air-settings-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("addon");
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/debug/examples/pulse"),
+        &file,
+    )
+    .unwrap();
+    let start = |ui: &mut Preview| {
+        let mut host = Host::new(file.clone());
+        let until = Instant::now() + Duration::from_secs(20);
+        while ui.app.addon.manifest.is_none() {
+            assert!(Instant::now() < until, "{:?}", ui.app.addon.error);
+            host.pump(&mut ui.app);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        host
+    };
+    let span = |ui: &Preview| {
+        let manifest = ui.app.addon.manifest.as_ref().unwrap();
+        ui.app.addon.value(&manifest.settings[1])
+    };
+    let mut ui = Preview::new().unwrap();
+    let mut host = start(&mut ui);
+    assert_eq!(span(&ui), 1);
+    ui.app.addon.change(1);
+    host.pump(&mut ui.app);
+    let mut ui = Preview::new().unwrap();
+    let _host = start(&mut ui);
+    assert_eq!(span(&ui), 2);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
