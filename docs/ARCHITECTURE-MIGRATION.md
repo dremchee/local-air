@@ -232,18 +232,19 @@ The supervisor runs connect, saved-profile selection, forget, reconnect and the 
 
 The supervisor publishes what it sees of wlan0 in [`wifi.status`](../platform/device-paths/src/session.rs), and the panel uses a current report of a working connection. The panel still asks wpa_supplicant for the signal strength, for a connection in progress, and in a session of an older supervisor. An older panel ignores the file. The host tests cover both sides. The effect on CPU load and on the delay before a lost network shows still has to be measured on a test CGS1.
 
+The settings reset stays with the panel. It clears the saved networks and the preferences in one transaction with a [single journal](../panel/src/app/reset.rs), so an interrupted reset is either completed or undone as a whole. Two processes would need two journals. Recovery on a cold boot also runs before the supervisor's service exists. The panel holds `wifi.lock` during the reset, so it never overlaps with an operation of the supervisor.
+
 **Remaining work**
 
 - On a test CGS1, check a panel restart during a connection. These already work there with a second access point: a join, the return to the saved network, forgetting the network, the return after a rejected password, and leaving the page two seconds into a join. The return to the previous network took up to 13 s. The collector and the panel kept running, and the panel journal shows that the panel did not run the joins itself.
 - With the next installed build, leave the page during a join and open the list at once: the search for networks timed out there after 12 s, because the supplicant dropped a scan requested while it rejoined the previous network. The panel now repeats the request.
 - Confirm the join records in `supervisor.log` with the next installed build. The build tested there did not start the supervisor journal in `--appliance` mode.
 - Keep the supported stock configuration format, unknown network blocks, static IP behavior, DHCP lease semantics and rollback compatibility in every later change.
-- Before removing a profile writer, verify the reset paths described in ARCH-14. Test interrupted reset both before `wifi.lock` exists and during a panel restart under the lock. Keep cold recovery independent of the new endpoint. Only this handoff needs coordination with ARCH-14.
 - Exercise a mixed-version panel trial and restart before deleting the legacy implementation. Advertise only supported operations in a valid session.
 
-**Verification.** Re-run ARCH-10 tests, including `tests::wifi_restore`. ARCH-02 is optional. For the reset handoff run the focused reset and Wi-Fi checks in ARCH-14. Check ARM targets, replay production profile fixtures, then follow [network acceptance](../station/docs/NETWORK.md) on a test CGS1 before release.
+**Verification.** Re-run ARCH-10 tests, including `tests::wifi_restore`. ARCH-02 is optional. For the settings reset run the focused reset and Wi-Fi checks in ARCH-14. Check ARM targets, replay production profile fixtures, then follow [network acceptance](../station/docs/NETWORK.md) on a test CGS1 before release.
 
-**Acceptance.** The supervisor is the single authority for live Wi-Fi mutations under the new negotiated contract. Scanning, association, cancellation, forgetting, reboot recovery, profile preservation and lease renewal retain their behavior. A disconnected or slow network cannot postpone the collector's independent polling. Legacy trial combinations retain their documented compatible behavior.
+**Acceptance.** The supervisor is the single authority for live Wi-Fi mutations under the new negotiated contract. The settings reset is the one exception. Scanning, association, cancellation, forgetting, reboot recovery, profile preservation and lease renewal retain their behavior. A disconnected or slow network cannot postpone the collector's independent polling. Legacy trial combinations retain their documented compatible behavior.
 
 ### ARCH-12 [x] Clarify MQTT, clock and power service contracts
 
@@ -419,7 +420,7 @@ With the display off on the menu page, 100 s used 8.71 % of one core for the pan
 **Remaining work**
 
 - Follow the matching product-roadmap acceptance steps on the device for the migrated update, backup, restart and Wi-Fi operations.
-- Repeat the installer and source packaging checks when those paths change and before a release.
+- Repeat the installer and source packaging checks before a release. They pass after the crate moves in ARCH-20, including a build from the archive in a path with spaces.
 
 **Verification.** Run `make check-all` and relevant virtual scenarios at the combined boundary. For packaging changes or release validation run `make installer` (includes `make firmware`) and the applicable source/package checks in [RELEASE.md](RELEASE.md).
 
