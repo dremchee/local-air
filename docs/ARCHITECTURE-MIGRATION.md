@@ -399,20 +399,21 @@ The host and ARM suites, `make stand-check`, `make stand-runners` and `make inst
 
 **Verified on a CGS1.** The migrated panel ran from RAM with [`appliance-panel dev`](../station/docs/APPLIANCE.md#trial-display-update-without-stopping-sensors) next to the supervisor and collector installed before the Wi-Fi service. Each interval lasted about 100 s with untouched controls, Wi-Fi connected, MQTT and PM2.5 off:
 
-| Mode | Panel | Panel CPU, % of one core | Panel PSS, KiB | Frames per second | Seconds per sensor cycle |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Sensors page | Installed | 9.34 | 28,300 | 0.7 | 2.02 |
-| Sensors page | Migrated | 9.31 | 33,824 | 0.5 | 2.01 |
-| Screensaver | Installed | 26.16 | 30,356 | 27.2 | 1.98 |
-| Screensaver | Migrated | 26.40 | 33,828 | 27.1 | 2.01 |
+| Mode | Panel | Panel CPU, % of one core | Panel PSS at the start, KiB | Mali memory at the start, KiB | Sum, KiB | Frames per second | Seconds per sensor cycle |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sensors page | Installed | 9.34 | 28,296 | 6,148 | 34,444 | 0.7 | 2.02 |
+| Sensors page | Migrated | 9.31 | 31,772 | 2,860 | 34,632 | 0.5 | 2.01 |
+| Screensaver | Installed | 26.16 | 30,356 | 8,196 | 38,552 | 27.2 | 1.98 |
+| Screensaver | Migrated | 26.40 | 33,828 | 4,908 | 38,736 | 27.1 | 2.01 |
 
-The panel uses 3.5 to 5.5 MB more memory. Running the file from RAM does not explain it: in `/proc/PID/smaps` 45 s after start, both files map about 3.6 MB. Of the 3.4 MB difference at that point, 2.6 MB is in anonymous blocks, including a new one of 2 MB, and 0.8 MB is in the heap. The collector kept its process through both switches and the return to the installed panel, and the settings file did not change.
+The memory use did not grow: the sums differ by less than 0.2 MB. PSS alone is 3.4 MB higher, but the Mali driver holds that much less, and its mappings count as zero in `/proc/PID/smaps`. Compare the sum of both figures. The font atlas grows from 2048×256 to 2048×512 once more glyphs have been shown, which adds 2 MB to each figure. This happened during the interval of the migrated panel on the sensors page, so its PSS was 33,824 KiB at the end. In the Mac preview the live allocations of both versions differ by 4 KB.
+
+The collector kept its process through both switches and the return to the installed panel, and the settings file did not change.
 
 The complete pair was then installed as a signed update. The boot manager confirmed it within a minute of the restart, the Wi-Fi link returned without help, and every earlier reading stayed in the history. Shortly after that start, the supervisor used 0.82 % of one core and 807 KiB PSS, and the collector 2.12 % and 1380 KiB. Before the update they used about 0.83 % and 374 KiB, and 2.0 % and 1,626 KiB.
 
 **Remaining work**
 
-- Find the owner of the new 2 MB block in the panel. The egui font atlas is ruled out: in the Mac preview it grows to the same 2048×512 before and after the migration.
 - On the test CGS1, compare flash writes and the load with the display off with the [recorded measurements](../panel/docs/COMPARE.md#load-with-the-display-off), using a comparable workload. The stand cannot replace these figures.
 - Follow the matching product-roadmap acceptance steps on the device for the migrated update, backup, restart and Wi-Fi operations.
 - Repeat the installer and source packaging checks when those paths change and before a release.
