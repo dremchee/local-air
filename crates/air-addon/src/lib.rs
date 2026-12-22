@@ -31,7 +31,7 @@ pub mod wire;
 
 pub use canvas::Canvas;
 pub use run::run;
-pub use wire::{Align, Color, Data, Draw, Font, Kind, Manifest, Reading, Setting, Touch};
+pub use wire::{Align, Color, Data, Date, Draw, Font, Kind, Manifest, Reading, Setting, Touch};
 
 /// Drawing goes to a display of 720 × 720 points, `x` to the right and `y`
 /// down.

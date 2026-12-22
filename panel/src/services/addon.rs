@@ -177,6 +177,12 @@ fn data(app: &App) -> Data {
             .ok()
             .and_then(|v| v.as_str().map(str::to_owned))
             .unwrap_or_default(),
+        // To the minute, so that the add-on does not draw every second.
+        time: (!app.screen.clock_unavailable).then(|| {
+            let unix = app.screen.unix;
+            let offset = prefs.clock.local(unix).offset().whole_seconds();
+            (unix + i64::from(offset)).div_euclid(60) * 60
+        }),
         readings: SENSORS
             .iter()
             .zip(KEYS)

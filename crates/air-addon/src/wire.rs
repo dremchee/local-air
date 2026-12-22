@@ -108,13 +108,62 @@ pub enum View {
 pub struct Data {
     /// `en`, `ru` and so on.
     pub locale: String,
+    /// The local time as seconds since 1970, to the minute. None while the
+    /// monitor does not know it. [`Data::date`] takes it apart.
+    pub time: Option<i64>,
     pub readings: Vec<Reading>,
     /// The settings of the add-on by key: 0 or 1 for a toggle, the number of
     /// the option for a choice.
     pub values: Vec<(String, u32)>,
 }
 
+/// A moment of local time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Date {
+    pub year: i32,
+    /// 1 to 12.
+    pub month: u8,
+    /// 1 to 31.
+    pub day: u8,
+    /// 0 is Monday.
+    pub weekday: u8,
+    pub hour: u8,
+    pub minute: u8,
+}
+
 impl Data {
+    /// The date and time of the monitor, if it knows them.
+    pub fn date(&self) -> Option<Date> {
+        // Far beyond any clock, and safe to count with.
+        let time = self.time.filter(|t| t.unsigned_abs() < 1 << 40)?;
+        let (days, seconds) = (time.div_euclid(86400), time.rem_euclid(86400));
+        // Howard Hinnant's civil_from_days.
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let day_of_era = z.rem_euclid(146_097);
+        let year_of_era =
+            (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+        let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+        // Months counted from March.
+        let shifted = (5 * day_of_year + 2) / 153;
+        let day = day_of_year - (153 * shifted + 2) / 5 + 1;
+        let month = if shifted < 10 {
+            shifted + 3
+        } else {
+            shifted - 9
+        };
+        let year = year_of_era + era * 400 + i64::from(month <= 2);
+        Some(Date {
+            year: year as i32,
+            month: month as u8,
+            day: day as u8,
+            // 1 January 1970 was a Thursday.
+            weekday: (days + 3).rem_euclid(7) as u8,
+            hour: (seconds / 3600) as u8,
+            minute: (seconds / 60 % 60) as u8,
+        })
+    }
+
     fn value(&self, key: &str) -> u32 {
         self.values
             .iter()
@@ -393,6 +442,8 @@ impl Input {
             put_f32(&mut out, y);
         }
         put_str(&mut out, &self.data.locale);
+        out.push(u8::from(self.data.time.is_some()));
+        out.extend_from_slice(&self.data.time.unwrap_or_default().to_le_bytes());
         put_u32(&mut out, self.data.readings.len() as u32);
         for reading in &self.data.readings {
             put_str(&mut out, &reading.key);
@@ -433,6 +484,8 @@ impl Input {
             })
             .collect::<io::Result<_>>()?;
         let locale = b.str()?;
+        let (known, time) = (b.u8()? != 0, i64::from_le_bytes(b.array()?));
+        let time = known.then_some(time);
         let readings = (0..b.count(17)?)
             .map(|_| {
                 let key = b.str()?;
@@ -455,6 +508,7 @@ impl Input {
             touches,
             data: Data {
                 locale,
+                time,
                 readings,
                 values,
             },
@@ -663,6 +717,7 @@ mod tests {
             touches: vec![Touch::Down(1., 2.), Touch::Cancel],
             data: Data {
                 locale: "ru".into(),
+                time: Some(1_798_000_000),
                 readings: vec![Reading {
                     key: "co2".into(),
                     value: Some(600.),
@@ -678,6 +733,25 @@ mod tests {
         let mut read = &bytes[..];
         assert_eq!(Input::read(&mut read).unwrap(), input);
         assert_eq!(Frame::read(&mut read).unwrap(), frame());
+    }
+
+    #[test]
+    fn a_time_splits_into_its_date() {
+        let date = |time| {
+            let data = Data {
+                time: Some(time),
+                ..Default::default()
+            };
+            data.date().unwrap()
+        };
+        let start = date(0);
+        assert_eq!((start.year, start.month, start.day), (1970, 1, 1));
+        assert_eq!(start.weekday, 3);
+        // Tuesday, 29 February 2028 at 23:59.
+        let leap = date(1_835_481_540);
+        assert_eq!((leap.year, leap.month, leap.day), (2028, 2, 29));
+        assert_eq!((leap.weekday, leap.hour, leap.minute), (1, 23, 59));
+        assert_eq!(Data::default().date(), None);
     }
 
     #[test]
