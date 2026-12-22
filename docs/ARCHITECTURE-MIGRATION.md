@@ -408,7 +408,7 @@ The panel uses 3.5 to 5.5 MB more memory. Running the file from RAM does not exp
 
 **Remaining work**
 
-- Find the owner of the new 2 MB block in the panel.
+- Find the owner of the new 2 MB block in the panel. The egui font atlas is ruled out: in the Mac preview it grows to the same 2048×512 before and after the migration.
 - Measure the migrated supervisor and collector on the CGS1. An OTA-enabled monitor needs a signed package for the pair.
 - On the test CGS1, compare flash writes and the load with the display off with the [recorded measurements](../panel/docs/COMPARE.md#load-with-the-display-off), using a comparable workload. The stand cannot replace these figures.
 - Follow the matching product-roadmap acceptance steps on the device for the migrated update, backup, restart and Wi-Fi operations.
