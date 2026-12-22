@@ -8,7 +8,7 @@ mod reconnect;
 #[derive(Clone)]
 pub struct Station {
     pub(super) dir: PathBuf,
-    uid: u32,
+    pub(super) uid: u32,
 }
 
 impl Station {
@@ -233,6 +233,15 @@ impl Station {
         self.dir.join("wifi.attempted")
     }
 
+    /// Bring the session to a known state when a panel starts.
+    pub(super) fn start(&self, cancelled: Arc<AtomicBool>) -> Result<()> {
+        let legacy = Path::new(ROOT).join("wifi.json");
+        if self.migrate(&legacy, Path::new(CONF), &cancelled).is_err() {
+            air_journal::report!("wireless profiles not migrated");
+        }
+        self.resume(Path::new(CONF), cancelled)
+    }
+
     pub(super) fn resume(&self, path: &Path, cancelled: Arc<AtomicBool>) -> Result<()> {
         self.resume_with(path, cancelled, Duration::from_secs(60), Control::open)
     }
@@ -345,4 +354,4 @@ impl Station {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

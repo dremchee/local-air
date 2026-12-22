@@ -7,6 +7,7 @@ publish = false
 license = "GPL-3.0-or-later"
 
 [dependencies]
+air-wifi = { path = "../crates/air-wifi" }
 air-journal = { path = "../crates/air-journal" }
 device-paths = { path = "../crates/device-paths" }
 air-offsets = { path = "../crates/air-offsets" }

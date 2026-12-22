@@ -141,6 +141,7 @@ dependencies = [
  "air-journal",
  "air-offsets",
  "air-sensors",
+ "air-wifi",
  "bytes",
  "device-paths",
  "mqtt-profile",

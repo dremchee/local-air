@@ -21,7 +21,7 @@ fn retry(s: &Station, steps: &[(&str, &str)], timeout: Duration) -> Event {
                 .unwrap_or_else(Event::Error),
         )
     }));
-    assert!(!driver.reconnect_saved());
+    assert_eq!(driver.send(Operation::Reconnect), Err(Refusal::Busy));
     for &(cmd, reply) in steps {
         let mut buf = [0; 128];
         let (n, peer) = server.recv_from(&mut buf).unwrap();
@@ -61,8 +61,10 @@ fn retry(s: &Station, steps: &[(&str, &str)], timeout: Duration) -> Event {
 
 #[test]
 fn retry_checks_session_and_never_acts_on_interrupted_or_forgotten_profiles() {
-    assert!(!WifiDriver::new().reconnect_saved());
-    assert!(!WifiDriver::scan_only().reconnect_saved());
+    for driver in [WifiDriver::new(), WifiDriver::scan_only()] {
+        let refused = driver.send(Operation::Reconnect);
+        assert_eq!(refused, Err(Refusal::Unsupported));
+    }
     fixture("retry-guard", |s| {
         let blocked = |steps: &[(&str, &str)]| {
             assert!(matches!(

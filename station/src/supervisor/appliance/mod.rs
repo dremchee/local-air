@@ -324,6 +324,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     thread::Builder::new()
         .name("wlan0".into())
         .spawn(move || wifi::maintain(Some(&network_dir)))?;
+    let service_dir = dir.clone();
+    thread::Builder::new().name("wifi".into()).spawn(move || {
+        // Without the service the panel changes networks on its own.
+        if let Err(e) = air_wifi::serve(&service_dir) {
+            air_journal::report!("Wi-Fi service: {e}");
+        }
+    })?;
     restore::prepare(&dir)?;
     let result = supervise(
         &dir,

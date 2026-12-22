@@ -1,22 +1,13 @@
 //! An explicit retry leaves profile selection and DHCP to the existing daemons.
 use super::*;
 
-impl WifiDriver {
-    pub(crate) fn reconnect_saved(&self) -> bool {
-        let Some(station) = self.station.clone() else {
-            return false;
-        };
-        self.spawn(move |cancelled| {
-            let result = Control::open().and_then(|mut ctrl| {
-                ctrl.cancelled = cancelled;
-                station.reconnect(&ctrl, Path::new(CONF), Duration::from_secs(16))
-            });
-            Some(result.unwrap_or_else(Event::Error))
-        })
-    }
-}
-
 impl Station {
+    pub(crate) fn reconnect_saved(&self, cancelled: Arc<AtomicBool>) -> Result<Event> {
+        let mut ctrl = Control::open()?;
+        ctrl.cancelled = cancelled;
+        self.reconnect(&ctrl, Path::new(CONF), Duration::from_secs(16))
+    }
+
     pub(super) fn reconnect(
         &self,
         ctrl: &Control,

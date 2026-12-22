@@ -68,15 +68,18 @@ The [contract](../../crates/air-wifi/src/contract.rs) starts one operation at a 
 | --- | --- | --- | --- | --- | --- |
 | Link status | Panel | No | None, reads only | Association, address, signal | Reply from the control socket |
 | Scan | Panel | Only to finish an interrupted operation | None | Network list | 12 s |
-| Connect, use saved | Panel | Whole operation | Rename of `wpa_supplicant.conf` after the address is confirmed | Connected | 22 s to associate, up to 3 s to release the old address, 12 s for the new one |
-| Forget | Panel | Whole operation | Rename of `wpa_supplicant.conf` | Forgotten | Replies from the control socket |
-| Reconnect | Panel | Only for the decision | None, the profile is unchanged | Connected | 16 s |
+| Connect, use saved | Supervisor | Whole operation | Rename of `wpa_supplicant.conf` after the address is confirmed | Connected | 22 s to associate, up to 3 s to release the old address, 12 s for the new one |
+| Forget | Supervisor | Whole operation | Rename of `wpa_supplicant.conf` | Forgotten | Replies from the control socket |
+| Reconnect | Supervisor | Only for the decision | None, the profile is unchanged | Connected | 16 s |
+| Recovery when a panel starts | Supervisor | Each attempt | Moving `wifi.json` into the configuration | None, `wifi.attempted` is written | 60 s |
 | Settings reset | Panel | Whole file commit, without waiting | `.reset-v1` | Restart of the panel | None |
 | Radio start, lease, boot restore | Supervisor | Each 5 s check | None, the state is in memory | Journal entry | 20 s between attempts |
 
+For connect, forget, reconnect and recovery, the panel sends a request to the [service](../../crates/air-wifi/src/service.rs) through `wifi.sock` in the private session directory. Both programs use the same driver, lock and markers. In a session of an older supervisor there is no socket, and the panel runs the operation itself. It also does so when the supervisor refuses a request it does not know.
+
 The panel stops waiting for scan, connect and forget after 55 s and shows a timeout. The worker still finishes its rollback, and its late result is dropped.
 
-A failure is one of: wrong password, timeout, unavailable, unsupported security, failed connection, or failed removal. Cancellation is a request. Before the commit point it restores the previous network and reports "unavailable". After it, the operation completes. A client that goes away cancels its operation. If the panel process dies, `wifi.pending` makes the next panel reconcile the radio with the configuration on disk.
+A failure is one of: wrong password, timeout, unavailable, unsupported security, failed connection, or failed removal. Cancellation is a request. Before the commit point it restores the previous network and reports "unavailable". After it, the operation completes. A client that goes away cancels its operation, so when the panel process dies, the supervisor returns to the previous network. If the process that runs the operation dies, `wifi.pending` makes the next panel reconcile the radio with the configuration on disk.
 
 The configuration file is the authority for saved networks, and `STATUS` together with `clock.lease` is the authority for the current connection. The handoff to a supervisor service keeps the lock, the marker and both of these.
 

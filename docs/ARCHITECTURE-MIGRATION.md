@@ -218,7 +218,7 @@ Other operations are documented by the task that changes them: ARCH-12 for MQTT,
 
 The endpoint between processes belongs to ARCH-11: negotiation through a restricted session endpoint, bounded messages, checks of identity and session lifetime, and protected credentials. Collector HTTP stays read-only, and web authentication and device confirmation stay as they are.
 
-**Verification.** `cargo test --locked --offline -p air-display --lib services::wifi`, `cargo test --locked --offline -p air-service --lib supervisor::wifi`, and `cargo test --locked --offline -p cgs1-appliance --lib tests::wifi`.
+**Verification.** `cargo test --locked --offline -p air-wifi`, `cargo test --locked --offline -p air-display --lib services::wifi`, `cargo test --locked --offline -p air-service --lib supervisor::wifi`, and `cargo test --locked --offline -p cgs1-appliance --lib tests::wifi`.
 
 **Acceptance.** The same UI operations proceed through the new interface and preserve result, cancellation and credential behavior. Mock requests verify malformed input, unsupported operations, timeouts, competing operations and loss of a client. Network names and secrets remain absent from diagnostics and logs.
 
@@ -226,14 +226,16 @@ The endpoint between processes belongs to ARCH-11: negotiation through a restric
 
 **Prerequisites.** ARCH-10 and verified test profiles from ARCH-03 if a board-specific path changes.
 
-**Already implemented.** The [supervisor](../station/src/supervisor/wifi.rs), [panel adapter](../crates/air-wifi/src/station.rs), [profile store](../crates/air-wifi/src/store.rs) and [boot script](../station/scripts/appliance/appliance-wifi.sh) coordinate through `wifi.lock` and recovery markers. [Settings reset](../panel/src/services/wifi/mod.rs) also clears saved networks. The whole driver is the shared crate [air-wifi](../crates/air-wifi/), so the supervisor can run the same operations. The panel still runs them.
+**Already implemented.** The [supervisor](../station/src/supervisor/wifi.rs), [panel adapter](../crates/air-wifi/src/station.rs), [profile store](../crates/air-wifi/src/store.rs) and [boot script](../station/scripts/appliance/appliance-wifi.sh) coordinate through `wifi.lock` and recovery markers. [Settings reset](../panel/src/services/wifi/mod.rs) also clears saved networks. The whole driver is the shared crate [air-wifi](../crates/air-wifi/).
+
+The supervisor runs connect, saved-profile selection, forget, reconnect and the recovery when a panel starts. The panel asks for them through a [socket](../crates/air-wifi/src/service.rs) in the private session directory, and closing the connection cancels the operation. Without the socket, or when the request is refused, the panel runs the operation itself. This covers a trial panel under an older supervisor and an older panel under a new one. The host tests cover results, cancellation, a lost panel, refusal, and commit or rollback with a simulated radio.
 
 The supervisor publishes what it sees of wlan0 in [`wifi.status`](../crates/device-paths/src/session.rs), and the panel uses a current report of a working connection. The panel still asks wpa_supplicant for the signal strength, for a connection in progress, and in a session of an older supervisor. An older panel ignores the file. The host tests cover both sides. The effect on CPU load and on the delay before a lost network shows still has to be measured on a test CGS1.
 
 **Remaining work**
 
-- Migrate connect and cancellation as a separate task. Keep profile persistence and DHCP lease reconciliation coordinated with the existing lock and recovery markers through the handoff.
-- Migrate forget, saved-profile selection, reconnect and boot reconciliation individually. Keep the supported stock configuration format, unknown network blocks, static IP behavior, DHCP lease semantics and rollback compatibility.
+- Check connect, cancellation, forget, saved-profile selection and reconnect on a test CGS1 with a second access point, including a panel restart during a connection.
+- Keep the supported stock configuration format, unknown network blocks, static IP behavior, DHCP lease semantics and rollback compatibility in every later change.
 - Before removing a profile writer, verify the reset paths described in ARCH-14. Test interrupted reset both before `wifi.lock` exists and during a panel restart under the lock. Keep cold recovery independent of the new endpoint. Only this handoff needs coordination with ARCH-14.
 - Exercise a mixed-version panel trial and restart before deleting the legacy implementation. Advertise only supported operations in a valid session.
 
@@ -296,7 +298,7 @@ Upgrades and power interruptions on a device have not been run.
 
 If ARCH-11 moves the Wi-Fi profiles to the supervisor, it must keep this order and repeat the reset tests.
 
-**Verification.** For reset run `cargo test --locked --offline -p air-display --lib app::reset` and `cargo test --locked --offline -p air-display --lib services::wifi::station`. For import run `cargo test --locked --offline -p air-display --features reset-sim --lib services::backup` including the ARCH-08 round trip. For both run `cargo test --locked --offline -p air-service --lib supervisor::appliance::reset`. Include process interruption tests and track physical power-loss acceptance in [PLAN.md](../PLAN.md).
+**Verification.** For reset run `cargo test --locked --offline -p air-display --lib app::reset` and `cargo test --locked --offline -p air-display --lib services::wifi`. For import run `cargo test --locked --offline -p air-display --features reset-sim --lib services::backup` including the ARCH-08 round trip. For both run `cargo test --locked --offline -p air-service --lib supervisor::appliance::reset`. Include process interruption tests and track physical power-loss acceptance in [PLAN.md](../PLAN.md).
 
 **Acceptance.** Repeating recovery preserves existing measurements, approved settings, offsets and calibration without advancing run counters twice. Verify cleared networks stay cleared after interrupted reset, invalid markers block startup, and stock rollback remains available. Record the final writer and recovery owner.
 

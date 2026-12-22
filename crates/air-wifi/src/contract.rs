@@ -1,5 +1,6 @@
-//! What a client may ask of the Wi-Fi service. The panel runs operations in
-//! its own process today. The rules are listed in station/docs/NETWORK.md.
+//! What a client may ask of the Wi-Fi service. The supervisor
+//! runs changes of the network, and the panel runs them itself in a session of
+//! an older supervisor. The rules are listed in station/docs/NETWORK.md.
 use super::*;
 
 /// The service gives every accepted operation exactly one terminal event.

@@ -5,7 +5,7 @@ mod retry;
 
 const RESUME_WAIT: Duration = Duration::from_secs(2);
 
-fn fixture(name: &str, run: impl FnOnce(&Station)) {
+pub(crate) fn fixture(name: &str, run: impl FnOnce(&Station)) {
     let dir = PathBuf::from(format!(
         "/tmp/air-station-test-{}-{name}",
         std::process::id()
@@ -59,7 +59,7 @@ fn only_a_private_session_can_change_networks() {
 
 // One untagged network, an optional app profile with the same SSID,
 // and one newly added candidate. Reject all unexpected commands.
-fn radio(
+pub(crate) fn radio(
     s: &Station,
     old: Option<&'static str>,
     use_radio: impl FnOnce(&mut Control),

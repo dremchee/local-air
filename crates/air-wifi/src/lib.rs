@@ -70,7 +70,8 @@ pub enum Event {
     Error(Failure),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Failure {
     Password,
     Timeout,
@@ -94,6 +95,8 @@ use link::{bars, dbm};
 pub use link::{Association, Link, Observation};
 mod station;
 pub use station::Station;
+mod service;
+pub use service::serve;
 mod control;
 use control::*;
 mod dhcp;
@@ -170,14 +173,11 @@ impl WifiDriver {
         if self.busy() {
             return Err(Refusal::Busy);
         }
-        let started = match operation {
-            Operation::Edit(command) => self.edit(command),
-            Operation::Reconnect => self.reconnect_saved(),
-        };
+        let started = self.start(operation);
         started.then_some(()).ok_or(Refusal::Unavailable)
     }
 
-    fn edit(&self, command: Command) -> bool {
+    fn start(&self, operation: Operation) -> bool {
         if self.scan_only {
             return self.spawn(|cancelled| {
                 let result = Control::open().and_then(|mut ctrl| {
@@ -191,7 +191,15 @@ impl WifiDriver {
         }
         let station = self.station.clone();
         self.spawn(move |cancelled| {
-            Some(execute(command, cancelled, station.as_ref()).unwrap_or_else(Event::Error))
+            let delegated = match &station {
+                Some(station) => service::delegate(station, operation, &cancelled),
+                None => Err(operation),
+            };
+            let result = match delegated {
+                Ok(result) => result,
+                Err(operation) => run(operation, cancelled, station.as_ref()),
+            };
+            Some(result.unwrap_or_else(Event::Error))
         })
     }
 
@@ -201,14 +209,9 @@ impl WifiDriver {
         }
         if let Some(station) = self.station.clone() {
             return self.spawn(move |cancelled| {
-                let legacy = Path::new(ROOT).join("wifi.json");
-                if station
-                    .migrate(&legacy, Path::new(CONF), &cancelled)
-                    .is_err()
-                {
-                    air_journal::report!("wireless profiles not migrated");
+                if !service::recover(&station, &cancelled) {
+                    let _ = station.start(cancelled);
                 }
-                let _ = station.resume(Path::new(CONF), cancelled);
                 None
             });
         }
@@ -279,6 +282,19 @@ impl Drop for WifiDriver {
 impl Default for WifiDriver {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Run an operation in this process.
+fn run(
+    operation: Operation,
+    cancelled: Arc<AtomicBool>,
+    station: Option<&Station>,
+) -> Result<Event> {
+    match (operation, station) {
+        (Operation::Edit(command), _) => execute(command, cancelled, station),
+        (Operation::Reconnect, Some(station)) => station.reconnect_saved(cancelled),
+        (Operation::Reconnect, None) => Err(Failure::Unavailable),
     }
 }
 
