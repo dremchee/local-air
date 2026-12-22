@@ -100,6 +100,10 @@ The supervisor checks that both counters in `pair.health` increase, that the dis
 
 The checks are based on [manifest and release sequence in RFC 9124](https://www.rfc-editor.org/rfc/rfc9124.html), [recovery in RFC 9019](https://www.rfc-editor.org/rfc/rfc9019.html), [Ed25519 in RFC 8032](https://www.rfc-editor.org/rfc/rfc8032.html), and [directory sync after writing a file](https://man7.org/linux/man-pages/man2/fsync.2.html). The Local Air format is custom.
 
+## Updating from 0.2.9
+
+The update code of 0.2.9 accepts a signed package with the current programs and prepares it for the restart. The startup and rollback scripts have not changed since that release. After a rollback, 0.2.9 opens the history and settings of the newer programs and keeps every settings field. This was checked on the host with a throwaway key and copies of the files of a CGS1. The installation over Wi-Fi on a device is part of the release acceptance.
+
 ## Backup
 
 The `local-air.cgs1.v1` JSON contains settings for the display, units, language, time display, transitions, PM2.5, and corrections, plus up to 31 days of quarter-hour readings with corrected values. Passwords, Wi-Fi, MQTT, weather, location, account, calibrations, keys, and service tables are excluded. The file is not encrypted. It does not replace the USB launch backup or a NAND image.

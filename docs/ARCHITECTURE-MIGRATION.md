@@ -173,7 +173,7 @@ On a CGS1, `sh scripts/gpu-bench.sh --verify` matched all 58 frames drawn throug
 
 **Verification.** Run `cargo test --locked --offline -p air-service --test state_contract` and `cargo test --locked --offline -p air-display --lib app::live`. For HTTP changes run `cargo test --locked --offline -p air-service --bin air-service server::physical` for the [device routes](../station/src/server/physical/) and `cargo test --locked --offline -p air-service --test service` for the simulator. For web changes run `cargo test --locked --offline -p air-display --lib web` and `make web-check`.
 
-**Acceptance.** Existing `/v1` and web API clients, MQTT discovery and add-on reading keys remain compatible. Missing channels and stale or old snapshots fail safely. A panel-only trial retains normal sensor recording and the supported rollback path. A trial of mixed versions on a device has not been run.
+**Acceptance.** Existing `/v1` and web API clients, MQTT discovery and add-on reading keys remain compatible. Missing channels and stale or old snapshots fail safely. A panel-only trial retains normal sensor recording and the supported rollback path. Release 0.2.9 and the migrated code pass `stand --check` in both combinations on the simulated CGS1, with an older panel on a newer collector and the reverse. A trial of mixed versions on a device has not been run.
 
 ### ARCH-08 [x] Clarify the history and persistence boundary
 
