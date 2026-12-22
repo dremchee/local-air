@@ -389,11 +389,11 @@ Add a row to the table when a new boundary or regression needs a scenario. Radio
 
 | Check | Before | After |
 | --- | --- | --- |
-| `air-display` firmware size, bytes | 7,659,324 | 7,669,676 |
-| `air-service` firmware size, bytes | 2,498,780 | 2,497,804 |
+| `air-display` firmware size, bytes | 7,659,324 | 7,711,996 |
+| `air-service` firmware size, bytes | 2,498,780 | 2,628,404 |
 | Peak memory in `make stand-check`, two runs, MB | 57.7 and 62.9 | 58.3 and 58.4 |
 
-The host and ARM suites, `make stand-check`, `make stand-runners` and `make installer` pass on the combined changes. The workspace and its tests compile from the source archive. Tests that read `station/scripts/dev` fail there, because the archive leaves the development scripts out.
+The host and ARM suites, `make stand-check`, `make stand-runners` and `make installer` pass on the combined changes. The memory figures and the stand results predate the Wi-Fi service in the supervisor, so repeat both stand commands. That service accounts for most of the growth of `air-service`. The workspace and its tests compile from the source archive. Tests that read `station/scripts/dev` fail there, because the archive leaves the development scripts out.
 
 **Remaining work**
 
