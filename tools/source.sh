@@ -12,6 +12,7 @@ mkdir "$out"
 # Only project sources from explicitly selected directories. Reject links
 # even for an explicitly named file or a parent of a source directory.
 set -- panel/src panel/examples panel/tools/desktop/src station/src station/tests station/examples \
+    crates/air-addon/src crates/air-addon/examples \
     crates/air-files/src crates/air-journal/src core/air-offsets/src \
     core/air-sensors/src interface/air-ui/src services/air-wifi/src platform/device-assets/src platform/device-paths/src \
     crates/forecast-model/src services/mqtt-profile/src platform/device-paths/tests services/mqtt-profile/tests \
@@ -60,7 +61,7 @@ printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWA
     platform/device-paths/build.rs platform/device-paths/layout.rs platform/device-assets/src/assets.txt \
     tools/appliance/build.rs tools/appliance/pins.txt tools/display/src/compare.html tools/display/src/resets.html \
     tools/forecast/src/zones.txt tools/diagnostics/src/mqtt/probe.yaml >>"$tmp/list"
-for dir in panel station panel/tools/desktop xtask crates/air-files crates/air-journal \
+for dir in panel station panel/tools/desktop xtask crates/air-addon crates/air-files crates/air-journal \
     core/air-offsets core/air-sensors interface/air-ui services/air-wifi platform/device-assets \
     platform/device-paths crates/forecast-model services/mqtt-profile \
     tools/appliance tools/diagnostics tools/display tools/forecast tools/telemetry; do
