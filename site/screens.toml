@@ -159,7 +159,7 @@ steps = [
   { menu = "Language" }, { wait = 1 }, { snap = "languages" },
   { menu = "DateTime" }, { wait = 1 }, { snap = "datetime" },
   { menu = "Pm25" }, { wait = 1 }, { snap = "pm25-night" },
-  { tap = [360, 460] }, { wait = 1 }, { snap = "pm25-interval" },
+  { tap = [360, 360] }, { wait = 1 }, { snap = "pm25-interval" },
   { menu = "Offset" }, { wait = 1 }, { snap = "offsets" },
   { tap = [360, 560] }, { wait = 1 },
   # Subtract 0.5 °C on the number pad, then fold the pad away.

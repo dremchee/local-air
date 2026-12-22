@@ -7,10 +7,12 @@ On the touchscreen, you can scan and connect to Wi-Fi networks, configure your o
 **Compared with the stock firmware**
 
 - A diagnostics page for each sensor: status, raw and processed value, sample age, polls and errors, plus a touchscreen test.
+- The [debug log](../web#debug-log) is off until you turn it on. The stock firmware writes about 2 MB of logs to flash every day.
+- Every saved Wi-Fi network stays available. The stock firmware leaves only the selected one enabled.
 - MQTT goes to your own broker, in the Qingping format or as Home Assistant Discovery. The stock firmware publishes to a local broker only through Private Access.
 - Restoring the stock firmware is a button in Diagnostics.
 
-**About** displays the device name, model, Local Air version, CO₂ sensor, system, processor, display resolution and manufacturer. Tap **Diagnostics** at the bottom to inspect the sensor status, raw and processed values, sample age, poll and error counters, and the touch-test screen. Swipe up for [Restore original firmware](../install#usb-rollback). Open **System update** to [check for updates over Wi-Fi](../ota#on-device).
+**About** displays the device name, model, Local Air version, CO₂ sensor, system, processor, display resolution and manufacturer. Tap **Diagnostics** at the bottom to inspect the sensor status, raw and processed values, sample age, poll and error counters, and the touch-test screen. Swipe up for the [debug log](../web#debug-log) and [Restore original firmware](../install#usb-rollback). Open **System update** to [check for updates over Wi-Fi](../ota#on-device).
 
 <div class="screens">
 

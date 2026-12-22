@@ -54,7 +54,7 @@ While the display is blank, the collector continues sampling. See [screen contro
 
 ## Night measurements {#night}
 
-**Settings → PM2.5 sensor** lets you pause measurements at night, run continuously or sample every 15, 30 or 60 minutes. Use the display’s night hours or set a separate interval. A longer pause can leave gaps in the 15-minute chart.
+With the sensor on, **Settings → PM2.5 sensor** lets you pause measurements at night, run continuously or sample every 15, 30 or 60 minutes. Use the display’s night hours or set a separate interval. A longer pause can leave gaps in the 15-minute chart.
 
 <div class="screens">
 

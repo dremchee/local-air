@@ -20,6 +20,8 @@ Choose the symptom below. Keep the current installation and backups intact while
 
 Use the current HTTP address from **Settings → Web interface**. Check that Wi-Fi access is on and that guest isolation or a VPN is not blocking local traffic. For a pending first login, compare the requesting address on the CGS1 and respond within 45 seconds. Only one request can wait. After repeated failures, wait for the pause to expire before [signing in again](./web#login).
 
+If the monitor joined a different saved network, its address has changed too. Open the new address, or forget the network you do not want under **Wi-Fi**.
+
 ## Weather or Home Assistant is missing {#services}
 
 - For weather, check the clock and saved city, then [test the source](./web#weather). A current-only provider cannot supply daily ranges.
@@ -31,4 +33,4 @@ Read **System** before uploading anything again. If an update is pending, in a t
 
 ## What to include in a report {#report}
 
-Record the panel and collector versions, time of failure, exact message, steps to reproduce and relevant diagnostic counters. For USB issues include the status fields. Remove serial numbers, addresses, keys and passwords. Keep backup files private.
+Record the panel and collector versions, time of failure, exact message, steps to reproduce and relevant diagnostic counters. If the problem repeats, attach the [debug log](./web#debug-log). For USB issues include the status fields. Remove serial numbers, addresses, keys and passwords. Keep backup files private.

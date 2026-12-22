@@ -41,8 +41,9 @@ When readings disappear, check the current address on the CGS1 and use **Retry**
 | **Sensors** | Enable PM2.5 or adjust readings using the [offset examples](./sensors#offsets). |
 | **Language & region** | Choose language, time zone and clock format. For a local time service, enter up to three NTP addresses separated by commas. |
 | **Location** | Save a city, then test the weather provider below. |
-| **Wi-Fi** | Scan, select a saved network, add a hidden network or forget a profile. After switching, reconnect to the new address shown on the device. |
+| **Wi-Fi** | Scan, select a saved network, add a hidden network or forget a profile. After switching, reconnect to the new address shown on the device. Other saved networks stay available: if the selected one is out of range, the monitor joins another. |
 | **MQTT** | Use the [broker setup guide](./mqtt) to configure publishing and check delivery. |
+| **Add-ons** | Install or remove [extra screens and settings](#addons). |
 
 Select **Save** in the section you changed. A tab can hold unsaved edits while you switch sections. If a conflict appears, close the editor on the CGS1, reload current settings and reapply your change. Reloading can discard drafts.
 
@@ -56,6 +57,18 @@ For a custom JSON service, enter a URL the CGS1 can reach. For a response like `
 
 The browser does not receive saved URLs or keys. Leave a field blank to reuse a stored value only when the form offers that option.
 
+## Install an add-on {#addons}
+
+An add-on brings its own screens, settings and quick control buttons. You can [make one with the SDK](https://github.com/dremchee/local-air/blob/main/EXTENSIONS.md). Add-ons of this version describe their screens in JSON and contain no program code.
+
+1. Open **Add-ons**. Choose the add-on's `.lair` file under **Package file**, or its folder with `manifest.json` under **Package folder**.
+2. Select **Install**. If the package does not pass the check, the page lists each problem with its file, and the monitor keeps the version it had.
+3. Find the new screens on the CGS1. Restarting is not needed.
+
+To remove an add-on, select **Remove**, then select the button again to confirm. The values of its settings are kept for the next installation.
+
+Firmware updates also use the `.lair` extension but are signed and belong under **System**. See [Update over Wi-Fi](./ota).
+
 ## Read diagnostics {#diagnostics}
 
 Open **System → Diagnostics**. It shows uptime, free storage and RAM, battery, power, sampling cycles and the renderer (**Mali** or a dash). If the display stops updating after a Mali-400 error, System shows a warning, and the web panel still has current readings.
@@ -63,6 +76,17 @@ Open **System → Diagnostics**. It shows uptime, free storage and RAM, battery,
 If a card is stuck, first check the [sensor schedule](./sensors#night). Then watch the raw value, its age, polls and errors over several updates: a growing age and error count are worth reporting. **Verify files** checks the installed files against the local manifest. See [Troubleshooting](./troubleshooting) for follow-up checks.
 
 On the CGS1 itself, open **Settings → About** and tap **Diagnostics** at the bottom of the screen.
+
+### Keep a debug log {#debug-log}
+
+For a problem that comes and goes, such as a lost Wi-Fi or MQTT connection, keep a log while it happens:
+
+1. On the CGS1, open **Settings → About → Diagnostics**, scroll down and turn on **Debug log**.
+2. Wait for the problem to return.
+3. In the web panel, open **System → Diagnostics** and select **Download debug log**.
+4. Turn the log off. **Clear log** on the CGS1 deletes the records.
+
+The log is off by default and stays on after a restart once you enable it. It takes up to 768 KiB, and new records replace the oldest. Network names, passwords and keys are not recorded. The file stays on the monitor until you download it.
 
 ## Reset settings {#reset-display-settings}
 

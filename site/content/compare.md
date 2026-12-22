@@ -53,6 +53,8 @@ Before writing Local Air, we described 41 features of the stock firmware in a [f
 - **A frozen screen no longer stops the monitor.** In the stock firmware, the screen and the sensors live in one app, SnowApp, and the watchdog script only checks that its process exists, so it does not notice a hung app. In Local Air the display and the sensor service are separate programs. A frozen display restarts in about 12 s while the sensors keep recording.
 - **Each history point is consistent.** SnowApp built a 15-minute record from values of different ages, 0.4 to 1.4 s apart. Local Air takes each reading's latest sample at the quarter-hour boundary.
 - **The PM2.5 fan can stay quiet at night.** The stock firmware can only switch the PM2.5 sensor on or off, and while it is on, its fan runs all the time and can be heard in a quiet bedroom. Local Air can [pause the sensor at night](./sensors#night) or wake it for 90 s every 15, 30 or 60 minutes. The night window is 23:00–07:00 by default, or the same hours as the display.
+- **Logs do not wear the flash.** The stock firmware writes about 2 MB of logs to flash every day. Local Air writes a [debug log](./web#debug-log) only after you turn it on, and keeps it within 768 KiB.
+- **The monitor joins any saved Wi-Fi network in range.** The stock firmware leaves only the last selected one enabled.
 
 **Added**
 
@@ -62,6 +64,7 @@ Before writing Local Air, we described 41 features of the stock firmware in a [f
 - A [PM2.5 standard switch](./interface/readings#details) and a shared temperature and humidity diagram.
 - A diagnostics page: sensor status, battery, memory, storage and a file integrity check.
 - The [web panel](./web), [JSON backup](./backup), [Home Assistant Discovery](./mqtt/home-assistant), your own time servers and [signed updates over Wi-Fi](./ota).
+- [Add-ons](./web#addons) with their own screens and settings, installed from the web panel.
 
 ## What stays local {#network}
 

@@ -49,7 +49,7 @@ Set an offset to zero to remove it. The recorder preserves each quarter's origin
 
 ## Schedule PM2.5 at night {#night}
 
-On the CGS1, open **Settings → PM2.5 sensor**. Enable the sensor. For a night pause, turn off **Measure at night**. For periodic measurements, turn it on and select an interval of 15, 30 or 60 minutes, or choose **Continuously**.
+On the CGS1, open **Settings → PM2.5 sensor**. Enable the sensor to see the night settings. For a night pause, turn off **Measure at night**. For periodic measurements, turn it on and select an interval of 15, 30 or 60 minutes, or choose **Continuously**.
 
 Use **Same time as the screen** to share the night window, or set separate hours. The shared hours still apply when the display stays on at night. A 60-minute interval can leave gaps on the 15-minute chart. Check the schedule before treating these gaps as a fault.
 

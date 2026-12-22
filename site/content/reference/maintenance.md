@@ -17,6 +17,7 @@ The maintenance routes require a normal [web session](./web-api.md#web-api-authe
 | POST `/api/ota/online` | JSON such as `{"enabled":true}` | Online channel status |
 | POST `/api/ota/check` | `{}` | `{"ok":true}` once one check is queued |
 | POST `/api/ota/download` | `{"sequence":17}` | `{"ok":true}` once the selected download is queued |
+| GET `/api/debug-log` | No body | The [debug log](../web.md#debug-log) as text, up to 768 KiB |
 | GET `/api/backup` | No body | JSON attachment up to 512 KiB |
 | POST `/api/restore` | Backup JSON as binary file bytes, up to 512 KiB | `{"ok":true,"inserted":42}`, where inserted is the number of added history quarters |
 | POST `/api/addons` | `{}` | Installed extension packages and the ones that failed to load, with their problems |
@@ -31,7 +32,7 @@ The online object contains `enabled` (the daily check), `checking`, `downloading
 
 When an update is available, `online.offer` includes `sequence`, `version` and `notes`. Send `offer.sequence` to request a download. If the release changes, run a new check.
 
-Diagnostics expose `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging`, `renderer`, `displayHeld` and `cycles`. Missing numeric or Boolean data is null. On the stock kernel memory is derived from MemFree. The charging flag means external supply is available, including full battery. The renderer is Mali or a dash if unknown. When `displayHeld` is true the LCD has stopped updating. The `cycles` counter tracks measurements.
+Diagnostics expose `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging`, `renderer`, `displayHeld`, `cycles` and `journalKiB` (debug log size). Missing numeric or Boolean data is null. On the stock kernel memory is derived from MemFree. The charging flag means external supply is available, including full battery. The renderer is Mali or a dash if unknown. When `displayHeld` is true the LCD has stopped updating. The `cycles` counter tracks measurements.
 
 The [backup](../backup.md) contains local history and settings. Credentials, network configuration and signing keys stay on the monitor. In the new build, missing quarter-hours and the settings to apply are committed together. After a power loss, Local Air completes a committed restore on startup. Check settings and history before retrying. Repeated imports keep existing quarters.
 
