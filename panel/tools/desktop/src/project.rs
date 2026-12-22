@@ -1,5 +1,6 @@
 //! The add-on of the simulator: a program, or the folder of a cargo project
 //! that is built again after every change.
+use crate::package;
 use air_display::{app::App, services::addon::Host, Result};
 use serde_json::Value;
 use std::{
@@ -7,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::mpsc::{self, Receiver},
+    thread,
     time::{Duration, Instant, SystemTime},
 };
 
@@ -56,6 +58,9 @@ pub struct Project {
     built: Option<(SystemTime, usize)>,
     looked: Option<Instant>,
     build: Option<Receiver<std::result::Result<PathBuf, String>>>,
+    /// Packing for the monitor, and what it is doing.
+    job: Option<Receiver<std::result::Result<String, String>>>,
+    status: Option<String>,
 }
 
 impl Project {
@@ -68,6 +73,8 @@ impl Project {
             built: None,
             looked: None,
             build: None,
+            job: None,
+            status: None,
         };
         if !path.is_dir() {
             project.host = Some(Host::new(path.into()));
@@ -93,6 +100,59 @@ impl Project {
         self.build.is_some()
     }
 
+    /// What became of the last package or upload.
+    pub fn status(&self) -> Option<&str> {
+        self.status.as_deref()
+    }
+
+    pub fn packing(&self) -> bool {
+        self.job.is_some()
+    }
+
+    /// Pack the project for the monitor, and put it there with `upload`.
+    pub fn pack(&mut self, upload: bool) {
+        let Some(dir) = self.dir.clone().filter(|_| self.job.is_none()) else {
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let done = package::pack(&dir).and_then(|(file, program, manifest)| {
+                let name = file.file_name().unwrap_or_default();
+                let name = name.to_string_lossy();
+                let size = fs::metadata(&file).map_or(0, |m| m.len());
+                let size = size as f64 / 1e6;
+                if !upload {
+                    return Ok(format!("Packed {name}, {size:.1} MB"));
+                }
+                package::upload(&program, &manifest)?;
+                Ok(format!("{name} is on the monitor"))
+            });
+            let _ = tx.send(done);
+        });
+        self.job = Some(rx);
+        self.status = Some(match upload {
+            true => "Packing and uploading…".into(),
+            false => "Packing…".into(),
+        });
+    }
+
+    fn finish_job(&mut self) -> bool {
+        let Some(Ok(done)) = self.job.as_ref().map(Receiver::try_recv) else {
+            return false;
+        };
+        self.job = None;
+        let said = done.unwrap_or_else(|errors| {
+            for line in errors.lines().take(ERRORS) {
+                air_journal::report!("{line}");
+            }
+            let last = errors.lines().rfind(|line| !line.trim().is_empty());
+            last.unwrap_or("packing failed").trim().into()
+        });
+        air_journal::report!("add-on: {said}");
+        self.status = Some(said);
+        true
+    }
+
     /// Build again although no file changed.
     pub fn rebuild(&mut self) {
         self.built = None;
@@ -101,7 +161,7 @@ impl Project {
 
     /// Call often. True when the display needs a new frame.
     pub fn pump(&mut self, app: &mut App) -> bool {
-        let built = self.watch(app);
+        let built = self.finish_job() | self.watch(app);
         let drew = self.host.as_mut().is_some_and(|host| host.pump(app));
         built || drew
     }
@@ -144,9 +204,9 @@ impl Project {
         air_journal::report!("add-on: building {}", dir.display());
         let (tx, rx) = mpsc::channel();
         let dir = dir.clone();
-        std::thread::spawn(move || {
+        thread::spawn(move || {
             // The simulator may have switched to another project.
-            let _ = tx.send(build(&dir));
+            let _ = tx.send(build(&dir, &[]));
         });
         self.build = Some(rx);
         if self.host.is_none() {
@@ -178,14 +238,14 @@ fn scan(dir: &Path, state: &mut (SystemTime, usize)) {
 }
 
 /// An app opened from the Finder has no cargo in its PATH.
-fn cargo() -> PathBuf {
+pub fn cargo() -> PathBuf {
     let home = std::env::var_os("HOME").map(|home| Path::new(&home).join(".cargo/bin/cargo"));
     home.filter(|path| path.exists())
         .unwrap_or_else(|| "cargo".into())
 }
 
-/// Build the project and return its program.
-fn build(dir: &Path) -> std::result::Result<PathBuf, String> {
+/// Build the project with `extra` arguments and return its program.
+pub fn build(dir: &Path, extra: &[&str]) -> std::result::Result<PathBuf, String> {
     let out = Command::new(cargo())
         .current_dir(dir)
         // Let the rust-toolchain.toml of the project choose.
@@ -193,6 +253,7 @@ fn build(dir: &Path) -> std::result::Result<PathBuf, String> {
         .args(["build", "--message-format=json-render-diagnostics"])
         // egui draws slowly without it, the add-on itself stays quick to build.
         .args(["--config", "profile.dev.package.\"*\".opt-level=2"])
+        .args(extra)
         .output()
         .map_err(|e| format!("cargo: {e}"))?;
     if !out.status.success() {

@@ -26,6 +26,7 @@ use winit::{
 mod canvas;
 mod controls;
 mod log;
+mod package;
 mod project;
 mod scale;
 mod shell;
@@ -39,12 +40,19 @@ enum Source {
     Usb(Box<usb::Connection>),
 }
 
+/// The watch script started the simulator again after a change.
+fn restarted() -> bool {
+    std::env::var_os("LOCAL_AIR_RESTARTED").is_some()
+}
+
 /// What the side panel tells about the project.
 fn info(project: &Option<project::Project>) -> sidebar::project::Info<'_> {
     sidebar::project::Info {
         path: project.as_ref().map(project::Project::path),
         folder: project.as_ref().is_some_and(|p| p.folder().is_some()),
         building: project.as_ref().is_some_and(project::Project::building),
+        packing: project.as_ref().is_some_and(project::Project::packing),
+        status: project.as_ref().and_then(project::Project::status),
     }
 }
 
@@ -110,6 +118,8 @@ impl Demo {
         match (action, &mut self.addon) {
             (Action::Open, _) => self.choose_addon(),
             (Action::Rebuild, Some(project)) => project.rebuild(),
+            (Action::Package, Some(project)) => project.pack(false),
+            (Action::Upload, Some(project)) => project.pack(true),
             (Action::Reveal, Some(project)) => {
                 let dir = project.folder().unwrap_or(project.path());
                 if let Err(e) = std::process::Command::new("open").arg(dir).spawn() {
@@ -597,7 +607,9 @@ impl ApplicationHandler for App {
                 }
             })
             .with_inner_size(LogicalSize::new(width, height))
-            .with_resizable(self.shell.is_some());
+            .with_resizable(self.shell.is_some())
+            // A restart after a change leaves the keyboard where it is.
+            .with_active(!restarted());
         #[cfg(target_os = "macos")]
         if self.shell.is_some() {
             use winit::platform::macos::WindowAttributesExtMacOS;
@@ -911,7 +923,14 @@ fn main() -> Result<()> {
         pinch: None,
         last_title: None,
     };
-    EventLoop::new()?.run_app(&mut app)?;
+    let mut events = EventLoop::builder();
+    #[cfg(target_os = "macos")]
+    {
+        use winit::platform::macos::EventLoopBuilderExtMacOS;
+        // Coming to the front switches to the screen of the window.
+        events.with_activate_ignoring_other_apps(!restarted());
+    }
+    events.build()?.run_app(&mut app)?;
     Ok(())
 }
 

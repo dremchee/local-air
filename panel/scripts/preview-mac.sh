@@ -77,6 +77,8 @@ start() {
     simulator=$!
 }
 start
+# Later starts stay in the background.
+export LOCAL_AIR_RESTARTED=1
 touch "$build/built"
 echo "The simulator is open. Save a source file to see the change, close the window to stop."
 # Closing the window ends the loop.

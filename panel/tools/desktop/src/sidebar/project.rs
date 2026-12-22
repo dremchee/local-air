@@ -12,6 +12,10 @@ pub enum Action {
     Rebuild,
     /// Show the folder in the Finder.
     Reveal,
+    /// Pack the add-on into the folder.
+    Package,
+    /// Pack it and put it on the monitor.
+    Upload,
 }
 
 /// What the tab knows about the opened project.
@@ -21,6 +25,9 @@ pub struct Info<'a> {
     /// It is a folder that can be built.
     pub folder: bool,
     pub building: bool,
+    pub packing: bool,
+    /// What became of the last package.
+    pub status: Option<&'a str>,
 }
 
 const ROW: f32 = 40.;
@@ -85,6 +92,20 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
             }
             if link(ui, 190., y, "Show in Finder", NAME) {
                 view.action = Some(Action::Reveal);
+            }
+        }
+        if info.folder {
+            y += ROW;
+            let color = if info.packing { LABEL } else { NAME };
+            if link(ui, LEFT, y, "Package", color) && !info.packing {
+                view.action = Some(Action::Package);
+            }
+            let upload = "Package and upload";
+            if link(ui, 104., y, upload, color) && !info.packing {
+                view.action = Some(Action::Upload);
+            }
+            if let Some(status) = info.status {
+                y = wrapped(ui, LEFT, y + 30., status, LABEL);
             }
         }
         y += 24.;
