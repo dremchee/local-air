@@ -134,6 +134,8 @@ fn cargo() -> PathBuf {
 fn build(dir: &Path) -> std::result::Result<PathBuf, String> {
     let out = Command::new(cargo())
         .current_dir(dir)
+        // Let the rust-toolchain.toml of the project choose.
+        .env_remove("RUSTUP_TOOLCHAIN")
         .args(["build", "--message-format=json-render-diagnostics"])
         // egui draws slowly without it, the add-on itself stays quick to build.
         .args(["--config", "profile.dev.package.\"*\".opt-level=2"])
@@ -174,6 +176,15 @@ fn create(dir: &Path) -> Result<()> {
         ),
         Err(_) => "{ git = \"https://github.com/dremchee/local-air\" }".into(),
     };
+    // The Rust of this repository, whatever the default of the computer is.
+    let channel = include_str!("../../../../rust-toolchain.toml")
+        .lines()
+        .find(|line| line.starts_with("channel"))
+        .ok_or("no channel in rust-toolchain.toml")?;
+    fs::write(
+        dir.join("rust-toolchain.toml"),
+        format!("[toolchain]\n{channel}\n"),
+    )?;
     fs::create_dir_all(dir.join("src"))?;
     fs::write(
         dir.join("Cargo.toml"),
