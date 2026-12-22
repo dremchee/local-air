@@ -38,7 +38,7 @@ impl Egui {
                 Phase::Installing | Phase::Pending => {
                     Some((Dialog::Install, Key::SystemUpdate, Key::OtaPending))
                 }
-                Phase::Trial => Some((Dialog::Install, Key::SystemUpdate, Key::TrialDisplay)),
+                Phase::Trial => Some((Dialog::Install, Key::SystemUpdate, Key::WebFirmwareTrial)),
                 Phase::RolledBack => Some((Dialog::Warning, Key::OtaFailed, Key::OtaRollback)),
                 Phase::Disabled if restart => {
                     Some((Dialog::Install, Key::SystemUpdate, Key::InstallRestart))
@@ -211,7 +211,7 @@ impl Egui {
             Phase::Returning => Some(Key::StockReturning),
             Phase::StockFailed => Some(Key::StockFailed),
             Phase::Installing | Phase::Pending => Some(Key::OtaPending),
-            Phase::Trial => Some(Key::TrialDisplay),
+            Phase::Trial => Some(Key::WebFirmwareTrial),
             Phase::RolledBack => Some(Key::OtaRollback),
             Phase::Power => Some(Key::OtaPower),
             Phase::Space => Some(Key::OtaSpace),
