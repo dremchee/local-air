@@ -3,8 +3,8 @@
 #
 #   sh tools/check.sh [host [screen|rest]|arm]
 #
-# "screen" and "rest" are the two halves of the host checks on a Mac, about
-# equally long. The release workflow runs them side by side.
+# "screen" and "rest" are the two halves of the host checks. The release
+# workflow runs them side by side on Linux. Only a Mac tests the simulator.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -26,16 +26,18 @@ case "${1:-host}" in
             *) echo "unknown part: $part" >&2; exit 2 ;;
         esac
         if [ "$(uname -s)" != Darwin ]; then
-            [ "$part" = all ] || { echo "only a Mac runs the checks in parts" >&2; exit 2; }
-            set -- "$@" --exclude local-air-preview --exclude air-display
+            case $part in
+                all) set -- --workspace --exclude local-air-preview ;;
+                screen) set -- -p air-display ;;
+            esac
         fi
         run_tests "$@" --lib --bins --tests
         cargo test --offline --locked "$@" --doc
-        [ "$part" != screen ] || exit 0
-        if [ "$(uname -s)" != Darwin ]; then
+        if [ "$(uname -s)" != Darwin ] && [ "$part" != rest ]; then
             cargo test --offline --locked -p air-display --features device-assets,reset-sim \
                 --lib -- web::backup_data web::ota web::diagnostics
         fi
+        [ "$part" != screen ] || exit 0
         for script in tools/*.sh tools/tests/*.sh panel/scripts/*.sh station/scripts/*.sh \
             station/scripts/*/*.sh station/scripts/appliance/*.sh.in; do
             sh -n "$script"

@@ -13,7 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 # Nothing else starts the checks. The jobs run side by side, and the longest
-# one sets the time of a release, so the tests on a Mac are in two halves.
+# one sets the time of a release, so the tests are in two halves. A Mac
+# is not used: release.sh runs everything on one before it pushes, and free
+# machines for macOS can be missing for a long time.
 jobs:
   checks:
     name: ${{ matrix.name }}
@@ -21,11 +23,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Mac screen, os: macos-latest, task: ci screen }
-          - { name: Mac rest, os: macos-latest, task: ci rest }
-          - { name: Linux, os: ubuntu-24.04, task: ci }
-          - { name: ARM, os: ubuntu-24.04, task: arm-check }
-    runs-on: ${{ matrix.os }}
+          - { name: Screen, task: ci screen }
+          - { name: Rest, task: ci rest }
+          - { name: ARM, task: arm-check }
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,12 +50,8 @@ jobs:
       - name: Install cargo-nextest
         if: matrix.task != 'arm-check'
         run: |
-          case "$RUNNER_OS" in
-            macOS) platform=mac ;;
-            Linux) platform=linux ;;
-          esac
           mkdir -p "$RUNNER_TEMP/nextest"
-          curl -fsSL --retry 3 "https://get.nexte.st/0.9.154/$platform" |
+          curl -fsSL --retry 3 "https://get.nexte.st/0.9.154/linux" |
             tar -xzf - -C "$RUNNER_TEMP/nextest"
           echo "$RUNNER_TEMP/nextest" >> "$GITHUB_PATH"
       - name: Prepare ARM targets

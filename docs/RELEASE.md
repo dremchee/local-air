@@ -13,7 +13,7 @@ Pull requests and ordinary pushes start nothing. The site can also be started on
 
 [release.sh](../tools/release.sh) runs `make check-all`, raises the version, commits, tags and pushes. The tag starts the [release workflow](OTA.md#online-channel), which signs and publishes the ARM pair. Its last job starts the site workflow, because the browser installer on the site carries a copy of the latest firmware.
 
-The release workflow runs the [checks](../.github/workflows/checks.yml) on Ubuntu and macOS while it builds the firmware. It signs and publishes only after all of them pass. If one fails, the tag stays without a release and monitors see no update. Rerun the failed jobs, or fix the cause and release the next version. The tests on a Mac run in two halves, `cargo xtask ci screen` and `cargo xtask ci rest`. A manual run of the checks also builds a device package, described [below](#from-a-clean-clone).
+The release workflow runs the [checks](../.github/workflows/checks.yml) on Ubuntu while it builds the firmware. It signs and publishes only after all of them pass. If one fails, the tag stays without a release and monitors see no update. Rerun the failed jobs, or fix the cause and release the next version. The tests run in two halves, `cargo xtask ci screen` and `cargo xtask ci rest`. The simulator is tested only on a Mac, by `make check` and [release.sh](../tools/release.sh). A manual run of the checks also builds a device package, described [below](#from-a-clean-clone).
 
 ## Site
 

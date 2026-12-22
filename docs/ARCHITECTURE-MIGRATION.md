@@ -33,7 +33,7 @@ Run the examples from the repository root with the documented toolchain and depe
 | Installable binaries | `make firmware` |
 | Installer and source packaging | `make installer` and `make source` |
 
-`make check` uses Nextest when installed and includes shell, documentation and web checks. [Host coverage](../tools/check.sh) depends on the platform. Outside macOS the script runs a limited panel suite. Run the specific panel tests required by the task on a supported host. Use focused tests after each change and broader checks at shared boundaries. Reserve firmware builds for hardware trials and packaging. See the [development guide](DEVELOPMENT.md).
+`make check` uses Nextest when installed and includes shell, documentation and web checks. [Host coverage](../tools/check.sh) depends on the platform. Outside macOS it leaves out the desktop simulator. Use focused tests after each change and broader checks at shared boundaries. Reserve firmware builds for hardware trials and packaging. See the [development guide](DEVELOPMENT.md).
 
 ## Order of work
 
