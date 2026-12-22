@@ -135,8 +135,8 @@ The desktop installer `target/release/local-air` embeds both ARM programs. A new
 
 ## Third-Party components
 
-Local Air itself is licensed under GPL-3.0-or-later, and every archive includes its `LICENSE`. The shared libraries in `crates/` are available under MIT OR Apache-2.0.
+Local Air itself is licensed under GPL-3.0-or-later, and every archive includes its `LICENSE`. The shared libraries in `platform/`, `core/`, `services/`, `interface/`, `extensions/` and `crates/` are available under MIT OR Apache-2.0.
 
-Both archives include `RUST-DEPENDENCIES.tsv` with versions and licenses of regular Cargo dependencies, and `THIRD-PARTY-NOTICES.txt` with license texts and sources, including Vue and Vue Router. The prebuilt ZIP also contains the Rust standard library notices in `COPYRIGHT-library.html`. The metadata for `drm-fourcc 2.2.0` lists MIT. No separate license file was found for this version, and the notices flag this for review before publication.
+Both archives include `RUST-DEPENDENCIES.tsv` with versions and licenses of regular Cargo dependencies, and `THIRD-PARTY-NOTICES.txt` with license texts and sources, including Vue and Vue Router. The prebuilt ZIP also contains the Rust standard library notices in `COPYRIGHT-library.html`. The metadata for `drm-fourcc 2.2.0` lists MIT. The release has no license file, so the notices use the text the project added later.
 
 `THIRD-PARTY-NOTICES.txt` also lists the sources for coordinates, city search results, and weather. Terms depend on the selected service. [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api) uses [GeoNames](https://www.geonames.org/export/) for search. For air quality data, [Open-Meteo cites CAMS ENSEMBLE](https://open-meteo.com/en/docs/air-quality-api). [OpenWeather](https://openweathermap.org/guide) terms depend on the subscription. Before distribution, separately verify the right to include the logo in the build.

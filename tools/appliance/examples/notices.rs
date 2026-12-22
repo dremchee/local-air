@@ -49,6 +49,10 @@ fn upstream(name: &str, revision: &str) -> Result<&'static str> {
         ("constify", "d17cbcdb2bf4e853543c4c7db61c9d4e2f2233a4") => {
             Ok("DGriffin91/egui_software_backend")
         }
+        // Upstream added its license text after this release (bb1b81f).
+        ("drm-fourcc", "7b9f80060ffd4b35cd236437e65a17fb517d163c") => {
+            Ok("dzfranklin/drm-fourcc-rs")
+        }
         ("ecolor" | "egui" | "emath" | "epaint", "65cb282a198d2dd72b6ca2346cc73eba45b7a830") => {
             Ok("emilk/egui")
         }
@@ -109,7 +113,7 @@ fn main() -> Result<()> {
         "unexpected header"
     );
     for line in lines {
-        let (key, license) = line.rsplit_once('\t').context("bad inventory")?;
+        let (key, _) = line.rsplit_once('\t').context("bad inventory")?;
         let (name, version) = key.split_once('\t').context("missing version")?;
         let dir = roots
             .get(key)
@@ -118,17 +122,6 @@ fn main() -> Result<()> {
         if collect(&mut texts, &label, dir)? == 0 {
             let vcs: Value = serde_json::from_slice(&fs::read(dir.join(".cargo_vcs_info.json"))?)?;
             let rev = vcs["git"]["sha1"].as_str().context("missing revision")?;
-            if key == "drm-fourcc\tv2.2.0"
-                && license == "MIT"
-                && rev == "7b9f80060ffd4b35cd236437e65a17fb517d163c"
-            {
-                add(
-                    &mut texts,
-                    format!("{label} / MIT template only, review required"),
-                    &extra.join("MIT-template.txt"),
-                )?;
-                continue;
-            }
             let repo = upstream(name, rev)?;
             let source = format!("{label} / https://github.com/{repo}/tree/{rev}");
             let files = extra.join(repo.split_once('/').unwrap().1);

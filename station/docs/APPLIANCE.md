@@ -269,6 +269,7 @@ Follow [the USB installation guide](../../INSTALL.md) for a stock device. It cov
 
 - Persistent startup from flash on an installed CGS1, including after a reboot, a normal shutdown from the display and a hard power loss: the pair starts without SnowApp, watchdog, or MiIO, reaches `session=ready`, and all saved quarter-hours and profiles survive. After a power loss, ext4 replays its journal. RK816 keeps the date.
 - Pair and panel updates through `pair-b` and `panel-b`, panel replacement in RAM without restarting the collector, and restoring a pinned pair after a fallback to SnowApp.
+- Two days of operation without a missing quarter-hour, including an update and a restart. Every reading was taken within two seconds of its quarter-hour boundary, and the RTC matches the system clock. To repeat, copy `history.sqlite3` over ADB and look for gaps longer than 15 minutes in `quarters`.
 - Wi-Fi recovery on DHCP, MQTT, PM2.5 night mode, and the first S8 HR32 read.
 
-Still unverified: first installation and rollback on an untouched CGS1, low-battery shutdown, CO₂ calibration and TVOC reset writes, recovery from a hang on a real LCD, long-term operation without USB, and traffic monitoring at the gateway.
+Still unverified: first installation and rollback on an untouched CGS1, low-battery shutdown, CO₂ calibration and TVOC reset writes, recovery from a hang on a real LCD, memory after a long run, and traffic monitoring at the gateway.

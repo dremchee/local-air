@@ -102,7 +102,7 @@ If power failed during a write, check startup and data integrity first. If the I
 The browser installer enables [Wi-Fi updates](./ota) on its own. Use these steps only if **Settings → System update** still says they are unavailable.
 
 1. Complete the [trial and activation](#keep) using an installer that supports `ota-enable`. Keep the same installer, the backup and the monitor together.
-2. Obtain the release publisher's **32-byte Ed25519 public key**. Verify its fingerprint through a trusted channel before installing it. Anyone holding the matching private key can sign programs for your monitor. If you maintain your own releases, see [signing packages](./signing).
+2. Obtain the release publisher's **32-byte Ed25519 public key**. Verify its fingerprint through a trusted channel before installing it. The project publishes [its own](./signing#fingerprint). Anyone holding the matching private key can sign programs for your monitor. If you maintain your own releases, see [signing packages](./signing).
 3. Connect the same monitor by USB, charging and at least **50%** charged. Open a terminal in the installer directory. The example assumes the verified public key is named `release.pub`.
 
 ```sh

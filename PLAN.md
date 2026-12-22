@@ -41,7 +41,7 @@ The table lists implemented features. Acceptance on a real device is tracked sep
 
 - [x] Prepare the [GitHub Actions build process](.github/workflows/pre-release.yml) and [VitePress documentation](site/README.md) separately from the device web panel.
 - [x] Check the release build [from a clean clone](docs/RELEASE.md#checking-a-clean-clone): host and ARM checks, both archives, the absence of private assets, and package signing.
-- [ ] Before opening the repository, review Git history, personal information, licenses, and dependency notices. Decide where the public key and its fingerprint are published.
+- [x] Review Git history, personal information, licenses, and dependency notices. The [public key fingerprint](site/content/signing.md#fingerprint) is published on the site.
 - [ ] [Installation from the website via WebUSB](docs/RELEASE.md). The ADB interface is confirmed on the device. The browser wizard supports a trial and activation with a release plan signed in the release workflow. Simulated USB tests cover staging and confirmation. On a physical device, test browser selection, backup import, and comparison with the USB installer.
 - [ ] Test the backup of the stock startup script, USB transfer with interruption, trial startup, confirmation, and return to SnowApp via the browser. Keep the desktop installer.
 
@@ -49,7 +49,7 @@ The table lists implemented features. Acceptance on a real device is tracked sep
 
 - [x] Power off the CGS1 and test a cold start with snapshots `--before-restart`, `--startup`, and `--after`. [Verified December 17](station/docs/APPLIANCE.md#verified-on-the-device) with a hard power cut: history, profiles, and autostart were preserved.
 - [x] Normal shutdown via on-screen confirmation and cold start. [Verified December 17](station/docs/APPLIANCE.md#verified-on-the-device): ext4 closed cleanly, history and autostart were preserved.
-- [ ] Test long-term operation without the Mac: overnight on the adapter, then compare history, memory, log, and clock.
+- [x] Compare history and clock after several days of operation. [Verified on the CGS1](station/docs/APPLIANCE.md#verified-on-the-device). Memory after a long run is still open under [LCD interface](#lcd-interface).
 - [ ] On the device, test shutdown at 9% charge and boot after connecting power. [Test rig passed December 17](station/docs/APPLIANCE.md#what-the-test-rig-covers).
 - [ ] On the device, test the return to SnowApp when a test build is intentionally hung, and LCD freezes after such a return. Panel failure, return to the stock startup script, and the shutdown cycle [passed on the test rig](station/docs/APPLIANCE.md#what-the-test-rig-covers).
 - [ ] After the next update, test the new sections on the CGS1, the battery after TVOC warm-up, the network, and normal shutdown.
@@ -103,7 +103,7 @@ The features have already been tested on the Mac and still need confirmation on 
 ### Installation and release
 
 - [ ] On a separate CGS1 with factory 4.1.8_0287, test USB installation with empty history, `keep`, rollback, boot without USB, and recovery after interruption.
-- [ ] Before release, choose a license and check the terms of dependencies and assets, including [drm-fourcc 2.2.0](https://github.com/dzfranklin/drm-fourcc-rs/tree/7b9f80060ffd4b35cd236437e65a17fb517d163c) without a license file, the OpenWeather logo, GeoNames coordinates, and embedded SVGs.
+- [x] Choose a license and check the terms of dependencies and assets. They are listed in the [notices](tools/notices/intro.txt).
 
 ## Backlog
 

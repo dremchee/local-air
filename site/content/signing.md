@@ -22,6 +22,16 @@ cargo run --locked --manifest-path panel/Cargo.toml --features device-assets --e
 
 Reuse the key for subsequent releases. Changing the trusted key or startup dispatcher requires USB access. The tool refuses to overwrite an existing file.
 
+## Fingerprint of the Local Air key {#fingerprint}
+
+Official releases are signed with one key. The SHA-256 of its 32-byte `release.pub` is:
+
+```text
+d424f16eb8441c08fea9760833c1b0fa9dd9825c8a89f5e8f4dfe84fd161ba09
+```
+
+The browser installer pins the same key. To compare your copy, run `shasum -a 256 release.pub`.
+
 ## Prepare a release {#release}
 
 [Build both programs](./build#renderer) from the same revision. Save the build IDs from `target/release/local-air info`. The example uses the ARM outputs of `make installer`.
