@@ -151,3 +151,13 @@ fn the_project_tab_asks_for_a_folder() {
     assert_eq!(panel.sidebar.take_action(), Some(project::Action::Open));
     assert_eq!(panel.sidebar.take_action(), None);
 }
+
+#[test]
+fn the_project_tab_does_not_fold_its_group_of_the_same_name() {
+    let Some(mut panel) = Panel::new() else {
+        return;
+    };
+    panel.click(312., 31.);
+    assert!(panel.sidebar.view.tab == Tab::Project);
+    assert!(panel.sidebar.view.folded.is_empty());
+}

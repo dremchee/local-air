@@ -141,7 +141,11 @@ fn area(ui: &Ui, id: &str, from: f32, to: f32, baseline: f32) -> Response {
         from - 8.0..=to + 8.,
         baseline - MIDDLE - 16.0..=baseline - MIDDLE + 16.,
     );
-    ui.interact(rect, Id::new(id), Sense::click())
+    // Two things may share a name, a tab and a group or two screens of an
+    // add-on, so the place tells them apart. It is counted from the top of
+    // the list, which scrolling moves along.
+    let place = (from as i32, (baseline - ui.max_rect().top()) as i32);
+    ui.interact(rect, Id::new((id, place)), Sense::click())
 }
 
 /// The name of a group with a chevron that folds it. True on a click.
