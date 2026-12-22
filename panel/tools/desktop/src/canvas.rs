@@ -24,6 +24,9 @@ pub struct Canvas {
 impl Canvas {
     pub fn new() -> Self {
         let ctx = Context::default();
+        // A tab puts its own controls where those of another one stood, which a
+        // debug build of egui marks in red.
+        ctx.all_styles_mut(|style| style.debug.warn_if_rect_changes_id = false);
         let mut fonts = FontDefinitions::empty();
         fonts
             .font_data
