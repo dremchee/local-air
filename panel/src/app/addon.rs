@@ -1,7 +1,7 @@
 //! What the open add-on drew and the touches it has yet to receive. The
 //! process itself is in `services::addon`.
 use crate::touch::Pointer;
-use air_addon::wire::{Frame, Kind, Manifest, Mesh, Setting, Texture, Touch};
+use air_addon::wire::{Draw, Frame, Kind, Manifest, Setting, Touch};
 use std::collections::BTreeMap;
 
 /// More than a second of touches nobody has taken.
@@ -18,11 +18,7 @@ pub struct Addon {
     /// The user chose its screensaver.
     pub(crate) use_saver: bool,
     pub(crate) touches: Vec<Touch>,
-    pub(crate) meshes: Vec<Mesh>,
-    pub(crate) textures: Vec<Texture>,
-    pub(crate) freed: Vec<u64>,
-    /// The textures of an earlier run are gone.
-    pub(crate) restarted: bool,
+    pub(crate) draws: Vec<Draw>,
 }
 
 /// A row of the page of the add-on.
@@ -47,11 +43,8 @@ impl Addon {
         }
     }
 
-    /// Textures queue up until the next frame of the panel draws them.
     pub(crate) fn receive(&mut self, frame: Frame) {
-        self.textures.extend(frame.textures);
-        self.freed.extend(frame.freed);
-        self.meshes = frame.meshes;
+        self.draws = frame.draws;
     }
 
     pub(crate) fn rows(&self) -> impl Iterator<Item = Row<'_>> {
@@ -114,10 +107,7 @@ impl Addon {
 
     /// Forget the add-on altogether, before opening another one.
     pub fn close(&mut self) {
-        *self = Self {
-            restarted: true,
-            ..Default::default()
-        };
+        *self = Self::default();
     }
 
     /// Say why there is nothing to show.
@@ -132,7 +122,6 @@ impl Addon {
             manifest: self.manifest.take(),
             values: std::mem::take(&mut self.values),
             use_saver: self.use_saver,
-            restarted: true,
             ..Default::default()
         };
     }

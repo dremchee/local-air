@@ -124,7 +124,7 @@ impl Run {
         let moved = view != self.view;
         if moved {
             // What was drawn belongs to the view that was left.
-            app.addon.meshes.clear();
+            app.addon.draws.clear();
             app.addon.touches.clear();
             self.view = view;
             changed = true;

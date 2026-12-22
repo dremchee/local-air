@@ -134,7 +134,7 @@ impl Egui {
                         let font = FontId::proportional(air_ui::text::LABEL);
                         layer.text(at, Align2::CENTER_CENTER, error, font, Color32::WHITE);
                     }
-                    None => self.addon_meshes(app, layer, body),
+                    None => self.addon_drawing(app, layer, body),
                 }
             }
             -1 => self.home_summary(app, layer),

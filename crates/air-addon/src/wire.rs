@@ -10,9 +10,12 @@ use std::io::{self, Read, Write};
 
 pub const VERSION: u32 = 1;
 const MAGIC: &[u8; 4] = b"AIRA";
-/// Larger than a frame with a full font atlas.
-const MAX_MESSAGE: usize = 16 << 20;
-const MAX_TEXTURE_SIDE: u32 = 2048;
+/// Far more than any frame needs.
+const MAX_MESSAGE: usize = 1 << 20;
+/// What a frame may draw, so that a broken add-on does not stall the panel.
+const MAX_DRAWS: usize = 2048;
+const MAX_POINTS: usize = 4096;
+const MAX_TEXT: usize = 4096;
 /// The repaint delay of a screen that only input changes.
 pub const NEVER: u32 = u32::MAX;
 
@@ -135,40 +138,78 @@ pub struct Input {
     pub data: Data,
 }
 
-/// Premultiplied RGBA pixels for a whole texture or a part of it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Texture {
-    pub id: u64,
-    /// The corner of the part, or None for a new texture.
-    pub at: Option<[u32; 2]>,
-    pub size: [u32; 2],
-    pub rgba: Vec<u8>,
+/// Red, green, blue and alpha, not premultiplied.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Color(pub [u8; 4]);
+
+impl Color {
+    pub const WHITE: Self = Self::rgb(255, 255, 255);
+    pub const BLACK: Self = Self::rgb(0, 0, 0);
+    /// For what matters less.
+    pub const GRAY: Self = Self::rgb(160, 160, 160);
+    /// The ground of a button or a chart.
+    pub const FAINT: Self = Self([255, 255, 255, 24]);
+
+    pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
+        Self([r, g, b, 255])
+    }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Vertex {
-    pub pos: [f32; 2],
-    pub uv: [f32; 2],
-    /// Premultiplied RGBA.
-    pub color: [u8; 4],
+/// Where a text stands against its point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Align {
+    Left,
+    Center,
+    Right,
 }
 
+/// The fonts of the panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Font {
+    Body,
+    Digits,
+}
+
+/// Something for the panel to draw, later ones above earlier ones.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Mesh {
-    /// Left, top, right, bottom.
-    pub clip: [f32; 4],
-    pub texture: u64,
-    pub vertices: Vec<Vertex>,
-    pub indices: Vec<u32>,
+pub enum Draw {
+    Text {
+        at: [f32; 2],
+        size: f32,
+        color: Color,
+        align: Align,
+        font: Font,
+        /// Lines are no wider, or 0 for one line.
+        width: f32,
+        text: String,
+    },
+    /// Filled when `stroke` is 0.
+    Rect {
+        /// Left, top, width, height.
+        rect: [f32; 4],
+        radius: f32,
+        stroke: f32,
+        color: Color,
+    },
+    /// Filled when `stroke` is 0.
+    Circle {
+        center: [f32; 2],
+        radius: f32,
+        stroke: f32,
+        color: Color,
+    },
+    Line {
+        points: Vec<[f32; 2]>,
+        stroke: f32,
+        color: Color,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Frame {
     /// When to ask for the next frame without input, or [`NEVER`].
     pub repaint_ms: u32,
-    pub textures: Vec<Texture>,
-    pub freed: Vec<u64>,
-    pub meshes: Vec<Mesh>,
+    pub draws: Vec<Draw>,
 }
 
 fn invalid(what: &str) -> io::Error {
@@ -425,102 +466,152 @@ impl Frame {
     pub fn write(&self, w: &mut impl Write) -> io::Result<()> {
         let mut out = Vec::new();
         put_u32(&mut out, self.repaint_ms);
-        put_u32(&mut out, self.textures.len() as u32);
-        for texture in &self.textures {
-            out.extend_from_slice(&texture.id.to_le_bytes());
-            out.push(u8::from(texture.at.is_some()));
-            for v in texture
-                .at
-                .unwrap_or_default()
-                .into_iter()
-                .chain(texture.size)
-            {
-                put_u32(&mut out, v);
-            }
-            out.extend_from_slice(&texture.rgba);
-        }
-        put_u32(&mut out, self.freed.len() as u32);
-        for id in &self.freed {
-            out.extend_from_slice(&id.to_le_bytes());
-        }
-        put_u32(&mut out, self.meshes.len() as u32);
-        for mesh in &self.meshes {
-            mesh.clip.into_iter().for_each(|v| put_f32(&mut out, v));
-            out.extend_from_slice(&mesh.texture.to_le_bytes());
-            put_u32(&mut out, mesh.vertices.len() as u32);
-            for vertex in &mesh.vertices {
-                for v in vertex.pos.into_iter().chain(vertex.uv) {
-                    put_f32(&mut out, v);
-                }
-                out.extend_from_slice(&vertex.color);
-            }
-            put_u32(&mut out, mesh.indices.len() as u32);
-            mesh.indices.iter().for_each(|&i| put_u32(&mut out, i));
+        put_u32(&mut out, self.draws.len() as u32);
+        for draw in &self.draws {
+            draw.put(&mut out);
         }
         send(w, &out)
     }
 
-    /// Every index of the result points at a vertex of its mesh and every
-    /// texture has the pixels its size needs.
+    /// Every number of the result is finite and its size is within bounds.
     pub fn read(r: &mut impl Read) -> io::Result<Self> {
         let body = receive(r)?;
         let mut b = Bytes(&body);
         let repaint_ms = b.u32()?;
-        let textures = (0..b.count(25)?)
-            .map(|_| {
-                let id = b.u64()?;
-                let partial = b.u8()? != 0;
-                let at = [b.u32()?, b.u32()?];
-                let size = [b.u32()?, b.u32()?];
-                if size.iter().any(|&s| s == 0 || s > MAX_TEXTURE_SIDE) {
-                    return Err(invalid("texture size"));
-                }
-                Ok(Texture {
-                    id,
-                    at: partial.then_some(at),
-                    size,
-                    rgba: b.take(size[0] as usize * size[1] as usize * 4)?.to_vec(),
-                })
-            })
-            .collect::<io::Result<_>>()?;
-        let freed = (0..b.count(8)?)
-            .map(|_| b.u64())
-            .collect::<io::Result<_>>()?;
-        let meshes = (0..b.count(32)?)
-            .map(|_| {
-                let clip = [b.f32()?, b.f32()?, b.f32()?, b.f32()?];
-                let texture = b.u64()?;
-                let vertices: Vec<_> = (0..b.count(20)?)
-                    .map(|_| {
-                        Ok(Vertex {
-                            pos: [b.f32()?, b.f32()?],
-                            uv: [b.f32()?, b.f32()?],
-                            color: b.array()?,
-                        })
-                    })
-                    .collect::<io::Result<_>>()?;
-                let indices: Vec<u32> = (0..b.count(4)?)
-                    .map(|_| b.u32())
-                    .collect::<io::Result<_>>()?;
-                if !indices.len().is_multiple_of(3)
-                    || indices.iter().any(|&i| i as usize >= vertices.len())
-                {
-                    return Err(invalid("triangles"));
-                }
-                Ok(Mesh {
-                    clip,
-                    texture,
-                    vertices,
-                    indices,
-                })
-            })
+        // The shortest drawing is a line of no points.
+        let count = b.count(13)?;
+        if count > MAX_DRAWS {
+            return Err(invalid("too many drawings"));
+        }
+        let draws = (0..count)
+            .map(|_| Draw::take(&mut b))
             .collect::<io::Result<_>>()?;
         b.end()?;
-        Ok(Self {
-            repaint_ms,
-            textures,
-            freed,
-            meshes,
+        Ok(Self { repaint_ms, draws })
+    }
+}
+
+impl Draw {
+    fn put(&self, out: &mut Vec<u8>) {
+        let floats = |out: &mut Vec<u8>, v: &[f32]| v.iter().for_each(|&v| put_f32(out, v));
+        match self {
+            Self::Text {
+                at,
+                size,
+                color,
+                align,
+                font,
+                width,
+                text,
+            } => {
+                out.push(0);
+                out.extend_from_slice(&color.0);
+                floats(out, at);
+                floats(out, &[*size, *width]);
+                out.push(match align {
+                    Align::Left => 0,
+                    Align::Center => 1,
+                    Align::Right => 2,
+                });
+                out.push(u8::from(*font == Font::Digits));
+                put_str(out, text);
+            }
+            Self::Rect {
+                rect,
+                radius,
+                stroke,
+                color,
+            } => {
+                out.push(1);
+                out.extend_from_slice(&color.0);
+                floats(out, rect);
+                floats(out, &[*radius, *stroke]);
+            }
+            Self::Circle {
+                center,
+                radius,
+                stroke,
+                color,
+            } => {
+                out.push(2);
+                out.extend_from_slice(&color.0);
+                floats(out, center);
+                floats(out, &[*radius, *stroke]);
+            }
+            Self::Line {
+                points,
+                stroke,
+                color,
+            } => {
+                out.push(3);
+                out.extend_from_slice(&color.0);
+                floats(out, &[*stroke]);
+                put_u32(out, points.len() as u32);
+                points.iter().for_each(|p| floats(out, p));
+            }
+        }
+    }
+
+    fn take(b: &mut Bytes) -> io::Result<Self> {
+        let kind = b.u8()?;
+        let color = Color(b.array()?);
+        Ok(match kind {
+            0 => {
+                let at = [b.f32()?, b.f32()?];
+                let (size, width) = (b.f32()?, b.f32()?);
+                let align = match b.u8()? {
+                    0 => Align::Left,
+                    1 => Align::Center,
+                    2 => Align::Right,
+                    _ => return Err(invalid("unknown alignment")),
+                };
+                let font = match b.u8()? {
+                    0 => Font::Body,
+                    1 => Font::Digits,
+                    _ => return Err(invalid("unknown font")),
+                };
+                let text = b.str()?;
+                if text.len() > MAX_TEXT {
+                    return Err(invalid("text too long"));
+                }
+                Self::Text {
+                    at,
+                    size,
+                    color,
+                    align,
+                    font,
+                    width,
+                    text,
+                }
+            }
+            1 => Self::Rect {
+                rect: [b.f32()?, b.f32()?, b.f32()?, b.f32()?],
+                radius: b.f32()?,
+                stroke: b.f32()?,
+                color,
+            },
+            2 => Self::Circle {
+                center: [b.f32()?, b.f32()?],
+                radius: b.f32()?,
+                stroke: b.f32()?,
+                color,
+            },
+            3 => {
+                let stroke = b.f32()?;
+                let count = b.count(8)?;
+                if count > MAX_POINTS {
+                    return Err(invalid("too many points"));
+                }
+                let points = (0..count)
+                    .map(|_| Ok([b.f32()?, b.f32()?]))
+                    .collect::<io::Result<_>>()?;
+                Self::Line {
+                    points,
+                    stroke,
+                    color,
+                }
+            }
+            _ => return Err(invalid("unknown drawing")),
         })
     }
 }
@@ -529,27 +620,38 @@ impl Frame {
 mod tests {
     use super::*;
 
-    fn frame(index: u32) -> Frame {
-        let vertex = Vertex {
-            pos: [1., 2.],
-            uv: [0., 1.],
-            color: [3, 4, 5, 6],
-        };
+    fn frame() -> Frame {
+        let color = Color([1, 2, 3, 4]);
         Frame {
             repaint_ms: 40,
-            textures: vec![Texture {
-                id: 7,
-                at: Some([1, 2]),
-                size: [2, 1],
-                rgba: vec![9; 8],
-            }],
-            freed: vec![8],
-            meshes: vec![Mesh {
-                clip: [0., 0., 720., 720.],
-                texture: 7,
-                vertices: vec![vertex; 3],
-                indices: vec![0, 1, index],
-            }],
+            draws: vec![
+                Draw::Text {
+                    at: [1., 2.],
+                    size: 30.,
+                    color,
+                    align: Align::Right,
+                    font: Font::Digits,
+                    width: 100.,
+                    text: "600".into(),
+                },
+                Draw::Rect {
+                    rect: [1., 2., 3., 4.],
+                    radius: 5.,
+                    stroke: 0.,
+                    color,
+                },
+                Draw::Circle {
+                    center: [1., 2.],
+                    radius: 3.,
+                    stroke: 1.,
+                    color,
+                },
+                Draw::Line {
+                    points: vec![[1., 2.], [3., 4.]],
+                    stroke: 2.,
+                    color,
+                },
+            ],
         }
     }
 
@@ -572,10 +674,10 @@ mod tests {
         };
         let mut bytes = Vec::new();
         input.write(&mut bytes).unwrap();
-        frame(2).write(&mut bytes).unwrap();
+        frame().write(&mut bytes).unwrap();
         let mut read = &bytes[..];
         assert_eq!(Input::read(&mut read).unwrap(), input);
-        assert_eq!(Frame::read(&mut read).unwrap(), frame(2));
+        assert_eq!(Frame::read(&mut read).unwrap(), frame());
     }
 
     #[test]
@@ -604,10 +706,12 @@ mod tests {
     #[test]
     fn a_broken_frame_is_refused() {
         let mut bytes = Vec::new();
-        frame(3).write(&mut bytes).unwrap();
+        let mut broken = frame();
+        broken.draws = vec![broken.draws[3].clone(); MAX_DRAWS + 1];
+        broken.write(&mut bytes).unwrap();
         assert!(Frame::read(&mut &bytes[..]).is_err());
         bytes.clear();
-        frame(2).write(&mut bytes).unwrap();
+        frame().write(&mut bytes).unwrap();
         bytes.truncate(bytes.len() - 1);
         assert!(Frame::read(&mut &bytes[..]).is_err());
         assert!(Frame::read(&mut &u32::MAX.to_le_bytes()[..]).is_err());

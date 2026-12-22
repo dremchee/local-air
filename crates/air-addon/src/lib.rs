@@ -1,19 +1,22 @@
-//! An add-on is a program that draws screens and a screensaver of the panel
-//! with egui. The panel starts it, sends it touches and readings through stdin
-//! and draws the triangles it writes to stdout. Its messages for people go to stderr.
+//! An add-on is a program that describes screens and a screensaver of the
+//! panel. The panel starts it, sends it touches and readings through stdin and
+//! draws what the add-on lists on stdout with its own fonts. So an add-on has
+//! only its own code. Its messages for people go to stderr.
 //!
 //! ```no_run
+//! use air_addon::{Addon, Canvas, Color, Data, Manifest};
+//!
 //! struct Hello;
-//! impl air_addon::Addon for Hello {
-//!     fn manifest(&self) -> air_addon::Manifest {
-//!         air_addon::Manifest {
+//! impl Addon for Hello {
+//!     fn manifest(&self) -> Manifest {
+//!         Manifest {
 //!             name: "Hello".into(),
 //!             screens: vec!["Greeting".into()],
 //!             ..Default::default()
 //!         }
 //!     }
-//!     fn screen(&mut self, _: usize, ui: &mut egui::Ui, _: &air_addon::Data) {
-//!         ui.label("Hello");
+//!     fn screen(&mut self, _: usize, canvas: &mut Canvas, _: &Data) {
+//!         canvas.text(360., 360., 60., Color::WHITE, "Hello");
 //!     }
 //! }
 //! fn main() -> std::io::Result<()> {
@@ -22,30 +25,31 @@
 //! ```
 #![forbid(unsafe_code)]
 
+mod canvas;
 mod run;
 pub mod wire;
 
-/// The versions of egui and the UI kit the panel is built with.
-pub use air_ui;
-pub use egui;
+pub use canvas::Canvas;
 pub use run::run;
-pub use wire::{Data, Kind, Manifest, Reading, Setting};
+pub use wire::{Align, Color, Data, Draw, Font, Kind, Manifest, Reading, Setting, Touch};
 
+/// Drawing goes to a display of 720 × 720 points, `x` to the right and `y`
+/// down.
 pub trait Addon {
     /// Asked once, when the add-on starts.
     fn manifest(&self) -> Manifest;
 
-    /// Draw a screen of the manifest. It has the 720 × 720 display below the
-    /// title, which the panel draws.
-    fn screen(&mut self, screen: usize, ui: &mut egui::Ui, data: &Data);
+    /// Draw a screen of the manifest. It has the display below the title,
+    /// which the panel draws, [`TOP`] high.
+    fn screen(&mut self, screen: usize, canvas: &mut Canvas, data: &Data);
 
     /// Draw the page of the home screen. The panel keeps the status line at
     /// the top, [`TOP`] high.
-    fn home(&mut self, _ui: &mut egui::Ui, _data: &Data) {}
+    fn home(&mut self, _canvas: &mut Canvas, _data: &Data) {}
 
     /// Draw the screensaver on the whole display.
-    fn saver(&mut self, _ui: &mut egui::Ui, _data: &Data) {}
+    fn saver(&mut self, _canvas: &mut Canvas, _data: &Data) {}
 }
 
 /// The height of the title of the panel.
-pub const TOP: f32 = air_ui::layout::HEADER;
+pub const TOP: f32 = 120.;

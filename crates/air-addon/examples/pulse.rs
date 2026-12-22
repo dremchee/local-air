@@ -1,8 +1,6 @@
 //! A test add-on with what the panel alone cannot show: a chart that it
 //! collects itself, its own drawing and controls that answer touches.
-use air_addon::{Addon, Data, Kind, Manifest, Setting, TOP};
-use air_ui::color;
-use egui::{pos2, vec2, Align2, Color32, FontId, Rect, Sense, Stroke, Ui};
+use air_addon::{Addon, Canvas, Color, Data, Kind, Manifest, Setting};
 use std::{collections::VecDeque, time::Duration};
 
 /// The choices of the chart span and their samples, one a second.
@@ -12,15 +10,15 @@ const SPANS: [(&str, usize); 3] = [("1 min", 60), ("2 min", 120), ("5 min", 300)
 struct Pulse {
     shown: usize,
     history: Vec<VecDeque<f32>>,
-    sampled: f64,
+    sampled: Duration,
 }
 
 impl Pulse {
-    fn sample(&mut self, ui: &Ui, data: &Data) {
-        let now = ui.input(|i| i.time);
+    fn sample(&mut self, canvas: &mut Canvas, data: &Data) {
+        let second = Duration::from_secs(1);
         self.history.resize_with(data.readings.len(), VecDeque::new);
-        if now - self.sampled >= 1. {
-            self.sampled = now;
+        if canvas.now().saturating_sub(self.sampled) >= second {
+            self.sampled = canvas.now();
             for (history, reading) in self.history.iter_mut().zip(&data.readings) {
                 history.extend(reading.value);
                 while history.len() > SPANS[SPANS.len() - 1].1 {
@@ -28,7 +26,7 @@ impl Pulse {
                 }
             }
         }
-        ui.ctx().request_repaint_after(Duration::from_secs(1));
+        canvas.repaint_after(second);
     }
 }
 
@@ -58,69 +56,41 @@ impl Addon for Pulse {
     }
 
     // The page of the home screen shows the same as the screensaver.
-    fn home(&mut self, ui: &mut Ui, data: &Data) {
-        self.saver(ui, data);
+    fn home(&mut self, canvas: &mut Canvas, data: &Data) {
+        self.saver(canvas, data);
     }
 
-    fn saver(&mut self, ui: &mut Ui, data: &Data) {
-        self.sample(ui, data);
+    fn saver(&mut self, canvas: &mut Canvas, data: &Data) {
+        self.sample(canvas, data);
         let shown = self.shown.checked_rem(data.readings.len());
         let Some(reading) = shown.map(|i| &data.readings[i]) else {
             return;
         };
-        let name = reading.key.to_uppercase();
-        for (y, font, text) in [
-            (200., FontId::proportional(40.), &name),
-            (
-                360.,
-                FontId::new(220., air_ui::text::digits()),
-                &reading.text,
-            ),
-            (520., FontId::proportional(40.), &reading.unit),
-        ] {
-            let at = pos2(360., y);
-            ui.painter()
-                .text(at, Align2::CENTER_CENTER, text, font, color::TEXT);
-        }
+        canvas.text(360., 200., 40., Color::WHITE, &reading.key.to_uppercase());
+        canvas.digits(360., 360., 220., Color::WHITE, &reading.text);
+        canvas.text(360., 520., 40., Color::WHITE, &reading.unit);
     }
 
-    fn screen(&mut self, _: usize, ui: &mut Ui, data: &Data) {
-        self.sample(ui, data);
-        let screen = Rect::from_min_size(pos2(0., TOP), vec2(720., 720. - TOP));
-        if ui.allocate_rect(screen, Sense::click()).clicked() {
+    fn screen(&mut self, _: usize, canvas: &mut Canvas, data: &Data) {
+        self.sample(canvas, data);
+        if canvas.tap().is_some() {
             self.shown += 1;
         }
         let Some(index) = self.shown.checked_rem(data.readings.len()) else {
             return;
         };
         let reading = &data.readings[index];
-        let p = ui.painter();
-        let text = |x, y, size, color, text: &str| {
-            p.text(
-                pos2(x, y),
-                Align2::LEFT_CENTER,
-                text,
-                FontId::proportional(size),
-                color,
-            );
-        };
-        text(30., 160., 30., color::TEXT, &reading.key.to_uppercase());
-        p.text(
-            pos2(30., 260.),
-            Align2::LEFT_CENTER,
-            &reading.text,
-            FontId::new(140., air_ui::text::digits()),
-            color::TEXT,
-        );
-        text(30., 350., 30., color::TEXT, &reading.unit);
-
+        let name = reading.key.to_uppercase();
+        canvas.text_left(30., 160., 30., Color::WHITE, &name);
+        canvas.digits(150., 260., 140., Color::WHITE, &reading.text);
+        canvas.text_left(30., 350., 30., Color::WHITE, &reading.unit);
+        canvas.text_left(30., 680., 24., Color::GRAY, "Tap for the next reading");
         if !data.toggle("chart") {
-            text(30., 680., 24., color::TEXT, "Tap for the next reading");
             return;
         }
         let samples = SPANS[data.choice("span").min(SPANS.len() - 1)].1;
-        let chart = Rect::from_min_max(pos2(30., 400.), pos2(690., 640.));
-        p.rect_filled(chart, 12., Color32::from_white_alpha(12));
+        let (left, top, width, height) = (30., 400., 660., 240.);
+        canvas.rect(left, top, width, height, 12., Color::FAINT);
         let history = &self.history[index];
         let history: Vec<f32> = history
             .iter()
@@ -135,17 +105,16 @@ impl Addon for Pulse {
             .iter()
             .enumerate()
             .map(|(i, &v)| {
-                pos2(
-                    chart.left() + chart.width() * i as f32 / (samples - 1) as f32,
-                    chart.bottom() - 20. - (chart.height() - 40.) * (v - low) / span,
-                )
+                [
+                    left + width * i as f32 / (samples - 1) as f32,
+                    top + height - 20. - (height - 40.) * (v - low) / span,
+                ]
             })
             .collect();
-        if let Some(&last) = line.last() {
-            p.circle_filled(last, 7., color::ACCENT);
+        if let Some(&[x, y]) = line.last() {
+            canvas.circle(x, y, 7., Color::WHITE);
         }
-        p.line(line, Stroke::new(4.0_f32, color::ACCENT));
-        text(30., 680., 24., color::TEXT, "Tap for the next reading");
+        canvas.line(&line, 4., Color::WHITE);
     }
 }
 

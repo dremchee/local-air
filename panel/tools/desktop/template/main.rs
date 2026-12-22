@@ -1,7 +1,7 @@
 //! An add-on of the Local Air panel. Save this file and the simulator builds
-//! it again.
-use air_addon::{egui, Addon, Data, Kind, Manifest, Setting, TOP};
-use egui::{pos2, Align2, Color32, FontId, Ui};
+//! it again. The add-on lists what to draw on a display of 720 by 720 points,
+//! and the panel draws it.
+use air_addon::{Addon, Canvas, Color, Data, Kind, Manifest, Setting, TOP};
 
 #[derive(Default)]
 struct App {
@@ -23,8 +23,8 @@ impl Addon for App {
         }
     }
 
-    fn screen(&mut self, _: usize, ui: &mut Ui, data: &Data) {
-        if ui.input(|i| i.pointer.any_click()) {
+    fn screen(&mut self, _: usize, canvas: &mut Canvas, data: &Data) {
+        if canvas.button(210., 500., 300., 90., "Tap me") {
             self.taps += 1;
         }
         let text = if data.toggle("count") {
@@ -32,36 +32,21 @@ impl Addon for App {
         } else {
             "Hello".into()
         };
-        center(ui, TOP + 300., 60., &text);
+        canvas.text(360., TOP + 200., 60., Color::WHITE, &text);
     }
 
     // A page of the home screen, to the left of the summary.
-    fn home(&mut self, ui: &mut Ui, _: &Data) {
-        center(ui, TOP + 300., 60., "My home screen");
+    fn home(&mut self, canvas: &mut Canvas, _: &Data) {
+        canvas.text(360., TOP + 300., 60., Color::WHITE, "My home screen");
     }
 
-    fn saver(&mut self, ui: &mut Ui, data: &Data) {
+    fn saver(&mut self, canvas: &mut Canvas, data: &Data) {
         // The readings come in the order of the home screen.
         if let Some(reading) = data.readings.first() {
-            center(
-                ui,
-                360.,
-                160.,
-                &format!("{} {}", reading.text, reading.unit),
-            );
+            let value = format!("{} {}", reading.text, reading.unit);
+            canvas.text(360., 360., 160., Color::WHITE, &value);
         }
     }
-}
-
-fn center(ui: &Ui, y: f32, size: f32, text: &str) {
-    let font = FontId::proportional(size);
-    ui.painter().text(
-        pos2(360., y),
-        Align2::CENTER_CENTER,
-        text,
-        font,
-        Color32::WHITE,
-    );
 }
 
 fn main() -> std::io::Result<()> {

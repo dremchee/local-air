@@ -95,7 +95,6 @@ impl BenchRenderer for EguiSoftwareRender {
 
 pub struct Egui {
     ctx: Context,
-    addon_textures: std::collections::HashMap<u64, TextureHandle>,
     /// The name on the add-on tile of the cached menu.
     addon_tile: Option<String>,
     gpu: Option<Box<dyn gpu::Backend>>,
@@ -255,7 +254,7 @@ impl Egui {
             return Err("invalid BGRA buffer".into());
         }
         app.refresh_readings();
-        self.addon_textures(app);
+        self.addon_tile(app);
         if self.home_revision != app.home_revision {
             self.home_revision = app.home_revision;
             self.invalidate_cards();
@@ -312,7 +311,7 @@ impl Egui {
 
                 if app.screen.mode == screen::Mode::Saver {
                     if !eyes && app.addon.saver_active() {
-                        self.addon_meshes(app, p, rect);
+                        self.addon_drawing(app, p, rect);
                         return;
                     }
                     if eyes {

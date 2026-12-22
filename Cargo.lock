@@ -43,10 +43,6 @@ dependencies = [
 [[package]]
 name = "air-addon"
 version = "0.1.0"
-dependencies = [
- "air-ui",
- "egui",
-]
 
 [[package]]
 name = "air-display"

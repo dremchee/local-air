@@ -1,52 +1,23 @@
-//! The menu of an add-on and the triangles it draws.
+//! The menu of an add-on and what it lists to draw.
 use super::*;
 use crate::app::addon::Row;
 use air_addon::wire;
 use air_ui::widget::{OptionRow, PlainRow, Trailing};
-use egui::{epaint, ColorImage, TextureOptions};
+use egui::StrokeKind;
 
-/// A font atlas and a few images.
-const MAX_TEXTURES: usize = 32;
+/// The largest text of an add-on. Larger ones would fill the font atlas.
+const MAX_SIZE: f32 = 320.;
+
+// An add-on places its drawings below the title without knowing the panel.
+const _: () = assert!(air_addon::TOP == nav::MENU_TOP);
 
 impl Egui {
-    /// Upload what arrived since the last frame.
-    pub(super) fn addon_textures(&mut self, app: &mut App) {
-        // The cached menu has a tile for the add-on.
+    /// The cached menu has a tile for the add-on.
+    pub(super) fn addon_tile(&mut self, app: &App) {
         let tile = app.addon.manifest.as_ref().map(|m| m.name.clone());
         if self.addon_tile != tile {
             self.addon_tile = tile;
             self.invalidate_menu();
-        }
-        let addon = &mut app.addon;
-        if std::mem::take(&mut addon.restarted) {
-            self.addon_textures.clear();
-        }
-        for texture in addon.textures.drain(..) {
-            let [w, h] = texture.size.map(|v| v as usize);
-            let image = ColorImage::from_rgba_premultiplied([w, h], &texture.rgba);
-            match texture.at {
-                None if self.addon_textures.len() < MAX_TEXTURES
-                    || self.addon_textures.contains_key(&texture.id) =>
-                {
-                    let handle = self
-                        .ctx
-                        .load_texture("add-on", image, TextureOptions::LINEAR);
-                    self.addon_textures.insert(texture.id, handle);
-                }
-                Some(at) => {
-                    let at = at.map(|v| v as usize);
-                    if let Some(handle) = self.addon_textures.get_mut(&texture.id) {
-                        let [width, height] = handle.size();
-                        if at[0] <= width.saturating_sub(w) && at[1] <= height.saturating_sub(h) {
-                            handle.set_partial(at, image, TextureOptions::LINEAR);
-                        }
-                    }
-                }
-                None => {}
-            }
-        }
-        for id in addon.freed.drain(..) {
-            self.addon_textures.remove(&id);
         }
     }
 
@@ -66,7 +37,7 @@ impl Egui {
                 Color32::WHITE,
             );
         } else if screen.is_some() {
-            self.addon_meshes(app, p, body);
+            self.addon_drawing(app, p, body);
         } else {
             self.addon_rows(app, p);
         }
@@ -103,35 +74,85 @@ impl Egui {
         }
     }
 
-    /// What the add-on drew, inside `bounds`.
-    pub(super) fn addon_meshes(&self, app: &App, p: &Painter, bounds: Rect) {
-        for mesh in &app.addon.meshes {
-            let Some(texture) = self.addon_textures.get(&mesh.texture) else {
-                continue;
-            };
-            let [left, top, right, bottom] = mesh.clip;
-            let clip = Rect::from_min_max(pos2(left, top), pos2(right, bottom)).intersect(bounds);
-            if clip.is_positive() {
-                p.with_clip_rect(clip).add(shape(mesh, texture.id()));
-            }
+    /// What the add-on listed, inside `bounds`.
+    pub(super) fn addon_drawing(&self, app: &App, p: &Painter, bounds: Rect) {
+        let p = p.with_clip_rect(bounds);
+        for draw in &app.addon.draws {
+            paint(&p, draw);
         }
     }
 }
 
-fn shape(mesh: &wire::Mesh, texture: egui::TextureId) -> egui::Shape {
-    let mut out = egui::Mesh::with_texture(texture);
-    out.indices.clone_from(&mesh.indices);
-    out.vertices = mesh
-        .vertices
-        .iter()
-        .map(|v| {
-            let [r, g, b, a] = v.color;
-            epaint::Vertex {
-                pos: pos2(v.pos[0], v.pos[1]),
-                uv: pos2(v.uv[0], v.uv[1]),
-                color: Color32::from_rgba_premultiplied(r, g, b, a),
+fn color(color: wire::Color) -> Color32 {
+    let [r, g, b, a] = color.0;
+    Color32::from_rgba_unmultiplied(r, g, b, a)
+}
+
+fn point([x, y]: [f32; 2]) -> egui::Pos2 {
+    pos2(x, y)
+}
+
+fn paint(p: &Painter, draw: &wire::Draw) {
+    match draw {
+        wire::Draw::Text {
+            at,
+            size,
+            color: tint,
+            align,
+            font,
+            width,
+            text,
+        } => {
+            let size = size.clamp(4., MAX_SIZE);
+            let font = match font {
+                wire::Font::Body => FontId::proportional(size),
+                wire::Font::Digits => FontId::new(size, din()),
+            };
+            let align = match align {
+                wire::Align::Left => Align2::LEFT_CENTER,
+                wire::Align::Center => Align2::CENTER_CENTER,
+                wire::Align::Right => Align2::RIGHT_CENTER,
+            };
+            let width = if *width > 0. { *width } else { f32::INFINITY };
+            let galley = p.layout(text.clone(), font, color(*tint), width);
+            let place = align.anchor_size(point(*at), galley.size());
+            p.galley(place.min, galley, color(*tint));
+        }
+        wire::Draw::Rect {
+            rect: [x, y, width, height],
+            radius,
+            stroke,
+            color: tint,
+        } => {
+            let rect = Rect::from_min_size(pos2(*x, *y), egui::vec2(*width, *height));
+            let radius = radius.max(0.);
+            if *stroke > 0. {
+                let stroke = egui::Stroke::new(*stroke, color(*tint));
+                p.rect_stroke(rect, radius, stroke, StrokeKind::Inside);
+            } else {
+                p.rect_filled(rect, radius, color(*tint));
             }
-        })
-        .collect();
-    egui::Shape::mesh(out)
+        }
+        wire::Draw::Circle {
+            center,
+            radius,
+            stroke,
+            color: tint,
+        } => {
+            if *stroke > 0. {
+                let stroke = egui::Stroke::new(*stroke, color(*tint));
+                p.circle_stroke(point(*center), *radius, stroke);
+            } else {
+                p.circle_filled(point(*center), *radius, color(*tint));
+            }
+        }
+        wire::Draw::Line {
+            points,
+            stroke,
+            color: tint,
+        } => {
+            let points = points.iter().copied().map(point).collect();
+            p.line(points, egui::Stroke::new(*stroke, color(*tint)));
+        }
+    }
 }
