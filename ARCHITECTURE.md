@@ -149,6 +149,17 @@ The device has limited RAM and NAND. Use the existing measured [hardware charact
 
 A screen is a module of the panel, compiled into the firmware. There is no plug-in format and no interpreter: each would be a second interface to keep compatible, and an interpreter would also need its own process and limits on a device with 256 MiB of RAM. A person who wants another screen changes the sources, works in the [desktop preview](panel/tools/desktop/) and builds the firmware, as the [guide](https://dremchee.github.io/local-air/develop) shows.
 
+### Add-on processes (prototype)
+
+An update replaces the panel together with such a screen, so the simulator also tries a screen that stays outside it. An add-on is a program in Rust built with [air-addon](crates/air-addon/). It draws with the same egui and UI kit, gets touches and readings on stdin and returns triangles and textures on stdout. The panel keeps the title and Back, and a crash or a hang leaves it running. The messages have their own versioned format, so an egui update in the panel does not break an installed add-on. The device panel does not start add-ons yet.
+
+`make emulator` builds the [test add-on](crates/air-addon/examples/pulse.rs) and opens it from **Screens → Add-on**. `LOCAL_AIR_ADDON=/path/to/program make emulator` opens another one. The simulator starts it again when its file changes. To repeat the check of drawing and taps:
+
+```sh
+cargo build -p air-addon --example pulse
+cargo test -p air-display --test addon -- --ignored
+```
+
 ## Compatibility and development
 
 - Preserve documented sensor values, units and [stored orders](docs/SENSORS.md), the existing history format, MQTT topics, and the web API during structural migration.

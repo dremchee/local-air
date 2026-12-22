@@ -1,4 +1,5 @@
 //! Rendering and touch screens. Shared controls are in widgets.
+mod addon;
 mod boot;
 mod cards;
 mod dialog;
@@ -94,6 +95,7 @@ impl BenchRenderer for EguiSoftwareRender {
 
 pub struct Egui {
     ctx: Context,
+    addon_textures: std::collections::HashMap<u64, TextureHandle>,
     gpu: Option<Box<dyn gpu::Backend>>,
     /// Textures the CPU drew with that the GPU driver has yet to receive.
     missed_textures: egui::TexturesDelta,
@@ -251,6 +253,7 @@ impl Egui {
             return Err("invalid BGRA buffer".into());
         }
         app.refresh_readings();
+        self.addon_textures(app);
         if self.home_revision != app.home_revision {
             self.home_revision = app.home_revision;
             self.invalidate_cards();
@@ -361,6 +364,7 @@ impl Egui {
                     || self.reset_page(app, p)
                     || self.datetime_page(app, p)
                     || self.display_page(app, p)
+                    || self.addon_page(app, p)
                 {
                     return;
                 }

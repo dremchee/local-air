@@ -1,3 +1,4 @@
+pub mod addon;
 pub(crate) mod focus;
 pub(crate) mod forecast;
 pub(crate) mod grid;

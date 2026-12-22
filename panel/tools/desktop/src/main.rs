@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 use air_display::input::geometry::point;
+use air_display::services::addon;
 use air_display::ui::{BootLogo, BOOT_DURATION};
 use air_display::{
     history, nav::Page, system::Supply, touch::Pointer, Pixel, Preview, Result, KEYS, SIDE,
@@ -47,6 +48,8 @@ struct Demo {
     controls: Option<controls::Controls>,
     weather: air_display::outdoor::Service,
     source: Source,
+    /// The process of the add-on page.
+    addon: Option<addon::Host>,
     pixels: Vec<Pixel>,
 }
 
@@ -65,6 +68,7 @@ impl Demo {
             controls: None,
             weather: Default::default(),
             source: Source::Usb(Box::new(usb::Connection::new())),
+            addon: None,
             pixels: vec![[0; 4]; SIDE * SIDE],
         })
     }
@@ -77,6 +81,21 @@ impl Demo {
     }
 
     fn poll(&mut self, now: Instant) -> bool {
+        let app = &mut self.ui.app;
+        let drew = match &mut self.addon {
+            Some(host) => host.pump(app),
+            None => {
+                let missing = app.navigation.page == Page::Addon && app.addon.error.is_none();
+                if missing {
+                    app.addon.error = Some("Set LOCAL_AIR_ADDON to its file".into());
+                }
+                missing
+            }
+        };
+        self.poll_source(now) || drew
+    }
+
+    fn poll_source(&mut self, now: Instant) -> bool {
         match &mut self.source {
             Source::Offline { .. } => {
                 if let Some(controls) = &mut self.controls {
@@ -110,6 +129,7 @@ impl Demo {
     /// The demo of the window, with the side panel.
     fn with_controls(dir: &Path) -> Result<Self> {
         let mut demo = Self::new(dir)?;
+        demo.addon = std::env::var_os("LOCAL_AIR_ADDON").map(|path| addon::Host::new(path.into()));
         demo.controls = Some(controls::Controls::new(
             &mut demo.ui.app,
             &demo.state,
@@ -159,6 +179,7 @@ impl Demo {
             controls: None,
             weather: Default::default(),
             source: Source::Offline { day, month },
+            addon: None,
             pixels: vec![[0; 4]; SIDE * SIDE],
         })
     }
@@ -707,7 +728,11 @@ impl ApplicationHandler for App {
                     || self.down;
                 (
                     demo.poll(Instant::now()) || active || aside,
-                    if active || aside { 16 } else { 100 },
+                    if active || aside || demo.ui.app.navigation.page == Page::Addon {
+                        16
+                    } else {
+                        100
+                    },
                 )
             }
             Backend::Stand(lcd) => match lcd.poll() {

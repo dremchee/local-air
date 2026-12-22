@@ -18,6 +18,7 @@ rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
 httparse = "1.10"
 air-offsets = { path = "../core/air-offsets" }
 air-sensors = { path = "../core/air-sensors" }
+air-addon = { path = "../crates/air-addon" }
 air-ui = { path = "../interface/air-ui" }
 rustix = { version = "1.1.6", features = ["event", "fs", "process", "time"] }
 mqtt-profile = { path = "../services/mqtt-profile" }

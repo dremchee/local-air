@@ -30,7 +30,7 @@ pub use widgets::{DIVIDER, LABEL, NAME, TEXT, WIDTH};
 /// The line under the tabs.
 const TOP: f32 = 60.;
 /// The height of the screens, with the group open and folded.
-const SCREENS: [f32; 2] = [200., 64.];
+const SCREENS: [f32; 2] = [240., 64.];
 /// The height of a folded group, and of a sensor open and folded.
 const FOLDED: f32 = 68.;
 const SENSOR: [f32; 2] = [92., 60.];
@@ -420,13 +420,14 @@ fn logs(ui: &mut Ui, view: &mut View, log: &[Entry]) {
         });
 }
 
-const NAMES: [&str; 6] = [
+const NAMES: [&str; 7] = [
     "Home",
     "Power menu",
     "Screen saver",
     "First setup",
     "Screen off",
     "USB install",
+    "Add-on",
 ];
 
 /// The place in `NAMES` of the screen the display shows.
@@ -439,6 +440,7 @@ fn shown_screen(app: &App) -> Option<usize> {
         Mode::Active if app.power != Power::Closed => Some(1),
         Mode::Active if page == Page::Installation || offer => Some(5),
         Mode::Active if page == Page::Sensors => Some(0),
+        Mode::Active if page == Page::Addon => Some(6),
         Mode::Active if app.guide_pending() => Some(3),
         Mode::Active => None,
     }
@@ -502,7 +504,8 @@ fn screens(ui: &Ui, view: &mut View, app: &mut App) -> bool {
         2 => app.screen.show_saver(),
         3 => app.begin_guide(),
         4 => app.screen.mode = Mode::Off,
-        _ => Controls::offer_install(app),
+        5 => Controls::offer_install(app),
+        _ => app.navigation.page = Page::Addon,
     }
     true
 }

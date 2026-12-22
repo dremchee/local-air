@@ -44,8 +44,11 @@ rm -rf "$resources/packages"
 preview=$target/release/local-air-preview
 if [ "${1:-}" = --watch ]; then
     # Four times faster to build after a change than the release profile.
-    cargo build --locked --offline -p local-air-preview
+    cargo build --locked --offline -p local-air-preview -p air-addon \
+        --bin local-air-preview --example pulse
     preview=$target/debug/local-air-preview
+    # The add-on of the Screens list. Set it to try a program of your own.
+    export LOCAL_AIR_ADDON="${LOCAL_AIR_ADDON:-$target/debug/examples/pulse}"
 fi
 cp "$preview" "$build/preview"
 mv -f "$build/preview" "$app/Contents/MacOS/local-air-preview"
@@ -84,7 +87,9 @@ while kill -0 "$simulator" 2>/dev/null; do
     # The time from before the build, so a save during it counts.
     touch "$build/built"
     echo "Changed: $changed"
-    cargo build --locked --offline -p local-air-preview || continue
+    # A changed add-on restarts alone, the simulator sees its new file.
+    cargo build --locked --offline -p local-air-preview -p air-addon \
+        --bin local-air-preview --example pulse || continue
     cmp -s "$preview" "$app/Contents/MacOS/local-air-preview" && continue
     kill "$simulator" 2>/dev/null || break
     wait "$simulator" 2>/dev/null || true

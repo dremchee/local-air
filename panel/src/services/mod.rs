@@ -1,4 +1,5 @@
 //! Device services shared by the panel and web interface.
+pub mod addon;
 pub mod backup;
 pub(crate) mod diagnostics;
 pub(crate) mod installation;

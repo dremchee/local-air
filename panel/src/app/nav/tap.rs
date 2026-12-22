@@ -70,6 +70,7 @@ impl App {
                 _ => return false,
             },
             Page::Menu => self.navigation.step_back(Page::Quick),
+            Page::Addon => self.navigation.step_back(Page::Sensors),
             Page::TvocHelp => self.navigation.step_back(Page::Sensors),
             Page::History => self.navigation.go_back(Page::Sensors),
             Page::Legend => self.close_legend(),

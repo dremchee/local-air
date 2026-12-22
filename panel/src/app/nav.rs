@@ -120,6 +120,8 @@ pub enum Page {
     Offset(crate::offset::View),
     Units(crate::units::View),
     DateTime(crate::datetime::View),
+    /// The screen of an add-on.
+    Addon,
 }
 
 impl Page {
@@ -664,6 +666,10 @@ impl App {
         }
         if self.installation_input(event, now) {
             return true;
+        }
+        // The panel still handles Back and the swipe to it.
+        if self.power == Power::Closed && self.navigation.page == Page::Addon {
+            self.addon.touch(event);
         }
         if self.power == Power::Closed || event == Pointer::Cancel {
             if let Some(changed) = self.field_input(event, now) {

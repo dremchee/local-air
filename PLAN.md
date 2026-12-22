@@ -111,6 +111,7 @@ The features have already been tested on the Mac and still need confirmation on 
 
 Screens are written in Rust as part of the panel. The [guide](https://dremchee.github.io/local-air/develop) shows the way from the simulator to the device.
 
+- [ ] Try [add-on processes](ARCHITECTURE.md#add-on-processes-prototype) on the CGS1: touch delay, smoothness, memory and binary size. Then decide on installation and ARM builds.
 - [ ] Show readings from another room on a screen, from external JSON or Home Assistant, with missing and stale values.
 - [ ] Evaluate a [Nothing UI theme](panel/docs/LIUDON.md#first-display-in-nothing-ui-style).
 

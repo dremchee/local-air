@@ -28,6 +28,7 @@ pub struct App {
     pub editors: Editors,
     pub sensors: SensorState,
     pub station: Station,
+    pub addon: super::addon::Addon,
     pub about: crate::about::About,
     pub(crate) forecast: super::forecast::Panel,
     /// Counts changes to what the home cards show. The renderer compares it

@@ -93,9 +93,9 @@ fn each_screen_opens_and_gets_the_dot() {
     let Some(mut panel) = Panel::new() else {
         return;
     };
-    for i in [1, 2, 3, 4, 5, 0] {
+    for i in [1, 2, 3, 4, 5, 6, 0] {
         let x = if i % 2 == 0 { 40. } else { 190. };
-        assert!(panel.click(x, 594. + 40. * (i / 2) as f32));
+        assert!(panel.click(x, 554. + 40. * (i / 2) as f32));
         assert_eq!(shown_screen(&panel.demo.ui.app), Some(i), "{}", NAMES[i]);
     }
 }
