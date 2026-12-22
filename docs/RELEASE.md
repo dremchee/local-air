@@ -8,6 +8,10 @@ The `local-air-cgs1-<commit SHA>` artifact contains the source archive and a `cg
 
 After the site checks pass in such a run on `main`, the Pages job publishes the [website](https://dremchee.github.io/local-air/) and the [English](https://dremchee.github.io/local-air/docs) and [Russian](https://dremchee.github.io/local-air/ru/docs) guides. Only that job gets Pages and OIDC write permissions. Pull requests and tags do not deploy the site.
 
+### Checking a clean clone
+
+Clone the repository into an empty folder and run the steps of the workflow there: `npm ci --prefix panel`, `cargo xtask ci`, `cargo xtask arm-check` and `make package`. After the crates moved to the architecture groups, all of them pass on a Mac without `panel/private`. Neither archive contains stock graphics, home paths or keys. Of the panel's private folder only the openly licensed Roboto font is included. To try the signing without the release key, create a throwaway key with `ota keygen` from [the signing example](../panel/examples/ota.rs) and pass it to `tools/ota-release.sh pack`. The plan signature verifies, and a changed plan is rejected. The checks on Ubuntu run only in GitHub Actions.
+
 Complete the following checks before the first public release.
 
 - Choose a project license and add it to the root and the distribution. Verify the provenance of assets, dependency terms, and notices in both archives.
