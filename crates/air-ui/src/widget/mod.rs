@@ -5,6 +5,7 @@
 mod button;
 pub mod chart;
 pub mod dialog;
+pub mod field;
 pub mod footer;
 mod header;
 mod info;
@@ -23,6 +24,7 @@ mod table;
 pub mod tile;
 
 pub use button::Button;
+pub use field::Field;
 pub use header::{Header, StepHeader};
 pub use info::InfoButton;
 pub use keycap::Keycap;

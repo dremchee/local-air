@@ -1,10 +1,7 @@
 //! Match the displayed place names, never the zone IDs. Some zone IDs
 //! name a different city in the same time zone (e.g. Beijing → Shanghai).
 use super::*;
-use crate::{
-    keyboard::Layout,
-    wifi::{Keyboard, KeyboardKey},
-};
+use crate::wifi::{Keyboard, KeyboardKey};
 
 #[derive(Default)]
 pub(crate) struct Search {
@@ -44,11 +41,8 @@ impl Search {
         search
     }
 
-    pub fn input(&mut self, key: KeyboardKey, english: &mut bool) {
-        self.keyboard.press(key, 64);
-        if key == KeyboardKey::Language {
-            *english = self.keyboard.language == Layout::En;
-        }
+    /// An edited query is no longer the one without results.
+    pub fn typed(&mut self, key: KeyboardKey) {
         if matches!(
             key,
             KeyboardKey::Char(_) | KeyboardKey::Delete | KeyboardKey::Space

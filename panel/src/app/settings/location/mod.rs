@@ -91,7 +91,7 @@ impl Editor {
     }
 
     pub(crate) fn cancel(&mut self) {
-        self.search.keyboard.pressed = None;
+        self.search.keyboard.cancel();
         if let Some(contact) = self.contact.take() {
             self.scroll = contact.scroll;
         }
@@ -350,29 +350,30 @@ impl App {
                 e.search = Search::new(prefs.locale, self.editors.english_input);
                 self.navigation.page = Page::Location(View::Search);
             }
-            View::Search if e.search.keyboard.place_cursor(start, point) => return true,
-            View::Search => match e.search.keyboard.hit(start, point) {
-                Some(KeyboardKey::Submit) => {
-                    if e.search.valid() {
-                        let local = e.search.matches(prefs.locale, &mut e.order);
-                        if !local && !e.online_enabled {
-                            return true;
+            View::Search => {
+                let key = self.type_key(start, point);
+                let e = &mut self.editors.location;
+                match key {
+                    Some(KeyboardKey::Submit) => {
+                        if e.search.valid() {
+                            let locale = self.screen.prefs.locale;
+                            let local = e.search.matches(locale, &mut e.order);
+                            if !local && !e.online_enabled {
+                                return true;
+                            }
+                            e.sort(locale);
+                            e.scroll = 0.;
+                            if e.online_enabled {
+                                e.search.empty = false;
+                                e.submit_query(locale);
+                            }
+                            self.navigation.page = Page::Location(View::Results);
                         }
-                        e.sort(prefs.locale);
-                        e.scroll = 0.;
-                        if e.online_enabled {
-                            e.search.empty = false;
-                            e.submit_query(prefs.locale);
-                        }
-                        self.navigation.page = Page::Location(View::Results);
                     }
+                    Some(key) => e.search.typed(key),
+                    None => return preview_changed,
                 }
-                Some(key) => {
-                    self.navigation.motion.key_tapped(point);
-                    e.search.input(key, &mut self.editors.english_input);
-                }
-                None => return preview_changed,
-            },
+            }
             View::List | View::Results => {
                 let tapped = self.city_list(view, self.editors.location.scroll);
                 let Some(&row) = tapped.tap(start, point) else {

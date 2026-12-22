@@ -169,7 +169,7 @@ impl Field {
             _ => View::Main,
         }
     }
-    fn limit(self) -> usize {
+    pub(crate) fn limit(self) -> usize {
         match self {
             Self::Host => 15,
             Self::Port => 5,
@@ -316,7 +316,7 @@ impl App {
             return false;
         }
         let retry_sync = self.broker_needs_sync();
-        let e = &mut self.connectivity.mqtt.broker;
+        let mut e = &mut self.connectivity.mqtt.broker;
         e.message = None;
         let next = match view {
             View::Main if hit(600., 0., 120., 120.) => {
@@ -382,28 +382,12 @@ impl App {
                 None => return false,
             },
             View::Input(f) => {
-                let k = &mut e.keyboard;
-                let eye = Keyboard::eye_area();
-                if f == Field::Password && start.inside(eye) && end.inside(eye) {
-                    k.reveal = !k.reveal;
-                    return true;
-                }
-                if k.place_cursor(start, end) {
-                    return true;
-                }
-                let key = k.hit(start, end);
+                let key = self.type_key(start, end);
+                e = &mut self.connectivity.mqtt.broker;
                 match key {
                     Some(KeyboardKey::Submit) if e.submit(f) => f.parent(),
                     Some(KeyboardKey::Submit) | None => return false,
-                    Some(key) => {
-                        self.navigation.motion.key_tapped(end);
-                        e.keyboard.press(key, f.limit());
-                        if key == KeyboardKey::Language {
-                            self.editors.english_input =
-                                e.keyboard.language == crate::keyboard::Layout::En;
-                        }
-                        view
-                    }
+                    Some(_) => view,
                 }
             }
         };

@@ -222,7 +222,6 @@ impl App {
         let pos = match event {
             Pointer::Cancel => {
                 e.cancel();
-                e.keyboard.reveal = false;
                 return true;
             }
             Pointer::Down(p) => {
@@ -295,13 +294,14 @@ impl App {
                 return true;
             }
         }
-        let old_language = e.keyboard.language;
-        let next = e.tap(view, start, pos, &mut self.navigation.motion);
+        if key && (e.busy() || self.type_key(start, pos) != Some(KeyboardKey::Submit)) {
+            return true;
+        }
+        let e = &mut self.connectivity.wifi;
+        let next = e.tap(view, start, pos);
         if next == View::Name && next != view {
             e.keyboard
                 .configure(self.screen.prefs.locale, self.editors.english_input);
-        } else if next == View::Name && old_language != e.keyboard.language {
-            self.editors.english_input = e.keyboard.language == Layout::En;
         }
         if next == View::List && !e.busy() && e.failed_scan() {
             self.close_wifi();

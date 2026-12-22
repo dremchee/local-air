@@ -330,7 +330,7 @@ impl Editor {
 
     fn cancel(&mut self) {
         self.contact = None;
-        self.keyboard.pressed = None;
+        self.keyboard.cancel();
         self.motion.cancel();
         if !self.scanning() {
             self.pull = None;
@@ -391,33 +391,17 @@ impl Editor {
         }
     }
 
-    fn keyboard_tap(&mut self, view: View, start: Point, end: Point, motion: &mut Motion) -> View {
+    fn submit(&mut self, view: View) -> View {
         let secret = view == View::Password;
-        let eye = Keyboard::eye_area();
-        if secret && start.inside(eye) && end.inside(eye) {
-            self.keyboard.reveal = !self.keyboard.reveal;
+        if !self.keyboard.valid(secret) {
             return view;
         }
-        if self.keyboard.place_cursor(start, end) {
-            return view;
+        if secret {
+            return self.join(false);
         }
-        match self.keyboard.hit(start, end) {
-            Some(KeyboardKey::Submit) if self.keyboard.valid(secret) => {
-                if secret {
-                    return self.join(false);
-                }
-                self.selected.ssid = self.keyboard.take();
-                self.keyboard = Keyboard::default();
-                View::Security
-            }
-            Some(KeyboardKey::Submit) => view,
-            Some(k) => {
-                motion.key_tapped(end);
-                self.keyboard.press(k, if secret { 64 } else { 32 });
-                view
-            }
-            None => view,
-        }
+        self.selected.ssid = self.keyboard.take();
+        self.keyboard = Keyboard::default();
+        View::Security
     }
 
     /// A network in range opens a details page; one out of range a dialog.
@@ -504,7 +488,7 @@ impl Editor {
         }
     }
 
-    fn tap(&mut self, view: View, start: Point, end: Point, motion: &mut Motion) -> View {
+    fn tap(&mut self, view: View, start: Point, end: Point) -> View {
         if self.busy() {
             return view;
         }
@@ -523,7 +507,7 @@ impl Editor {
                     return self.select(row);
                 }
             }
-            View::Name | View::Password => return self.keyboard_tap(view, start, end, motion),
+            View::Name | View::Password => return self.submit(view),
             View::Security => {
                 if let Some(&mode) = self.security_list(Locale::En).tap(start, end) {
                     self.selected.security = mode;

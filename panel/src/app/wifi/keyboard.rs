@@ -1,6 +1,7 @@
-//! On-screen keyboard state: layouts, shift, symbols, accents and the secret text buffer.
+//! The on-screen keyboard: its layouts, shift, symbols and accents, and the
+//! text field that its keys edit.
 use super::*;
-use std::cell::{Cell, RefCell};
+use air_ui::widget::field::{self, Field, Limit};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeyboardKey {
@@ -17,11 +18,8 @@ pub(crate) enum KeyboardKey {
 #[derive(Default)]
 pub(crate) struct Keyboard {
     pub(crate) pressed: Option<KeyboardKey>,
-    text: Vec<u8>,
-    // UTF-8 byte boundary. Keep geometry, never a second copy of the input.
-    pub(crate) cursor: usize,
-    pub(crate) stops: RefCell<Vec<(usize, f32)>>,
-    pub(crate) offset: Cell<f32>,
+    pub(crate) field: Field,
+    grabbed: Option<Grabbed>,
     // None selects the text keyboard. The number pad has an optional dot for IPv4.
     pub(crate) number_pad: Option<bool>,
     pub(crate) language: Layout,
@@ -32,55 +30,72 @@ pub(crate) struct Keyboard {
     pub(crate) reveal: bool,
 }
 
-impl Drop for Keyboard {
-    fn drop(&mut self) {
-        self.text.fill(0);
-    }
+/// The button that shows and hides a password.
+const EYE: Area = Area::new(578., 133., 73., 73.);
+
+/// What the finger went down on, other than a key.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Grabbed {
+    Field,
+    Eye,
 }
 
 impl Keyboard {
     pub(crate) fn text(&self) -> &str {
-        std::str::from_utf8(&self.text).unwrap_or_default()
+        self.field.text()
     }
 
     pub(crate) fn take(&mut self) -> String {
-        self.reset_cursor();
-        String::from_utf8(std::mem::take(&mut self.text)).unwrap_or_default()
+        self.field.take()
     }
 
-    fn reset_cursor(&mut self) {
-        self.cursor = 0;
-        self.stops.get_mut().clear();
-        self.offset.set(0.);
+    pub(crate) fn touching(&self) -> bool {
+        self.grabbed.is_some()
     }
 
-    pub(crate) fn place_cursor(&mut self, start: Point, end: Point) -> bool {
-        let field = Area::new(150., 125., 420., 85.);
-        if !start.inside(field) || !end.inside(field) {
-            return false;
+    /// Whether a finger went down on the field, or on the eye of a secret one.
+    pub(crate) fn grab(&mut self, at: Point, secret: bool) -> bool {
+        self.cancel();
+        if at.inside(field::AREA) {
+            self.field.press(at);
+            self.grabbed = Some(Grabbed::Field);
+        } else if secret && at.inside(EYE) {
+            self.grabbed = Some(Grabbed::Eye);
         }
-        if let Some(&(index, _)) = self
-            .stops
-            .get_mut()
-            .iter()
-            .min_by(|a, b| (a.1 - end.x).abs().total_cmp(&(b.1 - end.x).abs()))
-        {
-            self.cursor = index;
+        self.touching()
+    }
+
+    /// Whether the selection changed, or `None` for a finger elsewhere.
+    pub(crate) fn drag(&mut self, to: Point) -> Option<bool> {
+        let grabbed = self.grabbed?;
+        Some(grabbed == Grabbed::Field && self.field.drag(to))
+    }
+
+    /// Whether the finger that left was on the field or its eye.
+    pub(crate) fn release(&mut self, at: Point, now: Duration, secret: bool) -> bool {
+        match self.grabbed.take() {
+            Some(Grabbed::Field) => {
+                self.field.release(at, now, secret && !self.reveal);
+            }
+            Some(Grabbed::Eye) => self.reveal ^= at.inside(EYE),
+            None => return false,
         }
         true
     }
 
-    pub(crate) fn preset(&mut self, text: &str, limit: usize) {
-        self.text.fill(0);
-        self.text.clear();
-        self.reset_cursor();
+    /// Forget the finger on the glass.
+    pub(crate) fn cancel(&mut self) {
+        self.pressed = None;
+        self.grabbed = None;
+        self.field.cancel();
+    }
+
+    pub(crate) fn preset(&mut self, text: &str, limit: impl Into<Limit>) {
+        let limit = limit.into();
+        self.field = Field::default();
         self.reveal = false;
-        for c in text.chars().filter(|c| !c.is_control()) {
-            if self.text.len() + c.len_utf8() > limit {
-                break;
-            }
-            self.press(KeyboardKey::Char(c), limit);
-        }
+        let mut text = text.chars().filter(|c| !c.is_control());
+        while text.next().is_some_and(|c| self.field.insert(c, limit)) {}
     }
 
     pub(crate) fn configure(&mut self, locale: Locale, english: bool) {
@@ -91,19 +106,15 @@ impl Keyboard {
         self.upper = false;
     }
 
-    pub(crate) fn eye_area() -> Area {
-        Area::new(578., 133., 73., 73.)
-    }
-
     pub(crate) fn valid(&self, secret: bool) -> bool {
         if secret {
-            crate::wifi_driver::valid_password(&self.text)
+            crate::wifi_driver::valid_password(self.field.bytes())
         } else {
-            std::str::from_utf8(&self.text).is_ok_and(crate::wifi_driver::valid_ssid)
+            crate::wifi_driver::valid_ssid(self.text())
         }
     }
 
-    pub(crate) fn press(&mut self, key: KeyboardKey, limit: usize) {
+    pub(crate) fn press(&mut self, key: KeyboardKey, limit: impl Into<Limit>) {
         match key {
             KeyboardKey::Shift => self.upper = !self.upper,
             KeyboardKey::Symbols => {
@@ -126,31 +137,10 @@ impl Keyboard {
                 self.symbols = false;
                 self.accents = !self.accents && self.language.has_accents();
             }
-            KeyboardKey::Delete => {
-                if let Some((i, _)) = self.text()[..self.cursor].char_indices().next_back() {
-                    let len = self.text.len() - (self.cursor - i);
-                    self.text.copy_within(self.cursor.., i);
-                    self.text[len..].fill(0);
-                    self.text.truncate(len);
-                    self.cursor = i;
-                    self.stops.get_mut().clear();
-                }
-            }
+            KeyboardKey::Delete => self.field.delete(),
             KeyboardKey::Space => self.press(KeyboardKey::Char(' '), limit),
-            KeyboardKey::Char(c) if !c.is_control() && self.text.len() + c.len_utf8() <= limit => {
-                if self.text.is_empty() {
-                    self.text.reserve_exact(limit)
-                }
-                let len = self.text.len();
-                let next = self.cursor + c.len_utf8();
-                self.text.resize(len + c.len_utf8(), 0);
-                self.text.copy_within(self.cursor..len, next);
-                c.encode_utf8(&mut self.text[self.cursor..next]);
-                self.cursor = next;
-                self.stops.get_mut().clear();
-                self.upper = false;
-            }
-            _ => {}
+            KeyboardKey::Char(c) => self.upper &= !self.field.insert(c, limit),
+            KeyboardKey::Submit => (),
         }
     }
 

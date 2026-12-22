@@ -11,6 +11,7 @@ use crate::{
 };
 use air_package::{Kind, Package, Value as Setting};
 use air_ui::widget::{
+    field::Limit,
     list::{Item, Line, List},
     quick,
 };
@@ -264,7 +265,7 @@ impl App {
                         };
                         let keyboard = &mut self.editors.package_keyboard;
                         *keyboard = Default::default();
-                        keyboard.preset(&text, text_limit(max));
+                        keyboard.preset(&text, Limit::Chars(max));
                         keyboard.configure(self.screen.prefs.locale, self.editors.english_input);
                         Some(Page::PackageText(index as u8, setting as u8))
                     }
@@ -322,17 +323,8 @@ impl App {
                 Some(true)
             }
             Page::PackageText(package, setting) => {
-                let schema = self.text_setting(package, setting)?.clone();
-                let Kind::Text { max, .. } = schema.kind else {
-                    return None;
-                };
-                let keyboard = &mut self.editors.package_keyboard;
-                if keyboard.place_cursor(start, end) {
-                    return Some(true);
-                }
-                let key = keyboard.hit(start, end)?;
-                if key == KeyboardKey::Submit {
-                    let text = keyboard.text().to_owned();
+                if self.type_key(start, end)? == KeyboardKey::Submit {
+                    let text = self.editors.package_keyboard.text().to_owned();
                     if !self
                         .packages
                         .set_text(usize::from(package), usize::from(setting), &text)
@@ -342,17 +334,6 @@ impl App {
                     self.editors.package_keyboard = Default::default();
                     self.navigation.step_back(Page::PackageSettings(package));
                     self.navigation.scroll = 0.;
-                    return Some(true);
-                }
-                // The schema counts characters, the keyboard counts bytes.
-                let full = keyboard.text().chars().count() >= max;
-                if full && matches!(key, KeyboardKey::Char(_) | KeyboardKey::Space) {
-                    return Some(false);
-                }
-                self.navigation.motion.key_tapped(end);
-                keyboard.press(key, text_limit(max));
-                if key == KeyboardKey::Language {
-                    self.editors.english_input = keyboard.language == crate::keyboard::Layout::En;
                 }
                 Some(true)
             }
@@ -463,11 +444,6 @@ impl App {
         matches!(schema.kind, Kind::Number { .. })
             .then_some((schema, installed.values.get(setting)?))
     }
-}
-
-/// Bytes for `max` characters of any script.
-fn text_limit(max: usize) -> usize {
-    max * 4
 }
 
 /// The minus and plus buttons of a number page, by their step.

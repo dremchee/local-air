@@ -522,6 +522,9 @@ impl App {
             || self.connectivity.wifi.touching()
             || self.editors.location.touching()
             || self.editors.weather.touching()
+            || self
+                .focus()
+                .is_some_and(|focus| self.focused(focus).touching())
     }
     // A scrollable page owns vertical gestures even before its first layout
     // measures the content, or when the entire translation fits.
@@ -679,9 +682,6 @@ impl App {
         };
         match page {
             Page::Broker(crate::mqtt_settings::View::Input(_)) => {
-                if event == Pointer::Cancel {
-                    self.connectivity.mqtt.broker.keyboard.reveal = false;
-                }
                 self.connectivity.mqtt.broker.keyboard.preview(contact)
             }
             Page::Offset(crate::offset::View::Keyboard) => self.editors.offset.preview(contact),
@@ -696,6 +696,11 @@ impl App {
         }
         if self.installation_input(event, now) {
             return true;
+        }
+        if self.power == Power::Closed || event == Pointer::Cancel {
+            if let Some(changed) = self.field_input(event, now) {
+                return changed;
+            }
         }
         if let Page::Wifi(view) = self.navigation.page {
             if self.power == Power::Closed {

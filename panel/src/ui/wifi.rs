@@ -84,77 +84,6 @@ fn wifi_title_localizes_around_literal_ssids() {
     assert_eq!(password_title(Locale::Ru, ssid), "Пароль «Отмена {}»");
 }
 
-fn input_field(p: &Painter, k: &Keyboard, secret: bool, placeholder: &str, show_caret: bool) {
-    let field = p.with_clip_rect(bounds(160., 140., 400., 55.));
-    let layout =
-        |s: String| field.layout_no_wrap(s, FontId::proportional(air_ui::text::LABEL), WHITE);
-    let mut stops = k.stops.borrow_mut();
-    stops.clear();
-    let masked = secret && !k.reveal;
-    let mut width = 0.;
-    let mut cursor_x = 0.;
-    // Only measure individual glyphs. Masked input never enters the font cache.
-    for (i, c) in k.text().char_indices() {
-        stops.push((i, width));
-        if i == k.cursor {
-            cursor_x = width;
-        }
-        width += if masked {
-            22.
-        } else {
-            layout(c.to_string()).size().x + 1.
-        };
-    }
-    stops.push((k.text().len(), width));
-    if k.cursor == k.text().len() {
-        cursor_x = width;
-    }
-    let left = if k.text().is_empty() {
-        label(
-            &field,
-            360.,
-            166.,
-            Align2::CENTER_CENTER,
-            placeholder,
-            MUTED,
-        );
-        (360. - layout(placeholder.into()).size().x / 2. - 6.).max(162.)
-    } else if width <= 392. {
-        k.offset.set(0.);
-        360. - width / 2.
-    } else {
-        // Keep a character of context on both sides when editing a long value.
-        let offset = k
-            .offset
-            .get()
-            .clamp(cursor_x - 360., cursor_x - 32.)
-            .clamp(0., width - 392.);
-        k.offset.set(offset);
-        164. - offset
-    };
-    for (_, x) in stops.iter_mut() {
-        *x += left;
-    }
-    for (c, &(_, x)) in k.text().chars().zip(stops.iter()) {
-        if !(110.0..560.).contains(&x) {
-            continue;
-        }
-        if masked {
-            field.circle_filled(pos2(x + 11., 166.), 6., WHITE);
-        } else {
-            let g = layout(c.to_string());
-            field.galley(pos2(x, 166. - g.size().y / 2.), g, WHITE);
-        }
-    }
-    if show_caret {
-        field.rect_filled(
-            bounds((left + cursor_x).round() - 1., 147., 3., 38.),
-            1.,
-            ACCENT,
-        );
-    }
-}
-
 impl Egui {
     pub(in crate::ui) fn wifi_page(&self, app: &App, p: &Painter) -> bool {
         let Page::Wifi(view) = app.navigation.page else {
@@ -498,13 +427,8 @@ impl Egui {
         valid: bool,
     ) {
         let locale = app.screen.prefs.locale;
-        input_field(
-            p,
-            k,
-            secret,
-            placeholder,
-            app.navigation.motion.caret_visible(),
-        );
+        let caret = app.navigation.motion.caret_visible();
+        k.field.paint(p, secret && !k.reveal, placeholder, caret);
         p.rect_filled(bounds(160., 197., 400., 2.), 1., color::UNDERLINE);
         if secret {
             self.image(

@@ -149,10 +149,7 @@ impl App {
     }
 
     pub fn next_caret_blink(&self) -> Option<Duration> {
-        (self.navigation.page.keyboard()
-            && !matches!(self.navigation.page, Page::Offset(_))
-            && self.screen.mode == Mode::Active
-            && self.power == Power::Closed)
+        (self.focus().is_some() && self.screen.mode == Mode::Active && self.power == Power::Closed)
             .then(|| self.navigation.motion.next_blink())
     }
 

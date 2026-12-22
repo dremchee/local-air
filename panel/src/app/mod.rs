@@ -1,3 +1,4 @@
+pub(crate) mod focus;
 pub(crate) mod forecast;
 pub(crate) mod grid;
 pub mod history_loader;

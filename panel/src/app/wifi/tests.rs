@@ -21,10 +21,8 @@ fn list(items: Vec<Network>) -> App {
 }
 
 fn send(nav: &mut App, event: Pointer, millis: u64) {
-    let Page::Wifi(v) = nav.navigation.page else {
-        panic!()
-    };
-    nav.wifi_input(v, event, Duration::from_millis(millis));
+    assert!(matches!(nav.navigation.page, Page::Wifi(_)));
+    nav.input_at(event, Duration::from_millis(millis));
 }
 fn tap(nav: &mut App, x: f32, y: f32) {
     let p = point(x, y);
@@ -747,7 +745,7 @@ fn field_taps_and_deletion_follow_utf8_boundaries() {
     ui.app.connectivity.wifi.keyboard.preset("aё北b", 32);
     let mut frame = vec![[0; 4]; crate::SIDE * crate::SIDE];
     ui.render(&mut frame).unwrap();
-    let x = ui.app.connectivity.wifi.keyboard.stops.borrow()[2].1;
+    let x = ui.app.connectivity.wifi.keyboard.field.place_of(3).unwrap();
     tap(&mut ui.app, x, 166.);
     let k = &mut ui.app.connectivity.wifi.keyboard;
     k.press(KeyboardKey::Char('Ю'), 32);
@@ -806,11 +804,11 @@ fn long_masked_values_can_be_edited_at_both_ends() {
         for _ in 0..40 {
             ui.render(&mut frame).unwrap();
             tap(&mut ui.app, x, 166.);
-            if ui.app.connectivity.wifi.keyboard.cursor == target {
+            if ui.app.connectivity.wifi.keyboard.field.caret() == target {
                 break;
             }
         }
-        assert_eq!(ui.app.connectivity.wifi.keyboard.cursor, target);
+        assert_eq!(ui.app.connectivity.wifi.keyboard.field.caret(), target);
     }
 }
 

@@ -42,6 +42,8 @@ pub const KNOB_DARK: Color32 = gray(26);
 pub const DIVIDER: Color32 = white(51);
 /// The line under a text field.
 pub const UNDERLINE: Color32 = white(153);
+/// Behind selected text.
+pub const SELECTION: Color32 = white(80);
 /// The empty part of a progress bar.
 pub const PROGRESS_TRACK: Color32 = white(48);
 /// The empty part of the TVOC warm-up bar.

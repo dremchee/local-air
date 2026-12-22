@@ -133,7 +133,6 @@ The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without r
 
 ### LCD UI kit
 
-- [ ] Add one text field for Wi-Fi, MQTT and add-ons, with a cursor, selection and the on-screen keyboard, and one focused element per screen.
 - [ ] Add accessibility: larger text, higher contrast and a description of each element.
 - [ ] Move what a screen paints itself in a custom row together with the row. Until then only rows the kit paints can slide.
 
