@@ -6,9 +6,12 @@ mod retry;
 const RESUME_WAIT: Duration = Duration::from_secs(2);
 
 pub(crate) fn fixture(name: &str, run: impl FnOnce(&Station)) {
+    // `cargo test` runs every test in one process, so the name may repeat.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let dir = PathBuf::from(format!(
-        "/tmp/air-station-test-{}-{name}",
-        std::process::id()
+        "/tmp/air-station-test-{}-{}-{name}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
     let uid = fs::metadata(&dir).unwrap().uid();

@@ -196,7 +196,7 @@ Tests: `cargo test --release --locked --offline supervisor::` and `sh ../tools/r
 
 ## What the test rig covers
 
-`make stand-runners` runs the independent polling scenario with the device's CPU quota and all station tests under ARMv7 in Docker (QEMU `cortex-a7`, 4 cores, 220 MiB, no network).
+`make stand-runners` runs the independent polling scenario with the device's CPU quota and all station and Wi-Fi driver tests under ARMv7 in Docker (QEMU `cortex-a7`, 4 cores, 220 MiB, no network).
 
 | Item | Tests |
 |---|---|
