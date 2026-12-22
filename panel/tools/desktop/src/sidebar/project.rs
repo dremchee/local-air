@@ -147,6 +147,9 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
         if view.group(ui, y + 39., "Add-on settings", NAME) {
             y += 39.;
             for (i, setting) in manifest.settings.iter().enumerate() {
+                if i > 0 {
+                    divider(ui, y + 15., FAINT);
+                }
                 y += ROW;
                 let value = app.addon.value(setting);
                 let picked = match &setting.kind {
@@ -174,6 +177,9 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
                 }
             }
             if manifest.saver {
+                if !manifest.settings.is_empty() {
+                    divider(ui, y + 15., FAINT);
+                }
                 y += ROW;
                 let on = app.addon.uses_saver();
                 if checkbox(ui, y, "Use its screensaver", on) {

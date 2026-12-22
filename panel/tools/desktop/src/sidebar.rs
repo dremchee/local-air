@@ -311,11 +311,19 @@ fn sensors(ui: &mut Ui, view: &mut View, controls: &mut Controls, state: &mut Va
     observe
 }
 
+/// Thin lines between the controls of a group, at these heights.
+fn separators(ui: &Ui, top: f32, at: &[f32]) {
+    for y in at {
+        divider(ui, top + y, FAINT);
+    }
+}
+
 fn network(ui: &mut Ui, view: &mut View, controls: &mut Controls, app: &mut App) -> bool {
     let mut changed = false;
     let top = ui.max_rect().top();
     let mut y = top;
     if view.group(ui, y + 39., "Wi-Fi", NAME) {
+        separators(ui, y, &[111., 165.]);
         if let Some(link) = pick(ui, y + 89., "Signal", controls.link) {
             controls.set_link(app, link, Instant::now());
             changed = true;
@@ -332,6 +340,7 @@ fn network(ui: &mut Ui, view: &mut View, controls: &mut Controls, app: &mut App)
     }
     divider(ui, y, DIVIDER);
     if view.group(ui, y + 39., "Services", NAME) {
+        separators(ui, y, &[111., 165.]);
         if let Some(broker) = pick(ui, y + 89., "MQTT", controls.broker) {
             controls.set_broker(app, broker);
             changed = true;
@@ -364,6 +373,7 @@ fn device(
     let top = ui.max_rect().top();
     let mut y = top;
     if view.group(ui, y + 39., "Power", NAME) {
+        separators(ui, y, &[104.]);
         if let Some(supply) = pick(ui, y + 85., "Power source", controls.supply) {
             controls.set_supply(app, supply);
             changed = true;
@@ -382,6 +392,7 @@ fn device(
     }
     divider(ui, y, DIVIDER);
     if view.group(ui, y + 39., "Time & language", NAME) {
+        separators(ui, y, &[104., 185., 239.]);
         let mut clock = !app.screen.clock_unavailable;
         let toggled = checkbox(ui, y + 85., "Clock is set", clock);
         clock ^= toggled;
@@ -397,17 +408,17 @@ fn device(
         let locales: Vec<_> = Locale::ALL.into_iter().filter(|l| !l.chinese()).collect();
         let names: Vec<_> = locales.iter().map(|locale| locale.name()).collect();
         let current = app.screen.prefs.locale.name();
-        text(ui, LEFT, y + 203., "Language", LABEL);
-        if let Some(i) = menu(ui, "Language", y + 203., current, &names) {
+        text(ui, LEFT, y + 217., "Language", LABEL);
+        if let Some(i) = menu(ui, "Language", y + 217., current, &names) {
             app.screen.prefs.locale = locales[i];
             changed = true;
         }
         let error = &mut app.screen.save_error;
-        if checkbox(ui, y + 245., "Settings cannot be saved", *error) {
+        if checkbox(ui, y + 271., "Settings cannot be saved", *error) {
             *error = !*error;
             changed = true;
         }
-        y += 270.;
+        y += 296.;
     } else {
         y += FOLDED;
     }
