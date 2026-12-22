@@ -103,6 +103,20 @@ impl Addon {
         self.use_saver && self.error.is_none() && self.manifest.as_ref().is_some_and(|m| m.saver)
     }
 
+    /// Forget the add-on altogether, before opening another one.
+    pub fn close(&mut self) {
+        *self = Self {
+            restarted: true,
+            ..Default::default()
+        };
+    }
+
+    /// Say why there is nothing to show.
+    pub fn show_message(&mut self, message: &str) {
+        self.restart();
+        self.error = Some(message.into());
+    }
+
     /// Forget the run, keeping what the menus show and the user chose.
     pub(crate) fn restart(&mut self) {
         *self = Self {

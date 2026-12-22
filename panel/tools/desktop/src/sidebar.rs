@@ -52,6 +52,8 @@ struct View {
     folded: Vec<&'static str>,
     /// The log entry shown in full.
     unfolded: Option<usize>,
+    /// The link to open an add-on project was clicked.
+    open_project: bool,
 }
 
 impl View {
@@ -83,6 +85,11 @@ pub struct Sidebar {
 }
 
 impl Sidebar {
+    /// True once after a click on the link.
+    pub fn take_open_project(&mut self) -> bool {
+        std::mem::take(&mut self.view.open_project)
+    }
+
     pub fn new() -> Self {
         Self {
             canvas: Canvas::new(),
@@ -91,6 +98,7 @@ impl Sidebar {
                 height: 0.,
                 folded: Vec::new(),
                 unfolded: None,
+                open_project: false,
             },
             shown: 0,
         }
@@ -470,6 +478,10 @@ fn screens(ui: &Ui, view: &mut View, app: &mut App) -> bool {
     divider(ui, top, DIVIDER);
     if !view.group(ui, top + 37., "Screens", NAME) {
         return false;
+    }
+    // The last cell of the list.
+    if link(ui, 172., top + 199., "Open project…", NAME) {
+        view.open_project = true;
     }
     let shown = shown_screen(app);
     let mut picked = None;

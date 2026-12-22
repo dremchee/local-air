@@ -25,6 +25,9 @@
 mod run;
 pub mod wire;
 
+/// The versions of egui and the UI kit the panel is built with.
+pub use air_ui;
+pub use egui;
 pub use run::run;
 pub use wire::{Data, Kind, Manifest, Reading, Setting};
 

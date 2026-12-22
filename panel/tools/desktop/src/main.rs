@@ -1,6 +1,5 @@
 #![forbid(unsafe_code)]
 use air_display::input::geometry::point;
-use air_display::services::addon;
 use air_display::ui::{BootLogo, BOOT_DURATION};
 use air_display::{
     history, nav::Page, system::Supply, touch::Pointer, Pixel, Preview, Result, KEYS, SIDE,
@@ -10,8 +9,9 @@ use serde_json::Value;
 use softbuffer::{Context, Surface};
 use std::{
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     rc::Rc,
+    sync::mpsc,
     time::{Duration, Instant},
 };
 use winit::{
@@ -26,6 +26,7 @@ use winit::{
 mod canvas;
 mod controls;
 mod log;
+mod project;
 mod scale;
 mod shell;
 mod sidebar;
@@ -49,7 +50,9 @@ struct Demo {
     weather: air_display::outdoor::Service,
     source: Source,
     /// The process of the add-on page.
-    addon: Option<addon::Host>,
+    addon: Option<project::Project>,
+    /// The folder the user is choosing.
+    choosing: Option<mpsc::Receiver<PathBuf>>,
     pixels: Vec<Pixel>,
 }
 
@@ -69,6 +72,7 @@ impl Demo {
             weather: Default::default(),
             source: Source::Usb(Box::new(usb::Connection::new())),
             addon: None,
+            choosing: None,
             pixels: vec![[0; 4]; SIDE * SIDE],
         })
     }
@@ -80,19 +84,54 @@ impl Demo {
         }
     }
 
+    fn open_addon(&mut self, path: &Path) {
+        self.ui.app.addon.close();
+        match project::Project::open(path) {
+            Ok(project) => self.addon = Some(project),
+            Err(e) => {
+                air_journal::report!("add-on {}: {e}", path.display());
+                self.ui.app.addon.show_message(&e.to_string());
+                self.addon = None;
+            }
+        }
+    }
+
+    /// Ask for the folder of a project without stopping the window.
+    fn choose_addon(&mut self) {
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let script = "POSIX path of (choose folder with prompt \"Add-on project\")";
+            let out = std::process::Command::new("osascript")
+                .args(["-e", script])
+                .output();
+            // Cancel is an error of the script.
+            if let Some(out) = out.ok().filter(|out| out.status.success()) {
+                let path = String::from_utf8_lossy(&out.stdout);
+                let _ = tx.send(PathBuf::from(path.trim_end()));
+            }
+        });
+        self.choosing = Some(rx);
+    }
+
     fn poll(&mut self, now: Instant) -> bool {
+        let chosen = self.choosing.as_ref().and_then(|rx| rx.try_recv().ok());
+        if let Some(path) = &chosen {
+            self.choosing = None;
+            self.open_addon(path);
+            self.ui.app.navigation.page = Page::AddonMenu;
+        }
         let app = &mut self.ui.app;
         let drew = match &mut self.addon {
-            Some(host) => host.pump(app),
+            Some(project) => project.pump(app),
             None => {
                 let missing = app.navigation.page == Page::AddonMenu && app.addon.error.is_none();
                 if missing {
-                    app.addon.error = Some("Set LOCAL_AIR_ADDON to its file".into());
+                    app.addon.show_message("Choose Open project in Screens");
                 }
                 missing
             }
         };
-        self.poll_source(now) || drew
+        self.poll_source(now) || drew || chosen.is_some()
     }
 
     fn poll_source(&mut self, now: Instant) -> bool {
@@ -129,7 +168,9 @@ impl Demo {
     /// The demo of the window, with the side panel.
     fn with_controls(dir: &Path) -> Result<Self> {
         let mut demo = Self::new(dir)?;
-        demo.addon = std::env::var_os("LOCAL_AIR_ADDON").map(|path| addon::Host::new(path.into()));
+        if let Some(path) = std::env::var_os("LOCAL_AIR_ADDON") {
+            demo.open_addon(path.as_ref());
+        }
         demo.controls = Some(controls::Controls::new(
             &mut demo.ui.app,
             &demo.state,
@@ -180,6 +221,7 @@ impl Demo {
             weather: Default::default(),
             source: Source::Offline { day, month },
             addon: None,
+            choosing: None,
             pixels: vec![[0; 4]; SIDE * SIDE],
         })
     }
@@ -285,6 +327,9 @@ impl App {
                     let size = [width, height];
                     let state = &mut demo.state;
                     sidebar.draw(size, place.scale, controls, app, state, &log);
+                    if sidebar.take_open_project() {
+                        demo.choose_addon();
+                    }
                 }
             }
         }

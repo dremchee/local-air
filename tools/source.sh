@@ -11,7 +11,7 @@ out=$tmp/local-air
 mkdir "$out"
 # Only project sources from explicitly selected directories. Reject links
 # even for an explicitly named file or a parent of a source directory.
-set -- panel/src panel/examples panel/tools/desktop/src station/src station/tests station/examples \
+set -- panel/src panel/examples panel/tools/desktop/src panel/tools/desktop/template station/src station/tests station/examples \
     crates/air-addon/src crates/air-addon/examples \
     crates/air-files/src crates/air-journal/src core/air-offsets/src \
     core/air-sensors/src interface/air-ui/src services/air-wifi/src platform/device-assets/src platform/device-paths/src \

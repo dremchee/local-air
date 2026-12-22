@@ -153,11 +153,14 @@ A screen is a module of the panel, compiled into the firmware. There is no plug-
 
 An update replaces the panel together with such a screen, so the simulator also tries a screen that stays outside it. An add-on is a program in Rust built with [air-addon](crates/air-addon/). It draws with the same egui and UI kit, gets touches and readings on stdin and returns triangles and textures on stdout. When it starts it declares its screens, a screensaver and settings (toggles and choices). The panel adds a tile with them to Settings and draws their rows itself, up to six in all, and the screensaver replaces the chosen one while its switch is on. The settings last as long as the simulator runs. The panel keeps the title and Back, and a crash or a hang leaves it running. The messages have their own versioned format, so an egui update in the panel does not break an installed add-on. The device panel does not start add-ons yet.
 
-`make emulator` builds the [test add-on](crates/air-addon/examples/pulse.rs) and runs it: open **Screens → Add-on** or its tile in Settings. `LOCAL_AIR_ADDON=/path/to/program make emulator` opens another one. The simulator starts it again when its file changes. To repeat the check of its screen, settings and screensaver:
+`make emulator` builds the [test add-on](crates/air-addon/examples/pulse.rs) and runs it: open **Screens → Add-on** or its tile in Settings. **Screens → Open project…** takes the folder of a cargo project. An empty folder gets a [first add-on](panel/tools/desktop/template/main.rs), which depends on `air-addon` and reaches egui and the UI kit through it. The simulator builds the project, runs it and builds it again after every change. A failed build shows its errors in **Logs**. The computer needs Rust. `LOCAL_AIR_ADDON=/path make emulator` opens a folder or a program from the start.
+
+To repeat the check of its screen, settings and screensaver:
 
 ```sh
 cargo build -p air-addon --example pulse
 cargo test -p air-display --test addon -- --ignored
+cargo test -p local-air-preview an_empty_folder -- --ignored
 ```
 
 ## Compatibility and development

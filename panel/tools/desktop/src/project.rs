@@ -1,0 +1,212 @@
+//! The add-on of the simulator: a program, or the folder of a cargo project
+//! that is built again after every change.
+use air_display::{app::App, services::addon::Host, Result};
+use serde_json::Value;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::mpsc::{self, Receiver},
+    time::{Duration, Instant, SystemTime},
+};
+
+/// How often to look for changed files.
+const LOOK: Duration = Duration::from_millis(500);
+/// Lines of a failed build that reach the log.
+const ERRORS: usize = 40;
+
+pub struct Project {
+    dir: Option<PathBuf>,
+    host: Option<Host>,
+    /// The newest file and the number of files at the last build.
+    built: Option<(SystemTime, usize)>,
+    looked: Option<Instant>,
+    build: Option<Receiver<std::result::Result<PathBuf, String>>>,
+}
+
+impl Project {
+    /// A program, or the folder of a project. An empty folder becomes one.
+    pub fn open(path: &Path) -> Result<Self> {
+        let mut project = Self {
+            dir: None,
+            host: None,
+            built: None,
+            looked: None,
+            build: None,
+        };
+        if !path.is_dir() {
+            project.host = Some(Host::new(path.into()));
+            return Ok(project);
+        }
+        if !path.join("Cargo.toml").exists() {
+            create(path)?;
+        }
+        project.dir = Some(path.into());
+        Ok(project)
+    }
+
+    /// Call often. True when the display needs a new frame.
+    pub fn pump(&mut self, app: &mut App) -> bool {
+        let built = self.watch(app);
+        let drew = self.host.as_mut().is_some_and(|host| host.pump(app));
+        built || drew
+    }
+
+    fn watch(&mut self, app: &mut App) -> bool {
+        let Some(dir) = &self.dir else {
+            return false;
+        };
+        if let Some(build) = &self.build {
+            let Ok(result) = build.try_recv() else {
+                return false;
+            };
+            self.build = None;
+            match result {
+                // The host sees a new file by itself.
+                Ok(program) => {
+                    air_journal::report!("add-on built");
+                    self.host.get_or_insert_with(|| Host::new(program));
+                }
+                Err(errors) => {
+                    for line in errors.lines().take(ERRORS) {
+                        air_journal::report!("{line}");
+                    }
+                    self.host = None;
+                    app.addon.show_message("The build failed, see Logs");
+                }
+            }
+            return true;
+        }
+        if self.looked.is_some_and(|at| at.elapsed() < LOOK) {
+            return false;
+        }
+        self.looked = Some(Instant::now());
+        let mut state = (SystemTime::UNIX_EPOCH, 0);
+        scan(dir, &mut state);
+        if self.built == Some(state) {
+            return false;
+        }
+        self.built = Some(state);
+        air_journal::report!("add-on: building {}", dir.display());
+        let (tx, rx) = mpsc::channel();
+        let dir = dir.clone();
+        std::thread::spawn(move || {
+            // The simulator may have switched to another project.
+            let _ = tx.send(build(&dir));
+        });
+        self.build = Some(rx);
+        if self.host.is_none() {
+            app.addon.show_message("Building…");
+        }
+        true
+    }
+}
+
+/// The sources: everything but hidden files, the build folder and the lock
+/// file that the build writes.
+fn scan(dir: &Path, state: &mut (SystemTime, usize)) {
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') || name == "target" || name == "Cargo.lock" {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.is_dir() {
+            scan(&entry.path(), state);
+        } else if let Ok(modified) = meta.modified() {
+            state.0 = state.0.max(modified);
+            state.1 += 1;
+        }
+    }
+}
+
+/// An app opened from the Finder has no cargo in its PATH.
+fn cargo() -> PathBuf {
+    let home = std::env::var_os("HOME").map(|home| Path::new(&home).join(".cargo/bin/cargo"));
+    home.filter(|path| path.exists())
+        .unwrap_or_else(|| "cargo".into())
+}
+
+/// Build the project and return its program.
+fn build(dir: &Path) -> std::result::Result<PathBuf, String> {
+    let out = Command::new(cargo())
+        .current_dir(dir)
+        .args(["build", "--message-format=json-render-diagnostics"])
+        // egui draws slowly without it, the add-on itself stays quick to build.
+        .args(["--config", "profile.dev.package.\"*\".opt-level=2"])
+        .output()
+        .map_err(|e| format!("cargo: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+    }
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|m| m["target"]["kind"][0] == "bin")
+        .filter_map(|m| m["executable"].as_str().map(PathBuf::from))
+        .next_back()
+        .ok_or_else(|| "the project has no program".into())
+}
+
+/// Write a first add-on into an empty folder.
+fn create(dir: &Path) -> Result<()> {
+    let hidden = |name: std::ffi::OsString| name.to_string_lossy().starts_with('.');
+    if fs::read_dir(dir)?.flatten().any(|e| !hidden(e.file_name())) {
+        return Err("the folder has no Cargo.toml and is not empty".into());
+    }
+    let name: String = dir
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let name = format!("addon-{}", name.trim_matches('-'));
+    // The library of this checkout speaks the protocol of this simulator.
+    let local = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/air-addon");
+    let library = match local.canonicalize() {
+        Ok(path) => format!(
+            "{{ path = {} }}",
+            toml::Value::String(path.display().to_string())
+        ),
+        Err(_) => "{ git = \"https://github.com/dremchee/local-air\" }".into(),
+    };
+    fs::create_dir_all(dir.join("src"))?;
+    fs::write(
+        dir.join("Cargo.toml"),
+        format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n\
+             [dependencies]\nair-addon = {library}\n\n\
+             # A project of its own, wherever the folder is.\n[workspace]\n"
+        ),
+    )?;
+    fs::write(dir.join("src/main.rs"), include_str!("../template/main.rs"))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use air_display::Preview;
+
+    #[test]
+    #[ignore = "builds a new project with cargo, which takes a minute"]
+    fn an_empty_folder_becomes_a_running_add_on() {
+        let dir = std::env::temp_dir().join(format!("local-air-project-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut project = Project::open(&dir).unwrap();
+        let mut ui = Preview::new().unwrap();
+        let until = Instant::now() + Duration::from_secs(600);
+        while ui.app.addon.manifest.is_none() {
+            assert!(Instant::now() < until, "{:?}", ui.app.addon.error);
+            project.pump(&mut ui.app);
+            assert!(ui.app.addon.error.as_deref() != Some("The build failed, see Logs"));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        drop(project);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}
