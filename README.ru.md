@@ -37,6 +37,6 @@ Local Air заменяет штатные программы монитора в
 
 ## Лицензия
 
-Local Air — свободная программа под лицензией [GNU GPL версии 3 или более поздней](LICENSE). Общие библиотеки в [platform](platform/), [core](core/), [services](services/), [interface](interface/) и [crates](crates/) доступны на выбор под [MIT](crates/LICENSE-MIT) или [Apache 2.0](crates/LICENSE-APACHE).
+Local Air — свободная программа под лицензией [GNU GPL версии 3 или более поздней](LICENSE). Общие библиотеки в [platform](platform/), [core](core/), [services](services/), [interface](interface/), [extensions](extensions/) и [crates](crates/) доступны на выбор под [MIT](crates/LICENSE-MIT) или [Apache 2.0](crates/LICENSE-APACHE).
 
 [План](PLAN.md) · [История проекта](docs/HISTORY.md) · [Ссылки](LINKS.md) · [Устройство автономного режима](station/docs/APPLIANCE.md)

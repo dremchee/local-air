@@ -29,7 +29,7 @@ Some orders are already written on devices, in backups and in Home Assistant. Ch
 | `display.json` offsets and the card positions | pm25, tvoc, co2, humidity, temperature | `ORDER` in [air-offsets](../core/air-offsets/src/lib.rs), `SENSORS` in [panel/src/lib.rs](../panel/src/lib.rs) |
 | History archive columns | co2, temperature, humidity, tvoc, with PM2.5 in its own table | `SENSORS` in the [archive](../station/src/history/archive.rs) |
 | MQTT discovery, topics and the Qingping payload | co2, pm25, temperature, humidity, tvoc | `ORDER` in the [MQTT adapter](../station/src/mqtt/mod.rs) |
-| Add-on `reading` keys | co2, pm25, tvoc, temperature, humidity | `READINGS` in [air-package](../crates/air-package/src/screen.rs) |
+| Add-on `reading` keys | co2, pm25, tvoc, temperature, humidity | `READINGS` in [air-package](../extensions/air-package/src/screen.rs) |
 
 `Sensor::ALL` is only for loops. No stored format depends on it. New formats store keys, not positions.
 

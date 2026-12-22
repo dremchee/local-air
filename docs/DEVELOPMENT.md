@@ -20,7 +20,8 @@ The [documentation site](../site/README.md) uses VitePress. Run `npm ci --prefix
 | [platform](../platform/) | Rust libraries for the [device paths](../platform/device-paths/) and the [stock graphics](../platform/device-assets/) read from the CGS1 |
 | [services](../services/) | Rust libraries for the [Wi-Fi driver](../services/air-wifi/) and the [MQTT profile](../services/mqtt-profile/) |
 | [interface](../interface/) | The [LCD UI kit](../interface/air-ui/) |
-| [crates](../crates/) | Rust libraries for add-ons, [temporary files](../crates/air-files/), the [debug journal](../crates/air-journal/) and [forecasts](../crates/forecast-model/) |
+| [extensions](../extensions/) | Rust libraries for the add-on [package format](../extensions/air-package/), [screens](../extensions/air-addon-ui/) and [Lua runtime](../extensions/air-lua/) |
+| [crates](../crates/) | Rust libraries for [temporary files](../crates/air-files/), the [debug journal](../crates/air-journal/) and [forecasts](../crates/forecast-model/) |
 | [tools](../tools/README.md) | Rust utilities for maintenance, diagnostics and previews on a Mac |
 
 ## Working on a Mac

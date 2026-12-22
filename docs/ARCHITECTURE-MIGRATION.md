@@ -168,7 +168,7 @@ On a CGS1, `sh scripts/gpu-bench.sh --verify` matched all 58 frames drawn throug
 **Already implemented.**
 
 - [StationState](../core/air-sensors/src/state.rs) decodes v1 snapshots once, before [panel caching](../panel/src/app/live.rs). The LCD and the [web overview](../panel/src/web/readings.rs) use that decoded state.
-- MQTT publishes from the collector's typed readings through the same freshness rule. Its topics, Home Assistant fields and the Qingping packet stay in the [MQTT adapters](../station/src/mqtt/). [Add-on](../crates/air-package/) reading keys come from the sensor registry. No further parsing is worth merging.
+- MQTT publishes from the collector's typed readings through the same freshness rule. Its topics, Home Assistant fields and the Qingping packet stay in the [MQTT adapters](../station/src/mqtt/). [Add-on](../extensions/air-package/) reading keys come from the sensor registry. No further parsing is worth merging.
 - [Contract tests](../station/tests/state_contract.rs) pin the v1 field names and cover live, simulated and older packets, missing channels and unsupported versions. A panel older than the collector ignores unknown fields and channels. A newer panel accepts a packet without any single optional field. Only `version`, `now_ms` and `sensors` are mandatory. The simulator scenarios never publish a number that is not powered, collecting and fresh.
 
 **Verification.** Run `cargo test --locked --offline -p air-service --test state_contract` and `cargo test --locked --offline -p air-display --lib app::live`. For HTTP changes run `cargo test --locked --offline -p air-service --bin air-service server::physical` for the [device routes](../station/src/server/physical/) and `cargo test --locked --offline -p air-service --test service` for the simulator. For web changes run `cargo test --locked --offline -p air-display --lib web` and `make web-check`.
@@ -337,10 +337,10 @@ A new action offered by both clients needs one operation and a parity test.
 
 **Already implemented.**
 
-- [API 1](../EXTENSIONS.md#contribution-points) provides declarative screens, settings and tiles. Its [parser](../crates/air-package/src/manifest.rs) rejects `requires` and `permissions`, and reports only the version for a package of another API.
-- The [API 2 contract](../crates/air-package/src/api2.rs) is a separate manifest parser with [fixtures](../crates/air-package/fixtures/api2/). It keeps the features of the host apart from the access an add-on asks for and the access the owner grants. It needs no interpreter.
+- [API 1](../EXTENSIONS.md#contribution-points) provides declarative screens, settings and tiles. Its [parser](../extensions/air-package/src/manifest.rs) rejects `requires` and `permissions`, and reports only the version for a package of another API.
+- The [API 2 contract](../extensions/air-package/src/api2.rs) is a separate manifest parser with [fixtures](../extensions/air-package/fixtures/api2/). It keeps the features of the host apart from the access an add-on asks for and the access the owner grants. It needs no interpreter.
 - `Instance::check` decides on a whole batch of requests: allowed, undeclared, denied, stale or canceled. The host keeps this state, so a worker cannot widen its own access. Requests carry sensors and periods, never credentials or paths.
-- The panel, the simulator and the [SDK](../sdk/) load API 1 packages through one function and report the same problems. The simulator and SDK run API 2 through [air-lua](../crates/air-lua/). The panel refuses it.
+- The panel, the simulator and the [SDK](../sdk/) load API 1 packages through one function and report the same problems. The simulator and SDK run API 2 through [air-lua](../extensions/air-lua/). The panel refuses it.
 
 Execution belongs to ARCH-17. A new request type must be added to this check together with its tests.
 
@@ -440,8 +440,9 @@ With the display off on the menu page, 100 s used 8.71 % of one core for the pan
 | Platform | [device-paths](../platform/device-paths/), [device-assets](../platform/device-assets/) in [platform](../platform/) | Sensor protocols and hardware detection in [station](../station/src/), [panel device integration](../panel/src/device/) |
 | Services | [air-wifi](../services/air-wifi/), [mqtt-profile](../services/mqtt-profile/) in [services](../services/) | Supervisor and MQTT in [station](../station/src/), [panel services](../panel/src/services/) |
 | Interface | [air-ui](../interface/air-ui/) in [interface](../interface/) | [Panel](../panel/) |
+| Extensions | [air-package](../extensions/air-package/), [air-addon-ui](../extensions/air-addon-ui/), [air-lua](../extensions/air-lua/) in [extensions](../extensions/) | [SDK](../sdk/), which authors use by this path |
 
-Package names did not change. The add-on crates stay in [crates](../crates/) while ARCH-17 is open. The temporary files, the journal and the forecast model serve several groups and stay there too.
+Package names did not change. The temporary files, the journal and the forecast model serve several groups and stay in [crates](../crates/).
 
 **Remaining work**
 

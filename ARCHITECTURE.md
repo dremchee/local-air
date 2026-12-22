@@ -45,7 +45,7 @@ The Cargo workspace in [Cargo.toml](Cargo.toml) is the common build graph. Host 
 | Core | Sensor definitions, measurement processing, lifecycle and freshness, compensation, calibration state, history and the canonical reading model | [air-sensors](core/air-sensors/), [air-offsets](core/air-offsets/), [model](station/src/model.rs), [lifecycle](station/src/lifecycle.rs), [feed](station/src/live/feed.rs), [clock trust](station/src/live/clock.rs), [history](station/src/history/) |
 | Services | Manage system resources and long-running operations, report status, enforce prerequisites, coordinate recovery | [supervisor](station/src/supervisor/), [MQTT](station/src/mqtt/), [physical API](station/src/server/physical/), [panel services](panel/src/services/), [Wi-Fi driver](services/air-wifi/), [launcher scripts](station/scripts/appliance/) |
 | Interface | Present information and collect user intent, manage navigation and presentation preferences, authenticate web requests and forward approved actions | [application state](panel/src/app/), [LCD UI](panel/src/ui/), [web API](panel/src/web/), [web frontend](panel/web/) and [air-ui](interface/air-ui/) |
-| Extensions | Validate packages, publish capabilities, grant restricted access to services, enforce runtime limits and support authoring | [air-package](crates/air-package/), [air-addon-ui](crates/air-addon-ui/), [air-lua](crates/air-lua/), [SDK](sdk/), [extension contract](EXTENSIONS.md) and [Lua and Canvas](docs/LUA-CANVAS.md) |
+| Extensions | Validate packages, publish capabilities, grant restricted access to services, enforce runtime limits and support authoring | [air-package](extensions/air-package/), [air-addon-ui](extensions/air-addon-ui/), [air-lua](extensions/air-lua/), [SDK](sdk/), [extension contract](EXTENSIONS.md) and [Lua and Canvas](docs/LUA-CANVAS.md) |
 | Simulator | Supply deterministic hardware events, accelerated time, replay, and real application previews against the shared contracts | [simulation](station/src/simulation/), [desktop preview](panel/tools/desktop/), [Docker stand](panel/scripts/stand.sh), [simulation guide](station/docs/SIMULATION.md) |
 
 Some existing directories contain responsibilities from multiple groups. Resolve their dependencies and ownership before moving the files. A logical group may consist of several existing modules or crates.
@@ -150,9 +150,9 @@ The device has limited RAM and NAND. Use the existing measured [hardware charact
 
 ## Extension contract
 
-**Current.** [API 1](EXTENSIONS.md#contribution-points) describes screens, settings and quick panel tiles in JSON with SVG assets. The panel renders them without executing add-on code. The [manifest parser](crates/air-package/src/manifest.rs) rejects `requires` and `permissions` as unknown fields.
+**Current.** [API 1](EXTENSIONS.md#contribution-points) describes screens, settings and quick panel tiles in JSON with SVG assets. The panel renders them without executing add-on code. The [manifest parser](extensions/air-package/src/manifest.rs) rejects `requires` and `permissions` as unknown fields.
 
-**Target.** The proposed [SDK](EXTENSIONS.md) separates device capabilities from permissions granted to each add-on. The host supplies snapshots of declared inputs and checks each requested action and its scope. [Lua and Canvas](docs/LUA-CANVAS.md) run in the simulator through [air-lua](crates/air-lua/), which no firmware package uses.
+**Target.** The proposed [SDK](EXTENSIONS.md) separates device capabilities from permissions granted to each add-on. The host supplies snapshots of declared inputs and checks each requested action and its scope. [Lua and Canvas](docs/LUA-CANVAS.md) run in the simulator through [air-lua](extensions/air-lua/), which no firmware package uses.
 
 **Invariants.** The collector owns measurements and history. The panel retains navigation, alerts and drawing. Any executable worker requires measured memory and timing budgets, enforced restrictions at the Linux process boundary and demonstrated failure recovery.
 

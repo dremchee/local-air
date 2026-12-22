@@ -37,6 +37,6 @@ Local Air replaces the stock software on the first-generation Qingping CGS1 air 
 
 ## License
 
-Local Air is free software under the [GNU GPL v3 or later](LICENSE). The shared libraries in [platform](platform/), [core](core/), [services](services/), [interface](interface/) and [crates](crates/) are available under [MIT](crates/LICENSE-MIT) or [Apache 2.0](crates/LICENSE-APACHE), at your choice.
+Local Air is free software under the [GNU GPL v3 or later](LICENSE). The shared libraries in [platform](platform/), [core](core/), [services](services/), [interface](interface/), [extensions](extensions/) and [crates](crates/) are available under [MIT](crates/LICENSE-MIT) or [Apache 2.0](crates/LICENSE-APACHE), at your choice.
 
 [Roadmap](PLAN.md) · [Project history](docs/HISTORY.md) · [References](LINKS.md) · [Standalone mode internals](station/docs/APPLIANCE.md)
