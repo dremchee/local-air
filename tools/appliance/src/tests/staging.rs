@@ -12,6 +12,8 @@ thread_local! {
     static UNPLUG_ON_PUSH: Cell<bool> = const { Cell::new(false) };
     static LOSE_REPLY: Cell<Option<&'static str>> = const { Cell::new(None) };
     static FAULT_AFTER: Cell<Option<(&'static str, &'static str)>> = const { Cell::new(None) };
+    // Lose power right after a line of the script.
+    static CUT: Cell<Option<&'static str>> = const { Cell::new(None) };
     static FAIL_COPY: Cell<bool> = const { Cell::new(false) };
     static LOW: Cell<bool> = const { Cell::new(false) };
 }
@@ -84,6 +86,15 @@ pub(crate) fn transport(args: &[&str]) -> Result<String> {
             }
             let dir = local("/");
             let base = path(&dir)?.trim_end_matches('/');
+            let cut = match CUT.with(Cell::get) {
+                Some(line) if s.lines().any(|l| l == line) => {
+                    CUT.with(|v| v.set(None));
+                    // A repeated line is cut at its first occurrence.
+                    s.replacen(&format!("\n{line}\n"), &format!("\n{line}\nexit 1\n"), 1)
+                }
+                _ => (*s).to_owned(),
+            };
+            let s = cut.as_str();
             let uid = fs::metadata(&dir)?.uid();
             // Power, firmware identity and capacity are independent of the staged bytes.
             let free = if LOW.with(Cell::get) { 12544 } else { 50000 };
@@ -1448,5 +1459,105 @@ fn ota_usb_bootstrap_retry_and_original_startup_return() -> Result<()> {
     usb::rollback(&backup, &digest(OEM.as_bytes()))?;
     assert_eq!(read(local(START)), OEM);
     assert_eq!(read(local(HISTORY)), "history");
+    Ok(())
+}
+
+#[test]
+fn ota_startup_scripts_change_without_an_unbootable_moment() -> Result<()> {
+    let boots = |new: &str| {
+        // Either the launcher, or a dispatcher together with the exact
+        // supervisor it pins. Anything else would leave the stock startup.
+        let start = read(local(START));
+        let watch = digest(read(local(BASE).join("ota/watch")).as_bytes());
+        if start == read(local(ROOT).join("launcher")) {
+            return "launcher";
+        }
+        assert!(start.contains(&watch), "startup pins another supervisor");
+        if start == new {
+            "new"
+        } else {
+            "old"
+        }
+    };
+    let setup = || -> Result<_> {
+        let dir = fixture()?;
+        let ota = local(BASE).join("ota");
+        let manifest = sha(&local(ROOT).join("manifest"))?;
+        let launcher =
+            format!("#!/bin/sh\ntest \"$(checksum \"$root/manifest\")\" = {manifest} &&\n true\n");
+        fs::write(local(ROOT).join("launcher"), launcher)?;
+        fs::remove_file(local(START))?;
+        fs::create_dir(&ota)?;
+        fs::create_dir(local("/battery"))?;
+        fs::write(local("/battery/status"), "Charging\n")?;
+        fs::write(local("/battery/capacity"), "77\n")?;
+        let old_watch = "#!/bin/sh\n# old supervisor\n";
+        let old = format!("#!/bin/sh\n# {}\n", digest(old_watch.as_bytes()));
+        fs::write(ota.join("watch"), old_watch)?;
+        fs::write(ota.join("dispatcher"), &old)?;
+        fs::hard_link(ota.join("dispatcher"), local(START))?;
+        fs::write(ota.join("original"), OEM)?;
+        fs::write(ota.join("public.key"), [42; 32])?;
+        fs::write(ota.join("active"), format!("{manifest}\n"))?;
+        let (dispatcher, watch) = crate::ota::scripts(&[42; 32], ORIGINAL)?;
+        let files = ["dispatcher", "watch"].map(|n| dir.path().join(n));
+        fs::write(&files[0], &dispatcher)?;
+        fs::write(&files[1], watch)?;
+        let x = crate::ota::Exchange {
+            files,
+            old: [digest(old.as_bytes()), digest(old_watch.as_bytes())],
+            key: digest(&[42; 32]),
+            original: digest(OEM.as_bytes()),
+        };
+        Ok((dir, x, dispatcher))
+    };
+    let start = "mv -f start.next /data/etc/init.d/start.sh";
+    for (marker, state) in [
+        ("cp /tmp/air-usb", "old"),
+        (
+            "ln -f /data/.local-air/appliance/launcher start.next",
+            "old",
+        ),
+        (start, "launcher"),
+        ("mv -f watch.next watch", "launcher"),
+        ("mv -f dispatcher.next dispatcher", "launcher"),
+        ("ln -f dispatcher start.next", "launcher"),
+        ("test dispatcher -ef /data/etc/init.d/start.sh", "new"),
+    ] {
+        let (_dir, x, new) = setup()?;
+        if marker.starts_with("cp") {
+            PARTIAL.with(|v| v.set(true));
+        } else {
+            CUT.with(|v| v.set(Some(marker)));
+        }
+        assert!(crate::ota::exchange(WORK, &x).is_err(), "{marker}");
+        assert!(CUT.with(Cell::get).is_none(), "{marker}");
+        assert_eq!(boots(&new), state, "{marker}");
+        crate::ota::exchange(WORK, &x).with_context(|| marker.to_owned())?;
+        assert_eq!(boots(&new), "new", "{marker}");
+        let ota = local(BASE).join("ota");
+        assert!(["dispatcher.next", "watch.next", "start.next"]
+            .iter()
+            .all(|f| !ota.join(f).exists()));
+        crate::ota::exchange(WORK, &x)?;
+    }
+    // Nothing changes under a pending update, a low charge or unknown files.
+    for (file, text) in [
+        ("/data/.local-air/ota/install", "2014\n"),
+        ("/data/.local-air/ota/trial", "2014\n"),
+        ("/battery/capacity", "49\n"),
+        ("/battery/status", "Discharging\n"),
+        ("/data/.local-air/ota/watch", "unknown\n"),
+        ("/data/.local-air/ota/public.key", "unknown\n"),
+        ("/data/.local-air/ota/active", "unknown\n"),
+        ("/data/.local-air/appliance/air-display", "damaged\n"),
+    ] {
+        let (_dir, x, _) = setup()?;
+        fs::write(local(file), text)?;
+        let before = read(local(START));
+        assert!(crate::ota::exchange(WORK, &x).is_err(), "{file}");
+        assert_eq!(read(local(START)), before, "{file}");
+        assert!(!local(BASE).join("ota/watch.next").exists(), "{file}");
+    }
     Ok(())
 }

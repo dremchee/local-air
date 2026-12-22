@@ -172,6 +172,208 @@ pub(super) fn send(files: &[PathBuf; 3], work: &str, current: &str, check: &str)
     Ok(())
 }
 
+/// Dispatcher and supervisor shipped with the project key up to 0.2.13.
+pub(super) fn released(original: &str) -> Result<[&'static str; 2]> {
+    match original {
+        ORIGINAL => Ok([
+            "7a6727db9cb5b8d1be545ba34d73b0e3f2a92669decab6cd9f20c08c69059e6e",
+            "31d7f682e5d1524b17711db81875e2636aa7f79bf6f35f894d88ae25c08581f4",
+        ]),
+        usb::STOCK => Ok([
+            "fe8eecd518a59560e7e3449e414d65fa60bbc9407fee6d0218c7f9deee649ac2",
+            "c58eac0552412d47cc84c65fca166cb85cb7fa33487431047a45087f6c6d4829",
+        ]),
+        _ => bail!("unsupported startup"),
+    }
+}
+
+/// Scripts to install, and the only other pair that may be in their place.
+pub(super) struct Exchange {
+    pub files: [PathBuf; 2],
+    pub old: [String; 2],
+    pub key: String,
+    pub original: String,
+}
+
+fn exchange_check(work: &str, x: &Exchange, new: &[String; 2], pins: &[String; 2]) -> String {
+    let [manifest, launcher] = pins;
+    promote::active_pins(work, &x.original, manifest, launcher)
+        + &format!(
+            r#"
+test "$(cat {work}/panel.version)" = base
+test "$(cat {BASE}/ota/active)" = {manifest}
+grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status
+test "$(cat /sys/class/power_supply/battery/capacity)" -ge 50
+cd {BASE}/ota
+test ! -L {BASE}/ota
+for f in install trial previous disabled starting; do test ! -e $f; test ! -L $f; done
+{key}
+cmp -s original {ROOT}/original
+test {ROOT}/launcher -ef {START} || test dispatcher -ef {START}
+one() {{ test -f $1; test ! -L $1; h=$(sha256sum $1 | awk '{{print $1}}'); test $h = $2 || test $h = $3; }}
+one dispatcher {od} {nd}
+one watch {ow} {nw}
+"#,
+            key = pin("public.key", &x.key),
+            od = x.old[0],
+            nd = new[0],
+            ow = x.old[1],
+            nw = new[1],
+        )
+}
+
+/// The dispatcher pins the supervisor, so the two cannot change separately.
+/// Boot through the launcher of the confirmed pair while they differ. A power
+/// loss there starts the same programs without OTA, and a retry completes it.
+pub(super) fn exchange(work: &str, x: &Exchange) -> Result<()> {
+    let new = [sha(&x.files[0])?, sha(&x.files[1])?];
+    for file in &x.files {
+        syntax(file)?;
+    }
+    // Only the launcher rewritten for this manifest can start the pair.
+    let found = checked(format!(
+        r#"cd {ROOT}
+m=$(sha256sum manifest | awk '{{print $1}}')
+test "$(grep -c "root/manifest\")\" = $m &&" launcher)" = 1
+sh -n launcher
+test -x launcher
+echo "$m $(sha256sum launcher | awk '{{print $1}}')""#
+    ))?;
+    let (manifest, launcher) = found.split_once(' ').context("invalid launcher")?;
+    ensure!(
+        valid_digest(manifest) && valid_digest(launcher),
+        "invalid launcher"
+    );
+    let check = exchange_check(work, x, &new, &[manifest.into(), launcher.into()]);
+    if checked(format!(
+        "{check}if test dispatcher -ef {START} && test $(sha256sum dispatcher | awk '{{print $1}}') = {} && test $h = {}; then echo done; fi",
+        new[0], new[1]
+    ))? == "done"
+    {
+        println!("These startup scripts are already installed.");
+        return Ok(());
+    }
+    usb::receive(&x.files, |tmp| {
+        checked(
+            upgrade::stage_lock()
+                + &format!(
+                    r#"cd {BASE}/ota
+rm -f dispatcher.next watch.next start.next
+cp {tmp}/dispatcher dispatcher.next
+cp {tmp}/watch watch.next
+chmod 700 dispatcher.next watch.next
+sync
+{}{}"#,
+                    pin("dispatcher.next", &new[0]),
+                    pin("watch.next", &new[1])
+                ),
+        )?;
+        checked(
+            upgrade::stage_lock()
+                + &check
+                + &format!(
+                    r#"
+trap '' 1 2 13 15
+if test ! {ROOT}/launcher -ef {START}; then
+ln -f {ROOT}/launcher start.next
+sync
+mv -f start.next {START}
+sync
+fi
+test {ROOT}/launcher -ef {START}
+mv -f watch.next watch
+mv -f dispatcher.next dispatcher
+sync
+test "$(sha256sum dispatcher | awk '{{print $1}}')" = {}
+test "$(sha256sum watch | awk '{{print $1}}')" = {}
+ln -f dispatcher start.next
+sync
+mv -f start.next {START}
+sync
+test dispatcher -ef {START}
+"#,
+                    new[0], new[1]
+                ),
+        )?;
+        Ok(())
+    })
+}
+
+/// Replace the startup scripts of an installation with OTA, or put back the
+/// ones saved on this computer by the replacement.
+pub(super) fn replace(dir: &Path, key: Option<&Path>, original: &str) -> Result<()> {
+    ensure!(
+        installed_programs()? == device_paths::Programs::CURRENT,
+        "update the programs first"
+    );
+    let old = released(original)?.map(str::to_owned);
+    let work = verify_for(original)?;
+    let device_key = checked(format!("sha256sum {BASE}/ota/public.key"))?
+        .split_whitespace()
+        .next()
+        .context("missing public key")?
+        .to_owned();
+    let saved = dir.join("startup-scripts");
+    let out = tempfile::tempdir()?;
+    let files = ["dispatcher", "watch"].map(|name| out.path().join(name));
+    let Some(key) = key else {
+        // Undo: the saved pair replaces the current one.
+        for (i, name) in ["dispatcher", "watch"].iter().enumerate() {
+            fs::write(&files[i], usb::startup(&saved.join(name))?)?;
+            ensure!(sha(&files[i])? == old[i], "invalid saved startup scripts");
+        }
+        let current = ["dispatcher", "watch"].map(|n| checked(format!("sha256sum {BASE}/ota/{n}")));
+        let [a, b] = current;
+        let current = [a?, b?].map(|s| s.split_whitespace().next().unwrap_or("").to_owned());
+        ensure!(current.iter().all(|h| valid_digest(h)), "invalid checksum");
+        exchange(
+            &work,
+            &Exchange {
+                files,
+                old: current,
+                key: device_key,
+                original: original.into(),
+            },
+        )?;
+        println!("Previous startup scripts restored. No reboot requested.");
+        return Ok(());
+    };
+    let key = usb::startup(key)?;
+    ensure!(
+        digest(&key) == device_key,
+        "the monitor trusts another public key"
+    );
+    let (dispatcher, watch) = scripts(&key, original)?;
+    fs::write(&files[0], dispatcher)?;
+    fs::write(&files[1], watch)?;
+    // Keep the working pair on this computer before touching the monitor.
+    for (name, hash) in ["dispatcher", "watch"].iter().zip(&old) {
+        let to = saved.join(name);
+        if to.try_exists()? {
+            ensure!(sha(&to)? == *hash, "invalid saved startup scripts");
+            continue;
+        }
+        let pulled = out.path().join(format!("{name}.old"));
+        adb(&["pull", &format!("{BASE}/ota/{name}"), super::path(&pulled)?])?;
+        ensure!(
+            sha(&pulled)? == *hash,
+            "unknown startup scripts. Nothing was changed"
+        );
+        usb::save(&saved, name, &fs::read(&pulled)?)?;
+    }
+    exchange(
+        &work,
+        &Exchange {
+            files,
+            old,
+            key: device_key,
+            original: original.into(),
+        },
+    )?;
+    println!("Startup scripts replaced. They take over after a restart. No reboot requested.");
+    Ok(())
+}
+
 #[test]
 fn provision_is_bounded_and_syntax_checked() -> Result<()> {
     assert!(scripts(&[0; 32], ORIGINAL).is_err());

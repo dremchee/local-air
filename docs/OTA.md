@@ -98,11 +98,17 @@ The [manager](../station/scripts/appliance/appliance-ota.sh.in) and [supervisor]
 
 ### Power
 
-`ota_power` in the [common script](../station/scripts/appliance/appliance-ota-common.sh) needs at least 50% charge and a known battery status. The supervisor checks it before the restart and the manager before the switchover. Scripts installed before 0.2.14 also require `Charging` or `Full`. No update replaces the scripts, so such a device needs a cable for every update. The newer supervisor writes `battery` to `/tmp/air-appliance/ota`, and the panel asks for a cable when that word is missing. Restoring the stock firmware and all USB steps still require external power. A restart and an update on battery have not been tested on a device yet.
+`ota_power` in the [common script](../station/scripts/appliance/appliance-ota-common.sh) needs at least 50% charge and a known battery status. The supervisor checks it before the restart and the manager before the switchover. Scripts installed before 0.2.14 also require `Charging` or `Full`. No Wi-Fi update replaces the scripts, so such a device needs a cable for every update until [`ota-refresh`](#replacing-the-startup-scripts) replaces them over USB. The newer supervisor writes `battery` to `/tmp/air-appliance/ota`, and the panel asks for a cable when that word is missing. Restoring the stock firmware and all USB steps still require external power. A restart and an update on battery have not been tested on a device yet.
 
 The supervisor checks that both counters in `pair.health` increase, that the display lags by no more than six cycles, that at least 20 cycles have been displayed, and that a clean shutdown is ready. The trial launch is limited to 120 seconds. On failure, the previous pair takes over without a computer. After confirmation, the previous slot is freed. There is no permanent manual selection of older releases.
 
 The checks are based on [manifest and release sequence in RFC 9124](https://www.rfc-editor.org/rfc/rfc9124.html), [recovery in RFC 9019](https://www.rfc-editor.org/rfc/rfc9019.html), [Ed25519 in RFC 8032](https://www.rfc-editor.org/rfc/rfc8032.html), and [directory sync after writing a file](https://man7.org/linux/man-pages/man2/fsync.2.html). The Local Air format is custom.
+
+## Replacing the startup scripts
+
+`./local-air ota-refresh release.pub` replaces the dispatcher and the supervisor of an installation with OTA. It accepts only the scripts shipped up to 0.2.13 with the project key, a healthy running pair, external power and no pending update. The old scripts are saved next to the startup backup on the computer, and `./local-air ota-undo` puts them back. Neither command restarts the device. The new scripts take over at the next start.
+
+The dispatcher pins the checksum of the supervisor, so both cannot change in one step. [The command](../tools/appliance/src/ota.rs) first links the launcher of the confirmed pair as `start.sh`, then renames both scripts and links the new dispatcher. After a power loss in between, the launcher starts the same programs without OTA, and repeating the command finishes the replacement. `cargo test -p cgs1-appliance ota_startup_scripts` cuts the script after each of these steps. The replacement and its undo were also replayed on a copy of the files of a CGS1 running 0.2.13.
 
 ## Updating from 0.2.9
 

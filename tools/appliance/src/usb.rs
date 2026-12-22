@@ -121,6 +121,17 @@ fn saved(dir: &Path, expected: &str) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Write a new private file on this computer and never replace an existing one.
+pub(super) fn save(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
+    private_dir(dir)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    tmp.write_all(bytes)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist_noclobber(dir.join(name))?;
+    fs::File::open(dir)?.sync_all()?;
+    Ok(())
+}
+
 fn import_backup(dir: &Path, download: &Path, expected: &str) -> Result<()> {
     // select() constructs the destination from the connected USB serial.
     // Never derive a destination or a trusted checksum from the download.
@@ -538,12 +549,25 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>, argument: Option<&Path>
                 | "keep"
                 | "rollback"
                 | "ota-enable"
+                | "ota-refresh"
+                | "ota-undo"
         ),
         "unknown command, see local-air --help"
     );
     if action == "status" {
         select()?;
         return status();
+    }
+    if matches!(action, "ota-refresh" | "ota-undo") {
+        let dir = select()?;
+        let expected = startup_for(&checked(hardware())?)?;
+        // A return to the stock startup must stay possible from this computer.
+        saved(&dir, expected)?;
+        ensure!(
+            argument.is_some() == (action == "ota-refresh"),
+            "ota-refresh needs a public key"
+        );
+        return ota::replace(&dir, argument, expected);
     }
     if matches!(action, "backup" | "rollback" | "import-backup") {
         let dir = select()?;

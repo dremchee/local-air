@@ -113,6 +113,16 @@ The browser installer enables [Wi-Fi updates](./ota) on its own. Use these steps
 
 Before enabling updates, expect `session=ready`, `keep=yes` and `next=appliance`. The installer checks the running pair against its own packaged files, verifies your backup and installs the startup dispatcher and trusted key. When `status` shows `next=ota`, **restart the monitor normally once**. If USB disconnects, read `status` before retrying. Changing the trusted key or dispatcher later also requires USB.
 
+### Update on battery {#ota-refresh}
+
+If Local Air was installed over USB before version 0.2.14, its startup scripts require a cable for every update. Replace them once with a newer installer, under the same conditions and with the same public key:
+
+```sh
+./local-air ota-refresh release.pub
+```
+
+Restart the monitor afterwards. The installer keeps the previous scripts on the computer, and `./local-air ota-undo` puts them back. If USB disconnects, repeat the command.
+
 ## Restore over USB {#usb-rollback}
 
 Terminal rollback requires a verified copy of the startup script on your computer. If you downloaded it in the browser, [import it first](#optional-browser-download). Otherwise [run `./local-air backup`](#usb-backup): the utility saves the original if it is still accessible on the monitor and passes verification.
