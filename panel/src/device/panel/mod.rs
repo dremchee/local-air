@@ -270,6 +270,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     wifi.stop()?;
     if session.is_some() {
         // Restore the startup scanout while its DRM buffers are still alive.
+        output.clear();
         drop(ui);
         drop(output);
         let actions = input.releases;

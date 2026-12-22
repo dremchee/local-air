@@ -209,6 +209,15 @@ impl<'a> Panel<'a> {
         }
         Ok(())
     }
+    /// GPU shutdown puts a software buffer back on the LCD. They still hold the
+    /// last frame of the startup logo, which must not reappear on the way down.
+    pub(super) fn clear(&mut self) {
+        for (mapped, _) in self.dedicated.iter_mut().chain(&mut self.back) {
+            for pixel in mapped[..SIDE * SIDE * 4].as_chunks_mut::<4>().0 {
+                *pixel = air_display::ui::PANEL_BACKGROUND;
+            }
+        }
+    }
     // A running render loop alone does not prove that the display controller
     // is still scanning our buffer. Check the binding on each dev heartbeat.
     pub(super) fn verify_scanout(&self) -> Result<u32> {
