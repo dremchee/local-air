@@ -13,8 +13,8 @@ mkdir "$out"
 # even for an explicitly named file or a parent of a source directory.
 set -- panel/src panel/examples panel/tools/desktop/src station/src station/tests station/examples \
     crates/air-addon-ui/src crates/air-files/src crates/air-journal/src crates/air-lua/src core/air-offsets/src crates/air-package/src \
-    core/air-sensors/src crates/air-ui/src crates/air-wifi/src crates/device-assets/src crates/device-paths/src \
-    crates/forecast-model/src crates/mqtt-profile/src crates/device-paths/tests crates/mqtt-profile/tests \
+    core/air-sensors/src interface/air-ui/src services/air-wifi/src platform/device-assets/src platform/device-paths/src \
+    crates/forecast-model/src services/mqtt-profile/src platform/device-paths/tests services/mqtt-profile/tests \
     sdk/src xtask/src tools/appliance/src tools/appliance/examples tools/telemetry/src tools/telemetry/tests \
     tools/diagnostics/src tools/diagnostics/tests tools/display/src tools/forecast/src
 find "$@" \( -name '.*' -o -name target -o -name backups -o -name recordings -o -name private -o -name node_modules \) -prune -o -type f -name '*.rs' -print >"$tmp/list"
@@ -57,12 +57,12 @@ printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWA
     panel/package.json panel/package-lock.json panel/vite.config.ts panel/tsconfig.json \
     panel/.oxfmtrc.json panel/.oxlintrc.json \
     panel/dist/index.html panel/dist/app.js panel/dist/style.css \
-    crates/device-paths/build.rs crates/device-paths/layout.rs crates/device-assets/src/assets.txt \
+    platform/device-paths/build.rs platform/device-paths/layout.rs platform/device-assets/src/assets.txt \
     tools/appliance/build.rs tools/appliance/pins.txt tools/display/src/compare.html tools/display/src/resets.html \
     tools/forecast/src/zones.txt tools/diagnostics/src/mqtt/probe.yaml >>"$tmp/list"
 for dir in panel station panel/tools/desktop sdk xtask crates/air-addon-ui crates/air-files crates/air-journal \
-    crates/air-lua core/air-offsets crates/air-package core/air-sensors crates/air-ui crates/air-wifi crates/device-assets \
-    crates/device-paths crates/forecast-model crates/mqtt-profile \
+    crates/air-lua core/air-offsets crates/air-package core/air-sensors interface/air-ui services/air-wifi platform/device-assets \
+    platform/device-paths crates/forecast-model services/mqtt-profile \
     tools/appliance tools/diagnostics tools/display tools/forecast tools/telemetry; do
     printf '%s\n' "${dir%/}/Cargo.toml" >>"$tmp/list"
 done

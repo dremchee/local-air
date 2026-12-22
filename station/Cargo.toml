@@ -7,12 +7,12 @@ publish = false
 license = "GPL-3.0-or-later"
 
 [dependencies]
-air-wifi = { path = "../crates/air-wifi" }
+air-wifi = { path = "../services/air-wifi" }
 air-journal = { path = "../crates/air-journal" }
-device-paths = { path = "../crates/device-paths" }
+device-paths = { path = "../platform/device-paths" }
 air-offsets = { path = "../core/air-offsets" }
 air-sensors = { path = "../core/air-sensors" }
-mqtt-profile = { path = "../crates/mqtt-profile" }
+mqtt-profile = { path = "../services/mqtt-profile" }
 rumqttc = { version = "0.25.1", default-features = false }
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
 rustix = { version = "1.1.5", features = ["fs", "event", "termios", "time"] }

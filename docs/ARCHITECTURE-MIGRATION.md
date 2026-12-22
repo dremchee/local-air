@@ -104,7 +104,7 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 **Already implemented.**
 
 - [HARDWARE.md](../HARDWARE.md#early-cgs1-with-sensirion-scd30) lists the differences between the S8 and SCD30 boards, including calibration support.
-- The [vendor definitions](../crates/device-paths/src/vendor.rs) hold the CO₂ selector and the driver rule. They stay separate from the installation paths in `device.toml`.
+- The [vendor definitions](../platform/device-paths/src/vendor.rs) hold the CO₂ selector and the driver rule. They stay separate from the installation paths in `device.toml`.
 - `Board` in the collector's [hardware module](../station/src/live/hardware.rs) checks the selector, drivers and power nodes. It returns one `Hardware` result with the CO₂ sensor and its calibration support. Startup, the CO₂ adapter, session checks and the published `co2_service` use this result.
 - UART and attribute ownership checks remain in the [port probe](../station/src/live/probe.rs). The PM2.5 worker still checks its own [board wiring](../station/src/live/particles.rs) before changing power.
 - The panel's About page shows the sensor name from the factory selector, because it also works without a collector.
@@ -133,7 +133,7 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 **Prerequisite.** ARCH-01. Independent of ARCH-04 when edits stay within the panel.
 
-**Already implemented.** [Panel device integration](../panel/src/device/) supports the [GPU backend](../panel/src/ui/gpu.rs) and software fallback. The [desktop preview](../panel/tools/desktop/) exercises the UI. See [GPU documentation](../panel/docs/GPU.md). [App](../panel/src/app/state.rs) holds readings, history, battery, power supply and Wi-Fi link state. The panel loop owns `App` and passes it to `Egui::render` for each frame. `Egui` holds rendering resources and drops cached home cards when the `App` revision counter changes. Touch input, `App` and the page [lists](../crates/air-ui/src/widget/list.rs) use the [geometry types](../crates/air-ui/src/geometry.rs) of `air-ui`, and only painting code converts them to egui. The state and touch handling of every page, including the settings, Wi-Fi, MQTT and package editors, are in [app](../panel/src/app/). [ui](../panel/src/ui/) paints the pages.
+**Already implemented.** [Panel device integration](../panel/src/device/) supports the [GPU backend](../panel/src/ui/gpu.rs) and software fallback. The [desktop preview](../panel/tools/desktop/) exercises the UI. See [GPU documentation](../panel/docs/GPU.md). [App](../panel/src/app/state.rs) holds readings, history, battery, power supply and Wi-Fi link state. The panel loop owns `App` and passes it to `Egui::render` for each frame. `Egui` holds rendering resources and drops cached home cards when the `App` revision counter changes. Touch input, `App` and the page [lists](../interface/air-ui/src/widget/list.rs) use the [geometry types](../interface/air-ui/src/geometry.rs) of `air-ui`, and only painting code converts them to egui. The state and touch handling of every page, including the settings, Wi-Fi, MQTT and package editors, are in [app](../panel/src/app/). [ui](../panel/src/ui/) paints the pages.
 
 Rendering decisions stay in the shared library: [App](../panel/src/app/system.rs) decides when the clock, brightness or screensaver needs a new frame, and [Lcd](../panel/src/ui/gpu.rs) decides when a failed output is held. Device code opens and checks the [touchscreen](../panel/src/device/panel/input.rs), power button, [backlight](../panel/src/device/panel/backlight.rs) and [DRM card](../panel/src/device/panel/display.rs). The unsafe driver bindings are in the [EGL and GBM adapter](../panel/src/device/panel/gpu/egl.rs), and its [GLES calls](../panel/src/device/panel/gpu/gles.rs) check buffer sizes and indices. The renderer, transitions and GPU benchmark contain no unsafe driver calls.
 
@@ -212,7 +212,7 @@ Other operations are documented by the task that changes them: ARCH-12 for MQTT,
 
 **Already implemented.**
 
-- The [contract](../crates/air-wifi/src/contract.rs) covers scan, connect, use saved, forget and reconnect. The client asks what the session supports. An operation is refused as busy or unsupported, or it ends in exactly one result. Status is the typed `Observation`.
+- The [contract](../services/air-wifi/src/contract.rs) covers scan, connect, use saved, forget and reconnect. The client asks what the session supports. An operation is refused as busy or unsupported, or it ends in exactly one result. Status is the typed `Observation`.
 - The [panel](../panel/src/device/panel/wifi.rs) uses the contract for every user operation. The implementation still runs in the panel process, with the same lock and markers.
 - A client that goes away cancels its operation. Malformed names and passwords fail before any radio command.
 
@@ -226,11 +226,11 @@ The endpoint between processes belongs to ARCH-11: negotiation through a restric
 
 **Prerequisites.** ARCH-10 and verified test profiles from ARCH-03 if a board-specific path changes.
 
-**Already implemented.** The [supervisor](../station/src/supervisor/wifi.rs), [panel adapter](../crates/air-wifi/src/station.rs), [profile store](../crates/air-wifi/src/store.rs) and [boot script](../station/scripts/appliance/appliance-wifi.sh) coordinate through `wifi.lock` and recovery markers. [Settings reset](../panel/src/services/wifi/mod.rs) also clears saved networks. The whole driver is the shared crate [air-wifi](../crates/air-wifi/).
+**Already implemented.** The [supervisor](../station/src/supervisor/wifi.rs), [panel adapter](../services/air-wifi/src/station.rs), [profile store](../services/air-wifi/src/store.rs) and [boot script](../station/scripts/appliance/appliance-wifi.sh) coordinate through `wifi.lock` and recovery markers. [Settings reset](../panel/src/services/wifi/mod.rs) also clears saved networks. The whole driver is the shared crate [air-wifi](../services/air-wifi/).
 
-The supervisor runs connect, saved-profile selection, forget, reconnect and the recovery when a panel starts. The panel asks for them through a [socket](../crates/air-wifi/src/service.rs) in the private session directory, and closing the connection cancels the operation. Without the socket, or when the request is refused, the panel runs the operation itself. This covers a trial panel under an older supervisor and an older panel under a new one. The host tests cover results, cancellation, a lost panel, refusal, commit or rollback with a simulated radio, and a settings reset that a panel restart interrupts before and during the file changes.
+The supervisor runs connect, saved-profile selection, forget, reconnect and the recovery when a panel starts. The panel asks for them through a [socket](../services/air-wifi/src/service.rs) in the private session directory, and closing the connection cancels the operation. Without the socket, or when the request is refused, the panel runs the operation itself. This covers a trial panel under an older supervisor and an older panel under a new one. The host tests cover results, cancellation, a lost panel, refusal, commit or rollback with a simulated radio, and a settings reset that a panel restart interrupts before and during the file changes.
 
-The supervisor publishes what it sees of wlan0 in [`wifi.status`](../crates/device-paths/src/session.rs), and the panel uses a current report of a working connection. The panel still asks wpa_supplicant for the signal strength, for a connection in progress, and in a session of an older supervisor. An older panel ignores the file. The host tests cover both sides. The effect on CPU load and on the delay before a lost network shows still has to be measured on a test CGS1.
+The supervisor publishes what it sees of wlan0 in [`wifi.status`](../platform/device-paths/src/session.rs), and the panel uses a current report of a working connection. The panel still asks wpa_supplicant for the signal strength, for a connection in progress, and in a session of an older supervisor. An older panel ignores the file. The host tests cover both sides. The effect on CPU load and on the delay before a lost network shows still has to be measured on a test CGS1.
 
 **Remaining work**
 
@@ -252,9 +252,9 @@ The supervisor publishes what it sees of wlan0 in [`wifi.status`](../crates/devi
 **Already implemented.**
 
 - [Requests and status](../ARCHITECTURE.md#mqtt-clock-and-power-requests) for each operation name the side that writes, the side that applies and where the result appears. No operation changed its owner.
-- The collector applies [MQTT profiles](../crates/mqtt-profile/) to its [publisher](../station/src/mqtt/) and reports the applied revision apart from the connection. Rejected authentication and a broker outage have separate errors.
+- The collector applies [MQTT profiles](../services/mqtt-profile/) to its [publisher](../station/src/mqtt/) and reports the applied revision apart from the connection. Rejected authentication and a broker outage have separate errors.
 - The collector validates the [clock](../station/src/live/clock.rs) and the network thread owns lease validity. RTC access stays with the collector and the launcher.
-- Manual and low-battery [shutdown](../station/src/supervisor/shutdown.rs) share one ticket. The panel and the collector take its format and the [session file names](../crates/device-paths/src/session.rs) from one place.
+- Manual and low-battery [shutdown](../station/src/supervisor/shutdown.rs) share one ticket. The panel and the collector take its format and the [session file names](../platform/device-paths/src/session.rs) from one place.
 
 **Verification.** For each affected row, append each test selection separately to `cargo test --locked --offline -p air-service`. Include relevant panel tests and ARM checks for device operations.
 
@@ -314,7 +314,7 @@ If ARCH-11 moves the Wi-Fi profiles to the supervisor, it must keep this order a
 
 PM2.5 start, CO₂ calibration and TVOC reset are each one operation in the [preferences](../panel/src/app/preferences.rs) and the shared [PM2.5 profile](../core/air-offsets/src/profile/pm25.rs). The LCD, web editor, backup restore and settings reset use them instead of changing the run counters. Only PM2.5 has a web action. The other two need the LCD dialog.
 
-The LCD, web and driver share the rules for [Wi-Fi names and passwords](../crates/air-wifi/src/contract.rs), and both clients share the manual clock correction and `Preferences::valid`. [Parity tests](../panel/src/web/tests/parity.rs) send the same input to both. Web edits add their own check that the page is current and that no editor is open on the LCD.
+The LCD, web and driver share the rules for [Wi-Fi names and passwords](../services/air-wifi/src/contract.rs), and both clients share the manual clock correction and `Preferences::valid`. [Parity tests](../panel/src/web/tests/parity.rs) send the same input to both. Web edits add their own check that the page is current and that no editor is open on the LCD.
 
 The [file check](../panel/src/services/update.rs) and the [installation worker](../panel/src/services/installation.rs) run programs from Services, on their own threads. `App` keeps the pages and the confirmation. Settings reset stays in `App` because it replaces its state together with the files.
 
@@ -436,8 +436,11 @@ With the display off on the menu page, 100 s used 8.71 % of one core for the pan
 | Group | Moved | Still elsewhere |
 | --- | --- | --- |
 | Core | [air-sensors](../core/air-sensors/), [air-offsets](../core/air-offsets/) in [core](../core/) | Sensor processing and history in [station](../station/src/) |
+| Platform | [device-paths](../platform/device-paths/), [device-assets](../platform/device-assets/) in [platform](../platform/) | Sensor protocols and hardware detection in [station](../station/src/), [panel device integration](../panel/src/device/) |
+| Services | [air-wifi](../services/air-wifi/), [mqtt-profile](../services/mqtt-profile/) in [services](../services/) | Supervisor and MQTT in [station](../station/src/), [panel services](../panel/src/services/) |
+| Interface | [air-ui](../interface/air-ui/) in [interface](../interface/) | [Panel](../panel/) |
 
-Core comes first because its two crates depend only on each other. Package names did not change.
+Package names did not change. The add-on crates stay in [crates](../crates/) while ARCH-17 is open. The temporary files, the journal and the forecast model serve several groups and stay there too.
 
 **Remaining work**
 

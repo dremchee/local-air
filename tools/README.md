@@ -29,7 +29,7 @@ Use **sh tools/run.sh COMMAND ARGUMENTS**. From the panel or station directory, 
 
 | Task | Commands | Implementation |
 | --- | --- | --- |
-| Show paths, check a binary’s path marker or substitute paths in a template | paths show, paths ROOT, paths check, paths render | [device-paths](../crates/device-paths/src/bin/paths.rs) |
+| Show paths, check a binary’s path marker or substitute paths in a template | paths show, paths ROOT, paths check, paths render | [device-paths](../platform/device-paths/src/bin/paths.rs) |
 | Check status, verify, install, switch panels or roll back | appliance, appliance-panel, appliance-promote, appliance-upgrade | [appliance](appliance/src/main.rs) |
 | Inspect logs, memory and history or collect measurements | appliance-logs, appliance-metrics, appliance-history, measure-appliance, measure-scanout | [telemetry](telemetry/src/main.rs) |
 | Check sensors, compare with stock firmware, test power management or verify that the display returns | compare-live, check-compare-live, check-battery, check-pm25-guard, check-shutdown, check-display-return | [diagnostics](diagnostics/src/main.rs) |

@@ -17,7 +17,10 @@ The [documentation site](../site/README.md) uses VitePress. Run `npm ci --prefix
 | [panel](../panel/README.md) | Device display, [web interface](../panel/docs/WEB.md) and Mac preview. Builds `air-display` |
 | [station](../station/README.md) | Sensors, SQLite history, local API, MQTT and device control. Builds `air-service` |
 | [core](../core/) | Rust libraries for the [sensor registry](../core/air-sensors/) described in [SENSORS.md](SENSORS.md) and the [sensor offsets](../core/air-offsets/) |
-| [crates](../crates/) | Other shared Rust libraries for the [LCD UI kit](../crates/air-ui/), the [Wi-Fi driver](../crates/air-wifi/), [temporary files](../crates/air-files/), the [MQTT profile](../crates/mqtt-profile/), [forecasts](../crates/forecast-model/) and [device paths](../crates/device-paths/) |
+| [platform](../platform/) | Rust libraries for the [device paths](../platform/device-paths/) and the [stock graphics](../platform/device-assets/) read from the CGS1 |
+| [services](../services/) | Rust libraries for the [Wi-Fi driver](../services/air-wifi/) and the [MQTT profile](../services/mqtt-profile/) |
+| [interface](../interface/) | The [LCD UI kit](../interface/air-ui/) |
+| [crates](../crates/) | Rust libraries for add-ons, [temporary files](../crates/air-files/), the [debug journal](../crates/air-journal/) and [forecasts](../crates/forecast-model/) |
 | [tools](../tools/README.md) | Rust utilities for maintenance, diagnostics and previews on a Mac |
 
 ## Working on a Mac
@@ -83,7 +86,7 @@ To add a screen, add a scene or a `snap` step, run the tour with the scene's nam
 
 ## Paths on the CGS1
 
-Run `make paths` to list the directories from [device.toml](../device.toml). Cargo and the Mac scripts use a [shared loader](../crates/device-paths/layout.rs). Rust reads the configuration at build time. The programs and startup scripts on the CGS1 already contain the paths.
+Run `make paths` to list the directories from [device.toml](../device.toml). Cargo and the Mac scripts use a [shared loader](../platform/device-paths/layout.rs). Rust reads the configuration at build time. The programs and startup scripts on the CGS1 already contain the paths.
 
 The current installation defaults to `/data/.local-air`. For a **new installation**, you can create a separate file such as `device-cgs1.toml`.
 

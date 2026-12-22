@@ -41,10 +41,10 @@ The Cargo workspace in [Cargo.toml](Cargo.toml) is the common build graph. Host 
 
 | Group | Target responsibility | Current starting points |
 | --- | --- | --- |
-| Platform | Detect hardware, own access to the underlying driver or device, translate hardware observations into typed results, expose supported features | [device-paths](crates/device-paths/), [sensor protocols](station/src/sensors/), [hardware detection](station/src/live/hardware.rs), [physical CO₂](station/src/live/co2.rs), [RTC access](station/src/live/clock/rtc.rs), [panel device integration](panel/src/device/) |
+| Platform | Detect hardware, own access to the underlying driver or device, translate hardware observations into typed results, expose supported features | [device-paths](platform/device-paths/), [sensor protocols](station/src/sensors/), [hardware detection](station/src/live/hardware.rs), [physical CO₂](station/src/live/co2.rs), [RTC access](station/src/live/clock/rtc.rs), [panel device integration](panel/src/device/) |
 | Core | Sensor definitions, measurement processing, lifecycle and freshness, compensation, calibration state, history and the canonical reading model | [air-sensors](core/air-sensors/), [air-offsets](core/air-offsets/), [model](station/src/model.rs), [lifecycle](station/src/lifecycle.rs), [feed](station/src/live/feed.rs), [clock trust](station/src/live/clock.rs), [history](station/src/history/) |
-| Services | Manage system resources and long-running operations, report status, enforce prerequisites, coordinate recovery | [supervisor](station/src/supervisor/), [MQTT](station/src/mqtt/), [physical API](station/src/server/physical/), [panel services](panel/src/services/), [Wi-Fi driver](crates/air-wifi/), [launcher scripts](station/scripts/appliance/) |
-| Interface | Present information and collect user intent, manage navigation and presentation preferences, authenticate web requests and forward approved actions | [application state](panel/src/app/), [LCD UI](panel/src/ui/), [web API](panel/src/web/), [web frontend](panel/web/) and [air-ui](crates/air-ui/) |
+| Services | Manage system resources and long-running operations, report status, enforce prerequisites, coordinate recovery | [supervisor](station/src/supervisor/), [MQTT](station/src/mqtt/), [physical API](station/src/server/physical/), [panel services](panel/src/services/), [Wi-Fi driver](services/air-wifi/), [launcher scripts](station/scripts/appliance/) |
+| Interface | Present information and collect user intent, manage navigation and presentation preferences, authenticate web requests and forward approved actions | [application state](panel/src/app/), [LCD UI](panel/src/ui/), [web API](panel/src/web/), [web frontend](panel/web/) and [air-ui](interface/air-ui/) |
 | Extensions | Validate packages, publish capabilities, grant restricted access to services, enforce runtime limits and support authoring | [air-package](crates/air-package/), [air-addon-ui](crates/air-addon-ui/), [air-lua](crates/air-lua/), [SDK](sdk/), [extension contract](EXTENSIONS.md) and [Lua and Canvas](docs/LUA-CANVAS.md) |
 | Simulator | Supply deterministic hardware events, accelerated time, replay, and real application previews against the shared contracts | [simulation](station/src/simulation/), [desktop preview](panel/tools/desktop/), [Docker stand](panel/scripts/stand.sh), [simulation guide](station/docs/SIMULATION.md) |
 
@@ -130,7 +130,7 @@ After lost preferences, the panel numbers the next TVOC reset above the run the 
 | Confirm a DHCP lease | None, the DHCP hook writes `clock.lease` | Supervisor's network thread | The marker is empty while the lease is unconfirmed |
 | Shut down | One `shutdown.request` with the ticket from `shutdown.token` | Collector saves a checkpoint, the launcher controls power | The ticket disappears once the request is accepted |
 
-The names, the ticket format and the clock file version come from [device_paths::session](crates/device-paths/src/session.rs). Each side keeps its own file checks and its own list of markers that end a session.
+The names, the ticket format and the clock file version come from [device_paths::session](platform/device-paths/src/session.rs). Each side keeps its own file checks and its own list of markers that end a session.
 
 ### Simulator coverage
 

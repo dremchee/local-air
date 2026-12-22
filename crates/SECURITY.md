@@ -6,19 +6,19 @@ We reviewed five libraries used by the panel, the service, and the Mac utilities
 
 ### 1. Paths and build compatibility
 
-With `updates = "."`, the update directory is the same as the install root. Previously, `bin`, `config`, or `data` could be given the name of one of the directories managed by the installer. [Parsing device.toml](device-paths/layout.rs#L71) now reserves the names `panel-b`, `pair-b`, `pending-panel`, and `pending-pair` in this layout. With a separate update directory, matching names in different directories are allowed.
+With `updates = "."`, the update directory is the same as the install root. Previously, `bin`, `config`, or `data` could be given the name of one of the directories managed by the installer. [Parsing device.toml](../platform/device-paths/layout.rs#L71) now reserves the names `panel-b`, `pair-b`, `pending-panel`, and `pending-pair` in this layout. With a separate update directory, matching names in different directories are allowed.
 
-[Image verification](device-paths/src/lib.rs#L28) rejects an incompatible or incomplete path label even if the image also contains a correct label. Older images without labels still pass this check to allow rollback. [Directory conflicts and mixed labels](device-paths/tests/layout.rs#L89) were tested. [Path substitution](device-paths/src/lib.rs#L9) now traverses the source template once.
+[Image verification](../platform/device-paths/src/lib.rs#L28) rejects an incompatible or incomplete path label even if the image also contains a correct label. Older images without labels still pass this check to allow rollback. [Directory conflicts and mixed labels](../platform/device-paths/tests/layout.rs#L89) were tested. [Path substitution](../platform/device-paths/src/lib.rs#L9) now traverses the source template once.
 
 ### 2. MQTT active profile directory
 
-Previously, the sender checked only the file, and a change to directory permissions was detected only on the next profile load. [ProfileFile::current](mqtt-profile/src/lib.rs#L93) now also verifies the directory's owner, restrictive permissions, and identity. This adds one metadata query per profile check. [Tests](mqtt-profile/tests/profile.rs#L292) cover broadened permissions and replacement of the directory with a symlink to the original directory.
+Previously, the sender checked only the file, and a change to directory permissions was detected only on the next profile load. [ProfileFile::current](../services/mqtt-profile/src/lib.rs#L93) now also verifies the directory's owner, restrictive permissions, and identity. This adds one metadata query per profile check. [Tests](../services/mqtt-profile/tests/profile.rs#L292) cover broadened permissions and replacement of the directory with a symlink to the original directory.
 
 ## Low priority
 
 ### 3. Closing the local socket
 
-When a request completes or the sender disconnects, [path cleanup](mqtt-profile/src/report.rs#L55) checks the file type, device number, and inode. [A test](mqtt-profile/src/report.rs#L164) confirms that a new socket that has already taken over the old path is left intact. The check and the removal remain separate operations, so the communication directory must stay closed to other users.
+When a request completes or the sender disconnects, [path cleanup](../services/mqtt-profile/src/report.rs#L55) checks the file type, device number, and inode. [A test](../services/mqtt-profile/src/report.rs#L164) confirms that a new socket that has already taken over the old path is left intact. The check and the removal remain separate operations, so the communication directory must stay closed to other users.
 
 ### 4. Settings size and version
 
@@ -30,9 +30,9 @@ When a request completes or the sender disconnects, [path cleanup](mqtt-profile/
 
 ### 6. Resource loading
 
-[SnowApp loading](device-assets/src/lib.rs#L168) is capped at the size of the two supported files, 4,925,568 bytes. SHA-256 verification over the bytes read is retained. When adding another version, check both the size and the checksum.
+[SnowApp loading](../platform/device-assets/src/lib.rs#L168) is capped at the size of the two supported files, 4,925,568 bytes. SHA-256 verification over the bytes read is retained. When adding another version, check both the size and the checksum.
 
-[Qt resource traversal](device-assets/src/lib.rs#L76) skips unneeded branches and passes the decompressed buffer without an extra copy. Compared with the previous code on both local versions, the number of visited nodes dropped from 521 to 175. All 87 resources in each pair matched byte for byte.
+[Qt resource traversal](../platform/device-assets/src/lib.rs#L76) skips unneeded branches and passes the decompressed buffer without an extra copy. Compared with the previous code on both local versions, the number of visited nodes dropped from 521 to 175. All 87 resources in each pair matched byte for byte.
 
 ## Checks
 

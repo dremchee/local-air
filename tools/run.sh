@@ -23,7 +23,7 @@ case "${1:-}" in
         exit 0;;
     paths)
         shift
-        exec cargo run --offline --quiet --locked --manifest-path "$tools/../crates/device-paths/Cargo.toml" --bin paths -- "$@";;
+        exec cargo run --offline --quiet --locked --manifest-path "$tools/../platform/device-paths/Cargo.toml" --bin paths -- "$@";;
     appliance|appliance-panel|appliance-promote|appliance-upgrade) group=appliance;;
     appliance-history|appliance-logs|appliance-metrics|measure-appliance|measure-scanout) group=telemetry;;
     check-battery|check-compare-live|check-display-return|check-pm25-guard|check-shutdown|compare-live|check-mqtt|check-offline|check-stream|ha-probe) group=diagnostics;;

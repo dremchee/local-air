@@ -29,7 +29,7 @@ Earlier stages are described in the [matrix](../station/docs/MATRIX.md), [on-dev
 - [air-display](../panel/README.md#where-to-find-the-code) handles the display, input, and settings.
 - [air-service](../station/README.md#where-to-find-the-code) polls sensors, stores history, and serves HTTP and MQTT.
 - [air-offsets](../core/air-offsets/src/lib.rs) defines shared offset rules for readings on the display and in history.
-- [mqtt-profile](../crates/mqtt-profile/src/lib.rs) defines a shared publishing settings format for the service and the panel.
+- [mqtt-profile](../services/mqtt-profile/src/lib.rs) defines a shared publishing settings format for the service and the panel.
 - [Useful links](../LINKS.md): MQTT and Home Assistant for the CGS1, settings videos with timestamps, a SnowApp breakdown, and projects for other models.
 
 ## Architecture choice

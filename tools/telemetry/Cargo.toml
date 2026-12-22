@@ -7,7 +7,7 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 anyhow = "1"
-device-paths = { path = "../../crates/device-paths" }
+device-paths = { path = "../../platform/device-paths" }
 jiff = { version = "0.2.38", features = ["static"] }
 air-service = { path = "../../station" }
 regex = "1"
