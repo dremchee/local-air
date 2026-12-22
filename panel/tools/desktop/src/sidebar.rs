@@ -76,6 +76,11 @@ impl View {
             }
             ui.ctx().request_repaint();
         }
+        // A line between the name of a group and its controls. The name of a
+        // sensor is a control itself.
+        if open && color == NAME {
+            divider(ui, baseline + 18., FAINT);
+        }
         open
     }
 }
