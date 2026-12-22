@@ -38,8 +38,6 @@ pub struct Info<'a> {
     pub monitor: Option<&'a Monitor>,
 }
 
-const ROW: f32 = 40.;
-
 /// A place of the add-on on the display.
 #[derive(Clone, Copy)]
 enum Place {
@@ -72,60 +70,59 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
     let top = ui.max_rect().top();
     let mut y = top;
     let mut changed = false;
-    if view.group(ui, y + 39., "Project", NAME) {
+    if view.group(ui, title(y), "Project", NAME) {
+        y += HEAD;
         match info.path {
             Some(path) => {
                 let name = path.file_name().unwrap_or(path.as_os_str());
-                text(ui, LEFT, y + 79., &name.to_string_lossy(), TEXT);
-                text(ui, LEFT, y + 103., &shorten(ui, path), LABEL);
+                text(ui, LEFT, y + 28., &name.to_string_lossy(), TEXT);
+                text(ui, LEFT, y + 52., &shorten(ui, path), LABEL);
                 let status = match &app.addon.error {
                     _ if info.building => "Building…",
                     Some(error) => error,
                     None if app.addon.manifest.is_some() => "Running",
                     None => "Starting…",
                 };
-                y = wrapped(ui, LEFT, y + 127., status, LABEL) + 33.;
+                y = wrapped(ui, LEFT, y + 76., status, LABEL) + 20.;
             }
             None => {
-                text(ui, LEFT, y + 79., "No project is open", LABEL);
-                y += 112.;
+                let at = row(ui, &mut y, true);
+                text(ui, LEFT, at, "No project is open", LABEL);
             }
         }
-        if link(ui, LEFT, y, "Open…", NAME) {
+        let at = row(ui, &mut y, false);
+        if link(ui, LEFT, at, "Open…", NAME) {
             view.action = Some(Action::Open);
         }
         if info.folder {
-            if link(ui, 104., y, "Rebuild", NAME) {
+            if link(ui, 104., at, "Rebuild", NAME) {
                 view.action = Some(Action::Rebuild);
             }
-            if link(ui, 190., y, "Show in Finder", NAME) {
+            if link(ui, 190., at, "Show in Finder", NAME) {
                 view.action = Some(Action::Reveal);
             }
-        }
-        if info.folder {
-            y += ROW;
+            let at = row(ui, &mut y, false);
             let color = if info.packing { LABEL } else { NAME };
-            if link(ui, LEFT, y, "Package", color) && !info.packing {
+            if link(ui, LEFT, at, "Package", color) && !info.packing {
                 view.action = Some(Action::Package);
             }
             let upload = "Package and upload";
-            if link(ui, 104., y, upload, color) && !info.packing {
+            if link(ui, 104., at, upload, color) && !info.packing {
                 view.action = Some(Action::Upload);
             }
             if let Some(status) = info.status {
-                y = wrapped(ui, LEFT, y + 30., status, LABEL);
+                y = wrapped(ui, LEFT, y + 20., status, LABEL) + 16.;
             }
         }
-        y += 24.;
     } else {
-        y += FOLDED;
+        y += HEAD;
     }
     let Some(manifest) = app.addon.manifest.clone() else {
         fill(ui, y - top);
         return false;
     };
     divider(ui, y, DIVIDER);
-    if view.group(ui, y + 39., "Open on the display", NAME) {
+    if view.group(ui, title(y), "Open on the display", NAME) {
         let mut places = Vec::new();
         if manifest.home {
             places.push((Place::Home, "Home page"));
@@ -138,35 +135,38 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
         }
         places.push((Place::Menu, "In Settings"));
         let rows = places.len().div_ceil(2);
-        for (i, (place, title)) in places.into_iter().enumerate() {
+        y += HEAD + 8.;
+        for (i, (place, name)) in places.into_iter().enumerate() {
             let x = if i % 2 == 0 { LEFT } else { 190. };
-            let line = y + 79. + ROW * (i / 2) as f32;
-            if link(ui, x, line, title, NAME) {
+            let line = y + LINK * (i / 2) as f32 + LINK / 2. + BASE;
+            if link(ui, x, line, name, NAME) {
                 show(app, place);
                 changed = true;
             }
         }
-        y += 63. + ROW * rows as f32;
+        y += LINK * rows as f32 + 8.;
     } else {
-        y += FOLDED;
+        y += HEAD;
     }
     if !manifest.settings.is_empty() || manifest.saver {
         divider(ui, y, DIVIDER);
-        if view.group(ui, y + 39., "Add-on settings", NAME) {
-            y += 39.;
+        if view.group(ui, title(y), "Add-on settings", NAME) {
+            y += HEAD;
             for (i, setting) in manifest.settings.iter().enumerate() {
-                if i > 0 {
-                    divider(ui, y + 15., FAINT);
-                }
-                y += ROW;
+                let at = row(ui, &mut y, i == 0);
                 let value = app.addon.value(setting);
-                let picked = match &setting.kind {
-                    Kind::Toggle(_) => checkbox(ui, y, &setting.title, value != 0),
+                match &setting.kind {
+                    Kind::Toggle(_) => {
+                        if checkbox(ui, at, &setting.title, value != 0) {
+                            app.addon.change(i);
+                            changed = true;
+                        }
+                    }
                     Kind::Choice { options, .. } => {
                         let names: Vec<_> = options.iter().map(String::as_str).collect();
                         let current = names[value as usize];
-                        text(ui, LEFT, y, &setting.title, LABEL);
-                        let next = menu(ui, &setting.key, y, current, &names);
+                        text(ui, LEFT, at, &setting.title, LABEL);
+                        let next = menu(ui, &setting.key, at, current, &names);
                         // Settings only step, so step up to the choice.
                         let steps = next.map_or(0, |next| {
                             let count = names.len();
@@ -176,28 +176,19 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
                             app.addon.change(i);
                         }
                         changed |= steps > 0;
-                        false
                     }
-                };
-                if picked {
-                    app.addon.change(i);
-                    changed = true;
                 }
             }
             if manifest.saver {
-                if !manifest.settings.is_empty() {
-                    divider(ui, y + 15., FAINT);
-                }
-                y += ROW;
+                let at = row(ui, &mut y, manifest.settings.is_empty());
                 let on = app.addon.uses_saver();
-                if checkbox(ui, y, "Use its screensaver", on) {
+                if checkbox(ui, at, "Use its screensaver", on) {
                     app.addon.toggle_saver();
                     changed = true;
                 }
             }
-            y += 24.;
         } else {
-            y += FOLDED;
+            y += HEAD;
         }
     }
     fill(ui, y - top);

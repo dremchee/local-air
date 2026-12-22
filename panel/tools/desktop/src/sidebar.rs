@@ -31,10 +31,17 @@ pub use widgets::{DIVIDER, LABEL, NAME, TEXT, WIDTH};
 
 /// The line under the tabs.
 const TOP: f32 = 60.;
+/// The grid of the panel: the name of a group, a control in a row of its own,
+/// a slider under its name and a link among others. Text stands in the middle
+/// of a row, its baseline `BASE` below the middle.
+const HEAD: f32 = 56.;
+const ROW: f32 = 48.;
+const SLIDER: f32 = 72.;
+const LINK: f32 = 40.;
+const BASE: f32 = 5.;
 /// The height of the screens, with the group open and folded.
-const SCREENS: [f32; 2] = [200., 64.];
+const SCREENS: [f32; 2] = [HEAD + 3. * LINK + 16., HEAD];
 /// The height of a folded group, and of a sensor open and folded.
-const FOLDED: f32 = 68.;
 const SENSOR: [f32; 2] = [92., 60.];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -79,7 +86,7 @@ impl View {
         // A line between the name of a group and its controls. The name of a
         // sensor is a control itself.
         if open && color == NAME {
-            divider(ui, baseline + 18., FAINT);
+            divider(ui, baseline - BASE + UNDER, FAINT);
         }
         open
     }
@@ -348,51 +355,90 @@ fn sensors(ui: &mut Ui, view: &mut View, controls: &mut Controls, state: &mut Va
     observe
 }
 
-/// Thin lines between the controls of a group, at these heights.
-fn separators(ui: &Ui, top: f32, at: &[f32]) {
-    for y in at {
-        divider(ui, top + y, FAINT);
+/// From the middle of the name of a group down to its line. There is more
+/// room above the name, so that it goes with what follows.
+const UNDER: f32 = 20.;
+
+/// The baseline of the name of a group that starts at `top`.
+fn title(top: f32) -> f32 {
+    top + HEAD - UNDER + BASE
+}
+
+/// The place of the next control: its baseline in a row of `height` at `y`,
+/// with a thin line after the one before.
+fn row(ui: &Ui, y: &mut f32, first: bool) -> f32 {
+    if !first {
+        divider(ui, *y, FAINT);
     }
+    let baseline = *y + ROW / 2. + BASE;
+    *y += ROW;
+    baseline
+}
+
+/// A name, its slider below and the value next to it.
+#[allow(clippy::too_many_arguments)]
+fn measure(
+    ui: &Ui,
+    y: &mut f32,
+    name: &str,
+    id: &str,
+    value: f64,
+    range: std::ops::RangeInclusive<f64>,
+    step: f64,
+    enabled: bool,
+    shown: &str,
+) -> Option<f64> {
+    divider(ui, *y, FAINT);
+    let top = *y;
+    *y += SLIDER;
+    text(ui, LEFT, top + 27., name, LABEL);
+    let moved = slider(ui, id, top + 48., value, range, step, enabled);
+    text_right(ui, RIGHT, top + 53., shown, TEXT);
+    moved
 }
 
 fn network(ui: &mut Ui, view: &mut View, controls: &mut Controls, app: &mut App) -> bool {
     let mut changed = false;
     let top = ui.max_rect().top();
     let mut y = top;
-    if view.group(ui, y + 39., "Wi-Fi", NAME) {
-        separators(ui, y, &[111., 165.]);
-        if let Some(link) = pick(ui, y + 89., "Signal", controls.link) {
+    if view.group(ui, title(y), "Wi-Fi", NAME) {
+        y += HEAD;
+        let at = row(ui, &mut y, true);
+        if let Some(link) = pick(ui, at, "Signal", controls.link) {
             controls.set_link(app, link, Instant::now());
             changed = true;
         }
-        if let Some(scan) = pick(ui, y + 143., "Scan results", controls.scan) {
+        let at = row(ui, &mut y, false);
+        if let Some(scan) = pick(ui, at, "Scan results", controls.scan) {
             controls.scan = scan;
         }
-        if let Some(join) = pick(ui, y + 197., "Joining", controls.join) {
+        let at = row(ui, &mut y, false);
+        if let Some(join) = pick(ui, at, "Joining", controls.join) {
             controls.join = join;
         }
-        y += 230.;
     } else {
-        y += FOLDED;
+        y += HEAD;
     }
     divider(ui, y, DIVIDER);
-    if view.group(ui, y + 39., "Services", NAME) {
-        separators(ui, y, &[111., 165.]);
-        if let Some(broker) = pick(ui, y + 89., "MQTT", controls.broker) {
+    if view.group(ui, title(y), "Services", NAME) {
+        y += HEAD;
+        let at = row(ui, &mut y, true);
+        if let Some(broker) = pick(ui, at, "MQTT", controls.broker) {
             controls.set_broker(app, broker);
             changed = true;
         }
-        if let Some(web) = pick(ui, y + 143., "Web access", controls.web) {
+        let at = row(ui, &mut y, false);
+        if let Some(web) = pick(ui, at, "Web access", controls.web) {
             controls.set_web(app, web);
             changed = true;
         }
-        if let Some(update) = pick(ui, y + 197., "Update", controls.update) {
+        let at = row(ui, &mut y, false);
+        if let Some(update) = pick(ui, at, "Update", controls.update) {
             controls.set_update(app, update);
             changed = true;
         }
-        y += 230.;
     } else {
-        y += FOLDED;
+        y += HEAD;
     }
     fill(ui, y - top);
     changed
@@ -409,34 +455,56 @@ fn device(
     let mut changed = false;
     let top = ui.max_rect().top();
     let mut y = top;
-    if view.group(ui, y + 39., "Power", NAME) {
-        separators(ui, y, &[104.]);
-        if let Some(supply) = pick(ui, y + 85., "Power source", controls.supply) {
+    if view.group(ui, title(y), "Power", NAME) {
+        y += HEAD;
+        let at = row(ui, &mut y, true);
+        if let Some(supply) = pick(ui, at, "Power source", controls.supply) {
             controls.set_supply(app, supply);
             changed = true;
         }
-        text(ui, LEFT, y + 131., "Battery level", LABEL);
         let battery = app.battery.unwrap_or_default();
         let level = f64::from(battery);
-        if let Some(level) = slider(ui, "battery", y + 158., level, 0.0..=100., 1., true) {
+        let shown = format!("{battery} %");
+        let name = "Battery level";
+        let moved = measure(
+            ui,
+            &mut y,
+            name,
+            "battery",
+            level,
+            0.0..=100.,
+            1.,
+            true,
+            &shown,
+        );
+        if let Some(level) = moved {
             app.battery = Some(level as u8);
             changed = true;
         }
-        text_right(ui, RIGHT, y + 163., &format!("{battery} %"), TEXT);
-        y += 190.;
     } else {
-        y += FOLDED;
+        y += HEAD;
     }
     divider(ui, y, DIVIDER);
-    if view.group(ui, y + 39., "Time & language", NAME) {
-        separators(ui, y, &[104., 185., 239.]);
+    if view.group(ui, title(y), "Time & language", NAME) {
+        y += HEAD;
         let mut clock = !app.screen.clock_unavailable;
-        let toggled = checkbox(ui, y + 85., "Clock is set", clock);
+        let at = row(ui, &mut y, true);
+        let toggled = checkbox(ui, at, "Clock is set", clock);
         clock ^= toggled;
-        text(ui, LEFT, y + 131., "Time offset", LABEL);
         let hours = controls.clock;
-        let moved = slider(ui, "offset", y + 158., hours, 0.0..=24., 0.25, clock);
-        text_right(ui, RIGHT, y + 163., &format!("{hours:.2} h"), TEXT);
+        let shown = format!("{hours:.2} h");
+        let name = "Time offset";
+        let moved = measure(
+            ui,
+            &mut y,
+            name,
+            "offset",
+            hours,
+            0.0..=24.,
+            0.25,
+            clock,
+            &shown,
+        );
         if toggled || moved.is_some() {
             controls.set_clock(state, moved.unwrap_or(hours), clock);
             *observe = true;
@@ -445,29 +513,30 @@ fn device(
         let locales: Vec<_> = Locale::ALL.into_iter().filter(|l| !l.chinese()).collect();
         let names: Vec<_> = locales.iter().map(|locale| locale.name()).collect();
         let current = app.screen.prefs.locale.name();
-        text(ui, LEFT, y + 217., "Language", LABEL);
-        if let Some(i) = menu(ui, "Language", y + 217., current, &names) {
+        let at = row(ui, &mut y, false);
+        text(ui, LEFT, at, "Language", LABEL);
+        if let Some(i) = menu(ui, "Language", at, current, &names) {
             app.screen.prefs.locale = locales[i];
             changed = true;
         }
         let error = &mut app.screen.save_error;
-        if checkbox(ui, y + 271., "Settings cannot be saved", *error) {
+        let at = row(ui, &mut y, false);
+        if checkbox(ui, at, "Settings cannot be saved", *error) {
             *error = !*error;
             changed = true;
         }
-        y += 296.;
     } else {
-        y += FOLDED;
+        y += HEAD;
     }
     fill(ui, y - top);
     changed
 }
 
 fn logs(ui: &mut Ui, view: &mut View, log: &[Entry]) {
-    if !view.group(ui, TOP + 39., "Messages", NAME) {
+    if !view.group(ui, title(TOP), "Messages", NAME) {
         return;
     }
-    let area = Rect::from_min_max(pos2(0., TOP + FOLDED), pos2(WIDTH, view.bottom()));
+    let area = Rect::from_min_max(pos2(0., TOP + HEAD), pos2(WIDTH, view.bottom()));
     let mut ui = ui.new_child(UiBuilder::new().max_rect(area));
     if log.is_empty() {
         let note = "No messages yet. Write one from the code of a screen with air_journal::report!";
@@ -539,14 +608,15 @@ pub fn screen_name(app: &App) -> String {
 fn screens(ui: &Ui, view: &mut View, app: &mut App) -> bool {
     let top = view.bottom();
     divider(ui, top, DIVIDER);
-    if !view.group(ui, top + 37., "Screens", NAME) {
+    if !view.group(ui, title(top), "Screens", NAME) {
         return false;
     }
     let shown = shown_screen(app);
     let mut picked = None;
     for (i, name) in NAMES.into_iter().enumerate() {
         let x = if i % 2 == 0 { LEFT } else { 172. };
-        let y = top + 79. + 40. * (i / 2) as f32;
+        let row = top + HEAD + 8. + LINK * (i / 2) as f32;
+        let y = row + LINK / 2. + BASE;
         let color = if shown == Some(i) {
             let dot = pos2(x + width(ui, name) + 10.4, y - 5.);
             ui.painter().circle_filled(dot, 2.6, Color32::WHITE);

@@ -329,8 +329,18 @@ impl Demo {
     fn bars(&self) -> shell::Bars {
         let log = log::entries();
         let last = log.last();
+        let monitor = self.monitor.as_ref().map(|watch| {
+            let facts = &watch.monitor.facts;
+            let address = facts.iter().find(|(name, _)| *name == "Address");
+            match (facts.is_empty(), address) {
+                (true, _) => ("No monitor on USB".into(), false),
+                (false, Some((_, ip))) => (format!("USB connected · {ip}"), true),
+                (false, None) => ("USB connected".into(), true),
+            }
+        });
         shell::Bars {
-            name: "Demo".into(),
+            name: if monitor.is_some() { "Monitor" } else { "Demo" }.into(),
+            monitor: monitor.unwrap_or_default(),
             event: last.map(log::Entry::line).unwrap_or_default(),
             screen: sidebar::screen_name(&self.ui.app),
         }

@@ -1,47 +1,51 @@
 //! The monitor on USB: the way to it, what it says and its readings.
 use super::{project::Action, *};
 
-const ROW: f32 = 34.;
+/// A fact of the monitor, closer than a control.
+const FACT: f32 = 40.;
 
 /// The group of the Device tab. Returns its height.
 pub(super) fn group(ui: &Ui, view: &mut View, info: project::Info, top: f32) -> f32 {
-    if !view.group(ui, top + 39., "Monitor over USB", NAME) {
-        return FOLDED;
+    if !view.group(ui, title(top), "Monitor over USB", NAME) {
+        return HEAD;
     }
-    let mut y = top + 45.;
+    let mut y = top + HEAD;
     let Some(monitor) = info.monitor else {
-        y += ROW + 6.;
-        if link(ui, LEFT, y, "Connect", NAME) {
+        let at = row(ui, &mut y, true);
+        if link(ui, LEFT, at, "Connect", NAME) {
             view.action = Some(Action::Connect);
         }
-        return y + 24. - top;
+        return y - top;
     };
     if monitor.facts.is_empty() {
-        y += ROW;
-        text(ui, LEFT, y, "No monitor answers", LABEL);
+        let at = row(ui, &mut y, true);
+        text(ui, LEFT, at, "No monitor answers", LABEL);
     }
-    for (name, value) in &monitor.facts {
-        y += ROW;
-        text(ui, LEFT, y, name, LABEL);
-        text_right(ui, RIGHT, y, value, TEXT);
-        divider(ui, y + 12., FAINT);
+    for (i, (name, value)) in monitor.facts.iter().enumerate() {
+        if i > 0 {
+            divider(ui, y, FAINT);
+        }
+        let at = y + FACT / 2. + BASE;
+        y += FACT;
+        text(ui, LEFT, at, name, LABEL);
+        text_right(ui, RIGHT, at, value, TEXT);
     }
-    y += ROW + 6.;
-    if link(ui, LEFT, y, "Disconnect", NAME) {
+    let at = row(ui, &mut y, false);
+    if link(ui, LEFT, at, "Disconnect", NAME) {
         view.action = Some(Action::Disconnect);
     }
-    if monitor.addon && link(ui, 130., y, "Remove add-on", NAME) {
+    if monitor.addon && link(ui, 130., at, "Remove add-on", NAME) {
         view.action = Some(Action::Remove);
     }
-    y + 24. - top
+    y - top
 }
 
 /// The Sensors tab while the monitor measures.
 pub(super) fn readings(ui: &mut Ui, app: &App) {
     let top = ui.max_rect().top();
-    let mut y = top + 39.;
-    text(ui, LEFT, y, "Measured by the monitor", NAME);
-    y += 16.;
+    text(ui, LEFT, title(top), "Measured by the monitor", NAME);
+    let mut y = top + HEAD;
+    divider(ui, y, FAINT);
     for (i, (_, value, unit)) in app.readings().enumerate() {
         let name = match KEYS[i] {
             "pm25" => "PM2.5",
@@ -50,11 +54,15 @@ pub(super) fn readings(ui: &mut Ui, app: &App) {
             "humidity" => "Humidity",
             _ => "Temperature",
         };
-        let value = format!("{} {unit}", value.unwrap_or("--"));
-        y += ROW + 4.;
-        text(ui, LEFT, y, name, LABEL);
-        text_right(ui, RIGHT, y, &value, TEXT);
-        divider(ui, y + 14., FAINT);
+        let at = row(ui, &mut y, i == 0);
+        text(ui, LEFT, at, name, LABEL);
+        text_right(
+            ui,
+            RIGHT,
+            at,
+            &format!("{} {unit}", value.unwrap_or("--")),
+            TEXT,
+        );
     }
-    fill(ui, y + 24. - top);
+    fill(ui, y - top);
 }

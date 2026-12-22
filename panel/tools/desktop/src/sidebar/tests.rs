@@ -96,7 +96,7 @@ fn each_screen_opens_and_gets_the_dot() {
     };
     for i in [1, 2, 3, 4, 5, 0] {
         let x = if i % 2 == 0 { 40. } else { 190. };
-        assert!(panel.click(x, 594. + 40. * (i / 2) as f32));
+        assert!(panel.click(x, 612. + 40. * (i / 2) as f32));
         assert_eq!(shown_screen(&panel.demo.ui.app), Some(i), "{}", NAMES[i]);
     }
 }
@@ -147,7 +147,7 @@ fn the_project_tab_asks_for_a_folder() {
     panel.sidebar.view.tab = Tab::Project;
     panel.draw();
     // "Open…" while no project is open.
-    panel.click(36., 167.);
+    panel.click(36., 188.);
     assert_eq!(panel.sidebar.take_action(), Some(project::Action::Open));
     assert_eq!(panel.sidebar.take_action(), None);
 }

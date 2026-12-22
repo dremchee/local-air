@@ -13,6 +13,8 @@ const STATUS: f32 = 28.;
 /// The dot before the last message.
 const DOT: Color32 = Color32::from_rgb(87, 220, 166);
 const LCD: f32 = SIDE as f32;
+/// The dot of a monitor that stopped answering.
+const LOST: Color32 = Color32::from_rgb(232, 170, 70);
 /// The display and the side panel at their full size.
 const BODY: Vec2 = vec2(LCD + sidebar::WIDTH, LCD);
 const BARS: f32 = TITLE + STATUS;
@@ -88,6 +90,9 @@ pub struct Bars {
     pub event: String,
     /// The screen on the display.
     pub screen: String,
+    /// The connection to a monitor on USB, and whether it answers. Empty
+    /// while the window shows the demo.
+    pub monitor: (String, bool),
 }
 
 pub struct Shell {
@@ -156,12 +161,25 @@ fn contents(ui: &mut Ui, layout: &Layout, bars: &Bars) {
         FontId::proportional(13.),
         LABEL,
     );
+    let mut right = screen;
+    let (monitor, answers) = &bars.monitor;
+    if !monitor.is_empty() {
+        let at = pos2(screen.left() - 24., y);
+        let (font, color) = (FontId::proportional(13.), TEXT);
+        right = ui
+            .painter()
+            .text(at, Align2::RIGHT_CENTER, monitor, font, color);
+        let dot = if *answers { DOT } else { LOST };
+        ui.painter()
+            .circle_filled(pos2(right.left() - 10., y), 3.5, dot);
+        right.min.x -= 20.;
+    }
     if bars.event.is_empty() {
         return;
     }
     ui.painter().circle_filled(pos2(22., y), 3.5, DOT);
     // A long message ends before the name of the screen.
-    let room = Rect::from_min_max(pos2(0., 0.), pos2(screen.left() - 16., size.y));
+    let room = Rect::from_min_max(pos2(0., 0.), pos2(right.left() - 16., size.y));
     ui.painter().with_clip_rect(room).text(
         pos2(34., y),
         Align2::LEFT_CENTER,
