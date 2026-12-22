@@ -232,13 +232,16 @@ The supervisor runs connect, saved-profile selection, forget, reconnect and the 
 
 The supervisor publishes what it sees of wlan0 in [`wifi.status`](../platform/device-paths/src/session.rs), and the panel uses a current report of a working connection. The panel still asks wpa_supplicant for the signal strength, for a connection in progress, and in a session of an older supervisor. An older panel ignores the file. The host tests cover both sides. The effect on CPU load and on the delay before a lost network shows still has to be measured on a test CGS1.
 
+**Verified on a CGS1** with a second access point: a join, the return to the saved network, forgetting the network, the return after a rejected password, and leaving the page two seconds into a join. The return to the previous network took up to 13 s. The collector and the panel kept running, and the panel journal shows that the panel did not run the joins itself. A newer panel started from RAM next to the installed supervisor also runs, shows the link and finds networks.
+
 The settings reset stays with the panel. It clears the saved networks and the preferences in one transaction with a [single journal](../panel/src/app/reset.rs), so an interrupted reset is either completed or undone as a whole. Two processes would need two journals. Recovery on a cold boot also runs before the supervisor's service exists. The panel holds `wifi.lock` during the reset, so it never overlaps with an operation of the supervisor.
 
 **Remaining work**
 
-- On a test CGS1, check a panel restart during a connection. These already work there with a second access point: a join, the return to the saved network, forgetting the network, the return after a rejected password, and leaving the page two seconds into a join. The return to the previous network took up to 13 s. The collector and the panel kept running, and the panel journal shows that the panel did not run the joins itself.
-- With the next installed build, leave the page during a join and open the list at once: the search for networks timed out there after 12 s, because the supplicant dropped a scan requested while it rejoined the previous network. The panel now repeats the request.
-- Confirm the join records in `supervisor.log` with the next installed build. The build tested there did not start the supervisor journal in `--appliance` mode.
+- During the regular acceptance of the next release, look at three things on the device. They need no session of their own:
+  - The list of networks opened right after a cancelled join. The search timed out there after 12 s, because the supplicant dropped a scan requested while it rejoined the previous network. The panel now repeats the request, and a host test covers it.
+  - The join records in `supervisor.log`. The tested build did not start this journal in `--appliance` mode.
+  - A panel restart during a connection, which the host tests cover with a lost panel.
 - Keep the supported stock configuration format, unknown network blocks, static IP behavior, DHCP lease semantics and rollback compatibility in every later change.
 - Exercise a mixed-version panel trial and restart before deleting the legacy implementation. Advertise only supported operations in a valid session.
 
