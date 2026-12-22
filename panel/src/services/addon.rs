@@ -201,6 +201,55 @@ fn data(app: &App) -> Data {
     }
 }
 
+/// The add-on somebody put on the monitor, while the file is there.
+pub struct Installed {
+    path: PathBuf,
+    host: Option<Host>,
+}
+
+impl Installed {
+    pub fn new(path: PathBuf) -> Self {
+        // The simulator looks for this marker before it uploads a program.
+        air_journal::report!("air-addon-host: {}", path.display());
+        Self { path, host: None }
+    }
+
+    /// Call on every turn of the panel. True when the display needs a new
+    /// frame.
+    pub fn pump(&mut self, app: &mut App) -> bool {
+        if self.path.is_file() {
+            let host = self
+                .host
+                .get_or_insert_with(|| Host::new(self.path.clone()));
+            return host.pump(app);
+        }
+        if self.host.take().is_none() {
+            return false;
+        }
+        app.addon.close();
+        if matches!(
+            app.navigation.page,
+            Page::AddonHome | Page::AddonMenu | Page::Addon(_)
+        ) {
+            app.navigation.page = Page::Sensors;
+            app.navigation.motion.cancel();
+        }
+        true
+    }
+
+    /// When an idle panel has to look again for an answer or a new frame.
+    pub fn deadline(&self) -> Option<Instant> {
+        let run = self.host.as_ref()?.run.as_ref()?;
+        let soon = Instant::now() + Duration::from_millis(8);
+        if run.sent.is_some() {
+            return Some(soon);
+        }
+        // Readings change while it is in sight.
+        let later = Instant::now() + Duration::from_millis(200);
+        (run.view != View::Hidden).then(|| run.due.map_or(later, |due| due.clamp(soon, later)))
+    }
+}
+
 impl Host {
     pub fn new(path: PathBuf) -> Self {
         Self {

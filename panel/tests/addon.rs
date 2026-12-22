@@ -1,8 +1,13 @@
 //! The panel drives the test add-on through its pipes.
 use air_display::{
-    input::geometry::point, nav::Page, services::addon::Host, settings, touch::Pointer, Preview,
-    SIDE,
+    input::geometry::point,
+    nav::Page,
+    services::addon::{Host, Installed},
+    settings,
+    touch::Pointer,
+    Preview, SIDE,
 };
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 struct Panel {
@@ -127,4 +132,36 @@ fn save(name: &str, pixels: &[[u8; 4]]) {
         let rgb: Vec<u8> = pixels.iter().flat_map(|p| [p[2], p[1], p[0]]).collect();
         std::fs::write(format!("{dir}/{name}.rgb"), rgb).unwrap();
     }
+}
+
+#[test]
+#[ignore = "needs `cargo build -p air-addon --example pulse`"]
+fn the_panel_follows_the_installed_file() {
+    let dir = std::env::temp_dir().join(format!("local-air-installed-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("addon");
+    let mut ui = Preview::new().unwrap();
+    let mut installed = Installed::new(file.clone());
+    assert!(!installed.pump(&mut ui.app));
+    assert!(installed.deadline().is_none());
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/debug/examples/pulse"),
+        &file,
+    )
+    .unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(20);
+    while ui.app.addon.manifest.is_none() {
+        assert!(
+            std::time::Instant::now() < until,
+            "{:?}",
+            ui.app.addon.error
+        );
+        installed.pump(&mut ui.app);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    ui.app.navigation.page = Page::Addon(0);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(installed.pump(&mut ui.app));
+    assert!(ui.app.addon.manifest.is_none());
+    assert!(ui.app.navigation.page == Page::Sensors);
 }

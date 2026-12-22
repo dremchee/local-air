@@ -143,6 +143,10 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
         expired: false,
     };
     app.connectivity.wifi.read_only = wifi.driver.as_ref().is_some_and(WifiDriver::read_only);
+    let mut addon = station.map(|_| {
+        let path = Path::new(device_paths::CONFIG).join("addon");
+        air_display::services::addon::Installed::new(path)
+    });
     while full || begin.elapsed() < limit {
         let frames = lcd.frames();
         let now = match supervisor.poll(&app, &wifi, system.as_mut(), &mut samples)? {
@@ -189,6 +193,9 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             start,
         )?;
         redraw |= environment_changed;
+        if let Some(addon) = &mut addon {
+            redraw |= addon.pump(&mut app);
+        }
         redraw |= frame_clock.preparation_due();
         trial.controls_time(update.elapsed());
         let due = station.is_some() && system.as_ref().is_some_and(|s| s.due(start.elapsed()));
@@ -248,7 +255,10 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             // Evdev wakes the same thread for either input. Check panel.stop
             // and the collector at least once per existing 400 ms interval.
             let deadline = frame_clock.idle_deadline(
-                supervisor.deadline(),
+                addon
+                    .as_ref()
+                    .and_then(|addon| addon.deadline())
+                    .map_or(supervisor.deadline(), |at| at.min(supervisor.deadline())),
                 &app,
                 start,
                 [
