@@ -39,6 +39,15 @@ enum Source {
     Usb(Box<usb::Connection>),
 }
 
+/// What the side panel tells about the project.
+fn info(project: &Option<project::Project>) -> sidebar::project::Info<'_> {
+    sidebar::project::Info {
+        path: project.as_ref().map(project::Project::path),
+        folder: project.as_ref().is_some_and(|p| p.folder().is_some()),
+        building: project.as_ref().is_some_and(project::Project::building),
+    }
+}
+
 struct Demo {
     ui: Preview,
     /// The readings the demo shows, changed by the side panel and keys.
@@ -96,6 +105,21 @@ impl Demo {
         }
     }
 
+    fn project_action(&mut self, action: sidebar::project::Action) {
+        use sidebar::project::Action;
+        match (action, &mut self.addon) {
+            (Action::Open, _) => self.choose_addon(),
+            (Action::Rebuild, Some(project)) => project.rebuild(),
+            (Action::Reveal, Some(project)) => {
+                let dir = project.folder().unwrap_or(project.path());
+                if let Err(e) = std::process::Command::new("open").arg(dir).spawn() {
+                    air_journal::report!("open {}: {e}", dir.display());
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Ask for the folder of a project without stopping the window.
     fn choose_addon(&mut self) {
         let (tx, rx) = mpsc::channel();
@@ -129,7 +153,7 @@ impl Demo {
             None => {
                 let missing = app.navigation.page == Page::AddonMenu && app.addon.error.is_none();
                 if missing {
-                    app.addon.show_message("Choose Open project in Screens");
+                    app.addon.show_message("Open a folder in the Project tab");
                 }
                 missing
             }
@@ -322,13 +346,14 @@ impl App {
             if let Some(controls) = &mut demo.controls {
                 let log = log::entries();
                 let app = &mut demo.ui.app;
-                let stale = sidebar.changed(controls, app, &demo.state, &log) || stale;
+                let info = info(&demo.addon);
+                let stale = sidebar.changed(controls, app, &demo.state, &log, info) || stale;
                 if stale || sidebar.canvas.pending(Instant::now()) {
                     let size = [width, height];
                     let state = &mut demo.state;
-                    sidebar.draw(size, place.scale, controls, app, state, &log);
-                    if sidebar.take_open_project() {
-                        demo.choose_addon();
+                    sidebar.draw(size, place.scale, controls, app, state, &log, info);
+                    if let Some(action) = sidebar.take_action() {
+                        demo.project_action(action);
                     }
                 }
             }

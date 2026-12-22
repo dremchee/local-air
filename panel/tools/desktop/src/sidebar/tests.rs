@@ -39,6 +39,7 @@ impl Panel {
             &mut self.demo.ui.app,
             &mut self.demo.state,
             &self.log,
+            Default::default(),
         )
     }
 
@@ -93,9 +94,9 @@ fn each_screen_opens_and_gets_the_dot() {
     let Some(mut panel) = Panel::new() else {
         return;
     };
-    for i in [1, 2, 3, 4, 5, 6, 0] {
+    for i in [1, 2, 3, 4, 5, 0] {
         let x = if i % 2 == 0 { 40. } else { 190. };
-        assert!(panel.click(x, 554. + 40. * (i / 2) as f32));
+        assert!(panel.click(x, 594. + 40. * (i / 2) as f32));
         assert_eq!(shown_screen(&panel.demo.ui.app), Some(i), "{}", NAMES[i]);
     }
 }
@@ -134,6 +135,19 @@ fn the_wheel_scrolls_a_long_log() {
     let row = |y: usize| y * WIDTH as usize;
     let list = row(140)..row(500);
     assert!(panel.sidebar.canvas.pixels[list.clone()] != newest[list]);
-    let below = row(530)..row(720);
+    let below = row(570)..row(720);
     assert!(panel.sidebar.canvas.pixels[below.clone()] == newest[below]);
+}
+
+#[test]
+fn the_project_tab_asks_for_a_folder() {
+    let Some(mut panel) = Panel::new() else {
+        return;
+    };
+    panel.sidebar.view.tab = Tab::Project;
+    panel.draw();
+    // "Open…" while no project is open.
+    panel.click(36., 167.);
+    assert_eq!(panel.sidebar.take_action(), Some(project::Action::Open));
+    assert_eq!(panel.sidebar.take_action(), None);
 }

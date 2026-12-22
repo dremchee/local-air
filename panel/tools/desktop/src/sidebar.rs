@@ -21,6 +21,7 @@ use std::{
     time::Instant,
 };
 
+pub mod project;
 #[cfg(test)]
 mod tests;
 mod widgets;
@@ -30,7 +31,7 @@ pub use widgets::{DIVIDER, LABEL, NAME, TEXT, WIDTH};
 /// The line under the tabs.
 const TOP: f32 = 60.;
 /// The height of the screens, with the group open and folded.
-const SCREENS: [f32; 2] = [240., 64.];
+const SCREENS: [f32; 2] = [200., 64.];
 /// The height of a folded group, and of a sensor open and folded.
 const FOLDED: f32 = 68.;
 const SENSOR: [f32; 2] = [92., 60.];
@@ -41,6 +42,7 @@ enum Tab {
     Network,
     Device,
     Logs,
+    Project,
 }
 
 /// What the panel shows besides the device.
@@ -52,8 +54,8 @@ struct View {
     folded: Vec<&'static str>,
     /// The log entry shown in full.
     unfolded: Option<usize>,
-    /// The link to open an add-on project was clicked.
-    open_project: bool,
+    /// What the project tab asks of the window.
+    action: Option<project::Action>,
 }
 
 impl View {
@@ -85,9 +87,9 @@ pub struct Sidebar {
 }
 
 impl Sidebar {
-    /// True once after a click on the link.
-    pub fn take_open_project(&mut self) -> bool {
-        std::mem::take(&mut self.view.open_project)
+    /// What a click asked for, once.
+    pub fn take_action(&mut self) -> Option<project::Action> {
+        self.view.action.take()
     }
 
     pub fn new() -> Self {
@@ -98,7 +100,7 @@ impl Sidebar {
                 height: 0.,
                 folded: Vec::new(),
                 unfolded: None,
-                open_project: false,
+                action: None,
             },
             shown: 0,
         }
@@ -118,6 +120,7 @@ impl Sidebar {
         app: &App,
         state: &Value,
         log: &[Entry],
+        info: project::Info,
     ) -> bool {
         let mut hasher = DefaultHasher::new();
         for i in 0..KEYS.len() {
@@ -130,6 +133,15 @@ impl Sidebar {
         (app.screen.clock_unavailable, app.screen.save_error).hash(&mut hasher);
         app.screen.prefs.locale.name().hash(&mut hasher);
         shown_screen(app).hash(&mut hasher);
+        info.hash(&mut hasher);
+        (&app.addon.error, app.addon.uses_saver()).hash(&mut hasher);
+        if let Some(manifest) = &app.addon.manifest {
+            (&manifest.name, &manifest.screens).hash(&mut hasher);
+            (manifest.home, manifest.saver).hash(&mut hasher);
+            for setting in &manifest.settings {
+                (&setting.title, app.addon.value(setting)).hash(&mut hasher);
+            }
+        }
         log.len().hash(&mut hasher);
         log.last()
             .map(|entry| (&entry.time, &entry.message))
@@ -140,6 +152,7 @@ impl Sidebar {
 
     /// Draw the panel, `size` physical pixels large. Returns
     /// true when a control changed the device.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
         size: [usize; 2],
@@ -148,12 +161,13 @@ impl Sidebar {
         app: &mut App,
         state: &mut Value,
         log: &[Entry],
+        info: project::Info,
     ) -> bool {
         let view = &mut self.view;
         view.height = size[1] as f32 / scale;
         let mut changed = false;
         self.canvas.draw(size, scale, |ui| {
-            changed = contents(ui, view, controls, app, state, log);
+            changed = contents(ui, view, controls, app, state, log, info);
         });
         changed
     }
@@ -171,6 +185,7 @@ fn contents(
     app: &mut App,
     state: &mut Value,
     log: &[Entry],
+    info: project::Info,
 ) -> bool {
     let edge = Rect::from_min_size(Pos2::ZERO, vec2(0.8, ui.max_rect().height()));
     ui.painter().rect_filled(edge, 0., DIVIDER);
@@ -189,6 +204,7 @@ fn contents(
             .show(&mut ui, |ui| match tab {
                 Tab::Sensors => observe = sensors(ui, view, controls, state),
                 Tab::Network => changed = network(ui, view, controls, app),
+                Tab::Project => changed = project::draw(ui, view, info, app),
                 _ => changed = device(ui, view, controls, app, state, &mut observe),
             });
     }
@@ -208,6 +224,7 @@ fn tabs(ui: &Ui, active: &mut Tab) {
         (Tab::Network, "Network"),
         (Tab::Device, "Device"),
         (Tab::Logs, "Logs"),
+        (Tab::Project, "Project"),
     ];
     let widths = tabs.map(|(_, name)| width(ui, name));
     let gap = (RIGHT - LEFT - widths.iter().sum::<f32>()) / (tabs.len() - 1) as f32;
@@ -428,14 +445,13 @@ fn logs(ui: &mut Ui, view: &mut View, log: &[Entry]) {
         });
 }
 
-const NAMES: [&str; 7] = [
+const NAMES: [&str; 6] = [
     "Home",
     "Power menu",
     "Screen saver",
     "First setup",
     "Screen off",
     "USB install",
-    "Add-on",
 ];
 
 /// The place in `NAMES` of the screen the display shows.
@@ -448,7 +464,6 @@ fn shown_screen(app: &App) -> Option<usize> {
         Mode::Active if app.power != Power::Closed => Some(1),
         Mode::Active if page == Page::Installation || offer => Some(5),
         Mode::Active if page == Page::Sensors => Some(0),
-        Mode::Active if page == Page::AddonMenu => Some(6),
         Mode::Active if app.guide_pending() => Some(3),
         Mode::Active => None,
     }
@@ -479,10 +494,6 @@ fn screens(ui: &Ui, view: &mut View, app: &mut App) -> bool {
     if !view.group(ui, top + 37., "Screens", NAME) {
         return false;
     }
-    // The last cell of the list.
-    if link(ui, 172., top + 199., "Open project…", NAME) {
-        view.open_project = true;
-    }
     let shown = shown_screen(app);
     let mut picked = None;
     for (i, name) in NAMES.into_iter().enumerate() {
@@ -502,11 +513,7 @@ fn screens(ui: &Ui, view: &mut View, app: &mut App) -> bool {
     let Some(picked) = picked else {
         return false;
     };
-    app.power = Power::Closed;
-    app.maintenance.installation.phase = Phase::Hidden;
-    let now = app.navigation.motion.now;
-    app.screen.wake(now);
-    app.navigation.motion.cancel();
+    wake(app);
     match picked {
         0 => {
             app.navigation.page = Page::Sensors;
@@ -516,8 +523,16 @@ fn screens(ui: &Ui, view: &mut View, app: &mut App) -> bool {
         2 => app.screen.show_saver(),
         3 => app.begin_guide(),
         4 => app.screen.mode = Mode::Off,
-        5 => Controls::offer_install(app),
-        _ => app.navigation.page = Page::AddonMenu,
+        _ => Controls::offer_install(app),
     }
     true
+}
+
+/// Leave whatever covers the pages before opening one.
+fn wake(app: &mut App) {
+    app.power = Power::Closed;
+    app.maintenance.installation.phase = Phase::Hidden;
+    let now = app.navigation.motion.now;
+    app.screen.wake(now);
+    app.navigation.motion.cancel();
 }

@@ -48,6 +48,8 @@ pub fn at_start() -> Option<PathBuf> {
 }
 
 pub struct Project {
+    /// The folder or the program that was opened.
+    path: PathBuf,
     dir: Option<PathBuf>,
     host: Option<Host>,
     /// The newest file and the number of files at the last build.
@@ -60,6 +62,7 @@ impl Project {
     /// A program, or the folder of a project. An empty folder becomes one.
     pub fn open(path: &Path) -> Result<Self> {
         let mut project = Self {
+            path: path.into(),
             dir: None,
             host: None,
             built: None,
@@ -75,6 +78,25 @@ impl Project {
         }
         project.dir = Some(path.into());
         Ok(project)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The folder of a project. A program has none.
+    pub fn folder(&self) -> Option<&Path> {
+        self.dir.as_deref()
+    }
+
+    pub fn building(&self) -> bool {
+        self.build.is_some()
+    }
+
+    /// Build again although no file changed.
+    pub fn rebuild(&mut self) {
+        self.built = None;
+        self.looked = None;
     }
 
     /// Call often. True when the display needs a new frame.

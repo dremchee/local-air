@@ -6,6 +6,7 @@ publish = false
 license = "GPL-3.0-or-later"
 
 [dependencies]
+air-addon = { path = "../../../crates/air-addon" }
 air-display = { path = "../.." }
 air-service = { path = "../../../station" }
 air-journal = { path = "../../../crates/air-journal" }

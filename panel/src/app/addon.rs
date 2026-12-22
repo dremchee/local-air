@@ -85,8 +85,17 @@ impl Addon {
         }
     }
 
+    /// The user chose its screensaver.
+    pub fn uses_saver(&self) -> bool {
+        self.use_saver
+    }
+
+    pub fn toggle_saver(&mut self) {
+        self.use_saver = !self.use_saver;
+    }
+
     /// Turn a toggle or take the next option. Returns the new value.
-    pub(crate) fn change(&mut self, index: usize) -> Option<u32> {
+    pub fn change(&mut self, index: usize) -> Option<u32> {
         let setting = self.manifest.as_ref()?.settings.get(index)?;
         let count = match &setting.kind {
             Kind::Toggle(_) => 2,
