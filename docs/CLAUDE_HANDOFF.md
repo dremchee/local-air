@@ -43,7 +43,7 @@ Run from the repository root with the dependencies described in [CLAUDE.md](../C
 export CARGO_PROFILE_TEST_DEBUG=0
 (cd station && cargo test --offline --locked --lib supervisor::appliance::reset)
 (cd panel && cargo test --offline --locked --lib app::reset)
-(cd panel && cargo test --offline --locked --features reset-sim --lib -- web::backup_data:: http_requires_origin_login_and_panel_approval)
+(cd panel && cargo test --offline --locked --features reset-sim --lib -- services::backup http_requires_origin_login_and_panel_approval)
 cargo fmt -p air-display -p air-service -- --check
 (cd site && npm test)
 make check-all

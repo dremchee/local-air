@@ -33,9 +33,10 @@ case "${1:-host}" in
         fi
         run_tests "$@" --lib --bins --tests
         cargo test --offline --locked "$@" --doc
-        if [ "$(uname -s)" != Darwin ] && [ "$part" != rest ]; then
-            cargo test --offline --locked -p air-display --features device-assets,reset-sim \
-                --lib -- web::backup_data web::ota web::diagnostics
+        if [ "$part" != rest ]; then
+            # These import a backup into the real database of the collector.
+            cargo test --offline --locked -p air-display --features reset-sim --lib -- \
+                actual_station_archive_round_trip an_import_never_disturbs http_requires_origin
         fi
         [ "$part" != screen ] || exit 0
         for script in tools/*.sh tools/tests/*.sh panel/scripts/*.sh station/scripts/*.sh \

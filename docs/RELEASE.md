@@ -13,7 +13,7 @@ Pull requests and ordinary pushes start nothing. The site can also be started on
 
 [release.sh](../tools/release.sh) runs `make check-all`, raises the version, commits, tags and pushes. The tag starts the [release workflow](OTA.md#online-channel), which signs and publishes the ARM pair. Its last job starts the site workflow, because the browser installer on the site carries a copy of the latest firmware.
 
-The release workflow runs the [checks](../.github/workflows/checks.yml) on Ubuntu while it builds the firmware. It signs and publishes only after all of them pass. If one fails, the tag stays without a release and monitors see no update. Rerun the failed jobs, or fix the cause and release the next version. The tests run in two halves, `cargo xtask ci screen` and `cargo xtask ci rest`. The simulator is tested only on a Mac, by `make check` and [release.sh](../tools/release.sh). A manual run of the checks also builds a device package, described [below](#from-a-clean-clone).
+The release workflow runs the [checks](../.github/workflows/checks.yml) on Ubuntu while it builds the firmware. It signs and publishes only after all of them pass. If one fails, the tag stays without a release and monitors see no update. Rerun the failed jobs, or fix the cause and release the next version. The tests run in two halves, `cargo xtask ci screen` and `cargo xtask ci rest`. The simulator is tested only on a Mac, by `make check` and [release.sh](../tools/release.sh).
 
 ## Site
 
@@ -21,7 +21,7 @@ The [site workflow](../.github/workflows/site.yml) fetches the signed USB files 
 
 ## From a clean clone
 
-A manual run of the [checks](../.github/workflows/checks.yml) builds one CGS1 device package with `make package`. The `local-air-cgs1-<commit SHA>` artifact contains the source archive and a `cgs1/` folder with `air-service`, `air-display`, the startup guard, the WebUSB plan, license notices and checksums. GitHub retains it for seven days. The optional maintenance CLI is built only by an explicit `make installer`. Cargo and npm caches are saved only from main.
+`make package` builds one CGS1 device package. `tools/target/` then contains the source archive and a `cgs1/` folder with `air-service`, `air-display`, the startup guard, the WebUSB plan, license notices and checksums. The optional maintenance CLI is built only by an explicit `make installer`. Cargo and npm caches are saved only from main.
 
 The collector uses musl. The display requires the CGS1 system glibc and the Mali-400 driver. Verify the first frame and check that the web diagnostics report `displayHeld: false` on a test device.
 
