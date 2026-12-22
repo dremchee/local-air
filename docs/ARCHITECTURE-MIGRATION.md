@@ -406,10 +406,11 @@ The host and ARM suites, `make stand-check`, `make stand-runners` and `make inst
 
 The panel uses 3.5 to 5.5 MB more memory. Running the file from RAM does not explain it: in `/proc/PID/smaps` 45 s after start, both files map about 3.6 MB. Of the 3.4 MB difference at that point, 2.6 MB is in anonymous blocks, including a new one of 2 MB, and 0.8 MB is in the heap. The collector kept its process through both switches and the return to the installed panel, and the settings file did not change.
 
+The complete pair was then installed as a signed update. The boot manager confirmed it within a minute of the restart, the Wi-Fi link returned without help, and every earlier reading stayed in the history. Shortly after that start, the supervisor used 0.82 % of one core and 807 KiB PSS, and the collector 2.12 % and 1380 KiB. Before the update they used about 0.83 % and 374 KiB, and 2.0 % and 1,626 KiB.
+
 **Remaining work**
 
 - Find the owner of the new 2 MB block in the panel. The egui font atlas is ruled out: in the Mac preview it grows to the same 2048×512 before and after the migration.
-- Measure the migrated supervisor and collector on the CGS1. An OTA-enabled monitor needs a signed package for the pair.
 - On the test CGS1, compare flash writes and the load with the display off with the [recorded measurements](../panel/docs/COMPARE.md#load-with-the-display-off), using a comparable workload. The stand cannot replace these figures.
 - Follow the matching product-roadmap acceptance steps on the device for the migrated update, backup, restart and Wi-Fi operations.
 - Repeat the installer and source packaging checks when those paths change and before a release.
