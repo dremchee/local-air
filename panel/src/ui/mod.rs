@@ -97,6 +97,8 @@ impl BenchRenderer for EguiSoftwareRender {
 pub struct Egui {
     ctx: Context,
     gpu: Option<Box<dyn gpu::Backend>>,
+    /// Textures the CPU drew with that the GPU driver has yet to receive.
+    missed_textures: egui::TexturesDelta,
     #[cfg(not(feature = "gpu-bench"))]
     engine: EguiSoftwareRender,
     #[cfg(feature = "gpu-bench")]

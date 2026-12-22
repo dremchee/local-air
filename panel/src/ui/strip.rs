@@ -255,6 +255,7 @@ impl Egui {
             &out.textures_delta,
             out.pixels_per_point,
         );
+        self.keep_textures(out.textures_delta);
     }
 }
 

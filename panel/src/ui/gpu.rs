@@ -55,6 +55,14 @@ impl Egui {
                 rise: app.navigation.motion.transition_rise(),
                 effect: app.screen.prefs.effect,
             });
+        // Textures of a pass that was drawn on the CPU come first.
+        let mut missed = std::mem::take(&mut self.missed_textures);
+        let delta = if missed.is_empty() {
+            delta
+        } else {
+            missed.append(delta.clone());
+            &missed
+        };
         self.gpu.as_mut().expect("active GPU").present(Frame {
             background,
             turn,
@@ -62,6 +70,14 @@ impl Egui {
             delta,
             scale,
         })
+    }
+
+    /// Keep the textures of a pass that the CPU draws for the next frame of
+    /// the driver. egui hands each of them out only once.
+    pub(super) fn keep_textures(&mut self, delta: egui::TexturesDelta) {
+        if self.gpu_active() {
+            self.missed_textures.append(delta);
+        }
     }
 }
 
@@ -156,6 +172,41 @@ impl Lcd {
             }
             Err(error) => Err(error),
         }
+    }
+}
+
+/// The panel checks the fonts for add-ons before its first frame.
+#[test]
+fn textures_of_a_check_before_the_first_frame_reach_the_driver() {
+    use egui::epaint::Primitive;
+    #[derive(Default)]
+    struct Strict(std::collections::HashSet<egui::TextureId>);
+    impl Backend for Strict {
+        fn present(&mut self, frame: Frame<'_>) -> Result<()> {
+            for (id, update) in &frame.delta.set {
+                assert!(update.pos.is_none() || self.0.contains(id));
+                self.0.insert(*id);
+            }
+            for job in &frame.jobs {
+                if let Primitive::Mesh(mesh) = &job.primitive {
+                    let known = mesh.indices.is_empty() || self.0.contains(&mesh.texture_id);
+                    assert!(known, "missing mesh texture");
+                }
+            }
+            for id in &frame.delta.free {
+                self.0.remove(id);
+            }
+            Ok(())
+        }
+    }
+
+    let mut ui = Preview::new().unwrap().with_gpu(Strict::default());
+    let none = crate::app::packages::Registry::default();
+    ui.egui.set_packages(&mut ui.app, none);
+    let mut scratch = vec![[0; 4]; SIDE * SIDE];
+    for page in [Page::Sensors, Page::History, Page::Legend, Page::Menu] {
+        ui.app.navigation.page = page;
+        ui.render(&mut scratch).unwrap();
     }
 }
 

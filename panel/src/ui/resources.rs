@@ -80,6 +80,7 @@ impl Egui {
         let engine = EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false);
         Ok(Self {
             gpu: None,
+            missed_textures: Default::default(),
             layer: None,
             spare: Vec::new(),
             previous_layer: None,

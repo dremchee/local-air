@@ -42,6 +42,7 @@ impl Egui {
             &out.textures_delta,
             out.pixels_per_point,
         );
+        self.keep_textures(out.textures_delta);
     }
 
     pub(super) fn draw_scroll(&mut self, app: &App, frame: &mut [Pixel]) {
