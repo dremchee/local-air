@@ -53,6 +53,14 @@ impl Canvas {
         self.repaint = Some(Instant::now());
     }
 
+    /// Close an open list, for a press outside this piece of the window.
+    pub fn close_popups(&mut self) {
+        if egui::Popup::is_any_open(&self.ctx) {
+            egui::Popup::close_all(&self.ctx);
+            self.refresh();
+        }
+    }
+
     /// True when there is something new to draw.
     pub fn pending(&self, now: Instant) -> bool {
         !self.events.is_empty() || self.repaint.is_some_and(|at| now >= at)

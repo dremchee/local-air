@@ -629,6 +629,10 @@ impl ApplicationHandler for App {
                     return;
                 }
                 self.down = pressed;
+                if let Some(sidebar) = self.sidebar.as_mut().filter(|_| pressed) {
+                    sidebar.canvas.close_popups();
+                    window.request_redraw();
+                }
                 Pointer::button(point.x, point.y, pressed)
             }
             WindowEvent::Focused(false) if self.down || self.pinch.is_some() => {
