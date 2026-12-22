@@ -255,7 +255,7 @@ fn list<T: PartialEq>(
 }
 
 /// The history charts a package may open.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Period {
     Day,
     Month,

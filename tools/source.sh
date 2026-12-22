@@ -12,7 +12,7 @@ mkdir "$out"
 # Only project sources from explicitly selected directories. Reject links
 # even for an explicitly named file or a parent of a source directory.
 set -- panel/src panel/examples panel/tools/desktop/src station/src station/tests station/examples \
-    extensions/air-addon-ui/src crates/air-files/src crates/air-journal/src extensions/air-lua/src core/air-offsets/src extensions/air-package/src \
+    extensions/air-addon-ui/src crates/air-files/src crates/air-journal/src extensions/air-lua/src core/air-offsets/src extensions/air-package/src extensions/air-worker/src \
     core/air-sensors/src interface/air-ui/src services/air-wifi/src platform/device-assets/src platform/device-paths/src \
     crates/forecast-model/src services/mqtt-profile/src platform/device-paths/tests services/mqtt-profile/tests \
     sdk/src xtask/src tools/appliance/src tools/appliance/examples tools/telemetry/src tools/telemetry/tests \
@@ -61,7 +61,7 @@ printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWA
     tools/appliance/build.rs tools/appliance/pins.txt tools/display/src/compare.html tools/display/src/resets.html \
     tools/forecast/src/zones.txt tools/diagnostics/src/mqtt/probe.yaml >>"$tmp/list"
 for dir in panel station panel/tools/desktop sdk xtask extensions/air-addon-ui crates/air-files crates/air-journal \
-    extensions/air-lua core/air-offsets extensions/air-package core/air-sensors interface/air-ui services/air-wifi platform/device-assets \
+    extensions/air-lua core/air-offsets extensions/air-package extensions/air-worker core/air-sensors interface/air-ui services/air-wifi platform/device-assets \
     platform/device-paths crates/forecast-model services/mqtt-profile \
     tools/appliance tools/diagnostics tools/display tools/forecast tools/telemetry; do
     printf '%s\n' "${dir%/}/Cargo.toml" >>"$tmp/list"

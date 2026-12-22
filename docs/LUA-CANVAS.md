@@ -244,9 +244,21 @@ The manifest, the capability check and the permission check of step 1 are in [ap
 
 Steps 2 and 3 work on a Mac. [air-lua](../extensions/air-lua/src/lib.rs) runs Lua 5.4 through `mlua`, which compiles the bundled interpreter. Its [prelude](../extensions/air-lua/src/air.lua) holds the `air` module. The code declares an ordinary package, and each view replaces only the component tree of its screen, so the [panel](../panel/src/ui/package_screen.rs) needs no interpreter. `lair check` runs every screen with and without readings. A callback may take 2 million instructions and an add-on 16 MB.
 
-Still open on the Mac: `age_s` of a reading, Rooms rebuilt in Lua, editor hints, and a separate worker process. The interpreter now shares the process of the simulator. That stops loops and leaks but is not the isolation a device needs, so no firmware package may depend on `air-lua`.
+Still open on the Mac: `age_s` of a reading, Rooms rebuilt in Lua and editor hints.
 
-Repeat the checks with `cargo test --locked --offline -p air-lua` and `cargo test --locked --offline -p local-air-preview program::`. They cover the gauge at zero, missing, stale and over-limit readings, one log line per crossing, a tap, a broken edit, line numbers of errors, endless loops, memory and drawing limits.
+### Worker process
+
+The simulator runs each program in a process of its own. [air-worker](../extensions/air-worker/src/lib.rs) is the side of the panel and knows nothing about Lua. The program that shows the display starts itself again as the worker, so there is no third binary.
+
+- **One turn at a time.** The panel sends the readings, settings, screen and taps, and draws on. While the worker thinks, newer readings wait and only the last ones are sent. An answer brings the screens, actions and log messages.
+- **Nothing is trusted.** The panel checks the declarations, component trees, drawings and requested actions of each answer again. A message has at most 8 MiB.
+- **A callback that never ends.** The instruction limit stops ordinary loops. It cannot stop a single text search that runs for hours, so the worker ends itself after 3 seconds, 5 while loading, and names the line. The panel kills one that stays silent for another second.
+- **A crash.** The last screens stay on the display and the worker starts again with fresh variables. After 3 failures within a minute it stays off until the next saved change. An add-on that never loaded is not tried again.
+- **Closing.** A worker ends when its panel closes the connection, and by its own time limit if it hangs then.
+
+`lair check` still runs the program in its own process. For a device, the memory of the whole process, its access to files and the network, a common limit for several add-ons and a sign on the display that an add-on is off are still open. Until then no firmware package may depend on `air-lua`.
+
+Repeat the checks with `cargo test --locked --offline -p air-lua` and `cargo test --locked --offline -p local-air-preview program::`. The tests start real worker processes, hang and kill them. They also cover the gauge at zero, missing, stale and over-limit readings, one log line per crossing, a tap, a broken edit, line numbers of errors, endless loops, memory and drawing limits.
 
 Each step has a demonstration or failure test. The authoring work can start on Mac while device recovery is developed separately. Device execution stays off until the isolation and recovery checks pass.
 

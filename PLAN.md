@@ -118,7 +118,9 @@ The [Local Air SDK](EXTENSIONS.md) lets developers extend the firmware without r
 - [ ] Rebuild Rooms in Lua with all five editors and both tiles, and reload two revisions in one session.
 - [x] Check fonts and SVG rendering of a staged add-on before it replaces the installed one.
 - [ ] Add offline disable, trial, rollback and backup. Verify the lifecycle on a CGS1 without restarting the panel or collector.
-- [ ] Prototype fullscreen Canvas, gestures and Eyes. Measure ARM resource use and test worker isolation and recovery before enabling Lua on devices.
+- [x] Run Lua add-ons of the simulator in a [process of their own](docs/LUA-CANVAS.md#worker-process) that is stopped when it hangs and started again after a crash.
+- [ ] Run the worker on a CGS1: measure memory and time, limit what the process may do, and repeat the hang, crash and memory tests before enabling Lua on devices.
+- [ ] Prototype fullscreen Canvas, gestures and Eyes.
 - [ ] Connect external JSON and Home Assistant through named read-only connections. Verify the two-room example with missing and stale inputs.
 - [x] Start the [`lair` SDK tool](EXTENSIONS.md#working-today) in `sdk` with `new` and `check`.
 - [x] Install, list and remove add-ons with `lair` over the web panel routes.

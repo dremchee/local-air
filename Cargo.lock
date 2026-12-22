@@ -104,6 +104,7 @@ version = "0.1.0"
 dependencies = [
  "air-package",
  "air-sensors",
+ "air-worker",
  "mlua",
  "serde_json",
 ]
@@ -123,6 +124,7 @@ name = "air-package"
 version = "0.1.0"
 dependencies = [
  "air-sensors",
+ "serde",
  "serde_json",
 ]
 
@@ -172,6 +174,16 @@ dependencies = [
  "serde",
  "serde_json",
  "sha1",
+]
+
+[[package]]
+name = "air-worker"
+version = "0.1.0"
+dependencies = [
+ "air-package",
+ "air-sensors",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1306,6 +1318,7 @@ dependencies = [
  "air-lua",
  "air-package",
  "air-service",
+ "air-worker",
  "device-paths",
  "egui",
  "egui_software_backend",

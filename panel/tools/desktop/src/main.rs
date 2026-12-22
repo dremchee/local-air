@@ -734,7 +734,8 @@ impl ApplicationHandler for App {
             Backend::Local(demo) => {
                 let active = demo.ui.app.tick_ui(self.start.elapsed())
                     || demo.ui.egui.saver_animating(&demo.ui.app)
-                    || self.down;
+                    || self.down
+                    || demo.addon.as_ref().is_some_and(addon::Addon::busy);
                 (
                     demo.poll(Instant::now()) || active || aside,
                     if active || aside { 16 } else { 100 },
@@ -810,6 +811,8 @@ fn main() -> Result<()> {
             let (data, script, out) = (path()?, path()?, path()?);
             return tour::run(&data, &script, &out, args.next().as_deref());
         }
+        // The process of an add-on program, started by the emulator.
+        Some(program::WORKER) => return Ok(air_lua::serve()?),
         Some("--addon") => {
             let folder = args.next().ok_or("usage: --addon DIR")?;
             let mut demo = Demo::with_controls(&dir)?;

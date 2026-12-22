@@ -233,7 +233,7 @@ They work in `tap`, `show`, `hide` and `air.on` handlers. For the chart, the man
 | --- | --- |
 | Program | One file, 64 KiB. `require` loads only `"air"` |
 | Memory | 16 MiB |
-| One call | About 2 million Lua instructions, then it stops with an error |
+| One call | About 2 million Lua instructions, then it stops with an error. The simulator also ends an add-on that has not answered for 3 seconds and starts it again. After 3 failures within a minute it stays off until you save a file |
 | Screen | 48 components in up to 6 levels |
 | Canvas | 720 × 720 pixels, 1,024 commands, 32 targets |
 | Log | 20 messages of 200 characters from one call |

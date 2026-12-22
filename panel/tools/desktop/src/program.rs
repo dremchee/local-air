@@ -1,5 +1,5 @@
-//! Runs the code of an add-on with API 2 behind its screens: gives it the
-//! readings, settings and taps of the simulator and shows what it draws.
+//! Shows an add-on with API 2, whose code runs in a process of its own: sends
+//! it the readings, settings and taps of the simulator and draws its answers.
 use crate::log::{self, Entry};
 use air_display::{
     app::packages::{CarouselScreen, Registry},
@@ -8,16 +8,42 @@ use air_display::{
     nav::Page,
     Preview, SENSORS,
 };
-use air_lua::{Action, Addon, Inputs, Reading, Status};
-use air_package::{Package, Problem, Value};
-use std::path::Path;
+use air_package::{Problem, Value};
+use air_worker::{Action, Event, Host, Inputs, Limits, Reading, Status, Tap};
+use std::{path::Path, process::Command, time::Instant};
+
+/// The argument that makes this program the worker of an add-on.
+pub const WORKER: &str = "--addon-worker";
 
 pub struct Program {
-    addon: Addon,
-    /// The screen on the display, which gets `show`, `hide` and events.
-    shown: Option<usize>,
+    host: Host,
+    /// What takes the place of the current add-on after its first turn.
+    registry: Option<Registry>,
     /// The last error, reported once until the add-on runs again.
     error: Option<Problem>,
+}
+
+/// How far a new version is.
+pub enum Progress {
+    Waiting,
+    Ready,
+    Failed(Vec<Problem>),
+}
+
+/// This program again, as a worker.
+#[cfg(not(test))]
+fn worker() -> Command {
+    let mut command = Command::new(std::env::current_exe().unwrap_or_default());
+    command.arg(WORKER);
+    command
+}
+
+/// The test program again, with only the test that is a worker.
+#[cfg(test)]
+fn worker() -> Command {
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command.args(["--exact", "program::tests::worker_process", "--ignored"]);
+    command
 }
 
 fn inputs(ui: &Preview, values: &[Value]) -> Inputs {
@@ -54,132 +80,131 @@ fn at(screen: usize) -> CarouselScreen {
 }
 
 impl Program {
-    /// Load the add-on in `dir`, draw its screens and only then put it in
-    /// place of the current one.
-    pub fn load(
-        dir: &Path,
-        store: &Path,
-        ui: &mut Preview,
-        log: &mut Vec<Entry>,
-    ) -> Result<Self, Vec<Problem>> {
-        let mut addon = Addon::load(dir)?;
-        let mut registry = Registry::default();
-        registry.add(addon.package.clone());
-        // The stored settings decide what the first view shows.
-        registry.store_in(store);
-        let installed = &mut registry.installed[0];
-        let drawn = Self::draw_all(&mut addon, ui, &installed.values, &mut installed.package);
-        messages(&mut addon, log);
-        drawn?;
-        let before = shown(ui).map(|screen| {
-            let old = &ui.app.packages.installed[0].package.screens[screen];
-            (old.id.clone(), ui.app.navigation.page)
-        });
-        ui.egui.replace_packages(&mut ui.app, registry);
-        // Stay on the screen the author works on.
-        if let Some((id, page)) = before {
-            let screens = &ui.app.packages.installed[0].package.screens;
-            let same = screens.iter().position(|screen| screen.id == id);
-            ui.app.navigation.page = match (same, page) {
-                (Some(screen), Page::PackageScreen(..)) => Page::PackageScreen(0, screen as u8),
-                (Some(screen), _) => {
-                    let carousel = ui.app.packages.carousel();
-                    let place = carousel.iter().position(|&shown| shown == at(screen));
-                    place.map_or(Page::Sensors, |place| Page::Carousel(place as u8))
-                }
-                (None, Page::PackageScreen(..)) => Page::Addons,
-                (None, _) => Page::Sensors,
-            };
-        }
+    /// Start the add-on in `dir` in a process of its own.
+    pub fn start(dir: &Path, now: Instant) -> Result<Self, Vec<Problem>> {
+        let limits = Limits::default();
         Ok(Self {
-            addon,
-            shown: None,
+            host: Host::start(dir, &air_lua::CAPABILITIES, limits, worker, now)?,
+            registry: None,
             error: None,
         })
     }
 
-    fn draw_all(
-        addon: &mut Addon,
-        ui: &mut Preview,
-        values: &[Value],
-        package: &mut Package,
-    ) -> Result<(), Vec<Problem>> {
-        let inputs = inputs(ui, values);
-        addon
-            .update(inputs, false)
-            .map_err(|problem| vec![problem])?;
-        let check = ui.egui.package_check();
-        for screen in 0..package.screens.len() {
-            package.screens[screen].body = addon.view(screen)?;
-            // The screens after this one are still empty.
-            let problems = check(package);
-            if !problems.is_empty() {
-                let place = |problem| addon.locate(screen, problem);
-                return Err(problems.into_iter().map(place).collect());
-            }
-        }
-        Ok(())
+    /// Whether the display waits for the add-on.
+    pub fn busy(&self) -> bool {
+        self.host.busy()
     }
 
-    /// Pass what happened since the last call to the add-on and show its new
-    /// screens. True when the display may have changed.
-    pub fn tick(&mut self, ui: &mut Preview, log: &mut Vec<Entry>) -> bool {
-        let taps = std::mem::take(&mut ui.app.packages.taps);
-        let Some(installed) = ui.app.packages.installed.first() else {
-            return false;
-        };
-        let inputs = inputs(ui, &installed.values);
-        let mut results = Vec::new();
-        let now = shown(ui);
-        if now != self.shown {
-            if let Some(screen) = self.shown {
-                results.push(self.addon.hide(screen));
+    /// Load the add-on, draw its screens and only then put it in place of
+    /// the current one. The display goes on meanwhile.
+    pub fn prepare(
+        &mut self,
+        store: &Path,
+        ui: &mut Preview,
+        log: &mut Vec<Entry>,
+        now: Instant,
+    ) -> Progress {
+        let event = self.host.poll(now);
+        messages(&mut self.host, log);
+        match event {
+            None => Progress::Waiting,
+            Some(Event::Failed(problems)) => Progress::Failed(problems),
+            Some(Event::Lost { problem, .. }) => Progress::Failed(vec![problem]),
+            Some(Event::Loaded) => {
+                let mut registry = Registry::default();
+                if let Some(package) = self.host.package() {
+                    registry.add(package.clone());
+                }
+                // The stored settings decide what the first view shows.
+                registry.store_in(store);
+                let inputs = inputs(ui, &registry.installed[0].values);
+                self.registry = Some(registry);
+                self.host.turn(inputs, None, now);
+                Progress::Waiting
             }
-            results.push(self.addon.update(inputs, false));
-            if let Some(screen) = now {
-                results.push(self.addon.show(screen));
-            }
-            self.shown = now;
-        } else {
-            results.push(self.addon.update(inputs, now.is_some()));
-        }
-        for tap in taps {
-            if let Some((id, point)) = ui.egui.package_target(tap) {
-                results.push(self.addon.tap(tap.at.screen, &id, point));
-            }
-        }
-        let mut changed = false;
-        let mut problems = Vec::new();
-        for result in results {
-            match result {
-                Ok(actions) => {
-                    for action in actions {
-                        act(ui, action);
-                        changed = true;
+            Some(Event::Turned {
+                views, problems, ..
+            }) => {
+                if !problems.is_empty() {
+                    return Progress::Failed(problems);
+                }
+                let Some(mut registry) = self.registry.take() else {
+                    return Progress::Waiting;
+                };
+                let check = ui.egui.package_check();
+                let package = &mut registry.installed[0].package;
+                for (screen, body) in views {
+                    package.screens[screen].body = body;
+                    // The screens after this one are still empty.
+                    let problems = check(package);
+                    if !problems.is_empty() {
+                        return Progress::Failed(self.host.lines().locate_all(screen, problems));
                     }
                 }
-                Err(problem) => problems.push(problem),
+                place(ui, registry);
+                Progress::Ready
             }
         }
-        // A neighbour shows during a swipe, so all screens stay current.
-        let drawn = self.addon.dirty();
-        if drawn {
-            changed = true;
-            for screen in 0..self.addon.package.screens.len() {
-                let body = self.addon.view(screen).and_then(|body| {
-                    ui.egui
-                        .set_package_screen(&mut ui.app, at(screen), body)
-                        .map_err(|found| {
-                            found
-                                .into_iter()
-                                .map(|p| self.addon.locate(screen, p))
-                                .collect()
-                        })
+    }
+
+    /// Show what the add-on answered and pass it what happened since. True
+    /// when the display may have changed.
+    pub fn tick(&mut self, ui: &mut Preview, log: &mut Vec<Entry>, now: Instant) -> bool {
+        let mut changed = false;
+        while let Some(event) = self.host.poll(now) {
+            // What it logged comes before what went wrong after that.
+            changed |= messages(&mut self.host, log);
+            changed |= self.answered(event, ui, log);
+        }
+        for tap in std::mem::take(&mut ui.app.packages.taps) {
+            if let Some((id, point)) = ui.egui.package_target(tap) {
+                self.host.tap(Tap {
+                    screen: tap.at.screen,
+                    id,
+                    at: point,
                 });
-                problems.extend(body.err().unwrap_or_default());
             }
         }
-        changed |= messages(&mut self.addon, log);
+        if let Some(installed) = ui.app.packages.installed.first() {
+            let inputs = inputs(ui, &installed.values);
+            self.host.turn(inputs, shown(ui), now);
+        }
+        changed
+    }
+
+    fn answered(&mut self, event: Event, ui: &mut Preview, log: &mut Vec<Entry>) -> bool {
+        let (actions, views, mut problems) = match event {
+            Event::Loaded => return false,
+            Event::Turned {
+                actions,
+                views,
+                problems,
+            } => (actions, views, problems),
+            Event::Lost { problem, restarts } => {
+                let event = if restarts {
+                    "Stopped, starting again"
+                } else {
+                    "Turned off after repeated failures"
+                };
+                eprintln!("{event}: {problem}");
+                log::problem(log, event, &problem);
+                self.error = Some(problem);
+                return true;
+            }
+            // Only a program that never ran fails, and that one is not here.
+            Event::Failed(_) => return false,
+        };
+        let drawn = !views.is_empty();
+        let mut changed = drawn || !actions.is_empty();
+        for action in actions {
+            act(ui, action);
+        }
+        for (screen, body) in views {
+            let set = ui.egui.set_package_screen(&mut ui.app, at(screen), body);
+            if let Err(found) = set {
+                problems.extend(self.host.lines().locate_all(screen, found));
+            }
+        }
         if let Some(problem) = problems.into_iter().next() {
             if self.error.as_ref() != Some(&problem) {
                 eprintln!("The add-on failed: {problem}");
@@ -194,9 +219,31 @@ impl Program {
     }
 }
 
+/// Install the new version and stay on the screen the author works on.
+fn place(ui: &mut Preview, registry: Registry) {
+    let before = shown(ui).map(|screen| {
+        let old = &ui.app.packages.installed[0].package.screens[screen];
+        (old.id.clone(), ui.app.navigation.page)
+    });
+    ui.egui.replace_packages(&mut ui.app, registry);
+    let Some((id, page)) = before else { return };
+    let screens = &ui.app.packages.installed[0].package.screens;
+    let same = screens.iter().position(|screen| screen.id == id);
+    ui.app.navigation.page = match (same, page) {
+        (Some(screen), Page::PackageScreen(..)) => Page::PackageScreen(0, screen as u8),
+        (Some(screen), _) => {
+            let carousel = ui.app.packages.carousel();
+            let place = carousel.iter().position(|&shown| shown == at(screen));
+            place.map_or(Page::Sensors, |place| Page::Carousel(place as u8))
+        }
+        (None, Page::PackageScreen(..)) => Page::Addons,
+        (None, _) => Page::Sensors,
+    };
+}
+
 /// Copy the messages of `air.log`. True when there were some.
-fn messages(addon: &mut Addon, log: &mut Vec<Entry>) -> bool {
-    let messages = addon.take_log();
+fn messages(host: &mut Host, log: &mut Vec<Entry>) -> bool {
+    let messages = host.take_log();
     let any = !messages.is_empty();
     for message in messages {
         eprintln!("{}: {}", message.place, message.text);

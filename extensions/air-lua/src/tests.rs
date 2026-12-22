@@ -1,10 +1,11 @@
 use super::*;
 use air_package::canvas::Command;
+use air_package::screen::Element;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// A folder that goes away with the test.
-struct Folder(PathBuf);
+pub(crate) struct Folder(pub(crate) PathBuf);
 
 impl Drop for Folder {
     fn drop(&mut self) {
@@ -12,7 +13,7 @@ impl Drop for Folder {
     }
 }
 
-fn folder(main: &str) -> Folder {
+pub(crate) fn folder(main: &str) -> Folder {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let next = NEXT.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("air-lua-{}-{next}", std::process::id()));

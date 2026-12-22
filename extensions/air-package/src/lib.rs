@@ -51,7 +51,7 @@ impl fmt::Display for Problem {
 
 /// A string the user sees, in English and Russian. Other languages of the
 /// panel show the English text.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Text {
     pub en: String,
     pub ru: String,

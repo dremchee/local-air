@@ -4,7 +4,7 @@
 use crate::{
     install::Installer,
     log::{self, Entry, Events},
-    program::Program,
+    program::{Program, Progress},
 };
 use air_display::{
     app::packages::{Failed, Registry},
@@ -28,6 +28,10 @@ pub struct Addon {
     signature: Option<u64>,
     /// The running code of an add-on with API 2.
     program: Option<Program>,
+    /// A saved version that is still starting.
+    next: Option<Program>,
+    /// A version loaded or failed since the start.
+    settled: bool,
     checked: Instant,
     /// The title line: the add-on and whether it loaded.
     pub status: String,
@@ -72,6 +76,8 @@ impl Addon {
             store,
             signature: None,
             program: None,
+            next: None,
+            settled: false,
             checked: Instant::now(),
             status: String::new(),
             log: Vec::new(),
@@ -87,9 +93,9 @@ impl Addon {
     /// Load the add-on again when a file changed and run its code. True when
     /// the display may have changed.
     pub fn poll(&mut self, ui: &mut Preview, now: Instant) -> bool {
-        let reloaded = self.reload(ui, now);
+        let reloaded = self.reload(ui, now) | self.prepare(ui, now);
         let ran = match &mut self.program {
-            Some(program) => program.tick(ui, &mut self.log),
+            Some(program) => program.tick(ui, &mut self.log, now),
             None => {
                 ui.app.packages.taps.clear();
                 false
@@ -127,29 +133,65 @@ impl Addon {
         if self.signature == Some(signature) {
             return false;
         }
-        let first = self.signature.is_none();
         self.signature = Some(signature);
+        self.next = None;
         if air_lua::runs(&self.dir) {
-            match Program::load(&self.dir, &self.store, ui, &mut self.log) {
-                Ok(program) => self.program = Some(program),
-                Err(problems) if self.program.is_some() => {
-                    // The last working version stays on the display.
-                    self.failed(problems.iter());
-                    return true;
+            match Program::start(&self.dir, now) {
+                Ok(next) => {
+                    self.next = Some(next);
+                    return false;
                 }
-                Err(problems) => {
-                    let name = self.folder();
-                    let mut registry = Registry::default();
-                    registry.failed.push(Failed { name, problems });
-                    ui.egui.replace_packages(&mut ui.app, registry);
-                }
+                Err(problems) => return self.refused(ui, problems),
             }
-        } else {
-            self.program = None;
-            let mut registry = Registry::load([self.dir.clone()]);
-            registry.store_in(&self.store);
-            ui.egui.replace_packages(&mut ui.app, registry);
         }
+        self.program = None;
+        let mut registry = Registry::load([self.dir.clone()]);
+        registry.store_in(&self.store);
+        ui.egui.replace_packages(&mut ui.app, registry);
+        self.report(ui)
+    }
+
+    /// See how far a starting program is.
+    fn prepare(&mut self, ui: &mut Preview, now: Instant) -> bool {
+        let Some(next) = &mut self.next else {
+            return false;
+        };
+        match next.prepare(&self.store, ui, &mut self.log, now) {
+            Progress::Waiting => false,
+            Progress::Ready => {
+                self.program = self.next.take();
+                self.report(ui)
+            }
+            Progress::Failed(problems) => {
+                self.next = None;
+                self.refused(ui, problems)
+            }
+        }
+    }
+
+    /// The new version cannot run.
+    fn refused(&mut self, ui: &mut Preview, problems: Vec<Problem>) -> bool {
+        if self.program.is_some() {
+            // The last working version stays on the display.
+            self.failed(problems.iter());
+            return true;
+        }
+        let name = self.folder();
+        let mut registry = Registry::default();
+        registry.failed.push(Failed { name, problems });
+        ui.egui.replace_packages(&mut ui.app, registry);
+        self.report(ui)
+    }
+
+    /// Whether a program works on an answer, so the window looks again soon.
+    pub fn busy(&self) -> bool {
+        let busy = |program: &Option<Program>| program.as_ref().is_some_and(Program::busy);
+        busy(&self.next) || busy(&self.program)
+    }
+
+    /// Say what is installed now or why nothing is.
+    fn report(&mut self, ui: &Preview) -> bool {
+        let first = !std::mem::replace(&mut self.settled, true);
         let packages = &ui.app.packages;
         self.status = if let Some(installed) = packages.installed.first() {
             let manifest = &installed.package.manifest;
@@ -218,7 +260,7 @@ impl Addon {
 
     /// The add-on, or its folder while it does not load.
     pub fn name(&self) -> String {
-        if self.status.starts_with("problems") {
+        if self.status.is_empty() || self.status.starts_with("problems") {
             self.folder()
         } else {
             self.status.clone()

@@ -22,6 +22,13 @@ impl Drop for Bench {
     }
 }
 
+/// Not a test: the process that runs the add-ons of the tests below.
+#[test]
+#[ignore = "the other tests start it"]
+fn worker_process() {
+    let _ = air_lua::serve();
+}
+
 const TEMPLATE: &str = include_str!("../../../../../sdk/templates/lua/main.lua");
 
 impl Bench {
@@ -48,9 +55,19 @@ impl Bench {
         bench
     }
 
+    /// Let time pass until the add-on has nothing left to answer. True when
+    /// the display may have changed.
     fn poll(&mut self) -> bool {
         self.now += Duration::from_secs(1);
-        self.addon.poll(&mut self.ui, self.now)
+        let mut changed = self.addon.poll(&mut self.ui, self.now);
+        let start = Instant::now();
+        while self.addon.busy() {
+            assert!(start.elapsed() < Duration::from_secs(30), "no answer");
+            std::thread::sleep(Duration::from_millis(1));
+            // The simulated time stands still, so nobody is late.
+            changed |= self.addon.poll(&mut self.ui, self.now);
+        }
+        changed
     }
 
     fn save(&mut self, main: &str) {
@@ -182,4 +199,40 @@ fn a_text_the_panel_cannot_draw_names_its_line() {
     bench.save("local ui = require('air').ui\nrequire('air').screen('main', { view = function()\nreturn ui.text('\\u{1F600}') end })");
     let events = bench.events();
     assert!(events.last().unwrap().contains("main.lua:3|"), "{events:?}");
+}
+
+#[test]
+fn a_hung_add_on_leaves_the_display_alone() {
+    let mut bench = Bench::new("hang");
+    bench.save(
+        "local air = require('air')
+air.screen('main', { view = function(ctx)
+    if ctx.sensors.co2.value > 5000 then
+        string.find(string.rep('a', 60), string.rep('.-', 30) .. 'b')
+    end
+    return air.ui.text('CO2 ' .. ctx.sensors.co2.value)
+end })",
+    );
+    let package = |bench: &Bench| bench.ui.app.packages.installed[0].package.clone();
+    let shown = package(&bench);
+    bench.co2(Some(6000.));
+    bench.now += Duration::from_secs(1);
+    // Asking does not wait and the display still draws.
+    let asked = Instant::now();
+    bench.addon.poll(&mut bench.ui, bench.now);
+    assert!(asked.elapsed() < Duration::from_secs(1));
+    assert!(bench.addon.busy());
+    bench.paint();
+    assert_eq!(package(&bench), shown);
+    bench.co2(Some(800.));
+    bench.poll();
+    let events = bench.events();
+    assert_eq!(
+        events[events.len() - 2..],
+        [
+            "Stopped, starting again, main.lua:4|the add-on takes too long and was stopped",
+            "Running again|",
+        ]
+    );
+    assert_ne!(package(&bench), shown);
 }

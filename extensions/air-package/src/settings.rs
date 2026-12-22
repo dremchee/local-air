@@ -49,7 +49,7 @@ pub enum Kind {
 }
 
 /// The value of one setting.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Value {
     Toggle(bool),
     Choice(usize),

@@ -2,23 +2,28 @@
 //! handlers, and this crate turns them into a [`Package`] that the panel
 //! shows like any other. See `docs/LUA-CANVAS.md`.
 //!
-//! The simulator and the SDK tool use it on a computer. The add-on shares
-//! their process: the limits below stop a loop or a leak, but this is not the
-//! isolation a device needs, so no firmware links this crate.
+//! `lair check` calls it directly. The simulator runs [`serve`] in a process
+//! of its own, because the limits below cannot stop everything: a text
+//! pattern, for example, may search for hours within one instruction. No
+//! firmware links this crate yet.
 mod convert;
+mod worker;
 
 use air_package::api2::{self, Action as Permitted, Capability, Instance, Period, Request};
-use air_package::screen::{Align, Container, Element, Justify, Node, Screen, Size};
-use air_package::{
-    canvas, Kind, Manifest, Package, Problem, Quick, QuickKind, Setting, Settings, Text, Value,
-};
+use air_package::{canvas, Kind, Node, Package, Problem, Setting, Value};
 use air_sensors::Sensor;
+use air_worker::{wire::View, Lines, LOG, LOGS};
+pub use air_worker::{Action, Inputs, Message, Reading, Status};
 use convert::Tree;
 use mlua::{Function, HookTriggers, Lua, LuaOptions, StdLib, Table, VmState};
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::{
+    atomic::{AtomicU32, Ordering},
+    Arc,
+};
+pub use worker::serve;
 
 /// What this host can do for an add-on.
 pub const CAPABILITIES: [Capability; 4] = [
@@ -32,10 +37,6 @@ const MEMORY: usize = 16 * 1024 * 1024;
 /// may take.
 const STEP: u32 = 1000;
 const STEPS: u32 = 2000;
-/// Messages one callback may log and their length in characters.
-const LOGS: usize = 20;
-const LOG: usize = 200;
-
 /// Whether `dir` holds an add-on that this crate runs. One that cannot be
 /// read is left to [`Package::load`], which reports why.
 pub fn runs(dir: &Path) -> bool {
@@ -45,70 +46,14 @@ pub fn runs(dir: &Path) -> bool {
         .is_some_and(|manifest| manifest["api"] == api2::API)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Status {
-    Ok,
-    Warming,
-    Missing,
-    Stale,
-}
-
-impl Status {
-    const fn key(self) -> &'static str {
-        match self {
-            Self::Ok => "ok",
-            Self::Warming => "warming",
-            Self::Missing => "missing",
-            Self::Stale => "stale",
-        }
-    }
-}
-
-/// A reading in the unit of its sensor.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Reading {
-    pub status: Status,
-    /// Used only with [`Status::Ok`].
-    pub value: Option<f64>,
-}
-
-/// Everything an add-on may know when a callback runs.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Inputs {
-    pub sensors: Vec<(Sensor, Reading)>,
-    /// One value per setting, in the order of the package.
-    pub settings: Vec<Value>,
-    pub russian: bool,
-    /// The time and date as the owner reads them, without a clock none.
-    pub clock: Option<(String, String)>,
-}
-
-/// What a handler asked for and is allowed to do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Action {
-    /// Open the screen with this index.
-    Open(usize),
-    Back,
-    OpenHistory {
-        sensor: Sensor,
-        period: Period,
-    },
-}
-
-/// A message of `air.log` and the line that wrote it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Message {
-    pub place: String,
-    pub text: String,
-}
-
 /// What the callbacks share with the functions they call.
 #[derive(Default)]
 struct Shared {
     entry: String,
     steps: Cell<u32>,
-    /// The last line of the entry that ran.
-    line: Cell<u32>,
+    /// The last line of the entry that ran. A worker reads it when a callback
+    /// hangs.
+    line: Arc<AtomicU32>,
     callback: Cell<&'static str>,
     log: RefCell<Vec<Message>>,
 }
@@ -131,10 +76,9 @@ pub struct Addon {
     instance: Instance,
     /// The inputs of the last update.
     inputs: Option<Inputs>,
-    /// The line of each setting, by its pointer.
-    setting_lines: BTreeMap<String, u32>,
-    /// The line of each node of each screen, by its pointer.
-    lines: BTreeMap<usize, BTreeMap<String, u32>>,
+    /// The declarations as `air.lua` collected them.
+    tables: serde_json::Value,
+    lines: Lines,
 }
 
 fn out_of_time() -> mlua::Error {
@@ -150,7 +94,9 @@ fn line(lua: &Lua, shared: &Shared) -> u32 {
             if own(debug, &shared.entry) {
                 return debug.current_line().map(|line| line as u32);
             }
-            debug.is_tail_call().then(|| shared.line.get())
+            debug
+                .is_tail_call()
+                .then(|| shared.line.load(Ordering::Relaxed))
         });
         match found {
             Some(Some(line)) => return line,
@@ -158,7 +104,7 @@ fn line(lua: &Lua, shared: &Shared) -> u32 {
             None => break,
         }
     }
-    shared.line.get()
+    shared.line.load(Ordering::Relaxed)
 }
 
 /// Whether the function on the stack is written in the entry.
@@ -167,31 +113,20 @@ fn own(debug: &mlua::debug::Debug, entry: &str) -> bool {
     source.is_some_and(|source| source.strip_prefix('@') == Some(entry))
 }
 
-fn text(value: &serde_json::Value) -> Option<Text> {
-    Some(Text {
-        en: value["en"].as_str()?.to_owned(),
-        ru: value["ru"].as_str()?.to_owned(),
-    })
-}
-
-fn empty() -> Node {
-    Node {
-        element: Element::Column(Container {
-            gap: 0.,
-            justify: Justify::Start,
-            align: Align::Stretch,
-            children: Vec::new(),
-        }),
-        size: Size::Fit,
-        when: None,
-        path: "/body".into(),
-    }
-}
-
 impl Addon {
     /// Check the manifest in `dir`, run the entry and collect what it
     /// declares.
     pub fn load(dir: &Path) -> Result<Self, Vec<Problem>> {
+        Self::load_with(dir, Default::default(), &mut Vec::new())
+    }
+
+    /// Load an add-on that keeps its current line in `line`. Without an
+    /// add-on its messages go to `log`.
+    fn load_with(
+        dir: &Path,
+        line: Arc<AtomicU32>,
+        log: &mut Vec<Message>,
+    ) -> Result<Self, Vec<Problem>> {
         let declared = api2::Manifest::load(dir, &CAPABILITIES)?;
         let source = std::fs::read_to_string(dir.join(&declared.entry)).map_err(|error| {
             vec![Problem {
@@ -203,37 +138,64 @@ impl Addon {
         })?;
         let shared = Rc::new(Shared {
             entry: declared.entry.clone(),
+            line,
             ..Default::default()
         });
         shared.callback.set("load");
-        let started = Self::start(&declared, &shared, &source);
-        let (lua, entry) = started.map_err(|error| vec![problem(&shared, &error)])?;
-        let mut addon = Self {
-            package: Package {
-                dir: dir.to_owned(),
-                manifest: Manifest {
-                    id: declared.id.clone(),
-                    version: declared.version,
-                    name: declared.name.clone(),
-                    icon: declared.icon.clone(),
-                    screens: Vec::new(),
-                    settings: None,
-                    quick: Vec::new(),
-                },
-                settings: Settings::default(),
-                screens: Vec::new(),
-            },
+        let loaded = Self::register(dir, declared, &shared, &source);
+        if loaded.is_err() {
+            *log = shared.log.take();
+        }
+        loaded
+    }
+
+    fn register(
+        dir: &Path,
+        declared: api2::Manifest,
+        shared: &Rc<Shared>,
+        source: &str,
+    ) -> Result<Self, Vec<Problem>> {
+        let started = Self::start(&declared, shared, source);
+        let (lua, entry) = started.map_err(|error| vec![problem(shared, &error)])?;
+        let (tables, lines) = Self::declarations(&declared, shared, &entry)?;
+        Ok(Self {
+            package: air_worker::package(dir, &declared, &tables, &lines)?,
+            entry,
+            lua,
+            shared: shared.clone(),
             instance: Instance::new(&declared, declared.permissions.clone(), 0),
             declared,
-            lua,
-            entry,
-            shared,
             inputs: None,
-            setting_lines: BTreeMap::new(),
-            lines: BTreeMap::new(),
+            tables,
+            lines,
+        })
+    }
+
+    /// What the entry declared, with the lines of its settings.
+    fn declarations(
+        declared: &api2::Manifest,
+        shared: &Shared,
+        entry: &Table,
+    ) -> Result<(serde_json::Value, Lines), Vec<Problem>> {
+        shared.steps.set(0);
+        let tables = entry
+            .get::<Function>("declared")
+            .and_then(|function| function.call::<mlua::Value>(()))
+            .map_err(|error| vec![problem(shared, &error)])?;
+        let tree = Tree::read(&tables, "").map_err(|message| {
+            vec![Problem {
+                code: "lua",
+                file: format!("{}:0", declared.entry),
+                path: String::new(),
+                message,
+            }]
+        })?;
+        let lines = Lines {
+            entry: declared.entry.clone(),
+            settings: tree.lines,
+            ..Default::default()
         };
-        addon.register()?;
-        Ok(addon)
+        Ok((tree.value, lines))
     }
 
     /// Prepare the language and run the entry.
@@ -252,7 +214,7 @@ impl Addon {
                 if debug.event() == mlua::debug::DebugEvent::Line {
                     if own(debug, &budget.entry) {
                         let line = debug.current_line().unwrap_or_default();
-                        budget.line.set(line as u32);
+                        budget.line.store(line as u32, Ordering::Relaxed);
                     }
                     return Ok(VmState::Continue);
                 }
@@ -380,71 +342,6 @@ impl Addon {
         }
     }
 
-    /// Turn the declarations into the package.
-    fn register(&mut self) -> Result<(), Vec<Problem>> {
-        let entry = self.declared.entry.clone();
-        let tables: mlua::Value = self
-            .call("declared", "load", ())
-            .map_err(|problem| vec![problem])?;
-        let tree = Tree::read(&tables, "").map_err(|m| vec![self.problem(0, "", m)])?;
-        let declared = tree.value;
-        let items = declared["settings"].as_array().map_or(0, Vec::len);
-        if items > 0 {
-            let schema = serde_json::json!({ "items": declared["settings"] });
-            self.package.settings = Settings::build(&entry, &schema).map_err(|problems| {
-                let place = |p| locate(&entry, &tree.lines, p, "/items", "/settings");
-                problems.into_iter().map(place).collect::<Vec<_>>()
-            })?;
-        }
-        if items > 0 {
-            self.package.manifest.settings = Some(entry.clone());
-            self.setting_lines = tree.lines;
-        }
-        let screens = declared["screens"].as_array().cloned().unwrap_or_default();
-        let limit = |what: &str, n: usize, most: usize| {
-            (n > most).then(|| self.problem(0, "", format!("at most {most} {what}")))
-        };
-        let quick = declared["quick"].as_array().cloned().unwrap_or_default();
-        let many = [
-            limit("screens", screens.len(), air_package::manifest::MAX_SCREENS),
-            limit("tiles", quick.len(), air_package::manifest::MAX_QUICK),
-            screens
-                .is_empty()
-                .then(|| self.problem(0, "", "air.screen declares no screen")),
-        ];
-        let many: Vec<_> = many.into_iter().flatten().collect();
-        if !many.is_empty() {
-            return Err(many);
-        }
-        for screen in &screens {
-            self.package.screens.push(Screen {
-                id: screen["id"].as_str().unwrap_or_default().to_owned(),
-                file: entry.clone(),
-                title: text(&screen["title"]).unwrap_or_else(|| self.declared.name.clone()),
-                body: empty(),
-            });
-        }
-        for tile in &quick {
-            let word = |key: &str| tile[key].as_str().unwrap_or_default().to_owned();
-            let target = word("target");
-            self.package.manifest.quick.push(Quick {
-                id: word("id"),
-                kind: if word("kind") == "open" {
-                    QuickKind::Open { screen: target }
-                } else {
-                    QuickKind::Toggle { setting: target }
-                },
-                icon: word("icon"),
-            });
-        }
-        let problems = self.package.icon_problems();
-        if problems.is_empty() {
-            Ok(())
-        } else {
-            Err(problems)
-        }
-    }
-
     /// Give the add-on new inputs. While one of its screens shows, the
     /// handlers of the values that changed run. Undeclared sensors are left
     /// out.
@@ -564,34 +461,15 @@ impl Addon {
 
     /// Build screen `screen` with the inputs of the last update.
     pub fn view(&mut self, screen: usize) -> Result<Node, Vec<Problem>> {
-        let id = self.package.screens[screen].id.clone();
-        let (tree, drawings): (mlua::Value, Vec<Table>) = self
-            .call("view", "view", id)
-            .map_err(|problem| vec![problem])?;
-        let whole = |message: String| vec![self.problem(0, "view", message)];
-        let tree = Tree::read(&tree, "/body").map_err(whole)?;
-        let drawings = drawings
-            .iter()
-            .map(convert::canvas)
-            .collect::<mlua::Result<Vec<_>>>()
-            .map_err(|error| whole(error.to_string()))?;
-        let mut lines = tree.lines;
-        let mut canvases = Vec::new();
-        for (index, (canvas, commands)) in drawings.into_iter().enumerate() {
-            let at = tree.canvases.get(index).cloned().unwrap_or_default();
-            for (command, line) in commands.into_iter().enumerate() {
-                lines.insert(format!("{at}/canvas/{command}"), line);
-            }
-            canvases.push(canvas);
-        }
+        let view = self.build(screen)?;
         let built = Node::build(
             &self.declared.entry,
-            &tree.value,
+            &view.tree,
             &self.package.settings,
-            &canvases,
+            &view.canvases,
         );
-        self.lines.insert(screen, lines);
-        let node = built.map_err(|problems| self.locate_all(screen, problems))?;
+        self.lines.screens.insert(screen, view.lines);
+        let node = built.map_err(|problems| self.lines.locate_all(screen, problems))?;
         // Icon files are checked against the tree that names them.
         let before = std::mem::replace(&mut self.package.screens[screen].body, node.clone());
         let icons = self.package.icon_problems();
@@ -599,27 +477,34 @@ impl Addon {
             return Ok(node);
         }
         self.package.screens[screen].body = before;
-        Err(self.locate_all(screen, icons))
+        Err(self.lines.locate_all(screen, icons))
     }
 
-    fn locate_all(&self, screen: usize, problems: Vec<Problem>) -> Vec<Problem> {
-        let place = |problem| self.locate(screen, problem);
-        problems.into_iter().map(place).collect()
-    }
-
-    /// The problem of a built screen with the line that made the component
-    /// in place of its pointer.
-    pub fn locate(&self, screen: usize, problem: Problem) -> Problem {
-        let entry = &self.declared.entry;
-        if problem.file == *entry && problem.path.starts_with("/items") {
-            return locate(entry, &self.setting_lines, problem, "/items", "/settings");
-        }
-        match self.lines.get(&screen) {
-            Some(lines) if problem.file == self.declared.entry => {
-                locate(&self.declared.entry, lines, problem, "", "")
+    /// Run the view of a screen without checking the tree it returns.
+    fn build(&mut self, screen: usize) -> Result<View, Vec<Problem>> {
+        let id = self.package.screens[screen].id.clone();
+        let (tree, drawings): (mlua::Value, Vec<Table>) = self
+            .call("view", "view", id)
+            .map_err(|problem| vec![problem])?;
+        let whole = |message: String| vec![self.problem(0, "view", message)];
+        let tree = Tree::read(&tree, "/body").map_err(whole)?;
+        let mut lines = tree.lines;
+        let mut canvases = Vec::new();
+        for (index, drawing) in drawings.iter().enumerate() {
+            let (canvas, commands) =
+                convert::canvas(drawing).map_err(|error| whole(error.to_string()))?;
+            let at = tree.canvases.get(index).cloned().unwrap_or_default();
+            for (command, line) in commands.into_iter().enumerate() {
+                lines.insert(format!("{at}/canvas/{command}"), line);
             }
-            _ => problem,
+            canvases.push(canvas);
         }
+        Ok(View {
+            screen,
+            tree: tree.value,
+            canvases,
+            lines,
+        })
     }
 
     /// A screen appeared: its `show` runs, then the handlers of every value.
@@ -761,41 +646,6 @@ fn setting_value(lua: &Lua, setting: &Setting, value: &Value) -> mlua::Result<ml
     }
 }
 
-/// `problem` with the line of the closest component above its pointer. The
-/// pointers of `lines` begin with `to` where those of problems have `from`.
-fn locate(
-    entry: &str,
-    lines: &BTreeMap<String, u32>,
-    problem: Problem,
-    from: &str,
-    to: &str,
-) -> Problem {
-    let mut at = match problem.path.strip_prefix(from) {
-        Some(rest) => format!("{to}{rest}"),
-        None => problem.path.clone(),
-    };
-    let field = problem.path.rsplit('/').next().unwrap_or_default();
-    let mut named = problem.message.clone();
-    // An index says nothing in the source.
-    if !field.is_empty() && !field.bytes().all(|b| b.is_ascii_digit()) {
-        named = format!("{field}: {named}");
-    }
-    loop {
-        if let Some(line) = lines.get(&at) {
-            return Problem {
-                file: format!("{entry}:{line}"),
-                path: String::new(),
-                message: named,
-                ..problem
-            };
-        }
-        let Some(end) = at.rfind('/') else {
-            return problem;
-        };
-        at.truncate(end);
-    }
-}
-
 /// An error of the interpreter as a problem at the line of the add-on.
 fn problem(shared: &Shared, error: &mlua::Error) -> Problem {
     let whole = error.to_string();
@@ -827,6 +677,11 @@ fn problem(shared: &Shared, error: &mlua::Error) -> Problem {
             .lines()
             .find_map(|l| place(l.trim_start(), &shared.entry))
             .map(|(line, _)| line)
+            // The end of the time or the memory leaves no traceback.
+            .or_else(|| {
+                let end = shared.spent() || matches!(cause, mlua::Error::MemoryError(_));
+                end.then(|| shared.line.load(Ordering::Relaxed))
+            })
     });
     let callback = shared.callback.get();
     let text = match cause {
