@@ -15,7 +15,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-const CONTROL: &str = "/tmp/air-appliance/ota";
+pub(super) const CONTROL: &str = "/tmp/air-appliance/ota";
 const RESERVE_KIB: u64 = 12544;
 
 /// A non-blocking reservation shared by HTTP and LCD operations.

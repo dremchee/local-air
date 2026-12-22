@@ -10,9 +10,9 @@ The update covers the `air-service` and `air-display` program pair on a first-ge
 
 1. Save the [launch backup](../INSTALL.md) and the installer file. First perform a regular installation and trial launch, then confirm it with `keep`.
 2. Verify the public key against a trusted source. Use the same installer to run `./local-air ota-enable /path/to/release.pub` and restart the device normally. The browser installer on Pages runs the same opt-in right after keep with the release key pinned in `usb-pin.ts`. The plan carries the generated dispatcher, watch, bootstrap and commit scripts, and a failure there leaves the kept installation without OTA. The development command with pre-verified hashes from `tools/appliance/pins.txt` is `sh tools/run.sh appliance-upgrade ota-enable --public-key /path/to/release.pub`.
-3. Connect power and wait until the charge reaches at least 50%. Enable web access on a trusted local network. HTTP transmits data without encryption. Avoid public networks and external port forwarding.
+3. Charge to at least 50%. It is better to keep the device plugged in. Startup scripts installed over USB before 0.2.14 also require a cable, see [below](#power). Enable web access on a trusted local network. HTTP transmits data without encryption. Avoid public networks and external port forwarding.
 4. Download a copy of the settings and history in the "System" section. Select the `.lair` file, upload it, and verify the version and description. The device accepts one maintenance operation at a time.
-5. Click "Install update" and confirm the version and release number on the LCD within 45 seconds. If you decline or the time runs out, the verified file remains available for another confirmation. If adapter power is lost after consent, the pending update may continue when power returns.
+5. Click "Install update" and confirm the version and release number on the LCD within 45 seconds. If you decline or the time runs out, the verified file remains available for another confirmation. If the charge or, with earlier scripts, the adapter is lost after consent, the pending update continues once the condition is met again.
 6. Wait for the device to finish writing history and restart. After the network comes back, log in again and check the status, both versions, and new readings. If the connection drops, read the state first. Do not blindly resubmit the installation.
 
 If the previous version is restored, write down the number of the rejected release. A fixed build must have a higher number. If both versions fail, the device falls back to launching the factory app. Keep the USB installer for [launch recovery](../INSTALL.md#usb-rollback).
@@ -43,7 +43,7 @@ The tool checks ARM ELF, the program role, path layout, and compatibility marker
 
 The browser recognizes confirmed WebUSB installations by the SHA-256 of their signed release manifest for each supported SnowApp build. The source list is in `site/.vitepress/theme/usb-update.ts`. Add both verified manifest hashes for a new source version before its successor ships. The release tag determines the target sequence. Pages stages the first 4,172 bytes of the matching online package as `usb/header`. The client verifies the signed header, version, sequence and both images against the signed USB plan.
 
-The additional commands in `site/content/public/usb-update/plan.sh` are signed separately with the offline USB signer (`ota sign`, using a new output file for `plan.sig`). Keep LF endings. The browser verifies the entire template before splitting it into legacy ADB commands. The old manager, supervisor and pinned key must match the new plan. Only the inactive update directory receives the new pair. Publishing `install` last hands control to the existing supervisor for a clean shutdown, trial and rollback. USB confirmation takes place in the browser. The LCD confirmation described below applies to Wi-Fi updates.
+The additional commands in `site/content/public/usb-update/plan.sh` are signed separately with the offline USB signer (`ota sign`, using a new output file for `plan.sig`). Keep LF endings. The browser verifies the entire template before splitting it into legacy ADB commands. The old manager and supervisor must match the hashes listed in `usb-update.ts` for these versions, and the pinned key must match the new plan. Only the inactive update directory receives the new pair. Publishing `install` last hands control to the existing supervisor for a clean shutdown, trial and rollback. USB confirmation takes place in the browser. The LCD confirmation described below applies to Wi-Fi updates.
 
 ## Online channel
 
@@ -74,7 +74,7 @@ The [receiver](../panel/src/services/ota.rs) verifies the signature before writi
 | --- | --- | --- | --- |
 | Check | Panel, header only | None, the offer stays in memory | The next check starts over |
 | Download or upload | Panel, after the signature check | `ready` and `signed`, state `ready` | `incoming` is discarded, an earlier `ready` pair stays |
-| Confirmation | Owner on the LCD, or in the browser over USB | None | The offer returns after 45 seconds |
+| Confirmation | Owner: **Install and restart** on the LCD, **Allow** on the LCD for a request from the web panel, or the browser over USB | None | A web request expires after 45 seconds |
 | Request | Panel, after it checks the signature, both images, session, power and space again | `candidate`, then `install`, state `pending` | Without `install`, the pair stays `ready` |
 | Trial | Boot manager | `trial`, state `trial` | The next boot commits or rolls back |
 | Outcome | Watcher after a healthy trial, or the manager | `result`, state `installed` or `rollback` | `trial` is removed last, so the outcome is recorded again |
@@ -95,6 +95,10 @@ The [manager](../station/scripts/appliance/appliance-ota.sh.in) and [supervisor]
 | `trial`, `appliance` directory missing or containing an unconfirmed version | The pair from `previous`, verified against `active`, is returned to `appliance` |
 | `active` already matches `candidate` | `installed` is written, the attempt marker is removed, and the old slot is cleaned up |
 | The confirmed pair cannot be launched | After the working processes stop, control returns to the OEM |
+
+### Power
+
+`ota_power` in the [common script](../station/scripts/appliance/appliance-ota-common.sh) needs at least 50% charge and a known battery status. The supervisor checks it before the restart and the manager before the switchover. Scripts installed before 0.2.14 also require `Charging` or `Full`. No update replaces the scripts, so such a device needs a cable for every update. The newer supervisor writes `battery` to `/tmp/air-appliance/ota`, and the panel asks for a cable when that word is missing. Restoring the stock firmware and all USB steps still require external power. A restart and an update on battery have not been tested on a device yet.
 
 The supervisor checks that both counters in `pair.health` increase, that the display lags by no more than six cycles, that at least 20 cycles have been displayed, and that a clean shutdown is ready. The trial launch is limited to 120 seconds. On failure, the previous pair takes over without a computer. After confirmation, the previous slot is freed. There is no permanent manual selection of older releases.
 

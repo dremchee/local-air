@@ -91,8 +91,7 @@ fn a_simulated_update_runs_to_the_end_without_a_worker() {
     assert!(f.download());
     assert_eq!(f.phase, Phase::Downloading);
     f.simulate(f.simulated_next().unwrap());
-    assert!(f.review(now));
-    assert!(f.approve(now));
+    assert!(f.install(now));
     assert_eq!(f.phase, Phase::Installing);
     assert!(f.install.is_none());
     f.simulate(f.simulated_next().unwrap());

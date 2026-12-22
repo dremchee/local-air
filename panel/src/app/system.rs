@@ -171,6 +171,7 @@ impl App {
             Page::Weather(_) => self.weather_tick(now) || moving,
             Page::Offset(_) => self.editors.offset.tick(now) || moving,
             Page::Wifi(_) => self.connectivity.wifi.tick(now) || moving,
+            Page::Update if self.maintenance.firmware.working() => true,
             _ => {
                 let max = if matches!(self.navigation.page, Page::History | Page::Forecast) {
                     self.horizontal_limit()

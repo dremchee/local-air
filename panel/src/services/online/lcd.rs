@@ -19,7 +19,6 @@ pub(crate) enum Phase {
     DownloadFailed(Failure),
     Current,
     Ready,
-    Confirm,
     ConfirmStock,
     Returning,
     StockFailed,
@@ -35,8 +34,13 @@ pub(crate) enum Phase {
 #[derive(Default)]
 pub struct Firmware {
     pub(crate) phase: Phase,
+    /// The startup scripts accept an update without a cable.
+    pub(crate) on_battery: bool,
     release: Option<Release>,
     deadline: Option<Instant>,
+    /// The install button takes the place of the download button. Ignore a
+    /// tap that was meant for the latter.
+    settled: Option<Instant>,
     previous: Phase,
     refresh: Option<Instant>,
     install: Option<JoinHandle<Phase>>,
@@ -75,17 +79,17 @@ fn install(release: Release) -> Phase {
     let result = (|| {
         let _claim = Slot::claim(&BUSY).ok_or(io::ErrorKind::WouldBlock)?;
         let store = Store::open(Path::new(device_paths::CONFIG))?;
-        if !diagnostics::powered() {
+        if !diagnostics::can_update() {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         // Verify the exact release shown on the confirmation page, including
         // both image digests, even if a web upload replaced it in the meantime.
-        store.install(&release, diagnostics::powered)
+        store.install(&release, diagnostics::can_update)
     })();
     match result {
         Ok(()) => Phase::Pending,
         Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
-            if diagnostics::powered() {
+            if diagnostics::can_update() {
                 Phase::Space
             } else {
                 Phase::Power
@@ -98,6 +102,18 @@ fn install(release: Release) -> Phase {
 impl Firmware {
     pub(crate) fn release(&self) -> Option<&Release> {
         self.release.as_ref()
+    }
+
+    /// The page has nothing to press and shows a spinner.
+    pub(crate) fn working(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::Checking
+                | Phase::Downloading
+                | Phase::Installing
+                | Phase::Pending
+                | Phase::Trial
+        )
     }
 
     pub(crate) fn can_check(&self) -> bool {
@@ -148,13 +164,16 @@ impl Firmware {
         self.release.is_some() && matches!(self.phase, Phase::Power | Phase::Space | Phase::Failed)
     }
 
-    pub(crate) fn review(&mut self, now: Instant) -> bool {
-        if (self.phase != Phase::Ready && !self.retry_install()) || self.release.is_none() {
+    /// The page of a downloaded release names the version and the effects, so
+    /// its button installs without another question.
+    pub(crate) fn install(&mut self, now: Instant) -> bool {
+        if (self.phase != Phase::Ready && !self.retry_install())
+            || self.release.is_none()
+            || self.settled.is_some_and(|at| now < at)
+        {
             return false;
         }
-        self.previous = Phase::Ready;
-        self.phase = Phase::Confirm;
-        self.deadline = Some(now + Duration::from_secs(45));
+        self.start(false);
         true
     }
 
@@ -190,21 +209,25 @@ impl Firmware {
     }
 
     pub(crate) fn approve(&mut self, now: Instant) -> bool {
-        if !matches!(self.phase, Phase::Confirm | Phase::ConfirmStock) {
+        if self.phase != Phase::ConfirmStock {
             return false;
         }
         if !self.deadline.take().is_some_and(|until| now < until) {
             self.phase = self.previous;
             return true;
         }
-        let stock = self.phase == Phase::ConfirmStock;
+        self.start(true);
+        true
+    }
+
+    fn start(&mut self, stock: bool) {
         if self.simulated {
             self.phase = if stock {
                 Phase::Returning
             } else {
                 Phase::Installing
             };
-            return true;
+            return;
         }
         if stock {
             self.release = None;
@@ -228,7 +251,6 @@ impl Firmware {
         } else {
             Phase::Failed
         };
-        true
     }
 
     pub fn poll(&mut self, dir: &Path, now: Instant, visible: bool) -> bool {
@@ -271,6 +293,9 @@ impl Firmware {
         let old_phase = self.phase;
         let old_release = self.release.take();
         self.phase = running.unwrap_or_else(|| self.read(dir));
+        if old_phase == Phase::Downloading && self.phase == Phase::Ready {
+            self.settled = Some(now + Duration::from_secs(1));
+        }
         self.phase != old_phase || self.release != old_release
     }
 
@@ -278,6 +303,7 @@ impl Firmware {
         let Ok(store) = Store::open(dir) else {
             return Phase::Disabled;
         };
+        self.on_battery = diagnostics::updates_on_battery();
         let Ok((state, _, release)) = store.snapshot() else {
             return Phase::CheckFailed(Failure::Invalid);
         };
@@ -354,7 +380,7 @@ fn check_offer_download_and_review_are_distinct_actions() {
     f.phase = f.online_phase(state.last.as_ref(), false);
     assert_eq!(f.phase, Phase::Available);
     assert!(f.can_download());
-    assert!(!f.review(now));
+    assert!(!f.install(now));
     assert!(!state.request(Some(18)));
     assert!(state.request(Some(17)));
     assert!(!state.request(None));
@@ -367,7 +393,7 @@ fn check_offer_download_and_review_are_distinct_actions() {
     f.phase = f.online_phase(state.last.as_ref(), false);
     assert_eq!(f.phase, Phase::DownloadFailed(Failure::Network));
     assert!(f.can_download());
-    assert!(!f.review(now));
+    assert!(!f.install(now));
     state.last.as_mut().unwrap().result = Err(Failure::Invalid);
     f.phase = f.online_phase(state.last.as_ref(), false);
     assert_eq!(f.phase, Phase::DownloadFailed(Failure::Invalid));
@@ -377,17 +403,17 @@ fn check_offer_download_and_review_are_distinct_actions() {
     state.last.as_mut().unwrap().request = Request::Check;
     f.phase = f.online_phase(state.last.as_ref(), false);
     assert_eq!(f.phase, Phase::CheckFailed(Failure::Invalid));
-    f.phase = Phase::Ready;
     f.release = Some(offer);
-    assert!(f.review(now));
-    assert_eq!(f.phase, Phase::Confirm);
-    assert!(f.cancel());
-    assert_eq!(f.phase, Phase::Ready);
-    f.phase = Phase::Failed;
-    assert!(f.retry_install());
-    assert!(f.review(now));
-    assert_eq!(f.phase, Phase::Confirm);
-    assert!(f.install.is_none());
+    f.simulated = true;
+    for phase in [Phase::Ready, Phase::Power, Phase::Space, Phase::Failed] {
+        f.phase = phase;
+        f.settled = Some(now + Duration::from_secs(1));
+        assert!(!f.install(now));
+        assert_eq!(f.phase, phase);
+        assert!(f.install(now + Duration::from_secs(1)));
+        assert_eq!(f.phase, Phase::Installing);
+        assert!(!f.install(now + Duration::from_secs(2)));
+    }
 }
 
 #[test]
@@ -420,10 +446,25 @@ fn long_notes_stay_clear_of_the_download_button() {
                 continue;
             }
             ui.app.screen.prefs.locale = locale;
+            ui.app.maintenance.firmware.phase = Phase::Available;
             ui.render(&mut frame).unwrap();
             assert!(frame[580 * SIDE..615 * SIDE]
                 .iter()
                 .all(|px| *px == frame[0]));
+            // The page that installs also names the power it needs.
+            ui.app.maintenance.firmware.phase = Phase::Ready;
+            for on_battery in [false, true] {
+                ui.app.maintenance.firmware.on_battery = on_battery;
+                ui.render(&mut frame).unwrap();
+                for gap in [482..492, 606..615] {
+                    assert!(
+                        frame[gap.start * SIDE..gap.end * SIDE]
+                            .iter()
+                            .all(|px| *px == frame[0]),
+                        "{locale:?} {on_battery} {gap:?}"
+                    );
+                }
+            }
         }
     }
 }

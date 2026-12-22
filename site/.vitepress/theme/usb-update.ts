@@ -10,6 +10,16 @@ const versions = new Map([
   ['d67e7bdaf5fc0092454099e8781183324f869c30a846566f96088146c9f4181a', '0.2.8'],
   ['036e4573dc8b4f0bd3fb33b44ce203eb71e3fa05cebc5439eea3962d3a9dad93', '0.2.8'],
 ])
+// All these versions share one dispatcher and supervisor for each original
+// startup file. Later ones differ, so the new launcher cannot provide them.
+const startup = new Map([
+  ['c5fb99932f7095604278fd0634f3597f3678cff841ae8433438164a3ffd69a70', [
+    '7a6727db9cb5b8d1be545ba34d73b0e3f2a92669decab6cd9f20c08c69059e6e',
+    '31d7f682e5d1524b17711db81875e2636aa7f79bf6f35f894d88ae25c08581f4']],
+  ['c38d532b44f02922aa850c247f0ddd227265c7873a35a20e9ac71ac21b9627e6', [
+    'fe8eecd518a59560e7e3449e414d65fa60bbc9407fee6d0218c7f9deee649ac2',
+    'c58eac0552412d47cc84c65fca166cb85cb7fa33487431047a45087f6c6d4829']],
+])
 const encode = (s: string) => new TextEncoder().encode(s)
 const decode = (b: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(b)
 export async function verifyUpdateScripts(bytes: Uint8Array, signature: Uint8Array) {
@@ -25,24 +35,20 @@ function sequence(version: string) {
   return version.split('.').reduce((n, part) => n * 1000 + Number(part), 0)
 }
 
-// Match the running dispatcher and supervisor to those in the signed USB
-// launcher. A different boot contract needs separate migration support.
+// An update keeps the dispatcher and supervisor of the first installation.
+// Recognize the released ones; anything else needs separate migration support.
 export async function prepareUpdate(scripts: Scripts, old: string, target: string,
   next: string, launcher: string, publicKey: string | null) {
   const version = versions.get(old)
   requireCheck(version && sequence(version) < sequence(target), 'USB_VERSION')
   requireCheck(publicKey && /^[0-9a-f]{64}$/.test(publicKey), 'SIGNATURE')
-  const pin = async (label: string) => {
-    const marker = "<<'" + label + "'\n"
-    const start = launcher.indexOf(marker)
-    const end = launcher.indexOf('\n' + label + '\n', start + marker.length)
-    requireCheck(start >= 0 && end > start, 'USB_VERSION')
-    return sha(encode(launcher.slice(start + marker.length, end + 1)))
-  }
+  const pins = [...startup].find(([original]) => launcher.includes(original))?.[1]
+  requireCheck(pins, 'USB_VERSION')
+  const [dispatcher, watch] = pins
   const check = scripts.check.replace('@OLD@', old).replace('@NEW@', next)
     .replace('@SEQUENCE@', String(sequence(target)))
     .replace('@KEY@', await sha(Uint8Array.from(publicKey.match(/../g)!, pair => parseInt(pair, 16))))
-    .replace('@WATCH@', await pin('END_WATCH')).replace('@DISPATCHER@', await pin('END_DISPATCHER'))
+    .replace('@WATCH@', watch).replace('@DISPATCHER@', dispatcher)
   return { old, version, check, publish: check + '\n' + scripts.publish, cleanup: scripts.cleanup }
 }
 

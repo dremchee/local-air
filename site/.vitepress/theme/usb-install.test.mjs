@@ -264,21 +264,18 @@ test('kept installations offer an update only for a recognized older active mani
   plan.on_device = true
   plan.version = '0.2.8'
   plan.key = 'a'.repeat(64)
-  plan.variants.app.launcher += `
-cat <<'END_WATCH'
-watch
-END_WATCH
-cat <<'END_DISPATCHER'
-boot
-END_DISPATCHER
-`
+  // The launcher names the original startup file. The pins of the scripts on
+  // the device follow from it, not from the scripts in the new launcher.
+  plan.variants.app.launcher += 'c5fb99932f7095604278fd0634f3597f3678cff841ae8433438164a3ffd69a70\n'
   const active = '8f7db863094dcbb621e7caa9f91d82fd1ff89a69c69c8409ca466d1fd49ade78'
-  const scripts = { probe: 'probe', check: 'check @OLD@', publish: 'publish' }
+  const scripts = { probe: 'probe', check: 'check @OLD@ @DISPATCHER@ @WATCH@', publish: 'publish' }
   responses.probe = active
   const info = await inspect(adb, plan, async () => scripts)
   assert.equal(info.state, 'update')
   assert.equal(info.update.version, '0.2.6')
-  assert.ok(log.includes('check ' + active))
+  assert.ok(log.includes('check ' + active +
+    ' 7a6727db9cb5b8d1be545ba34d73b0e3f2a92669decab6cd9f20c08c69059e6e' +
+    ' 31d7f682e5d1524b17711db81875e2636aa7f79bf6f35f894d88ae25c08581f4'))
   assert.ok(!log.includes('allocate'))
   plan.version = '0.2.5'
   await assert.rejects(inspect(adb, plan, async () => scripts), /USB_VERSION/)

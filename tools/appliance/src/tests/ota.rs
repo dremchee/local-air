@@ -226,3 +226,38 @@ fn ota_interrupted_rollback_and_cleanup_never_block_confirmed_boot() -> Result<(
     assert_eq!(read(d.base.join("appliance/air-service")), "healthy");
     Ok(())
 }
+
+#[test]
+fn ota_runs_on_battery_from_half_a_charge() -> Result<()> {
+    for (status, capacity, expected) in [
+        ("Discharging", "50", "new\n"),
+        ("Charging", "50", "new\n"),
+        ("Discharging", "49", "old\n"),
+        ("Charging", "49", "old\n"),
+        ("Unknown", "88", "old\n"),
+    ] {
+        let d = Device::new()?;
+        d.stage("new", 11)?;
+        fs::write(d.base.join("status"), format!("{status}\n"))?;
+        fs::write(d.base.join("capacity"), format!("{capacity}\n"))?;
+        assert_eq!(
+            d.boot("/bin/sh", "none", "none")?,
+            expected,
+            "{status} {capacity}"
+        );
+        // A refused update waits for the next start instead of being lost.
+        assert_eq!(d.ota.join("install").exists(), expected == "old\n");
+        // The display reads this to know that no cable is needed.
+        assert_eq!(read(d.base.join("control/ota")), "battery\n");
+    }
+    // The supervisor also asks for the restart on battery, and a failed
+    // trial still returns to the previous pair there.
+    let d = Device::new()?;
+    fs::write(d.base.join("status"), "Discharging\n")?;
+    assert_eq!(d.boot("/bin/sh", "request", "none")?, "old\nrequested\n");
+    fs::remove_file(d.ota.join("install"))?;
+    d.stage("bad", 22)?;
+    assert_eq!(d.boot("/bin/sh", "none", "bad")?, "bad\nold\n");
+    assert_eq!(read(d.ota.join("result")), "rolled_back 22\n");
+    Ok(())
+}

@@ -20,7 +20,38 @@ fn battery() -> (Option<u8>, Option<Supply>) {
 }
 
 pub(crate) fn powered() -> bool {
-    matches!(battery(),(Some(50..=100), Some(supply)) if supply.external())
+    enough(battery(), false)
+}
+
+/// The startup scripts come from the USB installation, not from an update.
+/// Without their consent an update would wait for a cable after the approval.
+pub(crate) fn updates_on_battery() -> bool {
+    text(super::ota::CONTROL).trim() == "battery"
+}
+
+pub(crate) fn can_update() -> bool {
+    enough(battery(), updates_on_battery())
+}
+
+fn enough((percent, supply): (Option<u8>, Option<Supply>), on_battery: bool) -> bool {
+    percent.is_some_and(|p| p >= 50) && supply.is_some_and(|s| on_battery || s.external())
+}
+
+#[test]
+fn an_update_needs_half_a_charge_and_a_cable_only_for_old_startup_scripts() {
+    use Supply::{Battery, Charging, Full};
+    for (percent, supply, cable, battery) in [
+        (Some(50), Some(Charging), true, true),
+        (Some(100), Some(Full), true, true),
+        (Some(50), Some(Battery), false, true),
+        (Some(49), Some(Battery), false, false),
+        (Some(49), Some(Charging), false, false),
+        (Some(80), None, false, false),
+        (None, Some(Charging), false, false),
+    ] {
+        assert_eq!(enough((percent, supply), false), cable);
+        assert_eq!(enough((percent, supply), true), battery);
+    }
 }
 
 pub(crate) fn space(dir: &Path) -> Option<(u64, u64)> {

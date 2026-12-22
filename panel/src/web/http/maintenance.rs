@@ -121,9 +121,11 @@ impl Site {
     pub(super) fn maintenance(&self, req: Input, peer: String, permit: Permit) -> Reply {
         if req.route == "/api/maintenance" {
             let ota = ota::status(&self.dir);
-            return Ok(json!({"ota":ota,"online":online::report(&self.dir),
+            return Ok(
+                json!({"ota":ota,"online":online::report(&self.dir),"updatesOnBattery":diagnostics::updates_on_battery(),
                 "diagnostics":diagnostics::report(&self.dir),
-                "backup":!ota::updating(&self.dir)}));
+                "backup":!ota::updating(&self.dir)}),
+            );
         }
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
@@ -164,7 +166,7 @@ impl Site {
         let install: Selection = serde_json::from_slice(&req.body).map_err(|_| 422u16)?;
         let store = ota::Store::open(&self.dir).map_err(|_| 409u16)?;
         let release = store.review(install.sequence).map_err(status)?;
-        if !diagnostics::powered() {
+        if !diagnostics::can_update() {
             return Err(409);
         }
         self.confirm(
@@ -173,7 +175,7 @@ impl Site {
         )?;
         store
             .install(&release, || {
-                self.live() && permit.valid(Instant::now()) && diagnostics::powered()
+                self.live() && permit.valid(Instant::now()) && diagnostics::can_update()
             })
             .map_err(status)?;
         Ok(json!({"ok":true}))

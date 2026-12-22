@@ -40,7 +40,7 @@ web_keys! {
     WebAccessTab, WebApproveHint, WebBadLogin, WebBusy, WebCheckFields,
     WebConflict, WebDenied, WebDeviceConfirm, WebError, WebFirstHint,
     WebOverview, WebIndoorAir, WebDemoValues, WebPasswordChanged, WebPasswordEffect, WebPasswordLength, WebPreview,
-    WebCharging, WebNotCharging, WebBackupRejected, WebFirmwarePower,
+    WebCharging, WebNotCharging, WebBackupRejected, WebFirmwarePower, WebFirmwareBattery,
     WebFirmwareFile, WebFirmwareUpload, WebFirmwareInstall, WebFirmwareReview,
     WebFirmwareReady, WebFirmwarePending, WebFirmwareTrial, WebFirmwareInstalled,
     WebFirmwareRollback, WebFirmwareIdle, WebFirmwareProgress, WebFirmwareRejected,

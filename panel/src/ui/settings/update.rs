@@ -19,7 +19,12 @@ impl Egui {
         let t = |k| app.screen.prefs.locale.text(k);
         let fw = &app.maintenance.firmware;
         let phase = fw.phase;
-        let confirm = matches!(phase, Phase::Confirm | Phase::ConfirmStock);
+        let confirm = phase == Phase::ConfirmStock;
+        let power = if fw.on_battery && !restore {
+            Key::OtaBattery
+        } else {
+            Key::OtaPower
+        };
 
         use widgets::Button;
         if !restore && phase == Phase::Disabled && !app.needs_install_restart() {
@@ -57,7 +62,7 @@ impl Egui {
                     };
                     Some((icon, title, body))
                 }
-                Phase::Power => Some((Dialog::Power, Key::OtaFailed, Key::OtaPower)),
+                Phase::Power => Some((Dialog::Power, Key::OtaFailed, power)),
                 Phase::Space => Some((Dialog::Warning, Key::OtaFailed, Key::OtaSpace)),
                 Phase::Failed => Some((Dialog::Warning, Key::OtaFailed, Key::OtaUnchanged)),
                 _ => None,
@@ -65,6 +70,10 @@ impl Egui {
             if let Some((icon, title, body)) = notice {
                 self.back(p, 30., false);
                 self.dialog_message(p, icon, t(title), t(body));
+                if fw.working() {
+                    let center = settings::FOOTER.center();
+                    self.spinner(app, p, center.into(), "loading", 56., 2000);
+                }
                 // An installation in progress offers nothing to press.
                 let action = match phase {
                     Phase::Installing | Phase::Pending | Phase::Trial => None,
@@ -123,18 +132,28 @@ impl Egui {
                     color::variant::MUTED_COOL,
                     600.,
                 );
-                notes.wrap.max_rows = 6;
+                notes.wrap.max_rows = if available { 6 } else { 4 };
                 if let Some(section) = notes.sections.first_mut() {
                     section.format.line_height = Some(38.);
                 }
                 let galley = p.layout_job(notes);
                 p.galley(pos2(60., 328.), galley, color::variant::MUTED_COOL);
+                if !available {
+                    let key = if fw.on_battery {
+                        Key::OtaBattery
+                    } else {
+                        Key::OtaRequirements
+                    };
+                    let note = typography::NOTE.layout(p, t(key), 600., WHITE);
+                    let top = settings::FOOTER.top() - settings::GAP - note.height;
+                    note.paint(p, pos2(60., top.round()));
+                }
             }
             air_ui::widget::footer::Action {
                 text: t(if available {
                     Key::OtaDownload
                 } else {
-                    Key::OtaInstall
+                    Key::OtaConfirm
                 }),
                 kind: Button::Primary,
                 enabled: true,
@@ -182,6 +201,8 @@ impl Egui {
                 for point in check {
                     p.circle_filled(point, 2., green);
                 }
+            } else if fw.working() {
+                self.spinner(app, p, icon, "loading", 56., 2000);
             } else {
                 self.image(p, "upgrade", icon.x - 28., icon.y - 28.);
             }
@@ -190,11 +211,7 @@ impl Egui {
                 line(icon.y + version_offset + status_offset, &text, 30., color);
             }
         } else if !restore {
-            if let Some(r) = fw.release().filter(|_| phase == Phase::Confirm) {
-                line(166., &format!("Local Air {}", r.version), 40., WHITE);
-            } else {
-                line(150., &version, 40., WHITE);
-            }
+            line(150., &version, 40., WHITE);
         }
         let status = match phase {
             Phase::Idle
@@ -206,30 +223,20 @@ impl Egui {
             | Phase::CheckFailed(_)
             | Phase::DownloadFailed(_) => None,
             Phase::Disabled => Some(Key::InstallRestart),
-            Phase::Confirm => Some(Key::OtaAsk),
             Phase::ConfirmStock => Some(Key::StockQuestion),
             Phase::Returning => Some(Key::StockReturning),
             Phase::StockFailed => Some(Key::StockFailed),
             Phase::Installing | Phase::Pending => Some(Key::OtaPending),
             Phase::Trial => Some(Key::WebFirmwareTrial),
             Phase::RolledBack => Some(Key::OtaRollback),
-            Phase::Power => Some(Key::OtaPower),
+            Phase::Power => Some(power),
             Phase::Space => Some(Key::OtaSpace),
             Phase::Failed => Some(Key::OtaFailed),
         };
         if let Some(key) = status {
             let body = typography::BODY.layout(p, t(key), 600., WHITE);
             let note = confirm.then(|| {
-                typography::NOTE.layout(
-                    p,
-                    t(if restore {
-                        Key::OtaPower
-                    } else {
-                        Key::OtaRequirements
-                    }),
-                    600.,
-                    color::variant::MUTED_COOL,
-                )
+                typography::NOTE.layout(p, t(Key::OtaPower), 600., color::variant::MUTED_COOL)
             });
             let top = if restore {
                 settings::TOP
@@ -248,13 +255,7 @@ impl Egui {
             }
         }
         if confirm {
-            let stock = phase == Phase::ConfirmStock;
-            let (button, key) = if stock {
-                (Button::Destructive, Key::StockShort)
-            } else {
-                (Button::Primary, Key::OtaConfirm)
-            };
-            button.paint(p, settings::row(4), t(key), true);
+            Button::Destructive.paint(p, settings::row(4), t(Key::StockShort), true);
             air_ui::widget::footer::Action {
                 text: t(Key::Cancel),
                 kind: Button::Secondary,

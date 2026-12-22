@@ -11,14 +11,14 @@ A package is a signed **`.lair`** file with the sensor service and the display a
 
 ## Before an update {#prepare-for-each-update}
 
-- Connect power and charge to at least 50%. Stay near the monitor to approve the request.
+- Charge to at least 50%. It is better to keep the monitor plugged in. If Local Air was installed over USB before version 0.2.14, the cable is required. Stay near the monitor to approve the request.
 - [Download a backup](./backup). Backup and restore are unavailable while an update is scheduled or on trial.
 
 ## Update from the CGS1 {#on-device}
 
 1. Connect to Wi-Fi with internet access and open **Settings → System update → Check for updates**. The monitor shows the new version and its release notes.
 2. Tap **Download** and wait for **Update downloaded**.
-3. Tap **Install** and confirm the restart.
+3. Read what is new and tap **Install and restart**. The installation starts at once.
 
 ## Update from the web panel {#approve}
 

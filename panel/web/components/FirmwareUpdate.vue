@@ -6,7 +6,12 @@ import { chooseUpload, request, uploadFirmware } from '../api';
 import { useStation } from '../station';
 import type { OnlineStatus, OtaStatus } from '../types';
 
-const props = defineProps<{ ota: OtaStatus | null; online: OnlineStatus | null; unavailable: boolean }>();
+const props = defineProps<{
+  ota: OtaStatus | null;
+  online: OnlineStatus | null;
+  unavailable: boolean;
+  onBattery: boolean;
+}>();
 const emit = defineEmits<{ refresh: []; status: [status: OtaStatus]; online: [status: OnlineStatus] }>();
 const { words, info, busy, operation, run, perform, toast, failure, language } = useStation();
 const selected = shallowRef<File>();
@@ -232,7 +237,15 @@ function install() {
           </div>
         </div>
         <div v-if="ota.state === 'ready'" class="install">
-          <p>{{ installing ? words.WebFirmwareReview : words.WebFirmwarePower }}</p>
+          <p>
+            {{
+              installing
+                ? words.WebFirmwareReview
+                : onBattery
+                  ? words.WebFirmwareBattery
+                  : words.WebFirmwarePower
+            }}
+          </p>
           <button
             type="button"
             class="primary"

@@ -14,8 +14,9 @@ ota_bound() {
     regular "$start" && regular "$ota/dispatcher" && test "$start" -ef "$ota/dispatcher" &&
         pinned "$ota/public.key" @KEY@ && pinned "$ota/original" @ORIGINAL@ && cmp -s "$root/original" "$ota/original"
 }
+# Half a charge outlasts an update and a rollback, with or without a cable.
 ota_power() {
-    grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status &&
+    grep -Eq '^(Charging|Full|Discharging)$' /sys/class/power_supply/battery/status &&
         test "$(cat /sys/class/power_supply/battery/capacity)" -ge 50
 }
 valid() (

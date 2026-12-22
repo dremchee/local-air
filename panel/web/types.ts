@@ -180,6 +180,7 @@ export interface Maintenance {
   online: OnlineStatus;
   diagnostics: Diagnostics;
   backup: boolean;
+  updatesOnBattery: boolean;
 }
 export interface Responses {
   locale: Language;

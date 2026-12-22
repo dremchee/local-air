@@ -131,6 +131,7 @@ const confirmReset = () => ask('reset');
   <section id="system">
     <FirmwareUpdate
       :ota="maintenance?.ota ?? null"
+      :on-battery="maintenance?.updatesOnBattery ?? false"
       :online="maintenance?.online ?? null"
       :unavailable="unavailable"
       @refresh="refresh"

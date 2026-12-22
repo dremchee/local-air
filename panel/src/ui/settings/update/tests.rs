@@ -69,19 +69,15 @@ fn update_content_uses_only_visible_lines_in_every_language() {
                 "{locale:?} {phase:?}: {middle}"
             );
         }
-        for phase in [Phase::Confirm, Phase::ConfirmStock] {
-            if phase == Phase::ConfirmStock {
-                ui.app.navigation.page = Page::Diagnostics(crate::about::Diagnostic::Restore);
-            }
-            ui.app.maintenance.firmware.phase = phase;
-            ui.render(&mut pixels).unwrap();
-            assert!(
-                pixels[500 * SIDE..520 * SIDE]
-                    .iter()
-                    .all(|&v| v == pixels[0]),
-                "{locale:?} {phase:?}"
-            );
-        }
+        ui.app.navigation.page = Page::Diagnostics(crate::about::Diagnostic::Restore);
+        ui.app.maintenance.firmware.phase = Phase::ConfirmStock;
+        ui.render(&mut pixels).unwrap();
+        assert!(
+            pixels[500 * SIDE..520 * SIDE]
+                .iter()
+                .all(|&v| v == pixels[0]),
+            "{locale:?}"
+        );
     }
 }
 
@@ -132,6 +128,8 @@ fn error_dialogs_clear_the_action_and_back_button_in_all_languages() {
             Phase::Trial,
             Phase::RolledBack,
         ] {
+            // The longer of the two power messages is the one for a battery.
+            ui.app.maintenance.firmware.on_battery = true;
             ui.app.maintenance.firmware.phase = phase;
             ui.render(&mut frame).unwrap();
             let bg = frame[0];
@@ -169,5 +167,32 @@ fn an_installation_in_progress_has_no_button() {
         let y = settings::FOOTER.center().y as usize;
         let empty = pixels[y * SIDE + settings::FOOTER.left() as usize + 12] == pixels[0];
         assert_eq!(empty, phase != Phase::RolledBack, "{phase:?}");
+    }
+}
+
+#[test]
+fn work_in_progress_keeps_a_spinner_turning() {
+    let mut ui = Preview::new().unwrap();
+    ui.app.navigation.page = Page::Update;
+    let mut first = vec![[0; 4]; SIDE * SIDE];
+    let mut second = first.clone();
+    for (phase, turning) in [
+        (Phase::Checking, true),
+        (Phase::Downloading, true),
+        (Phase::Installing, true),
+        (Phase::Pending, true),
+        (Phase::Trial, true),
+        (Phase::Idle, false),
+        (Phase::Current, false),
+        (Phase::Power, false),
+        (Phase::Failed, false),
+    ] {
+        ui.app.maintenance.firmware.phase = phase;
+        for (at, frame) in [(100, &mut first), (540, &mut second)] {
+            let redraw = ui.app.tick_ui(std::time::Duration::from_millis(at));
+            assert_eq!(redraw, turning, "{phase:?}");
+            ui.render(frame).unwrap();
+        }
+        assert_eq!(first != second, turning, "{phase:?}");
     }
 }

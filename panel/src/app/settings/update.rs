@@ -15,14 +15,7 @@ impl App {
     }
 
     pub(crate) fn update_input(&mut self, start: Point, end: Point) -> bool {
-        let row = |i| settings::hit(i, start, end);
         let phase = self.maintenance.firmware.phase;
-        if phase == Phase::Confirm {
-            if settings::footer_tapped(start, end) {
-                return self.maintenance.firmware.cancel();
-            }
-            return row(4) && self.maintenance.firmware.approve(Instant::now());
-        }
         if settings::footer_tapped(start, end) {
             if self.needs_install_restart() {
                 self.go_to(Page::Installation);
@@ -31,7 +24,7 @@ impl App {
             return if self.maintenance.firmware.can_download() {
                 self.maintenance.firmware.download()
             } else if phase == Phase::Ready || self.maintenance.firmware.retry_install() {
-                self.maintenance.firmware.review(Instant::now())
+                self.maintenance.firmware.install(Instant::now())
             } else {
                 self.maintenance.firmware.check()
             };

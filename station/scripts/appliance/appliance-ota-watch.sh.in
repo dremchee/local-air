@@ -11,7 +11,9 @@ ota_confirm() {
             record active "$(cat "$ota/candidate")" && finish_trial installed || return 1
         reclaim "$ota/previous"
     fi
-    : >"$control/ota"
+    # Tells the display that this supervisor also updates on battery. Earlier
+    # ones leave the file empty and wait for a cable.
+    echo battery >"$control/ota"
 }
 ota_request() {
     test "$ota_restart" = no && regular "$control/ota" && regular "$ota/install" &&
