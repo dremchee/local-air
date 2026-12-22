@@ -404,11 +404,12 @@ The host and ARM suites, `make stand-check`, `make stand-runners` and `make inst
 | Screensaver | Installed | 26.16 | 30,356 | 27.2 | 1.98 |
 | Screensaver | Migrated | 26.40 | 33,828 | 27.1 | 2.01 |
 
-The panel uses 3.5 to 5.5 MB more memory. The share caused by running the file from RAM is not separated yet. The collector kept its process through both switches and the return to the installed panel, and the settings file did not change.
+The panel uses 3.5 to 5.5 MB more memory. Running the file from RAM does not explain it: in `/proc/PID/smaps` 45 s after start, both files map about 3.6 MB. Of the 3.4 MB difference at that point, 2.6 MB is in anonymous blocks, including a new one of 2 MB, and 0.8 MB is in the heap. The collector kept its process through both switches and the return to the installed panel, and the settings file did not change.
 
 **Remaining work**
 
-- Measure the migrated supervisor and collector on the CGS1, and the panel memory when it starts from flash. An OTA-enabled monitor needs a signed package for the pair.
+- Find the owner of the new 2 MB block in the panel.
+- Measure the migrated supervisor and collector on the CGS1. An OTA-enabled monitor needs a signed package for the pair.
 - On the test CGS1, compare flash writes and the load with the display off with the [recorded measurements](../panel/docs/COMPARE.md#load-with-the-display-off), using a comparable workload. The stand cannot replace these figures.
 - Follow the matching product-roadmap acceptance steps on the device for the migrated update, backup, restart and Wi-Fi operations.
 - Repeat the installer and source packaging checks when those paths change and before a release.
