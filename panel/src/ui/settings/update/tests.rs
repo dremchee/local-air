@@ -127,6 +127,10 @@ fn error_dialogs_clear_the_action_and_back_button_in_all_languages() {
             Phase::Power,
             Phase::Space,
             Phase::Failed,
+            Phase::Installing,
+            Phase::Pending,
+            Phase::Trial,
+            Phase::RolledBack,
         ] {
             ui.app.maintenance.firmware.phase = phase;
             ui.render(&mut frame).unwrap();
@@ -146,5 +150,24 @@ fn error_dialogs_clear_the_action_and_back_button_in_all_languages() {
                 "{locale:?} {phase:?}"
             );
         }
+    }
+}
+
+#[test]
+fn an_installation_in_progress_has_no_button() {
+    let mut ui = Preview::new().unwrap();
+    ui.app.navigation.page = Page::Update;
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    for phase in [
+        Phase::Installing,
+        Phase::Pending,
+        Phase::Trial,
+        Phase::RolledBack,
+    ] {
+        ui.app.maintenance.firmware.phase = phase;
+        ui.render(&mut pixels).unwrap();
+        let y = settings::FOOTER.center().y as usize;
+        let empty = pixels[y * SIDE + settings::FOOTER.left() as usize + 12] == pixels[0];
+        assert_eq!(empty, phase != Phase::RolledBack, "{phase:?}");
     }
 }

@@ -31,8 +31,18 @@ impl Egui {
             self.dialog_message(p, Dialog::Install, &version, &body);
             return;
         }
+        let restart = !restore && app.needs_install_restart();
         if !restore {
-            let error = match phase {
+            // A state with nothing but a message gets the whole screen.
+            let notice = match phase {
+                Phase::Installing | Phase::Pending => {
+                    Some((Dialog::Install, Key::SystemUpdate, Key::OtaPending))
+                }
+                Phase::Trial => Some((Dialog::Install, Key::SystemUpdate, Key::TrialDisplay)),
+                Phase::RolledBack => Some((Dialog::Warning, Key::OtaFailed, Key::OtaRollback)),
+                Phase::Disabled if restart => {
+                    Some((Dialog::Install, Key::SystemUpdate, Key::InstallRestart))
+                }
                 Phase::CheckFailed(reason) | Phase::DownloadFailed(reason) => {
                     let title = if matches!(phase, Phase::DownloadFailed(_)) {
                         Key::OtaDownloadFailed
@@ -52,20 +62,25 @@ impl Egui {
                 Phase::Failed => Some((Dialog::Warning, Key::OtaFailed, Key::OtaUnchanged)),
                 _ => None,
             };
-            if let Some((icon, title, body)) = error {
+            if let Some((icon, title, body)) = notice {
                 self.back(p, 30., false);
                 self.dialog_message(p, icon, t(title), t(body));
-                let action = if matches!(phase, Phase::DownloadFailed(_)) && !fw.can_download() {
-                    Key::OtaCheck
-                } else {
-                    Key::Retry
+                // An installation in progress offers nothing to press.
+                let action = match phase {
+                    Phase::Installing | Phase::Pending | Phase::Trial => None,
+                    Phase::RolledBack => Some(Key::OtaCheck),
+                    Phase::Disabled => Some(Key::Restart),
+                    Phase::DownloadFailed(_) if !fw.can_download() => Some(Key::OtaCheck),
+                    _ => Some(Key::Retry),
                 };
-                air_ui::widget::footer::Action {
-                    text: t(action),
-                    kind: Button::Primary,
-                    enabled: true,
+                if let Some(action) = action {
+                    air_ui::widget::footer::Action {
+                        text: t(action),
+                        kind: Button::Primary,
+                        enabled: true,
+                    }
+                    .paint(p, settings::FOOTER);
                 }
-                .paint(p, settings::FOOTER);
                 return;
             }
         }
@@ -127,7 +142,6 @@ impl Egui {
             .paint(p, settings::FOOTER);
             return;
         }
-        let restart = !restore && app.needs_install_restart();
         if !restore
             && matches!(
                 phase,
