@@ -229,7 +229,7 @@ The [collector](../src/live/particles.rs) checks the number after reading the UA
 
 ### PM2.5 night mode
 
-On "Settings → PM2.5 sensor", the "Measure at night" switch and the "Interval" row control the fan at night: "Continuous", or every 15, 30, or 60 minutes. Turning the switch off writes `paused` and keeps the previous interval in `pm25_night_last`. Night is the same `from`–`to` window as the display night shutoff, in the `clock.offset_min` time zone, even if the display shutoff is disabled. With "Same time as display" off, `pm25_own_night: true` and a separate `pm25_from`–`pm25_to` window apply, 23:00–07:00 by default. The choice is stored in `pm25_night`:
+On "Settings → PM2.5 sensor", the "Measure at night" switch and the "Interval" row control the fan at night: "Continuous", or every 15, 30, or 60 minutes. The night rows are shown only while the sensor is enabled. Turning the switch off writes `paused` and keeps the previous interval in `pm25_night_last`. Night is the same `from`–`to` window as the display night shutoff, in the `clock.offset_min` time zone, even if the display shutoff is disabled. With "Same time as display" off, `pm25_own_night: true` and a separate `pm25_from`–`pm25_to` window apply, 23:00–07:00 by default. The choice is stored in `pm25_night`:
 
 | Value | At night |
 | --- | --- |

@@ -68,11 +68,9 @@ pub(crate) fn tapped(
     list(page, prefs, can_pm25)?.tap(start, end).copied()
 }
 
-/// The line under the sensor switch.
-pub(crate) const STATUS: usize = 1;
-
 /// The lines of a PM2.5 page, or `None` for other pages. The page
-/// writes the sensor status into the blank line [`STATUS`].
+/// writes the sensor status into the blank last line of the sensor page,
+/// below the settings, so that no row moves when the status changes.
 pub fn list(page: Page, prefs: &Preferences, can_pm25: bool) -> Option<List<'static, Action>> {
     let locale = prefs.locale;
     let clock = |m: u16| {
@@ -108,16 +106,19 @@ pub fn list(page: Page, prefs: &Preferences, can_pm25: bool) -> Option<List<'sta
                 can_pm25 || prefs.pm25.enabled,
                 Action::Sensor,
             ));
-            items.push(Item::still(Line::Blank));
-            let night = prefs.pm25.measuring_at_night();
-            items.push(switch(Key::Pm25MeasureAtNight, night, true, Action::Night));
-            if night {
-                let value = name(prefs.pm25.interval(), prefs.pm25.night_minutes, locale);
-                items.push(link(Key::Pm25NightInterval, value, Action::OpenInterval));
+            // The night settings mean nothing without the sensor.
+            if prefs.pm25.enabled {
+                let night = prefs.pm25.measuring_at_night();
+                items.push(switch(Key::Pm25MeasureAtNight, night, true, Action::Night));
+                if night {
+                    let value = name(prefs.pm25.interval(), prefs.pm25.night_minutes, locale);
+                    items.push(link(Key::Pm25NightInterval, value, Action::OpenInterval));
+                }
+                let (from, to) = prefs.pm25.window((prefs.from, prefs.to));
+                let value = format!("{} - {}", clock(from), clock(to));
+                items.push(link(Key::AtNight, value, Action::OpenWindow));
             }
-            let (from, to) = prefs.pm25.window((prefs.from, prefs.to));
-            let value = format!("{} - {}", clock(from), clock(to));
-            items.push(link(Key::AtNight, value, Action::OpenWindow));
+            items.push(Item::still(Line::Blank));
         }
         Page::Pm25Window => {
             items.push(switch(
@@ -240,7 +241,7 @@ mod tests {
         let p = |nav: &App| nav.screen.prefs;
         assert!(p(&nav).pm25.measuring_at_night());
         // The interval row opens its own page.
-        tap(&mut nav, 360., crate::settings::row(3).center().y);
+        tap(&mut nav, 360., crate::settings::row(2).center().y);
         assert_eq!(nav.navigation.page, Page::Pm25Interval);
         tap(&mut nav, 360., crate::settings::row(2).center().y);
         assert_eq!(p(&nav).pm25.night, Night::Quarterly);
@@ -248,21 +249,35 @@ mod tests {
         assert!(chosen(&p(&nav), 2) && !chosen(&p(&nav), 1));
         tap(&mut nav, 60., 60.);
         assert_eq!(nav.navigation.page, Page::Pm25);
-        tap(&mut nav, 600., crate::settings::row(2).center().y);
+        tap(&mut nav, 600., crate::settings::row(1).center().y);
         assert_eq!(p(&nav).pm25.night, Night::Paused);
         // While paused the window row moves up into the interval's place.
         let lines = list(Page::Pm25, &p(&nav), true).unwrap();
         assert_eq!(lines.items.len(), 4);
-        assert_eq!(lines.items[3].action, Some(Action::OpenWindow));
-        tap(&mut nav, 360., crate::settings::row(3).center().y);
+        assert_eq!(lines.items[2].action, Some(Action::OpenWindow));
+        tap(&mut nav, 360., crate::settings::row(2).center().y);
         assert_eq!(nav.navigation.page, Page::Pm25Window);
         tap(&mut nav, 60., 60.);
         assert_eq!(nav.navigation.page, Page::Pm25);
-        tap(&mut nav, 600., crate::settings::row(2).center().y);
+        tap(&mut nav, 600., crate::settings::row(1).center().y);
         assert_eq!(p(&nav).pm25.night, Night::Quarterly);
         assert_eq!(p(&nav).pm25.night_minutes, 30);
         assert_eq!(name(Night::Quarterly, 30, Locale::Ru), "Раз в 30 минут");
         assert_eq!(name(Night::Quarterly, 7, Locale::En), "Every 15 minutes");
+    }
+
+    #[test]
+    fn a_disabled_sensor_hides_the_night_settings() {
+        let mut prefs = Preferences::default();
+        prefs.pm25.choose_interval(Night::Quarterly, 30);
+        prefs.pm25.set_enabled(false);
+        let lines = list(Page::Pm25, &prefs, true).unwrap();
+        assert_eq!(lines.items.len(), 2);
+        assert_eq!(lines.items[0].action, Some(Action::Sensor));
+        // The saved choice returns with the sensor.
+        prefs.pm25.set_enabled(true);
+        assert_eq!(list(Page::Pm25, &prefs, true).unwrap().items.len(), 5);
+        assert!(chosen(&prefs, 2));
     }
 
     #[test]

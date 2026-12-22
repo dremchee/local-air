@@ -179,7 +179,9 @@ impl Egui {
         if let Some(mut list) = pm25::list(page, &prefs, app.sensors.can_pm25) {
             if page == Page::Pm25 {
                 let (text, tone) = self.pm25_status_text(app);
-                list.items[pm25::STATUS].line = Line::Note { text, tone };
+                if let Some(status) = list.items.last_mut() {
+                    status.line = Line::Note { text, tone };
+                }
             }
             list.paint(p, self.marks(), |y, on| app.navigation.motion.switch(y, on));
             return true;
