@@ -10,7 +10,9 @@ After the site checks pass in such a run on `main`, the Pages job publishes the 
 
 ### Checking a clean clone
 
-Clone the repository into an empty folder and run the steps of the workflow there: `npm ci --prefix panel`, `cargo xtask ci`, `cargo xtask arm-check` and `make package`. After the crates moved to the architecture groups, all of them pass on a Mac without `panel/private`. Neither archive contains stock graphics, home paths or keys. Of the panel's private folder only the openly licensed Roboto font is included. To try the signing without the release key, create a throwaway key with `ota keygen` from [the signing example](../panel/examples/ota.rs) and pass it to `tools/ota-release.sh pack`. The plan signature verifies, and a changed plan is rejected. The checks on Ubuntu run only in GitHub Actions.
+Clone the repository into an empty folder and run the steps of the workflow there: `npm ci --prefix panel`, `cargo xtask ci`, `cargo xtask arm-check` and `make package`. After the crates moved to the architecture groups, all of them pass on a Mac without `panel/private`. Neither archive contains stock graphics, home paths or keys. Of the panel's private folder only the openly licensed Roboto font is included. To try the signing without the release key, create a throwaway key with `ota keygen` from [the signing example](../panel/examples/ota.rs) and pass it to `tools/ota-release.sh pack`. The plan signature verifies, and a changed plan is rejected.
+
+Clippy and the full suite on Ubuntu run in GitHub Actions. The Rust tests, except those of the desktop preview, also pass on Linux without it: build them on the Mac for `aarch64-unknown-linux-musl` with Zig as the C compiler and run them in the `busybox` image of the stand. The installer tests need `shasum`, which that image lacks. A script that calls `sha256sum` is enough.
 
 Complete the following checks before the first public release.
 
