@@ -29,7 +29,7 @@ mod canvas;
 mod run;
 pub mod wire;
 
-pub use canvas::Canvas;
+pub use canvas::{Canvas, Finger};
 pub use run::run;
 pub use wire::{Align, Color, Data, Date, Draw, Font, Kind, Manifest, Reading, Setting, Touch};
 

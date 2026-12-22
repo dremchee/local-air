@@ -6,41 +6,89 @@ use std::time::Duration;
 /// A finger that moved farther did not tap.
 const SLOP: f32 = 20.;
 
+/// The finger on the display, followed from frame to frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Finger {
+    /// Where it went down.
+    pub from: [f32; 2],
+    /// Where it is now.
+    pub at: [f32; 2],
+    /// It left `from` farther than a tap does.
+    pub moved: bool,
+}
+
 /// One frame: the touches since the last one and the list of what to draw.
 pub struct Canvas {
     now_ms: u64,
     touches: Vec<Touch>,
     tap: Option<[f32; 2]>,
+    /// The finger that is down, or was until this frame.
+    finger: Option<Finger>,
+    /// How far it moved since the last frame.
+    motion: [f32; 2],
     pub(crate) draws: Vec<Draw>,
     pub(crate) repaint_ms: u32,
 }
 
 impl Canvas {
-    pub(crate) fn new(now_ms: u64, touches: Vec<Touch>, down: &mut Option<[f32; 2]>) -> Self {
+    pub(crate) fn new(now_ms: u64, touches: Vec<Touch>, held: &mut Option<Finger>) -> Self {
         let mut tap = None;
-        let near = |a: [f32; 2], x: f32, y: f32| (a[0] - x).hypot(a[1] - y) <= SLOP;
+        let mut finger = *held;
+        let mut motion = [0., 0.];
         for touch in &touches {
             match *touch {
-                Touch::Down(x, y) => *down = Some([x, y]),
-                Touch::Move(x, y) => {
-                    if down.is_some_and(|at| !near(at, x, y)) {
-                        *down = None;
+                Touch::Down(x, y) => {
+                    *held = Some(Finger {
+                        from: [x, y],
+                        at: [x, y],
+                        moved: false,
+                    });
+                    finger = *held;
+                }
+                Touch::Move(x, y) | Touch::Up(x, y) => {
+                    if let Some(down) = held.as_mut() {
+                        motion[0] += x - down.at[0];
+                        motion[1] += y - down.at[1];
+                        down.at = [x, y];
+                        down.moved |= (down.from[0] - x).hypot(down.from[1] - y) > SLOP;
+                        finger = Some(*down);
+                        if matches!(touch, Touch::Up(..)) {
+                            if !down.moved {
+                                tap = Some([x, y]);
+                            }
+                            *held = None;
+                        }
                     }
                 }
-                Touch::Up(x, y) => {
-                    if down.take().is_some_and(|at| near(at, x, y)) {
-                        tap = Some([x, y]);
-                    }
+                Touch::Cancel => {
+                    *held = None;
+                    finger = None;
                 }
-                Touch::Cancel => *down = None,
             }
         }
         Self {
             now_ms,
             touches,
             tap,
+            finger,
+            motion,
             draws: Vec::new(),
             repaint_ms: wire::NEVER,
+        }
+    }
+
+    /// The finger that is down, or was lifted just now.
+    pub fn finger(&self) -> Option<Finger> {
+        self.finger
+    }
+
+    /// How far a finger that went down inside the rectangle moved since the
+    /// last frame: for lists and anything else that follows it.
+    pub fn drag(&self, x: f32, y: f32, width: f32, height: f32) -> [f32; 2] {
+        let inside = |f: Finger| within(f.from, x, y, width, height) && f.moved;
+        match self.finger.is_some_and(inside) {
+            true => self.motion,
+            false => [0., 0.],
         }
     }
 
@@ -168,9 +216,77 @@ impl Canvas {
         self.rect(x, y, width, height, 16., Color::FAINT);
         let (cx, cy) = (x + width / 2., y + height / 2.);
         self.text(cx, cy, 32., Color::WHITE, label);
-        self.tap
-            .is_some_and(|[px, py]| (x..=x + width).contains(&px) && (y..=y + height).contains(&py))
+        self.tap.is_some_and(|at| within(at, x, y, width, height))
     }
+
+    /// A switch of 104 × 56 from its left top corner. True when the finger
+    /// turned it.
+    pub fn toggle(&mut self, x: f32, y: f32, on: &mut bool) -> bool {
+        let turned = self.tap.is_some_and(|at| within(at, x, y, 104., 56.));
+        *on ^= turned;
+        let (ground, knob, at) = match *on {
+            true => (Color::WHITE, Color::BLACK, x + 76.),
+            false => (Color::FAINT, Color::GRAY, x + 28.),
+        };
+        self.rect(x, y, 104., 56., 28., ground);
+        self.circle(at, y + 28., 22., knob);
+        turned
+    }
+
+    /// A track from `x` to `x + width` at `y` with a knob for `value` between
+    /// `min` and `max`. True when the finger moved it.
+    pub fn slider(
+        &mut self,
+        x: f32,
+        y: f32,
+        width: f32,
+        value: &mut f32,
+        min: f32,
+        max: f32,
+    ) -> bool {
+        let span = (max - min).max(f32::MIN_POSITIVE);
+        let held = self
+            .finger
+            .filter(|f| within(f.from, x - 30., y - 40., width + 60., 80.));
+        let before = *value;
+        if let Some(finger) = held {
+            *value = min + span * ((finger.at[0] - x) / width).clamp(0., 1.);
+        }
+        let share = ((*value - min) / span).clamp(0., 1.);
+        self.line(&[[x, y], [x + width, y]], 6., Color::FAINT);
+        self.line(&[[x, y], [x + width * share, y]], 6., Color::WHITE);
+        self.circle(x + width * share, y, 18., Color::WHITE);
+        *value != before
+    }
+
+    /// A part of a circle around `x`, `y`, `stroke` wide: from `start` for
+    /// `sweep` degrees, clockwise from three o'clock.
+    #[allow(clippy::too_many_arguments)]
+    pub fn arc(
+        &mut self,
+        x: f32,
+        y: f32,
+        radius: f32,
+        start: f32,
+        sweep: f32,
+        stroke: f32,
+        color: Color,
+    ) {
+        let sweep = sweep.clamp(-360., 360.);
+        // A corner every few degrees, which looks round at this size.
+        let steps = (sweep.abs() / 4.).ceil().max(1.) as usize;
+        let points: Vec<_> = (0..=steps)
+            .map(|i| {
+                let angle = (start + sweep * i as f32 / steps as f32).to_radians();
+                [x + radius * angle.cos(), y + radius * angle.sin()]
+            })
+            .collect();
+        self.line(&points, stroke, color);
+    }
+}
+
+fn within([px, py]: [f32; 2], x: f32, y: f32, width: f32, height: f32) -> bool {
+    (x..=x + width).contains(&px) && (y..=y + height).contains(&py)
 }
 
 #[cfg(test)]
@@ -185,6 +301,34 @@ mod tests {
         let mut second = Canvas::new(1, vec![Touch::Up(105., 100.)], &mut down);
         assert!(second.button(0., 0., 200., 200., "a"));
         assert!(!second.button(300., 0., 200., 200., "b"));
+    }
+
+    #[test]
+    fn a_slider_and_a_list_follow_the_finger() {
+        let mut held = None;
+        let mut value = 0.;
+        let mut frame = Canvas::new(0, vec![Touch::Down(100., 50.)], &mut held);
+        assert!(frame.slider(0., 50., 200., &mut value, 0., 10.));
+        assert_eq!(value, 5.);
+        let mut frame = Canvas::new(1, vec![Touch::Move(150., 90.)], &mut held);
+        assert!(frame.slider(0., 50., 200., &mut value, 0., 10.));
+        assert_eq!(value, 7.5);
+        assert_eq!(frame.drag(0., 0., 200., 100.), [50., 40.]);
+        // A finger that went down elsewhere is not its own.
+        assert_eq!(frame.drag(300., 0., 200., 100.), [0., 0.]);
+        let frame = Canvas::new(2, vec![Touch::Up(150., 90.)], &mut held);
+        assert_eq!(frame.tap(), None);
+        let frame = Canvas::new(3, Vec::new(), &mut held);
+        assert_eq!(frame.finger(), None);
+    }
+
+    #[test]
+    fn a_tap_turns_a_switch() {
+        let mut held = None;
+        let touches = vec![Touch::Down(10., 10.), Touch::Up(10., 10.)];
+        let mut on = false;
+        assert!(Canvas::new(0, touches, &mut held).toggle(0., 0., &mut on));
+        assert!(on);
     }
 
     #[test]
