@@ -221,7 +221,7 @@ Publishing via [local MQTT](NETWORK.md) is optional. Time, backlight, language, 
 
 ### PM2.5 restart
 
-The LCD, web editor, backup restore, and settings reset use the [shared PM2.5 settings](../../crates/air-offsets/src/profile/pm25.rs). Enabling a previously disabled sensor increments `pm25_run` in the same file as `pm25_enabled`. An old profile without a run number is read as run 0. Other settings do not restart the sensor. A UI reset restores the factory state with PM2.5 enabled.
+The LCD, web editor, backup restore, and settings reset use the [shared PM2.5 settings](../../core/air-offsets/src/profile/pm25.rs). Enabling a previously disabled sensor increments `pm25_run` in the same file as `pm25_enabled`. An old profile without a run number is read as run 0. Other settings do not restart the sensor. A UI reset restores the factory state with PM2.5 enabled.
 
 The [collector](../src/live/particles.rs) checks the number after reading the UART. If the owner turned the sensor off and on between two polls, the previous frame is discarded. In `/v1/state`, the number is `sensors.pm25.pm25_run`. While the response belongs to an old run, the panel does not show its value.
 

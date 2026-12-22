@@ -128,6 +128,6 @@ The exchange works both ways. For example, the owner builds a screen in the brow
 
 ## Compatibility and on-device testing
 
-Store projects and the new screensaver selection separately from `display.json`. The [shared profile](../../crates/air-offsets/src/profile.rs) checks the screensaver number when reading sensor corrections. A number unknown to an older collector may cause the corrections to be reset on read. Compare measurements and corrections before installation, after it, and after a rollback.
+Store projects and the new screensaver selection separately from `display.json`. The [shared profile](../../core/air-offsets/src/profile.rs) checks the screensaver number when reading sensor corrections. A number unknown to an older collector may cause the corrections to be reset on read. Compare measurements and corrections before installation, after it, and after a rollback.
 
 For each stage, use the Mac first, then the [test rig and trial run](../../PLAN.md#how-to-test). Compare the stock display with single-page and multi-page projects under the same load. Record the first frame, p50 and p95 frame times during swipes, memory after repeated passes, and load with the display off in the [measurement log](COMPARE.md). Check long translations, unit changes, offline operation, and history continuity at quarter-hour boundaries.

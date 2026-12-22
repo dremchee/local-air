@@ -22,7 +22,7 @@ When a request completes or the sender disconnects, [path cleanup](mqtt-profile/
 
 ### 4. Settings size and version
 
-[The correction profile](air-offsets/src/profile.rs#L51) and [the time server list](air-offsets/src/time.rs#L65) use the same 16 KiB limit when parsing snapshots as the service uses when reading them. If time settings are missing or invalid, a valid empty version 1 profile is returned. The default list still means using DHCP and the stock servers. [Corrections](air-offsets/src/profile.rs#L104) and [time settings](air-offsets/src/time.rs#L79) were tested at the limit boundary.
+[The correction profile](../core/air-offsets/src/profile.rs#L51) and [the time server list](../core/air-offsets/src/time.rs#L65) use the same 16 KiB limit when parsing snapshots as the service uses when reading them. If time settings are missing or invalid, a valid empty version 1 profile is returned. The default list still means using DHCP and the stock servers. [Corrections](../core/air-offsets/src/profile.rs#L104) and [time settings](../core/air-offsets/src/time.rs#L79) were tested at the limit boundary.
 
 ### 5. Forecast time
 

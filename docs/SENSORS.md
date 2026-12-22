@@ -1,6 +1,6 @@
 # Sensor registry
 
-The CGS1 measures PM2.5, TVOC, CO2, humidity and temperature, and Local Air derives the PMV and POA comfort indices from them. One crate, [air-sensors](../crates/air-sensors/src/lib.rs), knows what each measurement is. The collector, the panel, the web panel, MQTT and add-ons read it instead of keeping their own copies. Names and colors stay in the panel, and stored files keep their own fixed orders.
+The CGS1 measures PM2.5, TVOC, CO2, humidity and temperature, and Local Air derives the PMV and POA comfort indices from them. One crate, [air-sensors](../core/air-sensors/src/lib.rs), knows what each measurement is. The collector, the panel, the web panel, MQTT and add-ons read it instead of keeping their own copies. Names and colors stay in the panel, and stored files keep their own fixed orders.
 
 [What the registry holds](#what-the-registry-holds) · [Stored orders](#stored-orders) · [Who reads it](#who-reads-it) · [What stays apart](#what-stays-apart) · [Adding a sensor](#adding-a-sensor)
 
@@ -26,7 +26,7 @@ Some orders are already written on devices, in backups and in Home Assistant. Ch
 
 | Format | Order | Table |
 | --- | --- | --- |
-| `display.json` offsets and the card positions | pm25, tvoc, co2, humidity, temperature | `ORDER` in [air-offsets](../crates/air-offsets/src/lib.rs), `SENSORS` in [panel/src/lib.rs](../panel/src/lib.rs) |
+| `display.json` offsets and the card positions | pm25, tvoc, co2, humidity, temperature | `ORDER` in [air-offsets](../core/air-offsets/src/lib.rs), `SENSORS` in [panel/src/lib.rs](../panel/src/lib.rs) |
 | History archive columns | co2, temperature, humidity, tvoc, with PM2.5 in its own table | `SENSORS` in the [archive](../station/src/history/archive.rs) |
 | MQTT discovery, topics and the Qingping payload | co2, pm25, temperature, humidity, tvoc | `ORDER` in the [MQTT adapter](../station/src/mqtt/mod.rs) |
 | Add-on `reading` keys | co2, pm25, tvoc, temperature, humidity | `READINGS` in [air-package](../crates/air-package/src/screen.rs) |

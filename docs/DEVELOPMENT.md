@@ -16,7 +16,8 @@ The [documentation site](../site/README.md) uses VitePress. Run `npm ci --prefix
 | --- | --- |
 | [panel](../panel/README.md) | Device display, [web interface](../panel/docs/WEB.md) and Mac preview. Builds `air-display` |
 | [station](../station/README.md) | Sensors, SQLite history, local API, MQTT and device control. Builds `air-service` |
-| [crates](../crates/) | Shared Rust libraries for the [sensor registry](../crates/air-sensors/) described in [SENSORS.md](SENSORS.md), [sensor offsets](../crates/air-offsets/), the [LCD UI kit](../crates/air-ui/), the [Wi-Fi driver](../crates/air-wifi/), [temporary files](../crates/air-files/), the [MQTT profile](../crates/mqtt-profile/), [forecasts](../crates/forecast-model/) and [device paths](../crates/device-paths/) |
+| [core](../core/) | Rust libraries for the [sensor registry](../core/air-sensors/) described in [SENSORS.md](SENSORS.md) and the [sensor offsets](../core/air-offsets/) |
+| [crates](../crates/) | Other shared Rust libraries for the [LCD UI kit](../crates/air-ui/), the [Wi-Fi driver](../crates/air-wifi/), [temporary files](../crates/air-files/), the [MQTT profile](../crates/mqtt-profile/), [forecasts](../crates/forecast-model/) and [device paths](../crates/device-paths/) |
 | [tools](../tools/README.md) | Rust utilities for maintenance, diagnostics and previews on a Mac |
 
 ## Working on a Mac

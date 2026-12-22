@@ -151,11 +151,11 @@ On a CGS1, `sh scripts/gpu-bench.sh --verify` matched all 58 frames drawn throug
 
 **Already implemented.**
 
-- The [shared state module](../crates/air-sensors/src/state.rs) defines `Reading`, `Sensors`, `Status` and the age limit. `Reading::expired` is the rule behind the [live feed](../station/src/live/feed.rs), the PM2.5 worker, quarter history and `fresh_value`. Units come from the sensor registry on both paths.
+- The [shared state module](../core/air-sensors/src/state.rs) defines `Reading`, `Sensors`, `Status` and the age limit. `Reading::expired` is the rule behind the [live feed](../station/src/live/feed.rs), the PM2.5 worker, quarter history and `fresh_value`. Units come from the sensor registry on both paths.
 - The [lifecycle rules](../station/src/lifecycle.rs) decide the TVOC start interval on both paths. The PM2.5 stream and the [simulation](../station/src/simulation/) share the channel monitor.
 - `State::snapshot` in the feed takes the time as an argument. The [parity tests](../station/src/live/feed/parity.rs) give the feed and a simulated channel the same attempts and compare value, raw value, age, sample time and counters every 100 ms. They cover success, failure, expiry, recovery, a reader that stops, warm-up and an untrusted clock. A PM2.5 test adds switching off.
 - Two status differences are intentional and described in [SIMULATION.md](../station/docs/SIMULATION.md): the number of misses before the first fault, and `abnormal` instead of `stale` after a failed read. Neither path shows a number in these states.
-- [Offsets](../crates/air-offsets/) never change a snapshot. The archive and the clients apply them to the published value, so they do not affect age or availability.
+- [Offsets](../core/air-offsets/) never change a snapshot. The archive and the clients apply them to the published value, so they do not affect age or availability.
 
 **Verification.** `cargo test --locked --offline -p air-sensors`, `cargo test --locked --offline -p air-offsets`, `cargo test --locked --offline -p air-service --test lifecycle`, `cargo test --locked --offline -p air-service --lib live::feed`, `cargo test --locked --offline -p air-service --lib live::particles`, `cargo test --locked --offline -p air-service --test simulation`, and `cargo test --locked --offline -p air-service --test state_contract`.
 
@@ -167,7 +167,7 @@ On a CGS1, `sh scripts/gpu-bench.sh --verify` matched all 58 frames drawn throug
 
 **Already implemented.**
 
-- [StationState](../crates/air-sensors/src/state.rs) decodes v1 snapshots once, before [panel caching](../panel/src/app/live.rs). The LCD and the [web overview](../panel/src/web/readings.rs) use that decoded state.
+- [StationState](../core/air-sensors/src/state.rs) decodes v1 snapshots once, before [panel caching](../panel/src/app/live.rs). The LCD and the [web overview](../panel/src/web/readings.rs) use that decoded state.
 - MQTT publishes from the collector's typed readings through the same freshness rule. Its topics, Home Assistant fields and the Qingping packet stay in the [MQTT adapters](../station/src/mqtt/). [Add-on](../crates/air-package/) reading keys come from the sensor registry. No further parsing is worth merging.
 - [Contract tests](../station/tests/state_contract.rs) pin the v1 field names and cover live, simulated and older packets, missing channels and unsupported versions. A panel older than the collector ignores unknown fields and channels. A newer panel accepts a packet without any single optional field. Only `version`, `now_ms` and `sensors` are mandatory. The simulator scenarios never publish a number that is not powered, collecting and fresh.
 
@@ -182,7 +182,7 @@ On a CGS1, `sh scripts/gpu-bench.sh --verify` matched all 58 frames drawn throug
 **Already implemented.**
 
 - The [collector archive](../station/src/history/archive.rs) owns [LAH1 recording and crash recovery](../station/docs/STATION.md#verifying-recovery-after-an-interrupted-write). The [panel](../panel/src/services/backup/history.rs) imports missing quarters under the [backup protocol](OTA.md#backup). The [operations table](../station/docs/STATION.md#history) names the owner and access mode of each read and write.
-- Both programs take the format from [air_sensors::archive](../crates/air-sensors/src/archive.rs): identifier, version, slot, tolerance, retention, size limit, accepted dates and channel order. Durability settings stay with each writer because they differ on purpose.
+- Both programs take the format from [air_sensors::archive](../core/air-sensors/src/archive.rs): identifier, version, slot, tolerance, retention, size limit, accepted dates and channel order. Durability settings stay with each writer because they differ on purpose.
 - Import recovery has [interruption tests](../panel/src/services/backup/tests/power.rs) for every step. `an_import_never_disturbs_an_active_recorder` imports into an archive that the real recorder keeps open.
 - [Simulator storage](../station/docs/STORAGE.md) is a separate contract. Moving the import to the collector is ARCH-14.
 
@@ -312,7 +312,7 @@ If ARCH-11 moves the Wi-Fi profiles to the supervisor, it must keep this order a
 
 **Already implemented.** [Panel app state](../panel/src/app/), [LCD UI](../panel/src/ui/), [web API](../panel/src/web/) and [web frontend](../panel/web/) share existing service calls. The panel persists [sensor requests](../ARCHITECTURE.md#sensor-requests) in `display.json`. [Snapshot handling](../panel/src/app/station.rs), [archive queries](../panel/src/app/history.rs) and the [history loader](../panel/src/app/history_loader.rs) work on `App` and are tested without a renderer.
 
-PM2.5 start, CO₂ calibration and TVOC reset are each one operation in the [preferences](../panel/src/app/preferences.rs) and the shared [PM2.5 profile](../crates/air-offsets/src/profile/pm25.rs). The LCD, web editor, backup restore and settings reset use them instead of changing the run counters. Only PM2.5 has a web action. The other two need the LCD dialog.
+PM2.5 start, CO₂ calibration and TVOC reset are each one operation in the [preferences](../panel/src/app/preferences.rs) and the shared [PM2.5 profile](../core/air-offsets/src/profile/pm25.rs). The LCD, web editor, backup restore and settings reset use them instead of changing the run counters. Only PM2.5 has a web action. The other two need the LCD dialog.
 
 The LCD, web and driver share the rules for [Wi-Fi names and passwords](../crates/air-wifi/src/contract.rs), and both clients share the manual clock correction and `Preferences::valid`. [Parity tests](../panel/src/web/tests/parity.rs) send the same input to both. Web edits add their own check that the page is current and that no editor is open on the LCD.
 
@@ -432,6 +432,12 @@ With the display off on the menu page, 100 s used 8.71 % of one core for the pan
 **Prerequisites.** ARCH-19 for the modules crossing a physical directory boundary. Move one verified responsibility group per task. Independent groups can stay in place.
 
 **Already implemented.** [Cargo.toml](../Cargo.toml) defines a single workspace with a shared lockfile and target cache. The existing firmware entry points are `air-service` and `air-display`.
+
+| Group | Moved | Still elsewhere |
+| --- | --- | --- |
+| Core | [air-sensors](../core/air-sensors/), [air-offsets](../core/air-offsets/) in [core](../core/) | Sensor processing and history in [station](../station/src/) |
+
+Core comes first because its two crates depend only on each other. Package names did not change.
 
 **Remaining work**
 

@@ -28,7 +28,7 @@ Earlier stages are described in the [matrix](../station/docs/MATRIX.md), [on-dev
 
 - [air-display](../panel/README.md#where-to-find-the-code) handles the display, input, and settings.
 - [air-service](../station/README.md#where-to-find-the-code) polls sensors, stores history, and serves HTTP and MQTT.
-- [air-offsets](../crates/air-offsets/src/lib.rs) defines shared offset rules for readings on the display and in history.
+- [air-offsets](../core/air-offsets/src/lib.rs) defines shared offset rules for readings on the display and in history.
 - [mqtt-profile](../crates/mqtt-profile/src/lib.rs) defines a shared publishing settings format for the service and the panel.
 - [Useful links](../LINKS.md): MQTT and Home Assistant for the CGS1, settings videos with timestamps, a SnowApp breakdown, and projects for other models.
 
@@ -121,7 +121,7 @@ In the factory `data/etc/init.d/start.sh`, the MiIO client and helper are launch
 - [x] Align [offsets](../panel/README.md#corrections-and-units) on cards and charts. On Mac, verify sign and unit changes, old profiles, both periods, and [preservation of raw readings](../station/docs/STATION.md#corrections-at-measurement-time).
 - [x] On Mac, compare [readings output](../panel/README.md#corrections-and-units) with SnowApp and Qt 5.15.19 rules. On 1,846,430 inputs, strings matched for all eight sensor and unit combinations. In a test with a 0.5 ppm CO₂ offset, frames of the main display, help, and both charts matched.
 - [x] On Mac, verify [an offset change during polling](../station/docs/STATION.md#corrections-at-measurement-time), replacement of the settings file between opening and validation, and both history periods after reopening the database. For [small TVOC offsets](../panel/README.md#corrections-and-units), cancellation, saving, and resetting to zero were verified. 72 frames were captured in nine languages.
-- [x] On Mac, compare [reading offsets at startup](../crates/air-offsets/src/profile.rs) with history writes. An old profile, missing fields, an unsupported language, corrupted JSON, wrong permissions, links, and a named pipe were verified.
+- [x] On Mac, compare [reading offsets at startup](../core/air-offsets/src/profile.rs) with history writes. An old profile, missing fields, an unsupported language, corrupted JSON, wrong permissions, links, and a named pipe were verified.
 
 - [x] Build a feature matrix from the available SnowApp copy and the local app requirements. Verify the distribution of 188 QML files and seven table pairs in the Snow.db copy.
 - [x] Using recordings and simulation, verify disabled PM2.5, gaps and stale readings, and history views for 24 hours and 30 days.
