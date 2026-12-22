@@ -1,6 +1,9 @@
 //! Private wpa_supplicant control socket client.
 use super::*;
 
+/// Longer than a scan of all channels, about 1.6 s on the CGS1.
+const SCAN_RETRY: Duration = Duration::from_secs(4);
+
 // Private client sockets. Keep unsolicited ATTACH notifications separate
 // from command replies. Never pass an SSID or key to a program's argv.
 pub(super) struct Control {
@@ -171,8 +174,15 @@ impl Control {
             return Err(Failure::Unavailable);
         }
         let start = Instant::now();
+        let mut asked = start;
         while start.elapsed() < Duration::from_secs(12) {
             self.running()?;
+            // The supplicant can drop a scan accepted while it rejoins a
+            // network, for example right after a cancelled connection.
+            if asked.elapsed() >= SCAN_RETRY {
+                let _ = self.request("SCAN");
+                asked = Instant::now();
+            }
             let event = self.event()?;
             if event.contains("CTRL-EVENT-SCAN-FAILED") {
                 return Err(Failure::Unavailable);

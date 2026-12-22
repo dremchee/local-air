@@ -573,3 +573,47 @@ fn malformed_input_ends_before_any_radio_command() {
     assert!(!conf.exists());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_dropped_scan_is_requested_again() {
+    let path = PathBuf::from(format!("/tmp/air-wifi-rescan-{}", std::process::id()));
+    let _ = fs::remove_file(&path);
+    let server = UnixDatagram::bind(&path).unwrap();
+    server
+        .set_read_timeout(Some(Duration::from_secs(8)))
+        .unwrap();
+    let client = path.clone();
+    let worker = thread::spawn(move || Control::at(&client)?.scan(&[]));
+    let mut monitor = None;
+    let mut scans = 0;
+    loop {
+        let mut buf = [0; 64];
+        let (n, sender) = server.recv_from(&mut buf).unwrap();
+        let sender = sender.as_pathname().unwrap();
+        let reply = match &buf[..n] {
+            b"ATTACH" => {
+                monitor = Some(sender.to_path_buf());
+                "OK\n"
+            }
+            b"SCAN" => {
+                scans += 1;
+                "OK\n"
+            }
+            b"SCAN_RESULTS" => "bssid / frequency / signal level / flags / ssid\n",
+            b"STATUS" => "wpa_state=COMPLETED\n",
+            _ => panic!("unexpected command"),
+        };
+        server.send_to(reply.as_bytes(), sender).unwrap();
+        // The first request is accepted, but its scan never runs.
+        if &buf[..n] == b"SCAN" && scans == 2 {
+            let event = b"<3>CTRL-EVENT-SCAN-RESULTS";
+            server.send_to(event, monitor.as_ref().unwrap()).unwrap();
+        }
+        if &buf[..n] == b"STATUS" {
+            break;
+        }
+    }
+    assert!(matches!(worker.join().unwrap(), Ok(Event::Networks(_))));
+    assert_eq!(scans, 2);
+    fs::remove_file(path).unwrap();
+}

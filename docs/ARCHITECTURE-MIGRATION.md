@@ -235,6 +235,7 @@ The supervisor publishes what it sees of wlan0 in [`wifi.status`](../crates/devi
 **Remaining work**
 
 - On a test CGS1, check a panel restart during a connection. These already work there with a second access point: a join, the return to the saved network, forgetting the network, the return after a rejected password, and leaving the page two seconds into a join. The return to the previous network took up to 13 s. The collector and the panel kept running, and the panel journal shows that the panel did not run the joins itself.
+- With the next installed build, leave the page during a join and open the list at once: the search for networks timed out there after 12 s, because the supplicant dropped a scan requested while it rejoined the previous network. The panel now repeats the request.
 - Confirm the join records in `supervisor.log` with the next installed build. The build tested there did not start the supervisor journal in `--appliance` mode.
 - Keep the supported stock configuration format, unknown network blocks, static IP behavior, DHCP lease semantics and rollback compatibility in every later change.
 - Before removing a profile writer, verify the reset paths described in ARCH-14. Test interrupted reset both before `wifi.lock` exists and during a panel restart under the lock. Keep cold recovery independent of the new endpoint. Only this handoff needs coordination with ARCH-14.
