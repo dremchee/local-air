@@ -15,6 +15,38 @@ const LOOK: Duration = Duration::from_millis(500);
 /// Lines of a failed build that reach the log.
 const ERRORS: usize = 40;
 
+/// Where the folder chosen in the window is kept between runs.
+fn remembered() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(Path::new(&home).join("Library/Application Support/Local Air Preview/project"))
+}
+
+/// Keep the folder for the next run.
+pub fn remember(dir: &Path) {
+    let Some(file) = remembered() else {
+        return;
+    };
+    let saved = file
+        .parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| fs::write(&file, dir.as_os_str().as_encoded_bytes()));
+    if let Err(e) = saved {
+        air_journal::report!("add-on folder not remembered: {e}");
+    }
+}
+
+/// What to open at the start: the path the user asks for now, else the last
+/// chosen folder while it exists, else the add-on of `make emulator`.
+pub fn at_start() -> Option<PathBuf> {
+    let env = |name| std::env::var_os(name).map(PathBuf::from);
+    env("LOCAL_AIR_ADDON")
+        .or_else(|| {
+            let saved = fs::read_to_string(remembered()?).ok()?;
+            Some(PathBuf::from(saved)).filter(|path| path.is_dir())
+        })
+        .or_else(|| env("LOCAL_AIR_DEFAULT_ADDON"))
+}
+
 pub struct Project {
     dir: Option<PathBuf>,
     host: Option<Host>,

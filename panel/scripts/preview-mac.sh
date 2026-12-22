@@ -47,8 +47,9 @@ if [ "${1:-}" = --watch ]; then
     cargo build --locked --offline -p local-air-preview -p air-addon \
         --bin local-air-preview --example pulse
     preview=$target/debug/local-air-preview
-    # The add-on of the Screens list. Set it to try a program of your own.
-    export LOCAL_AIR_ADDON="${LOCAL_AIR_ADDON:-$target/debug/examples/pulse}"
+    # The add-on until a folder is opened in the window. LOCAL_AIR_ADDON
+    # opens a folder or a program of your own.
+    export LOCAL_AIR_DEFAULT_ADDON="$target/debug/examples/pulse"
 fi
 cp "$preview" "$build/preview"
 mv -f "$build/preview" "$app/Contents/MacOS/local-air-preview"

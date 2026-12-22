@@ -118,6 +118,9 @@ impl Demo {
         if let Some(path) = &chosen {
             self.choosing = None;
             self.open_addon(path);
+            if self.addon.is_some() {
+                project::remember(path);
+            }
             self.ui.app.navigation.page = Page::AddonMenu;
         }
         let app = &mut self.ui.app;
@@ -168,9 +171,6 @@ impl Demo {
     /// The demo of the window, with the side panel.
     fn with_controls(dir: &Path) -> Result<Self> {
         let mut demo = Self::new(dir)?;
-        if let Some(path) = std::env::var_os("LOCAL_AIR_ADDON") {
-            demo.open_addon(path.as_ref());
-        }
         demo.controls = Some(controls::Controls::new(
             &mut demo.ui.app,
             &demo.state,
@@ -855,7 +855,11 @@ fn main() -> Result<()> {
         )?),
         _ => {
             log::listen();
-            Backend::Local(Box::new(Demo::with_controls(&dir)?))
+            let mut demo = Demo::with_controls(&dir)?;
+            if let Some(path) = project::at_start() {
+                demo.open_addon(&path);
+            }
+            Backend::Local(Box::new(demo))
         }
     };
     let mut app = App {
