@@ -395,9 +395,21 @@ Add a row to the table when a new boundary or regression needs a scenario. Radio
 
 The host and ARM suites, `make stand-check`, `make stand-runners` and `make installer` pass on the combined changes. `make stand-runners` includes the Wi-Fi driver and its service in the supervisor, with a simulated radio. The Wi-Fi service accounts for most of the growth of `air-service`. The workspace and its tests compile from the source archive. Tests that read `station/scripts/dev` fail there, because the archive leaves the development scripts out.
 
+**Verified on a CGS1.** The migrated panel ran from RAM with [`appliance-panel dev`](../station/docs/APPLIANCE.md#trial-display-update-without-stopping-sensors) next to the supervisor and collector installed before the Wi-Fi service. Each interval lasted about 100 s with untouched controls, Wi-Fi connected, MQTT and PM2.5 off:
+
+| Mode | Panel | Panel CPU, % of one core | Panel PSS, KiB | Frames per second | Seconds per sensor cycle |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Sensors page | Installed | 9.34 | 28,300 | 0.7 | 2.02 |
+| Sensors page | Migrated | 9.31 | 33,824 | 0.5 | 2.01 |
+| Screensaver | Installed | 26.16 | 30,356 | 27.2 | 1.98 |
+| Screensaver | Migrated | 26.40 | 33,828 | 27.1 | 2.01 |
+
+The panel uses 3.5 to 5.5 MB more memory. The share caused by running the file from RAM is not separated yet. The collector kept its process through both switches and the return to the installed panel, and the settings file did not change.
+
 **Remaining work**
 
-- On the test CGS1, compare memory, CPU load, sensor cadence, display behavior and flash writes with the [recorded measurements](../panel/docs/COMPARE.md#load-with-the-display-off), using a comparable workload. The stand cannot replace these figures.
+- Measure the migrated supervisor and collector on the CGS1, and the panel memory when it starts from flash. An OTA-enabled monitor needs a signed package for the pair.
+- On the test CGS1, compare flash writes and the load with the display off with the [recorded measurements](../panel/docs/COMPARE.md#load-with-the-display-off), using a comparable workload. The stand cannot replace these figures.
 - Follow the matching product-roadmap acceptance steps on the device for the migrated update, backup, restart and Wi-Fi operations.
 - Repeat the installer and source packaging checks when those paths change and before a release.
 
