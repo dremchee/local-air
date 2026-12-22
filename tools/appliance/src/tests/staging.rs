@@ -249,6 +249,40 @@ fn panel_private_stage_and_reuse() -> Result<()> {
     Ok(())
 }
 #[test]
+fn an_ota_installation_accepts_a_ram_panel_between_updates() -> Result<()> {
+    let tmp = fixture()?;
+    let ota = local(BASE).join("ota");
+    fs::create_dir(&ota)?;
+    fs::write(ota.join("dispatcher"), "dispatcher")?;
+    fs::write(ota.join("original"), OEM)?;
+    let active = sha(local(ROOT).join("manifest"))? + "\n";
+    fs::write(ota.join("active"), &active)?;
+    let prefix = panel::guard(WORK, "base", &panel::ota_guard());
+    let prepare = || panel::prepare_ram(&prefix, "base", 512);
+    // The launcher still boots the pair, so this is not an OTA start.
+    assert!(prepare().is_err());
+    fs::remove_file(local(START))?;
+    fs::hard_link(ota.join("dispatcher"), local(START))?;
+    for marker in ["install", "trial"] {
+        fs::write(ota.join(marker), "2010\n")?;
+        assert!(prepare().is_err());
+        fs::remove_file(ota.join(marker))?;
+    }
+    for (name, good) in [("active", active.as_str()), ("original", OEM)] {
+        fs::write(ota.join(name), "other\n")?;
+        assert!(prepare().is_err());
+        fs::write(ota.join(name), good)?;
+    }
+    assert!(!local(ROOT).join("panels").exists());
+    prepare()?;
+    let display = tmp.path().join("binary");
+    fs::write(&display, arm_panel())?;
+    panel::upload(&prefix, &panel::release(&display)?, &display, true)?;
+    assert_eq!(read(local(ROOT).join("air-display")), "old");
+    assert_eq!(read(local(START)), "dispatcher");
+    Ok(())
+}
+#[test]
 fn ram_requires_exclusive_slot_memory_and_own_mount() -> Result<()> {
     let tmp = fixture()?;
     let prefix = panel::guard(WORK, "base", &format!("cmp -s launcher {START}"));

@@ -124,7 +124,9 @@ Replacing the active binary or stopping the panel with a signal can trigger an e
 | `sh ../tools/run.sh appliance-panel try` | Transfers the new build, verifies SHA-256, asks the supervisor to switch only the display, and checks that cycles advance and the collector PID is unchanged |
 | `sh ../tools/run.sh appliance-panel base` | Restores the original egui from the installed bundle without starting SnowApp |
 
-For `check` and `try`, you can specify `--display PATH`. Switching the display closes the current interface, and unsaved changes are lost. Each new file takes space in `/data/.local-air/appliance/panels/<sha256>/air-display`, and the script keeps at least 12 MiB free. The selection lasts until reboot and does not change start.sh, the manifest, or the base build.
+On an [OTA-enabled installation](../../docs/OTA.md), use `appliance-panel dev`, which keeps the trial panel in RAM. It requires the OTA dispatcher at the next boot, the committed pair in place and no pending update.
+
+For `check`, `try` and `dev`, you can specify `--display PATH`. Switching the display closes the current interface, and unsaved changes are lost. Each new file takes space in `/data/.local-air/appliance/panels/<sha256>/air-display`, and the script keeps at least 12 MiB free. The selection lasts until reboot and does not change start.sh, the manifest, or the base build.
 
 The supervisor accepts the request from the session's private directory and checks the owner, permissions, absence of links, and the hash. The old panel must exit before a new DRM session opens. `panel.version` confirmation appears after two increasing cycle numbers from the panel. If the trial version fails to start, hangs, or crashes, the supervisor starts the base egui. If the base version fails again, the stock emergency fallback applies. Tests: `sh ../tools/run.sh test appliance staging` and `cargo test --release --locked --offline supervisor::appliance`.
 

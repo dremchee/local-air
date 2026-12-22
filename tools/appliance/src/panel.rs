@@ -53,6 +53,24 @@ done
 "###
     )
 }
+/// The next boot belongs to the OTA dispatcher, the installed pair is the
+/// committed one, and no update is pending or on trial.
+pub(super) fn ota_guard() -> String {
+    format!(
+        r###"
+test ! -L {BASE}/ota
+test ! -L {START}
+test ! -L {BASE}/ota/dispatcher
+test {START} -ef {BASE}/ota/dispatcher
+cmp -s original {BASE}/ota/original
+test ! -L {BASE}/ota/active
+test "$(sha256sum manifest | awk '{{print $1}}')" = "$(cat {BASE}/ota/active)"
+for name in install trial; do
+    test ! -e {BASE}/ota/$name
+    test ! -L {BASE}/ota/$name
+done"###
+    )
+}
 fn ram_mount() -> String {
     format!(
         r###"awk -v path={ROOT}/panels '$2==path {{
@@ -248,7 +266,14 @@ pub fn run(action: &str, file: Option<PathBuf>) -> Result<()> {
             "if cmp -s {ROOT}/launcher {START}; then echo installed; fi"
         ))? != "installed"
     {
-        promote::pending_guard(&work)?
+        if checked(format!(
+            "if test {START} -ef {BASE}/ota/dispatcher; then echo ota; fi"
+        ))? == "ota"
+        {
+            ota_guard()
+        } else {
+            promote::pending_guard(&work)?
+        }
     } else {
         format!("cmp -s launcher {START}")
     };
