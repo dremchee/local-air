@@ -17,6 +17,31 @@ export const chapters = {
       sections: ['qingping-compatibility-format'],
     },
   ],
+  sdk: [
+    {
+      slug: 'simulator',
+      sections: ['window', 'reload', 'states', 'logs'],
+    },
+    {
+      slug: 'json',
+      sections: ['manifest', 'screens', 'settings', 'quick', 'limits'],
+    },
+    {
+      slug: 'lua',
+      sections: ['start', 'first-screen', 'layout', 'limit', 'draw', 'tap', 'program', 'state'],
+    },
+    {
+      slug: 'lua-api',
+      sections: [
+        'library', 'lua-manifest', 'order', 'screen', 'ctx', 'values', 'components', 'canvas',
+        'lua-settings', 'lua-quick', 'on', 'navigation', 'other', 'lua-limits',
+      ],
+    },
+    {
+      slug: 'publish',
+      sections: ['check', 'pack', 'install-device', 'commands', 'problems'],
+    },
+  ],
   reference: [
     {
       slug: 'collector',

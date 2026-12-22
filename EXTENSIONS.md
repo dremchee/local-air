@@ -2,11 +2,11 @@
 
 Local Air is built to be extended by its users. A developer builds an add-on with screens, settings, quick panel tiles, data sources and custom drawing. `lair`, the SDK command-line tool, packs it into a package and installs it on a running CGS1. The SDK covers the whole path from a new project to an installed add-on, for a person or an AI agent. No firmware sources, Rust, ARM compiler, USB or shell access are needed. The monitor keeps measuring the air and recording history while add-ons are installed, updated and removed, and a failing add-on leaves the stock screens available.
 
-[What works today](#what-works-today) · [Lua and Canvas](docs/LUA-CANVAS.md) · [SDK and CLI](#sdk-for-users-and-ai-agents) · [Roadmap](PLAN.md#5-add-ons-without-rebuilding-the-firmware) · [Device API](API.md)
+[Guide for authors](https://dremchee.github.io/local-air/sdk) · [What works today](#what-works-today) · [Lua and Canvas](docs/LUA-CANVAS.md) · [SDK and CLI](#sdk-for-users-and-ai-agents) · [Roadmap](PLAN.md#5-add-ons-without-rebuilding-the-firmware) · [Device API](API.md)
 
 | A developer wants to | SDK part | Status |
 | --- | --- | --- |
-| Add screens, a settings page and quick panel tiles | [API 1](#what-works-today): JSON and SVG rendered with the stock UI kit | Works in this tree. Try [Rooms](sdk/examples/rooms) on Mac. The device loader and web installation were added after the v0.2.9 tag |
+| Add screens, a settings page and quick panel tiles | [API 1](#what-works-today): JSON and SVG rendered with the stock UI kit | Works in this tree. Try [Rooms](sdk/examples/rooms) on Mac. The device loader and web installation are in releases from v0.2.11 |
 | Add logic, state, touch handlers and their own drawing | [API 2](docs/LUA-CANVAS.md#first-add-on): Lua with native components, inline Canvas and fullscreen screens | Lua screens, settings, taps and inline Canvas [work in the simulator](sdk/README.md#write-the-screen-in-lua). Fullscreen is proposed. Devices get Lua after isolation and recovery tests |
 | Create, check, preview, pack and install a project | [`lair` CLI](#sdk-for-users-and-ai-agents), schemas, templates, simulator and structured errors | `lair new`, `check`, `pack`, and `install`, `list` and `remove` over the web panel work in [sdk](sdk). `make sdk` builds a folder with `lair` and the simulator, and `lair dev` runs the whole CGS1 interface on a Mac with the add-on, without the firmware sources. |
 | Show data from Home Assistant or an HTTP JSON service | [Named read-only connections](#integrations-and-custom-logic) | Planned |

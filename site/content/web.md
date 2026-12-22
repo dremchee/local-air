@@ -59,7 +59,7 @@ The browser does not receive saved URLs or keys. Leave a field blank to reuse a 
 
 ## Install an add-on {#addons}
 
-An add-on brings its own screens, settings and quick control buttons. You can [make one with the SDK](https://github.com/dremchee/local-air/blob/main/EXTENSIONS.md). Add-ons of this version describe their screens in JSON and contain no program code.
+An add-on brings its own screens, settings and quick control buttons. You can [make one with the SDK](./sdk). The monitor installs add-ons that describe their screens in JSON and contain no program code.
 
 1. Open **Add-ons**. Choose the add-on's `.lair` file under **Package file**, or its folder with `manifest.json` under **Package folder**.
 2. Select **Install**. If the package does not pass the check, the page lists each problem with its file, and the monitor keeps the version it had.
