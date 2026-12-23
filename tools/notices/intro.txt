@@ -17,9 +17,10 @@ Additional sources
 - D-DIN Condensed font by Datto, embedded in the panel for its digits
   https://www.datto.com/fonts/d-din (SIL OFL 1.1)
 - Rust standard library notices are included in the binary archive.
-- The device-assets build reads the Roboto and Source Han Sans device fonts
-  and Qt icons at runtime.
-  These assets and SnowApp are not included in the archives.
+- The display uses the device's Roboto and Source Han Sans fonts at runtime.
+  The source archive includes Roboto 2.137 by Google for desktop previews
+  under Apache License 2.0 (crates/LICENSE-APACHE). The display embeds SVG
+  artwork, including icons adapted from Lucide. SnowApp is not distributed.
 
 Location and optional weather services
 - GeoNames, https://www.geonames.org/export/ (CC BY 4.0).
