@@ -9,7 +9,7 @@ export default {
     guide: 'Первый запуск',
     troubleshooting: 'Решение проблем',
     cli: 'Установщик для терминала',
-    guideLink: 'Руководство',
+    wizard: 'Мастер установки',
     sensors: 'Датчики и история',
     web: 'Веб-панель',
     mqtt: 'MQTT и Home Assistant',

@@ -1,11 +1,11 @@
 ---
 layout: false
-title: Local Air for Qingping CGS1
-description: Compare Local Air and stock CGS1 firmware for browser control, local history and Home Assistant.
+title: Install Local Air over USB
+description: Connect a Qingping CGS1 and try Local Air in Chrome or Edge, one step at a time.
 ---
 
 <script setup>
-import Promo from '../.vitepress/theme/promo/Promo.vue'
+import Setup from '../.vitepress/theme/promo/Setup.vue'
 </script>
 
-<Promo />
+<Setup />

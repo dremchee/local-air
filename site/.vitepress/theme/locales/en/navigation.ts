@@ -9,7 +9,7 @@ export default {
     guide: 'First steps',
     troubleshooting: 'Troubleshooting',
     cli: 'Command-line installer',
-    guideLink: 'Guide',
+    wizard: 'Install wizard',
     sensors: 'Sensors and history',
     web: 'Web panel',
     mqtt: 'MQTT and Home Assistant',

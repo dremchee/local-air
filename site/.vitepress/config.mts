@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfigWithTheme, type DefaultTheme } from 'vitepress'
 import { chapters } from './chapters'
-import { repository, type Release } from './repository'
-import { loadRelease } from './release'
+import { repository } from './repository'
+import { loadReleaseVersion } from './release'
 import en from './theme/locales/en/navigation'
 import ru from './theme/locales/ru/navigation'
 import enDocs from './theme/locales/en/docs'
@@ -27,7 +27,7 @@ function navigation(prefix: string, copy: typeof en, { topics }: typeof enDocs):
   })
   return {
     ...copy.theme,
-    nav: [page('docs'), page('compare'), page('install'), page('guide', copy.pages.guideLink)],
+    nav: [{ text: copy.pages.wizard, link: prefix }, page('docs')],
     sidebar: [
       {
         text: copy.start,
@@ -42,7 +42,7 @@ function navigation(prefix: string, copy: typeof en, { topics }: typeof enDocs):
   }
 }
 
-export default defineConfigWithTheme<DefaultTheme.Config & { release?: Release | null }>({
+export default defineConfigWithTheme<DefaultTheme.Config & { releaseVersion?: string }>({
   title: 'Local Air',
   lang: 'en',
   appearance: 'dark',
@@ -84,7 +84,7 @@ export default defineConfigWithTheme<DefaultTheme.Config & { release?: Release |
     },
   },
   themeConfig: {
-    release: await loadRelease(),
+    releaseVersion: await loadReleaseVersion(),
     siteTitle: 'CGS1 <small>Local Air</small>',
     socialLinks: [{ icon: 'github', link: repository }],
     search: {

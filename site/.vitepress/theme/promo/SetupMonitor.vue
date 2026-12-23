@@ -54,7 +54,6 @@ onMounted(async () => {
   }
   if (disposed || fallback.value) return scene.dispose()
   const model = scene
-  const socket = model.anchor('Contact')
   const motion = () => { animated.value = !reduce.matches }
   motion()
   reduce.addEventListener('change', motion)
@@ -73,8 +72,8 @@ onMounted(async () => {
     model.renderSetup(position, gap, screen)
     stock.value = position <= .45
     front.value = position === 1
-    if (socket && position === 2 && gap === 0 && props.step === 'usb') {
-      const point = socket.project()
+    if (position === 2 && gap === 0 && props.step === 'usb') {
+      const point = model.projectSocket()
       pulse.value = { left: (1 + point.x) * 50 + '%', top: (1 - point.y) * 50 + '%' }
     } else pulse.value = undefined
   }

@@ -7,7 +7,7 @@ description: Connect your Qingping CGS1 over USB, try Local Air for one boot and
 
 The installer runs in desktop Chrome or Edge and writes to the monitor over USB. You do not need ADB or any other software. The first boot is a trial: until you confirm it, a restart brings back the stock interface.
 
-<p class="setup-link"><a href="./setup">Open the install wizard →</a></p>
+<p class="setup-link"><a href="./">Open the install wizard →</a></p>
 
 ## Before you start {#before}
 
@@ -25,7 +25,7 @@ The developer screen shows a device key. Keep it private and connect the monitor
 
 ## Install {#browser}
 
-1. In the [wizard](./setup), select **Connect CGS1**, choose Rockchip and wait for the compatibility check.
+1. In the [wizard](./), select **Connect CGS1**, choose Rockchip and wait for the compatibility check.
 2. Select **Install Local Air** and wait for the transfer to finish. Restart the CGS1 only if the wizard asks you to. After the transfer you can close the browser.
 3. [Set up the CGS1](./guide) and check the clock, touch and fresh readings.
 4. On the home screen tap **Installation → Install** and wait for **Installation complete**. The checks take at least 15 seconds.
@@ -39,7 +39,7 @@ If USB disconnects, reconnect in the wizard before you restart the monitor and c
 
 If Local Air was installed from this site, the wizard updates it in place. Settings and history stay on the monitor. [Download a backup](./backup) first to be safe.
 
-1. Connect the monitor in the [wizard](./setup) and choose Rockchip.
+1. Connect the monitor in the [wizard](./) and choose Rockchip.
 2. Compare the two versions and select **Update**.
 3. The CGS1 restarts and checks the new version. If it fails to start, the previous version comes back. Check the version in **About**.
 

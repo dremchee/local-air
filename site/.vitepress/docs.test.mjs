@@ -84,25 +84,12 @@ test('all UI dictionaries have matching keys and nonempty translations', async (
   }
 })
 
-test('release notes follow the USB version and never use HTML or asset URLs', async () => {
-  const { releaseInfo } = await import('./release.ts')
-  const release = {
-    tag: 'v0.2.8', draft: false, prerelease: false, publishedAt: '2026-12-20T18:18:06Z',
-    markdown: '- Changes\n', html: '<div>ignored</div>', assets: [{ url: 'https://example.org' }],
-  }
-  const lookup = changes => releaseInfo('0.2.8', 'Offline', async () =>
-    Response.json({ release: { ...release, ...changes } }))
-  assert.deepEqual(await lookup({}), { version: '0.2.8', notes: '- Changes', published: '2026-12-20' })
-  for (const changes of [{ tag: 'v0.2.7' }, { tag: 'v0.2.9' }, { draft: true }, { prerelease: true }]) {
-    assert.deepEqual(await lookup(changes), { version: '0.2.8', notes: 'Offline' })
-  }
-  assert.equal((await lookup({ publishedAt: 'invalid' })).published, undefined)
-  assert.equal((await lookup({ markdown: null })).notes, 'Offline')
-})
-
-test('release notes fall back to the package when UNGH is unavailable', async () => {
-  const { releaseInfo } = await import('./release.ts')
-  for (const request of [async () => { throw new Error('timeout') }, async () => Response.error(), async () => new Response('bad json')]) {
-    assert.deepEqual(await releaseInfo('0.2.8', 'Offline', request), { version: '0.2.8', notes: 'Offline' })
+test('the wizard opens at each locale root and old setup bookmarks reuse it', () => {
+  for (const dir of [root, ru]) {
+    const home = readFileSync(new URL('index.md', dir), 'utf8')
+    assert.match(home, /^layout: false$/m)
+    assert.match(home, /<Setup \/>/)
+    const bookmark = readFileSync(new URL('setup.md', dir), 'utf8')
+    assert.match(bookmark, /<!--@include: \.\/index\.md-->/)
   }
 })

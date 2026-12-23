@@ -3,19 +3,22 @@ import { computed, nextTick, onMounted, shallowRef, watch } from 'vue'
 import { readPlan } from '../usb-install'
 import { load } from '../usb-package'
 import UsbInstaller from '../UsbInstaller.vue'
-import { useCopy } from '../locales'
+import { useData, withBase } from 'vitepress'
+import { useCopy, useLanguage } from '../locales'
 import en from '../locales/en/setup'
 import ruCopy from '../locales/ru/setup'
-import { usePromo } from './usePromo'
 import Arrow from './Arrow.vue'
 import SetupMonitor from './SetupMonitor.vue'
 import SetupProgress from './SetupProgress.vue'
 import SetupHeading from './SetupHeading.vue'
-import './promo.css'
+import './setup.css'
 
-const { text, news, href, alternate, ru } = usePromo()
-const copy = useCopy(en, ruCopy)
-const release = shallowRef(news.value?.version ?? '')
+const { theme } = useData<{ releaseVersion?: string }>()
+const language = useLanguage()
+const copy = useCopy(en, ruCopy, language)
+const root = computed(() => language.value === 'ru' ? '/ru/' : '/')
+const other = computed(() => language.value === 'ru' ? 'en' : 'ru')
+const release = shallowRef(theme.value.releaseVersion ?? '')
 const title = computed(() => copy.value.title.replace('{version}', release.value ? ' ' + release.value : ''))
 const busy = shallowRef(false)
 type InstallerStep = Exclude<keyof typeof en.steps, 'model' | 'debug'>
@@ -131,9 +134,9 @@ onMounted(() => {
         <h1>{{ demo ? copy.demo : title }}</h1>
         <p v-if="!demo">{{ copy.subtitle }}</p>
       </hgroup>
-      <nav class="row" :inert="busy" :aria-label="text.nav.guides">
-        <a :href="href('install')" target="_blank" rel="noopener">{{ copy.manual }} <Arrow /></a>
-        <a :href="alternate(!ru) + (demo ? '?demo=' + page : '')" :lang="ru ? 'en' : 'ru'">{{ text.nav.otherLabel }}</a>
+      <nav class="row" :inert="busy" :aria-label="copy.navigation">
+        <a :href="withBase(root + 'docs')" target="_blank" rel="noopener">{{ copy.docs }} <Arrow /></a>
+        <a :href="withBase(other === 'ru' ? '/ru/' : '/') + (demo ? '?demo=' + page : '')" :lang="other">{{ other.toUpperCase() }}</a>
       </nav>
     </header>
     <div ref="workspace" class="workspace" :class="{ reverse: previousPage && page < previousPage }">
@@ -180,7 +183,7 @@ onMounted(() => {
         </template>
         <template #actions="{ state, handoff }">
           <button v-if="state === 'start'" type="button" @click="step = 'debug'">{{ copy.back }}</button>
-          <a v-if="state === 'kept' || (handoff && state === 'trial')" class="primary" :href="href('guide')">{{ copy.guide }} <Arrow /></a>
+          <a v-if="state === 'kept' || (handoff && state === 'trial')" class="primary" :href="withBase(root + 'guide')">{{ copy.guide }} <Arrow /></a>
         </template>
         <template #unsupported>
           <button type="button" @click="step = 'debug'">{{ copy.back }}</button>
@@ -188,7 +191,7 @@ onMounted(() => {
       </UsbInstaller>
     </div>
     <footer class="row" :inert="busy">
-      <a :href="href()">← {{ copy.home }}</a>
+      <a :href="withBase(root + 'install')" target="_blank" rel="noopener">{{ copy.manual }} <Arrow /></a>
       <nav v-if="dev && demo" class="pages" :aria-label="copy.demo">
         <button v-for="(name, i) of pages" :key="name" type="button" :title="copy.steps[name]"
           :aria-label="'0' + (i + 1) + ' ' + copy.steps[name]" :aria-current="page === i + 1 ? 'step' : undefined"

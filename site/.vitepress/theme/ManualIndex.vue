@@ -16,7 +16,7 @@ const groups = computed(() => Array.isArray(theme.value.sidebar) ? theme.value.s
       <div>
         <h1>{{ copy.title }}</h1>
         <p>{{ frontmatter.description }}</p>
-        <a :href="withBase(root + 'install')">
+        <a :href="withBase(root)">
           {{ copy.install }}
           <svg class="direction" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25">
             <path d="M2 14 14 2M3 2h11v11" />

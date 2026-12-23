@@ -4,7 +4,8 @@ export default {
   demo: 'Demo without USB',
   exitDemo: 'Exit demo',
   manual: 'Full guide',
-  home: 'Home',
+  docs: 'Documentation',
+  navigation: 'Navigation',
   screen: {
     menu: 'Settings',
     about: 'About',
