@@ -125,6 +125,27 @@ canvas.action(right, Button::Primary, "Done");
 
 The [gallery example](https://github.com/dremchee/local-air/blob/main/crates/air-addon/examples/gallery.rs) shows all of them.
 
+## Animation {#animation}
+
+`canvas.now()` is a steady clock, and `canvas.repaint_after` asks for the next frame. To move something of your own, compute its place from the time:
+
+```rust
+let x = 360. + 200. * (canvas.now().as_secs_f32() * 2.).sin();
+canvas.circle(x, 360., 20., Color::WHITE);
+canvas.repaint_after(std::time::Duration::from_millis(33));
+```
+
+For a value that should glide to a new place instead of jumping, keep a `Tween` in your struct. `canvas.ease` returns where it is now and asks for frames until it arrives:
+
+```rust
+// In your struct: bar: air_addon::Tween
+let target = if self.on { 660. } else { 100. };
+let width = canvas.ease(&mut self.bar, target, std::time::Duration::from_millis(250));
+canvas.rect(30., 600., width, 8., 4., Color::WHITE);
+```
+
+It moves fast at first and slows down. A new target half way starts from where the value is. `Tween::default()` starts at 0, so a bar grows when it is first shown, and `Tween::new(value)` starts at rest.
+
 ## Shaders {#shaders}
 
 For flames, plasma and other effects, write a fragment shader in GLSL ES 2.0. The graphics processor of the CGS1 computes every point, and the add-on sends only four numbers for a frame.

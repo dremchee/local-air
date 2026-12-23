@@ -1,5 +1,6 @@
 //! The controls of `air_addon::ui`, one screen for each group.
-use air_addon::{ui, Addon, Area, Button, Canvas, Color, Data, Manifest};
+use air_addon::{ui, Addon, Area, Button, Canvas, Color, Data, Manifest, Tween};
+use std::time::Duration;
 
 #[derive(Default)]
 struct Gallery {
@@ -8,6 +9,7 @@ struct Gallery {
     picked: usize,
     asking: bool,
     offset: f32,
+    bar: Tween,
 }
 
 impl Addon for Gallery {
@@ -54,6 +56,11 @@ impl Addon for Gallery {
             &["Day", "Week", "Month"],
             &mut self.span,
         );
+        // A bar that slides out to the chosen span.
+        let line = page.take_top(8.);
+        let width = line.width * (self.span + 1) as f32 / 3.;
+        let width = canvas.ease(&mut self.bar, width, Duration::from_millis(250));
+        canvas.rect(line.x, line.y, width, line.height, 4., Color::WHITE);
         canvas.info_row(page.take_top(ui::ROW), "Address", "192.168.1.20");
         canvas.link_row(page.take_top(ui::ROW), "Network", "Home");
         let [left, right] = page.take_bottom(ui::ROW).columns();

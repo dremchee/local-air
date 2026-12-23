@@ -92,6 +92,38 @@ pub(crate) struct Memory {
     pub(crate) sent: HashSet<u64>,
 }
 
+/// A number that moves to where it should be instead of jumping there. Keep
+/// it in the add-on and read it with [`Canvas::ease`]. The default starts at 0.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Tween {
+    from: f32,
+    to: f32,
+    start: Duration,
+    over: Duration,
+}
+
+impl Tween {
+    /// One that rests at `value`.
+    pub fn new(value: f32) -> Self {
+        Self {
+            from: value,
+            to: value,
+            ..Self::default()
+        }
+    }
+
+    /// Fast at first and slowing down, so a new target half way does not
+    /// look like a stop.
+    fn at(&self, now: Duration) -> f32 {
+        let passed = now.saturating_sub(self.start);
+        if passed >= self.over {
+            return self.to;
+        }
+        let left = 1. - passed.as_secs_f32() / self.over.as_secs_f32();
+        self.to - (self.to - self.from) * left * left * left
+    }
+}
+
 /// One frame: the touches since the last one and the list of what to draw.
 pub struct Canvas<'a> {
     memory: &'a mut Memory,
@@ -187,6 +219,24 @@ impl<'a> Canvas<'a> {
     pub fn repaint_after(&mut self, delay: Duration) {
         let ms = u32::try_from(delay.as_millis()).unwrap_or(wire::NEVER);
         self.repaint_ms = self.repaint_ms.min(ms);
+    }
+
+    /// The value of `tween` on its way to `target`, which it reaches `over`
+    /// after the target changes. Frames follow each other until then.
+    pub fn ease(&mut self, tween: &mut Tween, target: f32, over: Duration) -> f32 {
+        let now = self.now();
+        if target != tween.to {
+            *tween = Tween {
+                from: tween.at(now),
+                to: target,
+                start: now,
+                over,
+            };
+        }
+        if now.saturating_sub(tween.start) < tween.over {
+            self.repaint_after(Duration::from_millis(16));
+        }
+        tween.at(now)
     }
 
     /// The touches since the last frame.
@@ -512,6 +562,24 @@ mod tests {
         let mut on = false;
         assert!(Canvas::new(0, touches, &mut memory).toggle(0., 0., &mut on));
         assert!(on);
+    }
+
+    #[test]
+    fn a_tween_moves_to_its_target_and_rests() {
+        let mut memory = Memory::default();
+        let mut tween = Tween::new(100.);
+        let over = Duration::from_millis(200);
+        let mut frame = |now, target| {
+            let mut canvas = Canvas::new(now, Vec::new(), &mut memory);
+            let value = canvas.ease(&mut tween, target, over);
+            (value, canvas.repaint_ms != wire::NEVER)
+        };
+        assert_eq!(frame(0, 100.), (100., false));
+        assert_eq!(frame(1000, 200.), (100., true));
+        assert_eq!(frame(1100, 200.), (187.5, true));
+        // Turned back half way, it starts from where it is.
+        assert_eq!(frame(1100, 100.), (187.5, true));
+        assert_eq!(frame(1300, 100.), (100., false));
     }
 
     #[test]

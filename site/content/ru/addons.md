@@ -125,6 +125,27 @@ canvas.action(right, Button::Primary, "Done");
 
 Все они показаны в [примере gallery](https://github.com/dremchee/local-air/blob/main/crates/air-addon/examples/gallery.rs).
 
+## Анимации {#animation}
+
+`canvas.now()` — ровные часы, а `canvas.repaint_after` просит следующий кадр. Чтобы двигать что-то по-своему, вычисляйте положение по времени:
+
+```rust
+let x = 360. + 200. * (canvas.now().as_secs_f32() * 2.).sin();
+canvas.circle(x, 360., 20., Color::WHITE);
+canvas.repaint_after(std::time::Duration::from_millis(33));
+```
+
+Если значение должно плавно доезжать до нового, а не прыгать, храните в своей структуре `Tween`. `canvas.ease` возвращает, где значение сейчас, и просит кадры, пока оно не доедет:
+
+```rust
+// В вашей структуре: bar: air_addon::Tween
+let target = if self.on { 660. } else { 100. };
+let width = canvas.ease(&mut self.bar, target, std::time::Duration::from_millis(250));
+canvas.rect(30., 600., width, 8., 4., Color::WHITE);
+```
+
+Сначала движение быстрое, потом замедляется. Новая цель на полпути начинается с того места, где значение сейчас. `Tween::default()` стартует с нуля, поэтому полоса вырастает при первом показе, а `Tween::new(value)` сразу стоит на месте.
+
 ## Шейдеры {#shaders}
 
 Для пламени, плазмы и других эффектов напишите фрагментный шейдер на GLSL ES 2.0. Каждую точку считает графический процессор CGS1, а дополнение на кадр присылает только четыре числа.
