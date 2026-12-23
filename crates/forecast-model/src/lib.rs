@@ -62,12 +62,13 @@ fn number(v: &Value, min: f64, max: f64) -> Option<i16> {
 }
 
 // Higher indices take precedence in the daily icon, even for a single hour of snow.
-pub const SKY: [&str; 7] = [
+pub const SKY: [&str; 8] = [
     "sun",
     "moon",
     "partly_cloudy",
     "partly_cloudy_night",
     "cloud",
+    "fog",
     "rain",
     "snow",
 ];
@@ -75,9 +76,10 @@ fn sky(code: &Value, light: u64) -> Option<usize> {
     Some(match code.as_u64()? {
         0 | 1 => (1 - light) as usize,
         2 => (3 - light) as usize,
-        3 | 45 | 48 => 4,
-        51 | 53 | 55 | 56 | 57 | 61 | 63 | 65 | 66 | 67 | 80..=82 | 95 | 96 | 99 => 5,
-        71 | 73 | 75 | 77 | 85 | 86 => 6,
+        3 => 4,
+        45 | 48 => 5,
+        51 | 53 | 55 | 56 | 57 | 61 | 63 | 65 | 66 | 67 | 80..=82 | 95 | 96 | 99 => 6,
+        71 | 73 | 75 | 77 | 85 | 86 => 7,
         _ => return None,
     })
 }
@@ -103,18 +105,42 @@ fn sample(weather: &Grid, air: Option<&Grid>, time: i64) -> Option<Hour> {
     })
 }
 
+/// Keep the v1 relay compatible with displays that only understand seven icons.
 pub fn summarize(
     issued: i64,
     weather: Grid,
     air: Option<Grid>,
     local_time: impl Fn(i64) -> time::OffsetDateTime,
 ) -> Option<Value> {
+    aggregate(issued, weather, air, local_time, |index| match SKY[index] {
+        "fog" => "cloud",
+        name => name,
+    })
+}
+
+pub fn summarize_for_display(
+    issued: i64,
+    weather: Grid,
+    air: Option<Grid>,
+    local_time: impl Fn(i64) -> time::OffsetDateTime,
+) -> Option<Value> {
+    aggregate(issued, weather, air, local_time, |index| SKY[index])
+}
+
+fn aggregate(
+    issued: i64,
+    weather: Grid,
+    air: Option<Grid>,
+    local_time: impl Fn(i64) -> time::OffsetDateTime,
+    icon_name: impl Fn(usize) -> &'static str,
+) -> Option<Value> {
     let start = weather.first + weather.index(issued)? as i64 * HOUR;
     let at = |t| sample(&weather, air.as_ref(), t);
     let mut hourly = Vec::with_capacity(24);
     for i in 0..24 {
         let h = at(start + i * HOUR)?;
-        hourly.push(json!({"at_s": h.time, "temp": h.temp, "sky": SKY[h.icon], "aqi": h.aqi}));
+        hourly
+            .push(json!({"at_s": h.time, "temp": h.temp, "sky": icon_name(h.icon), "aqi": h.aqi}));
     }
     let uv = weather.uv_at(start);
     // A fractional-hour zone may already be on the next date at issue time.
@@ -163,7 +189,7 @@ pub fn summarize(
         let Some(noon) = noon else {
             break;
         };
-        let [night, day] = icons.map(|i| i.map(|index| SKY[index]));
+        let [night, day] = icons.map(|i| i.map(&icon_name));
         daily.push(json!({
             "at_s": noon, "day": day, "night": night,
             "low": low, "high": high,
@@ -212,6 +238,23 @@ mod tests {
                 summarize(t, grid(), None, |_| panic!("unexpected local conversion")).is_none()
             );
         }
+    }
+
+    #[test]
+    fn fog_reaches_the_display_without_changing_the_v1_relay() {
+        let weather = || {
+            let mut weather = grid();
+            weather.rows["weather_code"][0] = json!(45);
+            weather.rows["weather_code"][1] = json!(48);
+            weather
+        };
+        let local = |t| OffsetDateTime::from_unix_timestamp(t).unwrap();
+        let display = summarize_for_display(START, weather(), None, local).unwrap();
+        let relay = summarize(START, weather(), None, local).unwrap();
+        assert_eq!(display["hourly"][0]["sky"], "fog");
+        assert_eq!(display["daily"][0]["night"], "fog");
+        assert_eq!(relay["hourly"][1]["sky"], "cloud");
+        assert_eq!(relay["daily"][0]["night"], "cloud");
     }
 
     #[test]

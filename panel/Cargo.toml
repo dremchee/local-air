@@ -6,7 +6,6 @@ publish = false
 license = "GPL-3.0-or-later"
 
 [dependencies]
-device-assets = { path = "../platform/device-assets", optional = true }
 forecast-model = { path = "../crates/forecast-model" }
 air-files = { path = "../crates/air-files" }
 air-wifi = { path = "../services/air-wifi" }
@@ -49,7 +48,8 @@ features = ["std"]
 
 # Host-only joint replay. No sensor backend in the default panel.
 [features]
-device-assets = ["dep:device-assets"]
+# Use the system Roboto on the monitor. Artwork is shared with the host.
+device-assets = []
 reset-sim = ["dep:air-service"]
 gpu-bench = []
 gpu-lcd = ["gpu-bench", "device-assets"]

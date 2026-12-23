@@ -9,7 +9,8 @@ use {forecast_model::HOUR, serde_json::json};
 fn summarize(city: Selection, issued: i64, weather: Grid, air: Option<Grid>) -> Option<Value> {
     let clock = ForecastClock::for_city(city)?;
     let next_uv = weather.uv_at(issued + forecast_model::HOUR);
-    let mut report = forecast_model::summarize(issued, weather, air, |t| clock.local(t))?;
+    let mut report =
+        forecast_model::summarize_for_display(issued, weather, air, |t| clock.local(t))?;
     report["next_uv"] = next_uv.into();
     report["source"] = "open_meteo_v1".into();
     report["city"] = clock.key().into();

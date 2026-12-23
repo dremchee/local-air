@@ -1,101 +1,91 @@
-use crate::app::forecast::data::Sky;
-use air_ui::color;
-use egui::{vec2, Color32, Painter, Pos2, Rect, Stroke, Vec2};
+use crate::{app::forecast::data::Sky, ui::icons};
+use egui::{Color32, ColorImage, Id, Painter, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
 
-pub(super) fn draw(p: &Painter, center: Pos2, size: f32, sky: Sky) {
-    let point = |x, y| center + vec2(x, y) * size;
-    match sky {
-        Sky::Unknown => (),
-        Sky::Sun => sun(p, center, size),
-        Sky::Moon => moon(p, center, size),
-        Sky::Cloud => cloud(p, center, size),
-        Sky::PartlyCloudy | Sky::PartlyCloudyNight => {
-            if sky == Sky::PartlyCloudyNight {
-                draw(p, point(-0.18, -0.16), 0.75 * size, Sky::Moon);
-            } else {
-                sun(p, point(-0.18, -0.16), 0.62 * size);
-            }
-            cloud(p, point(0.10, 0.11), 0.76 * size);
-        }
-        Sky::Rain => {
-            cloud(p, point(0., -0.10), 0.90 * size);
-            for x in [-0.20, 0., 0.20] {
-                rounded_line(
-                    p,
-                    point(x + 0.028, 0.20),
-                    point(x - 0.028, 0.34),
-                    size * 0.055,
-                    color::weather::RAIN,
-                );
-            }
-        }
-        Sky::Snow => {
-            cloud(p, point(0., -0.10), 0.90 * size);
-            for x in [-0.22, 0., 0.22] {
-                let flake = point(x, if x == 0. { 0.33 } else { 0.25 });
-                for axis in [Vec2::Y, vec2(0.866, 0.5), vec2(0.866, -0.5)] {
-                    let arm = axis * (0.066 * size);
-                    rounded_line(
-                        p,
-                        flake - arm,
-                        flake + arm,
-                        0.028 * size,
-                        color::weather::RAIN,
-                    );
-                }
-            }
-        }
+pub(super) fn draw(p: &Painter, center: Pos2, size: u16, sky: Sky) {
+    macro_rules! svg {
+        ($name:literal) => {
+            (
+                $name,
+                include_bytes!(concat!("../../../assets/weather/", $name, ".svg")).as_slice(),
+            )
+        };
     }
-}
-
-fn moon(p: &Painter, center: Pos2, size: f32) {
-    // Leave the cutout transparent on the flip card and on both clock faces.
-    let mut mesh = egui::Mesh::default();
-    for i in 0..=32 {
-        let (width, height) = (std::f32::consts::PI * i as f32 / 32.).sin_cos();
-        let y = -0.33 * height;
-        for x in [-0.33 * width, -0.07 * width * width] {
-            let point = center + vec2(0.8 * x + 0.6 * y, 0.8 * y - 0.6 * x) * size;
-            mesh.colored_vertex(point, color::weather::ICE);
-        }
-        if i > 0 {
-            let j = 2 * i;
-            mesh.add_triangle(j - 2, j - 1, j);
-            mesh.add_triangle(j, j - 1, j + 1);
-        }
-    }
-    p.add(mesh);
-}
-
-fn sun(p: &Painter, center: Pos2, size: f32) {
-    p.circle_filled(center, 0.226 * size, color::weather::SUN);
-    for ray in 0..8 {
-        let angle = ray as f32 * std::f32::consts::FRAC_PI_4;
-        let direction = vec2(angle.cos(), angle.sin());
-        rounded_line(
-            p,
-            center + direction * (0.31 * size),
-            center + direction * (0.41 * size),
-            0.061 * size,
-            color::weather::SUN,
-        );
-    }
-}
-
-fn cloud(p: &Painter, center: Pos2, size: f32) {
-    let point = |x, y| center + vec2(x, y) * size;
-    p.rect_filled(
-        Rect::from_min_max(point(-0.41, -0.067), point(0.41, 0.23)),
-        0.148 * size,
-        color::weather::CLOUD,
+    let (name, bytes) = match sky {
+        Sky::Unknown => return,
+        Sky::Sun => svg!("clear_day"),
+        Sky::Moon => svg!("clear_night"),
+        Sky::Cloud => svg!("cloudy"),
+        Sky::PartlyCloudy => svg!("partly_cloudy_day"),
+        Sky::PartlyCloudyNight => svg!("partly_cloudy_night"),
+        Sky::Rain => svg!("rain"),
+        Sky::Snow => svg!("snow"),
+        Sky::Sleet => svg!("sleet"),
+        Sky::Fog => svg!("fog"),
+        Sky::Haze => svg!("haze"),
+        Sky::Wind => svg!("wind"),
+    };
+    // Each display context keeps one texture per condition and layout size.
+    let key = Id::new(("weather", name, size));
+    let ctx = p.ctx();
+    let texture = ctx
+        .data(|data| data.get_temp::<TextureHandle>(key))
+        .unwrap_or_else(|| {
+            let pixels = icons::rasterize_at(bytes, Some(size)).expect("invalid weather SVG");
+            let image = ColorImage::from_rgba_premultiplied([usize::from(size); 2], pixels.data());
+            let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
+            ctx.data_mut(|data| data.insert_temp(key, texture.clone()));
+            texture
+        });
+    p.image(
+        texture.id(),
+        Rect::from_center_size(center, Vec2::splat(f32::from(size))),
+        Rect::from_min_max(Pos2::ZERO, Pos2::new(1., 1.)),
+        Color32::WHITE,
     );
-    p.circle_filled(point(0.22, -0.008), 0.19 * size, color::weather::CLOUD);
-    p.circle_filled(point(-0.08, -0.028), 0.26 * size, color::weather::CLOUD);
 }
 
-fn rounded_line(p: &Painter, start: Pos2, end: Pos2, width: f32, color: Color32) {
-    p.line_segment([start, end], Stroke::new(width, color));
-    for point in [start, end] {
-        p.circle_filled(point, width * 0.5, color);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conditions_upload_once_per_layout_size() {
+        let ctx = egui::Context::default();
+        let skies = [
+            Sky::Sun,
+            Sky::Moon,
+            Sky::PartlyCloudy,
+            Sky::PartlyCloudyNight,
+            Sky::Cloud,
+            Sky::Rain,
+            Sky::Snow,
+            Sky::Sleet,
+            Sky::Fog,
+            Sky::Haze,
+            Sky::Wind,
+        ];
+        for size in [68, 88, 90, 98, 106] {
+            let frame = || {
+                ctx.run_ui(Default::default(), |ui| {
+                    for sky in skies {
+                        draw(ui.painter(), Pos2::ZERO, size, sky);
+                    }
+                    draw(ui.painter(), Pos2::ZERO, size, Sky::Unknown);
+                })
+            };
+            let first = frame();
+            let textures = first
+                .textures_delta
+                .set
+                .iter()
+                .filter(|(id, _)| *id != egui::TextureId::default());
+            assert_eq!(textures.clone().count(), skies.len());
+            for (_, delta) in textures {
+                let egui::ImageData::Color(image) = &delta.image;
+                assert_eq!(image.size, [usize::from(size); 2]);
+                assert!(image.pixels.iter().any(|pixel| pixel.a() == 255));
+            }
+            assert!(frame().textures_delta.set.is_empty());
+        }
     }
 }

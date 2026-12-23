@@ -256,7 +256,7 @@ pub(in crate::ui) struct Outside {
 }
 
 impl Outside {
-    pub(in crate::ui) fn draw_sky(&self, p: &Painter, center: Pos2, size: f32) {
+    pub(in crate::ui) fn draw_sky(&self, p: &Painter, center: Pos2, size: u16) {
         sky::draw(p, center, size, self.sky);
     }
 }
@@ -523,7 +523,7 @@ fn summary(
     text(p, 360., 404., 32., 192., label, WHITE);
     if let Some(r) = report {
         let now = &r.hourly[0];
-        sky::draw(p, pos2(156., 427.), 98., now.sky);
+        sky::draw(p, pos2(156., 427.), 98, now.sky);
         let range = r.daily.first().map_or_else(
             || "—".to_string(),
             |today| {
@@ -632,7 +632,7 @@ fn hours(p: &Painter, prefs: &Preferences, r: &Report, x0: f32, aqi: bool) {
             text(p, x, top - 34., 32., 108., &index.to_string(), WHITE);
         } else {
             text(p, x, 222., 36., 108., &temperature(prefs, h.temp), WHITE);
-            sky::draw(p, pos2(x, 383.), 90., h.sky);
+            sky::draw(p, pos2(x, 383.), 90, h.sky);
         }
     }
 }
@@ -687,7 +687,7 @@ fn days(p: &Painter, prefs: &Preferences, r: &Report, x0: f32, aqi: bool) {
         } else {
             for (y, icon) in [(172., d.day), (486., d.night)] {
                 if let Some(sky) = icon {
-                    sky::draw(p, pos2(x, y), 68., sky);
+                    sky::draw(p, pos2(x, y), 68, sky);
                 } else {
                     text(p, x, y, 32., 108., "—", color::variant::MUTED_COOL);
                 }

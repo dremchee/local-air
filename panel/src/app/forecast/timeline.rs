@@ -27,8 +27,12 @@ fn icon(v: &Value) -> Option<Sky> {
         "clear-night" => Sky::Moon,
         "partly-cloudy-day" => Sky::PartlyCloudy,
         "partly-cloudy-night" => Sky::PartlyCloudyNight,
-        "cloudy" | "fog" | "wind" | "haze" | "smoke" | "dust" => Sky::Cloud,
-        "snow" | "sleet" | "hail" | "snow-showers-day" | "snow-showers-night" => Sky::Snow,
+        "cloudy" => Sky::Cloud,
+        "fog" => Sky::Fog,
+        "wind" => Sky::Wind,
+        "haze" | "smoke" | "dust" => Sky::Haze,
+        "sleet" => Sky::Sleet,
+        "snow" | "hail" | "snow-showers-day" | "snow-showers-night" => Sky::Snow,
         "rain"
         | "thunderstorm"
         | "showers-day"
@@ -154,9 +158,9 @@ impl Timeline {
             };
             let slot = if night { &mut day.night } else { &mut day.day };
             let priority = |s| match s {
-                Sky::Snow => 4,
+                Sky::Snow | Sky::Sleet => 4,
                 Sky::Rain => 3,
-                Sky::Cloud => 2,
+                Sky::Cloud | Sky::Fog | Sky::Haze | Sky::Wind => 2,
                 Sky::PartlyCloudy | Sky::PartlyCloudyNight => 1,
                 _ => 0,
             };

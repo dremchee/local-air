@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720" viewBox="0 0 720 720"><g fill="#fff" fill-opacity=".5"><rect x="354" y="93" width="12" height="255" rx="6"/><path fill-rule="evenodd" d="M347 360a13 13 0 1 0 26 0a13 13 0 1 0 -26 0ZM355.5 360a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0Z"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720" viewBox="0 0 720 720">
+  <rect x="357.5" y="105" width="5" height="264" rx="2.5" fill="#BBBCBF"/>
+  <rect x="354.5" y="90" width="11" height="101" rx="5.5" fill="#FAFAFA"/>
+  <circle cx="360" cy="360" r="14" fill="#DBDDDF"/>
+  <circle cx="360" cy="360" r="11" fill="#18191B"/>
+</svg>

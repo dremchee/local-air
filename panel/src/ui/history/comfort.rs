@@ -39,7 +39,7 @@ fn marker(temp: f64, rh: f64) -> Pos2 {
 /// Horizontal grid rows inside `background_table`, at the printed RH ticks.
 const GRID: [(&str, f32); 4] = [("85", 39.), ("50", 132.), ("30", 185.), ("20", 211.)];
 
-/// The table's own dashes: 4 px on, 2 px off, starting 1 px into the image.
+/// The guide extensions use 4 px on, 2 px off, starting 1 px into the image.
 const DASH: Color32 = Color32::from_rgba_premultiplied(51, 51, 51, 51);
 
 impl Egui {
@@ -119,7 +119,7 @@ impl Egui {
             p.galley(pos2(right, base - baseline(&g)), g, color::INFO);
         }
 
-        // Chart: the vendor table without its frame; its dashed rows run on
+        // Chart: the dotted comfort band and its horizontal guides continue
         // across the page.
         let table = &self.icons["background_table"];
         let [w, h] = table.size().map(|v| v as f32);
@@ -134,7 +134,7 @@ impl Egui {
             let y = y - scroll;
             let mut x = from;
             while x < to {
-                // Phase of the image's own pattern at this pixel.
+                // Phase of the outer guide at this pixel.
                 let phase = (x - TABLE.x).rem_euclid(6.);
                 if !(3. ..5.).contains(&phase) {
                     let end = if phase >= 5. { x + 1. } else { x + 3. - phase };

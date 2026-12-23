@@ -6,7 +6,7 @@ How to build, test and preview Local Air on a Mac. For what Local Air is and how
 
 Use `make firmware` for the two ARM programs, `make source` for the source archive or `make package` for the CGS1 payload and source archive. Packaging requires `rustup component add rust-docs`. See [release checks](RELEASE.md).
 
-To build from a fresh clone, follow the [installer build instructions](../INSTALL.md#building-from-source). In this mode, the panel reads fonts, screensaver graphics and the chart background from the CGS1. The Mac preview and the panel tests use the open fonts and graphics in `panel/assets/` and need nothing from `panel/private/`. The repository excludes backups, device recordings and the separate Home Assistant QML dashboard (`dashboard/`).
+To build from a fresh clone, follow the [installer build instructions](../INSTALL.md#building-from-source). The panel loads Roboto from the CGS1 and embeds the same SVGs as the Mac preview. The Mac preview and the panel tests use the open fonts and graphics in `panel/assets/` and need nothing from `panel/private/`. The repository excludes backups, device recordings and the separate Home Assistant QML dashboard (`dashboard/`).
 
 New USB installations use `air-service` and `air-display`. Wi-Fi updates keep the filenames required by the installed launcher. On devices provisioned through v0.2.5 these are `local-air` and `air-display`. The desktop USB installer is still called `local-air`.
 
@@ -17,7 +17,7 @@ The [documentation site](../site/README.md) uses VitePress. Run `npm ci --prefix
 | [panel](../panel/README.md) | Device display, [web interface](../panel/docs/WEB.md) and Mac preview. Builds `air-display` |
 | [station](../station/README.md) | Sensors, SQLite history, local API, MQTT and device control. Builds `air-service` |
 | [core](../core/) | Rust libraries for the [sensor registry](../core/air-sensors/) described in [SENSORS.md](SENSORS.md) and the [sensor offsets](../core/air-offsets/) |
-| [platform](../platform/) | Rust libraries for the [device paths](../platform/device-paths/) and the [stock graphics](../platform/device-assets/) read from the CGS1 |
+| [platform](../platform/) | Rust libraries for the [device paths](../platform/device-paths/) and a [stock resource reader](../platform/device-assets/) for reference comparisons |
 | [services](../services/) | Rust libraries for the [Wi-Fi driver](../services/air-wifi/) and the [MQTT profile](../services/mqtt-profile/) |
 | [interface](../interface/) | The [LCD UI kit](../interface/air-ui/) |
 | [crates](../crates/) | Rust libraries for [temporary files](../crates/air-files/), the [debug journal](../crates/air-journal/) and [forecasts](../crates/forecast-model/) |

@@ -70,7 +70,7 @@ for dir in panel station panel/tools/desktop panel/tools/shaders xtask crates/ai
 done
 # Public assets required by workspace members. The explicit roots
 # contain shipped assets only, and the same path and symlink checks apply below.
-find panel/assets/fonts panel/assets/savers \
+find panel/assets/fonts panel/assets/savers panel/assets/weather \
     \( -name '.*' -o -name target -o -name private \) -prune -o \
     -type f \( -name '*.svg' -o -name '*.ttf' -o -name '*.json' -o -name '*.txt' -o -name 'README.md' \) -print >>"$tmp/list"
 sort -u "$tmp/list" >"$tmp/files"

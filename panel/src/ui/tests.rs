@@ -116,19 +116,17 @@ fn header_distinguishes_unavailable_empty_charging_and_full() {
 
 #[cfg(feature = "device-assets")]
 #[test]
-fn load_device_resources_from_local_backup() -> Result<()> {
+fn load_device_font_from_local_backup() -> Result<()> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let app = root.join("backups/2026-12-14_00-47-49/SnowApp");
-    if !app.exists() {
+    let dir = root.join("backups/2026-12-15-before-cmf");
+    if !dir.join("fonts/Roboto-Regular.ttf").exists() {
         return Ok(());
     }
-    let icons = device_assets::icons(&app)?;
-    let dir = root.join("backups/2026-12-15-before-cmf");
     let fonts = [
         FontData::from_owned(std::fs::read(dir.join("fonts/Roboto-Regular.ttf"))?),
         FontData::from_static(DIGITS),
     ];
-    let mut ui = Preview::from(Egui::with_resources(fonts, icons)?);
+    let mut ui = Preview::from(Egui::with_resources(fonts)?);
     ui.render(&mut vec![[0; 4]; SIDE * SIDE])?;
     Ok(())
 }

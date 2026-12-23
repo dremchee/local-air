@@ -17,9 +17,11 @@ fn weather_api_sky(current: &Value) -> Option<Sky> {
         1000 => Sky::Moon,
         1003 if day => Sky::PartlyCloudy,
         1003 => Sky::PartlyCloudyNight,
-        1006 | 1009 | 1030 | 1135 | 1147 => Sky::Cloud,
-        1066 | 1069 | 1114 | 1117 | 1204 | 1207 | 1210 | 1213 | 1216 | 1219 | 1222 | 1225
-        | 1237 | 1249 | 1252 | 1255 | 1258 | 1261 | 1264 | 1279 | 1282 => Sky::Snow,
+        1006 | 1009 => Sky::Cloud,
+        1030 | 1135 | 1147 => Sky::Fog,
+        1069 | 1204 | 1207 | 1249 | 1252 => Sky::Sleet,
+        1066 | 1114 | 1117 | 1210 | 1213 | 1216 | 1219 | 1222 | 1225 | 1237 | 1255 | 1258
+        | 1261 | 1264 | 1279 | 1282 => Sky::Snow,
         1063 | 1072 | 1087 | 1150 | 1153 | 1168 | 1171 | 1180 | 1183 | 1186 | 1189 | 1192
         | 1195 | 1198 | 1201 | 1240 | 1243 | 1246 | 1273 | 1276 => Sky::Rain,
         _ => Sky::Unknown,
@@ -27,13 +29,22 @@ fn weather_api_sky(current: &Value) -> Option<Sky> {
 }
 
 // https://openweathermap.org/weather-conditions
-fn open_weather_sky(icon: &str) -> Sky {
+fn open_weather_sky(icon: &str, id: Option<u64>) -> Sky {
+    // OpenWeather uses the same icon for several different conditions.
+    match id {
+        Some(611..=616) => return Sky::Sleet,
+        Some(701 | 741) => return Sky::Fog,
+        Some(711 | 721 | 731 | 751 | 761 | 762) => return Sky::Haze,
+        Some(771 | 781) => return Sky::Wind,
+        _ => {}
+    }
     match icon {
         "01d" => Sky::Sun,
         "01n" => Sky::Moon,
         "02d" => Sky::PartlyCloudy,
         "02n" => Sky::PartlyCloudyNight,
-        "03d" | "03n" | "04d" | "04n" | "50d" | "50n" => Sky::Cloud,
+        "03d" | "03n" | "04d" | "04n" => Sky::Cloud,
+        "50d" | "50n" => Sky::Fog,
         "09d" | "09n" | "10d" | "10n" | "11d" | "11n" => Sky::Rain,
         "13d" | "13n" => Sky::Snow,
         _ => Sky::Unknown,
@@ -48,8 +59,10 @@ pub(super) fn met_sky(code: &str) -> Sky {
         "clearsky" => Sky::Sun,
         "fair" | "partlycloudy" if night => Sky::PartlyCloudyNight,
         "fair" | "partlycloudy" => Sky::PartlyCloudy,
-        "cloudy" | "fog" => Sky::Cloud,
-        _ if kind.contains("snow") || kind.contains("sleet") => Sky::Snow,
+        "cloudy" => Sky::Cloud,
+        "fog" => Sky::Fog,
+        _ if kind.contains("sleet") => Sky::Sleet,
+        _ if kind.contains("snow") => Sky::Snow,
         _ if kind.contains("rain") => Sky::Rain,
         _ => Sky::Unknown,
     }
@@ -88,10 +101,12 @@ fn wttr_sky(c: &Value) -> Sky {
         Some(113) => Sky::Sun,
         Some(116) if night => Sky::PartlyCloudyNight,
         Some(116) => Sky::PartlyCloudy,
-        Some(119 | 122 | 143 | 248 | 260) => Sky::Cloud,
+        Some(119 | 122) => Sky::Cloud,
+        Some(143 | 248 | 260) => Sky::Fog,
+        Some(182 | 317 | 320 | 362 | 365) => Sky::Sleet,
         Some(
-            179 | 182 | 227 | 230 | 317 | 320 | 323 | 326 | 329 | 332 | 335 | 338 | 350 | 362 | 365
-            | 368 | 371 | 374 | 377 | 392 | 395,
+            179 | 227 | 230 | 323 | 326 | 329 | 332 | 335 | 338 | 350 | 368 | 371 | 374 | 377 | 392
+            | 395,
         ) => Sky::Snow,
         Some(
             176 | 185 | 200 | 263 | 266 | 281 | 284 | 293 | 296 | 299 | 302 | 305 | 308 | 311 | 314
@@ -161,7 +176,10 @@ pub(super) fn current(
         Kind::OpenWeather if data["cod"] == 200 || data["cod"] == "200" => (
             selected_name.or_else(|| data["name"].as_str().filter(|s| valid_place_name(s))),
             data["main"]["temp"].as_f64()?,
-            open_weather_sky(data["weather"][0]["icon"].as_str()?),
+            open_weather_sky(
+                data["weather"][0]["icon"].as_str()?,
+                data["weather"][0]["id"].as_u64(),
+            ),
             None,
         ),
         _ => return None,
@@ -193,6 +211,22 @@ pub(super) fn current(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn provider_codes_disambiguate_shared_icons() {
+        assert_eq!(open_weather_sky("50d", Some(741)), Sky::Fog);
+        assert_eq!(open_weather_sky("50d", Some(721)), Sky::Haze);
+        assert_eq!(open_weather_sky("50n", Some(771)), Sky::Wind);
+        assert_eq!(open_weather_sky("13n", Some(615)), Sky::Sleet);
+        assert_eq!(open_weather_sky("13n", None), Sky::Snow);
+        assert_eq!(met_sky("lightsleetshowers_night"), Sky::Sleet);
+        assert_eq!(met_sky("fog"), Sky::Fog);
+        assert_eq!(wttr_sky(&json!({"weatherCode": "320"})), Sky::Sleet);
+        assert_eq!(
+            weather_api_sky(&json!({"is_day":1,"condition":{"code":1135}})),
+            Some(Sky::Fog)
+        );
+    }
 
     fn parse(kind: Kind, data: &Value) -> Option<Report> {
         current(

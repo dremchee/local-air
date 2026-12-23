@@ -132,3 +132,16 @@ fn met_combines_hourly_and_six_hour_steps_and_observes_dst() {
     data["properties"]["timeseries"][3]["time"] = Value::Null;
     assert!(parse(Kind::MetNorway, city, start, &data).is_none());
 }
+
+#[test]
+fn atmospheric_conditions_and_sleet_keep_their_own_icons() {
+    for (name, sky) in [
+        ("wind", Sky::Wind),
+        ("fog", Sky::Fog),
+        ("smoke", Sky::Haze),
+        ("haze", Sky::Haze),
+        ("sleet", Sky::Sleet),
+    ] {
+        assert_eq!(icon(&json!(name)), Some(sky));
+    }
+}

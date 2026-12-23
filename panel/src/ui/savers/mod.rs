@@ -8,7 +8,7 @@ mod flip;
 mod gpu;
 use flip::{Card, Flap};
 
-// The stock hands are transparent 720 x 720 sprites. Keep a one-pixel
+// The clock hands are transparent 720 x 720 sprites. Keep a one-pixel
 // transparent rim for filtering and rotate just the nonempty strip.
 pub(super) struct Hand {
     texture: TextureHandle,
@@ -66,7 +66,7 @@ pub(super) struct SaverMotion {
     date: Option<time::Date>,
     colors: [Tint; 5],
     hands: Hands,
-    flaps: [Flap; 3],
+    flaps: [Flap; 2],
     direct: gpu::Clock,
     eyes: eyes::Face,
 }
@@ -146,6 +146,16 @@ impl Hands {
     }
 }
 
+/// Digit sprites are 94 x 190. Keep the 20 px gap and the hinge at y=360
+/// identical for CPU blits, GPU faces and the moving flaps.
+fn flip_glyphs(value: u16, center: usize) -> [(usize, usize, usize); 3] {
+    [
+        (usize::from(value / 10), center - 104, 265),
+        (usize::from(value % 10), center + 10, 265),
+        (10, center - 159, 339),
+    ]
+}
+
 fn flip_values(seconds: u32, h24: bool) -> [u16; 2] {
     let h = ((seconds / 3600) % 24) as u16;
     [
@@ -206,15 +216,15 @@ fn sensor_label(locale: locale::Locale, p: &Painter, center: Pos2, i: usize) {
     }
 }
 
-fn ticks(p: &Painter, center: Pos2, top: Color32, bottom: Option<Color32>) {
-    for tick in 0..48 {
-        if bottom.is_some() && matches!(tick, 12 | 36) {
-            continue;
-        }
-        let d = direction(tick as f32 / 48.);
-        let color = if d.y > 0. { bottom.unwrap_or(top) } else { top };
-        let inner = if tick % 6 == 0 { 62. } else { 66. };
-        p.line_segment([center + d * inner, center + d * 75.], (2., color));
+fn gauge(p: &Painter, center: Pos2, radius: f32, top: Color32, bottom: Color32) {
+    // Equal spacing on both sizes. Offset by half a step so no dot
+    // straddles the boundary between temperature and humidity.
+    let half = if radius < 60. { 15 } else { 18 };
+    for i in 0..half {
+        let turns = (i as f32 + 0.5) / (2 * half) as f32 - 0.25;
+        let offset = direction(turns) * radius;
+        p.circle_filled(center + offset, 2.5, top);
+        p.circle_filled(center - offset, 2.5, bottom);
     }
 }
 
@@ -351,11 +361,6 @@ impl Egui {
         let [hour, minute] = flip_values(self.saver_seconds(app), screen.prefs.clock.h24);
         self.saver_motion.flaps[0].draw(now, hour, Card::HOUR, pixels);
         self.saver_motion.flaps[1].draw(now, minute, Card::MINUTE, pixels);
-        if let Some(date) = self.display_time(app) {
-            let key =
-                u16::from(date.weekday().number_days_from_monday()) * 32 + u16::from(date.day());
-            self.saver_motion.flaps[2].draw(now, key, Card::DATE, pixels);
-        }
     }
 
     pub(super) fn saver(&self, app: &App, p: &Painter, kind: u8) {
@@ -375,16 +380,23 @@ impl Egui {
                 .weekday(date.weekday().number_days_from_monday() as usize);
             let number = date.day().to_string();
             if analog {
-                self.image(p, "date_background", 575., 575.);
-                text(p, pos2(635., 608.), day, 24., color::variant::MUTED_SAVER);
-                text(p, pos2(635., 660.), &number, 30., WHITE);
+                text(p, pos2(635., 610.), day, 30., color::variant::MUTED_SAVER);
+                text(p, pos2(635., 654.), &number, 42., WHITE);
             } else {
-                text(p, pos2(618., 68.), day, 30., WHITE);
+                let readings = kind == 2;
+                let label_y = if readings { 63. } else { 54. };
+                text(
+                    p,
+                    pos2(618., label_y),
+                    day,
+                    24.,
+                    color::variant::MUTED_SAVER,
+                );
                 p.text(
-                    pos2(618., 136.),
+                    pos2(618., if readings { 110. } else { 120. }),
                     Align2::CENTER_CENTER,
                     number,
-                    FontId::new(48., din()),
+                    FontId::new(if readings { 48. } else { 54. }, din()),
                     WHITE,
                 );
             }
@@ -408,7 +420,7 @@ impl Egui {
 
     fn analog_clock(&self, app: &App, p: &Painter) {
         if let Some(weather) = self.outside(app) {
-            weather.draw_sky(p, pos2(85., 85.), 88.);
+            weather.draw_sky(p, pos2(85., 85.), 88);
             let font = crate::ui::widgets::fit_font(p, &weather.temp, 48., 120.);
             p.text(
                 pos2(635., 85.),
@@ -418,11 +430,7 @@ impl Egui {
                 WHITE,
             );
             let center = pos2(85., 635.);
-            for tick in 0..24 {
-                let d = direction(tick as f32 / 24.);
-                let inner = if tick % 3 == 0 { 49. } else { 52. };
-                p.line_segment([center + d * inner, center + d * 60.], (2., weather.color));
-            }
+            gauge(p, center, 58., weather.color, weather.color);
             text(
                 p,
                 center - vec2(0., 15.),
@@ -443,7 +451,8 @@ impl Egui {
             (1, pos2(215., 360.)),
             (2, pos2(505., 360.)),
         ] {
-            ticks(p, center, self.light_color(i), None);
+            let color = self.light_color(i);
+            gauge(p, center, 71., color, color);
             sensor_label(app.screen.prefs.locale, p, center - vec2(0., 17.), i);
             let value = self.saver_reading(app, i);
             let size = if value.len() > 5 || value.chars().any(char::is_alphabetic) {
@@ -454,9 +463,9 @@ impl Egui {
             text(p, center + vec2(0., 16.), value, size, WHITE);
         }
         let climate = pos2(360., 505.);
-        ticks(p, climate, self.light_color(4), Some(self.light_color(3)));
+        gauge(p, climate, 71., self.light_color(4), self.light_color(3));
         p.line_segment(
-            [pos2(285., 505.), pos2(435., 505.)],
+            [pos2(310., 505.), pos2(410., 505.)],
             (2., color::variant::MUTED_SAVER),
         );
         text(
@@ -482,30 +491,7 @@ impl Egui {
     }
 
     pub(super) fn flip_background(&self, p: &Painter, face: &FlipFace) {
-        for x in [30., 545.] {
-            p.rect_filled(
-                Rect::from_min_size(pos2(x, 30.), vec2(145., 145.)),
-                24.,
-                Color32::BLACK,
-            );
-            for (name, y, h) in [
-                ("small_background_content", 34., 137.),
-                ("small_axis", 93., 19.),
-            ] {
-                p.image(
-                    self.icons[name].id(),
-                    Rect::from_min_size(pos2(x + 4., y), vec2(137., h)),
-                    Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                    WHITE,
-                );
-            }
-        }
         for x in [190., 530.] {
-            p.rect_filled(
-                Rect::from_center_size(pos2(x, 360.), vec2(320., 310.)),
-                24.,
-                Color32::BLACK,
-            );
             let texture = &self.icons["background_content"];
             p.image(
                 texture.id(),
@@ -523,42 +509,25 @@ impl Egui {
         }
         let [hour, minute] = flip_values(self.saver_seconds(app), screen.prefs.clock.h24);
         for (x, n) in [(190, hour), (530, minute)] {
-            self.digits[(n / 10) as usize].draw(frame, x - 104, 265);
-            self.digits[(n % 10) as usize].draw(frame, x + 10, 265);
-            self.axis.draw(frame, x - 157, 339);
+            for (id, left, top) in flip_glyphs(n, x) {
+                self.digits
+                    .get(id)
+                    .unwrap_or(&self.axis)
+                    .draw(frame, left, top);
+            }
         }
     }
     fn led(&self, p: &Painter, x: f32, y: f32, color: Color32, bar: bool) {
-        // Recreate the halos and 2 px dark bezels without a GPU blur pass.
         let center = pos2(x, y);
         if bar {
-            for (extra, alpha) in [(12., 0.035), (8., 0.065), (4., 0.12), (2., 0.18)] {
-                p.rect_filled(
-                    Rect::from_center_size(center, vec2(68. + extra, 10. + extra)),
-                    (10. + extra) / 2.,
-                    color.gamma_multiply(alpha),
-                );
-            }
-            p.rect_filled(
-                Rect::from_center_size(center, vec2(68., 10.)),
-                5.,
-                color::variant::SAVER_MARK,
-            );
             p.rect_filled(Rect::from_center_size(center, vec2(64., 6.)), 3., color);
         } else {
-            for (r, alpha) in [
-                (42., 0.014),
-                (39., 0.022),
-                (36., 0.035),
-                (33., 0.046),
-                (30., 0.063),
-                (27., 0.08),
-            ] {
-                p.circle_filled(center, r, color.gamma_multiply(alpha));
-            }
-            p.circle_filled(center, 25., color::variant::SAVER_MARK);
-            p.circle_filled(center, 23., color);
-            self.image(p, "lattice", x - 25., y - 25.);
+            p.image(
+                self.icons["lattice"].id(),
+                Rect::from_center_size(center, vec2(50., 50.)),
+                Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
+                color,
+            );
         }
     }
     fn flip_weather(&self, p: &Painter, face: &FlipFace) {
@@ -566,7 +535,7 @@ impl Egui {
         let outside = &face.outside;
         let y = if readings { 63. } else { 54. };
         if let Some(w) = outside {
-            w.draw_sky(p, pos2(102., 102.), 106.);
+            w.draw_sky(p, pos2(102., 102.), 106);
             let font = crate::ui::widgets::fit_font(p, &w.city, 24., 144.);
             p.text(
                 pos2(282., y),

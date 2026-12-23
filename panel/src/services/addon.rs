@@ -257,9 +257,10 @@ fn weather(app: &App) -> Option<Weather> {
             Sky::Unknown => air_addon::Sky::Unknown,
             Sky::Sun => air_addon::Sky::Sun,
             Sky::Moon => air_addon::Sky::Moon,
-            Sky::Cloud => air_addon::Sky::Cloud,
+            // Keep the v1 add-on vocabulary compatible.
+            Sky::Cloud | Sky::Fog | Sky::Wind | Sky::Haze => air_addon::Sky::Cloud,
             Sky::Rain => air_addon::Sky::Rain,
-            Sky::Snow => air_addon::Sky::Snow,
+            Sky::Snow | Sky::Sleet => air_addon::Sky::Snow,
             Sky::PartlyCloudy => air_addon::Sky::PartlyCloudy,
             Sky::PartlyCloudyNight => air_addon::Sky::PartlyCloudyNight,
         },

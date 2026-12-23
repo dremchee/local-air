@@ -6,6 +6,8 @@ use std::time::Duration;
 // QFlipable runs a linear -180° rotation, then drops the page 10 ms later.
 pub(super) const TURN_SECONDS: f32 = 0.4;
 pub(super) const PAGE_LIFETIME: Duration = Duration::from_millis(410);
+// axis.svg covers one scanline on either side of the fold.
+pub(super) const SEAM_HALF: usize = 1;
 pub(super) const FOCAL_LENGTH: f32 = 1024.;
 
 #[derive(Default)]
@@ -24,22 +26,17 @@ pub(super) struct Card {
 }
 
 impl Card {
-    // Leave the two axle caps fixed at the outside of each card.
+    // The 318 px hinge overhangs the 312 px card by 3 px on either side.
+    // Keep both 14 px caps out of the moving surface.
     pub(super) const HOUR: Self = Self {
-        x: 42,
+        x: 45,
         hinge: 360,
-        width: 296,
+        width: 290,
         half: 151,
     };
     pub(super) const MINUTE: Self = Self {
-        x: 382,
+        x: 385,
         ..Self::HOUR
-    };
-    pub(super) const DATE: Self = Self {
-        x: 550,
-        hinge: 102,
-        width: 136,
-        half: 68,
     };
 
     fn row(self, y: usize) -> std::ops::Range<usize> {
@@ -98,7 +95,7 @@ impl Flap {
         // Invert the pinhole projection per scanline. At distance d from
         // the hinge, projected height is d*cos(a)/(1-d*sin(a)/f).
         let depth = sin / FOCAL_LENGTH;
-        for y in 2..card.half {
+        for y in SEAM_HALF..card.half {
             let distance = y as f32 + 0.5;
             let d = distance / (cos.abs() + distance * depth);
             if d >= card.half as f32 {
@@ -155,7 +152,7 @@ mod tests {
     #[test]
     fn old_top_folds_then_new_bottom_opens_and_cache_commits() {
         let mut flap = Flap::default();
-        let card = Card::DATE;
+        let card = Card::MINUTE;
         let mut frame = vec![[1; 4]; SIDE * SIDE];
         flap.draw(Duration::ZERO, 15, card, &mut frame);
         assert!(!flap.moving());

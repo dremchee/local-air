@@ -123,6 +123,7 @@ Screens are written in Rust as part of the panel. The [guide](https://dremchee.g
 ### 6. Custom Linux
 
 - [ ] Decide whether a custom Linux image is needed after releasing the version for the stock system.
+- [ ] Before switching to custom Linux, ship Roboto and Source Han Sans with their licenses so the [display](panel/assets/fonts/README.md) can start without stock fonts. Compare image sizes with full and subset Chinese fonts. Verify all nine interface languages, Chinese city names and Wi-Fi network names on a clean boot.
 
 ### Other ideas
 

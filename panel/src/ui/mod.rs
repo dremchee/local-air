@@ -40,7 +40,6 @@ use egui::{
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 #[cfg(test)]
 use serde_json::Value;
-use std::io;
 use std::sync::OnceLock;
 
 pub use boot::{render_boot, BootLogo, BOOT_DURATION};
@@ -132,14 +131,19 @@ pub struct Egui {
     icons: icons::Icons,
 }
 
+/// CPU blits and the hand texture cropper consume straight-alpha RGBA.
 fn rgba(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>)> {
-    let mut decoder = png::Decoder::new(io::Cursor::new(bytes));
-    decoder.set_transformations(png::Transformations::EXPAND);
-    let mut reader = decoder.read_info()?;
-    let mut data = vec![0; reader.output_buffer_size().ok_or("png too large")?];
-    let info = reader.next_frame(&mut data)?;
-    assert_eq!(info.color_type, png::ColorType::Rgba);
-    Ok(([info.width as usize, info.height as usize], data))
+    let pixmap = icons::rasterize(bytes)?;
+    let size = [pixmap.width() as usize, pixmap.height() as usize];
+    let pixels = pixmap
+        .pixels()
+        .iter()
+        .flat_map(|p| {
+            let c = p.demultiply();
+            [c.red(), c.green(), c.blue(), c.alpha()]
+        })
+        .collect();
+    Ok((size, pixels))
 }
 
 /// D-DIN Condensed by Datto, SIL OFL 1.1 (`assets/fonts/D-DIN-OFL.txt`).
@@ -205,15 +209,10 @@ fn din() -> FontFamily {
 
 impl Egui {
     pub fn new() -> Result<Self> {
-        #[cfg(feature = "device-assets")]
-        let assets = device_assets::icons(std::path::Path::new("/data/bin/SnowApp"))?;
         let fonts = font_files()?.map(|file| match file {
             std::borrow::Cow::Borrowed(file) => FontData::from_static(file),
             std::borrow::Cow::Owned(file) => FontData::from_owned(file),
         });
-        #[cfg(feature = "device-assets")]
-        return Self::with_resources(fonts, assets);
-        #[cfg(not(feature = "device-assets"))]
         Self::with_resources(fonts)
     }
 

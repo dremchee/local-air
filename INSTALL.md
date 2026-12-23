@@ -6,7 +6,7 @@ This is a preview build for CGS1 with factory version 4.1.8_0287 and either a Se
 
 The installer changes how the app starts in `/data/etc/init.d/start.sh`. The kernel, bootloader, partition table, and SnowApp executable stay in place. For a running Local Air installation with OTA enabled, follow the [update instructions](docs/OTA.md#owner-steps). The `install` command does not replace a running version.
 
-**Leave SnowApp and the stock fonts on the device.** During normal operation of our firmware, the SnowApp process does not run. On startup, the [panel](panel/src/ui/mod.rs) built with `device-assets` reads screensaver graphics and the chart background from `/data/bin/SnowApp` and loads the text font from `/usr/lib/fonts/Roboto-Regular.ttf`. The digits font, D-DIN Condensed under the SIL OFL, is built into the panel. Deleting these files will prevent the panel from starting next time. SnowApp itself is also needed for emergency recovery. The `rollback` command restores only the startup script of the version that was in place before installation, including the dashboard variant.
+**Leave SnowApp and the stock fonts on the device.** During normal operation of our firmware, the SnowApp process does not run. On startup, the [panel](panel/src/ui/mod.rs) built with `device-assets` loads the text font from `/usr/lib/fonts/Roboto-Regular.ttf`. The panel embeds the D-DIN Condensed font under the SIL OFL and its own SVG artwork. SnowApp is needed for emergency recovery. The `rollback` command restores only the startup script of the version that was in place before installation, including the dashboard variant.
 
 ## Install from the browser
 
@@ -130,7 +130,7 @@ cd tools/target/release
 
 The display uses the CGS1 system glibc and loads `/usr/lib/libMali.so` for Mali-400 acceleration after the boot screen. A failed first frame cannot confirm a trial. If rendering stops later, the LCD can show stale readings. Check System → Diagnostics in the web panel before running `keep`. The sensor collector uses musl and runs independently.
 
-The desktop installer `target/release/local-air` embeds both ARM programs. A new USB installation writes `/data/.local-air/appliance/air-service` and `/data/.local-air/appliance/air-display`. Running it requires a system shell and ADB. In a build with `device-assets`, the panel loads screensaver graphics, the chart background and fonts from the CGS1 itself. The original startup script is read over USB from the specific device. The `backups`, `station/recordings`, and `panel/private` folders are not required for this build. Do not include them in a release.
+The desktop installer `target/release/local-air` embeds both ARM programs. A new USB installation writes `/data/.local-air/appliance/air-service` and `/data/.local-air/appliance/air-display`. Running it requires a system shell and ADB. In a build with `device-assets`, the panel loads the system Roboto font from the CGS1. The original startup script is read over USB from the specific device. The `backups`, `station/recordings`, and `panel/private` folders are not required for this build. Do not include them in a release.
 
 
 ## Third-Party components

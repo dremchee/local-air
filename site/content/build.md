@@ -40,7 +40,7 @@ The standalone archive includes the firmware build. For a new web panel, run `np
 
 ## Display and sensor collector {#renderer}
 
-The firmware includes one display application for Mali-400. It uses the system glibc and loads `/usr/lib/libMali.so` from the monitor. The collector uses static musl. The `device-assets` feature loads screensaver graphics, the chart background and fonts from the CGS1. Keep SnowApp and its fonts installed.
+The firmware includes one display application for Mali-400. It uses the system glibc and loads `/usr/lib/libMali.so` from the monitor. The collector uses static musl. The display embeds SVG artwork for the clocks, weather and comfort chart. The `device-assets` feature loads Roboto from the CGS1. Keep SnowApp for recovery and the system fonts for the display.
 
 | Output | Path |
 | --- | --- |
