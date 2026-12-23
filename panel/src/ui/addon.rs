@@ -207,7 +207,7 @@ fn point([x, y]: [f32; 2]) -> egui::Pos2 {
 fn paint(p: &Painter, images: &HashMap<u64, TextureHandle>, draw: &wire::Draw) {
     match draw {
         // The caller moves the painter and draws the shaders.
-        wire::Draw::Clip { .. } | wire::Draw::Shader { .. } => {}
+        wire::Draw::Clip { .. } | wire::Draw::Shader { .. } | wire::Draw::Page { .. } => {}
         wire::Draw::Polygon {
             points,
             color: tint,

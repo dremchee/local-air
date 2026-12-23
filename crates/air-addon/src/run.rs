@@ -35,6 +35,16 @@ impl<A: Addon> Screen<A> {
         if let Some(metrics) = input.metrics {
             self.memory.metrics = metrics;
         }
+        // Another screen starts at itself.
+        if let wire::View::Screen(i) = input.view {
+            if self.memory.screen != i as usize {
+                self.memory.screen = i as usize;
+                self.memory.pages.clear();
+            }
+        }
+        // The home page and the screensaver have no inner pages.
+        let screen = matches!(input.view, wire::View::Screen(_));
+        let kept = (!screen).then(|| std::mem::take(&mut self.memory.pages));
         let mut canvas = Canvas::new(input.now_ms, input.touches, &mut self.memory);
         match input.view {
             wire::View::Hidden => {}
@@ -49,9 +59,14 @@ impl<A: Addon> Screen<A> {
         if lifted {
             canvas.repaint_ms = 0;
         }
-        wire::Frame {
-            repaint_ms: canvas.repaint_ms,
-            draws: canvas.draws,
+        let repaint_ms = canvas.repaint_ms;
+        let mut draws = canvas.draws;
+        if let Some((_, title)) = canvas.page {
+            draws.push(wire::Draw::Page { title });
         }
+        if let Some(pages) = kept {
+            self.memory.pages = pages;
+        }
+        wire::Frame { repaint_ms, draws }
     }
 }

@@ -31,6 +31,8 @@ pub enum Touch {
     Move(f32, f32),
     Up(f32, f32),
     Cancel,
+    /// The back arrow of the panel, or the swipe to it, on an inner page.
+    Back,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -340,6 +342,9 @@ pub enum Draw {
         values: [f32; 4],
         source: Option<String>,
     },
+    /// Not a drawing: an inner page is open. The panel writes `title` above
+    /// it, and Back returns to the add-on rather than leaving the screen.
+    Page { title: String },
 }
 
 /// Red, green, blue and alpha of each pixel, not premultiplied.
@@ -546,6 +551,7 @@ impl Input {
                 Touch::Move(x, y) => (1, x, y),
                 Touch::Up(x, y) => (2, x, y),
                 Touch::Cancel => (3, 0., 0.),
+                Touch::Back => (4, 0., 0.),
             };
             out.push(kind);
             put_f32(&mut out, x);
@@ -619,6 +625,7 @@ impl Input {
                     1 => Touch::Move(x, y),
                     2 => Touch::Up(x, y),
                     3 => Touch::Cancel,
+                    4 => Touch::Back,
                     _ => return Err(invalid("unknown touch")),
                 })
             })
@@ -835,6 +842,11 @@ impl Draw {
                     put_str(out, source);
                 }
             }
+            Self::Page { title } => {
+                out.push(8);
+                out.extend_from_slice(&Color::default().0);
+                put_str(out, title);
+            }
         }
     }
 
@@ -958,6 +970,7 @@ impl Draw {
                     source,
                 }
             }
+            8 => Self::Page { title: b.str()? },
             _ => return Err(invalid("unknown drawing")),
         })
     }
@@ -1022,6 +1035,9 @@ mod tests {
                     values: [1., 2., 3., 4.],
                     source: Some("void main(){}".into()),
                 },
+                Draw::Page {
+                    title: "Details".into(),
+                },
             ],
         }
     }
@@ -1031,7 +1047,7 @@ mod tests {
         let input = Input {
             now_ms: 5,
             view: View::Screen(1),
-            touches: vec![Touch::Down(1., 2.), Touch::Cancel],
+            touches: vec![Touch::Down(1., 2.), Touch::Cancel, Touch::Back],
             metrics: Some(Metrics {
                 body: vec![('ж', 0.6)],
                 digits: vec![('1', 0.4)],

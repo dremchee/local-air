@@ -104,6 +104,8 @@ impl App {
                 _ => return false,
             },
             Page::Menu => self.navigation.step_back(Page::Quick),
+            // The add-on goes back within its screen first.
+            Page::Addon(_) if self.addon.leave_page() => {}
             Page::Addon(_) => self.navigation.step_back(Page::AddonMenu),
             Page::AddonMenu => self.navigation.go_back(Page::Menu),
             Page::TvocHelp => self.navigation.step_back(Page::Sensors),

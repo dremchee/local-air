@@ -125,6 +125,24 @@ canvas.action(right, Button::Primary, "Done");
 
 The [gallery example](https://github.com/dremchee/local-air/blob/main/crates/air-addon/examples/gallery.rs) shows all of them.
 
+## Inner pages {#pages}
+
+A screen can open pages of its own. `canvas.open` takes a number that you choose, other than 0, and the title of the page. `canvas.route` says which page to draw:
+
+```rust
+const NETWORK: u32 = 1;
+
+if canvas.route() == NETWORK {
+    canvas.info_row(page.take_top(ui::ROW), "Name", "Home");
+    return;
+}
+if canvas.link_row(page.take_top(ui::ROW), "Network", "Home") {
+    canvas.open(NETWORK, "Network");
+}
+```
+
+The panel writes the title above the page. Its back arrow and the swipe to it return to the page before, and from the first page they leave the screen. `canvas.back` does the same from a button of yours. Pages can open further pages. What an inner page shows, such as the chosen item, stays in your struct. Another screen starts at itself, and the home page and the screensaver have no inner pages.
+
 ## Animation {#animation}
 
 `canvas.now()` is a steady clock, and `canvas.repaint_after` asks for the next frame. To move something of your own, compute its place from the time:

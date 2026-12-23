@@ -139,6 +139,7 @@ impl Run {
         if moved {
             // What was drawn belongs to the view that was left.
             app.addon.draws.clear();
+            app.addon.inner = None;
             app.addon.touches.clear();
             self.view = view;
             changed = true;

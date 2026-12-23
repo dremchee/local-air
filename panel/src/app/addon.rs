@@ -21,6 +21,8 @@ pub struct Addon {
     pub(crate) values: BTreeMap<String, u32>,
     pub(crate) touches: Vec<Touch>,
     pub(crate) draws: Vec<Draw>,
+    /// The title of the inner page the add-on has open.
+    pub(crate) inner: Option<String>,
     /// Pictures that arrived and are not drawn yet.
     pub(crate) images: Vec<(u64, Pixels)>,
     /// The texts of the shaders, which come once.
@@ -53,6 +55,10 @@ impl Addon {
 
     pub(crate) fn receive(&mut self, frame: Frame) {
         self.draws = frame.draws;
+        self.inner = self.draws.iter().find_map(|draw| match draw {
+            Draw::Page { title } => Some(title.clone()),
+            _ => None,
+        });
         // A later frame may replace this one before the panel draws it, so
         // the pixels, which come once, are kept apart.
         for draw in &mut self.draws {
@@ -73,6 +79,16 @@ impl Addon {
         }
     }
 
+    /// Ask the add-on to leave its inner page. False when there is none, and
+    /// Back then leaves the screen.
+    pub(crate) fn leave_page(&mut self) -> bool {
+        if self.inner.is_none() || self.error.is_some() {
+            return false;
+        }
+        self.touches.push(Touch::Back);
+        true
+    }
+
     pub(crate) fn rows(&self) -> impl Iterator<Item = Row<'_>> {
         self.manifest.iter().flat_map(|m| {
             (0..)
@@ -87,6 +103,9 @@ impl Addon {
         let Some(manifest) = &self.manifest else {
             return "Add-on";
         };
+        if let (Some(_), Some(inner)) = (screen, &self.inner) {
+            return inner;
+        }
         screen
             .and_then(|i| manifest.screens.get(usize::from(i)))
             .unwrap_or(&manifest.name)

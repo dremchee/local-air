@@ -220,3 +220,39 @@ fn the_panel_follows_the_installed_file() {
     assert!(ui.app.addon.manifest.is_none());
     assert!(ui.app.navigation.page == Page::Sensors);
 }
+
+#[test]
+#[ignore = "needs: cargo build -p air-addon --example gallery"]
+fn back_returns_from_an_inner_page_before_it_leaves_the_screen() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../target/debug/examples/gallery"
+    );
+    let mut panel = Panel {
+        ui: Preview::new().unwrap(),
+        host: Host::new(path.into()),
+        pixels: vec![[0; 4]; SIDE * SIDE],
+        clock: 0,
+    };
+    panel.ui.app.navigation.page = Page::Addon(0);
+    // The first answer of a new program is slow, then its bar slides out.
+    panel.settle("start");
+    let screen = panel.settle("controls");
+    // The row of the network opens its page.
+    let open = |panel: &mut Panel| {
+        panel.tap(360., 488.);
+        panel.settle("network")
+    };
+    let inner = open(&mut panel);
+    assert!(inner != screen);
+    panel.tap(55., 55.);
+    assert_eq!(panel.ui.app.navigation.page, Page::Addon(0));
+    assert!(panel.settle("returned") == screen);
+    // A swipe does what the arrow does.
+    assert!(open(&mut panel) == inner);
+    panel.swipe(100., 620.);
+    assert_eq!(panel.ui.app.navigation.page, Page::Addon(0));
+    assert!(panel.settle("swiped") == screen);
+    panel.tap(55., 55.);
+    assert_eq!(panel.ui.app.navigation.page, Page::AddonMenu);
+}

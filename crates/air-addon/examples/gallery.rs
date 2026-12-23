@@ -28,6 +28,14 @@ impl Addon for Gallery {
             today(canvas, page, data);
             return;
         }
+        if canvas.route() == 1 {
+            canvas.info_row(page.take_top(ui::ROW), "Name", "Home");
+            canvas.info_row(page.take_top(ui::ROW), "Signal", "Good");
+            if canvas.action(page.take_bottom(ui::ROW), Button::Secondary, "Forget") {
+                canvas.back();
+            }
+            return;
+        }
         if screen == 1 {
             canvas.list(page, 12, &mut self.offset, |canvas, i, row| {
                 if canvas.check_row(row, &format!("Choice {}", i + 1), self.picked == i) {
@@ -62,7 +70,9 @@ impl Addon for Gallery {
         let width = canvas.ease(&mut self.bar, width, Duration::from_millis(250));
         canvas.rect(line.x, line.y, width, line.height, 4., Color::WHITE);
         canvas.info_row(page.take_top(ui::ROW), "Address", "192.168.1.20");
-        canvas.link_row(page.take_top(ui::ROW), "Network", "Home");
+        if canvas.link_row(page.take_top(ui::ROW), "Network", "Home") {
+            canvas.open(1, "Network");
+        }
         let [left, right] = page.take_bottom(ui::ROW).columns();
         if canvas.action(left, Button::Destructive, "Delete") {
             self.asking = true;

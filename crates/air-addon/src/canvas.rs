@@ -90,6 +90,10 @@ pub(crate) struct Memory {
     pub(crate) metrics: Metrics,
     /// The pictures the panel already has.
     pub(crate) sent: HashSet<u64>,
+    /// The inner pages that are open, the last one in sight.
+    pub(crate) pages: Vec<(u32, String)>,
+    /// The screen they belong to.
+    pub(crate) screen: usize,
 }
 
 /// A number that moves to where it should be instead of jumping there. Keep
@@ -136,6 +140,9 @@ pub struct Canvas<'a> {
     motion: [f32; 2],
     pub(crate) draws: Vec<Draw>,
     pub(crate) repaint_ms: u32,
+    /// The inner page of this frame. It stays when another one is opened,
+    /// which shows in the next frame.
+    pub(crate) page: Option<(u32, String)>,
     /// The rectangle that is drawn into, which also takes the taps.
     clipped: Option<[f32; 4]>,
 }
@@ -175,9 +182,16 @@ impl<'a> Canvas<'a> {
                     *held = None;
                     finger = None;
                 }
+                Touch::Back => {
+                    memory.pages.pop();
+                    *held = None;
+                    finger = None;
+                }
             }
         }
+        let page = memory.pages.last().cloned();
         Self {
+            page,
             memory,
             now_ms,
             touches,
@@ -237,6 +251,26 @@ impl<'a> Canvas<'a> {
             self.repaint_after(Duration::from_millis(16));
         }
         tween.at(now)
+    }
+
+    /// The inner page in sight, 0 for the screen itself.
+    pub fn route(&self) -> u32 {
+        self.page.as_ref().map_or(0, |(route, _)| *route)
+    }
+
+    /// Show an inner page of this screen from the next frame on. The panel
+    /// writes `title` above it, and its back arrow returns here. `route` is a
+    /// number of your own other than 0, which [`Canvas::route`] then gives.
+    /// Only a screen has inner pages.
+    pub fn open(&mut self, route: u32, title: &str) {
+        self.memory.pages.push((route, title.into()));
+        self.repaint_ms = 0;
+    }
+
+    /// Return from an inner page, as the back arrow of the panel does.
+    pub fn back(&mut self) {
+        self.memory.pages.pop();
+        self.repaint_ms = 0;
     }
 
     /// The touches since the last frame.
@@ -580,6 +614,23 @@ mod tests {
         // Turned back half way, it starts from where it is.
         assert_eq!(frame(1100, 100.), (187.5, true));
         assert_eq!(frame(1300, 100.), (100., false));
+    }
+
+    #[test]
+    fn pages_open_over_each_other_and_close() {
+        let mut memory = Memory::default();
+        let mut frame = Canvas::new(0, Vec::new(), &mut memory);
+        frame.open(1, "One");
+        // This frame still draws the page it began with.
+        assert_eq!(frame.route(), 0);
+        let mut frame = Canvas::new(1, Vec::new(), &mut memory);
+        assert_eq!(frame.route(), 1);
+        frame.open(2, "Two");
+        assert_eq!(Canvas::new(2, Vec::new(), &mut memory).route(), 2);
+        let mut frame = Canvas::new(3, vec![Touch::Back], &mut memory);
+        assert_eq!(frame.route(), 1);
+        frame.back();
+        assert_eq!(Canvas::new(4, Vec::new(), &mut memory).route(), 0);
     }
 
     #[test]
