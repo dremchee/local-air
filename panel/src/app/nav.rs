@@ -124,6 +124,8 @@ pub enum Page {
     AddonMenu,
     /// A screen of an add-on.
     Addon(u8),
+    /// The keyboard an add-on screen asked for.
+    AddonInput(u8),
     /// The page of the home screen an add-on draws, left of the summary.
     AddonHome,
 }
@@ -139,6 +141,7 @@ impl Page {
                 | Self::Wifi(Wifi::Name | Wifi::Password)
                 | Self::Location(crate::location::View::Search)
                 | Self::Broker(crate::mqtt_settings::View::Input(_))
+                | Self::AddonInput(_)
         )
     }
     /// Only the handler that still owns the press may recognize a back swipe.
@@ -674,6 +677,7 @@ impl App {
                 self.connectivity.mqtt.broker.keyboard.preview(contact)
             }
             Page::Offset(crate::offset::View::Keyboard) => self.editors.offset.preview(contact),
+            Page::AddonInput(_) => self.addon.keyboard.preview(contact),
             _ => false,
         }
     }

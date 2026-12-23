@@ -124,6 +124,7 @@ impl Run {
                 self.due = (frame.repaint_ms != wire::NEVER)
                     .then(|| now + Duration::from_millis(frame.repaint_ms.into()));
                 app.addon.receive(frame);
+                app.open_addon_keyboard();
                 changed = true;
             }
             Ok(Err(e)) if e.kind() == io::ErrorKind::UnexpectedEof => return Err("stopped".into()),
@@ -148,7 +149,13 @@ impl Run {
             self.view = view;
             changed = true;
         }
-        let idle = app.addon.touches.is_empty()
+        // It waits for the screen it was typed for.
+        let text = match view {
+            View::Screen(_) => app.addon.typed.take(),
+            _ => None,
+        };
+        let idle = text.is_none()
+            && app.addon.touches.is_empty()
             && data == self.data
             && self.due.is_none_or(|due| now < due);
         if view == View::Hidden || (idle && !moved) {
@@ -158,7 +165,10 @@ impl Run {
         let tell = self.version >= 2 && !std::mem::replace(&mut self.told, true);
         let metrics = tell.then(crate::ui::metrics).transpose();
         let metrics = metrics.map_err(|e| e.to_string())?;
+        let lifted = |t: &wire::Touch| matches!(t, wire::Touch::Up(..));
+        app.addon.tapped = app.addon.touches.iter().any(lifted);
         Input {
+            text,
             metrics,
             now_ms,
             view,
@@ -323,7 +333,7 @@ impl Installed {
         app.addon.close();
         if matches!(
             app.navigation.page,
-            Page::AddonHome | Page::AddonMenu | Page::Addon(_)
+            Page::AddonHome | Page::AddonMenu | Page::Addon(_) | Page::AddonInput(_)
         ) {
             app.navigation.page = Page::Sensors;
             app.navigation.motion.cancel();

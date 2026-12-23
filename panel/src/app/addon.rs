@@ -1,7 +1,7 @@
 //! What the open add-on drew and the touches it has yet to receive. The
 //! process itself is in `services::addon`.
-use crate::touch::Pointer;
-use air_addon::wire::{Draw, Frame, Kind, Manifest, Pixels, Setting, Touch};
+use crate::{touch::Pointer, wifi::Keyboard};
+use air_addon::wire::{Draw, Frame, Keys, Kind, Manifest, Pixels, Setting, Touch};
 use std::collections::BTreeMap;
 
 /// More than a second of touches nobody has taken.
@@ -23,6 +23,15 @@ pub struct Addon {
     pub(crate) inner: Option<String>,
     /// Pictures that arrived and are not drawn yet.
     pub(crate) images: Vec<(u64, Pixels)>,
+    /// The field of the keyboard page and what it was opened for.
+    pub(crate) keyboard: Keyboard,
+    pub(crate) field: Option<(u32, String, Keys)>,
+    /// What the user typed, until the add-on has it.
+    pub(crate) typed: Option<(u32, String)>,
+    /// The add-on was just tapped, so it may open the keyboard.
+    pub(crate) tapped: bool,
+    /// It did, and the panel has not yet.
+    pub(crate) asked: Option<(u32, String, String, Keys)>,
     /// Pictures to forget.
     pub(crate) dropped: Vec<u64>,
     /// The texts of the shaders, which come once.
@@ -69,6 +78,17 @@ impl Addon {
                     } else {
                         air_journal::report!("add-on: over {MAX_SHADERS} shaders");
                     }
+                }
+            }
+            if let Draw::Ask {
+                id,
+                title,
+                value,
+                keys,
+            } = draw
+            {
+                if std::mem::take(&mut self.tapped) {
+                    self.asked = Some((*id, title.clone(), value.clone(), *keys));
                 }
             }
             if let Draw::Drop { key } = draw {
@@ -175,7 +195,36 @@ impl Addon {
     }
 }
 
+/// The characters of a text the keyboard of an add-on takes.
+pub(crate) const MAX_TYPED: usize = 256;
+
 impl crate::app::App {
+    /// Show the keyboard the add-on asked for on one of its screens.
+    pub(crate) fn open_addon_keyboard(&mut self) {
+        let Some((id, title, value, keys)) = self.addon.asked.take() else {
+            return;
+        };
+        let crate::nav::Page::Addon(screen) = self.navigation.page else {
+            return;
+        };
+        let locale = self.screen.prefs.locale;
+        let mut keyboard = Keyboard::default();
+        keyboard.configure(locale, self.editors.english_input);
+        keyboard.number_pad = (keys == Keys::Number).then_some(true);
+        keyboard.preset(&value, MAX_TYPED);
+        self.addon.keyboard = keyboard;
+        self.addon.field = Some((id, title, keys));
+        self.reply_page(crate::nav::Page::AddonInput(screen), false);
+    }
+
+    /// The submit key: the add-on gets the text on the screen it asked from.
+    pub(crate) fn enter_addon_text(&mut self, screen: u8) {
+        if let Some((id, ..)) = self.addon.field {
+            self.addon.typed = Some((id, self.addon.keyboard.take()));
+        }
+        self.navigation.step_back(crate::nav::Page::Addon(screen));
+    }
+
     /// The screensaver of the add-on is chosen and it can draw it.
     pub fn addon_saver_active(&self) -> bool {
         self.screen.prefs.addon_saver && self.addon.saver_name().is_some()

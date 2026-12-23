@@ -143,6 +143,23 @@ if canvas.link_row(page.take_top(ui::ROW), "Network", "Home") {
 
 The panel writes the title above the page. Its back arrow and the swipe to it return to the page before, and from the first page they leave the screen. `canvas.back` does the same from a button of yours. Pages can open further pages. What an inner page shows, such as the chosen item, stays in your struct. Another screen starts at itself, and the home page and the screensaver have no inner pages.
 
+## Text input {#text}
+
+`canvas.ask` shows the keyboard of the panel. Give the request a number of your own, a title, the text the field starts with and the keyboard: `Keys::Text`, `Keys::Secret` or `Keys::Number`. After the user presses the last key, `canvas.typed` returns the text for that number:
+
+```rust
+const NAME: u32 = 1;
+
+if let Some(text) = canvas.typed(NAME) {
+    self.name = text.into();
+}
+if canvas.link_row(page.take_top(ui::ROW), "Name", &self.name) {
+    canvas.ask(NAME, "Name", &self.name, air_addon::Keys::Text);
+}
+```
+
+`typed` has the text in one frame only, so read it in the screen that asked and keep it yourself, with `air_addon::save` if it must outlast a restart. The back arrow leaves the keyboard without a text. The panel opens the keyboard only in answer to a tap on a screen, and takes up to 256 characters.
+
 ## Animation {#animation}
 
 `canvas.now()` is a steady clock, and `canvas.repaint_after` asks for the next frame. To move something of your own, compute its place from the time:

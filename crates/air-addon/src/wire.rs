@@ -116,6 +116,17 @@ pub enum View {
     Home,
 }
 
+/// Which keyboard [`Draw::Ask`] brings up.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Keys {
+    #[default]
+    Text,
+    /// Hidden as it is typed, until the eye is tapped.
+    Secret,
+    /// Digits and a dot.
+    Number,
+}
+
 /// What an add-on knows about the device.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Data {
@@ -244,6 +255,8 @@ pub struct Input {
     /// The widths of the characters of the two fonts, for a text of size 1.
     /// Sent with the first input, to an add-on of version 2.
     pub metrics: Option<Metrics>,
+    /// What the user typed for the `id` of [`Draw::Ask`].
+    pub text: Option<(u32, String)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -352,6 +365,15 @@ pub enum Draw {
     /// Not a drawing: forget the pixels of a picture. It comes again before
     /// it is drawn again.
     Drop { key: u64 },
+    /// Not a drawing: the panel shows its keyboard to type a text, which
+    /// comes back in [`Input::text`] with the same `id`.
+    Ask {
+        id: u32,
+        title: String,
+        /// What the field starts with.
+        value: String,
+        keys: Keys,
+    },
 }
 
 /// Red, green, blue and alpha of each pixel, not premultiplied.
@@ -609,6 +631,11 @@ impl Input {
                     }
                 }
             }
+            out.push(u8::from(self.text.is_some()));
+            if let Some((id, text)) = &self.text {
+                put_u32(&mut out, *id);
+                put_str(&mut out, text);
+            }
         }
         send(w, &out)
     }
@@ -698,8 +725,13 @@ impl Input {
                 })
             }
         };
+        let text = match b.u8()? {
+            0 => None,
+            _ => Some((b.u32()?, b.str()?)),
+        };
         b.end()?;
         Ok(Self {
+            text,
             metrics,
             now_ms,
             view,
@@ -854,6 +886,19 @@ impl Draw {
                 out.extend_from_slice(&Color::default().0);
                 out.extend_from_slice(&key.to_le_bytes());
             }
+            Self::Ask {
+                id,
+                title,
+                value,
+                keys,
+            } => {
+                out.push(10);
+                out.extend_from_slice(&Color::default().0);
+                put_u32(out, *id);
+                put_str(out, title);
+                put_str(out, value);
+                out.push(*keys as u8);
+            }
             Self::Page { title } => {
                 out.push(8);
                 out.extend_from_slice(&Color::default().0);
@@ -984,6 +1029,16 @@ impl Draw {
             }
             8 => Self::Page { title: b.str()? },
             9 => Self::Drop { key: b.u64()? },
+            10 => Self::Ask {
+                id: b.u32()?,
+                title: b.str()?,
+                value: b.str()?,
+                keys: match b.u8()? {
+                    1 => Keys::Secret,
+                    2 => Keys::Number,
+                    _ => Keys::Text,
+                },
+            },
             _ => return Err(invalid("unknown drawing")),
         })
     }
@@ -1052,6 +1107,12 @@ mod tests {
                     title: "Details".into(),
                 },
                 Draw::Drop { key: 7 },
+                Draw::Ask {
+                    id: 3,
+                    title: "Name".into(),
+                    value: "Home".into(),
+                    keys: Keys::Secret,
+                },
             ],
         }
     }
@@ -1062,6 +1123,7 @@ mod tests {
             now_ms: 5,
             view: View::Screen(1),
             touches: vec![Touch::Down(1., 2.), Touch::Cancel, Touch::Back],
+            text: Some((3, "Дом".into())),
             metrics: Some(Metrics {
                 body: vec![('ж', 0.6)],
                 digits: vec![('1', 0.4)],

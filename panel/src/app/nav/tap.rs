@@ -114,6 +114,7 @@ impl App {
             Page::Addon(_) if self.addon.leave_page() => {}
             Page::Addon(_) => self.navigation.step_back(Page::AddonMenu),
             Page::AddonMenu => self.navigation.go_back(Page::Menu),
+            Page::AddonInput(screen) => self.navigation.step_back(Page::Addon(screen)),
             Page::TvocHelp => self.navigation.step_back(Page::Sensors),
             Page::History => self.navigation.go_back(Page::Sensors),
             Page::Legend => self.close_legend(),
@@ -272,6 +273,11 @@ impl App {
                 }
             }
             Page::AddonMenu => return self.addon_tap(start, pos),
+            Page::AddonInput(screen) => match self.type_key(start, pos) {
+                Some(crate::wifi::KeyboardKey::Submit) => self.enter_addon_text(screen),
+                Some(_) => {}
+                None => return false,
+            },
             Page::Summary => {
                 if !self.open_summary_chart(start, pos) {
                     return false;

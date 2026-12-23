@@ -96,6 +96,9 @@ impl Area {
     }
 }
 
+/// The smallest size a value of a row shrinks to.
+const SMALLEST: f32 = 24.;
+
 /// How a button looks: the action of the page, another one, or one that
 /// removes something.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -114,6 +117,16 @@ impl Canvas<'_> {
             true => size * width / wide,
             false => size,
         }
+    }
+
+    /// `text`, cut to what fits in `width` while it can still be read.
+    fn shorten(&self, width: f32, text: &str) -> String {
+        if self.width(SMALLEST, text) <= width {
+            return text.into();
+        }
+        let mut short: String = text.into();
+        while short.pop().is_some() && self.width(SMALLEST, &format!("{short}…")) > width {}
+        format!("{short}…")
     }
 
     fn label(&mut self, at: [f32; 2], color: Color, width: f32, text: &str) {
@@ -157,6 +170,8 @@ impl Canvas<'_> {
     /// The name at the start of a row and the value that ends at `end`.
     fn row(&mut self, area: Area, end: f32, name: &str, value: &str) {
         let y = area.center()[1];
+        let value = self.shorten(area.width * 0.5, value);
+        let value = value.as_str();
         let size = self.fit(LABEL, area.width * 0.5, value);
         self.text_right(area.x + end, y, size, MUTED, value);
         let taken = self.width(size, value).min(area.width * 0.5);
@@ -288,6 +303,15 @@ impl Canvas<'_> {
 mod tests {
     use super::*;
     use crate::{canvas::Memory, wire::Touch};
+
+    #[test]
+    fn a_long_value_of_a_row_is_cut() {
+        let mut memory = Memory::default();
+        memory.metrics.body = vec![('a', 0.5), ('…', 0.5), ('n', 0.5)];
+        let canvas = Canvas::new(0, Vec::new(), &mut memory);
+        assert_eq!(canvas.shorten(48., "aaaa"), "aaaa");
+        assert_eq!(canvas.shorten(48., "aaaaaaaa"), "aaa…");
+    }
 
     #[test]
     fn a_page_is_cut_into_places() {

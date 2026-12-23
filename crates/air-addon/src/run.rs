@@ -46,6 +46,9 @@ impl<A: Addon> Screen<A> {
         let screen = matches!(input.view, wire::View::Screen(_));
         let kept = (!screen).then(|| std::mem::take(&mut self.memory.pages));
         let mut canvas = Canvas::new(input.now_ms, input.touches, &mut self.memory);
+        // What was typed may change what was listed before it is read.
+        let typed = input.text.is_some();
+        canvas.typed = input.text;
         match input.view {
             wire::View::Hidden => {}
             wire::View::Screen(i) => self.addon.screen(i as usize, &mut canvas, &input.data),
@@ -56,7 +59,7 @@ impl<A: Addon> Screen<A> {
             canvas.forget_finger();
         }
         // A widget may change what was listed before it.
-        if lifted {
+        if lifted || typed {
             canvas.repaint_ms = 0;
         }
         let repaint_ms = canvas.repaint_ms;

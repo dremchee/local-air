@@ -258,6 +258,42 @@ fn back_returns_from_an_inner_page_before_it_leaves_the_screen() {
 }
 
 #[test]
+#[ignore = "needs: cargo build -p air-addon --example gallery"]
+fn a_text_typed_on_the_keyboard_reaches_the_add_on() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../target/debug/examples/gallery"
+    );
+    let mut panel = Panel {
+        ui: Preview::new().unwrap(),
+        host: Host::new(path.into()),
+        pixels: vec![[0; 4]; SIDE * SIDE],
+        clock: 0,
+    };
+    panel.ui.app.navigation.page = Page::Addon(0);
+    panel.settle("start");
+    panel.settle("controls");
+    panel.tap(360., 488.);
+    let empty = panel.settle("unnamed");
+    // The row of the name opens the keyboard.
+    panel.tap(360., 160.);
+    panel.settle("keyboard");
+    assert_eq!(panel.ui.app.navigation.page, Page::AddonInput(0));
+    // Back leaves the name as it was.
+    panel.tap(55., 55.);
+    assert_eq!(panel.ui.app.navigation.page, Page::Addon(0));
+    assert!(panel.settle("left") == empty);
+    panel.tap(360., 160.);
+    panel.settle("keyboard");
+    // The first key of the top row, then the key that submits.
+    panel.tap(60., 314.);
+    panel.settle("typed");
+    panel.tap(600., 666.);
+    assert_eq!(panel.ui.app.navigation.page, Page::Addon(0));
+    assert!(panel.settle("named") != empty);
+}
+
+#[test]
 fn a_long_page_of_an_add_on_scrolls_to_its_last_rows() {
     let mut ui = Preview::new().unwrap();
     ui.app.addon.manifest = Some(air_addon::Manifest {

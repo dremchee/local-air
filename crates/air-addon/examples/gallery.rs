@@ -1,5 +1,5 @@
 //! The controls of `air_addon::ui`, one screen for each group.
-use air_addon::{ui, Addon, Area, Button, Canvas, Color, Data, Manifest, Tween};
+use air_addon::{ui, Addon, Area, Button, Canvas, Color, Data, Keys, Manifest, Tween};
 use std::time::Duration;
 
 #[derive(Default)]
@@ -10,6 +10,8 @@ struct Gallery {
     asking: bool,
     offset: f32,
     bar: Tween,
+    /// What was typed for the network.
+    name: String,
 }
 
 impl Addon for Gallery {
@@ -29,7 +31,13 @@ impl Addon for Gallery {
             return;
         }
         if canvas.route() == 1 {
-            canvas.info_row(page.take_top(ui::ROW), "Name", "Home");
+            const NAME: u32 = 1;
+            if let Some(text) = canvas.typed(NAME) {
+                self.name = text.into();
+            }
+            if canvas.link_row(page.take_top(ui::ROW), "Name", &self.name) {
+                canvas.ask(NAME, "Name", &self.name, Keys::Text);
+            }
             canvas.info_row(page.take_top(ui::ROW), "Signal", "Good");
             if canvas.action(page.take_bottom(ui::ROW), Button::Secondary, "Forget") {
                 canvas.back();

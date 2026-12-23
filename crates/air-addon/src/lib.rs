@@ -34,8 +34,8 @@ pub use canvas::{Canvas, Finger, Image, Shader, Tween};
 pub use run::run;
 pub use ui::{Area, Button};
 pub use wire::{
-    Align, Color, Data, Date, Draw, Font, Kind, Manifest, Metrics, Pixels, Reading, Setting, Sky,
-    Touch, Weather,
+    Align, Color, Data, Date, Draw, Font, Keys, Kind, Manifest, Metrics, Pixels, Reading, Setting,
+    Sky, Touch, Weather,
 };
 
 /// A file of the add-on's own, next to its program: it stays across restarts

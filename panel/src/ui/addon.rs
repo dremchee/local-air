@@ -125,6 +125,10 @@ impl Egui {
     }
 
     pub(super) fn addon_page(&self, app: &App, p: &Painter) -> bool {
+        if let Page::AddonInput(_) = app.navigation.page {
+            self.addon_keyboard(app, p);
+            return true;
+        }
         let screen = match app.navigation.page {
             Page::AddonMenu => None,
             Page::Addon(screen) => Some(screen),
@@ -146,6 +150,23 @@ impl Egui {
         }
         self.page_header(p, app.addon.title(screen));
         true
+    }
+
+    fn addon_keyboard(&self, app: &App, p: &Painter) {
+        let Some((_, title, keys)) = &app.addon.field else {
+            return;
+        };
+        let locale = app.screen.prefs.locale;
+        self.input_keyboard(
+            app,
+            p,
+            &app.addon.keyboard,
+            *keys == wire::Keys::Secret,
+            title,
+            locale.text(Key::Done),
+            true,
+        );
+        self.page_header(p, title);
     }
 
     fn addon_rows(&self, app: &App, p: &Painter) {
@@ -240,7 +261,8 @@ fn paint(p: &Painter, images: &HashMap<u64, TextureHandle>, draw: &wire::Draw) {
         wire::Draw::Clip { .. }
         | wire::Draw::Shader { .. }
         | wire::Draw::Page { .. }
-        | wire::Draw::Drop { .. } => {}
+        | wire::Draw::Drop { .. }
+        | wire::Draw::Ask { .. } => {}
         wire::Draw::Polygon {
             points,
             color: tint,

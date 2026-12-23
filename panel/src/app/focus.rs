@@ -16,6 +16,7 @@ enum Owner {
     Wifi,
     City,
     Broker,
+    Addon,
 }
 
 #[derive(Clone, Copy)]
@@ -36,6 +37,10 @@ impl App {
                 let secret = field == mqtt_settings::Field::Password;
                 (Owner::Broker, secret, field.limit())
             }
+            Page::AddonInput(_) => {
+                let secret = matches!(self.addon.field, Some((.., air_addon::wire::Keys::Secret)));
+                (Owner::Addon, secret, super::addon::MAX_TYPED)
+            }
             _ => return None,
         };
         Some(Focus {
@@ -51,6 +56,7 @@ impl App {
             Owner::Wifi => &self.connectivity.wifi.keyboard,
             Owner::City => &self.editors.location.search.keyboard,
             Owner::Broker => &self.connectivity.mqtt.broker.keyboard,
+            Owner::Addon => &self.addon.keyboard,
         }
     }
 
@@ -59,6 +65,7 @@ impl App {
             Owner::Wifi => &mut self.connectivity.wifi.keyboard,
             Owner::City => &mut self.editors.location.search.keyboard,
             Owner::Broker => &mut self.connectivity.mqtt.broker.keyboard,
+            Owner::Addon => &mut self.addon.keyboard,
         }
     }
 

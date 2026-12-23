@@ -1,6 +1,6 @@
 //! What an add-on draws on. It only lists what to draw, the panel does the
 //! drawing.
-use crate::wire::{self, Align, Color, Draw, Font, Metrics, Pixels, Touch};
+use crate::wire::{self, Align, Color, Draw, Font, Keys, Metrics, Pixels, Touch};
 use std::{
     collections::HashSet,
     hash::{Hash, Hasher},
@@ -148,6 +148,8 @@ pub struct Canvas<'a> {
     /// The inner page of this frame. It stays when another one is opened,
     /// which shows in the next frame.
     pub(crate) page: Option<(u32, String)>,
+    /// What the user just typed.
+    pub(crate) typed: Option<(u32, String)>,
     /// The rectangle that is drawn into, which also takes the taps.
     clipped: Option<[f32; 4]>,
 }
@@ -197,6 +199,7 @@ impl<'a> Canvas<'a> {
         memory.frame += 1;
         let page = memory.pages.last().cloned();
         Self {
+            typed: None,
             page,
             memory,
             now_ms,
@@ -277,6 +280,26 @@ impl<'a> Canvas<'a> {
     pub fn back(&mut self) {
         self.memory.pages.pop();
         self.repaint_ms = 0;
+    }
+
+    /// Show the keyboard of the panel with `title` above a field that holds
+    /// `value`. The text comes back in [`Canvas::typed`] with the same `id`,
+    /// a number of your own. Call it on a tap of a screen: the panel does not
+    /// open the keyboard otherwise.
+    pub fn ask(&mut self, id: u32, title: &str, value: &str, keys: Keys) {
+        self.draws.push(Draw::Ask {
+            id,
+            title: title.into(),
+            value: value.into(),
+            keys,
+        });
+    }
+
+    /// What the user typed for `id`, in the one frame after the keyboard
+    /// closes. None too when they left it with the back arrow.
+    pub fn typed(&self, id: u32) -> Option<&str> {
+        let typed = self.typed.as_ref().filter(|(asked, _)| *asked == id)?;
+        Some(&typed.1)
     }
 
     /// The touches since the last frame.
