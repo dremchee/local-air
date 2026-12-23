@@ -88,8 +88,13 @@ pub(crate) struct Memory {
     /// The finger that is down.
     pub(crate) held: Option<Finger>,
     pub(crate) metrics: Metrics,
-    /// The pictures the panel already has.
+    /// The shaders the panel already has.
     pub(crate) sent: HashSet<u64>,
+    /// The pictures it has: the key, the bytes and the frame that drew each
+    /// last.
+    images: Vec<(u64, usize, u64)>,
+    /// The number of the frame.
+    frame: u64,
     /// The inner pages that are open, the last one in sight.
     pub(crate) pages: Vec<(u32, String)>,
     /// The screen they belong to.
@@ -189,6 +194,7 @@ impl<'a> Canvas<'a> {
                 }
             }
         }
+        memory.frame += 1;
         let page = memory.pages.last().cloned();
         Self {
             page,
@@ -397,13 +403,39 @@ impl<'a> Canvas<'a> {
     /// `image` stretched over the rectangle. A `tint` of white keeps its
     /// colors.
     pub fn image(&mut self, image: &Image, x: f32, y: f32, width: f32, height: f32, tint: Color) {
-        let new = self.memory.sent.insert(image.key);
+        let new = self.keep(image.key, image.pixels.rgba.len());
         self.draws.push(Draw::Image {
             key: image.key,
             rect: [x, y, width, height],
             tint,
             pixels: new.then(|| image.pixels.clone()),
         });
+    }
+
+    /// Note that this frame draws a picture. True when the panel does not
+    /// have its pixels.
+    fn keep(&mut self, key: u64, bytes: usize) -> bool {
+        let frame = self.memory.frame;
+        let images = &mut self.memory.images;
+        if let Some(image) = images.iter_mut().find(|i| i.0 == key) {
+            image.2 = frame;
+            return false;
+        }
+        let mut held: usize = images.iter().map(|i| i.1).sum();
+        while held + bytes > wire::IMAGE_BUDGET {
+            // Those of this frame stay.
+            let oldest = (0..images.len())
+                .filter(|&i| images[i].2 < frame)
+                .min_by_key(|&i| images[i].2);
+            let Some(oldest) = oldest else {
+                break;
+            };
+            let (key, bytes, _) = images.remove(oldest);
+            held -= bytes;
+            self.draws.push(Draw::Drop { key });
+        }
+        images.push((key, bytes, frame));
+        true
     }
 
     /// Fill the rectangle with `shader`, which reads `values`. It costs
@@ -587,6 +619,35 @@ mod tests {
             // `?` is not listed and counts as an `n`.
             assert_eq!(frame.width(10., "a?"), 11.);
         }
+    }
+
+    #[test]
+    fn the_pictures_drawn_longest_ago_make_room() {
+        let mut memory = Memory::default();
+        // A megabyte each, so the panel keeps 32.
+        let picture = |n: u8| Image::new(512, 512, vec![n; 512 * 512 * 4]).unwrap();
+        let mut draw = |n: u8| {
+            let mut frame = Canvas::new(0, Vec::new(), &mut memory);
+            frame.image(&picture(n), 0., 0., 10., 10., Color::WHITE);
+            let dropped = frame.draws.iter().find_map(|draw| match draw {
+                Draw::Drop { key } => Some(*key),
+                _ => None,
+            });
+            let sent = matches!(
+                frame.draws.last(),
+                Some(Draw::Image {
+                    pixels: Some(_),
+                    ..
+                })
+            );
+            (sent, dropped)
+        };
+        for n in 0..32 {
+            assert_eq!(draw(n), (true, None));
+        }
+        assert_eq!(draw(0), (false, None));
+        assert_eq!(draw(32), (true, Some(picture(1).key)));
+        assert_eq!(draw(1), (true, Some(picture(2).key)));
     }
 
     #[test]

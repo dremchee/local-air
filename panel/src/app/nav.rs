@@ -528,6 +528,7 @@ impl App {
             Page::About => self.about.max_scroll.get(),
             // The screensaver of an add-on is one row more than fits.
             Page::Saver if self.addon.saver_name().is_some() => settings::PITCH,
+            Page::AddonMenu if self.addon.scroll_limit() > 0. => self.addon.scroll_limit(),
             Page::Menu => MAX_SCROLL,
             _ => return None,
         })

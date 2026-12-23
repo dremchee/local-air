@@ -171,6 +171,10 @@ impl Backend for Live {
         self.effects.render(&mut self.core, self.fbo, effect)
     }
 
+    fn keep_effects(&mut self, keys: &[u64]) {
+        self.effects.keep(&mut self.core, keys);
+    }
+
     fn present(&mut self, frame: Frame<'_>) -> Result<()> {
         self.prepare_turn(frame.turn)?;
         self.core.update_textures(frame.delta)?;

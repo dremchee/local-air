@@ -28,8 +28,15 @@ impl Egui {
             self.addon_images.clear();
             self.addon_effects.clear();
         }
+        for key in addon.dropped.drain(..) {
+            self.addon_images.remove(&key);
+        }
         for (key, pixels) in addon.images.drain(..) {
-            if self.addon_images.len() >= crate::app::addon::MAX_IMAGES {
+            // The library stays within the budget, this is for one that
+            // does not. A single frame may need more than the budget.
+            let held: usize = self.addon_images.values().map(|h| h.byte_size()).sum();
+            if held + pixels.rgba.len() > 2 * wire::IMAGE_BUDGET {
+                air_journal::report!("add-on: too many pictures");
                 break;
             }
             let size = [pixels.width, pixels.height].map(|side| side as usize);
@@ -50,6 +57,21 @@ impl Egui {
         };
         if !shown {
             return;
+        }
+        // Textures are as large as the display, so only those in sight stay.
+        let keys: Vec<u64> = app
+            .addon
+            .draws
+            .iter()
+            .filter_map(|draw| match draw {
+                wire::Draw::Shader { key, .. } => Some(*key),
+                _ => None,
+            })
+            .collect();
+        self.addon_effects
+            .retain(|key, computed| matches!(computed, Computed::Failed) || keys.contains(key));
+        if let Some(gpu) = &mut self.gpu {
+            gpu.keep_effects(&keys);
         }
         for draw in &app.addon.draws {
             let wire::Draw::Shader {
@@ -127,8 +149,11 @@ impl Egui {
     }
 
     fn addon_rows(&self, app: &App, p: &Painter) {
+        let scroll = app.visual_scroll();
+        // The rows that scroll up stay below the title.
+        let p = &p.with_clip_rect(Rect::from(crate::settings::LIST));
         for (index, row) in app.addon.rows().enumerate() {
-            let rect = Rect::from(crate::settings::row(index));
+            let rect = Rect::from(crate::settings::row(index)).translate(egui::vec2(0., -scroll));
             match row {
                 Row::Screen(_, name) => OptionRow {
                     name,
@@ -139,7 +164,12 @@ impl Egui {
                 Row::Setting(setting) => match &setting.kind {
                     wire::Kind::Toggle(_) => {
                         let on = app.addon.value(setting) != 0;
-                        self.switch_row(app, p, index, &setting.title, on, true);
+                        air_ui::widget::SwitchRow {
+                            name: &setting.title,
+                            switch: self.switch(app, rect.center().y, on),
+                            available: true,
+                        }
+                        .paint(p, rect);
                     }
                     wire::Kind::Choice { options, .. } => PlainRow {
                         name: &setting.title,
@@ -207,7 +237,10 @@ fn point([x, y]: [f32; 2]) -> egui::Pos2 {
 fn paint(p: &Painter, images: &HashMap<u64, TextureHandle>, draw: &wire::Draw) {
     match draw {
         // The caller moves the painter and draws the shaders.
-        wire::Draw::Clip { .. } | wire::Draw::Shader { .. } | wire::Draw::Page { .. } => {}
+        wire::Draw::Clip { .. }
+        | wire::Draw::Shader { .. }
+        | wire::Draw::Page { .. }
+        | wire::Draw::Drop { .. } => {}
         wire::Draw::Polygon {
             points,
             color: tint,

@@ -17,7 +17,7 @@ void main(){
 const SLOW_US: u128 = 150_000;
 const SLOW_FRAMES: u8 = 3;
 /// Programs the driver keeps.
-const MOST: usize = 16;
+const MOST: usize = 128;
 
 struct Built {
     program: u32,
@@ -32,6 +32,15 @@ pub(super) struct Effects {
 }
 
 impl Effects {
+    pub(super) fn keep(&mut self, core: &mut Renderer, keys: &[u64]) {
+        for (key, built) in &mut self.built {
+            if built.size != [0, 0] && !keys.contains(key) {
+                core.free_textures(&[TextureId::User(*key)]);
+                built.size = [0, 0];
+            }
+        }
+    }
+
     pub(super) fn render(
         &mut self,
         core: &mut Renderer,

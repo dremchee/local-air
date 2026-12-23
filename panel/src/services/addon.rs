@@ -106,6 +106,10 @@ impl Run {
                 self.sent = None;
                 self.version = version;
                 app.addon.manifest = Some(manifest);
+                if app.navigation.page == Page::AddonMenu {
+                    let limit = app.addon.scroll_limit();
+                    app.navigation.scroll = app.navigation.scroll.min(limit);
+                }
                 // A new build may have dropped the page in sight.
                 if app.navigation.page == Page::AddonHome && app.first_home() > -2 {
                     app.navigation.page = Page::Sensors;

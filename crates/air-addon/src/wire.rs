@@ -13,11 +13,11 @@ pub const VERSION: u32 = 2;
 pub const OLDEST: u32 = 1;
 const MAGIC: &[u8; 4] = b"AIRA";
 /// A frame with a few pictures.
-const MAX_MESSAGE: usize = 4 << 20;
+const MAX_MESSAGE: usize = 64 << 20;
 /// The side of the largest picture.
 pub const MAX_IMAGE_SIDE: u32 = 512;
 /// The most text of a shader, in bytes.
-pub const MAX_SHADER: usize = 16 << 10;
+pub const MAX_SHADER: usize = 64 << 10;
 /// What a frame may draw, so that a broken add-on does not stall the panel.
 const MAX_DRAWS: usize = 2048;
 const MAX_POINTS: usize = 4096;
@@ -47,8 +47,12 @@ pub struct Reading {
 }
 
 /// The rows of the page of an add-on: its screens and settings share them.
-pub const MAX_ROWS: usize = 6;
-const MAX_OPTIONS: usize = 16;
+/// The page scrolls when there are more than fit.
+pub const MAX_ROWS: usize = 64;
+const MAX_OPTIONS: usize = 64;
+/// The bytes of pixels the panel keeps for the pictures of an add-on. The
+/// library drops the pictures drawn longest ago to stay within.
+pub const IMAGE_BUDGET: usize = 32 << 20;
 
 /// What an add-on has. The panel builds its menus from this.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -345,6 +349,9 @@ pub enum Draw {
     /// Not a drawing: an inner page is open. The panel writes `title` above
     /// it, and Back returns to the add-on rather than leaving the screen.
     Page { title: String },
+    /// Not a drawing: forget the pixels of a picture. It comes again before
+    /// it is drawn again.
+    Drop { key: u64 },
 }
 
 /// Red, green, blue and alpha of each pixel, not premultiplied.
@@ -842,6 +849,11 @@ impl Draw {
                     put_str(out, source);
                 }
             }
+            Self::Drop { key } => {
+                out.push(9);
+                out.extend_from_slice(&Color::default().0);
+                out.extend_from_slice(&key.to_le_bytes());
+            }
             Self::Page { title } => {
                 out.push(8);
                 out.extend_from_slice(&Color::default().0);
@@ -971,6 +983,7 @@ impl Draw {
                 }
             }
             8 => Self::Page { title: b.str()? },
+            9 => Self::Drop { key: b.u64()? },
             _ => return Err(invalid("unknown drawing")),
         })
     }
@@ -1038,6 +1051,7 @@ mod tests {
                 Draw::Page {
                     title: "Details".into(),
                 },
+                Draw::Drop { key: 7 },
             ],
         }
     }

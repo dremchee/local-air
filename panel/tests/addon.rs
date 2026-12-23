@@ -256,3 +256,33 @@ fn back_returns_from_an_inner_page_before_it_leaves_the_screen() {
     panel.tap(55., 55.);
     assert_eq!(panel.ui.app.navigation.page, Page::AddonMenu);
 }
+
+#[test]
+fn a_long_page_of_an_add_on_scrolls_to_its_last_rows() {
+    let mut ui = Preview::new().unwrap();
+    ui.app.addon.manifest = Some(air_addon::Manifest {
+        name: "Long".into(),
+        screens: (0..9).map(|i| format!("Screen {i}")).collect(),
+        ..Default::default()
+    });
+    ui.app.navigation.page = Page::AddonMenu;
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    ui.render(&mut pixels).unwrap();
+    let top = pixels.clone();
+    let at = |ms| Duration::from_millis(ms);
+    let app = &mut ui.app;
+    app.input_at(Pointer::button(360., 600., true), at(1000));
+    app.input_at(Pointer::Move(point(360., 100.)), at(1300));
+    app.input_at(Pointer::button(360., 100., false), at(1600));
+    app.tick_ui(at(4000));
+    assert_eq!(app.navigation.scroll, 3. * settings::PITCH);
+    ui.render(&mut pixels).unwrap();
+    save("long", &pixels);
+    assert!(pixels != top);
+    // The row in the last place is the last screen.
+    let last = settings::row(5).center();
+    for down in [true, false] {
+        ui.app.input(Pointer::button(last.x, last.y, down));
+    }
+    assert_eq!(ui.app.navigation.page, Page::Addon(8));
+}

@@ -40,12 +40,18 @@ impl App {
 
     fn addon_tap(&mut self, start: Point, pos: Point) -> bool {
         use crate::app::addon::Row;
-        let hit = |i: &usize| settings::hit(*i, start, pos);
+        let scroll = self.navigation.scroll;
+        let placed = |i: usize| settings::row(i).lowered(-scroll);
+        // Rows that scrolled under the title take no taps.
+        let hit = |i: &usize| {
+            let inside = |at: Point| at.inside(settings::LIST) && at.inside(placed(*i));
+            inside(start) && inside(pos)
+        };
         let Some(index) = (0..self.addon.rows().count()).find(hit) else {
             return false;
         };
         let screens = self.addon.manifest.as_ref().map_or(0, |m| m.screens.len());
-        let row = settings::row(index).center().y;
+        let row = placed(index).center().y;
         // A row borrows the manifest, so take what the tap needs from it.
         let (open, toggle) = match self.addon.rows().nth(index) {
             Some(Row::Screen(screen, _)) => (Some(screen), false),
@@ -258,7 +264,7 @@ impl App {
                 }
                 // The page scrolls: it starts at the top and returns to the
                 // menu where it was.
-                if page == Page::About {
+                if matches!(page, Page::About | Page::AddonMenu) {
                     self.go_to(page);
                     self.navigation.scroll = 0.;
                 } else {

@@ -198,7 +198,7 @@ impl Egui {
         self.switch(app, y, enabled).paint(p, x, y);
     }
 
-    fn switch(&self, app: &App, y: f32, on: bool) -> Switch {
+    pub(super) fn switch(&self, app: &App, y: f32, on: bool) -> Switch {
         Switch {
             on,
             position: app.navigation.motion.switch(y, on),

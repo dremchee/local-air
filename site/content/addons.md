@@ -75,7 +75,7 @@ fn main() -> std::io::Result<()> {
 | `settings` | — | Switches and choices that the panel draws and keeps |
 | `history` | — | Asks for the last day of each sensor |
 
-Screens and settings together fill at most six rows. The display is 720 × 720 points. The panel keeps the title and the back arrow, `TOP` high.
+Screens and settings share the rows of the add-on's page, which scrolls after six, up to 64. The display is 720 × 720 points. The panel keeps the title and the back arrow, `TOP` high.
 
 A method runs when something changed: a touch, a reading, a setting or the minute. For an animation, ask for the next frame with `canvas.repaint_after`.
 
@@ -88,7 +88,7 @@ A method runs when something changed: a touch, a reading, a setting or the minut
 | `paragraph` | Wrapped text |
 | `rect`, `frame`, `circle`, `ring` | Rectangles and circles, filled or outlined |
 | `line`, `arc`, `polygon` | A line through points, a part of a circle, a filled shape without dents |
-| `image` | A picture of your own, up to 512 points a side |
+| `image` | A picture of your own, up to 512 pixels a side. There is no limit on their number: the panel keeps 32 MB of pixels, and one that made room is sent again when drawn |
 | `shader` | An effect of your own on the graphics processor |
 | `clip`, `unclip` | Draw only inside a rectangle |
 | `width`, `digits_width`, `fit` | Measure text and shrink it to fit |
@@ -186,7 +186,7 @@ canvas.shader(&wave, Area::page(), [t, 0., 0., 0.]);
 canvas.repaint_after(std::time::Duration::from_millis(33));
 ```
 
-The panel declares `at`, which runs from 0 to 1 across the rectangle and down it, and `values`, so the file holds only your functions and `main`. An add-on has at most eight shaders of 16 KB each.
+The panel declares `at`, which runs from 0 to 1 across the rectangle and down it, and `values`, so the file holds only your functions and `main`. An add-on has at most 64 shaders of 64 KB each.
 
 A heavy shader is too slow for the whole display. `Shader::new(source).at_most(360)` computes it at most 360 points a side and stretches the result. The [effects example](https://github.com/dremchee/local-air/tree/main/crates/air-addon/examples) has a plasma over the page and a fire at this size; on a CGS1 a frame of each took about 20 ms.
 

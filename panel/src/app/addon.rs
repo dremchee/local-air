@@ -6,10 +6,8 @@ use std::collections::BTreeMap;
 
 /// More than a second of touches nobody has taken.
 const MAX_TOUCHES: usize = 128;
-/// The pictures an add-on may have.
-pub(crate) const MAX_IMAGES: usize = 32;
 /// The shaders an add-on may have.
-pub(crate) const MAX_SHADERS: usize = 8;
+pub(crate) const MAX_SHADERS: usize = 64;
 
 #[derive(Default)]
 pub struct Addon {
@@ -25,6 +23,8 @@ pub struct Addon {
     pub(crate) inner: Option<String>,
     /// Pictures that arrived and are not drawn yet.
     pub(crate) images: Vec<(u64, Pixels)>,
+    /// Pictures to forget.
+    pub(crate) dropped: Vec<u64>,
     /// The texts of the shaders, which come once.
     pub(crate) shaders: std::collections::HashMap<u64, String>,
     /// The last day of each sensor, while the add-on asks for it.
@@ -66,14 +66,18 @@ impl Addon {
                 if let Some(source) = source.take() {
                     if self.shaders.len() < MAX_SHADERS {
                         self.shaders.insert(*key, source);
+                    } else {
+                        air_journal::report!("add-on: over {MAX_SHADERS} shaders");
                     }
                 }
             }
+            if let Draw::Drop { key } = draw {
+                self.images.retain(|(k, _)| k != key);
+                self.dropped.push(*key);
+            }
             if let Draw::Image { key, pixels, .. } = draw {
                 if let Some(pixels) = pixels.take() {
-                    if self.images.len() < MAX_IMAGES {
-                        self.images.push((*key, pixels));
-                    }
+                    self.images.push((*key, pixels));
                 }
             }
         }
@@ -96,6 +100,11 @@ impl Addon {
                 .map(|(i, title)| Row::Screen(i, title))
                 .chain(m.settings.iter().map(Row::Setting))
         })
+    }
+
+    /// How far the page of the add-on scrolls: six rows fit.
+    pub(crate) fn scroll_limit(&self) -> f32 {
+        self.rows().count().saturating_sub(6) as f32 * crate::settings::PITCH
     }
 
     /// The title of a screen, or of the add-on.

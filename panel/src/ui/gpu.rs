@@ -22,6 +22,9 @@ pub struct Frame<'a> {
 pub trait Backend {
     fn present(&mut self, frame: Frame<'_>) -> Result<()>;
 
+    /// Free the textures of the shaders that are not among `keys`.
+    fn keep_effects(&mut self, _keys: &[u64]) {}
+
     /// Compute a shader into the texture `TextureId::User(effect.key)`.
     fn effect(&mut self, effect: &ShaderJob<'_>) -> Result<()> {
         let _ = effect;
