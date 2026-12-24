@@ -13,6 +13,7 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
     sync::mpsc,
+    thread::JoinHandle,
     time::{Duration, Instant},
 };
 use winit::{
@@ -77,6 +78,8 @@ struct Demo {
     /// The monitor on USB, while the window shows it.
     monitor: Option<monitor::Watch>,
     notices: Notices,
+    /// The add-on that is being taken off the monitor.
+    removing: Option<(String, JoinHandle<std::result::Result<(), String>>)>,
     /// The pointer is over a notice.
     held: bool,
     /// The user knows that the monitor does not answer.
@@ -106,6 +109,7 @@ impl Demo {
             addon: None,
             monitor: None,
             notices: Notices::default(),
+            removing: None,
             held: false,
             missed: false,
             fixtures: PathBuf::new(),
@@ -125,6 +129,7 @@ impl Demo {
         next.controls = next.controls.or(self.controls.take());
         next.fixtures = std::mem::take(&mut self.fixtures);
         next.notices = std::mem::take(&mut self.notices);
+        next.removing = self.removing.take();
         let project = self.addon.take();
         *self = next;
         // The new display has none of the textures of the add-on.
@@ -183,23 +188,25 @@ impl Demo {
                 let Some((id, name)) = listed.and_then(|a| a.get(place)) else {
                     return;
                 };
-                match package::remove(id) {
-                    Ok(()) => {
-                        let text = format!("{name} is off the monitor");
-                        self.notices.show(Topic::Remove, Kind::Success, text);
-                    }
-                    Err(e) => {
-                        air_journal::report!("add-on: {e}");
-                        let text = format!("{name} was not removed: {e}");
-                        self.notices.show(Topic::Remove, Kind::Error, text);
-                    }
+                if self.removing.is_some() {
+                    let text = "Wait until the other add-on is removed";
+                    self.notices.show(Topic::Monitor, Kind::Info, text);
+                    return;
                 }
-                if let Some(monitor) = &mut self.monitor {
-                    monitor.refresh();
-                }
+                let text = format!("Removing {name}…");
+                self.notices.show(Topic::Remove, Kind::Info, text);
+                // The window stays alive when USB does not answer.
+                let id = id.clone();
+                let job = std::thread::spawn(move || package::remove(&id));
+                self.removing = Some((name.clone(), job));
             }
             (Action::Rebuild, Some(project)) => project.rebuild(),
             (Action::Package, Some(project)) => project.pack(false, &mut self.notices),
+            (Action::Upload, _) if self.removing.is_some() => {
+                // It may be the same one.
+                let text = "Wait until the add-on is removed";
+                self.notices.show(Topic::Package, Kind::Info, text);
+            }
             (Action::Upload, Some(project)) => {
                 // The cable may be out since the button was drawn.
                 if self.monitor.as_ref().is_some_and(|m| m.monitor.answers()) {
@@ -233,7 +240,29 @@ impl Demo {
         self.choosing = Some(rx);
     }
 
+    /// Say what became of the add-on that was being removed.
+    fn finish_removal(&mut self) {
+        let Some((name, job)) = self.removing.take_if(|(_, job)| job.is_finished()) else {
+            return;
+        };
+        match job.join().unwrap_or_else(|_| Err("it stopped".into())) {
+            Ok(()) => {
+                let text = format!("{name} is off the monitor");
+                self.notices.show(Topic::Remove, Kind::Success, text);
+            }
+            Err(e) => {
+                air_journal::report!("add-on: {e}");
+                let text = format!("{name} was not removed: {e}");
+                self.notices.show(Topic::Remove, Kind::Error, text);
+            }
+        }
+        if let Some(monitor) = &mut self.monitor {
+            monitor.refresh();
+        }
+    }
+
     fn poll(&mut self, now: Instant) -> bool {
+        self.finish_removal();
         let chosen = self.choosing.as_ref().and_then(|rx| rx.try_recv().ok());
         if let Some(path) = &chosen {
             self.choosing = None;
@@ -388,6 +417,7 @@ impl Demo {
             source: Source::Offline { day, month },
             monitor: None,
             notices: Notices::default(),
+            removing: None,
             held: false,
             missed: false,
             fixtures: PathBuf::new(),

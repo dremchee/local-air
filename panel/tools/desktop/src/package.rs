@@ -5,7 +5,7 @@ use air_addon::wire::{self, Manifest};
 use serde_json::{json, Value};
 use std::{
     fs,
-    io::BufReader,
+    io::{BufReader, ErrorKind},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
@@ -16,6 +16,12 @@ use std::{
 const TARGET: &str = "armv7-unknown-linux-musleabihf";
 /// A small program that starts at all says hello at once.
 const HELLO: Duration = Duration::from_secs(5);
+/// A command on the monitor, with the time adb needs to start its server.
+const SHELL: Duration = Duration::from_secs(10);
+/// A file of a few megabytes takes seconds.
+const PUSH: Duration = Duration::from_secs(60);
+/// More than adb says about a file.
+const REPLY: u64 = 256 * 1024;
 
 type Outcome<T> = Result<T, String>;
 
@@ -24,10 +30,9 @@ pub fn installed_dir() -> PathBuf {
     Path::new(device_paths::CONFIG).join("addons")
 }
 
-/// The folder of an add-on on the monitor. An add-on of another name gets
-/// another one, with settings and data of its own.
-fn folder(name: &str) -> String {
-    let mut id: String = name
+/// What a folder keeps of a name.
+fn plain(name: &str) -> String {
+    let id: String = name
         .chars()
         .map(|c| match c.is_ascii_alphanumeric() {
             true => c.to_ascii_lowercase(),
@@ -35,15 +40,38 @@ fn folder(name: &str) -> String {
         })
         .take(40)
         .collect();
-    id = id.trim_matches('-').into();
-    // Letters of other alphabets are lost above, so the name is summed up.
-    if id.is_empty() || name.chars().any(|c| !c.is_ascii() && c.is_alphanumeric()) {
-        let sum = name.bytes().fold(0x811c_9dc5_u32, |sum, byte| {
-            (sum ^ u32::from(byte)).wrapping_mul(0x0100_0193)
-        });
-        id = format!("{id}-{sum:08x}").trim_start_matches('-').into();
+    id.trim_matches('-').into()
+}
+
+fn summed(name: &str) -> String {
+    let sum = name.bytes().fold(0x811c_9dc5_u32, |sum, byte| {
+        (sum ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    });
+    let id = format!("{}-{sum:08x}", plain(name));
+    id.trim_start_matches('-').into()
+}
+
+/// The folder of an add-on on the monitor. An add-on of another name gets
+/// another one, with settings and data of its own: a name that does not fit
+/// into the folder is summed up at its end.
+fn folder(name: &str) -> String {
+    match plain(name) {
+        id if id == name && !id.is_empty() => id,
+        _ => summed(name),
     }
-    id
+}
+
+/// The folder the first version chose, when it is another one. `Clock 1` and
+/// `clock-1` shared it.
+fn former(name: &str) -> Option<String> {
+    let id = plain(name);
+    let lost = name.chars().any(|c| !c.is_ascii() && c.is_alphanumeric());
+    (id != name && !id.is_empty() && !lost).then_some(id)
+}
+
+/// Whether the description of an installed add-on is of this name.
+fn describes(said: &str, name: &str) -> bool {
+    serde_json::from_str::<Value>(said).is_ok_and(|said| said["name"] == name)
 }
 
 /// A name that is safe to hand to the shell of the monitor.
@@ -139,30 +167,53 @@ fn run(command: &mut Command) -> Outcome<Vec<u8>> {
     Ok(out.stdout)
 }
 
-fn adb(args: &[&str]) -> Outcome<String> {
-    let out = run(Command::new(usb::program()).arg("-d").args(args))?;
-    Ok(String::from_utf8_lossy(&out).trim().to_owned())
+fn adb(args: &[&str], within: Duration) -> Outcome<String> {
+    let mut command = Command::new(usb::program());
+    let done =
+        usb::output(command.arg("-d").args(args), within, REPLY).map_err(|e| match e.kind() {
+            ErrorKind::TimedOut => "the monitor did not answer in time, check the cable".into(),
+            _ => format!("adb: {e}"),
+        })?;
+    if !done.ok {
+        let said = String::from_utf8_lossy(&done.err);
+        return Err(format!("adb: {}", said.trim()));
+    }
+    Ok(String::from_utf8_lossy(&done.out).trim().to_owned())
 }
 
 /// Some adbd versions lose the exit status, so the monitor says it is done.
-fn shell(command: &str) -> Outcome<()> {
-    match adb(&["shell", &format!("{command} && echo DONE")])? {
-        said if said.ends_with("DONE") => Ok(()),
-        said => Err(format!("the monitor refused: {said}")),
+/// Returns what the command said before that.
+fn shell(command: &str) -> Outcome<String> {
+    let said = adb(&["shell", &format!("{command} && echo DONE")], SHELL)?;
+    match said.strip_suffix("DONE") {
+        Some(said) => Ok(said.into()),
+        None => Err(format!("the monitor refused: {said}")),
     }
+}
+
+/// The folder for an add-on: the one it already has, else a new one.
+fn place(all: &str, name: &str) -> Outcome<String> {
+    if let Some(id) = former(name) {
+        let file = format!("{all}/{id}/addon.json");
+        let said = shell(&format!("if test -f {file}; then cat {file}; fi"))?;
+        if describes(&said, name) {
+            return Ok(id);
+        }
+    }
+    Ok(folder(name))
 }
 
 /// Put the program on the monitor. The running panel starts it by itself.
 pub fn upload(program: &Path, manifest: &Path) -> Outcome<()> {
     let described = fs::read(manifest).map_err(|e| e.to_string())?;
     let described: Value = serde_json::from_slice(&described).map_err(|e| e.to_string())?;
-    let id = folder(described["name"].as_str().unwrap_or_default());
+    let name = described["name"].as_str().unwrap_or_default();
     // An older panel would leave the files alone without a word.
     shell("grep -q air-addons-host /proc/$(pidof air-display)/exe")
         .map_err(|_| "update the panel of the monitor to run add-ons")?;
     let all = installed_dir();
     let all = all.to_string_lossy();
-    let dir = format!("{all}/{id}");
+    let dir = format!("{all}/{}", place(&all, name)?);
     shell(&format!("mkdir -p {dir}"))?;
     // The adbd of the CGS1 cannot stat a path that does not exist yet, so the
     // files go into the folder under the names they have there.
@@ -173,11 +224,12 @@ pub fn upload(program: &Path, manifest: &Path) -> Outcome<()> {
         let to = staged.join(name);
         fs::copy(from, &to).map_err(|e| e.to_string())?;
         let to = to.to_str().ok_or("the path is not UTF-8")?;
-        adb(&["push", to, &format!("{dir}/")])?;
+        adb(&["push", to, &format!("{dir}/")], PUSH)?;
     }
     shell(&format!(
         "chmod 700 {dir}/addon.next && mv {dir}/addon.next {dir}/addon"
-    ))
+    ))?;
+    Ok(())
 }
 
 /// Take an add-on off the monitor, with its settings and data.
@@ -188,7 +240,8 @@ pub fn remove(id: &str) -> Outcome<()> {
     shell(&format!(
         "rm -rf {}/{id}",
         installed_dir().to_string_lossy()
-    ))
+    ))?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -197,11 +250,43 @@ mod tests {
 
     #[test]
     fn a_name_makes_a_folder_the_shell_takes() {
-        assert_eq!(folder("My Add-on 2!"), "my-add-on-2");
-        assert_ne!(folder("Погода"), folder("Часы"));
+        assert_eq!(folder("my-add-on-2"), "my-add-on-2");
+        assert!(folder("My Add-on 2!").starts_with("my-add-on-2-"));
         for name in ["Погода", "Clock Ω", "$(reboot)", "", "..", "a/b"] {
             assert!(is_folder(&folder(name)), "{name}: {}", folder(name));
         }
+    }
+
+    #[test]
+    fn similar_names_get_folders_of_their_own() {
+        let long = "a".repeat(40);
+        let names = [
+            "Clock 1",
+            "clock-1",
+            "clock 1",
+            "clock-1-",
+            "Погода",
+            "Часы",
+        ];
+        let mut ids: Vec<_> = names.iter().map(|name| folder(name)).collect();
+        ids.extend([folder(&long), folder(&format!("{long}b"))]);
+        let all = ids.len();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), all, "{ids:?}");
+    }
+
+    #[test]
+    fn an_add_on_stays_in_the_folder_it_already_has() {
+        assert_eq!(former("Clock 1").as_deref(), Some("clock-1"));
+        // These have not moved.
+        assert_eq!(former("clock-1"), None);
+        assert_eq!(former("Погода"), None);
+        let said = "{\r\n  \"name\": \"Clock 1\",\r\n  \"version\": \"0.1.0\"\r\n}\r\n";
+        assert!(describes(said, "Clock 1"));
+        // Another add-on, or nothing there.
+        assert!(!describes(said, "Clock-1"));
+        assert!(!describes("", "Clock 1"));
     }
 
     #[test]

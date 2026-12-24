@@ -11,9 +11,10 @@ use air_display::{
 };
 use serde_json::Value;
 use std::{
-    io::Read,
+    io::{self, Read},
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::mpsc::{self, Receiver},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -119,35 +120,62 @@ pub(crate) fn program() -> PathBuf {
         .unwrap_or_else(|| "adb".into())
 }
 
-fn adb(args: &[&str], limit: u64) -> Result<Vec<u8>> {
-    let mut child = Command::new(program())
-        .arg("-d")
-        .args(args)
+pub(crate) struct Output {
+    pub ok: bool,
+    pub out: Vec<u8>,
+    pub err: Vec<u8>,
+}
+
+/// Run a program that may never end, as adb does when USB stops answering.
+/// Neither stream is read past `limit` by more than a byte.
+pub(crate) fn output(command: &mut Command, within: Duration, limit: u64) -> io::Result<Output> {
+    let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()?;
-    // The device-side curl timeout doesn't cover an unresponsive USB connection.
-    // Drain stdout concurrently so a large history reply cannot fill the pipe.
-    let mut stdout = child.stdout.take().unwrap().take(limit + 1);
-    let mut bytes = Vec::new();
-    thread::scope(|scope| -> Result<()> {
-        let reader = scope.spawn(|| stdout.read_to_end(&mut bytes));
-        let end = Instant::now() + TIMEOUT;
-        loop {
-            match child.try_wait() {
-                Ok(Some(status)) if status.success() => break,
-                Ok(None) if Instant::now() < end => thread::sleep(Duration::from_millis(10)),
-                _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err("USB or CGS1 API unavailable".into());
-                }
+    // Read at the same time, so that a long reply cannot fill the pipe.
+    let out = drain(child.stdout.take(), limit);
+    let err = drain(child.stderr.take(), limit);
+    let end = Instant::now() + within;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < end => thread::sleep(Duration::from_millis(10)),
+            other => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(other.err().unwrap_or(io::ErrorKind::TimedOut.into()));
             }
         }
-        reader.join().map_err(|_| "USB reader stopped")??;
-        Ok(())
-    })?;
+    };
+    // A process it left behind may keep the pipes open.
+    let take = |from: Receiver<io::Result<Vec<u8>>>| {
+        from.recv_timeout(Duration::from_secs(1))
+            .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
+    };
+    Ok(Output {
+        ok: status.success(),
+        out: take(out)?,
+        err: take(err)?,
+    })
+}
+
+fn drain(pipe: Option<impl Read + Send + 'static>, limit: u64) -> Receiver<io::Result<Vec<u8>>> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let read = pipe.map_or(Ok(0), |pipe| pipe.take(limit + 1).read_to_end(&mut bytes));
+        let _ = tx.send(read.map(|_| bytes));
+    });
+    rx
+}
+
+fn adb(args: &[&str], limit: u64) -> Result<Vec<u8>> {
+    // The device-side curl timeout doesn't cover an unresponsive USB connection.
+    let done = output(Command::new(program()).arg("-d").args(args), TIMEOUT, limit);
+    let done = done.ok().filter(|done| done.ok);
+    let bytes = done.ok_or("USB or CGS1 API unavailable")?.out;
     if bytes.len() as u64 > limit {
         return Err("oversized USB reply".into());
     }
@@ -324,6 +352,32 @@ mod tests {
     }
     use air_display::{nav::Page, SIDE};
     use serde_json::json;
+
+    fn sh(script: &str, within: u64) -> io::Result<Output> {
+        let mut command = Command::new("/bin/sh");
+        let within = Duration::from_millis(within);
+        output(command.args(["-c", script]), within, 1 << 20)
+    }
+
+    #[test]
+    fn a_program_that_hangs_is_stopped() {
+        let began = Instant::now();
+        // The second one leaves a process that keeps the pipes open.
+        for script in ["exec sleep 20", "sleep 5 & sleep 5", "sleep 5 & exit 0"] {
+            let failed = sh(script, 200).err().map(|e| e.kind());
+            assert_eq!(failed, Some(io::ErrorKind::TimedOut), "{script}");
+        }
+        assert!(began.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
+    fn a_long_reply_and_the_reason_of_a_failure_arrive() {
+        let done = sh("head -c 300000 /dev/zero; echo no device >&2; exit 1", 9000).unwrap();
+        assert!(!done.ok);
+        assert_eq!(done.out.len(), 300_000);
+        assert_eq!(done.err, b"no device\n");
+        assert!(sh("true", 9000).unwrap().ok);
+    }
 
     fn sample(seq: u64, co2: u32) -> Value {
         let mut frame = json!({"version":1,"simulated":false,"source":"direct",
