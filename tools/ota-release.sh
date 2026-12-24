@@ -3,12 +3,17 @@
 #
 #   sh tools/ota-release.sh notes TAG             print release notes
 #   sh tools/ota-release.sh sequence TAG          print the release number
-#   sh tools/ota-release.sh pack TAG KEY OUT_DIR  write local-air-cgs1.lair
+#   sh tools/ota-release.sh tools TOOLS_DIR       build the signer and notices
+#   sh tools/ota-release.sh pack TAG TOOLS_DIR OUT_DIR
+#                                                 write local-air-cgs1.lair
 #                                                 and local-air-cgs1-usb.tar
+#
+# "pack" takes the key from OTA_SIGNING_KEY. It builds nothing, so the build
+# scripts and macros of the dependencies never run next to the key.
 #
 # Only stable tags vMAJOR.MINOR.PATCH are releases. The number is
 # MAJOR*1000000 + MINOR*1000 + PATCH, so it grows with every version.
-# KEY is a base64 PKCS#8 Ed25519 key, normally the OTA_SIGNING_KEY secret.
+# The key is a base64 PKCS#8 Ed25519 key.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -62,9 +67,23 @@ sequence)
     [ $# -eq 2 ] || exit 2
     sequence "$2"
     ;;
+tools)
+    [ $# -eq 2 ] || exit 2
+    [ -z "${OTA_SIGNING_KEY:-}" ] || { echo "build the tools without the signing key" >&2; exit 2; }
+    mkdir -p "$2/usb"
+    target=${CARGO_TARGET_DIR:-target}
+    cargo build --quiet --locked --manifest-path panel/Cargo.toml --features device-assets --example ota
+    cargo build --quiet --locked --manifest-path tools/appliance/Cargo.toml --bin web-usb
+    cp "$target/debug/examples/ota" "$target/debug/web-usb" "$2/"
+    # Files that go into the USB archive as they are.
+    sh tools/notices.sh "$2/usb"
+    cp LICENSE "$2/usb/LICENSE"
+    cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$2/usb/COPYRIGHT-library.html.txt"
+    ;;
 pack)
     [ $# -eq 4 ] || exit 2
-    tag=$2 key=$3 out=$4
+    tag=$2 tools=$3 out=$4 key=${OTA_SIGNING_KEY:-}
+    unset OTA_SIGNING_KEY
     v=$(version "$tag") || { echo "not a stable release tag: $tag" >&2; exit 2; }
     n=$(sequence "$tag")
     [ -n "$key" ] || { echo "the signing key is empty" >&2; exit 2; }
@@ -74,8 +93,7 @@ pack)
     trap 'rm -rf "$secret"' EXIT INT TERM
     chmod 700 "$secret"
     (umask 077 && printf '%s' "$key" | openssl base64 -d -A >"$secret/release.pk8")
-    cargo run --quiet --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
-        pack "$secret/release.pk8" "$n" "$v" "$(cat "$out/notes.md")" \
+    "$tools/ota" pack "$secret/release.pk8" "$n" "$v" "$(cat "$out/notes.md")" \
         target/armv7-unknown-linux-musleabihf/firmware/air-service \
         target/armv7-unknown-linux-gnueabihf/firmware/air-display \
         "$out/local-air-cgs1.lair"
@@ -85,19 +103,15 @@ pack)
     mkdir "$usb"
     cp target/armv7-unknown-linux-musleabihf/firmware/air-service \
         target/armv7-unknown-linux-gnueabihf/firmware/air-display "$usb/"
-    cargo run --quiet --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
-        public "$secret/release.pk8" "$secret/release.pub"
-    cargo run --quiet --locked --manifest-path tools/appliance/Cargo.toml --bin web-usb -- "$usb" "$secret/release.pub"
-    cargo run --quiet --locked --manifest-path panel/Cargo.toml --features device-assets --example ota -- \
-        sign "$secret/release.pk8" "$usb/plan.json" "$usb/plan.sig"
-    sh tools/notices.sh "$usb"
-    cp LICENSE "$usb/LICENSE"
-    cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$usb/COPYRIGHT-library.html.txt"
+    "$tools/ota" public "$secret/release.pk8" "$secret/release.pub"
+    "$tools/web-usb" "$usb" "$secret/release.pub"
+    "$tools/ota" sign "$secret/release.pk8" "$usb/plan.json" "$usb/plan.sig"
+    cp "$tools"/usb/* "$usb/"
     tar -cf "$out/local-air-cgs1-usb.tar" -C "$usb" .
     echo "signed $v as release $n"
     ;;
 *)
-    sed -n '2,10p' "$0" >&2
+    sed -n '2,9p' "$0" >&2
     exit 2
     ;;
 esac
