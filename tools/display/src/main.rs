@@ -41,6 +41,10 @@ fn rgb(path: &Path) -> Result<Vec<u8>> {
 }
 
 fn compare_arm(dir: &Path, mode: &str) -> Result<()> {
+    ensure!(
+        matches!(mode, "" | "--guide" | "--history" | "--segments"),
+        "unknown mode {mode}"
+    );
     let mac = dir.join("mac");
     let mut images = Vec::<PathBuf>::new();
     for f in fs::read_dir(&mac)? {

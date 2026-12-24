@@ -17,6 +17,18 @@ run_tests() {
     fi
 }
 
+# Run the named tests. A filter that matches nothing would pass silently.
+run_named() {
+    names=$1
+    shift
+    list=$(cargo test --offline --locked "$@" -- --include-ignored --list)
+    for name in $names; do
+        printf '%s\n' "$list" | grep -q "$name.*: test\$" || { echo "no test matches $name" >&2; exit 1; }
+    done
+    # shellcheck disable=SC2086
+    cargo test --offline --locked "$@" -- --include-ignored $names
+}
+
 case "${1:-host}" in
     host)
         part=${2:-all}
@@ -41,14 +53,13 @@ case "${1:-host}" in
             # holds open for writing.
             cargo test --offline --locked -p air-display --test addon -- --ignored --test-threads 1
             # These import a backup into the real database of the collector.
-            cargo test --offline --locked -p air-display --features reset-sim --lib -- \
-                actual_station_archive_round_trip an_import_never_disturbs http_requires_origin
+            run_named "actual_station_archive_round_trip an_import_never_disturbs http_requires_origin" \
+                -p air-display --features reset-sim --lib
         fi
         [ "$part" != screen ] || exit 0
         # A private copy of the stock firmware, only on some computers.
         if [ -e backups/2026-12-14_00-47-49/SnowApp ]; then
-            cargo test --offline --locked -p cgs1-display-tools -- --ignored --exact \
-                assets::backup_round_trip
+            run_named assets::backup_round_trip -p cgs1-display-tools
         fi
         for script in tools/*.sh tools/tests/*.sh panel/scripts/*.sh station/scripts/*.sh \
             station/scripts/*/*.sh station/scripts/appliance/*.sh.in; do
