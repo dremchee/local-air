@@ -48,17 +48,30 @@ fn remove(path: &Path) -> io::Result<()> {
     }
 }
 
-/// Open the archive and read all that a start needs from it.
+/// Open the archive, read all that a start needs from it and check the rest:
+/// a bad page of another table would only fail later writes.
 fn open(path: &Path) -> Result<Archive> {
     if fs::symlink_metadata(path)?.len() == 0 {
-        return Err(Damaged("empty history").into());
+        return Err(Damaged("empty history".into()).into());
     }
     let db = Archive::open(path)?;
     db.get("profile")?;
     for key in SEEDS {
         db.get(key)?;
     }
-    Ok(db)
+    let check = db
+        .connection()
+        .query_row("PRAGMA integrity_check(1)", [], |r| r.get::<_, String>(0));
+    match check {
+        Ok(found) if found == "ok" => Ok(db),
+        Ok(found) => Err(Damaged(found.replace('\n', " ")).into()),
+        Err(e) if is_damaged(&e) => Err(e.into()),
+        Err(e) => {
+            // The parts needed for a start were readable.
+            air_journal::report!("history not checked: {e}");
+            Ok(db)
+        }
+    }
 }
 
 /// Open the archive, or a new one of this board profile in place of a damaged

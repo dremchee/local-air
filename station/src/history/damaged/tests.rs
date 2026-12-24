@@ -139,7 +139,9 @@ fn one_bad_page_loses_only_its_own_quarters() {
             let mut bytes = good.clone();
             bytes[page * PAGE..(page + 1) * PAGE].fill(0xa5);
             fs::write(&path, &bytes).unwrap();
-            replace(&path, PROFILE).unwrap();
+            let error = open(&path).err().expect("a bad page goes unnoticed");
+            assert!(is_damaged(&*error), "page {page}: {error}");
+            drop(open_or_replace(&path, PROFILE).unwrap());
             let after = quarters(&path);
             assert!(after.iter().all(|(key, row)| before.get(key) == Some(row)));
             let lost = before.len() - after.len();
