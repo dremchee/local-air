@@ -625,15 +625,22 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>, argument: Option<&Path>
     };
     adb(&["pull", &src, path(&original)?])?;
     let expected = profile(&digest(&startup(&original)?), &app)?;
+    let hashes = release.hashes.clone();
     let files = generate_for(here, &original, release, expected)?;
     if matches!(action, "keep" | "ota-enable") {
         saved(&dir, expected)?;
         if action == "ota-enable" {
+            let manifest = sha(&files[4])?;
+            let stock = String::from_utf8(startup(&original)?)?;
             return ota::provision(
                 argument.context("missing public key")?,
                 expected,
-                &sha(&files[4])?,
-                &sha(&files[5])?,
+                &manifest,
+                |key| {
+                    let mut known = web::launchers(&stock, expected, &hashes, key)?;
+                    known.push(sha(&files[5])?);
+                    Ok(known)
+                },
             );
         }
         return keep(&files, expected);

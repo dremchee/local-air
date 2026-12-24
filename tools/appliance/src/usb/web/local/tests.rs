@@ -118,3 +118,30 @@ fn lcd_commit_requires_the_booted_launcher_and_live_pair() -> Result<()> {
     assert!(!run("24")?);
     Ok(())
 }
+
+#[test]
+fn ota_can_be_enabled_with_the_launcher_of_a_browser_installation() -> Result<()> {
+    let hashes: [String; 3] = std::array::from_fn(|n| digest(&[n as u8]));
+    let oem = "#!/bin/sh\necho '$& $1'\n";
+    let expected = digest(oem.as_bytes());
+    let key = [17; 32];
+    let known = launchers(oem, &expected, &hashes, &key)?;
+    for (plan_key, hash) in [Some(&key[..]), None].into_iter().zip(&known) {
+        // The replacement made by usb-install.ts.
+        let plan = variant(&expected, &hashes, plan_key)?;
+        let (start, end) = plan["launcher"]
+            .as_str()
+            .and_then(|s| s.split_once("@STOCK@"))
+            .context("launcher")?;
+        let written = format!("{start}echo '$& $1'\n{end}");
+        assert_eq!(*hash, digest(written.as_bytes()));
+    }
+    // A plan with another key is a different launcher, and so is the CLI's.
+    let other = launchers(oem, &expected, &hashes, &[18; 32])?;
+    let (_, cli) = launch_files(oem, &expected, &hashes)?;
+    let all = [&known[0], &known[1], &other[0], &digest(cli.as_bytes())];
+    for (i, hash) in all.iter().enumerate() {
+        assert!(!all[..i].contains(hash));
+    }
+    Ok(())
+}

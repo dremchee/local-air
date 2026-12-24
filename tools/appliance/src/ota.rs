@@ -84,10 +84,19 @@ test dispatcher -ef {START}
 pub fn enable(path: &Path) -> Result<()> {
     checked(upgrade::preflight(&session()?, 12544))?;
     let current = releases::CURRENT;
-    provision(path, ORIGINAL, current.manifest, current.launcher)
+    provision(path, ORIGINAL, current.manifest, |_| {
+        Ok(vec![current.launcher.to_owned()])
+    })
 }
 
-pub(super) fn provision(path: &Path, original: &str, current: &str, launcher: &str) -> Result<()> {
+/// `launchers` gets the public key and returns the launchers that this pair
+/// can have been installed with.
+pub(super) fn provision(
+    path: &Path,
+    original: &str,
+    current: &str,
+    launchers: impl FnOnce(&[u8]) -> Result<Vec<String>>,
+) -> Result<()> {
     ensure!(
         path.symlink_metadata()?.is_file() && path.metadata()?.len() == 32,
         "expected a regular 32-byte public key file"
@@ -106,7 +115,12 @@ pub(super) fn provision(path: &Path, original: &str, current: &str, launcher: &s
     syntax(&files[0])?;
     syntax(&files[1])?;
     let work = session()?;
-    let check = preflight(&work, original, current, launcher);
+    let installed = checked(format!("sha256sum {ROOT}/launcher"))?;
+    let launcher = launchers(&public_key)?
+        .into_iter()
+        .find(|hash| installed.split_whitespace().next() == Some(hash.as_str()))
+        .context("Local Air was installed by another version of the installer")?;
+    let check = preflight(&work, original, current, &launcher);
     checked(&check)?;
     ensure!(verify_for(original)? == work, "appliance session changed");
     send(&files, &work, current, &check)
@@ -176,19 +190,79 @@ pub(super) fn send(files: &[PathBuf; 3], work: &str, current: &str, check: &str)
     Ok(())
 }
 
-/// Dispatcher and supervisor shipped with the project key up to 0.2.13.
-pub(super) fn released(original: &str) -> Result<[&'static str; 2]> {
-    match original {
-        ORIGINAL => Ok([
-            "7a6727db9cb5b8d1be545ba34d73b0e3f2a92669decab6cd9f20c08c69059e6e",
-            "31d7f682e5d1524b17711db81875e2636aa7f79bf6f35f894d88ae25c08581f4",
-        ]),
-        usb::STOCK => Ok([
-            "fe8eecd518a59560e7e3449e414d65fa60bbc9407fee6d0218c7f9deee649ac2",
-            "c58eac0552412d47cc84c65fca166cb85cb7fa33487431047a45087f6c6d4829",
-        ]),
-        _ => bail!("unsupported startup"),
+/// Checksums of a dispatcher and the supervisor it pins.
+type Pair = [String; 2];
+
+/// Every dispatcher and supervisor shipped with the project key, oldest first.
+/// The browser installer reads the same file.
+fn released(original: &str) -> Result<Vec<Pair>> {
+    let list: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../station/scripts/appliance/released.json"
+    ))?;
+    let pairs = list["startup"]
+        .get(original)
+        .context("unsupported startup")?;
+    Ok(serde_json::from_value(pairs.clone())?)
+}
+
+/// The released pair a replacement starts from. An interrupted one leaves the
+/// new supervisor beside the previous dispatcher.
+fn previous(released: Vec<Pair>, installed: &Pair, new: &Pair) -> Result<Pair> {
+    if installed == new {
+        return Ok(new.clone());
     }
+    released
+        .into_iter()
+        .find(|old| old[0] == installed[0] && (old[1] == installed[1] || new[1] == installed[1]))
+        .context("unknown startup scripts. Nothing was changed")
+}
+
+/// Keep the working pair on this computer before touching the monitor. Each
+/// pair has a folder, so a later replacement leaves the earlier one alone.
+fn keep_startup(dir: &Path, old: &Pair, pull: impl Fn(&str) -> Result<Vec<u8>>) -> Result<()> {
+    let to = dir.join(format!("{SAVED}-{}", &old[0][..8]));
+    for (name, hash) in ["dispatcher", "watch"].iter().zip(old) {
+        let file = to.join(name);
+        if file.try_exists()? {
+            ensure!(sha(&file)? == *hash, "invalid saved startup scripts");
+            continue;
+        }
+        let bytes = pull(name)?;
+        ensure!(
+            digest(&bytes) == *hash,
+            "unknown startup scripts. Nothing was changed"
+        );
+        usb::save(&to, name, &bytes)?;
+    }
+    Ok(())
+}
+const SAVED: &str = "startup-scripts";
+
+/// The newest saved pair older than the installed one. Installers up to 0.2.16
+/// saved a single pair without its checksum in the name.
+fn saved_startup(dir: &Path, released: &[Pair], installed: &Pair) -> Result<[Vec<u8>; 2]> {
+    let end = match released.iter().position(|pair| pair[0] == installed[0]) {
+        Some(n) if released[n] == *installed => n,
+        // Interrupted, so the pair of this dispatcher is not complete.
+        Some(n) => n + 1,
+        None => released.len(),
+    };
+    for pair in released[..end].iter().rev() {
+        for name in [format!("{SAVED}-{}", &pair[0][..8]), SAVED.to_owned()] {
+            let from = dir.join(name);
+            if !from.join("dispatcher").try_exists()? || !from.join("watch").try_exists()? {
+                continue;
+            }
+            let files = [
+                usb::startup(&from.join("dispatcher"))?,
+                usb::startup(&from.join("watch"))?,
+            ];
+            if files.iter().map(|f| digest(f)).eq(pair.iter().cloned()) {
+                return Ok(files);
+            }
+        }
+    }
+    bail!("no saved startup scripts on this computer")
 }
 
 /// Scripts to install, and the only other pair that may be in their place.
@@ -310,31 +384,29 @@ pub(super) fn replace(dir: &Path, key: Option<&Path>, original: &str) -> Result<
         installed_programs()? == device_paths::Programs::CURRENT,
         "update the programs first"
     );
-    let old = released(original)?.map(str::to_owned);
+    let released = released(original)?;
     let work = verify_for(original)?;
-    let device_key = checked(format!("sha256sum {BASE}/ota/public.key"))?
-        .split_whitespace()
-        .next()
-        .context("missing public key")?
-        .to_owned();
-    let saved = dir.join("startup-scripts");
+    let on_device = |name: &str| -> Result<String> {
+        let sum = checked(format!("sha256sum {BASE}/ota/{name}"))?;
+        let hash = sum.split_whitespace().next().unwrap_or("");
+        ensure!(valid_digest(hash), "invalid checksum");
+        Ok(hash.to_owned())
+    };
+    let device_key = on_device("public.key")?;
+    let installed = [on_device("dispatcher")?, on_device("watch")?];
     let out = tempfile::tempdir()?;
     let files = ["dispatcher", "watch"].map(|name| out.path().join(name));
     let Some(key) = key else {
         // Undo: the saved pair replaces the current one.
-        for (i, name) in ["dispatcher", "watch"].iter().enumerate() {
-            fs::write(&files[i], usb::startup(&saved.join(name))?)?;
-            ensure!(sha(&files[i])? == old[i], "invalid saved startup scripts");
+        let saved = saved_startup(dir, &released, &installed)?;
+        for (file, bytes) in files.iter().zip(saved) {
+            fs::write(file, bytes)?;
         }
-        let current = ["dispatcher", "watch"].map(|n| checked(format!("sha256sum {BASE}/ota/{n}")));
-        let [a, b] = current;
-        let current = [a?, b?].map(|s| s.split_whitespace().next().unwrap_or("").to_owned());
-        ensure!(current.iter().all(|h| valid_digest(h)), "invalid checksum");
         exchange(
             &work,
             &Exchange {
                 files,
-                old: current,
+                old: installed,
                 key: device_key,
                 original: original.into(),
             },
@@ -348,22 +420,16 @@ pub(super) fn replace(dir: &Path, key: Option<&Path>, original: &str) -> Result<
         "the monitor trusts another public key"
     );
     let (dispatcher, watch) = scripts(&key, original)?;
+    let new = [digest(dispatcher.as_bytes()), digest(watch.as_bytes())];
     fs::write(&files[0], dispatcher)?;
     fs::write(&files[1], watch)?;
-    // Keep the working pair on this computer before touching the monitor.
-    for (name, hash) in ["dispatcher", "watch"].iter().zip(&old) {
-        let to = saved.join(name);
-        if to.try_exists()? {
-            ensure!(sha(&to)? == *hash, "invalid saved startup scripts");
-            continue;
-        }
-        let pulled = out.path().join(format!("{name}.old"));
-        adb(&["pull", &format!("{BASE}/ota/{name}"), super::path(&pulled)?])?;
-        ensure!(
-            sha(&pulled)? == *hash,
-            "unknown startup scripts. Nothing was changed"
-        );
-        usb::save(&saved, name, &fs::read(&pulled)?)?;
+    let old = previous(released, &installed, &new)?;
+    if old != new {
+        keep_startup(dir, &old, |name| {
+            let pulled = out.path().join(format!("{name}.old"));
+            adb(&["pull", &format!("{BASE}/ota/{name}"), super::path(&pulled)?])?;
+            Ok(fs::read(&pulled)?)
+        })?;
     }
     exchange(
         &work,
@@ -375,6 +441,87 @@ pub(super) fn replace(dir: &Path, key: Option<&Path>, original: &str) -> Result<
         },
     )?;
     println!("Startup scripts replaced. They take over after a restart. No reboot requested.");
+    Ok(())
+}
+
+#[test]
+fn startup_scripts_and_guard_are_listed_for_later_updates() -> Result<()> {
+    // The public half of the release key, as in site/.vitepress/theme/usb-pin.ts.
+    let key: [u8; 32] = std::array::from_fn(|i| {
+        let hex = "2e6d4973f48dfdd1314fe470a10c6c56d5929d1dde2d261c14c6ac5d29b86b44";
+        u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap()
+    });
+    let hint = "add it to released.json, in place of the last entry if no release has that one";
+    for original in [ORIGINAL, usb::STOCK] {
+        let (dispatcher, watch) = scripts(&key, original)?;
+        let pair = [digest(dispatcher.as_bytes()), digest(watch.as_bytes())];
+        assert_eq!(released(original)?.last(), Some(&pair), "{hint}");
+    }
+    let list: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../station/scripts/appliance/released.json"
+    ))?;
+    let guard = digest(template("appliance-guard.sh")?.as_bytes());
+    let last = list["guards"].as_array().and_then(|g| g.last());
+    assert_eq!(last, Some(&guard.into()), "{hint}");
+    assert!(released("unknown").is_err());
+    Ok(())
+}
+
+#[test]
+fn every_released_pair_can_be_replaced_and_put_back() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    // As created by select() for a connected monitor.
+    let folder = |name: &str| -> Result<PathBuf> {
+        let dir = tmp.path().join(name);
+        std::os::unix::fs::DirBuilderExt::mode(&mut fs::DirBuilder::new(), 0o700).create(&dir)?;
+        Ok(dir)
+    };
+    let dir = folder("device")?;
+    let text = |name: &str, n: usize| format!("#!/bin/sh\n# {name} {n}\n").into_bytes();
+    let pairs: Vec<Pair> = (0..3)
+        .map(|n| ["dispatcher", "watch"].map(|name| digest(&text(name, n))))
+        .collect();
+    let new = &pairs[2];
+    assert!(saved_startup(&dir, &pairs, new).is_err());
+    for n in 0..2 {
+        assert_eq!(previous(pairs.clone(), &pairs[n], new)?, pairs[n]);
+        // Interrupted between the two renames, after the pair was saved.
+        let mixed = [pairs[n][0].clone(), new[1].clone()];
+        assert_eq!(previous(pairs.clone(), &mixed, new)?, pairs[n]);
+        assert!(keep_startup(&dir, &pairs[n], |name| Ok(text(name, 2))).is_err());
+        keep_startup(&dir, &pairs[n], |name| Ok(text(name, n)))?;
+        keep_startup(&dir, &pairs[n], |_| bail!("already saved"))?;
+        assert_eq!(
+            saved_startup(&dir, &pairs, new)?,
+            ["dispatcher", "watch"].map(|name| text(name, n))
+        );
+    }
+    assert_eq!(&previous(pairs.clone(), new, new)?, new);
+    // Two undos in a row go back one release each.
+    assert_eq!(
+        saved_startup(&dir, &pairs, &pairs[1])?[0],
+        text("dispatcher", 0)
+    );
+    assert!(saved_startup(&dir, &pairs, &pairs[0]).is_err());
+    for unknown in [
+        [digest(b"other"), pairs[0][1].clone()],
+        [pairs[0][0].clone(), pairs[1][1].clone()],
+        [new[0].clone(), pairs[0][1].clone()],
+    ] {
+        assert!(previous(pairs.clone(), &unknown, new).is_err());
+    }
+    // Either half of an interrupted replacement can still be undone.
+    let mixed = [pairs[0][0].clone(), new[1].clone()];
+    assert_eq!(
+        saved_startup(&dir, &pairs, &mixed)?[0],
+        text("dispatcher", 0)
+    );
+    // The folder of an earlier installer.
+    let old = folder("old")?;
+    for name in ["dispatcher", "watch"] {
+        usb::save(&old.join(SAVED), name, &text(name, 0))?;
+    }
+    assert_eq!(saved_startup(&old, &pairs, new)?[1], text("watch", 0));
     Ok(())
 }
 

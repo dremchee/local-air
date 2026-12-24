@@ -53,6 +53,25 @@ trap '' HUP
     }))
 }
 
+/// Launchers the browser writes for this pair, from a plan with `key` and from
+/// one without. The browser fills in the OEM script in the same way.
+pub(super) fn launchers(
+    stock: &str,
+    expected: &str,
+    hashes: &[String; 3],
+    key: &[u8],
+) -> Result<Vec<String>> {
+    let stock = stock.strip_prefix("#!/bin/sh\n").unwrap_or(stock);
+    [Some(key), None]
+        .into_iter()
+        .map(|key| {
+            let plan = variant(expected, hashes, key)?;
+            let launcher = plan["launcher"].as_str().context("launcher")?;
+            Ok(digest(launcher.replacen("@STOCK@", stock, 1).as_bytes()))
+        })
+        .collect()
+}
+
 /// `key` is the raw 32-byte release public key. With it the plan also enables
 /// signed OTA updates after keep.
 pub fn prepare_web(out: &Path, key: Option<&[u8]>) -> Result<()> {
