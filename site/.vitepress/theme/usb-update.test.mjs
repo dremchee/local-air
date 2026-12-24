@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { install, inspect, readPlan, sha } from './usb-install.ts'
-import { prepareUpdate, updateHeader, verifyUpdateScripts } from './usb-update.ts'
+import { prepareUpdates, releaseManifests, updateHeader, verifyUpdateScripts } from './usb-update.ts'
 
 const dir = new URL('../../content/public/', import.meta.url)
 const load = name => new Uint8Array(readFileSync(new URL('usb/' + name, dir)))
@@ -28,12 +28,19 @@ test('published USB pair matches the signed OTA header and fits legacy ADB', {
   const header = await updateHeader(bytes, plan.version, plan.assets)
   assert.ok(header.length <= 4172)
   await assert.rejects(updateHeader(bytes, '9.9.9', plan.assets), /SIGNATURE/)
+  // The deployed site recognizes this release when the next one is out.
+  const manifests = new Map(await releaseManifests(bytes))
+  for (const profile of Object.values(plan.variants)) {
+    assert.equal(manifests.get(await digest(profile.manifest)), plan.version)
+  }
   bytes[12] ^= 1
+  await assert.rejects(releaseManifests(bytes), /SIGNATURE/)
   await assert.rejects(updateHeader(bytes, plan.version, plan.assets), /SIGNATURE/)
   for (const profile of Object.values(plan.variants)) {
     const scripts = await commands()
-    const update = await prepareUpdate(scripts, old, plan.version, await digest(profile.manifest), profile.launcher, plan.key)
-    for (const command of [scripts.probe, update.check, update.publish, update.cleanup]) {
+    const updates = await prepareUpdates(scripts, old, plan.version, await digest(profile.manifest), profile.launcher, plan.key)
+    assert.ok(updates.length > 1)
+    for (const command of [scripts.probe, ...updates.flatMap(u => [u.check, u.publish, u.cleanup])]) {
       const input = command.replaceAll('@TMP@', '/tmp/air-usb.123456').replaceAll('@SPACE@', '25000')
         .replaceAll('@LAUNCHER@', 'f'.repeat(64)).replaceAll('@HEADER@', 'a'.repeat(64))
       assert.doesNotMatch(input, /@[A-Z]+@/)

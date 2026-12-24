@@ -277,6 +277,31 @@ test('kept installations offer an update only for a recognized older active mani
     ' 7a6727db9cb5b8d1be545ba34d73b0e3f2a92669decab6cd9f20c08c69059e6e' +
     ' 31d7f682e5d1524b17711db81875e2636aa7f79bf6f35f894d88ae25c08581f4'))
   assert.ok(!log.includes('allocate'))
+  // A monitor installed from 0.2.14 has other scripts. No version tells which
+  // ones, so the read-only check is tried with each released pair.
+  const checked = adb.checked
+  const newer = 'd67db8d678bc9fdda573cadf61c00cc54a0ef7273c888a029a3cc2dff27e4709'
+  let reply = 'CHECK'
+  adb.checked = async cmd => {
+    if (cmd.startsWith('check ') && !cmd.includes(newer)) throw new Error(reply)
+    return checked(cmd)
+  }
+  // Installed over USB, the original startup file and the guard of 0.2.16.
+  responses.probe = '8911896b1bcc4c0475b4b408bcf0b4afb62c54f42021503db7ab7993f6014ec2'
+  plan.version = '0.2.17'
+  const later = await inspect(adb, plan, async () => scripts)
+  assert.equal(later.update.version, '0.2.16')
+  assert.ok(later.update.check.includes(newer) && later.update.publish.includes(newer))
+  // Only a refused check leads to the next pair.
+  reply = 'USB_LOST'
+  await assert.rejects(inspect(adb, plan, async () => scripts), /USB_LOST/)
+  adb.checked = async cmd => {
+    if (cmd.startsWith('check ')) throw new Error('CHECK')
+    return checked(cmd)
+  }
+  await assert.rejects(inspect(adb, plan, async () => scripts), /USB_NOT_READY/)
+  adb.checked = checked
+  responses.probe = active
   plan.version = '0.2.5'
   await assert.rejects(inspect(adb, plan, async () => scripts), /USB_VERSION/)
   plan.version = '0.2.8'

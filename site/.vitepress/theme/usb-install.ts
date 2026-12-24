@@ -1,5 +1,5 @@
 import type { connectAdb } from './adb.ts'
-import { prepareUpdate, updateHeader, type verifyUpdateScripts } from './usb-update.ts'
+import { prepareUpdates, updateHeader, type Update, type verifyUpdateScripts } from './usb-update.ts'
 import { requireCheck, sha, verify } from './usb-verify.ts'
 import { key } from './usb-pin.ts'
 export { requireCheck, sha } from './usb-verify.ts'
@@ -74,13 +74,14 @@ export async function inspect(adb: Session, plan: Plan, loadScripts?: () => Retu
   const manifest = encode(profile.manifest)
   const hash = await sha(launcher)
   const size = plan.assets.reduce((n, file) => n + file.size, original.length + manifest.length + launcher.length)
-  let update: Awaited<ReturnType<typeof prepareUpdate>> | undefined
+  let updates: Update[] = []
   if (state === 'kept' && plan.on_device && loadScripts) {
     const scripts = await loadScripts()
     const old = await adb.checked(scripts.probe)
     const next = await sha(manifest)
-    if (old !== next) update = await prepareUpdate(scripts, old, plan.version, next, profile.launcher, plan.key)
+    if (old !== next) updates = await prepareUpdates(scripts, old, plan.version, next, profile.launcher, plan.key)
   }
+  let update: Update | undefined = updates[0]
   const kib = Math.ceil(size / 1024) + (update ? 5 : 0)
   const render = (s: string) => s.replaceAll('@LAUNCHER@', hash).replaceAll('@WORK@', work)
     .replaceAll('@KIB@', String(kib)).replaceAll('@SPACE@', String(plan.reserve + kib + (update ? 256 : 0)))
@@ -93,7 +94,7 @@ export async function inspect(adb: Session, plan: Plan, loadScripts?: () => Retu
       requireCheck(co2Type && plan.co2_types.includes(co2Type))
     }
     if (update) {
-      await checkUpdate(adb, render(update.check))
+      update = await selectUpdate(adb, updates, render)
     } else {
       await adb.checked(render(state === 'fresh' ? profile.fresh : profile.reuse))
     }
@@ -105,6 +106,18 @@ export async function inspect(adb: Session, plan: Plan, loadScripts?: () => Retu
   // Only a first installation needs confirmation on the LCD after restart.
   const onDevice = !update && plan.on_device === true
   return { state: detected, update, onDevice, profile, original, manifest, launcher, render, size, hash, work, co2Type }
+}
+// The checks only read. The first one that passes names the installed scripts.
+async function selectUpdate(adb: Session, updates: Update[], render: (s: string) => string) {
+  for (const update of updates) {
+    try {
+      await adb.checked(render(update.check))
+      return update
+    } catch (e) {
+      if (!(e instanceof Error && e.message === 'CHECK')) throw e
+    }
+  }
+  throw new Error('USB_NOT_READY')
 }
 async function checkUpdate(adb: Session, script: string) {
   try {

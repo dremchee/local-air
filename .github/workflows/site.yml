@@ -43,8 +43,11 @@ jobs:
         working-directory: site
         env:
           SITE_BASE: /${{ github.event.repository.name }}/
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           npm ci
+          # The wizard updates only the releases listed here.
+          npm run usb-versions
           npm test
           npm run build
       - name: Upload the site for GitHub Pages

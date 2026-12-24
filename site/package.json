@@ -8,6 +8,7 @@
     "dev": "vitepress dev --host 127.0.0.1",
     "build": "vitepress build",
     "test": "node --experimental-strip-types --test .vitepress/docs.test.mjs .vitepress/theme/adb.test.mjs .vitepress/theme/usb-install.test.mjs .vitepress/theme/usb-update.test.mjs",
+    "usb-versions": "node --experimental-strip-types .vitepress/theme/usb-versions.mjs",
     "preview": "vitepress preview --host 127.0.0.1"
   },
   "devDependencies": {
