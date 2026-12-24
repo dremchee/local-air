@@ -113,6 +113,22 @@ fn each_screen_opens_from_the_list_at_the_bottom() {
 }
 
 #[test]
+fn a_page_without_a_name_in_the_list_stands_last() {
+    let Some(mut panel) = Panel::new() else {
+        return;
+    };
+    panel.demo.ui.app.navigation.page = Page::Quick;
+    // The seventh item is the page itself, so nothing changes.
+    for (y, page) in [(658., Page::Quick), (469., Page::Sensors)] {
+        panel.click(320., 696.);
+        panel.draw();
+        assert_eq!(panel.click(300., y), page == Page::Sensors);
+        panel.draw();
+        assert!(panel.demo.ui.app.navigation.page == page);
+    }
+}
+
+#[test]
 fn the_wheel_scrolls_a_long_log() {
     let Some(mut panel) = Panel::new() else {
         return;

@@ -213,7 +213,7 @@ pub fn actions(ui: &Ui, rect: Rect, name: &str, items: &[(&str, bool)]) -> Optio
     let response = face(ui, rect, name, Style::Secondary);
     let at = pos2(rect.right() - 16., rect.center().y);
     chevron(ui, at, true, 0.625, Stroke::new(1.19_f32, NAME));
-    list(&response, None, items)
+    list(&response, None, items, false)
 }
 
 fn face(ui: &Ui, rect: Rect, name: &str, style: Style) -> Response {
@@ -282,6 +282,8 @@ pub fn folder(ui: &Ui, center: Pos2) -> bool {
 /// option picked now, the shown one included, so that a finished state can be
 /// started again.
 pub fn menu(ui: &Ui, id: &str, baseline: f32, current: &str, options: &[&str]) -> Option<usize> {
+    // A choice that is not among the options stands last, under a line.
+    let other = !options.contains(&current);
     let from = VALUE - width(ui, current);
     let response = area(ui, &format!("{id} menu"), from, RIGHT, baseline);
     let color = if response.hovered() {
@@ -292,13 +294,21 @@ pub fn menu(ui: &Ui, id: &str, baseline: f32, current: &str, options: &[&str]) -
     text(ui, from, baseline, current, color);
     let stroke = Stroke::new(1.19_f32, NAME);
     chevron(ui, pos2(330., baseline - MIDDLE), true, 0.625, stroke);
-    let items: Vec<_> = options.iter().map(|option| (*option, true)).collect();
-    list(&response, Some(current), &items)
+    let mut items: Vec<_> = options.iter().map(|option| (*option, true)).collect();
+    if other {
+        items.push((current, true));
+    }
+    list(&response, Some(current), &items, other).filter(|picked| *picked < options.len())
 }
 
-/// The list that a click on `response` opens. `current` is the chosen item,
-/// and an item with `false` only tells something.
-fn list(response: &Response, current: Option<&str>, items: &[(&str, bool)]) -> Option<usize> {
+/// The list that a click on `response` opens. `current` is the chosen item
+/// with a tick, a list of actions has none, and an item with `false` only tells something.
+fn list(
+    response: &Response,
+    current: Option<&str>,
+    items: &[(&str, bool)],
+    last_apart: bool,
+) -> Option<usize> {
     let mut picked = None;
     Popup::menu(response)
         .align(RectAlign::BOTTOM_END)
@@ -316,8 +326,14 @@ fn list(response: &Response, current: Option<&str>, items: &[(&str, bool)]) -> O
         .show(|ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             let wide = items.iter().map(|(item, _)| width(ui, item));
-            let wide = wide.fold(0., f32::max) + 28.;
+            let room = if current.is_some() { 24. } else { 0. };
+            let wide = wide.fold(0., f32::max) + 28. + room;
             for (i, (item, enabled)) in items.iter().enumerate() {
+                if last_apart && i + 1 == items.len() {
+                    let (gap, _) = ui.allocate_exact_size(vec2(wide, 9.), Sense::hover());
+                    let line = Stroke::new(1_f32, DIVIDER);
+                    ui.painter().hline(gap.x_range(), gap.center().y, line);
+                }
                 let (rect, response) = ui.allocate_exact_size(vec2(wide, OPTION), Sense::click());
                 let lit = *enabled && response.hovered();
                 if lit {
@@ -331,6 +347,10 @@ fn list(response: &Response, current: Option<&str>, items: &[(&str, bool)]) -> O
                 };
                 let baseline = rect.center().y + MIDDLE;
                 text(ui, rect.left() + 14., baseline, item, color);
+                if current == Some(*item) {
+                    let at = pos2(rect.right() - 16., rect.center().y);
+                    tick(ui, at, color);
+                }
                 if response.clicked() && *enabled {
                     picked = Some(i);
                 }
@@ -386,6 +406,12 @@ pub fn slider(
     moved
 }
 
+fn tick(ui: &Ui, center: Pos2, color: Color32) {
+    let points = [vec2(4.3, -3.), vec2(-1.6, 3.), vec2(-4.3, 0.3)].map(|p| center + p);
+    ui.painter()
+        .line(points.to_vec(), Stroke::new(1.5_f32, color));
+}
+
 /// A name with a box at the right edge. True on a click.
 pub fn checkbox(ui: &Ui, baseline: f32, name: &str, on: bool) -> bool {
     text(ui, LEFT, baseline, name, LABEL);
@@ -395,9 +421,7 @@ pub fn checkbox(ui: &Ui, baseline: f32, name: &str, on: bool) -> bool {
     let corners = CornerRadius::same(3);
     if on {
         ui.painter().rect_filled(square, corners, ON);
-        let tick = [vec2(4.3, -3.), vec2(-1.6, 3.), vec2(-4.3, 0.3)].map(|p| middle + p);
-        ui.painter()
-            .line(tick.to_vec(), Stroke::new(1.5_f32, BACKGROUND));
+        tick(ui, middle, BACKGROUND);
     } else {
         let color = if response.hovered() { TEXT } else { LABEL };
         ui.painter().rect_stroke(
