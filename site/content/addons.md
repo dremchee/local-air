@@ -21,7 +21,7 @@ The app has no Apple certificate, so macOS blocks the first start. Open **System
 
 On a Mac with an Intel processor, run `make emulator` from a [full checkout](./build#full-checkout) instead.
 
-Open the **Project** tab, choose **Open…** and pick an empty folder. The simulator writes a first add-on there, builds it and runs it. Edit `src/main.rs` in your editor: after every save the add-on is built again and restarted. A failed build shows its errors in **Logs**.
+Open the **Project** tab, choose **Open…** and pick an empty folder. The simulator writes a first add-on there, builds it and runs it. Edit `src/main.rs` in your editor: after every save the add-on is built again and restarted. When a build fails, a notice says so and its **Open Logs** button shows the errors.
 
 **Open on the display** in the same tab jumps to the home page, a screen, the screensaver or the menu of the add-on. On the display itself **Settings → Add-ons** lists every add-on that has screens or settings.
 
@@ -239,7 +239,9 @@ The add-on is an ordinary program, so it can also open files and network connect
 
 Connect the CGS1 by USB with [USB debugging](./install#stock-debug) on. The computer also needs [Zig and the ARM target](./build#prepare-a-mac).
 
-In the **Project** tab, **Package and upload** builds the add-on for the monitor and copies it there. **Package** only writes a `.addon` file into the project folder. The **Device** tab lists the add-ons of the monitor, and **Remove** takes one off together with its settings and data.
+An upload needs a connected monitor. Open the **Package** list in the **Project** tab and choose **Connect to upload**. The window then shows the monitor, a notice confirms the connection, and the same list offers **Package and upload**, which builds the add-on for the monitor and copies it there.
+
+**Package to a file** in this list works without a monitor and writes a `.addon` file into the project folder. The **Device** tab lists the add-ons of the monitor, and **Remove** takes one off together with its settings and data.
 
 Each add-on lives in a folder of its own under `/data/.local-air/addons/`, named after the `name` of its manifest. Uploading an add-on of the same name replaces its program and keeps its settings and data. Another name makes another add-on. All add-ons share 48 MB of memory: their processes and the pictures the panel keeps for them. The number of add-ons is not limited. A program takes a few hundred kilobytes, so pictures are what fills the memory, at four bytes for each pixel. When the 48 MB are full, the panel stops the add-on that overflowed them and says so on its pages, and tries it again after another one is removed. The simulator does not apply this limit.
 
