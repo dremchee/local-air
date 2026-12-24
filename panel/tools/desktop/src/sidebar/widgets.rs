@@ -240,7 +240,7 @@ fn face(ui: &Ui, rect: Rect, name: &str, style: Style) -> Response {
         (Style::Primary, true) => color::KEY_FLASH_SELECTED,
         (_, true) => fill.gamma_multiply(1.) + Color32::from_additive_luminance(14),
     };
-    ui.painter().rect_filled(rect, 0., fill);
+    ui.painter().rect_filled(rect, 4., fill);
     let line = elided(ui, name, ink, rect.width() - 20.);
     let at = Align2::CENTER_CENTER.anchor_size(rect.center(), line.size());
     ui.painter().galley(at.min, line, ink);
