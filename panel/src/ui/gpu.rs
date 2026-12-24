@@ -1,6 +1,6 @@
 //! Live GPU contract. The page state lives in App, even across a driver failure.
 use super::*;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Turn {
@@ -154,12 +154,27 @@ pub(super) fn capture() -> (Preview, Rc<RefCell<Vec<Pixel>>>) {
 #[derive(Default)]
 pub struct Lcd {
     frames: u64,
-    held: bool,
+    held: Option<Instant>,
 }
+
+/// Time for a late page flip and for the web panel to report the failure.
+const HOLD: Duration = Duration::from_secs(10);
+/// The supervisor returns to the stock app after two panel failures within 120
+/// seconds. An earlier one was before this process started.
+const RESTART_BUDGET: Duration = Duration::from_secs(130);
 
 impl Lcd {
     pub fn held(&self) -> bool {
-        self.held
+        self.held.is_some()
+    }
+
+    /// Only a new process can open the driver again. `running` is the age of
+    /// this one.
+    pub fn needs_restart(&self, now: Instant, running: Duration) -> bool {
+        running >= RESTART_BUDGET
+            && self
+                .held
+                .is_some_and(|since| now.saturating_duration_since(since) >= HOLD)
     }
 
     pub fn frames(&self) -> u64 {
@@ -169,7 +184,7 @@ impl Lcd {
     /// A late page flip can change the active framebuffer after a timeout.
     /// Once held, do not probe the broken output or report it as verified.
     pub fn framebuffer(&mut self, verify: impl FnOnce() -> Result<u32>) -> Result<u32> {
-        if self.held {
+        if self.held() {
             return Ok(0);
         }
         match verify() {
@@ -186,11 +201,11 @@ impl Lcd {
             "Mali presentation stopped after frame {}: {error}",
             self.frames
         );
-        self.held = true;
+        self.held = Some(Instant::now());
     }
 
     pub fn draw(&mut self, app: &mut App, ui: &mut Egui, scratch: &mut [Pixel]) -> Result<bool> {
-        if self.held {
+        if self.held() {
             return Ok(false);
         }
         if !ui.gpu_active() {
@@ -269,6 +284,8 @@ fn lcd_never_repaints_or_retries_after_a_failed_flip() {
     assert_eq!(lcd.frames(), 0);
     let mut ui = Preview::new().unwrap().with_gpu(Fault(0));
     assert!(lcd.draw(&mut ui.app, &mut ui.egui, &mut scratch).unwrap());
+    let now = Instant::now();
+    assert!(!lcd.needs_restart(now, RESTART_BUDGET));
     for _ in 0..3 {
         assert!(!lcd.draw(&mut ui.app, &mut ui.egui, &mut scratch).unwrap());
         assert_eq!(lcd.frames(), 1);
@@ -279,6 +296,11 @@ fn lcd_never_repaints_or_retries_after_a_failed_flip() {
         );
         assert!(scratch.iter().all(|pixel| *pixel == [42; 4]));
     }
+    // A failure soon after the start waits for the supervisor's budget.
+    let later = Instant::now() + HOLD;
+    assert!(lcd.needs_restart(later, RESTART_BUDGET));
+    assert!(!lcd.needs_restart(later, RESTART_BUDGET - HOLD));
+    assert!(!Lcd::default().needs_restart(later, RESTART_BUDGET));
 }
 
 #[test]

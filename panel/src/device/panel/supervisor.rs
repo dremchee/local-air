@@ -100,6 +100,37 @@ impl<'a> Supervisor<'a> {
         Ok(ControlFlow::Continue(now))
     }
 
+    /// Whether to leave a failed display to a new process. The supervisor
+    /// starts it and keeps the collector running. Once per session: an output
+    /// that fails again stays held, with the web panel available.
+    pub fn restart_display(
+        &self,
+        app: &App,
+        wifi: &PanelWifi<'_>,
+        lcd: &Lcd,
+        start: Instant,
+    ) -> bool {
+        use air_display::system::Power;
+        if self.session.is_none()
+            || !lcd.needs_restart(Instant::now(), start.elapsed())
+            || matches!(app.power, Power::Requested | Power::Waiting)
+            || wifi.busy()
+            || air_display::services::busy()
+        {
+            return false;
+        }
+        // The session folder is in tmpfs and gone after a reboot.
+        let claimed = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open("display.restarted")
+            .is_ok();
+        if claimed {
+            air_journal::report!("restarting the panel after a display failure");
+        }
+        claimed
+    }
+
     pub fn first_draw_stop(&self, previous_frames: u64) -> Result<Option<&'static str>> {
         if previous_frames == 0 {
             if let Some(session) = self.session {

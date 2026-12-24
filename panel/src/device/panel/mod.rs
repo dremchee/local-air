@@ -237,6 +237,10 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
             boot_reason = reason;
             break;
         }
+        if supervisor.restart_display(&app, &wifi, &lcd, start) {
+            boot_reason = "display-restart";
+            break;
+        }
         trial.settle(&app, lcd.frames(), redraw, animate);
         trial.report(
             &output,
