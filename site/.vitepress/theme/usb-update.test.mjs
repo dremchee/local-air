@@ -4,24 +4,40 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sym
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import released from '../../../station/scripts/appliance/released.json' with { type: 'json' }
 import { install, inspect, readPlan, sha } from './usb-install.ts'
-import { prepareUpdates, releaseManifests, updateHeader, verifyUpdateScripts } from './usb-update.ts'
+import { prepareUpdates, releaseManifests, splitUpdateScripts, updateHeader, verifyUpdateScripts } from './usb-update.ts'
 
 const dir = new URL('../../content/public/', import.meta.url)
 const load = name => new Uint8Array(readFileSync(new URL('usb/' + name, dir)))
-const script = readFileSync(new URL('usb-update/plan.sh', dir))
-const signature = readFileSync(new URL('usb-update/plan.sig', dir))
-const commands = () => verifyUpdateScripts(script, signature)
+// The commands of the next release. Its workflow signs them.
+const source = splitUpdateScripts(readFileSync(
+  new URL('../../../station/scripts/appliance/usb-update.sh', import.meta.url)))
+const commands = () => verifyUpdateScripts(load('update.sh'), load('update.sig'))
+const unsigned = { skip: !process.env.CI && !existsSync(new URL('usb/update.sig', dir)) }
 const old = '8f7db863094dcbb621e7caa9f91d82fd1ff89a69c69c8409ca466d1fd49ade78'
 const digest = value => sha(Buffer.from(value))
 
-test('only signed update scripts can be used', async () => {
+test('only signed update scripts can be used', unsigned, async () => {
   await commands()
-  await assert.rejects(verifyUpdateScripts(Buffer.concat([script, Buffer.from(' ')]), signature), /SIGNATURE/)
+  const changed = Buffer.concat([load('update.sh'), Buffer.from(' ')])
+  await assert.rejects(verifyUpdateScripts(changed, load('update.sig')), /SIGNATURE/)
+})
+
+test('the next update commands fit legacy ADB', async () => {
+  const updates = await prepareUpdates(source, old, '999.999.999', 'e'.repeat(64),
+    Object.keys(released.startup)[0], 'a'.repeat(64))
+  for (const command of [source.probe, ...updates.flatMap(u => [u.check, u.publish, u.cleanup])]) {
+    const input = command.replaceAll('@TMP@', '/tmp/air-usb.123456').replaceAll('@SPACE@', '25000')
+      .replaceAll('@LAUNCHER@', 'f'.repeat(64)).replaceAll('@HEADER@', 'a'.repeat(64))
+    assert.doesNotMatch(input, /@[A-Z]+@/)
+    assert.ok(Buffer.byteLength(input) < 4000, String(Buffer.byteLength(input)))
+    assert.equal(spawnSync('sh', ['-n'], { input }).status, 0)
+  }
 })
 
 test('published USB pair matches the signed OTA header and fits legacy ADB', {
-  skip: !process.env.CI && !existsSync(new URL('usb/header', dir)),
+  skip: !process.env.CI && !existsSync(new URL('usb/update.sig', dir)),
 }, async () => {
   const plan = await readPlan(load)
   const bytes = load('header')
@@ -91,7 +107,7 @@ test('published USB pair matches the signed OTA header and fits legacy ADB', {
 
 // All paths are redirected into a private fixture. No ADB process or device.
 test('USB publish leaves the current pair, history and settings untouched until the supervisor takes over', async t => {
-  const scripts = await commands()
+  const scripts = source
   const root = mkdtempSync(join(tmpdir(), 'usb-test-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const file = path => join(root, path)
@@ -120,7 +136,11 @@ test('USB publish leaves the current pair, history and settings untouched until 
   put('appliance/keep','')
   put('ota/active',active + '\n')
   put('tmp/signed','receipt')
-  const run = async (ok, script = scripts.check + '\n' + scripts.publish) => {
+  // Power or the cable can go before any command that writes.
+  const prelude = cut => 'umask 077\nn=0\nstep() { n=$((n+1)); test "$n" -ne ' + cut + ' || kill -9 $$; }\nsync() { step; }\n' +
+    ['cp', 'mv', 'rm', 'rmdir', 'ln', 'mkdir', 'chmod'].map(c => `${c}() { step; command ${c} "$@"; }\n`).join('')
+  const run = async (ok, cut = 0) => {
+    const script = scripts.check + '\n' + scripts.publish
     const input = script.replaceAll('/data/.local-air',root).replaceAll('/tmp/air-appliance',file('control'))
       .replaceAll('/data/etc/init.d/start.sh',file('start.sh')).replaceAll('/sys/class/power_supply/battery',file('battery'))
       .replaceAll('df -k /data', "printf 'header\\na b c 99999\\n'").replaceAll('@TMP@',file('tmp'))
@@ -129,14 +149,19 @@ test('USB publish leaves the current pair, history and settings untouched until 
       .replaceAll('@KEY@',await digest('public.key')).replaceAll('@LAUNCHER@',await digest('true'))
       .replaceAll('@HEADER@',await digest('receipt'))
     assert.doesNotMatch(input, /@[A-Z]+@|\/data\/|\/sys\//)
-    const result = spawnSync('sh', ['-e'], {cwd: root, input: 'umask 077\nsync() { :; }\n' + input, encoding:'utf8'})
-    assert.equal(result.status === 0, ok, result.stderr)
-    assert.equal(existsSync(file('ota/install')), ok)
+    const result = spawnSync('sh', ['-e'], {cwd: root, input: prelude(cut) + input, encoding:'utf8'})
+    const done = result.status === 0
+    if (cut) assert.ok(done || result.signal === 'SIGKILL', result.stderr)
+    else {
+      assert.equal(done, ok, result.stderr)
+      assert.equal(existsSync(file('ota/install')), ok)
+    }
     assert.equal(get('appliance/air-display'), 'air-displayold')
     assert.equal(get('ota/active'), active + '\n')
     assert.equal(get('history'), 'history')
     assert.equal(get('settings'), 'settings')
     assert.equal(get('start.sh'), 'dispatcher')
+    return done
   }
   put('battery/capacity','49')
   await run(false)
@@ -163,4 +188,40 @@ test('USB publish leaves the current pair, history and settings untouched until 
   assert.equal(get('ota/candidate'), next + '\n')
   assert.equal(get('ota/signed'), 'receipt')
   assert.equal(get('ota/install'), '2008\n')
+  // A pair downloaded over Wi-Fi and not installed gives way to this one.
+  const published = () => {
+    assert.equal(get('ota/ready/manifest'), get('tmp/manifest'))
+    assert.equal(get('ota/ready/air-display'), 'air-displaynew')
+    assert.equal(get('ota/signed'), 'receipt')
+    assert.equal(get('ota/candidate'), next + '\n')
+  }
+  const download = async () => {
+    for (const f of ['ready', 'install', '.usb-install', '.usb-next', 'signed', 'candidate']) {
+      rmSync(file('ota/' + f), { recursive: true, force: true })
+    }
+    mkdirSync(file('ota/ready'))
+    await bundle('ota/ready', 'downloaded')
+    put('ota/ready/keep', '')
+    put('ota/signed', 'downloaded receipt')
+  }
+  await download()
+  await run(true)
+  published()
+
+  let cut = 1
+  for (; ; cut++) {
+    await download()
+    const done = await run(true, cut)
+    if (existsSync(file('ota/install'))) published()
+    else {
+      // The panel must never see the receipt of one pair next to another.
+      if (existsSync(file('ota/signed')) && get('ota/signed') === 'downloaded receipt') {
+        assert.equal(get('ota/ready/air-display'), 'air-displaydownloaded')
+      }
+      await run(true)
+      published()
+    }
+    if (done) break
+  }
+  assert.ok(cut > 15, String(cut))
 })

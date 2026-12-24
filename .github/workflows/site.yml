@@ -35,6 +35,11 @@ jobs:
           mkdir -p site/content/public/usb
           curl -fsSL --retry 3 https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1-usb.tar |
             tar -x -C site/content/public/usb
+          # Releases up to 0.2.17 have no update commands in the archive.
+          if [ ! -e site/content/public/usb/update.sh ]; then
+            cp site/content/public/usb-update/plan.sh site/content/public/usb/update.sh
+            cp site/content/public/usb-update/plan.sig site/content/public/usb/update.sig
+          fi
           # The signed OTA receipt accompanies the USB pair during an upgrade.
           curl -fsSL --retry 3 --range 0-4171 --max-filesize 4172 \
             https://github.com/dremchee/local-air/releases/latest/download/local-air-cgs1.lair \

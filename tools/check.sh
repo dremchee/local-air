@@ -68,6 +68,10 @@ case "${1:-host}" in
         sh tools/tests/adb.sh
         sh tools/tests/processes.sh
         npm run --prefix panel --silent check
+        # A release signs the USB update commands, so test them before it. The
+        # signed copy belongs to the site and may be absent here.
+        env -u CI node --experimental-strip-types --test --test-reporter=dot \
+            site/.vitepress/theme/usb-update.test.mjs
         ;;
     arm)
         (cd station && sh scripts/arm-cargo.sh check --offline --locked --all-targets)

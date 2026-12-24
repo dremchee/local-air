@@ -41,6 +41,7 @@ If Local Air was installed from this site, the wizard updates it in place. Setti
 
 1. Connect the monitor in the [wizard](./) and choose Rockchip.
 2. Compare the two versions and select **Update**.
+   A version already downloaded over Wi-Fi but not installed is replaced.
 3. The CGS1 restarts and checks the new version. If it fails to start, the previous version comes back. Check the version in **About**.
 
 Updates also arrive [over Wi-Fi](./ota).

@@ -106,6 +106,9 @@ pack)
     "$tools/ota" public "$secret/release.pk8" "$secret/release.pub"
     "$tools/web-usb" "$usb" "$secret/release.pub"
     "$tools/ota" sign "$secret/release.pk8" "$usb/plan.json" "$usb/plan.sig"
+    # The commands that update an installed monitor over USB.
+    cp station/scripts/appliance/usb-update.sh "$usb/update.sh"
+    "$tools/ota" sign "$secret/release.pk8" "$usb/update.sh" "$usb/update.sig"
     cp "$tools"/usb/* "$usb/"
     tar -cf "$out/local-air-cgs1-usb.tar" -C "$usb" .
     echo "signed $v as release $n"

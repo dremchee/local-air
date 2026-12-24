@@ -2,9 +2,9 @@ import { withBase } from 'vitepress'
 import { requireCheck } from './usb-verify'
 import { verifyUpdateScripts } from './usb-update'
 
-export async function load(file: string, dir = 'usb') {
+export async function load(file: string) {
   try {
-    const response = await fetch(withBase('/' + dir + '/' + file), {
+    const response = await fetch(withBase('/usb/' + file), {
       cache: 'no-cache', mode: 'same-origin', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(60000),
     })
     requireCheck(response.ok)
@@ -15,6 +15,6 @@ export async function load(file: string, dir = 'usb') {
 }
 
 export async function loadUpdateScripts() {
-  const [script, signature] = await Promise.all(['plan.sh', 'plan.sig'].map(name => load(name, 'usb-update')))
+  const [script, signature] = await Promise.all(['update.sh', 'update.sig'].map(name => load(name)))
   return verifyUpdateScripts(script, signature)
 }

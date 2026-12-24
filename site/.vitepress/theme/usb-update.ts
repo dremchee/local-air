@@ -10,11 +10,14 @@ const encode = (s: string) => new TextEncoder().encode(s)
 const decode = (b: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(b)
 export async function verifyUpdateScripts(bytes: Uint8Array, signature: Uint8Array) {
   await verify(bytes, signature)
+  return splitUpdateScripts(bytes)
+}
+export function splitUpdateScripts(bytes: Uint8Array) {
   const [probe, check, publish, cleanup] = decode(bytes).split(/\n# --- (?:check|publish|cleanup)\n/)
   requireCheck(probe && check && publish && cleanup, 'SIGNATURE')
   return { probe, check, publish, cleanup }
 }
-type Scripts = Awaited<ReturnType<typeof verifyUpdateScripts>>
+type Scripts = ReturnType<typeof splitUpdateScripts>
 
 function sequence(version: string) {
   requireCheck(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(version), 'USB_VERSION')
