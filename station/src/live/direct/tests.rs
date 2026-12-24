@@ -512,7 +512,22 @@ fn failed_climate_reads_never_refresh_a_stored_heat_estimate() {
 }
 
 #[test]
-fn failed_checkpoint_never_acknowledges_shutdown() {
+fn a_stop_without_shutdown_still_reports_an_unsaved_history() {
+    crate::supervisor::shutdown::fixture("stop-failure", |_, dir| {
+        let mut archive = Archive::open(&dir.join("history.sqlite3")).unwrap();
+        archive
+            .accept(1_797_336_001_234, [Some(630.), None, None, None])
+            .unwrap();
+        archive
+            .connection()
+            .execute_batch("PRAGMA query_only=ON")
+            .unwrap();
+        assert!(finish_station(archive, None, true).is_err());
+    });
+}
+
+#[test]
+fn history_that_cannot_be_saved_does_not_block_shutdown() {
     crate::supervisor::shutdown::fixture("failure", |session, dir| {
         let mut archive = Archive::open(&dir.join("history.sqlite3")).unwrap();
         archive
@@ -522,9 +537,8 @@ fn failed_checkpoint_never_acknowledges_shutdown() {
             .connection()
             .execute_batch("PRAGMA query_only=ON")
             .unwrap();
-        assert!(finish_station(archive, Some(session), true).is_err());
-        assert!(!dir.join("shutdown.done").exists());
-        assert!(!dir.join("shutdown.ready").exists());
+        finish_station(archive, Some(session), true).unwrap();
+        assert!(dir.join("shutdown.done").exists());
     });
 }
 

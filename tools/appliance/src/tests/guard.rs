@@ -67,26 +67,19 @@ const CASES: &[Case] = &[
         &[("usr/bin/io", Some(""))],
         9,
         false,
-        "armed\nworker\nhistory\nsync\nreboot charge",
+        "armed\nworker\nsync\nreboot charge",
     ),
     ("trial", false, &[], 7, false, "worker"),
     ("ota", true, &[], 7, false, "worker\nconfirmed"),
     ("ota_stall", true, &[], 7, false, "worker\nforced"),
-    (
-        "shutdown_usb",
-        false,
-        &[],
-        9,
-        false,
-        "worker\nhistory\nsync\nreboot",
-    ),
+    ("shutdown_usb", false, &[], 9, false, "worker\nsync\nreboot"),
     (
         "shutdown_ota",
         true,
         &[],
         9,
         false,
-        "worker\nconfirmed\nhistory\nsync\nreboot",
+        "worker\nconfirmed\nsync\nreboot",
     ),
     ("keep", true, &[], 7, true, "worker\nsync"),
     ("early_failure", true, &[], 7, false, "worker"),
@@ -224,7 +217,7 @@ const CASES: &[Case] = &[
         &[],
         9,
         false,
-        "worker\nhistory\nsync\nreboot charge",
+        "worker\nsync\nreboot charge",
     ),
     (
         "shutdown_discharge",
@@ -232,23 +225,16 @@ const CASES: &[Case] = &[
         &[("sys/class/power_supply/battery/status", Some("Discharging"))],
         9,
         false,
-        "worker\nhistory\nsync\npoweroff",
+        "worker\nsync\npoweroff",
     ),
-    (
-        "shutdown_late_return",
-        false,
-        &[],
-        7,
-        false,
-        "worker\nhistory\nsync",
-    ),
+    ("shutdown_late_return", false, &[], 7, false, "worker\nsync"),
     (
         "shutdown_plugged",
         false,
         &[("sys/class/power_supply/battery/status", Some("Discharging"))],
         9,
         false,
-        "worker\nhistory\nsync\nreboot charge",
+        "worker\nsync\nreboot charge",
     ),
     (
         "shutdown_unplugged",
@@ -256,7 +242,7 @@ const CASES: &[Case] = &[
         &[],
         9,
         false,
-        "worker\nhistory\nsync\npoweroff",
+        "worker\nsync\npoweroff",
     ),
     (
         "shutdown_full",
@@ -264,21 +250,20 @@ const CASES: &[Case] = &[
         &[("sys/class/power_supply/battery/status", Some("Full"))],
         9,
         false,
-        "worker\nhistory\nsync\nreboot charge",
+        "worker\nsync\nreboot charge",
     ),
     ("shutdown_return", false, &[], 7, false, "worker"),
     ("shutdown_error", false, &[], 7, false, "worker"),
     ("shutdown_no_receipt", false, &[], 8, false, "worker"),
     ("shutdown_short", false, &[], 8, false, "worker"),
     ("shutdown_link", false, &[], 8, false, "worker"),
-    ("bad_history", false, &[], 8, false, "worker\nhistory"),
     (
         "unknown_power",
         false,
         &[("sys/class/power_supply/battery/status", Some("Unknown"))],
         8,
         false,
-        "worker\nhistory\nsync",
+        "worker\nsync",
     ),
 ];
 
@@ -321,7 +306,7 @@ stamp=1
         .replace("/sbin/reboot", "fake_reboot")
         .replace("/sbin/poweroff", "fake_poweroff")
         .replace("&& sync", "&& fake_sync")
-        .replace("\"$root/air-service\" --device-history", "fake_history")
+        .replace("\nsync || exit 8", "\nfake_sync || exit 8")
         .replace("test -c ", "test -e ");
     for prefix in ["/data/", "/tmp/", "/proc/", "/sys/", "/dev/", "/usr/bin/io"] {
         let starts:Vec<_>=script.match_indices(prefix).filter_map(|(i,_)| {
@@ -420,7 +405,6 @@ fake_sync() {
         shutdown_unplugged) echo Discharging >"$fixture/sys/class/power_supply/battery/status";;
     esac
 }
-fake_history() { echo history >>"$fixture/actions"; test "$scenario" != bad_history; }
 fake_reboot() { echo "reboot $*" >>"$fixture/actions"; }
 fake_poweroff() { echo poweroff >>"$fixture/actions"; }
 worker_start() {
@@ -443,7 +427,7 @@ sleep() {
         early_failure)
             if test "$ticks" -eq 3; then running=no; worker_code=42; fi
             return;;
-        shutdown*|bad_history|unknown_power)
+        shutdown*|unknown_power)
             stop_at=21
             if test "$scenario" = shutdown_usb; then
                 stop_at=22

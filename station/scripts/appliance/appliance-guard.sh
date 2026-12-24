@@ -187,12 +187,13 @@ code=$?
 echo "$code" >"$control/result"
 test "$code" = 0 && test ! -e "$work/return.request" || exit 7
 test ! -e "$work/pm25.dirty" && test ! -L "$work/pm25.dirty" || exit 8
-# Rust has already checked the private ticket, both exit statuses and SQLite.
+# Rust has already checked the private ticket and both exit statuses, and saved
+# the history unless the database refused. That must not keep the CGS1 on.
 test -f "$work/shutdown.ready" && test ! -L "$work/shutdown.ready" &&
     test "$(wc -c <"$work/shutdown.ready")" -eq 37 || exit 8
-"$root/air-service" --device-history >/dev/null && sync || exit 8
+sync || exit 8
 supply=$(cat /sys/class/power_supply/battery/status) || exit 8
-# Verifying and flushing history can take time. A return requested meanwhile wins.
+# Flushing writes can take time. A return requested meanwhile wins.
 test ! -e "$work/return.request" && test ! -L "$work/return.request" || exit 7
 if test "$ota_mode" = yes && test "$ota_restart" = yes && ota_bound && ota_power; then
     ota_reboot || exit 8

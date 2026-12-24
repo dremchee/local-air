@@ -1,7 +1,7 @@
 //! Runtime guards, trial accounting, heartbeat and the supervisor shutdown protocol.
 use super::{publisher::Published, runner::RUNNERS_SILENCE};
 use crate::{
-    history::archive::Archive,
+    history::archive::{is_storage, Archive},
     live::{
         battery,
         clock::Boot,
@@ -335,17 +335,31 @@ pub(super) fn finish_station(
     supervised: bool,
 ) -> Result<()> {
     archive.set_sampling(false)?;
-    archive.checkpoint()?;
-    if let Some(s) = session {
-        let integrity: String =
-            archive
-                .connection()
-                .query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
-        if integrity != "ok" {
-            return Err("invalid history during shutdown".into());
+    let Some(s) = session else {
+        archive.checkpoint()?;
+        return Ok(());
+    };
+    // The owner or a low battery asked to power off. A full disk or a damaged
+    // database must not keep the CGS1 on: what cannot be saved is lost.
+    match save_for_shutdown(&mut archive) {
+        Err(e) if is_storage(&*e) => {
+            air_journal::report!("shutting down with unsaved history: {e}");
         }
-        drop(archive);
-        s.saved(supervised)?;
+        other => other?,
+    }
+    drop(archive);
+    s.saved(supervised)?;
+    Ok(())
+}
+
+fn save_for_shutdown(archive: &mut Archive) -> Result<()> {
+    archive.checkpoint()?;
+    let integrity: String =
+        archive
+            .connection()
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
+    if integrity != "ok" {
+        air_journal::report!("history is damaged: {integrity}");
     }
     Ok(())
 }
