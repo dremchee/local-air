@@ -86,6 +86,13 @@ pub(super) fn attribute_available(
     })
 }
 
+/// A process may exit while it is being read: its files disappear, or procfs
+/// answers ESRCH for one opened just before.
+fn gone(e: &io::Error) -> bool {
+    e.kind() == io::ErrorKind::NotFound
+        || e.raw_os_error() == Some(rustix::io::Errno::SRCH.raw_os_error())
+}
+
 fn check_owners(
     proc_root: &Path,
     handoff: Option<Handoff>,
@@ -104,7 +111,7 @@ fn check_owners(
         }
         let path = entry.path();
         let comm = match fs::read_to_string(path.join("comm")) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) if gone(&e) => continue,
             other => other?,
         };
         if comm.trim() == "SnowApp"
@@ -115,13 +122,16 @@ fn check_owners(
             );
         }
         let fds = match fs::read_dir(path.join("fd")) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) if gone(&e) => continue,
             other => other?,
         };
         for fd in fds {
-            let fd = fd?;
+            let fd = match fd {
+                Err(e) if gone(&e) => break,
+                other => other?,
+            };
             let meta = match fs::metadata(fd.path()) {
-                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) if gone(&e) => continue,
                 other => other?,
             };
             if matches(&meta) {
@@ -257,6 +267,16 @@ mod tests {
         fs::remove_dir(pid.join("fd")).unwrap();
         fs::remove_dir(pid).unwrap();
         fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn a_process_that_exits_during_the_scan_is_not_an_error() {
+        use rustix::io::Errno;
+        let error = |code: Errno| io::Error::from_raw_os_error(code.raw_os_error());
+        assert!(gone(&error(Errno::SRCH)));
+        assert!(gone(&error(Errno::NOENT)));
+        assert!(!gone(&error(Errno::ACCESS)));
+        assert!(!gone(&error(Errno::IO)));
     }
 
     #[test]
