@@ -4,7 +4,8 @@ use crate::{touch::Pointer, wifi::Keyboard};
 use air_addon::wire::{Draw, Frame, Keys, Kind, Manifest, Pixels, Setting, Touch, IMAGE_BUDGET};
 use std::collections::BTreeMap;
 
-/// More than a second of touches nobody has taken.
+/// More than a second of touches nobody has taken. Only moves of the finger
+/// are left out beyond it: the add-on has to hear that it was lifted.
 const MAX_TOUCHES: usize = 128;
 /// The shaders an add-on may have.
 pub(crate) const MAX_SHADERS: usize = 64;
@@ -200,9 +201,19 @@ impl Addon {
             Pointer::Up(p) => Touch::Up(p.x, p.y),
             Pointer::Cancel => Touch::Cancel,
         };
-        if self.touches.len() < MAX_TOUCHES {
+        if self.touches.len() < MAX_TOUCHES || !matches!(touch, Touch::Move(..)) {
             self.touches.push(touch);
         }
+    }
+
+    /// Another view of it is in sight, or none. What was drawn and touched
+    /// belongs to the one that was left. The add-on may never hear that the
+    /// finger was lifted there, so the next view begins with letting go of it.
+    pub(crate) fn change_view(&mut self) {
+        self.draws.clear();
+        self.inner = None;
+        self.touches.clear();
+        self.touches.push(Touch::Cancel);
     }
 
     pub(crate) fn receive(&mut self, frame: Frame) {
@@ -437,6 +448,32 @@ impl crate::app::App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_finger_does_not_stay_down_in_the_next_view() {
+        let at = crate::input::geometry::point(60., 60.);
+        let mut addon = Addon::default();
+        // Back leaves the screen in the same turn that lifts the finger.
+        addon.touch(Pointer::Down(at));
+        addon.touches.clear(); // sent
+        addon.touch(Pointer::Up(at));
+        addon.change_view();
+        addon.touch(Pointer::Down(at));
+        assert_eq!(addon.touches, [Touch::Cancel, Touch::Down(60., 60.)]);
+    }
+
+    #[test]
+    fn a_slow_add_on_still_hears_that_the_finger_was_lifted() {
+        let at = crate::input::geometry::point(60., 60.);
+        let mut addon = Addon::default();
+        addon.touch(Pointer::Down(at));
+        for _ in 0..2 * MAX_TOUCHES {
+            addon.touch(Pointer::Move(at));
+        }
+        addon.touch(Pointer::Up(at));
+        assert_eq!(addon.touches.len(), MAX_TOUCHES + 1);
+        assert_eq!(addon.touches.last(), Some(&Touch::Up(60., 60.)));
+    }
 
     #[test]
     fn the_settings_list_the_add_ons_that_have_something_to_open() {
