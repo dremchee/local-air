@@ -268,7 +268,9 @@ mod tests {
         let parent = |id: u32| {
             fs::write(pid.join("stat"), format!("2147483646 (a) b) S {id} 1 1")).unwrap();
         };
-        parent(1);
+        // In a container this test can be process 1 itself.
+        let stranger = std::process::id() + 1;
+        parent(stranger);
         for name in ["watchdog.sh", "SnowApp"] {
             fs::write(pid.join("comm"), name).unwrap();
             assert!(owner_check(&dir, dev, None).is_err());
@@ -280,7 +282,7 @@ mod tests {
         // Our own command, before it runs its program.
         parent(std::process::id());
         assert!(owner_check(&dir, dev, None).is_ok());
-        parent(1);
+        parent(stranger);
         fs::remove_file(pid.join("fd/3")).unwrap();
         let attr = dir.join("scd30_co2");
         fs::write(&attr, "0x441d0000").unwrap();
