@@ -858,9 +858,26 @@ fn web_cold_clock_requires_lcd_approval_and_respects_archive_minimum() {
         apply(&mut nav, &dir.0, "/api/regional", edit.clone()),
         Err(422)
     );
+    // The zone picked in the same form is saved before the review.
+    let zone = |nav: &App| nav.screen.prefs.clock.zone;
+    let old = zone(&nav);
+    edit["after"]["zone"] = json!("Asia/Tokyo");
+    edit["after"]["automatic"] = json!(false);
+    assert_eq!(
+        apply(&mut nav, &dir.0, "/api/regional", edit.clone()),
+        Err(422)
+    );
+    assert_eq!(zone(&nav), old);
     edit["local"] = json!([2026, 1, 3, 10, 0]);
+    let body = serde_json::to_vec(&edit).unwrap();
+    let failed = panel::handle("/api/regional", &body, &mut nav, &dir.0, &mut |_| false);
+    assert_eq!(failed, Err(500));
+    assert_eq!(zone(&nav), old);
+    assert!(!nav.editors.datetime.recovering());
     let response = apply(&mut nav, &dir.0, "/api/regional", edit).unwrap();
     assert_eq!(response["review"], true);
+    assert_eq!(response["regional"]["zone"], "Asia/Tokyo");
+    assert_ne!(zone(&nav), old);
     assert_eq!(
         nav.navigation.page,
         crate::nav::Page::DateTime(crate::datetime::View::Review)

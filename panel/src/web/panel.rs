@@ -278,7 +278,6 @@ pub(super) fn handle(
                 if source.is_none() {
                     if nav.connectivity.web.pending.is_some()
                         || !nav.screen.clock_unavailable
-                        || p != nav.screen.prefs
                         || !(nav.navigation.page.is_home()
                             || matches!(nav.navigation.page, Page::Menu | Page::Web))
                     {
@@ -288,9 +287,19 @@ pub(super) fn handle(
                     if !nav.editors.datetime.review_recovery(p.clock, utc) {
                         return Err(422);
                     }
+                    // The form sends the zone together with the time. Keep it
+                    // first: the review on the LCD reads the saved clock.
+                    if p != nav.screen.prefs {
+                        if let Err(status) = commit(nav, p, save) {
+                            nav.editors.datetime.cancel_review();
+                            return Err(status);
+                        }
+                    }
                     nav.screen.wake(nav.navigation.motion.now);
                     nav.navigation.page = Page::DateTime(crate::datetime::View::Review);
-                    return Ok(json!({"regional":Regional::from(p),"review":true}));
+                    return Ok(
+                        json!({"regional":Regional::from(p),"info":info(nav),"weather":super::weather::public(nav),"review":true}),
+                    );
                 }
                 if p.clock.automatic {
                     return Err(422);

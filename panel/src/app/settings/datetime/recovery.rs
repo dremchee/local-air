@@ -70,6 +70,11 @@ impl Editor {
         true
     }
 
+    /// Take back a review that never reached the LCD.
+    pub(crate) fn cancel_review(&mut self) {
+        self.recovery.phase = Phase::Idle;
+    }
+
     pub(crate) fn recovering(&self) -> bool {
         self.recovery.phase != Phase::Idle
     }
