@@ -6,7 +6,8 @@ OffTimer Night NightTime Saver SaverTimer Battery Pm25 Language About Diagnostic
 Forecast Iot Automation Update Location PrivateCloud Web MqttInfo Broker Reset Wifi Offset
 Units DateTime true false Overview Sensor Main List Search Results Format Auth Input Host
 Port Suffix Username Password Confirm Name Security Details Error Edit Keyboard ResetCo2
-ResetTvoc Standard HistoryStandard Temperature Tvoc Zone Review Date Time 0 1 2 3 4";
+ResetTvoc Co2Confirm TvocConfirm Busy Kind Restore Journal ClearJournal Installation Navigation
+Pm25Interval Pm25Window Pm25Time Weather Addons AddonMenu Addon AddonInput AddonHome Standard HistoryStandard Temperature Tvoc Zone Review Date Time 0 1 2 3 4";
 const CLOCK_ERRORS: &str =
     "network_pending dns no_public_ipv4 udp_timeout udp_refused invalid_reply
 server_backoff stale_sample worker io retry_wait public_timeout";
@@ -349,6 +350,44 @@ mod tests {
         let state = json!({"simulated":false,"source":"direct","time_sync":"unavailable","time_sync_error":"retry_wait","clock_trusted":true,"sensors":{"co2":{"status":"collecting","polls":123},"tvoc":{"status":"preparing"}}});
         let hash = "a".repeat(64);
         format!("abcdef\n{hash}\ncycle=121 page=Wifi(Password) mode=Active\n{h}\n{state}\nv1 {hash} 101\n{trace}")
+    }
+    /// The variants of `name` in a source of the panel, with their values.
+    fn variants(file: &str, name: &str) -> Vec<String> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../panel/src")
+            .join(file);
+        let source = fs::read_to_string(path).unwrap();
+        let (_, body) = source.split_once(&format!("pub enum {name} {{\n")).unwrap();
+        let (body, _) = body.split_once("\n}").unwrap();
+        body.lines()
+            .map(str::trim)
+            .filter(|line| line.starts_with(|c: char| c.is_ascii_uppercase()))
+            .map(|line| line.split(['(', ',']).next().unwrap().to_owned())
+            .collect()
+    }
+    #[test]
+    fn every_page_of_the_panel_is_known() {
+        for (file, name) in [
+            ("app/nav.rs", "Page"),
+            ("app/wifi/mod.rs", "View"),
+            ("app/mqtt/settings.rs", "View"),
+            ("app/mqtt/settings.rs", "Field"),
+            ("app/settings/reset.rs", "View"),
+            ("app/settings/units.rs", "View"),
+            ("app/settings/offset/mod.rs", "View"),
+            ("app/settings/weather/mod.rs", "View"),
+            ("app/settings/location/mod.rs", "View"),
+            ("app/settings/datetime/mod.rs", "View"),
+            ("app/settings/about/diagnostics.rs", "Diagnostic"),
+        ] {
+            let found = variants(file, name);
+            assert!(!found.is_empty(), "{file}");
+            for page in found {
+                assert_eq!(page_name(&page), page, "{name} in {file}");
+            }
+        }
+        assert_eq!(page_name("Addon(0)"), "Addon(0)");
+        assert_eq!(page_name("home-network"), "?");
     }
     #[test]
     fn deltas_and_stalls() {
