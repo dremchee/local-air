@@ -15,11 +15,11 @@ To change the firmware itself instead, see [Your own screen](./develop).
 
 ## Create a project {#create}
 
-You need a Mac, [rustup](https://rustup.rs) and a [full checkout](./build#full-checkout). Start the simulator from the root of the repository.
+You need a Mac with Apple silicon and [rustup](https://rustup.rs). [Download the simulator](https://github.com/dremchee/local-air/releases/latest/download/local-air-simulator-macos.zip), unpack it and open **Local Air Simulator**. It is part of releases newer than 0.2.15.
 
-```sh
-make emulator
-```
+The app has no Apple certificate, so macOS blocks the first start. Open **System Settings → Privacy & Security** and click **Open Anyway**.
+
+On a Mac with an Intel processor, run `make emulator` from a [full checkout](./build#full-checkout) instead.
 
 Open the **Project** tab, choose **Open…** and pick an empty folder. The simulator writes a first add-on there, builds it and runs it. Edit `src/main.rs` in your editor: after every save the add-on is built again and restarted. A failed build shows its errors in **Logs**.
 
