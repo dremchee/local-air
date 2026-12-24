@@ -48,7 +48,7 @@ fn activate(
     key: &str,
 ) -> String {
     // If USB died after publishing the private directory but before linking
-    // start.sh, a retry may only finish the exact same bootstrap.
+    // start.sh, a retry copies the same files again and finishes here.
     upgrade::stage_lock()
         + preflight
         + &format!(
@@ -113,6 +113,9 @@ pub(super) fn provision(path: &Path, original: &str, current: &str, launcher: &s
 }
 
 /// Copy the three files from a USB staging directory into a private bootstrap.
+/// The launcher starts the CGS1 here, so no update manager is in use: whatever
+/// a rollback or a replaced installation left in `ota` is stale and goes. Only
+/// the key is replaced and `result` stays, so older releases remain refused.
 fn bootstrap(tmp: &str, current: &str) -> String {
     upgrade::stage_lock()
         + &format!(
@@ -120,20 +123,21 @@ fn bootstrap(tmp: &str, current: &str) -> String {
 test ! -L {BASE}
 test ! -L {BASE}/ota
 test {ROOT}/launcher -ef {START}
-if test ! -e {BASE}/ota; then
+d={BASE}/ota
+if test ! -e "$d"; then
     d={BASE}/.ota-bootstrap
     test ! -L "$d"
-    if test -d "$d"; then
-        rm -f "$d/dispatcher" "$d/watch" "$d/active" "$d/public.key" "$d/original"
-        rmdir "$d"
-    fi
-    mkdir -m 700 "$d"
-    cp {tmp}/dispatcher {tmp}/watch {tmp}/public.key {ROOT}/original "$d/"
-    echo {current} >"$d/active"
-    chmod 700 "$d/dispatcher" "$d/watch" "$d/original"
-    chmod 600 "$d/public.key" "$d/active"
-    sync
+    test -d "$d" || mkdir -m 700 "$d"
 fi
+test -d "$d"
+cd "$d"
+rm -rf disabled starting install trial candidate previous ready signed incoming rejected trash .journal
+rm -f dispatcher watch pending active public.key original
+cp {tmp}/dispatcher {tmp}/watch {tmp}/public.key {ROOT}/original ./
+echo {current} >active
+chmod 700 dispatcher watch original
+chmod 600 public.key active
+sync
 "###
         )
 }
@@ -396,5 +400,60 @@ fn provision_is_bounded_and_syntax_checked() -> Result<()> {
         &hash,
     );
     assert!(commit.len() + 80 < 4096, "{}", commit.len());
+    let prepare = bootstrap("/tmp/air-station.123456", &hash);
+    assert!(prepare.len() + 80 < 4096, "{}", prepare.len());
+    Ok(())
+}
+
+#[test]
+fn enabling_again_after_a_rollback_drops_the_stale_state() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let base = tmp.path().canonicalize()?;
+    let [root, ota, staged] = ["appliance", "ota", "staged"].map(|d| base.join(d));
+    for dir in [&root, &ota, &staged] {
+        fs::create_dir(dir)?;
+    }
+    fs::write(root.join("launcher"), "launcher")?;
+    fs::write(root.join("original"), "OEM")?;
+    fs::hard_link(root.join("launcher"), base.join("start"))?;
+    for name in ["dispatcher", "watch", "public.key"] {
+        fs::write(staged.join(name), format!("new {name}"))?;
+        fs::write(ota.join(name), "old")?;
+    }
+    for name in ["disabled", "install", "trial", "active"] {
+        fs::write(ota.join(name), "stale")?;
+    }
+    for dir in ["ready", "previous", "incoming"] {
+        fs::create_dir(ota.join(dir))?;
+        fs::write(ota.join(dir).join("manifest"), "stale")?;
+    }
+    fs::write(ota.join("result"), "rolled_back 7\n")?;
+    let script = bootstrap(path(&staged)?, "current")
+        .strip_prefix(&upgrade::stage_lock())
+        .context("lock")?
+        .replace(START, path(&base.join("start"))?)
+        .replace(ROOT, path(&root)?)
+        .replace(BASE, path(&base)?);
+    let run = || -> Result<bool> {
+        Ok(std::process::Command::new("sh")
+            .args(["-ec", &script])
+            .status()?
+            .success())
+    };
+    assert!(run()?);
+    for name in [
+        "disabled", "install", "trial", "ready", "previous", "incoming",
+    ] {
+        assert!(!ota.join(name).exists(), "{name}");
+    }
+    assert_eq!(fs::read_to_string(ota.join("active"))?, "current\n");
+    assert_eq!(fs::read_to_string(ota.join("watch"))?, "new watch");
+    assert_eq!(fs::read_to_string(ota.join("result"))?, "rolled_back 7\n");
+    // While the update manager starts the CGS1, its state is left alone.
+    fs::remove_file(base.join("start"))?;
+    fs::hard_link(ota.join("dispatcher"), base.join("start"))?;
+    fs::write(ota.join("install"), "8\n")?;
+    assert!(!run()?);
+    assert!(ota.join("install").exists());
     Ok(())
 }

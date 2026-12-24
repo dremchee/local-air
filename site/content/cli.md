@@ -113,6 +113,8 @@ The browser installer enables [Wi-Fi updates](./ota) on its own. Use these steps
 
 Before enabling updates, expect `session=ready`, `keep=yes` and `next=appliance`. The installer checks the running pair against its own packaged files, verifies your backup and installs the startup dispatcher and trusted key. When `status` shows `next=ota`, **restart the monitor normally once**. If USB disconnects, read `status` before retrying. Changing the trusted key or dispatcher later also requires USB.
 
+After a [return to SnowApp](./install#usb-rollback) and a new installation, run these steps again. They clear what the earlier installation left, such as a downloaded release, and keep the number of the last one installed.
+
 ### Update on battery {#ota-refresh}
 
 If Local Air was installed over USB before version 0.2.14, its startup scripts require a cable for every update. Replace them once with a newer installer, under the same conditions and with the same public key:

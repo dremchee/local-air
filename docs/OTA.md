@@ -15,7 +15,7 @@ The update covers the `air-service` and `air-display` program pair on a first-ge
 5. Click "Install update" and confirm the version and release number on the LCD within 45 seconds. If you decline or the time runs out, the verified file remains available for another confirmation. If the charge or, with earlier scripts, the adapter is lost after consent, the pending update continues once the condition is met again.
 6. Wait for the device to finish writing history and restart. After the network comes back, log in again and check the status, both versions, and new readings. If the connection drops, read the state first. Do not blindly resubmit the installation.
 
-If the previous version is restored, write down the number of the rejected release. A fixed build must have a higher number. If both versions fail, the device falls back to launching the factory app. Keep the USB installer for [launch recovery](../INSTALL.md#usb-rollback).
+If the previous version is restored, write down the number of the rejected release. A fixed build must have a higher number. If both versions fail, the device falls back to launching the factory app. Keep the USB installer for [launch recovery](../INSTALL.md#usb-rollback). After a rollback or a new installation, confirm it with `keep` and run `ota-enable` again. While the launcher starts the CGS1, the update manager is not in use, so `ota-enable` clears what the earlier installation left, including the disabled mark and a downloaded release. The number of the last result stays, so older releases are still refused.
 
 ## Preparing a release
 
