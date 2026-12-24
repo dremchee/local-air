@@ -2,7 +2,7 @@
 //! The LCD owns the confirmation in `app::installation`.
 use super::{
     diagnostics,
-    ota::{Slot, BUSY},
+    ota::{dispatcher_installed, Slot, BUSY},
     package,
 };
 use crate::Result;
@@ -74,17 +74,6 @@ pub(crate) fn detect() -> Option<(bool, Found)> {
 /// The installed pair and the USB guard can both take a restart.
 pub(crate) fn restart_ready() -> bool {
     dispatcher_installed() && Path::new(READY).is_file()
-}
-
-fn dispatcher_installed() -> bool {
-    use std::os::unix::fs::MetadataExt;
-    let ota = Path::new(device_paths::ROOT).join("ota");
-    let Ok(start) = fs::symlink_metadata("/data/etc/init.d/start.sh") else {
-        return false;
-    };
-    ota.join("public.key").is_file()
-        && fs::symlink_metadata(ota.join("dispatcher"))
-            .is_ok_and(|d| d.is_file() && d.dev() == start.dev() && d.ino() == start.ino())
 }
 
 fn shell() -> Command {

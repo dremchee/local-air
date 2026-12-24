@@ -357,3 +357,40 @@ fn an_interrupted_upload_is_removed_before_space_is_counted() {
     assert_eq!(error.kind(), io::ErrorKind::StorageFull);
     assert!(!staging.exists());
 }
+
+#[test]
+fn only_an_update_of_the_running_manager_refuses_a_backup() {
+    let f = fixture();
+    let ota = &f.0.dir;
+    let start = ota.parent().unwrap().join("start.sh");
+    fs::write(&start, "launcher").unwrap();
+    assert!(!pending(ota, &start).unwrap());
+    // A rollback during a trial, then a new USB installation.
+    fs::write(ota.join("dispatcher"), "dispatcher").unwrap();
+    fs::write(ota.join("trial"), "17\n").unwrap();
+    assert!(!pending(ota, &start).unwrap());
+
+    fs::remove_file(&start).unwrap();
+    assert!(pending(ota, &start).is_err());
+    fs::hard_link(ota.join("dispatcher"), &start).unwrap();
+    assert!(pending(ota, &start).unwrap());
+    fs::rename(ota.join("trial"), ota.join("install")).unwrap();
+    assert!(pending(ota, &start).unwrap());
+    fs::remove_file(ota.join("install")).unwrap();
+    assert!(!pending(ota, &start).unwrap());
+}
+
+#[test]
+fn only_partial_copies_are_dropped_at_the_start() {
+    let f = fixture();
+    let ota = &f.0.dir;
+    for name in ["incoming", ".usb-next", "ready", "previous"] {
+        fs::create_dir(ota.join(name)).unwrap();
+        fs::write(ota.join(name).join("air-display"), "part").unwrap();
+    }
+    drop_partial(ota).unwrap();
+    drop_partial(ota).unwrap();
+    assert!(!ota.join("incoming").exists() && !ota.join(".usb-next").exists());
+    assert!(ota.join("ready/air-display").exists());
+    assert!(ota.join("previous/air-display").exists());
+}

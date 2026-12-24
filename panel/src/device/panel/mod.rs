@@ -61,6 +61,7 @@ pub fn run_station(ids: &[String]) -> Result<()> {
     let session = station_panel::Session::station(ids)?;
     air_display::services::backup::recover_backup()?;
     air_display::wifi_driver::recover_session_settings()?;
+    air_display::services::reclaim_interrupted_updates();
     #[cfg(all(feature = "gpu-lcd", target_env = "gnu", target_arch = "arm"))]
     display::gpu::lcd::trial(&session);
     run_panel(&[], false, Some(&session))

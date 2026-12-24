@@ -124,20 +124,65 @@ fn image(input: &mut impl Read, output: &mut impl Write, spec: &Image) -> io::Re
     Ok(())
 }
 
-// Even before the boot supervisor grants OTA access, a trial must
-// exclude restores. Errors reading the journal must also fail closed.
+const START: &str = "/data/etc/init.d/start.sh";
+
+/// Whether the update manager in `ota` starts the CGS1. After a rollback and
+/// a new USB installation the launcher does, and its state in `ota` is stale.
+fn dispatched(ota: &Path, start: &Path) -> io::Result<bool> {
+    let dispatcher = match fs::symlink_metadata(ota.join("dispatcher")) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        other => other?,
+    };
+    let start = fs::symlink_metadata(start)?;
+    Ok(dispatcher.is_file() && (dispatcher.dev(), dispatcher.ino()) == (start.dev(), start.ino()))
+}
+
+pub(super) fn dispatcher_installed() -> bool {
+    let ota = Path::new(device_paths::ROOT).join("ota");
+    ota.join("public.key").is_file() && dispatched(&ota, Path::new(START)).unwrap_or(false)
+}
+
+/// An update is scheduled or on trial. The markers count even before the boot
+/// supervisor grants OTA access.
+fn pending(ota: &Path, start: &Path) -> io::Result<bool> {
+    if !dispatched(ota, start)? {
+        return Ok(false);
+    }
+    Ok(ota.join("install").try_exists()? || ota.join("trial").try_exists()?)
+}
+
+/// Whether to refuse a backup or a restore. Errors reading the journal must
+/// also refuse it, and so does a panel tried on top of an installed pair.
 pub(crate) fn updating(config: &Path) -> bool {
-    if config != Path::new(device_paths::CONFIG) {
-        return false;
+    config == Path::new(device_paths::CONFIG)
+        && (pending(&Path::new(device_paths::ROOT).join("ota"), Path::new(START)).unwrap_or(true)
+            || (std::env::var_os("LOCAL_AIR_PANEL_SHA256").is_some() && dispatcher_installed()))
+}
+
+/// Remove what an upload or a USB update cut off by a power loss left. Both
+/// would block the next update from a browser. Call it at the start of the
+/// panel: neither can run before the supervisor reports the session ready.
+pub(super) fn reclaim_interrupted() {
+    if Path::new("/tmp/air-appliance/ready").exists() || !dispatcher_installed() {
+        return;
     }
-    let dir = Path::new(device_paths::ROOT).join("ota");
-    match dir.try_exists() {
-        Ok(false) => false,
-        Err(_) => true,
-        Ok(true) => Store::open(config)
-            .and_then(|store| store.available())
-            .is_err(),
+    let Some(_slot) = Slot::claim(&BUSY) else {
+        return;
+    };
+    if let Err(e) = drop_partial(&Path::new(device_paths::ROOT).join("ota")) {
+        air_journal::report!("interrupted update not removed: {e}");
     }
+}
+
+fn drop_partial(ota: &Path) -> io::Result<()> {
+    for name in ["incoming", ".usb-next"] {
+        let dir = ota.join(name);
+        if fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+            fs::remove_dir_all(dir)?;
+            air_journal::report!("removed the interrupted update in {name}");
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn status(dir: &Path) -> Value {
