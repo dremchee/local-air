@@ -1,5 +1,5 @@
 //! Freeze one display profile and publish a coherent collector cycle.
-use super::{now_ms, runner, session::RunSession, soft_busy, Recorder};
+use super::{now_ms, runner, session::RunSession, soft_storage, Recorder};
 use crate::{
     history::archive::{Archive, Values},
     live::{
@@ -90,7 +90,9 @@ impl Publisher {
         let (particle, pm_value) = pm.for_cycle(tick, stamp, pm_request)?;
         if self.display.is_some() {
             feed.set_co2_service(self.co2_control.report());
-            if self.tvoc_resets.take(archive, tvoc_reset)? {
+            // A failed reset stays requested and is tried on a later cycle.
+            let reset = self.tvoc_resets.take(archive, tvoc_reset);
+            if soft_storage(reset, "TVOC reset")? == Some(true) {
                 air_journal::report!("TVOC reset requested by the owner");
                 air.reset_tvoc();
             }
@@ -138,12 +140,14 @@ pub(super) fn publish_cycle(
 ) -> Result<(Values, bool)> {
     feed.tick(c.stamp, c.particle, c.observed, c.time_sync);
     let values = feed.values_at(c.observed);
-    let boundary = soft_busy(
+    let boundary = soft_storage(
         recorder.store_station(archive, c.stamp, values, c.pm_value),
         "history write",
     )?;
-    if c.stamp.trusted && boundary.is_some() && !archive.quarter_pending() {
+    // A failing archive will not deliver the quarter soon: show the gap.
+    if c.stamp.trusted && !archive.quarter_pending() && (boundary.is_some() || archive.failing()) {
         feed.history_processed(c.stamp.ms);
     }
+    feed.set_history_error(archive.failing());
     Ok((values, boundary.unwrap_or(false)))
 }

@@ -260,7 +260,9 @@ fn replacing_a_quarter_and_retention_are_atomic_across_all_three_tables() {
                 (T - 1) as i64
             );
         }
-        db.db.execute_batch("DROP TRIGGER fail_delete").unwrap();
+        // Drop the quarters that wait in memory: only the database is checked.
+        drop(db);
+        let mut db = Archive::open(path).unwrap();
         db.accept(T, V).unwrap();
         assert_eq!(number(&db, "SELECT count(*) FROM display_changes"), 0);
         db.accept_with_offsets(T + STEP, V, Some(7.), profile())

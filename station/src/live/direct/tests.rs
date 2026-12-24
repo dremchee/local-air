@@ -450,8 +450,14 @@ fn rejected_heat_write_rolls_back_the_sample_and_allows_retry() {
             .execute_batch("DROP TRIGGER fail_heat")
             .unwrap();
         db.checkpoint().unwrap();
-        assert_eq!(db.clock_floor_ms(), T - 2000);
-        assert_eq!(number(db.connection(), "SELECT value=17 FROM particles"), 1);
+        assert_eq!(db.clock_floor_ms(), T);
+        assert_eq!(
+            number(
+                db.connection(),
+                "SELECT value=19 FROM particles WHERE is_quarter=1"
+            ),
+            1
+        );
         assert!(recorder
             .archive_cycle(&mut db, T, after, Some(19.))
             .unwrap());
@@ -1269,20 +1275,22 @@ fn busy_checkpoint_retries_on_a_trusted_cycle_without_a_second_request() {
 }
 
 #[test]
-fn only_busy_history_is_postponed() {
+fn only_storage_errors_are_postponed() {
     let failure = |code| -> Result<()> {
         Err(rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None).into())
     };
     for code in [rusqlite::ffi::SQLITE_BUSY, rusqlite::ffi::SQLITE_LOCKED] {
-        assert!(soft_busy(failure(code), "test").unwrap().is_none());
+        assert!(soft_storage(failure(code), "test").unwrap().is_none());
     }
-    assert!(soft_busy(failure(rusqlite::ffi::SQLITE_FULL), "test").is_err());
-    assert!(soft_busy(Err::<(), _>("history stayed busy".into()), "test").is_err());
-    assert_eq!(soft_busy(Ok(true), "test").unwrap(), Some(true));
+    assert!(soft_storage(failure(rusqlite::ffi::SQLITE_FULL), "test")
+        .unwrap()
+        .is_none());
+    assert!(soft_storage(Err::<(), _>("untrusted device clock".into()), "test").is_err());
+    assert_eq!(soft_storage(Ok(true), "test").unwrap(), Some(true));
 }
 
 #[test]
-fn clock_loss_does_not_mask_storage_errors() {
+fn clock_loss_keeps_the_last_sample_when_storage_fails() {
     crate::supervisor::shutdown::fixture("clock-io", |_, dir| {
         let mut db = Archive::open(&dir.join("history.sqlite3")).unwrap();
         let mut recorder = Recorder::new(trh::Heat::default());
@@ -1298,7 +1306,7 @@ fn clock_loss_does_not_mask_storage_errors() {
             ms: at + 2000,
             trusted: false,
         };
-        assert!(recorder.store_station(&mut db, gap, values, None).is_err());
+        assert!(!recorder.store_station(&mut db, gap, values, None).unwrap());
         db.connection()
             .execute_batch("PRAGMA query_only=OFF")
             .unwrap();

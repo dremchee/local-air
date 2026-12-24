@@ -83,6 +83,7 @@ Check the `status` field even on HTTP 200. Possible values are `starting` before
 | --- | --- |
 | `simulated`, `polls`, `wifi_link` | Mode, CO₂ poll count, wlan0 interface state. A link to the access point does not guarantee broker access |
 | `clock_available`, `clock_trusted`, `time_sync`, `time_sync_source`, `time_sync_error` | Clock and network sync, as in the snapshot |
+| `history_error` | The database refuses history writes. Measurements go on, and unsaved quarters wait in memory |
 | `compensation` | Humidity and self-heating compensation diagnostics or `null` |
 | `mqtt_source`, `mqtt_revision` | `profile`, `cli`, or `unavailable`. The revision here is a number or `null` |
 | `mqtt_profile_pending`, `mqtt_profile_error`, `mqtt_qingping` | Pending apply, profile error, Qingping format support |

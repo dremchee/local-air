@@ -159,16 +159,47 @@ fn exact_busy_quarter_survives_until_the_final_checkpoint() {
 }
 
 #[test]
-fn persistent_contention_becomes_an_ordinary_error() {
+fn persistent_contention_counts_as_failing_until_the_reader_leaves() {
     with_path("busy-bound", |path| {
         let mut a = Archive::open(path).unwrap();
         a.db.busy_timeout(Duration::ZERO).unwrap();
-        let _reader = hold_reader(path);
+        let reader = hold_reader(path);
         for n in 0..u64::from(BUSY_RETRIES) {
             assert!(!a.accept(T + n * 2000, V).unwrap());
         }
         let err = a.accept(T + 10_000, V).unwrap_err();
-        assert!(!is_busy(&*err), "{err}");
+        assert!(is_busy(&*err) && a.failing() && !a.quarter_pending());
+        drop(reader);
+        assert!(!a.accept(T + 12_000, V).unwrap());
+        assert!(a.accept(T + 10_000 + RETRY_MS, V).unwrap());
+        assert!(!a.failing());
+        assert_eq!(number(&a, "SELECT observed_ms FROM quarters"), T as i64);
+    });
+}
+
+#[test]
+fn a_full_database_keeps_the_quarters_until_there_is_room() {
+    with_path("full", |path| {
+        let mut a = Archive::open(path).unwrap();
+        let pages = number(&a, "PRAGMA page_count");
+        a.db.execute_batch(&format!("PRAGMA max_page_count={pages};"))
+            .unwrap();
+        // Quarters fill the last pages until a write no longer fits.
+        let mut n = 0;
+        let error = loop {
+            match a.accept(T + n * STEP, V) {
+                Ok(true) => n += 1,
+                other => break other.unwrap_err(),
+            }
+            assert!(n < 1000);
+        };
+        assert!(is_storage(&*error) && a.failing(), "{error}");
+        assert!(!a.accept(T + (n + 1) * STEP, V).is_ok_and(|w| w));
+        a.db.execute_batch(&format!("PRAGMA max_page_count={MAX_PAGES};"))
+            .unwrap();
+        assert!(a.accept(T + (n + 2) * STEP, V).unwrap());
+        assert!(!a.failing());
+        assert_eq!(number(&a, "SELECT count(*) FROM quarters"), (n + 3) as i64);
     });
 }
 
@@ -672,9 +703,13 @@ fn failed_particle_retention_rolls_back_both_tables() {
             );
         }
         a.db.execute_batch("DROP TRIGGER fail_delete").unwrap();
-        a.accept(next, V).unwrap();
+        // The refused quarter was kept and is written with its own values.
+        a.accept(next + RETRY_MS, V).unwrap();
         assert_eq!(number(&a, "SELECT count(*) FROM readings"), 1);
-        assert_eq!(number(&a, "SELECT count(*) FROM particles"), 0);
+        assert_eq!(
+            number(&a, "SELECT CAST(value AS INTEGER) FROM particles"),
+            7
+        );
     });
 }
 

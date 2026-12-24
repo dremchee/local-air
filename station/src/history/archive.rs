@@ -12,7 +12,7 @@ use air_sensors::{
 };
 use rusqlite::{params, Connection, OpenFlags};
 use serde_json::{json, Value};
-use std::{error::Error, path::Path, time::Duration};
+use std::{collections::VecDeque, error::Error, path::Path, time::Duration};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -53,8 +53,11 @@ pub fn valid_day_starts(starts: &[u64; 31], now_ms: Option<u64>) -> bool {
 pub struct Archive {
     pub(crate) db: Connection,
     pending: Option<Sample>,
-    // A quarter that hit SQLITE_BUSY, its slot and the attempts made so far.
-    deferred: Option<(u64, Sample, u32)>,
+    // Quarters not written yet, oldest first, with their slots.
+    unsaved: VecDeque<(u64, Sample)>,
+    busy_attempts: u32,
+    // Set while writing fails. The next attempt waits for this device time.
+    retry_at: Option<u64>,
     // The last sample before a clock fault. It may only become a checkpoint.
     stranded: Option<Sample>,
     high: u64,
@@ -66,6 +69,10 @@ const WRITE_BUSY: Duration = Duration::from_millis(2500);
 const POLL_BUSY: Duration = Duration::from_millis(100);
 /// Five later 2 s cycles give a busy quarter about ten seconds to commit.
 const BUSY_RETRIES: u32 = 5;
+/// Storage that keeps failing is tried again once a minute.
+const RETRY_MS: u64 = 60_000;
+/// One day of quarters waits in memory for storage to work again.
+const MAX_UNSAVED: usize = 96;
 
 /// A concurrent reader or another writer held the lock beyond the busy timeout.
 pub fn is_busy(e: &(dyn Error + 'static)) -> bool {
@@ -74,6 +81,12 @@ pub fn is_busy(e: &(dyn Error + 'static)) -> bool {
             .and_then(rusqlite::Error::sqlite_error_code),
         Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
     )
+}
+
+/// The database refused a read or a write, as opposed to a rejected sample.
+/// Measurements go on, and the archive keeps what it could not save.
+pub fn is_storage(e: &(dyn Error + 'static)) -> bool {
+    e.is::<rusqlite::Error>()
 }
 
 #[derive(Clone, Copy)]
@@ -209,7 +222,9 @@ impl Archive {
         Ok(Self {
             db,
             pending: None,
-            deferred: None,
+            unsaved: VecDeque::new(),
+            busy_attempts: 0,
+            retry_at: None,
             stranded: None,
             high,
         })
@@ -244,7 +259,9 @@ impl Archive {
         Ok(Self {
             db,
             pending: None,
-            deferred: None,
+            unsaved: VecDeque::new(),
+            busy_attempts: 0,
+            retry_at: None,
             stranded: None,
             high,
         })
@@ -404,9 +421,11 @@ impl Archive {
         Ok(())
     }
 
-    fn store(&mut self, slot: u64, quarter: bool, sample: Sample) -> Result<()> {
+    /// Retention counts from `newest`, so a waiting older quarter can use the
+    /// pages of rows that have expired by now.
+    fn store(&mut self, slot: u64, quarter: bool, sample: Sample, newest: u64) -> Result<()> {
         let tx = self.db.transaction()?;
-        Self::write_sample(&tx, slot, quarter, sample)?;
+        Self::write_sample(&tx, slot, quarter, sample, newest)?;
         tx.commit()?;
         self.high = self.high.max(sample.at);
         Ok(())
@@ -417,6 +436,7 @@ impl Archive {
         slot: u64,
         quarter: bool,
         sample: Sample,
+        newest: u64,
     ) -> Result<()> {
         let Sample {
             at,
@@ -425,7 +445,7 @@ impl Archive {
             ..
         } = sample;
         // Include the current quarter and allow for longer local days.
-        let cutoff = slot.saturating_sub(RETENTION - STEP);
+        let cutoff = newest.saturating_sub(RETENTION - STEP);
         // Release expired pages before a B-tree split can hit max_page_count.
         // On any later failure the same transaction restores the expired rows.
         tx.execute("DELETE FROM readings WHERE slot_ms<?", [cutoff])?;
@@ -524,47 +544,86 @@ impl Archive {
             // selected from the previous cycle retains that cycle's heat.
             heat: heat.map(|h| (at / 1000, h)).or_else(|| self.pending?.heat),
         };
-        let mut written = match self.deferred {
-            Some((slot, quarter, _)) => self.store_or_defer(slot, quarter)?,
-            None => false,
-        };
         if slot == at {
-            written |= self.store_or_defer(slot, sample)?;
+            self.queue(slot, sample);
         } else if let Some(prev) = self.pending {
             if prev.at < slot && slot - prev.at <= TOLERANCE && at - slot <= TOLERANCE {
-                written |= self.store_or_defer(slot, prev)?;
+                self.queue(slot, prev);
             }
         }
         self.pending = Some(sample);
+        // A clock set back must not postpone the retry any further.
+        let waiting = |retry: u64| (1..=RETRY_MS).contains(&retry.saturating_sub(at));
+        if self.retry_at.is_some_and(waiting) {
+            return Ok(false);
+        }
+        let flushed = self.flush();
+        if flushed.is_err() {
+            self.retry_at = Some(at + RETRY_MS);
+        }
+        flushed
+    }
+
+    /// A quarter is still expected to reach the database within seconds.
+    pub(crate) fn quarter_pending(&self) -> bool {
+        self.retry_at.is_none() && !self.unsaved.is_empty()
+    }
+
+    pub(crate) fn failing(&self) -> bool {
+        self.retry_at.is_some()
+    }
+
+    fn queue(&mut self, slot: u64, quarter: Sample) {
+        if self.unsaved.back().is_some_and(|last| last.0 == slot) {
+            return;
+        }
+        if self.unsaved.len() == MAX_UNSAVED {
+            if let Some((lost, _)) = self.unsaved.pop_front() {
+                air_journal::report!("history dropped unsaved quarter {lost}");
+            }
+        }
+        self.unsaved.push_back((slot, quarter));
+    }
+
+    fn newest_unsaved(&self, slot: u64) -> u64 {
+        self.unsaved.back().map_or(slot, |last| last.0)
+    }
+
+    /// Write the waiting quarters. A busy database is retried for a few
+    /// cycles before it counts as failing.
+    fn flush(&mut self) -> Result<bool> {
+        let mut written = false;
+        while let Some(&(slot, quarter)) = self.unsaved.front() {
+            match self.store(slot, true, quarter, self.newest_unsaved(slot)) {
+                Ok(()) => {
+                    self.unsaved.pop_front();
+                    self.busy_attempts = 0;
+                    written = true;
+                }
+                Err(e) if is_busy(&*e) && self.busy_attempts < BUSY_RETRIES => {
+                    self.busy_attempts += 1;
+                    air_journal::report!(
+                        "history busy, quarter {slot} deferred ({}/{BUSY_RETRIES})",
+                        self.busy_attempts
+                    );
+                    return Ok(written);
+                }
+                Err(e) => {
+                    if self.retry_at.is_none() {
+                        air_journal::report!("history not saved, quarter {slot} kept: {e}");
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        self.recovered();
         Ok(written)
     }
 
-    pub(crate) fn quarter_pending(&self) -> bool {
-        self.deferred.is_some()
-    }
-
-    /// Keep a busy quarter in memory for a few cycles. Persistent contention
-    /// becomes an ordinary error, which is no longer classified as busy.
-    fn store_or_defer(&mut self, slot: u64, quarter: Sample) -> Result<bool> {
-        match self.store(slot, true, quarter) {
-            Ok(()) => {
-                if self.deferred.is_some_and(|d| d.0 == slot) {
-                    self.deferred = None;
-                }
-                Ok(true)
-            }
-            Err(e) if is_busy(&*e) => {
-                let attempts = 1 + self.deferred.filter(|d| d.0 == slot).map_or(0, |d| d.2);
-                if attempts > BUSY_RETRIES {
-                    return Err(format!("history stayed busy for quarter {slot}: {e}").into());
-                }
-                air_journal::report!(
-                    "history busy, quarter {slot} deferred ({attempts}/{BUSY_RETRIES})"
-                );
-                self.deferred = Some((slot, quarter, attempts));
-                Ok(false)
-            }
-            Err(e) => Err(e),
+    fn recovered(&mut self) {
+        self.busy_attempts = 0;
+        if self.retry_at.take().is_some() {
+            air_journal::report!("history saved again");
         }
     }
 
@@ -575,19 +634,22 @@ impl Archive {
         self.checkpoint()
     }
 
-    /// A deferred quarter is flushed first. On error unsaved samples stay in memory.
+    /// Waiting quarters are written first. On error unsaved samples stay in memory.
     pub fn checkpoint(&mut self) -> Result<()> {
-        if let Some((slot, quarter, _)) = self.deferred {
-            self.store(slot, true, quarter)?;
-            self.deferred = None;
+        while let Some(&(slot, quarter)) = self.unsaved.front() {
+            self.store(slot, true, quarter, self.newest_unsaved(slot))?;
+            self.unsaved.pop_front();
         }
         if let Some(sample) = self.stranded {
-            self.store(sample.at / STEP * STEP, false, sample)?;
+            let slot = sample.at / STEP * STEP;
+            self.store(slot, false, sample, slot)?;
             self.stranded = None;
         }
         if let Some(sample) = self.pending {
-            self.store(sample.at / STEP * STEP, false, sample)?;
+            let slot = sample.at / STEP * STEP;
+            self.store(slot, false, sample, slot)?;
         }
+        self.recovered();
         Ok(())
     }
 }

@@ -204,6 +204,7 @@ impl Backend for Physical {
                     &json!({"simulated":false,"status":health_status(&s.sensors, s.clock_trusted),
                     "polls":s.sensors.co2.polls,"wifi_link":online,"clock_trusted":s.clock_trusted,
                     "clock_available":s.clock_available,"time_sync":s.time_sync,
+                    "history_error":s.history_error,
                     "time_sync_source":s.time_sync_source,"time_sync_error":s.time_sync_error,
                     "compensation":s.compensation,
                     "mqtt":mqtt.link.as_ref().map(|link| link.health()),

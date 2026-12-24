@@ -57,6 +57,8 @@ pub struct Snapshot {
     pub history_display: bool,
     #[serde(skip)]
     pub history_pending: bool,
+    #[serde(skip)]
+    pub history_error: bool,
     pub sensors: Sensors,
     pub indices: Indices,
     /// Owner-requested CO₂ calibration and S8 ABC state. Appliance only.
@@ -102,6 +104,7 @@ struct State {
     pm25_at: Instant,
     at: u64,
     history_quarter: Option<u64>,
+    history_error: bool,
     clock_trusted: bool,
     channels: [Reading; 4],
     // Monotonic time of the last attempt, successful or not.
@@ -253,6 +256,7 @@ impl Default for Feed {
             pm25_at: updated,
             at: 0,
             history_quarter: None,
+            history_error: false,
             clock_trusted: false,
             channels: [
                 Sensor::Co2,
@@ -277,6 +281,10 @@ impl Default for Feed {
 }
 
 impl Feed {
+    pub(super) fn set_history_error(&self, error: bool) {
+        self.0.lock().unwrap().history_error = error;
+    }
+
     // The snapshot clock extrapolates between polls, so it can already be
     // in the next quarter while the collector is still sampling or writing.
     pub(super) fn history_processed(&self, ms: u64) {
@@ -541,6 +549,7 @@ impl State {
             history_display: true,
             history_pending: self.clock_trusted
                 && self.history_quarter != Some(now / crate::archive::STEP),
+            history_error: self.history_error,
             sensors,
             indices: crate::model::indices(&sensors),
             co2_service: self.co2_service,

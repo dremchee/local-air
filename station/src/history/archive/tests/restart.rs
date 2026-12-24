@@ -79,11 +79,12 @@ fn full_database_reuses_expired_pages_before_growing() {
             );
         }
         db.db.execute_batch("DROP TRIGGER fail_insert").unwrap();
-        assert!(db.accept_with_pm(next, V, Some(35.)).unwrap());
+        // The quarter refused by the full database is still waiting.
+        assert!(db.accept_with_pm(next + RETRY_MS, V, Some(35.)).unwrap());
         for table in ["readings", "particles"] {
             assert_eq!(
                 number(&db, &format!("SELECT count(*) FROM {table}")),
-                count - 11
+                count - 10
             );
             assert_eq!(
                 number(&db, &format!("SELECT min(slot_ms) FROM {table}")),
@@ -149,7 +150,7 @@ fn interrupted_page_writes_recover_and_allow_the_same_quarter() {
             offsets: offsets(),
             heat: Some((at / 1000, heat(1.5))),
         };
-        Archive::write_sample(&tx, at, true, sample).unwrap();
+        Archive::write_sample(&tx, at, true, sample, at).unwrap();
         tx.cache_flush().unwrap();
         let pending = fs::read(file).unwrap();
         let journal = fs::read(file.with_extension("sqlite3-journal")).unwrap();
@@ -218,7 +219,8 @@ fn process_loss_on_each_side_of_commit() {
                 offsets: offsets(),
                 heat: Some((at / 1000, heat(1.5))),
             };
-            Archive::write_sample(&tx, at / STEP * STEP, quarter, sample).unwrap();
+            Archive::write_sample(&tx, at / STEP * STEP, quarter, sample, at / STEP * STEP)
+                .unwrap();
             // Dirty pages reach the main file. Recovery must actually use
             // the journal, rather than just discard the process's RAM.
             tx.cache_flush().unwrap();

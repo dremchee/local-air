@@ -114,7 +114,7 @@ impl Recorder {
         }
         // Only the last confirmed sample can be saved here. Clearing the
         // pending slot also prevents bridging a gap on clock recovery.
-        archive.interrupt()?;
+        soft_storage(archive.interrupt(), "checkpoint")?;
         Ok(false)
     }
 
@@ -128,7 +128,7 @@ impl Recorder {
     ) -> Result<()> {
         self.checkpoint_due |= requested;
         if trusted && self.checkpoint_due {
-            self.checkpoint_due = soft_busy(archive.checkpoint(), "checkpoint")?.is_none();
+            self.checkpoint_due = soft_storage(archive.checkpoint(), "checkpoint")?.is_none();
         }
         Ok(())
     }
@@ -474,13 +474,15 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
     session.finish(archive, outcome.and(pm.stop()), start)
 }
 
-/// A reader briefly holding the lock is not worth losing sensor warm-up.
-/// The archive keeps unsaved samples in memory and bounds its own retries.
-fn soft_busy<T>(outcome: Result<T>, what: &str) -> Result<Option<T>> {
+/// A full disk or a damaged database must not stop the measurements. The
+/// archive keeps unsaved quarters in memory and reports when it starts failing.
+fn soft_storage<T>(outcome: Result<T>, what: &str) -> Result<Option<T>> {
     match outcome {
         Ok(v) => Ok(Some(v)),
-        Err(e) if crate::history::archive::is_busy(&*e) => {
-            air_journal::report!("{what} postponed: {e}");
+        Err(e) if crate::history::archive::is_storage(&*e) => {
+            if crate::history::archive::is_busy(&*e) {
+                air_journal::report!("{what} postponed: {e}");
+            }
             Ok(None)
         }
         Err(e) => Err(e),
