@@ -35,7 +35,7 @@ Click to tap and drag to swipe. Drag an edge of the window to resize it. The pan
 | **Device** | Changes power, battery, clock, language and failure to save settings |
 | **Logs** | Lists the messages of the code |
 
-**Screens** at the bottom opens the home screen, power menu, screen saver, first setup, screen off and USB installation. Readings also have keys.
+The **Screens** list at the bottom opens the home screen, power menu, screen saver, first setup, screen off and USB installation. Readings also have keys.
 
 | Key | Action |
 | --- | --- |

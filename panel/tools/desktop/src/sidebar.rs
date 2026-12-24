@@ -1,6 +1,6 @@
 //! The side panel of the simulator window. It draws the controls with egui
 //! in the scale of the display and changes `Controls` and the readings.
-//! The tabs hold groups that fold. The screens stay at the bottom.
+//! The tabs hold groups that fold. The list of screens stays at the bottom.
 use crate::{
     canvas::Canvas,
     controls::{Choice, Controls, Sensor},
@@ -39,8 +39,6 @@ const ROW: f32 = 48.;
 const SLIDER: f32 = 72.;
 const LINK: f32 = 40.;
 const BASE: f32 = 5.;
-/// The height of the screens, with the group open and folded.
-const SCREENS: [f32; 2] = [HEAD + 3. * LINK + 16., HEAD];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Tab {
@@ -69,7 +67,7 @@ struct View {
 impl View {
     /// The line above the screens.
     fn bottom(&self) -> f32 {
-        self.height - SCREENS[usize::from(self.folded.contains(&"Screens"))]
+        self.height - ROW
     }
 
     /// Draw the heading of a group. True when the group is open.
@@ -153,7 +151,7 @@ impl Sidebar {
         (controls.supply.label(), app.battery).hash(&mut hasher);
         (app.screen.clock_unavailable, app.screen.save_error).hash(&mut hasher);
         app.screen.prefs.locale.name().hash(&mut hasher);
-        shown_screen(app).hash(&mut hasher);
+        screen_name(app).hash(&mut hasher);
         info.hash(&mut hasher);
         if info.monitor.is_some() {
             for (_, value, _) in app.readings() {
@@ -651,25 +649,12 @@ pub fn screen_name(app: &App) -> String {
     name
 }
 
-fn screens(ui: &Ui, view: &mut View, app: &mut App) -> bool {
+fn screens(ui: &Ui, view: &View, app: &mut App) -> bool {
     let top = view.bottom();
     divider(ui, top, DIVIDER);
-    if !view.group(ui, title(top), "Screens", NAME) {
-        return false;
-    }
-    let shown = shown_screen(app);
-    let mut picked = None;
-    for (i, name) in NAMES.into_iter().enumerate() {
-        let row = top + HEAD + 8. + LINK * (i / 2) as f32;
-        let style = match shown == Some(i) {
-            true => Style::Primary,
-            false => Style::Secondary,
-        };
-        if button(ui, cell(i % 2, 2, row + LINK / 2.), name, style) {
-            picked = Some(i);
-        }
-    }
-    let Some(picked) = picked else {
+    let at = top + ROW / 2. + BASE;
+    text(ui, LEFT, at, "Screens", NAME);
+    let Some(picked) = menu(ui, "Screens", at, &screen_name(app), &NAMES) else {
         return false;
     };
     wake(app);

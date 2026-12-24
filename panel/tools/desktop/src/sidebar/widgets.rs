@@ -302,8 +302,8 @@ fn list(response: &Response, current: Option<&str>, items: &[(&str, bool)]) -> O
     let mut picked = None;
     Popup::menu(response)
         .align(RectAlign::BOTTOM_END)
-        // A long list moves up instead of to the side.
-        .align_alternatives(&[])
+        // Near the bottom it opens upwards.
+        .align_alternatives(&[RectAlign::TOP_END])
         .gap(2.)
         .close_behavior(PopupCloseBehavior::CloseOnClick)
         .frame(
