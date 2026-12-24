@@ -493,11 +493,10 @@ impl Wrong<'_, '_> {
     fn store(&mut self, tick: u64, network: Option<u64>) -> u64 {
         let ms = self.cycle(tick, network).persisted().unwrap();
         if self.db.is_behind(ms) {
-            self.db.set_back(ms);
-            self.db.checkpoint().unwrap();
-        } else {
-            self.db.accept(ms, [Some(700.), None, None, None]).unwrap();
+            assert!(self.db.rewind(ms).unwrap());
         }
+        self.db.accept(ms, [Some(700.), None, None, None]).unwrap();
+        self.db.checkpoint().unwrap();
         ms
     }
 }
@@ -553,7 +552,7 @@ fn a_clock_is_never_moved_by_more_than_a_day() {
 }
 
 #[test]
-fn a_fast_clock_is_right_at_once_and_history_goes_on_after_its_last_sample() {
+fn a_fast_clock_and_its_history_are_right_at_once() {
     // Less and much more than the age of the last quarter.
     for early in [50_000, 3 * 3_600_000] {
         wrong("utc-early", |w| {
@@ -561,41 +560,18 @@ fn a_fast_clock_is_right_at_once_and_history_goes_on_after_its_last_sample() {
                 w.store(tick, Some(T + tick - early));
             }
             assert_eq!(w.wall, T - early);
-            let resumed = 120_000 + early;
-            let step = early / 25;
-            for tick in (122_000..resumed + 2 * step).step_by(step as usize) {
-                assert_eq!(w.store(tick, None), T + tick - early);
-                assert_eq!(w.db.is_behind(T + tick - early), tick < resumed);
-                assert!(w.db.clock_valid(T + tick - early));
+            assert_eq!(w.db.clock_floor_ms(), T + 120_000);
+            for tick in (122_000..200_000).step_by(2000) {
+                let now = T + tick - early;
+                assert_eq!(w.store(tick, None), now);
+                assert_eq!(w.db.clock_floor_ms(), now);
             }
-            // What the fast clock dated is still there.
-            w.db.checkpoint().unwrap();
-            let kept = "SELECT count(*) FROM readings WHERE observed_ms=?";
-            let count = |at: u64| {
-                let row = w.db.connection().query_row(kept, [at], |r| r.get(0));
-                row.unwrap_or(0)
-            };
-            assert_eq!(count(T), 1);
-            assert_eq!(w.db.get("clock_floor").unwrap(), None);
+            assert_eq!(w.p.sync_status(), "synced");
+            // Nothing is dated in the future, also after a restart.
+            let db = Archive::open(&w.p.dir.join("history.sqlite3")).unwrap();
+            assert_eq!(db.clock_floor_ms(), T + 198_000 - early);
         });
     }
-}
-
-#[test]
-fn a_restart_while_history_waits_knows_the_clock() {
-    const EARLY: u64 = 3 * 3_600_000;
-    wrong("utc-restart", |w| {
-        for tick in [60_000, 120_000, 122_000] {
-            w.store(tick, (tick < 122_000).then_some(T + tick - EARLY));
-        }
-        let now = T + 200_000 - EARLY;
-        let db = Archive::open(&w.p.dir.join("history.sqlite3")).unwrap();
-        let mode = Boot::Appliance { rtc_failed: false };
-        let boots = |ms| Clock::start(&db, Some(ms), &mode).unwrap().trusted;
-        assert!(db.is_behind(now) && boots(now));
-        // A clock that lost its time is still told apart.
-        assert!(!boots(T - EARLY));
-    });
 }
 
 #[test]

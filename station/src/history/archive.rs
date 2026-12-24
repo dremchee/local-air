@@ -61,19 +61,9 @@ pub struct Archive {
     // The last sample before a clock fault. It may only become a checkpoint.
     stranded: Option<Sample>,
     high: u64,
-    // Set while the clock is behind the last sample, see `set_back`.
-    floor: Option<Floor>,
+    // The time a clock was set back to, until `rewind` has succeeded.
+    floor: Option<u64>,
 }
-
-/// The earliest time the clock can show after it was set back.
-#[derive(Clone, Copy)]
-struct Floor {
-    ms: u64,
-    saved: bool,
-}
-
-/// Its key in the table `state`.
-pub(super) const FLOOR: &str = "clock_floor";
 
 /// Opening the database and finishing a shutdown can wait for readers.
 const WRITE_BUSY: Duration = Duration::from_millis(2500);
@@ -154,18 +144,6 @@ fn has_table(db: &Connection, name: &str) -> rusqlite::Result<bool> {
     )
 }
 
-/// A floor above the last sample is a remnant and says nothing.
-fn saved_floor(db: &Connection, high: u64) -> rusqlite::Result<Option<Floor>> {
-    use rusqlite::OptionalExtension;
-    let text: Option<String> = db
-        .query_row("SELECT value FROM state WHERE key=?", [FLOOR], |r| r.get(0))
-        .optional()?;
-    Ok(text
-        .and_then(|text| text.parse().ok())
-        .filter(|&ms| ms < high)
-        .map(|ms| Floor { ms, saved: true }))
-}
-
 impl Archive {
     pub(crate) fn set_sampling(&self, active: bool) -> Result<()> {
         self.db
@@ -243,9 +221,8 @@ impl Archive {
             |r| r.get(0),
         )?;
         tx.commit()?;
-        let floor = saved_floor(&db, high)?;
         Ok(Self {
-            floor,
+            floor: None,
             db,
             pending: None,
             unsaved: VecDeque::new(),
@@ -282,9 +259,8 @@ impl Archive {
             [],
             |r| r.get(0),
         )?;
-        let floor = saved_floor(&db, high)?;
         Ok(Self {
-            floor,
+            floor: None,
             db,
             pending: None,
             unsaved: VecDeque::new(),
@@ -536,7 +512,7 @@ impl Archive {
     }
 
     pub(crate) fn clock_floor_ms(&self) -> u64 {
-        self.floor.map_or(self.high, |f| f.ms).max(CLOCK.start)
+        self.floor.unwrap_or(self.high).max(CLOCK.start)
     }
 
     /// Whether `at` is before a sample that is already dated.
@@ -546,20 +522,54 @@ impl Archive {
     }
 
     /// The confirmed time is `at`, but a clock that was ahead has already dated
-    /// later samples. They stay, and new ones wait until the time has passed
-    /// them. The time is saved, so that a restart meanwhile knows the clock.
-    pub(crate) fn set_back(&mut self, at: u64) {
+    /// later samples. They are deleted, so that the history goes on at once.
+    /// False while the storage fails: the next cycles try again, and the time
+    /// stays valid meanwhile.
+    pub(crate) fn rewind(&mut self, at: u64) -> Result<bool> {
         self.strand();
+        self.stranded = self.stranded.filter(|sample| sample.at <= at);
+        self.unsaved.retain(|(_, quarter)| quarter.at <= at);
         // Samples of a running cycle can be a little older than its stamp.
-        let ms = at.saturating_sub(TOLERANCE);
-        let mut floor = match self.floor {
-            Some(floor) if floor.ms <= ms => floor,
-            _ => Floor { ms, saved: false },
-        };
-        if !floor.saved {
-            floor.saved = self.put(FLOOR, &floor.ms.to_string()).is_ok();
+        let floor = at.saturating_sub(TOLERANCE);
+        self.floor = Some(self.floor.map_or(floor, |old| old.min(floor)));
+        if self.retry_waits(at) {
+            return Ok(false);
         }
-        self.floor = Some(floor);
+        match self.delete_after(at) {
+            Ok(deleted) => {
+                air_journal::report!("history deleted {deleted} samples dated ahead of the clock");
+                self.floor = None;
+                self.recovered();
+                Ok(true)
+            }
+            Err(e) => {
+                if !is_busy(&*e) {
+                    self.retry_at = Some(at + RETRY_MS);
+                }
+                Err(e)
+            }
+        }
+    }
+
+    fn delete_after(&mut self, at: u64) -> Result<usize> {
+        let tx = self.db.transaction()?;
+        let deleted = tx.execute("DELETE FROM readings WHERE observed_ms>?", [at])?;
+        tx.execute("DELETE FROM particles WHERE observed_ms>?", [at])?;
+        tx.execute("DELETE FROM display_changes WHERE observed_ms>?", [at])?;
+        let high = tx.query_row(
+            "SELECT coalesce(max(observed_ms),0) FROM readings",
+            [],
+            |r| r.get(0),
+        )?;
+        tx.commit()?;
+        self.high = high;
+        Ok(deleted)
+    }
+
+    /// A clock set back must not postpone the retry any further.
+    fn retry_waits(&self, at: u64) -> bool {
+        self.retry_at
+            .is_some_and(|retry| (1..=RETRY_MS).contains(&retry.saturating_sub(at)))
     }
 
     pub(crate) fn clock_valid(&self, at: u64) -> bool {
@@ -603,9 +613,7 @@ impl Archive {
         {
             return Err("invalid measurement".into());
         }
-        if self.floor.is_some() && self.remove(FLOOR).is_ok() {
-            self.floor = None;
-        }
+        self.floor = None;
         let slot = at / STEP * STEP;
         let sample = Sample {
             at,
@@ -624,9 +632,7 @@ impl Archive {
             }
         }
         self.pending = Some(sample);
-        // A clock set back must not postpone the retry any further.
-        let waiting = |retry: u64| (1..=RETRY_MS).contains(&retry.saturating_sub(at));
-        if self.retry_at.is_some_and(waiting) {
+        if self.retry_waits(at) {
             return Ok(false);
         }
         let flushed = self.flush();

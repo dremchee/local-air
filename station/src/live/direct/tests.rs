@@ -1474,39 +1474,47 @@ fn failed_insert_rolls_back_the_whole_cycle_including_faults() {
 }
 
 #[test]
-fn a_clock_set_back_keeps_dates_and_only_pauses_the_history() {
+fn a_clock_set_back_deletes_only_what_is_dated_later() {
     use crate::live::clock::Stamp;
     crate::supervisor::shutdown::fixture("clock-back", |_, dir| {
         const T: u64 = 1_797_336_000_000;
-        const EARLY: u64 = 3_600_000;
+        const STEP: u64 = 900_000;
         let file = dir.join("history.sqlite3");
         let mut db = Archive::open(&file).unwrap();
+        db.set_sampling(true).unwrap();
         let mut recorder = Recorder::new(trh::Heat::default());
         let mut store = |db: &mut Archive, ms| {
-            recorder
-                .store_station(
-                    db,
-                    Stamp::confirmed(ms),
-                    [Some(700.), None, None, None],
-                    None,
-                )
-                .unwrap()
+            let values = [Some(700.), None, None, None];
+            recorder.store_station(db, Stamp::confirmed(ms), values, Some(8.))
         };
-        assert!(store(&mut db, T));
-        assert!(!store(&mut db, T + 2000));
-        let rows = |db: &Archive| number(db.connection(), "SELECT count(*) FROM readings");
-        // Quarters pass meanwhile, and none of them is written.
-        for ms in (T + 4000 - EARLY..T + 2000).step_by(2000) {
-            assert!(!store(&mut db, ms));
-            assert!(db.clock_valid(ms) && !db.quarter_pending());
+        for quarter in 0..=4 {
+            assert!(store(&mut db, T + quarter * STEP).unwrap());
         }
-        assert_eq!(rows(&db), 2);
-        assert!(Archive::open(&file).unwrap().clock_valid(T - EARLY + 4000));
-        for ms in (T + 2000..=T + 900_000).step_by(2000) {
-            assert_eq!(store(&mut db, ms), ms == T + 900_000);
+        let count = |table: &str| {
+            let db = rusqlite::Connection::open(&file).unwrap();
+            number(&db, &format!("SELECT count(*) FROM {table}"))
+        };
+        // The clock was an hour ahead, and a reader holds the database.
+        let now = T + STEP + 60_000;
+        let reader = rusqlite::Connection::open(&file).unwrap();
+        reader
+            .execute_batch("BEGIN; SELECT * FROM readings")
+            .unwrap();
+        for ms in [now, now + 2000] {
+            assert!(crate::history::archive::is_busy(
+                &*store(&mut db, ms).unwrap_err()
+            ));
+            assert!(db.clock_valid(ms + 2000));
         }
-        assert_eq!(rows(&db), 3);
-        let reopened = Archive::open(&file).unwrap();
-        assert_eq!(reopened.clock_floor_ms(), T + 900_000);
+        assert_eq!(count("readings"), 5);
+        reader.execute_batch("COMMIT").unwrap();
+        assert!(!store(&mut db, now + 4000).unwrap());
+        // The quarters before the right time stay.
+        assert_eq!((count("readings"), count("particles")), (2, 2));
+        assert_eq!(db.clock_floor_ms(), T + STEP);
+        // The next one takes the place of a deleted one.
+        assert!(store(&mut db, T + 2 * STEP).unwrap());
+        assert_eq!((count("readings"), count("particles")), (3, 3));
+        assert_eq!(db.clock_floor_ms(), T + 2 * STEP);
     });
 }

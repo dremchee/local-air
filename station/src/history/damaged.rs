@@ -2,7 +2,7 @@
 //! not hand the monitor back to SnowApp over it: the file is set aside and
 //! measurements go on in a new one, with the quarters that can still be read.
 use super::{
-    archive::{Archive, FLOOR},
+    archive::Archive,
     database::{resolve_parent, Damaged},
 };
 use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
@@ -22,7 +22,7 @@ const ASIDE: &str = ".damaged";
 const NEW: &str = ".new";
 const JOURNAL: &str = "-journal";
 /// What a start reads besides the measurements.
-const SEEDS: [&str; 3] = ["baseline", "heat", FLOOR];
+const SEEDS: [&str; 2] = ["baseline", "heat"];
 
 /// The contents are bad. A full disk, a failed read or a busy database may
 /// pass, and a file of another version belongs to another program.

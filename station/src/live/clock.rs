@@ -179,8 +179,8 @@ impl Clock {
     }
 
     /// Take a large correction that the network confirmed twice and Linux read
-    /// back. A clock that was ahead has already dated later samples. The time is
-    /// right at once, only the archive waits until it has passed them.
+    /// back. A clock that was ahead has already dated later samples. The archive
+    /// deletes them when it gets the first sample of the right time.
     fn corrected(&mut self, tick: u64, ms: u64) -> Option<Stamp> {
         let Reference::Known(anchor) = self.reference else {
             return None;
