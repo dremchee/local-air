@@ -21,7 +21,8 @@ pub struct Entry {
 impl Entry {
     /// The entry in one line for the status bar.
     pub fn line(&self) -> String {
-        format!("{} at {}: {}", self.area, self.time, self.message)
+        let first = self.message.lines().next().unwrap_or_default();
+        format!("{} at {}: {first}", self.area, self.time)
     }
 }
 

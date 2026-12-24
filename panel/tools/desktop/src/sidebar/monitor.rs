@@ -3,8 +3,8 @@ use super::{project::Action, *};
 
 /// A fact of the monitor, closer than a control.
 const FACT: f32 = 40.;
-/// The width of the link that removes an add-on.
-const REMOVE: f32 = 56.;
+/// The width of the button that removes an add-on.
+const REMOVE: f32 = 80.;
 
 /// The group of the Device tab. Returns its height.
 pub(super) fn group(ui: &Ui, view: &mut View, info: project::Info, top: f32) -> f32 {
@@ -13,15 +13,14 @@ pub(super) fn group(ui: &Ui, view: &mut View, info: project::Info, top: f32) -> 
     }
     let mut y = top + HEAD;
     let Some(monitor) = info.monitor else {
-        let at = row(ui, &mut y, true);
-        if link(ui, LEFT, at, "Connect", NAME) {
+        if button(ui, cell(0, 1, y + ROW / 2.), "Connect", Style::Primary) {
             view.action = Some(Action::Connect);
         }
-        return y - top;
+        return HEAD + ROW + GAP;
     };
-    if monitor.facts.is_empty() {
+    if !monitor.answers() {
         let at = row(ui, &mut y, true);
-        text(ui, LEFT, at, "No monitor answers", LABEL);
+        text(ui, LEFT, at, monitor.silence(), LABEL);
     }
     for (i, (name, value)) in monitor.facts.iter().enumerate() {
         if i > 0 {
@@ -36,15 +35,18 @@ pub(super) fn group(ui: &Ui, view: &mut View, info: project::Info, top: f32) -> 
         separator(ui, y);
         let at = row(ui, &mut y, false);
         text(ui, LEFT, at, name, LABEL);
-        if link(ui, RIGHT - REMOVE, at, "Remove", NAME) {
+        let from = pos2(RIGHT - REMOVE, at - BASE - BUTTON / 2.);
+        let rect = Rect::from_min_size(from, vec2(REMOVE, BUTTON));
+        if button(ui, rect, "Remove", Style::Destructive) {
             view.action = Some(Action::Remove(i));
         }
     }
-    let at = row(ui, &mut y, false);
-    if link(ui, LEFT, at, "Disconnect", NAME) {
+    separator(ui, y);
+    let at = cell(0, 1, y + GAP + BUTTON / 2.);
+    if button(ui, at, "Disconnect", Style::Secondary) {
         view.action = Some(Action::Disconnect);
     }
-    y - top
+    y + BUTTON + 3. * GAP - top
 }
 
 /// The Sensors tab while the monitor measures.

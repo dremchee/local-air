@@ -1,6 +1,10 @@
 //! The add-on of the simulator: a program, or the folder of a cargo project
 //! that is built again after every change.
-use crate::package;
+use crate::{
+    log,
+    notice::{Kind, Notices, Topic},
+    package,
+};
 use air_display::{app::App, services::addon::Host, Result};
 use serde_json::Value;
 use std::{
@@ -16,6 +20,17 @@ use std::{
 const LOOK: Duration = Duration::from_millis(500);
 /// Lines of a failed build that reach the log.
 const ERRORS: usize = 40;
+
+/// Put the output of a failed build into the log as one message that starts
+/// with the first error.
+fn log_errors(output: &str) {
+    let lines: Vec<_> = output.lines().collect();
+    let first = lines.iter().position(|line| line.starts_with("error"));
+    let lines = &lines[first.unwrap_or(0)..];
+    let text = lines[..lines.len().min(ERRORS)].join("\n");
+    eprintln!("{text}");
+    log::push("build", &text);
+}
 
 /// Where the folder chosen in the window is kept between runs.
 fn remembered() -> Option<PathBuf> {
@@ -58,9 +73,10 @@ pub struct Project {
     built: Option<(SystemTime, usize)>,
     looked: Option<Instant>,
     build: Option<Receiver<std::result::Result<PathBuf, String>>>,
-    /// Packing for the monitor, and what it is doing.
+    /// Packing for the monitor.
     job: Option<Receiver<std::result::Result<String, String>>>,
-    status: Option<String>,
+    /// The last build failed.
+    failed: bool,
 }
 
 impl Project {
@@ -74,7 +90,7 @@ impl Project {
             looked: None,
             build: None,
             job: None,
-            status: None,
+            failed: false,
         };
         if !path.is_dir() {
             project.host = Some(Host::new(path.into()));
@@ -100,9 +116,8 @@ impl Project {
         self.build.is_some()
     }
 
-    /// What became of the last package or upload.
-    pub fn status(&self) -> Option<&str> {
-        self.status.as_deref()
+    pub fn failed(&self) -> bool {
+        self.failed
     }
 
     pub fn packing(&self) -> bool {
@@ -110,7 +125,7 @@ impl Project {
     }
 
     /// Pack the project for the monitor, and put it there with `upload`.
-    pub fn pack(&mut self, upload: bool) {
+    pub fn pack(&mut self, upload: bool, notices: &mut Notices) {
         let Some(dir) = self.dir.clone().filter(|_| self.job.is_none()) else {
             return;
         };
@@ -130,26 +145,29 @@ impl Project {
             let _ = tx.send(done);
         });
         self.job = Some(rx);
-        self.status = Some(match upload {
-            true => "Packing and uploading…".into(),
-            false => "Packing…".into(),
-        });
+        let doing = match upload {
+            true => "Packing and uploading the add-on…",
+            false => "Packing the add-on…",
+        };
+        notices.show(Topic::Package, Kind::Info, doing);
     }
 
-    fn finish_job(&mut self) -> bool {
+    fn finish_job(&mut self, notices: &mut Notices) -> bool {
         let Some(Ok(done)) = self.job.as_ref().map(Receiver::try_recv) else {
             return false;
         };
         self.job = None;
+        let kind = match done {
+            Ok(_) => Kind::Success,
+            Err(_) => Kind::Error,
+        };
         let said = done.unwrap_or_else(|errors| {
-            for line in errors.lines().take(ERRORS) {
-                air_journal::report!("{line}");
-            }
+            log_errors(&errors);
             let last = errors.lines().rfind(|line| !line.trim().is_empty());
             last.unwrap_or("packing failed").trim().into()
         });
         air_journal::report!("add-on: {said}");
-        self.status = Some(said);
+        notices.show(Topic::Package, kind, said);
         true
     }
 
@@ -160,13 +178,13 @@ impl Project {
     }
 
     /// Call often. True when the display needs a new frame.
-    pub fn pump(&mut self, app: &mut App) -> bool {
-        let built = self.finish_job() | self.watch(app);
+    pub fn pump(&mut self, app: &mut App, notices: &mut Notices) -> bool {
+        let built = self.finish_job(notices) | self.watch(app, notices);
         let drew = self.host.as_mut().is_some_and(|host| host.pump(app));
         built || drew
     }
 
-    fn watch(&mut self, app: &mut App) -> bool {
+    fn watch(&mut self, app: &mut App, notices: &mut Notices) -> bool {
         let Some(dir) = &self.dir else {
             return false;
         };
@@ -179,13 +197,16 @@ impl Project {
                 // The host sees a new file by itself.
                 Ok(program) => {
                     air_journal::report!("add-on built");
+                    if std::mem::take(&mut self.failed) {
+                        notices.show(Topic::Build, Kind::Success, "The add-on builds again");
+                    }
                     self.host.get_or_insert_with(|| Host::new(program));
                 }
                 Err(errors) => {
-                    for line in errors.lines().take(ERRORS) {
-                        air_journal::report!("{line}");
-                    }
+                    log_errors(&errors);
                     self.host = None;
+                    self.failed = true;
+                    notices.show(Topic::Build, Kind::Error, "The build failed");
                     app.addons
                         .open_mut()
                         .show_message("The build failed, see Logs");
@@ -203,7 +224,8 @@ impl Project {
             return false;
         }
         self.built = Some(state);
-        air_journal::report!("add-on: building {}", dir.display());
+        let name = dir.file_name().unwrap_or(dir.as_os_str());
+        air_journal::report!("building {}", name.to_string_lossy());
         let (tx, rx) = mpsc::channel();
         let dir = dir.clone();
         thread::spawn(move || {
@@ -335,7 +357,7 @@ mod tests {
         let until = Instant::now() + Duration::from_secs(600);
         while ui.app.addons.open().manifest.is_none() {
             assert!(Instant::now() < until, "{:?}", ui.app.addons.open().error);
-            project.pump(&mut ui.app);
+            project.pump(&mut ui.app, &mut Notices::default());
             assert!(ui.app.addons.open().error.as_deref() != Some("The build failed, see Logs"));
             std::thread::sleep(Duration::from_millis(50));
         }

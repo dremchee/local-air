@@ -2,6 +2,7 @@
 use super::*;
 use crate::monitor::Monitor;
 use air_addon::wire::Kind;
+use air_ui::color;
 use std::path::Path;
 
 /// What the tab asks of the window.
@@ -24,7 +25,7 @@ pub enum Action {
     Remove(usize),
 }
 
-/// What the tab knows about the opened project.
+/// What the panel knows about the opened project and the monitor on USB.
 #[derive(Clone, Copy, Default, Hash)]
 pub struct Info<'a> {
     pub path: Option<&'a Path>,
@@ -32,8 +33,8 @@ pub struct Info<'a> {
     pub folder: bool,
     pub building: bool,
     pub packing: bool,
-    /// What became of the last package.
-    pub status: Option<&'a str>,
+    /// The last build failed.
+    pub failed: bool,
     /// What the monitor on USB says, while the display shows it.
     pub monitor: Option<&'a Monitor>,
 }
@@ -47,15 +48,15 @@ enum Place {
     Menu,
 }
 
-/// The end of a long path, which tells more than its start.
-fn shorten(ui: &Ui, path: &Path) -> String {
+/// The end of a long path, which tells more than its start, `room` wide.
+fn shorten(ui: &Ui, path: &Path, room: f32) -> String {
     let home = std::env::var_os("HOME");
     let full = match home.and_then(|home| path.strip_prefix(home).ok()) {
         Some(rest) => format!("~/{}", rest.display()),
         None => path.display().to_string(),
     };
     let mut shown = full.as_str();
-    while width(ui, shown) > RIGHT - LEFT - 16. {
+    while !shown.is_empty() && width(ui, shown) > room - 16. {
         let mut chars = shown.chars();
         chars.next();
         shown = chars.as_str();
@@ -66,6 +67,42 @@ fn shorten(ui: &Ui, path: &Path) -> String {
     }
 }
 
+/// The open project in one line: a folder that opens in the Finder, the name,
+/// where it is and how it does. A message of the add-on stands below. Returns
+/// the end.
+fn opened(ui: &Ui, view: &mut View, info: Info, app: &App, path: &Path, mut y: f32) -> f32 {
+    let addon = app.addons.open();
+    let (state, ink) = match &addon.error {
+        _ if info.building => ("Building…", color::WARNING),
+        _ if info.failed => ("Failed", color::ERROR_TEXT),
+        Some(_) => ("Stopped", color::ERROR_TEXT),
+        None if addon.manifest.is_some() => ("Running", color::SUCCESS),
+        None => ("Starting…", color::WARNING),
+    };
+    let at = row(ui, &mut y, true);
+    if folder(ui, pos2(LEFT + 8., at - BASE)) {
+        view.action = Some(Action::Reveal);
+    }
+    text_right(ui, RIGHT, at, state, ink);
+    let from = LEFT + 28.;
+    let end = RIGHT - width(ui, state) - 12.;
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    let name = elided(ui, &name.to_string_lossy(), TEXT, end - from);
+    let after = from + name.size().x + 10.;
+    let top = at - BASE - name.size().y / 2.;
+    ui.painter().galley(pos2(from, top), name, TEXT);
+    // The folder around it, while there is room to tell something.
+    if let Some(parent) = path.parent().filter(|_| end - after > 48.) {
+        text(ui, after, at, &shorten(ui, parent, end - after), LABEL);
+    }
+    match &addon.error {
+        Some(error) if !info.building && !info.failed => {
+            wrapped(ui, LEFT, y + 14., error, LABEL) + 16.
+        }
+        _ => y,
+    }
+}
+
 pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> bool {
     let top = ui.max_rect().top();
     let mut y = top;
@@ -73,47 +110,39 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
     if view.group(ui, title(y), "Project", NAME) {
         y += HEAD;
         match info.path {
-            Some(path) => {
-                let name = path.file_name().unwrap_or(path.as_os_str());
-                text(ui, LEFT, y + 28., &name.to_string_lossy(), TEXT);
-                text(ui, LEFT, y + 52., &shorten(ui, path), LABEL);
-                let status = match &app.addons.open().error {
-                    _ if info.building => "Building…",
-                    Some(error) => error,
-                    None if app.addons.open().manifest.is_some() => "Running",
-                    None => "Starting…",
-                };
-                y = wrapped(ui, LEFT, y + 76., status, LABEL) + 20.;
-            }
+            Some(path) => y = opened(ui, view, info, app, path, y),
             None => {
                 let at = row(ui, &mut y, true);
                 text(ui, LEFT, at, "No project is open", LABEL);
             }
         }
-        let at = row(ui, &mut y, false);
-        if link(ui, LEFT, at, "Open…", NAME) {
+        separator(ui, y);
+        let count = if info.folder { 2 } else { 1 };
+        let line = y + GAP + BUTTON / 2.;
+        let open = match info.path {
+            Some(_) => Style::Secondary,
+            None => Style::Primary,
+        };
+        if button(ui, cell(0, count, line), "Open…", open) {
             view.action = Some(Action::Open);
         }
         if info.folder {
-            if link(ui, 104., at, "Rebuild", NAME) {
-                view.action = Some(Action::Rebuild);
-            }
-            if link(ui, 190., at, "Show in Finder", NAME) {
-                view.action = Some(Action::Reveal);
-            }
-            let at = row(ui, &mut y, false);
-            let color = if info.packing { LABEL } else { NAME };
-            if link(ui, LEFT, at, "Package", color) && !info.packing {
-                view.action = Some(Action::Package);
-            }
-            let upload = "Package and upload";
-            if link(ui, 104., at, upload, color) && !info.packing {
-                view.action = Some(Action::Upload);
-            }
-            if let Some(status) = info.status {
-                y = wrapped(ui, LEFT, y + 20., status, LABEL) + 16.;
+            // An upload goes only to the monitor the window is connected to.
+            let (upload, ready, action) = match info.monitor {
+                None => ("Connect to upload", true, Action::Connect),
+                Some(monitor) if monitor.answers() => ("Package and upload", true, Action::Upload),
+                Some(monitor) => (monitor.silence(), false, Action::Upload),
+            };
+            let items = [
+                ("Package to a file", !info.packing),
+                (upload, ready && !info.packing),
+                ("Rebuild", true),
+            ];
+            if let Some(i) = actions(ui, cell(1, 2, line), "Package", &items) {
+                view.action = Some([Action::Package, action, Action::Rebuild][i]);
             }
         }
+        y += BUTTON + 2. * GAP;
     } else {
         y += HEAD;
     }
@@ -137,9 +166,8 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
         let rows = places.len().div_ceil(2);
         y += HEAD + 8.;
         for (i, (place, name)) in places.into_iter().enumerate() {
-            let x = if i % 2 == 0 { LEFT } else { 190. };
-            let line = y + LINK * (i / 2) as f32 + LINK / 2. + BASE;
-            if link(ui, x, line, name, NAME) {
+            let line = y + LINK * (i / 2) as f32 + LINK / 2.;
+            if button(ui, cell(i % 2, 2, line), name, Style::Secondary) {
                 show(app, place);
                 changed = true;
             }

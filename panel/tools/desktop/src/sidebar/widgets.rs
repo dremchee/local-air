@@ -1,6 +1,7 @@
 //! The controls of the side panel. Each one is drawn at a fixed place given
 //! by the baseline of its text, in points from the top left of the panel.
 use crate::{canvas::BACKGROUND, log::Entry};
+use air_ui::color;
 use egui::{
     pos2, text::LayoutJob, vec2, Align2, Color32, CornerRadius, FontId, Frame, Galley, Id,
     PointerButton, Popup, PopupCloseBehavior, Pos2, Rect, RectAlign, Response, Sense, Stroke,
@@ -92,7 +93,8 @@ pub fn wrapped(ui: &Ui, x: f32, baseline: f32, text: &str, color: Color32) -> f3
 /// height and whether it was clicked.
 pub fn log_entry(ui: &Ui, id: usize, top: f32, entry: &Entry, open: bool) -> (f32, bool) {
     const FROM: f32 = LEFT + 56.;
-    const GAP: f32 = 8.;
+    /// Above the text and below it.
+    const PAD: f32 = 10.;
     let line = |text: &str, rows| {
         let mut job = LayoutJob::default();
         job.wrap.max_width = RIGHT - FROM;
@@ -105,8 +107,9 @@ pub fn log_entry(ui: &Ui, id: usize, top: f32, entry: &Entry, open: bool) -> (f3
     };
     let area_name = line(&entry.area, 1);
     let message = line(&entry.message, if open { usize::MAX } else { 1 });
-    let second = top + area_name.size().y;
-    let height = area_name.size().y + message.size().y + GAP;
+    let first = top + PAD;
+    let second = first + area_name.size().y + 2.;
+    let height = second - top + message.size().y + PAD;
     let area = Rect::from_min_size(pos2(LEFT, top), vec2(RIGHT - LEFT, height));
     let response = ui.interact(area, Id::new(("log", id)), Sense::click());
     let paint = |x, y, galley, color| {
@@ -114,8 +117,8 @@ pub fn log_entry(ui: &Ui, id: usize, top: f32, entry: &Entry, open: bool) -> (f3
             .galley_with_override_text_color(pos2(x, y), galley, color);
     };
     let quiet = if response.hovered() { TEXT } else { LABEL };
-    paint(LEFT, top, line(&entry.time, 1), LABEL);
-    paint(FROM, top, area_name, NAME);
+    paint(LEFT, first, line(&entry.time, 1), LABEL);
+    paint(FROM, first, area_name, NAME);
     paint(FROM, second, message, quiet);
     (height, response.clicked())
 }
@@ -166,12 +169,112 @@ pub fn heading(ui: &Ui, baseline: f32, name: &str, color: Color32, open: bool) -
     response.clicked()
 }
 
-/// A tab or a screen name. True on a click.
+/// A tab. True on a click.
 pub fn link(ui: &Ui, x: f32, baseline: f32, name: &str, color: Color32) -> bool {
     let end = x + width(ui, name);
     let response = area(ui, name, x, end, baseline);
     let color = if response.hovered() { TEXT } else { color };
     text(ui, x, baseline, name, color);
+    response.clicked()
+}
+
+/// The look of a button, as on the display.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Style {
+    /// The next step, or the chosen one of several.
+    Primary,
+    Secondary,
+    Destructive,
+    /// It does nothing now.
+    Disabled,
+}
+
+/// The height of a button and the room between two of them.
+pub const BUTTON: f32 = 32.;
+pub const GAP: f32 = 8.;
+
+/// As much of `text` as fits into `room`.
+pub fn elided(ui: &Ui, text: &str, color: Color32, room: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::simple_singleline(text.into(), FontId::proportional(SIZE), color);
+    job.wrap.max_width = room;
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    ui.painter().layout_job(job)
+}
+
+/// A button in `rect`. True on a click.
+pub fn button(ui: &Ui, rect: Rect, name: &str, style: Style) -> bool {
+    face(ui, rect, name, style).clicked()
+}
+
+/// A button that opens a list of actions, each with whether it can be
+/// chosen now. Returns the place of the one picked.
+pub fn actions(ui: &Ui, rect: Rect, name: &str, items: &[(&str, bool)]) -> Option<usize> {
+    let response = face(ui, rect, name, Style::Secondary);
+    let at = pos2(rect.right() - 16., rect.center().y);
+    chevron(ui, at, true, 0.625, Stroke::new(1.19_f32, NAME));
+    list(&response, None, items)
+}
+
+fn face(ui: &Ui, rect: Rect, name: &str, style: Style) -> Response {
+    let enabled = style != Style::Disabled;
+    // Scrolling moves the button along with the top of its list.
+    let place = (
+        rect.left() as i32,
+        (rect.top() - ui.max_rect().top()) as i32,
+    );
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let response = ui.interact(rect, Id::new(("button", name, place)), sense);
+    let (fill, ink) = match style {
+        Style::Primary => (color::ACCENT, color::ON_ACCENT),
+        Style::Secondary => (color::SURFACE, color::TEXT),
+        Style::Destructive => (color::DANGER, color::ON_DANGER),
+        Style::Disabled => (color::TRACK_DISABLED, color::MUTED),
+    };
+    let fill = match (style, enabled && response.hovered()) {
+        (_, false) => fill,
+        (Style::Primary, true) => color::KEY_FLASH_SELECTED,
+        (_, true) => fill.gamma_multiply(1.) + Color32::from_additive_luminance(14),
+    };
+    ui.painter().rect_filled(rect, 0., fill);
+    let line = elided(ui, name, ink, rect.width() - 20.);
+    let at = Align2::CENTER_CENTER.anchor_size(rect.center(), line.size());
+    ui.painter().galley(at.min, line, ink);
+    response
+}
+
+/// The place `i` of `count` equal buttons side by side, with their middle
+/// at `y`.
+pub fn cell(i: usize, count: usize, y: f32) -> Rect {
+    let wide = (RIGHT - LEFT - GAP * (count - 1) as f32) / count as f32;
+    let from = pos2(LEFT + (wide + GAP) * i as f32, y - BUTTON / 2.);
+    Rect::from_min_size(from, vec2(wide, BUTTON))
+}
+
+/// A folder to click. True on a click.
+pub fn folder(ui: &Ui, center: Pos2) -> bool {
+    let area = Rect::from_center_size(center, vec2(32., 32.));
+    let response = ui.interact(area, Id::new("folder"), Sense::click());
+    let color = if response.hovered() { TEXT } else { LABEL };
+    let outline = [
+        vec2(-8., -5.),
+        vec2(-6.5, -6.5),
+        vec2(-2.5, -6.5),
+        vec2(-0.5, -4.5),
+        vec2(6.5, -4.5),
+        vec2(8., -3.),
+        vec2(8., 5.),
+        vec2(6.5, 6.5),
+        vec2(-6.5, 6.5),
+        vec2(-8., 5.),
+    ];
+    let outline = outline.map(|p| center + p).to_vec();
+    let stroke = Stroke::new(1.4_f32, color);
+    ui.painter().add(egui::Shape::closed_line(outline, stroke));
     response.clicked()
 }
 
@@ -189,9 +292,15 @@ pub fn menu(ui: &Ui, id: &str, baseline: f32, current: &str, options: &[&str]) -
     text(ui, from, baseline, current, color);
     let stroke = Stroke::new(1.19_f32, NAME);
     chevron(ui, pos2(330., baseline - MIDDLE), true, 0.625, stroke);
-    let wide = options.iter().map(|o| width(ui, o)).fold(0., f32::max) + 28.;
+    let items: Vec<_> = options.iter().map(|option| (*option, true)).collect();
+    list(&response, Some(current), &items)
+}
+
+/// The list that a click on `response` opens. `current` is the chosen item,
+/// and an item with `false` only tells something.
+fn list(response: &Response, current: Option<&str>, items: &[(&str, bool)]) -> Option<usize> {
     let mut picked = None;
-    Popup::menu(&response)
+    Popup::menu(response)
         .align(RectAlign::BOTTOM_END)
         // A long list moves up instead of to the side.
         .align_alternatives(&[])
@@ -206,24 +315,23 @@ pub fn menu(ui: &Ui, id: &str, baseline: f32, current: &str, options: &[&str]) -
         )
         .show(|ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
-            for (i, option) in options.iter().enumerate() {
+            let wide = items.iter().map(|(item, _)| width(ui, item));
+            let wide = wide.fold(0., f32::max) + 28.;
+            for (i, (item, enabled)) in items.iter().enumerate() {
                 let (rect, response) = ui.allocate_exact_size(vec2(wide, OPTION), Sense::click());
-                if response.hovered() {
+                let lit = *enabled && response.hovered();
+                if lit {
                     ui.painter().rect_filled(rect, 3., FAINT);
                 }
-                let color = if *option == current || response.hovered() {
-                    Color32::WHITE
-                } else {
-                    LABEL
+                let color = match current {
+                    _ if !enabled => TRACK,
+                    _ if lit => Color32::WHITE,
+                    Some(current) if *item != current => LABEL,
+                    _ => TEXT,
                 };
-                text(
-                    ui,
-                    rect.left() + 14.,
-                    rect.center().y + MIDDLE,
-                    option,
-                    color,
-                );
-                if response.clicked() {
+                let baseline = rect.center().y + MIDDLE;
+                text(ui, rect.left() + 14., baseline, item, color);
+                if response.clicked() && *enabled {
                     picked = Some(i);
                 }
             }

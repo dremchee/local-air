@@ -9,6 +9,7 @@ license = "GPL-3.0-or-later"
 air-addon = { path = "../../../crates/air-addon" }
 air-display = { path = "../.." }
 air-service = { path = "../../../station" }
+air-ui = { path = "../../../interface/air-ui" }
 local-air-shaders = { path = "../shaders" }
 air-journal = { path = "../../../crates/air-journal" }
 device-paths = { path = "../../../platform/device-paths" }

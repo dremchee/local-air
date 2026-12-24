@@ -32,6 +32,10 @@ impl Panel {
     }
 
     fn draw(&mut self) -> bool {
+        self.draw_with(Default::default())
+    }
+
+    fn draw_with(&mut self, info: project::Info) -> bool {
         self.sidebar.draw(
             [WIDTH as usize, 720],
             1.,
@@ -39,14 +43,18 @@ impl Panel {
             &mut self.demo.ui.app,
             &mut self.demo.state,
             &self.log,
-            Default::default(),
+            info,
         )
     }
 
     fn click(&mut self, x: f32, y: f32) -> bool {
+        self.click_with(x, y, Default::default())
+    }
+
+    fn click_with(&mut self, x: f32, y: f32, info: project::Info) -> bool {
         let pos = pos2(x, y);
         self.sidebar.canvas.input(Event::PointerMoved(pos));
-        let mut changed = self.draw();
+        let mut changed = self.draw_with(info);
         for pressed in [true, false] {
             self.sidebar.canvas.input(Event::PointerButton {
                 pos,
@@ -54,7 +62,7 @@ impl Panel {
                 pressed,
                 modifiers: Default::default(),
             });
-            changed |= self.draw();
+            changed |= self.draw_with(info);
         }
         changed
     }
@@ -66,11 +74,11 @@ fn a_click_picks_an_option_and_moves_a_slider() {
         return;
     };
     // The middle of the PM2.5 slider.
-    assert!(panel.click(135., 212.));
+    assert!(panel.click(135., 196.));
     assert_eq!(reading(&panel.demo.state, 0), Some(250.));
     // Open its list of states and take the second one.
-    assert!(!panel.click(290., 140.));
-    assert!(panel.click(290., 210.));
+    assert!(!panel.click(290., 124.));
+    assert!(panel.click(290., 194.));
     assert!(Controls::sensor(&panel.demo.state, 0) != Sensor::Live);
 }
 
@@ -80,17 +88,17 @@ fn a_folded_group_moves_the_next_one_up() {
         return;
     };
     // Fold PM2.5 and tVOC. The CO2 slider then stands right below them.
-    assert!(!panel.click(60., 96.));
-    assert!(!panel.click(60., 152.));
+    assert!(!panel.click(60., 80.));
+    assert!(!panel.click(60., 120.));
     assert_eq!(panel.sidebar.view.folded, ["PM2.5", "tVOC"]);
-    assert!(panel.click(135., 324.));
+    assert!(panel.click(135., 276.));
     assert_eq!(reading(&panel.demo.state, 2), Some(2700.));
-    assert!(!panel.click(60., 96.));
+    assert!(!panel.click(60., 80.));
     assert_eq!(panel.sidebar.view.folded, ["tVOC"]);
 }
 
 #[test]
-fn each_screen_opens_and_gets_the_dot() {
+fn each_screen_opens_with_its_button() {
     let Some(mut panel) = Panel::new() else {
         return;
     };
@@ -140,6 +148,34 @@ fn the_wheel_scrolls_a_long_log() {
 }
 
 #[test]
+fn the_errors_of_a_build_open_in_full() {
+    let Some(mut panel) = Panel::new() else {
+        return;
+    };
+    for area in ["project", "build", "project"] {
+        panel.log.push(Entry {
+            time: "12:00:00".into(),
+            area: area.into(),
+            message: "First\nSecond".into(),
+        });
+    }
+    assert!(panel.log[1].line().ends_with(": First"));
+    let mut monitor = crate::monitor::Monitor::default();
+    monitor.facts.push(("Address", "192.168.1.5".into()));
+    let info = project::Info {
+        monitor: Some(&monitor),
+        ..Default::default()
+    };
+    panel.sidebar.open_errors(&panel.log);
+    panel.draw_with(info);
+    assert_eq!(panel.sidebar.view.unfolded, Some(1));
+    // Back to the journal of the monitor.
+    assert!(panel.sidebar.view.own_log);
+    panel.click_with(100., 124., info);
+    assert!(!panel.sidebar.view.own_log);
+}
+
+#[test]
 fn the_project_tab_asks_for_a_folder() {
     let Some(mut panel) = Panel::new() else {
         return;
@@ -147,9 +183,57 @@ fn the_project_tab_asks_for_a_folder() {
     panel.sidebar.view.tab = Tab::Project;
     panel.draw();
     // "Open…" while no project is open.
-    panel.click(36., 188.);
+    panel.click(36., 172.);
     assert_eq!(panel.sidebar.take_action(), Some(project::Action::Open));
     assert_eq!(panel.sidebar.take_action(), None);
+}
+
+/// An open project folder.
+fn opened() -> project::Info<'static> {
+    project::Info {
+        path: Some(Path::new("/tmp/mine")),
+        folder: true,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn an_upload_needs_a_connected_monitor() {
+    let Some(mut panel) = Panel::new() else {
+        return;
+    };
+    panel.sidebar.view.tab = Tab::Project;
+    // Open the list under Package and take its second item.
+    let mut asked = |info| {
+        panel.click_with(250., 172., info);
+        panel.draw_with(info);
+        panel.click_with(250., 239., info);
+        let action = panel.sidebar.take_action();
+        panel.sidebar.canvas.close_popups();
+        panel.draw_with(info);
+        action
+    };
+    let mut info = opened();
+    assert_eq!(asked(info), Some(project::Action::Connect));
+    let silent = crate::monitor::Monitor::default();
+    info.monitor = Some(&silent);
+    assert_eq!(asked(info), None);
+    let mut monitor = crate::monitor::Monitor::default();
+    monitor.facts.push(("Address", "192.168.1.5".into()));
+    info.monitor = Some(&monitor);
+    assert_eq!(asked(info), Some(project::Action::Upload));
+    info.packing = true;
+    assert_eq!(asked(info), None);
+}
+
+#[test]
+fn the_folder_of_the_project_opens_in_the_finder() {
+    let Some(mut panel) = Panel::new() else {
+        return;
+    };
+    panel.sidebar.view.tab = Tab::Project;
+    panel.click_with(32., 124., opened());
+    assert_eq!(panel.sidebar.take_action(), Some(project::Action::Reveal));
 }
 
 #[test]

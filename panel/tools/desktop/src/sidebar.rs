@@ -27,14 +27,14 @@ pub mod project;
 mod tests;
 mod widgets;
 use widgets::*;
-pub use widgets::{DIVIDER, LABEL, NAME, TEXT, WIDTH};
+pub use widgets::{button, Style, BUTTON, DIVIDER, LABEL, NAME, TEXT, WIDTH};
 
 /// The line under the tabs.
 const TOP: f32 = 60.;
 /// The grid of the panel: the name of a group, a control in a row of its own,
-/// a slider under its name and a link among others. Text stands in the middle
+/// a slider under its name and a button among others. Text stands in the middle
 /// of a row, its baseline `BASE` below the middle.
-const HEAD: f32 = 56.;
+const HEAD: f32 = 40.;
 const ROW: f32 = 48.;
 const SLIDER: f32 = 72.;
 const LINK: f32 = 40.;
@@ -58,6 +58,8 @@ struct View {
     height: f32,
     /// The names of the folded groups.
     folded: Vec<&'static str>,
+    /// The log of the simulator while a monitor has one too.
+    own_log: bool,
     /// The log entry shown in full.
     unfolded: Option<usize>,
     /// What the project tab asks of the window.
@@ -109,6 +111,7 @@ impl Sidebar {
                 tab: Tab::Sensors,
                 height: 0.,
                 folded: Vec::new(),
+                own_log: false,
                 unfolded: None,
                 action: None,
             },
@@ -119,7 +122,15 @@ impl Sidebar {
     /// Show the messages of the panel.
     pub fn open_log(&mut self) {
         self.view.tab = Tab::Logs;
+        self.view.own_log = true;
+        self.view.unfolded = None;
         self.canvas.refresh();
+    }
+
+    /// Show the errors of the last failed build in full.
+    pub fn open_errors(&mut self, log: &[Entry]) {
+        self.open_log();
+        self.view.unfolded = log.iter().rposition(|entry| entry.area == "build");
     }
 
     /// True when a value changed since the last call: by a key, on the
@@ -208,8 +219,7 @@ fn contents(
     let mut observe = false;
     let mut changed = false;
     if view.tab == Tab::Logs {
-        // The journal of the monitor while the display shows it.
-        logs(ui, view, info.monitor.map_or(log, |m| &m.log));
+        logs(ui, view, log, info.monitor.map(|m| m.log.as_slice()));
     } else {
         let tab = view.tab;
         let area = Rect::from_min_max(pos2(0., TOP), pos2(WIDTH, view.bottom()));
@@ -364,9 +374,8 @@ fn sensors(ui: &mut Ui, view: &mut View, controls: &mut Controls, state: &mut Va
     observe
 }
 
-/// From the middle of the name of a group down to its line. There is more
-/// room above the name, so that it goes with what follows.
-const UNDER: f32 = 20.;
+/// From the middle of the name of a group down to its line, and as much up.
+const UNDER: f32 = HEAD / 2.;
 
 /// The baseline of the name of a group that starts at `top`.
 fn title(top: f32) -> f32 {
@@ -541,11 +550,32 @@ fn device(
     changed
 }
 
-fn logs(ui: &mut Ui, view: &mut View, log: &[Entry]) {
+/// `theirs` is the journal of the monitor while the display shows it.
+fn logs(ui: &mut Ui, view: &mut View, ours: &[Entry], theirs: Option<&[Entry]>) {
     if !view.group(ui, title(TOP), "Messages", NAME) {
         return;
     }
-    let area = Rect::from_min_max(pos2(0., TOP + HEAD), pos2(WIDTH, view.bottom()));
+    let mut top = TOP + HEAD;
+    if theirs.is_some() {
+        for (i, (own, name)) in [(false, "Monitor"), (true, "Simulator")]
+            .into_iter()
+            .enumerate()
+        {
+            let style = match view.own_log == own {
+                true => Style::Primary,
+                false => Style::Secondary,
+            };
+            if button(ui, cell(i, 2, top + GAP + BUTTON / 2.), name, style) {
+                view.own_log = own;
+                view.unfolded = None;
+                ui.ctx().request_repaint();
+            }
+        }
+        top += BUTTON + 2. * GAP;
+        divider(ui, top, FAINT);
+    }
+    let log = theirs.filter(|_| !view.own_log).unwrap_or(ours);
+    let area = Rect::from_min_max(pos2(0., top), pos2(WIDTH, view.bottom()));
     let mut ui = ui.new_child(UiBuilder::new().max_rect(area));
     if log.is_empty() {
         let note = "No messages yet. Write one from the code of a screen with air_journal::report!";
@@ -559,6 +589,9 @@ fn logs(ui: &mut Ui, view: &mut View, log: &[Entry]) {
             let top = ui.max_rect().top();
             let mut y = top;
             for (i, entry) in log.iter().enumerate() {
+                if i > 0 {
+                    divider(ui, y, FAINT);
+                }
                 let open = view.unfolded == Some(i);
                 let (height, clicked) = log_entry(ui, i, y, entry, open);
                 if clicked {
@@ -623,17 +656,12 @@ fn screens(ui: &Ui, view: &mut View, app: &mut App) -> bool {
     let shown = shown_screen(app);
     let mut picked = None;
     for (i, name) in NAMES.into_iter().enumerate() {
-        let x = if i % 2 == 0 { LEFT } else { 172. };
         let row = top + HEAD + 8. + LINK * (i / 2) as f32;
-        let y = row + LINK / 2. + BASE;
-        let color = if shown == Some(i) {
-            let dot = pos2(x + width(ui, name) + 10.4, y - 5.);
-            ui.painter().circle_filled(dot, 2.6, Color32::WHITE);
-            Color32::WHITE
-        } else {
-            NAME
+        let style = match shown == Some(i) {
+            true => Style::Primary,
+            false => Style::Secondary,
         };
-        if link(ui, x, y, name, color) {
+        if button(ui, cell(i % 2, 2, row + LINK / 2.), name, style) {
             picked = Some(i);
         }
     }

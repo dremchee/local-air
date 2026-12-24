@@ -12,6 +12,8 @@ const LINES: usize = 40;
 
 #[derive(Default, Hash)]
 pub struct Monitor {
+    /// The first question to it is over.
+    pub asked: bool,
     /// A name and a value for each fact.
     pub facts: Vec<(&'static str, String)>,
     /// The folder of each add-on on it, with its name and version.
@@ -22,6 +24,26 @@ pub struct Monitor {
     /// Its `display.json`: units, language, location and the rest.
     pub settings: String,
     pub log: Vec<Entry>,
+}
+
+impl Monitor {
+    /// It is on USB and told about itself.
+    pub fn answers(&self) -> bool {
+        !self.facts.is_empty()
+    }
+
+    /// Why there is nothing to show.
+    pub fn silence(&self) -> &'static str {
+        match self.asked {
+            true => "No monitor answers",
+            false => "Connecting…",
+        }
+    }
+
+    pub fn address(&self) -> Option<&str> {
+        let mut facts = self.facts.iter();
+        facts.find_map(|(name, value)| (*name == "Address").then_some(value.as_str()))
+    }
 }
 
 #[derive(Default)]
@@ -40,6 +62,7 @@ impl Watch {
         if self.job.as_ref().is_some_and(|job| job.is_finished()) {
             let job = self.job.take().and_then(|job| job.join().ok());
             self.monitor = job.flatten().unwrap_or_default();
+            self.monitor.asked = true;
             changed = true;
         }
         if self.job.is_none() && self.next.is_none_or(|next| now >= next) {
@@ -140,6 +163,7 @@ fn parse(text: &str) -> Option<Monitor> {
     let mut lines: Vec<_> = log.lines().filter_map(entry).collect();
     lines.sort_by(|a, b| a.0.cmp(b.0));
     Some(Monitor {
+        asked: true,
         facts,
         addons,
         battery: level,

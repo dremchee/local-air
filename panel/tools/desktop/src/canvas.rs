@@ -16,6 +16,7 @@ pub struct Canvas {
     engine: EguiSoftwareRender,
     pub pixels: Vec<Pixel>,
     events: Vec<Event>,
+    background: Color32,
     start: Instant,
     /// When egui wants another frame.
     repaint: Option<Instant>,
@@ -43,8 +44,17 @@ impl Canvas {
             engine: EguiSoftwareRender::new(ColorFieldOrder::Bgra).with_caching(false),
             pixels: Vec::new(),
             events: Vec::new(),
+            background: BACKGROUND,
             start: Instant::now(),
             repaint: Some(Instant::now()),
+        }
+    }
+
+    /// One that is laid over the rest of the window.
+    pub fn transparent() -> Self {
+        Self {
+            background: Color32::TRANSPARENT,
+            ..Self::new()
         }
     }
 
@@ -72,10 +82,11 @@ impl Canvas {
 
     /// Draw `contents` into `pixels`, `size` physical pixels large.
     pub fn draw(&mut self, size: [usize; 2], scale: f32, mut contents: impl FnMut(&mut Ui)) {
+        let ground = self.background;
         self.pixels.clear();
         self.pixels.resize(
             size[0] * size[1],
-            [BACKGROUND.b(), BACKGROUND.g(), BACKGROUND.r(), 255],
+            [ground.b(), ground.g(), ground.r(), ground.a()],
         );
         let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(
@@ -93,7 +104,7 @@ impl Canvas {
             .native_pixels_per_point = Some(scale);
         let out = self.ctx.run_ui(input, |ui| {
             CentralPanel::default()
-                .frame(Frame::new().fill(BACKGROUND))
+                .frame(Frame::new().fill(ground))
                 .show_inside(ui, &mut contents);
         });
         self.repaint = out

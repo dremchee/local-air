@@ -52,6 +52,11 @@ impl Layout {
         }
     }
 
+    /// Where the status bar meets the right edge of the window.
+    pub fn corner(&self) -> Pos2 {
+        pos2(self.size.x, self.size.y - STATUS)
+    }
+
     /// `point` of the window is on the title bar.
     pub fn title(&self, point: Pos2) -> bool {
         point.y < TITLE

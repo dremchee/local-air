@@ -1234,6 +1234,7 @@ dependencies = [
  "air-display",
  "air-journal",
  "air-service",
+ "air-ui",
  "device-paths",
  "egui",
  "egui_software_backend",

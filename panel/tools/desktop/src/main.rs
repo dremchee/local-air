@@ -5,6 +5,7 @@ use air_display::{
     history, nav::Page, system::Supply, touch::Pointer, Pixel, Preview, Result, KEYS, SIDE,
 };
 use egui::{pos2, Pos2};
+use notice::{Kind, Notices, Topic};
 use serde_json::Value;
 use softbuffer::{Context, Surface};
 use std::{
@@ -27,6 +28,8 @@ mod canvas;
 mod controls;
 mod log;
 mod monitor;
+mod notice;
+mod overlay;
 mod package;
 mod project;
 mod scale;
@@ -53,7 +56,7 @@ fn info(project: &Option<project::Project>) -> sidebar::project::Info<'_> {
         folder: project.as_ref().is_some_and(|p| p.folder().is_some()),
         building: project.as_ref().is_some_and(project::Project::building),
         packing: project.as_ref().is_some_and(project::Project::packing),
-        status: project.as_ref().and_then(project::Project::status),
+        failed: project.as_ref().is_some_and(project::Project::failed),
         monitor: None,
     }
 }
@@ -72,6 +75,11 @@ struct Demo {
     addon: Option<project::Project>,
     /// The monitor on USB, while the window shows it.
     monitor: Option<monitor::Watch>,
+    notices: Notices,
+    /// The pointer is over a notice.
+    held: bool,
+    /// The user knows that the monitor does not answer.
+    missed: bool,
     /// The folder of the simulated day, to go back to.
     fixtures: PathBuf,
     /// The folder the user is choosing.
@@ -96,6 +104,9 @@ impl Demo {
             source: Source::Usb(Box::new(usb::Connection::new())),
             addon: None,
             monitor: None,
+            notices: Notices::default(),
+            held: false,
+            missed: false,
             fixtures: PathBuf::new(),
             choosing: None,
             pixels: vec![[0; 4]; SIDE * SIDE],
@@ -112,6 +123,7 @@ impl Demo {
         next.monitor = usb.then(Default::default);
         next.controls = next.controls.or(self.controls.take());
         next.fixtures = std::mem::take(&mut self.fixtures);
+        next.notices = std::mem::take(&mut self.notices);
         let project = self.addon.take();
         *self = next;
         // The new display has none of the textures of the add-on.
@@ -133,6 +145,8 @@ impl Demo {
         match project::Project::open(path) {
             Ok(project) => self.addon = Some(project),
             Err(e) => {
+                let text = format!("The folder did not open: {e}");
+                self.notices.show(Topic::Build, Kind::Error, text);
                 air_journal::report!("add-on {}: {e}", path.display());
                 self.ui.app.addons.open_mut().show_message(&e.to_string());
                 self.addon = None;
@@ -145,26 +159,52 @@ impl Demo {
         match (action, &mut self.addon) {
             (Action::Open, _) => self.choose_addon(),
             (Action::Connect | Action::Disconnect, _) => {
+                // The project opens again, which would drop the package.
+                if self.addon.as_ref().is_some_and(project::Project::packing) {
+                    let text = "Wait until the add-on is packed";
+                    self.notices.show(Topic::Monitor, Kind::Info, text);
+                    return;
+                }
                 let usb = action == Action::Connect;
                 if let Err(e) = self.switch(usb) {
                     air_journal::report!("usb: {e}");
+                    self.notices
+                        .show(Topic::Monitor, Kind::Error, e.to_string());
+                } else if usb {
+                    self.notices.close(Topic::Monitor);
+                } else {
+                    let text = "Disconnected, back to the simulation";
+                    self.notices.show(Topic::Monitor, Kind::Info, text);
                 }
             }
             (Action::Remove(place), _) => {
                 let listed = self.monitor.as_ref().map(|m| &m.monitor.addons);
-                let Some((id, _)) = listed.and_then(|a| a.get(place)) else {
+                let Some((id, name)) = listed.and_then(|a| a.get(place)) else {
                     return;
                 };
-                if let Err(e) = package::remove(id) {
-                    air_journal::report!("add-on: {e}");
+                match package::remove(id) {
+                    Ok(()) => {
+                        let text = format!("{name} is off the monitor");
+                        self.notices.show(Topic::Remove, Kind::Success, text);
+                    }
+                    Err(e) => {
+                        air_journal::report!("add-on: {e}");
+                        let text = format!("{name} was not removed: {e}");
+                        self.notices.show(Topic::Remove, Kind::Error, text);
+                    }
                 }
                 if let Some(monitor) = &mut self.monitor {
                     monitor.refresh();
                 }
             }
             (Action::Rebuild, Some(project)) => project.rebuild(),
-            (Action::Package, Some(project)) => project.pack(false),
-            (Action::Upload, Some(project)) => project.pack(true),
+            (Action::Package, Some(project)) => project.pack(false, &mut self.notices),
+            (Action::Upload, Some(project)) => {
+                // The cable may be out since the button was drawn.
+                if self.monitor.as_ref().is_some_and(|m| m.monitor.answers()) {
+                    project.pack(true, &mut self.notices);
+                }
+            }
             (Action::Reveal, Some(project)) => {
                 let dir = project.folder().unwrap_or(project.path());
                 if let Err(e) = std::process::Command::new("open").arg(dir).spawn() {
@@ -204,7 +244,7 @@ impl Demo {
         }
         let app = &mut self.ui.app;
         let drew = match &mut self.addon {
-            Some(project) => project.pump(app),
+            Some(project) => project.pump(app, &mut self.notices),
             None => {
                 let missing =
                     app.navigation.page == Page::AddonMenu && app.addons.open().error.is_none();
@@ -216,7 +256,9 @@ impl Demo {
                 missing
             }
         };
+        let before = self.monitor.as_ref().map(|m| m.monitor.answers());
         let told = self.monitor.as_mut().is_some_and(|m| m.poll(now));
+        self.tell_connection(before, told);
         if let Some(watch) = self.monitor.as_mut().filter(|_| told) {
             self.ui.app.battery = watch.monitor.battery;
             self.ui.app.supply = Supply::parse(&watch.monitor.supply);
@@ -228,7 +270,36 @@ impl Demo {
                 }
             }
         }
-        self.poll_source(now) || drew || told || chosen.is_some()
+        let noticed = self.notices.tick(now, self.held);
+        self.poll_source(now) || drew || told || noticed || chosen.is_some()
+    }
+
+    /// Say when the monitor on USB begins or stops to answer. `before` is
+    /// whether it did, `told` that it was just asked.
+    fn tell_connection(&mut self, before: Option<bool>, told: bool) {
+        let Some(monitor) = self.monitor.as_ref().filter(|_| told).map(|m| &m.monitor) else {
+            return;
+        };
+        let (kind, text) = match (before == Some(true), monitor.answers()) {
+            (false, true) => {
+                let at = monitor.address().map(|ip| format!(" at {ip}"));
+                let text = format!("Connected to the monitor{}", at.unwrap_or_default());
+                self.missed = false;
+                (Kind::Success, text)
+            }
+            (true, false) => {
+                self.missed = true;
+                let text = "The monitor stopped answering. Check the cable.";
+                (Kind::Warning, text.into())
+            }
+            (false, false) if !self.missed => {
+                self.missed = true;
+                let text = "No monitor answers. Check the cable and USB debugging.";
+                (Kind::Warning, text.into())
+            }
+            _ => return,
+        };
+        self.notices.show(Topic::Monitor, kind, text);
     }
 
     fn poll_source(&mut self, now: Instant) -> bool {
@@ -315,6 +386,9 @@ impl Demo {
             weather: Default::default(),
             source: Source::Offline { day, month },
             monitor: None,
+            notices: Notices::default(),
+            held: false,
+            missed: false,
             fixtures: PathBuf::new(),
             addon: None,
             choosing: None,
@@ -342,12 +416,11 @@ impl Demo {
         let log = log::entries();
         let last = log.last();
         let monitor = self.monitor.as_ref().map(|watch| {
-            let facts = &watch.monitor.facts;
-            let address = facts.iter().find(|(name, _)| *name == "Address");
-            match (facts.is_empty(), address) {
-                (true, _) => ("No monitor on USB".into(), false),
-                (false, Some((_, ip))) => (format!("USB connected · {ip}"), true),
-                (false, None) => ("USB connected".into(), true),
+            let monitor = &watch.monitor;
+            match (monitor.answers(), monitor.address()) {
+                (false, _) => (monitor.silence().into(), false),
+                (true, Some(ip)) => (format!("USB connected · {ip}"), true),
+                (true, None) => ("USB connected".into(), true),
             }
         });
         shell::Bars {
@@ -406,6 +479,7 @@ struct App {
     /// The simulator window. The USB and stand views show the display only.
     shell: Option<shell::Shell>,
     sidebar: Option<sidebar::Sidebar>,
+    overlay: overlay::Overlay,
     /// The pointer on the display and in the window.
     cursor: Option<Pos2>,
     pointer: Option<Pos2>,
@@ -446,6 +520,16 @@ impl App {
                 }
             }
         }
+        if let (Some(sidebar), Backend::Local(demo)) = (&mut self.sidebar, &mut self.backend) {
+            let scale = window.scale_factor() as f32;
+            if let Some((topic, touched)) = self.overlay.draw(scale, demo.notices.list()) {
+                demo.notices.close(topic);
+                if touched == overlay::Touched::Logs {
+                    sidebar.open_errors(&log::entries());
+                }
+            }
+            demo.held = self.overlay.held();
+        }
         if let (Some(shell), Backend::Local(demo)) = (&mut self.shell, &self.backend) {
             let size = [size.width as usize, size.height as usize];
             let scale = window.scale_factor() as f32;
@@ -482,6 +566,10 @@ impl App {
                     *to = color(*from);
                 }
             }
+        }
+        if self.shell.is_some() {
+            self.overlay
+                .blend(&mut buffer, width, Self::layout(window).corner());
         }
         buffer.present()?;
         if self.boot.is_some() {
@@ -592,6 +680,13 @@ impl App {
                 let scale = window.scale_factor();
                 let point = pos2((position.x / scale) as f32, (position.y / scale) as f32);
                 self.pointer = Some(point);
+                let free = !self.down && !self.aside_down;
+                if free && self.overlay.moved(point, layout.corner()) {
+                    if std::mem::take(&mut self.aside) {
+                        sidebar.canvas.input(egui::Event::PointerGone);
+                    }
+                    return true;
+                }
                 let at = ((point - layout.panel.min) / layout.zoom).to_pos2();
                 let over = layout.panel.contains(point);
                 let aside = self.aside_down || (over && !self.down);
@@ -606,6 +701,18 @@ impl App {
                 }
                 // The display takes a drag that began on it anywhere.
                 aside || !(self.down || layout.display.contains(point))
+            }
+            WindowEvent::MouseInput {
+                button: MouseButton::Left,
+                state,
+                ..
+            } if self.overlay.held()
+                && self.pointer.is_some_and(|at| {
+                    let pressed = *state == ElementState::Pressed;
+                    self.overlay.pressed(at, layout.corner(), pressed)
+                }) =>
+            {
+                true
             }
             WindowEvent::MouseInput {
                 button: MouseButton::Left,
@@ -655,6 +762,10 @@ impl App {
                     phase: egui::TouchPhase::Move,
                     modifiers: Default::default(),
                 });
+                true
+            }
+            WindowEvent::CursorLeft { .. } if self.overlay.held() => {
+                self.overlay.left();
                 true
             }
             WindowEvent::CursorLeft { .. } if self.aside && !self.aside_down => {
@@ -880,7 +991,8 @@ impl ApplicationHandler for App {
         let aside = self
             .sidebar
             .as_ref()
-            .is_some_and(|sidebar| sidebar.canvas.pending(Instant::now()));
+            .is_some_and(|sidebar| sidebar.canvas.pending(Instant::now()))
+            || self.overlay.pending(Instant::now());
         let (redraw, interval) = match &mut self.backend {
             Backend::Local(demo) => {
                 let active = demo.ui.app.tick_ui(self.start.elapsed())
@@ -992,6 +1104,7 @@ fn main() -> Result<()> {
         surface: None,
         shell: None,
         sidebar: None,
+        overlay: overlay::Overlay::new(),
         cursor: None,
         pointer: None,
         resized: None,
