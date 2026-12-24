@@ -340,3 +340,20 @@ fn an_attempt_keeps_one_outcome_and_blocks_every_other_change() {
     s.upload(&mut newer.as_slice(), newer.len()).unwrap();
     assert_eq!(stage().0, Stage::Ready);
 }
+
+#[test]
+fn an_interrupted_upload_is_removed_before_space_is_counted() {
+    let f = fixture();
+    let s = &f.0;
+    let data = pack(&f.1, 17);
+    let (release, header) = package::read(&mut data.as_slice(), &s.key).unwrap();
+    let staging = s.dir.join("incoming");
+    fs::create_dir(&staging).unwrap();
+    fs::write(staging.join("leftover"), b"half an image").unwrap();
+    // No disk holds this, so the upload stops at the space check.
+    let error = s
+        .receive(&release, &header, &mut io::empty(), usize::MAX / 2)
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+    assert!(!staging.exists());
+}

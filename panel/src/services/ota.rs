@@ -362,14 +362,16 @@ impl Store {
         input: &mut impl Read,
         len: usize,
     ) -> io::Result<Value> {
+        let staging = self.dir.join("incoming");
+        let ready = self.dir.join("ready");
+        // An upload cut off by a power loss leaves its files here. They must go
+        // before the free space is counted, or they could block every retry.
+        if staging.try_exists()? {
+            fs::remove_dir_all(&staging)?;
+        }
         let (free, inodes) = diagnostics::space(&self.dir).ok_or_else(invalid)?;
         if free < RESERVE_KIB + 256 + (len as u64).div_ceil(1024) || inodes < 24 {
             return Err(io::ErrorKind::StorageFull.into());
-        }
-        let staging = self.dir.join("incoming");
-        let ready = self.dir.join("ready");
-        if staging.try_exists()? {
-            fs::remove_dir_all(&staging)?;
         }
         fs::DirBuilder::new().mode(0o700).create(&staging)?;
         let result = (|| {
