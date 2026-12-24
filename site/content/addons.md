@@ -239,7 +239,13 @@ The add-on is an ordinary program, so it can also open files and network connect
 
 ## Put it on the monitor {#upload}
 
-Connect the CGS1 by USB with [USB debugging](./install#stock-debug) on. The computer also needs [Zig and the ARM target](./build#prepare-a-mac).
+Connect the CGS1 by USB with [USB debugging](./install#stock-debug) on. The computer also needs the ARM target of Rust. Run this command in the folder of the add-on, so that the target is added to the Rust version of the project.
+
+```sh
+rustup target add armv7-unknown-linux-musleabihf
+```
+
+Zig is not needed. Only an add-on that uses a library with C code also needs a C compiler for this target.
 
 An upload needs a connected monitor. Open the **Package** list in the **Project** tab and choose **Connect to upload**. The window then shows the monitor, a notice confirms the connection, and the same list offers **Package and upload**, which builds the add-on for the monitor and copies it there.
 
