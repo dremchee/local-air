@@ -27,7 +27,7 @@ impl Panel {
             std::thread::sleep(Duration::from_millis(5));
         }
         self.ui.render(&mut self.pixels).unwrap();
-        assert_eq!(self.ui.app.addon.error, None);
+        assert_eq!(self.ui.app.addons.open().error, None);
         save(name, &self.pixels);
         self.pixels.clone()
     }
@@ -42,7 +42,10 @@ impl Panel {
     fn swipe_home(&mut self) {
         self.ui.app.screen.unix = 1_797_349_260;
         self.settle("sensors");
-        for (from, to, page) in [(100., 620., Page::Summary), (100., 620., Page::AddonHome)] {
+        for (from, to, page) in [
+            (100., 620., Page::Summary),
+            (100., 620., Page::AddonHome(0)),
+        ] {
             self.swipe(from, to);
             assert_eq!(self.ui.app.navigation.page, page);
         }
@@ -89,7 +92,9 @@ fn the_add_on_has_a_screen_settings_and_a_screensaver() {
     panel.ui.app.navigation.scroll = air_display::nav::menu_tap(Page::About).unwrap().0;
     panel.ui.render(&mut panel.pixels).unwrap();
     let without = panel.pixels.clone();
-    // The tile appears once the add-on said what it has.
+    // The first answer of a new program is slow. The tile appears once it
+    // said what it has.
+    panel.settle("start");
     assert!(panel.settle("menu") != without);
     let scroll = panel.ui.app.navigation.scroll;
     panel.ui.app.navigation.page = Page::Sensors;
@@ -98,6 +103,10 @@ fn the_add_on_has_a_screen_settings_and_a_screensaver() {
     panel.ui.app.navigation.scroll = scroll;
     let (_, about) = air_display::nav::menu_tap(Page::About).unwrap();
     panel.tap(720. - about.x, about.y);
+    // The tile leads to the list, also with one add-on.
+    assert_eq!(panel.ui.app.navigation.page, Page::Addons);
+    panel.settle("list");
+    panel.tap_row(0);
     assert_eq!(panel.ui.app.navigation.page, Page::AddonMenu);
     let rows = panel.settle("rows");
 
@@ -167,21 +176,21 @@ fn the_settings_of_an_add_on_outlive_the_panel() {
     let start = |ui: &mut Preview| {
         let mut host = Host::new(file.clone());
         let until = Instant::now() + Duration::from_secs(20);
-        while ui.app.addon.manifest.is_none() {
-            assert!(Instant::now() < until, "{:?}", ui.app.addon.error);
+        while ui.app.addons.open().manifest.is_none() {
+            assert!(Instant::now() < until, "{:?}", ui.app.addons.open().error);
             host.pump(&mut ui.app);
             std::thread::sleep(Duration::from_millis(10));
         }
         host
     };
     let span = |ui: &Preview| {
-        let manifest = ui.app.addon.manifest.as_ref().unwrap();
-        ui.app.addon.value(&manifest.settings[1])
+        let manifest = ui.app.addons.open().manifest.as_ref().unwrap();
+        ui.app.addons.open().value(&manifest.settings[1])
     };
     let mut ui = Preview::new().unwrap();
     let mut host = start(&mut ui);
     assert_eq!(span(&ui), 1);
-    ui.app.addon.change(1);
+    ui.app.addons.open_mut().change(1);
     host.pump(&mut ui.app);
     let mut ui = Preview::new().unwrap();
     let _host = start(&mut ui);
@@ -190,35 +199,64 @@ fn the_settings_of_an_add_on_outlive_the_panel() {
 }
 
 #[test]
-#[ignore = "needs `cargo build -p air-addon --example pulse`"]
-fn the_panel_follows_the_installed_file() {
-    let dir = std::env::temp_dir().join(format!("local-air-installed-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("addon");
+#[ignore = "needs: cargo build -p air-addon --examples"]
+fn several_installed_add_ons_run_side_by_side() {
+    let addons = std::env::temp_dir().join(format!("local-air-installed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&addons);
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/debug/examples");
+    let put = |folder: &str, example: &str| {
+        let folder = addons.join(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::copy(examples.join(example), folder.join("addon")).unwrap();
+    };
     let mut ui = Preview::new().unwrap();
-    let mut installed = Installed::new(file.clone());
+    ui.app.screen.unix = 1_797_349_260;
+    let mut pixels = vec![[0; 4]; SIDE * SIDE];
+    let mut installed = Installed::new(addons.clone());
     assert!(!installed.pump(&mut ui.app));
     assert!(installed.deadline().is_none());
-    std::fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/debug/examples/pulse"),
-        &file,
-    )
-    .unwrap();
-    let until = std::time::Instant::now() + Duration::from_secs(20);
-    while ui.app.addon.manifest.is_none() {
-        assert!(
-            std::time::Instant::now() < until,
-            "{:?}",
-            ui.app.addon.error
-        );
-        installed.pump(&mut ui.app);
-        std::thread::sleep(Duration::from_millis(10));
+    put("pulse", "pulse");
+    put("gallery", "gallery");
+    // The panel looks for new files once a second.
+    let mut wait = |ui: &mut Preview, installed: &mut Installed, time| {
+        let until = Instant::now() + Duration::from_millis(time);
+        while Instant::now() < until {
+            installed.pump(&mut ui.app);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        ui.render(&mut pixels).unwrap();
+        pixels.clone()
+    };
+    let tap = |ui: &mut Preview, x, y| {
+        for down in [true, false] {
+            ui.app.input(Pointer::button(x, y, down));
+        }
+    };
+    wait(&mut ui, &mut installed, 2500);
+    for id in ["pulse", "gallery"] {
+        let addon = ui.app.addons.get(id).unwrap();
+        assert!(addon.manifest.is_some(), "{:?}", addon.error);
     }
-    ui.app.navigation.page = Page::Addon(0);
-    std::fs::remove_dir_all(&dir).unwrap();
-    assert!(installed.pump(&mut ui.app));
-    assert!(ui.app.addon.manifest.is_none());
-    assert!(ui.app.navigation.page == Page::Sensors);
+    // One tile in the settings leads to the list of them.
+    ui.app.navigation.page = Page::Addons;
+    let list = wait(&mut ui, &mut installed, 300);
+    save("addons", &list);
+    let row = settings::row(0).center();
+    tap(&mut ui, row.x, row.y);
+    assert_eq!(ui.app.navigation.page, Page::AddonMenu);
+    assert_eq!(ui.app.addons.open().id, "gallery");
+    assert!(wait(&mut ui, &mut installed, 300) != list);
+    tap(&mut ui, 55., 55.);
+    assert_eq!(ui.app.navigation.page, Page::Addons);
+    // Removing the open one leaves its pages.
+    let row = settings::row(0).center();
+    tap(&mut ui, row.x, row.y);
+    std::fs::remove_dir_all(addons.join("gallery")).unwrap();
+    wait(&mut ui, &mut installed, 1500);
+    assert!(ui.app.addons.get("gallery").is_none());
+    assert_eq!(ui.app.navigation.page, Page::Sensors);
+    assert!(ui.app.addons.get("pulse").is_some());
+    std::fs::remove_dir_all(&addons).unwrap();
 }
 
 #[test]
@@ -296,7 +334,7 @@ fn a_text_typed_on_the_keyboard_reaches_the_add_on() {
 #[test]
 fn a_long_page_of_an_add_on_scrolls_to_its_last_rows() {
     let mut ui = Preview::new().unwrap();
-    ui.app.addon.manifest = Some(air_addon::Manifest {
+    ui.app.addons.entry("").manifest = Some(air_addon::Manifest {
         name: "Long".into(),
         screens: (0..9).map(|i| format!("Screen {i}")).collect(),
         ..Default::default()

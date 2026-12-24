@@ -32,10 +32,29 @@ impl App {
                 }
             }
             Action::Saver(saver) => p.select_saver(saver),
-            Action::AddonSaver => p.select_addon_saver(),
+            Action::AddonSaver(id) => p.select_addon_saver(id),
             Action::SaverDelay(minutes) => p.saver_min = minutes,
             Action::PreviewSaver => self.screen.show_saver(),
         }
+    }
+
+    fn addons_tap(&mut self, start: Point, pos: Point) -> bool {
+        let scroll = self.navigation.scroll;
+        let hit = |i: &usize| {
+            let row = settings::row(*i).lowered(-scroll);
+            let inside = |at: Point| at.inside(settings::LIST) && at.inside(row);
+            inside(start) && inside(pos)
+        };
+        let count = self.addons.listed().count();
+        let chosen = (0..count).find(hit);
+        let Some(id) = chosen.and_then(|i| Some(self.addons.listed().nth(i)?.0.id.clone())) else {
+            return false;
+        };
+        self.addons.choose(&id);
+        // Back returns to the list where it was.
+        self.go_to(Page::AddonMenu);
+        self.navigation.scroll = 0.;
+        true
     }
 
     fn addon_tap(&mut self, start: Point, pos: Point) -> bool {
@@ -47,13 +66,14 @@ impl App {
             let inside = |at: Point| at.inside(settings::LIST) && at.inside(placed(*i));
             inside(start) && inside(pos)
         };
-        let Some(index) = (0..self.addon.rows().count()).find(hit) else {
+        let addon = self.addons.open_mut();
+        let Some(index) = (0..addon.rows().count()).find(hit) else {
             return false;
         };
-        let screens = self.addon.manifest.as_ref().map_or(0, |m| m.screens.len());
+        let screens = addon.manifest.as_ref().map_or(0, |m| m.screens.len());
         let row = placed(index).center().y;
         // A row borrows the manifest, so take what the tap needs from it.
-        let (open, toggle) = match self.addon.rows().nth(index) {
+        let (open, toggle) = match addon.rows().nth(index) {
             Some(Row::Screen(screen, _)) => (Some(screen), false),
             Some(Row::Setting(s)) => {
                 let toggle = matches!(s.kind, air_addon::wire::Kind::Toggle(_));
@@ -63,7 +83,7 @@ impl App {
         };
         if let Some(screen) = open {
             self.navigation.page = Page::Addon(screen);
-        } else if let Some(value) = self.addon.change(index - screens) {
+        } else if let Some(value) = addon.change(index - screens) {
             if toggle {
                 self.navigation.motion.switched(row, value != 0);
             }
@@ -111,9 +131,10 @@ impl App {
             },
             Page::Menu => self.navigation.step_back(Page::Quick),
             // The add-on goes back within its screen first.
-            Page::Addon(_) if self.addon.leave_page() => {}
+            Page::Addon(_) if self.addons.open_mut().leave_page() => {}
             Page::Addon(_) => self.navigation.step_back(Page::AddonMenu),
-            Page::AddonMenu => self.navigation.go_back(Page::Menu),
+            Page::AddonMenu => self.navigation.go_back(Page::Addons),
+            Page::Addons => self.navigation.go_back(Page::Menu),
             Page::AddonInput(screen) => self.navigation.step_back(Page::Addon(screen)),
             Page::TvocHelp => self.navigation.step_back(Page::Sensors),
             Page::History => self.navigation.go_back(Page::Sensors),
@@ -254,9 +275,10 @@ impl App {
                 }
                 let index = row * 2 + col;
                 // The add-on takes the free cell after the other tiles.
-                let addon = (index == MENU_PAGES.len() && self.addon.manifest.is_some())
-                    .then_some(&Page::AddonMenu);
-                let Some(&page) = MENU_PAGES.get(index).or(addon) else {
+                // The add-ons take the free cell after the other tiles.
+                let addons = (index == MENU_PAGES.len() && self.addons.listed().next().is_some())
+                    .then_some(Page::Addons);
+                let Some(page) = MENU_PAGES.get(index).copied().or(addons) else {
                     return false;
                 };
                 if page == Page::PrivateCloud {
@@ -265,7 +287,7 @@ impl App {
                 }
                 // The page scrolls: it starts at the top and returns to the
                 // menu where it was.
-                if matches!(page, Page::About | Page::AddonMenu) {
+                if matches!(page, Page::About | Page::Addons) {
                     self.go_to(page);
                     self.navigation.scroll = 0.;
                 } else {
@@ -273,6 +295,7 @@ impl App {
                 }
             }
             Page::AddonMenu => return self.addon_tap(start, pos),
+            Page::Addons => return self.addons_tap(start, pos),
             Page::AddonInput(screen) => match self.type_key(start, pos) {
                 Some(crate::wifi::KeyboardKey::Submit) => self.enter_addon_text(screen),
                 Some(_) => {}
@@ -378,9 +401,9 @@ impl App {
             | Page::OffTimer(_)
             | Page::Saver
             | Page::SaverTimer => {
-                let addon = self.addon.saver_name();
-                let scrolls = self.navigation.page == Page::Saver && addon.is_some();
-                let Some(action) = crate::screen::pages::list(self.navigation.page, p, addon)
+                let savers: Vec<_> = self.addons.savers().collect();
+                let scrolls = self.navigation.page == Page::Saver && !savers.is_empty();
+                let Some(action) = crate::screen::pages::list(self.navigation.page, p, &savers)
                     .map(|list| match scrolls {
                         true => list.scrolled(crate::settings::LIST, scroll),
                         false => list,

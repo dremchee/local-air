@@ -31,7 +31,7 @@ impl Egui {
             selected: app.navigation.motion.dot(app.navigation.page.home_index()),
         }
         .paint(p);
-        if matches!(app.navigation.page, Page::Summary | Page::AddonHome) {
+        if matches!(app.navigation.page, Page::Summary | Page::AddonHome(_)) {
             return;
         }
         p.text(

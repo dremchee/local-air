@@ -31,7 +31,7 @@ pub enum Action {
         minutes: u32,
     },
     Saver(u8),
-    AddonSaver,
+    AddonSaver(u64),
     SaverDelay(u32),
     /// Show the chosen screensaver now.
     PreviewSaver,
@@ -64,7 +64,11 @@ pub(crate) fn interval(locale: Locale, m: u32) -> String {
 }
 
 /// The lines of a screen settings page, or `None` for other pages.
-pub fn list(page: Page, prefs: &Preferences, addon: Option<&str>) -> Option<List<'static, Action>> {
+pub fn list(
+    page: Page,
+    prefs: &Preferences,
+    savers: &[(u64, &str)],
+) -> Option<List<'static, Action>> {
     let locale = prefs.locale;
     let clock = |m: u16| {
         prefs
@@ -194,7 +198,13 @@ pub fn list(page: Page, prefs: &Preferences, addon: Option<&str>) -> Option<List
                 interval(locale, prefs.saver_min),
                 Action::Open(Page::SaverTimer),
             ));
-            let own = addon.is_some() && prefs.addon_saver;
+            // The add-on whose screensaver is drawn, if one of these is.
+            let chosen = savers
+                .iter()
+                .find(|(id, _)| prefs.addon_saver_id == 0 || *id == prefs.addon_saver_id)
+                .filter(|_| prefs.addon_saver)
+                .map(|(id, _)| *id);
+            let own = chosen.is_some();
             for saver in SAVERS {
                 items.push(choice(
                     locale.text(saver_name(saver)).into(),
@@ -202,8 +212,9 @@ pub fn list(page: Page, prefs: &Preferences, addon: Option<&str>) -> Option<List
                     Action::Saver(saver),
                 ));
             }
-            if let Some(name) = addon {
-                items.push(choice(name.into(), own, Action::AddonSaver));
+            for &(id, name) in savers {
+                let selected = chosen == Some(id);
+                items.push(choice(name.into(), selected, Action::AddonSaver(id)));
             }
             items.push(Item::new(
                 Line::Button {

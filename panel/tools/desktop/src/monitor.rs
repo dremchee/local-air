@@ -14,7 +14,8 @@ const LINES: usize = 40;
 pub struct Monitor {
     /// A name and a value for each fact.
     pub facts: Vec<(&'static str, String)>,
-    pub addon: bool,
+    /// The folder of each add-on on it, with its name and version.
+    pub addons: Vec<(String, String)>,
     pub battery: Option<u8>,
     /// The state of the battery driver, as the panel reads it.
     pub supply: String,
@@ -67,16 +68,16 @@ impl Watch {
 
 fn read() -> Option<Monitor> {
     let root = device_paths::CONFIG;
-    let installed = package::installed_path();
-    let installed = installed.to_string_lossy();
+    let addons = package::installed_dir();
+    let addons = addons.to_string_lossy();
     let script = format!(
         "ifconfig wlan0; echo @@; cat /proc/uptime; echo @@; \
          cat /sys/class/power_supply/battery/capacity; \
          cat /sys/class/power_supply/battery/status; echo @@; \
          cat /proc/meminfo; echo @@; df /data; echo @@; \
          cat {root}/appliance/manifest; echo @@; \
-         test -f {installed} && echo yes; echo @@; \
-         cat {installed}.json; echo @@; \
+         for d in {addons}/*; do if test -f $d/addon; \
+         then echo \"+${{d##*/}}\"; cat $d/addon.json; echo; fi; done; echo @@; \
          cat {root}/display.json; echo @@; \
          tail -n {LINES} {root}/debug/panel.log; \
          tail -n {LINES} {root}/debug/station.log"
@@ -87,8 +88,7 @@ fn read() -> Option<Monitor> {
 
 fn parse(text: &str) -> Option<Monitor> {
     let parts: Vec<_> = text.split("@@\n").collect();
-    let [network, uptime, battery, memory, space, files, addon, described, settings, log] =
-        parts.as_slice()
+    let [network, uptime, battery, memory, space, files, addons, settings, log] = parts.as_slice()
     else {
         return None;
     };
@@ -133,26 +133,49 @@ fn parse(text: &str) -> Option<Monitor> {
         hash.get(..8).map(str::to_owned)
     });
     fact("Panel build", build);
-    let installed = addon.trim() == "yes";
-    let described: Option<serde_json::Value> = serde_json::from_str(described.trim()).ok();
-    let named = described.and_then(|d| {
-        let name = d["name"].as_str()?;
-        let version = d["version"].as_str()?;
-        Some(format!("{name} {version}"))
-    });
-    let named = named.filter(|_| installed);
-    let none = if installed { "Unnamed" } else { "None" };
-    fact("Add-on", named.or_else(|| Some(none.into())));
+    let addons = installed(addons);
+    if addons.is_empty() {
+        fact("Add-ons", Some("None".into()));
+    }
     let mut lines: Vec<_> = log.lines().filter_map(entry).collect();
     lines.sort_by(|a, b| a.0.cmp(b.0));
     Some(Monitor {
         facts,
-        addon: installed,
+        addons,
         battery: level,
         supply,
         settings: settings.trim().into(),
         log: lines.into_iter().map(|(_, entry)| entry).collect(),
     })
+}
+
+/// The add-ons of the listing: a line with `+` and the folder, then what the
+/// manifest in it says.
+fn installed(listing: &str) -> Vec<(String, String)> {
+    let mut found: Vec<(&str, String)> = Vec::new();
+    for line in listing.lines() {
+        match line.strip_prefix('+') {
+            Some(id) => found.push((id.trim(), String::new())),
+            None => {
+                if let Some((_, said)) = found.last_mut() {
+                    said.push_str(line);
+                }
+            }
+        }
+    }
+    found
+        .into_iter()
+        .filter(|(id, _)| package::is_folder(id))
+        .map(|(id, said)| {
+            let said: Option<serde_json::Value> = serde_json::from_str(&said).ok();
+            let named = said.and_then(|d| {
+                let name = d["name"].as_str()?;
+                let version = d["version"].as_str()?;
+                Some(format!("{name} {version}"))
+            });
+            (id.into(), named.unwrap_or_else(|| id.into()))
+        })
+        .collect()
 }
 
 /// A line of a journal: the time, the program, the module and the message.
@@ -179,8 +202,8 @@ mod tests {
         let text = "  inet addr:192.168.1.5  Mask:x\n@@\n3720.5 1\n@@\n93\nCharging\n\
             @@\nMemTotal: 9 kB\nMemFree: 71680 kB\n@@\nhead\n\
             /dev/x 108674 38571 62464 38% /data\n@@\n\
-            0432dd22603dc839  air-display\n@@\nyes\n@@\n\
-            {\"name\":\"Mine\",\"version\":\"0.1.0\"}\n@@\n\
+            0432dd22603dc839  air-display\n@@\n+mine\n{\n \"name\": \"Mine\",\n \
+            \"version\": \"0.1.0\"\n}\n+by-hand\n@@\n\
             {\"version\":1}\n@@\n\
             2026-12-22T16:52:30.093Z panel air_wifi: scan: 17 networks\n";
         let monitor = parse(text).unwrap();
@@ -194,11 +217,16 @@ mod tests {
                 "Charging",
                 "70 MB",
                 "61 MB",
-                "0432dd22",
-                "Mine 0.1.0"
+                "0432dd22"
             ]
         );
-        assert!(monitor.addon);
+        assert_eq!(
+            monitor.addons,
+            [
+                ("mine".into(), "Mine 0.1.0".into()),
+                ("by-hand".into(), "by-hand".into())
+            ]
+        );
         assert_eq!(monitor.log[0].area, "panel air_wifi");
         assert_eq!(monitor.log[0].message, "scan: 17 networks");
     }

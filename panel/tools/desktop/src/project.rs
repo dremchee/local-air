@@ -186,7 +186,9 @@ impl Project {
                         air_journal::report!("{line}");
                     }
                     self.host = None;
-                    app.addon.show_message("The build failed, see Logs");
+                    app.addons
+                        .open_mut()
+                        .show_message("The build failed, see Logs");
                 }
             }
             return true;
@@ -210,7 +212,7 @@ impl Project {
         });
         self.build = Some(rx);
         if self.host.is_none() {
-            app.addon.show_message("Building…");
+            app.addons.open_mut().show_message("Building…");
         }
         true
     }
@@ -331,10 +333,10 @@ mod tests {
         let mut project = Project::open(&dir).unwrap();
         let mut ui = Preview::new().unwrap();
         let until = Instant::now() + Duration::from_secs(600);
-        while ui.app.addon.manifest.is_none() {
-            assert!(Instant::now() < until, "{:?}", ui.app.addon.error);
+        while ui.app.addons.open().manifest.is_none() {
+            assert!(Instant::now() < until, "{:?}", ui.app.addons.open().error);
             project.pump(&mut ui.app);
-            assert!(ui.app.addon.error.as_deref() != Some("The build failed, see Logs"));
+            assert!(ui.app.addons.open().error.as_deref() != Some("The build failed, see Logs"));
             std::thread::sleep(Duration::from_millis(50));
         }
         drop(project);

@@ -94,12 +94,19 @@ pub struct Preferences {
     /// again while the add-on is missing.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub addon_saver: bool,
+    /// Which add-on that is, see [`super::addon::salt`].
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub addon_saver_id: u64,
     pub saver_min: u32,
     pub adapter_min: u32,
     pub battery_min: u32,
     pub night: bool,
     pub from: u16,
     pub to: u16,
+}
+
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }
 
 /// CO₂, the large card before the choice was kept.
@@ -138,6 +145,7 @@ impl Default for Preferences {
             saver: 1,
             eyes: false,
             addon_saver: false,
+            addon_saver_id: 0,
             saver_min: 5,
             adapter_min: NEVER,
             battery_min: 5,
@@ -162,10 +170,11 @@ impl Preferences {
         self.addon_saver = false;
     }
 
-    pub fn select_addon_saver(&mut self) {
+    pub fn select_addon_saver(&mut self, id: u64) {
         // The eyes are drawn above every other screensaver.
         self.eyes = false;
         self.addon_saver = true;
+        self.addon_saver_id = id;
     }
 
     /// Number a confirmed fresh-air calibration for the station.

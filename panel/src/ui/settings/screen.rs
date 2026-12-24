@@ -191,10 +191,10 @@ impl Egui {
             Page::OffTimer(adapter) => self.segments(app, p, Segments::Power, !adapter, 0.),
             _ => {}
         }
-        let addon = app.addon.saver_name();
-        if let Some(mut list) = crate::screen::pages::list(page, &prefs, addon) {
+        let savers: Vec<_> = app.addons.savers().collect();
+        if let Some(mut list) = crate::screen::pages::list(page, &prefs, &savers) {
             let mut within = p.clone();
-            if page == Page::Saver && addon.is_some() {
+            if page == Page::Saver && !savers.is_empty() {
                 list = list.scrolled(crate::settings::LIST, app.visual_scroll());
                 // The rows that scroll up stay below the title.
                 within = p.with_clip_rect(Rect::from(crate::settings::LIST));

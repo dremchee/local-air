@@ -3,6 +3,8 @@ use super::{project::Action, *};
 
 /// A fact of the monitor, closer than a control.
 const FACT: f32 = 40.;
+/// The width of the link that removes an add-on.
+const REMOVE: f32 = 56.;
 
 /// The group of the Device tab. Returns its height.
 pub(super) fn group(ui: &Ui, view: &mut View, info: project::Info, top: f32) -> f32 {
@@ -30,12 +32,17 @@ pub(super) fn group(ui: &Ui, view: &mut View, info: project::Info, top: f32) -> 
         text(ui, LEFT, at, name, LABEL);
         text_right(ui, RIGHT, at, value, TEXT);
     }
+    for (i, (_, name)) in monitor.addons.iter().enumerate() {
+        separator(ui, y);
+        let at = row(ui, &mut y, false);
+        text(ui, LEFT, at, name, LABEL);
+        if link(ui, RIGHT - REMOVE, at, "Remove", NAME) {
+            view.action = Some(Action::Remove(i));
+        }
+    }
     let at = row(ui, &mut y, false);
     if link(ui, LEFT, at, "Disconnect", NAME) {
         view.action = Some(Action::Disconnect);
-    }
-    if monitor.addon && link(ui, 130., at, "Remove add-on", NAME) {
-        view.action = Some(Action::Remove);
     }
     y - top
 }

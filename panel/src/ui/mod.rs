@@ -95,7 +95,7 @@ impl BenchRenderer for EguiSoftwareRender {
 
 pub struct Egui {
     ctx: Context,
-    /// The name on the add-on tile of the cached menu.
+    /// The name on the add-ons tile of the cached menu.
     addon_tile: Option<String>,
     addon_images: std::collections::HashMap<u64, TextureHandle>,
     addon_effects: std::collections::HashMap<u64, addon::Computed>,
@@ -362,8 +362,8 @@ impl Egui {
                 }
 
                 if app.screen.mode == screen::Mode::Saver {
-                    if !eyes && app.addon_saver_active() {
-                        self.addon_drawing(app, p, rect);
+                    if let Some(addon) = app.addon_saver().filter(|_| !eyes) {
+                        self.addon_drawing(addon, p, rect);
                         return;
                     }
                     if eyes {

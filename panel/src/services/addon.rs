@@ -1,6 +1,7 @@
 //! Runs an add-on as a process of its own. It can crash or
 //! hang without taking the panel with it: there is one input in flight at a
 //! time, and a thread reads the answers.
+use crate::app::addon::{Addon, MAX_ADDONS};
 use crate::app::forecast::data::Sky;
 use crate::{app::App, nav::Page, screen::Mode, system::Power, KEYS, SENSORS};
 use air_addon::wire::{self, Data, Frame, Input, Manifest, Reading, View, Weather};
@@ -19,6 +20,7 @@ use std::{
 const HUNG: Duration = Duration::from_secs(3);
 
 pub struct Host {
+    id: String,
     path: PathBuf,
     modified: Option<SystemTime>,
     run: Option<Run>,
@@ -98,20 +100,22 @@ impl Run {
 
     /// Takes the answer, then asks for the next frame when there is a reason.
     /// True when there is something new to draw.
-    fn pump(&mut self, app: &mut App, now_ms: u64) -> Result<bool, String> {
+    fn pump(&mut self, app: &mut App, id: &str, now_ms: u64) -> Result<bool, String> {
         let now = Instant::now();
         let mut changed = false;
         match self.messages.try_recv() {
             Ok(Ok(Message::Hello(version, manifest))) => {
                 self.sent = None;
                 self.version = version;
-                app.addon.manifest = Some(manifest);
+                app.addons.entry(id).manifest = Some(manifest);
                 if app.navigation.page == Page::AddonMenu {
-                    let limit = app.addon.scroll_limit();
+                    let limit = app.addons.open().scroll_limit();
                     app.navigation.scroll = app.navigation.scroll.min(limit);
                 }
                 // A new build may have dropped the page in sight.
-                if app.navigation.page == Page::AddonHome && app.first_home() > -2 {
+                if matches!(app.navigation.page, Page::AddonHome(_))
+                    && app.navigation.page.home_index() < app.first_home()
+                {
                     app.navigation.page = Page::Sensors;
                     app.navigation.motion.cancel();
                 }
@@ -123,8 +127,10 @@ impl Run {
                 }
                 self.due = (frame.repaint_ms != wire::NEVER)
                     .then(|| now + Duration::from_millis(frame.repaint_ms.into()));
-                app.addon.receive(frame);
-                app.open_addon_keyboard();
+                app.addons.entry(id).receive(frame);
+                if app.addons.open_id() == id {
+                    app.open_addon_keyboard();
+                }
                 changed = true;
             }
             Ok(Err(e)) if e.kind() == io::ErrorKind::UnexpectedEof => return Err("stopped".into()),
@@ -138,24 +144,26 @@ impl Run {
                 false => Ok(changed),
             };
         }
-        let view = view(app);
-        let data = data(app);
+        let view = view(app, id);
+        app.addons.entry(id);
+        let data = data(app, id);
         let moved = view != self.view;
+        let addon = app.addons.entry(id);
         if moved {
             // What was drawn belongs to the view that was left.
-            app.addon.draws.clear();
-            app.addon.inner = None;
-            app.addon.touches.clear();
+            addon.draws.clear();
+            addon.inner = None;
+            addon.touches.clear();
             self.view = view;
             changed = true;
         }
         // It waits for the screen it was typed for.
         let text = match view {
-            View::Screen(_) => app.addon.typed.take(),
+            View::Screen(_) => addon.typed.take(),
             _ => None,
         };
         let idle = text.is_none()
-            && app.addon.touches.is_empty()
+            && addon.touches.is_empty()
             && data == self.data
             && self.due.is_none_or(|due| now < due);
         if view == View::Hidden || (idle && !moved) {
@@ -166,13 +174,13 @@ impl Run {
         let metrics = tell.then(crate::ui::metrics).transpose();
         let metrics = metrics.map_err(|e| e.to_string())?;
         let lifted = |t: &wire::Touch| matches!(t, wire::Touch::Up(..));
-        app.addon.tapped = app.addon.touches.iter().any(lifted);
+        addon.tapped = addon.touches.iter().any(lifted);
         Input {
             text,
             metrics,
             now_ms,
             view,
-            touches: std::mem::take(&mut app.addon.touches),
+            touches: std::mem::take(&mut addon.touches),
             data,
         }
         .write(&mut self.input, self.version)
@@ -182,28 +190,50 @@ impl Run {
     }
 }
 
-fn view(app: &App) -> View {
+fn view(app: &App, id: &str) -> View {
     let open = app.power == Power::Closed;
     match app.navigation.page {
-        Page::Addon(screen) if open && app.screen.mode == Mode::Active => {
+        Page::Addon(screen)
+            if open && app.screen.mode == Mode::Active && app.addons.open_id() == id =>
+        {
             View::Screen(screen.into())
         }
         page if open && app.screen.mode == Mode::Active && page.is_home() => {
             // It is in sight during a swipe too, and past the last page when
             // the pages wrap around.
-            let at = app.navigation.motion.position(page.home_index());
-            let shown = at < -1. || (app.screen.prefs.wrap && at > 1.);
-            match shown && app.first_home() < -1 {
-                true => View::Home,
+            match app.addons.home_of(id) {
+                Some(place) if in_sight(app, page, Page::AddonHome(place)) => View::Home,
+                _ => View::Hidden,
+            }
+        }
+        _ if open && app.screen.mode == Mode::Saver => {
+            match app.addon_saver().is_some_and(|a| a.id == id) {
+                true => View::Saver,
                 false => View::Hidden,
             }
         }
-        _ if open && app.screen.mode == Mode::Saver && app.addon_saver_active() => View::Saver,
         _ => View::Hidden,
     }
 }
 
-fn data(app: &App) -> Data {
+fn in_sight(app: &App, page: Page, own: Page) -> bool {
+    let first = f32::from(app.first_home());
+    let own = f32::from(own.home_index());
+    if own < first {
+        return false;
+    }
+    let mut apart = app.navigation.motion.position(page.home_index()) - own;
+    if app.screen.prefs.wrap {
+        // The pages from the first to the quick panel make a ring.
+        let count = 2. - first;
+        apart = (apart + count / 2.).rem_euclid(count) - count / 2.;
+    }
+    apart.abs() < 1.
+}
+
+fn data(app: &App, id: &str) -> Data {
+    let none = Addon::default();
+    let addon = app.addons.get(id).unwrap_or(&none);
     let prefs = &app.screen.prefs;
     Data {
         locale: serde_json::to_value(prefs.locale)
@@ -230,14 +260,13 @@ fn data(app: &App) -> Data {
                 unit: prefs.units.localized_label(sensor, prefs.locale).into(),
             })
             .collect(),
-        history: app.addon.history.clone(),
+        history: addon.history.clone(),
         weather: weather(app),
-        values: app
-            .addon
+        values: addon
             .manifest
             .iter()
             .flat_map(|m| &m.settings)
-            .map(|s| (s.key.clone(), app.addon.value(s)))
+            .map(|s| (s.key.clone(), addon.value(s)))
             .collect(),
     }
 }
@@ -289,7 +318,7 @@ impl History {
                 app.set_addon_history(&day);
             }
         }
-        let asks = app.addon.manifest.as_ref().is_some_and(|m| m.history);
+        let asks = app.addon_asks_history();
         let due = app.addon_needs_history() || self.next.is_some_and(|n| Instant::now() >= n);
         let waits = self.next.is_some_and(|n| Instant::now() < n);
         if !asks || self.job.is_some() || !due || (app.addon_needs_history() && waits) {
@@ -306,58 +335,113 @@ impl History {
     }
 }
 
-/// The add-on somebody put on the monitor, while the file is there.
+/// The add-ons somebody put on the monitor, while their files are there. Each
+/// has a folder of its own with its program, settings and data.
 pub struct Installed {
-    path: PathBuf,
-    host: Option<Host>,
+    folder: PathBuf,
+    hosts: Vec<Host>,
+    looked: Option<Instant>,
 }
 
+/// How often the panel looks for an add-on put on it or taken off.
+const LOOK: Duration = Duration::from_secs(1);
+
 impl Installed {
-    pub fn new(path: PathBuf) -> Self {
+    pub fn new(folder: PathBuf) -> Self {
         // The simulator looks for this marker before it uploads a program.
-        air_journal::report!("air-addon-host: {}", path.display());
-        Self { path, host: None }
+        air_journal::report!("air-addons-host: {}", folder.display());
+        Self {
+            folder,
+            hosts: Vec::new(),
+            looked: None,
+        }
+    }
+
+    /// The programs there are, by the name of their folder.
+    fn found(&self) -> Vec<(String, PathBuf)> {
+        let mut found: Vec<_> = std::fs::read_dir(&self.folder)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let entry = entry.ok()?;
+                let id = entry.file_name().into_string().ok()?;
+                Some((id, entry.path().join("addon")))
+            })
+            .filter(|(_, program)| program.is_file())
+            .collect();
+        found.sort();
+        found.truncate(MAX_ADDONS);
+        found
+    }
+
+    /// Start the new ones and stop those that are gone. True when one went.
+    fn look(&mut self, app: &mut App) -> bool {
+        let found = self.found();
+        let mut gone = false;
+        self.hosts.retain(|host| {
+            let there = found.iter().any(|(id, _)| *id == host.id);
+            if !there {
+                // The page may belong to it.
+                let open = app.addons.open_id() == host.id;
+                app.addons.remove(&host.id);
+                leave(app, open);
+                gone = true;
+            }
+            there
+        });
+        for (id, program) in found {
+            if !self.hosts.iter().any(|host| host.id == id) {
+                self.hosts.push(Host::named(id, program));
+            }
+        }
+        gone
     }
 
     /// Call on every turn of the panel. True when the display needs a new
     /// frame.
     pub fn pump(&mut self, app: &mut App) -> bool {
-        if self.path.is_file() {
-            let host = self
-                .host
-                .get_or_insert_with(|| Host::new(self.path.clone()));
-            return host.pump(app);
+        let due = self.looked.is_none_or(|at| at.elapsed() >= LOOK);
+        let mut changed = false;
+        if due {
+            self.looked = Some(Instant::now());
+            changed = self.look(app);
         }
-        if self.host.take().is_none() {
-            return false;
+        for host in &mut self.hosts {
+            changed |= host.pump(app);
         }
-        app.addon.close();
-        if matches!(
-            app.navigation.page,
-            Page::AddonHome | Page::AddonMenu | Page::Addon(_) | Page::AddonInput(_)
-        ) {
-            app.navigation.page = Page::Sensors;
-            app.navigation.motion.cancel();
-        }
-        true
+        changed
     }
 
     /// When an idle panel has to look again for an answer or a new frame.
     pub fn deadline(&self) -> Option<Instant> {
-        let run = self.host.as_ref()?.run.as_ref()?;
-        let soon = Instant::now() + Duration::from_millis(8);
-        if run.sent.is_some() {
-            return Some(soon);
-        }
-        // Readings change while it is in sight.
-        let later = Instant::now() + Duration::from_millis(200);
-        (run.view != View::Hidden).then(|| run.due.map_or(later, |due| due.clamp(soon, later)))
+        self.hosts.iter().filter_map(Host::deadline).min()
+    }
+}
+
+/// Step off a page that shows nothing any more.
+fn leave(app: &mut App, open: bool) {
+    let page = app.navigation.page;
+    let lost = match page {
+        Page::AddonHome(_) => page.home_index() < app.first_home(),
+        Page::AddonMenu | Page::Addon(_) | Page::AddonInput(_) => open,
+        Page::Addons => app.addons.listed().next().is_none(),
+        _ => false,
+    };
+    if lost {
+        app.navigation.page = Page::Sensors;
+        app.navigation.motion.cancel();
     }
 }
 
 impl Host {
+    /// The only add-on, as a project of the simulator has it.
     pub fn new(path: PathBuf) -> Self {
+        Self::named(String::new(), path)
+    }
+
+    fn named(id: String, path: PathBuf) -> Self {
         Self {
+            id,
             path,
             modified: None,
             run: None,
@@ -375,14 +459,17 @@ impl Host {
         // No file is the usual case: nothing was changed yet.
         let text = std::fs::read(self.settings()).unwrap_or_default();
         self.saved = serde_json::from_slice(&text).unwrap_or_default();
-        app.addon.values = self.saved.clone();
+        app.addons.entry(&self.id).values = self.saved.clone();
     }
 
     fn save(&mut self, app: &App) {
-        if app.addon.values == self.saved {
+        let Some(addon) = app.addons.get(&self.id) else {
+            return;
+        };
+        if addon.values == self.saved {
             return;
         }
-        self.saved.clone_from(&app.addon.values);
+        self.saved.clone_from(&addon.values);
         let file = self.settings();
         let next = file.with_extension("settings.next");
         let written = serde_json::to_vec(&self.saved)
@@ -394,20 +481,33 @@ impl Host {
         }
     }
 
+    /// When an idle panel has to look again for an answer or a new frame.
+    pub fn deadline(&self) -> Option<Instant> {
+        let run = self.run.as_ref()?;
+        let soon = Instant::now() + Duration::from_millis(8);
+        if run.sent.is_some() {
+            return Some(soon);
+        }
+        // Readings change while it is in sight.
+        let later = Instant::now() + Duration::from_millis(200);
+        (run.view != View::Hidden).then(|| run.due.map_or(later, |due| due.clamp(soon, later)))
+    }
+
     /// Call often. It starts the add-on and starts it again when its file
     /// changes. True when the display needs a new frame.
     pub fn pump(&mut self, app: &mut App) -> bool {
         let modified = std::fs::metadata(&self.path)
             .and_then(|m| m.modified())
             .ok();
-        if self.modified.is_none() {
-            self.load(app);
+        if self.modified.is_some() {
+            self.save(app);
         }
-        self.save(app);
         if self.modified.is_none() || modified != self.modified {
+            // Another program may have come with other files, or with none.
+            self.load(app);
             self.modified = Some(modified.unwrap_or(SystemTime::UNIX_EPOCH));
             self.run = None;
-            app.addon.restart();
+            app.addons.entry(&self.id).restart();
             match Run::start(&self.path) {
                 Ok(run) => self.run = Some(run),
                 Err(e) => self.fail(app, &e.to_string()),
@@ -418,7 +518,7 @@ impl Host {
         let Some(run) = &mut self.run else {
             return false;
         };
-        match run.pump(app, now_ms) {
+        match run.pump(app, &self.id, now_ms) {
             Ok(changed) => changed,
             Err(e) => {
                 self.fail(app, &e);
@@ -430,8 +530,9 @@ impl Host {
     fn fail(&mut self, app: &mut App, why: &str) {
         air_journal::report!("add-on {}: {why}", self.path.display());
         self.run = None;
-        app.addon.restart();
-        app.addon.error = Some(why.into());
+        let addon = app.addons.entry(&self.id);
+        addon.restart();
+        addon.error = Some(why.into());
     }
 }
 
@@ -443,12 +544,16 @@ mod tests {
     fn an_add_on_gets_the_weather_and_the_last_day() {
         let mut ui = crate::Preview::new().unwrap();
         let day = serde_json::json!({"sensors": {"co2": [400.0, null, 420.0]}});
+        ui.app.addons.entry("").manifest = Some(Manifest {
+            history: true,
+            ..Default::default()
+        });
         ui.app.set_addon_history(&day);
         ui.app.screen.prefs.location = crate::location::Selection::from_key("Europe/Moscow");
         let feed = crate::app::forecast::tests::live();
         ui.app.sync_display_time(feed["issued_s"].as_i64());
         ui.app.outdoor_update(Some(Ok(&feed)));
-        let data = data(&ui.app);
+        let data = data(&ui.app, "");
         assert_eq!(
             data.history,
             [("co2".into(), vec![Some(400.), None, Some(420.)])]

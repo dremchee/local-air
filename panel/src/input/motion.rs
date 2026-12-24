@@ -458,7 +458,7 @@ impl Motion {
             self.dot = Tween::new(self.dot(shown), index, self.now, 150);
         }
         if index < -1. {
-            Page::AddonHome
+            Page::AddonHome((-2. - index) as u8)
         } else if index < 0. {
             Page::Summary
         } else if index == 0. {

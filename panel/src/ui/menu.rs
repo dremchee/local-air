@@ -61,14 +61,14 @@ impl Egui {
             }
             .paint(p, tile.into());
         }
-        if let Some(manifest) = &app.addon.manifest {
+        if app.addons.listed().next().is_some() {
             let tile = Grid {
                 origin: crate::input::geometry::point(MENU_GRID.origin.x, offset),
                 ..MENU_GRID
             }
             .cell(MENU.len());
             MenuTile {
-                title: &manifest.name,
+                title: app.screen.prefs.locale.text(Key::AddOns),
                 icon: self.icon("sensor"),
             }
             .paint(p, tile.into());

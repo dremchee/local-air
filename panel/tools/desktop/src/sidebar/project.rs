@@ -20,8 +20,8 @@ pub enum Action {
     /// Show the monitor on USB instead of the simulation.
     Connect,
     Disconnect,
-    /// Take the add-on off the monitor.
-    Remove,
+    /// Take an add-on of the monitor off it, by its place in the list.
+    Remove(usize),
 }
 
 /// What the tab knows about the opened project.
@@ -77,10 +77,10 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
                 let name = path.file_name().unwrap_or(path.as_os_str());
                 text(ui, LEFT, y + 28., &name.to_string_lossy(), TEXT);
                 text(ui, LEFT, y + 52., &shorten(ui, path), LABEL);
-                let status = match &app.addon.error {
+                let status = match &app.addons.open().error {
                     _ if info.building => "Building…",
                     Some(error) => error,
-                    None if app.addon.manifest.is_some() => "Running",
+                    None if app.addons.open().manifest.is_some() => "Running",
                     None => "Starting…",
                 };
                 y = wrapped(ui, LEFT, y + 76., status, LABEL) + 20.;
@@ -117,7 +117,7 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
     } else {
         y += HEAD;
     }
-    let Some(manifest) = app.addon.manifest.clone() else {
+    let Some(manifest) = app.addons.open().manifest.clone() else {
         fill(ui, y - top);
         return false;
     };
@@ -154,11 +154,11 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
             y += HEAD;
             for (i, setting) in manifest.settings.iter().enumerate() {
                 let at = row(ui, &mut y, i == 0);
-                let value = app.addon.value(setting);
+                let value = app.addons.open().value(setting);
                 match &setting.kind {
                     Kind::Toggle(_) => {
                         if checkbox(ui, at, &setting.title, value != 0) {
-                            app.addon.change(i);
+                            app.addons.open_mut().change(i);
                             changed = true;
                         }
                     }
@@ -173,7 +173,7 @@ pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> b
                             (next + count - value as usize) % count
                         });
                         for _ in 0..steps {
-                            app.addon.change(i);
+                            app.addons.open_mut().change(i);
                         }
                         changed |= steps > 0;
                     }
@@ -192,12 +192,12 @@ fn show(app: &mut App, place: Place) {
     match place {
         // The home page stands left of the summary, which needs a clock.
         Place::Home if !app.screen.clock_unavailable => {
-            app.navigation.page = Page::AddonHome;
+            app.navigation.page = Page::AddonHome(0);
         }
         Place::Home => air_journal::report!("add-on: set the clock first"),
         Place::Screen(i) => app.navigation.page = Page::Addon(i),
         Place::Saver => {
-            app.screen.prefs.select_addon_saver();
+            app.screen.prefs.select_addon_saver(0);
             app.screen.show_saver();
         }
         Place::Menu => app.navigation.page = Page::AddonMenu,

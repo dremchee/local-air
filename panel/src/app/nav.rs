@@ -120,14 +120,17 @@ pub enum Page {
     Offset(crate::offset::View),
     Units(crate::units::View),
     DateTime(crate::datetime::View),
+    /// The add-ons that have something to open.
+    Addons,
     /// The screens and settings an add-on has.
     AddonMenu,
     /// A screen of an add-on.
     Addon(u8),
     /// The keyboard an add-on screen asked for.
     AddonInput(u8),
-    /// The page of the home screen an add-on draws, left of the summary.
-    AddonHome,
+    /// A page of the home screen an add-on draws, left of the summary. Zero
+    /// is the nearest one.
+    AddonHome(u8),
 }
 
 impl Page {
@@ -157,7 +160,7 @@ impl Page {
     pub fn is_home(self) -> bool {
         matches!(
             self,
-            Self::AddonHome | Self::Summary | Self::Sensors | Self::Quick | Self::Light
+            Self::AddonHome(_) | Self::Summary | Self::Sensors | Self::Quick | Self::Light
         )
     }
 
@@ -165,7 +168,7 @@ impl Page {
     /// quick panel.
     pub(crate) fn home_index(self) -> i8 {
         match self {
-            Self::AddonHome => -2,
+            Self::AddonHome(place) => -2 - place as i8,
             Self::Summary => -1,
             Self::Quick | Self::Light => 1,
             _ => 0,
@@ -346,10 +349,9 @@ impl App {
     /// The place of the first home page. The add-on stands left of the
     /// summary, so it needs a trusted clock too.
     pub(crate) fn first_home(&self) -> i8 {
-        match (self.has_summary(), &self.addon.manifest) {
-            (false, _) => 0,
-            (true, Some(manifest)) if manifest.home => -2,
-            (true, _) => -1,
+        match self.has_summary() {
+            false => 0,
+            true => -1 - self.addons.home_count(),
         }
     }
 
@@ -530,8 +532,13 @@ impl App {
             Page::Diagnostics(Diagnostic::Overview) => 3. * settings::PITCH,
             Page::About => self.about.max_scroll.get(),
             // The screensaver of an add-on is one row more than fits.
-            Page::Saver if self.addon.saver_name().is_some() => settings::PITCH,
-            Page::AddonMenu if self.addon.scroll_limit() > 0. => self.addon.scroll_limit(),
+            Page::Saver if self.addons.savers().next().is_some() => {
+                self.addons.savers().count() as f32 * settings::PITCH
+            }
+            Page::Addons if self.addons.scroll_limit() > 0. => self.addons.scroll_limit(),
+            Page::AddonMenu if self.addons.open().scroll_limit() > 0. => {
+                self.addons.open().scroll_limit()
+            }
             Page::Menu => MAX_SCROLL,
             _ => return None,
         })
@@ -677,7 +684,7 @@ impl App {
                 self.connectivity.mqtt.broker.keyboard.preview(contact)
             }
             Page::Offset(crate::offset::View::Keyboard) => self.editors.offset.preview(contact),
-            Page::AddonInput(_) => self.addon.keyboard.preview(contact),
+            Page::AddonInput(_) => self.addons.open_mut().keyboard.preview(contact),
             _ => false,
         }
     }
@@ -690,10 +697,10 @@ impl App {
             return true;
         }
         // The panel still handles Back and the swipe to it.
-        if self.power == Power::Closed
-            && matches!(self.navigation.page, Page::Addon(_) | Page::AddonHome)
-        {
-            self.addon.touch(event);
+        if self.power == Power::Closed {
+            if let Some(addon) = self.addons.touched(self.navigation.page) {
+                addon.touch(event);
+            }
         }
         if self.power == Power::Closed || event == Pointer::Cancel {
             if let Some(changed) = self.field_input(event, now) {

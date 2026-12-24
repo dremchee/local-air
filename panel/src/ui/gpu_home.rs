@@ -126,15 +126,18 @@ impl Egui {
         let fixed = slice.page < 0;
         let transform = scale != 1. || (fixed && slice.dx != 0);
         let draw = |layer: &Painter, dx| match slice.page {
-            -2 => {
+            ..=-2 => {
+                let Some(addon) = app.addons.home((-2 - slice.page) as u8) else {
+                    return;
+                };
                 let body = Rect::from_min_max(pos2(0., nav::MENU_TOP), pos2(720., 720.));
-                match &app.addon.error {
+                match &addon.error {
                     Some(error) => {
                         let at = body.center() + vec2(dx, 0.);
                         let font = FontId::proportional(air_ui::text::LABEL);
                         layer.text(at, Align2::CENTER_CENTER, error, font, Color32::WHITE);
                     }
-                    None => self.addon_drawing(app, layer, body),
+                    None => self.addon_drawing(addon, layer, body),
                 }
             }
             -1 => self.home_summary(app, layer),

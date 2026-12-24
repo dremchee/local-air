@@ -1,7 +1,7 @@
 //! What the open add-on drew and the touches it has yet to receive. The
 //! process itself is in `services::addon`.
 use crate::{touch::Pointer, wifi::Keyboard};
-use air_addon::wire::{Draw, Frame, Keys, Kind, Manifest, Pixels, Setting, Touch};
+use air_addon::wire::{Draw, Frame, Keys, Kind, Manifest, Pixels, Setting, Touch, IMAGE_BUDGET};
 use std::collections::BTreeMap;
 
 /// More than a second of touches nobody has taken.
@@ -11,6 +11,8 @@ pub(crate) const MAX_SHADERS: usize = 64;
 
 #[derive(Default)]
 pub struct Addon {
+    /// The folder it is installed in, empty for the only one of a project.
+    pub id: String,
     /// What it has, once it said so.
     pub manifest: Option<Manifest>,
     /// Why there is nothing to show.
@@ -32,15 +34,154 @@ pub struct Addon {
     pub(crate) tapped: bool,
     /// It did, and the panel has not yet.
     pub(crate) asked: Option<(u32, String, String, Keys)>,
-    /// Pictures to forget.
+    /// Pictures and shaders to forget.
     pub(crate) dropped: Vec<u64>,
+    /// The bytes of each picture the display keeps.
+    held: std::collections::HashMap<u64, usize>,
     /// The texts of the shaders, which come once.
     pub(crate) shaders: std::collections::HashMap<u64, String>,
     /// The last day of each sensor, while the add-on asks for it.
     pub(crate) history: Vec<(String, Vec<Option<f32>>)>,
-    /// The pictures of an earlier run are gone.
-    pub(crate) restarted: bool,
 }
+
+/// The add-ons of the panel, in the order of their folders.
+#[derive(Default)]
+pub struct Addons {
+    list: Vec<Addon>,
+    /// The one whose menu and screens are open.
+    open: String,
+    /// Stands in while there is no add-on to speak of.
+    none: Addon,
+    /// Pictures and shaders of the removed ones.
+    pub(crate) dropped: Vec<u64>,
+}
+
+/// A number for an add-on that stays across restarts. It tells its pictures
+/// from those of the others and remembers the chosen screensaver.
+pub(crate) fn salt(id: &str) -> u64 {
+    id.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+impl Addons {
+    /// The one whose pages are open.
+    pub fn open(&self) -> &Addon {
+        self.get(&self.open).unwrap_or(&self.none)
+    }
+
+    pub fn open_mut(&mut self) -> &mut Addon {
+        match self.list.iter().position(|a| a.id == self.open) {
+            Some(i) => &mut self.list[i],
+            None => &mut self.none,
+        }
+    }
+
+    pub(crate) fn open_id(&self) -> &str {
+        &self.open
+    }
+
+    pub(crate) fn choose(&mut self, id: &str) {
+        self.open = id.into();
+    }
+
+    pub fn get(&self, id: &str) -> Option<&Addon> {
+        self.list.iter().find(|a| a.id == id)
+    }
+
+    /// The add-on of this folder, taken up if it is new.
+    pub fn entry(&mut self, id: &str) -> &mut Addon {
+        let at = match self.list.binary_search_by(|a| a.id.as_str().cmp(id)) {
+            Ok(at) => at,
+            Err(at) => {
+                let new = Addon {
+                    id: id.into(),
+                    ..Default::default()
+                };
+                self.list.insert(at, new);
+                at
+            }
+        };
+        &mut self.list[at]
+    }
+
+    pub(crate) fn remove(&mut self, id: &str) {
+        if let Some(at) = self.list.iter().position(|a| a.id == id) {
+            let mut gone = self.list.remove(at);
+            gone.restart();
+            self.dropped.append(&mut gone.dropped);
+        }
+    }
+
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Addon> {
+        self.list.iter_mut()
+    }
+
+    /// Those that said what they have, which the menus list.
+    pub(crate) fn known(&self) -> impl Iterator<Item = (&Addon, &Manifest)> {
+        self.list
+            .iter()
+            .filter_map(|a| Some((a, a.manifest.as_ref()?)))
+    }
+
+    /// Those with a screen or a setting to open, which the settings list.
+    pub(crate) fn listed(&self) -> impl Iterator<Item = (&Addon, &Manifest)> {
+        self.known()
+            .filter(|(_, m)| !m.screens.is_empty() || !m.settings.is_empty())
+    }
+
+    /// Those with a page of the home screen, the nearest to the summary first.
+    fn homes(&self) -> impl Iterator<Item = &Addon> {
+        self.known().filter(|(_, m)| m.home).map(|(a, _)| a)
+    }
+
+    pub(crate) fn home_count(&self) -> i8 {
+        self.homes().count().min(MAX_ADDONS) as i8
+    }
+
+    /// Where an add-on stands among the pages of the home screen.
+    pub(crate) fn home_of(&self, id: &str) -> Option<u8> {
+        self.homes().position(|a| a.id == id).map(|i| i as u8)
+    }
+
+    pub(crate) fn home(&self, place: u8) -> Option<&Addon> {
+        self.homes().nth(place.into())
+    }
+
+    /// The add-on that gets the touches of a page.
+    pub(crate) fn touched(&mut self, page: crate::nav::Page) -> Option<&mut Addon> {
+        let id = match page {
+            crate::nav::Page::Addon(_) => self.open.clone(),
+            crate::nav::Page::AddonHome(place) => self.home(place)?.id.clone(),
+            _ => return None,
+        };
+        self.list.iter_mut().find(|a| a.id == id)
+    }
+
+    /// The names in the list of screensavers.
+    pub(crate) fn savers(&self) -> impl Iterator<Item = (u64, &str)> {
+        self.list
+            .iter()
+            .filter_map(|a| Some((salt(&a.id), a.saver_name()?)))
+    }
+
+    /// The add-on of the screensaver `chosen`. Zero takes the first, as the
+    /// panel did when there was only one.
+    pub(crate) fn saver(&self, chosen: u64) -> Option<&Addon> {
+        self.list
+            .iter()
+            .filter(|a| a.saver_name().is_some())
+            .find(|a| chosen == 0 || salt(&a.id) == chosen)
+    }
+
+    /// How far the list of add-ons scrolls: six rows fit.
+    pub(crate) fn scroll_limit(&self) -> f32 {
+        self.listed().count().saturating_sub(6) as f32 * crate::settings::PITCH
+    }
+}
+
+/// The most add-ons a panel runs. Each is a process with its own memory.
+pub const MAX_ADDONS: usize = 8;
 
 /// A row of the page of the add-on.
 #[derive(Clone, Copy)]
@@ -70,7 +211,12 @@ impl Addon {
         });
         // A later frame may replace this one before the panel draws it, so
         // the pixels, which come once, are kept apart.
+        let salt = salt(&self.id);
         for draw in &mut self.draws {
+            // Two add-ons may number their pictures alike.
+            if let Draw::Shader { key, .. } | Draw::Image { key, .. } | Draw::Drop { key } = draw {
+                *key ^= salt;
+            }
             if let Draw::Shader { key, source, .. } = draw {
                 if let Some(source) = source.take() {
                     if self.shaders.len() < MAX_SHADERS {
@@ -93,11 +239,20 @@ impl Addon {
             }
             if let Draw::Drop { key } = draw {
                 self.images.retain(|(k, _)| k != key);
+                self.held.remove(key);
                 self.dropped.push(*key);
             }
             if let Draw::Image { key, pixels, .. } = draw {
                 if let Some(pixels) = pixels.take() {
-                    self.images.push((*key, pixels));
+                    // The library stays within the budget, this is for one
+                    // that does not. A frame may need more than the budget.
+                    let held: usize = self.held.values().sum();
+                    if held + pixels.rgba.len() > 2 * IMAGE_BUDGET {
+                        air_journal::report!("add-on: too many pictures");
+                    } else {
+                        self.held.insert(*key, pixels.rgba.len());
+                        self.images.push((*key, pixels));
+                    }
                 }
             }
         }
@@ -172,10 +327,9 @@ impl Addon {
 
     /// Forget the add-on altogether, before opening another one.
     pub fn close(&mut self) {
-        *self = Self {
-            restarted: true,
-            ..Default::default()
-        };
+        self.restart();
+        self.manifest = None;
+        self.values.clear();
     }
 
     /// Say why there is nothing to show.
@@ -186,10 +340,14 @@ impl Addon {
 
     /// Forget the run, keeping what the menus show and the user chose.
     pub(crate) fn restart(&mut self) {
+        let mut dropped = std::mem::take(&mut self.dropped);
+        dropped.extend(self.held.keys());
+        dropped.extend(self.shaders.keys());
         *self = Self {
+            id: std::mem::take(&mut self.id),
             manifest: self.manifest.take(),
             values: std::mem::take(&mut self.values),
-            restarted: true,
+            dropped,
             ..Default::default()
         };
     }
@@ -201,7 +359,7 @@ pub(crate) const MAX_TYPED: usize = 256;
 impl crate::app::App {
     /// Show the keyboard the add-on asked for on one of its screens.
     pub(crate) fn open_addon_keyboard(&mut self) {
-        let Some((id, title, value, keys)) = self.addon.asked.take() else {
+        let Some((id, title, value, keys)) = self.addons.open_mut().asked.take() else {
             return;
         };
         let crate::nav::Page::Addon(screen) = self.navigation.page else {
@@ -212,31 +370,45 @@ impl crate::app::App {
         keyboard.configure(locale, self.editors.english_input);
         keyboard.number_pad = (keys == Keys::Number).then_some(true);
         keyboard.preset(&value, MAX_TYPED);
-        self.addon.keyboard = keyboard;
-        self.addon.field = Some((id, title, keys));
+        let addon = self.addons.open_mut();
+        addon.keyboard = keyboard;
+        addon.field = Some((id, title, keys));
         self.reply_page(crate::nav::Page::AddonInput(screen), false);
     }
 
     /// The submit key: the add-on gets the text on the screen it asked from.
     pub(crate) fn enter_addon_text(&mut self, screen: u8) {
-        if let Some((id, ..)) = self.addon.field {
-            self.addon.typed = Some((id, self.addon.keyboard.take()));
+        let addon = self.addons.open_mut();
+        if let Some((id, ..)) = addon.field {
+            addon.typed = Some((id, addon.keyboard.take()));
         }
         self.navigation.step_back(crate::nav::Page::Addon(screen));
     }
 
-    /// The screensaver of the add-on is chosen and it can draw it.
+    /// The add-on whose screensaver is chosen and can be drawn.
+    pub(crate) fn addon_saver(&self) -> Option<&Addon> {
+        let prefs = &self.screen.prefs;
+        prefs
+            .addon_saver
+            .then(|| self.addons.saver(prefs.addon_saver_id))?
+    }
+
+    /// The screensaver of an add-on is chosen and it can draw it.
     pub fn addon_saver_active(&self) -> bool {
-        self.screen.prefs.addon_saver && self.addon.saver_name().is_some()
+        self.addon_saver().is_some()
     }
 }
 impl crate::app::App {
-    /// The add-on asks for the last day and has none.
+    /// An add-on asks for the last day and has none.
     pub fn addon_needs_history(&self) -> bool {
-        let asks = self.addon.manifest.as_ref().is_some_and(|m| m.history);
-        asks && self.addon.history.is_empty()
+        let mut known = self.addons.known();
+        known.any(|(a, m)| m.history && a.history.is_empty())
     }
 
+    /// Whether any add-on asks for the last day at all.
+    pub(crate) fn addon_asks_history(&self) -> bool {
+        self.addons.known().any(|(_, m)| m.history)
+    }
     /// Where the station has the last day.
     pub fn addon_history_path(&self) -> String {
         self.history_path(crate::history::Window::Day)
@@ -244,7 +416,7 @@ impl crate::app::App {
 
     /// Take the last day out of what the station answered.
     pub fn set_addon_history(&mut self, day: &serde_json::Value) {
-        self.addon.history = crate::KEYS
+        let history: Vec<_> = crate::KEYS
             .iter()
             .filter_map(|&key| {
                 let slots = day["sensors"][key].as_array()?;
@@ -252,5 +424,41 @@ impl crate::app::App {
                 Some((key.to_owned(), slots.collect()))
             })
             .collect();
+        for addon in self.addons.iter_mut() {
+            if addon.manifest.as_ref().is_some_and(|m| m.history) {
+                addon.history.clone_from(&history);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_settings_list_the_add_ons_that_have_something_to_open() {
+        let mut addons = Addons::default();
+        let manifest = |name: &str| Manifest {
+            name: name.into(),
+            ..Default::default()
+        };
+        addons.entry("saver").manifest = Some(Manifest {
+            saver: true,
+            ..manifest("Saver")
+        });
+        addons.entry("home").manifest = Some(Manifest {
+            home: true,
+            ..manifest("Home")
+        });
+        addons.entry("screens").manifest = Some(Manifest {
+            screens: vec!["One".into()],
+            ..manifest("Screens")
+        });
+        // One that has not said what it is yet.
+        addons.entry("silent");
+        let listed: Vec<_> = addons.listed().map(|(a, _)| a.id.as_str()).collect();
+        assert_eq!(listed, ["screens"]);
+        assert_eq!(addons.home_count(), 1);
     }
 }

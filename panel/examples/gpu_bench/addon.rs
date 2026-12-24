@@ -44,7 +44,7 @@ fn frames(mut ui: Preview, program: &str, screen: u8, count: usize) -> Result<(V
         }
         std::thread::sleep(Duration::from_millis(2));
     }
-    if let Some(error) = &ui.app.addon.error {
+    if let Some(error) = &ui.app.addons.open().error {
         return Err(error.clone().into());
     }
     if times.is_empty() {

@@ -1,6 +1,6 @@
 //! The menu of an add-on and what it lists to draw.
 use super::*;
-use crate::app::addon::Row;
+use crate::app::addon::{Addon, Row};
 use air_addon::wire;
 use air_ui::widget::{OptionRow, PlainRow, Trailing};
 use egui::{ColorImage, StrokeKind, TextureHandle, TextureOptions};
@@ -23,46 +23,43 @@ const _: () = assert!(air_addon::TOP == nav::MENU_TOP);
 impl Egui {
     /// Upload the pictures that arrived since the last frame.
     pub(super) fn addon_images(&mut self, app: &mut App) {
-        let addon = &mut app.addon;
-        if std::mem::take(&mut addon.restarted) {
-            self.addon_images.clear();
-            self.addon_effects.clear();
-        }
-        for key in addon.dropped.drain(..) {
+        let gone = std::mem::take(&mut app.addons.dropped);
+        for key in gone {
             self.addon_images.remove(&key);
+            self.addon_effects.remove(&key);
         }
-        for (key, pixels) in addon.images.drain(..) {
-            // The library stays within the budget, this is for one that
-            // does not. A single frame may need more than the budget.
-            let held: usize = self.addon_images.values().map(|h| h.byte_size()).sum();
-            if held + pixels.rgba.len() > 2 * wire::IMAGE_BUDGET {
-                air_journal::report!("add-on: too many pictures");
-                break;
+        for addon in app.addons.iter_mut() {
+            for key in addon.dropped.drain(..) {
+                self.addon_images.remove(&key);
+                self.addon_effects.remove(&key);
             }
-            let size = [pixels.width, pixels.height].map(|side| side as usize);
-            let image = ColorImage::from_rgba_unmultiplied(size, &pixels.rgba);
-            let handle = self
-                .ctx
-                .load_texture("add-on", image, TextureOptions::LINEAR);
-            self.addon_images.insert(key, handle);
+            for (key, pixels) in addon.images.drain(..) {
+                let size = [pixels.width, pixels.height].map(|side| side as usize);
+                let image = ColorImage::from_rgba_unmultiplied(size, &pixels.rgba);
+                let handle = self
+                    .ctx
+                    .load_texture("add-on", image, TextureOptions::LINEAR);
+                self.addon_images.insert(key, handle);
+            }
         }
     }
 
     /// Compute the shaders of the frame that is about to be drawn.
     pub(super) fn addon_shaders(&mut self, app: &App) {
-        let shown = match app.screen.mode {
-            screen::Mode::Off => false,
-            screen::Mode::Saver => app.addon_saver_active(),
-            _ => matches!(app.navigation.page, Page::Addon(_)) || app.navigation.page.is_home(),
+        // What is in sight. A swipe shows two pages of the home screen.
+        let shown: Vec<&Addon> = match app.screen.mode {
+            screen::Mode::Off => return,
+            screen::Mode::Saver => app.addon_saver().into_iter().collect(),
+            _ if app.navigation.page.is_home() => {
+                let places = 0..app.addons.home_count() as u8;
+                places.filter_map(|i| app.addons.home(i)).collect()
+            }
+            _ if matches!(app.navigation.page, Page::Addon(_)) => vec![app.addons.open()],
+            _ => return,
         };
-        if !shown {
-            return;
-        }
         // Textures are as large as the display, so only those in sight stay.
-        let keys: Vec<u64> = app
-            .addon
-            .draws
-            .iter()
+        let draws = || shown.iter().flat_map(|addon| &addon.draws);
+        let keys: Vec<u64> = draws()
             .filter_map(|draw| match draw {
                 wire::Draw::Shader { key, .. } => Some(*key),
                 _ => None,
@@ -73,7 +70,10 @@ impl Egui {
         if let Some(gpu) = &mut self.gpu {
             gpu.keep_effects(&keys);
         }
-        for draw in &app.addon.draws {
+        for (addon, draw) in shown
+            .iter()
+            .flat_map(|a| a.draws.iter().map(move |d| (*a, d)))
+        {
             let wire::Draw::Shader {
                 key,
                 rect: [_, _, width, height],
@@ -84,7 +84,7 @@ impl Egui {
             else {
                 continue;
             };
-            let Some(source) = app.addon.shaders.get(&key) else {
+            let Some(source) = addon.shaders.get(&key) else {
                 continue;
             };
             let scale = (side as f32 / width.max(height).max(1.)).min(1.);
@@ -115,9 +115,10 @@ impl Egui {
         }
     }
 
-    /// The cached menu has a tile for the add-on.
+    /// The cached menu has a tile for the add-ons.
     pub(super) fn addon_tile(&mut self, app: &App) {
-        let tile = app.addon.manifest.as_ref().map(|m| m.name.clone());
+        let listed = app.addons.listed().next().is_some();
+        let tile = listed.then(|| app.screen.prefs.locale.text(Key::AddOns).to_owned());
         if self.addon_tile != tile {
             self.addon_tile = tile;
             self.invalidate_menu();
@@ -130,12 +131,17 @@ impl Egui {
             return true;
         }
         let screen = match app.navigation.page {
+            Page::Addons => {
+                self.addon_list(app, p);
+                return true;
+            }
             Page::AddonMenu => None,
             Page::Addon(screen) => Some(screen),
             _ => return false,
         };
         let body = Rect::from_min_max(pos2(0., nav::MENU_TOP), pos2(720., 720.));
-        if let Some(error) = &app.addon.error {
+        let addon = app.addons.open();
+        if let Some(error) = &addon.error {
             p.text(
                 body.center(),
                 Align2::CENTER_CENTER,
@@ -144,23 +150,39 @@ impl Egui {
                 Color32::WHITE,
             );
         } else if screen.is_some() {
-            self.addon_drawing(app, p, body);
+            self.addon_drawing(addon, p, body);
         } else {
             self.addon_rows(app, p);
         }
-        self.page_header(p, app.addon.title(screen));
+        self.page_header(p, addon.title(screen));
         true
     }
 
+    fn addon_list(&self, app: &App, p: &Painter) {
+        let scroll = app.visual_scroll();
+        let within = p.with_clip_rect(Rect::from(crate::settings::LIST));
+        for (index, (_, manifest)) in app.addons.listed().enumerate() {
+            let rect = Rect::from(crate::settings::row(index)).translate(egui::vec2(0., -scroll));
+            OptionRow {
+                name: &manifest.name,
+                detail: "",
+                trailing: Trailing::Enter(self.marks().enter),
+            }
+            .paint(&within, rect);
+        }
+        self.page_header(p, app.screen.prefs.locale.text(Key::AddOns));
+    }
+
     fn addon_keyboard(&self, app: &App, p: &Painter) {
-        let Some((_, title, keys)) = &app.addon.field else {
+        let addon = app.addons.open();
+        let Some((_, title, keys)) = &addon.field else {
             return;
         };
         let locale = app.screen.prefs.locale;
         self.input_keyboard(
             app,
             p,
-            &app.addon.keyboard,
+            &addon.keyboard,
             *keys == wire::Keys::Secret,
             title,
             locale.text(Key::Done),
@@ -173,7 +195,8 @@ impl Egui {
         let scroll = app.visual_scroll();
         // The rows that scroll up stay below the title.
         let p = &p.with_clip_rect(Rect::from(crate::settings::LIST));
-        for (index, row) in app.addon.rows().enumerate() {
+        let addon = app.addons.open();
+        for (index, row) in addon.rows().enumerate() {
             let rect = Rect::from(crate::settings::row(index)).translate(egui::vec2(0., -scroll));
             match row {
                 Row::Screen(_, name) => OptionRow {
@@ -184,7 +207,7 @@ impl Egui {
                 .paint(p, rect),
                 Row::Setting(setting) => match &setting.kind {
                     wire::Kind::Toggle(_) => {
-                        let on = app.addon.value(setting) != 0;
+                        let on = addon.value(setting) != 0;
                         air_ui::widget::SwitchRow {
                             name: &setting.title,
                             switch: self.switch(app, rect.center().y, on),
@@ -194,7 +217,7 @@ impl Egui {
                     }
                     wire::Kind::Choice { options, .. } => PlainRow {
                         name: &setting.title,
-                        detail: &options[app.addon.value(setting) as usize],
+                        detail: &options[addon.value(setting) as usize],
                     }
                     .paint(p, rect),
                 },
@@ -203,9 +226,9 @@ impl Egui {
     }
 
     /// What the add-on listed, inside `bounds`.
-    pub(super) fn addon_drawing(&self, app: &App, p: &Painter, bounds: Rect) {
+    pub(super) fn addon_drawing(&self, addon: &Addon, p: &Painter, bounds: Rect) {
         let mut within = p.with_clip_rect(bounds);
-        for draw in &app.addon.draws {
+        for draw in &addon.draws {
             match draw {
                 wire::Draw::Clip {
                     rect: [x, y, width, height],

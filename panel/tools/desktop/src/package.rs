@@ -2,6 +2,7 @@
 //! over USB.
 use crate::{project, usb};
 use air_addon::wire::{self, Manifest};
+use air_display::app::addon::MAX_ADDONS;
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -19,9 +20,36 @@ const HELLO: Duration = Duration::from_secs(5);
 
 type Outcome<T> = Result<T, String>;
 
-/// Where the panel of the monitor looks for the add-on.
-pub fn installed_path() -> PathBuf {
-    Path::new(device_paths::CONFIG).join("addon")
+/// Where the panel of the monitor looks for add-ons, each in a folder.
+pub fn installed_dir() -> PathBuf {
+    Path::new(device_paths::CONFIG).join("addons")
+}
+
+/// The folder of an add-on on the monitor. An add-on of another name gets
+/// another one, with settings and data of its own.
+fn folder(name: &str) -> String {
+    let mut id: String = name
+        .chars()
+        .map(|c| match c.is_ascii_alphanumeric() {
+            true => c.to_ascii_lowercase(),
+            false => '-',
+        })
+        .take(40)
+        .collect();
+    id = id.trim_matches('-').into();
+    // Letters of other alphabets are lost above, so the name is summed up.
+    if id.is_empty() || name.chars().any(|c| !c.is_ascii() && c.is_alphanumeric()) {
+        let sum = name.bytes().fold(0x811c_9dc5_u32, |sum, byte| {
+            (sum ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+        });
+        id = format!("{id}-{sum:08x}").trim_start_matches('-').into();
+    }
+    id
+}
+
+/// A name that is safe to hand to the shell of the monitor.
+pub fn is_folder(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 /// Build the project for the monitor and pack it into its folder.
@@ -127,46 +155,63 @@ fn shell(command: &str) -> Outcome<()> {
 
 /// Put the program on the monitor. The running panel starts it by itself.
 pub fn upload(program: &Path, manifest: &Path) -> Outcome<()> {
-    let installed = installed_path();
-    let installed = installed.to_string_lossy();
-    // An older panel would leave the file alone without a word.
-    shell(&format!(
-        "grep -q air-addon-host /proc/$(pidof air-display)/exe"
-    ))
-    .map_err(|_| "the panel of the monitor cannot run add-ons yet")?;
-    let next = format!("{installed}.next");
-    let (dir, _) = installed
-        .rsplit_once('/')
-        .ok_or("the add-on has no folder on the monitor")?;
+    let described = fs::read(manifest).map_err(|e| e.to_string())?;
+    let described: Value = serde_json::from_slice(&described).map_err(|e| e.to_string())?;
+    let id = folder(described["name"].as_str().unwrap_or_default());
+    // An older panel would leave the files alone without a word.
+    shell("grep -q air-addons-host /proc/$(pidof air-display)/exe")
+        .map_err(|_| "update the panel of the monitor to run add-ons")?;
+    let all = installed_dir();
+    let all = all.to_string_lossy();
+    let dir = format!("{all}/{id}");
+    shell(&format!("mkdir -p {dir}"))?;
+    let there = adb(&["shell", &format!("ls {all}")])?;
+    let others = there.lines().filter(|line| line.trim() != id).count();
+    if others >= MAX_ADDONS {
+        shell(&format!("rmdir {dir}"))?;
+        return Err(format!(
+            "the monitor takes {MAX_ADDONS} add-ons, remove one"
+        ));
+    }
     // The adbd of the CGS1 cannot stat a path that does not exist yet, so the
     // files go into the folder under the names they have there.
     let staged = program.with_file_name("monitor");
     fs::create_dir_all(&staged).map_err(|e| e.to_string())?;
     // The first one says what it is, to tell it apart from the project here.
-    for (from, name) in [
-        (manifest, format!("{installed}.json")),
-        (program, next.clone()),
-    ] {
-        let to = staged.join(name.rsplit('/').next().unwrap_or_default());
+    for (from, name) in [(manifest, "addon.json"), (program, "addon.next")] {
+        let to = staged.join(name);
         fs::copy(from, &to).map_err(|e| e.to_string())?;
         let to = to.to_str().ok_or("the path is not UTF-8")?;
         adb(&["push", to, &format!("{dir}/")])?;
     }
-    shell(&format!("chmod 700 {next} && mv {next} {installed}"))
+    shell(&format!(
+        "chmod 700 {dir}/addon.next && mv {dir}/addon.next {dir}/addon"
+    ))
 }
 
-/// Take the add-on off the monitor.
-pub fn remove() -> Outcome<()> {
-    let installed = installed_path();
-    let installed = installed.to_string_lossy();
+/// Take an add-on off the monitor, with its settings and data.
+pub fn remove(id: &str) -> Outcome<()> {
+    if !is_folder(id) {
+        return Err(format!("no add-on is called {id}"));
+    }
     shell(&format!(
-        "rm -f {installed} {installed}.json {installed}.settings {installed}.data"
+        "rm -rf {}/{id}",
+        installed_dir().to_string_lossy()
     ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_makes_a_folder_the_shell_takes() {
+        assert_eq!(folder("My Add-on 2!"), "my-add-on-2");
+        assert_ne!(folder("Погода"), folder("Часы"));
+        for name in ["Погода", "Clock Ω", "$(reboot)", "", "..", "a/b"] {
+            assert!(is_folder(&folder(name)), "{name}: {}", folder(name));
+        }
+    }
 
     #[test]
     #[ignore = "builds LOCAL_AIR_ADDON for the monitor, which takes a minute"]

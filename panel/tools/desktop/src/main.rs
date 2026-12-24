@@ -129,12 +129,12 @@ impl Demo {
     }
 
     fn open_addon(&mut self, path: &Path) {
-        self.ui.app.addon.close();
+        self.ui.app.addons.open_mut().close();
         match project::Project::open(path) {
             Ok(project) => self.addon = Some(project),
             Err(e) => {
                 air_journal::report!("add-on {}: {e}", path.display());
-                self.ui.app.addon.show_message(&e.to_string());
+                self.ui.app.addons.open_mut().show_message(&e.to_string());
                 self.addon = None;
             }
         }
@@ -150,8 +150,12 @@ impl Demo {
                     air_journal::report!("usb: {e}");
                 }
             }
-            (Action::Remove, _) => {
-                if let Err(e) = package::remove() {
+            (Action::Remove(place), _) => {
+                let listed = self.monitor.as_ref().map(|m| &m.monitor.addons);
+                let Some((id, _)) = listed.and_then(|a| a.get(place)) else {
+                    return;
+                };
+                if let Err(e) = package::remove(id) {
                     air_journal::report!("add-on: {e}");
                 }
                 if let Some(monitor) = &mut self.monitor {
@@ -202,9 +206,12 @@ impl Demo {
         let drew = match &mut self.addon {
             Some(project) => project.pump(app),
             None => {
-                let missing = app.navigation.page == Page::AddonMenu && app.addon.error.is_none();
+                let missing =
+                    app.navigation.page == Page::AddonMenu && app.addons.open().error.is_none();
                 if missing {
-                    app.addon.show_message("Open a folder in the Project tab");
+                    app.addons
+                        .open_mut()
+                        .show_message("Open a folder in the Project tab");
                 }
                 missing
             }
@@ -885,7 +892,7 @@ impl ApplicationHandler for App {
                         || aside
                         || matches!(
                             demo.ui.app.navigation.page,
-                            Page::Addon(_) | Page::AddonHome
+                            Page::Addon(_) | Page::AddonHome(_)
                         )
                     {
                         16

@@ -144,8 +144,7 @@ fn run_panel(ids: &[String], dev: bool, session: Option<&station_panel::Session>
     };
     app.connectivity.wifi.read_only = wifi.driver.as_ref().is_some_and(WifiDriver::read_only);
     let mut addon = station.map(|_| {
-        let path = Path::new(device_paths::CONFIG).join("addon");
-        air_display::services::addon::Installed::new(path)
+        air_display::services::addon::Installed::new(Path::new(device_paths::CONFIG).join("addons"))
     });
     let mut addon_history = air_display::services::addon::History::default();
     while full || begin.elapsed() < limit {
