@@ -24,7 +24,7 @@ mod screens;
 mod sensors;
 #[cfg(test)]
 mod tests;
-pub use screens::screen_name;
+use screens::screen_name;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Tab {

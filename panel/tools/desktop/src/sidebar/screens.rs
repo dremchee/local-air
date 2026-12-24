@@ -37,7 +37,7 @@ pub(super) fn shown_screen(app: &App) -> Option<usize> {
 }
 
 /// The name of the screen on the display: one of the list, else its page.
-pub fn screen_name(app: &App) -> String {
+pub(super) fn screen_name(app: &App) -> String {
     if let Some(shown) = shown_screen(app) {
         return NAMES[shown].into();
     }

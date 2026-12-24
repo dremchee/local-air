@@ -428,7 +428,6 @@ impl Demo {
             name: if monitor.is_some() { "Monitor" } else { "Demo" }.into(),
             monitor: monitor.unwrap_or_default(),
             event: last.map(log::Entry::line).unwrap_or_default(),
-            screen: sidebar::screen_name(&self.ui.app),
         }
     }
 

@@ -92,8 +92,6 @@ pub struct Bars {
     pub name: String,
     /// The last message of the panel.
     pub event: String,
-    /// The screen on the display.
-    pub screen: String,
     /// The connection to a monitor on USB, and whether it answers. Empty
     /// while the window shows the demo.
     pub monitor: (String, bool),
@@ -135,7 +133,6 @@ fn contents(ui: &mut Ui, layout: &Layout, bars: &Bars) {
     line(ui, 0.0..=size.x, TITLE - LINE, DIVIDER);
     line(ui, 0.0..=size.x, size.y - STATUS, DIVIDER);
     let left = |x, y, words, color| caption(ui, pos2(x, y), Align2::LEFT_CENTER, words, color);
-    let right = |x, y, words, color| caption(ui, pos2(x, y), Align2::RIGHT_CENTER, words, color);
     // The system draws the window buttons on the left.
     let y = TITLE / 2.;
     let title = left(84., y, "Local Air", TEXT);
@@ -144,20 +141,20 @@ fn contents(ui: &mut Ui, layout: &Layout, bars: &Bars) {
         left(slash.right() + 8., y, &bars.name, LABEL);
     }
     let y = size.y - STATUS / 2.;
-    let mut end = right(size.x - 18., y, &bars.screen, LABEL).left();
+    let mut end = size.x - 18.;
     let (monitor, answers) = &bars.monitor;
     if !monitor.is_empty() {
-        let words = right(end - 24., y, monitor, TEXT);
+        let words = caption(ui, pos2(end, y), Align2::RIGHT_CENTER, monitor, TEXT);
         let color = if *answers { SUCCESS } else { DOT_LOST };
         dot(ui, pos2(words.left() - 10., y), color);
-        end = words.left() - 20.;
+        end = words.left() - 36.;
     }
     if bars.event.is_empty() {
         return;
     }
     dot(ui, pos2(22., y), SUCCESS);
-    // A long message ends before the name of the screen.
-    let room = Rect::from_min_max(pos2(0., 0.), pos2(end - 16., size.y));
+    // A long message ends before the connection.
+    let room = Rect::from_min_max(pos2(0., 0.), pos2(end, size.y));
     ui.set_clip_rect(room);
     let at = pos2(34., y);
     caption(ui, at, Align2::LEFT_CENTER, &bars.event, LABEL);
