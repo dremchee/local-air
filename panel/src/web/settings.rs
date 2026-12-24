@@ -179,7 +179,11 @@ fn handle(
             let prev = nav.screen.prefs;
             let mut p = prev;
             let d = edit.after;
-            p.select_saver(d.saver);
+            // The form knows only the built-in screensavers. Saving another
+            // field must not replace the one of an add-on.
+            if d.saver != edit.before.saver {
+                p.select_saver(d.saver);
+            }
             p.night = d.night;
             p.from = d.from;
             p.to = d.to;

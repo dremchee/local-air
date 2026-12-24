@@ -2,6 +2,9 @@ use super::*;
 use crate::services::backup::{self, RestoreStep};
 use crate::web::{auth::Permit, diagnostics, online, ota, ota::BUSY, Purpose};
 
+/// The longest pause in a transfer. Wi-Fi can reconnect within it.
+const STALL: Duration = Duration::from_secs(30);
+
 struct Upload<'a, R> {
     site: &'a Site,
     permit: &'a Permit,
@@ -10,11 +13,22 @@ struct Upload<'a, R> {
 }
 impl<R: Read> Read for Upload<'_, R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let now = Instant::now();
-        if now >= self.deadline || !self.site.live() || !self.permit.valid(now) {
-            return Err(io::ErrorKind::TimedOut.into());
+        let stalled = Instant::now() + STALL;
+        loop {
+            let now = Instant::now();
+            if now >= self.deadline.min(stalled) || !self.site.live() || !self.permit.valid(now) {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            match self.input.read(buf) {
+                // The socket wakes every few seconds to repeat the checks above.
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) => {}
+                result => return result,
+            }
         }
-        self.input.read(buf)
     }
 }
 

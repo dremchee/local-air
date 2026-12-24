@@ -432,7 +432,19 @@ fn http_requires_origin_login_and_panel_approval() {
             let slot = (now / 900 - 1) * 900_000;
             file["quarters"] = json!([[slot, slot, [790, 21, 40, 120, 7], null]]);
         }
-        let restored = upload("restore", token, &file.to_string());
+        // A pause longer than the socket timeout is no conflict.
+        let restored = {
+            let file = file.to_string();
+            let (head, tail) = file.split_at(file.len() / 2);
+            let mut s = connect(format!("POST /api/restore HTTP/1.1\r\nHost: {host}\r\nCookie: {token}\r\nOrigin: {local}\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n\r\n{head}", file.len()));
+            thread::sleep(Duration::from_millis(3300));
+            s.write_all(tail.as_bytes()).unwrap();
+            let mut out = String::new();
+            if let Err(e) = s.read_to_string(&mut out) {
+                assert_eq!(e.kind(), io::ErrorKind::UnexpectedEof);
+            }
+            out
+        };
         assert!(restored.starts_with("HTTP/1.1 200"), "{restored}");
         let result: Value =
             serde_json::from_str(restored.split_once("\r\n\r\n").unwrap().1).unwrap();
@@ -1033,6 +1045,24 @@ fn reset_conflicts_are_retryable_and_only_success_closes_the_listener() {
     nav.maintenance.reset_pending = true;
     assert!(nav.commit_reset(&dir.0).unwrap());
     assert!(!active.load(Ordering::Acquire));
+}
+
+#[test]
+fn saving_the_screen_keeps_the_screensaver_of_an_addon() {
+    let dir = Temp::new();
+    let mut nav = App::co2();
+    nav.screen.prefs.select_addon_saver(42);
+    let mut save = |field: &str, value: Value| {
+        let data = apply(&mut nav, &dir.0, "/api/settings", Value::Null).unwrap();
+        let mut screen = edit(&data, "display");
+        screen["after"][field] = value;
+        apply(&mut nav, &dir.0, "/api/display", screen).unwrap();
+        let p = nav.screen.prefs;
+        (p.addon_saver, p.addon_saver_id, p.saver_kind(), p.manual)
+    };
+    assert_eq!(save("manual", json!(640)), (true, 42, 1, 640));
+    let (addon, _, kind, _) = save("saver", json!(2));
+    assert_eq!((addon, kind), (false, 2));
 }
 
 #[test]
