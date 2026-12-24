@@ -235,7 +235,7 @@ fn tint(aqi: u16) -> Color32 {
 }
 
 fn temperature(prefs: &Preferences, n: i16) -> String {
-    format!("{:.0}°", prefs.units.convert(Sensor::Temperature, n.into()))
+    crate::ui::degrees(prefs.units.convert(Sensor::Temperature, n.into()))
 }
 
 fn place_clock(prefs: &Preferences, report: &Report) -> ForecastClock {
@@ -822,5 +822,21 @@ mod gpu_tests {
         ui.render(&mut unused).unwrap();
         assert_ne!(first, *pixels.borrow());
         assert!(ui.egui.scroll_cache.is_none());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_temperature_just_below_zero_has_no_minus() {
+        let mut prefs = Preferences::default();
+        prefs.units.fahrenheit = true;
+        assert_eq!(temperature(&prefs, -18), "0°"); // -0.4 °F
+        assert_eq!(temperature(&prefs, -19), "-2°");
+        prefs.units.fahrenheit = false;
+        assert_eq!(temperature(&prefs, 0), "0°");
+        assert_eq!(temperature(&prefs, -1), "-1°");
     }
 }

@@ -255,7 +255,7 @@ impl Scale {
             let label = match metric {
                 PMV => signed(v, 0),
                 Metric::Sensor(Sensor::Humidity) => format!("{v:.0}%"),
-                Metric::Sensor(Sensor::Temperature) => format!("{v:.0}°"),
+                Metric::Sensor(Sensor::Temperature) => crate::ui::degrees(v),
                 _ => format!("{v:.0}"),
             };
             p.text(

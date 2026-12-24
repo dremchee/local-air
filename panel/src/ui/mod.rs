@@ -150,6 +150,11 @@ fn rgba(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>)> {
 /// It is embedded, so the panel needs no stock font for its digits.
 const DIGITS: &[u8] = include_bytes!("../../assets/fonts/D-DINCondensed.ttf");
 
+/// Whole degrees. Adding zero turns the -0 of a value such as -0.4 into 0.
+fn degrees(value: f64) -> String {
+    format!("{:.0}°", value.round() + 0.)
+}
+
 /// The widths of the characters an add-on is likely to write, so that it can
 /// measure its text without the fonts.
 pub(crate) fn metrics() -> Result<air_addon::wire::Metrics> {
