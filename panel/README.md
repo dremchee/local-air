@@ -41,7 +41,7 @@ Dragging with the left button held simulates finger movement. From the readings,
 
 The window uses a snapshot of a virtual day, history for that day, and a demo forecast for Moscow. The forecast date is shifted along with the simulated day. The other days of the monthly chart are empty. There are no commands to the device, network requests, or writes to user settings. System operations, including connecting to Wi-Fi, are not performed in the window.
 
-To check transitions between the three pages and both history periods without opening the window, run `sh scripts/preview-mac.sh --check`.
+To check transitions between the three pages and both history periods without opening the window, run `sh scripts/preview-mac.sh --check`. It also tests the panel on the right of the window and builds a first add-on in an empty folder. `make check` leaves these tests out.
 
 ## Where to find the code
 

@@ -15,11 +15,8 @@ struct Panel {
 }
 
 impl Panel {
-    fn new() -> Option<Self> {
-        let Some(dir) = std::env::var_os("DEMO_DATA") else {
-            eprintln!("Run scripts/preview-mac.sh --check with the simulated day");
-            return None;
-        };
+    fn new() -> Self {
+        let dir = std::env::var_os("DEMO_DATA").expect("DEMO_DATA names the simulated day");
         let mut demo = Demo::with_controls(Path::new(&dir)).unwrap();
         let controls = demo.controls.take().unwrap();
         let mut panel = Self {
@@ -32,7 +29,7 @@ impl Panel {
         let before = panel.demo.state.clone();
         assert!(!panel.draw());
         assert_eq!(panel.demo.state, before);
-        Some(panel)
+        panel
     }
 
     fn draw(&mut self) -> bool {
@@ -73,10 +70,9 @@ impl Panel {
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn a_click_picks_an_option_and_moves_a_slider() {
-    let Some(mut panel) = Panel::new() else {
-        return;
-    };
+    let mut panel = Panel::new();
     // The middle of the PM2.5 slider.
     assert!(panel.click(135., 196.));
     assert_eq!(reading(&panel.demo.state, 0), Some(250.));
@@ -87,10 +83,9 @@ fn a_click_picks_an_option_and_moves_a_slider() {
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn a_folded_group_moves_the_next_one_up() {
-    let Some(mut panel) = Panel::new() else {
-        return;
-    };
+    let mut panel = Panel::new();
     // Fold PM2.5 and tVOC. The CO2 slider then stands right below them.
     assert!(!panel.click(60., 80.));
     assert!(!panel.click(60., 120.));
@@ -102,10 +97,9 @@ fn a_folded_group_moves_the_next_one_up() {
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn each_screen_opens_from_the_list_at_the_bottom() {
-    let Some(mut panel) = Panel::new() else {
-        return;
-    };
+    let mut panel = Panel::new();
     for i in [1, 2, 3, 4, 5, 0] {
         assert!(!panel.click(320., 696.));
         panel.draw();
@@ -117,10 +111,9 @@ fn each_screen_opens_from_the_list_at_the_bottom() {
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn a_page_without_a_name_in_the_list_stands_last() {
-    let Some(mut panel) = Panel::new() else {
-        return;
-    };
+    let mut panel = Panel::new();
     panel.demo.ui.app.navigation.page = Page::Quick;
     // The seventh item is the page itself, so nothing changes.
     for (y, page) in [(658., Page::Quick), (469., Page::Sensors)] {
@@ -133,10 +126,9 @@ fn a_page_without_a_name_in_the_list_stands_last() {
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn the_wheel_scrolls_a_long_log() {
-    let Some(mut panel) = Panel::new() else {
-        return;
-    };
+    let mut panel = Panel::new();
     for i in 0..40 {
         panel.log.push(Entry {
             time: "12:00:00".into(),
@@ -171,10 +163,9 @@ fn the_wheel_scrolls_a_long_log() {
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn the_errors_of_a_build_open_in_full() {
-    let Some(mut panel) = Panel::new() else {
-        return;
-    };
+    let mut panel = Panel::new();
     for area in ["project", "build", "project"] {
         panel.log.push(Entry {
             time: "12:00:00".into(),
@@ -199,10 +190,9 @@ fn the_errors_of_a_build_open_in_full() {
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn the_project_tab_asks_for_a_folder() {
-    let Some(mut panel) = Panel::new() else {
-        return;
-    };
+    let mut panel = Panel::new();
     panel.sidebar.view.tab = Tab::Project;
     panel.draw();
     // "Open…" while no project is open.
@@ -221,10 +211,9 @@ fn opened() -> project::Info<'static> {
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn an_upload_needs_a_connected_monitor() {
-    let Some(mut panel) = Panel::new() else {
-        return;
-    };
+    let mut panel = Panel::new();
     panel.sidebar.view.tab = Tab::Project;
     // Open the list under Package and take its second item.
     let mut asked = |info| {
@@ -250,20 +239,18 @@ fn an_upload_needs_a_connected_monitor() {
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn the_folder_of_the_project_opens_in_the_finder() {
-    let Some(mut panel) = Panel::new() else {
-        return;
-    };
+    let mut panel = Panel::new();
     panel.sidebar.view.tab = Tab::Project;
     panel.click_with(32., 124., opened());
     assert_eq!(panel.sidebar.take_action(), Some(project::Action::Reveal));
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn the_project_tab_does_not_fold_its_group_of_the_same_name() {
-    let Some(mut panel) = Panel::new() else {
-        return;
-    };
+    let mut panel = Panel::new();
     panel.click(312., 31.);
     assert!(panel.sidebar.view.tab == Tab::Project);
     assert!(panel.sidebar.view.folded.is_empty());

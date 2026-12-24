@@ -5,6 +5,7 @@
 #
 # "screen" and "rest" are the two halves of the host checks. The release
 # workflow runs them side by side on Linux. Only a Mac tests the simulator.
+# "sh panel/scripts/preview-mac.sh --check" also replays a simulated day in it.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -34,11 +35,21 @@ case "${1:-host}" in
         run_tests "$@" --lib --bins --tests
         cargo test --offline --locked "$@" --doc
         if [ "$part" != rest ]; then
+            # The panel runs the example add-ons as processes of their own.
+            cargo build --offline --locked -p air-addon --examples
+            # One at a time: Linux does not start a file that another test still
+            # holds open for writing.
+            cargo test --offline --locked -p air-display --test addon -- --ignored --test-threads 1
             # These import a backup into the real database of the collector.
             cargo test --offline --locked -p air-display --features reset-sim --lib -- \
                 actual_station_archive_round_trip an_import_never_disturbs http_requires_origin
         fi
         [ "$part" != screen ] || exit 0
+        # A private copy of the stock firmware, only on some computers.
+        if [ -e backups/2026-12-14_00-47-49/SnowApp ]; then
+            cargo test --offline --locked -p cgs1-display-tools -- --ignored --exact \
+                assets::backup_round_trip
+        fi
         for script in tools/*.sh tools/tests/*.sh panel/scripts/*.sh station/scripts/*.sh \
             station/scripts/*/*.sh station/scripts/appliance/*.sh.in; do
             sh -n "$script"

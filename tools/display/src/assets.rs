@@ -19,13 +19,8 @@ pub fn extract(dir: &Path) -> Result<()> {
     Ok(())
 }
 #[test]
+#[ignore = "needs a private copy of the stock firmware in backups"]
 fn backup_round_trip() -> Result<()> {
-    if !crate::root()
-        .join("backups/2026-12-14_00-47-49/SnowApp")
-        .exists()
-    {
-        return Ok(());
-    }
     let dir = tempfile::tempdir()?;
     extract(dir.path())?;
     for f in fs::read_dir(dir.path())? {

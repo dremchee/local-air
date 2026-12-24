@@ -3,15 +3,12 @@ use crate::Demo;
 use air_display::nav::Page;
 use std::path::Path;
 
-/// The demo with its side panel state, or None without the simulated day.
-fn demo() -> Option<(Demo, Controls)> {
-    let Some(dir) = std::env::var_os("DEMO_DATA") else {
-        eprintln!("Run scripts/preview-mac.sh --check with the simulated day");
-        return None;
-    };
+/// The demo with its side panel state.
+fn demo() -> (Demo, Controls) {
+    let dir = std::env::var_os("DEMO_DATA").expect("DEMO_DATA names the simulated day");
     let mut demo = Demo::with_controls(Path::new(&dir)).unwrap();
     let controls = demo.controls.take().unwrap();
-    Some((demo, controls))
+    (demo, controls)
 }
 
 /// Every option of a list must give a picture of its own on `page`.
@@ -20,9 +17,7 @@ fn each_is_visible<T: Choice>(
     page: Page,
     mut set: impl FnMut(&mut Controls, &mut Demo, T),
 ) {
-    let Some((mut demo, mut controls)) = demo() else {
-        return;
-    };
+    let (mut demo, mut controls) = demo();
     let mut seen: Vec<(&str, Vec<_>)> = Vec::new();
     for (choice, label) in T::ALL {
         demo.ui.app.navigation.page = page;
@@ -45,6 +40,7 @@ fn each_is_visible<T: Choice>(
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn every_state_shows_on_its_screen() {
     each_is_visible("link", Page::Sensors, |c, d, link| {
         c.set_link(&mut d.ui.app, link, Instant::now())
@@ -70,10 +66,9 @@ fn every_state_shows_on_its_screen() {
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn a_sensor_returns_to_its_value_and_the_clock_to_its_time() {
-    let Some((mut demo, mut controls)) = demo() else {
-        return;
-    };
+    let (mut demo, mut controls) = demo();
     demo.render().unwrap();
     let before = demo.pixels.clone();
     controls.set_sensor(&mut demo.state, 2, Sensor::Fault);
@@ -88,10 +83,9 @@ fn a_sensor_returns_to_its_value_and_the_clock_to_its_time() {
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn a_scan_takes_a_while_and_then_answers() {
-    let Some((mut demo, mut controls)) = demo() else {
-        return;
-    };
+    let (mut demo, mut controls) = demo();
     let mut now = Instant::now();
     let mut lists = Vec::new();
     for (scan, _) in Scan::ALL {
@@ -112,10 +106,9 @@ fn a_scan_takes_a_while_and_then_answers() {
 }
 
 #[test]
+#[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
 fn requests_from_the_screen_run_to_their_end() {
-    let Some((mut demo, mut controls)) = demo() else {
-        return;
-    };
+    let (mut demo, mut controls) = demo();
     let now = Instant::now();
     let app = &mut demo.ui.app;
     controls.set_web(app, Web::Login);

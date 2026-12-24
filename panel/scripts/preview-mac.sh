@@ -37,7 +37,10 @@ if [ "${1:-}" = --tour ]; then
     exit 0
 fi
 if [ "${1:-}" = --check ]; then
-    DEMO_DATA="$build" cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline
+    cargo test --release --locked --offline -p local-air-preview
+    # The other ignored tests need a device, the stand or a project.
+    DEMO_DATA="$build" cargo test --release --locked --offline -p local-air-preview -- --ignored \
+        controls::tests:: sidebar::tests:: tests::replay_navigation project::tests::
     exit 0
 fi
 version=1
@@ -94,7 +97,8 @@ if [ "${1:-}" != --watch ]; then
     open -n "$app"
     exit 0
 fi
-sources="src assets tools/desktop/src ../interface ../core ../crates ../services ../station/src"
+sources="src assets tools/desktop/src tools/desktop/template tools/shaders ../interface ../core
+    ../crates ../services ../platform ../station/src"
 simulator=
 trap 'kill $simulator 2>/dev/null || true; rm -rf "$build"' EXIT
 trap 'exit 130' INT TERM

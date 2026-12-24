@@ -1161,11 +1161,9 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "needs the simulated day: sh panel/scripts/preview-mac.sh --check"]
     fn replay_navigation() -> Result<()> {
-        let Some(dir) = std::env::var_os("DEMO_DATA") else {
-            eprintln!("Run scripts/preview-mac.sh --check with the simulated day");
-            return Ok(());
-        };
+        let dir = std::env::var_os("DEMO_DATA").expect("DEMO_DATA names the simulated day");
         replay(Demo::new(Path::new(&dir))?)
     }
 

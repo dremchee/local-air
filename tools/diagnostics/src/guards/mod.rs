@@ -154,6 +154,8 @@ pub fn run(name: &str, only: Option<&str>) -> Result<()> {
         ensure!(matches!(only, "sh" | "dash"), "expected sh or dash");
         shells.retain(|s| s.ends_with(only));
         if shells.is_empty() {
+            // Nobody reads the output of a passed check there.
+            ensure!(std::env::var_os("CI").is_none(), "{only} is not installed");
             println!("SKIP {name}: {only} is not installed");
         }
     }
