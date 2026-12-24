@@ -444,9 +444,9 @@ impl Archive {
         Ok(())
     }
 
-    /// After all of them did not fit, save at least the oldest quarter.
+    /// When not everything fits, save at least the oldest quarter.
     fn store_oldest(&mut self, e: &(dyn Error + 'static)) -> bool {
-        !is_busy(e) && self.unsaved.len() > 1 && self.store(1, &[]).is_ok()
+        !is_busy(e) && !self.unsaved.is_empty() && self.store(1, &[]).is_ok()
     }
 
     fn write_sample(

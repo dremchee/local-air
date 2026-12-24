@@ -272,6 +272,25 @@ fn a_waiting_day_that_does_not_fit_is_saved_from_the_oldest() {
 }
 
 #[test]
+fn a_waiting_quarter_is_saved_when_the_last_sample_is_refused() {
+    with_path("refused", |path| {
+        let mut a = Archive::open(path).unwrap();
+        a.db.busy_timeout(Duration::ZERO).unwrap();
+        let other = Connection::open(path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        assert!(!a.accept(T, V).unwrap());
+        other.execute_batch("ROLLBACK").unwrap();
+        a.db.execute_batch(
+            "CREATE TEMP TRIGGER refuse BEFORE INSERT ON main.readings WHEN NOT NEW.is_quarter
+             BEGIN SELECT RAISE(ABORT, 'full'); END",
+        )
+        .unwrap();
+        assert!(a.checkpoint().is_err());
+        assert_eq!(number(&a, "SELECT count(*) FROM quarters"), 1);
+    });
+}
+
+#[test]
 fn implicit_moscow_calendar_is_named_without_the_explicit_offset_field() {
     with_path("default-offset", |path| {
         let mut a = Archive::open(path).unwrap();
