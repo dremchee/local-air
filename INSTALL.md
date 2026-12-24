@@ -109,7 +109,7 @@ Reconnect the cable and run `./local-air status` before restarting. The last com
 
 If the first installation was interrupted while creating SQLite and the launch remained stock, repeat `check` and `install` with the same file. The installer will finish creating the empty database or writing the sensor profile. When reinstalling over an existing database, readings and saved corrections stay in place. If the database already contains measurements without a profile, or the profile belongs to a different board, installation will stop before the launch is changed.
 
-If you get a different result or the versions do not match, save the output and stop. Do not delete files manually. Leftovers from an interrupted transfer in `/tmp` will disappear on reboot. If the device lost power while writing to flash memory, check its state and data integrity first.
+If you get a different result or the versions do not match, save the output and stop. Do not delete files manually. Leftovers from an interrupted transfer in `/tmp` will disappear on reboot. The next `install` removes unfinished copies on flash memory and the inactive update files before it counts free space, and `check` already counts them as free. If the device lost power while writing to flash memory, check its state and data integrity first.
 
 ## Data retention
 

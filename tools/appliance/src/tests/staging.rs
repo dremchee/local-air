@@ -16,6 +16,8 @@ thread_local! {
     static CUT: Cell<Option<&'static str>> = const { Cell::new(None) };
     static FAIL_COPY: Cell<bool> = const { Cell::new(false) };
     static LOW: Cell<bool> = const { Cell::new(false) };
+    // There is room only once nothing is left of an earlier attempt.
+    static TIGHT: Cell<bool> = const { Cell::new(false) };
 }
 fn local(path: &str) -> PathBuf {
     HOME.with(|dir| {
@@ -137,7 +139,14 @@ pub(crate) fn transport(args: &[&str]) -> Result<String> {
                     &digest(b"vendor app"),
                 )
                 .replace("df -k /data", "df -k .")
-                .replace("df -k .", &format!("(echo header; echo disk 0 0 {free})"))
+                .replace(
+                    "df -k .",
+                    &if TIGHT.with(Cell::get) {
+                        format!("(echo header; if find {base}/data/.local-air | grep -Eq '/(\\.usb[^/]*|ready|previous|incoming|trash)$'; then echo disk 0 0 12544; else echo disk 0 0 50000; fi)")
+                    } else {
+                        format!("(echo header; echo disk 0 0 {free})")
+                    },
+                )
                 .replace(
                     &mount,
                     &format!("echo air-panel-dev {ROOT}/panels tmpfs rw 0 0 > /proc/mounts"),
@@ -1314,6 +1323,70 @@ fn usb_install_updates_a_base_and_keeps_history() -> Result<()> {
     assert_eq!(read(local(HISTORY)), "user history");
     Ok(())
 }
+#[test]
+fn usb_install_frees_what_an_interrupted_one_left() -> Result<()> {
+    let (_tmp, package) = usb_fixture()?;
+    let expected = digest(OEM.as_bytes());
+    let stage = |install| usb::stage(&package.files, &expected, install);
+    let base = local(BASE);
+    let ota = base.join("ota");
+    let partial = base.join(".usb.a1B2c3");
+    let strange = base.join(".usb.strange"); // not a name mktemp makes
+    let litter = || -> Result<()> {
+        for dir in [&partial, &strange, &base.join(".usb-previous")] {
+            fs::create_dir_all(dir)?;
+            fs::write(dir.join("air-display"), vec![b'x'; 256 * 1024])?;
+        }
+        for slot in ["ready", "previous", "incoming", "trash", ".usb-next"] {
+            fs::create_dir_all(ota.join(slot))?;
+            fs::write(ota.join(slot).join("air-service"), "stale")?;
+        }
+        fs::write(ota.join("result"), "installed 7\n")?;
+        fs::set_permissions(&base, fs::Permissions::from_mode(0o700))?;
+        Ok(())
+    };
+    litter()?;
+    fs::remove_dir_all(&strange)?;
+    TIGHT.with(|v| v.set(true));
+    // The check counts the leftovers as free and leaves them alone.
+    stage(false)?;
+    assert!(partial.exists() && ota.join("ready").exists());
+    // Nothing is removed while something of ours starts the CGS1.
+    fs::write(local(START), "other startup")?;
+    assert!(stage(true).is_err());
+    assert!(partial.exists() && ota.join("ready").exists());
+    fs::write(local(START), OEM)?;
+    stage(true)?;
+    let names = |dir: &Path| -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(&ota), ["result"]);
+    assert!(!names(&base).iter().any(|name| name.starts_with(".usb")));
+    assert_eq!(read(local(START)), read(&package.files[5]));
+
+    // The same release again, after its old programs were set aside.
+    fs::remove_file(local(START))?;
+    fs::write(local(START), OEM)?;
+    litter()?;
+    fs::remove_dir_all(&strange)?;
+    fs::write(partial.join("notes"), "keep me")?;
+    TIGHT.with(|v| v.set(false));
+    stage(true)?;
+    assert_eq!(names(&partial), ["notes"]);
+    assert!(!base.join(".usb-previous").exists());
+    litter()?;
+    fs::remove_file(local(START))?;
+    fs::write(local(START), OEM)?;
+    stage(true)?;
+    assert!(strange.join("air-display").exists());
+    Ok(())
+}
+
 #[test]
 fn usb_leaves_unexpected_aside_intact() -> Result<()> {
     let (_tmp, package) = usb_fixture()?;

@@ -23,7 +23,8 @@ fn variant(expected: &str, hashes: &[String; 3], key: Option<&[u8]>) -> Result<V
     let fresh =
         format!("test ! -e {ROOT}\ntest ! -L {ROOT}\ntest ! -L {BASE}/.usb-previous\n{data}");
     let ready_new = ready(expected, "@SPACE@");
-    let ready_same = ready(expected, RESERVE);
+    let (idle, sweep) = (idle(expected), sweep());
+    let (space_new, space_same) = (space("@SPACE@"), space(RESERVE));
     let verify = format!("cd {ROOT}\n{checks}");
     let unused = format!("test ! -e keep\ntest ! -L keep\n{history}");
     let launcher = local::launcher(
@@ -45,8 +46,8 @@ trap '' HUP
 (sleep 3 && test {ROOT}/launcher -ef {START} && test ! -e {CONTROL} && /sbin/reboot) </dev/null >/dev/null 2>&1 &
 "#),
         "original":expected, "manifest":manifest, "launcher":launcher,
-        "fresh":format!("{ready_new}\n{fresh}\ntest ! -e {BASE}/.usb-previous\n"),
-        "reuse":format!("{ready_same}\n{verify}\n{unused}\n{data}"),
+        "fresh":format!("{idle}\n{fresh}\n{sweep}{space_new}test ! -e {BASE}/.usb-previous\n"),
+        "reuse":format!("{idle}\n{verify}\n{unused}\n{data}{sweep}{space_same}"),
         "verify":verify, "temporary":format!("cd @TMP@\n{checks}"),
         "publish":publish(&ready_new,&fresh,"@TMP@",&checks),
         "arm":arm(expected,&checks,&history),

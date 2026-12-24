@@ -187,7 +187,8 @@ sha256sum /data/bin/SnowApp | awk '{{print $1}}'
         watchdog = pin("/data/bin/watchdog.sh", WATCHDOG)
     )
 }
-fn ready(expected: &str, space: impl std::fmt::Display) -> String {
+/// OEM startup is active and no session of ours runs.
+fn idle(expected: &str) -> String {
     let app = if expected == STOCK {
         FACTORY_APP
     } else {
@@ -205,7 +206,6 @@ test -f /usr/lib/fonts/Roboto-Regular.ttf
 {CO2_CHECK}
 grep -Eq '^(Charging|Full)$' /sys/class/power_supply/battery/status
 test "$(cat /sys/class/power_supply/battery/capacity)" -ge 50
-df -k /data | awk 'NR==2 {{ok=($4>{space})}} END{{exit !ok}}'
 test ! -L {BASE}
 test ! -L {ROOT}
 if test -e {BASE}; then
@@ -214,6 +214,69 @@ fi
 "#,
         start = pin(START, expected),
         snow = pin("/data/bin/SnowApp", app)
+    )
+}
+fn space(kib: impl std::fmt::Display) -> String {
+    format!("df -k /data | awk 'NR==2 {{ok=($4>{kib})}} END{{exit !ok}}'\n")
+}
+fn ready(expected: &str, kib: impl std::fmt::Display) -> String {
+    idle(expected) + &space(kib)
+}
+
+/// Where an update keeps the old programs until the new ones are in place.
+const ASIDE: &str = ".usb-previous";
+/// What an update manager that no longer starts the CGS1 can leave in `ota`.
+const SLOTS: &str = "ready previous incoming trash .usb-next";
+
+/// Remove the partial copies of an installation cut off by a power loss. The
+/// trap of `publish` clears them in every other case. Run it after `idle`.
+fn sweep() -> String {
+    format!(
+        r#"for p in {BASE}/.usb.??????; do
+    if test -d "$p" && test ! -L "$p"; then
+        (cd "$p" && rm -f {})
+        rmdir "$p" || echo kept="$p"
+    fi
+done
+"#,
+        FILES.join(" ")
+    )
+}
+
+/// Free what a new installation does not need, before its space is counted.
+/// `result` and the key stay, so older releases remain refused.
+fn reclaim(expected: &str) -> Result<()> {
+    let kept = checked(format!(
+        r#"{}{}if test -d {BASE}/ota && test ! -L {BASE}/ota; then
+    cd {BASE}/ota
+    rm -rf {SLOTS}
+fi
+"#,
+        idle(expected),
+        sweep()
+    ))?;
+    let aside = checked(format!(
+        "{}test ! -L {BASE}/{ASIDE}\nif test -e {BASE}/{ASIDE}; then check_base {BASE}/{ASIDE} && drop_base {BASE}/{ASIDE} || echo kept={BASE}/{ASIDE}; fi",
+        releases::base_remover()
+    ))?;
+    for line in kept.lines().chain(aside.lines()) {
+        if let Some(path) = line.strip_prefix("kept=") {
+            eprintln!("{path} has unexpected files and was kept for inspection.");
+        }
+    }
+    Ok(())
+}
+
+/// The same count as after `reclaim`, without removing anything.
+fn space_after_reclaim(kib: u64) -> String {
+    let slots: String = SLOTS
+        .split(' ')
+        .map(|slot| format!(" {BASE}/ota/{slot}"))
+        .collect();
+    format!(
+        r#"held=$(ls -lnR {BASE}/.usb.?????? {BASE}/{ASIDE}{slots} 2>/dev/null | awk '$1 ~ /^-/ {{s+=$5}} END{{print int(s/1024)}}')
+df -k /data | awk -v held="$held" 'NR==2 {{ok=($4+held>{kib})}} END{{exit !ok}}'
+"#
     )
 }
 
@@ -275,15 +338,14 @@ fn data_check(history_guard: &str) -> String {
     format!("{history_guard}test ! -L {MQTT}\nif test -e {MQTT}; then test -f {MQTT}; fi\n")
 }
 fn publish(check: &str, data: &str, tmp: &str, pins: &str) -> String {
-    let aside = format!("{BASE}/.usb-previous");
     let names = FILES.join(" ");
     format!(
         r#"{check}
 {data}
-test ! -e {aside}
+test ! -e {BASE}/{ASIDE}
 if test ! -d {BASE}; then mkdir -m 700 {BASE}; fi
 incoming=$(mktemp -d {BASE}/.usb.XXXXXX)
-trap 'if test -d "$incoming"; then (cd "$incoming" && rm -f {names}); rmdir "$incoming"; fi; if test ! -e {ROOT} && test -d {aside}; then mv {aside} {ROOT}; fi' 0
+trap 'if test -d "$incoming"; then (cd "$incoming" && rm -f {names}); rmdir "$incoming"; fi; if test ! -e {ROOT} && test -d {BASE}/{ASIDE}; then mv {BASE}/{ASIDE} {ROOT}; fi' 0
 trap 'exit 1' 1 2 15
 cd {tmp}
 cp {names} "$incoming/"
@@ -292,7 +354,7 @@ cd "$incoming"
 chmod 700 original launcher air-service air-display
 chmod 600 manifest appliance-guard.sh
 sync
-if test -e {ROOT}; then test ! -e {ROOT}/keep; mv {ROOT} {aside}; fi
+if test -e {ROOT}; then test ! -e {ROOT}/keep; mv {ROOT} {BASE}/{ASIDE}; fi
 test ! -e {ROOT}
 test ! -L {ROOT}
 mv "$incoming" {ROOT}
@@ -370,9 +432,8 @@ pub(super) fn stage(files: &[PathBuf], expected: &str, install: bool) -> Result<
         ))
         .is_ok();
     let needed = RESERVE + if same { 0 } else { size(files)?.div_ceil(1024) };
-    let check = ready(expected, needed);
-    checked(&check)
-        .context("check power (USB, at least 50%), free space, CO2 sensor and OEM startup")?;
+    checked(idle(expected))
+        .context("check power (USB, at least 50%), CO2 sensor and OEM startup")?;
     let data = data_check(&history_guard);
     if existing && !same {
         checked(format!(
@@ -385,6 +446,14 @@ pub(super) fn stage(files: &[PathBuf], expected: &str, install: bool) -> Result<
         checked(format!("test ! -e {ROOT}\n{data}"))
             .context("unexpected existing data, refusing to install")?;
     }
+    if install {
+        // Leftovers of an interrupted attempt could block every retry.
+        reclaim(expected)?;
+        checked(space(needed))
+    } else {
+        checked(space_after_reclaim(needed))
+    }
+    .context("not enough free space in /data")?;
     if !same && !install {
         checked(ram_check(needed - RESERVE)).context("check free space in /tmp and RAM")?;
     }
@@ -392,15 +461,9 @@ pub(super) fn stage(files: &[PathBuf], expected: &str, install: bool) -> Result<
         return Ok(());
     }
     if !same {
-        let aside = format!("{BASE}/.usb-previous");
-        let drop_aside = format!(
-            "{}if test -e {aside}; then check_base {aside} && drop_base {aside} || echo kept={aside}; fi",
-            releases::base_remover()
-        );
-        // A previous update interrupted by power loss may have left it.
-        checked(format!(
-            "test ! -L {aside}\n{drop_aside}\ntest ! -e {aside}"
-        ))?;
+        checked(format!("test ! -e {BASE}/{ASIDE}"))
+            .with_context(|| format!("{BASE}/{ASIDE} has unexpected files"))?;
+        let check = ready(expected, needed);
         receive(files, |tmp| {
             checked(format!("cd {tmp}\n{pins}"))?;
             // Publish only a fully verified copy, on the same filesystem. A power
@@ -409,9 +472,7 @@ pub(super) fn stage(files: &[PathBuf], expected: &str, install: bool) -> Result<
             checked(publish(&check, &data, tmp, &pins))?;
             Ok(())
         })?;
-        if checked(&drop_aside)?.contains("kept=") {
-            eprintln!("{aside} has unexpected files and was kept for inspection.");
-        }
+        reclaim(expected)?;
     }
     checked(arm(expected, &pins, &history_guard))?;
     println!(
