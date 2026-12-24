@@ -12,6 +12,7 @@ use air_display::{
 use serde_json::Value;
 use std::{
     io::Read,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -103,8 +104,23 @@ pub(crate) fn shell(command: &str) -> Result<Vec<u8>> {
     adb(&["shell", command], 256 * 1024)
 }
 
+/// An app opened from the Finder has no Homebrew or Android SDK in its PATH.
+pub(crate) fn program() -> PathBuf {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let home = std::env::var_os("HOME").unwrap_or_default();
+    std::env::split_paths(&path)
+        .chain([
+            Path::new(&home).join("Library/Android/sdk/platform-tools"),
+            "/opt/homebrew/bin".into(),
+            "/usr/local/bin".into(),
+        ])
+        .map(|dir| dir.join("adb"))
+        .find(|file| file.is_file())
+        .unwrap_or_else(|| "adb".into())
+}
+
 fn adb(args: &[&str], limit: u64) -> Result<Vec<u8>> {
-    let mut child = Command::new("adb")
+    let mut child = Command::new(program())
         .arg("-d")
         .args(args)
         .stdin(Stdio::null())

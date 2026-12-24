@@ -3,6 +3,8 @@
 # --tour [SCENE] replays ../site/screens.toml and rewrites the site screens.
 # --watch stays in this terminal: after every save it builds the panel again
 # and restarts the simulator. A build error leaves the old window open.
+# --package TAG writes tools/target/local-air-simulator-macos.zip with the app
+# of a release. Its new add-ons take the library from that tag.
 set -eu
 cd "$(dirname "$0")/.."
 test "$(uname -s)" = Darwin || { echo "macOS required" >&2; exit 1; }
@@ -14,8 +16,10 @@ case "$*" in
         exec cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- --ignored --exact tests::replay_usb ;;
     "--usb"|"--usb --month")
         exec cargo run --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- "$@" ;;
+    "--package v"[0-9]*)
+        export LOCAL_AIR_TAG="$2" MACOSX_DEPLOYMENT_TARGET=11.0 ;;
     ""|"--check"|"--watch"|"--tour"|"--tour "*) ;;
-    *) echo "usage: $0 [--check] [--usb [--month]] [--tour [SCENE]] [--watch]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--check] [--usb [--month]] [--tour [SCENE]] [--watch] [--package TAG]" >&2; exit 2 ;;
 esac
 build=$(mktemp -d "$target/demo.XXXXXX")
 trap 'rm -rf "$build"' EXIT
@@ -36,6 +40,12 @@ if [ "${1:-}" = --check ]; then
     DEMO_DATA="$build" cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline
     exit 0
 fi
+version=1
+if [ "${1:-}" = --package ]; then
+    app="$build/Local Air Simulator.app"
+    version=${2#v}
+fi
+name=$(basename "$app" .app)
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources/forecast"
 cp "$build/forecast/ready.json" "$resources/forecast/"
@@ -56,14 +66,30 @@ mv -f "$build/preview" "$app/Contents/MacOS/local-air-preview"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Local Air Preview</string>
+<key>CFBundleName</key><string>$name</string>
 <key>CFBundleExecutable</key><string>local-air-preview</string>
 <key>CFBundleIdentifier</key><string>local.air.local-air-preview</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleVersion</key><string>$version</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
+if [ "${1:-}" = --package ]; then
+    cp ../LICENSE ../crates/LICENSE-APACHE "$resources/"
+    sh ../tools/notices.sh "$resources" simulator
+    cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$resources/"
+    # Without a paid Apple certificate macOS asks before the first start.
+    codesign --force --sign - "$app"
+    codesign --verify --strict "$app"
+    mkdir -p ../tools/target
+    archive="$PWD/../tools/target/local-air-simulator-macos.zip"
+    rm -f "$archive"
+    ditto -c -k --keepParent "$app" "$archive"
+    echo "tools/target/local-air-simulator-macos.zip"
+    exit 0
+fi
 if [ "${1:-}" != --watch ]; then
     open -n "$app"
     exit 0

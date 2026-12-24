@@ -268,6 +268,19 @@ pub fn build(dir: &Path, extra: &[&str]) -> std::result::Result<PathBuf, String>
         .ok_or_else(|| "the project has no program".into())
 }
 
+/// The library that speaks the protocol of this simulator: of its release, or
+/// of the checkout it was built in.
+fn library() -> Result<String> {
+    if let Some(tag) = option_env!("LOCAL_AIR_TAG") {
+        return Ok(format!(
+            "{{ git = \"https://github.com/dremchee/local-air\", tag = \"{tag}\" }}"
+        ));
+    }
+    let local = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/air-addon");
+    let path = local.canonicalize()?.display().to_string();
+    Ok(format!("{{ path = {} }}", toml::Value::String(path)))
+}
+
 /// Write a first add-on into an empty folder.
 fn create(dir: &Path) -> Result<()> {
     let hidden = |name: std::ffi::OsString| name.to_string_lossy().starts_with('.');
@@ -282,15 +295,7 @@ fn create(dir: &Path) -> Result<()> {
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
     let name = format!("addon-{}", name.trim_matches('-'));
-    // The library of this checkout speaks the protocol of this simulator.
-    let local = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/air-addon");
-    let library = match local.canonicalize() {
-        Ok(path) => format!(
-            "{{ path = {} }}",
-            toml::Value::String(path.display().to_string())
-        ),
-        Err(_) => "{ git = \"https://github.com/dremchee/local-air\" }".into(),
-    };
+    let library = library()?;
     // The Rust of this repository, whatever the default of the computer is.
     let channel = include_str!("../../../../rust-toolchain.toml")
         .lines()

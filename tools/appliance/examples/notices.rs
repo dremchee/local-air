@@ -56,6 +56,25 @@ fn upstream(name: &str, revision: &str) -> Result<&'static str> {
         ("ecolor" | "egui" | "emath" | "epaint", "65cb282a198d2dd72b6ca2346cc73eba45b7a830") => {
             Ok("emilk/egui")
         }
+        // Release 0.2.0 declares MIT without its text. The repository has none.
+        ("dispatch", "82d6c7a5b75dc0c71c3f46f87bb6c16a476f7748") => Ok("SSheldon/rust-dispatch"),
+        (
+            "block2"
+            | "objc-sys"
+            | "objc2"
+            | "objc2-app-kit"
+            | "objc2-core-foundation"
+            | "objc2-core-graphics"
+            | "objc2-encode"
+            | "objc2-foundation"
+            | "objc2-quartz-core",
+            "4fc083f1c6d6784577e38b0ee8dbd344481e2fd2"
+            | "5237cbf081d04ef75a1f6a207b4018e7c1ae7438"
+            | "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b"
+            | "8d214f5477365ffcbcbb7de058c86ed9a518efb7"
+            | "d7d2fa23ceaa5e6096c923b081040e5d81b3b9df"
+            | "e282618be4c3a3b9542957e0c8540e9588472ce8",
+        ) => Ok("madsmtm/objc2"),
         ("profiling", "8271551172eb6fa4cba47369aedd93790c623df9") => Ok("aclysma/profiling"),
         ("qrcodegen", "720f62bddb7226106071d4728c292cb1df519ceb") => Ok("nayuki/QR-Code-generator"),
         ("rumqttc", "f1e9e8d558783f942993046679cdf3c8c3a3d36b") => Ok("bytebeamio/rumqtt"),

@@ -3,9 +3,9 @@ name: Release the firmware
 # A stable tag vMAJOR.MINOR.PATCH runs all checks and builds the pair at the
 # same time. Only if both succeed is the pair signed for the online channel
 # and published as a GitHub release. Devices with daily checks enabled
-# read local-air-cgs1.lair from releases/latest/download. The last job then
+# read local-air-cgs1.lair from releases/latest/download. Two jobs follow: one
 # starts the site workflow, which puts local-air-cgs1-usb.tar into the browser
-# installer.
+# installer, the other adds the simulator for Macs to the release.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -97,6 +97,12 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
             --title "Local Air ${GITHUB_REF_NAME#v}" --notes-file notes.md \
             local-air-cgs1.lair local-air-cgs1.lair.sha256 local-air-cgs1-usb.tar
+
+  simulator:
+    needs: release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/simulator.yml
 
   # Pages can be deployed from main only, so the site is a run of its own.
   site:

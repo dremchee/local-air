@@ -159,7 +159,7 @@ An update replaces the panel together with such a screen, so the simulator also 
 
 **Project → Package** builds the add-on for the CGS1, a static ARM program, and packs it with a `manifest.json` into `NAME.addon` in the project folder. **Package and upload** also puts it on the monitor over USB, which needs a panel that runs add-ons.
 
-The simulator opens the chosen folder again at the next start. `LOCAL_AIR_ADDON=/path make emulator` opens another folder or a program.
+The simulator opens the chosen folder again at the next start. `LOCAL_AIR_ADDON=/path make emulator` opens another folder or a program. People who only write add-ons use the [packaged simulator](docs/RELEASE.md#simulator) of a release, without this repository.
 
 To repeat the check of its screen, settings and screensaver:
 

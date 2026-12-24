@@ -1,6 +1,6 @@
 //! The file an add-on is given away as, and putting its program on a monitor
 //! over USB.
-use crate::project;
+use crate::{project, usb};
 use air_addon::wire::{self, Manifest};
 use serde_json::{json, Value};
 use std::{
@@ -113,7 +113,7 @@ fn run(command: &mut Command) -> Outcome<Vec<u8>> {
 }
 
 fn adb(args: &[&str]) -> Outcome<String> {
-    let out = run(Command::new("adb").arg("-d").args(args))?;
+    let out = run(Command::new(usb::program()).arg("-d").args(args))?;
     Ok(String::from_utf8_lossy(&out).trim().to_owned())
 }
 

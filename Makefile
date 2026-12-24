@@ -1,9 +1,10 @@
-.PHONY: help check emulator source tools-check paths preview preview-usb preview-check screens web-preview web-dev web-build web-format web-lint web-check panel panel-base status verify logs metrics weather
+.PHONY: help check emulator simulator source tools-check paths preview preview-usb preview-check screens web-preview web-dev web-build web-format web-lint web-check panel panel-base status verify logs metrics weather
 
 help:
 	@echo "make check       Run host tests and web/script checks"
 	@echo "make check-all   Add ARM checks (STAND=1 adds Docker)"
 	@echo "make emulator    Run the CGS1 simulator on a Mac, built again and restarted after every save"
+	@echo "make simulator   Package the simulator for Macs without the sources (TAG=vX.Y.Z)"
 	@echo "make source      Package USB installer source without backups or private assets"
 	@echo "make firmware    Build only the two ARM programs for CGS1"
 	@echo "make installer   Build target/release/local-air for USB installation and rollback"
@@ -42,6 +43,10 @@ check-all: check
 
 emulator:
 	@sh panel/scripts/preview-mac.sh --watch
+
+# The library of new add-ons comes from TAG, which has to be on GitHub.
+simulator:
+	@sh panel/scripts/preview-mac.sh --package $(or $(TAG),$(shell git describe --tags --abbrev=0 --match 'v*'))
 
 tools-check:
 	@sh tools/run.sh test

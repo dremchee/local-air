@@ -1,7 +1,8 @@
-Local Air USB installer and device programs for the Qingping CGS1 — third-party notices
+Local Air USB installer, simulator and device programs for the Qingping CGS1 — third-party notices
 
 RUST-DEPENDENCIES.tsv lists the normal Cargo dependencies selected for the two
-ARM programs and the host installer. Identical texts are printed once with
+ARM programs and the host installer, or for the simulator in the archive of the
+simulator. Identical texts are printed once with
 all corresponding package names. Original files may list alternative terms.
 These notices concern third-party components only.
 
@@ -19,7 +20,8 @@ Additional sources
 - Rust standard library notices are included in the binary archive.
 - The display uses the device's Roboto and Source Han Sans fonts at runtime.
   The source archive includes Roboto 2.137 by Google for desktop previews
-  under Apache License 2.0 (crates/LICENSE-APACHE). The display embeds SVG
+  under Apache License 2.0 (crates/LICENSE-APACHE), and the simulator embeds
+  it. The display embeds SVG
   artwork, including icons adapted from Lucide. SnowApp is not distributed.
 
 Location and optional weather services
@@ -49,7 +51,9 @@ Location and optional weather services
 - Other optional services
   https://wttr.in/ and https://www.weatherapi.com/terms.aspx
 
-License text added after a release
+License texts missing from a release
+- dispatch 0.2.0 by Steven Sheldon declares MIT in Cargo.toml without a text.
+  The text here is the one of block2 and objc-sys, begun by the same author.
 - drm-fourcc 2.2.0 by Daniel Franklin and Victor Brekenfeld declares MIT in
   Cargo.toml. The project added the license text to its repository later.
   https://github.com/dzfranklin/drm-fourcc-rs/commit/bb1b81f184650e1418e1dce512e34071675206d7
