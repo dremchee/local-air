@@ -116,7 +116,7 @@ The update code of 0.2.9 accepts a signed package with the current programs and 
 
 ## Backup
 
-The `local-air.cgs1.v1` JSON contains settings for the display, units, language, time display, transitions, PM2.5, and corrections, plus up to 31 days of quarter-hour readings with corrected values. Passwords, Wi-Fi, MQTT, weather, location, account, calibrations, keys, and service tables are excluded. The file is not encrypted. It does not replace the USB launch backup or a NAND image.
+The `local-air.cgs1.v1` JSON contains settings for the display, units, language, time display, transitions, the screensaver of an add-on, PM2.5 with its night schedule, and corrections, plus up to 31 days of quarter-hour readings with corrected values. Passwords, Wi-Fi, MQTT, weather, location, account, calibrations, keys, and service tables are excluded. The add-on screensaver and the night schedule are absent from files made by 0.2.16 and earlier, and restoring such a file leaves both unchanged. Those versions refuse files with the new fields. The file is not encrypted. It does not replace the USB launch backup or a NAND image.
 
 The HTTP worker validates the archive and asks the owner to confirm on the LCD. The panel checks the requested settings before importing history. A settings-only backup uses the existing atomic display profile writer and requires no history database.
 

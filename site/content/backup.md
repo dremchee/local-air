@@ -22,10 +22,12 @@ The feature is unavailable during a pending or trial update. Wait for the [updat
 
 | Included | Stays on the device |
 | --- | --- |
-| Automatic and manual brightness, battery percentage, screen saver, display timeouts and night hours | Web access switch, login, Wi-Fi profiles, MQTT configuration, passwords and keys |
+| Automatic and manual brightness, battery percentage, screen saver, including one from an add-on, display timeouts and night hours | Web access switch, login, Wi-Fi profiles, MQTT configuration, passwords and keys |
 | Language, 12/24-hour format, swipe wrapping and transition effect | City, weather service, time zone, clock correction and time servers |
-| Temperature and tVOC units, PM2.5 standard and enabled state, five display offsets | Fan schedule, calibration state, sensor reset commands and internal counters |
+| Temperature and tVOC units, PM2.5 standard, enabled state and night schedule, five display offsets | Add-ons themselves, calibration state, sensor reset commands and internal counters |
 | Up to 31 days of quarter-hour indoor readings, including original and corrected values | Recorder checkpoints, service state and outdoor forecasts |
+
+Files made by version 0.2.16 or earlier contain neither the PM2.5 night schedule nor an add-on's screen saver. Restoring one leaves both as they are. To restore a newer file, update Local Air first.
 
 The recorder retains up to **2,976** quarter-hour samples. The [30-day chart](./sensors#history) derives its ranges from those samples. Keeping an old file does not extend the device's rolling retention window.
 

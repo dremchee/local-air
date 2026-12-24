@@ -134,6 +134,61 @@ fn empty_preview_round_trip_preserves_private_settings_and_counters() {
 }
 
 #[test]
+fn addon_saver_and_night_schedule_travel_and_old_files_leave_them_alone() {
+    use air_offsets::profile::pm25::Night;
+    let mut source = App::co2();
+    source.screen.prefs.select_saver(2);
+    source.screen.prefs.select_addon_saver(u64::MAX - 1);
+    let pm25 = &mut source.screen.prefs.pm25;
+    pm25.choose_interval(Night::Quarterly, 30);
+    pm25.toggle_night();
+    (pm25.own_night, pm25.from, pm25.to) = (true, 1290, 375);
+    let new = snapshot(&source).unwrap();
+    let restore = |nav: &mut App, data: &Value| {
+        nav.navigation.page = Page::Web;
+        apply(nav, &serde_json::to_vec(data).unwrap(), &mut |_| true)
+    };
+    let mut nav = App::co2();
+    restore(&mut nav, &new).unwrap();
+    assert_eq!(nav.screen.prefs, source.screen.prefs);
+
+    // A file from an earlier version says nothing about either.
+    let mut old = new.clone();
+    old.as_object_mut().unwrap().remove("addon_saver").unwrap();
+    old.as_object_mut()
+        .unwrap()
+        .remove("pm25_schedule")
+        .unwrap();
+    old["manual"] = json!(640);
+    restore(&mut nav, &old).unwrap();
+    source.screen.prefs.manual = 640;
+    assert_eq!(nav.screen.prefs, source.screen.prefs);
+    // Another built-in screensaver in it is still a choice to restore.
+    old["saver"] = json!(0);
+    restore(&mut nav, &old).unwrap();
+    assert!(!nav.screen.prefs.addon_saver);
+    assert_eq!(nav.screen.prefs.saver_kind(), 0);
+
+    // A new file without an add-on brings the built-in screensaver back.
+    nav.screen.prefs.select_addon_saver(7);
+    restore(&mut nav, &settings()).unwrap();
+    assert!(!nav.screen.prefs.addon_saver);
+    assert_eq!(nav.screen.prefs.pm25.night, Night::Continuous);
+
+    for (key, value) in [
+        ("night", json!("sometimes")),
+        ("last", json!("sometimes")),
+        ("minutes", json!(20)),
+        ("from", json!(1440)),
+        ("extra", json!(1)),
+    ] {
+        let mut bad = new.clone();
+        bad["pm25_schedule"][key] = value;
+        assert_eq!(restore(&mut nav, &bad), Err(422), "{key}");
+    }
+}
+
+#[test]
 fn quarters_move_as_one_group_and_existing_rows_win() {
     let t = recent();
     let src = Temp::new();
