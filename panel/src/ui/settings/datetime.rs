@@ -73,6 +73,7 @@ impl Egui {
             View::Review => {
                 let r = &editor.recovery;
                 let (utc, action) = match r.phase {
+                    Phase::Review(utc) if r.erases(utc) => (utc, Key::SetClockAndErase),
                     Phase::Review(utc) => (utc, Key::SetClock),
                     Phase::Waiting { utc, .. } | Phase::Queued(utc) => (utc, Key::ClockChecking),
                     Phase::Failed(utc) => (utc, Key::Retry),
@@ -102,6 +103,8 @@ impl Egui {
                     Key::ClockMinimum
                 } else if matches!(r.phase, Phase::Failed(_)) {
                     Key::ClockFailed
+                } else if r.erases(utc) {
+                    Key::ClockErases
                 } else {
                     Key::ClockWarning
                 };
@@ -117,7 +120,8 @@ impl Egui {
                         640.,
                     );
                 }
-                if message == Key::ClockMinimum {
+                // Both messages name the time of the last record.
+                if matches!(message, Key::ClockMinimum | Key::ClockErases) {
                     let earliest = clock.local(r.min_ms.unwrap().div_ceil(60000) as i64 * 60);
                     let text = format!(
                         "{}   {}   {}",

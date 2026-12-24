@@ -1,6 +1,7 @@
 //! Only a station that booted without a calendar can offer this operation.
 //! Ordinary manual corrections remain local to the panel.
 use super::{App, Choice, Clock, Draft, Editor, Page, View};
+use air_sensors::archive::CLOCK;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +32,10 @@ pub(crate) struct Recovery {
     pub phase: Phase,
 }
 
+/// Setting the clock further than this past the last record ages history out.
+/// A shorter break in power is ordinary and not worth a warning.
+const ERASE_WARNING_MS: u64 = 7 * 24 * 3600 * 1000;
+
 impl Recovery {
     pub fn busy(&self) -> bool {
         matches!(self.phase, Phase::Queued(_) | Phase::Waiting { .. })
@@ -38,6 +43,13 @@ impl Recovery {
     pub fn valid(&self, utc: i64) -> bool {
         (1_577_836_800..4_102_444_800).contains(&utc)
             && self.min_ms.is_some_and(|min| utc as u64 * 1000 >= min)
+    }
+    /// With no history the minimum is the first date a clock can have.
+    pub fn erases(&self, utc: i64) -> bool {
+        self.valid(utc)
+            && self.min_ms.is_some_and(|last| {
+                last > CLOCK.start && utc as u64 * 1000 - last > ERASE_WARNING_MS
+            })
     }
 }
 

@@ -261,3 +261,20 @@ fn send_error_rejection_and_timeout_never_retry_automatically() {
         assert_eq!(n.editors.datetime.recovery.phase, Phase::Queued(UTC));
     }
 }
+
+#[test]
+fn a_date_that_ages_out_history_is_named_before_it_is_set() {
+    const WEEK: i64 = 7 * 24 * 3600;
+    let recovery = |min_ms| Recovery {
+        min_ms: Some(min_ms),
+        ..Recovery::default()
+    };
+    let after = recovery(MIN);
+    assert!(!after.erases(UTC + 60));
+    assert!(!after.erases(UTC + WEEK));
+    assert!(after.erases(UTC + WEEK + 60));
+    assert!(after.erases(UTC + 365 * 24 * 3600));
+    assert!(!after.erases(UTC - 60));
+    // Without history the minimum is only the first valid date.
+    assert!(!recovery(air_sensors::archive::CLOCK.start).erases(UTC));
+}
