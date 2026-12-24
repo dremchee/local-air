@@ -203,6 +203,29 @@ fn place(all: &str, name: &str) -> Outcome<String> {
     Ok(folder(name))
 }
 
+/// The files of an upload until all of them are there.
+const PROGRAM: &str = "addon.next";
+const MANIFEST: &str = "manifest.next";
+
+/// Remove what an interrupted upload left. A folder without a program is no
+/// add-on, but it stays when it holds settings or data.
+fn sweep(all: &str) -> String {
+    format!(
+        "for d in {all}/*; do \
+         if test -d $d; then rm -f $d/{PROGRAM} $d/{MANIFEST}; \
+         if ! test -f $d/addon; then rm -f $d/addon.json; rmdir $d 2>/dev/null; fi; \
+         fi; done; true"
+    )
+}
+
+/// Take the program and its description into use together.
+fn accept(dir: &str) -> String {
+    format!(
+        "chmod 700 {dir}/{PROGRAM} && mv -f {dir}/{MANIFEST} {dir}/addon.json \
+         && mv -f {dir}/{PROGRAM} {dir}/addon"
+    )
+}
+
 /// Put the program on the monitor. The running panel starts it by itself.
 pub fn upload(program: &Path, manifest: &Path) -> Outcome<()> {
     let described = fs::read(manifest).map_err(|e| e.to_string())?;
@@ -213,22 +236,30 @@ pub fn upload(program: &Path, manifest: &Path) -> Outcome<()> {
         .map_err(|_| "update the panel of the monitor to run add-ons")?;
     let all = installed_dir();
     let all = all.to_string_lossy();
+    // A pulled cable leaves its files until the next upload of any add-on.
+    shell(&sweep(&all))?;
     let dir = format!("{all}/{}", place(&all, name)?);
+    let sent = send(&dir, program, manifest);
+    if sent.is_err() {
+        // The monitor may still answer, as when its memory is full.
+        let _ = shell(&sweep(&all));
+    }
+    sent
+}
+
+fn send(dir: &str, program: &Path, manifest: &Path) -> Outcome<()> {
     shell(&format!("mkdir -p {dir}"))?;
     // The adbd of the CGS1 cannot stat a path that does not exist yet, so the
     // files go into the folder under the names they have there.
     let staged = program.with_file_name("monitor");
     fs::create_dir_all(&staged).map_err(|e| e.to_string())?;
-    // The first one says what it is, to tell it apart from the project here.
-    for (from, name) in [(manifest, "addon.json"), (program, "addon.next")] {
+    for (from, name) in [(manifest, MANIFEST), (program, PROGRAM)] {
         let to = staged.join(name);
         fs::copy(from, &to).map_err(|e| e.to_string())?;
         let to = to.to_str().ok_or("the path is not UTF-8")?;
         adb(&["push", to, &format!("{dir}/")], PUSH)?;
     }
-    shell(&format!(
-        "chmod 700 {dir}/addon.next && mv {dir}/addon.next {dir}/addon"
-    ))?;
+    shell(&accept(dir))?;
     Ok(())
 }
 
@@ -287,6 +318,52 @@ mod tests {
         // Another add-on, or nothing there.
         assert!(!describes(said, "Clock-1"));
         assert!(!describes("", "Clock 1"));
+    }
+
+    #[test]
+    fn an_interrupted_upload_leaves_the_add_on_as_it_was() {
+        let all = std::env::temp_dir().join(format!("local-air-upload-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&all);
+        let write = |file: &str, text: &str| {
+            let file = all.join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        };
+        let read = |file: &str| fs::read_to_string(all.join(file)).ok();
+        let sh = |script: String| {
+            let mut sh = Command::new("sh");
+            assert!(sh.arg("-c").arg(script).status().unwrap().success());
+        };
+        let at = all.to_str().unwrap();
+        // Nothing is installed yet.
+        sh(sweep(at));
+        for file in ["clock/addon", "clock/addon.json", "clock/addon.data"] {
+            write(file, "old");
+        }
+        write("clock/manifest.next", "new");
+        write("clock/addon.next", "ne");
+        write("first/manifest.next", "new");
+        // The former order of an upload put the description first.
+        write("former/addon.json", "new");
+        write("former/addon.next", "ne");
+        write("kept/addon.json", "new");
+        write("kept/addon.data", "old");
+        sh(sweep(at));
+        for file in ["clock/addon", "clock/addon.json", "clock/addon.data"] {
+            assert_eq!(read(file).as_deref(), Some("old"), "{file}");
+        }
+        assert_eq!(fs::read_dir(all.join("clock")).unwrap().count(), 3);
+        assert!(!all.join("first").exists() && !all.join("former").exists());
+        assert_eq!(read("kept/addon.json"), None);
+        assert_eq!(read("kept/addon.data").as_deref(), Some("old"));
+
+        write("clock/manifest.next", "new");
+        write("clock/addon.next", "new");
+        sh(accept(&format!("{at}/clock")));
+        assert_eq!(read("clock/addon").as_deref(), Some("new"));
+        assert_eq!(read("clock/addon.json").as_deref(), Some("new"));
+        assert_eq!(fs::read_dir(all.join("clock")).unwrap().count(), 3);
+        fs::remove_dir_all(&all).unwrap();
     }
 
     #[test]
