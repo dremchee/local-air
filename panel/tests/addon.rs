@@ -10,6 +10,8 @@ use air_display::{
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+const START: Duration = Duration::from_secs(20);
+
 struct Panel {
     ui: Preview,
     host: Host,
@@ -21,6 +23,13 @@ struct Panel {
 impl Panel {
     /// Let the add-on answer and draw the display.
     fn settle(&mut self, name: &str) -> Vec<[u8; 4]> {
+        // The first start of a new program can take seconds.
+        let until = Instant::now() + START;
+        while self.ui.app.addons.open().manifest.is_none() {
+            assert!(Instant::now() < until, "the add-on did not start");
+            self.host.pump(&mut self.ui.app);
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let until = Instant::now() + Duration::from_millis(600);
         while Instant::now() < until {
             self.host.pump(&mut self.ui.app);
@@ -175,7 +184,7 @@ fn the_settings_of_an_add_on_outlive_the_panel() {
     .unwrap();
     let start = |ui: &mut Preview| {
         let mut host = Host::new(file.clone());
-        let until = Instant::now() + Duration::from_secs(20);
+        let until = Instant::now() + START;
         while ui.app.addons.open().manifest.is_none() {
             assert!(Instant::now() < until, "{:?}", ui.app.addons.open().error);
             host.pump(&mut ui.app);
@@ -232,7 +241,14 @@ fn several_installed_add_ons_run_side_by_side() {
             ui.app.input(Pointer::button(x, y, down));
         }
     };
-    wait(&mut ui, &mut installed, 2500);
+    let until = Instant::now() + START;
+    let started = |ui: &Preview, id| {
+        let addon = ui.app.addons.get(id);
+        addon.is_some_and(|addon| addon.manifest.is_some())
+    };
+    while !(started(&ui, "pulse") && started(&ui, "gallery")) && Instant::now() < until {
+        wait(&mut ui, &mut installed, 100);
+    }
     for id in ["pulse", "gallery"] {
         let addon = ui.app.addons.get(id).unwrap();
         assert!(addon.manifest.is_some(), "{:?}", addon.error);

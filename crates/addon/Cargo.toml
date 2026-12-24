@@ -5,3 +5,9 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 license = "MIT OR Apache-2.0"
+
+# The first add-on the simulator writes into an empty folder. Built here, it
+# cannot fall behind the library.
+[[example]]
+name = "template"
+path = "../../panel/tools/desktop/template/main.rs"
