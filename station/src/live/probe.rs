@@ -93,6 +93,21 @@ fn gone(e: &io::Error) -> bool {
         || e.raw_os_error() == Some(rustix::io::Errno::SRCH.raw_os_error())
 }
 
+/// A command that this process starts holds copies of its descriptors until
+/// it runs the program. None when the process has exited.
+fn started_here(process: &Path) -> Result<Option<bool>> {
+    let stat = match fs::read_to_string(process.join("stat")) {
+        Err(e) if gone(&e) => return Ok(None),
+        other => other?,
+    };
+    // The name in parentheses may hold spaces and parentheses of its own.
+    let parent = stat
+        .rsplit_once(')')
+        .and_then(|(_, rest)| rest.split_whitespace().nth(1))
+        .ok_or("unexpected process state")?;
+    Ok(Some(parent.parse::<u32>()? == std::process::id()))
+}
+
 fn check_owners(
     proc_root: &Path,
     handoff: Option<Handoff>,
@@ -135,6 +150,9 @@ fn check_owners(
                 other => other?,
             };
             if matches(&meta) {
+                if started_here(&path)? != Some(false) {
+                    break;
+                }
                 return Err(format!("sensor already open by PID {pid}").into());
             }
         }
@@ -202,7 +220,7 @@ pub(super) fn acquire(handoff: Option<Handoff>) -> Result<uart::Co2> {
     let meta = fs::symlink_metadata(PORT)?;
     let port = fs::File::from(open(
         PORT,
-        OFlags::RDWR | OFlags::NOCTTY | OFlags::NONBLOCK | OFlags::NOFOLLOW,
+        OFlags::RDWR | OFlags::NOCTTY | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )?);
     if port.metadata()?.rdev() != meta.rdev() {
@@ -247,6 +265,10 @@ mod tests {
         fs::create_dir(&pid).unwrap();
         fs::create_dir(pid.join("fd")).unwrap();
         let dev = fs::metadata("/dev/null").unwrap().rdev();
+        let parent = |id: u32| {
+            fs::write(pid.join("stat"), format!("2147483646 (a) b) S {id} 1 1")).unwrap();
+        };
+        parent(1);
         for name in ["watchdog.sh", "SnowApp"] {
             fs::write(pid.join("comm"), name).unwrap();
             assert!(owner_check(&dir, dev, None).is_err());
@@ -255,6 +277,10 @@ mod tests {
         assert!(owner_check(&dir, dev, None).is_ok());
         symlink("/dev/null", pid.join("fd/3")).unwrap();
         assert!(owner_check(&dir, dev, None).is_err());
+        // Our own command, before it runs its program.
+        parent(std::process::id());
+        assert!(owner_check(&dir, dev, None).is_ok());
+        parent(1);
         fs::remove_file(pid.join("fd/3")).unwrap();
         let attr = dir.join("scd30_co2");
         fs::write(&attr, "0x441d0000").unwrap();
@@ -264,6 +290,7 @@ mod tests {
         fs::remove_file(pid.join("fd/4")).unwrap();
         fs::remove_file(attr).unwrap();
         fs::remove_file(pid.join("comm")).unwrap();
+        fs::remove_file(pid.join("stat")).unwrap();
         fs::remove_dir(pid.join("fd")).unwrap();
         fs::remove_dir(pid).unwrap();
         fs::remove_dir(dir).unwrap();

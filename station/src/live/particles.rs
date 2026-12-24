@@ -236,7 +236,7 @@ fn acquire(h: Owner) -> Result<uart::Particles> {
     let calibration = calibration(Path::new("/data/etc/pm25_calibrate"))?;
     let file = File::from(open(
         TTY,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
         Mode::empty(),
     )?);
     if file.metadata()?.rdev() != RDEV {
@@ -276,7 +276,7 @@ fn arm(path: &Path, h: Owner) -> Result<()> {
 fn ticket(path: &Path, h: Owner, timeout: Duration) -> Result<File> {
     let mut file = File::from(open(
         path,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
         Mode::empty(),
     )?);
     let meta = file.metadata()?;
