@@ -82,7 +82,7 @@ pub fn is_folder(id: &str) -> bool {
 /// Build the project for the monitor and pack it into its folder.
 pub fn pack(dir: &Path) -> Outcome<(PathBuf, PathBuf, PathBuf)> {
     // The program of this computer says what the add-on has.
-    let manifest = hello(&project::build(dir, &[])?)?;
+    let (protocol, manifest) = hello(&project::build(dir, &[])?)?;
     let linker = format!("target.{TARGET}.linker=\"rust-lld\"");
     let program = project::build(
         dir,
@@ -104,7 +104,7 @@ pub fn pack(dir: &Path) -> Outcome<(PathBuf, PathBuf, PathBuf)> {
     let described = json!({
         "name": manifest.name,
         "version": version(dir)?,
-        "protocol": wire::VERSION,
+        "protocol": protocol,
     });
     fs::create_dir_all(&stage)
         .and_then(|()| fs::copy(&program, stage.join("addon")))
@@ -121,8 +121,9 @@ pub fn pack(dir: &Path) -> Outcome<(PathBuf, PathBuf, PathBuf)> {
     Ok((package, program, stage.join("manifest.json")))
 }
 
-/// Start the program as the panel does and read what it says about itself.
-fn hello(program: &Path) -> Outcome<Manifest> {
+/// Start the program as the panel does and read its protocol version and what
+/// it says about itself.
+fn hello(program: &Path) -> Outcome<(u32, Manifest)> {
     let mut child = Command::new(program)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -137,9 +138,7 @@ fn hello(program: &Path) -> Outcome<Manifest> {
     let _ = child.kill();
     let _ = child.wait();
     let hello = reader.join().map_err(|_| "add-on: no hello")?;
-    hello
-        .map(|(_, manifest)| manifest)
-        .map_err(|e| format!("add-on: {e}"))
+    hello.map_err(|e| format!("add-on: {e}"))
 }
 
 fn version(dir: &Path) -> Outcome<String> {
