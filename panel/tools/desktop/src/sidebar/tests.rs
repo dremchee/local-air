@@ -171,7 +171,7 @@ fn the_errors_of_a_build_open_in_full() {
     assert_eq!(panel.sidebar.view.unfolded, Some(1));
     // Back to the journal of the monitor.
     assert!(panel.sidebar.view.own_log);
-    panel.click_with(100., 124., info);
+    panel.click_with(45., 120., info);
     assert!(!panel.sidebar.view.own_log);
 }
 

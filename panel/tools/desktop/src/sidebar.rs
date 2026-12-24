@@ -224,6 +224,7 @@ fn contents(
         let tab = view.tab;
         let area = Rect::from_min_max(pos2(0., TOP), pos2(WIDTH, view.bottom()));
         let mut ui = ui.new_child(UiBuilder::new().max_rect(area));
+        ui.set_clip_rect(area);
         ScrollArea::vertical()
             .id_salt(tab)
             .auto_shrink(false)
@@ -268,6 +269,17 @@ fn contents(
     changed | observe
 }
 
+/// The name of a tab over the line at `bottom`, which is white under the
+/// chosen one. True on a click.
+fn tab_name(ui: &Ui, x: f32, baseline: f32, bottom: f32, name: &str, chosen: bool) -> bool {
+    if chosen {
+        let line = Rect::from_min_size(pos2(x, bottom - 1.5), vec2(width(ui, name), 2.));
+        ui.painter().rect_filled(line, 0., Color32::WHITE);
+    }
+    let color = if chosen { Color32::WHITE } else { LABEL };
+    link(ui, x, baseline, name, color)
+}
+
 fn tabs(ui: &Ui, active: &mut Tab) {
     divider(ui, TOP, DIVIDER);
     let tabs = [
@@ -281,14 +293,7 @@ fn tabs(ui: &Ui, active: &mut Tab) {
     let gap = (RIGHT - LEFT - widths.iter().sum::<f32>()) / (tabs.len() - 1) as f32;
     let mut x = LEFT;
     for ((tab, name), width) in tabs.into_iter().zip(widths) {
-        let color = if tab == *active {
-            let line = Rect::from_min_size(pos2(x, TOP - 1.5), vec2(width, 2.));
-            ui.painter().rect_filled(line, 0., Color32::WHITE);
-            Color32::WHITE
-        } else {
-            LABEL
-        };
-        if link(ui, x, 36., name, color) {
+        if tab_name(ui, x, 36., TOP, name, tab == *active) {
             *active = tab;
             ui.ctx().request_repaint();
         }
@@ -557,26 +562,25 @@ fn logs(ui: &mut Ui, view: &mut View, ours: &[Entry], theirs: Option<&[Entry]>) 
     }
     let mut top = TOP + HEAD;
     if theirs.is_some() {
-        for (i, (own, name)) in [(false, "Monitor"), (true, "Simulator")]
-            .into_iter()
-            .enumerate()
-        {
-            let style = match view.own_log == own {
-                true => Style::Primary,
-                false => Style::Secondary,
-            };
-            if button(ui, cell(i, 2, top + GAP + BUTTON / 2.), name, style) {
+        let bottom = top + HEAD;
+        divider(ui, bottom, FAINT);
+        let mut x = LEFT;
+        for (own, name) in [(false, "Monitor"), (true, "Simulator")] {
+            let baseline = top + HEAD / 2. + BASE;
+            if tab_name(ui, x, baseline, bottom, name, view.own_log == own) {
                 view.own_log = own;
                 view.unfolded = None;
                 ui.ctx().request_repaint();
             }
+            x += width(ui, name) + 24.;
         }
-        top += BUTTON + 2. * GAP;
-        divider(ui, top, FAINT);
+        top = bottom + 1.;
     }
     let log = theirs.filter(|_| !view.own_log).unwrap_or(ours);
     let area = Rect::from_min_max(pos2(0., top), pos2(WIDTH, view.bottom()));
     let mut ui = ui.new_child(UiBuilder::new().max_rect(area));
+    // Nothing that scrolls away shows over the line.
+    ui.set_clip_rect(area);
     if log.is_empty() {
         let note = "No messages yet. Write one from the code of a screen with air_journal::report!";
         wrapped(&ui, LEFT, area.top() + 21., note, LABEL);
