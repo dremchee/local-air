@@ -231,6 +231,28 @@ fn a_normal_shutdown_request_retries_an_unsaved_edit_immediately() {
 }
 
 #[test]
+fn power_off_does_not_depend_on_saving_the_settings() {
+    let root = Temp::new("power-unsaved");
+    for writable in [false, true] {
+        // The folder is missing, so an attempt to save fails.
+        let dir = root.0.join("missing");
+        let mut nav = App::co2();
+        let mut writer = Writer::new(nav.screen.prefs, writable, true);
+        nav.screen.prefs.locale = Locale::De;
+        assert!(!writer.shutdown(&mut nav, || panic!("nothing requested")));
+        nav.power = Power::Requested;
+        writer.flush(&mut nav, &dir, at(1));
+        assert!(!writer.is_saved(&nav));
+        assert!(writer.shutdown(&mut nav, || true));
+        assert_eq!(nav.power, Power::Waiting);
+        // The request itself can still fail, for example after the session.
+        nav.power = Power::Requested;
+        assert!(writer.shutdown(&mut nav, || false));
+        assert_eq!(nav.power, Power::Failed);
+    }
+}
+
+#[test]
 fn only_a_new_start_changes_the_persisted_pm25_run() {
     let root = Temp::new("particles-run");
     let mut nav = App::co2();

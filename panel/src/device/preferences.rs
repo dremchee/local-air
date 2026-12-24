@@ -107,6 +107,24 @@ impl Writer {
             }
         }
     }
+
+    /// Pass on a requested power off, after `flush` has tried to save. A full
+    /// or damaged disk must not leave pulling the battery as the only way.
+    pub fn shutdown(&self, nav: &mut App, request: impl FnOnce() -> bool) -> bool {
+        // Settings are not saved under a finger. Lifting it comes first.
+        if nav.power != Power::Requested || nav.touching() {
+            return false;
+        }
+        if !self.is_saved(nav) {
+            air_journal::report!("power off without the latest display preferences");
+        }
+        nav.power = if request() {
+            Power::Waiting
+        } else {
+            Power::Failed
+        };
+        true
+    }
 }
 #[cfg(test)]
 mod tests;
