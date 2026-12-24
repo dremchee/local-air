@@ -99,13 +99,18 @@ const MET_USER_AGENT: &str = "Local-Air/0.1 (CGS1; personal weather display)";
 const MET_CACHE_CAPACITY: usize = 2;
 // Locationforecast requires at least three hours outside the Nordic region.
 const MET_MIN_INTERVAL: Duration = Duration::from_secs(3 * 60 * 60);
+// Failures of the server are usually short. Its terms ask for fewer requests
+// after 429, so this is longer than the ordinary retry of the panel.
+const MET_RETRY: Duration = Duration::from_secs(10 * 60);
 static MET_CACHE: Mutex<VecDeque<MetEntry>> = Mutex::new(VecDeque::new());
 
 struct MetEntry {
     uri: Uri,
-    body: Result<Box<[u8]>, ()>,
+    body: Option<Box<[u8]>>,
     last_modified: Option<HeaderValue>,
     retry_at: Instant,
+    // The last answer was an error. The body before it stays for revalidation.
+    failed: bool,
 }
 
 fn met_uri(url: &str) -> Option<Uri> {
@@ -128,9 +133,13 @@ pub(super) fn met_forecast(url: &str) -> Result<Value, ()> {
 fn met_cached(cache: &mut VecDeque<MetEntry>, uri: Uri, now: Instant) -> Result<Value, ()> {
     let previous = if let Some(index) = cache.iter().position(|entry| entry.uri == uri) {
         if now < cache[index].retry_at {
-            return decode_json(cache[index].body.as_deref().map_err(|_| ())?);
+            let entry = &cache[index];
+            return match &entry.body {
+                Some(body) if !entry.failed => decode_json(body),
+                _ => Err(()),
+            };
         }
-        cache.remove(index)
+        Some(index)
     } else {
         if cache.len() >= MET_CACHE_CAPACITY {
             // Evict only expired entries so revisiting a cached URL can't
@@ -151,36 +160,57 @@ fn met_cached(cache: &mut VecDeque<MetEntry>, uri: Uri, now: Instant) -> Result<
         .build()
         .header(header::ACCEPT, "application/json")
         .header(header::USER_AGENT, MET_USER_AGENT);
-    if let Some(last_modified) = previous
-        .as_ref()
-        .and_then(|entry| entry.last_modified.as_ref())
-    {
+    if let Some(last_modified) = previous.and_then(|i| cache[i].last_modified.as_ref()) {
         request = request.header(header::IF_MODIFIED_SINCE, last_modified);
     }
 
-    let delay;
-    let (body, last_modified) = match request.call() {
-        Ok(mut response) => {
-            delay = met_delay(response.headers());
-            if response.status() == StatusCode::NOT_MODIFIED {
-                previous.map_or((Err(()), None), |entry| (entry.body, entry.last_modified))
-            } else if response.status().is_success() {
-                let last_modified = response.headers().get(header::LAST_MODIFIED).cloned();
-                (read_bytes(response.body_mut()), last_modified)
-            } else {
-                (Err(()), None)
-            }
-        }
-        Err(_) => return Err(()),
+    // Without any answer the entry stays, so the next attempt may ask again.
+    let mut response = request.call().map_err(|_| ())?;
+    let status = response.status();
+    let delay = met_delay(response.headers());
+    let (body, last_modified) = match previous.and_then(|index| cache.remove(index)) {
+        Some(entry) => (entry.body, entry.last_modified),
+        None => (None, None),
     };
-    let result = body.as_deref().map_err(|_| ()).and_then(decode_json);
-    cache.push_back(MetEntry {
+    let mut entry = MetEntry {
         uri,
-        body: if result.is_ok() { body } else { Err(()) },
-        last_modified: last_modified.filter(|_| result.is_ok()),
-        retry_at: now.max(Instant::now()) + delay,
-    });
+        body,
+        last_modified,
+        retry_at: now,
+        failed: true,
+    };
+    let mut result = Err(());
+    let mut temporary = status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS;
+    if status == StatusCode::NOT_MODIFIED {
+        result = entry.body.as_deref().ok_or(()).and_then(decode_json);
+    } else if status.is_success() {
+        let last_modified = response.headers().get(header::LAST_MODIFIED).cloned();
+        let body = read_bytes(response.body_mut());
+        result = body.as_deref().map_err(|_| ()).and_then(decode_json);
+        temporary = result.is_err();
+        if let (Ok(body), true) = (body, result.is_ok()) {
+            entry.body = Some(body);
+            entry.last_modified = last_modified;
+        }
+    }
+    entry.failed = result.is_err();
+    let delay = if temporary {
+        met_retry(response.headers())
+    } else {
+        delay
+    };
+    entry.retry_at = now.max(Instant::now()) + delay;
+    cache.push_back(entry);
     result
+}
+
+/// `Retry-After` in seconds, within the bounds of a normal answer.
+fn met_retry(headers: &HeaderMap) -> Duration {
+    headers
+        .get(header::RETRY_AFTER)
+        .and_then(|value| value.to_str().ok()?.trim().parse().ok())
+        .map_or(MET_RETRY, Duration::from_secs)
+        .clamp(MET_RETRY, MET_MIN_INTERVAL)
 }
 
 fn met_delay(headers: &HeaderMap) -> Duration {

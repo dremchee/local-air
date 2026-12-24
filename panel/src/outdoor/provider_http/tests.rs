@@ -72,6 +72,75 @@ fn met_reuses_fresh_data_then_revalidates_with_last_modified() {
 }
 
 #[test]
+fn met_recovers_soon_after_a_server_error_and_keeps_the_forecast_for_revalidation() {
+    let answers = [
+        (
+            "200 OK\r\nLast-Modified: Wed, 31 Dec 2025 23:50:00 GMT",
+            "true",
+        ),
+        ("503 Service Unavailable", ""),
+        ("429 Too Many Requests\r\nRetry-After: 1800", ""),
+        ("200 OK", "{?!"),
+        ("304 Not Modified", ""),
+        ("403 Forbidden", ""),
+    ];
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let uri = format!("http://{}/weather", listener.local_addr().unwrap())
+        .parse::<Uri>()
+        .unwrap();
+    let server = thread::spawn(move || {
+        for (i, (status, body)) in answers.into_iter().enumerate() {
+            let (mut client, _) = listener.accept().unwrap();
+            client.set_read_timeout(Some(TIMEOUT)).unwrap();
+            let mut reader = BufReader::new(&client);
+            let mut headers = String::new();
+            while !headers.ends_with("\r\n\r\n") {
+                assert_ne!(reader.read_line(&mut headers).unwrap(), 0);
+            }
+            let conditional = headers.to_ascii_lowercase().contains("if-modified-since:");
+            assert_eq!(conditional, i > 0, "request {i}");
+            let length = if status.starts_with("304") {
+                String::new()
+            } else {
+                format!("Content-Length: {}\r\n", body.len())
+            };
+            write!(
+                client,
+                "HTTP/1.1 {status}\r\n{length}Connection: close\r\n\r\n{body}"
+            )
+            .unwrap();
+        }
+    });
+    let mut cache = VecDeque::new();
+    let start = Instant::now();
+    let good = Ok(Value::Bool(true));
+    // Minutes since the first request. The ones between the answers must not
+    // reach the server.
+    for (minute, expected) in [
+        (0, good.clone()),
+        (179, good.clone()),
+        (181, Err(())),
+        (185, Err(())),
+        (192, Err(())),
+        (215, Err(())),
+        (223, Err(())),
+        (234, good.clone()),
+        (413, good.clone()),
+        (415, Err(())),
+        (590, Err(())),
+    ] {
+        let at = start + Duration::from_secs(minute * 60);
+        assert_eq!(
+            met_cached(&mut cache, uri.clone(), at),
+            expected,
+            "{minute}"
+        );
+    }
+    server.join().unwrap();
+    assert_eq!(cache.len(), 1);
+}
+
+#[test]
 fn only_accepts_https_or_private_literal_http() {
     for url in [
         "https://api.example.com/v1?city=123",
