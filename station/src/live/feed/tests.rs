@@ -113,6 +113,7 @@ fn pm_changes_with_the_cycle_but_expires_on_its_own_clock() {
             status: "checking",
             source: None,
             error: None,
+            rtc_saved: Some(true),
         }),
         None,
     );
@@ -120,6 +121,7 @@ fn pm_changes_with_the_cycle_but_expires_on_its_own_clock() {
     assert_eq!(feed.snapshot().sensors.pm25.status, Status::Disabled);
     cycle(10000);
     assert_eq!(feed.snapshot().time_sync, Some("checking"));
+    assert_eq!(feed.snapshot().rtc_saved, Some(true));
     let frame = Frame::from(feed.snapshot());
     assert_eq!(frame.sensors.pm25.value, Some(8.5));
     assert_eq!(frame.sensors.pm25.raw, Some(6.));

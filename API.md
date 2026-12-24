@@ -65,7 +65,7 @@ For display, use `value` when `powered == true`, `status == "collecting"`, the v
 - `polls`, `failures`, `error` are channel diagnostics. After an isolated error, the previous fresh sample may still be available. `cycle` refers to the collector as a whole.
 - `indices.poa` is calculated from CO₂, and `indices.pmv` from the temperature and humidity pair. A missing index is `null`. [Index calculation](station/src/sensors/indices.rs).
 - `now_ms` is the snapshot time in Unix milliseconds. With `clock_available:false`, it equals 0. With `clock_trusted:false`, the collector hides `sampled_ms`. Live readings keep the relative age. Do not write a zero date to history.
-- `time_sync`, when present, takes `off`, `checking`, `synced`, `unavailable`, `conflict`, or `failed`. `time_sync_source` and `time_sync_error` specify the source and failure reason. Check the network sync result and clock trustworthiness separately.
+- `time_sync`, when present, takes `off`, `checking`, `synced`, `unavailable`, `conflict`, or `failed`. `time_sync_source` and `time_sync_error` specify the source and failure reason. Check the network sync result and clock trustworthiness separately. `rtc_saved` appears once a date was set in this session and tells whether it also reached the hardware clock.
 
 ### GET /v1/settings
 

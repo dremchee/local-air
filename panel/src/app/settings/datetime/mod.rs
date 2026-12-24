@@ -501,6 +501,8 @@ pub struct Editor {
     pub pending: Option<i64>,
     pub(crate) recovery: Recovery,
     rtc_unconfirmed: bool,
+    /// What the station said last about the hardware clock.
+    rtc_saved: Option<bool>,
     time_sync: Option<Key>,
     pub(crate) second_occurrence: bool,
     pub(crate) scroll: f32,
@@ -511,6 +513,15 @@ pub struct Editor {
     pub(crate) shift: f32,
 }
 impl Editor {
+    /// A later network sync can save what a manual date could not. Only a
+    /// change counts: a frame from before the manual date says nothing.
+    pub(crate) fn update_rtc(&mut self, saved: Option<bool>) {
+        if saved != self.rtc_saved {
+            self.rtc_saved = saved;
+            self.rtc_unconfirmed = saved.map_or(self.rtc_unconfirmed, |saved| !saved);
+        }
+    }
+
     pub(crate) fn begin_night(&mut self, minutes: u16) {
         self.cancel();
         self.draft.hour = (minutes / 60) as u8;

@@ -125,6 +125,7 @@ fn manual_recovery_wins_and_reports_rtc_failure_separately() {
             result,
             json!({"version":1,"poll":1,"status":"accepted","rtc_saved":false})
         );
+        assert_eq!(p.sync_report().rtc_saved, Some(false));
         p.save = |_| panic!("second RTC attempt");
         assert!(p.observe(c, db, 6000, T + 4000).trusted);
     });

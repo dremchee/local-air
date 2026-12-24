@@ -308,6 +308,8 @@ pub struct StationState {
     pub clock_trusted: bool,
     pub time_sync: Option<String>,
     pub time_sync_error: Option<String>,
+    /// Whether the last date also reached the hardware clock.
+    pub rtc_saved: Option<bool>,
     pub history_display: bool,
     pub history_day_offset: bool,
     pub history_day_starts: bool,
@@ -341,6 +343,7 @@ impl StationState {
             clock_trusted: state["clock_trusted"] == true,
             time_sync: state["time_sync"].as_str().map(str::to_owned),
             time_sync_error: state["time_sync_error"].as_str().map(str::to_owned),
+            rtc_saved: state["rtc_saved"].as_bool(),
             history_display: state["history_display"] == true,
             history_day_offset: state["history_day_offset"] == true,
             history_day_starts: state["history_day_starts"] == true,

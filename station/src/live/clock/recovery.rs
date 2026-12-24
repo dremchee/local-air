@@ -66,6 +66,8 @@ pub(in crate::live) struct Recovery<'a> {
     recheck: Option<Recheck>,
     client: Client,
     offline: bool,
+    // Whether the date set last also reached the hardware clock.
+    rtc_saved: Option<bool>,
     save: fn(u64) -> bool,
 }
 
@@ -108,6 +110,7 @@ impl<'a> Recovery<'a> {
             recheck: None,
             client: Client::default(),
             offline: false,
+            rtc_saved: None,
             save: rtc::save,
         };
         if !panel.active() {
@@ -307,6 +310,7 @@ impl<'a> Recovery<'a> {
             } else {
                 self.client.error()
             },
+            rtc_saved: self.rtc_saved,
         };
         static SEEN: std::sync::Mutex<Option<(&str, Option<&str>)>> = std::sync::Mutex::new(None);
         let state = Some((report.status, report.error));
@@ -405,13 +409,18 @@ impl<'a> Recovery<'a> {
                     confirmed = verified;
                     let result = match verified {
                         Some(_) if status == Status::Checking => Status::Checking,
-                        Some(ms) if allowed && (self.save)(ms) => Status::Synced,
+                        Some(ms) if allowed && (self.save)(ms) => {
+                            self.rtc_saved = Some(true);
+                            Status::Synced
+                        }
                         _ => Status::Failed,
                     };
                     self.client.finish(result);
                 }
             } else if let Some(ms) = verified {
-                self.reply(self.poll, "accepted", Some(allowed && (self.save)(ms)));
+                let saved = allowed && (self.save)(ms);
+                self.rtc_saved = Some(saved);
+                self.reply(self.poll, "accepted", Some(saved));
             } else {
                 self.reply(self.poll, "failed", None);
             }

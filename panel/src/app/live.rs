@@ -47,6 +47,7 @@ impl Live {
             || next.clock_available != old.clock_available
             || next.time_sync != old.time_sync
             || next.time_sync_error != old.time_sync_error
+            || next.rtc_saved != old.rtc_saved
             || countdown;
         for (i, sensor) in SENSORS.into_iter().enumerate() {
             let item = next.sensors.get_mut(sensor);

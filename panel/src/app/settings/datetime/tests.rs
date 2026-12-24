@@ -69,6 +69,23 @@ fn sync_notice_follows_station_status_and_yields_to_the_rtc_warning() {
 }
 
 #[test]
+fn the_rtc_warning_goes_once_a_network_sync_saves_the_clock() {
+    let mut ui = crate::Preview::new().unwrap();
+    let mut state = serde_json::json!({"version":1,"sensors":{},"now_ms":1_792_888_200_000i64});
+    let mut observe = |saved: Option<bool>| {
+        state["rtc_saved"] = serde_json::json!(saved);
+        state["time_sync"] = "synced".into();
+        ui.app.observe(&state).unwrap();
+        ui.app.clock_notice()
+    };
+    // The panel can start after the failed attempt.
+    assert_eq!(observe(None), Some(Key::TimeSynced));
+    assert_eq!(observe(Some(false)), Some(Key::ClockMayReset));
+    assert_eq!(observe(Some(false)), Some(Key::ClockMayReset));
+    assert_eq!(observe(Some(true)), Some(Key::TimeSynced));
+}
+
+#[test]
 fn all_zones_and_months_follow_the_selected_locale() {
     let draft = Draft::default();
     for locale in Locale::ALL {

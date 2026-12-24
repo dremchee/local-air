@@ -169,6 +169,7 @@ impl App {
             if let Some(RecoveryOutcome::Accepted { rtc_saved }) = status {
                 self.screen.prefs.correction = 0;
                 editor.rtc_unconfirmed = !rtc_saved;
+                editor.rtc_saved = Some(rtc_saved);
                 recovery.phase = Phase::Waiting {
                     poll,
                     since: now,

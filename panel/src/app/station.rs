@@ -91,6 +91,7 @@ impl App {
         let had_summary = self.has_summary();
         self.forecast_update(s);
         self.update_time_sync(s.time_sync.as_deref(), s.time_sync_error.as_deref());
+        self.editors.datetime.update_rtc(s.rtc_saved);
         self.station.sensor_resets = [None; 2];
         if s.reset_replay() {
             for sensor in ResetSensor::ALL {

@@ -49,6 +49,9 @@ pub struct Snapshot {
     pub time_sync_source: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_sync_error: Option<&'static str>,
+    /// Absent until a date was set in this session.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rtc_saved: Option<bool>,
     // Diagnostics are for /health only. Keep the LCD and MQTT payloads unchanged.
     #[serde(skip)]
     pub compensation: Option<Compensation>,
@@ -541,6 +544,7 @@ impl State {
             time_sync: self.time_sync.map(|s| s.status),
             time_sync_source: self.time_sync.and_then(|s| s.source),
             time_sync_error: self.time_sync.and_then(|s| s.error),
+            rtc_saved: self.time_sync.and_then(|s| s.rtc_saved),
             compensation: self
                 .compensation
                 .filter(|_| !tvoc.expired(Some(attempt(TVOC)))),

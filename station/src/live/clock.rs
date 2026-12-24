@@ -31,6 +31,7 @@ pub(super) struct SyncReport {
     pub status: &'static str,
     pub source: Option<&'static str>,
     pub error: Option<&'static str>,
+    pub rtc_saved: Option<bool>,
 }
 
 pub(super) enum Boot {
