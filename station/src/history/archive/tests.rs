@@ -203,6 +203,74 @@ fn a_full_database_keeps_the_quarters_until_there_is_room() {
     });
 }
 
+/// Queue a day of quarters while another connection holds the database.
+fn with_waiting_day(name: &str, f: impl FnOnce(&Path, Archive)) {
+    with_path(name, |path| {
+        let mut a = Archive::open(path).unwrap();
+        a.db.busy_timeout(Duration::ZERO).unwrap();
+        let other = Connection::open(path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        // Fractions take the most space, so a day needs more than one page.
+        let values = [860.1, 22.4, 33.3, 9.1].map(Some);
+        for n in 0..MAX_UNSAVED as u64 {
+            assert!(!a.accept(T + n * STEP, values).is_ok_and(|written| written));
+        }
+        assert!(a.failing());
+        other.execute_batch("ROLLBACK").unwrap();
+        drop(other);
+        f(path, a);
+    });
+}
+
+#[test]
+fn a_waiting_day_is_written_in_one_transaction() {
+    // SQLite counts the write transactions in the header of the file.
+    let writes = |path: &Path| {
+        let header = fs::read(path).unwrap();
+        u32::from_be_bytes(header[24..28].try_into().unwrap())
+    };
+    let day = MAX_UNSAVED as i64;
+    with_waiting_day("day", |path, mut a| {
+        let before = writes(path);
+        let at = T + (day as u64 - 1) * STEP + RETRY_MS + 1000;
+        assert!(a.accept(at, V).unwrap());
+        assert_eq!(writes(path), before + 1);
+        assert!(!a.failing());
+        assert_eq!(number(&a, "SELECT count(*) FROM quarters"), day);
+    });
+    // On a stop the last sample goes with them.
+    with_waiting_day("day-stop", |path, mut a| {
+        let before = writes(path);
+        a.checkpoint().unwrap();
+        assert_eq!(writes(path), before + 1);
+        assert_eq!(number(&a, "SELECT count(*) FROM readings"), day + 1);
+    });
+}
+
+#[test]
+fn a_waiting_day_that_does_not_fit_is_saved_from_the_oldest() {
+    with_waiting_day("day-full", |_, mut a| {
+        let pages = number(&a, "PRAGMA page_count");
+        a.db.execute_batch(&format!("PRAGMA max_page_count={pages};"))
+            .unwrap();
+        let mut at = T + (MAX_UNSAVED as u64 - 1) * STEP + RETRY_MS + 1000;
+        for saved in 1..=3 {
+            assert!(a.accept(at, V).unwrap());
+            assert!(a.failing());
+            assert_eq!(number(&a, "SELECT count(*) FROM quarters"), saved);
+            let newest = number(&a, "SELECT max(slot_ms) FROM quarters") as u64;
+            assert_eq!(newest, T + (saved as u64 - 1) * STEP);
+            at += 2000;
+        }
+        a.db.execute_batch(&format!("PRAGMA max_page_count={MAX_PAGES};"))
+            .unwrap();
+        assert!(a.accept(at, V).unwrap());
+        assert!(!a.failing());
+        let all = number(&a, "SELECT count(*) FROM quarters");
+        assert_eq!(all, MAX_UNSAVED as i64);
+    });
+}
+
 #[test]
 fn implicit_moscow_calendar_is_named_without_the_explicit_offset_field() {
     with_path("default-offset", |path| {

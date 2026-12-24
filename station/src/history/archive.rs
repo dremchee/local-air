@@ -421,14 +421,32 @@ impl Archive {
         Ok(())
     }
 
-    /// Retention counts from `newest`, so a waiting older quarter can use the
-    /// pages of rows that have expired by now.
-    fn store(&mut self, slot: u64, quarter: bool, sample: Sample, newest: u64) -> Result<()> {
+    /// Write the first `count` waiting quarters and the `partial` samples in
+    /// one transaction: a day of them, one by one, could take longer than the
+    /// supervisor waits for the collector. Retention counts from the newest
+    /// waiting quarter, so an older one can use the pages of expired rows.
+    fn store(&mut self, count: usize, partial: &[Sample]) -> Result<()> {
+        let newest = self.unsaved.back().map_or(0, |last| last.0);
+        let mut high = self.high;
         let tx = self.db.transaction()?;
-        Self::write_sample(&tx, slot, quarter, sample, newest)?;
+        for &(slot, quarter) in self.unsaved.iter().take(count) {
+            Self::write_sample(&tx, slot, true, quarter, newest)?;
+            high = high.max(quarter.at);
+        }
+        for &sample in partial {
+            let slot = sample.at / STEP * STEP;
+            Self::write_sample(&tx, slot, false, sample, slot)?;
+            high = high.max(sample.at);
+        }
         tx.commit()?;
-        self.high = self.high.max(sample.at);
+        self.high = high;
+        self.unsaved.drain(..count);
         Ok(())
+    }
+
+    /// After all of them did not fit, save at least the oldest quarter.
+    fn store_oldest(&mut self, e: &(dyn Error + 'static)) -> bool {
+        !is_busy(e) && self.unsaved.len() > 1 && self.store(1, &[]).is_ok()
     }
 
     fn write_sample(
@@ -585,39 +603,35 @@ impl Archive {
         self.unsaved.push_back((slot, quarter));
     }
 
-    fn newest_unsaved(&self, slot: u64) -> u64 {
-        self.unsaved.back().map_or(slot, |last| last.0)
-    }
-
     /// Write the waiting quarters. A busy database is retried for a few
     /// cycles before it counts as failing.
     fn flush(&mut self) -> Result<bool> {
-        let mut written = false;
-        while let Some(&(slot, quarter)) = self.unsaved.front() {
-            match self.store(slot, true, quarter, self.newest_unsaved(slot)) {
-                Ok(()) => {
-                    self.unsaved.pop_front();
-                    self.busy_attempts = 0;
-                    written = true;
+        let Some(&(slot, _)) = self.unsaved.front() else {
+            self.recovered();
+            return Ok(false);
+        };
+        match self.store(self.unsaved.len(), &[]) {
+            Ok(()) => {
+                self.recovered();
+                Ok(true)
+            }
+            Err(e) if is_busy(&*e) && self.busy_attempts < BUSY_RETRIES => {
+                self.busy_attempts += 1;
+                air_journal::report!(
+                    "history busy, quarter {slot} deferred ({}/{BUSY_RETRIES})",
+                    self.busy_attempts
+                );
+                Ok(false)
+            }
+            // The next cycle goes on with the rest.
+            Err(e) if self.store_oldest(&*e) => Ok(true),
+            Err(e) => {
+                if self.retry_at.is_none() {
+                    air_journal::report!("history not saved, quarter {slot} kept: {e}");
                 }
-                Err(e) if is_busy(&*e) && self.busy_attempts < BUSY_RETRIES => {
-                    self.busy_attempts += 1;
-                    air_journal::report!(
-                        "history busy, quarter {slot} deferred ({}/{BUSY_RETRIES})",
-                        self.busy_attempts
-                    );
-                    return Ok(written);
-                }
-                Err(e) => {
-                    if self.retry_at.is_none() {
-                        air_journal::report!("history not saved, quarter {slot} kept: {e}");
-                    }
-                    return Err(e);
-                }
+                Err(e)
             }
         }
-        self.recovered();
-        Ok(written)
     }
 
     fn recovered(&mut self) {
@@ -636,19 +650,12 @@ impl Archive {
 
     /// Waiting quarters are written first. On error unsaved samples stay in memory.
     pub fn checkpoint(&mut self) -> Result<()> {
-        while let Some(&(slot, quarter)) = self.unsaved.front() {
-            self.store(slot, true, quarter, self.newest_unsaved(slot))?;
-            self.unsaved.pop_front();
+        let partial: Vec<_> = self.stranded.into_iter().chain(self.pending).collect();
+        if let Err(e) = self.store(self.unsaved.len(), &partial) {
+            self.store_oldest(&*e);
+            return Err(e);
         }
-        if let Some(sample) = self.stranded {
-            let slot = sample.at / STEP * STEP;
-            self.store(slot, false, sample, slot)?;
-            self.stranded = None;
-        }
-        if let Some(sample) = self.pending {
-            let slot = sample.at / STEP * STEP;
-            self.store(slot, false, sample, slot)?;
-        }
+        self.stranded = None;
         self.recovered();
         Ok(())
     }
