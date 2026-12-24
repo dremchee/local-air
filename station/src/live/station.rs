@@ -9,11 +9,12 @@ use super::{
 use crate::{
     history::{
         archive::{Archive, CHANNELS},
-        Window,
+        damaged, Window,
     },
     lifecycle::{tvoc_start, TvocStart},
     sensors::trh,
 };
+use rustix::fs::{flock, FlockOperation};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -34,6 +35,11 @@ fn profile(kind: Co2) -> &'static str {
 }
 
 fn persistent() -> Result<Archive> {
+    prepare_directories()?;
+    Archive::open(Path::new(FILE))
+}
+
+fn prepare_directories() -> Result<()> {
     if !fs::read_to_string("/proc/mounts")?
         .lines()
         .any(|l| l.starts_with("/dev/rknand_data /data ext4 rw,"))
@@ -54,7 +60,18 @@ fn persistent() -> Result<Archive> {
             return Err("expected private station directory".into());
         }
     }
-    Archive::open(Path::new(FILE))
+    Ok(())
+}
+
+/// The archive of the collector, which owns the station lock. A damaged file
+/// makes room for a new one.
+pub(super) fn acquire() -> Result<Option<Archive>> {
+    if !Path::new(FILE).try_exists()? {
+        return Ok(None);
+    }
+    prepare_directories()?;
+    let profile = profile(Board::device().configured()?);
+    damaged::open_or_replace(Path::new(FILE), profile).map(Some)
 }
 
 pub(super) fn if_installed() -> Result<Option<Archive>> {
@@ -91,7 +108,14 @@ impl Baseline {
 pub fn setup() -> Result<()> {
     let ini = fs::read_to_string("/data/etc/setting.ini")?;
     Board::device().detect()?;
-    let db = persistent()?;
+    let db = match persistent() {
+        Err(e) if damaged::is_damaged(&*e) => {
+            let lock = fs::File::open(DIR)?;
+            flock(&lock, FlockOperation::NonBlockingLockExclusive)?;
+            acquire()?.ok_or(e)?
+        }
+        opened => opened?,
+    };
     provision(&db, &ini, now_ms()? / 1000, || {
         text("/data/etc/temp_fix.ini").ok()
     })?;
@@ -358,11 +382,22 @@ pub fn standalone_ready() -> Result<()> {
     let kind = board.configured()?;
     co2::available(kind, None)?;
     board.verify(kind)?;
-    let db = if_installed()?.ok_or("run --setup-station first")?;
-    if db.get("profile")?.as_deref() != Some(profile(kind)) {
-        return Err("station not provisioned".into());
+    ready(Path::new(FILE), if_installed, kind)
+}
+
+/// The collector replaces a damaged archive once it holds the station lock.
+fn ready(file: &Path, open: impl FnOnce() -> Result<Option<Archive>>, kind: Co2) -> Result<()> {
+    // Opening an empty file would make it look like an unfinished setup.
+    if fs::symlink_metadata(file).is_ok_and(|m| m.is_file() && m.len() == 0) {
+        return Ok(());
     }
-    Ok(())
+    let found = open().and_then(|db| db.ok_or("run --setup-station first")?.get("profile"));
+    match found {
+        Ok(found) if found.as_deref() == Some(profile(kind)) => Ok(()),
+        Ok(_) => Err("station not provisioned".into()),
+        Err(e) if damaged::is_damaged(&*e) => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
 #[cfg(test)]

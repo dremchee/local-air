@@ -430,9 +430,9 @@ pub fn station(parent: Option<[&str; 4]>, duration: Option<u64>, feed: &super::F
         return Err("invalid station trial duration".into());
     }
     let trial = battery::Trial::configure(dev)?;
-    let mut archive = board::if_installed()?.ok_or("run --setup-station first")?;
     let lock = std::fs::File::open(device_paths::ROOT)?;
     flock(&lock, FlockOperation::NonBlockingLockExclusive)?;
+    let mut archive = board::acquire()?.ok_or("run --setup-station first")?;
     let mut session = session::RunSession::new(owner, dev, duration, trial)?;
     let Some((seed, warm, clock, hardware)) =
         board::startup(&archive, owner, session.boot_mode(), || {

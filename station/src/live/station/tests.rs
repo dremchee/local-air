@@ -56,6 +56,29 @@ fn setup_rejects_another_profile_or_unclaimed_measurements() {
     });
 }
 
+#[test]
+fn a_damaged_history_does_not_stop_the_supervisor() {
+    crate::supervisor::shutdown::fixture("damaged-ready", |_, dir| {
+        let path = dir.join("history.sqlite3");
+        let check = || ready(&path, || Archive::open(&path).map(Some), Co2::S8);
+        for bytes in [vec![], vec![0; 40], vec![0xa5; 8192]] {
+            fs::write(&path, &bytes).unwrap();
+            check().unwrap();
+            // Only the collector may change the file.
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+        }
+        fs::remove_file(&path).unwrap();
+        // The setup has not finished, or the board is another one.
+        assert!(check().is_err());
+        let db = Archive::open(&path).unwrap();
+        db.put("profile", profile(Co2::Scd30)).unwrap();
+        assert!(check().is_err());
+        db.put("profile", profile(Co2::S8)).unwrap();
+        check().unwrap();
+        assert!(ready(&path, || Ok(None), Co2::S8).is_err());
+    });
+}
+
 fn baseline(value: &str, age: u64) -> Baseline {
     Baseline {
         saved_s: NOW - age,

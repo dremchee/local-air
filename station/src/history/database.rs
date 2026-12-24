@@ -2,10 +2,22 @@
 use rusqlite::{Connection, OpenFlags};
 use std::{
     error::Error,
-    fs,
+    fmt, fs,
     io::Read,
     path::{Path, PathBuf},
 };
+
+/// The file is no database at all, as opposed to one of another program.
+#[derive(Debug)]
+pub(crate) struct Damaged(pub &'static str);
+
+impl fmt::Display for Damaged {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl Error for Damaged {}
 
 pub(crate) fn open_file(path: &Path, expected_id: u32) -> Result<Connection, Box<dyn Error>> {
     if path
@@ -21,12 +33,17 @@ pub(crate) fn open_file(path: &Path, expected_id: u32) -> Result<Connection, Box
             return Err("expected a regular file".into());
         }
         let mut file = fs::File::open(path)?;
-        if file.metadata()?.len() != 0 {
+        let len = file.metadata()?.len();
+        if len != 0 {
             let mut header = [0; 72];
+            if len < header.len() as u64 {
+                return Err(Damaged("incomplete database header").into());
+            }
             file.read_exact(&mut header)?;
-            if !header.starts_with(b"SQLite format 3\0")
-                || header[68..] != expected_id.to_be_bytes()
-            {
+            if !header.starts_with(b"SQLite format 3\0") {
+                return Err(Damaged("not a database file").into());
+            }
+            if header[68..] != expected_id.to_be_bytes() {
                 return Err("refusing a file not created by local-air".into());
             }
         }

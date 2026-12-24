@@ -1,5 +1,6 @@
 //! Per-channel views and persistence for the 24-hour and 30-day tabs.
 pub mod archive;
+pub(crate) mod damaged;
 pub(crate) mod database;
 #[cfg(test)]
 mod tests;

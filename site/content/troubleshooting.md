@@ -16,6 +16,8 @@ Choose the symptom below. Keep the current installation and backups intact while
 2. For one sensor, check the warm-up timer and [PM2.5 night schedule](./sensors#night). Wait through the next quarter-hour boundary.
 3. Open [Diagnostics](./web#diagnostics). Compare sample age and error counts across two updates. If the raw value differs from the card, check [units and offsets](./sensors#offsets).
 
+If all charts are empty after a restart, the history file may have been damaged, for example by a power loss. Local Air then starts a new one and keeps the last damaged file on the device as `/data/.local-air/data/history.sqlite3.damaged`. Earlier measurements can be [restored from a backup](./backup).
+
 ## Browser unreachable or sign-in pending {#browser}
 
 Use the current HTTP address from **Settings → Web interface**. Check that Wi-Fi access is on and that guest isolation or a VPN is not blocking local traffic. For a pending first login, compare the requesting address on the CGS1 and respond within 45 seconds. Only one request can wait. After repeated failures, wait for the pause to expire before [signing in again](./web#login).

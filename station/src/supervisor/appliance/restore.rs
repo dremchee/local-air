@@ -20,6 +20,9 @@ const HISTORY: &[&str] = &[
     "history.sqlite3-journal",
     "history.sqlite3-wal",
     "history.sqlite3-shm",
+    "history.sqlite3.damaged",
+    "history.sqlite3.new",
+    "history.sqlite3.new-journal",
 ];
 
 pub(super) fn prepare(dir: &Path) -> io::Result<()> {

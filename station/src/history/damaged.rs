@@ -1,0 +1,108 @@
+//! Starting with a history file that SQLite cannot read. The collector must
+//! not hand the monitor back to SnowApp over it: the file is set aside and
+//! measurements go on in a new one.
+use super::{
+    archive::Archive,
+    database::{resolve_parent, Damaged},
+};
+use rusqlite::ErrorCode;
+use std::{
+    error::Error,
+    ffi::OsString,
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+/// Added to the name of the file that was set aside. Only the last one stays.
+const ASIDE: &str = ".damaged";
+const NEW: &str = ".new";
+const JOURNAL: &str = "-journal";
+/// What a start reads besides the measurements.
+const SEEDS: [&str; 2] = ["baseline", "heat"];
+
+/// The contents are bad. A full disk, a failed read or a busy database may
+/// pass, and a file of another version belongs to another program.
+pub(crate) fn is_damaged(e: &(dyn Error + 'static)) -> bool {
+    e.is::<Damaged>()
+        || matches!(
+            e.downcast_ref::<rusqlite::Error>()
+                .and_then(rusqlite::Error::sqlite_error_code),
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
+        )
+}
+
+fn named(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = OsString::from(path);
+    name.push(suffix);
+    name.into()
+}
+
+fn remove(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Open the archive and read all that a start needs from it.
+fn open(path: &Path) -> Result<Archive> {
+    if fs::symlink_metadata(path)?.len() == 0 {
+        return Err(Damaged("empty history").into());
+    }
+    let db = Archive::open(path)?;
+    db.get("profile")?;
+    for key in SEEDS {
+        db.get(key)?;
+    }
+    Ok(db)
+}
+
+/// Open the archive, or a new one of this board profile in place of a damaged
+/// file. The caller holds the station lock.
+pub(crate) fn open_or_replace(path: &Path, profile: &str) -> Result<Archive> {
+    match open(path) {
+        Err(e) if is_damaged(&*e) => {
+            air_journal::report!("history is damaged and starts anew: {e}");
+            replace(path, profile)?;
+            open(path)
+        }
+        other => other,
+    }
+}
+
+/// `path` always names either the old file or the complete new one, so a power
+/// loss at any point only repeats the replacement.
+fn replace(path: &Path, profile: &str) -> Result<()> {
+    let path = resolve_parent(path)?;
+    let (new, aside) = (named(&path, NEW), named(&path, ASIDE));
+    remove(&named(&new, JOURNAL))?;
+    remove(&new)?;
+    let db = Archive::open(&new)?;
+    // The sensor corrections may still be readable. Their age is checked later.
+    if let Ok(old) = Archive::read_only(&path) {
+        for key in SEEDS {
+            if let Ok(Some(value)) = old.get(key) {
+                db.put(key, &value)?;
+            }
+        }
+    }
+    db.put("profile", profile)?;
+    drop(db);
+
+    if fs::symlink_metadata(&path)?.len() > 0 {
+        remove(&aside)?;
+        fs::hard_link(&path, &aside)?;
+    }
+    // SQLite would play a journal that stays here into the new file.
+    remove(&named(&path, JOURNAL))?;
+    let dir = fs::File::open(path.parent().ok_or("expected a directory")?)?;
+    dir.sync_all()?;
+    fs::rename(&new, &path)?;
+    dir.sync_all()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

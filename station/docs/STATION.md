@@ -86,6 +86,8 @@ Test `interrupted_page_writes_recover_and_allow_the_same_quarter` interrupts the
 
 The recovery tests pass on the Mac and in CGS1 RAM: after an interrupted write, each file matches the original byte for byte, and after the quarter is rewritten, it matches the result of a normal transaction. A separate test adds 96 quarters and 12 checkpoints to a copy of the device database, reopening it after each quarter, and checks that all positions, gaps, the profile and the TVOC baseline are preserved.
 
+A file that SQLite cannot read at startup no longer returns the CGS1 to SnowApp. When the header, the schema or the pages read at startup are damaged, or the file is empty, the collector [starts a new history](../src/history/damaged.rs) and logs it. The old file stays beside it as `history.sqlite3.damaged`, and a later replacement overwrites that copy. The TVOC baseline and the heating state move to the new file if they can still be read. A new file is complete before it takes the place of the old one, so a power loss repeats the replacement. A busy database, a read error, a full disk or a file of another format version is not replaced and still stops the start. The [tests](../src/history/damaged/tests.rs) run with `cargo xtask test air-service history::damaged`.
+
 Physical power removal and ext4 recovery on the CGS1 NAND require a separate test. The local check does not simulate media corruption or an interrupted sector write.
 
 ### History preservation during updates
