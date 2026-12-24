@@ -2,7 +2,6 @@
 //! over USB.
 use crate::{project, usb};
 use air_addon::wire::{self, Manifest};
-use air_display::app::addon::MAX_ADDONS;
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -165,14 +164,6 @@ pub fn upload(program: &Path, manifest: &Path) -> Outcome<()> {
     let all = all.to_string_lossy();
     let dir = format!("{all}/{id}");
     shell(&format!("mkdir -p {dir}"))?;
-    let there = adb(&["shell", &format!("ls {all}")])?;
-    let others = there.lines().filter(|line| line.trim() != id).count();
-    if others >= MAX_ADDONS {
-        shell(&format!("rmdir {dir}"))?;
-        return Err(format!(
-            "the monitor takes {MAX_ADDONS} add-ons, remove one"
-        ));
-    }
     // The adbd of the CGS1 cannot stat a path that does not exist yet, so the
     // files go into the folder under the names they have there.
     let staged = program.with_file_name("monitor");

@@ -5,7 +5,7 @@ description: Add screens, a home page, a screensaver and settings to a CGS1 with
 
 # Write an add-on {#addon}
 
-An add-on is a small program in Rust that runs next to the panel. It adds screens, a page of the home screen, a screensaver and settings of its own. You do not build the firmware, and an update of Local Air keeps the add-on. The monitor runs up to eight add-ons side by side, each in a process of its own.
+An add-on is a small program in Rust that runs next to the panel. It adds screens, a page of the home screen, a screensaver and settings of its own. You do not build the firmware, and an update of Local Air keeps the add-on. The monitor runs several add-ons side by side, each in a process of its own, within 48 MB of memory for all of them.
 
 The add-on does not draw pixels. You call the methods of the library, such as `canvas.text` or `canvas.switch_row`, and they make a list of commands that the panel draws with its own fonts. A package holds only your code.
 
@@ -241,6 +241,8 @@ Connect the CGS1 by USB with [USB debugging](./install#stock-debug) on. The comp
 
 In the **Project** tab, **Package and upload** builds the add-on for the monitor and copies it there. **Package** only writes a `.addon` file into the project folder. The **Device** tab lists the add-ons of the monitor, and **Remove** takes one off together with its settings and data.
 
-Each add-on lives in a folder of its own under `/data/.local-air/addons/`, named after the `name` of its manifest. Uploading an add-on of the same name replaces its program and keeps its settings and data. Another name makes another add-on. Add-ons with a home page stand one after another left of the summary, and each with a screensaver is a choice of its own in the list of screensavers.
+Each add-on lives in a folder of its own under `/data/.local-air/addons/`, named after the `name` of its manifest. Uploading an add-on of the same name replaces its program and keeps its settings and data. Another name makes another add-on. All add-ons share 48 MB of memory: their processes and the pictures the panel keeps for them. The number of add-ons is not limited. A program takes a few hundred kilobytes, so pictures are what fills the memory, at four bytes for each pixel. When the 48 MB are full, the panel stops the add-on that overflowed them and says so on its pages, and tries it again after another one is removed. The simulator does not apply this limit.
+
+Add-ons with a home page stand one after another left of the summary, and each with a screensaver is a choice of its own in the list of screensavers.
 
 An add-on runs with the rights of the panel. Upload only programs whose source you trust.

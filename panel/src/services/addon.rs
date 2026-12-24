@@ -1,8 +1,9 @@
 //! Runs an add-on as a process of its own. It can crash or
 //! hang without taking the panel with it: there is one input in flight at a
 //! time, and a thread reads the answers.
-use crate::app::addon::{Addon, MAX_ADDONS};
+use crate::app::addon::Addon;
 use crate::app::forecast::data::Sky;
+use crate::locale::Key;
 use crate::{app::App, nav::Page, screen::Mode, system::Power, KEYS, SENSORS};
 use air_addon::wire::{self, Data, Frame, Input, Manifest, Reading, View, Weather};
 use serde_json::Value;
@@ -27,6 +28,11 @@ pub struct Host {
     started: Instant,
     /// The settings of the add-on as they are in the file next to it.
     saved: BTreeMap<String, u32>,
+    /// What its process held when last looked at, and all it held then.
+    resident: usize,
+    held: usize,
+    /// It was stopped for the memory it took.
+    stopped: bool,
 }
 
 struct Run {
@@ -343,8 +349,14 @@ pub struct Installed {
     looked: Option<Instant>,
 }
 
-/// How often the panel looks for an add-on put on it or taken off.
+/// How often the panel looks for an add-on put on it or taken off, and at the
+/// memory of those that run.
 const LOOK: Duration = Duration::from_secs(1);
+
+/// The memory all add-ons have together: their processes and the pictures the
+/// panel keeps for them. The CGS1 has 220 MB and no swap, and about 90 MB of
+/// them are free beside the panel.
+pub const MEMORY: usize = 48 << 20;
 
 impl Installed {
     pub fn new(folder: PathBuf) -> Self {
@@ -370,7 +382,6 @@ impl Installed {
             .filter(|(_, program)| program.is_file())
             .collect();
         found.sort();
-        found.truncate(MAX_ADDONS);
         found
     }
 
@@ -389,6 +400,10 @@ impl Installed {
             }
             there
         });
+        if gone {
+            // Its memory is free for one that did not fit.
+            self.hosts.iter_mut().for_each(Host::try_again);
+        }
         for (id, program) in found {
             if !self.hosts.iter().any(|host| host.id == id) {
                 self.hosts.push(Host::named(id, program));
@@ -408,14 +423,71 @@ impl Installed {
         }
         for host in &mut self.hosts {
             changed |= host.pump(app);
+            if due {
+                host.resident = host.run.as_ref().map_or(0, |run| resident(&run.child));
+            }
         }
-        changed
+        changed | self.keep_within(app, MEMORY)
+    }
+
+    /// Stop add-ons until the rest fits into `budget`. True when one stopped.
+    fn keep_within(&mut self, app: &mut App, budget: usize) -> bool {
+        let held: Vec<(usize, usize)> = self
+            .hosts
+            .iter()
+            .map(|host| {
+                let pictures = app.addons.get(&host.id).map_or(0, Addon::pictures);
+                let now = match host.run {
+                    Some(_) => host.resident + pictures,
+                    None => 0,
+                };
+                (now, now.saturating_sub(host.held))
+            })
+            .collect();
+        let over = over(&held, budget);
+        for (host, (now, _)) in self.hosts.iter_mut().zip(held) {
+            host.held = now;
+        }
+        for &at in &over {
+            let why = app.screen.prefs.locale.text(Key::AddOnMemory);
+            let host = &mut self.hosts[at];
+            host.fail(app, why);
+            host.stopped = true;
+        }
+        !over.is_empty()
     }
 
     /// When an idle panel has to look again for an answer or a new frame.
     pub fn deadline(&self) -> Option<Instant> {
         self.hosts.iter().filter_map(Host::deadline).min()
     }
+}
+
+/// Which to stop so that the rest fits into `budget`, of what each holds and
+/// how much that grew: first the one that overflowed it.
+fn over(held: &[(usize, usize)], budget: usize) -> Vec<usize> {
+    let mut total: usize = held.iter().map(|&(now, _)| now).sum();
+    let mut order: Vec<usize> = (0..held.len()).collect();
+    order.sort_by_key(|&at| std::cmp::Reverse((held[at].1, held[at].0)));
+    order.retain(|&at| {
+        let stop = total > budget && held[at].0 > 0;
+        if stop {
+            total -= held[at].0;
+        }
+        stop
+    });
+    order
+}
+
+/// The memory a process has in use. A Mac does not tell, so the simulator
+/// counts the pictures only.
+fn resident(child: &Child) -> usize {
+    let pages = std::fs::read_to_string(format!("/proc/{}/statm", child.id()));
+    let pages = pages.ok().and_then(|text| {
+        let resident = text.split_whitespace().nth(1)?;
+        resident.parse::<usize>().ok()
+    });
+    pages.unwrap_or(0) * 4096
 }
 
 /// Step off a page that shows nothing any more.
@@ -447,6 +519,16 @@ impl Host {
             run: None,
             started: Instant::now(),
             saved: BTreeMap::new(),
+            resident: 0,
+            held: 0,
+            stopped: false,
+        }
+    }
+
+    /// Start it once more, if it was stopped for its memory.
+    fn try_again(&mut self) {
+        if std::mem::take(&mut self.stopped) {
+            self.modified = None;
         }
     }
 
@@ -507,6 +589,8 @@ impl Host {
             self.load(app);
             self.modified = Some(modified.unwrap_or(SystemTime::UNIX_EPOCH));
             self.run = None;
+            self.stopped = false;
+            (self.resident, self.held) = (0, 0);
             app.addons.entry(&self.id).restart();
             match Run::start(&self.path) {
                 Ok(run) => self.run = Some(run),
@@ -539,6 +623,17 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_overflows_the_shared_memory_is_stopped() {
+        assert_eq!(over(&[(10, 0), (30, 0)], 40), [0usize; 0]);
+        // The one that grew, not the largest.
+        assert_eq!(over(&[(30, 0), (15, 15)], 40), [1]);
+        // All at once, as at a start of the panel: the largest first.
+        assert_eq!(over(&[(10, 10), (30, 30), (25, 25)], 20), [1, 2]);
+        // One that is stopped holds nothing.
+        assert_eq!(over(&[(0, 0), (50, 0)], 40), [1]);
+    }
 
     #[test]
     fn an_add_on_gets_the_weather_and_the_last_day() {

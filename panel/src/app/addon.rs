@@ -136,7 +136,7 @@ impl Addons {
     }
 
     pub(crate) fn home_count(&self) -> i8 {
-        self.homes().count().min(MAX_ADDONS) as i8
+        self.homes().count().min(100) as i8
     }
 
     /// Where an add-on stands among the pages of the home screen.
@@ -180,9 +180,6 @@ impl Addons {
     }
 }
 
-/// The most add-ons a panel runs. Each is a process with its own memory.
-pub const MAX_ADDONS: usize = 8;
-
 /// A row of the page of the add-on.
 #[derive(Clone, Copy)]
 pub(crate) enum Row<'a> {
@@ -191,6 +188,11 @@ pub(crate) enum Row<'a> {
 }
 
 impl Addon {
+    /// The bytes of the pictures the display keeps for it.
+    pub(crate) fn pictures(&self) -> usize {
+        self.held.values().sum()
+    }
+
     pub(crate) fn touch(&mut self, event: Pointer) {
         let touch = match event {
             Pointer::Down(p) => Touch::Down(p.x, p.y),
