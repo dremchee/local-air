@@ -241,7 +241,7 @@ pub fn settle<T>(result: Result<T>, cleanup: Result<String>, leftover: &str) -> 
 pub fn run(action: &str) -> Result<()> {
     match action {
         "status" => status(),
-        "verify" => verify().map(drop),
+        "verify" => live::verify_installed().map(drop),
         "keep" => keep(),
         "restore" => restore(),
         _ => bail!("unknown appliance action"),

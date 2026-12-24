@@ -230,6 +230,18 @@ pub(super) fn get(route: &str) -> Result<Value> {
 pub fn verify() -> Result<String> {
     verify_for(ORIGINAL)
 }
+/// Checks an installation over either startup script that Local Air installs on.
+pub(super) fn verify_installed() -> Result<String> {
+    let output = checked(format!("sha256sum {ROOT}/original"))?;
+    verify_for(known_original(&output)?)
+}
+fn known_original(output: &str) -> Result<&'static str> {
+    let found = output.split_whitespace().next().unwrap_or_default();
+    [ORIGINAL, usb::STOCK]
+        .into_iter()
+        .find(|known| *known == found)
+        .context("unknown saved startup script")
+}
 pub(super) fn verify_for(expected: &str) -> Result<String> {
     let work = session()?;
     let first = live_sample(&work)?;
@@ -311,4 +323,19 @@ test "$(sha256sum original | awk '{{print $1}}')" = {expected}"###
     let wifi: Value = serde_json::from_str(&checked(format!("{ROOT}/{service} --wifi-status"))?)?;
     println!("Wi-Fi {wifi}\nMQTT {}", mqtt_status(&health));
     Ok(work)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verification_accepts_both_known_startup_scripts() -> Result<()> {
+        for known in [ORIGINAL, usb::STOCK] {
+            assert_eq!(known_original(&format!("{known}  original"))?, known);
+        }
+        for unknown in [String::new(), format!("{}  original", "0".repeat(64))] {
+            assert!(known_original(&unknown).is_err());
+        }
+        Ok(())
+    }
 }
