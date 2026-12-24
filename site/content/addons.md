@@ -88,10 +88,12 @@ A method runs when something changed: a touch, a reading, a setting or the minut
 | `paragraph` | Wrapped text |
 | `rect`, `frame`, `circle`, `ring` | Rectangles and circles, filled or outlined |
 | `line`, `arc`, `polygon` | A line through points, a part of a circle, a filled shape without dents |
-| `image` | A picture of your own, up to 512 pixels a side. There is no limit on their number: the panel keeps 32 MB of pixels, and one that made room is sent again when drawn |
+| `image` | A picture of your own, up to 512 pixels a side. There is no limit on their number: the panel keeps 32 MB of pixels, and one that made room is sent again when drawn. One frame carries up to 4 MB of new pictures, and the rest follow in the next frames |
 | `shader` | An effect of your own on the graphics processor |
 | `clip`, `unclip` | Draw only inside a rectangle |
 | `width`, `digits_width`, `fit` | Measure text and shrink it to fit |
+
+A frame holds up to 2048 drawings, 4096 points in one line or shape and 32,768 in all, and 32 KB of text. The panel stops an add-on that sends more.
 
 `canvas.tap()` says where the finger tapped, `canvas.finger()` where it is, and `canvas.drag()` how far it moved. `canvas.button`, `canvas.toggle` and `canvas.slider` are controls that you place yourself.
 
@@ -203,7 +205,7 @@ canvas.shader(&wave, Area::page(), [t, 0., 0., 0.]);
 canvas.repaint_after(std::time::Duration::from_millis(33));
 ```
 
-The panel declares `at`, which runs from 0 to 1 across the rectangle and down it, and `values`, so the file holds only your functions and `main`. An add-on has at most 64 shaders of 64 KB each.
+The panel declares `at`, which runs from 0 to 1 across the rectangle and down it, and `values`, so the file holds only your functions and `main`. An add-on has at most 64 shaders of 64 KB each. One frame computes up to eight different shaders and four full displays of points; a message takes the place of those over the limit.
 
 A heavy shader is too slow for the whole display. `Shader::new(source).at_most(360)` computes it at most 360 points a side and stretches the result. The [effects example](https://github.com/dremchee/local-air/tree/main/crates/addon/examples) has a plasma over the page and a fire at this size; on a CGS1 a frame of each took about 20 ms.
 

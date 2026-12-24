@@ -12,8 +12,15 @@ pub const VERSION: u32 = 2;
 /// The first version, which [`Input::write`] still speaks.
 pub const OLDEST: u32 = 1;
 const MAGIC: &[u8; 4] = b"AIRA";
-/// A frame with a few pictures.
-const MAX_MESSAGE: usize = 64 << 20;
+/// The panel holds a message twice while it reads the pictures, beside the
+/// memory it counts for the add-ons, so it has to be small. An older library
+/// may send all its new pictures at once.
+const MAX_MESSAGE: usize = 20 << 20;
+/// The most a [`hello`] takes.
+const MAX_HELLO: usize = 256 << 10;
+/// The most bytes of new pixels in one frame. The library sends the rest with
+/// the frames that follow.
+pub const FRAME_PIXELS: usize = 4 << 20;
 /// The side of the largest picture.
 pub const MAX_IMAGE_SIDE: u32 = 512;
 /// The most text of a shader, in bytes.
@@ -22,6 +29,11 @@ pub const MAX_SHADER: usize = 64 << 10;
 const MAX_DRAWS: usize = 2048;
 const MAX_POINTS: usize = 4096;
 const MAX_TEXT: usize = 4096;
+/// The points and the bytes of text of all drawings of a frame together.
+const MAX_FRAME_POINTS: usize = 32 << 10;
+const MAX_FRAME_TEXT: usize = 32 << 10;
+/// The most bytes of a name, a title, an option or the key of a setting.
+const MAX_LABEL: usize = 256;
 /// The repaint delay of a screen that only input changes.
 pub const NEVER: u32 = u32::MAX;
 
@@ -90,12 +102,19 @@ impl Manifest {
         if self.screens.len() + self.settings.len() > MAX_ROWS {
             return Err(invalid("too many screens and settings"));
         }
+        let short = |label: &String| label.len() <= MAX_LABEL;
         let fits = |kind: &Kind| match kind {
             Kind::Toggle(_) => true,
             Kind::Choice { options, default } => {
-                options.len() <= MAX_OPTIONS && *default < options.len()
+                options.len() <= MAX_OPTIONS
+                    && *default < options.len()
+                    && options.iter().all(short)
             }
         };
+        let labels = self.settings.iter().flat_map(|s| [&s.key, &s.title]);
+        if !labels.chain(&self.screens).chain([&self.name]).all(short) {
+            return Err(invalid("a name or a title is too long"));
+        }
         match self.settings.iter().all(|s| fits(&s.kind)) {
             true => Ok(()),
             false => Err(invalid("options of a setting")),
@@ -404,11 +423,11 @@ fn send(w: &mut impl Write, body: &[u8]) -> io::Result<()> {
     w.flush()
 }
 
-fn receive(r: &mut impl Read) -> io::Result<Vec<u8>> {
+fn receive(r: &mut impl Read, most: usize) -> io::Result<Vec<u8>> {
     let mut len = [0; 4];
     r.read_exact(&mut len)?;
     let len = u32::from_le_bytes(len) as usize;
-    if len > MAX_MESSAGE {
+    if len > most {
         return Err(invalid("message too long"));
     }
     let mut body = vec![0; len];
@@ -438,13 +457,16 @@ pub fn hello(w: &mut impl Write, manifest: &Manifest) -> io::Result<()> {
         }
     }
     out.push(u8::from(manifest.history));
+    if out.len() > MAX_HELLO {
+        return Err(invalid("the names and titles are too long together"));
+    }
     send(w, &out)
 }
 
 /// The version the add-on speaks and what it has, when this panel can talk to
 /// it.
 pub fn read_hello(r: &mut impl Read) -> io::Result<(u32, Manifest)> {
-    let body = receive(r)?;
+    let body = receive(r, MAX_HELLO)?;
     let mut b = Bytes(&body);
     if b.take(4)? != MAGIC {
         return Err(invalid("not an add-on"));
@@ -641,7 +663,7 @@ impl Input {
     }
 
     pub fn read(r: &mut impl Read) -> io::Result<Self> {
-        let body = receive(r)?;
+        let body = receive(r, MAX_MESSAGE)?;
         let mut b = Bytes(&body);
         let now_ms = b.u64()?;
         let view = match (b.u8()?, b.u32()?) {
@@ -761,7 +783,7 @@ impl Frame {
 
     /// Every number of the result is finite and its size is within bounds.
     pub fn read(r: &mut impl Read) -> io::Result<Self> {
-        let body = receive(r)?;
+        let body = receive(r, MAX_MESSAGE)?;
         let mut b = Bytes(&body);
         let repaint_ms = b.u32()?;
         // The shortest drawing is a line of no points.
@@ -771,13 +793,36 @@ impl Frame {
         }
         let draws = (0..count)
             .map(|_| Draw::take(&mut b))
-            .collect::<io::Result<_>>()?;
+            .collect::<io::Result<Vec<_>>>()?;
         b.end()?;
+        let (mut points, mut text) = (0, 0);
+        for draw in &draws {
+            let (more, bytes) = draw.weight();
+            points += more;
+            text += bytes;
+        }
+        if points > MAX_FRAME_POINTS {
+            return Err(invalid("too many points in a frame"));
+        }
+        if text > MAX_FRAME_TEXT {
+            return Err(invalid("too much text in a frame"));
+        }
         Ok(Self { repaint_ms, draws })
     }
 }
 
 impl Draw {
+    /// The points and the bytes of text the panel has to lay out.
+    fn weight(&self) -> (usize, usize) {
+        match self {
+            Self::Line { points, .. } | Self::Polygon { points, .. } => (points.len(), 0),
+            Self::Text { text, .. } => (0, text.len()),
+            Self::Page { title } => (0, title.len()),
+            Self::Ask { title, value, .. } => (0, title.len() + value.len()),
+            _ => (0, 0),
+        }
+    }
+
     fn put(&self, out: &mut Vec<u8>) {
         let floats = |out: &mut Vec<u8>, v: &[f32]| v.iter().for_each(|&v| put_f32(out, v));
         match self {
@@ -1045,175 +1090,4 @@ impl Draw {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn frame() -> Frame {
-        let color = Color([1, 2, 3, 4]);
-        Frame {
-            repaint_ms: 40,
-            draws: vec![
-                Draw::Text {
-                    at: [1., 2.],
-                    size: 30.,
-                    color,
-                    align: Align::Right,
-                    font: Font::Digits,
-                    width: 100.,
-                    text: "600".into(),
-                },
-                Draw::Rect {
-                    rect: [1., 2., 3., 4.],
-                    radius: 5.,
-                    stroke: 0.,
-                    color,
-                },
-                Draw::Circle {
-                    center: [1., 2.],
-                    radius: 3.,
-                    stroke: 1.,
-                    color,
-                },
-                Draw::Line {
-                    points: vec![[1., 2.], [3., 4.]],
-                    stroke: 2.,
-                    color,
-                },
-                Draw::Polygon {
-                    points: vec![[1., 2.], [3., 4.], [5., 6.]],
-                    color,
-                },
-                Draw::Clip {
-                    rect: [1., 2., 3., 4.],
-                },
-                Draw::Image {
-                    key: 7,
-                    rect: [1., 2., 3., 4.],
-                    tint: color,
-                    pixels: Some(Pixels {
-                        width: 1,
-                        height: 2,
-                        rgba: vec![9; 8],
-                    }),
-                },
-                Draw::Shader {
-                    key: 8,
-                    rect: [1., 2., 3., 4.],
-                    side: 360,
-                    values: [1., 2., 3., 4.],
-                    source: Some("void main(){}".into()),
-                },
-                Draw::Page {
-                    title: "Details".into(),
-                },
-                Draw::Drop { key: 7 },
-                Draw::Ask {
-                    id: 3,
-                    title: "Name".into(),
-                    value: "Home".into(),
-                    keys: Keys::Secret,
-                },
-            ],
-        }
-    }
-
-    #[test]
-    fn messages_survive_the_trip() {
-        let input = Input {
-            now_ms: 5,
-            view: View::Screen(1),
-            touches: vec![Touch::Down(1., 2.), Touch::Cancel, Touch::Back],
-            text: Some((3, "Дом".into())),
-            metrics: Some(Metrics {
-                body: vec![('ж', 0.6)],
-                digits: vec![('1', 0.4)],
-            }),
-            data: Data {
-                locale: "ru".into(),
-                time: Some(1_798_000_000),
-                readings: vec![Reading {
-                    key: "co2".into(),
-                    value: Some(600.),
-                    text: "600".into(),
-                    unit: "ppm".into(),
-                }],
-                values: vec![("chart".into(), 1)],
-                history: vec![("co2".into(), vec![Some(1.), None])],
-                weather: Some(Weather {
-                    city: "Oslo".into(),
-                    temp: -3.,
-                    sky: Sky::Snow,
-                    range: Some((-5., 1.)),
-                    uv: Some(2),
-                    aqi: None,
-                }),
-            },
-        };
-        let mut bytes = Vec::new();
-        input.write(&mut bytes, VERSION).unwrap();
-        frame().write(&mut bytes).unwrap();
-        let mut read = &bytes[..];
-        assert_eq!(Input::read(&mut read).unwrap(), input);
-        assert_eq!(Frame::read(&mut read).unwrap(), frame());
-    }
-
-    #[test]
-    fn a_time_splits_into_its_date() {
-        let date = |time| {
-            let data = Data {
-                time: Some(time),
-                ..Default::default()
-            };
-            data.date().unwrap()
-        };
-        let start = date(0);
-        assert_eq!((start.year, start.month, start.day), (1970, 1, 1));
-        assert_eq!(start.weekday, 3);
-        // Tuesday, 29 February 2028 at 23:59.
-        let leap = date(1_835_481_540);
-        assert_eq!((leap.year, leap.month, leap.day), (2028, 2, 29));
-        assert_eq!((leap.weekday, leap.hour, leap.minute), (1, 23, 59));
-        assert_eq!(Data::default().date(), None);
-    }
-
-    #[test]
-    fn a_manifest_survives_the_trip_and_must_fit_the_page() {
-        let mut manifest = Manifest {
-            history: true,
-            name: "Pulse".into(),
-            screens: vec!["Chart".into()],
-            saver: true,
-            home: true,
-            settings: vec![Setting {
-                key: "span".into(),
-                title: "Span".into(),
-                kind: Kind::Choice {
-                    options: vec!["1".into(), "2".into()],
-                    default: 1,
-                },
-            }],
-        };
-        let mut bytes = Vec::new();
-        hello(&mut bytes, &manifest).unwrap();
-        assert_eq!(
-            read_hello(&mut &bytes[..]).unwrap(),
-            (VERSION, manifest.clone())
-        );
-        manifest.screens = vec!["Chart".into(); MAX_ROWS];
-        assert!(hello(&mut bytes, &manifest).is_err());
-    }
-
-    #[test]
-    fn a_broken_frame_is_refused() {
-        let mut bytes = Vec::new();
-        let mut broken = frame();
-        broken.draws = vec![broken.draws[3].clone(); MAX_DRAWS + 1];
-        broken.write(&mut bytes).unwrap();
-        assert!(Frame::read(&mut &bytes[..]).is_err());
-        bytes.clear();
-        frame().write(&mut bytes).unwrap();
-        bytes.truncate(bytes.len() - 1);
-        assert!(Frame::read(&mut &bytes[..]).is_err());
-        assert!(Frame::read(&mut &u32::MAX.to_le_bytes()[..]).is_err());
-    }
-}
+mod tests;

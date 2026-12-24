@@ -14,6 +14,55 @@ pub(super) enum Computed {
     Failed,
 }
 
+/// What an add-on may compute for one frame: this many shaders and four times
+/// the points of the display.
+const FRAME_SHADERS: usize = 8;
+const FRAME_POINTS: u32 = 4 * 720 * 720;
+
+/// The size a shader is computed at.
+fn computed_size([width, height]: [f32; 2], side: u32) -> [u32; 2] {
+    let scale = (side as f32 / width.max(height).max(1.)).min(1.);
+    [width, height].map(|v| ((v * scale).round() as u32).clamp(1, 720))
+}
+
+/// The shaders to compute, each once: a key has one texture, so the last
+/// drawing of it counts. Those over the limits of a frame are left out.
+fn frame_shaders(addon: &Addon) -> Vec<gpu::ShaderJob<'_>> {
+    let mut last = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for draw in addon.draws.iter().rev() {
+        let wire::Draw::Shader {
+            key,
+            rect: [_, _, width, height],
+            side,
+            values,
+            ..
+        } = *draw
+        else {
+            continue;
+        };
+        let Some(source) = addon.shaders.get(&key) else {
+            continue;
+        };
+        if seen.insert(key) {
+            last.push(gpu::ShaderJob {
+                key,
+                source,
+                size: computed_size([width, height], side),
+                values,
+            });
+        }
+    }
+    let mut points = 0;
+    let first = last.into_iter().rev().take(FRAME_SHADERS);
+    first
+        .take_while(|job| {
+            points += job.size[0] * job.size[1];
+            points <= FRAME_POINTS
+        })
+        .collect()
+}
+
 /// The largest text of an add-on. Larger ones would fill the font atlas.
 const MAX_SIZE: f32 = 320.;
 
@@ -58,43 +107,15 @@ impl Egui {
             _ => return,
         };
         // Textures are as large as the display, so only those in sight stay.
-        let draws = || shown.iter().flat_map(|addon| &addon.draws);
-        let keys: Vec<u64> = draws()
-            .filter_map(|draw| match draw {
-                wire::Draw::Shader { key, .. } => Some(*key),
-                _ => None,
-            })
-            .collect();
+        let jobs: Vec<_> = shown.iter().flat_map(|a| frame_shaders(a)).collect();
+        let keys: Vec<u64> = jobs.iter().map(|job| job.key).collect();
         self.addon_effects
             .retain(|key, computed| matches!(computed, Computed::Failed) || keys.contains(key));
         if let Some(gpu) = &mut self.gpu {
             gpu.keep_effects(&keys);
         }
-        for (addon, draw) in shown
-            .iter()
-            .flat_map(|a| a.draws.iter().map(move |d| (*a, d)))
-        {
-            let wire::Draw::Shader {
-                key,
-                rect: [_, _, width, height],
-                side,
-                values,
-                ..
-            } = *draw
-            else {
-                continue;
-            };
-            let Some(source) = addon.shaders.get(&key) else {
-                continue;
-            };
-            let scale = (side as f32 / width.max(height).max(1.)).min(1.);
-            let size = [width, height].map(|v| ((v * scale).round() as u32).clamp(1, 720));
-            let effect = gpu::ShaderJob {
-                key,
-                source,
-                size,
-                values,
-            };
+        for effect in jobs {
+            let key = effect.key;
             // A shader that failed once is not tried again.
             if matches!(self.addon_effects.get(&key), Some(Computed::Failed)) {
                 continue;
@@ -253,10 +274,14 @@ impl Egui {
                             within.image(id, rect, whole, Color32::WHITE);
                         }
                         None => {
+                            let message = match self.addon_effects.get(key) {
+                                Some(_) => "The shader does not run, see Logs",
+                                None => "Too many shaders in one frame",
+                            };
                             within.text(
                                 rect.center(),
                                 Align2::CENTER_CENTER,
-                                "The shader does not run, see Logs",
+                                message,
                                 FontId::proportional(24.),
                                 color::MUTED,
                             );
@@ -370,5 +395,36 @@ fn paint(p: &Painter, images: &HashMap<u64, TextureHandle>, draw: &wire::Draw) {
             let points = points.iter().copied().map(point).collect();
             p.line(points, egui::Stroke::new(*stroke, color(*tint)));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_frame_computes_each_shader_once_and_only_so_many() {
+        let mut addon = Addon::default();
+        for key in 0..64 {
+            addon.shaders.insert(key, "void main(){}".into());
+        }
+        let shader = |key, side| wire::Draw::Shader {
+            key,
+            rect: [0., 0., 720., 720.],
+            side,
+            values: [0.; 4],
+            source: None,
+        };
+        let mut jobs = |draws: Vec<wire::Draw>| {
+            addon.draws = draws;
+            let jobs = frame_shaders(&addon);
+            jobs.iter().map(|j| (j.key, j.size)).collect::<Vec<_>>()
+        };
+        assert_eq!(jobs(vec![shader(1, 720); 2048]).len(), 1);
+        assert_eq!(jobs((0..64).map(|key| shader(key, 100)).collect()).len(), 8);
+        assert_eq!(jobs((0..64).map(|key| shader(key, 720)).collect()).len(), 4);
+        // The last drawing of a key sets the size of its texture.
+        let sizes = jobs(vec![shader(1, 720), shader(2, 720), shader(1, 90)]);
+        assert_eq!(sizes, [(2, [720, 720]), (1, [90, 90])]);
     }
 }
