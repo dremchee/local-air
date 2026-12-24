@@ -241,9 +241,14 @@ impl Site {
         }
         let stop = req.post && matches!(req.route.as_str(), "/api/stop" | "/api/reset");
         let mut cookie = String::new();
+        let mut unread = 0;
         let reply = if req.post && matches!(req.route.as_str(), "/api/ota/upload" | "/api/restore")
         {
-            self.binary(req, peer, &mut stream)
+            let mut body = req.body.as_slice().chain(&mut stream).take(req.len as u64);
+            let reply = self.binary(&req, peer, &mut body);
+            // The part that came with the headers has already left the socket.
+            unread = body.limit().min((req.len - req.body.len()) as u64);
+            reply
         } else {
             self.api(req, peer, &mut cookie)
         };
@@ -253,6 +258,9 @@ impl Site {
         };
         if self.live() || (stop && status == 200) {
             respond(&mut stream, status, "application/json", &body, &cookie)?;
+            if unread > 0 {
+                self.discard(&mut stream, unread, status);
+            }
             if stop && status == 200 {
                 self.active.store(false, Ordering::Release);
             }

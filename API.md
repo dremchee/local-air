@@ -366,7 +366,7 @@ The commands below are intended **for the local demo only**. On a real CGS1, use
 
 ## Maintenance
 
-All methods require an active session. File uploads need the same `Origin`, an exact `Content-Length`, and `Content-Type: application/octet-stream`. The body contains only the file bytes. Multipart and chunked uploads are not supported.
+All methods require an active session. File uploads need the same `Origin`, an exact `Content-Length`, and `Content-Type: application/octet-stream`. The body contains only the file bytes. Multipart and chunked uploads are not supported. A refusal can come before the whole file is sent. The panel then goes on reading the file for up to 60 seconds, or 15 without a valid session, so that the client gets the status.
 
 | Method | Body | Response |
 | --- | --- | --- |

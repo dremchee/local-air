@@ -422,6 +422,10 @@ fn http_requires_origin_login_and_panel_approval() {
         assert!(upload("ota/upload", "", "bad").starts_with("HTTP/1.1 401"));
         assert!(upload("ota/upload", token, "bad").starts_with("HTTP/1.1 409"));
         assert!(upload("restore", token, "{}").starts_with("HTTP/1.1 422"));
+        // A browser reads the reply only after it has sent the whole file.
+        let large = "x".repeat(8 << 20);
+        assert!(upload("ota/upload", "", &large).starts_with("HTTP/1.1 401"));
+        assert!(upload("ota/upload", token, &large).starts_with("HTTP/1.1 409"));
         let mut file: Value = serde_json::from_str(data).unwrap();
         if cfg!(feature = "reset-sim") {
             // Exercise the HTTP worker and LCD queue against a real station schema.

@@ -32,6 +32,11 @@ impl<R: Read> Read for Upload<'_, R> {
     }
 }
 
+/// How long the rest of a refused file is read. A peer that has not signed
+/// in gets less of a worker's time.
+const REFUSED: Duration = Duration::from_secs(60);
+const REFUSED_STRANGER: Duration = Duration::from_secs(15);
+
 fn status(e: io::Error) -> u16 {
     match e.kind() {
         io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => 422,
@@ -90,14 +95,33 @@ impl Site {
         }
         String::from_utf8(data).map_err(|_| 500)
     }
-    pub(super) fn binary(&self, req: Input, peer: String, stream: &mut TcpStream) -> Reply {
+    /// Read `left` bytes of a refused file after the reply. A browser reads
+    /// the reply only when it has sent the whole file, and closing the socket
+    /// with unread data would reset the connection and lose the reply.
+    pub(super) fn discard(&self, stream: &mut TcpStream, mut left: u64, status: u16) {
+        let _ = stream.shutdown(std::net::Shutdown::Write);
+        let limit = match status {
+            401 => REFUSED_STRANGER,
+            _ => REFUSED,
+        };
+        let end = Instant::now() + limit;
+        let mut buf = [0; 16384];
+        while left > 0 && self.live() && Instant::now() < end {
+            // An error includes a pause of a few seconds, the socket's timeout.
+            match stream.read(&mut buf) {
+                Ok(n) if n > 0 => left = left.saturating_sub(n as u64),
+                _ => break,
+            }
+        }
+    }
+    pub(super) fn binary(&self, req: &Input, peer: String, body: &mut impl Read) -> Reply {
         let permit = self.permit(&req.token)?;
         let _slot = Slot::claim(&BUSY).ok_or(503u16)?;
         let mut upload = Upload {
             site: self,
             permit: &permit,
             deadline: Instant::now() + Duration::from_secs(120),
-            input: req.body.as_slice().chain(stream).take(req.len as u64),
+            input: body,
         };
         if req.route == "/api/ota/upload" {
             return ota::Store::open(&self.dir)
