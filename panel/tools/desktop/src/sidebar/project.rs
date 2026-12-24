@@ -1,8 +1,16 @@
 //! The tab of the add-on: its folder, the places it draws and its settings.
-use super::*;
-use crate::monitor::Monitor;
-use air_addon::wire::Kind;
-use air_ui::color;
+use super::{screens::wake, View};
+use crate::{
+    kit::{
+        button, dropdown, folder, icon_button, tail, text, text_fit, text_right,
+        theme::{BASE, ERROR_TEXT, GAP, LABEL, LEFT, RIGHT, SUCCESS, TEXT, WARNING},
+        width, Column, Style,
+    },
+    monitor::Monitor,
+};
+use air_addon::wire::{Kind, Manifest};
+use air_display::{app::App, nav::Page};
+use egui::{pos2, Ui};
 use std::path::Path;
 
 /// What the tab asks of the window.
@@ -48,170 +56,151 @@ enum Place {
     Menu,
 }
 
-/// The end of a long path, which tells more than its start, `room` wide.
-fn shorten(ui: &Ui, path: &Path, room: f32) -> String {
+/// `path` as a person writes it.
+fn written(path: &Path) -> String {
     let home = std::env::var_os("HOME");
-    let full = match home.and_then(|home| path.strip_prefix(home).ok()) {
+    match home.and_then(|home| path.strip_prefix(home).ok()) {
         Some(rest) => format!("~/{}", rest.display()),
         None => path.display().to_string(),
-    };
-    let mut shown = full.as_str();
-    while !shown.is_empty() && width(ui, shown) > room - 16. {
-        let mut chars = shown.chars();
-        chars.next();
-        shown = chars.as_str();
-    }
-    match shown.len() < full.len() {
-        true => format!("…{shown}"),
-        false => full,
     }
 }
 
 /// The open project in one line: a folder that opens in the Finder, the name,
-/// where it is and how it does. A message of the add-on stands below. Returns
-/// the end.
-fn opened(ui: &Ui, view: &mut View, info: Info, app: &App, path: &Path, mut y: f32) -> f32 {
+/// where it is and how it does. A message of the add-on stands below.
+fn opened(column: &mut Column, view: &mut View, info: Info, app: &App, path: &Path) {
     let addon = app.addons.open();
     let (state, ink) = match &addon.error {
-        _ if info.building => ("Building…", color::WARNING),
-        _ if info.failed => ("Failed", color::ERROR_TEXT),
-        Some(_) => ("Stopped", color::ERROR_TEXT),
-        None if addon.manifest.is_some() => ("Running", color::SUCCESS),
-        None => ("Starting…", color::WARNING),
+        _ if info.building => ("Building…", WARNING),
+        _ if info.failed => ("Failed", ERROR_TEXT),
+        Some(_) => ("Stopped", ERROR_TEXT),
+        None if addon.manifest.is_some() => ("Running", SUCCESS),
+        None => ("Starting…", WARNING),
     };
-    let at = row(ui, &mut y, true);
-    if folder(ui, pos2(LEFT + 8., at - BASE)) {
+    let at = column.row();
+    let ui = &*column.ui;
+    if icon_button(ui, "folder", pos2(LEFT + 8., at - BASE), folder) {
         view.action = Some(Action::Reveal);
     }
     text_right(ui, RIGHT, at, state, ink);
     let from = LEFT + 28.;
     let end = RIGHT - width(ui, state) - 12.;
     let name = path.file_name().unwrap_or(path.as_os_str());
-    let name = elided(ui, &name.to_string_lossy(), TEXT, end - from);
-    let after = from + name.size().x + 10.;
-    let top = at - BASE - name.size().y / 2.;
-    ui.painter().galley(pos2(from, top), name, TEXT);
+    let after = text_fit(ui, from, at, &name.to_string_lossy(), TEXT, end - from) + 10.;
     // The folder around it, while there is room to tell something.
     if let Some(parent) = path.parent().filter(|_| end - after > 48.) {
-        text(ui, after, at, &shorten(ui, parent, end - after), LABEL);
+        text(
+            ui,
+            after,
+            at,
+            &tail(ui, &written(parent), end - after),
+            LABEL,
+        );
     }
-    match &addon.error {
-        Some(error) if !info.building && !info.failed => {
-            wrapped(ui, LEFT, y + 14., error, LABEL) + 16.
+    if let Some(error) = &addon.error {
+        if !info.building && !info.failed {
+            column.note(error);
         }
-        _ => y,
     }
 }
 
-pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> bool {
-    let top = ui.max_rect().top();
-    let mut y = top;
-    let mut changed = false;
-    if view.group(ui, title(y), "Project", NAME) {
-        y += HEAD;
-        match info.path {
-            Some(path) => y = opened(ui, view, info, app, path, y),
-            None => {
-                let at = row(ui, &mut y, true);
-                text(ui, LEFT, at, "No project is open", LABEL);
-            }
-        }
-        separator(ui, y);
-        let count = if info.folder { 2 } else { 1 };
-        let line = y + GAP + BUTTON / 2.;
-        let open = match info.path {
-            Some(_) => Style::Secondary,
-            None => Style::Primary,
-        };
-        if button(ui, cell(0, count, line), "Open…", open) {
-            view.action = Some(Action::Open);
-        }
-        if info.folder {
-            // An upload goes only to the monitor the window is connected to.
-            let (upload, ready, action) = match info.monitor {
-                None => ("Connect to upload", true, Action::Connect),
-                Some(monitor) if monitor.answers() => ("Package and upload", true, Action::Upload),
-                Some(monitor) => (monitor.silence(), false, Action::Upload),
-            };
-            let items = [
-                ("Package to a file", !info.packing),
-                (upload, ready && !info.packing),
-                ("Rebuild", true),
-            ];
-            if let Some(i) = actions(ui, cell(1, 2, line), "Package", &items) {
-                view.action = Some([Action::Package, action, Action::Rebuild][i]);
-            }
-        }
-        y += BUTTON + 2. * GAP;
-    } else {
-        y += HEAD;
-    }
-    let Some(manifest) = app.addons.open().manifest.clone() else {
-        fill(ui, y - top);
-        return false;
+/// The buttons under the project.
+fn buttons(column: &mut Column, view: &mut View, info: Info) {
+    let count = if info.folder { 2 } else { 1 };
+    let places = column.cells(count, count, GAP);
+    let open = match info.path {
+        Some(_) => Style::Secondary,
+        None => Style::Primary,
     };
-    divider(ui, y, DIVIDER);
-    if view.group(ui, title(y), "Open on the display", NAME) {
-        let mut places = Vec::new();
-        if manifest.home {
-            places.push((Place::Home, "Home page"));
-        }
-        for (i, title) in (0..).zip(&manifest.screens) {
-            places.push((Place::Screen(i), title.as_str()));
-        }
-        if manifest.saver {
-            places.push((Place::Saver, "Screensaver"));
-        }
-        places.push((Place::Menu, "In Settings"));
-        let rows = places.len().div_ceil(2);
-        y += HEAD + 8.;
-        for (i, (place, name)) in places.into_iter().enumerate() {
-            let line = y + LINK * (i / 2) as f32 + LINK / 2.;
-            if button(ui, cell(i % 2, 2, line), name, Style::Secondary) {
-                show(app, place);
-                changed = true;
+    if button(column.ui, places[0], "Open…", open) {
+        view.action = Some(Action::Open);
+    }
+    let Some(place) = places.get(1) else {
+        return;
+    };
+    // An upload goes only to the monitor the window is connected to.
+    let (upload, ready, action) = match info.monitor {
+        None => ("Connect to upload", true, Action::Connect),
+        Some(monitor) if monitor.answers() => ("Package and upload", true, Action::Upload),
+        Some(monitor) => (monitor.silence(), false, Action::Upload),
+    };
+    let items = [
+        ("Package to a file", !info.packing),
+        (upload, ready && !info.packing),
+        ("Rebuild", true),
+    ];
+    if let Some(i) = dropdown(column.ui, *place, "Package", &items) {
+        view.action = Some([Action::Package, action, Action::Rebuild][i]);
+    }
+}
+
+/// True when the display changed.
+pub(super) fn draw(ui: &mut Ui, view: &mut View, info: Info, app: &mut App) -> bool {
+    let mut column = Column::new(ui);
+    let mut changed = false;
+    if column.group(&mut view.folded, "Project") {
+        match info.path {
+            Some(path) => opened(&mut column, view, info, app, path),
+            None => {
+                column.named("No project is open");
             }
         }
-        y += LINK * rows as f32 + 8.;
-    } else {
-        y += HEAD;
+        buttons(&mut column, view, info);
     }
-    if !manifest.settings.is_empty() {
-        divider(ui, y, DIVIDER);
-        if view.group(ui, title(y), "Add-on settings", NAME) {
-            y += HEAD;
-            for (i, setting) in manifest.settings.iter().enumerate() {
-                let at = row(ui, &mut y, i == 0);
-                let value = app.addons.open().value(setting);
-                match &setting.kind {
-                    Kind::Toggle(_) => {
-                        if checkbox(ui, at, &setting.title, value != 0) {
-                            app.addons.open_mut().change(i);
-                            changed = true;
-                        }
-                    }
-                    Kind::Choice { options, .. } => {
-                        let names: Vec<_> = options.iter().map(String::as_str).collect();
-                        let current = names[value as usize];
-                        text(ui, LEFT, at, &setting.title, LABEL);
-                        let next = menu(ui, &setting.key, at, current, &names);
-                        // Settings only step, so step up to the choice.
-                        let steps = next.map_or(0, |next| {
-                            let count = names.len();
-                            (next + count - value as usize) % count
-                        });
-                        for _ in 0..steps {
-                            app.addons.open_mut().change(i);
-                        }
-                        changed |= steps > 0;
-                    }
-                }
-            }
-        } else {
-            y += HEAD;
+    if let Some(manifest) = app.addons.open().manifest.clone() {
+        if column.group(&mut view.folded, "Open on the display") {
+            changed |= places(&mut column, app, &manifest);
+        }
+        if !manifest.settings.is_empty() && column.group(&mut view.folded, "Add-on settings") {
+            changed |= settings(&mut column, app, &manifest);
         }
     }
-    fill(ui, y - top);
+    column.finish();
+    changed
+}
+
+/// A button for each place the add-on draws.
+fn places(column: &mut Column, app: &mut App, manifest: &Manifest) -> bool {
+    let mut places = Vec::new();
+    if manifest.home {
+        places.push((Place::Home, "Home page"));
+    }
+    for (i, title) in (0..).zip(&manifest.screens) {
+        places.push((Place::Screen(i), title.as_str()));
+    }
+    if manifest.saver {
+        places.push((Place::Saver, "Screensaver"));
+    }
+    places.push((Place::Menu, "In Settings"));
+    let mut changed = false;
+    let cells = column.cells(places.len(), 2, 1.5 * GAP);
+    for ((place, name), cell) in places.into_iter().zip(cells) {
+        if button(column.ui, cell, name, Style::Secondary) {
+            show(app, place);
+            changed = true;
+        }
+    }
+    changed
+}
+
+fn settings(column: &mut Column, app: &mut App, manifest: &Manifest) -> bool {
+    let mut changed = false;
+    for (i, setting) in manifest.settings.iter().enumerate() {
+        let value = app.addons.open().value(setting);
+        // Settings only step, so step up to the choice.
+        let steps = match &setting.kind {
+            Kind::Toggle(_) => usize::from(column.checkbox(&setting.title, value != 0)),
+            Kind::Choice { options, .. } => {
+                let names: Vec<_> = options.iter().map(String::as_str).collect();
+                let value = value as usize;
+                let next = column.choice(&setting.title, names[value], &names);
+                next.map_or(0, |next| (next + names.len() - value) % names.len())
+            }
+        };
+        for _ in 0..steps {
+            app.addons.open_mut().change(i);
+        }
+        changed |= steps > 0;
+    }
     changed
 }
 

@@ -3,42 +3,28 @@
 //! The tabs hold groups that fold. The list of screens stays at the bottom.
 use crate::{
     canvas::Canvas,
-    controls::{Choice, Controls, Sensor},
+    controls::{Choice, Controls},
+    kit::{
+        tabs,
+        theme::{DIVIDER, ROW, TABS, WIDTH},
+        Column, Gap,
+    },
     log::Entry,
 };
-use air_display::{
-    app::{installation::Phase, App},
-    locale::Locale,
-    nav::Page,
-    screen::Mode,
-    system::Power,
-    KEYS,
-};
-use egui::{pos2, vec2, Color32, Pos2, Rect, ScrollArea, Ui, UiBuilder};
+use air_display::{app::App, KEYS};
+use egui::{pos2, vec2, Pos2, Rect, ScrollArea, Ui, UiBuilder};
 use serde_json::Value;
-use std::{
-    hash::{DefaultHasher, Hash, Hasher},
-    time::Instant,
-};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
-mod monitor;
+mod device;
+mod logs;
+mod network;
 pub mod project;
+mod screens;
+mod sensors;
 #[cfg(test)]
 mod tests;
-mod widgets;
-use widgets::*;
-pub use widgets::{button, Style, BUTTON, DIVIDER, LABEL, NAME, TEXT, WIDTH};
-
-/// The line under the tabs.
-const TOP: f32 = 60.;
-/// The grid of the panel: the name of a group, a control in a row of its own,
-/// a slider under its name and a button among others. Text stands in the middle
-/// of a row, its baseline `BASE` below the middle.
-const HEAD: f32 = 40.;
-const ROW: f32 = 48.;
-const SLIDER: f32 = 72.;
-const LINK: f32 = 40.;
-const BASE: f32 = 5.;
+pub use screens::screen_name;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Tab {
@@ -48,6 +34,14 @@ enum Tab {
     Logs,
     Project,
 }
+
+const TAB_NAMES: [(Tab, &str); 5] = [
+    (Tab::Sensors, "Sensors"),
+    (Tab::Network, "Network"),
+    (Tab::Device, "Device"),
+    (Tab::Logs, "Logs"),
+    (Tab::Project, "Project"),
+];
 
 /// What the panel shows besides the device.
 struct View {
@@ -68,24 +62,6 @@ impl View {
     /// The line above the screens.
     fn bottom(&self) -> f32 {
         self.height - ROW
-    }
-
-    /// Draw the heading of a group. True when the group is open.
-    fn group(&mut self, ui: &Ui, baseline: f32, name: &'static str, color: Color32) -> bool {
-        let open = !self.folded.contains(&name);
-        if heading(ui, baseline, name, color, open) {
-            if open {
-                self.folded.push(name);
-            } else {
-                self.folded.retain(|folded| *folded != name);
-            }
-            ui.ctx().request_repaint();
-        }
-        // A line between the name of a group and its controls.
-        if open {
-            divider(ui, baseline - BASE + UNDER, FAINT);
-        }
-        open
     }
 }
 
@@ -213,52 +189,34 @@ fn contents(
 ) -> bool {
     let edge = Rect::from_min_size(Pos2::ZERO, vec2(0.8, ui.max_rect().height()));
     ui.painter().rect_filled(edge, 0., DIVIDER);
-    tabs(ui, &mut view.tab);
+    let names = TAB_NAMES.map(|(_, name)| name);
+    let chosen = TAB_NAMES.iter().position(|(tab, _)| *tab == view.tab);
+    let line = (TABS, DIVIDER);
+    if let Some(i) = tabs(ui, 36., line, Gap::Spread, &names, chosen.unwrap_or(0)) {
+        view.tab = TAB_NAMES[i].0;
+    }
     let mut observe = false;
     let mut changed = false;
+    let monitor = info.monitor.is_some();
     if view.tab == Tab::Logs {
-        logs(ui, view, log, info.monitor.map(|m| m.log.as_slice()));
+        logs::draw(ui, view, log, info.monitor.map(|m| m.log.as_slice()));
     } else {
         let tab = view.tab;
-        let area = Rect::from_min_max(pos2(0., TOP), pos2(WIDTH, view.bottom()));
+        let area = Rect::from_min_max(pos2(0., TABS), pos2(WIDTH, view.bottom()));
         let mut ui = ui.new_child(UiBuilder::new().max_rect(area));
         ui.set_clip_rect(area);
         ScrollArea::vertical()
             .id_salt(tab)
             .auto_shrink(false)
             .show(&mut ui, |ui| match tab {
-                Tab::Sensors if info.monitor.is_some() => monitor::readings(ui, app),
-                Tab::Sensors => observe = sensors(ui, view, controls, state),
+                Tab::Sensors if monitor => sensors::measured(ui, app),
+                Tab::Sensors => observe = sensors::draw(ui, view, controls, state),
                 Tab::Project => changed = project::draw(ui, view, info, app),
-                // The simulated device is out of the picture.
-                Tab::Network if info.monitor.is_some() => {
-                    let top = ui.max_rect().top();
-                    let note = "The monitor's network is on its own screen: \
-                                open Settings there.";
-                    wrapped(ui, LEFT, top + 39., note, LABEL);
-                }
-                Tab::Network => changed = network(ui, view, controls, app),
-                _ => {
-                    let top = ui.max_rect().top();
-                    let height = monitor::group(ui, view, info, top);
-                    if info.monitor.is_some() {
-                        fill(ui, height);
-                    } else {
-                        divider(ui, top + height, DIVIDER);
-                        let rest = Rect::from_min_max(pos2(0., top + height), ui.max_rect().max);
-                        fill(ui, height);
-                        let mut ui = ui.new_child(UiBuilder::new().max_rect(rest));
-                        changed = device(&mut ui, view, controls, app, state, &mut observe);
-                        let below = ui.min_rect().height();
-                        ui.advance_cursor_after_rect(Rect::from_min_size(
-                            rest.min,
-                            vec2(0., below),
-                        ));
-                    }
-                }
+                Tab::Network => changed = network::draw(ui, view, controls, app, monitor),
+                _ => changed = device::draw(ui, view, controls, app, state, info, &mut observe),
             });
     }
-    changed |= screens(ui, view, app);
+    changed |= screens::draw(ui, view, app);
     if observe {
         if let Err(e) = app.observe(state) {
             eprintln!("simulator: {e}");
@@ -267,416 +225,9 @@ fn contents(
     changed | observe
 }
 
-/// The name of a tab over the line at `bottom`, which is white under the
-/// chosen one. True on a click.
-fn tab_name(ui: &Ui, x: f32, baseline: f32, bottom: f32, name: &str, chosen: bool) -> bool {
-    if chosen {
-        let line = Rect::from_min_size(pos2(x, bottom - 1.5), vec2(width(ui, name), 2.));
-        ui.painter().rect_filled(line, 0., Color32::WHITE);
-    }
-    let color = if chosen { Color32::WHITE } else { LABEL };
-    link(ui, x, baseline, name, color)
-}
-
-fn tabs(ui: &Ui, active: &mut Tab) {
-    divider(ui, TOP, DIVIDER);
-    let tabs = [
-        (Tab::Sensors, "Sensors"),
-        (Tab::Network, "Network"),
-        (Tab::Device, "Device"),
-        (Tab::Logs, "Logs"),
-        (Tab::Project, "Project"),
-    ];
-    let widths = tabs.map(|(_, name)| width(ui, name));
-    let gap = (RIGHT - LEFT - widths.iter().sum::<f32>()) / (tabs.len() - 1) as f32;
-    let mut x = LEFT;
-    for ((tab, name), width) in tabs.into_iter().zip(widths) {
-        if tab_name(ui, x, 36., TOP, name, tab == *active) {
-            *active = tab;
-            ui.ctx().request_repaint();
-        }
-        x += width + gap;
-    }
-}
-
-/// A drop-down list with a name on the left.
-fn pick<T: Choice>(ui: &Ui, baseline: f32, name: &str, current: T) -> Option<T> {
-    text(ui, LEFT, baseline, name, LABEL);
-    options(ui, baseline, name, current)
-}
-
-fn options<T: Choice>(ui: &Ui, baseline: f32, id: &str, current: T) -> Option<T> {
+/// A name with the choices of a control. Returns the one picked.
+fn options<T: Choice>(column: &mut Column, name: &str, current: T) -> Option<T> {
     let labels: Vec<_> = T::ALL.iter().map(|(_, label)| *label).collect();
-    menu(ui, id, baseline, current.label(), &labels).map(|i| T::ALL[i].0)
-}
-
-/// Tell the scroll area how much of it the tab fills.
-fn fill(ui: &mut Ui, height: f32) {
-    ui.allocate_space(vec2(RIGHT - LEFT, height));
-}
-
-fn sensors(ui: &mut Ui, view: &mut View, controls: &mut Controls, state: &mut Value) -> bool {
-    let mut observe = false;
-    let top = ui.max_rect().top();
-    let mut y = top;
-    for (i, key) in KEYS.into_iter().enumerate() {
-        let (name, unit, range, step) = match key {
-            "pm25" => ("PM2.5", "µg/m³", 0.0..=500., 1.),
-            "tvoc" => ("tVOC", "ppb", 0.0..=5000., 1.),
-            "co2" => ("CO₂", "ppm", 400.0..=5000., 1.),
-            "humidity" => ("Humidity", "%", 0.0..=100., 1.),
-            _ => ("Temperature", "°C", -10.0..=50., 0.1),
-        };
-        if i > 0 {
-            divider(ui, y, DIVIDER);
-        }
-        let current = Controls::sensor(state, i);
-        // The arrow keys change the same number.
-        if let Some(value) = reading(state, i) {
-            controls.live[i] = value;
-        }
-        let live = current == Sensor::Live && reading(state, i).is_some();
-        let value = if live {
-            let decimals = usize::from(step < 1.);
-            format!("{:.decimals$} {unit}", controls.live[i])
-        } else {
-            format!("-- {unit}")
-        };
-        if !view.group(ui, title(y), name, NAME) {
-            // A folded sensor still says what it reads.
-            let value = if live { &value } else { current.label() };
-            text_right(ui, RIGHT - 26., title(y), value, LABEL);
-            y += HEAD;
-            continue;
-        }
-        y += HEAD;
-        let at = row(ui, &mut y, true);
-        text(ui, LEFT, at, "State", LABEL);
-        // Every sensor has its own lists and sliders.
-        let picked = options(ui, at, name, current);
-        let moved = measure(
-            ui,
-            &mut y,
-            "Value",
-            name,
-            controls.live[i],
-            range,
-            step,
-            live,
-            &value,
-        );
-        if let Some(value) = moved {
-            controls.live[i] = value;
-        }
-        if let Some(sensor) = picked.or(moved.map(|_| Sensor::Live)) {
-            controls.set_sensor(state, i, sensor);
-            observe = true;
-        }
-    }
-    fill(ui, y - top);
-    observe
-}
-
-/// From the middle of the name of a group down to its line, and as much up.
-const UNDER: f32 = HEAD / 2.;
-
-/// The baseline of the name of a group that starts at `top`.
-fn title(top: f32) -> f32 {
-    top + HEAD - UNDER + BASE
-}
-
-/// The place of the next control: its baseline in a row of `height` at `y`,
-/// with a thin line after the one before.
-fn row(ui: &Ui, y: &mut f32, first: bool) -> f32 {
-    if !first {
-        separator(ui, *y);
-    }
-    let baseline = *y + ROW / 2. + BASE;
-    *y += ROW;
-    baseline
-}
-
-/// A name, its slider below and the value next to it.
-#[allow(clippy::too_many_arguments)]
-fn measure(
-    ui: &Ui,
-    y: &mut f32,
-    name: &str,
-    id: &str,
-    value: f64,
-    range: std::ops::RangeInclusive<f64>,
-    step: f64,
-    enabled: bool,
-    shown: &str,
-) -> Option<f64> {
-    separator(ui, *y);
-    let top = *y;
-    *y += SLIDER;
-    text(ui, LEFT, top + 27., name, LABEL);
-    let moved = slider(ui, id, top + 48., value, range, step, enabled);
-    text_right(ui, RIGHT, top + 53., shown, TEXT);
-    moved
-}
-
-fn network(ui: &mut Ui, view: &mut View, controls: &mut Controls, app: &mut App) -> bool {
-    let mut changed = false;
-    let top = ui.max_rect().top();
-    let mut y = top;
-    if view.group(ui, title(y), "Wi-Fi", NAME) {
-        y += HEAD;
-        let at = row(ui, &mut y, true);
-        if let Some(link) = pick(ui, at, "Signal", controls.link) {
-            controls.set_link(app, link, Instant::now());
-            changed = true;
-        }
-        let at = row(ui, &mut y, false);
-        if let Some(scan) = pick(ui, at, "Scan results", controls.scan) {
-            controls.scan = scan;
-        }
-        let at = row(ui, &mut y, false);
-        if let Some(join) = pick(ui, at, "Joining", controls.join) {
-            controls.join = join;
-        }
-    } else {
-        y += HEAD;
-    }
-    divider(ui, y, DIVIDER);
-    if view.group(ui, title(y), "Services", NAME) {
-        y += HEAD;
-        let at = row(ui, &mut y, true);
-        if let Some(broker) = pick(ui, at, "MQTT", controls.broker) {
-            controls.set_broker(app, broker);
-            changed = true;
-        }
-        let at = row(ui, &mut y, false);
-        if let Some(web) = pick(ui, at, "Web access", controls.web) {
-            controls.set_web(app, web);
-            changed = true;
-        }
-        let at = row(ui, &mut y, false);
-        if let Some(update) = pick(ui, at, "Update", controls.update) {
-            controls.set_update(app, update);
-            changed = true;
-        }
-    } else {
-        y += HEAD;
-    }
-    fill(ui, y - top);
-    changed
-}
-
-fn device(
-    ui: &mut Ui,
-    view: &mut View,
-    controls: &mut Controls,
-    app: &mut App,
-    state: &mut Value,
-    observe: &mut bool,
-) -> bool {
-    let mut changed = false;
-    let top = ui.max_rect().top();
-    let mut y = top;
-    if view.group(ui, title(y), "Power", NAME) {
-        y += HEAD;
-        let at = row(ui, &mut y, true);
-        if let Some(supply) = pick(ui, at, "Power source", controls.supply) {
-            controls.set_supply(app, supply);
-            changed = true;
-        }
-        let battery = app.battery.unwrap_or_default();
-        let level = f64::from(battery);
-        let shown = format!("{battery} %");
-        let name = "Battery level";
-        let moved = measure(
-            ui,
-            &mut y,
-            name,
-            "battery",
-            level,
-            0.0..=100.,
-            1.,
-            true,
-            &shown,
-        );
-        if let Some(level) = moved {
-            app.battery = Some(level as u8);
-            changed = true;
-        }
-    } else {
-        y += HEAD;
-    }
-    divider(ui, y, DIVIDER);
-    if view.group(ui, title(y), "Time & language", NAME) {
-        y += HEAD;
-        let mut clock = !app.screen.clock_unavailable;
-        let at = row(ui, &mut y, true);
-        let toggled = checkbox(ui, at, "Clock is set", clock);
-        clock ^= toggled;
-        let hours = controls.clock;
-        let shown = format!("{hours:.2} h");
-        let name = "Time offset";
-        let moved = measure(
-            ui,
-            &mut y,
-            name,
-            "offset",
-            hours,
-            0.0..=24.,
-            0.25,
-            clock,
-            &shown,
-        );
-        if toggled || moved.is_some() {
-            controls.set_clock(state, moved.unwrap_or(hours), clock);
-            *observe = true;
-        }
-        // The LCD font of the simulator has no Chinese characters.
-        let locales: Vec<_> = Locale::ALL.into_iter().filter(|l| !l.chinese()).collect();
-        let names: Vec<_> = locales.iter().map(|locale| locale.name()).collect();
-        let current = app.screen.prefs.locale.name();
-        let at = row(ui, &mut y, false);
-        text(ui, LEFT, at, "Language", LABEL);
-        if let Some(i) = menu(ui, "Language", at, current, &names) {
-            app.screen.prefs.locale = locales[i];
-            changed = true;
-        }
-        let error = &mut app.screen.save_error;
-        let at = row(ui, &mut y, false);
-        if checkbox(ui, at, "Settings cannot be saved", *error) {
-            *error = !*error;
-            changed = true;
-        }
-    } else {
-        y += HEAD;
-    }
-    fill(ui, y - top);
-    changed
-}
-
-/// `theirs` is the journal of the monitor while the display shows it.
-fn logs(ui: &mut Ui, view: &mut View, ours: &[Entry], theirs: Option<&[Entry]>) {
-    if !view.group(ui, title(TOP), "Messages", NAME) {
-        return;
-    }
-    let mut top = TOP + HEAD;
-    if theirs.is_some() {
-        let bottom = top + HEAD;
-        divider(ui, bottom, FAINT);
-        let mut x = LEFT;
-        for (own, name) in [(false, "Monitor"), (true, "Simulator")] {
-            let baseline = top + HEAD / 2. + BASE;
-            if tab_name(ui, x, baseline, bottom, name, view.own_log == own) {
-                view.own_log = own;
-                view.unfolded = None;
-                ui.ctx().request_repaint();
-            }
-            x += width(ui, name) + 24.;
-        }
-        top = bottom + 1.;
-    }
-    let log = theirs.filter(|_| !view.own_log).unwrap_or(ours);
-    let area = Rect::from_min_max(pos2(0., top), pos2(WIDTH, view.bottom()));
-    let mut ui = ui.new_child(UiBuilder::new().max_rect(area));
-    // Nothing that scrolls away shows over the line.
-    ui.set_clip_rect(area);
-    if log.is_empty() {
-        let note = "No messages yet. Write one from the code of a screen with air_journal::report!";
-        wrapped(&ui, LEFT, area.top() + 21., note, LABEL);
-        return;
-    }
-    ScrollArea::vertical()
-        .auto_shrink(false)
-        .stick_to_bottom(true)
-        .show(&mut ui, |ui| {
-            let top = ui.max_rect().top();
-            let mut y = top;
-            for (i, entry) in log.iter().enumerate() {
-                if i > 0 {
-                    divider(ui, y, FAINT);
-                }
-                let open = view.unfolded == Some(i);
-                let (height, clicked) = log_entry(ui, i, y, entry, open);
-                if clicked {
-                    view.unfolded = (!open).then_some(i);
-                    ui.ctx().request_repaint();
-                }
-                y += height;
-            }
-            fill(ui, y - top);
-        });
-}
-
-const NAMES: [&str; 6] = [
-    "Home",
-    "Power menu",
-    "Screen saver",
-    "First setup",
-    "Screen off",
-    "USB install",
-];
-
-/// The place in `NAMES` of the screen the display shows.
-fn shown_screen(app: &App) -> Option<usize> {
-    let page = app.navigation.page;
-    let offer = app.maintenance.installation.phase == Phase::Offer;
-    match app.screen.mode {
-        Mode::Saver => Some(2),
-        Mode::Off => Some(4),
-        Mode::Active if app.power != Power::Closed => Some(1),
-        Mode::Active if page == Page::Installation || offer => Some(5),
-        Mode::Active if page == Page::Sensors => Some(0),
-        Mode::Active if app.guide_pending() => Some(3),
-        Mode::Active => None,
-    }
-}
-
-/// The name of the screen on the display: one of the list, else its page.
-pub fn screen_name(app: &App) -> String {
-    if let Some(shown) = shown_screen(app) {
-        return NAMES[shown].into();
-    }
-    // `DateTime(Zone)` becomes `Date time`.
-    let page = format!("{:?}", app.navigation.page);
-    let mut name = String::new();
-    for c in page.chars().take_while(char::is_ascii_alphanumeric) {
-        if c.is_ascii_uppercase() && !name.is_empty() {
-            name.push(' ');
-            name.push(c.to_ascii_lowercase());
-        } else {
-            name.push(c);
-        }
-    }
-    name
-}
-
-fn screens(ui: &Ui, view: &View, app: &mut App) -> bool {
-    let top = view.bottom();
-    divider(ui, top, DIVIDER);
-    let at = top + ROW / 2. + BASE;
-    text(ui, LEFT, at, "Screens", NAME);
-    let Some(picked) = menu(ui, "Screens", at, &screen_name(app), &NAMES) else {
-        return false;
-    };
-    wake(app);
-    match picked {
-        0 => {
-            app.navigation.page = Page::Sensors;
-            app.navigation.scroll = 0.;
-        }
-        1 => app.power = Power::Menu,
-        2 => app.screen.show_saver(),
-        3 => app.begin_guide(),
-        4 => app.screen.mode = Mode::Off,
-        _ => Controls::offer_install(app),
-    }
-    true
-}
-
-/// Leave whatever covers the pages before opening one.
-fn wake(app: &mut App) {
-    app.power = Power::Closed;
-    app.maintenance.installation.phase = Phase::Hidden;
-    let now = app.navigation.motion.now;
-    app.screen.wake(now);
-    app.navigation.motion.cancel();
+    let picked = column.choice(name, current.label(), &labels);
+    picked.map(|i| T::ALL[i].0)
 }

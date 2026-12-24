@@ -1,5 +1,9 @@
-use super::*;
-use crate::Demo;
+use super::{
+    screens::{shown_screen, NAMES},
+    *,
+};
+use crate::{controls::Sensor, Demo};
+use air_display::nav::Page;
 use egui::{Event, PointerButton};
 use std::path::Path;
 

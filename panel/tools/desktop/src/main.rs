@@ -26,6 +26,7 @@ use winit::{
 
 mod canvas;
 mod controls;
+mod kit;
 mod log;
 mod monitor;
 mod notice;
@@ -524,7 +525,7 @@ impl App {
             let scale = window.scale_factor() as f32;
             if let Some((topic, touched)) = self.overlay.draw(scale, demo.notices.list()) {
                 demo.notices.close(topic);
-                if touched == overlay::Touched::Logs {
+                if touched == kit::Touched::Logs {
                     sidebar.open_errors(&log::entries());
                 }
             }

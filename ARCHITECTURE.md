@@ -159,6 +159,8 @@ An update replaces the panel together with such a screen, so the simulator also 
 
 **Project → Package → Package to a file** builds the add-on for the CGS1, a static ARM program, and packs it with a `manifest.json` into `NAME.addon` in the project folder. **Package and upload** also puts it on the monitor over USB, which needs a panel that runs add-ons. The list offers it only while the window is connected to a monitor that answers, else it offers to connect. [Notices](panel/tools/desktop/src/notice.rs) in the corner of the window tell about the connection, builds, packages and removed add-ons.
 
+The window around the display is built from [components of its own](panel/tools/desktop/src/kit.rs): buttons, lists, sliders, tabs, notices. The ones of the display in `air-ui` are made for a finger, so the two share only the colors of buttons and states. `kit/theme.rs` holds every color and size, and `Column` puts the blocks of a tab one under another, so a tab in `sidebar/` says what stands in it and not where. A new control starts as a component there and not as drawing code in a tab.
+
 The simulator opens the chosen folder again at the next start. `LOCAL_AIR_ADDON=/path make emulator` opens another folder or a program. People who only write add-ons use the [packaged simulator](docs/RELEASE.md#simulator) of a release, without this repository.
 
 To repeat the check of its screen, settings and screensaver:

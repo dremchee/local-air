@@ -2,21 +2,20 @@
 //! buttons and the status bar. The side panel fills the space on the right.
 use crate::{
     canvas::Canvas,
-    sidebar::{self, DIVIDER, LABEL, TEXT},
+    kit::{
+        caption, dot, line,
+        theme::{DIVIDER, DOT_LOST, LABEL, LINE, SUCCESS, TEXT, WIDTH},
+    },
 };
 use air_display::{Pixel, SIDE};
-use egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Ui, Vec2};
+use egui::{pos2, vec2, Align2, Pos2, Rect, Ui, Vec2};
 
 /// The title bar of macOS is as high, so its buttons stand in the middle.
 pub const TITLE: f32 = 32.;
 const STATUS: f32 = 28.;
-/// The dot before the last message.
-const DOT: Color32 = Color32::from_rgb(87, 220, 166);
 const LCD: f32 = SIDE as f32;
-/// The dot of a monitor that stopped answering.
-const LOST: Color32 = Color32::from_rgb(232, 170, 70);
 /// The display and the side panel at their full size.
-const BODY: Vec2 = vec2(LCD + sidebar::WIDTH, LCD);
+const BODY: Vec2 = vec2(LCD + WIDTH, LCD);
 const BARS: f32 = TITLE + STATUS;
 /// The window at first and at its smallest.
 pub const SIZE: Vec2 = vec2(BODY.x, BODY.y + BARS);
@@ -43,7 +42,7 @@ impl Layout {
             from += (room - BODY * zoom) / 2.;
         }
         let display = Rect::from_min_size(from, vec2(LCD, LCD) * zoom);
-        let panel = Rect::from_min_size(display.right_top(), vec2(sidebar::WIDTH, LCD) * zoom);
+        let panel = Rect::from_min_size(display.right_top(), vec2(WIDTH, LCD) * zoom);
         Self {
             size,
             zoom,
@@ -131,67 +130,37 @@ impl Shell {
     }
 }
 
-/// Draw text with its middle at `y` and return its end.
-fn text(ui: &Ui, x: f32, y: f32, text: &str, color: Color32) -> f32 {
-    ui.painter()
-        .text(
-            pos2(x, y),
-            Align2::LEFT_CENTER,
-            text,
-            FontId::proportional(13.),
-            color,
-        )
-        .right()
-}
-
 fn contents(ui: &mut Ui, layout: &Layout, bars: &Bars) {
     let size = layout.size;
-    let line = |y| {
-        let line = Rect::from_min_size(pos2(0., y), vec2(size.x, 0.75));
-        ui.painter().rect_filled(line, 0., DIVIDER);
-    };
-    line(TITLE - 0.75);
-    line(size.y - STATUS);
+    line(ui, 0.0..=size.x, TITLE - LINE, DIVIDER);
+    line(ui, 0.0..=size.x, size.y - STATUS, DIVIDER);
+    let left = |x, y, words, color| caption(ui, pos2(x, y), Align2::LEFT_CENTER, words, color);
+    let right = |x, y, words, color| caption(ui, pos2(x, y), Align2::RIGHT_CENTER, words, color);
     // The system draws the window buttons on the left.
-    let end = text(ui, 84., TITLE / 2., "Local Air", TEXT);
+    let y = TITLE / 2.;
+    let title = left(84., y, "Local Air", TEXT);
     if !bars.name.is_empty() {
-        let end = text(ui, end + 8., TITLE / 2., "/", LABEL);
-        text(ui, end + 8., TITLE / 2., &bars.name, LABEL);
+        let slash = left(title.right() + 8., y, "/", LABEL);
+        left(slash.right() + 8., y, &bars.name, LABEL);
     }
     let y = size.y - STATUS / 2.;
-    let screen = ui.painter().text(
-        pos2(size.x - 18., y),
-        Align2::RIGHT_CENTER,
-        &bars.screen,
-        FontId::proportional(13.),
-        LABEL,
-    );
-    let mut right = screen;
+    let mut end = right(size.x - 18., y, &bars.screen, LABEL).left();
     let (monitor, answers) = &bars.monitor;
     if !monitor.is_empty() {
-        let at = pos2(screen.left() - 24., y);
-        let (font, color) = (FontId::proportional(13.), TEXT);
-        right = ui
-            .painter()
-            .text(at, Align2::RIGHT_CENTER, monitor, font, color);
-        let dot = if *answers { DOT } else { LOST };
-        ui.painter()
-            .circle_filled(pos2(right.left() - 10., y), 3.5, dot);
-        right.min.x -= 20.;
+        let words = right(end - 24., y, monitor, TEXT);
+        let color = if *answers { SUCCESS } else { DOT_LOST };
+        dot(ui, pos2(words.left() - 10., y), color);
+        end = words.left() - 20.;
     }
     if bars.event.is_empty() {
         return;
     }
-    ui.painter().circle_filled(pos2(22., y), 3.5, DOT);
+    dot(ui, pos2(22., y), SUCCESS);
     // A long message ends before the name of the screen.
-    let room = Rect::from_min_max(pos2(0., 0.), pos2(right.left() - 16., size.y));
-    ui.painter().with_clip_rect(room).text(
-        pos2(34., y),
-        Align2::LEFT_CENTER,
-        &bars.event,
-        FontId::proportional(13.),
-        LABEL,
-    );
+    let room = Rect::from_min_max(pos2(0., 0.), pos2(end - 16., size.y));
+    ui.set_clip_rect(room);
+    let at = pos2(34., y);
+    caption(ui, at, Align2::LEFT_CENTER, &bars.event, LABEL);
 }
 
 #[cfg(test)]

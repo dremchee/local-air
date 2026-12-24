@@ -1,5 +1,6 @@
 //! A piece of the window drawn with egui in the scale of the display. The
 //! window shell and the side panel each have one.
+use crate::kit::theme::BACKGROUND;
 use air_display::Pixel;
 use egui::{
     vec2, CentralPanel, Color32, Context, Event, FontData, FontDefinitions, FontFamily, Frame,
@@ -8,7 +9,6 @@ use egui::{
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 use std::time::{Duration, Instant};
 
-pub const BACKGROUND: Color32 = Color32::from_rgb(13, 13, 13);
 const FONT: &[u8] = include_bytes!("../../../assets/fonts/Roboto-Regular.ttf");
 
 pub struct Canvas {

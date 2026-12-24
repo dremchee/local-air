@@ -2,32 +2,17 @@
 //! size when the display and the side panel grow.
 use crate::{
     canvas::Canvas,
-    notice::{Kind, Notice, Topic},
-    sidebar::{button, Style, BUTTON, LABEL, TEXT},
+    kit::{card, theme::GAP, Touched},
+    notice::{Notice, Topic},
 };
 use air_display::Pixel;
-use air_ui::color;
-use egui::{
-    pos2, text::LayoutJob, vec2, Color32, Event, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind,
-    TextFormat, Ui, Vec2,
-};
+use egui::{vec2, Event, Pos2, Rect, Vec2};
 use std::time::Instant;
 
 /// Room for the longest notices, of which there are three at most.
 const SIZE: Vec2 = vec2(340., 460.);
 /// To the edge of the window and to the status bar.
 const MARGIN: f32 = 16.;
-const GAP: f32 = 8.;
-/// The start of the text, after the mark.
-const FROM: f32 = 44.;
-const BORDER: Color32 = Color32::from_rgb(80, 80, 80);
-
-/// What the user did to a notice.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Touched {
-    Close,
-    Logs,
-}
 
 pub struct Overlay {
     canvas: Canvas,
@@ -115,7 +100,7 @@ impl Overlay {
             places.clear();
             let mut bottom = SIZE.y;
             for notice in notices.iter().rev() {
-                let (place, click) = paint(ui, bottom, notice);
+                let (place, click) = card(ui, SIZE.x, bottom, notice);
                 bottom = place.top() - GAP;
                 places.push(place);
                 touched = touched.or(click.map(|click| (notice.topic, click)));
@@ -160,76 +145,11 @@ impl Overlay {
     }
 }
 
-fn mark(ui: &Ui, center: Pos2, kind: Kind) {
-    let color = match kind {
-        Kind::Success => color::SUCCESS,
-        Kind::Info => color::INFO_BRIGHT,
-        Kind::Warning => color::WARNING,
-        Kind::Error => color::ERROR_TEXT,
-    };
-    let p = ui.painter();
-    let stroke = Stroke::new(1.5_f32, color);
-    p.circle_stroke(center, 8., stroke);
-    let line = |points: &[Vec2]| {
-        p.line(points.iter().map(|v| center + *v).collect(), stroke);
-    };
-    match kind {
-        Kind::Success => line(&[vec2(-3.5, 0.3), vec2(-1., 2.8), vec2(3.5, -2.5)]),
-        Kind::Error => {
-            line(&[vec2(-2.8, -2.8), vec2(2.8, 2.8)]);
-            line(&[vec2(2.8, -2.8), vec2(-2.8, 2.8)]);
-        }
-        Kind::Warning => {
-            line(&[vec2(0., -4.), vec2(0., 0.8)]);
-            p.circle_filled(center + vec2(0., 3.6), 1., color);
-        }
-        Kind::Info => {
-            line(&[vec2(0., -0.8), vec2(0., 4.)]);
-            p.circle_filled(center + vec2(0., -3.6), 1., color);
-        }
-    }
-}
-
-/// A notice that ends at `bottom`. An error leads to the log.
-fn paint(ui: &Ui, bottom: f32, notice: &Notice) -> (Rect, Option<Touched>) {
-    let error = notice.kind == Kind::Error;
-    let mut job = LayoutJob::default();
-    // The end of a long message is in the log.
-    job.wrap.max_rows = 4;
-    job.wrap.max_width = SIZE.x - FROM - 40.;
-    let mut format = TextFormat::simple(FontId::proportional(14.), TEXT);
-    format.line_height = Some(20.);
-    job.append(&notice.text, 0., format);
-    let p = ui.painter();
-    let words = p.layout_job(job);
-    let action = if error { BUTTON + 10. } else { 0. };
-    let height = words.size().y + 24. + action;
-    let rect = Rect::from_min_max(pos2(0., bottom - height), pos2(SIZE.x, bottom));
-    let border = Stroke::new(1_f32, BORDER);
-    p.rect(rect, 4., color::SURFACE, border, StrokeKind::Inside);
-    mark(ui, rect.min + vec2(22., 22.), notice.kind);
-    p.galley(rect.min + vec2(FROM, 12.), words, TEXT);
-    let cross = rect.right_top() + vec2(-20., 22.);
-    let close = Rect::from_center_size(cross, vec2(32., 32.));
-    let close = ui.interact(close, Id::new(("close", notice.topic)), Sense::click());
-    let ink = if close.hovered() { TEXT } else { LABEL };
-    for x in [-4., 4.] {
-        let ends = [cross + vec2(x, -4.), cross + vec2(-x, 4.)];
-        p.line_segment(ends, Stroke::new(1.5_f32, ink));
-    }
-    if close.clicked() {
-        return (rect, Some(Touched::Close));
-    }
-    let at = rect.left_bottom() + vec2(FROM, -BUTTON - 12.);
-    let logs = Rect::from_min_size(at, vec2(104., BUTTON));
-    let open = error && button(ui, logs, "Open Logs", Style::Primary);
-    (rect, open.then_some(Touched::Logs))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::notice::Notices;
+    use crate::notice::{Kind, Notices};
+    use egui::pos2;
 
     /// Where the status bar of a window meets its right edge.
     const CORNER: Pos2 = pos2(1080., 752.);
