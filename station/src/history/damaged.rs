@@ -1,17 +1,19 @@
 //! Starting with a history file that SQLite cannot read. The collector must
 //! not hand the monitor back to SnowApp over it: the file is set aside and
-//! measurements go on in a new one.
+//! measurements go on in a new one, with the quarters that can still be read.
 use super::{
     archive::Archive,
     database::{resolve_parent, Damaged},
 };
-use rusqlite::ErrorCode;
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 use std::{
     error::Error,
     ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
 };
+
+mod salvage;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -79,11 +81,19 @@ fn replace(path: &Path, profile: &str) -> Result<()> {
     let (new, aside) = (named(&path, NEW), named(&path, ASIDE));
     remove(&named(&new, JOURNAL))?;
     remove(&new)?;
-    let db = Archive::open(&new)?;
-    // The sensor corrections may still be readable. Their age is checked later.
-    if let Ok(old) = Archive::read_only(&path) {
+    let mut db = Archive::open(&new)?;
+    // Any part of the old file may be unreadable, and none is required.
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW;
+    if let Ok(old) = Connection::open_with_flags(&path, flags) {
+        old.execute_batch("PRAGMA trusted_schema=OFF")?;
+        let saved = salvage::copy(&old, &mut db.db)?;
+        air_journal::report!("history keeps {saved} quarters of the damaged file");
+        // The age of the sensor corrections is checked when they are used.
         for key in SEEDS {
-            if let Ok(Some(value)) = old.get(key) {
+            let value: rusqlite::Result<Option<String>> = old
+                .query_row("SELECT value FROM state WHERE key=?", [key], |r| r.get(0))
+                .optional();
+            if let Ok(Some(value)) = value {
                 db.put(key, &value)?;
             }
         }

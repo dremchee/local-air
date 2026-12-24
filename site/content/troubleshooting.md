@@ -16,7 +16,7 @@ Choose the symptom below. Keep the current installation and backups intact while
 2. For one sensor, check the warm-up timer and [PM2.5 night schedule](./sensors#night). Wait through the next quarter-hour boundary.
 3. Open [Diagnostics](./web#diagnostics). Compare sample age and error counts across two updates. If the raw value differs from the card, check [units and offsets](./sensors#offsets).
 
-If all charts are empty after a restart, the history file may have been damaged, for example by a power loss. Local Air then starts a new one and keeps the last damaged file on the device as `/data/.local-air/history.sqlite3.damaged`. Earlier measurements can be [restored from a backup](./backup).
+If charts have long gaps or are empty after a restart, the history file may have been damaged, for example by a power loss. Local Air then starts a new one, copies the measurements it can still read and keeps the last damaged file on the device as `/data/.local-air/history.sqlite3.damaged`. The missing measurements can be [restored from a backup](./backup).
 
 ## Browser unreachable or sign-in pending {#browser}
 
