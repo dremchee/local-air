@@ -14,13 +14,13 @@ Pull requests and ordinary pushes start nothing. The site can also be started on
 
 [release.sh](../tools/release.sh) raises the version, commits, tags and pushes. It runs no tests unless started with `--check`, which runs `make check-all` first. The tag starts the [release workflow](OTA.md#online-channel), which signs and publishes the ARM pair. Its last job starts the site workflow, because the browser installer on the site carries a copy of the latest firmware.
 
-The release workflow runs the [checks](../.github/workflows/checks.yml) on Ubuntu while it builds the firmware. It signs and publishes only after all of them pass. If one fails, the tag stays without a release and monitors see no update. Rerun the failed jobs, or fix the cause and release the next version. The tests run in two halves, `cargo xtask ci screen` and `cargo xtask ci rest`. The simulator is tested only on a Mac, by `make check` and `release.sh --check`.
+The release workflow runs the [checks](../.github/workflows/checks.yml) on Ubuntu while it builds the firmware. It signs and publishes only after all of them pass. If one fails, the tag stays without a release and monitors see no update. Rerun the failed jobs, or fix the cause and release the next version. The tests run in two halves, `cargo xtask ci screen` and `cargo xtask ci rest`. The first one also builds the example add-ons and runs them in the panel. The simulator is tested only on a Mac, by `make check`, `release.sh --check` and its own workflow.
 
 ## Simulator
 
-After the firmware is published, a Mac on GitHub builds the simulator and adds it to the release. If that fails, the release stays valid: rerun the failed job. The app is for Macs with Apple silicon and macOS 11 or newer. It is signed without an Apple certificate, so macOS asks for permission before the first start. New add-ons made in it take `air-addon` from the tag of the release.
+After the firmware is published, a Mac on GitHub tests the simulator, builds it and adds it to the release. If that fails, the release stays valid, without a simulator: rerun the failed job. The app is for Macs with Apple silicon and macOS 11 or newer. It is signed without an Apple certificate, so macOS asks for permission before the first start. New add-ons made in it take `air-addon` from the tag of the release.
 
-`make simulator` builds the same archive in `tools/target/`, for the latest tag or for `TAG=vX.Y.Z`. `gh workflow run simulator.yml` tries the build on GitHub without a release and keeps the archive on the page of the run. To check an archive, unpack it outside the repository, start the app and open an empty folder in the **Project** tab: the add-on has to build and run.
+`make simulator` builds the same archive in `tools/target/`, for the latest tag or for `TAG=vX.Y.Z`. `gh workflow run simulator.yml` tries the tests and the build on GitHub without a release and keeps the archive on the page of the run. To check an archive, unpack it outside the repository, start the app and open an empty folder in the **Project** tab: the add-on has to build and run.
 
 ## Site
 
