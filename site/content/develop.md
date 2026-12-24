@@ -124,7 +124,7 @@ impl Egui {
 }
 ```
 
-`Reading` comes from the [interface kit](https://github.com/dremchee/local-air/tree/main/interface/air-ui/src/widget), like the headers, buttons, switches, lists, tables and chart columns of the other pages. The display is 720 × 720 points, and the title takes the upper 120.
+`Reading` comes from the [interface kit](https://github.com/dremchee/local-air/tree/main/interface/ui/src/widget), like the headers, buttons, switches, lists, tables and chart columns of the other pages. The display is 720 × 720 points, and the title takes the upper 120.
 
 Connect the file and call the function with the others.
 

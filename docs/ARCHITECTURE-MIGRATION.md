@@ -133,7 +133,7 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 
 **Prerequisite.** ARCH-01. Independent of ARCH-04 when edits stay within the panel.
 
-**Already implemented.** [Panel device integration](../panel/src/device/) supports the [GPU backend](../panel/src/ui/gpu.rs) and software fallback. The [desktop preview](../panel/tools/desktop/) exercises the UI. See [GPU documentation](../panel/docs/GPU.md). [App](../panel/src/app/state.rs) holds readings, history, battery, power supply and Wi-Fi link state. The panel loop owns `App` and passes it to `Egui::render` for each frame. `Egui` holds rendering resources and drops cached home cards when the `App` revision counter changes. Touch input, `App` and the page [lists](../interface/air-ui/src/widget/list.rs) use the [geometry types](../interface/air-ui/src/geometry.rs) of `air-ui`, and only painting code converts them to egui. The state and touch handling of every page, including the settings, Wi-Fi, MQTT and package editors, are in [app](../panel/src/app/). [ui](../panel/src/ui/) paints the pages.
+**Already implemented.** [Panel device integration](../panel/src/device/) supports the [GPU backend](../panel/src/ui/gpu.rs) and software fallback. The [desktop preview](../panel/tools/desktop/) exercises the UI. See [GPU documentation](../panel/docs/GPU.md). [App](../panel/src/app/state.rs) holds readings, history, battery, power supply and Wi-Fi link state. The panel loop owns `App` and passes it to `Egui::render` for each frame. `Egui` holds rendering resources and drops cached home cards when the `App` revision counter changes. Touch input, `App` and the page [lists](../interface/ui/src/widget/list.rs) use the [geometry types](../interface/ui/src/geometry.rs) of `air-ui`, and only painting code converts them to egui. The state and touch handling of every page, including the settings, Wi-Fi, MQTT and package editors, are in [app](../panel/src/app/). [ui](../panel/src/ui/) paints the pages.
 
 Rendering decisions stay in the shared library: [App](../panel/src/app/system.rs) decides when the clock, brightness or screensaver needs a new frame, and [Lcd](../panel/src/ui/gpu.rs) decides when a failed output is held. Device code opens and checks the [touchscreen](../panel/src/device/panel/input.rs), power button, [backlight](../panel/src/device/panel/backlight.rs) and [DRM card](../panel/src/device/panel/display.rs). The unsafe driver bindings are in the [EGL and GBM adapter](../panel/src/device/panel/gpu/egl.rs), and its [GLES calls](../panel/src/device/panel/gpu/gles.rs) check buffer sizes and indices. The renderer, transitions and GPU benchmark contain no unsafe driver calls.
 
@@ -151,11 +151,11 @@ On a CGS1, `sh scripts/gpu-bench.sh --verify` matched all 58 frames drawn throug
 
 **Already implemented.**
 
-- The [shared state module](../core/air-sensors/src/state.rs) defines `Reading`, `Sensors`, `Status` and the age limit. `Reading::expired` is the rule behind the [live feed](../station/src/live/feed.rs), the PM2.5 worker, quarter history and `fresh_value`. Units come from the sensor registry on both paths.
+- The [shared state module](../core/sensors/src/state.rs) defines `Reading`, `Sensors`, `Status` and the age limit. `Reading::expired` is the rule behind the [live feed](../station/src/live/feed.rs), the PM2.5 worker, quarter history and `fresh_value`. Units come from the sensor registry on both paths.
 - The [lifecycle rules](../station/src/lifecycle.rs) decide the TVOC start interval on both paths. The PM2.5 stream and the [simulation](../station/src/simulation/) share the channel monitor.
 - `State::snapshot` in the feed takes the time as an argument. The [parity tests](../station/src/live/feed/parity.rs) give the feed and a simulated channel the same attempts and compare value, raw value, age, sample time and counters every 100 ms. They cover success, failure, expiry, recovery, a reader that stops, warm-up and an untrusted clock. A PM2.5 test adds switching off.
 - Two status differences are intentional and described in [SIMULATION.md](../station/docs/SIMULATION.md): the number of misses before the first fault, and `abnormal` instead of `stale` after a failed read. Neither path shows a number in these states.
-- [Offsets](../core/air-offsets/) never change a snapshot. The archive and the clients apply them to the published value, so they do not affect age or availability.
+- [Offsets](../core/offsets/) never change a snapshot. The archive and the clients apply them to the published value, so they do not affect age or availability.
 
 **Verification.** `cargo test --locked --offline -p air-sensors`, `cargo test --locked --offline -p air-offsets`, `cargo test --locked --offline -p air-service --test lifecycle`, `cargo test --locked --offline -p air-service --lib live::feed`, `cargo test --locked --offline -p air-service --lib live::particles`, `cargo test --locked --offline -p air-service --test simulation`, and `cargo test --locked --offline -p air-service --test state_contract`.
 
@@ -167,7 +167,7 @@ On a CGS1, `sh scripts/gpu-bench.sh --verify` matched all 58 frames drawn throug
 
 **Already implemented.**
 
-- [StationState](../core/air-sensors/src/state.rs) decodes v1 snapshots once, before [panel caching](../panel/src/app/live.rs). The LCD and the [web overview](../panel/src/web/readings.rs) use that decoded state.
+- [StationState](../core/sensors/src/state.rs) decodes v1 snapshots once, before [panel caching](../panel/src/app/live.rs). The LCD and the [web overview](../panel/src/web/readings.rs) use that decoded state.
 - MQTT publishes from the collector's typed readings through the same freshness rule. Its topics, Home Assistant fields and the Qingping packet stay in the [MQTT adapters](../station/src/mqtt/). No further parsing is worth merging.
 - [Contract tests](../station/tests/state_contract.rs) pin the v1 field names and cover live, simulated and older packets, missing channels and unsupported versions. A panel older than the collector ignores unknown fields and channels. A newer panel accepts a packet without any single optional field. Only `version`, `now_ms` and `sensors` are mandatory. The simulator scenarios never publish a number that is not powered, collecting and fresh.
 
@@ -182,7 +182,7 @@ On a CGS1, `sh scripts/gpu-bench.sh --verify` matched all 58 frames drawn throug
 **Already implemented.**
 
 - The [collector archive](../station/src/history/archive.rs) owns [LAH1 recording and crash recovery](../station/docs/STATION.md#verifying-recovery-after-an-interrupted-write). The [panel](../panel/src/services/backup/history.rs) imports missing quarters under the [backup protocol](OTA.md#backup). The [operations table](../station/docs/STATION.md#history) names the owner and access mode of each read and write.
-- Both programs take the format from [air_sensors::archive](../core/air-sensors/src/archive.rs): identifier, version, slot, tolerance, retention, size limit, accepted dates and channel order. Durability settings stay with each writer because they differ on purpose.
+- Both programs take the format from [air_sensors::archive](../core/sensors/src/archive.rs): identifier, version, slot, tolerance, retention, size limit, accepted dates and channel order. Durability settings stay with each writer because they differ on purpose.
 - Import recovery has [interruption tests](../panel/src/services/backup/tests/power.rs) for every step. `an_import_never_disturbs_an_active_recorder` imports into an archive that the real recorder keeps open.
 - [Simulator storage](../station/docs/STORAGE.md) is a separate contract. Moving the import to the collector is ARCH-14.
 
@@ -212,7 +212,7 @@ Other operations are documented by the task that changes them: ARCH-12 for MQTT,
 
 **Already implemented.**
 
-- The [contract](../services/air-wifi/src/contract.rs) covers scan, connect, use saved, forget and reconnect. The client asks what the session supports. An operation is refused as busy or unsupported, or it ends in exactly one result. Status is the typed `Observation`.
+- The [contract](../services/wifi/src/contract.rs) covers scan, connect, use saved, forget and reconnect. The client asks what the session supports. An operation is refused as busy or unsupported, or it ends in exactly one result. Status is the typed `Observation`.
 - The [panel](../panel/src/device/panel/wifi.rs) uses the contract for every user operation. The implementation still runs in the panel process, with the same lock and markers.
 - A client that goes away cancels its operation. Malformed names and passwords fail before any radio command.
 
@@ -226,9 +226,9 @@ The endpoint between processes belongs to ARCH-11: negotiation through a restric
 
 **Prerequisites.** ARCH-10 and verified test profiles from ARCH-03 if a board-specific path changes.
 
-**Already implemented.** The [supervisor](../station/src/supervisor/wifi.rs), [panel adapter](../services/air-wifi/src/station.rs), [profile store](../services/air-wifi/src/store.rs) and [boot script](../station/scripts/appliance/appliance-wifi.sh) coordinate through `wifi.lock` and recovery markers. [Settings reset](../panel/src/services/wifi/mod.rs) also clears saved networks. The whole driver is the shared crate [air-wifi](../services/air-wifi/).
+**Already implemented.** The [supervisor](../station/src/supervisor/wifi.rs), [panel adapter](../services/wifi/src/station.rs), [profile store](../services/wifi/src/store.rs) and [boot script](../station/scripts/appliance/appliance-wifi.sh) coordinate through `wifi.lock` and recovery markers. [Settings reset](../panel/src/services/wifi/mod.rs) also clears saved networks. The whole driver is the shared crate [air-wifi](../services/wifi/).
 
-The supervisor runs connect, saved-profile selection, forget, reconnect and the recovery when a panel starts. The panel asks for them through a [socket](../services/air-wifi/src/service.rs) in the private session directory, and closing the connection cancels the operation. Without the socket, or when the request is refused, the panel runs the operation itself. This covers a trial panel under an older supervisor and an older panel under a new one. The host tests cover results, cancellation, a lost panel, refusal, commit or rollback with a simulated radio, and a settings reset that a panel restart interrupts before and during the file changes.
+The supervisor runs connect, saved-profile selection, forget, reconnect and the recovery when a panel starts. The panel asks for them through a [socket](../services/wifi/src/service.rs) in the private session directory, and closing the connection cancels the operation. Without the socket, or when the request is refused, the panel runs the operation itself. This covers a trial panel under an older supervisor and an older panel under a new one. The host tests cover results, cancellation, a lost panel, refusal, commit or rollback with a simulated radio, and a settings reset that a panel restart interrupts before and during the file changes.
 
 The supervisor publishes what it sees of wlan0 in [`wifi.status`](../platform/device-paths/src/session.rs), and the panel uses a current report of a working connection. The panel still asks wpa_supplicant for the signal strength, for a connection in progress, and in a session of an older supervisor. An older panel ignores the file. The host tests cover both sides. The effect on CPU load and on the delay before a lost network shows still has to be measured on a test CGS1.
 
@@ -316,9 +316,9 @@ If ARCH-11 moves the Wi-Fi profiles to the supervisor, it must keep this order a
 
 **Already implemented.** [Panel app state](../panel/src/app/), [LCD UI](../panel/src/ui/), [web API](../panel/src/web/) and [web frontend](../panel/web/) share existing service calls. The panel persists [sensor requests](../ARCHITECTURE.md#sensor-requests) in `display.json`. [Snapshot handling](../panel/src/app/station.rs), [archive queries](../panel/src/app/history.rs) and the [history loader](../panel/src/app/history_loader.rs) work on `App` and are tested without a renderer.
 
-PM2.5 start, CO₂ calibration and TVOC reset are each one operation in the [preferences](../panel/src/app/preferences.rs) and the shared [PM2.5 profile](../core/air-offsets/src/profile/pm25.rs). The LCD, web editor, backup restore and settings reset use them instead of changing the run counters. Only PM2.5 has a web action. The other two need the LCD dialog.
+PM2.5 start, CO₂ calibration and TVOC reset are each one operation in the [preferences](../panel/src/app/preferences.rs) and the shared [PM2.5 profile](../core/offsets/src/profile/pm25.rs). The LCD, web editor, backup restore and settings reset use them instead of changing the run counters. Only PM2.5 has a web action. The other two need the LCD dialog.
 
-The LCD, web and driver share the rules for [Wi-Fi names and passwords](../services/air-wifi/src/contract.rs), and both clients share the manual clock correction and `Preferences::valid`. [Parity tests](../panel/src/web/tests/parity.rs) send the same input to both. Web edits add their own check that the page is current and that no editor is open on the LCD.
+The LCD, web and driver share the rules for [Wi-Fi names and passwords](../services/wifi/src/contract.rs), and both clients share the manual clock correction and `Preferences::valid`. [Parity tests](../panel/src/web/tests/parity.rs) send the same input to both. Web edits add their own check that the page is current and that no editor is open on the LCD.
 
 The [file check](../panel/src/services/update.rs) and the [installation worker](../panel/src/services/installation.rs) run programs from Services, on their own threads. `App` keeps the pages and the confirmation. Settings reset stays in `App` because it replaces its state together with the files.
 
@@ -410,10 +410,10 @@ With the display off on the menu page, 100 s used 8.71 % of one core for the pan
 
 | Group | Moved | Still elsewhere |
 | --- | --- | --- |
-| Core | [air-sensors](../core/air-sensors/), [air-offsets](../core/air-offsets/) in [core](../core/) | Sensor processing and history in [station](../station/src/) |
+| Core | [air-sensors](../core/sensors/), [air-offsets](../core/offsets/) in [core](../core/) | Sensor processing and history in [station](../station/src/) |
 | Platform | [device-paths](../platform/device-paths/), [device-assets](../platform/device-assets/) in [platform](../platform/) | Sensor protocols and hardware detection in [station](../station/src/), [panel device integration](../panel/src/device/) |
-| Services | [air-wifi](../services/air-wifi/), [mqtt-profile](../services/mqtt-profile/) in [services](../services/) | Supervisor and MQTT in [station](../station/src/), [panel services](../panel/src/services/) |
-| Interface | [air-ui](../interface/air-ui/) in [interface](../interface/) | [Panel](../panel/) |
+| Services | [air-wifi](../services/wifi/), [mqtt-profile](../services/mqtt-profile/) in [services](../services/) | Supervisor and MQTT in [station](../station/src/), [panel services](../panel/src/services/) |
+| Interface | [air-ui](../interface/ui/) in [interface](../interface/) | [Panel](../panel/) |
 
 Package names did not change. The temporary files, the journal and the forecast model serve several groups and stay in [crates](../crates/).
 

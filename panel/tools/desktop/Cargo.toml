@@ -6,12 +6,12 @@ publish = false
 license = "GPL-3.0-or-later"
 
 [dependencies]
-air-addon = { path = "../../../crates/air-addon" }
+air-addon = { path = "../../../crates/addon" }
 air-display = { path = "../.." }
 air-service = { path = "../../../station" }
-air-ui = { path = "../../../interface/air-ui" }
+air-ui = { path = "../../../interface/ui" }
 local-air-shaders = { path = "../shaders" }
-air-journal = { path = "../../../crates/air-journal" }
+air-journal = { path = "../../../crates/journal" }
 device-paths = { path = "../../../platform/device-paths" }
 rusqlite = { version = "0.40.2", features = ["serialize"] }
 egui = { version = "=0.34.3", default-features = false }

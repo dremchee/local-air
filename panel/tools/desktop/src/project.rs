@@ -300,7 +300,7 @@ fn library() -> Result<String> {
             "{{ git = \"https://github.com/dremchee/local-air\", tag = \"{tag}\" }}"
         ));
     }
-    let local = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/air-addon");
+    let local = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/addon");
     let path = local.canonicalize()?.display().to_string();
     Ok(format!("{{ path = {} }}", toml::Value::String(path)))
 }

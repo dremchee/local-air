@@ -7,8 +7,8 @@ publish = false
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-air-files = { path = "../../crates/air-files" }
-air-journal = { path = "../../crates/air-journal" }
+air-files = { path = "../../crates/files" }
+air-journal = { path = "../../crates/journal" }
 device-paths = { path = "../../platform/device-paths" }
 rustix = { version = "1.1.6", features = ["fs", "process", "time"] }
 serde = { version = "1", features = ["derive"] }

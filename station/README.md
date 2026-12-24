@@ -9,7 +9,7 @@ A Rust service and library for firmware 4.1.8_0287. The [s8](src/sensors/s8.rs) 
 | Parse sensor frames or check UART | [Sensors and protocols](src/sensors/) |
 | Change shared readings, sensor states, or freshness rules | [Measurement model](src/model.rs) |
 | Check polling and initialization on the CGS1 | [Working with hardware](src/live/), [channel states](src/lifecycle.rs) |
-| Change history recording and chart sampling | [Device archive](src/history/archive.rs), [history windows](src/history/mod.rs), [offsets](../core/air-offsets/src/lib.rs) |
+| Change history recording and chart sampling | [Device archive](src/history/archive.rs), [history windows](src/history/mod.rs), [offsets](../core/offsets/src/lib.rs) |
 | Replay readings without a device | [Scenarios](src/simulation/), [simulator database](src/simulation/storage.rs) |
 | Change HTTP, MQTT, or Discovery | [Server](src/server/), [publishing](src/mqtt/) |
 | Check startup and recovery | [Process supervision](src/supervisor/), [device control](scripts/appliance/) |

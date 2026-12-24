@@ -7,18 +7,18 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 forecast-model = { path = "../crates/forecast-model" }
-air-files = { path = "../crates/air-files" }
-air-wifi = { path = "../services/air-wifi" }
-air-journal = { path = "../crates/air-journal" }
+air-files = { path = "../crates/files" }
+air-wifi = { path = "../services/wifi" }
+air-journal = { path = "../crates/journal" }
 device-paths = { path = "../platform/device-paths" }
 rustls = { version = "0.23.46", default-features = false, features = ["std", "ring"] }
 ring = "0.17"
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
 httparse = "1.10"
-air-offsets = { path = "../core/air-offsets" }
-air-sensors = { path = "../core/air-sensors" }
-air-addon = { path = "../crates/air-addon" }
-air-ui = { path = "../interface/air-ui" }
+air-offsets = { path = "../core/offsets" }
+air-sensors = { path = "../core/sensors" }
+air-addon = { path = "../crates/addon" }
+air-ui = { path = "../interface/ui" }
 rustix = { version = "1.1.6", features = ["event", "fs", "process", "time"] }
 mqtt-profile = { path = "../services/mqtt-profile" }
 serde_json = { version = "1", features = ["float_roundtrip"] }

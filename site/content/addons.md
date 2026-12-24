@@ -123,7 +123,7 @@ canvas.action(right, Button::Primary, "Done");
 | `dialog` | A question over the whole page. Draw it instead of the page. |
 | `list` | Rows that the finger scrolls |
 
-The [gallery example](https://github.com/dremchee/local-air/blob/main/crates/air-addon/examples/gallery.rs) shows all of them.
+The [gallery example](https://github.com/dremchee/local-air/blob/main/crates/addon/examples/gallery.rs) shows all of them.
 
 ## Inner pages {#pages}
 
@@ -205,7 +205,7 @@ canvas.repaint_after(std::time::Duration::from_millis(33));
 
 The panel declares `at`, which runs from 0 to 1 across the rectangle and down it, and `values`, so the file holds only your functions and `main`. An add-on has at most 64 shaders of 64 KB each.
 
-A heavy shader is too slow for the whole display. `Shader::new(source).at_most(360)` computes it at most 360 points a side and stretches the result. The [effects example](https://github.com/dremchee/local-air/tree/main/crates/air-addon/examples) has a plasma over the page and a fire at this size; on a CGS1 a frame of each took about 20 ms.
+A heavy shader is too slow for the whole display. `Shader::new(source).at_most(360)` computes it at most 360 points a side and stretches the result. The [effects example](https://github.com/dremchee/local-air/tree/main/crates/addon/examples) has a plasma over the page and a fire at this size; on a CGS1 a frame of each took about 20 ms.
 
 The simulator runs shaders on a Mac with OpenGL. It is much faster than the monitor and accepts some code that the monitor refuses, such as `1.0 + 1`, so try every shader on the CGS1. A shader that does not compile or keeps the display busy too long is replaced by a message, and the reason goes to the log.
 
