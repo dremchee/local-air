@@ -11,7 +11,7 @@ The maintenance routes require a normal [web session](./web-api.md#web-api-authe
 
 | Method and endpoint | Request | Success response |
 | --- | --- | --- |
-| GET `/api/maintenance` | No body | `ota`, `online`, `diagnostics`, `backup` |
+| GET `/api/maintenance` | No body | `ota`, `online`, `updatesOnBattery`, `diagnostics`, `backup` |
 | POST `/api/ota/upload` | Signed `.lair` bytes, up to 33,558,604 bytes | OTA status with `state:"ready"` |
 | POST `/api/ota/install` | JSON such as `{"sequence":17}` | `{"ok":true}` after LCD approval and scheduling |
 | POST `/api/ota/online` | JSON such as `{"enabled":true}` | Online channel status |
@@ -52,6 +52,7 @@ JSON errors usually have an empty object as body. Interpret the HTTP status code
 | 408 | Maintenance upload timed out |
 | 409 | Conflict, outdated profile/sequence, unavailable operation, insufficient power, or pending restore |
 | 422 | Unsupported values, malformed backup or invalid update package |
+| 424 | No city is selected for the weather source |
 | 429 | Login attempt limit or existing confirmation request |
 | 500 | Internal error, including failed writes |
 | 503 | Request queue, maintenance operation or SSE slots busy, or unavailable data |

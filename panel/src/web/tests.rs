@@ -1115,3 +1115,27 @@ fn eyes_round_trip_without_invalidating_legacy_station_offsets() {
 }
 
 mod parity;
+
+/// The paths under `/api/` that `text` names, up to a parameter.
+fn routes(text: &str) -> std::collections::BTreeSet<&str> {
+    text.split("/api/")
+        .skip(1)
+        .map(|rest| {
+            let end = rest
+                .find(|c: char| !c.is_ascii_lowercase() && !matches!(c, '/' | '-'))
+                .unwrap_or(rest.len());
+            rest[..end].trim_end_matches('/')
+        })
+        .filter(|route| !route.is_empty())
+        .collect()
+}
+
+#[test]
+fn the_reference_names_every_route() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let reference = fs::read_to_string(root.join("API.md")).unwrap();
+    // Every request passes one of these two matches.
+    let served = concat!(include_str!("http.rs"), include_str!("http/maintenance.rs"));
+    assert!(routes(served).len() > 25);
+    assert_eq!(routes(&reference), routes(served));
+}

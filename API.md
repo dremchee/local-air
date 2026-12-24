@@ -177,7 +177,7 @@ The main `info` fields are grouped by task.
 | Device and time | `about` and `languages` are arrays of pairs, `versions`, `trial`, `locale`, `local` in `YYYY-MM-DD HH:mm` format or `null`, `recover` |
 | Sensors | `samples`, `pm25` indicates whether the channel can be toggled. The current state is in `settings.sensors.pm25` |
 | Files and one-time send | `canCheck`, `checking`, `check`, `sending`, `report`. Text messages depend on the language |
-| Wi-Fi | `wifiBusy`, `wifiError`, `readOnly`, `networks`. Each network has `ssid`, `signal`, `security`, `label`, `saved`, `connected`, `supported` |
+| Wi-Fi | `wifiBusy`, `wifiError`, `readOnly`, `networks`. Each network has `ssid`, `signal`, `security`, `label`, `saved`, `away`, `connected`, `supported`. `away` marks a saved network that the last scan did not find |
 
 Example of `GET /api/status` in the local web preview.
 
@@ -197,7 +197,7 @@ For each change, read `GET /api/settings`, copy the **entire object of the relev
 | --- | --- | --- |
 | `/api/display` | `display` | Object with the updated `display` |
 | `/api/sensors` | `sensors` | Object with the updated `sensors` |
-| `/api/regional` | `regional` | `regional` and `info`. When restoring the date, `regional` and `review:true` are possible |
+| `/api/regional` | `regional` | `regional`, `info` and `weather`. When restoring the date, `review:true` is added |
 
 Custom time servers are changed separately. `POST /api/time` accepts `{"before":[...],"servers":[...]}`. `time.defaults` from `/api/settings` lists the public servers the station queries after DHCP while the custom list is empty. In `before`, pass the `time.servers` list from `/api/settings`, and in `servers`, up to three hostnames or IPv4 addresses without a port. Local network servers are allowed. An empty list restores servers from DHCP, then public ones. The response is `{"time":{"servers":[...]}}`. A stale `before` returns 409, an invalid address or duplicate returns 422.
 
@@ -296,11 +296,14 @@ The new reset contract requires explicit consent to forget Wi-Fi. A client using
 | 401 | No session, the session expired or was closed before the panel processed the request, or the login credentials are invalid |
 | 403 | Login was rejected, the LCD wait timed out, or the current password is wrong when changing it |
 | 404 | No such route or path and method combination |
+| 408 | The upload stopped for 30 seconds or took more than 120 seconds |
 | 409 | Settings changed, the LCD is busy, the operation is unavailable, or the ticket is stale. Reread the state and compare it with your draft |
 | 422 | Invalid fields, out-of-range values, a disallowed action, or the weather source failed validation |
+| 424 | The weather source needs a city, and none is selected |
 | 429 | Login attempt limit reached, or a confirmation is already pending. Wait before retrying |
 | 500 | Internal error, including a profile write error |
 | 503 | A password check is already in progress, the panel queue is busy, or the SSE stream limit has been reached. When signing in or changing the password, wait for the previous operation to finish |
+| 507 | Not enough free space for the update |
 
 If a POST was interrupted, read the current state first. Do not automatically retry a reset, an MQTT publish, or a network change.
 
@@ -370,12 +373,23 @@ All methods require an active session. File uploads need the same `Origin`, an e
 
 | Method | Body | Response |
 | --- | --- | --- |
-| GET `/api/maintenance` | — | `ota` with `enabled, state, sequence, version, notes` fields, `backup` availability, and a `diagnostics` object |
+| GET `/api/maintenance` | — | `ota` with `enabled, state, sequence, version, notes` fields, the [`online`](#online-updates) object, `updatesOnBattery`, `backup` availability, and a `diagnostics` object |
 | POST `/api/ota/upload` | [Signed package](docs/OTA.md) up to 33,558,604 bytes | OTA status. `ready` on success |
 | POST `/api/ota/install` | JSON `{"sequence":17}` | After confirmation on the LCD, `{"ok":true}`. Installation is scheduled |
+| POST `/api/ota/online` | JSON `{"enabled":true}` | Turns the daily check on or off. The `online` object |
+| POST `/api/ota/check` | `{}` | `{"ok":true}` once a check is queued |
+| POST `/api/ota/download` | JSON `{"sequence":17}` with `online.offer.sequence` | `{"ok":true}` once the download is queued |
 | GET `/api/backup` | — | JSON file with settings and history, up to 512 KiB |
 | GET `/api/debug-log` | — | The debug log as `local-air-debug.log` text, all processes merged by time, up to 768 KiB. 404 off the device. `journalKiB` in the diagnostics of `/api/maintenance` gives its size |
 | POST `/api/restore` | Binary upload of a JSON file up to 512 KiB | After confirmation on the LCD, `{"ok":true,"inserted":42}` and the number of 15-minute intervals added |
+
+### Online updates
+
+`online` has `enabled` (the daily check), `checking`, `downloading`, `downloadFailed`, `checked` (Unix seconds of the last finished operation, 0 before the first), `result`, `sequence` and `offer`. `result` is `available`, `current`, `staged`, `downloaded`, `busy`, `network`, `invalid`, `storage`, or an empty string before the first check. `offer` is `null` or the `sequence`, `version` and `notes` of the release that can be downloaded. Checks and downloads run in the background: poll `/api/maintenance`. A downloaded release appears in `ota` as `ready`. A check or download returns 409 while another one runs, when updates are disabled, or when `sequence` is not the one offered.
+
+`updatesOnBattery` is `true` when an update may be installed without external power. The battery needs at least 50% either way.
+
+### States and errors
 
 Update states are `disabled`, `idle`, `ready`, `pending`, `trial`, `installed`, and `rollback`. The session is lost after a restart. Diagnostics return `uptimeSeconds`, `freeKiB`, `memoryKiB`, `batteryPercent`, `charging` (external power present, including when fully charged), `renderer`, `displayHeld`, and `cycles`. When `displayHeld` is true the LCD has stopped updating, even if sensor cycles continue. Unavailable numbers are returned as `null`.
 
