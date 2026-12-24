@@ -643,14 +643,17 @@ impl Archive {
 
     /// End a continuous run of valid samples. A later correction must not
     /// turn the last reading before a clock fault into a new quarter.
-    pub(crate) fn interrupt(&mut self) -> Result<()> {
+    pub(crate) fn strand(&mut self) {
         self.stranded = self.pending.take().or(self.stranded);
-        self.checkpoint()
     }
 
     /// Waiting quarters are written first. On error unsaved samples stay in memory.
     pub fn checkpoint(&mut self) -> Result<()> {
         let partial: Vec<_> = self.stranded.into_iter().chain(self.pending).collect();
+        if partial.is_empty() && self.unsaved.is_empty() {
+            self.recovered();
+            return Ok(());
+        }
         if let Err(e) = self.store(self.unsaved.len(), &partial) {
             self.store_oldest(&*e);
             return Err(e);

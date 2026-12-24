@@ -50,11 +50,19 @@ struct Cycle {
     co2: std::result::Result<s8::Reading, uart::Error>,
 }
 
+/// Checkpoints that fail are tried again in the next cycles, as a busy
+/// database is free soon, and then once a minute.
+const CHECKPOINT_RETRIES: u32 = 5;
+const CHECKPOINT_PAUSE: u32 = 30;
+
 struct Recorder {
     offsets: air_offsets::Offsets,
     filter: trh::Filter,
     heat_restored_after_s: Option<u64>,
     checkpoint_due: bool,
+    checkpoint_failures: u32,
+    // Cycles left until the next attempt.
+    checkpoint_pause: u32,
     climate_run: u32,
     previous: Option<u64>,
     failures: [u8; 3],
@@ -68,6 +76,8 @@ impl Recorder {
             filter: trh::Filter::new(seed),
             heat_restored_after_s: None,
             checkpoint_due: false,
+            checkpoint_failures: 0,
+            checkpoint_pause: 0,
             climate_run: 0,
             previous: None,
             failures: [0; 3],
@@ -114,8 +124,32 @@ impl Recorder {
         }
         // Only the last confirmed sample can be saved here. Clearing the
         // pending slot also prevents bridging a gap on clock recovery.
-        soft_storage(archive.interrupt(), "checkpoint")?;
+        archive.strand();
+        self.checkpoint_due |= !self.checkpoint(archive)?;
         Ok(false)
+    }
+
+    /// Call once a cycle. True when everything is saved.
+    fn checkpoint(&mut self, archive: &mut Archive) -> Result<bool> {
+        if self.checkpoint_pause > 0 {
+            self.checkpoint_pause -= 1;
+            return Ok(false);
+        }
+        let saved = soft_storage(archive.checkpoint(), "checkpoint")?.is_some();
+        if saved {
+            self.checkpoint_failures = 0;
+        } else {
+            self.checkpoint_failures += 1;
+            if self.checkpoint_failures > CHECKPOINT_RETRIES {
+                self.checkpoint_pause = CHECKPOINT_PAUSE - 1;
+            }
+        }
+        Ok(saved)
+    }
+
+    /// The quick attempts did not help, so this is no busy reader.
+    fn checkpoint_failing(&self) -> bool {
+        self.checkpoint_failures > CHECKPOINT_RETRIES
     }
 
     // Both triggers are one-shot. Keep the request until a trusted sample
@@ -128,7 +162,7 @@ impl Recorder {
     ) -> Result<()> {
         self.checkpoint_due |= requested;
         if trusted && self.checkpoint_due {
-            self.checkpoint_due = soft_storage(archive.checkpoint(), "checkpoint")?.is_none();
+            self.checkpoint_due = !self.checkpoint(archive)?;
         }
         Ok(())
     }

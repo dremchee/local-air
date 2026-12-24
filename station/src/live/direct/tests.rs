@@ -1247,6 +1247,54 @@ fn clock_loss_keeps_live_readings_but_never_dates_a_gap_or_expires_history() {
 }
 
 #[test]
+fn a_failing_checkpoint_is_tried_once_a_minute() {
+    crate::supervisor::shutdown::fixture("checkpoint-full", |_, dir| {
+        const T: u64 = 1_797_336_000_000;
+        let mut db = Archive::open(&dir.join("history.sqlite3")).unwrap();
+        db.accept(T + 2000, [Some(730.), None, None, None]).unwrap();
+        db.connection()
+            .execute_batch(
+                "CREATE TEMP TRIGGER full BEFORE INSERT ON readings
+                BEGIN SELECT RAISE(ABORT,'full'); END;",
+            )
+            .unwrap();
+        let mut recorder = Recorder::new(trh::Heat::default());
+        // Ten minutes, first with a trusted clock, then without one.
+        let mut attempts = 0;
+        for cycle in 0..300 {
+            let paused = recorder.checkpoint_pause > 0;
+            if cycle < 150 {
+                recorder
+                    .checkpoint_cycle(&mut db, true, cycle == 0)
+                    .unwrap();
+            } else {
+                let stamp = Stamp {
+                    ms: 0,
+                    trusted: false,
+                };
+                recorder
+                    .store_station(&mut db, stamp, [None; 4], None)
+                    .unwrap();
+            }
+            attempts += u32::from(!paused);
+            assert!(recorder.checkpoint_due);
+        }
+        assert_eq!(attempts, CHECKPOINT_RETRIES + 10);
+        assert!(recorder.checkpoint_failing());
+        assert_eq!(number(db.connection(), "SELECT count(*) FROM readings"), 0);
+        db.connection().execute_batch("DROP TRIGGER full").unwrap();
+        for _ in 0..CHECKPOINT_PAUSE {
+            recorder.checkpoint_cycle(&mut db, true, false).unwrap();
+        }
+        assert!(!recorder.checkpoint_due && !recorder.checkpoint_failing());
+        assert_eq!(
+            number(db.connection(), "SELECT observed_ms FROM readings"),
+            T as i64 + 2000
+        );
+    });
+}
+
+#[test]
 fn busy_checkpoint_retries_on_a_trusted_cycle_without_a_second_request() {
     crate::supervisor::shutdown::fixture("checkpoint-busy", |_, dir| {
         const T: u64 = 1_797_336_000_000;

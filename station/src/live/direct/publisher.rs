@@ -148,6 +148,6 @@ pub(super) fn publish_cycle(
     if c.stamp.trusted && !archive.quarter_pending() && (boundary.is_some() || archive.failing()) {
         feed.history_processed(c.stamp.ms);
     }
-    feed.set_history_error(archive.failing());
+    feed.set_history_error(archive.failing() || recorder.checkpoint_failing());
     Ok((values, boundary.unwrap_or(false)))
 }

@@ -564,7 +564,8 @@ fn a_fast_clock_waits_until_the_time_has_passed_its_last_sample() {
                 }
                 None => {
                     assert_eq!(resumed, None);
-                    w.db.interrupt().unwrap();
+                    w.db.strand();
+                    w.db.checkpoint().unwrap();
                 }
             }
         }
