@@ -179,14 +179,14 @@ impl Clock {
     }
 
     /// Take a large correction that the network confirmed twice and Linux read
-    /// back. A clock that was ahead has already dated later samples. It waits
-    /// until the time has passed them, as after any other step.
-    fn corrected(&mut self, archive: &Archive, tick: u64, ms: u64) -> Option<Stamp> {
+    /// back. A clock that was ahead has already dated later samples. The time is
+    /// right at once, only the archive waits until it has passed them.
+    fn corrected(&mut self, tick: u64, ms: u64) -> Option<Stamp> {
         let Reference::Known(anchor) = self.reference else {
             return None;
         };
         let expected = anchor.expected(tick);
-        if ms.abs_diff(expected) <= TOLERANCE || ms <= anchor.ms || !archive.clock_valid(ms) {
+        if ms.abs_diff(expected) <= TOLERANCE {
             return None;
         }
         self.step = None;

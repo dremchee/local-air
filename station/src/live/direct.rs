@@ -120,7 +120,10 @@ impl Recorder {
         pm: Option<f32>,
     ) -> Result<bool> {
         if stamp.trusted {
-            return self.archive_cycle(archive, stamp.ms, values, pm);
+            if !archive.is_behind(stamp.ms) {
+                return self.archive_cycle(archive, stamp.ms, values, pm);
+            }
+            archive.set_back(stamp.ms);
         }
         // Only the last confirmed sample can be saved here. Clearing the
         // pending slot also prevents bridging a gap on clock recovery.

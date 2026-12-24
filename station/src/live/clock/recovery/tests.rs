@@ -488,6 +488,20 @@ impl Wrong<'_, '_> {
     }
 }
 
+impl Wrong<'_, '_> {
+    /// A cycle that also goes to the archive. Returns its trusted time.
+    fn store(&mut self, tick: u64, network: Option<u64>) -> u64 {
+        let ms = self.cycle(tick, network).persisted().unwrap();
+        if self.db.is_behind(ms) {
+            self.db.set_back(ms);
+            self.db.checkpoint().unwrap();
+        } else {
+            self.db.accept(ms, [Some(700.), None, None, None]).unwrap();
+        }
+        ms
+    }
+}
+
 fn wrong(name: &str, test: impl FnOnce(&mut Wrong)) {
     run(name, 0, |p, _, db| {
         let c = Clock::new(T);
@@ -525,14 +539,12 @@ fn a_slow_clock_is_corrected_once_two_pairs_agree() {
 }
 
 #[test]
-fn a_clock_is_never_moved_by_more_than_a_day_or_behind_the_archive() {
+fn a_clock_is_never_moved_by_more_than_a_day() {
     const DAY: u64 = 86_400_000;
-    for (name, time) in [("utc-day", T + DAY + 1000), ("utc-behind", T - 60_000)] {
+    for (name, time) in [("utc-day", T + DAY + 1000), ("utc-behind", T - DAY - 1000)] {
         wrong(name, |w| {
             for tick in [2000, 40_000, 80_000] {
-                // The second stays behind the only record all the time.
-                let network = if time > T { time + tick } else { T - 1 };
-                assert!(w.cycle(tick, Some(network)).trusted);
+                assert!(w.cycle(tick, Some(time + tick)).trusted);
                 assert_eq!(w.p.sync_status(), "conflict");
                 assert_eq!(w.wall, T);
             }
@@ -541,36 +553,81 @@ fn a_clock_is_never_moved_by_more_than_a_day_or_behind_the_archive() {
 }
 
 #[test]
-fn a_fast_clock_waits_until_the_time_has_passed_its_last_sample() {
-    const EARLY: u64 = 50_000;
-    let values = [Some(700.), None, None, None];
-    wrong("utc-early", |w| {
-        for tick in [60_000, 120_000] {
-            let stamp = w.cycle(tick, Some(T + tick - EARLY));
-            w.db.accept(stamp.persisted().unwrap(), values).unwrap();
-        }
-        assert_eq!(w.wall, T - EARLY);
-        let last = T + 120_000;
-        let mut resumed = None;
-        for tick in (122_000..240_000).step_by(2000) {
-            // The network answers once a minute.
-            let network = (tick % 60_000 == 0).then_some(T + tick - EARLY);
-            let stamp = w.cycle(tick, network);
-            match stamp.persisted() {
-                Some(ms) => {
-                    assert_eq!(ms, T + tick - EARLY);
-                    assert!(ms > last);
-                    w.db.accept(ms, values).unwrap();
-                    resumed.get_or_insert(tick);
-                }
-                None => {
-                    assert_eq!(resumed, None);
-                    w.db.strand();
-                    w.db.checkpoint().unwrap();
-                }
+fn a_fast_clock_is_right_at_once_and_history_goes_on_after_its_last_sample() {
+    // Less and much more than the age of the last quarter.
+    for early in [50_000, 3 * 3_600_000] {
+        wrong("utc-early", |w| {
+            for tick in [60_000, 120_000] {
+                w.store(tick, Some(T + tick - early));
             }
+            assert_eq!(w.wall, T - early);
+            let resumed = 120_000 + early;
+            let step = early / 25;
+            for tick in (122_000..resumed + 2 * step).step_by(step as usize) {
+                assert_eq!(w.store(tick, None), T + tick - early);
+                assert_eq!(w.db.is_behind(T + tick - early), tick < resumed);
+                assert!(w.db.clock_valid(T + tick - early));
+            }
+            // What the fast clock dated is still there.
+            w.db.checkpoint().unwrap();
+            let kept = "SELECT count(*) FROM readings WHERE observed_ms=?";
+            let count = |at: u64| {
+                let row = w.db.connection().query_row(kept, [at], |r| r.get(0));
+                row.unwrap_or(0)
+            };
+            assert_eq!(count(T), 1);
+            assert_eq!(w.db.get("clock_floor").unwrap(), None);
+        });
+    }
+}
+
+#[test]
+fn a_restart_while_history_waits_knows_the_clock() {
+    const EARLY: u64 = 3 * 3_600_000;
+    wrong("utc-restart", |w| {
+        for tick in [60_000, 120_000, 122_000] {
+            w.store(tick, (tick < 122_000).then_some(T + tick - EARLY));
         }
-        assert_eq!(resumed, Some(182_000));
+        let now = T + 200_000 - EARLY;
+        let db = Archive::open(&w.p.dir.join("history.sqlite3")).unwrap();
+        let mode = Boot::Appliance { rtc_failed: false };
+        let boots = |ms| Clock::start(&db, Some(ms), &mode).unwrap().trusted;
+        assert!(db.is_behind(now) && boots(now));
+        // A clock that lost its time is still told apart.
+        assert!(!boots(T - EARLY));
+    });
+}
+
+#[test]
+fn a_start_with_a_clock_behind_the_archive_needs_two_pairs() {
+    // An earlier start had a fast clock, and this one has none.
+    const EARLY: u64 = 3 * 3_600_000;
+    run("utc-cold-early", 0, |p, c, db| {
+        p.client.finish(Status::Checking);
+        p.save = |_| true;
+        let set = std::cell::Cell::new(0);
+        let mut cycle = |tick, network: Option<u64>| {
+            p.cycle(
+                c,
+                db,
+                network.map(|ms| Anchor { tick, ms }),
+                || Ok(false),
+                || (tick, Some(set.get() + tick)),
+                |ms| {
+                    set.set(ms - tick);
+                    Ok(())
+                },
+            )
+        };
+        let time = OLD - EARLY;
+        cycle(2000, Some(time + 2000));
+        cycle(40_000, Some(time - 60_000));
+        assert_eq!(set.get(), 0);
+        cycle(80_000, Some(time - 20_000));
+        assert_eq!(set.get(), time - 100_000);
+        let next = cycle(82_000, None);
+        assert_eq!(next.persisted(), Some(time - 18_000));
+        assert!(db.is_behind(next.ms));
     });
 }
 

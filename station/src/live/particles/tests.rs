@@ -782,3 +782,20 @@ fn simulated_pm25_follows_the_device_stream_through_faults_and_a_switch() {
         assert_eq!((r.value, r.raw, r.sampled_ms), (None, None, None));
     }
 }
+
+#[test]
+fn a_clock_set_back_dates_the_next_frame_again() {
+    let mut w = Worker::start(None, false, false, Instant::now()).unwrap();
+    let mut s = Stream::new(0);
+    let sample = pm25::decode(&PM).unwrap();
+    let mut dated = |second: u64, at: u64| {
+        let ms = second * 1000;
+        *w.latest.lock().unwrap() = s.sample(Duration::from_secs(second), ms, Ok(sample));
+        let stamp = Stamp::confirmed(at);
+        w.for_cycle(ms + 500, stamp, Some(0)).unwrap().0.sampled_ms
+    };
+    assert_eq!(dated(31, 10_000_500), Some(10_000_000));
+    // The frame came before the correction, its date is unknown.
+    assert_eq!(dated(33, 5_002_500), None);
+    assert_eq!(dated(35, 5_004_500), Some(5_004_000));
+}

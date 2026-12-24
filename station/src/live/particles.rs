@@ -752,6 +752,12 @@ impl Worker {
             r.sampled_ms = None;
             return Ok((r, None));
         };
+        // The clock was ahead and is set back. A frame from before is dated no
+        // more, and the later ones do not have to pass its date.
+        if self.last_utc.is_some_and(|last| at < last) {
+            self.last_utc = None;
+            self.trusted_since = None;
+        }
         let since = *self.trusted_since.get_or_insert(tick);
         let mut fresh = None;
         // A UART frame may survive several polls, including a failed read.

@@ -1472,3 +1472,41 @@ fn failed_insert_rolls_back_the_whole_cycle_including_faults() {
         assert_eq!(number(db, "SELECT count(*) FROM faults"), 0);
     });
 }
+
+#[test]
+fn a_clock_set_back_keeps_dates_and_only_pauses_the_history() {
+    use crate::live::clock::Stamp;
+    crate::supervisor::shutdown::fixture("clock-back", |_, dir| {
+        const T: u64 = 1_797_336_000_000;
+        const EARLY: u64 = 3_600_000;
+        let file = dir.join("history.sqlite3");
+        let mut db = Archive::open(&file).unwrap();
+        let mut recorder = Recorder::new(trh::Heat::default());
+        let mut store = |db: &mut Archive, ms| {
+            recorder
+                .store_station(
+                    db,
+                    Stamp::confirmed(ms),
+                    [Some(700.), None, None, None],
+                    None,
+                )
+                .unwrap()
+        };
+        assert!(store(&mut db, T));
+        assert!(!store(&mut db, T + 2000));
+        let rows = |db: &Archive| number(db.connection(), "SELECT count(*) FROM readings");
+        // Quarters pass meanwhile, and none of them is written.
+        for ms in (T + 4000 - EARLY..T + 2000).step_by(2000) {
+            assert!(!store(&mut db, ms));
+            assert!(db.clock_valid(ms) && !db.quarter_pending());
+        }
+        assert_eq!(rows(&db), 2);
+        assert!(Archive::open(&file).unwrap().clock_valid(T - EARLY + 4000));
+        for ms in (T + 2000..=T + 900_000).step_by(2000) {
+            assert_eq!(store(&mut db, ms), ms == T + 900_000);
+        }
+        assert_eq!(rows(&db), 3);
+        let reopened = Archive::open(&file).unwrap();
+        assert_eq!(reopened.clock_floor_ms(), T + 900_000);
+    });
+}

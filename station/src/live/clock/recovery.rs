@@ -4,6 +4,7 @@ use super::{
     policy, rtc,
 };
 use super::{Anchor, Archive, Clock, Reference, Stamp};
+use air_sensors::archive::CLOCK;
 use device_paths::session::{
     CLOCK_OFFER, CLOCK_REQUEST, CLOCK_RESULT, CLOCK_VERSION, SHUTDOWN_REQUEST, SHUTDOWN_TOKEN,
 };
@@ -54,6 +55,12 @@ impl Recheck {
         self.previous = reading.map(|ms| Anchor { tick, ms });
         confirmed
     }
+}
+
+/// Whether a reading after a change can be a date. The change itself may lead
+/// behind the archive.
+fn dated(db: &Archive, target: Anchor, ms: u64) -> bool {
+    (db.clock_floor_ms().min(target.ms)..CLOCK.end).contains(&ms)
 }
 
 pub(in crate::live) struct Recovery<'a> {
@@ -399,7 +406,9 @@ impl<'a> Recovery<'a> {
         let (now, wall) = read();
         if let Some(check) = self.verifying.take() {
             let verified = wall.filter(|&ms| {
-                db.clock_valid(ms) && check.target.agrees(now, ms) && check.first.advances(now, ms)
+                dated(db, check.target, ms)
+                    && check.target.agrees(now, ms)
+                    && check.first.advances(now, ms)
             });
             let mut confirmed = None;
             if let Some((status, revision)) = check.automatic {
@@ -427,7 +436,7 @@ impl<'a> Recovery<'a> {
             // Never replace a live anchor with an unconfirmed correction.
             let stamp = if cold {
                 clock.finish(now, 0, verified)
-            } else if let Some(stamp) = confirmed.and_then(|ms| clock.corrected(db, now, ms)) {
+            } else if let Some(stamp) = confirmed.and_then(|ms| clock.corrected(now, ms)) {
                 stamp
             } else {
                 self.recheck = verified.is_none().then(|| Recheck::new(check.target));
@@ -472,7 +481,9 @@ impl<'a> Recovery<'a> {
             let target = Anchor { ms, tick: now };
             if set(ms).is_ok() {
                 let (tick, wall) = read();
-                if let Some(ms) = wall.filter(|&ms| db.clock_valid(ms) && target.agrees(tick, ms)) {
+                if let Some(ms) =
+                    wall.filter(|&ms| dated(db, target, ms) && target.agrees(tick, ms))
+                {
                     self.verifying = Some(Verification {
                         target,
                         first: Anchor { ms, tick },

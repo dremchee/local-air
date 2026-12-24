@@ -1,6 +1,7 @@
 //! The existing automatic clock setting is the only network time opt-in.
 //! Validate the local profile independently from the screen and from HTTP.
 use super::{internet::Status, Anchor, Archive, Clock, Reference, TOLERANCE};
+use air_sensors::archive::CLOCK;
 use serde::Deserialize;
 use std::{
     fs::OpenOptions,
@@ -40,8 +41,9 @@ const MAX_STEP: u64 = 86_400_000;
 const PAIRS_AGREE: u64 = 1000;
 
 /// Two consistent network replies are evidence of continuity, not authenticity.
-/// One pair cannot move a running clock out of the archive's tolerance: a
-/// second one, asked after a pause, has to name the same time.
+/// One pair cannot move a running clock out of the archive's tolerance, nor
+/// any clock behind the last record: a second one, asked after a pause, has to
+/// name the same time.
 pub(super) fn target(
     clock: &mut Clock,
     db: &Archive,
@@ -52,25 +54,32 @@ pub(super) fn target(
         return Err(Status::Unavailable);
     }
     let target = sample.expected(tick);
-    if !db.clock_valid(target) {
+    if !CLOCK.contains(&target) {
         return Err(Status::Conflict);
     }
+    // What the network says has to be confirmed by what it said before.
+    let confirmed = |clock: &mut Clock| {
+        clock.offer.replace(sample).is_some_and(|first| {
+            tick >= first.tick && target.abs_diff(first.expected(tick)) <= PAIRS_AGREE
+        })
+    };
     match clock.reference {
         Reference::Waiting { .. } if !clock.can_recover() => Err(Status::Checking),
         Reference::Waiting { .. } => {
-            if db.has_history() && target - db.clock_floor_ms() > MAX_STEP {
+            let last = db.clock_floor_ms();
+            // The clock was ahead when it dated the last record.
+            let behind = target < last;
+            if db.has_history() && target.abs_diff(last) > MAX_STEP || behind && !confirmed(clock) {
                 return Err(Status::Conflict);
             }
+            clock.offer = None;
             Ok((target, Status::Synced))
         }
         Reference::Known(anchor) => {
             let expected = anchor.expected(tick);
             let delta = target.abs_diff(expected);
             if delta > TOLERANCE {
-                let agreed = clock.offer.replace(sample).is_some_and(|first| {
-                    tick >= first.tick && target.abs_diff(first.expected(tick)) <= PAIRS_AGREE
-                });
-                return match agreed && delta <= MAX_STEP {
+                return match confirmed(clock) && delta <= MAX_STEP {
                     true => Ok((target, Status::Synced)),
                     false => Err(Status::Conflict),
                 };
