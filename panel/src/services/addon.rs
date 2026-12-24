@@ -9,10 +9,10 @@ use air_addon::wire::{self, Data, Frame, Input, Manifest, Reading, View, Weather
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
-    io::{self, BufReader},
+    io::{self, BufReader, Write},
     path::PathBuf,
-    process::{Child, ChildStdin, Command, Stdio},
-    sync::mpsc::{self, Receiver, TryRecvError},
+    process::{Child, Command, Stdio},
+    sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError},
     thread::JoinHandle,
     time::{Duration, Instant, SystemTime},
 };
@@ -37,7 +37,9 @@ pub struct Host {
 
 struct Run {
     child: Child,
-    input: ChildStdin,
+    /// To the thread that writes to the add-on. The pipe of one that does not
+    /// read fills up, and writing here would stop the panel.
+    input: SyncSender<Vec<u8>>,
     messages: Receiver<io::Result<Message>>,
     /// When the input without an answer was sent.
     sent: Option<Instant>,
@@ -70,10 +72,11 @@ impl Run {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
-        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+        let (Some(mut stdin), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(io::Error::other("no pipes"));
         };
-        let (tx, messages) = mpsc::sync_channel(1);
+        // Nothing waits in between, so there is one unread message at most.
+        let (tx, messages) = mpsc::sync_channel(0);
         std::thread::spawn(move || {
             let mut output = BufReader::new(output);
             let hello = wire::read_hello(&mut output)
@@ -90,6 +93,15 @@ impl Run {
                 }
             }
         });
+        let (input, inputs) = mpsc::sync_channel::<Vec<u8>>(1);
+        std::thread::spawn(move || {
+            // Ends with the process or with the panel's side of the channel.
+            while let Ok(bytes) = inputs.recv() {
+                if stdin.write_all(&bytes).is_err() {
+                    return;
+                }
+            }
+        });
         Ok(Self {
             child,
             input,
@@ -101,6 +113,15 @@ impl Run {
             data: Data::default(),
             version: wire::OLDEST,
             told: false,
+        })
+    }
+
+    /// Never waits. An add-on that answers has read its input, so a second one
+    /// in the queue means that it does not read.
+    fn send(&self, bytes: Vec<u8>) -> Result<(), &'static str> {
+        self.input.try_send(bytes).map_err(|e| match e {
+            TrySendError::Full(_) => "stopped responding",
+            TrySendError::Disconnected(_) => "stopped",
         })
     }
 
@@ -181,6 +202,7 @@ impl Run {
         let metrics = metrics.map_err(|e| e.to_string())?;
         let lifted = |t: &wire::Touch| matches!(t, wire::Touch::Up(..));
         addon.tapped = addon.touches.iter().any(lifted);
+        let mut bytes = Vec::new();
         Input {
             text,
             metrics,
@@ -189,8 +211,9 @@ impl Run {
             touches: std::mem::take(&mut addon.touches),
             data,
         }
-        .write(&mut self.input, self.version)
-        .map_err(|_| "stopped")?;
+        .write(&mut bytes, self.version)
+        .map_err(|e| e.to_string())?;
+        self.send(bytes)?;
         self.sent = Some(now);
         Ok(changed)
     }
@@ -633,6 +656,27 @@ mod tests {
         assert_eq!(over(&[(10, 10), (30, 30), (25, 25)], 20), [1, 2]);
         // One that is stopped holds nothing.
         assert_eq!(over(&[(0, 0), (50, 0)], 40), [1]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_add_on_that_does_not_read_cannot_block_the_panel() {
+        use std::os::unix::fs::PermissionsExt;
+        let name = format!("air-addon-{}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        std::fs::write(&path, "#!/bin/sh\nexec sleep 30\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let run = Run::start(&path).unwrap();
+        let began = Instant::now();
+        // More than a pipe holds: the thread waits with the first one.
+        let mut sent = Ok(());
+        for _ in 0..3 {
+            sent = sent.and_then(|()| run.send(vec![0; 1 << 20]));
+        }
+        let took = began.elapsed();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(sent, Err("stopped responding"));
+        assert!(took < HUNG);
     }
 
     #[test]
