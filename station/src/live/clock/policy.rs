@@ -1,6 +1,6 @@
 //! The existing automatic clock setting is the only network time opt-in.
 //! Validate the local profile independently from the screen and from HTTP.
-use super::{internet::Status, Anchor, Archive, Clock, Reference};
+use super::{internet::Status, Anchor, Archive, Clock, Reference, TOLERANCE};
 use serde::Deserialize;
 use std::{
     fs::OpenOptions,
@@ -33,10 +33,17 @@ pub(super) fn automatic_in(snapshot: Option<&[u8]>) -> bool {
     })
 }
 
+/// The furthest a date is corrected without the owner: from the last record
+/// on a start without a clock, or from a running clock.
+const MAX_STEP: u64 = 86_400_000;
+/// Two pairs of replies up to an hour apart, with the drift of the CGS1.
+const PAIRS_AGREE: u64 = 1000;
+
 /// Two consistent network replies are evidence of continuity, not authenticity.
-/// A server cannot move a running archive by hours, or expire it on cold boot.
+/// One pair cannot move a running clock out of the archive's tolerance: a
+/// second one, asked after a pause, has to name the same time.
 pub(super) fn target(
-    clock: &Clock,
+    clock: &mut Clock,
     db: &Archive,
     sample: Anchor,
     tick: u64,
@@ -51,7 +58,7 @@ pub(super) fn target(
     match clock.reference {
         Reference::Waiting { .. } if !clock.can_recover() => Err(Status::Checking),
         Reference::Waiting { .. } => {
-            if db.has_history() && target - db.clock_floor_ms() > 86_400_000 {
+            if db.has_history() && target - db.clock_floor_ms() > MAX_STEP {
                 return Err(Status::Conflict);
             }
             Ok((target, Status::Synced))
@@ -59,9 +66,16 @@ pub(super) fn target(
         Reference::Known(anchor) => {
             let expected = anchor.expected(tick);
             let delta = target.abs_diff(expected);
-            if delta > 6000 {
-                return Err(Status::Conflict);
+            if delta > TOLERANCE {
+                let agreed = clock.offer.replace(sample).is_some_and(|first| {
+                    tick >= first.tick && target.abs_diff(first.expected(tick)) <= PAIRS_AGREE
+                });
+                return match agreed && delta <= MAX_STEP {
+                    true => Ok((target, Status::Synced)),
+                    false => Err(Status::Conflict),
+                };
             }
+            clock.offer = None;
             if clock.trusted && delta <= 250 {
                 return Err(Status::Synced);
             }

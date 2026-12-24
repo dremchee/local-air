@@ -397,10 +397,12 @@ impl<'a> Recovery<'a> {
             let verified = wall.filter(|&ms| {
                 db.clock_valid(ms) && check.target.agrees(now, ms) && check.first.advances(now, ms)
             });
+            let mut confirmed = None;
             if let Some((status, revision)) = check.automatic {
                 // A local readback may still confirm the wall clock, but cannot
                 // mark a different network synchronized or commit its RTC.
                 if self.client.status() != Status::Off && revision == self.client.revision() {
+                    confirmed = verified;
                     let result = match verified {
                         Some(_) if status == Status::Checking => Status::Checking,
                         Some(ms) if allowed && (self.save)(ms) => Status::Synced,
@@ -416,6 +418,8 @@ impl<'a> Recovery<'a> {
             // Never replace a live anchor with an unconfirmed correction.
             let stamp = if cold {
                 clock.finish(now, 0, verified)
+            } else if let Some(stamp) = confirmed.and_then(|ms| clock.corrected(db, now, ms)) {
+                stamp
             } else {
                 self.recheck = verified.is_none().then(|| Recheck::new(check.target));
                 clock.sample(db, now, verified)

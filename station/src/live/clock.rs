@@ -73,7 +73,12 @@ pub(super) struct Clock {
     trusted: bool,
     // First and latest reading of an unconfirmed but steady new time line.
     step: Option<(Anchor, Anchor)>,
+    // A network time too far from the clock to be used without a second one.
+    offer: Option<Anchor>,
 }
+
+/// Same six-second tolerance as archive boundary selection.
+const TOLERANCE: u64 = 6000;
 
 /// A lasting step, such as ntpd correcting RTC drift, must agree with the
 /// monotonic clock for this long before it can date history again.
@@ -86,6 +91,7 @@ impl Clock {
             reference: Reference::Known(Anchor { ms, tick: 0 }),
             trusted: true,
             step: None,
+            offer: None,
         }
     }
 
@@ -106,6 +112,7 @@ impl Clock {
                 },
                 trusted: false,
                 step: None,
+                offer: None,
             }),
         }
     }
@@ -153,10 +160,10 @@ impl Clock {
                 (0, stable)
             }
             Reference::Known(anchor) => {
-                // Same six-second tolerance as archive boundary selection.
                 let expected = anchor.expected(tick);
                 let anchor = *anchor;
-                let near = reading.filter(|&ms| ms > anchor.ms && ms.abs_diff(expected) <= 6000);
+                let near =
+                    reading.filter(|&ms| ms > anchor.ms && ms.abs_diff(expected) <= TOLERANCE);
                 let accepted = match near {
                     Some(ms) => {
                         self.step = None;
@@ -168,6 +175,26 @@ impl Clock {
             }
         };
         self.finish(tick, expected, accepted)
+    }
+
+    /// Take a large correction that the network confirmed twice and Linux read
+    /// back. A clock that was ahead has already dated later samples. It waits
+    /// until the time has passed them, as after any other step.
+    fn corrected(&mut self, archive: &Archive, tick: u64, ms: u64) -> Option<Stamp> {
+        let Reference::Known(anchor) = self.reference else {
+            return None;
+        };
+        let expected = anchor.expected(tick);
+        if ms.abs_diff(expected) <= TOLERANCE || ms <= anchor.ms || !archive.clock_valid(ms) {
+            return None;
+        }
+        self.step = None;
+        self.offer = None;
+        air_journal::report!(
+            "station clock corrected offset_ms={}",
+            ms as i128 - expected as i128
+        );
+        Some(self.finish(tick, expected, Some(ms)))
     }
 
     /// Any gap, invalid date or disagreement restarts the run, so a transient

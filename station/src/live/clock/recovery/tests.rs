@@ -458,6 +458,120 @@ fn normal_network_sync_limits_steps_and_stops_before_an_untrusted_change() {
     });
 }
 
+/// A running clock that is wrong by `offset`, and the network that knows it.
+struct Wrong<'a, 'b> {
+    p: Recovery<'a>,
+    c: Clock,
+    db: &'b mut Archive,
+    /// What Linux says beyond the tick.
+    wall: u64,
+}
+
+impl Wrong<'_, '_> {
+    /// One cycle, with a pair of replies when `network` names a time.
+    fn cycle(&mut self, tick: u64, network: Option<u64>) -> Stamp {
+        let set = std::cell::Cell::new(self.wall);
+        let stamp = self.p.cycle(
+            &mut self.c,
+            self.db,
+            network.map(|ms| Anchor { tick, ms }),
+            || Ok(false),
+            || (tick, Some(set.get() + tick)),
+            |ms| {
+                set.set(ms - tick);
+                Ok(())
+            },
+        );
+        self.wall = set.get();
+        stamp
+    }
+}
+
+fn wrong(name: &str, test: impl FnOnce(&mut Wrong)) {
+    run(name, 0, |p, _, db| {
+        let c = Clock::new(T);
+        db.accept(T, [Some(630.), None, None, None]).unwrap();
+        let mut p = Recovery::new(p.dir, p.uid, p.ticket.clone(), &c, db).unwrap();
+        p.client.finish(Status::Checking);
+        p.save = |_| true;
+        let wall = T;
+        test(&mut Wrong { p, c, db, wall });
+    });
+}
+
+#[test]
+fn a_slow_clock_is_corrected_once_two_pairs_agree() {
+    // The owner chose a minute, so the seconds are missing.
+    const LATE: u64 = 50_000;
+    wrong("utc-late", |w| {
+        assert!(w.cycle(2000, Some(T + 2000 + LATE)).trusted);
+        assert_eq!(w.p.sync_status(), "conflict");
+        assert_eq!(w.wall, T);
+        // Another time is no confirmation, it has to be confirmed itself.
+        assert!(w.cycle(60_000, Some(T + 60_000 + 3 * LATE)).trusted);
+        assert_eq!(w.wall, T);
+        assert!(w.cycle(120_000, Some(T + 120_000 + LATE)).trusted);
+        assert_eq!(w.wall, T);
+        assert!(w.cycle(180_000, Some(T + 180_300 + LATE)).trusted);
+        assert_eq!(w.wall, T + 300 + LATE);
+        // Read back in the next cycle, without a gap in the history.
+        let next = w.cycle(182_000, None);
+        assert_eq!(next.persisted(), Some(T + 182_300 + LATE));
+        assert_eq!(w.p.sync_status(), "synced");
+        assert!(w.cycle(184_000, None).trusted);
+        assert_eq!(w.p.sync_status(), "synced");
+    });
+}
+
+#[test]
+fn a_clock_is_never_moved_by_more_than_a_day_or_behind_the_archive() {
+    const DAY: u64 = 86_400_000;
+    for (name, time) in [("utc-day", T + DAY + 1000), ("utc-behind", T - 60_000)] {
+        wrong(name, |w| {
+            for tick in [2000, 40_000, 80_000] {
+                // The second stays behind the only record all the time.
+                let network = if time > T { time + tick } else { T - 1 };
+                assert!(w.cycle(tick, Some(network)).trusted);
+                assert_eq!(w.p.sync_status(), "conflict");
+                assert_eq!(w.wall, T);
+            }
+        });
+    }
+}
+
+#[test]
+fn a_fast_clock_waits_until_the_time_has_passed_its_last_sample() {
+    const EARLY: u64 = 50_000;
+    let values = [Some(700.), None, None, None];
+    wrong("utc-early", |w| {
+        for tick in [60_000, 120_000] {
+            let stamp = w.cycle(tick, Some(T + tick - EARLY));
+            w.db.accept(stamp.persisted().unwrap(), values).unwrap();
+        }
+        assert_eq!(w.wall, T - EARLY);
+        let last = T + 120_000;
+        let mut resumed = None;
+        for tick in (122_000..240_000).step_by(2000) {
+            // The network answers once a minute.
+            let network = (tick % 60_000 == 0).then_some(T + tick - EARLY);
+            let stamp = w.cycle(tick, network);
+            match stamp.persisted() {
+                Some(ms) => {
+                    assert_eq!(ms, T + tick - EARLY);
+                    assert!(ms > last);
+                    w.db.accept(ms, values).unwrap();
+                    resumed.get_or_insert(tick);
+                }
+                None => {
+                    assert_eq!(resumed, None);
+                    w.db.interrupt().unwrap();
+                }
+            }
+        }
+        assert_eq!(resumed, Some(182_000));
+    });
+}
+
 #[test]
 fn failed_network_readback_never_uses_the_wider_archive_tolerance() {
     for first_bad in [false, true] {
