@@ -52,11 +52,17 @@ impl PanelClock {
             return None;
         }
         let reference = state.anchor.or(self.anchor);
+        // Only a clock the station has set back may lead the display back.
+        let set_back = |a: Anchor| {
+            state
+                .anchor
+                .is_some_and(|station| station.at(now) + MAX_SKEW < a.at(now))
+        };
         if let Some(utc) = wall.filter(|utc| {
             state.trusted
                 && CLOCK_RANGE.contains(&utc.as_secs())
                 && reference.is_none_or(|a| a.at(now).abs_diff(*utc) <= MAX_SKEW)
-                && self.anchor.is_none_or(|a| *utc >= a.utc)
+                && self.anchor.is_none_or(|a| *utc >= a.utc || set_back(a))
         }) {
             // Keep the realtime fraction for second and minute boundaries,
             // including while continuing from this point on the monotonic clock.
@@ -119,6 +125,28 @@ mod tests {
             clock.utc(Some(ms(UTC + 603)), &recovered, start + ms(600)),
             Some(ms(UTC + 603))
         );
+    }
+
+    #[test]
+    fn follows_the_station_when_it_sets_a_fast_clock_back() {
+        let start = Instant::now();
+        let ms = Duration::from_millis;
+        let hour = 3_600_000;
+        let fast = from_json(json!({"now_ms": UTC + hour, "clock_trusted": true}), start);
+        let mut clock = PanelClock::default();
+        let ahead = Some(ms(UTC + hour));
+        assert_eq!(clock.utc(ahead, &fast, start), ahead);
+        // Linux is already set, the station has not confirmed it yet.
+        assert_eq!(
+            clock.utc(Some(ms(UTC + 1000)), &fast, start + ms(1000)),
+            Some(ms(UTC + hour + 1000))
+        );
+        let state = json!({"now_ms": UTC + 2000, "clock_trusted": true});
+        let right = from_json(state, start + ms(2000));
+        for later in [2000, 3000] {
+            let utc = Some(ms(UTC + later));
+            assert_eq!(clock.utc(utc, &right, start + ms(later)), utc);
+        }
     }
 
     #[test]
