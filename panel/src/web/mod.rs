@@ -9,6 +9,7 @@ use crate::services::{diagnostics, online, ota, ota::Slot};
 use backup_data as backups;
 mod http;
 mod i18n;
+mod intake;
 pub use crate::app::installation;
 pub use online::{lcd::Firmware, Channel};
 mod panel;
@@ -151,23 +152,25 @@ impl Server {
             dir: dir.to_owned(),
         });
         let worker=thread::Builder::new().name("web-settings".into()).spawn(move || {
+            let mut intake = intake::Intake::default();
             while site.live() {
-                // A browser can request many ES modules at once. Let the OS queue
-                // them while all four workers are busy instead of resetting sockets.
-                if Arc::strong_count(&site)>4 {
-                    thread::sleep(Duration::from_millis(12));
-                    continue;
+                while let Some((socket, lease)) = intake.next(Instant::now()) {
+                    let client = site.clone();
+                    let _ = thread::Builder::new().name("web-client".into()).spawn(move || {
+                        let _ = client.serve(socket, lease);
+                    });
                 }
                 match listener.accept() {
-                    Ok((socket,peer)) => {
-                        if !matches!(peer.ip(),std::net::IpAddr::V4(ip) if ip.is_private() || ip.is_loopback()) {continue;}
-                        let client=site.clone();
-                        let _ = thread::Builder::new().name("web-client".into()).spawn(move || {
-                            let _ = client.serve(socket);
-                        });
+                    Ok((socket, peer)) => {
+                        if matches!(peer.ip(), std::net::IpAddr::V4(ip) if ip.is_private() || ip.is_loopback()) {
+                            let _ = intake.add(socket, peer.ip(), Instant::now());
+                        }
                     }
-                    Err(e) if e.kind()==io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(60)),
-                    Err(e) if e.kind()==io::ErrorKind::Interrupted => continue,
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                        let pause = if intake.is_empty() { 60 } else { 12 };
+                        thread::sleep(Duration::from_millis(pause));
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                     Err(_) => break,
                 }
             }

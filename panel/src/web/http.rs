@@ -2,6 +2,7 @@ mod maintenance;
 use super::{
     auth::{self, Auth},
     i18n,
+    intake::Lease,
     settings::{Reply, Request},
     Approval, Queue, Slot,
 };
@@ -43,7 +44,7 @@ pub(super) struct Site {
     pub active: Arc<AtomicBool>,
     pub initial_login: Arc<AtomicBool>,
     pub auth: Mutex<Auth>,
-    // Reserve at least two of the four workers for ordinary requests.
+    // Live views, on top of the workers for ordinary requests.
     pub streams: [Mutex<()>; 2],
     pub send: Queue<Request>,
     pub approve: Queue<Approval>,
@@ -78,12 +79,43 @@ struct Input {
     len: usize,
     post: bool,
 }
+
+/// The largest headers and the largest JSON body.
+pub(super) const HEAD: usize = 8192;
+pub(super) const BODY: usize = 4096;
+
+fn binary(route: &str) -> bool {
+    matches!(route, "/api/ota/upload" | "/api/restore")
+}
+
+/// Whether a worker can start on the request without waiting for the sender.
+/// A malformed one counts as complete, `parse` refuses it. An uploaded file is
+/// read by the worker, which first checks who sends it.
+pub(super) fn complete(data: &[u8]) -> bool {
+    let mut headers = [httparse::EMPTY_HEADER; 48];
+    let mut r = httparse::Request::new(&mut headers);
+    let head = match r.parse(data) {
+        Ok(httparse::Status::Complete(head)) => head,
+        Ok(httparse::Status::Partial) => return data.len() >= HEAD,
+        Err(_) => return true,
+    };
+    if r.path.is_some_and(binary) {
+        return true;
+    }
+    let length = r
+        .headers
+        .iter()
+        .find(|h| h.name.eq_ignore_ascii_case("content-length"))
+        .and_then(|h| std::str::from_utf8(h.value).ok()?.parse::<usize>().ok());
+    length.is_none_or(|n| n > BODY || data.len() >= head + n)
+}
+
 fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
-    let mut buf = [0u8; 12288];
+    let mut buf = [0u8; HEAD + BODY];
     let mut used = 0;
     let end = Instant::now() + Duration::from_secs(6);
     loop {
-        if used >= 8192 || Instant::now() >= end {
+        if used >= HEAD || Instant::now() >= end {
             return None;
         }
         let n = stream.read(&mut buf[used..]).ok()?;
@@ -96,7 +128,7 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
         let httparse::Status::Complete(head) = r.parse(&buf[..used]).ok()? else {
             continue;
         };
-        if head > 8192 || r.version != Some(1) {
+        if head > HEAD || r.version != Some(1) {
             return None;
         }
         let post = match r.method? {
@@ -119,7 +151,7 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
         if *fields.get("host")? != host {
             return None;
         }
-        let binary = post && matches!(route.as_str(), "/api/ota/upload" | "/api/restore");
+        let binary = post && binary(&route);
         let mime = if binary {
             "application/octet-stream"
         } else {
@@ -139,7 +171,7 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
         let max = match route.as_str() {
             "/api/ota/upload" => super::package::MAX_BYTES,
             "/api/restore" => crate::services::backup::MAX_BYTES,
-            _ => 4096,
+            _ => BODY,
         };
         if len > max || (binary && len == 0) || (!post && len != 0) || used > head + len {
             return None;
@@ -180,13 +212,26 @@ impl Site {
         Ok(slot)
     }
 
+    /// Another address may be checking a password. That takes half a second, so
+    /// wait instead of turning the owner away.
+    fn verifier(&self) -> Result<Slot<'_>, u16> {
+        let end = Instant::now() + Duration::from_secs(2);
+        loop {
+            match Slot::claim(&self.verifying) {
+                Some(slot) => return Ok(slot),
+                None if Instant::now() < end => std::thread::sleep(Duration::from_millis(20)),
+                None => return Err(503),
+            }
+        }
+    }
+
     fn locale(&self) -> Locale {
         Locale::ALL[self.locale.load(Ordering::Relaxed) as usize]
     }
     pub fn live(&self) -> bool {
         self.active.load(Ordering::Acquire) && !super::restore_requires_restart()
     }
-    pub fn serve(&self, socket: TcpStream) -> io::Result<()> {
+    pub fn serve(&self, socket: TcpStream, lease: Lease) -> io::Result<()> {
         let peer = socket.peer_addr()?.ip().to_string();
         socket.set_nonblocking(false)?;
         socket.set_read_timeout(Some(Duration::from_secs(3)))?;
@@ -203,7 +248,7 @@ impl Site {
                 req.route.as_str(),
                 "/api/events/status" | "/api/events/samples"
             ) {
-                return self.events(&mut stream, req, peer);
+                return self.events(&mut stream, req, peer, lease);
             }
             if req.route == "/api/backup" {
                 // Preserve the bounded JSON bytes without recreating the entire
@@ -242,8 +287,7 @@ impl Site {
         let stop = req.post && matches!(req.route.as_str(), "/api/stop" | "/api/reset");
         let mut cookie = String::new();
         let mut unread = 0;
-        let reply = if req.post && matches!(req.route.as_str(), "/api/ota/upload" | "/api/restore")
-        {
+        let reply = if req.post && binary(&req.route) {
             let mut body = req.body.as_slice().chain(&mut stream).take(req.len as u64);
             let reply = self.binary(&req, peer, &mut body);
             // The part that came with the headers has already left the socket.
@@ -267,7 +311,14 @@ impl Site {
         }
         Ok(())
     }
-    fn events(&self, stream: &mut TcpStream, mut req: Input, peer: String) -> io::Result<()> {
+    fn events(
+        &self,
+        stream: &mut TcpStream,
+        mut req: Input,
+        peer: String,
+        lease: Lease,
+    ) -> io::Result<()> {
+        let mut lease = Some(lease);
         let Some(_slot) = self.streams.iter().find_map(|slot| slot.try_lock().ok()) else {
             return respond(stream, 503, "application/json", "{}", "");
         };
@@ -294,6 +345,8 @@ impl Site {
                 break;
             }
             if previous.is_none() {
+                // A signed-in view stays open, so it gives its worker back.
+                lease.take();
                 stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n")?;
             }
             if previous.as_ref() != Some(&data) {
@@ -327,7 +380,9 @@ impl Site {
             let form: Login = serde_json::from_slice(&req.body).map_err(|_| 400u16)?;
             // Reserve CPU before admitting the attempt. A busy worker must
             // not leave a peer marked as verifying or delay unrelated reads.
-            let cpu = Slot::claim(&self.verifying).ok_or(503u16)?;
+            drop(auth);
+            let cpu = self.verifier()?;
+            let mut auth = self.auth.lock().map_err(|_| 503u16)?;
             let record = auth.admit(&peer, Instant::now())?;
             drop(auth);
             let ok = Auth::verify(&record, &form.username, &form.password);
@@ -338,11 +393,16 @@ impl Site {
             if auth.initial() {
                 // Don't block existing sessions while the operator checks the LCD.
                 drop(auth);
-                self.confirm(peer, super::Purpose::Login)?;
+                let answer = self.confirm(peer.clone(), super::Purpose::Login);
                 auth = self.auth.lock().map_err(|_| 503u16)?;
+                if answer == Err(403) {
+                    auth.refuse(&peer, Instant::now());
+                }
+                answer?;
                 if !auth.initial() {
                     return Err(403);
                 }
+                auth.approve(&peer);
             }
             *cookie = format!(
                 "Set-Cookie: {COOKIE}{}; HttpOnly; SameSite=Strict; Path=/\r\n",
@@ -465,6 +525,28 @@ impl Site {
     }
 }
 
+/// A reader that takes the reply slowly must not keep the worker.
+struct Paced<'a, W> {
+    out: &'a mut W,
+    end: Instant,
+}
+
+impl<W: Write> Write for Paced<'_, W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if Instant::now() >= self.end {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        // In small pieces, so the limit is checked between them.
+        self.out.write(&buf[..buf.len().min(16384)])
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.flush()
+    }
+}
+
+/// The slowest transfer of a reply, after a few seconds for any size.
+const RATE: u64 = 16 * 1024;
+
 fn respond(
     out: &mut impl Write,
     status: u16,
@@ -473,6 +555,11 @@ fn respond(
     cookie: &str,
 ) -> io::Result<()> {
     let label = if status == 200 { "OK" } else { "Error" };
+    let limit = Duration::from_secs(5 + text.len() as u64 / RATE);
+    let mut out = Paced {
+        out,
+        end: Instant::now() + limit,
+    };
     write!(out,"HTTP/1.1 {status} {label}\r\nConnection: close\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Length: {}\r\n{cookie}Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'\r\n\r\n{text}",text.len())?;
     out.flush()
 }
@@ -489,5 +576,19 @@ mod tests {
         drop(first);
         assert!(Slot::claim(&flag).is_some());
         assert!(!flag.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn a_reply_ends_when_its_reader_is_too_slow() {
+        let mut taken = Vec::new();
+        let mut paced = Paced {
+            out: &mut taken,
+            end: Instant::now() + Duration::from_secs(60),
+        };
+        paced.write_all(&[7; 40_000]).unwrap();
+        paced.end = Instant::now();
+        let late = paced.write_all(&[7; 1]).unwrap_err();
+        assert_eq!(late.kind(), io::ErrorKind::TimedOut);
+        assert_eq!(taken, [7; 40_000]);
     }
 }

@@ -15,7 +15,7 @@ The panel uses unencrypted HTTP on port 80. Someone able to observe traffic can 
 5. Open **Access**. Enter the current password, enter the new one twice and select **Change password**. Use at least 10 characters and at most 128 UTF-8 bytes. The password must change. All browsers are signed out.
 6. Sign in again as `root` with your new password. Ordinary logins now work without a screen prompt. The CGS1 still asks you to approve a [restore](./backup) or [firmware installation](./ota).
 
-Only one approval can be pending. After five failed attempts from your address, wait at least a minute. Repeated failures extend the pause. These are web credentials, separate from the MQTT broker and USB installer.
+Only one approval can be pending. After five failed attempts from your address, wait at least a minute. Repeated failures extend the pause. Two denied or unanswered requests have the same effect. These are web credentials, separate from the MQTT broker and USB installer.
 
 ## Check live readings {#check-live-readings}
 

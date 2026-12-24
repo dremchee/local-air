@@ -300,7 +300,7 @@ The new reset contract requires explicit consent to forget Wi-Fi. A client using
 | 409 | Settings changed, the LCD is busy, the operation is unavailable, or the ticket is stale. Reread the state and compare it with your draft |
 | 422 | Invalid fields, out-of-range values, a disallowed action, or the weather source failed validation |
 | 424 | The weather source needs a city, and none is selected |
-| 429 | Login attempt limit reached, or a confirmation is already pending. Wait before retrying |
+| 429 | Login attempt limit reached, the operator denied two requests from this address or did not answer them, or a confirmation is already pending. Wait before retrying |
 | 500 | Internal error, including a profile write error |
 | 503 | A password check is already in progress, the panel queue is busy, or the SSE stream limit has been reached. When signing in or changing the password, wait for the previous operation to finish |
 | 507 | Not enough free space for the update |

@@ -125,6 +125,77 @@ fn login_throttle_is_per_client_with_backoff_and_a_global_ceiling() {
 }
 
 #[test]
+fn a_refused_address_waits_before_it_asks_the_operator_again() {
+    let tmp = Temp::new();
+    let mut a = auth::Auth::load(&tmp.0).unwrap();
+    let t = Instant::now();
+    let ask = |a: &mut auth::Auth, peer: &str, at: Instant| {
+        let record = a.admit(peer, at)?;
+        a.settle(peer, &record, true, at)
+    };
+    // One tap on "Deny" may be a mistake.
+    ask(&mut a, "10.0.0.9", t).unwrap();
+    a.refuse("10.0.0.9", t);
+    ask(&mut a, "10.0.0.9", t).unwrap();
+    a.refuse("10.0.0.9", t);
+    assert_eq!(ask(&mut a, "10.0.0.9", t), Err(429));
+    ask(&mut a, "10.0.0.2", t).unwrap();
+    let later = t + Duration::from_secs(61);
+    ask(&mut a, "10.0.0.9", later).unwrap();
+    a.refuse("10.0.0.9", later);
+    assert_eq!(
+        ask(&mut a, "10.0.0.9", later + Duration::from_secs(119)),
+        Err(429)
+    );
+    // A sign-in forgets the refusals.
+    let end = later + Duration::from_secs(121);
+    ask(&mut a, "10.0.0.9", end).unwrap();
+    a.approve("10.0.0.9");
+    ask(&mut a, "10.0.0.9", end).unwrap();
+    a.refuse("10.0.0.9", end);
+    ask(&mut a, "10.0.0.9", end).unwrap();
+}
+
+#[test]
+fn guesses_from_many_addresses_slow_down_and_spare_a_known_one() {
+    let tmp = Temp::new();
+    let mut a = auth::Auth::load(&tmp.0).unwrap();
+    let record = a.admit("10.0.0.2", Instant::now()).unwrap();
+    let staged = auth::Auth::stage(&tmp.0, "test-only-secret").unwrap();
+    a.settle("10.0.0.2", &record, true, Instant::now()).unwrap();
+    a.commit(&tmp.0, &record, staged).unwrap();
+    let start = Instant::now();
+    let mut now = start;
+    let settle = |a: &mut auth::Auth, peer: &str, ok: bool, at: Instant| {
+        let record = a.admit(peer, at)?;
+        a.settle(peer, &record, ok, at)
+    };
+    settle(&mut a, "10.0.0.2", true, now).unwrap();
+    let mut peers = 0;
+    let mut flood = |a: &mut auth::Auth, now: Instant| {
+        for _ in 0..64 {
+            peers += 1;
+            let peer = format!("10.1.{}.{}", peers / 250, peers % 250);
+            assert_eq!(settle(a, &peer, false, now), Err(401));
+        }
+    };
+    for minutes in [1, 2, 4, 8, 15, 15] {
+        flood(&mut a, now);
+        let pause = Duration::from_secs(minutes * 60);
+        let early = now + pause - Duration::from_secs(1);
+        assert_eq!(a.admit("10.0.0.3", early), Err(429), "{minutes}");
+        // The owner's computer still signs in.
+        settle(&mut a, "10.0.0.2", true, now).unwrap();
+        now += pause;
+    }
+    // A quiet quarter of an hour starts over.
+    now += Duration::from_secs(15 * 60);
+    flood(&mut a, now);
+    now += Duration::from_secs(60);
+    settle(&mut a, "10.0.0.3", true, now).unwrap();
+}
+
+#[test]
 fn sessions_expire_when_idle_and_after_a_week() {
     let tmp = Temp::new();
     let mut a = auth::Auth::load(&tmp.0).unwrap();
@@ -274,6 +345,32 @@ fn never_leak_or_redirect_mqtt_credentials_or_overwrite_a_newer_edit() {
     apply(&mut nav, &tmp.0, "/api/display", screen.clone()).unwrap();
     assert_eq!(nav.screen.prefs.manual, 475);
     assert_eq!(apply(&mut nav, &tmp.0, "/api/display", screen), Err(409));
+}
+
+#[test]
+fn silent_connections_do_not_delay_a_request() {
+    let dir = Temp::new();
+    let mut nav = App::co2();
+    let bind = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0);
+    let _server = Server::start(&mut nav, bind, &dir.0, || Value::Null).unwrap();
+    let host = nav.connectivity.web.address.replace("http://", "");
+    let _silent: Vec<_> = (0..12)
+        .map(|i| {
+            let mut s = TcpStream::connect(&host).unwrap();
+            if i % 2 == 0 {
+                s.write_all(b"GET /api/session HTTP/1.1\r\n").unwrap();
+            }
+            s
+        })
+        .collect();
+    let start = Instant::now();
+    let mut s = TcpStream::connect(&host).unwrap();
+    write!(s, "GET /api/session HTTP/1.1\r\nHost: {host}\r\n\r\n").unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+    assert!(start.elapsed() < Duration::from_secs(2));
 }
 
 #[test]

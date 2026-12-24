@@ -27,6 +27,10 @@ const PAUSE: Duration = Duration::from_secs(60);
 const LONGEST: Duration = Duration::from_secs(3600);
 const GLOBAL: u16 = 64;
 const WINDOW: Duration = Duration::from_secs(15 * 60);
+// The operator may tap "Deny" by mistake, so the first refusal is free.
+const REFUSALS: u8 = 2;
+// Addresses that have signed in. Failures elsewhere don't stop them.
+const KNOWN: usize = 4;
 
 /// Salt and key copied out of the lock while PBKDF2 runs.
 pub(super) type Record = Option<[u8; 48]>;
@@ -62,9 +66,23 @@ struct Client {
     peer: String,
     failures: u8,
     lockouts: u8,
+    refusals: u8,
     retry: Instant,
     seen: Instant,
     busy: bool,
+}
+
+impl Client {
+    fn pause(&mut self, now: Instant) {
+        self.failures = 0;
+        self.retry = now + backoff(self.lockouts, LONGEST);
+        self.lockouts = self.lockouts.saturating_add(1);
+    }
+}
+
+/// Twice as long after each earlier pause.
+fn backoff(earlier: u8, longest: Duration) -> Duration {
+    PAUSE.saturating_mul(1 << earlier.min(6)).min(longest)
 }
 
 pub(super) struct Auth {
@@ -72,7 +90,9 @@ pub(super) struct Auth {
     record: Record,
     sessions: Vec<Session>,
     clients: Vec<Client>,
+    known: Vec<String>,
     failures: u16,
+    pauses: u8,
     window: Instant,
     retry: Instant,
 }
@@ -99,7 +119,9 @@ impl Auth {
             record,
             sessions: vec![],
             clients: vec![],
+            known: vec![],
             failures: 0,
+            pauses: 0,
             window: now,
             retry: now,
         })
@@ -111,7 +133,7 @@ impl Auth {
     /// Reserves one verification for `peer` and returns the record to check
     /// without holding the lock. Every `Ok` must be followed by `settle`.
     pub fn admit(&mut self, peer: &str, now: Instant) -> Result<Record, u16> {
-        if self.retry > now {
+        if self.retry > now && !self.known.iter().any(|k| k == peer) {
             return Err(429);
         }
         let i = match self.clients.iter().position(|c| c.peer == peer) {
@@ -130,6 +152,7 @@ impl Auth {
                     peer: peer.to_owned(),
                     failures: 0,
                     lockouts: 0,
+                    refusals: 0,
                     retry: now,
                     seen: now,
                     busy: false,
@@ -178,20 +201,24 @@ impl Auth {
             return Err(409);
         }
         if ok {
-            if let Some(i) = i {
-                self.clients.swap_remove(i);
+            // Anyone knows the initial password. The operator decides then.
+            if !self.initial() {
+                self.approve(peer);
             }
             return Ok(());
         }
-        if now.duration_since(self.window) >= WINDOW {
+        // After a pause the window starts at its end.
+        if now.saturating_duration_since(self.window) >= WINDOW {
             self.window = now;
             self.failures = 0;
+            self.pauses = 0;
         }
         self.failures += 1;
         if self.failures >= GLOBAL {
             self.failures = 0;
-            self.window = now;
-            self.retry = now + PAUSE;
+            self.retry = now + backoff(self.pauses, WINDOW);
+            self.window = self.retry;
+            self.pauses = self.pauses.saturating_add(1);
         }
         let Some(client) = i.map(|i| &mut self.clients[i]) else {
             return Err(401);
@@ -200,13 +227,29 @@ impl Auth {
         if client.failures < ATTEMPTS {
             return Err(401);
         }
-        client.failures = 0;
-        client.retry = now
-            + PAUSE
-                .saturating_mul(1u32 << client.lockouts.min(6))
-                .min(LONGEST);
-        client.lockouts = client.lockouts.saturating_add(1);
+        client.pause(now);
         Err(429)
+    }
+
+    /// `peer` has signed in.
+    pub fn approve(&mut self, peer: &str) {
+        self.clients.retain(|c| c.peer != peer);
+        self.known.retain(|k| k != peer);
+        if self.known.len() >= KNOWN {
+            self.known.remove(0);
+        }
+        self.known.push(peer.to_owned());
+    }
+
+    /// The operator denied `peer` or did not answer. Without a pause it could
+    /// cover the LCD with requests and keep the owner from asking.
+    pub fn refuse(&mut self, peer: &str, now: Instant) {
+        if let Some(client) = self.clients.iter_mut().find(|c| c.peer == peer) {
+            client.refusals = client.refusals.saturating_add(1);
+            if client.refusals >= REFUSALS {
+                client.pause(now);
+            }
+        }
     }
 
     /// Derives and syncs a new record without touching the live file.

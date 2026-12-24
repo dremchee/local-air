@@ -22,7 +22,13 @@ At the start of each pass, `Server::poll` checked the access switch once for the
 
 ### 3. Waiting for password verification tied up HTTP handlers (fixed)
 
-The server handles up to four connections at once. Concurrent password checks waited on a shared lock, leaving fewer threads for reading data. In [Site::api on sign-in](../src/web/http.rs#L293) and on [password change](../src/web/http.rs#L346), the server checks whether it is busy before registering the attempt via `Slot::claim(&self.verifying).ok_or(503u16)?`. A busy server responds with 503. Attempt limits and waiting for confirmation on the LCD still return 429. Writes are not retried automatically.
+The server handles up to four ordinary requests at once. Concurrent password checks waited on a shared lock, leaving fewer threads for reading data. In [Site::api](../src/web/http.rs), sign-in and password change now reserve the check before registering the attempt. Sign-in waits up to two seconds for a check of another address. A busy server responds with 503. Attempt limits and waiting for confirmation on the LCD still return 429. Writes are not retried automatically.
+
+### 4. Unauthenticated clients could hold the web panel (fixed)
+
+Four silent or slow connections took all the handlers. Connections now [wait for their request](../src/web/intake.rs) without a handler, one address can hold at most three of the four, and a [reply](../src/web/http.rs) has a time limit. Several hosts that send complete requests together can still slow the panel down.
+
+With the initial password, any device could repeat the confirmation request on the LCD without a pause, and guesses from many addresses closed sign-in for the owner. [Auth](../src/web/auth.rs) now pauses an address after two refusals, lengthens the common pause and exempts addresses that have already signed in.
 
 ## Resource usage
 
