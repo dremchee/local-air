@@ -7,7 +7,7 @@ description: Автоматическое обнаружение MQTT и руч�
 
 # Home Assistant Discovery {#home-assistant-discovery}
 
-Для автообнаружения включите Discovery в формате Local. Сборщик публикует пять сохранённых сообщений конфигурации с QoS 1.
+Для автообнаружения включите Discovery в формате Local. Брокер сохраняет по одному сообщению конфигурации с QoS 1 для каждого датчика. Версия 0.2.17 публикует первые пять. В сборках с [поддержкой освещённости](./messages#illuminance) к тому же CGS1 добавляется датчик `Illuminance` с классом `illuminance` и единицей измерения `lx`.
 
 ```text
 homeassistant/sensor/local_air_living_room/co2/config
@@ -15,6 +15,7 @@ homeassistant/sensor/local_air_living_room/pm25/config
 homeassistant/sensor/local_air_living_room/temperature/config
 homeassistant/sensor/local_air_living_room/humidity/config
 homeassistant/sensor/local_air_living_room/tvoc/config
+homeassistant/sensor/local_air_living_room/illuminance/config
 ```
 
 Каждое объявление содержит уникальный идентификатор датчика, общий идентификатор устройства, тему значения, единицу, класс измерения и обе темы доступности. При отсутствии свежих сообщений значение истекает через 10 секунд. При новом сообщении `online` в `homeassistant/status` Local Air повторяет конфигурации, доступность и актуальные значения.

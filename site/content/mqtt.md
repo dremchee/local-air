@@ -5,7 +5,7 @@ description: Connect Local Air to a local MQTT broker, discover entities in Home
 
 # MQTT and Home Assistant
 
-On the stock firmware, getting readings into Home Assistant needs Qingping Private Access or a third-party integration that understands the Qingping format. Local Air publishes the five indoor readings straight to an MQTT broker in your local network, and Home Assistant Discovery creates the entities for you. Home Assistant is optional. Sensor polling, the screen and local SQLite history continue when the broker is unavailable.
+On the stock firmware, getting readings into Home Assistant needs Qingping Private Access or a third-party integration that understands the Qingping format. Local Air publishes five air readings and ambient light straight to an MQTT broker in your local network, and Home Assistant Discovery creates the entities for you. Home Assistant is optional. Sensor polling, the screen and local SQLite history continue when the broker is unavailable.
 
 ## Connect to a broker {#connect-to-a-broker}
 
@@ -13,7 +13,7 @@ On the stock firmware, getting readings into Home Assistant needs Qingping Priva
 2. On the CGS1 open **Settings → Private cloud → Local MQTT**, or **MQTT** in the [web panel](./web).
 3. Enter the broker's IPv4 address, the port (usually 1883), a device suffix such as `living_room` and the account.
 4. Choose the **Local** format, turn on **Home Assistant Discovery** and save with publishing on. The connection status updates within a few seconds.
-5. Point the Home Assistant MQTT integration at the same broker. The CGS1 appears there with five sensors.
+5. Point the Home Assistant MQTT integration at the same broker. Open the CGS1 device to see the five air sensors. Builds with [illuminance support](./mqtt/messages#illuminance) add a sixth sensor. Version 0.2.17 publishes only the five air readings.
 
 The broker must have a private IPv4 address. The suffix is 1–24 lowercase Latin letters, digits or underscores, different for each device on the broker; `sim_` is reserved for simulations. The client ID becomes `local_air_<suffix>`. The username takes up to 64 bytes and the password up to 128. After changing the address, port or username, enter the password again: the web panel never shows a saved one.
 
@@ -29,7 +29,7 @@ MQTT uses an unencrypted connection. Keep the broker within a trusted network, r
 
 ## Send readings manually {#send-readings-manually}
 
-**Settings → Private cloud → Send readings**, or the same button in the web panel, sends the current readings again at QoS 1 with their original timestamps. In the Qingping format it repeats the current type 12 packet.
+**Settings → Private cloud → Send readings**, or the same button in the web panel, resends the air readings with their original timestamps and takes a fresh light reading when supported. Manual sends use QoS 1. The Qingping format combines the readings in one type 12 packet.
 
 A broker acknowledgement means the broker received the messages; check Home Assistant separately. **No fresh readings** means there was nothing valid to send. **No broker acknowledgement** means the result is unknown, and some messages may have arrived.
 

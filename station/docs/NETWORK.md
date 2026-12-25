@@ -136,7 +136,7 @@ While a channel is warming up, temporarily faulty, or polling has stopped for 6 
 
 `--mqtt-auth` requires a regular file of up to 4096 bytes with 0600 permissions, with the username and password on separate lines. Point to the file itself, not a symlink. The service rejects files that have additional hard links. Command-line options are not saved to SQLite. Use a dedicated account with access only to the required topics. The password is sent over the network in plain text.
 
-For `--mqtt-id office`, the topic root is `local-air/device/local_air_office`. The device publishes `availability`, `<channel>/availability`, and `<channel>/state`. The default suffix is `cgs1`. The `sim_` prefix is reserved. Readings are published without retain and statuses with retain. After the connection is restored, the current snapshot is sent. History stays on the device. The optional `--ha-discovery` adds five `homeassistant/sensor/local_air_office/<channel>/config` announcements and a subscription to `homeassistant/status`. Learn more about the [MQTT format](MQTT.md).
+For `--mqtt-id office`, the topic root is `local-air/device/local_air_office`. The device publishes `availability`, `<channel>/availability`, and `<channel>/state`. The default suffix is `cgs1`. The `sim_` prefix is reserved. Readings are published without retain and statuses with retain. After the connection is restored, the current snapshot is sent. History stays on the device. The optional `--ha-discovery` adds six `homeassistant/sensor/local_air_office/<channel>/config` announcements and a subscription to `homeassistant/status`. Learn more about the [MQTT format](MQTT.md).
 
 ## Live MQTT over USB
 
@@ -149,7 +149,7 @@ sh ../tools/run.sh check-stream --observe
 
 The [check](../../tools/diagnostics/src/mqtt/stream.rs) launches a separate [ARM process](../examples/mqtt_usb/observe.rs) in `/tmp` on the CGS1. It fetches snapshots from `127.0.0.1:18787/v1/state` and uses the stock Rust publisher with the `local_air_lab` ID. Its local socket is bridged over USB to a temporary Mosquitto. The Mosquitto and HA containers share an isolated network stack with no LAN access. The display, collector, sensors, and saved MQTT profile keep running. The test exits automatically and removes the temporary files and port forwarding.
 
-Home Assistant discovers one device with five entities. The check compares timestamps, units and values for several samples on each working channel, the absence of PM2.5 publications while it is `unavailable`, rediscovery after `homeassistant/status online`, and `offline` when the publisher stops. Production profiles are not changed.
+Home Assistant discovers one device with six entities. The check verified the BH1721 reading in lux in Home Assistant and the matching MQTT messages. It compares timestamps, units and values for several samples on each active air channel, the absence of PM2.5 publications while it is `unavailable`, rediscovery after `homeassistant/status online`, and `offline` when the publisher stops. Production profiles are not changed.
 
 `auth_rejected` is the broker's response during connection setup. The CGS1 log cannot distinguish invalid credentials from denied access: check the broker's log.
 

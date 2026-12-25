@@ -41,6 +41,8 @@ Some orders are already written on devices, in backups and in Home Assistant. Ch
 
 ## What stays apart
 
+The MQTT worker appends `illuminance` to physical Discovery announcements and reads the BH1721 directly. The five archived air channels keep their original order, offsets and storage layout.
+
 - **Positions.** Card values and the offset editor still count positions, because `display.json` stores offsets in that order. `SENSORS[i]` turns a position into a `Sensor`.
 - **Display units.** The units the owner can choose (°F, mg/m³ or ppm for TVOC) and their precision stay in the panel's [units](../panel/src/app/settings/units.rs).
 - **Screen orders.** The home card layout, the diagnostics list and the history pages keep their own order where the screen is designed.

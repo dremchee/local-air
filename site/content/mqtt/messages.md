@@ -16,6 +16,7 @@ With suffix `living_room`, the real device's topic root is `local-air/device/loc
 | `temperature` | Temperature | °C |
 | `humidity` | Relative humidity | % |
 | `tvoc` | Total volatile organic compounds | ppb |
+| `illuminance` | Illuminance | lx |
 
 The values use the collector's base units. The user display corrections and display unit changes are applied separately to the LCD and web history. MQTT does not apply those user display corrections.
 
@@ -25,7 +26,7 @@ The values use the collector's base units. The user display corrections and disp
 | `co2/availability` | `online` or `offline` for the channel | 1 | Yes |
 | `co2/state` | JSON with a fresh numeric reading | 0 (automatic), 1 (manual report) | No |
 
-The five channel keys share the same topic structure. An example CO₂ state message with illustrative measurements and a timestamp in Unix milliseconds follows.
+The six channel keys share the same topic structure. An example CO₂ state message with illustrative measurements and a timestamp in Unix milliseconds follows.
 
 ```json
 {
@@ -39,6 +40,18 @@ The five channel keys share the same topic structure. An example CO₂ state mes
 Consumers should consider both the device and the channel availability. During sensor warm-up, disablement, faults, stale measurements or when the clock cannot provide trusted timestamps, numeric messages are omitted. A newly subscribed client receives a state when the next valid measurement is published. The broker can retain availability while the previous numeric state has expired.
 
 The collector checks freshness against the measurement age and the sensor-specific expiry. A clock adjustment does not extend a sample's lifetime. Zero is a valid measurement; missing measurements should remain missing.
+
+## Ambient light in lux {#illuminance}
+
+For a device with the suffix `living_room`, subscribe to `local-air/device/local_air_living_room/illuminance/state`. This example shows 3 lux.
+
+```json
+{"simulated":false,"sampled_ms":1800000000000,"unit":"lx","value":3.0}
+```
+
+The CGS1 reads ambient light from the BH1721 about once a second, even with the screen off. A read error makes this channel `offline`. Zero lux is valid. The simulator and the on-device history omit this channel.
+
+Check both `availability` and `illuminance/availability` under the same device root. Firmware 0.2.17 does not publish this channel.
 
 ## Observe a broker {#observe-a-broker}
 

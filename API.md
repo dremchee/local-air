@@ -311,13 +311,15 @@ If a POST was interrupted, read the current state first. Do not automatically re
 
 ## MQTT
 
-For Home Assistant, enable publishing to your home broker in the MQTT section. In **Local** mode with the `cgs1` suffix, the topic root is `local-air/device/local_air_cgs1`. A different suffix changes the last segment. Use the five channel keys from `/v1/state`.
+For Home Assistant, enable publishing to your home broker in the MQTT section. In **Local** mode with the `cgs1` suffix, the topic root is `local-air/device/local_air_cgs1`. A different suffix changes the last segment. The device publishes the five channel keys from `/v1/state` plus `illuminance` in lux (`lx`). The BH1721 reading is independent of LCD brightness and has no history channel.
 
 | Topic relative to root | Data |
 | --- | --- |
 | `availability` | `online` or `offline` for the process, QoS 1, retain |
 | `co2/availability` | Availability of the specific channel, QoS 1, retain |
 | `co2/state` | Fresh sample without user corrections. QoS 0 when automatic, QoS 1 when manual, no retain |
+| `illuminance/availability` | `online` for a valid dated BH1721 reading, otherwise `offline`. QoS 1, retain |
+| `illuminance/state` | Ambient light in lux. Same payload shape and QoS as `co2/state`, with `"unit":"lx"` |
 
 ```json
 {"simulated":false,"sampled_ms":1800000000000,"unit":"ppm","value":747.0}
@@ -325,7 +327,7 @@ For Home Assistant, enable publishing to your home broker in the MQTT section. I
 
 Check both availability levels. During warm-up, when disconnected, with a stale sample, or with an unreliable date, numeric messages are skipped. After subscribing, wait for the next fresh sample. A manual publish may repeat an old timestamp. Home Assistant Discovery is available for adding entities automatically.
 
-In **Qingping** mode, the topic is `qingping/<MAC>/up`, with the MAC in uppercase without colons. The payload with `"type":"12"` contains `sensorData` and the time in Unix **seconds**. QoS 1, no retain. This mode has no Discovery and no Local availability topics. Control commands and history delivery over MQTT are not implemented. The broker connection does not use TLS. [MQTT formats and examples](station/docs/MQTT.md).
+In **Qingping** mode, the topic is `qingping/<MAC>/up`, with the MAC in uppercase without colons. The payload with `"type":"12"` contains `sensorData` and the time in Unix **seconds**. When available, `sensorData[0].illuminance.value` gives the ambient light in lux as a Local Air extension. QoS 1, no retain. This mode has no Discovery and no Local availability topics. Control commands and history delivery over MQTT are not implemented. The broker connection does not use TLS. [MQTT formats and examples](station/docs/MQTT.md).
 
 ## Testing without a device
 

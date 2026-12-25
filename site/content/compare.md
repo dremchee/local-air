@@ -30,7 +30,7 @@ This comparison covers the first-revision CGS1 with a Senseair S8 and stock firm
 | Vendor account | Phone access goes through [Qingping Home or Mi Home](https://www.qingping.co/air-monitor/) and a vendor account. | No account. During a 10-minute capture, the monitor talked only to the local MQTT broker. |
 | 15-minute history | 24 hours (96 readings). Older days keep only daily lows and highs. | [31 days](./sensors#history) (2,976 readings), on the display and in a browser. |
 | Settings from a phone | Only through the vendor app. | The [web panel](./web) on your home network: display, sensors, Wi-Fi, time, weather and MQTT. |
-| Home Assistant | Needs [Private Access](https://developer.qingping.co/private/access-instructions) and a compatible integration, or manual MQTT setup. | [Discovery](./mqtt/home-assistant) adds all five readings. Each has its own availability, so a warming sensor shows as unavailable instead of a stale number. |
+| Home Assistant | Needs [Private Access](https://developer.qingping.co/private/access-instructions) and a compatible integration, or manual MQTT setup. | [Discovery](./mqtt/home-assistant) adds five air readings and, on supported builds, [illuminance](./mqtt/messages#illuminance). Each has its own availability, so a warming sensor shows as unavailable instead of a stale number. |
 | Backup | History stays inside the stock app. | [Export settings and history](./backup) as JSON and restore them on the device. |
 | Updates | The manufacturer decides what to ship and when. | [Signed updates over Wi-Fi](./ota) after a [trial boot](./install). A failed update rolls back on its own. |
 

@@ -10,7 +10,7 @@ export const chapters = {
     },
     {
       slug: 'messages',
-      sections: ['local-message-format', 'observe-a-broker'],
+      sections: ['local-message-format', 'illuminance', 'observe-a-broker'],
     },
     {
       slug: 'qingping',

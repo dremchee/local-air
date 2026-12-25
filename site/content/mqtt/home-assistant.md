@@ -7,7 +7,7 @@ description: Automatic MQTT discovery and manual Home Assistant sensor configura
 
 # Home Assistant Discovery {#home-assistant-discovery}
 
-Automatic discovery requires the Local format and an enabled Discovery option. The station announces five sensor configurations with retained QoS 1 messages under these topics.
+Automatic discovery requires the Local format and an enabled Discovery option. The broker retains one QoS 1 configuration per sensor. Version 0.2.17 publishes the first five. Builds with [ambient light support](./messages#illuminance) also announce `Illuminance` on the same CGS1 device with device class `illuminance` and unit `lx`.
 
 ```text
 homeassistant/sensor/local_air_living_room/co2/config
@@ -15,6 +15,7 @@ homeassistant/sensor/local_air_living_room/pm25/config
 homeassistant/sensor/local_air_living_room/temperature/config
 homeassistant/sensor/local_air_living_room/humidity/config
 homeassistant/sensor/local_air_living_room/tvoc/config
+homeassistant/sensor/local_air_living_room/illuminance/config
 ```
 
 Each announcement provides a distinct unique ID, the shared device identifier, state topic, unit, measurement device class, and both availability topics. The sensor expires after 10 seconds without a state update. On a new Home Assistant `online` message in `homeassistant/status`, Local Air resends discovery, availability and current readings.
