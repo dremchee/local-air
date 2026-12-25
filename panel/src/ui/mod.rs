@@ -15,6 +15,7 @@ mod menu;
 mod mqtt;
 mod preview;
 pub mod quality;
+mod reading_scale;
 mod resources;
 mod savers;
 mod scroll;

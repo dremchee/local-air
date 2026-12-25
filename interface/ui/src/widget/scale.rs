@@ -70,7 +70,11 @@ impl Scale<'_> {
             }
         }
         if let Some(fraction) = self.marker {
-            let i = ((fraction * n) as usize).min(self.bands.len() - 1);
+            // Each limit is inclusive. At the joint, keep the pointer on
+            // the preceding segment instead of jumping across the gap.
+            let i = ((fraction * n).ceil() as usize)
+                .saturating_sub(1)
+                .min(self.bands.len() - 1);
             let x = self.left + i as f32 * (width + GAP) + (fraction * n - i as f32) * width;
             // Whole pixels keep a sub-unit correction from moving the marker.
             let x = x.clamp(self.left + MARKER, self.right - MARKER).round();

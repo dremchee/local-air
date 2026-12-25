@@ -1,42 +1,13 @@
 //! CGS1 QAboutPage: the current value is independent of the selected history slot.
 use super::{Index, Metric};
 use crate::nav::STANDARD_Y;
-use crate::ui::typography::baseline;
+use crate::ui::reading_scale::{ReadingScale, LEFT, RIGHT};
 use crate::ui::*;
-use air_ui::text::{aligned, fitting};
 
-/// The scale runs between these edges.
-const LEFT: f32 = 36.;
-const RIGHT: f32 = 684.;
-const BAR_Y: f32 = 388.;
 const TEXT_Y: f32 = 480.;
 
 const WHITE: Color32 = Color32::WHITE;
 use crate::ui::settings::MUTED;
-
-/// Where a value sits on the scale, as a fraction of the whole width. Every band
-/// gets an equal share; the open ends are as wide as their neighbours.
-fn marker(bands: &[(f64, u32, Key)], value: f64) -> f32 {
-    let n = bands.len();
-    let Some(i) = bands.iter().position(|b| value <= b.0) else {
-        return 1.;
-    };
-    if n < 2 {
-        return 0.5;
-    }
-    let low = |i: usize| match i {
-        0 if bands[0].0 > 0. => 0.,
-        0 => 2. * bands[0].0 - bands[1].0,
-        _ => bands[i - 1].0,
-    };
-    let high = if i + 1 < n {
-        bands[i].0
-    } else {
-        2. * low(i) - low(i - 1)
-    };
-    let fraction = ((value - low(i)) / (high - low(i))).clamp(0., 1.);
-    (i as f32 + fraction as f32) / n as f32
-}
 
 impl Egui {
     pub(super) fn finish_legend(&self, app: &App, p: &Painter, bottom: f32, end: f32) {
@@ -142,54 +113,18 @@ impl Egui {
         };
 
         let scroll = app.visual_scroll();
-        // Reading: large value with its unit on the same baseline, level on the right.
-        let base = 252. - scroll;
-        let bar_y = BAR_Y - scroll;
-        let digits = p.layout_no_wrap(number, FontId::new(160., din()), color);
-        let mut right = LEFT + digits.size().x;
-        p.galley(pos2(LEFT, base - baseline(&digits)), digits, color);
-        if !unit.is_empty() {
-            let g = p.layout_no_wrap(unit.into(), FontId::proportional(36.), color);
-            let x = right + 12.;
-            right = x + g.size().x;
-            p.galley(pos2(x, base - baseline(&g)), g, color);
+        ReadingScale {
+            number,
+            unit,
+            value,
+            color,
+            level,
+            bands: quality::bands(key, china),
         }
-        if value.is_some() {
-            let width = (RIGHT - right - 24.).max(160.);
-            let text = locale.text(level);
-            let size = fitting(p, text, 36., width, 100.);
-            let font = FontId::proportional(size);
-            let g = aligned(p, text, font, color, width, egui::Align::RIGHT);
-            #[cfg(test)]
-            assert!(g.size().y <= 100., "{locale:?}: {level:?}");
-            p.galley(
-                pos2(RIGHT - g.rect.max.x, 136. - scroll - g.rect.min.y),
-                g,
-                color,
-            );
-        }
-
-        // Scale: labels over thin rounded segments, thresholds at their joints.
-        let bands = quality::bands(key, china);
-        let bands: Vec<_> = bands
-            .iter()
-            .map(|&(upper, rgb, name)| air_ui::widget::Band {
-                color: quality::color(rgb),
-                name: locale.text(name),
-                limit: upper.is_finite().then(|| match metric {
-                    Metric::Sensor(sensor) => units.limit(sensor, upper),
-                    Metric::Index(_) => upper.to_string(),
-                }),
-            })
-            .collect();
-        air_ui::widget::Scale {
-            left: LEFT,
-            right: RIGHT,
-            y: bar_y,
-            bands: &bands,
-            marker: value.map(|v| marker(quality::bands(key, china), v)),
-        }
-        .paint(p);
+        .paint(p, locale, scroll, |upper| match metric {
+            Metric::Sensor(sensor) => units.limit(sensor, upper),
+            Metric::Index(_) => upper.to_string(),
+        });
 
         let (reference, info) = match metric {
             Metric::Index(Index::Poa) => ("T/CABEE 011-2021", Key::PoaInfo),
@@ -246,18 +181,6 @@ mod tests {
     fn tap(nav: &mut App, x: f32, y: f32) {
         nav.input(Pointer::Down(point(x, y)));
         nav.input(Pointer::Up(point(x, y)));
-    }
-
-    #[test]
-    fn marker_sits_within_its_band() {
-        let at = |key, v| marker(quality::bands(key, false), v);
-        assert_eq!(at("co2", 500.), 0.125);
-        assert_eq!(at("co2", 1000.), 0.25);
-        assert_eq!(at("co2", 3500.), 0.875);
-        assert_eq!(at("co2", 99999.), 1.);
-        assert_eq!(at("pmv", -1.), 2.5 / 7.);
-        assert_eq!(at("pmv", -9.), 0.);
-        assert_eq!(at("poa", 40.), 0.25);
     }
 
     #[test]
