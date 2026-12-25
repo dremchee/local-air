@@ -1,5 +1,5 @@
 //! CGS1 type 12 uplink only. Existing HA subscriptions own their discovery topics.
-use super::{sample, Batch, Frame, Link, Sent, KEYS, ORDER};
+use super::{sample, Batch, Frame, Link, Sent, KEYS, LIGHT_KEY, ORDER};
 use rumqttc::{AsyncClient, ClientError, QoS};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -48,11 +48,12 @@ impl Sent {
     pub(super) fn publish_qingping(
         &mut self,
         mac: &str,
+        read_lux: fn() -> Option<u16>,
         client: &AsyncClient,
         frame: Frame,
         batch: Batch,
     ) -> Result<(usize, bool), ClientError> {
-        let Some((payload, has_values)) = self.qingping_packet(mac, frame, batch, || {
+        let Some((payload, has_values)) = self.qingping_packet(mac, frame, batch, read_lux, || {
             battery(Path::new("/sys/class/power_supply/battery"))
         }) else {
             return Ok((0, false));
@@ -71,6 +72,7 @@ impl Sent {
         mac: &str,
         frame: Frame,
         batch: Batch,
+        read_lux: impl FnOnce() -> Option<u16>,
         battery: impl FnOnce() -> Option<Value>,
     ) -> Option<(Value, bool)> {
         if frame.scenario.is_some() || frame.now_ms < 1000 {
@@ -79,10 +81,10 @@ impl Sent {
         let s = frame.sensors;
         let readings = ORDER.map(|sensor| sample(frame.now_ms, s.get(sensor)));
         let stamps = readings.map(|r| Some(r.map(|(at, _)| at)));
-        if batch == Batch::Tick && self.0 == stamps {
+        if batch == Batch::Tick && self.air == stamps {
             return None;
         }
-        self.0 = stamps;
+        self.air = stamps;
         let latest = readings.iter().flatten().map(|(at, _)| *at).max();
         let mut point = json!({"timestamp":{"value":latest.unwrap_or(frame.now_ms) / 1000},
                               "pm10":{"status":3,"value":99999}});
@@ -95,6 +97,10 @@ impl Sent {
                 None => json!({"status":3}),
             };
         }
+        let light = frame.clock_trusted.then(read_lux).flatten();
+        if let Some(lux) = light {
+            point[LIGHT_KEY] = json!({"status":0,"value":lux});
+        }
         if let Some(power) = battery() {
             point["battery"] = power;
         }
@@ -103,7 +109,7 @@ impl Sent {
             "third_state":1, "version":concat!("local-air/",env!("CARGO_PKG_VERSION")),
             "sensorData":[point]
         });
-        Some((payload, latest.is_some()))
+        Some((payload, latest.is_some() || light.is_some()))
     }
 }
 
@@ -138,6 +144,18 @@ mod tests {
     }
 
     #[test]
+    fn missing_light_is_omitted_from_the_compatibility_packet() {
+        let mut frame = Frame::from(Feed::default().snapshot());
+        frame.now_ms = 1_797_336_004_000;
+        frame.clock_trusted = true;
+        let (packet, has_values) = Sent::default()
+            .qingping_packet("020800AACDEF", frame, Batch::Report, || None, || None)
+            .unwrap();
+        assert!(!has_values);
+        assert!(packet["sensorData"][0].get(LIGHT_KEY).is_none());
+    }
+
+    #[test]
     fn live_point_uses_sample_time_suppresses_repeats_and_marks_unavailable_channels() {
         const NOW: u64 = 1_797_336_004_000;
         let mut s = Feed::default().snapshot().sensors;
@@ -162,9 +180,11 @@ mod tests {
                 Frame {
                     sensors,
                     now_ms,
+                    clock_trusted: true,
                     scenario,
                 },
                 batch,
+                || Some(4),
                 || Some(json!({"value":99,"status":1})),
             )
         };
@@ -181,6 +201,7 @@ mod tests {
                 "co2":{"value":617.0,"status":0}, "temperature":{"value":22.5,"status":0},
                 "humidity":{"value":55.0,"status":0}, "tvoc":{"value":321.0,"status":0},
                 "pm25":{"value":4.0,"status":0}, "pm10":{"value":99999,"status":3},
+                "illuminance":{"value":4,"status":0},
                 "battery":{"value":99,"status":1}
             }])
         );
@@ -192,9 +213,9 @@ mod tests {
         s.pm25.age_ms = Some(3000);
         s.temperature.sampled_ms = Some(NOW + 100);
         s.humidity.powered = false;
-        let (empty, has_values) = send(s, NOW, None, Batch::Tick).unwrap();
-        assert!(!has_values);
-        let point = &empty["sensorData"][0];
+        let (light_only, has_values) = send(s, NOW, None, Batch::Tick).unwrap();
+        assert!(has_values);
+        let point = &light_only["sensorData"][0];
         assert_eq!(point["pm25"], json!({"status":3,"value":99999}));
         for key in ["co2", "tvoc", "temperature", "humidity"] {
             assert_eq!(point[key], json!({"status":3}));

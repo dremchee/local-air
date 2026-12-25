@@ -65,6 +65,7 @@ fn frame(state: &Value) -> Option<Frame> {
     Some(Frame {
         now_ms,
         sensors,
+        clock_trusted: true,
         scenario: None,
     })
 }
@@ -107,6 +108,7 @@ pub(super) fn run() -> io::Result<()> {
         Frame {
             now_ms: sample.now_ms,
             sensors: sample.sensors,
+            clock_trusted: true,
             scenario: None,
         }
     })?;

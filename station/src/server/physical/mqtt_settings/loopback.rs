@@ -395,7 +395,14 @@ fn station_distinguishes_retained_status_from_a_new_ha_birth() {
     broker.send(Packet::Publish(birth.clone()));
 
     let announce = |broker: &mut Broker, at, ppm| {
-        for key in ["co2", "pm25", "temperature", "humidity", "tvoc"] {
+        for key in [
+            "co2",
+            "pm25",
+            "temperature",
+            "humidity",
+            "tvoc",
+            "illuminance",
+        ] {
             let Some(Packet::Publish(config)) = broker.receive() else {
                 panic!("missing Discovery")
             };

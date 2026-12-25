@@ -36,6 +36,8 @@ const ORDER: [Sensor; 5] = [
     Sensor::Humidity,
     Sensor::Tvoc,
 ];
+const LIGHT_KEY: &str = "illuminance";
+const LIGHT_UNIT: &str = "lx";
 const KEYS: [&str; 5] = [
     ORDER[0].key(),
     ORDER[1].key(),
@@ -54,6 +56,7 @@ enum SessionStatus {
 pub struct Link {
     id: String,
     physical: bool,
+    read_lux: fn() -> Option<u16>,
     host: std::net::Ipv4Addr,
     credentials: Option<(String, String)>,
     port: u16,
@@ -79,6 +82,13 @@ impl Link {
         Ok(Self {
             id: format!("local_air_sim_{suffix}"),
             physical: false,
+            read_lux: || {
+                std::fs::read_to_string("/sys/bus/i2c/devices/3-0023/bh1721")
+                    .ok()?
+                    .trim()
+                    .parse()
+                    .ok()
+            },
             host: std::net::Ipv4Addr::LOCALHOST,
             credentials: None,
             port,
@@ -154,7 +164,11 @@ impl Link {
 // None until the first publication, then Some(None) for an unavailable channel
 // or Some(Some(t)) for the actual sample time. Errors never refresh that time.
 #[derive(Default)]
-struct Sent([Option<Option<u64>>; 5]);
+struct Sent {
+    air: [Option<Option<u64>>; ORDER.len()],
+    light: Option<Option<u64>>,
+    light_poll: Option<Instant>,
+}
 
 fn sample(now: u64, r: Reading) -> Option<(u64, f32)> {
     let time = r.sampled_ms?;
@@ -168,6 +182,7 @@ fn sample(now: u64, r: Reading) -> Option<(u64, f32)> {
 
 pub struct Frame {
     pub now_ms: u64,
+    pub clock_trusted: bool,
     pub sensors: Sensors,
     pub scenario: Option<crate::simulation::Scenario>,
 }
@@ -175,6 +190,7 @@ impl From<Snapshot> for Frame {
     fn from(s: Snapshot) -> Self {
         Self {
             now_ms: s.now_ms,
+            clock_trusted: true,
             sensors: s.sensors,
             scenario: Some(s.scenario),
         }
@@ -209,15 +225,14 @@ impl Sent {
         batch: Batch,
     ) -> Result<(usize, bool), ClientError> {
         if let Some(mac) = &link.qingping {
-            return self.publish_qingping(mac, client, frame, batch);
+            return self.publish_qingping(mac, link.read_lux, client, frame, batch);
         }
         let announce = batch == Batch::Announce;
         let manual = batch == Batch::Report;
         let mut has_values = false;
         let mut receipts = 0;
         if announce && link.ha_discovery {
-            for i in 0..KEYS.len() {
-                let (topic, json) = link.discovery(i);
+            for (topic, json) in link.discovery() {
                 client.try_publish(topic, QoS::AtLeastOnce, true, json.to_string())?;
                 receipts += 1;
             }
@@ -254,14 +269,38 @@ impl Sent {
         }
         let s = snapshot.sensors;
         let root = link.root();
-        for (index, reading) in ORDER.map(|sensor| s.get(sensor)).into_iter().enumerate() {
-            let current = sample(snapshot.now_ms, reading);
+        // The BH1721 is independent of the five archived channels. Poll only
+        // on the MQTT worker, even with manual LCD brightness or a dark screen.
+        let dated = snapshot.clock_trusted && snapshot.now_ms != 0;
+        let light = (link.physical
+            && (manual
+                || !dated
+                || self
+                    .light_poll
+                    .is_none_or(|at| at.elapsed() >= Duration::from_secs(1))))
+        .then(|| {
+            self.light_poll = dated.then(Instant::now);
+            let current = self
+                .light_poll
+                .and_then(|_| (link.read_lux)())
+                .map(|lux| (snapshot.now_ms, f32::from(lux)));
+            (LIGHT_KEY, LIGHT_UNIT, current, &mut self.light)
+        });
+        let air = ORDER.into_iter().zip(&mut self.air).map(|(sensor, sent)| {
+            let reading = s.get(sensor);
+            (
+                sensor.key(),
+                reading.unit,
+                sample(snapshot.now_ms, reading),
+                sent,
+            )
+        });
+        for (key, unit, current, sent) in air.chain(light) {
             let stamp = current.map(|(t, _)| t);
-            let previous = self.0[index];
+            let previous = *sent;
             if previous == Some(stamp) && !(manual && current.is_some()) {
                 continue;
             }
-            let key = KEYS[index];
             if previous.map(|v| v.is_some()) != Some(current.is_some()) {
                 let status = if current.is_some() {
                     "online"
@@ -279,7 +318,7 @@ impl Sent {
                     simulated: snapshot.scenario.is_some(),
                     scenario: snapshot.scenario,
                     sampled_ms,
-                    unit: reading.unit,
+                    unit,
                     value,
                 };
                 publish(
@@ -288,7 +327,7 @@ impl Sent {
                     serde_json::to_vec(&payload).unwrap(),
                 )?;
             }
-            self.0[index] = Some(stamp);
+            *sent = Some(stamp);
         }
         Ok(())
     }

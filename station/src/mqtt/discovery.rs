@@ -1,12 +1,26 @@
 //! Optional Home Assistant adapter. Plain MQTT uses only the sensor keys.
-use super::{Link, ORDER};
+use super::{Link, LIGHT_KEY, LIGHT_UNIT, ORDER};
+use air_sensors::HomeAssistant;
 use serde_json::{json, Value};
 pub(super) const BIRTH: &str = "homeassistant/status";
 impl Link {
-    pub(super) fn discovery(&self, index: usize) -> (String, Value) {
-        let sensor = ORDER[index];
-        let key = sensor.key();
-        let ha = sensor.home_assistant();
+    pub(super) fn discovery(&self) -> impl Iterator<Item = (String, Value)> + '_ {
+        let light = self.physical.then_some((
+            LIGHT_KEY,
+            HomeAssistant {
+                name: "Illuminance",
+                device_class: LIGHT_KEY,
+                unit: LIGHT_UNIT,
+            },
+        ));
+        ORDER
+            .into_iter()
+            .map(|s| (s.key(), s.home_assistant()))
+            .chain(light)
+            .map(|(key, ha)| self.config(key, ha))
+    }
+
+    fn config(&self, key: &str, ha: HomeAssistant) -> (String, Value) {
         let (name, class, unit) = (ha.name, ha.device_class, ha.unit);
         let root = self.root();
         let id = &self.id;
@@ -50,7 +64,7 @@ mod tests {
         ];
         for (i, (key, name, class, unit)) in expected.iter().enumerate() {
             assert_eq!(super::super::KEYS[i], *key);
-            let (topic, config) = link.discovery(i);
+            let (topic, config) = link.discovery().nth(i).unwrap();
             assert_eq!(
                 topic,
                 format!("homeassistant/sensor/local_air_sim_office/{key}/config")
@@ -68,7 +82,12 @@ mod tests {
             );
             assert_eq!(
                 config,
-                Link::new(1883, "office", true).unwrap().discovery(i).1
+                Link::new(1883, "office", true)
+                    .unwrap()
+                    .discovery()
+                    .nth(i)
+                    .unwrap()
+                    .1
             );
         }
     }

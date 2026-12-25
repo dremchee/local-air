@@ -76,6 +76,7 @@ impl From<Snapshot> for Frame {
     fn from(s: Snapshot) -> Self {
         Self {
             now_ms: s.now_ms,
+            clock_trusted: s.clock_trusted,
             sensors: s.sensors,
             scenario: None,
         }

@@ -139,7 +139,10 @@ fn hardware_id_and_topics_are_disjoint_and_simulation_cannot_leak() {
     .unwrap();
     assert!(published);
     assert!(!link.health().to_string().contains("secret"));
-    assert_eq!(link.discovery(0).1["unique_id"], "local_air_lab_co2");
+    assert_eq!(
+        link.discovery().next().unwrap().1["unique_id"],
+        "local_air_lab_co2"
+    );
 }
 
 #[test]
@@ -219,4 +222,58 @@ fn crc_does_not_refresh_a_sample_and_recovery_restores_only_live_data() {
     assert_eq!(back[0].2, "online");
     let body: Value = serde_json::from_str(&back[1].2).unwrap();
     assert_eq!(body["sampled_ms"], 16800);
+}
+
+#[test]
+fn light_is_physical_only_and_recovers_without_publishing_a_stale_value() {
+    let mut link = Link::station(std::net::Ipv4Addr::LOCALHOST, 1883, "lab", true, None).unwrap();
+    let (topic, config) = link.discovery().last().unwrap();
+    assert_eq!(
+        topic,
+        "homeassistant/sensor/local_air_lab/illuminance/config"
+    );
+    assert_eq!(config["device_class"], "illuminance");
+    assert_eq!(config["unit_of_measurement"], "lx");
+    assert_eq!(config["state_class"], "measurement");
+    assert_eq!(Link::new(1883, "sim", true).unwrap().discovery().count(), 5);
+
+    let mut sent = Sent::default();
+    let mut frame = crate::live::Feed::default().snapshot();
+    let mut send = |trusted, at, manual, read: fn() -> Option<u16>| {
+        frame.clock_trusted = trusted;
+        frame.now_ms = at;
+        link.read_lux = read;
+        let mut messages = vec![];
+        sent.update(&link, frame, manual, |topic, retain, data| {
+            if let Some(suffix) = topic.strip_prefix("local-air/device/local_air_lab/illuminance/")
+            {
+                assert_eq!(retain, suffix == "availability");
+                messages.push(if retain {
+                    json!(String::from_utf8(data).unwrap())
+                } else {
+                    assert_eq!(suffix, "state");
+                    serde_json::from_slice(&data).unwrap()
+                });
+            }
+            Ok(())
+        })
+        .unwrap();
+        messages
+    };
+    let skip = || panic!("unexpected light poll");
+    assert_eq!(send(false, 1000, false, skip), [json!("offline")]);
+    assert_eq!(
+        send(true, 2000, false, || Some(0)),
+        [
+            json!("online"),
+            json!({"simulated":false,"sampled_ms":2000,"unit":"lx","value":0.0})
+        ]
+    );
+    assert!(send(true, 2100, false, skip).is_empty());
+    assert_eq!(send(true, 2200, true, || None), [json!("offline")]);
+    assert!(send(true, 2300, true, || None).is_empty());
+    assert_eq!(send(true, 2400, true, || Some(4))[1]["value"], 4.);
+    assert_eq!(send(false, 2500, false, skip), [json!("offline")]);
+    assert!(send(true, 0, true, skip).is_empty());
+    assert_eq!(send(true, 2600, false, || Some(7))[1]["value"], 7.);
 }
