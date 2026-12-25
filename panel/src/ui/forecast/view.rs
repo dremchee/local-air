@@ -1,6 +1,6 @@
-use super::{data::Report, *};
+use super::{aqi::tint, data::Report, *};
 use crate::weather_provider::Kind;
-use crate::{datetime::Clock, locale::Locale, screen::Preferences};
+use crate::{datetime::Clock, screen::Preferences};
 use air_ui::widget::chart::Capsule;
 use egui::Stroke;
 
@@ -221,19 +221,6 @@ impl Egui {
     }
 }
 
-// Both sources provide an index. Never interpret it as a particle concentration.
-const LEVELS: [(u16, u32); 6] = [
-    (50, 0x00e400),
-    (100, 0xffd600),
-    (150, 0xff7e00),
-    (200, 0xff3030),
-    (300, 0xcc0065),
-    (u16::MAX, 0x9c183a),
-];
-fn tint(aqi: u16) -> Color32 {
-    quality::color(LEVELS.iter().find(|(limit, _)| aqi <= *limit).unwrap().1)
-}
-
 fn temperature(prefs: &Preferences, n: i16) -> String {
     crate::ui::degrees(prefs.units.convert(Sensor::Temperature, n.into()))
 }
@@ -352,12 +339,22 @@ impl Egui {
         let panel = &app.forecast;
         let prefs = &app.screen.prefs;
         let locale = prefs.locale;
-        let title = locale.text(match panel.view {
-            View::Weather => Key::ForecastWeather,
-            View::Aqi | View::About => Key::ForecastAqi,
-        });
+        let about_title;
+        let title = match panel.view {
+            View::Weather => locale.text(Key::ForecastWeather),
+            View::Aqi => locale.text(Key::ForecastAqi),
+            View::About => {
+                about_title = format!("{} · US AQI", locale.text(Key::MetricHelp));
+                &about_title
+            }
+        };
+        let (demo_x, title_width) = if panel.view == View::About {
+            (626., 410.)
+        } else {
+            (534., 335.)
+        };
         air_ui::widget::Header::new(title, self.icon("back"))
-            .width(if panel.live() { 288. } else { 335. })
+            .width(if panel.live() { 288. } else { title_width })
             .paint(p);
         let fix = |p: &Painter| {
             if let Some((label, _)) = app.forecast_fix() {
@@ -382,13 +379,13 @@ impl Egui {
             self.weather_credit(app, p, area.max.x, 60., true);
         } else {
             p.rect_filled(
-                Rect::from_center_size(pos2(534., 60.), vec2(128., 46.)),
+                Rect::from_center_size(pos2(demo_x, 60.), vec2(128., 46.)),
                 23.,
                 settings::SURFACE,
             );
             text(
                 p,
-                534.,
+                demo_x,
                 60.,
                 24.,
                 109.,
@@ -422,7 +419,7 @@ impl Egui {
             }
         };
         match panel.view {
-            View::About => about(p, locale, report.hourly[0].aqi),
+            View::About => aqi::about(p, prefs, report, place_clock(prefs, report)),
             View::Weather | View::Aqi if report.daily.is_empty() => {
                 text(
                     p,
@@ -723,36 +720,6 @@ fn days(p: &Painter, prefs: &Preferences, r: &Report, x0: f32, aqi: bool) {
                 WHITE,
             );
         }
-    }
-}
-
-fn about(p: &Painter, locale: Locale, aqi: Option<u16>) {
-    text(
-        p,
-        360.,
-        171.,
-        56.,
-        440.,
-        &format!("US AQI  {}", index_text(aqi)),
-        aqi.map_or(color::variant::MUTED_COOL, tint),
-    );
-    typography::BODY
-        .layout(p, locale.text(Key::ForecastNote), 600., WHITE)
-        .paint(p, pos2(60., 215.));
-    for (i, ((_, rgb), range)) in LEVELS
-        .into_iter()
-        .zip(["0–50", "51–100", "101–150", "151–200", "201–300", "301+"])
-        .enumerate()
-    {
-        let x = 60. + (i % 2) as f32 * 315.;
-        let y = 421. + (i / 2) as f32 * 85.;
-        p.rect_filled(
-            Rect::from_min_size(pos2(x, y - 31.), vec2(285., 62.)),
-            18.,
-            settings::SURFACE,
-        );
-        p.circle_filled(pos2(x + 33., y), 11., quality::color(rgb));
-        text(p, x + 158., y, 28., 205., range, WHITE);
     }
 }
 

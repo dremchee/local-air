@@ -200,7 +200,11 @@ The grid and legend markers come from the local copy via `sh ../tools/run.sh ass
 
 In the simulation, swipe right on the readings display. On the summary, tap the weather row or AQI to open the chart. Swiping moves the chart. In each chart, the "24 hours" and "15 days" periods remember their scroll position separately until you exit. When returning from the AQI help, the period and chart position are kept. If the forecast became shorter, the chart edge is clamped to the last available day. After data loss, both positions reset. Choosing a standard for indoor PM2.5 keeps the US AQI scale for the outdoor forecast.
 
-Reproducing from the `panel` directory requires the panel's local fonts. The commands create six state snapshots and 19 images in a new directory.
+Tap **i** on the AQI chart to open the [outdoor scale](src/ui/forecast/aqi.rs). The marker follows the current hour, even on the daily chart. The forecast line shows the first hour in a different [US AQI category](https://www.airnow.gov/aqi/aqi-basics/), or the next available hour if the category stays the same. Times follow the selected city. Without a current AQI, the page omits the marker and activity advice. The [activity guidance](https://www.airnow.gov/sites/default/files/2023-03/air-quality-guide-for-particle-pollution_0.pdf) describes air quality only.
+
+The demo frame `aqi-about.png` shows 43 now and 56 at 14:00. Run `cargo test --locked --offline -p air-display --lib ui::forecast::aqi` to check category boundaries, gaps, midnight and the scale in all nine languages.
+
+Reproducing from the `panel` directory requires the panel's local fonts. The commands create six state snapshots and 18 images in a new directory.
 
 ```sh
 mkdir -p target

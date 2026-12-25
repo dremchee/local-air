@@ -1,4 +1,5 @@
 //! Weather and AQI charts, and the outdoor values of the home screen.
+mod aqi;
 #[cfg(test)]
 mod home_tests;
 mod sky;
