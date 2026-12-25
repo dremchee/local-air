@@ -37,12 +37,15 @@ fn number(v: &Value) -> Result<f64> {
 fn strval(v: &Value) -> Result<&str> {
     v.as_str().context("expected string")
 }
-fn channels(map: &Value) -> Result<()> {
+const LIGHT: &str = "illuminance";
+
+fn channels(map: &Value, light: bool) -> Result<()> {
     ensure!(
-        map.as_object().is_some_and(
-            |o| o.len() == CHANNELS.len() && CHANNELS.iter().all(|k| o.contains_key(*k))
-        ),
-        "expected the five CGS1 sensor channels"
+        map.as_object()
+            .is_some_and(|o| o.len() == CHANNELS.len() + usize::from(light)
+                && CHANNELS.iter().all(|k| o.contains_key(*k))
+                && o.contains_key(LIGHT) == light),
+        "unexpected CGS1 sensor channels"
     );
     Ok(())
 }

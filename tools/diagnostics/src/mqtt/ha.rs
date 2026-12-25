@@ -2,12 +2,20 @@
 //! automation exports live states and Rust checks HA's own entity registry.
 use super::*;
 fn validate(states: &Value, mode: &str, physical: Option<&Value>) -> Result<()> {
-    channels(states)?;
+    let light = mode == "observe" || physical.is_some_and(|p| p.get(LIGHT).is_some());
+    channels(states, light)?;
     let read = |key: &str| -> Result<f64> {
         let n = strval(&states[key])?.parse::<f64>()?;
         ensure!(n.is_finite());
         Ok(n)
     };
+    if light {
+        let lux = read(LIGHT)?;
+        ensure!((0.0..=65535.).contains(&lux) && lux.fract() == 0.);
+        if let Some(expected) = physical {
+            ensure!(lux == number(&expected[LIGHT])?);
+        }
+    }
     if mode == "on" {
         ensure!((read("pm25")? - 8.5128).abs() < 0.001)
     } else {
@@ -172,7 +180,10 @@ fn ha_state_checks() {
     let mut states = json!({"co2":"747", "temperature":"22", "humidity":"33", "tvoc":"213", "pm25":"unavailable"});
     let expected = json!({"co2":747, "temperature":22, "humidity":33, "tvoc":213});
     validate(&states, "off", Some(&expected)).unwrap();
+    assert!(validate(&states, "observe", None).is_err());
+    states[LIGHT] = json!("0");
     validate(&states, "observe", None).unwrap();
+    states.as_object_mut().unwrap().remove(LIGHT);
     assert!(validate(&states, "on", None).is_err());
     states["pm25"] = json!("8.5128");
     validate(&states, "on", None).unwrap();

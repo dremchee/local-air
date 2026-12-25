@@ -15,7 +15,7 @@ fn compare(dir: &Path) -> Result<()> {
     for line in messages.lines() {
         let (topic, key, data) = packet(line)?;
         ensure!(
-            CHANNELS.contains(&key) || topic == format!("{ROOT}/availability"),
+            CHANNELS.contains(&key) || key == LIGHT || topic == format!("{ROOT}/availability"),
             "unexpected topic: {topic}"
         );
         if topic.ends_with("/config") {
@@ -34,6 +34,11 @@ fn compare(dir: &Path) -> Result<()> {
                     && data.get("scenario").is_none()
             );
             let stamp = num(&data["sampled_ms"])?;
+            // The light sensor is MQTT-only and has no SQLite observations.
+            if key == LIGHT {
+                ensure!(stamp > 0 && data["unit"] == "lx" && number(&data["value"])? >= 0.);
+                continue;
+            }
             let raw: f64 = db.query_row(
                 "SELECT value FROM observations WHERE ready=1 AND sensor=? AND at_ms=?",
                 rusqlite::params![key, stamp],
@@ -49,6 +54,8 @@ fn compare(dir: &Path) -> Result<()> {
             );
         }
     }
+    // Also accept recordings from before the light channel was added.
+    configs.remove(LIGHT);
     ensure!(configs == CHANNELS.into_iter().collect());
     ensure!(
         samples.keys().copied().collect::<BTreeSet<_>>() == CHANNELS[..4].iter().copied().collect()
@@ -95,6 +102,9 @@ pub fn replay(dir: &Path, image: &str) -> Result<()> {
             if topic != format!("{ROOT}/availability") || payload == "online" {
                 saved.insert(topic, payload);
             }
+        } else if key == LIGHT && topic.ends_with("/state") {
+            expected[key] = parse(payload)?["value"].clone();
+            frame.insert(topic, payload);
         } else if topic.ends_with("/state")
             && parse(payload)?["sampled_ms"] == state["sensors"][key]["sampled_ms"]
         {
@@ -143,14 +153,14 @@ fn compare_observed(messages: &[String], output: &[String], ha: &Value) -> Resul
         .map(parse)
         .collect::<Result<Vec<_>>>()?;
     ensure!(!samples.is_empty() && output.last().is_some_and(|v| v == "STOPPED"));
-    channels(ha)?;
+    channels(ha, true)?;
     ensure!(
         ha["pm25"] == "unavailable"
             && !packets
                 .iter()
                 .any(|(t, _)| *t == format!("{ROOT}/pm25/state"))
     );
-    for key in CHANNELS {
+    for key in CHANNELS.into_iter().chain([LIGHT]) {
         let topic = format!("{CONFIG}/{key}/config");
         let config = parse(
             packets[..birth]
@@ -168,7 +178,11 @@ fn compare_observed(messages: &[String], output: &[String], ha: &Value) -> Resul
         );
         ensure!(
             config["state_topic"] == format!("{ROOT}/{key}/state")
-                && config["unit_of_measurement"] == samples[0][key]["unit"]
+                && if key == LIGHT {
+                    config["unit_of_measurement"] == "lx" && config["device_class"] == LIGHT
+                } else {
+                    config["unit_of_measurement"] == samples[0][key]["unit"]
+                }
         );
         let availability = format!("{ROOT}/{key}/availability");
         let seen = packets
@@ -192,12 +206,16 @@ fn compare_observed(messages: &[String], output: &[String], ha: &Value) -> Resul
                     && data.get("scenario").is_none()
                     && data["unit"] == config["unit_of_measurement"]
             );
-            let expected = samples
-                .iter()
-                .find(|s| s[key]["sampled_ms"] == data["sampled_ms"])
-                .context("no matching sample")?;
             let value = number(&data["value"])?;
-            ensure!(close(value, number(&expected[key]["value"])?));
+            if key == LIGHT {
+                ensure!(value >= 0. && num(&data["sampled_ms"])? > 0);
+            } else {
+                let expected = samples
+                    .iter()
+                    .find(|s| s[key]["sampled_ms"] == data["sampled_ms"])
+                    .context("no matching sample")?;
+                ensure!(close(value, number(&expected[key]["value"])?));
+            }
             stamps.insert(num(&data["sampled_ms"])?);
             matched |= idx > birth && (value - observed).abs() <= 0.001;
         }
@@ -460,16 +478,17 @@ fn observed_discovery_and_samples() {
     let mut frames = [json!({}), json!({})];
     let mut values = json!({"pm25":"unavailable"});
     let mut configs = Vec::new();
-    for key in CHANNELS {
+    for key in CHANNELS.into_iter().chain([LIGHT]) {
+        let unit = if key == LIGHT { "lx" } else { "unit" };
         let config = json!({
             "unique_id":format!("local_air_lab_{key}"),
             "device":{"identifiers":["local_air_lab"]},
             "state_topic": format!("{ROOT}/{key}/state"),
-            "unit_of_measurement":"unit"
+            "unit_of_measurement":unit, "device_class":key
         });
         configs.push(format!("{CONFIG}/{key}/config {config}"));
         for (i, frame) in frames.iter_mut().enumerate() {
-            frame[key] = json!({"unit":"unit","value":i,"sampled_ms":1000+i,"simulated":false});
+            frame[key] = json!({"unit":unit,"value":i,"sampled_ms":1000+i,"simulated":false});
         }
         let enabled = key != "pm25";
         let status = if enabled { "online" } else { "offline" };
@@ -488,7 +507,7 @@ fn observed_discovery_and_samples() {
     let mut relay = vec![];
     for frame in frames {
         relay.push(format!("SAMPLE {frame}"));
-        for key in &CHANNELS[..4] {
+        for key in CHANNELS[..4].iter().copied().chain([LIGHT]) {
             packets.push(format!("{ROOT}/{key}/state {}", frame[key]));
         }
     }
