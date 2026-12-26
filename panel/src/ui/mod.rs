@@ -147,10 +147,6 @@ fn rgba(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>)> {
     Ok((size, pixels))
 }
 
-/// D-DIN Condensed by Datto, SIL OFL 1.1 (`assets/fonts/D-DIN-OFL.txt`).
-/// It is embedded, so the panel needs no stock font for its digits.
-const DIGITS: &[u8] = include_bytes!("../../assets/fonts/D-DINCondensed.ttf");
-
 /// Whole degrees. Adding zero turns the -0 of a value such as -0.4 into 0.
 fn degrees(value: f64) -> String {
     format!("{:.0}°", value.round() + 0.)
@@ -165,17 +161,7 @@ pub(crate) fn metrics() -> Result<air_addon::wire::Metrics> {
     }
     // A context of its own: the widths do not depend on what is on screen.
     let ctx = egui::Context::default();
-    let mut definitions = egui::FontDefinitions::empty();
-    let [body, digits] = font_files()?;
-    for (name, family, file) in [
-        ("body", FontFamily::Proportional, body),
-        ("din", din(), digits),
-    ] {
-        let font = FontData::from_owned(file.into_owned());
-        definitions.font_data.insert(name.into(), font.into());
-        definitions.families.insert(family, vec![name.into()]);
-    }
-    ctx.set_fonts(definitions);
+    ctx.set_fonts(resources::fonts()?);
     // The fonts are there after the first frame.
     let _ = ctx.run_ui(Default::default(), |_| {});
     // Large, so that rounding to pixels does not show.
@@ -198,28 +184,13 @@ pub(crate) fn metrics() -> Result<air_addon::wire::Metrics> {
     Ok(METRICS.get_or_init(|| metrics).clone())
 }
 
-/// The files of the fonts of the text and of the digits.
-fn font_files() -> Result<[std::borrow::Cow<'static, [u8]>; 2]> {
-    use std::borrow::Cow;
-    // The monitor has Roboto of its own.
-    #[cfg(feature = "device-assets")]
-    let body = Cow::Owned(std::fs::read("/usr/lib/fonts/Roboto-Regular.ttf")?);
-    #[cfg(not(feature = "device-assets"))]
-    let body = Cow::Borrowed(&include_bytes!("../../assets/fonts/Roboto-Regular.ttf")[..]);
-    Ok([body, Cow::Borrowed(DIGITS)])
-}
-
 fn din() -> FontFamily {
     air_ui::text::digits()
 }
 
 impl Egui {
     pub fn new() -> Result<Self> {
-        let fonts = font_files()?.map(|file| match file {
-            std::borrow::Cow::Borrowed(file) => FontData::from_static(file),
-            std::borrow::Cow::Owned(file) => FontData::from_owned(file),
-        });
-        Self::with_resources(fonts)
+        Self::with_resources(resources::fonts()?)
     }
 
     /// The initial state, with the keyboards these fonts can draw and the

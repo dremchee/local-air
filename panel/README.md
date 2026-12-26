@@ -626,7 +626,7 @@ The [USB walkthrough](../site/.vitepress/theme/promo/SetupScreen.vue) shares the
 
 To add an icon, set pixel dimensions and `viewBox` in the SVG and convert text to outlines. Register the name via `svg!` in [icons.rs](src/ui/icons.rs), specify the expected size in the test, and add the file to the [export list](../tools/source.sh). The panel embeds the SVG in the executable. Preparing PNGs is not required.
 
-The readings use D-DIN Condensed by Datto, and the labels use Roboto. The flip clock has its own condensed bold vector numerals. Both host and device render the same [original SVG artwork](assets/savers/README.md) with resvg. The device-assets feature selects the system Roboto font on the monitor. Local builds embed Roboto from [assets/fonts](assets/fonts/README.md). The panel does not load any images from SnowApp.
+The CGS1 reads DIN Condensed from `/data/lib/DNC57.OTF` for readings and uses system Roboto for labels. Missing or unrecognized DIN files fall back to Roboto. The flip clock has its own condensed bold vector numerals. Both host and device render the same [original SVG artwork](assets/savers/README.md) with resvg. The `device-assets` feature selects the monitor’s fonts. Desktop builds embed D-DIN Condensed and Roboto from [assets/fonts](assets/fonts/README.md). The panel does not load any images from SnowApp.
 
 ## Rust in VS Code
 

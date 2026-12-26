@@ -114,18 +114,34 @@ fn header_distinguishes_unavailable_empty_charging_and_full() {
     assert_eq!(icon(Some(100), Some(system::Supply::Full)), [white; 3]);
 }
 
-#[cfg(feature = "device-assets")]
 #[test]
 fn load_device_font_from_local_backup() -> Result<()> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let dir = root.join("backups/2026-12-15-before-cmf");
-    if !dir.join("fonts/Roboto-Regular.ttf").exists() {
+    let path = dir.join("DNC57.OTF");
+    if !path.exists() {
         return Ok(());
     }
-    let fonts = [
-        FontData::from_owned(std::fs::read(dir.join("fonts/Roboto-Regular.ttf"))?),
-        FontData::from_static(DIGITS),
-    ];
+    let digits = resources::device_digits(&path).expect("known factory DIN");
+    let body = FontData::from_owned(std::fs::read(dir.join("fonts/Roboto-Regular.ttf"))?);
+    let fonts = resources::definitions(body, Some(digits));
+    assert_eq!(fonts.families[&din()], ["din", "body"]);
+    let mut ui = Preview::from(Egui::with_resources(fonts)?);
+    ui.render(&mut vec![[0; 4]; SIDE * SIDE])?;
+    Ok(())
+}
+
+#[test]
+fn device_font_falls_back_to_roboto_on_missing_or_unrecognized_din() -> Result<()> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/fonts");
+    assert!(resources::device_digits(&path.join("missing")).is_none());
+    assert!(resources::device_digits(&path).is_none());
+    let body = FontData::from_static(include_bytes!("../../assets/fonts/Roboto-Regular.ttf"));
+    let fonts = resources::definitions(
+        body,
+        resources::device_digits(&path.join("Roboto-Regular.ttf")),
+    );
+    assert_eq!(fonts.families[&din()], ["body"]);
     let mut ui = Preview::from(Egui::with_resources(fonts)?);
     ui.render(&mut vec![[0; 4]; SIDE * SIDE])?;
     Ok(())

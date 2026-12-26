@@ -15,10 +15,10 @@ Additional sources
   The Beijing entry uses GeoNames record 1816670, credited below.
 - SQLite amalgamation bundled by libsqlite3-sys, https://sqlite.org/copyright.html
 - musl COPYRIGHT from the Zig 0.14.1 distribution, lib/libc/musl/COPYRIGHT
-- D-DIN Condensed font by Datto, embedded in the panel for its digits
+- D-DIN Condensed font by Datto, embedded in desktop previews and the simulator
   https://www.datto.com/fonts/d-din (SIL OFL 1.1)
 - Rust standard library notices are included in the binary archive.
-- The display uses the device's Roboto and Source Han Sans fonts at runtime.
+- The display uses the device's Roboto, DIN Condensed and Source Han Sans fonts at runtime.
   The source archive includes Roboto 2.137 by Google for desktop previews
   under Apache License 2.0 (crates/LICENSE-APACHE), and the simulator embeds
   it. The display embeds SVG
