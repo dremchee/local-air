@@ -29,6 +29,7 @@ Local Air replaces the stock software on the first-generation Qingping CGS1 air 
 - [Hardware](HARDWARE.md) · RK3128, 256 MiB RAM and NAND, 720 × 720 display, partitions and sensor wiring.
 - [Updates and backups](docs/OTA.md) · package signing, Wi-Fi updates, rollback and history retention.
 - [Maintenance and recovery](INSTALL.md) · the USB command-line installer.
+- [Mac simulator](https://dremchee.github.io/local-air/simulator) · demo readings, USB monitoring and add-on previews.
 - [Your own screen](https://dremchee.github.io/local-air/develop) · write a screen in Rust and see it in the simulator on a Mac after every save.
 
 ## Development

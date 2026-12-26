@@ -15,17 +15,13 @@ To change the firmware itself instead, see [Your own screen](./develop).
 
 ## Create a project {#create}
 
-You need a Mac with Apple silicon and [rustup](https://rustup.rs). [Download the simulator](https://github.com/dremchee/local-air/releases/latest/download/local-air-simulator-macos.zip), unpack it and open **Local Air Simulator**. It is part of releases newer than 0.2.15.
-
-The app has no Apple certificate, so macOS blocks the first start. Open **System Settings → Privacy & Security** and click **Open Anyway**.
-
-On a Mac with an Intel processor, run `make emulator` from a [full checkout](./build#full-checkout) instead.
+Install [rustup](https://rustup.rs) and [start the Mac simulator](./simulator#start). On Apple silicon you can [download the app](https://github.com/dremchee/local-air/releases/latest/download/local-air-simulator-macos.zip). Use **Demo** for your first project.
 
 Open the **Project** tab, choose **Open…** and pick an empty folder. The simulator writes a first add-on there, builds it and runs it. Edit `src/main.rs` in your editor: after every save the add-on is built again and restarted. When a build fails, a notice says so and its **Open Logs** button shows the errors.
 
 **Running** means the add-on is running locally in the simulator. Click the **×** next to the status to close the project and keep it from reopening on startup. The project folder and any copy installed on the monitor stay in place.
 
-**Open on the display** in the same tab jumps to the home page, a screen, the screensaver or the menu of the add-on. On the display itself **Settings → Add-ons** lists every add-on that has screens or settings.
+**Open on the display** opens the add-on’s home page, screen, screensaver or menu in the Mac window. When you [connect over USB](./simulator#monitor), the simulator reopens the local project. Check **Device** to see which add-ons are installed on the CGS1 itself. On the monitor, **Settings → Add-ons** lists the add-ons that have screens or settings.
 
 ## The parts of an add-on {#parts}
 
@@ -249,7 +245,7 @@ rustup target add armv7-unknown-linux-musleabihf
 
 Zig is not needed. Only an add-on that uses a library with C code also needs a C compiler for this target.
 
-An upload needs a connected monitor. Open the **Package** list in the **Project** tab and choose **Connect to upload**. The window then shows the monitor, a notice confirms the connection, and the same list offers **Package and upload**, which builds the add-on for the monitor and copies it there.
+If you are in **Demo**, choose **Project → Package → Connect to upload**. This only connects the monitor. Wait for confirmation, then choose **Package → Package and upload** to build and install the add-on on the CGS1.
 
 **Package to a file** in this list works without a monitor and writes a `.addon` file into the project folder. The **Device** tab lists the add-ons of the monitor, and **Remove** takes one off together with its settings and data.
 

@@ -18,31 +18,17 @@ This guide adds a page to **Settings** that shows one reading in large type. A t
 
 ## Start the simulator {#simulator}
 
-Prepare a [full checkout](./build#full-checkout). The simulator needs neither Zig nor the ARM targets. From the root of the repository, run this command.
+To change firmware screens, build the simulator from the [Local Air sources](https://github.com/dremchee/local-air). You need Make, Rust via rustup and Node.js 24 with npm. Zig and ARM targets can wait until you try the panel on a CGS1. Run these commands from the repository root.
 
 ```sh
+cargo fetch --locked
+npm ci --prefix panel
 make emulator
 ```
 
-The first build takes a few minutes. After that, save any source file and the window opens again with the change in a few seconds. If the code does not compile, the terminal shows the error and the old window stays. Close the window to stop.
+The first two commands prepare dependencies. Next time, run just `make emulator`. Save a change to the panel code to rebuild and restart the simulator. If the build fails, the terminal shows the error and the old window stays open. Close the window to stop rebuilding.
 
-Click to tap and drag to swipe. Drag an edge of the window to resize it. The panel on the right controls the simulated device.
-
-| Tab | What it does |
-| --- | --- |
-| **Sensors** | Changes a reading, or shows it warming up, missing, failed or off |
-| **Network** | Changes Wi-Fi, MQTT, web access and the steps of an update |
-| **Device** | Changes power, battery, clock, language and failure to save settings |
-| **Logs** | Lists the messages of the code |
-
-The **Screens** list at the bottom opens the home screen, power menu, screen saver, first setup, screen off and USB installation. Readings also have keys.
-
-| Key | Action |
-| --- | --- |
-| 1 to 5 | Pick a reading |
-| ↑ and ↓ | Change it |
-| 0 | Take its data away or give it back |
-| Esc | Return to the home screen |
+Stay in **Demo** for this example. Change readings in **Sensors** and watch **Logs** for messages from your screen. The [simulator guide](./simulator) covers gestures, shortcuts, USB monitoring and add-ons.
 
 ## Add the page {#page}
 
@@ -50,7 +36,7 @@ The interface has two parts. `panel/src/app` holds the state and answers taps. `
 
 ```rust
 // panel/src/app/nav.rs
-pub const MENU_PAGES: [Page; 16] = [
+pub const MENU_PAGES: [Page; 14] = [
     // …
     Page::About,
     Page::Air,
@@ -66,7 +52,7 @@ The tile takes its title from the catalog and its icon from `panel/assets`. The 
 
 ```rust
 // panel/src/ui/menu.rs
-pub(super) const MENU: [(Key, &str); 16] = [
+pub(super) const MENU: [(Key, &str); nav::MENU_PAGES.len()] = [
     // …
     (Key::About, "about"),
     (Key::Air, "sensor"),
@@ -155,7 +141,7 @@ mod air;
 
 `note!` writes to **Logs** in the simulator. On the monitor the same line goes to the debug log while it is on, so do not write names of networks or passwords there. `report!` also prints to the terminal.
 
-Save the file, then open **Settings** and scroll to the last tile.
+Save the file, then open **Settings** and scroll to **My screen** beside **About**.
 
 ## Check it {#check}
 
@@ -187,11 +173,30 @@ mod tests {
 }
 ```
 
-The menu has its own test. Add `(Key::Air, Page::Air)` to the list `cases` in `panel/src/ui/menu.rs`, then run both.
+In `panel/src/ui/menu/tests.rs`, add `(Key::Air, Page::Air)` after `(Key::About, Page::About)` in `cases`. The new tile fills the last row, so **Add-ons** moves to the left of the next row. Adjust the layout test in the same file.
+
+```diff
+-fn add_ons_share_the_last_row_with_about_only_when_listed() {
++fn listed_add_ons_start_a_new_row() {
+     // …
+-    assert_eq!(frame[650 * SIDE + 530], frame[650 * SIDE]);
++    assert_ne!(frame[650 * SIDE + 530], frame[650 * SIDE]);
+     // …
+-    assert_eq!(limit, nav::MAX_SCROLL);
++    assert_eq!(limit, nav::MAX_SCROLL + nav::ROW_HEIGHT);
+     // …
+-    assert_ne!(frame[650 * SIDE + 530], frame[650 * SIDE]);
++    assert_ne!(frame[650 * SIDE + 180], frame[650 * SIDE]);
+     for down in [true, false] {
+-        ui.app.input(Pointer::button(530., 650., down));
++        ui.app.input(Pointer::button(180., 650., down));
+```
+
+Add `Air` after `About` in the `PAGES` string in `tools/telemetry/src/logs.rs` so the log recognizes the new page. Check taps, menu layout and the list of pages.
 
 ```sh
-cargo xtask test air-display ui::air
-cargo xtask test air-display ui::menu
+cargo test --locked --offline -p air-display --lib -- ui::air ui::menu
+cargo test --locked --offline -p telemetry every_page_of_the_panel_is_known
 ```
 
 ## Try it on a CGS1 {#device}

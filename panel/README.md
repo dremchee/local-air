@@ -12,12 +12,13 @@ When the standalone panel starts, after it receives station data and display acc
 
 ## Interactive preview on Mac
 
-The [Makefile](../Makefile) commands are available from the `Qingping CGS1` directory. When changing the interface, we first check the relevant scenario on the Mac. Installing on the device is needed for the final check of the LCD, touch input, power, and system actions.
+For the packaged app, see the [Mac simulator guide](https://dremchee.github.io/local-air/simulator). To run from source, install Make, Rust via rustup and Node.js with npm. From the repository root, run `cargo fetch --locked` and `npm ci --prefix panel` once. The [Makefile](../Makefile) offers these commands.
 
-| Command | What we check |
+| Command | What it does |
 |---|---|
-| `make preview` | An egui window with demo data and no device |
-| `make preview-usb` | A window with live readings and charts from a device connected over USB |
+| `make emulator` | Open the simulator and rebuild after changes to panel sources. A failed build leaves the old window running |
+| `make preview` | Open the simulator once in Demo with the sidebar |
+| `make preview-usb` | Open only the display using live readings and charts over USB, without the sidebar |
 | `make preview-check` | On demo data, select temperature, open the summary and forecast, return to temperature, and check both history periods |
 | `make preview-check USB=1` | Repeat the same gestures in the preview with CGS1 readings. Wait for a new temperature measurement while the weather display is open |
 | `make web-preview` | The web panel on [localhost](http://127.0.0.1:18080/) with a temporary profile and simulated confirmation on the LCD. If the server is already running, just open the page |
@@ -25,25 +26,42 @@ The [Makefile](../Makefile) commands are available from the `Qingping CGS1` dire
 | `make web-lint` | Vue and TypeScript checks with Oxlint |
 | `make web-check` | Formatting, linting, and type checks without changes |
 
-A translucent ring follows a press or drag on the simulated touchscreen and fades on release. It is drawn over the desktop window only. The sidebar, device framebuffer and saved tour images stay unchanged.
+### Demo controls
+
+Click the display to tap and drag to swipe or scroll. A translucent ring follows the gesture and fades on release. It appears only on the simulated touchscreen, including in Monitor mode. The device framebuffer and saved tour images stay unchanged.
+
+- **Sensors** changes the value and state of each reading. In Demo, keys `1` through `5` select PM2.5, tVOC, CO₂, humidity and temperature in that order. Use `↑` and `↓` to change the value and `0` to remove or restore it.
+- **Network** simulates Wi-Fi, MQTT, web access and update progress. **Device** controls power, battery, time, language and settings save failures.
+- **Screens** at the bottom of each tab opens **Home**, **Power menu** (long press), **Screen saver**, **First setup**, **Screen off** (click to wake) and **USB install** (preview only).
+- **Logs** shows panel messages and build errors. In Monitor mode, switch between the **Monitor** and **Simulator** logs.
+
+### Monitor over USB
+
+Use a data cable, a CGS1 running Local Air with [USB debugging](https://dremchee.github.io/local-air/install#stock-debug) enabled and `adb` on the Mac. Choose **Device → Monitor over USB → Connect**. The simulator reads the display profile, battery and measurements. Navigation and touchscreen settings stay local to the Mac. Check **Settings → About → Diagnostics → System** below **Screen test** for CPU, RAM and free space in `/data`. In **Processes**, tap CPU or RAM to sort by that column. Demo uses sample data for these pages.
+
+If the device stops answering, the simulator shows **Device not connected** and searches in the background. **Waiting for readings** means the device has answered but the sensor data is still pending. The open page returns when readings resume. Use **Back to demo** while waiting or **Device → Disconnect** once connected. Close the display-only USB preview to stop polling.
 
 Run `sh panel/scripts/preview-mac.sh --usb --month` to open the monthly CO₂ chart directly. The [USB preview](tools/desktop/src/usb.rs) reads `GET /v1/state` every two seconds through `adb -d shell` from address `127.0.0.1:18787` inside the CGS1. When a chart opens, the [history loader](src/app/history_loader.rs) requests the needed period through `GET /v1/history/display/24h` or `GET /v1/history/display/30d`. When the time crosses a quarter-hour mark, the open chart refreshes. Requests run in the background, and the data stays in the Mac's RAM.
 
 If the connected station supplies daily extrema without `band_counts` or `daily_averages`, the preview reads a bounded copy of the history database into RAM over USB. It uses the station's display query with the original calendar and corrections. Locally calculated counts and averages are shown only when the resulting ranges and dates match the device reply. If the copy is unavailable, the chart still shows the extrema. To verify with a CGS1 containing CO₂ history, run `cargo test --manifest-path tools/desktop/Cargo.toml --release --locked --offline -- --ignored --exact usb::tests::usb_month_has_display_counts` from `panel`.
 
-The window can be opened before the device is connected. The preview shows a connection screen when a USB request fails and keeps polling in the background. If the monitor answers but the readings are unavailable, the preview waits for data. The previous page returns automatically when readings resume. Choose **Back to demo** in the sidebar or close the window to stop polling.
+### Local projects and installed add-ons
 
-In the desktop app, Monitor mode also reads the display profile and battery status. Changes made in the preview are local to the session. Actions in the window do not change the device. Settings are also isolated in the [web preview](examples/web_preview.rs). For development, run `make web-dev` alongside it and open [Vite](http://127.0.0.1:5173/overview). Before the first panel build, run `npm ci` from `panel`.
+Choose **Project → Open…** and select an existing project or an empty folder for a new one. **Running** and **Open on the display** refer to the local process and the Mac window, even after switching to Monitor. The **×** closes the project and clears it from startup. Files and installed copies stay in place.
 
-### Demo data without USB
+Check **Device** for the add-ons installed on the CGS1. **Package to a file** saves a local `.addon` and **Connect to upload** only connects. Two explicit actions change the device. **Package and upload** [installs or updates the add-on](https://dremchee.github.io/local-air/addons#upload), and **Remove** in **Device** deletes it along with its settings and data.
 
-From the `panel` directory, run `sh scripts/preview-mac.sh`. It needs only a local Rust dependency cache: the window builds from a clean clone. `sh scripts/preview-mac.sh --watch`, or `make emulator` from the repository root, stays in the terminal and restarts the window after every save, as described in [Write your own screen](https://dremchee.github.io/local-air/develop). The [script](scripts/preview-mac.sh) builds a separate [window](tools/desktop/src/main.rs) and opens `../target/Local Air Preview.app`. You can reopen it from Finder. After making changes, rerun the command. The window's dependencies are not part of the CGS1 build.
+### Running from source
+
+The [preview script](scripts/preview-mac.sh) builds a separate [window](tools/desktop/src/main.rs) and opens `target/Local Air Preview.app`. Its window dependencies stay out of the CGS1 build. The `--watch` option (`make emulator`) runs until the window closes. Use the physical LCD for final checks of touch input, power and system actions.
 
 Dragging with the left button held simulates finger movement. From the readings, a swipe right or the → key opens the summary, and a swipe left or ← opens the quick menu. Tapping the bars opens the history, and tapping the number opens an explanation. Esc returns to the readings.
 
-The window uses a snapshot of a virtual day, history for that day, and a demo forecast for Moscow. The forecast date is shifted along with the simulated day. The other days of the monthly chart are empty. There are no commands to the device, network requests, or writes to user settings. System operations, including connecting to Wi-Fi, are not performed in the window.
+The window uses a snapshot of a virtual day, history for that day, and a demo forecast for Moscow. The forecast date is shifted along with the simulated day. The other days of the monthly chart are empty. The simulated Wi-Fi and power controls leave the device unchanged. Locally running add-ons can access files and the network.
 
-To check transitions between the three pages and both history periods without opening the window, run `sh scripts/preview-mac.sh --check`. It also tests the panel on the right of the window and builds a first add-on in an empty folder. `make check` leaves these tests out.
+Settings are also isolated in the [web preview](examples/web_preview.rs). For development, run `make web-dev` alongside it and open [Vite](http://127.0.0.1:5173/overview).
+
+To check navigation and both history periods without opening the window, run `make preview-check` from the repository root. It also tests the panel on the right of the window and builds a first add-on in an empty folder. `make check` leaves these tests out.
 
 ## Where to find the code
 

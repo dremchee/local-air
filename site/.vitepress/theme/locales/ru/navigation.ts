@@ -15,6 +15,7 @@ export default {
     mqtt: 'MQTT и Home Assistant',
     backup: 'Копии и восстановление',
     ota: 'Обновления по Wi-Fi',
+    simulator: 'Симулятор на Mac',
     addons: 'Дополнения',
     develop: 'Свой экран',
     reference: 'HTTP API',
