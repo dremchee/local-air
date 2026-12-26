@@ -75,7 +75,7 @@ Follow task prerequisites for the affected operation. Start ARCH-18 from an exis
 | Four independent sources publish `shutdown.request` | One-use session ticket and exclusive creation | ARCH-12 |
 | The panel and the browser USB updater both stage a pair and publish `ota/install` without a shared lock | Marker checks before staging. The dispatcher verifies the pair against `candidate` before activation. | ARCH-13 |
 | The maintenance slot for updates, backup and restart exists only in the panel process | Durable markers and the session files | ARCH-13, ARCH-14 |
-| The collector and panel both write the history database | SQLite locking. The collector defers a busy quarter, and the panel reports a conflict. | ARCH-08, ARCH-14 |
+| The collector and the backup helper both write the history database | SQLite locking. The collector defers a busy quarter, and the panel reports a conflict. | ARCH-08, ARCH-14 |
 | An older trial panel drops `display.json` fields it does not know when it saves | The collector only records a lower TVOC run without starting a reset | ARCH-15 |
 
 **Acceptance.** The boundary mapping identifies a current owner or an existing coordinated handoff for each resource. Existing failures are recorded separately from migration regressions. The reference result distinguishes host, ARM, virtual device, and physical-device observations.
@@ -181,7 +181,7 @@ On a CGS1, `sh scripts/gpu-bench.sh --verify` matched all 58 frames drawn throug
 
 **Already implemented.**
 
-- The [collector archive](../station/src/history/archive.rs) owns [LAH1 recording and crash recovery](../station/docs/STATION.md#verifying-recovery-after-an-interrupted-write). The [panel](../panel/src/services/backup/history.rs) imports missing quarters under the [backup protocol](OTA.md#backup). The [operations table](../station/docs/STATION.md#history) names the owner and access mode of each read and write.
+- The [collector archive](../station/src/history/archive.rs) owns [LAH1 recording and crash recovery](../station/docs/STATION.md#verifying-recovery-after-an-interrupted-write). The [panel](../panel/src/services/backup/history.rs) asks a private [service helper](../services/archive-backup/src/channel.rs) to import missing quarters under the [backup protocol](OTA.md#backup). The [operations table](../station/docs/STATION.md#history) names the owner and access mode of each read and write.
 - Both programs take the format from [air_sensors::archive](../core/sensors/src/archive.rs): identifier, version, slot, tolerance, retention, size limit, accepted dates and channel order. Durability settings stay with each writer because they differ on purpose.
 - Import recovery has [interruption tests](../panel/src/services/backup/tests/power.rs) for every step. `an_import_never_disturbs_an_active_recorder` imports into an archive that the real recorder keeps open.
 - [Simulator storage](../station/docs/STORAGE.md) is a separate contract. Moving the import to the collector is ARCH-14.
@@ -294,7 +294,7 @@ Upgrades and power interruptions on a device have not been run.
 
 | | Writer | Recovery on cold boot | Recovery on a panel restart |
 | --- | --- | --- | --- |
-| [Backup import](../panel/src/services/backup/) | Panel, in one [SQLite transaction](OTA.md#backup) | Base panel with `--recover-settings` | Panel, before it reads preferences |
+| [Backup import](../panel/src/services/backup/) | `air-service --archive-v1`, in one [SQLite transaction](OTA.md#backup) | Base panel with `--recover-settings` | Panel, before it reads preferences |
 | [Settings reset](../panel/src/app/reset.rs) | Panel, under `wifi.lock` | Base panel with `--recover-settings` | Panel, under `wifi.lock` |
 
 - The panel stays the writer. Moving the import to the collector would add a request between processes to a recovery that must also work before the collector starts.

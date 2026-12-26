@@ -266,6 +266,16 @@ fn journal(process: &'static str) {
 
 fn main() -> ExitCode {
     let mut args = env::args().skip(1).peekable();
+    if args
+        .peek()
+        .is_some_and(|s| s == archive_backup::channel::FLAG)
+    {
+        return if args.count() == 1 && archive_backup::channel::serve().is_ok() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     if args.peek().is_some_and(|s| s == "--device-layout") {
         println!("{}", device_paths::LAYOUT);
         return ExitCode::SUCCESS;

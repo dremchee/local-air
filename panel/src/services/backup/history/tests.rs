@@ -1,5 +1,8 @@
 use super::super::tests::{recent, Temp};
 use super::*;
+use air_sensors::archive::STEP;
+use archive_backup::MAX_RECORD;
+use rusqlite::Connection;
 use std::fs;
 
 fn quarter(t: u64) -> Quarter {
@@ -35,8 +38,7 @@ fn committed_profile_is_exclusive_until_matching_cleanup() {
     assert_eq!(pending(&tmp.0), Err(500));
     assert!(!tmp.path().exists());
     let db = tmp.archive();
-    let mode: String = open(&tmp.path(), OpenFlags::SQLITE_OPEN_READ_WRITE)
-        .unwrap()
+    let mode: String = db
         .query_row("PRAGMA journal_mode", [], |r| r.get(0))
         .unwrap();
     assert_eq!(mode, "delete");

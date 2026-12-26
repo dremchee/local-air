@@ -14,7 +14,7 @@ mkdir "$out"
 set -- panel/src panel/examples panel/tools/desktop/src panel/tools/desktop/template panel/tools/shaders/src station/src station/tests station/examples \
     crates/addon/src crates/addon/examples \
     crates/files/src crates/journal/src core/offsets/src \
-    core/sensors/src interface/ui/src services/wifi/src platform/device-assets/src platform/device-paths/src \
+    core/sensors/src interface/ui/src services/wifi/src services/archive-backup/src platform/device-assets/src platform/device-paths/src \
     crates/forecast-model/src services/mqtt-profile/src platform/device-paths/tests services/mqtt-profile/tests \
     xtask/src tools/appliance/src tools/appliance/examples tools/telemetry/src tools/telemetry/tests \
     tools/diagnostics/src tools/diagnostics/tests tools/display/src tools/forecast/src
@@ -63,7 +63,7 @@ printf '%s\n' LICENSE crates/LICENSE-MIT crates/LICENSE-APACHE INSTALL.md HARDWA
     tools/appliance/build.rs tools/appliance/pins.txt tools/display/src/compare.html tools/display/src/resets.html \
     tools/forecast/src/zones.txt tools/diagnostics/src/mqtt/probe.yaml >>"$tmp/list"
 for dir in panel station panel/tools/desktop panel/tools/shaders xtask crates/addon crates/files crates/journal \
-    core/offsets core/sensors interface/ui services/wifi platform/device-assets \
+    core/offsets core/sensors interface/ui services/wifi services/archive-backup platform/device-assets \
     platform/device-paths crates/forecast-model services/mqtt-profile \
     tools/appliance tools/diagnostics tools/display tools/forecast tools/telemetry; do
     printf '%s\n' "${dir%/}/Cargo.toml" >>"$tmp/list"

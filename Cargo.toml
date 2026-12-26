@@ -12,6 +12,7 @@ members = [
     "core/sensors",
     "interface/ui",
     "services/wifi",
+    "services/archive-backup",
     "platform/device-assets",
     "platform/device-paths",
     "crates/forecast-model",

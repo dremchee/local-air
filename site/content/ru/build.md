@@ -47,6 +47,8 @@ make firmware
 | Сборщик датчиков для ARM | `target/armv7-unknown-linux-musleabihf/firmware/air-service` |
 | Панель с Mali | `target/armv7-unknown-linux-gnueabihf/firmware/air-display` |
 
+SQLite входит только в `air-service`. При создании и восстановлении резервной копии приложение экрана обращается за историей к этой службе. Обновляйте обе программы вместе.
+
 При новой установке по USB обе программы попадают в `/data/.local-air/appliance/` под именами из таблицы. Обновление по Wi-Fi сохраняет имена из установленного манифеста. Для установок до v0.2.5 включительно это `local-air` и `air-display`.
 
 Эта пара нужна для [подписи обновления](./signing). Для обслуживания через терминал команда `make installer` дополнительно собирает `target/release/local-air`. При её запуске нужен ADB на компьютере.

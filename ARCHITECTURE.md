@@ -56,7 +56,7 @@ Some existing directories contain responsibilities from multiple groups. Resolve
 Linux launcher
 └── air-service --appliance                 supervisor
     ├── air-service --station --port 18787  collector and read-only HTTP API
-    └── air-display --station-panel         LCD, web and
+    └── air-display --station-panel         LCD and web
 ```
 
 Each program links the Platform adapters it needs. The [firmware builds](docs/DEVELOPMENT.md) use ARMv7 musl for `air-service` and ARMv7 glibc for `air-display` to match the device's Mali ABI.
@@ -83,7 +83,7 @@ An owner defines how a resource is read, changed and recovered. Keep existing lo
 | Sensor I/O and readings | Independent collector runners publish through `Feed` | Collector owns Core processing and uses Platform adapters | Slow channels cannot block other sensors. Display and MQTT consume snapshots. The launcher finishes an interrupted PM2.5 power-off (`pm25.dirty`) before the stock firmware starts. |
 | Sensor settings and calibration | Panel writes requests to `display.json`. Collector applies them and reports progress via `/v1/state`. | Panel requests changes through typed operations. Collector controls hardware. | Preserve [run counters](#sensor-requests) across reset, restore and panel trials. |
 | Preferences | Panel is the only writer of `display.json` and `time.json`. Collector reads offsets, the clock mode, the PM2.5 schedule and NTP servers from them. | Panel owns presentation settings. Sensor and clock settings become typed requests. | Replace files atomically. A damaged profile stays read-only. |
-| History and backup | Collector records samples. Panel reads the archive for export and imports missing quarters in a [SQLite transaction](docs/OTA.md#backup). SQLite locking coordinates both processes. | Collector owns recording and corrections. Coordinate imports with the archive owner. | Preserve existing samples, corrections, checkpoints and restartable import. |
+| History and backup | Collector records samples. Panel starts a one-shot `air-service --archive-v1` helper for [export and restore](docs/OTA.md#backup). Only the service links SQLite on the device. | Collector owns recording and corrections. Coordinate imports with the archive owner. | Preserve existing samples, corrections, checkpoints and restartable import. |
 | [Wi-Fi](station/docs/NETWORK.md) | Supervisor connects, forgets, reconnects and recovers an interrupted operation at the request of the panel, manages supplicant and DHCP, and reports the link in `wifi.status`. Panel scans, clears the profiles in a settings reset, and makes the other changes itself only under an older supervisor. Both use `wifi.lock` and recovery markers. | Supervisor's network service owns Wi-Fi mutations, leases and reconnects. The panel's settings reset stays one transaction under `wifi.lock`. | Protect credentials, recover connections and keep polling independent of network delays. |
 | Clock | Launcher loads the RTC at boot. Collector checks clock trust, runs network sync, and sets the system clock and RTC. Panel submits a manual date only in reply to the collector's `clock.offer`. Network service reports lease validity. | Keep hardware access, synchronization and timestamp validation separate. | Use monotonic time for freshness and trusted UTC for history. |
 | MQTT | Panel saves the profile. Collector applies its revision and reports status. | Collector's MQTT service owns publishing and connection state. | Keep credentials private and distinguish saved settings from the applied revision. |

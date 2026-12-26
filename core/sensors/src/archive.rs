@@ -1,5 +1,5 @@
 //! The LAH1 archive format, shared by the collector that records it and the
-//! panel that exports and imports quarters. Stored files depend on every
+//! backup helper that exports and imports quarters. Stored files depend on every
 //! value here. Durability settings stay with each writer.
 use crate::Sensor;
 use std::ops::Range;

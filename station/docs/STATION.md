@@ -289,9 +289,9 @@ The [shared format](../../core/sensors/src/archive.rs) holds the identifier, slo
 | Quarter, checkpoint, expiry and correction | Collector, `accept_station` and `checkpoint` | Write, `synchronous=FULL` |
 | Heating estimate, TVOC baseline and accepted reset | Collector, the `state` table | Write, `synchronous=FULL` |
 | Chart | Collector HTTP worker, `history` and `display_history` | Read-only, its own connection |
-| Backup export | Panel, `history::read` | Read-only, one transaction |
-| Backup import | Panel, `merge_pending` | One immediate transaction, `synchronous=EXTRA` |
-| End of a restore | Panel, `finish` deletes `panel_restore` | Write, `synchronous=EXTRA` |
+| Backup export | `air-service --archive-v1`, `read` | Read-only, one transaction |
+| Backup import | `air-service --archive-v1`, `merge_pending` | One immediate transaction, `synchronous=EXTRA` |
+| End of a restore | `air-service --archive-v1`, `finish` deletes `panel_restore` | Write, `synchronous=EXTRA` |
 
 An import adds missing quarters only and never touches `state` or checkpoints. If the collector then selects its own later sample for an imported slot, that sample replaces the reading, PM2.5 and corrections together. A test with an open recorder covers this order.
 

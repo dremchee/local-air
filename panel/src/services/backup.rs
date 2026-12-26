@@ -26,7 +26,7 @@ pub fn recover_backup() -> crate::Result<()> {
     recovery::recover(Path::new(device_paths::CONFIG)).map(drop)
 }
 
-pub(crate) const MAX_BYTES: usize = 512 * 1024;
+pub(crate) use archive_backup::MAX_BYTES;
 
 // Changing the tuple layout or channel order requires a new format.
 #[derive(Serialize, Deserialize)]

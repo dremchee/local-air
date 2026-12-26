@@ -10,6 +10,21 @@ To build from a fresh clone, follow the [installer build instructions](../INSTAL
 
 New USB installations use `air-service` and `air-display`. Wi-Fi updates keep the filenames required by the installed launcher. On devices provisioned through v0.2.5 these are `local-air` and `air-display`. The desktop USB installer is still called `local-air`.
 
+### History and backups
+
+Only the ARM collector links SQLite. The display requests charts over the existing local HTTP API. For [backups](OTA.md#backup), it starts the installed service with `--archive-v1` and passes a private socket. This also works during startup recovery before HTTP is available. USB, OTA and rollback still use the same pair of executables. Update both together. A trial display paired with an older service cannot export or restore history.
+
+Host previews and tests can open temporary archives directly. Verify both the process boundary and the recovery sequence with these commands.
+
+```sh
+cargo test --locked --offline -p archive-backup --features storage
+cargo test --locked --offline -p air-display --features reset-sim --lib services::backup
+```
+
+The [channel tests](../services/archive-backup/src/channel/tests.rs) passed on the Mac and in CGS1 RAM. They transfer a full month between processes, check duplicate imports and cleanup, and interrupt requests. To repeat on hardware, run `cd station && sh scripts/arm-cargo.sh test --locked --offline -p archive-backup --features storage --lib --release --no-run`. Copy the reported test executable to a private directory on the CGS1 tmpfs, set `TMPDIR` to that directory, run the executable with `--test-threads=1`, then remove the executable and directory. The test uses a synthetic database. Full LCD confirmation and boot recovery still need an installed pair.
+
+### Project layout
+
 The [documentation site](../site/README.md) uses VitePress. Run `npm ci --prefix site` followed by `npm run dev --prefix site`.
 
 | Directory | Purpose |
@@ -123,4 +138,4 @@ The web panel uses Oxfmt, Oxlint and vue-tsc. The [development guide](../panel/d
 
 `make` brings together commands for both applications. The `sh` scripts manage builds and launches, including on the device. On a Mac, the [Rust utilities](../tools/README.md) check device status over ADB, compare JSON with SQLite history and serve local weather forecasts. Run `make tools-check` to test them locally without a device.
 
-When cross-compiling for ARM on a Mac, [panel](../panel/scripts/arm-cargo.sh) and [station](../station/scripts/arm-cargo.sh) use `zig cc` and `zig ar` for native HTTPS and SQLite dependencies. Set `ZIG` to specify the path to Zig. If the variable is unset, both builds look for Zig in PATH and at `station/target/cross-tools/ziglang/zig`. Keep `station/target/cross-tools` when clearing the cache.
+When cross-compiling for ARM on a Mac, [panel](../panel/scripts/arm-cargo.sh) and [station](../station/scripts/arm-cargo.sh) use `zig cc` and `zig ar` for the native HTTPS and SQLite dependencies respectively. Set `ZIG` to specify the path to Zig. If the variable is unset, both builds look for Zig in PATH and at `station/target/cross-tools/ziglang/zig`. Keep `station/target/cross-tools` when clearing the cache.

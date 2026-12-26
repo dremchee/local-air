@@ -7,6 +7,7 @@ publish = false
 license = "GPL-3.0-or-later"
 
 [dependencies]
+archive-backup = { path = "../services/archive-backup", features = ["storage"] }
 air-wifi = { path = "../services/wifi" }
 air-journal = { path = "../crates/journal" }
 device-paths = { path = "../platform/device-paths" }

@@ -74,6 +74,13 @@ case "${1:-host}" in
             site/.vitepress/theme/usb-update.test.mjs
         ;;
     arm)
+        # Match the shipping panel. Dev dependencies include SQLite for crash tests.
+        panel_deps=$(cargo tree --offline --locked --target armv7-unknown-linux-gnueabihf \
+            -p air-display --features device-assets --edges normal --prefix none)
+        if printf '%s\n' "$panel_deps" | grep -q '^libsqlite3-sys '; then
+            echo "SQLite belongs only in the ARM service" >&2
+            exit 1
+        fi
         (cd station && sh scripts/arm-cargo.sh check --offline --locked --all-targets)
         (cd panel && sh scripts/arm-cargo.sh check --offline --locked --features device-assets --all-targets)
         (cd panel && sh scripts/arm-cargo.sh check --offline --locked --features gpu-lcd \
