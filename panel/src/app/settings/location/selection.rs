@@ -119,10 +119,7 @@ impl Selection {
             | "Europe" | "Indian" | "Pacific" => (),
             _ => return None,
         }
-        let (name, _) = jiff_tzdb::get(key)?;
-        // The database also accepts case-insensitive queries. The relay
-        // and the saved profile both require an exact identifier.
-        (name == key).then_some(name)
+        crate::app::tzdb::name(key)
     }
 
     pub fn named(zone: &str, id: u32, name: &str) -> Option<Self> {

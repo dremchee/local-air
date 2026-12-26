@@ -63,7 +63,7 @@ On the developer machine, run `npm ci` in the `panel` folder. For development, r
 
 The `make web-build` command creates `panel/dist`. Only `index.html`, `app.js`, and `style.css` from the Vite build are included in the binary. In normal mode, [Cargo](../build.rs) runs Vite when sources change and uses a separate `dist` for each target. After `make web-build`, you can run `CGS_WEB_PREBUILT=1 cargo build --locked --offline` from `panel` without Node.js. In this mode, you must update `panel/dist` yourself after edits. The installer source archive uses the prebuilt `dist` by default. Node.js is not needed on the device.
 
-The default `web-gzip` feature compresses the three static files at build time, including in prebuilt mode. The server sends gzip to clients that accept it and streams the original bytes to other clients. API replies, events and downloads are unchanged. Run `cargo test --locked -p air-display --lib web::` to check both HTTP paths against the Vite output. To test a build without compression, add `--no-default-features --features packed-art`.
+The default `web-gzip` feature compresses the three static files at build time, including in prebuilt mode. The server sends gzip to clients that accept it and streams the original bytes to other clients. API replies, events and downloads are unchanged. Run `cargo test --locked -p air-display --lib web::` to check both HTTP paths against the Vite output. To test a build without compression, add `--no-default-features --features packed-art,packed-tzdb`.
 
 ### Loading indicators
 

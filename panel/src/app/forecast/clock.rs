@@ -30,8 +30,7 @@ impl ForecastClock {
                     return Some(Self::City(key, zone.clone()));
                 }
             }
-            let (_, bytes) = jiff_tzdb::get(key)?;
-            let zone = TimeZone::tzif(key, bytes).ok()?;
+            let zone = crate::app::tzdb::with_rules(key, |bytes| TimeZone::tzif(key, bytes).ok())?;
             *last = Some((key, zone.clone()));
             Some(Self::City(key, zone))
         })

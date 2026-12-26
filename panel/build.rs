@@ -4,9 +4,15 @@ use std::{env, fs, path::PathBuf, process::Command};
 #[path = "src/ui/icons/pack.rs"]
 mod pack;
 
+#[cfg(feature = "packed-tzdb")]
+#[path = "src/app/tzdb/pack.rs"]
+mod pack_zones;
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "packed-art")]
     pack::build(&PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("art"))?;
+    #[cfg(feature = "packed-tzdb")]
+    pack_zones::build(&PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("zones"))?;
     // Separate Cargo targets may build concurrently. Each gets its own dist.
     let dist = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("dist");
     println!("cargo:rerun-if-env-changed=CGS_WEB_PREBUILT");
