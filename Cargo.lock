@@ -62,6 +62,7 @@ dependencies = [
  "egui",
  "egui_software_backend",
  "evdev",
+ "flate2",
  "forecast-model",
  "httparse",
  "jiff",

@@ -20,18 +20,27 @@ use std::{
     time::{Duration, Instant},
 };
 
-const INDEX: &str = include_str!(concat!(env!("OUT_DIR"), "/dist/index.html"));
-const CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/dist/style.css"));
-const JS: &str = include_str!(concat!(env!("OUT_DIR"), "/dist/app.js"));
+#[cfg(feature = "web-gzip")]
+mod gzip;
 
-fn asset(route: &str) -> Option<(&'static str, &'static str)> {
+macro_rules! web_file {
+    ($file:literal) => {{
+        #[cfg(feature = "web-gzip")]
+        let data = include_bytes!(concat!(env!("OUT_DIR"), "/dist/", $file, ".gz"));
+        #[cfg(not(feature = "web-gzip"))]
+        let data = include_bytes!(concat!(env!("OUT_DIR"), "/dist/", $file));
+        data
+    }};
+}
+
+fn asset(route: &str) -> Option<(&'static str, &'static [u8])> {
     let path = route.split('?').next()?;
     match path {
-        "/style.css" => Some(("text/css", CSS)),
-        "/app.js" => Some(("text/javascript", JS)),
+        "/style.css" => Some(("text/css", web_file!("style.css"))),
+        "/app.js" => Some(("text/javascript", web_file!("app.js"))),
         _ => match path.strip_suffix('/').unwrap_or(path) {
             "" | "/overview" | "/mqtt" | "/display" | "/sensors" | "/regional" | "/location"
-            | "/wifi" | "/system" | "/account" => Some(("text/html", INDEX)),
+            | "/wifi" | "/system" | "/account" => Some(("text/html", web_file!("index.html"))),
             _ => None,
         },
     }
@@ -73,6 +82,8 @@ struct Change {
 const COOKIE: &str = "cgs1=";
 #[derive(Clone)]
 struct Input {
+    #[cfg(feature = "web-gzip")]
+    encoding: gzip::Encoding,
     route: String,
     token: String,
     body: Vec<u8>,
@@ -181,6 +192,8 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
             .and_then(|v| v.split(';').find_map(|s| s.trim().strip_prefix(COOKIE)))
             .unwrap_or("")
             .to_owned();
+        #[cfg(feature = "web-gzip")]
+        let encoding = gzip::negotiate(fields.get("accept-encoding").copied().unwrap_or(""));
         while !binary && used < head + len {
             if Instant::now() >= end {
                 return None;
@@ -192,6 +205,8 @@ fn parse(stream: &mut impl Read, host: &str) -> Option<Input> {
             used += n;
         }
         return Some(Input {
+            #[cfg(feature = "web-gzip")]
+            encoding,
             route,
             token,
             post,
@@ -281,6 +296,9 @@ impl Site {
                 };
             }
             if let Some((kind, content)) = asset(&req.route) {
+                #[cfg(feature = "web-gzip")]
+                return gzip::send(&mut stream, kind, content, req.encoding);
+                #[cfg(not(feature = "web-gzip"))]
                 return respond(&mut stream, 200, kind, content, "");
             }
         }
@@ -551,17 +569,30 @@ fn respond(
     out: &mut impl Write,
     status: u16,
     kind: &str,
-    text: &str,
-    cookie: &str,
+    body: impl AsRef<[u8]>,
+    extra: &str,
 ) -> io::Result<()> {
+    let bytes = body.as_ref();
+    let mut out = response_head(out, status, kind, bytes.len(), extra)?;
+    out.write_all(bytes)?;
+    out.flush()
+}
+
+fn response_head<'a, W: Write>(
+    out: &'a mut W,
+    status: u16,
+    kind: &str,
+    len: usize,
+    extra: &str,
+) -> io::Result<Paced<'a, W>> {
     let label = if status == 200 { "OK" } else { "Error" };
-    let limit = Duration::from_secs(5 + text.len() as u64 / RATE);
+    let limit = Duration::from_secs(5 + len as u64 / RATE);
     let mut out = Paced {
         out,
         end: Instant::now() + limit,
     };
-    write!(out,"HTTP/1.1 {status} {label}\r\nConnection: close\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Length: {}\r\n{cookie}Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'\r\n\r\n{text}",text.len())?;
-    out.flush()
+    write!(out,"HTTP/1.1 {status} {label}\r\nConnection: close\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Length: {len}\r\n{extra}Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'\r\n\r\n")?;
+    Ok(out)
 }
 
 #[cfg(test)]

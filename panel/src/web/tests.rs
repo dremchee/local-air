@@ -625,6 +625,61 @@ fn http_requires_origin_login_and_panel_approval() {
     );
 }
 
+#[cfg(feature = "web-gzip")]
+#[test]
+fn web_assets_negotiate_gzip_and_match_the_build() {
+    let dir = Temp::new();
+    let mut nav = App::co2();
+    let bind = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0);
+    let _server = Server::start(&mut nav, bind, &dir.0, || Value::Null).unwrap();
+    let host = nav.connectivity.web.address.trim_start_matches("http://");
+    let get = |route: &str, accept: &str| {
+        let mut socket = TcpStream::connect(host).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        write!(
+            socket,
+            "GET {route} HTTP/1.1\r\nHost: {host}\r\nAccept-Encoding: {accept}\r\n\r\n"
+        )
+        .unwrap();
+        let mut data = Vec::new();
+        socket.read_to_end(&mut data).unwrap();
+        let split = data.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        let body = data.split_off(split + 4);
+        let headers = String::from_utf8(data).unwrap();
+        assert!(headers.contains(&format!("Content-Length: {}\r\n", body.len())));
+        (headers, body)
+    };
+    for (route, file) in [
+        ("/wifi/?v=1", "index.html"),
+        ("/app.js?v=1", "app.js"),
+        ("/style.css", "style.css"),
+    ] {
+        let source = fs::read(PathBuf::from(env!("OUT_DIR")).join("dist").join(file)).unwrap();
+        let (headers, body) = get(route, "br, GZip, deflate");
+        assert!(headers.starts_with("HTTP/1.1 200"));
+        assert!(headers.contains("Vary: Accept-Encoding\r\n"));
+        assert!(headers.contains("Content-Encoding: gzip\r\n"));
+        assert!(body.len() < source.len());
+        let mut decoded = Vec::new();
+        flate2::bufread::GzDecoder::new(body.as_slice())
+            .read_to_end(&mut decoded)
+            .unwrap();
+        assert_eq!(decoded, source);
+        let (headers, plain) = get(route, "gzip;q=0, *");
+        assert!(headers.contains("Vary: Accept-Encoding\r\n"));
+        assert!(!headers.contains("Content-Encoding:"));
+        assert_eq!(plain, source);
+    }
+    let (headers, _) = get("/api/locale", "gzip");
+    assert!(headers.starts_with("HTTP/1.1 200"));
+    assert!(!headers.contains("Content-Encoding:"));
+    assert!(get("/", "identity;q=0, gzip;q=0")
+        .0
+        .starts_with("HTTP/1.1 406"));
+}
+
 #[test]
 fn web_dist_is_self_contained() {
     let html = include_str!(concat!(env!("OUT_DIR"), "/dist/index.html"));

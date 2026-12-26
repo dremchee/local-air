@@ -26,6 +26,7 @@ ureq = { version = "3.5.0", default-features = false, features = ["rustls", "gzi
 serde = { version = "1", features = ["derive"] }
 png = "0.18"
 miniz_oxide = { version = "0.9.1", optional = true }
+flate2 = { version = "1", optional = true }
 resvg = { version = "0.49.0", default-features = false }
 qrcodegen = "1.8"
 
@@ -40,6 +41,7 @@ archive-backup = { path = "../services/archive-backup", features = ["storage"] }
 [build-dependencies]
 resvg = { version = "0.49.0", default-features = false, optional = true }
 miniz_oxide = { version = "0.9.1", optional = true }
+flate2 = { version = "1", optional = true }
 
 [dev-dependencies]
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
@@ -61,12 +63,14 @@ features = ["std"]
 
 # Host-only joint replay. No sensor backend in the default panel.
 [features]
-default = ["packed-art"]
+default = ["packed-art", "web-gzip"]
 # Omit development commands in the installed ARM programs.
 compact-firmware = []
+# Store the web panel as precompressed HTTP responses.
+web-gzip = ["dep:flate2"]
 # Read fonts from the monitor. Artwork is shared with the host.
 device-assets = []
-# Pre-render SVGs on the build host. Disable default features for the SVG reference build.
+# Pre-render SVGs on the build host. Keep only web-gzip for the SVG reference build.
 packed-art = ["dep:miniz_oxide", "dep:resvg"]
 reset-sim = ["dep:air-service"]
 gpu-bench = []

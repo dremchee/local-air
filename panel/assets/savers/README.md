@@ -15,7 +15,7 @@ To compare both ARM builds without replacing the normal firmware, run from the p
 
 ```sh
 cargo test --locked --offline -p air-display --lib
-cargo test --locked --offline -p air-display --no-default-features --lib ui::icons
+cargo test --locked --offline -p air-display --no-default-features --features web-gzip --lib ui::icons
 (
   cd panel
   export CARGO_TARGET_DIR="$PWD/../target/artwork-check"
@@ -23,7 +23,7 @@ cargo test --locked --offline -p air-display --no-default-features --lib ui::ico
     sh scripts/arm-cargo.sh build --locked --profile firmware --features device-assets --bin air-display "$@" || exit 1
     wc -c "$CARGO_TARGET_DIR/armv7-unknown-linux-gnueabihf/firmware/air-display"
   }
-  build_panel --no-default-features
+  build_panel --no-default-features --features web-gzip
   build_panel
 )
 ```

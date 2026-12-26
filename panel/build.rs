@@ -28,12 +28,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let status = Command::new("npm")
             .args(["run", "--silent", "build", "--", "--outDir"])
-            .arg(dist)
+            .arg(&dist)
             .status()?;
         assert!(
             status.success(),
             "Vite build failed. Run npm ci in panel first."
         );
+    }
+    #[cfg(feature = "web-gzip")]
+    for name in ["index.html", "app.js", "style.css"] {
+        use flate2::{write::GzEncoder, Compression};
+        let mut input = fs::File::open(dist.join(name))?;
+        let output = fs::File::create(dist.join(format!("{name}.gz")))?;
+        let mut encoder = GzEncoder::new(output, Compression::best());
+        std::io::copy(&mut input, &mut encoder)?;
+        encoder.finish()?;
     }
     Ok(())
 }
