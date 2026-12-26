@@ -11,7 +11,7 @@ The [browser wizard](./install#browser) is the usual way to install Local Air. U
 
 - For maintenance or recovery after permanent activation, [build the optional CLI](./build#renderer) with `make installer`. Keep that version for the entire trial.
 - Make sure `adb` is available in your terminal. Connect one CGS1 with a USB data cable. The battery must be charging or full and at least **50%** charged.
-- Keep SnowApp and the stock fonts on the monitor. Local Air uses the system Roboto font for text and embeds its own graphics. SnowApp provides the recovery interface.
+- Keep SnowApp and the stock fonts on the monitor. Local Air uses system Roboto for text and DIN Condensed for digits and embeds its own graphics. SnowApp provides the recovery interface.
 
 Open a terminal in `target/release`.
 

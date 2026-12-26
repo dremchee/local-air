@@ -195,7 +195,7 @@ type Pair = [String; 2];
 
 /// Every dispatcher and supervisor shipped with the project key, oldest first.
 /// The browser installer reads the same file.
-fn released(original: &str) -> Result<Vec<Pair>> {
+pub(super) fn released(original: &str) -> Result<Vec<Pair>> {
     let list: serde_json::Value = serde_json::from_str(include_str!(
         "../../../station/scripts/appliance/released.json"
     ))?;

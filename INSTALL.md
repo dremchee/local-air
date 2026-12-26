@@ -78,6 +78,32 @@ Before provisioning OTA, check `./local-air status` on the next normal restart. 
 
 For preview builds with OTA support, the optional `./local-air ota-enable release.pub` command is available after `keep`. Use only a verified public key and keep the USB backup of the stock startup script. The preparation steps, on-display confirmation, and limitations are described in the [OTA guide](docs/OTA.md). Regular installation works without this command.
 
+## Repair Local Air over USB without SnowApp
+
+The maintenance CLI in this checkout can save and repair the **confirmed OTA version**. This requires a CGS1 with a supported Local Air OTA manager, working Linux, writable `/data` and USB ADB. Keep the factory files in place. Initial installation, stock rollback and uninstall still need them.
+
+To build just the maintenance commands from source, run `cargo build --locked -p cgs1-appliance --bin local-air` and use `target/debug/local-air` in place of `./local-air`. This build does not embed ARM programs.
+
+After the display and readings work and `./local-air status` reports `session=ready` and `next=ota`, run
+
+```sh
+./local-air recovery-save
+```
+
+Repeat after each confirmed update. The computer saves the two programs and their guard in a private `recovery-<manifest digest>` directory under `~/Qingping Backups/CGS1-…/`. This reads the monitor without writing to it. Save settings and history separately. The startup backup from the browser cannot replace this copy.
+
+If the confirmed pair fails to start, check `./local-air status`. The updated dispatcher reports `session=recovery` when the factory app or its watchdog is missing. The screen may stay blank. With factory fallback, including on earlier supported dispatchers, the session can report `returned`. The new dispatcher takes effect on installation or [USB startup refresh](docs/OTA.md), separately from Wi-Fi updates.
+
+With the same monitor connected to the computer, external power and at least 50% charge, run
+
+```sh
+./local-air recovery-restore
+```
+
+After success, restart normally and check `./local-air status` and fresh readings. If USB drops, reconnect and check status. Retry the command if the monitor is still in recovery or fallback. A successful repair only changes the next boot. It leaves the running session alone.
+
+The CLI requires intact startup scripts, key, original startup copies, launcher, `keep` and OTA active digest. It refuses a pending OTA transaction or a different release. It can replace missing or damaged programs, guard and manifest and re-enable a disabled pair. It cannot repair the Linux filesystem, fix a bug in that version or restore a lost OTA journal.
+
 ## Back up the startup script in your browser
 
 When transferring a copy downloaded via WebUSB, connect the corresponding CGS1. Run `./local-air import-backup PATH_TO_FILE`. Keep the original name `cgs1-start-<SHA-256 of serial number>.sh`. The installer compares the contents with the known original launch for this SnowApp variant and saves a copy on the computer. A matching copy stays unchanged. The import itself does not change the device's launch. To save a copy before installation without a browser, use `./local-air backup`.

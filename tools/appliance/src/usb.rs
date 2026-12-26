@@ -1,5 +1,6 @@
 //! USB installation for a known CGS1. Only start.sh is replaced outside our directory.
 use super::*;
+pub(super) mod recovery;
 mod web;
 use rustix::fs::{open, openat, Mode, OFlags};
 use std::{
@@ -609,12 +610,17 @@ pub fn run(action: &str, images: Option<(&[u8], &[u8])>, argument: Option<&Path>
                 | "import-backup"
                 | "keep"
                 | "rollback"
+                | "recovery-save"
+                | "recovery-restore"
                 | "ota-enable"
                 | "ota-refresh"
                 | "ota-undo"
         ),
         "unknown command, see local-air --help"
     );
+    if matches!(action, "recovery-save" | "recovery-restore") {
+        return recovery::run(&select()?, action == "recovery-restore");
+    }
     if action == "status" {
         select()?;
         return status();

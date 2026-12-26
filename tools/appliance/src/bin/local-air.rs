@@ -26,6 +26,8 @@ fn main() -> Result<()> {
   ota-enable PUBLIC   Enable signed OTA after keep using a raw Ed25519 public key
   ota-refresh PUBLIC  Replace the startup scripts of an installation with OTA
   ota-undo  Put back the startup scripts saved by ota-refresh
+  recovery-save  Save the confirmed OTA programs on this computer
+  recovery-restore  Repair the same confirmed programs after a failed boot
   rollback  Restore startup from this computer. History and settings are kept
   status    Show running and next versions
 

@@ -67,6 +67,7 @@ impl Device {
             checksum(text)
                 .replace(ORIGINAL, &digest(OEM.as_bytes()))
                 .replace(BASE, prefix)
+                .replace("/data/bin/", &format!("{prefix}/"))
                 .replace(START, &format!("{prefix}/start"))
                 .replace(CONTROL, &format!("{prefix}/control"))
                 .replace("/sys/class/power_supply/battery/", &format!("{prefix}/"))
@@ -89,6 +90,10 @@ impl Device {
             )
             .replace(") </dev/null >/dev/null 2>&1 &", ") &");
         assert!(!mock.contains("/sbin/reboot") && !mock.contains("poweroff"));
+        for name in ["SnowApp", "watchdog.sh"] {
+            fs::write(base.join(name), "")?;
+            executable(&base.join(name))?;
+        }
         fs::write(ota.join("watch"), mock)?;
         fs::write(ota.join("dispatcher"), boot)?;
         fs::hard_link(ota.join("dispatcher"), base.join("start"))?;
@@ -259,5 +264,22 @@ fn ota_runs_on_battery_from_half_a_charge() -> Result<()> {
     d.stage("bad", 22)?;
     assert_eq!(d.boot("/bin/sh", "none", "bad")?, "bad\nold\n");
     assert_eq!(read(d.ota.join("result")), "rolled_back 22\n");
+    Ok(())
+}
+
+#[test]
+fn ota_missing_factory_app_leaves_usb_recovery_after_failure_only() -> Result<()> {
+    for name in ["SnowApp", "watchdog.sh"] {
+        let d = Device::new()?;
+        fs::remove_file(d.base.join(name))?;
+        assert_eq!(d.boot("/bin/sh", "none", "none")?, "old\n");
+        d.stage("bad", 10)?;
+        assert_eq!(d.boot("/bin/sh", "none", "bad")?, "bad\nold\n");
+        assert_eq!(d.boot("/bin/sh", "none", "old")?, "old\n");
+        assert!(d.base.join("control/recovery").is_file());
+        assert!(!d.base.join("control/returned").exists());
+        assert_eq!(d.boot("/bin/sh", "none", "none")?, "");
+        assert!(d.base.join("control/recovery").is_file());
+    }
     Ok(())
 }

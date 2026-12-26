@@ -94,7 +94,7 @@ The [manager](../station/scripts/appliance/appliance-ota.sh.in) and [supervisor]
 | `trial`, old pair still in `appliance` | The previous pair is kept on the next launch. The attempt number is consumed |
 | `trial`, `appliance` directory missing or containing an unconfirmed version | The pair from `previous`, verified against `active`, is returned to `appliance` |
 | `active` already matches `candidate` | `installed` is written, the attempt marker is removed, and the old slot is cleaned up |
-| The confirmed pair cannot be launched | After the working processes stop, control returns to the OEM |
+| The confirmed pair cannot be launched | After the workers stop, the manager starts the OEM interface if available. The updated manager otherwise waits for [USB repair](#usb-repair-of-the-confirmed-version) |
 
 ### Power
 
@@ -125,3 +125,11 @@ For a backup with measurements, the [restore code](../panel/src/services/backup.
 After saving the display profile, the panel deletes the matching record from `panel_restore` and removes the marker last. On the next start the [supervisor](../station/src/supervisor/appliance/reset.rs) invokes the base panel before starting Wi-Fi or the collector. A live panel restart runs the same [recovery](../panel/src/services/backup/recovery.rs) before reading preferences. SQLite first rolls back any unfinished transaction. An empty pending table means there is no profile to apply. A matching record completes the approved settings change while preserving local fields and avoiding a second PM2.5 start. Conflicting reset and restore markers, a malformed record or a mismatched digest stop recovery. Keep the files intact for investigation.
 
 The [interruption tests](../panel/src/services/backup/tests/power.rs) exit a child process at seven import stages and three recovery stages. Host tests also cover 2976 quarter-hours, repeat imports, SQLite integrity and a real station archive with the `reset-sim` feature. A Linux ARM64 container check ran the real display binary against a test supervisor using the production recovery module. It covered a damaged marker, rejection of a direct launch, profile recovery and a second boot after database cleanup. Physical flash power loss still needs a test CGS1.
+
+## USB repair of the confirmed version
+
+The [recovery commands](../INSTALL.md#repair-local-air-over-usb-without-snowapp) use the existing active manifest digest as the only target. They never advance the OTA sequence or select another release. On a failed boot, the dispatcher leaves a volatile `recovery` marker if SnowApp or the watchdog is unavailable. The system starts ADB independently through S30 when `adb_flag` exists.
+
+The CLI checks the manager and supervisor against the released pairs, stages the verified files in RAM and checks the active digest again under the launcher lock. It syncs `disabled` before replacing individual files by rename. Only a verified, synced pair clears `disabled`. A retry after interruption can reuse already repaired files.
+
+Run `cargo test --locked --offline -p cgs1-appliance --lib recovery_` to simulate missing factory programs, USB loss, interruption after the first rename, retry, stale copies and unsafe device states. These tests run the boot and repair scripts in temporary directories. Physical recovery still needs a spare CGS1.

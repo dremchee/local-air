@@ -62,7 +62,11 @@ elif test ! -L {BASE}/ota && test ! -L {BASE}/ota/dispatcher &&
     test {START} -ef {BASE}/ota/dispatcher; then
     next=ota
     next_manifest={ROOT}/manifest
-    if test -f {BASE}/ota/disabled; then next=stock; next_manifest=; fi
+    if test -f {BASE}/ota/disabled; then
+        next=stock
+        if test -f {CONTROL}/recovery; then next=recovery; fi
+        next_manifest=
+    fi
     if test -f {BASE}/ota/install; then next=ota-trial; next_manifest={BASE}/ota/ready/manifest; fi
 else
     for stage in {pair} {panel} {legacy_pair} {legacy_panel} {UPDATES}/upgrade-03; do

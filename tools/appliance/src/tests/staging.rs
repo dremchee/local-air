@@ -1,6 +1,7 @@
 //! Exercise the actual stage/upload shell scripts with a private transport.
 //! No adb binary is linked into the unit-test path.
 use super::*;
+mod recovery;
 use std::cell::{Cell, RefCell};
 const WORK: &str = "/tmp/air-station.Abc123";
 const SPACE: u64 = 14000;
@@ -63,6 +64,10 @@ fn fixture() -> Result<tempfile::TempDir> {
 pub(crate) fn transport(args: &[&str]) -> Result<String> {
     ensure!(!OFFLINE.with(Cell::get), "USB disconnected");
     match args {
+        ["pull", source, dest] => {
+            fs::copy(local(source), dest)?;
+            Ok(String::new())
+        }
         ["push", files @ .., dest] => {
             for file in files {
                 let mut to = local(dest);
@@ -108,6 +113,7 @@ pub(crate) fn transport(args: &[&str]) -> Result<String> {
                     "sleep 8",
                     &format!("cp {WORK}/next.health {WORK}/pair.health"),
                 )
+                .replace("command -v pidof >/dev/null", "pidof() { return 1; }")
                 .replace(&upgrade::stage_lock(), "")
                 .replace(
                     &upgrade::preflight_for(
@@ -1555,7 +1561,7 @@ fn ota_startup_scripts_change_without_an_unbootable_moment() -> Result<()> {
     let setup = || -> Result<_> {
         let dir = fixture()?;
         let ota = local(BASE).join("ota");
-        let manifest = sha(&local(ROOT).join("manifest"))?;
+        let manifest = sha(local(ROOT).join("manifest"))?;
         let launcher =
             format!("#!/bin/sh\ntest \"$(checksum \"$root/manifest\")\" = {manifest} &&\n true\n");
         fs::write(local(ROOT).join("launcher"), launcher)?;

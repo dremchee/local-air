@@ -25,7 +25,8 @@ if test -n "$next_manifest" && test -f "$next_manifest" && test ! -L "$next_mani
     }}' "$next_manifest"
 fi
 if test -f {ROOT}/keep; then echo keep=yes; else echo keep=no; fi
-if test -e {CONTROL}/returned; then echo session=returned
+if test -e {CONTROL}/recovery; then echo session=recovery
+elif test -e {CONTROL}/returned; then echo session=returned
 elif test -e {CONTROL}/ready; then echo session=ready
 elif test -d {CONTROL}; then echo session=starting
 else echo session=inactive; fi
@@ -33,7 +34,7 @@ else echo session=inactive; fi
         ))?
     );
     if checked(format!(
-        "if test -f {CONTROL}/ready && test ! -f {CONTROL}/result; then echo RUN; fi"
+        "if test -f {CONTROL}/ready && test ! -f {CONTROL}/result && test ! -e {CONTROL}/recovery && test ! -e {CONTROL}/returned; then echo RUN; fi"
     ))? == "RUN"
     {
         let work = session()?;
