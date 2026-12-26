@@ -23,12 +23,12 @@ pub struct BootLogo {
 
 impl BootLogo {
     pub fn new(pixels: &mut [Pixel]) -> Result<Self> {
-        let svg = icons::rasterize(include_bytes!("../../assets/local-air.svg"))?;
-        if (svg.width() as usize, svg.height() as usize) != (WIDTH, HEIGHT) {
+        let wordmark = icons::load(icons::artwork!("local-air"), None)?;
+        if (wordmark.width() as usize, wordmark.height() as usize) != (WIDTH, HEIGHT) {
             return Err("invalid boot wordmark dimensions".into());
         }
         let logo = Self {
-            mask: svg.pixels().iter().map(|p| p.alpha()).collect(),
+            mask: wordmark.pixels().iter().map(|p| p.alpha()).collect(),
             next: HOLD + FRAME,
         };
         pixels.fill(PANEL_BACKGROUND);

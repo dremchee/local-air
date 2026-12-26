@@ -134,7 +134,7 @@ pub struct Egui {
 
 /// CPU blits and the hand texture cropper consume straight-alpha RGBA.
 fn rgba(bytes: &[u8]) -> Result<([usize; 2], Vec<u8>)> {
-    let pixmap = icons::rasterize(bytes)?;
+    let pixmap = icons::load(bytes, None)?;
     let size = [pixmap.width() as usize, pixmap.height() as usize];
     let pixels = pixmap
         .pixels()

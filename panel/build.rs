@@ -1,6 +1,12 @@
 use std::{env, fs, path::PathBuf, process::Command};
 
-fn main() -> std::io::Result<()> {
+#[cfg(feature = "packed-art")]
+#[path = "src/ui/icons/pack.rs"]
+mod pack;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(feature = "packed-art")]
+    pack::build(&PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("art"))?;
     // Separate Cargo targets may build concurrently. Each gets its own dist.
     let dist = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("dist");
     println!("cargo:rerun-if-env-changed=CGS_WEB_PREBUILT");

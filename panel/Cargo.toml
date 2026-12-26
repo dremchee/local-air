@@ -25,6 +25,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 ureq = { version = "3.5.0", default-features = false, features = ["rustls", "gzip"] }
 serde = { version = "1", features = ["derive"] }
 png = "0.18"
+miniz_oxide = { version = "0.9.1", optional = true }
 resvg = { version = "0.49.0", default-features = false }
 qrcodegen = "1.8"
 
@@ -35,6 +36,10 @@ time = { version = "0.3", default-features = false, features = ["std"] }
 # Local previews and crash tests use a temporary archive without a device.
 [target.'cfg(not(target_arch = "arm"))'.dependencies]
 archive-backup = { path = "../services/archive-backup", features = ["storage"] }
+
+[build-dependencies]
+resvg = { version = "0.49.0", default-features = false, optional = true }
+miniz_oxide = { version = "0.9.1", optional = true }
 
 [dev-dependencies]
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
@@ -56,8 +61,11 @@ features = ["std"]
 
 # Host-only joint replay. No sensor backend in the default panel.
 [features]
+default = ["packed-art"]
 # Read fonts from the monitor. Artwork is shared with the host.
 device-assets = []
+# Pre-render SVGs on the build host. Disable default features for the SVG reference build.
+packed-art = ["dep:miniz_oxide", "dep:resvg"]
 reset-sim = ["dep:air-service"]
 gpu-bench = []
 gpu-lcd = ["gpu-bench", "device-assets"]

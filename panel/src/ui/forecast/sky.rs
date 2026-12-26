@@ -4,10 +4,7 @@ use egui::{Color32, ColorImage, Id, Painter, Pos2, Rect, TextureHandle, TextureO
 pub(super) fn draw(p: &Painter, center: Pos2, size: u16, sky: Sky) {
     macro_rules! svg {
         ($name:literal) => {
-            (
-                $name,
-                include_bytes!(concat!("../../../assets/weather/", $name, ".svg")).as_slice(),
-            )
+            ($name, icons::artwork!("weather/", $name))
         };
     }
     let (name, bytes) = match sky {
@@ -30,7 +27,7 @@ pub(super) fn draw(p: &Painter, center: Pos2, size: u16, sky: Sky) {
     let texture = ctx
         .data(|data| data.get_temp::<TextureHandle>(key))
         .unwrap_or_else(|| {
-            let pixels = icons::rasterize_at(bytes, Some(size)).expect("invalid weather SVG");
+            let pixels = icons::load(bytes, Some(size)).expect("invalid weather artwork");
             let image = ColorImage::from_rgba_premultiplied([usize::from(size); 2], pixels.data());
             let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
             ctx.data_mut(|data| data.insert_temp(key, texture.clone()));

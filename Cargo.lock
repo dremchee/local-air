@@ -67,6 +67,7 @@ dependencies = [
  "jiff",
  "jiff-tzdb",
  "libc",
+ "miniz_oxide 0.9.1",
  "mqtt-profile",
  "png",
  "qrcodegen",

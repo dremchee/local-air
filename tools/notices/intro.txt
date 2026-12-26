@@ -21,8 +21,8 @@ Additional sources
 - The display uses the device's Roboto, DIN Condensed and Source Han Sans fonts at runtime.
   The source archive includes Roboto 2.137 by Google for desktop previews
   under Apache License 2.0 (crates/LICENSE-APACHE), and the simulator embeds
-  it. The display embeds SVG
-  artwork, including icons adapted from Lucide. SnowApp is not distributed.
+  it. The display embeds textures rendered from SVG artwork, including
+  icons adapted from Lucide. SnowApp is not distributed.
 
 Location and optional weather services
 - GeoNames, https://www.geonames.org/export/ (CC BY 4.0).

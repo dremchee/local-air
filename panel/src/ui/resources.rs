@@ -62,7 +62,7 @@ impl Egui {
     pub(super) fn with_resources(mut fonts: FontDefinitions) -> Result<Self> {
         macro_rules! artwork {
             ($name:literal) => {
-                include_bytes!(concat!("../../assets/savers/", $name, ".svg")).as_slice()
+                icons::artwork!("savers/", $name)
             };
         }
         let ctx = Context::default();

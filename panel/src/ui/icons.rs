@@ -1,32 +1,38 @@
-//! Lazily rasterized Local Air artwork.
+//! Icons are uploaded on first use and cached for the display context.
 use super::*;
-use resvg::{tiny_skia, usvg};
+use resvg::tiny_skia;
 use std::{collections::BTreeMap, ops::Index, sync::OnceLock};
 
-pub(super) fn rasterize(bytes: &[u8]) -> Result<tiny_skia::Pixmap> {
-    rasterize_at(bytes, None)
+#[cfg(feature = "packed-art")]
+mod packed;
+#[cfg(any(test, not(feature = "packed-art")))]
+mod svg;
+
+#[cfg(feature = "packed-art")]
+macro_rules! artwork {
+    ($($path:literal),+) => {
+        include_bytes!(concat!(env!("OUT_DIR"), "/art/", $($path,)+ ".bin")).as_slice()
+    };
 }
 
-pub(super) fn rasterize_at(bytes: &[u8], edge: Option<u16>) -> Result<tiny_skia::Pixmap> {
-    let tree = usvg::Tree::from_data(bytes, &usvg::Options::default())?;
-    let native = tree.size();
-    let (size, transform) = if let Some(edge) = edge {
-        let scale = f32::from(edge) / native.width();
-        let size = native.scale_by(scale).ok_or("invalid SVG size")?;
-        (
-            size.to_int_size(),
-            tiny_skia::Transform::from_scale(scale, scale),
-        )
-    } else {
-        (native.to_int_size(), tiny_skia::Transform::default())
+#[cfg(not(feature = "packed-art"))]
+macro_rules! artwork {
+    ($($path:literal),+) => {
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/", $($path,)+ ".svg")).as_slice()
     };
-    if size.width() > SIDE as u32 || size.height() > SIDE as u32 {
-        return Err("SVG exceeds the display".into());
-    }
-    let mut pixels =
-        tiny_skia::Pixmap::new(size.width(), size.height()).ok_or("invalid SVG size")?;
-    resvg::render(&tree, transform, &mut pixels.as_mut());
-    Ok(pixels)
+}
+pub(super) use artwork;
+
+pub(super) fn load(bytes: &[u8], edge: Option<u16>) -> Result<tiny_skia::Pixmap> {
+    #[cfg(feature = "packed-art")]
+    return packed::decode(bytes, edge);
+    #[cfg(not(feature = "packed-art"))]
+    svg::render(bytes, edge, SIDE as u32)
+}
+
+#[cfg(test)]
+pub(super) fn rasterize(bytes: &[u8]) -> Result<tiny_skia::Pixmap> {
+    svg::render(bytes, None, SIDE as u32)
 }
 
 struct Icon {
@@ -47,7 +53,7 @@ impl Icons {
                 entries.insert(
                     $name,
                     Icon {
-                        bytes: include_bytes!(concat!("../../assets/", $($dir,)? $name, ".svg")),
+                        bytes: artwork!($($dir,)? $name),
                         texture: OnceLock::new(),
                     },
                 );
@@ -146,7 +152,7 @@ impl Index<&str> for Icons {
     fn index(&self, name: &str) -> &TextureHandle {
         let Icon { bytes, texture } = &self.entries[name];
         texture.get_or_init(|| {
-            let pixels = rasterize(bytes).expect("invalid embedded SVG");
+            let pixels = load(bytes, None).expect("invalid embedded icon");
             let size = [pixels.width() as usize, pixels.height() as usize];
             let img = egui::ColorImage::from_rgba_premultiplied(size, pixels.data());
             self.ctx

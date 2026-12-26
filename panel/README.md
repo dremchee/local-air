@@ -6,7 +6,7 @@ The CGS1 touchscreen uses the [Mali-400 renderer on OpenGL ES 2.0](docs/GPU.md).
 
 ## Boot screen
 
-When the standalone panel starts, after it receives station data and display access, a white LOCAL AIR label appears on the background of the main display `#131516`. The panel rasterizes the [SVG from FigCraft](assets/local-air.svg) once at 204 × 48 and centers it on the 720 × 720 display. The compact logo appears before the fonts load. It holds for 640 ms, spreads over 1.04 seconds, then stays centered for 1.32 seconds. If initialization runs long, the first hold extends to preserve the motion. The LCD and desktop preview use the same [animation](src/ui/boot.rs) and reuse a single alpha mask. When the panel stops, it clears the logo from the software buffers, because GPU shutdown puts one of them back on the LCD. The panel confirms readiness only after it shows the working display or the setup wizard.
+When the standalone panel starts, after it receives station data and display access, a white LOCAL AIR label appears on the background of the main display `#131516`. The build renders the [SVG from FigCraft](assets/local-air.svg) at 204 × 48. The panel centers it on the 720 × 720 display. The compact logo appears before the fonts load. It holds for 640 ms, spreads over 1.04 seconds, then stays centered for 1.32 seconds. If initialization runs long, the first hold extends to preserve the motion. The LCD and desktop preview use the same [animation](src/ui/boot.rs) and reuse a single alpha mask. When the panel stops, it clears the logo from the software buffers, because GPU shutdown puts one of them back on the LCD. The panel confirms readiness only after it shows the working display or the setup wizard.
 
 `make preview` shows the transition to the readings. To get only the `boot.png` frame, run `cargo run --release --locked --offline --bin air-display -- --boot-preview <new directory>` from the `panel` directory.
 
@@ -94,7 +94,7 @@ A nested screen slides in from the right and exits to the right on return. This 
 | Web interface access, TVOC warning | OK | Cancel access request |
 | Reset settings or sensor, calibration | Continue, start | Cancel |
 
-[Dialogs](src/ui/dialog.rs) use the dark display background and cached SVG icons. When resetting settings, the "Continue" and "Reset" buttons occupy the same spot. To keep a double tap from triggering a reset, the device ignores right-button touches that start within the first 400 ms after switching to confirmation. "Cancel" is available immediately.
+[Dialogs](src/ui/dialog.rs) use the dark display background and cached icon textures. When resetting settings, the "Continue" and "Reset" buttons occupy the same spot. To keep a double tap from triggering a reset, the device ignores right-button touches that start within the first 400 ms after switching to confirmation. "Cancel" is available immediately.
 
 A row with an arrow opens the next screen. Its label is on the left. Selection rows, toggles, input keys, and icon buttons keep their own states.
 
@@ -620,13 +620,13 @@ The first command replays transitions into settings and saves 14 frames. The sec
 
 Comparison with Qt 5 OpenGL showed that in the original, the power tabs have a border and the first row of timers starts at a height of 212 pixels. The new version uses a [shared segmented control](src/ui/segments.rs). The timer row stays on the shared grid with a top coordinate of 220.
 
-The display embeds editable SVGs from [assets](assets). Most icons are adapted from Lucide 1.94.0. The comment in each adapted SVG names its source icon. The [license notice](../tools/notices/lucide/LICENSE) is included in the release notices. The battery frame, chart markers, slider and key backgrounds use custom geometry. The [loader](src/ui/icons.rs) rasterizes each SVG at its native size on first use and caches a single texture. The painter can tint that texture. The [weather renderer](src/ui/forecast/sky.rs) caches each of the 11 [weather icons](assets/weather/) at the sizes used by the summary, clocks and forecast.
+The default `packed-art` feature turns editable SVGs from [assets](assets) into compressed textures at build time. Most icons are adapted from Lucide 1.94.0. The comment in each adapted SVG names its source icon. The [license notice](../tools/notices/lucide/LICENSE) is included in the release notices. The battery frame, chart markers, slider and key backgrounds use custom geometry. The [loader](src/ui/icons.rs) decompresses each icon at its native size on first use and caches a single texture. The painter can tint that texture. The [weather renderer](src/ui/forecast/sky.rs) caches each of the 11 [weather icons](assets/weather/) at the sizes used by the summary, clocks and forecast.
 
 The [USB walkthrough](../site/.vitepress/theme/promo/SetupScreen.vue) shares the panel's quick controls, status icons, history button, arrows and installation icons. Keep filenames, dimensions and transparent padding when redrawing. The charge level and touch highlights are drawn separately. The network list and status bar share the open Wi-Fi icons. Locked networks have their own variants.
 
-To add an icon, set pixel dimensions and `viewBox` in the SVG and convert text to outlines. Register the name via `svg!` in [icons.rs](src/ui/icons.rs), specify the expected size in the test, and add the file to the [export list](../tools/source.sh). The panel embeds the SVG in the executable. Preparing PNGs is not required.
+To add an icon, set pixel dimensions and `viewBox` in the SVG and convert text to outlines. Register the name via `svg!` in [icons.rs](src/ui/icons.rs), specify the expected size in the test, and add the file to the [export list](../tools/source.sh). The [build script](src/ui/icons/pack.rs) generates the texture automatically.
 
-The CGS1 reads DIN Condensed from `/data/lib/DNC57.OTF` for readings and uses system Roboto for labels. Missing or unrecognized DIN files fall back to Roboto. The flip clock has its own condensed bold vector numerals. Both host and device render the same [original SVG artwork](assets/savers/README.md) with resvg. The `device-assets` feature selects the monitor’s fonts. Desktop builds embed D-DIN Condensed and Roboto from [assets/fonts](assets/fonts/README.md). The panel does not load any images from SnowApp.
+The CGS1 reads DIN Condensed from `/data/lib/DNC57.OTF` for readings and uses system Roboto for labels. Missing or unrecognized DIN files fall back to Roboto. The flip clock has its own condensed bold vector numerals. The build host renders the [original SVG artwork](assets/savers/README.md) with resvg for both desktop and device. Use `--no-default-features` to compare against runtime SVG rendering. The `device-assets` feature selects the monitor’s fonts. Desktop builds embed D-DIN Condensed and Roboto from [assets/fonts](assets/fonts/README.md). The panel does not load any images from SnowApp.
 
 ## Rust in VS Code
 
